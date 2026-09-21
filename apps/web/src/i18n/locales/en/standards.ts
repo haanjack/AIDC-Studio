@@ -53,10 +53,11 @@ const standards: Record<string, string> = {
   'standards.ui.effective': 'Effective for this hall: {profile}',
   'standards.ui.noProjectProfile': 'Set a project standards profile in the Site panel first.',
   // ── template picker ──
-  'standards.ui.tpl.filtered': 'Standard templates shown for the profile “{profile}”.',
-  'standards.ui.tpl.hidden': '{n} templates for other rack forms are hidden.',
-  'standards.ui.tpl.hidden_one': '{n} template for another rack form is hidden.',
-  'standards.ui.tpl.showAll': 'Show templates for other profiles',
+  'standards.ui.tpl.grouped': 'Grouped by rack size; this hall\u2019s profile is “{profile}”.',
+  'standards.rackSize.ou21': '21-inch OU · 600 × 1068 mm, 48 mm pitch',
+  'standards.rackSize.std600': 'Standard 600 mm · 600 × 1200 mm, 44.45 mm pitch',
+  'standards.rackSize.wide': 'Wide OU · 1200 × 1219 mm, 48 mm pitch',
+  'standards.rackSize.other': 'Other / custom',
   'standards.ui.tpl.otherForm': '{name} — for {form}',
   'standards.ui.tpl.mismatch': 'This template assumes {form}; the hall profile is {current}. Generating proposes nothing automatically — change the profile in the Site or hall settings if needed.',
   // ── slot eligibility ──

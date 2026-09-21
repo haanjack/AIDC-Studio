@@ -179,13 +179,58 @@ export function templateMatchesProfile(t: LayoutTemplate, rackForm: string | und
 const GROUP_RANK = (t: LayoutTemplate) => (t.group === 'standard' ? 0 : t.group === 'custom' ? 2 : 1);
 
 /**
- * Picker entries: matching standard templates first, then explicitly labelled vendor samples and custom.
+ * Rack SIZE groups — the axis a planner actually chooses by. Measured from the rack models
+ * (catalog/seeds/std-racks.ts) and the platforms that declare each form:
+ *   ou21    0.6 × 1.068 m, 48 mm OU pitch      (rack-orv3, rack-orv3-hpr)
+ *   std600  0.6 × 1.2 m,   44.45 mm RU pitch   (rack-eia310-48u; orv3-mgx vendor frames share both)
+ *   wide    1.2 × 1.219 m, 48 mm OU pitch      (rack-orw)
+ * External width alone is NOT enough: it has only two values (0.6 / 1.2 m), which would merge
+ * 19-inch EIA racks with vendor rack-scale frames. Depth and unit pitch separate them.
+ * `orv3-mgx` has no rack model of its own (vendor items declare the form), so this table is explicit.
  */
-export function templatePickerEntries(rackForm: string | undefined, currentId: string, showAll: boolean, templates: readonly LayoutTemplate[] = LAYOUT_TEMPLATES): { entries: { template: LayoutTemplate; matches: boolean }[]; hidden: number } {
-  const all = templates.map((template, i) => ({ template, matches: templateMatchesProfile(template, rackForm), i }));
-  const shown = all.filter((e) => e.matches || showAll || e.template.id === currentId);
-  shown.sort((a, b) => Number(b.matches) - Number(a.matches) || GROUP_RANK(a.template) - GROUP_RANK(b.template) || a.i - b.i);
-  return { entries: shown.map(({ template, matches }) => ({ template, matches })), hidden: all.length - shown.length };
+export type RackSizeGroup = 'ou21' | 'std600' | 'wide' | 'other';
+const SIZE_OF_FORM: Record<string, RackSizeGroup> = {
+  orv3: 'ou21',
+  'orv3-hpr': 'ou21',
+  'eia-310-19': 'std600',
+  'orv3-mgx': 'std600',
+  orw: 'wide',
+};
+export const RACK_SIZE_ORDER: RackSizeGroup[] = ['ou21', 'std600', 'wide', 'other'];
+
+/** Size group of a template, from the rack form it assumes. Templates without a form (custom) group last. */
+export function templateSizeGroup(t: LayoutTemplate): RackSizeGroup {
+  const form = templateRackForm(t);
+  return (form && SIZE_OF_FORM[form]) || 'other';
+}
+
+/** Size group a profile rack form belongs to, so the hall's own size can be listed first. */
+export function rackFormSizeGroup(rackForm: string | undefined): RackSizeGroup | undefined {
+  return rackForm ? SIZE_OF_FORM[rackForm] : undefined;
+}
+
+/**
+ * Picker entries — EVERY template, never hidden.
+ *
+ * This used to drop templates whose rack form did not match the hall profile, behind a
+ * "show templates for other profiles" toggle. The filter applied to standard templates ONLY
+ * (`templateMatchesProfile` returns true for every vendor sample and custom), so on a 21-inch
+ * profile it hid 3 of the 5 standards-based pods — both 19-inch templates and the standard
+ * wide-rack pod — while keeping all four vendor samples visible. The effect was that the
+ * vendor-neutral variety disappeared and the vendor-branded rack-scale samples did not, and the
+ * 19-inch templates (which carry every AMD / Intel / NPU platform) could not be found at all.
+ *
+ * Sorting, the per-entry rack-form label and the mismatch warning already carry the standards
+ * discipline, so nothing is lost by showing everything. Entries are ordered by rack SIZE group
+ * (the hall profile's size first), then standard pods before vendor samples, then declaration order.
+ */
+export function templatePickerEntries(rackForm: string | undefined, currentId: string, templates: readonly LayoutTemplate[] = LAYOUT_TEMPLATES): { entries: { template: LayoutTemplate; matches: boolean; size: RackSizeGroup }[] } {
+  void currentId; // every template is listed, so the current one never needs rescuing
+  const own = rackFormSizeGroup(rackForm);
+  const sizeRank = (s: RackSizeGroup) => (s === own ? -1 : RACK_SIZE_ORDER.indexOf(s));
+  const all = templates.map((template, i) => ({ template, matches: templateMatchesProfile(template, rackForm), size: templateSizeGroup(template), i }));
+  all.sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || GROUP_RANK(a.template) - GROUP_RANK(b.template) || a.i - b.i);
+  return { entries: all.map(({ template, matches, size }) => ({ template, matches, size })) };
 }
 
 // ───────────────────────────── checks ─────────────────────────────

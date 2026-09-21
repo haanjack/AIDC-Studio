@@ -51,10 +51,11 @@ const standards: Record<string, string> = {
   'standards.ui.effective': '이 홀에 적용되는 프로필: {profile}',
   'standards.ui.noProjectProfile': '먼저 사이트 패널에서 프로젝트 표준 프로필을 설정하십시오.',
   // ── 템플릿 선택 ──
-  'standards.ui.tpl.filtered': '표준 프로필 “{profile}”에 맞는 표준 템플릿을 표시합니다.',
-  'standards.ui.tpl.hidden': '다른 랙 폼용 템플릿 {n}개를 숨겼습니다.',
-  'standards.ui.tpl.hidden_one': '다른 랙 폼용 템플릿 {n}개를 숨겼습니다.',
-  'standards.ui.tpl.showAll': '다른 프로필용 템플릿도 표시',
+  'standards.ui.tpl.grouped': '랙 크기별로 묶어 표시합니다. 이 홀의 프로필은 “{profile}”입니다.',
+  'standards.rackSize.ou21': '21인치 OU · 600 × 1068 mm, 48 mm 피치',
+  'standards.rackSize.std600': '표준 600 mm · 600 × 1200 mm, 44.45 mm 피치',
+  'standards.rackSize.wide': '와이드 OU · 1200 × 1219 mm, 48 mm 피치',
+  'standards.rackSize.other': '기타 / 사용자 정의',
   'standards.ui.tpl.otherForm': '{name} — {form}용',
   'standards.ui.tpl.mismatch': '이 템플릿은 {form} 기준이고, 홀 프로필은 {current}입니다. 생성할 때 프로필을 자동으로 바꾸지 않습니다. 필요하면 사이트 또는 홀 설정에서 바꾸십시오.',
   // ── 슬롯 적격성 ──

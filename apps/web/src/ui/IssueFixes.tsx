@@ -6,8 +6,9 @@ import { fmt1, fmtInt } from '../app/format.ts';
 import { StatusIcon, StatusLabel } from './controls.tsx';
 
 /** Layout panel card after "Generate": what the engine-verified generation placed / raised, then this hall's live issues with fixes. */
-export function GenerationReportCard({ report, hallId }: { report: AutoSizeReport; hallId: string }) {
+export function GenerationReportCard({ report, hallId, genIssues }: { report: AutoSizeReport; hallId: string; genIssues?: Issue[] }) {
   const t = useT();
+  const issueText = useIssueText();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const setSelection = useApp((s) => s.setSelection);
@@ -35,6 +36,16 @@ export function GenerationReportCard({ report, hallId }: { report: AutoSizeRepor
       {b.mode === 'hold' && <div className="hint">{t('autosize.report.budgetsHeld', { it: fmtInt(b.it.after), l: fmtInt(b.liquid.after), a: fmtInt(b.air.after) })}</div>}
       {b.utility && <div className="hint">{t('autosize.report.utilityRaised', { from: fmt1(b.utility.beforeMVA), to: fmt1(b.utility.afterMVA), req: fmt1(b.utility.requiredMVA) })}</div>}
       {report.switchKept && <div className="hint" data-switch-kept>{t('autosize.report.switchKept', { kept: findCatalogItem(report.switchKept.kept)?.name ?? report.switchKept.kept, halls: hallNames(report.switchKept.halls) })}</div>}
+      {genIssues && genIssues.length > 0 && (
+        <div style={{ marginTop: 6 }} data-generation-notes={genIssues.length}>
+          <div className="hint">{t('autosize.report.genNotes', { n: genIssues.length })}</div>
+          {genIssues.map((i) => (
+            <div key={i.id} className="hint" style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : i.severity === 'warning' ? 'var(--warn, #e0a030)' : undefined }}>
+              {'\u00b7 '}{issueText.msg(i)}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ marginTop: 6 }}>
         {!analysis || issues.length === 0 ? (
           <StatusLabel severity="good">{t('autosize.report.clean')}</StatusLabel>

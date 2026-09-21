@@ -43,6 +43,7 @@ const autosize: Record<string, string> = {
   'autosize.budgets.toggle': '홀 예산을 설계에 맞춤',
   'autosize.budgets.hint': '켜기: IT·액체·공기 예산(과 수전 회선)을 생성된 설계가 필요로 하는 값까지 올립니다 (낮추지 않음). 끄기: 예산을 제약으로 두고 부족분을 이슈 1건으로 정확히 표시합니다.',
   'autosize.report.title': '생성 점검 — {hall}',
+  'autosize.report.genNotes': '생성기 기록 {n}건',
   'autosize.report.counts': 'DU {pods}개 · CDU {cduPlaced} / {cduRequired} · CRAH {crahPlaced} / {crahRequired} · 네트워크 랙 {net}개 · 홀 {w} × {d} m',
   'autosize.report.envelope': '홀 상면({mode}): {w0} × {d0} → {w1} × {d1} m.',
   'autosize.report.envelope.fixed': '고정',

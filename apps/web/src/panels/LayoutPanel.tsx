@@ -199,7 +199,7 @@ export function LayoutPanel() {
 
   const [mode, setMode] = useState<Mode>('grow');
   const [form, setForm] = useState<GenForm>(() => initialForm(project, hall.id));
-  const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport } | null>(null);
+  const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport; issues: Extract<AutoSizeResult, { ok: true }>['issues'] } | null>(null);
   const [formHall, setFormHall] = useState(hall.id);
   if (formHall !== hall.id) {
     setFormHall(hall.id);
@@ -210,7 +210,6 @@ export function LayoutPanel() {
   const [addId, setAddId] = useState('nvidia-gb300-nvl72');
   const [fit, setFit] = useState<FitState>({ status: 'idle', done: 0, total: 0, candidates: [], ms: 0 });
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [showAllTemplates, setShowAllTemplates] = useState(false);
   const worker = useRef<Worker | null>(null);
   const jobId = useRef(0);
   // stream T4 (#8): hall generation runs in workers/layout.worker.ts (progress = elapsed time, cancel = terminate)
@@ -404,7 +403,7 @@ export function LayoutPanel() {
     if (!update((d) => replaceProject(d, probe))) return; // fix v2 2차: read-only — beforeEdit already showed its toast
     setSelection([]);
     setPreviewProject(null);
-    setGenReport({ hallId: h.id, report: r.report });
+    setGenReport({ hallId: h.id, report: r.report, issues: r.issues });
     notify(t('layout.toast.generated', { hall: h.name, pods }) + (r.lost ? t('layout.toast.generatedLost', { n: r.lost }) : ''), 'ok');
   };
   const cancelGenerate = () => {
@@ -565,20 +564,19 @@ export function LayoutPanel() {
               <HallStandardsSection hall={hall} />
               {(() => {
                 const hallStd = effectiveStandardsProfile(project, hall);
-                const picker = templatePickerEntries(hallStd?.rackForm, form.templateId, showAllTemplates);
+                const picker = templatePickerEntries(hallStd?.rackForm, form.templateId);
                 const cur = picker.entries.find((e) => e.template.id === form.templateId);
                 const curForm = cur ? templateRackForm(cur.template) : undefined;
                 return (
-                  <div data-template-picker data-template-hidden={picker.hidden}>
+                  <div data-template-picker>
                     <SelectField label={t('layout.field.template')} value={form.templateId}
-                      options={picker.entries.map(({ template: x, matches }) => {
+                      options={picker.entries.map(({ template: x, matches, size }) => {
                         const base = `${t(`layout.group.${x.group}`)} · ${x.name}`;
                         const f = templateRackForm(x);
-                        return { value: x.id, label: matches || !f ? base : t('standards.ui.tpl.otherForm', { name: base, form: t(`standards.rackForm.${f}`) }) };
+                        return { value: x.id, group: t(`standards.rackSize.${size}`), label: matches || !f ? base : t('standards.ui.tpl.otherForm', { name: base, form: t(`standards.rackForm.${f}`) }) };
                       })}
                       onChange={pickTemplate}
-                      hint={hallStd ? `${t('standards.ui.tpl.filtered', { profile: t(`standards.rackForm.${hallStd.rackForm}`) })}${picker.hidden ? ` ${t('standards.ui.tpl.hidden', { n: picker.hidden })}` : ''}` : undefined} />
-                    {hallStd && (picker.hidden > 0 || showAllTemplates) && <div style={{ margin: '-4px 0 8px' }}><Toggle label={t('standards.ui.tpl.showAll')} checked={showAllTemplates} onChange={setShowAllTemplates} /></div>}
+                      hint={hallStd ? t('standards.ui.tpl.grouped', { profile: t(`standards.rackForm.${hallStd.rackForm}`) }) : undefined} />
                     {hallStd && cur && !cur.matches && curForm && (
                       <div className="small" style={{ margin: '-4px 0 8px', padding: '4px 8px', borderLeft: '3px solid var(--warning)' }} data-template-mismatch>
                         {t('standards.ui.tpl.mismatch', { form: t(`standards.rackForm.${curForm}`), current: t(`standards.rackForm.${hallStd.rackForm}`) })}
@@ -737,7 +735,7 @@ export function LayoutPanel() {
                   )}
                   {previewOnly.lost > 0 && <span style={{ color: 'var(--warn, #e0a030)' }}> · {t('layout.preview.lost', { n: previewOnly.lost })}</span>}
                   {previewOnly.reachRunM > CABLE_REACH_M.value && <span style={{ color: 'var(--warn, #e0a030)' }} data-reach-warning> · {t('layout.preview.reachRun', { run: fmt1(previewOnly.reachRunM), reach: CABLE_REACH_M.value, from: previewOnly.reachFrom ?? '', to: previewOnly.reachTo ?? '' })}</span>}
-                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : 'var(--warn, #e0a030)' }}> · {issueText.msg(i)}</span>)}
+                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : i.severity === 'warning' ? 'var(--warn, #e0a030)' : undefined }}> · {issueText.msg(i)}</span>)}
                 </p>
               )}
               <div className="row" style={{ marginTop: 8 }}>
@@ -751,7 +749,7 @@ export function LayoutPanel() {
                 )}
                 <span className="hint">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
               </div>
-              {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} />}
+              {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} genIssues={genReport.issues} />}
               {zoneMode === 'support-hac' && (form.template.rowsPerPod ?? 2) !== 2 && <p className="hint" style={{ color: 'var(--warn, #e0a030)' }}>{t('layout.zone.support-hac')}: {t('layout.zone.hint')}</p>}
             </>
           )}
