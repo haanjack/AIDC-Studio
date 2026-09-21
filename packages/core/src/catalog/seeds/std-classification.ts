@@ -81,7 +81,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   },
   'nvidia-groq3-lpx': appliance('opaque accelerator appliance; physical values not published'),
   'groq-groqrack': { ...appliance(), formFactor: eiaFF(42) },
-  'sambanova-sn40l-16': appliance(),
+  'sambanova-sn40l-16': { ...appliance(), formFactor: { rack: 'eia-310-19', unitPitchMm: 44.45 }, },
   // ── 8-accelerator nodes ──
   'hgx-b200-air-4x': { ...hgx(), standards: [eiaRack, ...hgx().standards!], formFactor: eiaFF(48) },
   'hgx-h100-air-4x': hgx(),

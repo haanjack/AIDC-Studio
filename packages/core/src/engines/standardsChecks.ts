@@ -365,7 +365,33 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
         add({ id: `std-pw04-rating-${hall.id}`, ruleId: 'PW-04', status: 'finding', naturalSeverity: 'info', refs: [hall.id], basis: 'standard', standardId: std, verification: 'verified',
           ko: `${hall.name}: 버스바 전류 정격은 기본 사양에 정해져 있지 않습니다. 랙 공급사의 정격을 확인하세요.`, en: `${hall.name}: the busbar current rating is not specified in the base specification; confirm the rack vendor's rating.` });
       }
-      if (!shelf || !shelves || !shelfKey) continue;
+      if (!shelf || !shelves || !shelfKey) {
+        // Say WHY the shelf-based checks did not run instead of skipping in silence. Measured 2026-09-21: a
+        // a vendor rack-scale platform rack (136 kW) produced ZERO power and rack rows, while the generic `rackscale-liquid-72`
+        // (97.4 kW) in the same hall reported PW-01 over its 82.5 kW shelf capacity \u2014 the vendor rack looked clean
+        // only because nothing was checked. The cause is the item, not the template: swapping the platform inside one
+        // template reproduces it either way.
+        //
+        // This is NOT fixed by inheriting the ORv3 HPR shelf: `std-classification.ts` grades the contributed rack design
+        // `unverified` and notes that inheritance by this generation is not verified, and the GB200 note records a
+        // 1,400 A busbar where ORv3 HPR declares a 100 A IT connector. Published NVIDIA sources (NVL72 reference
+        // architecture "components", DGX GB user guide "hardware") give the shelf count, the 33 kW rating and the
+        // 5.5 kW PSUs, but not the output connector amps, AC input or shelf height that `ItemPowerShelf` requires, so
+        // the shelf cannot be declared without inventing values. See TODOS.md.
+        //
+        // Only vendor-busbar racks are reported here. An `ac-pdu` rack has no DC power shelf by design, so these checks
+        // do not apply to it at all and a "not modelled" row would wrongly suggest missing data.
+        if (confirmed && power === 'vendor-busbar')
+          add({
+            id: `std-pw01-${gid}`, ruleId: 'PW-01', status: 'not-modelled', naturalSeverity: 'info', refs,
+            basis: 'estimate', verification: 'unverified',
+            ko: `${tag}: 벤더 버스바 랙입니다. 전원 셸프가 선언되지 않아 셸프 기반 점검(PW-01·02·03·05·07)을 하지 않았습니다.`,
+            en: `${tag}: vendor-busbar rack. No power shelf is declared, so the shelf-based checks (PW-01, PW-02, PW-03, PW-05, PW-07) were not modelled.`,
+            suggestion: '랙 공급사의 전원 셸프 사양(출력 커넥터 정격·출력 전압·AC 입력)을 카탈로그 항목에 선언하면 점검이 동작합니다.',
+            suggestionEn: 'Declare the rack vendor’s power-shelf specification (output connector rating, output voltage, AC input) on the catalog item to enable these checks.',
+          });
+        continue;
+      }
 
       // ── PW-01 shelf capacity ──
       const n = shelfKey === 'hpr-33kw' ? Math.min(shelves.n, shelf.maxSets ?? shelves.n) : shelves.n;
