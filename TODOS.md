@@ -3,7 +3,7 @@
 Headings carry the status; the body carries the evidence. **OPEN** — not started.
 **PARTLY DONE** — one case fixed, the general mechanism or the remaining cases still open,
 and the body says which. **DONE** — finished and verified; kept for the reasoning.
-## OPEN · Power-budget solver UI (deferred from the core PR)
+## DONE · Power-budget solver UI (deferred from the core PR)
 
 **What:** Wire the power-budget solver into the web app — a solver worker, an available-MW
 input and result display in `PowerPanel`, and the en/ko strings.
@@ -57,6 +57,48 @@ Consequences for the UI PR:
 greenfield ("맨땅의 부지에서 지어보기") was explicitly wanted too and is NOT built. It needs
 its own candidate builder — `createReferenceProject` cannot inherit caller settings
 (`ReferenceOptions`, `layout/reference.ts:8-23`, has no such fields).
+
+**DONE 2026-09-23 — core and UI both landed.**
+
+The core was never built: `powerBudget.ts` carried three `export declare` signatures, no body, no
+test file and zero references. Both halves are now in.
+
+**Core** (`engines/powerBudget.ts`, `packages/core/test/power-budget.test.ts`, 13 tests). The one
+blocking decision was `feedsForBudget`, marked "specified but not chosen". The user chose
+**equalise per substation**. Firm capacity is `total - max(perSubstation)`, so with every
+substation carrying `s`:
+
+    n >= 2  ->  firm = n*s - s = (n-1)*s   so   s = T/(n-1)
+    n == 1  ->  firm = total               so   s = T
+
+`s = T` is right ONLY at n = 2; at n = 3 it would hand out firm 2T. That is the arithmetic class
+the design doc records as producing N-1-violating answers at X = 38 MW, so the general form is
+used and the n = 3 case is pinned by its own test. No rounding — `utilityTargets` rounds to 0.5
+MVA steps as an expansion heuristic, but the round-trip criterion asserts firm capacity is exactly
+`X / 0.95`. Measured exact at 10, 38 and 60 MW, and again after apply + re-analyse.
+
+Measured on the reference project: 8 MW → 2 pods (7.99 of 8.42 MVA firm); 15 MW → 3 pods, where
+4 pods would need ~15.87 MVA against 15.79 available; 3 MW → `below-minimum` at 3.84 MW for one
+pod. Input project never mutated.
+
+**UI** (`workers/powerBudget.worker.ts`, `PowerPanel.tsx`, ko + en strings). The worker handles
+solve AND apply, because `applyPowerBudgetProposal` rebuilds the chosen candidate and costs the
+same again — the "not on the main thread" rule applies to the apply path too. Hall choice reuses
+the store's existing `s.hallId` rather than adding a second notion of the current hall.
+
+**The design doc is partly stale — do not follow D4 or D5 literally.** D4 says candidates come from
+`createReferenceProject`; the 2026-09-21 decision ("사용자 프로젝트 존중") overrides it and the
+implementation clones the user's project and grows it with `autoSizeHall(..., budgets: 'hold')`.
+D5's "12–23 s per search" is superseded: a candidate measures 47–816 ms.
+
+**Still open, deliberately.**
+- **Open Questions 1–3** (default workload, capacity vs production PUE, the two gpus-per-MW
+  numbers). They govern fields that are NOT in `PowerBudgetProposal` — it carries the admission
+  arithmetic, the decomposition, gpus/capex, and no tokens or `timeToTrainDays`. They gate the
+  headline, not this slice, which is why the core could ship without them.
+- **Greenfield** ("맨땅의 부지에서 지어보기") is still NOT built; see the follow-up note above.
+- **No web test covers the panel.** `apps/web` has no test for it, so the UI is verified by `tsc`
+  and by `i18n-keys.test.ts` (24 tests, ko/en parity) only — not by a rendering test.
 
 ## DONE · Generator issues on the real generate path
 
