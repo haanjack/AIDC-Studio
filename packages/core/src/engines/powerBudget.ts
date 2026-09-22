@@ -50,17 +50,38 @@
 //   `lost` is a constant 2 from 2 pods up — `autosize.ts:366` notches around hall-b's two
 //   columns (`reference.ts:111-112`). It does not mean requested pods differ from delivered.
 //
-// ── Unresolved (see the design doc's UNRESOLVED DECISIONS) ────────────────────────────────
+// ── Settled 2026-09-23 (user decision) ────────────────────────────────────────────────────
+//
+//   THE FEED WRITE EQUALISES PER SUBSTATION. `analyzePowerCtx` computes firm capacity as
+//   `total - max(perSubstation)` once two substations exist (`power.ts:78`). With every
+//   substation carrying `s`:
+//       n >= 2 → firm = n·s − s = (n−1)·s   so   s = T/(n−1)
+//       n == 1 → firm = total                so   s = T
+//   Note s = T holds ONLY at n = 2. Writing s = T at n = 3 would hand out firm 2T — twice the
+//   budget. That class of arithmetic is what produced the N-1-violating answers the design doc
+//   records at X = 38.0 MW, so the general form is used, not the two-substation shortcut.
+//
+//   No rounding. `remedies.ts:104 utilityTargets` rounds up to 0.5 MVA steps because it is an
+//   expansion heuristic; here the round-trip criterion asserts `utilityAvailableMVA == X/0.95`
+//   exactly, and a 0.5 step would break it.
+//
+// ── Still unresolved (see the design doc's Open Questions) ────────────────────────────────
 //
 //   - Monotonicity over arbitrary user projects and halls. The sweep that justifies bisection
-//     covers one project. Until that is settled, `verifyMonotonic` below is not optional.
-//   - What the X-to-feed writer does with shapes proportional scaling cannot serve — `[40, 0]`
-//     and `[0, 0]` both have zero firm capacity. The analysis reports them correctly; the
-//     writer's rule is undecided, so `feedsForBudget` is specified but not chosen.
-//   - `hallId` defaulting when a project has several halls. Currently required from the caller.
+//     covers one project, so `verifyMonotonic` probes above the boundary and reports a
+//     `non-monotonic` warning rather than silently trusting the bisection.
+//   - `hallId` defaulting when a project has several halls. Still required from the caller.
+//   - Open Questions 1–3 (workload default, capacity vs production PUE, the two gpus-per-MW
+//     numbers) govern fields that are NOT in `PowerBudgetProposal`; they gate the headline, not
+//     this slice.
 
-import type { Id, Project } from '../model/types.ts';
-import { resolveCatalog } from '../catalog/registry.ts';
+import type { Id, Issue, Project, ProjectAnalysis } from '../model/types.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
+import { findCatalogItem } from '../catalog/catalog.ts';
+import { autoSizeHall, type AutoSizeRequest } from '../layout/autosize.ts';
+import { defaultWaveStart, layoutOptionsFromProject } from '../layout/fit.ts';
+import { resolveLayoutTemplate } from '../layout/templates/index.ts';
+import { SITE_PF } from './power.ts';
 
 /** The catalog library argument, taken structurally so this file cannot drift from `resolveCatalog`. */
 export type SolverLibrary = Parameters<typeof resolveCatalog>[1];
@@ -84,7 +105,7 @@ export interface PowerBudgetOptions {
 
 /** Why a solved result is not as clean as it looks. Advisory — never changes admission. */
 export interface PowerBudgetWarning {
-  code: 'single-substation' | 'peak-exceeds-design' | 'budget-limited-hall' | 'non-power-errors';
+  code: 'single-substation' | 'peak-exceeds-design' | 'budget-limited-hall' | 'non-power-errors' | 'non-monotonic';
   message: string;
   messageEn: string;
 }
@@ -136,6 +157,9 @@ export type PowerBudgetResult =
    */
   | { kind: 'no-fit'; pods: number; shortfall: { width: number; depth: number } };
 
+const EPS = 1e-9;
+const DEFAULT_MAX_PODS = 32;
+
 /**
  * Feed capacities that give exactly the firm N-1 capacity X demands.
  *
@@ -143,10 +167,126 @@ export type PowerBudgetResult =
  * exist, so this is not a simple proportional scale. `layout/remedies.ts:103 utilityTargets` is
  * an upward-rounded expansion heuristic, not an exact normalisation, and is NOT the rule here.
  *
- * UNRESOLVED: zero-capacity shapes. `[40, 0]` and `[0, 0]` both have zero firm capacity and no
- * ratio to preserve.
+ * Every substation is given the same capacity `T/(n-1)` (or `T` when there is only one), which
+ * is the minimum total that reaches firm `T` and is defined for every shape — including the
+ * degenerate `[40, 0]` and `[0, 0]`, which have no ratio to preserve.
  */
-export declare function feedsForBudget(project: Project, availableMW: number): { id: Id; capacityMVA: number }[];
+export function feedsForBudget(project: Project, availableMW: number): { id: Id; capacityMVA: number }[] {
+  const feeds = project.site.utility;
+  if (!feeds.length) return [];
+  const targetFirmMVA = availableMW / SITE_PF;
+  const bySubstation = new Map<string, Id[]>();
+  for (const f of feeds) bySubstation.set(f.substation, [...(bySubstation.get(f.substation) ?? []), f.id]);
+  const n = bySubstation.size;
+  const perSubstation = n >= 2 ? targetFirmMVA / (n - 1) : targetFirmMVA;
+  const write = new Map<Id, number>();
+  for (const ids of bySubstation.values()) for (const id of ids) write.set(id, perSubstation / ids.length);
+  // keep the project's own feed order, so applying a proposal is a readable diff
+  return feeds.map((f) => ({ id: f.id, capacityMVA: write.get(f.id) ?? 0 }));
+}
+
+/** Admission: numbers off `PowerAnalysis`, never issue ids (rule 1). */
+const admits = (a: ProjectAnalysis) => a.power.utilityRequiredMVA <= a.power.utilityAvailableMVA + EPS;
+
+type Candidate =
+  | { ok: true; pods: number; analysis: ProjectAnalysis; issues: Issue[]; project: Project }
+  | { ok: false; pods: number; shortfall: { width: number; depth: number } };
+
+/** One probe: the user's project, cloned, with X written into the feeds and `pods` pods grown into the hall. */
+function buildCandidate(project: Project, feeds: { id: Id; capacityMVA: number }[], pods: number, opts: PowerBudgetOptions): Candidate {
+  const clone = structuredClone(project);
+  const hall = clone.halls.find((h) => h.id === opts.hallId);
+  if (!hall) throw new Error(`solvePowerBudget: unknown hall ${opts.hallId}`);
+  const write = new Map(feeds.map((f) => [f.id, f.capacityMVA]));
+  for (const f of clone.site.utility) {
+    const mva = write.get(f.id);
+    if (mva !== undefined) f.capacityMVA = mva;
+  }
+  const templateId = opts.templateId ?? hall.layoutPolicy?.templateId;
+  const tpl = templateId ? resolveLayoutTemplate(templateId, { project: clone }) : undefined;
+  if (!tpl || !templateId) throw new Error(`solvePowerBudget: hall ${opts.hallId} has no layout template; pass opts.templateId`);
+  const o = layoutOptionsFromProject(clone, hall);
+  const req: AutoSizeRequest = {
+    templateId,
+    template: { ...tpl.pod, cduCatalogId: o.template.cduCatalogId, cduRedundancy: o.template.cduRedundancy, oversubscription: o.template.oversubscription },
+    pods,
+    services: { spineRacks: 'auto', storageRacks: 0, cpuRacks: 0, mgmtRacks: 0 },
+    crahCatalogId: o.crahCatalogId,
+    marginM: 1,
+    podsPerWave: opts.podsPerWave ?? 2,
+    waveStart: defaultWaveStart(clone, hall.id),
+    autoSize: true,
+    crahStrategy: tpl.defaults.crahStrategy,
+    servicesZone: 'auto',
+    grid: { auto: true, orientation: 'x', columns: 1 },
+    crahWalls: 'auto',
+    budgets: 'hold', // rule 2: the solver owns the feeds, so the autosizer must not raise them
+  };
+  const r = autoSizeHall(clone, hall.id, req);
+  return r.ok ? { ok: true, pods, analysis: r.analysis, issues: r.issues, project: clone } : { ok: false, pods, shortfall: r.shortfall };
+}
+
+function warningsFor(c: Candidate & { ok: true }, project: Project): PowerBudgetWarning[] {
+  const out: PowerBudgetWarning[] = [];
+  const pw = c.analysis.power;
+  if (new Set(project.site.utility.map((f) => f.substation)).size < 2)
+    out.push({
+      code: 'single-substation',
+      message: '변전소가 하나뿐이라 N-1 여유가 없습니다. 가용 용량이 전체 용량과 같게 계산됩니다.',
+      messageEn: 'Only one substation, so there is no N-1 diversity: available capacity equals total capacity.',
+    });
+  if (pw.itPeakKW > pw.itDesignKW + EPS)
+    out.push({
+      code: 'peak-exceeds-design',
+      message: `IT 피크 ${Math.round(pw.itPeakKW)} kW가 설계 ${Math.round(pw.itDesignKW)} kW를 넘습니다. 예산은 설계 부하 기준입니다.`,
+      messageEn: `IT peak ${Math.round(pw.itPeakKW)} kW exceeds the design ${Math.round(pw.itDesignKW)} kW; the budget is met at the design load.`,
+    });
+  if (c.issues.some((i) => i.id.startsWith('layout-budget-limited-')))
+    out.push({
+      code: 'budget-limited-hall',
+      message: '홀 예산(IT·액체·공기)이 이 구성에 부족합니다. 유틸리티 판정과는 별개입니다.',
+      messageEn: 'A hall budget (IT, liquid or air) is short for this configuration. That is separate from the utility verdict.',
+    });
+  const nonPower = c.issues.filter((i) => i.severity === 'error' && i.domain !== 'power');
+  if (nonPower.length)
+    out.push({
+      code: 'non-power-errors',
+      message: `전원과 무관한 오류 ${nonPower.length}건이 있습니다(배치·네트워크 등). 이 구성은 레이아웃 작업이 더 필요합니다.`,
+      messageEn: `${nonPower.length} non-power error(s) remain (layout, network); this configuration needs further work.`,
+    });
+  return out;
+}
+
+function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW: number, feeds: { id: Id; capacityMVA: number }[], opts: PowerBudgetOptions): PowerBudgetProposal {
+  const pw = c.analysis.power;
+  const gpuRacks = c.project.equipment.filter((e) => e.hallId === opts.hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack').length;
+  return {
+    availableMW,
+    hallId: opts.hallId,
+    pods: c.pods,
+    feeds,
+    itDesignKW: pw.itDesignKW,
+    itPeakKW: pw.itPeakKW,
+    networkKW: pw.networkKW,
+    mechanicalKW: pw.mechanicalKW,
+    lossesKW: pw.lossesKW,
+    facilityKW: pw.facilityKW,
+    designPue: pw.designPue ?? pw.pue,
+    pue: pw.pue,
+    utilityRequiredMVA: pw.utilityRequiredMVA,
+    // Peak variant: the IT peak with mechanical and losses HELD AT DESIGN. `facilityKW` is
+    // `itDesignKW + mechanicalKW + lossesKW` (`power.ts:62`), and neither term is re-derived at
+    // peak IT, so this is an approximation and is labelled as one — not a second analysis.
+    utilityRequiredPeakMVA: (pw.itPeakKW + pw.mechanicalKW + pw.lossesKW) / SITE_PF / 1000,
+    utilityAvailableMVA: pw.utilityAvailableMVA,
+    marginMVA: pw.utilityAvailableMVA - pw.utilityRequiredMVA,
+    gpuRacks,
+    gpus: c.analysis.summary.gpus,
+    capexUSD: c.analysis.cost.capexUSD,
+    usdPerMWIT: c.analysis.cost.usdPerMWIT,
+    warnings: warningsFor(c, project),
+  };
+}
 
 /**
  * Solve for the largest pod count whose facility load fits within X megawatts.
@@ -154,12 +294,60 @@ export declare function feedsForBudget(project: Project, availableMW: number): {
  * Pure: `project` is never mutated. Deterministic: two identical solves produce byte-identical
  * proposals (verified 2026-09-21 over facilityKW, utilityRequiredMVA, gpuRacks, lost, feed
  * capacities, hall envelopes and the sorted issue-id list).
+ *
+ * A probe that does not fit geometrically ends the search with `no-fit` rather than being
+ * folded into "the budget ran out" — a space limit is not a power answer.
  */
-export declare function solvePowerBudget(
-  project: Project,
-  availableMW: number,
-  opts: PowerBudgetOptions,
-): PowerBudgetResult;
+export function solvePowerBudget(project: Project, availableMW: number, opts: PowerBudgetOptions): PowerBudgetResult {
+  return withCatalog(resolveCatalog(project, opts.library), (): PowerBudgetResult => {
+    if (!project.site.utility.length) return { kind: 'no-feeds' };
+    const maxPods = Math.max(1, Math.floor(opts.maxPods ?? DEFAULT_MAX_PODS));
+    const feeds = feedsForBudget(project, availableMW);
+    const at = (pods: number) => buildCandidate(project, feeds, pods, opts);
+
+    const one = at(1);
+    if (!one.ok) return { kind: 'no-fit', pods: 1, shortfall: one.shortfall };
+    if (!admits(one.analysis)) return { kind: 'below-minimum', availableMW, smallestMW: one.analysis.power.facilityKW / 1000 };
+    if (maxPods === 1) return { kind: 'solved', proposal: proposalFrom(one, project, availableMW, feeds, opts) };
+
+    const top = at(maxPods);
+    if (top.ok && admits(top.analysis)) return { kind: 'above-range', availableMW, maxPods, admittedMW: top.analysis.power.facilityKW / 1000 };
+    if (!top.ok) return { kind: 'no-fit', pods: maxPods, shortfall: top.shortfall };
+
+    // invariant: `lo` admits, `hi` does not
+    let lo = 1;
+    let hi = maxPods;
+    let best: Candidate & { ok: true } = one;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      const c = at(mid);
+      if (!c.ok) return { kind: 'no-fit', pods: mid, shortfall: c.shortfall };
+      if (admits(c.analysis)) {
+        lo = mid;
+        best = c;
+      } else hi = mid;
+    }
+
+    const proposal = proposalFrom(best, project, availableMW, feeds, opts);
+    if (opts.verifyMonotonic !== false) {
+      // The bisection is only correct if admission is monotone in pod count. That is measured on
+      // one project, so probe a few counts ABOVE the boundary: any that admits is a real
+      // counter-example and is reported rather than silently dropped.
+      for (const pods of [hi + 1, Math.floor((hi + maxPods) / 2), maxPods].filter((p, i, xs) => p > hi && p <= maxPods && xs.indexOf(p) === i)) {
+        const c = at(pods);
+        if (c.ok && admits(c.analysis)) {
+          proposal.warnings.push({
+            code: 'non-monotonic',
+            message: `${pods} 팟도 예산에 들어갑니다. 팟 수에 대한 단조성이 깨져 이 답이 최대가 아닐 수 있습니다.`,
+            messageEn: `${pods} pods also fits the budget: admission is not monotone in pod count here, so this answer may not be the maximum.`,
+          });
+          break;
+        }
+      }
+    }
+    return { kind: 'solved', proposal };
+  });
+}
 
 /**
  * Apply a proposal, returning a new project. Separate from `workload/apply.ts:152
@@ -169,4 +357,10 @@ export declare function solvePowerBudget(
  * A proposal is a PROPOSAL, not an authority: applying one is an ordinary user edit on the
  * normal undo path, and it writes only fields the user could have typed.
  */
-export declare function applyPowerBudgetProposal(project: Project, proposal: PowerBudgetProposal): Project;
+export function applyPowerBudgetProposal(project: Project, proposal: PowerBudgetProposal): Project {
+  return withCatalog(resolveCatalog(project), () => {
+    const c = buildCandidate(project, proposal.feeds, proposal.pods, { hallId: proposal.hallId });
+    if (!c.ok) throw new Error(`applyPowerBudgetProposal: ${proposal.pods} pods no longer fit hall ${proposal.hallId}`);
+    return c.project;
+  });
+}
