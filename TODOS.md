@@ -1,6 +1,9 @@
 # TODOS
 
-## Power-budget solver — UI (deferred from the core PR)
+Headings carry the status; the body carries the evidence. **OPEN** — not started.
+**PARTLY DONE** — one case fixed, the general mechanism or the remaining cases still open,
+and the body says which. **DONE** — finished and verified; kept for the reasoning.
+## OPEN · Power-budget solver UI (deferred from the core PR)
 
 **What:** Wire the power-budget solver into the web app — a solver worker, an available-MW
 input and result display in `PowerPanel`, and the en/ko strings.
@@ -55,7 +58,7 @@ greenfield ("맨땅의 부지에서 지어보기") was explicitly wanted too and
 its own candidate builder — `createReferenceProject` cannot inherit caller settings
 (`ReferenceOptions`, `layout/reference.ts:8-23`, has no such fields).
 
-## Layout generator issues are invisible on the real generate path
+## DONE · Generator issues on the real generate path
 
 **DONE 2026-09-22.** The diagnosis was narrower than this entry first assumed:
 `GenerationReportCard` already rendered issues, but it was blocked twice over — it read
@@ -89,7 +92,7 @@ second chance to see it in project validation.
 **Cons:** touches the generate path's result handling, which is on the undo path — verify the
 toast and the report card still behave.
 
-## Vendor rack-scale platforms silently skip 7 standards checks
+## PARTLY DONE · Racks that skip the shelf-based power checks
 
 **What:** Selecting a vendor rack-scale platform (`nvidia-gb300-nvl72`, `-gb200-`, `-vr-`) drops
 **PW-01, PW-02, PW-05, PW-06, PW-07, RK-01, RK-02** — the whole power and rack check family —
@@ -141,7 +144,7 @@ offers, **24 get no power and no rack checks**. They split into two unrelated ca
   missing data. If AC racks should be checked, that needs its own rules (rack PDU capacity,
   per-phase current), not these.
 
-## Undeclared racks inherit the hall profile and are judged against a standard they never claimed
+## PARTLY DONE · Undeclared racks inherit the hall profile
 
 **What:** `rackFormOf` falls back to the hall profile when an item declares no rack form
 (`if (declared) return declared; return profile.rackForm`). `rackPowerOf` then derives a busbar
@@ -181,7 +184,7 @@ item that declares no rack form, so a user-added rack hits the same path. Guardi
 opposite way from the vendor-busbar fix above and touches the same `rackFormOf` / `shelfClassOf`
 code, so design the two together.
 
-## No template or compute rack for the plain `orv3` rack form
+## OPEN · No template or compute rack for the plain `orv3` rack form
 
 **What:** `orv3` (21-inch OU, 48 V busbar, non-HPR) has a standards preset (`orv3-air-dhx`), a
 rack model (`rack-orv3`), a power shelf (`pshelf-orv3-18kw`), a purpose-built door heat exchanger
