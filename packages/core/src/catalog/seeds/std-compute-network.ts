@@ -292,6 +292,15 @@ export const GENERIC_COMPUTE_RACKS: CatalogItem[] = [
     'Generic air-cooled accelerator rack for 19-inch air templates (estimate).',
   ),
   genericRack(
+    composeRack({
+      node: node('node-ubb8-oam-air'), nodesPerRack: 4, rackModel: 'rack-orv3', id: 'ubb8-oam-air-orv3-4x', name: 'OAM / UBB air rack class (4 × 8-module nodes, 21-inch OU rack)',
+      powerShelves: { count: 2, ratingKW: 15, rackUnits: 1, weightKg: 18, capexUSD: 6_000 }, bbuShelves: { count: 2, rackUnits: 2, weightKg: 50, capexUSD: 12_000 },
+      color: '#34404a', source: 'estimate',
+    }),
+    'accel-node-8x',
+    'Air-cooled compute rack for the 21-inch OU air pod: 4 nodes × 6.8 kW = 27.2 kW (estimate) against 30 kW at N+1 (2 × 15 kW shelves); power zone 2 × 1 OU shelves + 2 × 2 OU battery shelves = 6 OU, 4 × 8 U nodes, 38 of 44 units used. The 48 mm frame carries 44.45 mm node rails (the frame declares mixed pitch); unit arithmetic here counts both as units, as the other composed racks do. Node count, shelf quantity and price are estimates.',
+  ),
+  genericRack(
     composeRack({ node: node('node-ubb8-oam-dlc-uqd'), nodesPerRack: 5, rackModel: 'rack-eia310-48u', id: 'ubb8-oam-dlc-uqd-eia48-5x', name: 'OAM / UBB DLC rack class (5 × 8-module nodes, 48U, UQD manifold)', color: '#34404a', source: 'estimate' }),
     'accel-node-8x',
     'Generic liquid-cooled accelerator rack for 19-inch liquid templates with a vertical UQD manifold (estimate).',

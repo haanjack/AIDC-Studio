@@ -205,7 +205,7 @@ from profile defaults and cited against a real document, for a rack with no decl
 Exposure now closed for `nvidia-groq3-lpx` (the one remaining catalog rack declaring nothing) and
 for any user-added rack, which was the general case this entry was about.
 
-## OPEN · No template or compute rack for the plain `orv3` rack form
+## DONE · No template or compute rack for the plain `orv3` rack form
 
 **What:** `orv3` (21-inch OU, 48 V busbar, non-HPR) has a standards preset (`orv3-air-dhx`), a
 rack model (`rack-orv3`), a power shelf (`pshelf-orv3-18kw`), a purpose-built door heat exchanger
@@ -227,3 +227,33 @@ a full-power shelf carries an airflow condition.
 
 **Blocked by / needs:** the exact-array assertions (`STANDARD_IDS` and the `LAYOUT_TEMPLATES` id
 list) must be updated with the new template.
+
+**DONE 2026-09-23.** Two additions, no invented vendor product:
+
+- `ubb8-oam-air-orv3-4x` (`catalog/seeds/std-compute-network.ts`) — 4 × `node-ubb8-oam-air` on
+  `rack-orv3` with 2 × 18 kW shelves and 2 battery shelves. **38 of 44 units**, **27.2 kW**.
+- `std-orv3-air-dhx-du` (`layout/templates/index.ts`) — 2 × 10 racks, `containment: 'none'`,
+  V1 aisles, `cdu-inrack-rpu`, new `ACCEPTS_ORV3_AIR` slot rule.
+
+The 30 kW interlock this entry predicted holds, and is now asserted
+(`packages/core/test/templates-orv3-air.test.ts`, 8 tests): PW-01 limit **2 × 15 = 30 kW** against
+27.2 kW, which is exactly the `rdhx-door-orv3` rating. The rack is **fully checked**, the opposite of
+the vendor-rack hole above.
+
+The PW-02 caveat is real and kept visible rather than tuned away: a full 18 kW shelf draws
+18 kW / 47.5 V = **378.9 A against a 360 A still-air connector**, and passes at limit 500 A only with
+`shelfAirflowLFM` ≥ 300. Both branches are asserted, and the template notes say so.
+
+**Containment is `none` on purpose.** `PodTemplate.containment` accepts only
+`hot-aisle | cold-aisle | none` (`layout/generate.ts:46`) — the `'rdhx'` value in `types.ts:1137` is
+a facility white-space attribute, a different field. Rear doors remove heat at the rack, which is the
+reason to deploy them, so there is no aisle to contain.
+
+**Known limitation, stated in the template notes:** the layout generator never writes
+`meta.rdhxDoorKW` — only `engines/coolingTopology.ts:523` does, when the user applies the rack-door
+topology from the Cooling panel. So the template lays out the racks; it does not attach the doors.
+
+One stale test expectation was updated rather than worked around: `templates-standard.test.ts` had
+`expect(templateIdForPreset('orv3-air-dhx')).toBe(DEFAULT_TEMPLATE_ID)` — the fallback that existed
+*because* this gap existed. The test is named "every preset maps to a standard template"; for this
+preset that is only true now.

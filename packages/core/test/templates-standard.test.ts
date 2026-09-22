@@ -33,7 +33,7 @@ import { termRe } from './guard-terms.ts';
  * Eligibility is decided by declared standards only; vendor platforms plug into standard templates as instances.
  */
 
-const STANDARD_IDS = ['std-orv3-hpr-liquid-du', 'std-orv3-hpr-rackscale-du', 'std-orw-liquid-sidecar-du', 'std-eia-air-du', 'std-eia-liquid-uqd-du'];
+const STANDARD_IDS = ['std-orv3-hpr-liquid-du', 'std-orv3-hpr-rackscale-du', 'std-orv3-air-dhx-du', 'std-orw-liquid-sidecar-du', 'std-eia-air-du', 'std-eia-liquid-uqd-du'];
 const rules = (e: { reasons: { rule: string }[] } | undefined) => (e?.reasons ?? []).map((r) => r.rule);
 const get = (id: string) => findCatalogItem(id)!;
 
@@ -236,7 +236,8 @@ describe('DO-1 new-project wizard: presets', () => {
   it('every preset maps to a standard template', () => {
     expect(templateIdForPreset('orw-liquid-sidecar')).toBe('std-orw-liquid-sidecar-du');
     expect(templateIdForPreset('eia-liquid-uqd')).toBe('std-eia-liquid-uqd-du');
-    expect(templateIdForPreset('orv3-air-dhx')).toBe(DEFAULT_TEMPLATE_ID);
+    // until 2026-09-23 this preset had no template of its own and fell back to DEFAULT_TEMPLATE_ID
+    expect(templateIdForPreset('orv3-air-dhx')).toBe('std-orv3-air-dhx-du');
     expect(standardTemplatesFor('eia-310-19').map((t) => t.id)).toEqual(['std-eia-air-du', 'std-eia-liquid-uqd-du']);
   });
 });
