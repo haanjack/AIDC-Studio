@@ -144,7 +144,7 @@ offers, **24 get no power and no rack checks**. They split into two unrelated ca
   missing data. If AC racks should be checked, that needs its own rules (rack PDU capacity,
   per-phase current), not these.
 
-## PARTLY DONE · Undeclared racks inherit the hall profile
+## DONE · Undeclared racks inherit the hall profile
 
 **What:** `rackFormOf` falls back to the hall profile when an item declares no rack form
 (`if (declared) return declared; return profile.rackForm`). `rackPowerOf` then derives a busbar
@@ -179,10 +179,31 @@ helper's placeholder default, not measured; its own classification note says "ph
 published". Declaring a 19-inch form for it would have invented the very data this file refuses to
 invent elsewhere.
 
-**Still open:** the general mechanism. `rackFormOf` still falls back to the hall profile for ANY
-item that declares no rack form, so a user-added rack hits the same path. Guarding it pulls the
-opposite way from the vendor-busbar fix above and touches the same `rackFormOf` / `shelfClassOf`
-code, so design the two together.
+**DONE 2026-09-23 — the general mechanism.** Designed together with the vendor-busbar fix above, as
+this entry asked. New `declaresRackIdentity(item)` (`engines/standardsChecks.ts`) is true when the
+ITEM declares a rack form, a power interface or a power shelf. When it is false the shelf path is
+skipped and the same `not-modelled` PW-01 row is emitted with its own reason. No standard is cited,
+for the same reason as the vendor-busbar row: no document describes that rack.
+
+The two fixes pull the same way, not opposite ways, once the line is drawn at **what the hall can
+know**. The frame checks still inherit the profile — a rack does physically stand in whatever frame
+the hall uses — but a power shelf is a component *inside* the rack, which the hall cannot determine.
+
+Measured before the fix on a 10 kW rack declaring nothing, and now covered by
+`packages/core/test/standards-undeclared-rack.test.ts` (7 tests):
+
+| profile | rule | before | after |
+|---|---|---|---|
+| `orv3-hpr-liquid` | PW-02 | `pass` basis=**standard**, cites ORv3 HPR 33 kW Power Shelf Rev 0.3: "shelf output 33 kW / 49 V = 673.5 A vs output connector 700 A" | not emitted |
+| `orv3-air-dhx` | PW-02 | **`finding`** basis=standard, cites ORv3 48V Power Output Connector Rev 2.0: "378.9 A vs output connector 360 A" | not emitted |
+| both | PW-01 | shelf-based `pass` | one `not-modelled` row, no `standardId` |
+| `eia-air` | — | no rows | unchanged (AC-PDU has no DC shelf by design) |
+
+The second row is the one that mattered: a **false finding** — it became an Issue — built entirely
+from profile defaults and cited against a real document, for a rack with no declared shelf at all.
+
+Exposure now closed for `nvidia-groq3-lpx` (the one remaining catalog rack declaring nothing) and
+for any user-added rack, which was the general case this entry was about.
 
 ## OPEN · No template or compute rack for the plain `orv3` rack form
 
