@@ -9,7 +9,7 @@ const standards: Record<string, string> = {
   'standards.ui.hint': '랙 폼, 랙 전원, 액체 인터페이스, 공기측, 시설 사전점검 기준입니다. 템플릿, 카탈로그 필터, 점검, 도면, BOM이 이 프로필을 따릅니다.',
   'standards.ui.none': '이 프로젝트에는 표준 프로필이 없어 표준 파라미터 점검을 실행하지 않습니다.',
   'standards.ui.setProfile': '프로필 설정',
-  'standards.ui.inferredBanner': '배치된 장비에서 추론했습니다 — 확인하십시오. 확정하기 전까지 표준 점검 결과는 정보로만 표시합니다.',
+  'standards.ui.inferredBanner': '배치된 장비에서 추론했습니다. 확인하십시오. 확정하기 전까지 표준 점검 결과는 정보로만 표시합니다.',
   'standards.ui.confirm': '프로필 확정',
   'standards.ui.hallOverridesOffer': '이 프로필과 다른 홀이 {n}개 있습니다 (장비에서 추론).',
   'standards.ui.hallOverridesOffer_one': '이 프로필과 다른 홀이 {n}개 있습니다 (장비에서 추론).',

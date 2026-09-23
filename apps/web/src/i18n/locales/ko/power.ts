@@ -240,7 +240,7 @@ const power: Record<string, string> = {
   'power.source.estimate': '추정',
   'power.ups.sizing': 'UPS 블록: {blocks} × {modules}모듈 + catcher {modules} (N = {n}) — 최대 블록 부하 {pct}, 조건 {cont} (단일 고장 {count}건). 정상 및 모든 단일 버스웨이 회로 / 열 측 배전 고장에서 각 블록 ≤ 100 %가 되도록 산정.',
   'power.ups.sizingOverride': '사용자 지정 구성 (power.upsBlocks).',
-  'power.ups.sizingFail': 'N-1 조건을 만족하지 못합니다 — 설계 점검 이슈를 확인하세요.',
+  'power.ups.sizingFail': 'N-1 조건을 만족하지 못합니다. 설계 점검 이슈를 확인하세요.',
   'power.infra.rppRule': '버스웨이/RPP 수 = 전력 플레인의 열 측별 회로 수 ({profile} 연속 한계, 정격의 {limit}). 단선도·BOM·일정이 같은 값을 씁니다.',
   'power.rooms.title': '전기실',
   'power.rooms.col.room': '전기실',

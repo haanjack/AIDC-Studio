@@ -544,7 +544,7 @@ export function CameraRig({
     const look = dirFromYawPitch(f.yaw, f.pitch);
     tmp.target.copy(camera.position).addScaledVector(look, 4);
     camera.lookAt(tmp.target);
-    if (c) c.target.copy(tmp.target); // seamless hand-back to orbit
+    if (c) c.target.copy(tmp.target); // hand back to orbit without a jump
   });
 
   if (typeof window !== 'undefined' && window.__AIDC_VIEWER_FLAGS?.controls === false) return null;

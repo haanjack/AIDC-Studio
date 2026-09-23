@@ -25,7 +25,7 @@ const docs: Record<string, string> = {
   'docs.deploy.building': '생성 중…',
   'docs.deploy.error': '배포 번들 생성 오류: {msg}',
   'docs.deploy.summary': '랙 {racks}대 · 웨이브 {waves}개',
-  'docs.deploy.labelNote': '케이블 라벨은 NVIDIA DU-10438 항목(출발·도착·포트·종류/길이·BSN)을 TIA-606 형식을 참고한 식별자로 표기합니다 — TIA-606 준수를 주장하지 않습니다.',
+  'docs.deploy.labelNote': '케이블 라벨은 NVIDIA DU-10438 항목(출발·도착·포트·종류/길이·BSN)을 TIA-606 형식을 참고한 식별자로 표기합니다. TIA-606 준수를 주장하지 않습니다.',
   'docs.nos.title': '스위치 설정',
   'docs.nos.desc': 'IP 계획과 케이블 스케줄로 만든 스위치별 NOS 파일(호스트명, 루프백, BGP unnumbered / ECMP, RoCE 무손실 QoS, MTU, 브레이크아웃, LLDP). "verify" 주석이 붙은 줄은 확인되지 않은 구문입니다. 번들마다 가정과 출처를 담은 README가 있습니다.',
   'docs.nos.target': 'NOS',

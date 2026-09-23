@@ -134,13 +134,13 @@ const catalog: Record<string, string> = {
   'catalog.image.credit.thumbnail': '카탈로그 3D 모델의 렌더링 (변환 에셋).',
   'catalog.image.credit.schematic': '치수와 U-map으로 생성한 정면 도식 — 제품 사진이 아닙니다.',
   'catalog.image.credit.user': '사용자가 첨부한 이미지.',
-  'catalog.image.noPhotos': '벤더 제품 사진은 라이선스 문제로 내장하지 않습니다 — 제품 링크를 참고하세요.',
+  'catalog.image.noPhotos': '벤더 제품 사진은 라이선스 문제로 내장하지 않습니다. 제품 링크를 참고하세요.',
   'catalog.image.upload': '이미지',
   'catalog.image.uploadHint': 'PNG / JPEG / WebP, 1 MB 이하 — 항목과 함께 저장되며 렌더링/도식 대신 표시됩니다.',
   'catalog.image.choose': '이미지 업로드',
   'catalog.image.remove': '제거',
   'catalog.image.badType': 'PNG, JPEG, WebP 이미지만 첨부할 수 있습니다.',
-  'catalog.image.tooBig': '이미지가 {kb} KB입니다 — 한도는 1 MB입니다.',
+  'catalog.image.tooBig': '이미지가 {kb} KB입니다. 한도는 1 MB입니다.',
   'catalog.image.readError': '파일을 읽지 못했습니다.',
 
   // ── 편집기 ──
@@ -249,7 +249,7 @@ const catalog: Record<string, string> = {
   'catalog.val.switch': '스위치는 switch 블록이 필요합니다',
   'catalog.val.nodesGpus': 'compute: 랙당 노드 × 노드당 GPU ≠ GPU 수',
   'catalog.val.imageType': '이미지는 PNG / JPEG / WebP data URL이어야 합니다',
-  'catalog.val.imageSize': '이미지가 {kb} KB입니다 — 한도는 1 MB',
+  'catalog.val.imageSize': '이미지가 {kb} KB입니다. 한도는 1 MB',
 
   // ── 저장 위치 안내 (F7) ──
   'catalog.save.toast': "'{name}' 저장됨 → {layer}",

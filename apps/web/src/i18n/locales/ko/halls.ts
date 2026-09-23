@@ -35,6 +35,6 @@ const halls: Record<string, string> = {
   'halls.toast.added': '{name}을(를) 추가했습니다',
   'halls.toast.renamed': '홀 이름을 {name}(으)로 변경했습니다',
   'halls.toast.duplicated': '{name}(으)로 복제했습니다',
-  'halls.toast.removed': '{name}을(를) 삭제했습니다 — Ctrl+Z로 되돌릴 수 있습니다',
+  'halls.toast.removed': '{name}을(를) 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다',
 };
 export default halls;
