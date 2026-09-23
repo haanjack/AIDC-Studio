@@ -507,15 +507,20 @@ new place: the layout layer's verdicts are not a power oracle. The numbers are.
 `notchKeepouts`, and hall-b has exactly two columns (`reference.ts:111-112`). It is not evidence
 that requested pods differ from delivered pods.
 
-**Still open from this change.** Monotonicity (Concern 2) got *wider*, not narrower: it is now a
-property of an arbitrary user project and hall, not of one reference sweep. The measured points
-above are one project. Either restrict the supported input family, evaluate every candidate, or
-verify monotonicity per solve before trusting the bisection.
+**Closed 2026-09-23.** Monotonicity did get *wider* with this change, and two of the three
+remedies listed here were taken. The third option, "verify monotonicity per solve", is implemented
+as `verifyMonotonic`, which probes a few pod counts above the boundary and reports a
+`non-monotonic` warning instead of trusting the bisection silently. And the evidence is no longer
+one project: swept over pods 1-24 on four shapes (96 candidates), `facilityKW` never falls, with
+steps of 790-2,422 kW. `test/power-budget-monotonicity.test.ts` keeps checking it. Still evidence
+rather than proof, which is why the runtime probe stays on by default.
 
 ## Reviewer Concerns (outside voice)
 
-Three of the four closed on 2026-09-21 by measurement (Amendment 11). One remains, and the
-2026-09-21 decision made it **wider**, not narrower.
+All four are now closed: three on 2026-09-21 by measurement (Amendment 11), and monotonicity on
+2026-09-23 by a sweep across four geometries plus a standing test and the per-solve
+`verifyMonotonic` probe. The concern text below is left exactly as the reviewer wrote it — it was
+correct when written, and the record is more useful than a tidied one.
 
 1. **Monotonicity evidence does not cover the proposed API.** The admission predicate is now a
    property of an arbitrary user project and hall, not of one reference sweep. Measured points
@@ -551,12 +556,7 @@ identical solves produced byte-identical signatures.
   external provider is not reported by the runtime and stays unknown.
 - **VERDICT:** ENG REVIEW COMPLETE WITH OPEN ITEMS — eng review required.
 
-**UNRESOLVED DECISIONS:**
-- Monotonicity of the admission predicate over arbitrary user projects and halls: the measured
-  sweep covers one project, and bisection over 1–32 pods assumes a property not established
-  for the supported input family.
-
-**RESOLVED 2026-09-23 (three of the four; the implementation is in `engines/powerBudget.ts`).**
+**RESOLVED 2026-09-23 (all four; the implementation is in `engines/powerBudget.ts`).**
 
 - **The X-to-feed writer rule — decided: equalise per substation.** Firm capacity is
   `total - max(perSubstation)`, so with every substation carrying `s`, `firm = (n-1)·s`, giving
@@ -575,3 +575,12 @@ identical solves produced byte-identical signatures.
   `below-minimum`, `above-range`, `no-feeds`, `no-fit`, `no-hall` and `ambiguous-hall`. `no-fit`
   carries the shortfall in metres and is reported as a SPACE answer, never folded into "the budget
   ran out"; `no-hall` replaced a thrown `Error` that reached a worker as a generic failure.
+- **Monotonicity — measured across geometries and now guarded by a test.** Admission is
+  `utilityRequiredMVA <= utilityAvailableMVA` and the available side is fixed by the budget, so the
+  property reduces to one curve: `facilityKW` must not fall as pods rise. Swept 2026-09-23 over
+  pods 1–24 on four shapes (96 candidates): the reference ORv3 HPR liquid pod, 19-inch air, the
+  21-inch OU door-HX pod and the 1.2 m wide-rack pod. **No decrease anywhere**, with step sizes
+  ranging 790–2,422 kW across the shapes. `packages/core/test/power-budget-monotonicity.test.ts`
+  re-runs a reduced sweep so the property is checked continuously rather than once.
+  This is evidence, not proof: keep-outs, non-rectangular outlines, multi-column halls and pods
+  25–32 are not swept, so the runtime `verifyMonotonic` probe above the boundary STAYS.

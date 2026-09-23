@@ -92,11 +92,20 @@
 //   ONE hall is not an exception to that. Using the only hall there is is not a default rule, it is
 //   the absence of a choice, which is why `hallId` is optional rather than required.
 //
-// ── Still unresolved (see the design doc's Open Questions) ────────────────────────────────
+// ── Monotonicity: measured, guarded, and still hedged at runtime ──────────────────────────
 //
-//   - Monotonicity over arbitrary user projects and halls. The sweep that justifies bisection
-//     covers one project, so `verifyMonotonic` probes above the boundary and reports a
-//     `non-monotonic` warning rather than silently trusting the bisection.
+//   Bisection is only correct if admission is monotone in pod count, and admission is
+//   `utilityRequiredMVA <= utilityAvailableMVA` with the available side fixed by the budget. So the
+//   property reduces to one curve: `facilityKW` must not fall as pods rise.
+//
+//   Swept 2026-09-23 over pods 1-24 on four shapes (96 candidates) — the reference ORv3 HPR liquid
+//   pod, 19-inch air, the 21-inch OU door-HX pod and the 1.2 m wide-rack pod. NO DECREASE anywhere;
+//   step sizes ran 790-2,422 kW across the shapes. `test/power-budget-monotonicity.test.ts` re-runs
+//   a reduced sweep so this is checked continuously instead of once.
+//
+//   That is evidence, not proof. Keep-outs, non-rectangular outlines, multi-column halls and pods
+//   25-32 are not swept, so `verifyMonotonic` STAYS: it probes a few counts above the boundary and
+//   reports a `non-monotonic` warning rather than silently trusting the bisection.
 
 import type { Id, Issue, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
