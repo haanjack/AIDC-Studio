@@ -58,16 +58,37 @@ caught that one; a defect in branch selection or in the staleness guard would ha
 ## OPEN · No AC-side power rules for 19-inch racks
 
 **What:** of the 29 platforms a template offers, 24 get no power and no rack checks. **21 of them
-are nineteen-inch `ac-pdu` racks**, and this is NOT a data gap: PW-01 / PW-02 / PW-05 check a DC
-busbar power shelf, which an AC-PDU rack does not have by design. A `not-modelled` row there
-would wrongly imply missing data, which is why they were deliberately left alone when the
-vendor-busbar case was fixed.
+are nineteen-inch `ac-pdu` racks.** PW-01 / PW-02 / PW-05 check a DC busbar power shelf, which an
+AC-PDU rack does not have by design, so a `not-modelled` row there would wrongly imply missing
+data — which is why they were left alone when the vendor-busbar case was fixed.
 
-**What it would take:** their own rules — rack PDU capacity and per-phase current — as new ids in
-the PW family, not a reuse of the shelf rules.
+**Corrected 2026-09-23.** This entry first said the gap was "NOT a data gap", only missing rules.
+That is half wrong, and measuring it before starting is what caught it. It is three gaps:
 
-**Why it matters for completeness:** it is the largest remaining hole in standards coverage, 21
-of 29 platforms, and the only one that is a missing *feature* rather than missing vendor data.
+- **No rules.** Nothing checks an AC rack today.
+- **No model field.** `ItemRackPower` (`standards/types.ts:149`) is
+  `{ interface, nominalV, rangeV, busbarRatingA?, busbarRatingKW?, busbarCooling?, itConnectorA? }`
+  — every optional field is busbar-side. There is nowhere to put a PDU rating, a phase count or a
+  breaker size.
+- **No catalog data.** No 19-inch rack PDU is modelled anywhere. `composeRack` already accepts a
+  `pdu?: { count, ratingKW, rackUnits?, capexUSD? }` option, but no seed uses it, so every composed
+  19-inch rack has zero PDU information.
+
+**What the racks do declare:** `rack-eia310-42u` / `-48u` / `rack-48u-800x1200` carry
+`rackPower: { interface: 'ac-pdu', nominalV: 415, rangeV: [380, 440] }`, and `paramSources.rackPower`
+grades it `E(...)` — an estimate, "AC rack PDU class; voltage from the site power profile".
+
+**The basis problem.** EIA-310 is a paid standard and the catalog records it as
+`std('eia-310@e', ..., 'estimate', { note: 'paid standard, not read; only the unit pitch is used' })`.
+It cannot supply AC limits. What CAN: the codebase already cites continuous-load rules — NEC 80 % /
+IEC 1.0 in `powerPaths.ts continuousLimitRule`, and `whipNecA` / `whipIecA` in `SHELF_BASIS`. That is
+a defensible anchor for per-phase continuous current, but the PDU rating it derates must first exist
+as catalog data.
+
+**Size, honestly:** model field + catalog PDU data + new PW rule ids. Not the cheap self-contained
+win the first version of this entry implied.
+
+**Why it still matters:** it is the largest remaining hole in standards coverage, 21 of 29 platforms.
 
 ## PARTLY DONE · Vendor rack-scale racks have no published shelf data
 
