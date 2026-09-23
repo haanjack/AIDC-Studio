@@ -4,59 +4,38 @@ Open work only. Finished items are removed — their reasoning lives in the comm
 them, not here. **OPEN** — not started. **PARTLY DONE** — one case fixed, the rest still open,
 and the body says which.
 
-## PARTLY DONE · No AC-side power rules for 19-inch racks
+## OPEN · An AC rack is reported but never checked
 
-**The gap:** of the 29 platforms a template offers, 24 get no power and no rack rows, and **21 of
-them are nineteen-inch `ac-pdu` racks**. The DC shelf rules genuinely do not apply to them —
-PW-01 / PW-02 / PW-05 judge a DC busbar power shelf, which an AC rack has none of by design — but
-saying nothing reads as "checked and clean".
+**What is missing:** no rule checks a nineteen-inch AC rack. `PW-11` says the DC shelf rules do
+not apply to one and names what would enable a real check; it checks nothing itself. 21 of the 29
+platforms a template offers are AC racks, so this is the largest remaining hole in coverage.
 
-**DONE 2026-09-23 — two of the three gaps.**
+**Catalog data comes first.** Nothing declares `rackPower.pduRatingA` / `pduCount` / `pduPhases` —
+the fields exist, no item sets them — and no 19-inch rack PDU is modelled. `composeRack` already
+accepts `pdu?: { count, ratingKW, rackUnits?, capexUSD? }`, unused by every seed.
 
-- **The silence.** A declared AC compute rack now emits one `PW-11 / not-modelled` row naming the
-  checks that do not apply and why. No standard is cited: EIA-310 is recorded in the catalog as a
-  paid standard that was not read (only its unit pitch is used), so nothing describes an AC rack's
-  limits. Report-only, never an `Issue`. Covered by `packages/core/test/standards-ac-racks.test.ts`.
-- **The model field.** `ItemRackPower` (`standards/types.ts`) gained optional `pduRatingA`,
-  `pduCount` and `pduPhases`. Every other optional on that type is busbar-side, so before this an
-  AC rack had nowhere to declare what feeds it.
+**Do not fill those ratings from nothing.** EIA-310 is recorded in the catalog as a paid standard
+that was not read, so it cannot supply AC limits. Inventing a PDU rating is the same act this
+project refused for the vendor shelves below.
 
-**Two decisions worth keeping.**
+**The basis for the rule, once a rating exists:** the continuous-load derating the codebase
+already cites — NEC 80 % / IEC 1.0 in `powerPaths.ts continuousLimitRule`, and `whipNecA` /
+`whipIecA` in `SHELF_BASIS`.
 
-- The row is gated to `item.category === 'gpu-rack'`, matching the RK-01 not-modelled row. Measured:
-  without that gate a generated hall went from 1 row to 4, because its storage, CPU, management and
-  network racks are AC too — noise that says nothing about a platform choice.
-- It is gated on the ITEM declaring AC, not on the hall profile (`!inheritedIdentity`). A rack that
-  declares nothing is AC only because the profile says so, and the hall does not decide what a rack
-  is. Same line drawn for the shelf path.
+**Note for whoever adds it:** PW-01 through PW-11 are taken, and `ruleId` is a plain `string`
+(`types.ts:1104`), not a union — nothing registers or validates a new id, so a new rule must be
+kept consistent by hand.
 
-**Still open — the third gap, which is the actual checking.**
+## OPEN · Vendor rack-scale shelf data is not published
 
-- **No AC rule exists.** `PW-11` reports that nothing was checked; it does not check anything.
-- **No catalog data.** No item declares the new fields yet, and no 19-inch rack PDU is modelled.
-  `composeRack` already accepts `pdu?: { count, ratingKW, rackUnits?, capexUSD? }`, unused by every
-  seed.
-- **The basis for a real rule** is the continuous-load derating the codebase already cites — NEC 80 %
-  / IEC 1.0 in `powerPaths.ts continuousLimitRule`, and `whipNecA` / `whipIecA` in `SHELF_BASIS`. It
-  derates a rating that has to exist first, so catalog data comes before the rule.
-- **Note for whoever adds it:** PW-01 through PW-10 were already taken, and `ruleId` is a plain
-  `string` (`types.ts:1104`), not a union — nothing registers or validates a new id, so a new rule
-  must be kept consistent by hand.
-
-## PARTLY DONE · Vendor rack-scale racks have no published shelf data
-
-**Done:** a `vendor-busbar` rack now emits one `PW-01 / not-modelled` row naming the checks that
-did not run and why (`engines/standardsChecks.ts`), covered by
-`packages/core/test/standards-vendor-busbar.test.ts`.
-
-**Still open — the data itself.** 3 NVIDIA rack-scale platforms. External research (NVL72
-reference architecture "components"; DGX GB user guide "hardware") yields `slots` 6, `psuKW` 5.5,
-`shelfKW` 33 and `redundancy` N+N, but not `heightOU`, `ratedKWAtRedundancy`, the
-`[no-load, full-load]` output voltage pair, `outputConnector` amps or `acInputs` — all required by
-`ItemPowerShelf`. The GB300-specific DGX guide is a 404 and the GB200 safety / compliance pages
-carry no electrical ratings, so the figures found are GB200's and must not be inherited across
-generations. Rack power is published as 142 kW (GB300 RA) and ~120 kW (GB200 guide) against our
-136 kW estimate — three numbers, at least two products.
+**Blocked on data, not on work.** Three NVIDIA rack-scale platforms declare no power shelf, so the
+shelf checks cannot run against them. Research yields `slots` 6, `psuKW` 5.5, `shelfKW` 33 and
+`redundancy` N+N, but not `heightOU`, `ratedKWAtRedundancy`, the `[no-load, full-load]` output
+voltage pair, `outputConnector` amps or `acInputs` — all required by `ItemPowerShelf`. The
+GB300-specific DGX guide is a 404 and the GB200 safety / compliance pages carry no electrical
+ratings, so the figures found are GB200's and must not be inherited across generations. Rack power
+is published as 142 kW (GB300 RA) and ~120 kW (GB200 guide) against our 136 kW estimate — three
+numbers, at least two products.
 
 **Do NOT close this by inheriting ORv3 HPR parameters.** The GB200 note records a 1,400 A busbar
 where ORv3 HPR declares a 100 A IT connector and a 700 A shelf output connector, and the frames
