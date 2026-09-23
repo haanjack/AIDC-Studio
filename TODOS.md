@@ -4,32 +4,6 @@ Open work only. Finished items are removed — their reasoning lives in the comm
 them, not here. **OPEN** — not started. **PARTLY DONE** — one case fixed, the rest still open,
 and the body says which.
 
-## OPEN · The solver reports no tokens and no training time
-
-**What:** `PowerBudgetProposal` carries the admission arithmetic, the power decomposition, and
-gpus / capex — and nothing about what the compute produces. The design doc's own Success Criteria
-ask for `timeToTrainDays` for a named workload. The shipped core does not have it.
-
-**Why it matters:** "megawatts in, tokens out" is the product's stated claim. Today the solver
-answers the megawatts half only.
-
-**Blocked on Open Questions 1–3** (`docs/designs/power-budget-solver.md`). These are the
-function's signature and they are product decisions, not implementation details:
-
-1. **Default workload.** The reference project ships `wl-pretrain-405b` (gpuShare 0.8) and
-   `wl-infer-moe` (0.2) with no `presetId`; pretrain returns `timeToTrainDays` 308.857 and
-   `tokensPerSec` 612,490.2 at the default 4 pods. Confirm as the default, and decide what the
-   solver returns when a project carries no workload at all.
-2. **Capacity or production — and whose power?** `WorkloadAnalysis.tokensPerKWh`
-   (`workload.ts:250`) divides by the **annual** `pue`, which is correct for an energy figure,
-   while design PUE is correct for sizing against a peak budget. Reconciling them to one number
-   makes one of them wrong. Decide which the headline reports. Separately, `tokensPerKWh`
-   multiplies a per-workload `avgPowerKW` by a facility-wide PUE ratio, which under `gpuShare`
-   0.8 / 0.2 is an allocation assumption, not an identity.
-3. **Two gpus-per-MW numbers.** Max-Q publishes `gpusPerMWStatic` / `gpusPerMWDynamic` at rack
-   level; the solver's figure is facility level and includes mechanical and losses. They will not
-   agree, and publishing both without saying which is which invites the wrong comparison.
-
 ## OPEN · Greenfield: solving on an empty site
 
 **What:** v1 searches by cloning the user's project and growing one hall

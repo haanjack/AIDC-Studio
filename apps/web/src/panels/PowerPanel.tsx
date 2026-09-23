@@ -671,6 +671,49 @@ function PowerBudgetCard() {
           </div>
           <p className="hint">{tr('power.budget.result.peak', { mva: fmt2(p.utilityRequiredPeakMVA) })}</p>
           <p className="hint">{tr('power.budget.result.feeds', { feeds: p.feeds.map((f) => `${f.id} ${fmt2(f.capacityMVA)} MVA`).join(', ') })}</p>
+
+          {/* What the configuration produces. The demand-limited note is NOT rendered here: the
+              core already emits it as a warning and the warning list below prints it. */}
+          <div style={{ marginTop: 12 }} data-power-budget-production>
+            <h4>{tr('power.budget.result.production')}</h4>
+            {!p.production && <p className="hint">{tr('power.budget.result.noWorkload')}</p>}
+            {p.production && (
+              <div className="grid-3">
+                {p.production.training?.timeToTrainDays != null && (
+                  <Stat
+                    label={tr('power.budget.result.trainingDays')}
+                    value={tr('power.budget.result.trainingDaysUnit', { days: fmt1(p.production.training.timeToTrainDays) })}
+                    delta={tr('power.budget.result.trainingGpus', { gpus: fmtInt(p.production.training.gpus), id: p.production.training.workloadId })}
+                  />
+                )}
+                {p.production.training?.tokensPerSec != null && (
+                  <Stat label={tr('power.budget.result.trainingTput')} value={`${fmtInt(p.production.training.tokensPerSec)} tok/s`} />
+                )}
+                {p.production.inference?.outputTokensPerSec != null && (
+                  <Stat
+                    label={tr('power.budget.result.inferenceTokens')}
+                    value={`${fmtInt(p.production.inference.outputTokensPerSec)} tok/s`}
+                    delta={tr('power.budget.result.inferenceGpus', { gpus: fmtInt(p.production.inference.gpus), id: p.production.inference.workloadId })}
+                  />
+                )}
+                {p.production.tokensPerKWh && (
+                  <Stat
+                    label={tr('power.budget.result.tokensPerKWh')}
+                    value={fmtInt(p.production.tokensPerKWh.production)}
+                    delta={tr('power.budget.result.tokensPerKWhBoth', { prod: fmtInt(p.production.tokensPerKWh.production), cap: fmtInt(p.production.tokensPerKWh.capacity) })}
+                  />
+                )}
+                <Stat
+                  label={tr('power.budget.result.gpusPerMW')}
+                  value={fmtInt(p.gpusPerMW.facility)}
+                  delta={p.gpusPerMW.rack != null
+                    ? tr('power.budget.result.gpusPerMWBoth', { facility: fmtInt(p.gpusPerMW.facility), rack: fmtInt(p.gpusPerMW.rack) })
+                    : tr('power.budget.result.gpusPerMWFacilityOnly', { facility: fmtInt(p.gpusPerMW.facility) })}
+                />
+              </div>
+            )}
+            <p className="hint">{tr('power.budget.result.gpusPerMWHint')}</p>
+          </div>
           {p.warnings.map((w) => <p className="hint" key={w.code} data-power-budget-warning={w.code}>{say(w)}</p>)}
           <div style={{ marginTop: 10 }}>
             <button className="btn primary" onClick={() => applyProposal(p)} disabled={!!busy}>{tr('power.budget.apply')}</button>

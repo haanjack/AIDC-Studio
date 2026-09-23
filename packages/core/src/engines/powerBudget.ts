@@ -65,15 +65,30 @@
 //   expansion heuristic; here the round-trip criterion asserts `utilityAvailableMVA == X/0.95`
 //   exactly, and a 0.5 step would break it.
 //
+//   WHAT THE CONFIGURATION PRODUCES (Open Questions 1-3, all three settled by the user).
+//   OQ1: the project's OWN workloads are used, and when it carries none the `production` block is
+//        omitted rather than filled from a substitute workload — `engines/index.ts:78` filters to
+//        workloads declaring `training` or `inference`, so an empty list is reachable, not a bug.
+//   OQ2: `tokensPerKWh` is reported over BOTH divisors and neither is called the truth. The annual
+//        pue matches `WorkloadAnalysis.tokensPerKWh` and the Workload panel; the design pue matches
+//        what this solver sizes against. Measured 1.1489 against 1.1972, about 4 % apart.
+//   OQ3: `gpusPerMW` is reported over BOTH denominators. Max-Q divides by the rack ALLOCATION
+//        budget (mechanical and losses excluded) and does not move with the site budget at all;
+//        this solver divides by facility power. Measured 529.4 against 455.4.
+//
+//   MEASURED, AND THE REASON INFERENCE IS NOT A HEADLINE: across 2 and 3 pods the inference
+//   workload's `outputTokensPerSec` (180,000), `outputCapacityTokensPerSec` (180,260),
+//   `requestedOutputTokensPerSec`, `servedRequestsPerSec` and `totalTokensPerSec` are ALL
+//   identical while its GPUs go 691 -> 1,036 and `tokensPerKWh` FALLS 2,077,113 -> 1,391,697.
+//   It is pinned by its own demand envelope (`types.ts:1501`), so more megawatts buy it nothing.
+//   Training is the half that responds: 128.586 days at 2 pods, 87.506 at 3.
+//
 // ── Still unresolved (see the design doc's Open Questions) ────────────────────────────────
 //
 //   - Monotonicity over arbitrary user projects and halls. The sweep that justifies bisection
 //     covers one project, so `verifyMonotonic` probes above the boundary and reports a
 //     `non-monotonic` warning rather than silently trusting the bisection.
 //   - `hallId` defaulting when a project has several halls. Still required from the caller.
-//   - Open Questions 1–3 (workload default, capacity vs production PUE, the two gpus-per-MW
-//     numbers) govern fields that are NOT in `PowerBudgetProposal`; they gate the headline, not
-//     this slice.
 
 import type { Id, Issue, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
@@ -105,7 +120,7 @@ export interface PowerBudgetOptions {
 
 /** Why a solved result is not as clean as it looks. Advisory — never changes admission. */
 export interface PowerBudgetWarning {
-  code: 'single-substation' | 'peak-exceeds-design' | 'budget-limited-hall' | 'non-power-errors' | 'non-monotonic';
+  code: 'single-substation' | 'peak-exceeds-design' | 'budget-limited-hall' | 'non-power-errors' | 'non-monotonic' | 'inference-demand-limited';
   message: string;
   messageEn: string;
 }
@@ -139,6 +154,46 @@ export interface PowerBudgetProposal {
   gpus: number;
   capexUSD: number;
   usdPerMWIT: number;
+
+  /**
+   * What the configuration produces. ABSENT when the project carries no workload: the solver does
+   * not invent one (user decision 2026-09-23). Everything above is still reported in that case.
+   */
+  production?: {
+    /** The workload that responds to the budget. Measured: 128.586 days at 2 pods, 87.506 at 3. */
+    training?: { workloadId: Id; gpus: number; timeToTrainDays?: number; tokensPerSec?: number };
+    /**
+     * `demandLimited` means the cluster already serves every requested token, so more megawatts buy
+     * no more inference. Measured on the reference project across 2 and 3 pods: output stays at
+     * 180,000 tok/s and capacity at 180,260 while this workload's GPUs go 691 -> 1,036, and
+     * `tokensPerKWh` FALLS from 2,077,113 to 1,391,697 because only the power grew. Never present
+     * these as budget-responsive.
+     */
+    inference?: {
+      workloadId: Id;
+      gpus: number;
+      outputTokensPerSec?: number;
+      totalTokensPerSec?: number;
+      outputCapacityTokensPerSec?: number;
+      demandLimited: boolean;
+    };
+    /**
+     * The same tokens over two divisors, never reconciled to one (user decision 2026-09-23).
+     * `production` divides by the ANNUAL pue, which is what `WorkloadAnalysis.tokensPerKWh` and the
+     * Workload panel already use. `capacity` divides by the DESIGN pue, the basis this solver sizes
+     * against. Measured 4 % apart (1.1489 vs 1.1972). Taken from the training workload when there
+     * is one, else the inference workload; `workloadId` says which.
+     */
+    tokensPerKWh?: { workloadId: Id; production: number; capacity: number };
+  };
+
+  /**
+   * Two denominators, reported side by side and never reconciled (user decision 2026-09-23).
+   * `facility` divides accelerators by facility power, so mechanical and losses are INCLUDED.
+   * `rack` is Max-Q's figure over the rack ALLOCATION budget, which excludes both — and which does
+   * not move with the site budget at all. Measured: facility 455.4 against rack 529.4.
+   */
+  gpusPerMW: { facility: number; rack?: number };
 
   warnings: PowerBudgetWarning[];
 }
@@ -260,6 +315,7 @@ function warningsFor(c: Candidate & { ok: true }, project: Project): PowerBudget
 function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW: number, feeds: { id: Id; capacityMVA: number }[], opts: PowerBudgetOptions): PowerBudgetProposal {
   const pw = c.analysis.power;
   const gpuRacks = c.project.equipment.filter((e) => e.hallId === opts.hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack').length;
+  const production = productionOf(c.analysis);
   return {
     availableMW,
     hallId: opts.hallId,
@@ -284,8 +340,61 @@ function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW
     gpus: c.analysis.summary.gpus,
     capexUSD: c.analysis.cost.capexUSD,
     usdPerMWIT: c.analysis.cost.usdPerMWIT,
-    warnings: warningsFor(c, project),
+    ...(production ? { production } : {}),
+    gpusPerMW: {
+      facility: pw.facilityKW > 0 ? c.analysis.summary.gpus / (pw.facilityKW / 1000) : 0,
+      ...(pw.maxq ? { rack: pw.maxq.gpusPerMWStatic } : {}),
+    },
+    warnings: [...warningsFor(c, project), ...(production?.inference?.demandLimited ? [DEMAND_LIMITED] : [])],
   };
+}
+
+const DEMAND_LIMITED: PowerBudgetWarning = {
+  code: 'inference-demand-limited',
+  message: '추론 워크로드가 요청된 토큰을 이미 모두 처리하고 있습니다. 예산을 늘려도 추론 처리량은 늘지 않고 소비 전력만 커집니다.',
+  messageEn: 'The inference workload already serves every requested token, so more budget adds power without adding inference throughput.',
+};
+
+/**
+ * What the configuration produces, or `undefined` when the project carries no workload.
+ *
+ * `engines/index.ts:78` filters to workloads that declare `training` or `inference`, so an empty
+ * `analysis.workloads` is a reachable state, not a defect — and the user's decision is to omit the
+ * fields rather than substitute a default workload.
+ */
+function productionOf(analysis: ProjectAnalysis): PowerBudgetProposal['production'] {
+  const wls = analysis.workloads ?? [];
+  if (!wls.length) return undefined;
+  const training = wls.find((w) => w.timeToTrainDays !== undefined || w.tokensPerSec !== undefined);
+  const inference = wls.find((w) => w.outputTokensPerSec !== undefined);
+  const source = training ?? inference;
+  const pw = analysis.power;
+  const designPue = pw.designPue ?? pw.pue;
+  const tpk = source?.tokensPerKWh;
+  const out: NonNullable<PowerBudgetProposal['production']> = {};
+  if (training)
+    out.training = {
+      workloadId: training.workloadId,
+      gpus: training.gpus,
+      ...(training.timeToTrainDays !== undefined ? { timeToTrainDays: training.timeToTrainDays } : {}),
+      ...(training.tokensPerSec !== undefined ? { tokensPerSec: training.tokensPerSec } : {}),
+    };
+  if (inference)
+    out.inference = {
+      workloadId: inference.workloadId,
+      gpus: inference.gpus,
+      ...(inference.outputTokensPerSec !== undefined ? { outputTokensPerSec: inference.outputTokensPerSec } : {}),
+      ...(inference.totalTokensPerSec !== undefined ? { totalTokensPerSec: inference.totalTokensPerSec } : {}),
+      ...(inference.outputCapacityTokensPerSec !== undefined ? { outputCapacityTokensPerSec: inference.outputCapacityTokensPerSec } : {}),
+      // serving everything asked for: the cluster is limited by demand, not by its own size
+      demandLimited:
+        inference.requestedOutputTokensPerSec !== undefined && inference.outputTokensPerSec !== undefined
+          ? inference.outputTokensPerSec >= inference.requestedOutputTokensPerSec - 1e-6
+          : false,
+    };
+  // the same tokens divided by the annual pue and by the design pue; both are reported, named
+  if (source && tpk !== undefined && designPue > 0) out.tokensPerKWh = { workloadId: source.workloadId, production: tpk, capacity: tpk * (pw.pue / designPue) };
+  return Object.keys(out).length ? out : undefined;
 }
 
 /**
