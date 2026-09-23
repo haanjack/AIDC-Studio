@@ -154,6 +154,18 @@ export interface ItemRackPower {
   busbarRatingKW?: number;
   busbarCooling?: 'air' | 'liquid';
   itConnectorA?: number;
+  // ── AC rack PDU (interface 'ac-pdu') ──────────────────────────────────────────────────────
+  // Every field above is busbar-side, so until these existed an AC rack had nowhere to declare
+  // what feeds it and no AC check could read anything. They are OPTIONAL and no catalog item
+  // sets them yet: a rack that leaves them out is reported as not modelled rather than given an
+  // invented rating. EIA-310 cannot supply a default — the catalog records it as a paid standard
+  // that was not read, used only for the unit pitch.
+  /** Branch rating of one rack PDU (A). With `pduPhases` this is what a continuous-load rule derates. */
+  pduRatingA?: number;
+  /** PDUs in the rack, e.g. 2 for an A/B pair. */
+  pduCount?: number;
+  /** 1 = single phase, 3 = three phase. Per-phase current cannot be derived without it. */
+  pduPhases?: 1 | 3;
 }
 
 export interface ItemPowerShelf {

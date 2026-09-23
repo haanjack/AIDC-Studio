@@ -18,40 +18,44 @@ feed fields, so a greenfield candidate would silently ignore everything the user
 was never decided. A greenfield project has no hall to name, so this decision cannot be deferred
 any further in that path.
 
-## OPEN · No AC-side power rules for 19-inch racks
+## PARTLY DONE · No AC-side power rules for 19-inch racks
 
-**What:** of the 29 platforms a template offers, 24 get no power and no rack checks. **21 of them
-are nineteen-inch `ac-pdu` racks.** PW-01 / PW-02 / PW-05 check a DC busbar power shelf, which an
-AC-PDU rack does not have by design, so a `not-modelled` row there would wrongly imply missing
-data — which is why they were left alone when the vendor-busbar case was fixed.
+**The gap:** of the 29 platforms a template offers, 24 get no power and no rack rows, and **21 of
+them are nineteen-inch `ac-pdu` racks**. The DC shelf rules genuinely do not apply to them —
+PW-01 / PW-02 / PW-05 judge a DC busbar power shelf, which an AC rack has none of by design — but
+saying nothing reads as "checked and clean".
 
-**Corrected 2026-09-23.** This entry first said the gap was "NOT a data gap", only missing rules.
-That is half wrong, and measuring it before starting is what caught it. It is three gaps:
+**DONE 2026-09-23 — two of the three gaps.**
 
-- **No rules.** Nothing checks an AC rack today.
-- **No model field.** `ItemRackPower` (`standards/types.ts:149`) is
-  `{ interface, nominalV, rangeV, busbarRatingA?, busbarRatingKW?, busbarCooling?, itConnectorA? }`
-  — every optional field is busbar-side. There is nowhere to put a PDU rating, a phase count or a
-  breaker size.
-- **No catalog data.** No 19-inch rack PDU is modelled anywhere. `composeRack` already accepts a
-  `pdu?: { count, ratingKW, rackUnits?, capexUSD? }` option, but no seed uses it, so every composed
-  19-inch rack has zero PDU information.
+- **The silence.** A declared AC compute rack now emits one `PW-11 / not-modelled` row naming the
+  checks that do not apply and why. No standard is cited: EIA-310 is recorded in the catalog as a
+  paid standard that was not read (only its unit pitch is used), so nothing describes an AC rack's
+  limits. Report-only, never an `Issue`. Covered by `packages/core/test/standards-ac-racks.test.ts`.
+- **The model field.** `ItemRackPower` (`standards/types.ts`) gained optional `pduRatingA`,
+  `pduCount` and `pduPhases`. Every other optional on that type is busbar-side, so before this an
+  AC rack had nowhere to declare what feeds it.
 
-**What the racks do declare:** `rack-eia310-42u` / `-48u` / `rack-48u-800x1200` carry
-`rackPower: { interface: 'ac-pdu', nominalV: 415, rangeV: [380, 440] }`, and `paramSources.rackPower`
-grades it `E(...)` — an estimate, "AC rack PDU class; voltage from the site power profile".
+**Two decisions worth keeping.**
 
-**The basis problem.** EIA-310 is a paid standard and the catalog records it as
-`std('eia-310@e', ..., 'estimate', { note: 'paid standard, not read; only the unit pitch is used' })`.
-It cannot supply AC limits. What CAN: the codebase already cites continuous-load rules — NEC 80 % /
-IEC 1.0 in `powerPaths.ts continuousLimitRule`, and `whipNecA` / `whipIecA` in `SHELF_BASIS`. That is
-a defensible anchor for per-phase continuous current, but the PDU rating it derates must first exist
-as catalog data.
+- The row is gated to `item.category === 'gpu-rack'`, matching the RK-01 not-modelled row. Measured:
+  without that gate a generated hall went from 1 row to 4, because its storage, CPU, management and
+  network racks are AC too — noise that says nothing about a platform choice.
+- It is gated on the ITEM declaring AC, not on the hall profile (`!inheritedIdentity`). A rack that
+  declares nothing is AC only because the profile says so, and the hall does not decide what a rack
+  is. Same line drawn for the shelf path.
 
-**Size, honestly:** model field + catalog PDU data + new PW rule ids. Not the cheap self-contained
-win the first version of this entry implied.
+**Still open — the third gap, which is the actual checking.**
 
-**Why it still matters:** it is the largest remaining hole in standards coverage, 21 of 29 platforms.
+- **No AC rule exists.** `PW-11` reports that nothing was checked; it does not check anything.
+- **No catalog data.** No item declares the new fields yet, and no 19-inch rack PDU is modelled.
+  `composeRack` already accepts `pdu?: { count, ratingKW, rackUnits?, capexUSD? }`, unused by every
+  seed.
+- **The basis for a real rule** is the continuous-load derating the codebase already cites — NEC 80 %
+  / IEC 1.0 in `powerPaths.ts continuousLimitRule`, and `whipNecA` / `whipIecA` in `SHELF_BASIS`. It
+  derates a rating that has to exist first, so catalog data comes before the rule.
+- **Note for whoever adds it:** PW-01 through PW-10 were already taken, and `ruleId` is a plain
+  `string` (`types.ts:1104`), not a union — nothing registers or validates a new id, so a new rule
+  must be kept consistent by hand.
 
 ## PARTLY DONE · Vendor rack-scale racks have no published shelf data
 

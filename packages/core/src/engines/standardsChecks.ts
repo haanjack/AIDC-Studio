@@ -422,6 +422,32 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
             suggestion: '카탈로그 항목에 랙 폼(formFactor.rack) 또는 전원 셸프 사양을 선언하면 점검이 동작합니다.',
             suggestionEn: 'Declare the rack form (formFactor.rack) or the power-shelf specification on the catalog item to enable these checks.',
           });
+        // An AC-PDU rack that says so ITSELF. Measured 2026-09-23: of the 29 platforms a template
+        // offers, 24 get no power and no rack rows, and 21 of those are nineteen-inch AC racks. The
+        // shelf rules genuinely do not apply to them — PW-01 / PW-02 / PW-05 judge a DC busbar power
+        // shelf, which an AC rack has none of by design — but skipping in silence still reads as "checked
+        // and clean". This row says which checks do not apply and why, and cites NO standard: EIA-310 is
+        // recorded as a paid standard that was not read (only its unit pitch is used), so nothing
+        // describes an AC rack's limits. `ItemRackPower` now carries `pduRatingA` / `pduCount` /
+        // `pduPhases` so a rating CAN be declared; no catalog item declares one yet and none is invented
+        // here, so the row is emitted for every declared AC rack rather than only the undeclared ones.
+        //
+        // `inheritedIdentity` is excluded on purpose: a rack that declares nothing is AC only because the
+        // hall profile says so, and the hall does not get to decide what a rack is — the same line drawn
+        // for the shelf path above.
+        // Compute racks only, matching the RK-01 not-modelled row above. The gap this addresses is
+        // "21 of the 29 PLATFORMS a template offers get no power checks"; a hall's storage, CPU,
+        // management and network racks are AC too, and decorating each of those groups turned one row
+        // into four in a generated hall without telling the user anything about a platform choice.
+        else if (confirmed && power === 'ac-pdu' && !inheritedIdentity && item.category === 'gpu-rack')
+          add({
+            id: `std-pw11-${gid}`, ruleId: 'PW-11', status: 'not-modelled', naturalSeverity: 'info', refs,
+            basis: 'estimate', verification: 'unverified',
+            ko: `${tag}: AC 랙 PDU 방식입니다. DC 전원 셸프 점검(PW-01·02·05·07)은 해당하지 않으며, AC 측 규칙은 아직 모델링되지 않았습니다.`,
+            en: `${tag}: AC rack-PDU rack. The DC power-shelf checks (PW-01, PW-02, PW-05, PW-07) do not apply to it, and no AC-side rule is modelled yet.`,
+            suggestion: '카탈로그 항목에 랙 PDU 정격(rackPower.pduRatingA·pduCount·pduPhases)을 선언해 두면 AC 규칙이 추가될 때 바로 점검됩니다.',
+            suggestionEn: 'Declare the rack PDU rating (rackPower.pduRatingA, pduCount, pduPhases) on the catalog item so an AC rule can check it once one exists.',
+          });
         continue;
       }
 

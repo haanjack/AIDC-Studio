@@ -69,7 +69,14 @@ describe('vendor-busbar racks report why the power checks did not run', () => {
     expect(pw.find((x) => x.ruleId === 'PW-01')?.status).toBe('finding');
   });
 
-  it('an AC-PDU rack is left alone: it has no DC power shelf by design', () => {
-    expect(power(report('std-eia-air-du', 'eia-air', 'amd-mi300x-air-4x'))).toEqual([]);
+  it('an AC-PDU rack says the DC shelf checks do not apply, instead of saying nothing', () => {
+    // Until 2026-09-23 this expected [] — silence. The shelf rules still do not apply (an AC rack has
+    // no DC power shelf by design), but silence reads as "checked and clean", which is how 21 of the
+    // 29 offered platforms looked. PW-11 says which checks do not apply and why.
+    const pw = power(report('std-eia-air-du', 'eia-air', 'amd-mi300x-air-4x'));
+    expect(pw.map((x) => `${x.ruleId}:${x.status}`)).toEqual(['PW-11:not-modelled']);
+    expect(pw[0].severity).toBe('info');
+    // no standard is cited: EIA-310 is a paid standard the catalog records as not read
+    expect(pw[0].standardId).toBeUndefined();
   });
 });
