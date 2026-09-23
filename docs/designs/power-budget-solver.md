@@ -555,10 +555,23 @@ identical solves produced byte-identical signatures.
 - Monotonicity of the admission predicate over arbitrary user projects and halls: the measured
   sweep covers one project, and bisection over 1–32 pods assumes a property not established
   for the supported input family.
-- The X-to-feed writer rule, including shapes proportional scaling cannot serve (`[40, 0]`,
-  `[0, 0]`). The analysis reports them correctly; what the solver *writes* is undecided.
-- Which hall a solve targets when the project has several. A caller-supplied `hallId` is the
-  simplest honest answer and has not been chosen.
-- The result union needs a kind for a candidate that does not fit the hall geometrically
-  (`autoSizeHall` returns `ok: false` with a shortfall). The approved four kinds
-  (`solved` / `below-minimum` / `above-range` / `no-feeds`) do not cover it.
+
+**RESOLVED 2026-09-23 (three of the four; the implementation is in `engines/powerBudget.ts`).**
+
+- **The X-to-feed writer rule — decided: equalise per substation.** Firm capacity is
+  `total - max(perSubstation)`, so with every substation carrying `s`, `firm = (n-1)·s`, giving
+  `s = T/(n-1)` for n ≥ 2 and `s = T` for one. `s = T` is right ONLY at n = 2; at n = 3 it would
+  hand out firm 2T. No rounding — `utilityTargets` rounds to 0.5 MVA because it is an expansion
+  heuristic, but the round-trip criterion asserts firm capacity is exactly `X / 0.95`. The shapes
+  proportional scaling cannot serve are covered by construction: `[40, 0]` and `[0, 0]` are
+  overwritten, not scaled, and both land exactly on target. Pinned by
+  `packages/core/test/power-budget.test.ts`.
+- **Which hall a solve targets — decided: the solver never picks one.** With several halls and no
+  `hallId` it returns `ambiguous-hall` and lists them. "Largest", "most headroom" and "first" each
+  quietly grow a hall the user did not mean, and "most headroom" needs a further decision about
+  whether headroom is power or space. The caller has the context. One hall is not an exception —
+  using the only hall there is is the absence of a choice, not a default rule.
+- **The missing result kind — added, and three more with it.** The union is now `solved`,
+  `below-minimum`, `above-range`, `no-feeds`, `no-fit`, `no-hall` and `ambiguous-hall`. `no-fit`
+  carries the shortfall in metres and is reported as a SPACE answer, never folded into "the budget
+  ran out"; `no-hall` replaced a thrown `Error` that reached a worker as a generic failure.

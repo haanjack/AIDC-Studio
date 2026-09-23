@@ -83,14 +83,20 @@
 //   It is pinned by its own demand envelope (`types.ts:1501`), so more megawatts buy it nothing.
 //   Training is the half that responds: 128.586 days at 2 pods, 87.506 at 3.
 //
+//   NO MULTI-HALL DEFAULT (settled 2026-09-23, user decision). With SEVERAL halls and no `hallId`
+//   the solver returns `ambiguous-hall` and lists them; it never picks one. The candidate rules all
+//   fail the same way — "largest", "most headroom" and "first" each quietly grow a hall the user did
+//   not mean, and "most headroom" needs a second decision about whether headroom means power or
+//   space. The caller has the context; the UI already names a hall on every solve.
+//
+//   ONE hall is not an exception to that. Using the only hall there is is not a default rule, it is
+//   the absence of a choice, which is why `hallId` is optional rather than required.
+//
 // ── Still unresolved (see the design doc's Open Questions) ────────────────────────────────
 //
 //   - Monotonicity over arbitrary user projects and halls. The sweep that justifies bisection
 //     covers one project, so `verifyMonotonic` probes above the boundary and reports a
 //     `non-monotonic` warning rather than silently trusting the bisection.
-//   - `hallId` defaulting when a project has SEVERAL halls. Still not decided, and deliberately not
-//     invented: with more than one hall and no `hallId`, the solver returns `ambiguous-hall` and
-//     lists them rather than picking one. One hall needs no rule, so that case defaults.
 
 import type { Id, Issue, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
@@ -107,8 +113,9 @@ export interface PowerBudgetOptions {
   /** Explicit catalog library. Never rely on the module-global active catalog (rule 4). */
   library?: SolverLibrary;
   /**
-   * Which hall grows. Optional: with exactly one hall the solver uses it. With several and no id
-   * the result is `ambiguous-hall` — multi-hall defaulting is still undecided and is not guessed.
+   * Which hall grows. Optional: with exactly one hall the solver uses it — that is the absence of a
+   * choice, not a default rule. With several and no id the result is `ambiguous-hall`: the solver
+   * never picks one (settled 2026-09-23), because only the caller knows which hall is meant.
    */
   hallId?: Id;
   /** Search ceiling in pods. 32 is the range monotonicity was measured over. */
@@ -217,7 +224,10 @@ export type PowerBudgetResult =
    * project (deleted, or a stale id from a worker message).
    */
   | { kind: 'no-hall'; requested?: Id }
-  /** Several halls and no `hallId`. The solver does not pick one; the caller names it. */
+  /**
+   * Several halls and no `hallId`. The solver does not pick one — settled, not pending. Listing them
+   * turns an unanswerable question into one the caller can answer.
+   */
   | { kind: 'ambiguous-hall'; halls: { id: Id; name: string }[] }
   /**
    * A candidate does not fit the hall geometrically. `autoSizeHall` returns `ok: false` with a
