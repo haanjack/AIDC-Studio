@@ -88,7 +88,9 @@
 //   - Monotonicity over arbitrary user projects and halls. The sweep that justifies bisection
 //     covers one project, so `verifyMonotonic` probes above the boundary and reports a
 //     `non-monotonic` warning rather than silently trusting the bisection.
-//   - `hallId` defaulting when a project has several halls. Still required from the caller.
+//   - `hallId` defaulting when a project has SEVERAL halls. Still not decided, and deliberately not
+//     invented: with more than one hall and no `hallId`, the solver returns `ambiguous-hall` and
+//     lists them rather than picking one. One hall needs no rule, so that case defaults.
 
 import type { Id, Issue, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
@@ -104,8 +106,11 @@ export type SolverLibrary = Parameters<typeof resolveCatalog>[1];
 export interface PowerBudgetOptions {
   /** Explicit catalog library. Never rely on the module-global active catalog (rule 4). */
   library?: SolverLibrary;
-  /** Which hall grows. Required while multi-hall defaulting is unresolved. */
-  hallId: Id;
+  /**
+   * Which hall grows. Optional: with exactly one hall the solver uses it. With several and no id
+   * the result is `ambiguous-hall` — multi-hall defaulting is still undecided and is not guessed.
+   */
+  hallId?: Id;
   /** Search ceiling in pods. 32 is the range monotonicity was measured over. */
   maxPods?: number;
   /** Layout template for generated pods; defaults to the hall's own `layoutPolicy.templateId`. */
@@ -207,10 +212,21 @@ export type PowerBudgetResult =
   /** `project.site.utility` is empty — there is nothing to write X into. */
   | { kind: 'no-feeds' }
   /**
+   * There is no hall to grow. A bare site is the greenfield case and used to throw; it is an
+   * ordinary answer, not a crash. `requested` is set when a hall id was given but is not in the
+   * project (deleted, or a stale id from a worker message).
+   */
+  | { kind: 'no-hall'; requested?: Id }
+  /** Several halls and no `hallId`. The solver does not pick one; the caller names it. */
+  | { kind: 'ambiguous-hall'; halls: { id: Id; name: string }[] }
+  /**
    * A candidate does not fit the hall geometrically. `autoSizeHall` returns `ok: false` with a
    * shortfall in metres; that is a SPACE answer, never a power answer.
    */
   | { kind: 'no-fit'; pods: number; shortfall: { width: number; depth: number } };
+
+/** Options after the hall is resolved: everything downstream is given a real hall id. */
+type ResolvedOptions = PowerBudgetOptions & { hallId: Id };
 
 const EPS = 1e-9;
 const DEFAULT_MAX_PODS = 32;
@@ -248,7 +264,7 @@ type Candidate =
   | { ok: false; pods: number; shortfall: { width: number; depth: number } };
 
 /** One probe: the user's project, cloned, with X written into the feeds and `pods` pods grown into the hall. */
-function buildCandidate(project: Project, feeds: { id: Id; capacityMVA: number }[], pods: number, opts: PowerBudgetOptions): Candidate {
+function buildCandidate(project: Project, feeds: { id: Id; capacityMVA: number }[], pods: number, opts: ResolvedOptions): Candidate {
   const clone = structuredClone(project);
   const hall = clone.halls.find((h) => h.id === opts.hallId);
   if (!hall) throw new Error(`solvePowerBudget: unknown hall ${opts.hallId}`);
@@ -312,7 +328,7 @@ function warningsFor(c: Candidate & { ok: true }, project: Project): PowerBudget
   return out;
 }
 
-function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW: number, feeds: { id: Id; capacityMVA: number }[], opts: PowerBudgetOptions): PowerBudgetProposal {
+function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW: number, feeds: { id: Id; capacityMVA: number }[], opts: ResolvedOptions): PowerBudgetProposal {
   const pw = c.analysis.power;
   const gpuRacks = c.project.equipment.filter((e) => e.hallId === opts.hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack').length;
   const production = productionOf(c.analysis);
@@ -410,14 +426,20 @@ function productionOf(analysis: ProjectAnalysis): PowerBudgetProposal['productio
 export function solvePowerBudget(project: Project, availableMW: number, opts: PowerBudgetOptions): PowerBudgetResult {
   return withCatalog(resolveCatalog(project, opts.library), (): PowerBudgetResult => {
     if (!project.site.utility.length) return { kind: 'no-feeds' };
+    // Resolve the hall before anything else reads it. A bare site used to throw out of
+    // `buildCandidate`, which reached the UI as a generic worker error rather than an answer.
+    if (!project.halls.length) return { kind: 'no-hall', ...(opts.hallId ? { requested: opts.hallId } : {}) };
+    if (opts.hallId && !project.halls.some((h) => h.id === opts.hallId)) return { kind: 'no-hall', requested: opts.hallId };
+    if (!opts.hallId && project.halls.length > 1) return { kind: 'ambiguous-hall', halls: project.halls.map((h) => ({ id: h.id, name: h.name })) };
+    const ropts: ResolvedOptions = { ...opts, hallId: opts.hallId ?? project.halls[0].id };
     const maxPods = Math.max(1, Math.floor(opts.maxPods ?? DEFAULT_MAX_PODS));
     const feeds = feedsForBudget(project, availableMW);
-    const at = (pods: number) => buildCandidate(project, feeds, pods, opts);
+    const at = (pods: number) => buildCandidate(project, feeds, pods, ropts);
 
     const one = at(1);
     if (!one.ok) return { kind: 'no-fit', pods: 1, shortfall: one.shortfall };
     if (!admits(one.analysis)) return { kind: 'below-minimum', availableMW, smallestMW: one.analysis.power.facilityKW / 1000 };
-    if (maxPods === 1) return { kind: 'solved', proposal: proposalFrom(one, project, availableMW, feeds, opts) };
+    if (maxPods === 1) return { kind: 'solved', proposal: proposalFrom(one, project, availableMW, feeds, ropts) };
 
     const top = at(maxPods);
     if (top.ok && admits(top.analysis)) return { kind: 'above-range', availableMW, maxPods, admittedMW: top.analysis.power.facilityKW / 1000 };
@@ -437,7 +459,7 @@ export function solvePowerBudget(project: Project, availableMW: number, opts: Po
       } else hi = mid;
     }
 
-    const proposal = proposalFrom(best, project, availableMW, feeds, opts);
+    const proposal = proposalFrom(best, project, availableMW, feeds, ropts);
     if (opts.verifyMonotonic !== false) {
       // The bisection is only correct if admission is monotone in pod count. That is measured on
       // one project, so probe a few counts ABOVE the boundary: any that admits is a real

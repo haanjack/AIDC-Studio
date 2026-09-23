@@ -23,13 +23,23 @@ const text = (el: Element) => el.textContent ?? '';
 function setProject(edit: (p: Project) => void = () => {}) {
   const p = createNvidiaReferenceProject({ pods: 1 }).project;
   edit(p);
-  useApp.setState({ project: p, hallId: p.halls[0].id });
+  useApp.setState({ project: p, hallId: p.halls[0]?.id ?? '' });
   return p;
 }
 
 afterEach(cleanup);
 
 describe('PowerBudgetCard renders and solves', () => {
+  it('a site with no hall still renders the card and says what to do', () => {
+    // it used to return null, which hid the solver's `no-hall` answer exactly where it is needed
+    setProject((p) => { p.halls = []; });
+    const { container } = render(<PowerBudgetCard />);
+    expect(container.querySelector('[data-power-budget-no-hall]')).toBeTruthy();
+    // nothing to solve with, so no input and no solve button
+    expect(container.querySelector('input')).toBeNull();
+    expect(container.querySelectorAll('button').length).toBe(0);
+  });
+
   it('shows the input and the hall picker before anything is solved', () => {
     setProject();
     const el = card();

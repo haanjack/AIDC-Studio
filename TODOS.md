@@ -4,19 +4,40 @@ Open work only. Finished items are removed — their reasoning lives in the comm
 them, not here. **OPEN** — not started. **PARTLY DONE** — one case fixed, the rest still open,
 and the body says which.
 
-## OPEN · Greenfield: solving on an empty site
+## PARTLY DONE · Greenfield: solving on an empty site
 
-**What:** v1 searches by cloning the user's project and growing one hall
-(`autoSizeHall(clone, hallId, { pods, budgets: 'hold' })`). Solving from bare land was explicitly
-wanted ("맨땅의 부지에서 지어보기") and is NOT built.
+**This entry's premise was wrong, and measuring before building is what caught it.** It claimed
+greenfield "is NOT built" and "needs its own candidate builder", because `createReferenceProject`
+cannot inherit caller settings. That argument was already obsolete: the 2026-09-21 decision replaced
+reference-project candidates with "clone the user's project and grow a hall", and
+`createEmptyProject` already yields one hall with a template and zero equipment.
 
-**Needs its own candidate builder.** `createReferenceProject` cannot inherit caller settings —
-`ReferenceOptions` (`layout/reference.ts:8-23`) carries no climate, power, cooling, pricing or
-feed fields, so a greenfield candidate would silently ignore everything the user configured.
+**Measured 2026-09-23 — an empty site already solves.** `createEmptyProject({ preset })` at
+20 MW gives 12 pods and 11,520 accelerators; at 8 MW, 5 pods and 7,401 kW; and it still reports
+what it would produce, because an empty project keeps the reference workloads. No new candidate
+builder was written, and none is needed.
 
-**Also unresolved here:** `PowerBudgetOptions.hallId` is required because multi-hall defaulting
-was never decided. A greenfield project has no hall to name, so this decision cannot be deferred
-any further in that path.
+**A wrong diagnosis on the way, recorded so it is not repeated.** An intermediate probe showed
+`above-range` at both 20 and 40 MW with an identical `admittedMW` of 11.8157, and this was written
+up as the inherited 4,000 kW hall air budget capping growth. It was not: the probe passed
+`maxPods: 8`. Re-measured at the real default of 32, it scales to 25 pods and 38,954 kW at 40 MW,
+and `budget-limited-hall` never fires. A probe artefact was briefly mistaken for a mechanism.
+
+**DONE — the hall is an answer instead of an exception.**
+- A project with no hall returned a thrown `Error` out of `buildCandidate`, which reaches a worker
+  as a generic failure. It is now `{ kind: 'no-hall' }`, and `{ kind: 'no-hall', requested }` when a
+  named hall is not in the project.
+- `PowerBudgetOptions.hallId` is now optional. With exactly one hall the solver uses it.
+- `PowerBudgetCard` used to `return null` when there was no hall, which hid that answer precisely in
+  the greenfield case it exists for. It now renders the card and says what to do.
+- Covered by `packages/core/test/power-budget-greenfield.test.ts` and the web card test.
+
+**Still open — multi-hall defaulting, and only that.** With several halls and no `hallId` the solver
+returns `{ kind: 'ambiguous-hall', halls }` and lists them. That is deliberate: it turns an
+unresolved decision into an answer the caller can act on, without inventing a rule about which hall
+should grow. Deciding the rule (largest? the one with headroom? the selected one?) is the remaining
+work. Note the card always passes a `hallId`, so `ambiguous-hall` is reachable through the core API
+and a worker message but not through today's UI.
 
 ## PARTLY DONE · No AC-side power rules for 19-inch racks
 

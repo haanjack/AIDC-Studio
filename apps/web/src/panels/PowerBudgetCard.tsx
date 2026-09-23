@@ -97,7 +97,15 @@ export function PowerBudgetCard() {
     });
   };
 
-  if (!hall) return null;
+  // A site with no hall still gets the card. Returning null here hid the solver's `no-hall`
+  // answer entirely, which is exactly the greenfield case the answer exists for.
+  if (!hall)
+    return (
+      <div className="card" data-power-budget data-power-budget-no-hall>
+        <h3>{tr('power.budget.title')}</h3>
+        <p className="hint">{tr('power.budget.noHall')}</p>
+      </div>
+    );
   const p = result?.kind === 'solved' ? result.proposal : null;
 
   return (
@@ -115,6 +123,14 @@ export function PowerBudgetCard() {
       </div>
 
       {result && result.kind === 'no-feeds' && <p className="hint" style={{ marginTop: 10 }}>{tr('power.budget.noFeeds')}</p>}
+      {result && result.kind === 'no-hall' && (
+        <p className="hint" style={{ marginTop: 10 }}>
+          {result.requested ? tr('power.budget.noHallRequested', { id: result.requested }) : tr('power.budget.noHall')}
+        </p>
+      )}
+      {result && result.kind === 'ambiguous-hall' && (
+        <p className="hint" style={{ marginTop: 10 }}>{tr('power.budget.ambiguousHall', { halls: result.halls.map((h) => h.name).join(', ') })}</p>
+      )}
       {result && result.kind === 'below-minimum' && (
         <p className="hint" style={{ marginTop: 10 }}>{tr('power.budget.belowMin', { mw: fmt2(result.availableMW), need: fmt2(result.smallestMW) })}</p>
       )}
