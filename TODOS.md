@@ -18,17 +18,6 @@ feed fields, so a greenfield candidate would silently ignore everything the user
 was never decided. A greenfield project has no hall to name, so this decision cannot be deferred
 any further in that path.
 
-## OPEN · No test covers the Power panel
-
-**What:** `apps/web` has no test for `PowerBudgetCard` or the panel around it. The UI is verified
-by `tsc` and by `apps/server/test/i18n-keys.test.ts` (ko/en key, prefix and placeholder parity)
-only. Nothing exercises the worker round trip, the result-kind branches (`below-minimum`,
-`above-range`, `no-fit`, `no-feeds`), the staleness guard, or apply.
-
-**The shape of the risk:** the solver core has 13 tests, so the arithmetic is covered. What is
-uncovered is the wiring — which is exactly where the `Omit`-over-a-union defect lived. `tsc`
-caught that one; a defect in branch selection or in the staleness guard would have no such net.
-
 ## OPEN · No AC-side power rules for 19-inch racks
 
 **What:** of the 29 platforms a template offers, 24 get no power and no rack checks. **21 of them
