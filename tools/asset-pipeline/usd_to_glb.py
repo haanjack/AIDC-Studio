@@ -634,7 +634,7 @@ def main(argv=None):
     ap.add_argument('--out', default=str(here / '../../apps/web/public/assets'))
     ap.add_argument('--only', nargs='*', default=None)
     args = ap.parse_args(argv)
-    assets = json.loads(Path(args.config).read_text())
+    assets = json.loads(Path(args.config).read_text(encoding='utf-8'))
     out_dir = Path(args.out) / 'models'
     out_dir.mkdir(parents=True, exist_ok=True)
     reports = []

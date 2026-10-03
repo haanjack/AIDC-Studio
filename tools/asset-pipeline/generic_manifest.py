@@ -47,8 +47,8 @@ def write(out: Path, updates: list[dict] | None = None, generated_assets: dict |
     out = Path(out).resolve()
     report_path = out / 'models' / '_models_report.json'
     manifest_path = out / 'manifest.json'
-    old_report = json.loads(report_path.read_text()) if report_path.exists() else []
-    old_manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    old_report = json.loads(report_path.read_text(encoding='utf-8')) if report_path.exists() else []
+    old_manifest = json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.exists() else {}
     by_name: dict[str, dict] = {}
     for src in (old_manifest.get('models', []), old_report, updates or []):
         for e in src:
@@ -89,8 +89,8 @@ def write(out: Path, updates: list[dict] | None = None, generated_assets: dict |
     text = json.dumps(manifest, indent=2) + '\n'
     if FORBIDDEN.search(text):
         raise ValueError(f'manifest.json would reference third-party material: {FORBIDDEN.search(text).group(0)}')
-    manifest_path.write_text(text)
-    report_path.write_text(json.dumps(models, indent=2) + '\n')
+    manifest_path.write_text(text, encoding='utf-8', newline='\n')
+    report_path.write_text(json.dumps(models, indent=2) + '\n', encoding='utf-8', newline='\n')
     print(f'[manifest] {manifest_path}: {len(models)} models ({", ".join(m["name"] for m in models)}), {len(thumbs)} thumbs')
     return manifest
 

@@ -8,13 +8,17 @@ Builds the web viewer's assets from sources the project owns or that are openly 
 
 ```bash
 cd tools/asset-pipeline
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+python3 -m venv .venv                 # Windows: py -m venv .venv
+.venv/bin/pip install -r requirements.txt   # Windows: .venv/Scripts/pip install -r requirements.txt
 ```
 
-**Catalog thumbnails.** `build_all.py` runs `render_thumbs.py` by default: headless Chromium from `~/.cache/ms-playwright` renders
-each GLB with three.js, and **Pillow** crops the 512 × 512 PNGs into `thumbs/` and writes the `thumbs` map of `manifest.json`.
-Use `--skip-thumbs` on hosts without headless Chromium.
+From the repo root `npm run assets` runs `build_all.py` through `run.mjs`, which picks the venv interpreter on any OS.
+
+**Catalog thumbnails.** `build_all.py` runs `render_thumbs.py` by default: headless Chromium (the playwright cache, or an
+installed Chrome / Chromium / Edge — `find_chrome()`, override with `CHROME=<path>`) renders each GLB with three.js, and
+**Pillow** crops the 512 × 512 PNGs into `thumbs/` and writes the `thumbs` map of `manifest.json`. WebGL runs through
+ANGLE's native backend per OS (`headless_gl_flags()`: EGL on Linux, D3D11 on Windows, Metal on macOS); pass `--swiftshader`
+for the software rasteriser. Use `--skip-thumbs` on hosts without headless Chromium.
 
 ## Build
 
