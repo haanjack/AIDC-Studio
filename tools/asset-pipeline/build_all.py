@@ -10,7 +10,8 @@
                                              [--env-src <autumn_field_puresky_4k.hdr>] [--skip-thumbs] [--three <dir>]
 
 Pillow is required for thumbnail cropping: install it into the pipeline venv with
-`tools/asset-pipeline/.venv/bin/pip install -r tools/asset-pipeline/requirements.txt` and run this script with `.venv/bin/python`.
+`tools/asset-pipeline/.venv/bin/pip install -r tools/asset-pipeline/requirements.txt` (Windows: `.venv/Scripts/pip`)
+and run this script with the venv python or `npm run assets`.
 Pass --skip-thumbs on hosts without headless Chromium.
 
 manifest.json only keeps redistributable model entries (`generated: true` + `license`); the web viewer, the catalog thumbnails
@@ -52,9 +53,9 @@ def main(argv=None):
             print('[build_all] generic_build failed (see above); continuing', file=sys.stderr)
 
     # the model builders update manifest.json / _models_report.json themselves → re-read before adding the other sections
-    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.exists() else {}
     if report_path.exists():
-        manifest['models'] = json.loads(report_path.read_text())
+        manifest['models'] = json.loads(report_path.read_text(encoding='utf-8'))
 
     if not args.skip_env:
         import env_map
@@ -62,11 +63,11 @@ def main(argv=None):
 
     if not args.skip_thumbs:
         # render_thumbs.py updates manifest.json's `thumbs` map itself → write the current manifest first, then re-read the map
-        manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
+        manifest_path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
         try:
             import render_thumbs
             render_thumbs.main(['--out', str(out), '--three', args.three])
-            thumbs = json.loads(manifest_path.read_text()).get('thumbs')
+            thumbs = json.loads(manifest_path.read_text(encoding='utf-8')).get('thumbs')
             if thumbs is not None:
                 manifest['thumbs'] = thumbs
         except ImportError as e:
@@ -90,7 +91,7 @@ def main(argv=None):
     manifest['conventions'] = {
         'models': 'glTF Y-up, meters, footprint centered at origin (XZ), base y=0, width X, depth Z, front faces -Z',
     }
-    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
     print('[build_all] wrote', manifest_path)
     return 0
 

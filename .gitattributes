@@ -1,0 +1,4 @@
+# apps/web/public/assets ships byte-exact: CREDITS.json pins a sha256 per file (checked by the
+# neutral-integration test). -text disables line-ending conversion so Windows checkouts keep the
+# generated LF bytes instead of CRLF-renormalised files that would break those hashes.
+apps/web/public/assets/** -text

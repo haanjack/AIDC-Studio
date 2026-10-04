@@ -618,7 +618,7 @@ BUILDERS = {'rack': build_rack_stage, 'cdu': build_cdu_stage, 'crah': build_crah
 
 
 def build(spec_path: Path, kind: str, model: dict, out_dir: Path, lod: int = 0, stem: str | None = None, usda: bool = True) -> dict:
-    spec = json.loads(spec_path.read_text())
+    spec = json.loads(spec_path.read_text(encoding='utf-8'))
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = stem or model['name']
     usd_path = out_dir / f'{stem}.usd'
@@ -648,7 +648,7 @@ def main(argv=None):
     ap.add_argument('--only', nargs='*', default=None)
     ap.add_argument('--lod', type=int, default=0)
     args = ap.parse_args(argv)
-    spec = json.loads(Path(args.spec).read_text())
+    spec = json.loads(Path(args.spec).read_text(encoding='utf-8'))
     for kind, m in models(spec):
         if args.only and m['name'] not in args.only:
             continue

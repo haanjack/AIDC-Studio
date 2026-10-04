@@ -55,12 +55,12 @@ def fetch_source(src: str | None) -> Path:
 def update_credits(assets_root: Path, entry: dict) -> Path:
     """Merge one asset entry (matched by `path`) into <assets>/CREDITS.json, keeping every other entry."""
     path = assets_root / 'CREDITS.json'
-    credits = json.loads(path.read_text()) if path.exists() else {}
+    credits = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     credits.setdefault('schema', 'aidc.asset-credits/1')
     assets = [a for a in credits.get('assets', []) if a.get('path') != entry['path']]
     assets.append(entry)
     credits['assets'] = sorted(assets, key=lambda a: a['path'])
-    path.write_text(json.dumps(credits, indent=2, ensure_ascii=False) + '\n')
+    path.write_text(json.dumps(credits, indent=2, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
     return path
 
 
