@@ -78,3 +78,25 @@ Not included (development only): TypeScript sources, Vite/Vitest/tsx/esbuild, th
 
 Apache-2.0 (see `LICENSE`, `NOTICE`, `TRADEMARKS.md`). Third-party licences: `THIRD_PARTY_NOTICES.md` and
 `apps/web/dist/THIRD_PARTY_NOTICES.txt`.
+
+## Building release targets
+
+`npm run release` builds the server and desktop editions for Windows x64 and Linux x64.
+Choose `--platform win|linux|all` and `--edition server|desktop|all` to narrow the targets.
+Windows portable ZIPs can be built on Linux; Windows setup executables require Inno Setup 6 on a Windows host.
+Use `--require-installers` for release jobs so a missing compiler fails the build. `AIDC_ISCC` can point to the compiler.
+`ELECTRON_CACHE` selects the Electron download cache.
+
+```sh
+npm run release -- --platform win
+npm run release -- --platform win --require-installers  # on Windows
+npm run release -- --platform linux
+node tools/release/smoke-release.mjs                   # after building both editions for the host OS
+```
+
+The **Windows release** workflow runs manually or on `v*` tags. It uploads the server ZIP,
+desktop portable ZIP, both setup executables, and checksums as a workflow artifact. It checks
+the packaged server with system Node and with the desktop's bundled Node runtime on Windows,
+and silently installs the desktop package to a temporary folder. This does not certify native UI or GPU behavior.
+
+Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.

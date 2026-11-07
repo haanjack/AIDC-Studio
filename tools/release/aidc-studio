@@ -1,0 +1,14 @@
+#!/bin/sh
+# AIDC Studio (desktop edition) Linux launcher.
+#
+# Archives cannot carry the SUID bit Chromium's chrome-sandbox helper requires, and Ubuntu 23.10+
+# blocks the unprivileged-user-namespace fallback with AppArmor — so when the helper is not set up
+# (plain extract-and-run) the app is started with --no-sandbox. Acceptable here: the shell only ever
+# loads its own local server (127.0.0.1). To restore the sandbox instead, run once:
+#   sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
+cd "$(dirname "$0")" || exit 1
+if [ -u chrome-sandbox ]; then
+  exec "./AIDC Studio" "$@"
+else
+  exec "./AIDC Studio" --no-sandbox "$@"
+fi

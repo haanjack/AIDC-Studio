@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Build native release archives of AIDC Studio for Windows and Linux (no Docker needed on the target host).
  *
- *   npm run release [-- --only win|linux] [-- --skip-build]   → dist-release/aidc-studio-<version>-{win64.zip,linux64.tar.gz}
+ *   npm run release [-- --platform win|linux|all] [--edition server|desktop|all] [--skip-build]   → dist-release/aidc-studio-<version>-{win64.zip,linux64.tar.gz}
  *
  * Mirrors the Dockerfile runtime stage exactly (same boundaries as LICENSE-AUDIT M9 / R-1.6): the web bundle is
  * prebuilt, the server is precompiled with esbuild into plain ESM JavaScript (same file names and layout, so the
@@ -11,23 +11,32 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { makeTarGz, makeZip } from './archive.mjs';
+import { releaseTargets } from './targets.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const STAGE = join(ROOT, '.release', 'aidc-studio');
 const OUT = join(ROOT, 'dist-release');
-const onlyIdx = process.argv.indexOf('--only');
-const only = onlyIdx > 0 ? process.argv[onlyIdx + 1] : null; // 'win' | 'linux' | null (both)
-const skipBuild = process.argv.includes('--skip-build');
+let targets;
+try { targets = releaseTargets(process.argv.slice(2)); }
+catch (error) { console.error(`[release] ${error.message}`); process.exit(1); }
+if (targets.help) {
+  console.log('npm run release -- [--platform win|linux|all] [--edition server|desktop|all] [--skip-build] [--require-installers] [--dry-run]');
+  console.log('Default: both platforms and editions. Windows installers need a Windows host with Inno Setup 6.');
+  process.exit(0);
+}
+if (targets.dryRun) { console.log(JSON.stringify(targets, null, 2)); process.exit(0); }
+const skipBuild = targets.skipBuild;
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 
 const log = (m) => console.log(`[release] ${m}`);
-// npm needs a shell on Windows (.cmd shim); commands are fixed strings, never user input
+// npm needs a shell on Windows (.cmd shim) and a single command string needs one everywhere else;
+// commands are fixed strings, never user input
 const run = (cmd, cwd) => {
-  const r = spawnSync(cmd, { stdio: 'inherit', shell: process.platform === 'win32', cwd: cwd ?? ROOT });
+  const r = spawnSync(cmd, { stdio: 'inherit', shell: true, cwd: cwd ?? ROOT });
   if (r.status !== 0) throw new Error(`${cmd} failed (exit ${r.status})`);
 };
 
@@ -125,32 +134,33 @@ function archive(archiveOnly) {
   }
 }
 
-/** Inno Setup compiler path, or null when not installed. */
+/** Native Windows installer compiler; portable packages can be cross-built. */
 function ISCC() {
+  if (process.platform !== 'win32') return null;
   return [
+    process.env.AIDC_ISCC,
     join(process.env['ProgramFiles(x86)'] ?? '', 'Inno Setup 6', 'ISCC.exe'),
     join(process.env.ProgramFiles ?? '', 'Inno Setup 6', 'ISCC.exe'),
-    join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 6', 'ISCC.exe'), // winget per-user install
-  ].find((p) => existsSync(p)) ?? null;
+    join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 6', 'ISCC.exe'),
+  ].find((p) => p && existsSync(p)) ?? null;
 }
 
-/** Inno Setup → dist-release/aidc-studio-<version>-setup-win64.exe (skipped with a warning when ISCC is absent). */
-function buildInstaller() {
+function installer(script, stage, suffix, extra = []) {
   const iscc = ISCC();
   if (!iscc) {
-    log('installer SKIPPED — Inno Setup 6 not found (winget install JRSoftware.InnoSetup)');
-    return null;
+    if (targets.requireInstallers) throw new Error('Inno Setup 6 not found; install it or set AIDC_ISCC');
+    log(`${suffix} installer SKIPPED — needs Windows and Inno Setup 6; portable archive is available`);
+    return;
   }
-  const setup = join(OUT, `aidc-studio-${version}-setup-win64.exe`);
-  // ISCC.exe is a GUI-subsystem binary: it needs a shell on Windows (assumes no spaces in the repo path)
-  const r = spawnSync(`"${iscc}" /DAppVersion=${version} /DStageDir=${STAGE} /DOutDir=${OUT} "${join(import.meta.dirname, 'aidc-studio.iss')}"`, {
-    stdio: 'inherit',
-    shell: true,
-  });
-  if (r.status !== 0) throw new Error(`ISCC failed (exit ${r.status})`);
-  const buf = readFileSync(setup);
-  log(`artifact ${setup} — setup.exe, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
-  return setup;
+  const r = spawnSync(iscc, [`/DAppVersion=${version}`, `/DStageDir=${stage}`, `/DOutDir=${OUT}`, ...extra, join(import.meta.dirname, script)], { stdio: 'inherit' });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error(`ISCC ${suffix} failed (exit ${r.status})`);
+  reportArtifact(join(OUT, `aidc-studio-${version}-${suffix}.exe`), 'Windows installer');
+}
+
+function reportArtifact(file, description) {
+  const buf = readFileSync(file);
+  log(`artifact ${file} — ${description}, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
 }
 
 /** Electron desktop edition → fully standalone app (bundled Node 24: no Node.js install needed).
@@ -162,8 +172,7 @@ async function buildDesktop() {
   try {
     ({ packager } = await import('@electron/packager'));
   } catch {
-    log('desktop SKIPPED — @electron/packager not installed (npm install)');
-    return;
+    throw new Error('@electron/packager not installed; run npm ci before building the desktop edition');
   }
   // desktop app staging: the shell + the exact same payload as the server edition
   const appDir = join(ROOT, '.release', 'desktop-app');
@@ -174,66 +183,54 @@ async function buildDesktop() {
   writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'aidc-studio', productName: 'AIDC Studio', version, main: 'desktop-main.cjs', private: true, license: 'Apache-2.0' }, null, 2));
   const outDir = join(ROOT, '.release', 'electron-out');
   rmSync(outDir, { recursive: true, force: true });
-  log(`packaging Electron ${ELECTRON_VERSION} (downloads and caches the runtime on first use)…`);
-  await packager({
-    dir: appDir,
-    out: outDir,
-    electronVersion: ELECTRON_VERSION,
-    platform: 'win32',
-    arch: 'x64',
-    asar: false,
-    icon: join(import.meta.dirname, 'icons', 'aidc-studio.ico'),
-    overwrite: true,
-    quiet: true,
-  });
-
-  // @electron/packager names the folder (and the exe) from productName → "AIDC Studio-win32-x64"
-  const winDir = readdirSync(outDir).map((d) => join(outDir, d)).find((d) => statSync(d).isDirectory() && readdirSync(d).some((f) => f.toLowerCase().endsWith('.exe')));
-  if (!winDir) throw new Error('packaged Windows app folder not found');
-  // the installer script and shortcuts reference these at the folder root (packager puts payload under resources/app)
-  cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(winDir, 'aidc-studio.ico'));
-  for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(STAGE, f), join(winDir, f));
-  const exe = readdirSync(winDir).find((f) => f.toLowerCase().endsWith('.exe') && f.toLowerCase().includes('aidc'));
-  const zip = join(OUT, `aidc-studio-${version}-desktop-win64-portable.zip`);
-  makeZip(winDir, zip, 'AIDC Studio');
-  const setup = join(OUT, `aidc-studio-${version}-desktop-win64-setup.exe`);
-  const r = spawnSync(`"${ISCC()}" /DAppVersion=${version} "/DStageDir=${winDir}" "/DOutDir=${OUT}" "/DAppExe=${exe}" "${join(import.meta.dirname, 'aidc-studio-desktop.iss')}"`, { stdio: 'inherit', shell: true });
-  if (r.status !== 0) throw new Error('ISCC (desktop) failed');
-  for (const [f, what] of [[zip, 'desktop portable zip'], [setup, 'desktop setup.exe']]) {
-    const buf = readFileSync(f);
-    log(`artifact ${f} — ${what}, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
+  for (const target of targets.platforms) {
+    const platform = target === 'win' ? 'win32' : 'linux';
+    log(`packaging Electron ${ELECTRON_VERSION} for ${platform}-x64…`);
+    const [appPath] = await packager({
+      dir: appDir,
+      out: outDir,
+      electronVersion: ELECTRON_VERSION,
+      download: process.env.ELECTRON_CACHE ? {cacheRoot: process.env.ELECTRON_CACHE} : undefined,
+      platform,
+      arch: 'x64',
+      asar: false,
+      prune: false, // Payload deps are already production-only; the shell manifest has none.
+      icon: join(import.meta.dirname, 'icons', target === 'win' ? 'aidc-studio.ico' : 'aidc-studio.png'),
+      overwrite: true,
+      quiet: true,
+    });
+    if (!appPath) throw new Error(`No packaged application returned for ${platform}`);
+    if (target === 'win') {
+      const exe = 'AIDC Studio.exe';
+      if (!existsSync(join(appPath, exe))) throw new Error('Packaged Windows executable missing');
+      cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(appPath, 'aidc-studio.ico'));
+      for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(STAGE, f), join(appPath, f));
+      const zip = join(OUT, `aidc-studio-${version}-desktop-win64-portable.zip`);
+      makeZip(appPath, zip, 'AIDC Studio');
+      reportArtifact(zip, 'Windows desktop portable ZIP');
+      installer('aidc-studio-desktop.iss', appPath, 'desktop-win64-setup', [`/DAppExe=${exe}`]);
+    } else {
+      cpSync(join(import.meta.dirname, 'aidc-studio'), join(appPath, 'aidc-studio'));
+      chmodSync(join(appPath, 'aidc-studio'), 0o755);
+      const tgz = join(OUT, `aidc-studio-${version}-desktop-linux64.tar.gz`);
+      makeTarGz(appPath, tgz, 'aidc-studio-desktop', (name) => /(^|\/)(aidc studio|aidc-studio|chrome_crashpad_handler)$/i.test(name));
+      reportArtifact(tgz, 'Linux desktop tar.gz');
+    }
   }
-
-  await packager({
-    dir: appDir,
-    out: outDir,
-    electronVersion: ELECTRON_VERSION,
-    platform: 'linux',
-    arch: 'x64',
-    asar: false,
-    icon: join(import.meta.dirname, 'icons', 'aidc-studio.png'),
-    overwrite: true,
-    quiet: true,
-  });
-  const linuxDir = readdirSync(outDir).map((d) => join(outDir, d)).find((d) => /-linux-x64$/i.test(d) && statSync(d).isDirectory());
-  if (!linuxDir) throw new Error('packaged Linux app folder not found');
-  const tgz = join(OUT, `aidc-studio-${version}-desktop-linux64.tar.gz`);
-  // the Electron binary and its crashpad handler must keep the exec bit (built on Windows, the bit cannot be stored)
-  makeTarGz(linuxDir, tgz, 'aidc-studio-desktop', (name) => /(^|\/)(aidc studio|aidc-studio|chrome_crashpad_handler)$/i.test(name));
-  const buf = readFileSync(tgz);
-  log(`artifact ${tgz} — desktop tar.gz, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
 }
 
 try {
+  if (targets.requireInstallers && !ISCC()) throw new Error('Inno Setup 6 not found; install it or set AIDC_ISCC');
   prepare();
   await compileServer();
   copyPayload();
   installDeps();
-  if (!only || only === 'win') archive('win');
-  else if (only === 'linux') archive('linux');
-  if (!only || only === 'win') buildInstaller();
-  if (!only || only === 'desktop') await buildDesktop();
-  log(`done: dist-release/ (v${version})${only ? ` — ${only} only` : ''}`);
+  if (targets.editions.includes('server')) {
+    for (const platform of targets.platforms) archive(platform);
+    if (targets.platforms.includes('win')) installer('aidc-studio.iss', STAGE, 'setup-win64');
+  }
+  if (targets.editions.includes('desktop')) await buildDesktop();
+  log(`done: dist-release/ (v${version}) — ${targets.platforms.join(', ')} / ${targets.editions.join(', ')}`);
 } catch (e) {
   console.error(`[release] FAILED: ${e instanceof Error ? e.message : e}`);
   process.exit(1);

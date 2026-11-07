@@ -1,0 +1,56 @@
+name: Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install build dependencies
+        run: npm ci
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+      - name: Validate target selection
+        run: npx vitest run apps/server/test/release-targets.test.ts
+      - name: Build Windows packages and installers
+        run: npm run release -- --platform win --require-installers
+      - name: Verify packaged servers on Windows
+        run: node tools/release/smoke-release.mjs
+      - name: Check desktop installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist-release/*-desktop-win64-setup.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'AIDC Studio installation check'
+          $process = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$target`"" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path "$target\AIDC Studio.exe")) { throw 'Installed executable missing' }
+          if (-not (Test-Path "$target\resources\app\apps\web\dist\index.html")) { throw 'Installed web application missing' }
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist-release -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist-release/SHA256SUMS -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aidc-studio-windows-x64
+          path: dist-release/*
+          if-no-files-found: error

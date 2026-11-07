@@ -146,8 +146,11 @@ docker compose up --build   # -> http://localhost:8787
 Native release packages (no Docker on the target host) are built with `npm run release`:
 
 ```bash
-npm run release                  # everything: Windows setup.exe + zip, Linux tar.gz
-npm run release -- --only win    # Windows artifacts only (same for --only linux)
+npm run release                                    # Windows + Linux, server + desktop
+npm run release -- --platform win                   # Windows server ZIP + desktop portable ZIP
+npm run release -- --platform linux                 # Linux server + desktop tar.gz
+npm run release -- --platform win --require-installers  # Windows host with Inno Setup: also require both setup.exe files
+npm run release -- --platform win --edition desktop # Windows desktop only
 ```
 
 | artifact | install |
@@ -165,7 +168,7 @@ mode; the web app is an installable PWA) next to the server console. Each archiv
 app, the precompiled server (plain ESM JavaScript, no build tools) and the production dependencies — the same
 layout as the container image. Building the installers needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 (`winget install JRSoftware.InnoSetup`) and the desktop edition needs `@electron/packager` (devDependency);
-both steps are skipped with a warning when absent. See `tools/release/README-RELEASE.md`.
+Portable Windows ZIPs can also be built on Linux. Installers require a Windows host with Inno Setup; `--require-installers` fails if the compiler is missing. The desktop build requires `@electron/packager`. The **Windows release** GitHub Actions workflow builds both editions, checks their packaged servers on Windows, and tests the desktop installer. See `tools/release/README-RELEASE.md`.
 
 ## Verification
 
