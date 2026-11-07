@@ -59,12 +59,12 @@ export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:Cable
 }
 export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];fabricKey:string;fabric:string;port?:string;connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>}
 /** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
-export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean}={}){
+export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={}){
  const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
  const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');
  const rows=activeRows.filter(row=>(!options.connectionKey||row.connectionKey===options.connectionKey)&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId&&(!selected.size||options.connectionKey||selected.has(e.equipmentId))));
  const hall=project.halls.find(h=>h.id===hallId),routeKey=(a:string,b:string,fabric:string)=>JSON.stringify([a,b,fabric]),anchors=new Map<string,Map<string,Vec3>>();
- if(hall){
+ if(hall&&!options.portsOnly){
   const runs=options.connectionKey?rows.map(row=>({id:row.runId??row.connectionKey,fromId:row.fromEndpoint.equipmentId,toId:row.toEndpoint.equipmentId,fabric:row.fabric,fabricKey:row.fabricKey,cableTypeId:row.cableTypeId,count:1,lengthM:row.lengthM,speedGbps:row.speedGbps,tier:row.tier})):analysis.network.cableRuns;
   const runById=new Map(runs.map(r=>[r.id,r])),geometry=rackCableRoutePaths(hall,project.equipment,runs.filter(r=>r.fromId!==r.toId),project.trays,{allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments});
   for(const path of geometry.paths){const run=runById.get(path.runId);if(!run)continue;const localFrom=equipment.get(run.fromId)?.hallId===hallId,localTo=equipment.get(run.toId)?.hallId===hallId;

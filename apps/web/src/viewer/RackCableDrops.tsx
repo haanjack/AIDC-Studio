@@ -5,10 +5,10 @@ import {CABLE_APPEARANCE,cableVisualKind,type CableVisualKind} from './cableAppe
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {useT} from '../i18n/index.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
-/** Every port stays visible in overview; shared risers are bundled. Selected racks add solid plugs and tubes. */
+/** Every port lead stays visible in overview; shared risers are bundled. Installed plugs live in RackPortHardware. */
 export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void}){
  const t=useT();
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey),[project,analysis,connectionKey,rackIds,hall.id]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false}),[project,analysis,connectionKey,rackIds,hall.id]);
  useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();},[data]);
  useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unknown,omitted:data.omitted,unrouted:data.groups.filter(g=>!g.connectedToRoute).length,roles:data.buckets.map(b=>b.kind)}),[data,onSummary]);
  return <group>
@@ -16,7 +16,6 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
   {data.collars&&<mesh geometry={data.collars} raycast={()=>null}><meshStandardMaterial color="#c4cdd5" roughness={.25} metalness={.65}/></mesh>}
   {data.optics&&<mesh geometry={data.optics} raycast={()=>null}><meshStandardMaterial color="#4387b6" roughness={.45} metalness={.05}/></mesh>}
   {data.copper&&<mesh geometry={data.copper} raycast={()=>null}><meshStandardMaterial color="#dce6eb" roughness={.20} transparent opacity={.82}/></mesh>}
-  {data.connectorLines.length>0&&<Line points={data.connectorLines} segments lineWidth={2} color="#c4cdd5" toneMapped={false} raycast={()=>null}/>}
   {connectionKey&&data.groups.map((g,i)=><Html key={i} position={[g.points[0].x,g.points[0].z+.04,-g.points[0].y]} zIndexRange={[19,0]} style={{pointerEvents:'none'}}><div className="cable-port-label" style={{borderColor:CABLE_APPEARANCE[cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)].color}}>{g.label} · {g.port} · {g.termination.form.toUpperCase()} / {g.termination.attachment.toUpperCase()}{g.termination.logicalLanes>1&&<small>{t('cabling.visual.sharedCage',{n:g.termination.logicalLanes})}</small>}</div></Html>)}
   {data.buckets.map(b=><group key={b.kind}>
    {b.lines.length>0&&<Line points={b.lines} segments lineWidth={1.35} color={CABLE_APPEARANCE[b.kind].color} toneMapped={false} raycast={()=>null}/>}

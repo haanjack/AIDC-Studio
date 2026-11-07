@@ -1,6 +1,7 @@
 import {CABLE_APPEARANCE} from './cableAppearance.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
+import {RackPortHardware} from './RackPortHardware.tsx';
 import { cableViewRuns, cableViewRows } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
@@ -377,6 +378,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {overlays.airflow && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {overlays.trays && <Trays hall={hall} prims={hallPrims} rods={overlays.ceiling} />}
           {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} />}
+          {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id}/>}
           {overlays.cables&&analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={props.focusedCableKey} rackIds={selection} hall={hall} onSummary={setRackCableSummary}/>}
           {overlays.powerPaths && <PowerPathOverlay hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (

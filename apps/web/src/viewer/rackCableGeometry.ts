@@ -4,7 +4,7 @@ import {rackCableGroups,type Project,type ProjectAnalysis} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {rackPatchPath,rackPatchLead,roundedPath} from './cableGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
-export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,hallId:string,rackIds:string[],connectionKey?:string){
+export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,hallId:string,rackIds:string[],connectionKey?:string,options:{includePortHardware?:boolean}={}){
  const detail=!!connectionKey||rackIds.length>0;
   // Overview preserves every addressed port. Only the common risers are bundled, never the NIC faces.
   const view=rackCableGroups(project,analysis,hallId,{connectionKey,rackIds,detail:true,limit:detail?1024:65536}),buckets=new Map<CableVisualKind,{lines:[number,number,number][];trunks:[number,number,number][];tubes:THREE.BufferGeometry[];boots:THREE.BufferGeometry[]}>(),sockets:THREE.BufferGeometry[]=[],collars:THREE.BufferGeometry[]=[],optics:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[];
@@ -18,14 +18,14 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
     const curve=rackPatchPath(points);
     const steps=Math.min(192,Math.max(40,Math.ceil(curve.getLength()/.035)));
     bucket.tubes.push(new THREE.TubeGeometry(curve,steps,group.termination.radiusM,6,false));
-    const plugKey=JSON.stringify([group.socketPoint,group.termination.form]);if(!plugged.has(plugKey)){
+    const plugKey=JSON.stringify([group.socketPoint,group.termination.form]);if(options.includePortHardware!==false&&!plugged.has(plugKey)){
      plugged.add(plugKey);const plug=cablePlugGeometry(group);sockets.push(...plug.dark);collars.push(...plug.metal);optics.push(...plug.optic);copper.push(...plug.copper);bucket.boots.push(...plug.boot);
     }
    }else{
     const fanKey=JSON.stringify([group.socketPoint,points[0].toArray(),kind]);
     if(!fans.has(fanKey)){
      fans.add(fanKey);sample(rackPatchLead(points),12,bucket.lines);
-     connectorLines.push([group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y],points[0].toArray() as [number,number,number]);
+     if(options.includePortHardware!==false)connectorLines.push([group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y],points[0].toArray() as [number,number,number]);
     }
     const tail=points.slice(3);
     if(group.routing==='local')sample(roundedPath(tail,.14),8,bucket.trunks);
