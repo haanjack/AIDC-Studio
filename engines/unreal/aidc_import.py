@@ -239,8 +239,9 @@ def run() -> None:
             slow.make_dialog(True)
             for hall in halls.values():
                 folder = f"{root_folder}/{_safe(hall['name'])}"
-                floor = hall["floor"]["unreal"]
-                spawn_box(floor["center"], floor["size"], f"{hall['name']} Floor", folder, color_material("floor", "#8e9296", dest))
+                for i, floor_region in enumerate(hall.get("floorRegions") or [hall["floor"]]):
+                    floor = floor_region["unreal"]
+                    spawn_box(floor["center"], floor["size"], f"{hall['name']} Floor {i + 1}", folder, color_material("floor", "#8e9296", dest))
                 for ko in hall.get("keepouts", []):
                     b = ko["unreal"]
                     spawn_box(b["center"], b["size"], ko.get("label") or ko["id"], f"{folder}/Keepouts", color_material(f"keepout_{ko['kind']}", "#9a9a9a", dest))

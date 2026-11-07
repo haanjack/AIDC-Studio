@@ -132,7 +132,7 @@ export function CollabTopbar() {
           <span className="dot" />{t('shell.collab.lockMine', { name: lock.holder })}
         </button>
       ) : (
-        <button className="pill lock-badge" data-lock-badge="free" title={t('shell.collab.lockFreeTitle')} onClick={() => useCollab.getState().setNamePromptOpen(true)}>
+        <button className="pill lock-badge" data-lock-badge="free" title={displayName ? t('shell.collab.lockFreeTitle') : `${t('shell.collab.nameBadgeTitle')}\n${t('shell.collab.lockFreeTitle')}`} onClick={() => useCollab.getState().setNamePromptOpen(true)}>
           <span className="dot" />{displayName ?? t('shell.collab.guest')} · {t('shell.collab.lockFree')}
         </button>
       ))}

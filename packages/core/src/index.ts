@@ -10,6 +10,7 @@ export * from './catalog/seeds/index.ts';
 export * from './catalog/dataChanges.ts'; // stream B (P2): intentional catalog value changes with a one-time notice
 export * from './standards/data/facility-types.ts'; // stream B (P2): facility assessment thresholds as data
 export * from './catalog/compose.ts';
+export * from './catalog/rackConfiguration.ts';
 export * from './layout/estimates.ts';
 export * from './layout/generate.ts';
 export * from './layout/reference.ts';
@@ -36,6 +37,9 @@ export * from './layout/coolingPlacement.ts';
 export * from './layout/grid.ts';
 // D2: shared rack U-map resolver (drawings · rack plan · cable schedule · rack elevations)
 export * from './layout/rackContents.ts';
+export * from './layout/rackDevices.ts';
+export * from './layout/rackPorts.ts';
+export * from './layout/rackPortPanel.ts';
 // halls lifecycle (add / rename / duplicate / remove) + IP allocation map
 export * from './layout/halls.ts';
 export * from './engines/ipmap.ts';
@@ -64,3 +68,25 @@ export * from './collab/index.ts';
 // r4 contract: one geometry source (prims → projections → DrawList2D) + derived pipes (docs/research/contract-r4.md)
 export * from './scene/index.ts';
 export * from './layout/pipes.ts';
+
+export * from './engines/cabling.ts';
+
+export * from './facility/geometry.ts';
+export * from './facility/spaces.ts';
+export * from './facility/placements.ts';
+export * from './operations/simulation.ts';
+export * from './operations/assets.ts';
+export * from './operations/monitoring.ts';
+export * from './layout/samples/showcase.ts';
+export * from './export/topology.ts';
+
+export * from './facility/equipment.ts';
+export * from './facility/sketch.ts';
+export * from './facility/view.ts';
+export * from './planning/types.ts';
+export * from './planning/facility.ts';
+export * from './planning/schedule.ts';
+export * from './planning/readiness.ts';
+export * from './planning/candidates.ts';
+export * from './engines/cableView.ts';
+export * from './engines/rackCableView.ts';

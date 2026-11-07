@@ -1,3 +1,4 @@
+import { regionCells } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintSize } from '../model/geometry.ts';
 import type { Containment, EquipmentCategory, Hall, Keepout, Project, ProjectAnalysis } from '../model/types.ts';
@@ -77,6 +78,8 @@ export interface LayoutHall {
   trayHeight: number;
   itPowerBudgetKW: number;
   floor: LayoutBox;
+  /** Exact floor cells for rectilinear spaces; consumers should prefer these over the bounding floor. */
+  floorRegions?: LayoutBox[];
   keepouts: LayoutBox[];
 }
 
@@ -191,6 +194,7 @@ export function buildLayoutScene(project: Project, analysis?: ProjectAnalysis | 
     trayHeight: h.trayHeight,
     itPowerBudgetKW: h.itPowerBudgetKW,
     floor: box(`${h.id}-floor`, h, 'floor', 0, 0, -0.2, h.width, h.depth, 0.2),
+    ...(h.outline?.length || h.holes?.length ? {floorRegions:regionCells(h).map((c,i)=>box(`${h.id}-floor-${i}`,h,'floor',c.x,c.y,-0.2,c.w,c.d,0.2))}:{}),
     keepouts: h.keepouts.map((k: Keepout) => {
       const height = k.kind === 'column' || k.kind === 'shaft' ? h.clearHeight + h.ceilingPlenumHeight : k.kind === 'door' || k.kind === 'egress' ? 2.4 : 0.05;
       return box(k.id, h, k.kind, k.rect.x, k.rect.y, 0, k.rect.w, k.rect.d, height, k.label);

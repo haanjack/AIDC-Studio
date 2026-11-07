@@ -1,0 +1,85 @@
+// Welcome / home screen (VS Code style): start from a template card, reopen a recent project, open an
+// exported project JSON, or jump to storage settings. Shown when startup has nothing to restore (first
+// visit) and via the brand button — the workspace stays loaded underneath, so leaving home is instant.
+import { useRef } from 'react';
+import { useApp } from '../store/appStore.ts';
+import { useI18n } from '../i18n/index.ts';
+import { useProjectDialog } from './ProjectMenu.tsx';
+import { Icon } from './icons.tsx';
+
+export function HomeScreen() {
+  const { t, date } = useI18n();
+  const projects = useApp((s) => s.projects);
+  const online = useApp((s) => s.serverOnline);
+  const openProject = useApp((s) => s.openProject);
+  const importProjectFile = useApp((s) => s.importProjectFile);
+  const dataDirSettings = useApp((s) => s.dataDirSettings);
+  const openDialog = useProjectDialog((s) => s.open);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const when = (iso?: string) => (iso ? date(iso) : '');
+  const recent = [...projects].sort((a, b) => (b.savedAt ?? b.updatedAt ?? '').localeCompare(a.savedAt ?? a.updatedAt ?? '')).slice(0, 8);
+
+  const cards: { start: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
+    { start: 'empty', icon: 'plus', label: t('shell.home.card.empty'), hint: t('shell.home.card.emptyHint') },
+    { start: 'reference', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
+    { start: 'showcase', icon: 'cube', label: t('showcase.title'), hint: t('showcase.hint') },
+    { start: 'copy', icon: 'copy', label: t('shell.home.card.copy'), hint: t('shell.home.card.copyHint') },
+  ];
+
+  return (
+    <main className="home" data-home-screen aria-labelledby="home-title">
+      <div className="home-inner">
+        <div className="home-hero">
+          <div className="brand-mark">AI</div>
+          <div>
+            <h1 id="home-title">AIDC Studio</h1>
+            <p className="home-tagline">{t('shell.home.tagline')}</p>
+          </div>
+        </div>
+
+        <section aria-labelledby="home-start">
+          <div className="home-section-head">
+            <h2 id="home-start">{t('shell.home.start')}</h2>
+            <button type="button" className="btn home-open-file" onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>
+          </div>
+          <div className="home-cards">
+            {cards.map((c) => (
+              <button key={c.start} type="button" className="home-card" data-home-card={c.start} onClick={() => openDialog({ kind: 'newWith', start: c.start })}>
+                <Icon name={c.icon} size={20} className="home-card-icon" />
+                <span className="home-card-copy"><strong>{c.label}</strong><span className="hint">{c.hint}</span></span>
+                <Icon name="chevron" size={16} className="home-card-arrow" />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="home-recent">
+          <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
+          {!online ? (
+            <p className="home-empty" role="status">{t('shell.home.recentOffline')}</p>
+          ) : recent.length === 0 ? (
+            <p className="home-empty">{t('shell.home.recentEmpty')}</p>
+          ) : (
+            <div className="home-recent">
+              {recent.map((p) => (
+                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} onClick={() => void openProject(p.id)}>
+                  <Icon name="docs" size={20} className="home-project-icon" />
+                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {t('project.unit.gpus', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
+                  <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
+                  <Icon name="chevron" size={16} className="home-card-arrow" />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <footer className="home-links">
+          {dataDirSettings && <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'storage' })}><Icon name="save" size={15} />{t('shell.home.storage')}</button>}
+          {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
+          <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importProjectFile(f); e.target.value = ''; }} />
+        </footer>
+      </div>
+    </main>
+  );
+}

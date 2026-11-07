@@ -135,6 +135,13 @@ function NameTakenHint({ show }: { show: boolean }) {
   return show ? <span className="hint" role="alert" data-hall-name-taken style={{ margin: 0, color: 'var(--danger, #d64545)' }}>{t('halls.field.nameTaken')}</span> : null;
 }
 
+/** Quick sizes for a new hall (m): typical white-space footprints, from a single-pod extension to a full training hall. */
+const HALL_SIZE_PRESETS = [
+  { w: 24, d: 16 },
+  { w: 48, d: 24 },
+  { w: 64, d: 32 },
+] as const;
+
 function AddHallDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const readOnly = useReadOnly();
@@ -145,22 +152,37 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(preview.name);
   const [w, setW] = useState(preview.width);
   const [d, setD] = useState(preview.depth);
+  const [h, setH] = useState(preview.clearHeight);
   const taken = nameTaken(project.halls, name);
   const submit = () => {
     if (taken) return;
-    const id = addHall({ name, width: w, depth: d });
+    const id = addHall({ name, width: w, depth: d, clearHeight: h });
     if (!id) return;
     notify(t('halls.toast.added', { name: name.trim() }), 'ok');
     onClose();
   };
+  const area = w > 0 && d > 0 ? Math.round(w * d) : 0;
   return (
     <form className="modal" role="dialog" aria-label={t('halls.add.title')} data-hall-dialog="add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2>{t('halls.add.title')}</h2>
       <div className="field"><label htmlFor="hall-add-name">{t('halls.field.name')}</label><input id="hall-add-name" type="text" autoFocus value={name} aria-invalid={taken || undefined} onChange={(e) => setName(e.target.value)} /><NameTakenHint show={taken} /></div>
+      <div className="field">
+        <label>{t('halls.add.preset')}</label>
+        <div className="row" style={{ gap: 6 }}>
+          {HALL_SIZE_PRESETS.map((p) => (
+            <button key={`${p.w}x${p.d}`} type="button" className={`btn sm ${w === p.w && d === p.d ? 'primary' : ''}`} data-hall-preset={`${p.w}x${p.d}`} onClick={() => { setW(p.w); setD(p.d); }}>
+              {p.w}×{p.d} m
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="field"><label htmlFor="hall-add-w">{t('halls.field.width')}</label><input id="hall-add-w" type="number" min={1} step="any" value={w} onChange={(e) => setW(Number(e.target.value))} /></div>
       <div className="field"><label htmlFor="hall-add-d">{t('halls.field.depth')}</label><input id="hall-add-d" type="number" min={1} step="any" value={d} onChange={(e) => setD(Number(e.target.value))} /></div>
-      <p className="hint" style={{ margin: 0 }}>{t('halls.add.hint', { h: preview.clearHeight, tile: preview.tileSize, x: preview.origin.x.toFixed(1), y: preview.origin.y.toFixed(1) })}</p>
-      <DialogButtons onClose={onClose} label={t('halls.add.confirm')} disabled={readOnly || !name.trim() || taken || !(w > 0) || !(d > 0)} />
+      <div className="field"><label htmlFor="hall-add-h">{t('halls.field.clearHeight')}</label><input id="hall-add-h" type="number" min={1} step="any" value={h} onChange={(e) => setH(Number(e.target.value))} /></div>
+      <p className="hint" style={{ margin: 0 }}>
+        {area > 0 ? t('halls.add.area', { a: area.toLocaleString() }) : ''} · {t('halls.add.hint', { h, tile: preview.tileSize, x: preview.origin.x.toFixed(1), y: preview.origin.y.toFixed(1) })}
+      </p>
+      <DialogButtons onClose={onClose} label={t('halls.add.confirm')} disabled={readOnly || !name.trim() || taken || !(w > 0) || !(d > 0) || !(h > 0)} />
     </form>
   );
 }

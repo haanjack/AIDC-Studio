@@ -1,3 +1,4 @@
+import {useRackDeviceFocus} from '../app/resourceNav.ts';
 import { create } from 'zustand';
 import {
   addHall as addHallToProject, analyzeProject, createReferenceProject, defaultSpinePlacement, duplicateHall as duplicateHallInProject, removeHall as removeHallFromProject,
@@ -90,13 +91,17 @@ export interface AppState {
   // ── v2-2 project management (apps/web/src/ui/ProjectMenu.tsx) ──
   /** the server supports recoverable deletes + name rules (health feature 'project-trash'); false offline / on an older server */
   projectAdmin: boolean;
+  /** the server supports the project storage settings (health feature 'data-dir-settings', GET/PUT /api/settings/data-dir) */
+  dataDirSettings: boolean;
+  /** welcome/home screen: shown on first visit (nothing to restore) and via the brand button — project stays loaded underneath */
+  atHome: boolean;
   /** recently deleted projects (server trash) */
   trash: TrashEntry[];
   refreshTrash(): Promise<void>;
   /** backlog T3 (8): permanently delete every trash entry, or entries deleted more than `olderThanDays` days ago */
   purgeTrash(olderThanDays?: number): Promise<{ ok: true; removed: number } | { ok: false; message: string }>;
   /** create from a template (or a copy of the current project) and open it */
-  newProject(opts: { name: string; template: 'reference' | 'empty' | 'nvidia-reference' | 'copy'; preset?: string }): Promise<ProjectActionResult>;
+  newProject(opts: { name: string; template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy'; preset?: string }): Promise<ProjectActionResult>;
   /** copy the CURRENT in-memory project with these overrides into a new project and open it; the original is not changed */
   saveAsNewProject(opts: { name: string; client?: string; description?: string; siteName?: string; siteLocation?: string }): Promise<ProjectActionResult>;
   /** move a project to the server trash; when it is the open project, open the most recently saved remaining one */
@@ -130,6 +135,9 @@ export interface AppState {
   saveThermalScenario(name: string): void;
   removeThermalScenario(id: string): void;
   notify(text: string, kind?: 'info' | 'error' | 'ok'): void;
+  setHome(atHome: boolean): void;
+  /** open a project JSON exported earlier (Docs panel export) — replaces the open project and saves it server-side */
+  importProjectFile(file: File): Promise<void>;
   setPreviewProject(p: Project | null): void;
   // v2 project fields (DECISIONS-v2 #1, #10)
   /** deliverable language written to project.locale (default 'en') */
@@ -326,6 +334,8 @@ export const useApp = create<AppState>((set, get) => ({
   previewProject: null,
   projects: [],
   projectAdmin: false,
+  dataDirSettings: false,
+  atHome: false,
   trash: [],
 
   async refreshProjects() {
@@ -344,7 +354,10 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async openProject(id, opts) {
-    if (id === get().project.id) return;
+    if (id === get().project.id) {
+      set({ atHome: false });
+      return;
+    }
     try {
       const p = await api.getProject(id);
       // v2-2: flush only real edits (a clean read-only project would otherwise PUT → 423 → conflict copy); never a deleted project
@@ -363,7 +376,10 @@ export const useApp = create<AppState>((set, get) => ({
     get().runAnalysis();
     const online = await api.health();
     set({ serverOnline: online });
-    if (online) set({ projectAdmin: (await api.features()).includes('project-trash') });
+    if (online) {
+      const features = await api.features();
+      set({ projectAdmin: features.includes('project-trash'), dataDirSettings: features.includes('data-dir-settings') });
+    }
     void get().refreshProjects();
     void get().loadLibrary();
     let project: Project | null = null;
@@ -371,9 +387,9 @@ export const useApp = create<AppState>((set, get) => ({
       try {
         const list = await api.listProjects();
         const lastId = safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
-        const pick = list.find((p) => p.id === lastId) ?? list[0];
+        const pick = list.find((p) => p.id === lastId);
         if (pick) project = await api.getProject(pick.id);
-        else project = await api.createProject({ template: 'reference' });
+        else set({ atHome: true }); // nothing to restore → welcome screen (New / Recent / Open file) instead of auto-opening
       } catch (e) {
         get().notify(tUi('shell.toast.serverLoadFailed', { msg: (e as Error).message }), 'error');
       }
@@ -389,7 +405,8 @@ export const useApp = create<AppState>((set, get) => ({
   replaceProject(loaded) {
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
-    const p = normalizeLoadedProject(upgradeProject(loaded));
+    const normalized = normalizeLoadedProject(upgradeProject(loaded));
+    const p = normalized.planning ? normalized : {...normalized,planning:{mode:'reference' as const}};
     const hallId = p.halls.find((h) => h.id === get().hallId)?.id ?? p.halls[0]?.id ?? '';
     safeLocal(() => localStorage.setItem(LAST_ID_KEY, p.id), undefined);
     activateCatalog(p);
@@ -400,9 +417,26 @@ export const useApp = create<AppState>((set, get) => ({
       dirty: false,
       hallId,
       selection: [],
+      atHome: false, // any project replacement leaves the welcome screen
       thermal: { ...get().thermal, status: 'idle', result: null, metrics: null, history: [], options: defaultThermalOptions(p, hallId) },
     });
     get().runAnalysis();
+  },
+
+  setHome(atHome) {
+    set({ atHome });
+  },
+
+  async importProjectFile(file) {
+    try {
+      const p = JSON.parse(await file.text()) as Project;
+      if (p.schemaVersion !== 1 || !Array.isArray(p.halls)) throw new Error(tUi('docs.project.notProject'));
+      get().replaceProject(p);
+      if (get().serverOnline) await api.saveProject(p).catch(() => api.createProject(p));
+      get().notify(tUi('docs.project.loaded', { name: p.name }), 'ok');
+    } catch (e) {
+      get().notify((e as Error).message, 'error');
+    }
   },
 
   update(mutator, opts) {
@@ -492,12 +526,14 @@ export const useApp = create<AppState>((set, get) => ({
     set({ hallId, selection: [], thermal: { ...get().thermal, options: { ...get().thermal.options, hallId, includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, result: null, status: 'idle' } });
   },
   select(id, additive = false) {
+    useRackDeviceFocus.getState().choose(get().project.id,id??'');
     if (id === null) return set({ selection: [] });
     const cur = get().selection;
     if (additive) set({ selection: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
     else set({ selection: [id] });
   },
   setSelection(ids) {
+    useRackDeviceFocus.getState().choose(get().project.id,ids.length===1?ids[0]:'');
     set({ selection: ids });
   },
   setEditMode(editMode) {

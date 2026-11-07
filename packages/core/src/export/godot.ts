@@ -87,8 +87,10 @@ export function exportGodotScene(project: Project, opts: GodotSceneOptions = {},
   for (const hall of scene.halls) {
     const hallNode = hallNamer(hall.name);
     nodes.push(`[node name="${hallNode}" type="Node3D" parent="."]\nmetadata/aidc_hall_id = "${hall.id}"`);
-    const floorBox = boxFor(`floor-${hall.id}`, hall.floor.yUp.size, '#8e9296');
-    nodes.push(`[node name="Floor" type="MeshInstance3D" parent="${hallNode}"]\ntransform = ${transformY(0, hall.floor.yUp.center)}\nmesh = SubResource("${floorBox}")`);
+    for (const [i,floor] of (hall.floorRegions ?? [hall.floor]).entries()) {
+      const floorBox = boxFor(`floor-${hall.id}-${i}`, floor.yUp.size, '#8e9296');
+      nodes.push(`[node name="Floor${i || ''}" type="MeshInstance3D" parent="${hallNode}"]\ntransform = ${transformY(0, floor.yUp.center)}\nmesh = SubResource("${floorBox}")`);
+    }
     nodes.push(`[node name="Equipment" type="Node3D" parent="${hallNode}"]`);
     nodes.push(`[node name="Containment" type="Node3D" parent="${hallNode}"]`);
     nodes.push(`[node name="Keepouts" type="Node3D" parent="${hallNode}"]`);

@@ -87,7 +87,7 @@ function initialForm(project: Project, hallId: string): GenForm {
     // fix v2 2차 (QA): the hall's own first wave (or after the other halls' waves) — a fixed 1 merged two halls' phases into wave-01
     waveStart: defaultWaveStart(project, hall.id),
     hallSizing: 'right-size',
-    fitBudgets: true,
+    fitBudgets: project.planning?.mode !== 'delivery',
     services: hasServices || !!o.services,
     orientation,
     columns: o.columns ?? 1,
@@ -701,7 +701,7 @@ export function LayoutPanel() {
                 <span className="hint">{t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}Hint`)}</span>
               </div>
             )}
-            {mode === 'grow' && <span title={t('autosize.budgets.hint')} data-fit-budgets><Toggle label={t('autosize.budgets.toggle')} checked={form.fitBudgets} onChange={(v) => setForm({ ...form, fitBudgets: v })} /></span>}
+            {mode === 'grow' && (project.planning?.mode==='delivery'?<p className="hint">{t('planning.lockedBudgets')}</p>:<span title={t('autosize.budgets.hint')} data-fit-budgets><Toggle label={t('autosize.budgets.toggle')} checked={form.fitBudgets} onChange={(v) => setForm({ ...form, fitBudgets: v })} /></span>)}
             {mode === 'fit' && <Toggle label={t('layout.toggle.allTemplates')} checked={form.allTemplates} onChange={(v) => setForm({ ...form, allTemplates: v })} />}
             {mode === 'fit' && <Toggle label={t('layout.toggle.allPlatforms')} checked={form.allPlatforms} onChange={(v) => setForm({ ...form, allPlatforms: v })} />}
             {mode === 'fit' && <Toggle label={t('layout.toggle.allPlacements')} checked={form.allPlacements} onChange={(v) => setForm({ ...form, allPlacements: v })} />}

@@ -23,7 +23,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/pro
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
-  cleanProjectName, createEmptyProject, createReferenceProject, createVendorSampleProject, isStandardsPresetId, PROJECT_NAME_MAX, PROJECT_TEMPLATE_IDS, PROJECT_TEMPLATE_NAMES, projectIdFor, projectNameError,
+  cleanProjectName, createShowcaseProject, createEmptyProject, createReferenceProject, createVendorSampleProject, isStandardsPresetId, PROJECT_NAME_MAX, PROJECT_TEMPLATE_IDS, PROJECT_TEMPLATE_NAMES, projectIdFor, projectNameError,
   resolveCatalog, uniqueProjectName, withCatalog, type Project, type ProjectNameError, type ProjectTemplateId,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
@@ -142,7 +142,8 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
       const gpuRackCatalogId = typeof body.gpuRackCatalogId === 'string' ? body.gpuRackCatalogId : undefined;
       // S3: the template may reference a server-library rack id → resolve builtin ∪ library while generating
       project = withLib(undefined, () =>
-        template === 'empty' ? createEmptyProject({ gpuRackCatalogId, preset })
+        template === 'showcase' ? createShowcaseProject()
+        : template === 'empty' ? createEmptyProject({ gpuRackCatalogId, preset })
         : template === 'nvidia-reference' ? createVendorSampleProject('nvidia-reference', { pods, gpuRackCatalogId }).project
         : createReferenceProject({ pods, gpuRackCatalogId }).project);
       requestedName = typeof body.name === 'string' ? body.name : undefined;

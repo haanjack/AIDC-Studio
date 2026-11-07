@@ -1,3 +1,4 @@
+import { regionCells, regionOutline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import type { Containment, EquipmentInstance, Hall, Project } from '../model/types.ts';
 import { CATEGORY_COLORS, hexToRgb, primName, r4, selectHalls, uniqueNamer, type Tuple3 } from './transforms.ts';
@@ -70,6 +71,13 @@ function writeShell(lines: string[], d: number, hall: Hall) {
   const D = hall.depth;
   const t = 0.2;
   lines.push(`${ind(d)}def Scope "Shell"`, `${ind(d)}{`);
+  if (hall.outline?.length || hall.holes?.length) {
+    regionCells(hall).forEach((c,i)=>{
+      cube(lines,d+1,`Floor_${i}`,[c.x+c.w/2,c.y+c.d/2,-t/2],[c.w,c.d,t],grey);
+      cube(lines,d+1,`Ceiling_${i}`,[c.x+c.w/2,c.y+c.d/2,hall.clearHeight+0.05],[c.w,c.d,0.1],wallC,{invisible:true,opacity:0.4});
+    });
+    [regionOutline(hall),...hall.holes??[]].forEach((ring,ri)=>ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length];cube(lines,d+1,`Wall_${ri}_${i}`,[(a.x+b.x)/2,(a.y+b.y)/2,H/2],[Math.max(t,Math.abs(a.x-b.x)),Math.max(t,Math.abs(a.y-b.y)),H],wallC,{invisible:true});}));
+  } else {
   cube(lines, d + 1, 'Floor', [W / 2, D / 2, -t / 2], [W, D, t], grey);
   // walls & ceiling authored invisible so the interior stays visible; toggle in the viewer
   cube(lines, d + 1, 'Wall_South', [W / 2, -t / 2, H / 2], [W + 2 * t, t, H], wallC, { invisible: true });
@@ -77,6 +85,7 @@ function writeShell(lines: string[], d: number, hall: Hall) {
   cube(lines, d + 1, 'Wall_West', [-t / 2, D / 2, H / 2], [t, D, H], wallC, { invisible: true });
   cube(lines, d + 1, 'Wall_East', [W + t / 2, D / 2, H / 2], [t, D, H], wallC, { invisible: true });
   cube(lines, d + 1, 'Ceiling', [W / 2, D / 2, hall.clearHeight + 0.05], [W, D, 0.1], wallC, { invisible: true, opacity: 0.4 });
+  }
   lines.push(`${ind(d)}}`);
   if (hall.keepouts.length) {
     lines.push(`${ind(d)}def Scope "Keepouts"`, `${ind(d)}{`);

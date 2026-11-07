@@ -1,0 +1,34 @@
+import {expect,it} from 'vitest';
+import {analyzeProject,createShowcaseProject,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDeviceIdentity,rackMountingFrame,rackCableEnds,rackDeviceCorners,type CatalogItem} from '../src/index.ts';
+const p=createShowcaseProject({nodesPerRack:4}),a=analyzeProject(p),rack=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-4x')!,item=findCatalogItem(rack.catalogId)!,map=rackSlotMap(item,undefined,findCatalogItem);
+it('uses physical U/OU pitches and fits a declared span explicitly if the cabinet is too short',()=>{
+ const u=rackMountingFrame(item,map);expect(u.declaredPitchM).toBeCloseTo(.04445);expect(u.fitted).toBe(false);
+ const ou=rackMountingFrame({...item,formFactor:{unitPitchMm:48}}, {...map,totalU:44,unit:'OU'});expect(ou.pitchM).toBe(.048);
+ const short=rackMountingFrame({...item,dims:{...item.dims,h:1}},map);expect(short.fitted).toBe(true);expect(short.heightM).toBeCloseTo(1);
+});
+it('preserves composition references/identity across a U move and reuses slot centers for cable heights',()=>{
+ const original=map.slots.find(s=>s.nodeIndex===0)!;expect(original.componentId).toBeTruthy();expect(original.componentRef).toBeTruthy();
+ const key=rackDeviceIdentity(rack.id,original);expect(key.basis).toBe('component');
+ expect(rackDeviceIdentity(rack.id,{...original,uStart:21,uEnd:24}).key).toBe(key.key);
+ const rows=a.network.cablePlan!.rows.filter(r=>r.state==='active'&&r.fromEndpoint.equipmentId===rack.id);
+ const end=rackCableEnds(p,a,rows[0])[0],device=rackDeviceLayout(item,map,findCatalogItem,rack.id).devices.find(d=>d.slot.uStart===end.slot!.uStart)!;
+ expect(end.point!.z-(rack.elevation??0)).toBeCloseTo(device.centerM);
+});
+it('keeps all generic bodies within the rack, separates depth assumptions, and bounds known switch dimensions',()=>{
+ const layout=rackDeviceLayout(item,map,findCatalogItem,rack.id);for(const d of layout.devices){expect(d.baseM).toBeGreaterThanOrEqual(0);expect(d.baseM+d.heightM).toBeLessThanOrEqual(item.dims.h+1e-8);expect(d.widthM).toBeLessThanOrEqual(item.dims.w);expect(d.depthM).toBeLessThanOrEqual(item.dims.d);}
+ const sw:CatalogItem={...item,id:'test-sw',dims:{w:.44,d:.6,h:.04445}},custom={...map,slots:[{...map.slots[0],catalogId:sw.id}]};
+ const body=rackDeviceLayout(item,custom,id=>id===sw.id?sw:undefined).devices[0];expect(body.depthM).toBe(.6);expect(body.depthBasis).toBe('catalog-bounded');
+ expect(layout.devices.find(d=>d.kind==='server')!.depthBasis).toBe('generic');
+});
+
+it('transforms the same generic body through rack rotation and elevation without moving its height',()=>{
+ const device=rackDeviceLayout(item,map,findCatalogItem,rack.id).devices.find(d=>d.kind==='server')!;
+ for(const rotationDeg of [0,90,180,270] as const){
+  const e={...rack,rotationDeg,elevation:1.25},corners=rackDeviceCorners(e,device);expect(corners).toHaveLength(8);
+  expect(Math.min(...corners.map(c=>c.z))).toBeCloseTo(1.25+device.baseM);
+  expect(Math.max(...corners.map(c=>c.z))).toBeCloseTo(1.25+device.baseM+device.heightM);
+  const xs=corners.map(c=>c.x),ys=corners.map(c=>c.y);
+  expect(Math.max(...xs)-Math.min(...xs)).toBeCloseTo(rotationDeg%180===0?device.widthM:device.depthM);
+  expect(Math.max(...ys)-Math.min(...ys)).toBeCloseTo(rotationDeg%180===0?device.depthM:device.widthM);
+ }
+});

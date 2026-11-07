@@ -1,3 +1,4 @@
+import { useCableFocus } from '../app/cablingNav.ts';
 // r4 stream C (spec §3.2, S2): viewport panes — 3D · Plan · Section · Elevation, and Split (3D + 2D with a Splitter). Available on
 // every page. Mode keys Digit1–5 are scoped to the viewport (a focused / hovered pane, data-keyscope view3d | view2d).
 import { Component, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -8,7 +9,7 @@ import { t as tNow } from '../i18n/index.ts';
 import { Splitter } from '../ui/Splitter.tsx';
 import { View2DPane } from '../view2d/View2DPane.tsx';
 import { hoverViewportKeyAction, viewportKeyAction, type ViewportKeyAction } from '../view2d/keyscope.ts';
-import { rowGroupsFromEquipment } from '@aidc/core';
+import { findCatalogItem, rowGroupsFromEquipment } from '@aidc/core';
 import { crossSectionThroughEquipment, longSectionThroughRow } from '../view2d/cutTool.ts';
 
 type ViewerProps = ComponentProps<typeof Viewer3D>;
@@ -40,9 +41,23 @@ export interface ViewportPanesProps {
 
 function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: ViewportPanesProps) {
   const s = useApp();
+  const cableFocus = useCableFocus();
   const powerScenarioResult = usePowerScenarioResult(); // T3 power plane scenario → 3D overlay
   const { project, hallId, overlays, colorMode, selection, editMode, cameraPreset, cameraNonce, analysis, previewProject } = s;
   const ref = useRef<HTMLDivElement>(null);
+  const focusFrame=useRef<number|null>(null);
+  useEffect(()=>()=>{if(focusFrame.current!==null)cancelAnimationFrame(focusFrame.current);},[]);
+  const selectResource=(id:string|null,additive:boolean)=>{
+    if(focusFrame.current!==null){cancelAnimationFrame(focusFrame.current);focusFrame.current=null;}
+    const before=useApp.getState();useCableFocus.getState().focus(before.project.id,'');before.select(id,additive);
+  };
+  const focusResource=(id:string)=>{
+    const before=useApp.getState(),e=(before.previewProject??before.project).equipment.find(e=>e.id===id);
+    if(before.editMode||!e||!findCatalogItem(e.catalogId)?.category.endsWith('-rack'))return;
+    selectResource(id,false);
+    focusFrame.current=requestAnimationFrame(()=>{focusFrame.current=null;const current=useApp.getState();if(current.project.id===before.project.id&&current.hallId===before.hallId&&!current.editMode&&current.selection.length===1&&current.selection[0]===id)current.viewerApi?.focusEquipment(id,'front');});
+  };
+
   return (
     <div
       ref={ref}
@@ -67,8 +82,10 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
           colorMode={colorMode}
           rackValues={rackValues}
           rackValueRange={rackValueRange}
+          focusedCableKey={cableFocus.projectId === project.id ? cableFocus.key : undefined}
           selection={selection}
-          onSelect={(id, additive) => s.select(id, additive)}
+          onSelect={selectResource}
+          onFocusEquipment={focusResource}
           editMode={editMode}
           onMoveEquipment={(moves) => s.update((d) => { for (const move of moves) { const e = d.equipment.find((x) => x.id === move.id); if (e) e.position = move.position; } })}
           cameraPreset={cameraPreset}

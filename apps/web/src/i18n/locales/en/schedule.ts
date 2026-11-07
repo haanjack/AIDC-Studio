@@ -25,7 +25,7 @@ const schedule: Record<string, string> = {
   'schedule.gantt.title': 'Construction schedule (Gantt)',
   'schedule.gantt.leadTime': 'Lead time',
   'schedule.gantt.criticalPath': 'Critical path',
-  'schedule.ramp.title': 'Cumulative GPUs in service',
+  'schedule.ramp.title': 'Planned GPU handovers (not confirmed service capacity)',
   'schedule.milestones.title': 'Milestones',
   'schedule.milestones.col.milestone': 'Milestone',
   'schedule.milestones.col.date': 'Date',

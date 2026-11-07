@@ -1,3 +1,4 @@
+import { regionArea, regionContainsPoint } from '../facility/geometry.ts';
 import { clearanceRect, frontVector, instanceRect, rectArea, rectsOverlap } from '../model/geometry.ts';
 import type { Hall, Rect, SpaceAnalysis } from '../model/types.ts';
 import { type Ctx, IT_LOAD_CATEGORIES, type Placed, RACK_CATEGORIES } from './context.ts';
@@ -95,7 +96,7 @@ export function findClearanceIntrusions(items: readonly Placed[], index = new Fo
 
 /** Fraction of the hall covered by footprints + clearance zones (raster union). */
 function coveredArea(hall: Hall, items: readonly Placed[]): number {
-  const area = hall.width * hall.depth;
+  const area = regionArea(hall);
   if (area <= 0) return 0;
   const res = Math.max(0.1, Math.sqrt(area / 2_000_000));
   const nx = Math.max(1, Math.ceil(hall.width / res));
@@ -110,7 +111,7 @@ function coveredArea(hall: Hall, items: readonly Placed[]): number {
     for (let j = j0; j < j1; j++) grid.fill(1, j * nx + i0, j * nx + Math.max(i0, i1));
   }
   let n = 0;
-  for (let k = 0; k < grid.length; k++) n += grid[k];
+  for (let k = 0; k < grid.length; k++) if (grid[k] && regionContainsPoint(hall, { x: (k % nx + 0.5) * res, y: (Math.floor(k / nx) + 0.5) * res })) n++;
   return Math.min(area, n * res * res);
 }
 
@@ -127,7 +128,7 @@ export function floorLoadKgPerM2(p: Placed): number {
 export function analyzeSpaceCtx(ctx: Ctx): SpaceAnalysis[] {
   return ctx.project.halls.map((hall) => {
     const items = floorItems(ctx.byHall.get(hall.id) ?? []);
-    const areaM2 = hall.width * hall.depth;
+    const areaM2 = regionArea(hall);
     const occupiedM2 = items.reduce((s, p) => s + rectArea(instanceRect(p.e, p.item)), 0);
     const racks = items.filter((p) => RACK_CATEGORIES.has(p.item.category));
     const gpuCount = items.reduce((s, p) => s + (p.item.category === 'gpu-rack' ? p.item.compute?.gpus ?? 0 : 0), 0);

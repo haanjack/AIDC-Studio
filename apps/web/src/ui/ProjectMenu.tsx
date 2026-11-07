@@ -6,14 +6,16 @@ import { create } from 'zustand';
 import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type StandardsPresetId } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
-import { collabApi, useCollab, type StoredVersion } from '../app/collab.ts';
-import type { ProjectListItem } from '../app/api.ts';
-import { buildProjectOptions, deleteBlockReason, deleteConfirmMatches, projectMenuAction, projectNameError, type ProjectNameError } from '../app/projectMenu.ts';
+import { useCollab } from '../app/collab.ts';
+import { api, type DataDirSettings, type ProjectListItem } from '../app/api.ts';
+import { apiErrorInfo, buildProjectOptions, deleteBlockReason, projectMenuAction, projectNameError, type ProjectNameError } from '../app/projectMenu.ts';
 import { Section, TextField } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
+import { useModal } from './useModal.ts';
+import { FolderBrowser } from './FolderBrowser.tsx';
 
-type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' };
+type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
   dialog: null,
@@ -28,46 +30,6 @@ type T = ReturnType<typeof useI18n>['t'];
 
 function nameErrorText(t: T, err: ProjectNameError): string {
   return err === 'taken' ? t('project.name.taken') : err === 'too-long' ? t('project.name.tooLong', { max: PROJECT_NAME_MAX }) : t('project.name.empty');
-}
-
-/** Focus trap for a modal: first focus inside, Tab / Shift+Tab cycle, Esc closes, focus returns to the opener. */
-function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void) {
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusables = () =>
-      [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
-    if (!root.contains(document.activeElement)) (root.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ?? focusables()[0])?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const f = focusables();
-      if (!f.length) return e.preventDefault();
-      const first = f[0];
-      const last = f[f.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !root.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !root.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('keydown', onKey, true);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, [ref]);
 }
 
 function useTooltip() {
@@ -87,6 +49,7 @@ export function ProjectTopbar() {
   const serverOnline = useApp((s) => s.serverOnline);
   const projects = useApp((s) => s.projects);
   const projectAdmin = useApp((s) => s.projectAdmin);
+  const dataDirSettings = useApp((s) => s.dataDirSettings);
   const trashCount = useApp((s) => s.trash.length);
   const projectId = useApp((s) => s.project.id);
   const projectName = useApp((s) => s.project.name);
@@ -109,12 +72,15 @@ export function ProjectTopbar() {
     current: { id: projectId, name: projectName },
     trashCount,
     canManage: projectAdmin,
+    canStorage: dataDirSettings,
     labels: {
       new: t('project.option.new'),
       newTitle: t('project.option.newTitle'),
       delete: t('project.option.delete'),
       deleteTitle: t('project.option.deleteTitle'),
       trash: (n) => t('project.option.trash', { n }),
+      storage: t('project.option.storage'),
+      storageTitle: t('project.option.storageTitle'),
       tooltip,
     },
   });
@@ -155,9 +121,11 @@ export function ProjectDialogs() {
   return (
     <div className="modal-backdrop" data-project-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       {dialog.kind === 'new' && <NewProjectDialog onClose={close} />}
+      {dialog.kind === 'newWith' && <NewProjectDialog onClose={close} initialStart={dialog.start} />}
       {dialog.kind === 'delete' && <DeleteProjectDialog onClose={close} />}
       {dialog.kind === 'trash' && <TrashDialog onClose={close} />}
       {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
+      {dialog.kind === 'storage' && <StorageDialog onClose={close} />}
     </div>
   );
 }
@@ -181,7 +149,7 @@ function NameInput({ id, value, onChange, error, showEmpty, suggestion, onSugges
   return (
     <div className="field">
       <label htmlFor={id}>{t('project.field.name')}</label>
-      <input id={id} type="text" value={value} autoFocus data-autofocus data-project-name aria-invalid={shown ? true : undefined} aria-describedby={shown ? `${id}-err` : undefined}
+      <input id={id} type="text" value={value} data-autofocus data-project-name aria-invalid={shown ? true : undefined} aria-describedby={shown ? `${id}-err` : undefined}
         onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} />
       {shown && (
         <span id={`${id}-err`} className="hint project-name-error" role="alert" data-project-name-error={shown}>
@@ -201,9 +169,9 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
   return <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{t('project.toast.failed', { msg: result.message })}</p>;
 }
 
-type StartingPoint = 'reference' | 'empty' | 'nvidia-reference' | 'copy';
+type StartingPoint = 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy';
 
-function NewProjectDialog({ onClose }: { onClose: () => void }) {
+function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; initialStart?: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' }) {
   const { t } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
@@ -213,11 +181,11 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
   const defaultFor = (s: StartingPoint) =>
-    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'empty' ? 'project.new.defaultEmpty' : s === 'nvidia-reference' ? 'project.new.defaultNvidiaReference' : 'project.new.defaultReference'), taken);
-  const [start, setStart] = useState<StartingPoint>('reference');
+    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'showcase' ? 'showcase.defaultName' : s === 'empty' ? 'project.new.defaultEmpty' : s === 'nvidia-reference' ? 'project.new.defaultNvidiaReference' : 'project.new.defaultReference'), taken);
+  const [start, setStart] = useState<StartingPoint>(initialStart ?? 'empty'); // empty site first: one hall to size, add halls as the site grows
   // stream D (P4, DO-1): an empty site starts from a standards profile preset, the high-power 21-inch OU liquid preset preselected
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
-  const [name, setName] = useState(() => defaultFor('reference'));
+  const [name, setName] = useState(() => defaultFor(initialStart ?? 'empty'));
   const [edited, setEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Extract<ProjectActionResult, { ok: false }> | null>(null);
@@ -237,6 +205,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
     else setFailed(r);
   };
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
+    {id:'showcase',label:t('showcase.title'),hint:t('showcase.hint')},
     { id: 'reference', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
     { id: 'empty', label: t('project.new.tplEmpty'), hint: t('project.new.tplEmptyHint') },
     { id: 'nvidia-reference', label: t('project.new.tplNvidiaReference'), hint: t('project.new.tplNvidiaReferenceHint') },
@@ -296,52 +265,30 @@ function PresetSummary({ preset }: { preset: StandardsPresetId }) {
 }
 
 function DeleteProjectDialog({ onClose }: { onClose: () => void }) {
-  const { t, num, date } = useI18n();
+  const { t } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
   const project = useApp((s) => s.project);
-  const analysis = useApp((s) => s.analysis);
   const projects = useApp((s) => s.projects);
   const online = useApp((s) => s.serverOnline);
   const admin = useApp((s) => s.projectAdmin);
   const deleteProject = useApp((s) => s.deleteProject);
   const readOnly = useReadOnly();
   const lock = useCollab((s) => s.lock);
-  const [versions, setVersions] = useState<StoredVersion[] | null>(null);
-  const [typed, setTyped] = useState('');
+  const [targetId] = useState(project.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    setVersions(null);
-    if (!online) {
-      setVersions([]);
-      return;
-    }
-    collabApi
-      .listVersions(project.id)
-      .then((r) => alive && setVersions(r.status === 200 && Array.isArray(r.body) ? r.body : []))
-      .catch(() => alive && setVersions([]));
-    return () => {
-      alive = false;
-    };
-  }, [project.id, online]);
-
-  const item = projects.find((p) => p.id === project.id);
+  useEffect(() => { if(project.id!==targetId)onClose(); }, [project.id,targetId,onClose]);
   const count = new Set([...projects.map((p) => p.id), project.id]).size;
   const reason = deleteBlockReason({ online, admin, readOnly, projectCount: count });
-  const newest = versions?.[0];
-  const when = newest?.savedAt ?? item?.savedAt ?? item?.updatedAt ?? project.updatedAt;
-  const who = newest?.savedBy ?? item?.savedBy;
-  const matches = deleteConfirmMatches(typed, project.name);
   const reasonText = reason === 'locked' ? t('project.delete.reason.locked', { name: lock?.holder ?? '?' }) : reason ? t(`project.delete.reason.${reason}`) : null;
 
   const submit = async () => {
-    if (reason || !matches || busy) return;
+    if (reason || busy || project.id!==targetId) return;
     setBusy(true);
     setError(null);
-    const r = await deleteProject(project.id);
+    const r = await deleteProject(targetId);
     setBusy(false);
     if (r.ok) return onClose();
     setError(r.code === 'locked' ? t('project.delete.reason.locked', { name: r.holder ?? '?' }) : r.code === 'last-project' ? t('project.delete.reason.last') : t('project.toast.failed', { msg: r.message }));
@@ -353,23 +300,10 @@ function DeleteProjectDialog({ onClose }: { onClose: () => void }) {
       <h2 id="project-delete-title">{t('project.delete.title')}</h2>
       <div className="secondary" style={{ fontSize: 12.5 }}>{t('project.delete.intro')}</div>
       <div className="project-delete-name" data-project-delete-name>{project.name}</div>
-      <ul className="hall-remove-list" data-project-delete-stats>
-        <li>{t('project.delete.halls', { n: num(project.halls.length) })}</li>
-        <li>{t('project.delete.racks', { n: num(analysis?.summary.racks ?? item?.racks ?? 0) })}</li>
-        <li>{t('project.delete.gpus', { n: num(analysis?.summary.gpus ?? item?.gpus ?? 0) })}</li>
-        <li>{versions ? t('project.delete.versions', { n: num(versions.length) }) : t('project.delete.versionsLoading')}</li>
-        <li>{who ? t('project.delete.lastSaved', { when: date(when), who }) : t('project.delete.lastSavedNoAuthor', { when: date(when) })}</li>
-      </ul>
       <p id="project-delete-recover" className="hint" style={{ margin: 0 }}>{t('project.delete.recover')}</p>
       {reasonText && <p className="hint project-name-error" role="alert" data-project-delete-reason={reason} style={{ margin: 0 }}>{reasonText}</p>}
-      <div className="field">
-        <label htmlFor="project-delete-typed">{t('project.delete.typeLabel')}</label>
-        <input id="project-delete-typed" type="text" value={typed} autoComplete="off" spellCheck={false} disabled={!!reason} data-autofocus data-project-delete-typed
-          placeholder={project.name} aria-describedby="project-delete-rule" onChange={(e) => setTyped(e.target.value)} />
-        <span id="project-delete-rule" className="hint">{t('project.delete.typeRule')}</span>
-      </div>
       {error && <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{error}</p>}
-      <Buttons onClose={onClose} label={t('project.delete.confirm')} disabled={!!reason || !matches} busy={busy} danger />
+      <Buttons onClose={onClose} label={t('project.delete.confirm')} disabled={!!reason || project.id!==targetId} busy={busy} danger />
     </form>
   );
 }
@@ -508,6 +442,97 @@ function SaveAsNewDialog({ onClose }: { onClose: () => void }) {
       {field('project-saveas-description', t('project.field.description'), description, setDescription)}
       <ServerError result={failed} />
       <Buttons onClose={onClose} label={t('project.saveAs.confirm')} disabled={!!err} busy={busy} />
+    </form>
+  );
+}
+
+// ─────────── storage settings (project folder) ───────────
+
+/** Show / change the project storage folder (GET/PUT /api/settings/data-dir). The setting applies on the next
+ *  server start: the desktop shell watches the file and restarts + reloads automatically (autoRestart), the
+ *  plain server edition shows the restart steps. Existing projects are never moved. */
+function StorageDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLFormElement>(null);
+  useModal(ref, onClose);
+  const [phase, setPhase] = useState<'loading' | 'editing' | 'busy' | 'applied'>('loading');
+  const [info, setInfo] = useState<DataDirSettings | null>(null);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const s = await api.getDataDirSettings();
+        setInfo(s);
+        setValue(s.override ?? s.dataDir);
+      } catch (e) {
+        setError(apiErrorInfo(e).message);
+      }
+      setPhase('editing');
+    })();
+  }, []);
+  const dirty = !!info && value.trim() !== (info.override ?? info.dataDir);
+  const apply = async (dir: string | null) => {
+    if (phase === 'busy') return;
+    setPhase('busy');
+    setError(null);
+    try {
+      await api.setDataDirSettings(dir);
+      setPhase('applied');
+    } catch (e) {
+      setError(apiErrorInfo(e).message);
+      setPhase('editing');
+    }
+  };
+  const sourceHint = info ? t(`project.storage.source.${info.source === 'option' ? 'default' : info.source}`) : '';
+  return (
+    <form ref={ref} className="modal project-modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="project-storage-title" data-project-dialog="storage"
+      onSubmit={(e) => { e.preventDefault(); if (dirty) void apply(value.trim()); }}>
+      <h2 id="project-storage-title">{t('project.storage.title')}</h2>
+      {phase === 'applied' ? (
+        <>
+          <p style={{ margin: 0 }}>{info?.autoRestart ? t('project.storage.restarting') : t('project.storage.restart')}</p>
+          {info?.envSet && !info?.autoRestart && <p className="hint" style={{ margin: 0 }}>{t('project.storage.envPrecedence')}</p>}
+          <Buttons onClose={onClose} label={t('project.close')} disabled={false} />
+        </>
+      ) : (
+        <>
+          {info && (
+            <div className="field">
+              <label>{t('project.storage.current')}</label>
+              <code className="project-storage-path" data-storage-current>{info.dataDir}</code>
+              <span className="hint">{sourceHint}</span>
+            </div>
+          )}
+          <div className="field">
+            <label htmlFor="project-storage-dir">{t('project.storage.field')}</label>
+            <div className="row" style={{ gap: 6 }}>
+              <input id="project-storage-dir" type="text" value={value} spellCheck={false} data-storage-dir disabled={phase === 'loading'}
+                onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
+              <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={phase === 'loading'} title={t('project.storage.browse.title')} onClick={() => setBrowsing(true)} data-storage-browse>
+                {t('project.storage.browse.button')}
+              </button>
+            </div>
+            <span className="hint">{t('project.storage.fieldHint')}</span>
+          </div>
+          <p className="hint" style={{ margin: 0 }}>{t('project.storage.note')}</p>
+          {error && <p className="hint project-name-error" role="alert" data-storage-error>{error}</p>}
+          {info?.override && phase !== 'busy' && (
+            <button type="button" className="btn ghost sm" data-storage-reset onClick={() => void apply(null)}>{t('project.storage.reset')}</button>
+          )}
+          <Buttons onClose={onClose} label={t('project.storage.apply')} disabled={!dirty} busy={phase === 'busy'} />
+        </>
+      )}
+      {browsing && (
+        <div className="modal-backdrop" data-folder-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) setBrowsing(false); }}>
+          <FolderBrowser
+            initialPath={value || info?.dataDir}
+            onPick={(p) => { setValue(p); setError(null); }}
+            onClose={() => setBrowsing(false)}
+          />
+        </div>
+      )}
     </form>
   );
 }

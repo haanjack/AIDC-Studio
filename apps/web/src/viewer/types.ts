@@ -41,6 +41,8 @@ export interface ScalarField {
 
 /** Camera pose in hall-local plan coordinates (x, y plan metres; z height above floor). yaw° = 0 looks toward +X, 90 toward +Y (CCW); pitch° > 0 looks up. */
 export interface CameraPose {
+  /** Optional focus distance when framing a set of equipment (metres). */
+  targetDistanceM?: number;
   x: number;
   y: number;
   z: number;
@@ -58,7 +60,7 @@ export interface EquipmentMove {
 export interface ViewerApi {
   screenshot(): string;
   exportGlb(): Promise<ArrayBuffer>;
-  focusEquipment(id: string): void;
+  focusEquipment(id: string, view?:'front'): void;
   /** S4 fly camera: move the camera to a pose (instant when dur = 0; default short glide). Works in orbit and fly mode. */
   flyTo(pose: Partial<CameraPose>, dur?: number): void;
   getCameraPose(): CameraPose;
@@ -68,6 +70,7 @@ export interface ViewerApi {
 export type CameraPreset = 'iso' | 'top' | 'aisle' | 'hot-aisle' | 'overview' | 'eye';
 
 export interface Viewer3DProps {
+
   project: Project;
   hallId: string;
   analysis?: ProjectAnalysis | null;
@@ -81,13 +84,15 @@ export interface Viewer3DProps {
   rackValues?: Record<string, number>;
   rackValueRange?: [number, number];
   selection: string[];
+  focusedCableKey?: string;
   onSelect: (id: string | null, additive: boolean) => void;
+  onFocusEquipment?: (id:string)=>void;
   editMode?: boolean;
   /** One callback per drag so a multi-selection move becomes one undoable project edit. */
   onMoveEquipment?: (moves: EquipmentMove[]) => void;
   cameraPreset?: CameraPreset;
   cameraNonce?: number;
-  /** 'orbit' supports horizontal WASD pan; 'fly' = WASD/QE walkthrough with mouse look. */
+  /** 'orbit' supports horizontal WASD pan and Q/E orbit rotation; 'fly' = WASD/QE walkthrough with mouse look. */
   cameraMode?: CameraMode;
   showStats?: boolean;
   onReady?: (api: ViewerApi) => void;

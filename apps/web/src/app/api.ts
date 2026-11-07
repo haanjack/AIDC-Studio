@@ -1,4 +1,4 @@
-import type { CableType, CatalogItem, CatalogLibrary, InferenceXPublicRow, Project, ProjectAnalysis } from '@aidc/core';
+import type { CableType, CatalogItem, CatalogLibrary, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis } from '@aidc/core';
 import { commonHeaders, recordRev, saveHeaders, session, setSharedSecret } from './session.ts';
 
 export interface ProjectListItem {
@@ -74,7 +74,23 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 1500
   }
 }
 
+export interface DataDirSettings {
+  dataDir: string;
+  source: 'option' | 'env' | 'file' | 'default';
+  defaultDir: string;
+  override: string | null;
+  overrideFile: string;
+  envSet: boolean;
+  autoRestart: boolean;
+}
+
 export const api = {
+  operationsRun(project:Project,scenario:OperationsScenario):Promise<OperationsRun> { return request(`/api/operations/${encodeURIComponent(project.id)}/runs`,{method:'POST',body:JSON.stringify({project,scenario})},60000); },
+  operationsRuns(projectId:string):Promise<{runs:OperationsRunSummary[]}> { return request(`/api/operations/${encodeURIComponent(projectId)}/runs`); },
+  operationsLoad(projectId:string,id:string):Promise<OperationsRun> { return request(`/api/operations/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(id)}`); },
+  operationsObserve(project:Project,observations:unknown):Promise<{inserted:number;duplicates:number}> { return request(`/api/operations/${encodeURIComponent(project.id)}/observations`,{method:'POST',body:JSON.stringify({project,observations})}); },
+  operationsObservations(projectId:string):Promise<{observations:(InfrastructureObservation & {provenance:'imported';receivedAt:string})[];truncated?:boolean}> { return request(`/api/operations/${encodeURIComponent(projectId)}/observations`); },
+  operationsHistory(projectId:string,query:import('@aidc/core').ObservationHistoryQuery):Promise<import('@aidc/core').ObservationHistory> { const params=new URLSearchParams(Object.entries(query).filter(([,v])=>v!==undefined).map(([k,v])=>[k,String(v)]));return request(`/api/operations/${encodeURIComponent(projectId)}/observations/history?${params}`); },
   async health(): Promise<boolean> {
     try {
       await request('/api/health', {}, 2500);
@@ -95,7 +111,7 @@ export const api = {
   listProjects: () => request<ProjectListItem[]>('/api/projects'),
   // T8: remember the server revision of every project read/written (If-Match on the next save); saves carry the lock token
   getProject: (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`).then((p) => (recordRev(p), p)),
-  createProject: (body: { template: 'reference' | 'empty' | 'nvidia-reference'; preset?: string; pods?: number; name?: string; dryRun?: boolean } | Project) =>
+  createProject: (body: { template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase'; preset?: string; pods?: number; name?: string; dryRun?: boolean } | Project) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }).then((p) => (recordRev(p), p)),
   saveProject: (p: Project) =>
     request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) }).then((saved) => (recordRev(saved), saved)),
@@ -136,6 +152,15 @@ export const api = {
       return put(token);
     }
   },
+  // storage settings (GET/PUT /api/settings/data-dir): where the project store lives on this server
+  getDataDirSettings: () => request<DataDirSettings>('/api/settings/data-dir'),
+  browseDirs: (path?: string) =>
+    request<{ path: string; parent: string | null; dirs: { name: string; path: string }[] }>(`/api/settings/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`),
+  setDataDirSettings: (dataDir: string | null) =>
+    request<{ ok: true; dataDir?: string; cleared?: boolean; restartRequired: boolean; envPrecedence: boolean }>('/api/settings/data-dir', {
+      method: 'PUT',
+      body: JSON.stringify({ dataDir }),
+    }),
   exportBundle: (format: ExportFormat, project: Project, analysis: ProjectAnalysis | null) =>
     request<Blob>(`/api/export/${format}`, { method: 'POST', body: JSON.stringify({ project, analysis }) }, 120000),
 };

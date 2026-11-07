@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createReferenceProject, findCatalogItem, upgradeProject, type Project } from '../../../packages/core/src/index.ts';
+import {validatePlanning,validateScheduleAdjustments} from '../../../packages/core/src/index.ts';
 
 export interface ProjectSummary {
   id: string;
@@ -19,6 +20,7 @@ export function isValidId(id: string): boolean {
 
 export function isProjectLike(v: unknown): v is Project {
   const p = v as Partial<Project> | null;
+  try {validatePlanning(p?.planning);if(p?.schedule?.adjustments)validateScheduleAdjustments(p.schedule.adjustments);}catch{return false;}
   return !!p && typeof p === 'object' && p.schemaVersion === 1 && Array.isArray(p.halls) && Array.isArray(p.equipment) && typeof p.name === 'string';
 }
 

@@ -1,3 +1,4 @@
+import { WalkTools } from './WalkTools.tsx';
 // r4 stream C (spec §3.2 Toolbar): the viewport toolbar. The mode switch [3D|Plan|Section|Elev] and [Split] always sit at the
 // left. 3D mode keeps the camera / overlay controls (moved out of App.tsx unchanged). A 2D-only view shows the 2D tools here; in
 // Split the 3D controls stay over the 3D pane and the 2D tools sit inside the 2D pane.
@@ -89,6 +90,7 @@ export function ViewportToolbar() {
           >
             {s.cameraMode === 'fly' ? t('shell.viewport.flying') : t('shell.viewport.fly')}
           </button>
+          {s.cameraMode==='fly'&&<WalkTools/>}
           <div className="glass" style={{ padding: 0, width: 130 }}><Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
           <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
             {overlayBtn('containment', t('shell.overlay.containment'))}

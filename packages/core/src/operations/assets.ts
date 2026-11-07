@@ -1,0 +1,57 @@
+import type { OperationsResult } from './simulation.ts';
+import type { OneLineNode, Project, ProjectAnalysis } from '../model/types.ts';
+import { facilityEquipmentAssets } from '../facility/equipment.ts';
+import { projectSpaces } from '../facility/spaces.ts';
+import { facilityPlacementReview } from '../facility/placements.ts';
+export interface OperationsAsset { id:string; name:string; kind:string; refId?:string; spaceId?:string; category?:string; placementId?:string; catalogId?:string }
+export interface AssetRelationship { id:string; from:string; to:string; kind:'contains'|'cabled-to'|'feeds'; count?:number }
+export interface OperationsInventory { schema:'aidc.assets/1'; assets:OperationsAsset[]; relationships:AssetRelationship[] }
+export const powerNodeAsset=(node:OneLineNode):OperationsAsset=>({id:'power:'+node.id,name:node.label,kind:'power-element',category:node.kind,refId:node.id});
+export function operationsInventory(p:Project,a:ProjectAnalysis):OperationsInventory {
+ const assets:OperationsAsset[]=[{id:'site:'+p.id,name:p.site.name,kind:'site',refId:p.id}],relationships:AssetRelationship[]=[];
+ const add=(asset:OperationsAsset,parent?:string)=>{if(assets.some(a=>a.id===asset.id))return;assets.push(asset);if(parent)relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});};
+ for(const s of projectSpaces(p)) {
+  const building='building:'+s.building,level='level:'+JSON.stringify([s.building,s.level]);
+  add({id:building,name:s.building,kind:'building'},'site:'+p.id);add({id:level,name:s.level,kind:'level'},building);
+  add({id:'space:'+s.id,name:s.name,kind:s.kind,refId:s.id},level);
+ }
+ const spaces=projectSpaces(p);
+ for(const e of p.equipment)add({id:'equipment:'+e.id,name:e.tag,kind:e.catalogId,refId:e.id,spaceId:spaces.find(s=>s.hallId===e.hallId)?.id},'space:'+spaces.find(s=>s.hallId===e.hallId)?.id);
+ for(const node of a.power.oneLine.nodes)add(powerNodeAsset(node),'site:'+p.id);
+ for(const asset of facilityEquipmentAssets(p))add(asset,'site:'+p.id);
+ for(const e of a.power.oneLine.edges)relationships.push({id:JSON.stringify(['feeds',e.from,e.to]),from:'power:'+e.from,to:'power:'+e.to,kind:'feeds'});
+ for(const r of a.network.cableRuns)if(p.equipment.some(e=>e.id===r.fromId)&&p.equipment.some(e=>e.id===r.toId))relationships.push({id:'cable:'+r.id,from:'equipment:'+r.fromId,to:'equipment:'+r.toId,kind:'cabled-to',count:r.count});
+ const inventory:OperationsInventory={schema:'aidc.assets/1',assets,relationships};
+ for(const {placement,problems} of facilityPlacementReview(p,inventory))if(!problems.length){
+  const asset=assets.find(a=>a.id===placement.assetId)!;asset.spaceId=placement.spaceId;asset.placementId=placement.id;
+  const i=relationships.findIndex(r=>r.kind==='contains'&&r.to===asset.id);if(i>=0)relationships.splice(i,1);
+  const parent='space:'+placement.spaceId;relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});
+ }
+ return inventory;
+}
+export const OBSERVATION_UNITS={powerKW:'kW',temperatureC:'°C',socPct:'%',memoryUsedGB:'GB',memoryUtilizationPct:'%',rxGbps:'Gb/s',txGbps:'Gb/s'} as const;
+export type ObservationMetric=keyof typeof OBSERVATION_UNITS;
+export interface InfrastructureObservation { id:string; assetId:string; metric:ObservationMetric; value:number; unit:string; observedAt:string; source:string; dataKind?:'unspecified'|'synthetic' }
+export interface StoredObservation extends InfrastructureObservation { receivedAt:string; provenance:'imported'; dataKind:'unspecified'|'synthetic' }
+export interface ObservationHistoryQuery { assetId:string;metric:ObservationMetric;from:string;to:string;limit?:number;dataKind?:'unspecified'|'synthetic' }
+export interface ObservationHistory { observations:StoredObservation[];truncated:boolean }
+export function validateObservationHistory(value:unknown):Required<ObservationHistoryQuery> {
+ const q=value as ObservationHistoryQuery;
+ const time=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v));
+ if(!q||typeof q.assetId!=='string'||!q.assetId||q.assetId.length>512||!Object.hasOwn(OBSERVATION_UNITS,q.metric)||!time(q.from)||!time(q.to)||Date.parse(q.from)>Date.parse(q.to)||Date.parse(q.to)-Date.parse(q.from)>366*86400000)throw new Error('observation-history');
+ const limit=q.limit===undefined?500:Number(q.limit);if(!Number.isInteger(limit)||limit<1||limit>2000)throw new Error('observation-history-limit');
+ if(q.dataKind!==undefined&&!['synthetic','unspecified'].includes(q.dataKind))throw new Error('observation-history-kind');
+ return {assetId:q.assetId,metric:q.metric,from:new Date(q.from).toISOString(),to:new Date(q.to).toISOString(),limit,dataKind:q.dataKind??'unspecified'};
+}
+export function validateObservations(value:unknown,inventory:OperationsInventory):InfrastructureObservation[] {
+ if(!Array.isArray(value)||value.length>5000)throw new Error('operations-observations');
+ const assetIds=new Set(inventory.assets.map(a=>a.id)),ids=new Set<string>();
+ return value.map(raw=>{
+  const o=raw as InfrastructureObservation;
+  if(!o||typeof o.id!=='string'||!o.id||o.id.length>160||ids.has(o.id)||!assetIds.has(o.assetId)||!Object.hasOwn(OBSERVATION_UNITS,o.metric)||o.unit!==OBSERVATION_UNITS[o.metric]||!Number.isFinite(o.value)||typeof o.observedAt!=='string'||!/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(o.observedAt)||!Number.isFinite(Date.parse(o.observedAt))||typeof o.source!=='string'||!o.source.trim()||o.source.length>200||(o.metric.endsWith('Pct')&&(o.value<0||o.value>100))||(o.metric!=='temperatureC'&&o.value<0)||(o.dataKind!==undefined&&!['synthetic','unspecified'].includes(o.dataKind)))throw new Error('operations-observation');
+  ids.add(o.id);return {id:o.id,assetId:o.assetId,metric:o.metric,value:o.value,unit:o.unit,observedAt:new Date(o.observedAt).toISOString(),source:o.source,dataKind:o.dataKind??'unspecified'};
+ });
+}
+
+export interface OperationsRun { id:string;projectId:string;revisionHash:string;inputHash:string;createdAt:string;project:Project;result:OperationsResult }
+export interface OperationsRunSummary { id:string; revisionHash:string; inputHash:string; createdAt:string; name:string; solverVersion:string; provenance:'simulated'; summary:OperationsResult['summary'] }

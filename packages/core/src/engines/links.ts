@@ -77,7 +77,7 @@ const hallCode = (project: Project, hallId: string) => `H${Math.max(0, project.h
 export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): SwitchUnit[] {
   const eq = new Map(project.equipment.map((e) => [e.id, e]));
   const loads = [...(analysis.network.rackLoads ?? [])].filter((l) => l.switches.length > 0 && eq.has(l.rackId));
-  loads.sort((a, b) => eq.get(a.rackId)!.tag.localeCompare(eq.get(b.rackId)!.tag) || a.rackId.localeCompare(b.rackId));
+  loads.sort((a, b) => a.rackId.localeCompare(b.rackId));
   const units: SwitchUnit[] = [];
   const counters = new Map<string, number>();
   for (const load of loads) {
@@ -178,6 +178,12 @@ const portCap = (u: SwitchUnit, side: 'down' | 'up') => (side === 'down' ? u.dow
 
 /** Build the per-cable schedule; rows are sorted by (net, hall, source rack, source U, source port). */
 export function buildCableSchedule(project: Project, analysis: ProjectAnalysis): CableScheduleRow[] {
+  if (analysis.network.cablePlan) return analysis.network.cablePlan.rows.filter((r) => r.state === 'active');
+  return buildGeneratedCableSchedule(project, analysis);
+}
+
+/** The automatic baseline is kept separate so expert changes never get applied twice. */
+export function buildGeneratedCableSchedule(project: Project, analysis: ProjectAnalysis): CableScheduleRow[] {
   const eq = new Map(project.equipment.map((e) => [e.id, e]));
   const units = buildSwitchUnits(project, analysis);
   const unitsByRack = new Map<string, SwitchUnit[]>();
@@ -373,8 +379,8 @@ export function buildCableSchedule(project: Project, analysis: ProjectAnalysis):
       (TIER_ORDER[a.tier ?? 'endpoint-leaf'] ?? 9) - (TIER_ORDER[b.tier ?? 'endpoint-leaf'] ?? 9) ||
       fabricKeyOfRun(a).localeCompare(fabricKeyOfRun(b)) ||
       a.fabric.localeCompare(b.fabric) ||
-      ea.tag.localeCompare(eb.tag) ||
-      eq.get(a.toId)!.tag.localeCompare(eq.get(b.toId)!.tag) ||
+      ea.id.localeCompare(eb.id) ||
+      a.toId.localeCompare(b.toId) ||
       a.cableTypeId.localeCompare(b.cableTypeId) ||
       a.id.localeCompare(b.id)
     );
@@ -440,6 +446,9 @@ export function buildCableSchedule(project: Project, analysis: ProjectAnalysis):
       const toPort = `${toRack}${b.u !== undefined && !b.port.startsWith('U') ? `-U${b.u}` : ''}:${b.port}`.replace(':U', '-U');
       drafts.push({
         cableId: '',
+        connectionKey: JSON.stringify([key, from.id, a.u, a.port, to.id, b.u, b.port]),
+        fromEndpoint: { equipmentId: from.id, port: a.port.startsWith('U') ? a.port : `${a.u !== undefined ? `U${a.u}:` : ''}${a.port}` },
+        toEndpoint: { equipmentId: to.id, port: b.port.startsWith('U') ? b.port : `${b.u !== undefined ? `U${b.u}:` : ''}${b.port}` },
         fabric: r.fabric,
         fromRack,
         ...(a.u !== undefined ? { fromU: a.u } : {}),
