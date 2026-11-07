@@ -1234,7 +1234,8 @@ export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: El
     const sections = Math.ceil(circuits / F.switchboard.feedersPerSection) + F.switchboard.incomerSections;
     const modules = Math.ceil(inp.upsModulesBySide[room.side] * (inp.hallShare.get(room.hallId) ?? 0) - 1e-9);
     const cabinets = modules * cabinetsPerModule;
-    const swbdRows = Math.max(1, Math.ceil((sections * F.switchboard.sectionW) / usable - 1e-9));
+    const sectionsPerRow = Math.max(1, Math.floor(usable / F.switchboard.sectionW + 1e-9));
+    const swbdRows = Math.max(1, Math.ceil(sections / sectionsPerRow));
     const moduleRunM = ups.w + cabinetsPerModule * F.batteryCabinet.w;
     const perRow = Math.max(1, Math.floor(usable / moduleRunM + 1e-9));
     const upsRows = modules > 0 ? Math.ceil(modules / perRow) : 0;

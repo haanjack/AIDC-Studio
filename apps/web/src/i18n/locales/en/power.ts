@@ -215,6 +215,9 @@ const power: Record<string, string> = {
   'power.maxq.budgetHint': 'Default Σ allocation reproduces the vendor example; the hall basis also counts power stranded at the hall level.',
   'power.maxq.util': 'Workload draw = {pct} of the allocation after removing the network share ({kw}).',
   'power.maxq.utilOver': 'Workload draw exceeds the allocation ({pct}) — the allocation basis is below the workload peak.',
+  "power.room.contents": "SWBD {sections} sections · UPS {ups} · Battery {batteries}",
+  "power.room.estimate": "Design quantities · estimated arrangement",
+  "power.room.missing": "{n} items need more space / input review"
 };
 
 export default power;

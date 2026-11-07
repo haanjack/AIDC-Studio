@@ -83,6 +83,7 @@ export * from './export/topology.ts';
 export * from './facility/equipment.ts';
 export * from './facility/sketch.ts';
 export * from './facility/view.ts';
+export * from './layout/electricalRooms.ts';
 export * from './planning/types.ts';
 export * from './planning/facility.ts';
 export * from './planning/schedule.ts';

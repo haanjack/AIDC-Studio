@@ -215,6 +215,9 @@ const power: Record<string, string> = {
   'power.maxq.budgetHint': '기본값(할당 합계)은 벤더 예시를 재현하고, 홀 기준은 홀 수준에서 묶인 전력까지 포함합니다.',
   'power.maxq.util': '네트워크 몫({kw})을 뺀 워크로드 소비 = 할당의 {pct}.',
   'power.maxq.utilOver': '워크로드 소비가 할당을 초과합니다 ({pct}) — 할당 기준이 워크로드 피크보다 낮습니다.',
+  "power.room.contents": "배전반 {sections}면 · UPS {ups}대 · 배터리 {batteries}대",
+  "power.room.estimate": "설계 산정 수량 · 추정 배치",
+  "power.room.missing": "장비 {n}개 배치 공간·입력 검토 필요"
 };
 
 export default power;
