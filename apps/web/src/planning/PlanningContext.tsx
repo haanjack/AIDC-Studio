@@ -10,7 +10,7 @@ export function PlanningContext({compact=false}:{compact?:boolean}) {
   const mode=planningMode(project),readiness=useMemo(()=>analysis?analyzeReadiness(project,analysis):null,[project,analysis]);
   const patch=(values:Partial<PlanningSettings>)=>update(d=>{d.planning={mode:planningMode(d),...d.planning,...values};});
   return <section className="planning-context" data-planning-context>
-    <div className="planning-context-heading"><SelectField label={t('planning.purpose')} value={mode} options={['reference','delivery'].map(value=>({value,label:t(`planning.mode.${value}`)}))} onChange={mode=>patch({mode:mode as PlanningSettings['mode']})}/>
+    <div className="planning-context-heading"><SelectField label={t('planning.purpose')} value={mode} options={['reference','delivery'].map(value=>({value,label:t(`planning.mode.${value}`)}))} onChange={mode=>patch({mode:mode as PlanningSettings['mode'],...(mode==='delivery'&&!project.planning?.asOf?{asOf:analysis?.schedule.readyForServiceDate??project.schedule.projectStart}:{})})}/>
       <p className="hint">{t(`planning.hint.${mode}`)}</p></div>
     {mode==='delivery'&&<div className="fields-2">
       <TextField label={t('planning.asOf')} type="date" value={readiness?.date??project.schedule.projectStart} onChange={asOf=>{if(asOf)patch({asOf});}}/>
