@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {compareCapacityCandidates,createShowcaseProject} from '../src/index.ts';
+import {compareCapacityCandidates,createShowcaseProject,findCatalogItem,resolveCatalog,withCatalog} from '../src/index.ts';
 it('compares real composed rack densities without mutating the reference design or its supply inputs',()=>{
   const p=createShowcaseProject(),pod=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-8x')!.podId;
   p.equipment=p.equipment.filter(e=>!e.podId||e.podId===pod);p.network.cableEdits=[];p.planning={mode:'reference'};
@@ -12,4 +12,13 @@ it('compares real composed rack densities without mutating the reference design 
   expect(four.resourceDelta.length).toBeGreaterThan(0);expect(four.availableGPUs).toBeNull();expect(four.serviceableGPUs).toBeNull();
   for(const candidate of candidates)expect(candidate.project.site.utility).toEqual(p.site.utility);
   expect(progress).toEqual([1,2,3]);
+});
+it('retains library-only rack definitions during candidate calculation',()=>{
+  const p=createShowcaseProject(),pod=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-8x')!.podId;
+  p.equipment=p.equipment.filter(e=>!e.podId||e.podId===pod);p.network.cableEdits=[];p.planning={mode:'reference'};
+  const item={...structuredClone(findCatalogItem('amd-mi355x-dlc-8x')!),id:'library-mi355x-eight'};
+  p.equipment.forEach(e=>{if(e.catalogId==='amd-mi355x-dlc-8x')e.catalogId=item.id;});
+  const candidates=withCatalog(resolveCatalog(p,{items:[item],cables:[]}),()=>compareCapacityCandidates(p));
+  expect(candidates[0].gpus).toBeGreaterThan(0);expect(candidates[0].errorIds.some(id=>id.startsWith('space-unknown'))).toBe(false);
+  expect(candidates.some(c=>c.id==='density-4')).toBe(true);
 });

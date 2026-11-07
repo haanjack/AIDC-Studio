@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {CapacityCandidate} from '@aidc/core';
-import {useApp} from '../store/appStore.ts';
+import {useApp,libraryCache} from '../store/appStore.ts';
 import {useT} from '../i18n/index.ts';
 import {useReadOnly} from '../ui/Collab.tsx';
 import {DataTable,Section,StatusLabel} from '../ui/controls.tsx';
@@ -8,17 +8,17 @@ import {fmtInt,fmtMoney,fmtPower} from '../app/format.ts';
 
 type Candidate=CapacityCandidate;
 export function CapacityCandidates() {
-  const project=useApp(s=>s.project),locale=useApp(s=>s.uiLocale),update=useApp(s=>s.update),setSelection=useApp(s=>s.setSelection),t=useT(),readOnly=useReadOnly();
+  const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),locale=useApp(s=>s.uiLocale),update=useApp(s=>s.update),setSelection=useApp(s=>s.setSelection),t=useT(),readOnly=useReadOnly();
   const [result,setResult]=useState<{source:string;candidates:Candidate[]}|null>(null),[selected,setSelected]=useState('current'),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [progress,setProgress]=useState(0);
-  const worker=useRef<Worker|null>(null),source=useMemo(()=>JSON.stringify(project),[project]);
+  const worker=useRef<Worker|null>(null),source=useMemo(()=>JSON.stringify({project,library:libraryCache()}),[project,analysis]);
   useEffect(()=>()=>worker.current?.terminate(),[]);
   const stale=!!result&&source!==result.source,candidate=result?.candidates.find(c=>c.id===selected);
   const run=()=>{
     worker.current?.terminate();setBusy(true);setError('');setProgress(0);
     const next=new Worker(new URL('../workers/planning.worker.ts',import.meta.url),{type:'module'});worker.current=next;
     next.onmessage=event=>{if(event.data.progress!==undefined){setProgress(event.data.progress);return;}setBusy(false);if(event.data.error)setError(t('planning.compareError'));else{setResult({source,candidates:event.data.candidates});setSelected('current');}next.terminate();};
-    next.onerror=()=>{setBusy(false);setError(t('planning.compareError'));next.terminate();};next.postMessage({project});
+    next.onerror=()=>{setBusy(false);setError(t('planning.compareError'));next.terminate();};next.postMessage({project,library:libraryCache()});
   };
   return <Section title={t('planning.compare')} actions={<div className="row" data-ro-allow>{busy&&<button className="btn ghost sm" onClick={()=>{worker.current?.terminate();setBusy(false);}}>{t('planning.cancelCalculation')}</button>}<button className="btn sm" disabled={busy} onClick={run}>{busy?t('planning.comparingCount',{n:progress}):t('planning.calculateCandidates')}</button></div>}>
     <p className="hint">{t('planning.candidateScope')}</p>
@@ -43,7 +43,7 @@ export function CapacityCandidates() {
           {key:'name',header:t('planning.resource'),render:r=>r.name},{key:'before',header:t('planning.before'),num:true,render:r=>`${fmtInt(r.before)} ${r.unit}`},{key:'after',header:t('planning.after'),num:true,render:r=>`${fmtInt(r.after)} ${r.unit}`},
         ]}/></details>}
         <button className="btn primary" disabled={readOnly||busy||stale||candidate.id==='current'||(!candidate.feasible&&project.planning?.mode==='delivery')} onClick={()=>{
-          if(JSON.stringify(useApp.getState().project)!==result.source)return;
+          if(JSON.stringify({project:useApp.getState().project,library:libraryCache()})!==result.source)return;
           update(d=>{d.equipment=structuredClone(candidate.project.equipment);d.catalogExtensions=structuredClone(candidate.project.catalogExtensions);});setSelection([]);
         }}>{t(candidate.feasible?'planning.applyCandidate':'planning.applyForReview')}</button>
       </div>}

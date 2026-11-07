@@ -50,3 +50,9 @@ Gantt는 예측 막대와 기준 일정 선, 완료 실적을 구분하며 표�
 - [Eaton Brightlayer DCIM](https://www.eaton.com/ca/en-gb/digital/brightlayer/brightlayer-data-centers-suite/data-center-performance-management-software/data-center-performance-management-faq.html): 용량 계획과 프로젝트·작업지시 연결.
 
 위 도구와의 API 연동을 구현했다는 뜻은 아니다. 현재는 사용자가 확인한 조건과 출처를 입력하는 방식이며 OEM 자산을 포함하지 않는다.
+
+## 검증 기록 — 2026-11-07
+
+병합본만 있는 작업 폴더에 잠금 파일 기준으로 의존성을 설치해 전체 테스트를 실행했다. **145개 파일, 1,259개 테스트 통과, 조건부 제외 5개**이며 실패는 없었다. TypeScript 검사와 프로덕션 빌드도 통과했다. 실행 중인 API에 수전 회선 없는 Reference design을 전달했을 때 HTTP 200과 수전 부족 오류 0개를 확인했다. 사용자 라이브러리 전용 랙을 포함한 후보 계산도 검증했다.
+
+화면 캡처와 GPU 렌더 검증의 제한은 위 타공 표현 항목에 명시했다.
