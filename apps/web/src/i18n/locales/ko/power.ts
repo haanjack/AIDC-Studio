@@ -206,7 +206,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH 벽과 겹침',
   'power.rooms.conflict.cdu-gallery': 'CDU 갤러리와 겹침',
   'power.rooms.conflict.hall': '다른 홀과 겹침',
-  'power.rooms.hint': 'UPS 카탈로그의 치수와 전·후·측면 여유 공간을 반영한 개념 배치입니다. 배터리 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 전면 작업 공간 최소 1.2 m, 그룹 간격 0.6 m는 계획 추정값입니다. 출입구·방화·실제 배선 경로는 검토 전입니다.',
+  'power.rooms.hint': '카탈로그에 등록된 UPS 치수와 전·후·측면 여유 공간을 반영한 설치 예시입니다. 배터리 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 전면 작업 공간 최소 1.2 m, 그룹 간격 0.6 m는 계획 추정값입니다. 실제 시공은 해당 모델의 설치 가이드와 현장 조건을 바탕으로 전문가가 검토합니다.',
   'power.maxq.budgetBasis': '예산 기준',
   'power.maxq.budget.allocation': '랙 할당 합계 (기본값)',
   'power.maxq.budget.hall-budget': '홀 IT 예산 − GPU 외 IT',
@@ -218,7 +218,7 @@ const power: Record<string, string> = {
   "power.room.topology": "점선: UPS→SWBD / 배터리→UPS · 실제 배선 경로 아님",
   "power.room.group": "UPS {side}-{index} · 배터리 {batteries}대",
   "power.room.contents": "배전반 {sections}면 · UPS {ups}대 · 배터리 {batteries}대",
-  "power.room.estimate": "개념 배치 · 작업 공간은 추정값",
+  "power.room.estimate": "설치 예시 · 작업 공간 추정값",
   "power.room.missing": "장비 {n}개 배치 공간·입력 검토 필요"
 };
 

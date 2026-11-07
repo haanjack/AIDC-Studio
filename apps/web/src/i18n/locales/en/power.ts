@@ -206,7 +206,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH wall conflict',
   'power.rooms.conflict.cdu-gallery': 'CDU gallery conflict',
   'power.rooms.conflict.hall': 'overlaps another hall',
-  'power.rooms.hint': 'Concept layout using UPS catalog dimensions and front/rear/side clearance. Battery 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, at least 1.2 m front working space and 0.6 m group gaps are planning estimates. Doors, fire separation and actual cable routing remain unreviewed.',
+  'power.rooms.hint': 'Installation example using UPS dimensions and front/rear/side clearance recorded in the catalog. Battery 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, at least 1.2 m front working space and 0.6 m group gaps are planning estimates. A qualified professional reviews actual construction against the specific model’s installation guide and site conditions.',
   'power.maxq.budgetBasis': 'Budget basis',
   'power.maxq.budget.allocation': 'Σ rack allocation (default)',
   'power.maxq.budget.hall-budget': 'Hall IT budget − non-GPU IT',
@@ -218,7 +218,7 @@ const power: Record<string, string> = {
   "power.room.topology": "Dashed: UPS→SWBD / Battery→UPS · not cable routing",
   "power.room.group": "UPS {side}-{index} · Battery ×{batteries}",
   "power.room.contents": "SWBD {sections} sections · UPS {ups} · Battery {batteries}",
-  "power.room.estimate": "Concept layout · estimated working space",
+  "power.room.estimate": "Installation example · estimated working space",
   "power.room.missing": "{n} items need more space / input review"
 };
 
