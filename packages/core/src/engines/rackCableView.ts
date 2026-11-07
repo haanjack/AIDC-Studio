@@ -1,0 +1,106 @@
+import type {CableEndpoint,CablePlanRow,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
+import {resolveCatalog} from '../catalog/registry.ts';
+import {findCatalogItem} from '../catalog/catalog.ts';
+import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
+import {rackDeviceLayout} from '../layout/rackDevices.ts';
+import {rackDevicePortPanel,portAddressName,cableTermination} from '../layout/rackPortPanel.ts';
+import {frontVector} from '../model/geometry.ts';
+import {cableRunPaths} from '../layout/geometry3d.ts';
+import {cableViewRows} from './cableView.ts';
+/** Join the rack patch leads to the existing route's vertical riser above the cabinet.
+ * Trim only the first/last riser, preserving the tray route and its obstacle detours.
+ * Both scene layers consume this function so a patch never dips down to the cabinet roof and doubles back.
+ */
+export function rackCableRoutePaths(...args:Parameters<typeof cableRunPaths>){
+ const geometry=cableRunPaths(...args),[hall,items,runs]=args,equipment=new Map((args[4]?.allEquipment??items).map(e=>[e.id,e])),byRun=new Map(runs.map(r=>[r.id,r]));
+ const trim=(point:Vec3,next:Vec3,rackId:string)=>{
+  const rack=equipment.get(rackId);if(!rack||!findCatalogItem(rack.catalogId)?.category.endsWith('-rack'))return point;
+  const length=Math.hypot(next.x-point.x,next.y-point.y,next.z-point.z);if(length<1e-6)return point;
+  const t=Math.min(.4,.28/length);return {x:point.x+(next.x-point.x)*t,y:point.y+(next.y-point.y)*t,z:point.z+(next.z-point.z)*t};
+ };
+ return {...geometry,paths:geometry.paths.map(path=>{
+  const run=byRun.get(path.runId);if(!run||path.points.length<2)return path;
+  const points=path.points.map(p=>({...p})),fromLocal=equipment.get(run.fromId)?.hallId===hall.id,toLocal=equipment.get(run.toId)?.hallId===hall.id;
+  points[0]=trim(points[0],points[1],fromLocal?run.fromId:run.toId);
+  if(fromLocal&&toLocal)points[points.length-1]=trim(points.at(-1)!,points.at(-2)!,run.toId);
+  return {...path,points};
+ })};
+}
+/** Cache rack maps during a view build; thousands of ports share the same device stack. */
+function rackCableResolver(project:Project,analysis:ProjectAnalysis){
+ const catalog=resolveCatalog(project),equipment=new Map(project.equipment.map(e=>[e.id,e])),loads=new Map(analysis.network.rackLoads?.map(l=>[l.rackId,l]));
+ const maps=new Map<string,ReturnType<typeof rackSlotMap>|undefined>();
+ const layouts=new Map<string,ReturnType<typeof rackDeviceLayout>>();
+ const panels=new Map<string,ReturnType<typeof rackDevicePortPanel>>();
+ return (endpoint:CableEndpoint,index:number)=>{
+  const rack=equipment.get(endpoint.equipmentId),item=rack?catalog.items.get(rack.catalogId):undefined,load=loads.get(endpoint.equipmentId);
+  if(!maps.has(endpoint.equipmentId))maps.set(endpoint.equipmentId,item&&item.category.endsWith('-rack')?rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}):undefined);
+  const map=maps.get(endpoint.equipmentId),direct=/^U(\d+):/.exec(endpoint.port),node=/(?:^|:)N(\d+):/.exec(endpoint.port);
+  const nodeUnit=node&&map?slotMapNodeU(map,Number(node[1])-1):undefined;
+  const u=direct?(node&&nodeUnit!==Number(direct[1])?undefined:Number(direct[1])):nodeUnit;
+  const slot=u&&map?map.slots.find(s=>s.uStart<=u&&s.uEnd>=u&&!['blank','reserved'].includes(s.category)):undefined;
+  if(rack&&item&&map&&!layouts.has(rack.id))layouts.set(rack.id,rackDeviceLayout(item,map,id=>catalog.items.get(id),rack.id));
+  const device=slot?layouts.get(endpoint.equipmentId)?.devices.find(d=>d.slot===slot):undefined;
+  const panelKey=JSON.stringify([endpoint.equipmentId,slot?.uStart]);
+  if(device&&item&&!panels.has(panelKey))panels.set(panelKey,rackDevicePortPanel(item,device,id=>catalog.items.get(id)));
+  const panel=panels.get(panelKey);
+  let point:Vec3|undefined,entry:Vec3|undefined;
+  if(rack&&item&&map&&slot&&device){
+   const front=frontVector(rack.rotationDeg),x=rack.position.x+front.x*(device.frontM+.001),y=rack.position.y+front.y*(device.frontM+.001),base=rack.elevation??0;
+   point={x,y,z:base+device.centerM};
+   entry={x,y,z:base+item.dims.h+.12};
+  }
+  return {side:index===0?'A':'B',endpoint,rack,map,u,slot,device,panel,point,entry};
+ };
+}
+/** Rack-unit positions are design data. Connector face coordinates are schematic, not manufacturer CAD. */
+export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:CablePlanRow){
+ const resolve=rackCableResolver(project,analysis);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
+}
+export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];fabricKey:string;fabric:string;port?:string;connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>}
+/** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
+export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean}={}){
+ const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
+ const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');
+ const rows=activeRows.filter(row=>(!options.connectionKey||row.connectionKey===options.connectionKey)&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId&&(!selected.size||options.connectionKey||selected.has(e.equipmentId))));
+ const hall=project.halls.find(h=>h.id===hallId),routeKey=(a:string,b:string,fabric:string)=>JSON.stringify([a,b,fabric]),anchors=new Map<string,Map<string,Vec3>>();
+ if(hall){
+  const runs=options.connectionKey?rows.map(row=>({id:row.runId??row.connectionKey,fromId:row.fromEndpoint.equipmentId,toId:row.toEndpoint.equipmentId,fabric:row.fabric,fabricKey:row.fabricKey,cableTypeId:row.cableTypeId,count:1,lengthM:row.lengthM,speedGbps:row.speedGbps,tier:row.tier})):analysis.network.cableRuns;
+  const runById=new Map(runs.map(r=>[r.id,r])),geometry=rackCableRoutePaths(hall,project.equipment,runs.filter(r=>r.fromId!==r.toId),project.trays,{allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments});
+  for(const path of geometry.paths){const run=runById.get(path.runId);if(!run)continue;const localFrom=equipment.get(run.fromId)?.hallId===hallId,localTo=equipment.get(run.toId)?.hallId===hallId;
+   if(localFrom&&localTo){anchors.set(routeKey(run.fromId,run.toId,run.fabric),new Map([[run.fromId,path.points[0]],[run.toId,path.points.at(-1)!]]));}
+   else anchors.set(routeKey(run.fromId,run.toId,run.fabric),new Map([[localFrom?run.fromId:run.toId,path.points[0]]]));
+  }
+ }
+ for(const row of rows)for(const [index,endpoint] of [row.fromEndpoint,row.toEndpoint].entries()){
+  if(equipment.get(endpoint.equipmentId)?.hallId!==hallId||!options.connectionKey&&selected.size&&!selected.has(endpoint.equipmentId))continue;
+  const end=resolve(endpoint,index);if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){unknown.add(JSON.stringify([endpoint.equipmentId,endpoint.port]));continue;}
+  const deviceKey=JSON.stringify([endpoint.equipmentId,end.slot.uStart]);
+  const key=JSON.stringify([deviceKey,row.fabricKey??row.fabric,...(options.detail?[endpoint.port]:[])]),group=groups.get(key)??{end,ports:new Set<string>(),row};group.ports.add(endpoint.port);groups.set(key,group);
+ }
+ const catalog=resolveCatalog(project),limit=Math.max(0,options.limit??4096);
+ const face=(end:ReturnType<typeof resolve>)=>{
+  const rack=end.rack!,a=rack.rotationDeg*Math.PI/180;
+  const bank=end.panel!.ports.find(p=>p.name===portAddressName(end.endpoint.port))!;
+  if(!bank)return undefined;
+  return {point:{x:end.point!.x+Math.cos(a)*bank.x,y:end.point!.y+Math.sin(a)*bank.x,z:end.point!.z+bank.z},bank};
+ };
+ const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
+  const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
+  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},front=frontVector(rack.rotationDeg),portFace=face(end)!,portIndex=end.panel!.ports.indexOf(portFace.bank);
+  const termination=cableTermination(portFace.bank,catalog.cables.get(row.cableTypeId)),socketPoint=portFace.point;
+  const port={x:socketPoint.x+front.x*termination.exitM,y:socketPoint.y+front.y*termination.exitM,z:socketPoint.z},out={x:port.x+front.x*.16,y:port.y+front.y*.16,z:port.z},sag={...out,z:out.z-.06};
+  const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
+  const manager=(item.dims.w/2-.04)*(local||portFace.bank.x>=0?1:-1),depth=.16+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035+(portIndex%6)*.009;
+  const side={x:end.point!.x+right.x*manager+front.x*depth,y:end.point!.y+right.y*manager+front.y*depth,z:sag.z},top={...side,z:end.entry!.z};
+  const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
+  const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
+  // Both halves of a local patch meet in the same side manager; no trip through an overhead tray.
+  const localDepth=.19+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035;
+  const junction=peerPoint?{x:end.point!.x+right.x*manager+front.x*localDepth,y:end.point!.y+right.y*manager+front.y*localDepth,z:(port.z+peerPoint.z)/2-.06}:undefined;
+  if(junction){side.x=junction.x;side.y=junction.y;}
+  const points=junction?[port,out,sag,side,junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
+  return {rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:rack.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination};
+ });
+ return {groups:result,unknown:unknown.size,omitted:Math.max(0,groups.size-limit)};
+}

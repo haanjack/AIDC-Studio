@@ -1,3 +1,7 @@
+import { regionContainsRect, validateRegion } from '../facility/geometry.ts';
+import { facilityEquipmentAssets } from '../facility/equipment.ts';
+import { facilityPlacementReview } from '../facility/placements.ts';
+import { powerNodeAsset } from '../operations/assets.ts';
 import { SHARED_WALL_SEPARATION_M } from './powerPaths.ts';
 import { instanceRect, rectContains, rectsOverlap } from '../model/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
@@ -41,6 +45,12 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (!issues.some((x) => x.id === i.id)) issues.push(i);
   };
   const tagOf = new Map(project.equipment.map((e) => [e.id, e.tag]));
+  if(project.facilityPlacements?.length)for(const {placement,problems} of facilityPlacementReview(project,{schema:'aidc.assets/1',assets:[...r.power.oneLine.nodes.map(powerNodeAsset),...facilityEquipmentAssets(project)],relationships:[]}))if(problems.length)add({
+    id:`facility-placement-${placement.id}`,severity:'warning',domain:'space',refs:[],
+    message:`시설 계획 영역 ${placement.id}: 배치를 확인하세요 (${problems.join(', ')}).`,
+    messageEn:`Facility planning envelope ${placement.id}: review the placement (${problems.join(', ')}).`,
+    suggestion:'사이트 → 시설 자산에서 공간·위치·치수를 검토하세요.',suggestionEn:'Review its space, position and dimensions in Site → Facility assets.',
+  });
 
   // ── catalog / hall references ──
   for (const e of ctx.unknown) add({ id: `space-unknown-${e.id}`, severity: 'error', domain: 'space', message: `${e.tag}: 카탈로그에 없는 장비(${e.catalogId})입니다.`, refs: [e.id], suggestion: '카탈로그 ID를 수정하거나 장비를 삭제하세요.', messageEn: `${e.tag}: catalog item not found (${e.catalogId}).`, suggestionEn: 'Fix the catalog id or delete the item.' });
@@ -48,12 +58,13 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
 
   // ── space ──
   for (const hall of project.halls) {
+    if (validateRegion(hall).length) add({ id: `space-region-${hall.id}`, severity: 'error', domain: 'space', message: `${hall.name}: 상면 경계를 확인하세요.`, messageEn: `${hall.name}: invalid floor boundary.`, refs: [hall.id] });
     const items = floorItems(ctx.byHall.get(hall.id) ?? []);
     const index = new FootprintIndex(items);
     const hallRect = { x: 0, y: 0, w: hall.width, d: hall.depth };
     items.forEach((p, i) => {
       const r = index.rects[i];
-      if (!rectContains(hallRect, r)) add({ id: `space-outside-${p.e.id}`, severity: 'error', domain: 'space', message: `${p.e.tag}: 홀 경계(${hall.name}) 밖으로 벗어났습니다.`, refs: [p.e.id], suggestion: '장비 위치를 홀 내부로 이동하세요.', messageEn: `${p.e.tag}: outside the hall boundary (${hall.name}).`, suggestionEn: 'Move the item inside the hall.' });
+      if (!regionContainsRect(hall, r)) add({ id: `space-outside-${p.e.id}`, severity: 'error', domain: 'space', message: `${p.e.tag}: 홀 경계(${hall.name}) 밖으로 벗어났습니다.`, refs: [p.e.id], suggestion: '장비 위치를 홀 내부로 이동하세요.', messageEn: `${p.e.tag}: outside the hall boundary (${hall.name}).`, suggestionEn: 'Move the item inside the hall.' });
       for (const j of index.query(r)) {
         if (j <= i) continue;
         const o = items[j];
@@ -86,12 +97,12 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   }
   // qa-autosize v2 2차: the utility issue is held back — with a budget-limited generated hall the shortfall joins that ONE budget issue
   const utilityIssues: Issue[] = [];
-  const addUtility = (i: Issue) => utilityIssues.push(i);
+  const addUtility = (i: Issue) => { if (project.planning?.mode !== 'reference') utilityIssues.push(i); };
   if (pw.utilityRequiredMVA > (pw.utilityTotalMVA ?? pw.utilityAvailableMVA)) addUtility({ id: 'power-utility-total', severity: 'error', domain: 'power', message: `필요 수전 ${pw.utilityRequiredMVA.toFixed(1)} MVA가 전체 수전 용량 ${(pw.utilityTotalMVA ?? 0).toFixed(1)} MVA를 초과합니다.`, suggestion: '추가 수전 인입 또는 단계별 증설 계획을 수립하세요.', messageEn: `Required utility feed ${pw.utilityRequiredMVA.toFixed(1)} MVA exceeds the total utility capacity ${(pw.utilityTotalMVA ?? 0).toFixed(1)} MVA.`, suggestionEn: 'Plan an additional utility feed or a phased build-out.' });
   else if (pw.utilityRequiredMVA > pw.utilityAvailableMVA) addUtility({ id: 'power-utility-firm', severity: 'error', domain: 'power', message: `필요 수전 ${pw.utilityRequiredMVA.toFixed(1)} MVA가 N-1 확정 용량 ${pw.utilityAvailableMVA.toFixed(1)} MVA를 초과합니다 (한 회선 정지 시 공급 불가).`, suggestion: '각 회선 용량을 필요 수전 이상으로 확보하세요.', messageEn: `Required utility feed ${pw.utilityRequiredMVA.toFixed(1)} MVA exceeds the N-1 firm capacity ${pw.utilityAvailableMVA.toFixed(1)} MVA (cannot be supplied with one feeder out).`, suggestionEn: 'Size each feeder at or above the required feed.' });
   const substations = new Set(project.site.utility.map((f) => f.substation));
   if (project.site.utility.length > 0 && substations.size < 2) add({ id: 'power-utility-single', severity: 'warning', domain: 'power', message: `모든 수전 회선이 단일 변전소(${[...substations][0]})에 의존합니다.`, suggestion: '독립 변전소 이중 인입을 검토하세요.', messageEn: `All utility feeders depend on a single substation (${[...substations][0]}).`, suggestionEn: 'Consider dual feeds from independent substations.' });
-  if (project.site.utility.length === 0) add({ id: 'power-utility-none', severity: 'error', domain: 'power', message: '수전 회선이 정의되지 않았습니다.', messageEn: 'No utility feeder is defined.' });
+  if (project.site.utility.length === 0 && project.planning?.mode !== 'reference') add({ id: 'power-utility-none', severity: 'error', domain: 'power', message: '수전 회선이 정의되지 않았습니다.', messageEn: 'No utility feeder is defined.' });
   // polish v2 2차: the circuit count follows the power plane's profile continuous limit (IEC 1.0 / NEC 0.8), not deratingFactor alone
   const rppLimit = pw.rpps.limitFactor ?? project.power.deratingFactor;
   if (pw.rpps.maxLoading > rppLimit + 1e-6) add({ id: 'power-rpp-overload', severity: 'error', domain: 'power', message: `버스웨이/RPP 최대 부하율 ${(pw.rpps.maxLoading * 100).toFixed(0)}%가 연속 정격 ${(rppLimit * 100).toFixed(0)}%를 초과합니다.`, suggestion: '분기 회로를 추가하세요.', messageEn: `Busway / RPP peak loading ${(pw.rpps.maxLoading * 100).toFixed(0)} % exceeds the continuous rating ${(rppLimit * 100).toFixed(0)} %.`, suggestionEn: 'Add branch circuits.' });
@@ -333,7 +344,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
       }
       for (const c of project.containments) {
         if (c.hallId !== hall.id) continue;
-        if (!rectContains(hallRect, c.rect)) add({ id: `layout-containment-outside-${c.id}`, severity: 'error', domain: 'layout', message: `${hall.name}: 컨테인먼트 ${c.podId ?? c.id}가 홀 경계를 벗어납니다.`, refs: [hall.id, c.id], messageEn: `${hall.name}: containment ${c.podId ?? c.id} leaves the hall boundary.` });
+        if (!regionContainsRect(hall, c.rect)) add({ id: `layout-containment-outside-${c.id}`, severity: 'error', domain: 'layout', message: `${hall.name}: 컨테인먼트 ${c.podId ?? c.id}가 홀 경계를 벗어납니다.`, refs: [hall.id, c.id], messageEn: `${hall.name}: containment ${c.podId ?? c.id} leaves the hall boundary.` });
       }
       for (const t of project.trays ?? []) {
         if (t.hallId !== hall.id) continue;

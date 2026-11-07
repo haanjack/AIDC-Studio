@@ -205,6 +205,7 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
   // ── hall outline
   const outline = hallOutline(hall).map((p): Pt => [m.X(p.x), m.Y(p.y)]);
   out.push(polygon(outline, { fill: 'none', stroke: INK, sw: 0.7, linejoin: 'miter' }));
+  for (const hole of hall.holes ?? []) out.push(polygon(hole.map(p=>[m.X(p.x),m.Y(p.y)] as Pt), {fill:'none',stroke:INK,sw:0.7}));
   const hallHeader = `${hall.name}  ·  ${fmtM(hall.width)} × ${fmtM(hall.depth)}  ·  ${scene.racks.length} ${tr(L, 'racks')}  ·  ${scene.gpuCount.toLocaleString('en-US')} ${tr(L, 'gpus')}`;
   // QA r4 sheets: on a narrow hall (21.6 m × 340 m at 1:500) the header ran across the pod labels and callouts above the outline's
   // inside; when it is wider than the hall it goes under the outline instead (halls it fits keep the original bytes)

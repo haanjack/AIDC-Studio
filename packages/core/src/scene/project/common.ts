@@ -71,7 +71,10 @@ export function primsBounds(hp: HallPrims): Rect {
 
 /** Interior hall rectangle [0, W] × [0, D] from the outline prim (else the prim bounds). */
 export function hallExtent(hp: HallPrims): Rect {
-  const o = hp.prims.find((p) => p.emitter === 'room' && p.layer === 'hall-outline');
-  if (o) return { x: Math.min(o.a.x, o.b.x), y: Math.min(o.a.y, o.b.y), w: Math.abs(o.b.x - o.a.x), d: Math.abs(o.b.y - o.a.y) };
+  const floors = hp.prims.filter((p) => p.emitter === 'room' && p.layer === 'hall-outline');
+  if (floors.length) {
+    const x = Math.min(...floors.map(o=>Math.min(o.a.x,o.b.x))), y = Math.min(...floors.map(o=>Math.min(o.a.y,o.b.y)));
+    return { x,y,w:Math.max(...floors.map(o=>Math.max(o.a.x,o.b.x)))-x,d:Math.max(...floors.map(o=>Math.max(o.a.y,o.b.y)))-y };
+  }
   return primsBounds(hp);
 }

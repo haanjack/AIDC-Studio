@@ -1,3 +1,5 @@
+import {useRackComposerRequest} from '../app/rackComposerNav.ts';
+import {rackConfigurationSeed,validateCustomRackFrame,applyRackConfiguration,type RackModel} from '@aidc/core';
 import { announcedSpec } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -165,6 +167,8 @@ export function CatalogPanel() {
   const saveLibrary = useApp((s) => s.saveLibrary);
   const notify = useApp((s) => s.notify);
   const [tab, setTab] = useState<Tab>('items');
+  const composerRequest=useRackComposerRequest(),[composerSeedId,setComposerSeedId]=useState('');
+  useEffect(()=>{if(composerRequest.projectId===project.id&&composerRequest.nonce){setTab('composer');setTarget('project');setComposerSeedId(composerRequest.catalogId);}},[composerRequest.nonce,project.id]);
   const [target, setTarget] = useState<Target>('project');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CatalogItem | null>(null);
@@ -360,7 +364,7 @@ export function CatalogPanel() {
       {tab === 'cables' && (
         <CablesTab cables={cables} target={target} draft={cableDraft} setDraft={setCableDraft} project={project} update={update} saveLibrary={saveLibrary} notify={notify} />
       )}
-      {tab === 'composer' && <ComposerTab items={items} target={target} onSave={(it) => void upsert(it, target)} takenIds={idsIn(target)} />}
+      {tab === 'composer' && <ComposerTab key={`${composerRequest.nonce}:${composerSeedId}`} items={items} target={target} onSave={(it) => void upsert(it, target)} takenIds={idsIn(target)} seed={items.find(i=>i.id===composerSeedId)} onSeedChange={setComposerSeedId} equipmentId={composerRequest.projectId===project.id?composerRequest.equipmentId:undefined} />}
     </div>
   );
 }
@@ -939,38 +943,46 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
 // ───────────── composer tab (F7: fixed rack blueprint) ─────────────
 interface SwitchRow { id: string; count: number }
 
-function ComposerTab({ items, target, onSave, takenIds }: { items: CatalogItem[]; target: Target; onSave: (it: CatalogItem) => void; takenIds: Set<string> }) {
+export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,equipmentId }: { items: CatalogItem[]; target: Target; onSave: (it: CatalogItem) => void; takenIds: Set<string>;seed?:CatalogItem;onSeedChange?:(id:string)=>void;equipmentId?:string }) {
   const t = useT();
-  const [nodeId, setNodeId] = useState(NODE_SPECS[0]?.id ?? '');
-  const [n, setN] = useState(4);
-  const [rackId, setRackId] = useState('rack-48u-600x1200');
-  const [switchRows, setSwitchRows] = useState<SwitchRow[]>([]);
-  const [shelves, setShelves] = useState({ count: 0, units: 1, ratingKW: 33 });
-  const [blanks, setBlanks] = useState(0);
-  const [positions, setPositions] = useState<Record<string, number>>({});
+  const initial=seed?rackConfigurationSeed(seed):null,project=useApp(s=>s.project),update=useApp(s=>s.update),notify=useApp(s=>s.notify);
+  const [scope,setScope]=useState('one'),[applyError,setApplyError]=useState('');
+  const initialId=seed?`custom-${seed.id}`:'';let suggestedId=initialId;for(let i=2;suggestedId&&items.some(item=>item.id===suggestedId);i++)suggestedId=`${initialId}-${i}`;
+  const [nodeId, setNodeId] = useState(initial?.node.id??NODE_SPECS[0]?.id ?? '');
+  const [n, setN] = useState(initial?.count??4);
+  const [rackId, setRackId] = useState(initial?.rack?(findRackModel(initial.rack.id)?initial.rack.id:'custom'):findRackModel('rack-48u-600x1200')!.id);
+  const [customFrame,setCustomFrame]=useState<RackModel>(initial?.rack??{...structuredClone(findRackModel('rack-48u-600x1200')!),id:'custom-frame',name:'Custom rack frame',source:'user'});
+  const [switchRows, setSwitchRows] = useState<SwitchRow[]>(initial?.switches??[]);
+  const [shelves, setShelves] = useState({ count:initial?.powerShelves?.count??0,units:initial?.powerShelves?.rackUnits??1,ratingKW:initial?.powerShelves?.ratingKW??33 });
+  const [blanks, setBlanks] = useState(initial?.blanks??0);
+  const [positions, setPositions] = useState<Record<string, number>>(initial?.positions??{});
   const [selComp, setSelComp] = useState<string | null>(null);
-  const [id, setId] = useState('');
-  const [name, setName] = useState('');
+  const [id, setId] = useState(suggestedId);
+  const [name, setName] = useState(seed?`${seed.name} · Custom`:'');
   const node = findNodeSpec(nodeId);
-  const rack = findRackModel(rackId);
+  const rack = rackId==='custom'?{...customFrame,id:'custom-frame',source:'user' as const}:findRackModel(rackId);
+  const extras={pdu:initial?.pdu,bbuShelves:initial?.bbuShelves};
+  const extraRU=(extras.pdu?.count??0)*(extras.pdu?.rackUnits??0)+(extras.bbuShelves?.count??0)*(extras.bbuShelves?.rackUnits??2);
   const switchItems = items.filter((i) => i.category === 'switch');
   const swObjs = switchRows.map((r) => ({ item: items.find((i) => i.id === r.id), count: Math.max(1, Math.round(r.count)) })).filter((x): x is { item: CatalogItem; count: number } => !!x.item);
   const swRU = swObjs.reduce((s, x) => s + (x.item.switch?.rackUnits ?? 1) * x.count, 0);
-  const fit = node && rack ? maxNodesPerRack(node, rack, swRU + shelves.count * shelves.units + blanks) : null;
+  const fit = node && rack ? maxNodesPerRack(node, rack, swRU + shelves.count * shelves.units + blanks + extraRU,swObjs.reduce((sum,sw)=>sum+(sw.item.power?.nameplateKW??0)*sw.count,0)) : null;
   const powerShelves = shelves.count > 0 ? { count: shelves.count, rackUnits: shelves.units, ratingKW: shelves.ratingKW } : undefined;
 
-  const components = useMemo(() => (node ? rackComponentsFor({ node, nodesPerRack: n, switches: swObjs, powerShelves, blanks }) : []), [node, n, JSON.stringify(switchRows), shelves.count, shelves.units, shelves.ratingKW, blanks, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  const components = useMemo(() => (node ? rackComponentsFor({ node, nodesPerRack: n, switches: swObjs, powerShelves, blanks,...extras }) : []), [node, n, JSON.stringify(switchRows), shelves.count, shelves.units, shelves.ratingKW, blanks, items]); // eslint-disable-line react-hooks/exhaustive-deps
   const placement = useMemo(() => placeRackComponents(components, rack?.rackUnits ?? 48, positions), [components, rack, positions]);
   const result = useMemo(() => {
+    if(seed&&!initial)return {item:null,error:t('rackconfig.unsupported')};
     if (!node || !rack) return { item: null, error: t('catalog.composer.pick') };
     if (placement.issues.length) return { item: null, error: t('catalog.composer.layoutInvalid') };
     try {
-      const item = composeRack({ node, nodesPerRack: n, rackModel: rack, switches: swObjs, powerShelves, blanks, positions, id: id.trim() || undefined, name: name.trim() || undefined, source: 'user' });
+      if(rackId==='custom')validateCustomRackFrame(rack);
+      const item = composeRack({ node, nodesPerRack: n, rackModel: rack, switches: swObjs, powerShelves, blanks,...extras, positions, id: id.trim() || undefined, name: name.trim() || undefined, source: 'user' });
       return { item, error: null };
     } catch (e) {
-      return { item: null, error: (e as Error).message };
+      return { item: null, error: (e as Error).message==='custom-rack-frame'?t('rackconfig.invalidFrame'):(e as Error).message };
     }
-  }, [node, rack, n, components, placement, positions, id, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [node, rack, n, components, placement, positions, id, name,seed]); // eslint-disable-line react-hooks/exhaustive-deps
   const item = result.item;
   const errors = item ? validateCatalogItem(item, takenIds, t) : [];
   const nodeOptions = NODE_SPECS.map((s) => ({ value: s.id, label: `${s.vendor} · ${s.name} — ${s.rackUnits}U · ${s.power.nameplateKW} kW · ${s.cooling.kind}` }));
@@ -981,9 +993,11 @@ function ComposerTab({ items, target, onSave, takenIds }: { items: CatalogItem[]
   const itKW = components.reduce((s, c) => s + (c.kw ?? 0), 0);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(400px, 1fr) minmax(480px, auto)', gap: 14, alignItems: 'start' }}>
+    <div className="rack-composer-grid">
       <div>
         <Section title={t('catalog.composer.title')}>
+          <SelectField label={t('rackconfig.seed')} value={seed?.id??''} options={[{value:'',label:t('rackconfig.blank')},...items.filter(i=>i.category.endsWith('-rack')).map(i=>({value:i.id,label:i.name}))]} onChange={id=>onSeedChange?.(id)}/>
+          <p className="hint">{t('rackconfig.basis')}</p>
           <div className="card">
             <SelectField label={t('catalog.composer.node')} value={nodeId} options={nodeOptions} onChange={(v) => { setNodeId(v); setPositions({}); }} hint={t('catalog.composer.nodeHint')} />
             {node && (
@@ -991,9 +1005,17 @@ function ComposerTab({ items, target, onSave, takenIds }: { items: CatalogItem[]
                 {node.description ?? node.name} — CPU {node.cpu.count} × {node.cpu.model}{node.gpu ? ` · GPU ${node.gpu.count} × ${node.gpu.model} (${node.gpu.memoryGB} GB, ${node.gpu.wattsW} W)` : ''} · NIC {node.nics.map((x) => `${x.role} ${x.count}×${x.portsPerNic}×${x.portGbps}G`).join(', ')} · <SourceBadge source={node.source} />
               </p>
             )}
-            <SelectField label={t('catalog.composer.rack')} value={rackId} options={RACK_MODELS.map((r) => ({ value: r.id, label: `${r.name} — ${r.rackUnits}${r.form === 'eia-19' ? 'U' : 'OU'}` }))} onChange={setRackId} />
-            <NumberField label={t('catalog.composer.nodes')} value={n} step={1} min={1} onChange={setN} hint={fit ? t('catalog.composer.fitHint', { max: fit.max, byRU: fit.byRU, cooling: node?.cooling.kind ?? '', cap: fit.kwCap, byKW: fit.byKW }) : undefined} />
-            {fit && <p className="hint" style={{ margin: '0 0 6px' }}>{t('catalog.composer.kwCapNote')}</p>}
+            <SelectField label={t('catalog.composer.rack')} value={rackId} options={[...RACK_MODELS.map((r) => ({ value: r.id, label: `${r.name} — ${r.rackUnits}${r.form === 'eia-19' ? 'U' : 'OU'}` })),{value:'custom',label:t('rackconfig.customFrame')}]} onChange={id=>{setRackId(id);setPositions({});}} />
+            {rackId==='custom'&&<fieldset className="custom-rack-frame"><legend>{t('rackconfig.customFrame')}</legend>
+              <TextField label={t('rackconfig.frameName')} value={customFrame.name} onChange={name=>setCustomFrame(f=>({...f,name}))}/>
+              <SelectField label={t('rackconfig.form')} value={customFrame.form} options={[{value:'eia-19',label:'EIA 19 inch · 44.45 mm/U'},{value:'orv3-21',label:'ORV3 · 48 mm/OU'}]} onChange={form=>setCustomFrame(f=>({...f,form:form as RackModel['form'],formFactor:undefined}))}/>
+              <div className="grid-2">{(['w','d','h'] as const).map(axis=><NumberField key={axis} label={t(`rackconfig.dim.${axis}`)} unit="m" value={customFrame.dims[axis]} min={.1} step={.01} onChange={value=>setCustomFrame(f=>({...f,dims:{...f.dims,[axis]:value}}))}/>)}
+                <NumberField label={t('rackconfig.units')} value={customFrame.rackUnits} min={1} max={100} step={1} onChange={rackUnits=>setCustomFrame(f=>({...f,rackUnits:Math.round(rackUnits),formFactor:undefined}))}/>
+                <NumberField label={t('rackconfig.emptyWeight')} unit="kg" value={customFrame.weightKg} min={0} onChange={weightKg=>setCustomFrame(f=>({...f,weightKg}))}/>
+              </div><p className="hint">{t('rackconfig.frameHint')}</p>
+            </fieldset>}
+            <NumberField label={t('catalog.composer.nodes')} value={n} step={1} min={1} max={100} onChange={v=>{setN(Math.max(1,Math.min(100,Math.round(v))));setPositions({});}} hint={fit ? t('catalog.composer.fitHint', { max: fit.max, byRU: fit.byRU, cooling: node?.cooling.kind ?? '', cap: fit.kwCap, byKW: fit.byKW }) : undefined} />
+            {fit && <p className="hint" style={{ margin: '0 0 6px' }}>{t('catalog.composer.kwCapNote')}</p>}{fit&&item&&item.power!.nameplateKW>fit.kwCap&&<p className="status warn">{t('rackconfig.powerWarning',{kw:item.power!.nameplateKW,cap:fit.kwCap})}</p>}
 
             <div className="secondary" style={{ fontSize: 12, fontWeight: 600, marginTop: 8 }}>{t('catalog.composer.switches')}</div>
             {switchRows.map((r, i) => (
@@ -1019,6 +1041,9 @@ function ComposerTab({ items, target, onSave, takenIds }: { items: CatalogItem[]
             <TextField label={t('catalog.composer.name')} value={name} onChange={setName} />
             {result.error && <div className="status error" style={{ display: 'flex', marginTop: 6 }}><Icon name="error" size={13} /> {result.error}</div>}
             {errors.map((e, i) => <div key={i} className="status error" style={{ display: 'flex' }}><Icon name="error" size={13} /> {e}</div>)}
+            {equipmentId&&<div className="rack-apply"><SelectField label={t('rackconfig.scope')} value={scope} options={[{value:'one',label:t('rackconfig.one')},{value:'type',label:t('rackconfig.type')}]} onChange={setScope}/><p className="hint">{t('rackconfig.applyHint')}</p>
+              <button className="btn primary" disabled={!item||errors.length>0||!project.equipment.some(e=>e.id===equipmentId)} onClick={()=>{if(!item)return;setApplyError('');try{const selected=project.equipment.find(e=>e.id===equipmentId)!;const ids=scope==='type'?project.equipment.filter(e=>e.catalogId===selected.catalogId).map(e=>e.id):[equipmentId];if(!update(p=>applyRackConfiguration(p,item,ids))){setApplyError(t('rackconfig.applyError'));return;}notify(t('rackconfig.applied',{n:ids.length}),'ok');useApp.getState().setPage('layout');useApp.getState().setPanelWide(false);}catch{setApplyError(t('rackconfig.applyError'));}}}>{t('rackconfig.apply')}</button>{applyError&&<p className="error" role="alert">{applyError}</p>}
+            </div>}
             <div className="row" style={{ marginTop: 10 }}>
               <span className="grow" />
               <button className="btn primary" disabled={!item || errors.length > 0} onClick={() => item && onSave(item)} data-composer-save><Icon name="save" size={13} />{target === 'project' ? t('catalog.composer.saveProject') : t('catalog.composer.saveLibrary')}</button>
@@ -1055,7 +1080,7 @@ function ComposerTab({ items, target, onSave, takenIds }: { items: CatalogItem[]
       <div>
         <Section title={t('catalog.composer.blueprint')}>
           <div style={{ overflowX: 'auto' }}>
-            <RackBlueprint rackModelId={rackId} entries={entries} overflowU={overflowU} issues={placement.issues.map((i) => i.message)} selectedId={selComp} onSelect={setSelComp} onMove={move} />
+            <RackBlueprint rackModelId={rackId==='custom'?undefined:rackId} item={item??undefined} rackUnits={rack?.rackUnits} entries={entries} overflowU={overflowU} issues={placement.issues.map((i) => i.message)} selectedId={selComp} onSelect={setSelComp} onMove={move} />
           </div>
         </Section>
         {item && (

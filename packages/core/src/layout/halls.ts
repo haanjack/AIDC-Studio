@@ -50,6 +50,7 @@ export interface NewHallOptions {
   name?: string;
   width?: number;
   depth?: number;
+  clearHeight?: number;
 }
 
 /** An empty hall shaped like the first hall (size, heights, tile size, budgets, layout policy) — no keep-outs, no equipment. */
@@ -66,6 +67,7 @@ export function makeHall(project: Project, opts: NewHallOptions = {}): Hall {
   delete hall.outline;
   if (opts.width && opts.width > 0) hall.width = opts.width;
   if (opts.depth && opts.depth > 0) hall.depth = opts.depth;
+  if (opts.clearHeight && opts.clearHeight > 0) hall.clearHeight = opts.clearHeight;
   return hall;
 }
 
@@ -91,6 +93,8 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
   const id = nextHallId(project, name);
   const hall: Hall = { ...structuredClone(src), id, name, origin: nextHallOrigin(project) };
   const out: Project = { ...project, halls: [...project.halls, hall] };
+  const sourceSpace=project.facilitySpaces?.find(s=>s.hallId===hallId);
+  if(sourceSpace)out.facilitySpaces=[...project.facilitySpaces!,{...structuredClone(sourceSpace),id:`${sourceSpace.id}-${id}`,hallId:id,name,origin:hall.origin}];
   if (!opts.withLayout) {
     hall.keepouts = structuredClone(src.keepouts);
     return { project: out, hallId: id };
@@ -224,6 +228,7 @@ export function removeHall(project: Project, hallId: Id): Project {
       waves: project.schedule.waves.filter((w) => !removedWaves.has(w.id)).map((w) => (w.podIds.some((p) => pods.has(p)) ? { ...w, podIds: w.podIds.filter((p) => !pods.has(p)) } : w)),
     },
   };
+  if (project.facilitySpaces) out.facilitySpaces=project.facilitySpaces.filter(s=>s.hallId!==hallId);
   if (project.trays) out.trays = keep(project.trays);
   if (project.busways) out.busways = keep(project.busways);
   if (project.reservations) out.reservations = keep(project.reservations).map((r) => (r.waveId && removedWaves.has(r.waveId) ? { ...r, waveId: undefined } : r));

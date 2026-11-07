@@ -1,3 +1,4 @@
+import { regionContainsPolyline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintRect, frontVector, rectsOverlap, round6 } from '../model/geometry.ts';
 import { resolveVerticals } from '../scene/datums.ts';
@@ -404,7 +405,8 @@ export function generateBusways(project: Project, hall: Hall, rows: RowGroup[]):
 }
 
 /** True when every point of the polyline lies inside the hall rectangle (with a small tolerance). */
-export function polylineInside(points: readonly Vec3[], hall: Pick<Hall, 'width' | 'depth'>, eps = 1e-3): boolean {
+export function polylineInside(points: readonly Vec3[], hall: Pick<Hall, 'width' | 'depth' | 'outline' | 'holes'>, eps = 1e-3): boolean {
+  if (hall.outline || hall.holes?.length) return regionContainsPolyline(hall, points);
   return points.every((p) => p.x >= -eps && p.y >= -eps && p.x <= hall.width + eps && p.y <= hall.depth + eps);
 }
 

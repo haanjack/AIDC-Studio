@@ -31,6 +31,12 @@ export function upgradeProject(p: Project): Project {
     out = out === p ? { ...p, ...fields } : { ...out, ...fields };
   };
 
+  // Exact legacy sample names only; keep project IDs, custom names and hardware/source attribution.
+  const sampleNames:Record<string,string>={'MIRAE Compute Campus — Kimi K3':'MI355X cluster','NVIDIA reference':'GB300 NVL72 cluster','NVIDIA reference POD':'Rack-scale POD cluster'};
+  if(Object.hasOwn(sampleNames,p.name))patch({name:sampleNames[p.name]});
+  if(p.site.name==='MIRAE Compute Campus')patch({site:{...p.site,name:'MI355X cluster'}});
+  if(p.facilitySpaces?.some(s=>s.building==='MIRAE 01'))patch({facilitySpaces:p.facilitySpaces.map(s=>s.building==='MIRAE 01'?{...s,building:'Building 1'}:s)});
+
   // 1. catalog / cable extensions: legacy source tags and standard levels
   if (p.catalogExtensions?.some(itemNeedsUpgrade)) patch({ catalogExtensions: p.catalogExtensions.map((it) => (itemNeedsUpgrade(it) ? upgradeCatalogItem(it) : it)) });
   if (p.cableExtensions?.some((c) => canonicalSpecSource(c.source) !== c.source && canonicalSpecSource(c.source))) {

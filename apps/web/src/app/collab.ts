@@ -364,7 +364,8 @@ export function startCollab(): void {
       lastOnline = s.serverOnline;
       if (s.serverOnline) {
         void useCollab.getState().refreshLock();
-        if (!session.displayName) useCollab.getState().setNamePromptOpen(true);
+        // no name prompt here: the display name is an opt-in label (badge click in the top bar opens it) —
+        // solo / desktop users would only ever label their own locks and versions
       } else publish(null, false);
     }
   });
@@ -390,7 +391,6 @@ export function startCollab(): void {
 
   if (useApp.getState().serverOnline) {
     void useCollab.getState().refreshLock();
-    if (!session.displayName) useCollab.getState().setNamePromptOpen(true);
   }
   applyDeepLinkAfterInit();
 }

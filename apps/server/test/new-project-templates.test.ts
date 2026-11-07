@@ -40,7 +40,7 @@ describe('POST /api/projects starting points', () => {
     const res = await create({ template: 'nvidia-reference', pods: 1 });
     expect(res.statusCode).toBe(201);
     const p = res.json() as Project;
-    expect(p.name).toBe('NVIDIA reference');
+    expect(p.name).toBe('GB300 NVL72 cluster');
     expect(p.equipment.some((e) => e.catalogId === 'nvidia-gb300-nvl72')).toBe(true);
     expect(p.halls[0].layoutPolicy?.templateId).toBe('rack-scale-liquid-du');
   });

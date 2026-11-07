@@ -1,3 +1,4 @@
+import { CableWorkspace } from './CableWorkspace.tsx';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AGGREGATE_TRAFFIC_ID, ETA_DEFAULT, LB_LABEL, OVERLAP_FRAMEWORKS, buildCableSchedule, buildIpReview, buildSwitchUnits, cableTypes, calibrateEta, compareFabrics, etaFor, findCatalogItem,
@@ -28,7 +29,6 @@ const TRAINING_GROUPS: TrainingGroup[] = ['tp', 'cp', 'pp', 'dp', 'ep'];
 const INFERENCE_GROUPS: Group[] = ['tp', 'cp', 'pp', 'ep', 'pd'];
 const ALL_TRAFFIC_GROUPS: Group[] = ['tp', 'cp', 'pp', 'dp', 'ep', 'pd'];
 const TRAFFIC_TRACE_RATE_KEY = { 'scale-up': 'scaleUpGBps', leaf: 'leafGBps', spine: 'spineGBps', core: 'coreGBps' } as const;
-const ROW_LIMIT = 200;
 const META_BLOG = 'https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/';
 
 /** Badge colour per evidence class (theme.css src-* palette). */
@@ -139,7 +139,7 @@ export function NetworkPanel() {
     <div>
       <style>{NET_PANEL_CSS}</style>
       <div className="row wrap" style={{ marginBottom: 10, gap: 8 }}>
-        <div style={{ flex: '1 1 100%', minWidth: 0 }} data-network-tabs><Seg wrap value={tab} options={TABS} onChange={setTab} /></div>
+        <div style={{ flex: '1 1 100%', minWidth: 0 }} data-network-tabs><Seg wrap value={tab} options={TABS} onChange={(v) => { setTab(v); if (v === 'schedule') useApp.getState().setPanelWide(true); }} /></div>
         <span className="grow" />
         {traffic && <span className="pill"><span className="dot" />{t('network.pill.commEff', { v: fmtPct(traffic.commEfficiencyEffective) })}</span>}
         {placement?.recommended && <span className={`pill ${placement.recommended === spineNow ? 'good' : 'warn'}`}><span className="dot" />{t('network.pill.recommendedSpine', { v: t(`network.spinePlacement.${placement.recommended}`) })}</span>}
@@ -532,7 +532,7 @@ export function NetworkPanel() {
         </>
       )}
 
-      {tab === 'schedule' && <ScheduleTab />}
+      {tab === 'schedule' && <CableWorkspace />}
       {tab === 'ip' && <IpTab />}
     </div>
   );
@@ -1002,76 +1002,6 @@ function ClustersTab() {
 }
 
 // ───────────── cable schedule ─────────────
-
-function ScheduleTab() {
-  const t = useT();
-  const project = useApp((s) => s.project);
-  const analysis = useApp((s) => s.analysis);
-  const [q, setQ] = useState('');
-  const data = useMemo(() => {
-    if (!analysis) return undefined;
-    try {
-      const rows = buildCableSchedule(project, analysis);
-      return { rows, summary: summarizeCableSchedule(rows, buildSwitchUnits(project, analysis)) };
-    } catch (e) {
-      return { error: String(e) };
-    }
-  }, [project, analysis]);
-  if (!analysis) return <Empty>{t('network.common.noAnalysis')}</Empty>;
-  if (!data || 'error' in data) return <Empty>{t('network.sch.error', { e: data && 'error' in data ? String(data.error) : '' })}</Empty>;
-  const { rows, summary } = data;
-  const needle = q.trim().toLowerCase();
-  const filtered = needle ? rows.filter((r) => r.cableId.toLowerCase().includes(needle) || r.fromPort.toLowerCase().includes(needle) || r.toPort.toLowerCase().includes(needle) || r.cableTypeId.toLowerCase().includes(needle)) : rows;
-  const types = new Map(cableTypes().map((c) => [c.id, c.name]));
-  return (
-    <>
-      <Section title={t('network.sch.title')}>
-        <p className="hint" style={{ marginBottom: 8 }}>{t('network.sch.hint')}</p>
-        <div className="grid-4">
-          <Stat label={t('network.sch.cables')} value={fmtInt(summary.cables)} delta={t('network.sch.matches', { n: fmtInt(analysis.network.cableRuns.reduce((s, r) => s + r.count, 0)) })} />
-          <Stat label={t('network.sch.bundles')} value={fmtInt(summary.bundles)} delta="BSN" />
-          <Stat label={t('network.sch.unresolved')} value={fmtInt(summary.unresolvedEnds)} delta={summary.unresolvedEnds ? t('network.sch.unresolvedBad') : 'OK'} />
-          <Stat label={t('network.sch.overflow')} value={fmtInt(summary.overflowPorts)} delta={summary.overflowPorts ? t('network.sch.overflowBad') : 'OK'} />
-        </div>
-        <div style={{ marginTop: 8 }}>
-          <DataTable
-            columns={[
-              { key: 'n', header: t('network.sch.net'), render: (x: (typeof summary.byNet)[number]) => x.net },
-              { key: 'c', header: t('network.sch.cables'), num: true, render: (x) => fmtInt(x.cables) },
-              { key: 'k', header: 'km', num: true, render: (x) => fmt1(x.lengthM / 1000) },
-            ]}
-            rows={summary.byNet}
-            rowKey={(x) => x.net}
-          />
-        </div>
-      </Section>
-      <Section title={t('network.sch.rows')}>
-        <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
-          <div className="field" style={{ minWidth: 260 }}>
-            <label>{t('network.sch.search')}</label>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="IB-H1-000123 · DU01-A-07 · smf" data-testid="schedule-search" />
-          </div>
-          <span className="hint">{t('network.sch.showing', { n: fmtInt(Math.min(ROW_LIMIT, filtered.length)), total: fmtInt(filtered.length) })}</span>
-        </div>
-        <DataTable
-          columns={[
-            { key: 'id', header: t('network.sch.col.id'), render: (r: CableScheduleRow) => <span style={{ fontFamily: 'ui-monospace, monospace' }} title={r.labelA}>{r.cableId}</span> },
-            { key: 'b', header: 'BSN', num: true, render: (r) => r.bsn ?? '' },
-            { key: 't', header: t('network.sch.col.tier'), render: (r) => r.tier ?? '' },
-            { key: 'f', header: t('network.sch.col.from'), render: (r) => <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>{r.fromPort}</span> },
-            { key: 'to', header: t('network.sch.col.to'), render: (r) => <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>{r.toPort}</span> },
-            { key: 'c', header: t('network.sch.col.type'), render: (r) => types.get(r.cableTypeId) ?? r.cableTypeId },
-            { key: 'l', header: t('network.sch.col.length'), num: true, render: (r) => `${r.lengthM} m` },
-            { key: 'w', header: t('network.sch.col.wave'), render: (r) => r.wave ?? '' },
-          ]}
-          rows={filtered.slice(0, ROW_LIMIT)}
-          rowKey={(r) => r.cableId}
-          maxHeight={480}
-        />
-      </Section>
-    </>
-  );
-}
 
 // ───────────── IP map: review views (location · rail / fabric · subnet) · block map · plan blocks ─────────────
 

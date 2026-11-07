@@ -1,13 +1,13 @@
 // Project menu helpers (v2-2 project management): top-bar dropdown options, fallback project after a delete, delete
 // confirmation rule, disabled reasons. Pure — tested from apps/server/test/projects-management-web.test.ts.
-import { cleanProjectName, projectNameError, projectNameKey, type ProjectNameError } from '@aidc/core';
+import { projectNameError, type ProjectNameError } from '@aidc/core';
 import type { ProjectListItem } from './api.ts';
 
 export { projectNameError, type ProjectNameError };
 
 /** option values of the non-project entries (never valid project ids: ids start with a letter or digit) */
-export const PROJECT_ACTION = { new: '__aidc:new', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep' } as const;
-export type ProjectMenuAction = 'new' | 'delete' | 'trash';
+export const PROJECT_ACTION = { new: '__aidc:new', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep', storage: '__aidc:storage' } as const;
+export type ProjectMenuAction = 'new' | 'delete' | 'trash' | 'storage';
 
 export interface ProjectOption {
   value: string;
@@ -22,10 +22,13 @@ export interface ProjectMenuLabels {
   delete: string;
   /** "Recently deleted… (n)" */
   trash: (n: number) => string;
+  /** "Storage…" (project folder settings), shown when the server supports data-dir-settings */
+  storage?: string;
   /** tooltip of one project entry */
   tooltip: (p: ProjectListItem) => string;
   deleteTitle?: string;
   newTitle?: string;
+  storageTitle?: string;
 }
 
 /**
@@ -38,9 +41,11 @@ export function buildProjectOptions(args: {
   current: { id: string; name: string };
   trashCount: number;
   canManage: boolean;
+  /** server advertises GET/PUT /api/settings/data-dir (health feature 'data-dir-settings') */
+  canStorage?: boolean;
   labels: ProjectMenuLabels;
 }): ProjectOption[] {
-  const { projects, current, trashCount, canManage, labels } = args;
+  const { projects, current, trashCount, canManage, canStorage, labels } = args;
   const items = projects.some((p) => p.id === current.id) ? [...projects] : [...projects, { id: current.id, name: current.name, updatedAt: '' }];
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   // the open project shows its in-memory name (a rename is visible before the list refreshes)
@@ -52,14 +57,16 @@ export function buildProjectOptions(args: {
   out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
   out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
   if (trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
+  if (canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
   return out;
 }
 
-/** 'new' | 'delete' | 'trash' for an action option value, null for a project id (or the separator) */
+/** 'new' | 'delete' | 'trash' | 'storage' for an action option value, null for a project id (or the separator) */
 export function projectMenuAction(value: string): ProjectMenuAction | null {
   if (value === PROJECT_ACTION.new) return 'new';
   if (value === PROJECT_ACTION.delete) return 'delete';
   if (value === PROJECT_ACTION.trash) return 'trash';
+  if (value === PROJECT_ACTION.storage) return 'storage';
   return null;
 }
 
@@ -67,15 +74,6 @@ export function projectMenuAction(value: string): ProjectMenuAction | null {
 export function pickFallbackProject(projects: readonly ProjectListItem[], excludeId: string): string | undefined {
   const when = (p: ProjectListItem) => p.savedAt ?? p.updatedAt ?? '';
   return [...projects].filter((p) => p.id !== excludeId).sort((a, b) => when(b).localeCompare(when(a)))[0]?.id;
-}
-
-/**
- * Delete confirmation rule (one rule for every name length): the typed text must equal the project name, ignoring
- * surrounding / repeated spaces and letter case. Pasting the name works for very long names.
- */
-export function deleteConfirmMatches(typed: string, projectName: string): boolean {
-  const t = cleanProjectName(typed);
-  return !!t && projectNameKey(t) === projectNameKey(projectName);
 }
 
 export type DeleteBlockReason = 'offline' | 'unsupported' | 'locked' | 'last';

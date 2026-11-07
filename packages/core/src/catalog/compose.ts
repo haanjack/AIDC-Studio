@@ -386,10 +386,10 @@ export function categoryForRole(role: NodeRole): EquipmentCategory {
 }
 
 /** Max nodes of `node` that fit `rack` by rack units and by the cooling-type kW cap. */
-export function maxNodesPerRack(node: NodeSpec, rack: RackModel, reservedRU = 0): { byRU: number; byKW: number; max: number; kwCap: number } {
+export function maxNodesPerRack(node: NodeSpec, rack: RackModel, reservedRU = 0, reservedKW = 0): { byRU: number; byKW: number; max: number; kwCap: number } {
   const byRU = Math.max(0, Math.floor((rack.rackUnits - reservedRU) / Math.max(1, node.rackUnits)));
   const kwCap = RACK_KW_CAP[node.cooling.kind];
-  const byKW = node.power.nameplateKW > 0 ? Math.max(0, Math.floor(kwCap / node.power.nameplateKW + 1e-9)) : byRU;
+  const byKW = node.power.nameplateKW > 0 ? Math.max(0, Math.max(0,Math.floor((kwCap-Math.max(0,reservedKW)) / node.power.nameplateKW + 1e-9))) : byRU;
   return { byRU, byKW, max: Math.min(byRU, byKW), kwCap };
 }
 
@@ -523,6 +523,8 @@ export function composeRack(o: ComposeOptions): CatalogItem {
       node: node.id,
       nodesPerRack: n,
       rackModel: rack.id,
+      ...(!findRackModel(rack.id) ? { rackModelSpec: structuredClone(rack) } : {}),
+      ...(o.pdu ? {pdu: structuredClone(o.pdu)} : {}),
       rackForm: rack.form,
       ruUsed,
       ruCap: rack.rackUnits,

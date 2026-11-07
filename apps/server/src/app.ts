@@ -1,3 +1,4 @@
+import { registerOperationsRoutes } from './operations.ts';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -19,11 +20,12 @@ import {
 } from '../../../packages/core/src/index.ts';
 import { buildExportZip } from './export-zip.ts';
 import { CatalogStore, catalogLibraryErrors, projectCatalogImageErrors } from './catalogStore.ts';
-import { DEFAULTS } from './paths.ts';
+import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
 import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
 import { registerLlmRoutes } from './llm.ts';
+import { registerSettingsRoutes } from './settings.ts';
 import { registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
@@ -31,6 +33,8 @@ import { registerProjectRoutes } from './projects.ts';
 
 export interface ServerOptions {
   dataDir?: string;
+  /** stored data-dir override file (settings.ts tests inject a temp path) */
+  dataDirOverrideFile?: string;
   webDist?: string;
   publicAssets?: string;
   templatesRoot?: string;
@@ -70,6 +74,10 @@ export interface RouteContext {
   trashDir: string;
   /** persisted edit locks (locks.ts); default <dataDir>/.locks/locks.json */
   locksFile?: string;
+  /** stored data-dir override (settings.ts); default <package>/data/settings/data-dir.json */
+  dataDirOverrideFile: string;
+  /** how the effective dataDir was chosen: injected option · env · stored setting · deployment default */
+  dataDirSource: 'option' | 'env' | 'file' | 'default';
   store: ProjectStore;
   /** server-global catalog library (mutated in place by PUT /api/catalog/custom) */
   library: CatalogLibrary;
@@ -139,7 +147,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     dataDir: cfg.dataDir,
     webBuilt: existsSync(join(cfg.webDist, 'index.html')),
     // clients enable New / Delete / Recently deleted only against a server with recoverable deletes
-    features: ['project-trash', 'trash-purge', 'if-match-required'],
+    features: ['project-trash', 'trash-purge', 'if-match-required', 'data-dir-settings'],
   }));
 
   // builtin ∪ server library (project extensions travel with the project itself)
@@ -261,12 +269,22 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   // ─────────── v2 2차 (T8): LLM Q&A · version history · project locks ───────────
-  const routeCtx: RouteContext = { dataDir: cfg.dataDir, trashDir: opts.trashDir ?? resolve(cfg.dataDir, '..', 'trash'), store, library, analyze: tryAnalyze };
+  const routeCtx: RouteContext = {
+    dataDir: cfg.dataDir,
+    trashDir: opts.trashDir ?? resolve(cfg.dataDir, '..', 'trash'),
+    dataDirOverrideFile: opts.dataDirOverrideFile ?? DATA_DIR_OVERRIDE_FILE,
+    dataDirSource: opts.dataDir ? 'option' : DATA_DIR_SOURCE,
+    store,
+    library,
+    analyze: tryAnalyze,
+  };
+  await registerSettingsRoutes(app, routeCtx);
   await registerLlmRoutes(app, routeCtx);
   await registerVersionRoutes(app, routeCtx);
   await registerLockRoutes(app, routeCtx);
   // after versions.ts: its lock / If-Match preHandler on PUT /api/projects/:id runs before the rename rule
   await registerProjectRoutes(app, routeCtx);
+  await registerOperationsRoutes(app, routeCtx);
 
   // ─────────── static web app + assets ───────────
   const hasDist = existsSync(join(cfg.webDist, 'index.html'));

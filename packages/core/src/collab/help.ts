@@ -68,7 +68,7 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
     ),
     inputs: [l('Compute platform and DU count', '컴퓨트 플랫폼과 DU 수'), l('Containment type (HAC/CAC)', '컨테인먼트 종류(HAC/CAC)'), l('Leaf/spine placement policy', '리프/스파인 배치 정책'), l('Corridor width profile', '복도 폭 프로파일')],
     terms: ['du', 'su', 'hac', 'cac', 'eor', 'tor', 'spine-placement', 'corridor', 'tray', 'mechanical-gallery', 'link-budget'],
-    tips: [l('In the 3D view, Shift/Ctrl-click selects multiple modules; dragging any selected module moves the group, and R rotates it.', '3D 뷰에서 Shift/Ctrl+클릭으로 모듈을 다중 선택하고 선택된 모듈 하나를 드래그하면 그룹이 함께 이동하며, R 키로 함께 회전합니다.'), l('W/A/S/D pans horizontally in orbit mode and walks in walkthrough mode. F frames the camera on one selected item.', 'W/A/S/D는 궤도 모드에서 수평 이동하고 워크스루 모드에서 보행합니다. 하나를 선택한 뒤 F 키로 카메라를 맞춥니다.')],
+    tips: [l('In the 3D view, Shift/Ctrl-click selects multiple modules; dragging any selected module moves the group, and R rotates it.', '3D 뷰에서 Shift/Ctrl+클릭으로 모듈을 다중 선택하고 선택된 모듈 하나를 드래그하면 그룹이 함께 이동하며, R 키로 함께 회전합니다.'), l('W/A/S/D pans horizontally in orbit mode and walks in walkthrough mode. Q/E turns the view in both modes. F frames the camera on one selected item.', 'W/A/S/D는 궤도 모드에서 수평 이동하고 워크스루 모드에서 보행합니다. Q/E는 두 모드에서 시점을 회전합니다. 하나를 선택한 뒤 F 키로 카메라를 맞춥니다.')],
   },
   power: {
     title: l('Power design', '전력 설계'),

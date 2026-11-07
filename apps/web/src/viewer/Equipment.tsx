@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { findCatalogItem, footprintSize, type CatalogItem, type EquipmentInstance, type Hall } from '@aidc/core';
+import { findCatalogItem, footprintSize, type CatalogItem, type EquipmentInstance, type Hall,type ProjectAnalysis,type RackSlotMap } from '@aidc/core';
 import { equipmentMatrix, planToThree } from './coords.ts';
 import { fetchGltf, modelFromGltf, modelUrl, proceduralModel, tintMaterial, type EquipmentModel } from './models.ts';
 import { viewerStatus } from './status.ts';
+import {rackDetailModel} from './rackDetailModel.ts';
+import {equipmentModelGroups} from './equipmentModelGroups.ts';
 import type { EquipmentMove } from './types.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -16,11 +18,14 @@ export interface HoverInfo {
 
 interface GroupProps {
   item: CatalogItem;
+  rackMap?:RackSlotMap;
+  detail:boolean;
   instances: EquipmentInstance[];
   colors: Map<string, THREE.Color> | null;
   editMode: boolean;
   onHover: (id: string | null) => void;
   onSelect: (id: string | null, additive: boolean) => void;
+  onFocusEquipment?: (id:string)=>void;
   onDragStart: (inst: EquipmentInstance, item: CatalogItem, e: ThreeEvent<PointerEvent>) => void;
   suppressClick: () => boolean;
 }
@@ -29,18 +34,22 @@ const WHITE = new THREE.Color(1, 1, 1);
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ item, instances, colors, editMode, onHover, onSelect, onDragStart, suppressClick }: GroupProps) {
-  const [model, setModel] = useState<EquipmentModel>(() => proceduralModel(item));
+function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick }: GroupProps) {
+  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem):proceduralModel(item,rackMap),[item,rackMap,detail]);
+  const [model, setModel] = useState<EquipmentModel>(fallback);
+  const clickTimer=useRef<number|null>(null);
+  const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
+  useEffect(()=>()=>cancelClick(),[]);
 
   // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
   // a regenerate or a project switch that keeps this catalog item), not only at mount (backlog T2 #9)
   const preferLod1 = instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
     let alive = true;
-    const url = modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
+    const url = detail?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
     if (!url) {
       // no GLB for this item (or it was removed): keep / restore the procedural model
-      setModel(proceduralModel(item));
+      setModel(fallback);
       return;
     }
     viewerStatus.glbPending++;
@@ -61,7 +70,8 @@ function EquipmentGroup({ item, instances, colors, editMode, onHover, onSelect, 
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, preferLod1]);
+  }, [item.id, preferLod1,detail,fallback]);
+  useEffect(()=>()=>{for(const p of fallback.parts){p.geometry.dispose();if(detail)for(const material of Array.isArray(p.material)?p.material:[p.material])material.dispose();}},[fallback,detail]);
 
   const count = instances.length;
   const meshes = useMemo(
@@ -146,8 +156,10 @@ function EquipmentGroup({ item, instances, colors, editMode, onHover, onSelect, 
           if (e.instanceId == null) return;
           if (suppressClick()) return;
           const ne = e.nativeEvent;
-          onSelect(instances[e.instanceId].id, ne.shiftKey || ne.ctrlKey || ne.metaKey);
+          const id=instances[e.instanceId].id,additive=ne.shiftKey||ne.ctrlKey||ne.metaKey;cancelClick();
+          if(!editMode&&!additive&&item.category.endsWith('-rack')&&onFocusEquipment){if(ne.detail<2)clickTimer.current=window.setTimeout(()=>{clickTimer.current=null;onSelect(id,false);},350);}else onSelect(id,additive);
         }}
+        onDoubleClick={(e:ThreeEvent<MouseEvent>)=>{e.stopPropagation();cancelClick();if(e.instanceId==null||editMode||suppressClick()||e.nativeEvent.shiftKey||e.nativeEvent.ctrlKey||e.nativeEvent.metaKey)return;onFocusEquipment?.(instances[e.instanceId].id);}}
         onPointerDown={(e: ThreeEvent<PointerEvent>) => {
           if (!editMode || e.instanceId == null || e.nativeEvent.button !== 0) return;
           e.stopPropagation();
@@ -222,28 +234,20 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
 
 export interface EquipmentLayerProps {
   hall: Hall;
+  analysis?:ProjectAnalysis|null;
   items: EquipmentInstance[];
   colors: Map<string, THREE.Color> | null;
   selection: string[];
   editMode: boolean;
   onSelect: (id: string | null, additive: boolean) => void;
+  onFocusEquipment?: (id:string)=>void;
   onMoveEquipment?: (moves: EquipmentMove[]) => void;
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, items, colors, selection, editMode, onSelect, onMoveEquipment, tooltip }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
-  const groups = useMemo(() => {
-    const map = new Map<string, { item: CatalogItem; instances: EquipmentInstance[] }>();
-    for (const e of items) {
-      const item = findCatalogItem(e.catalogId);
-      if (!item || item.category === 'switch') continue;
-      let g = map.get(item.id);
-      if (!g) map.set(item.id, (g = { item, instances: [] }));
-      g.instances.push(e);
-    }
-    return [...map.values()];
-  }, [items]);
+  const groups = useMemo(()=>equipmentModelGroups(items,analysis),[items,analysis]);
   const byId = useMemo(() => new Map(items.map((e) => [e.id, e])), [items]);
 
   const [hover, setHover] = useState<string | null>(null);
@@ -348,7 +352,7 @@ export function EquipmentLayer({ hall, items, colors, selection, editMode, onSel
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.item.id}|${g.item.asset?.glb ?? ''}`} item={g.item} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} />
       ))}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}

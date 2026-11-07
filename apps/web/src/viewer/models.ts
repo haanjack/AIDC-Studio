@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CatalogItem } from '@aidc/core';
+import {rackSlotMap,rackDeviceLayout,findCatalogItem,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import { mechFrontTexture, rackFrontTexture, rackRearTexture, sidePanelTexture, grilleTexture, type RackFaceKind } from './textures.ts';
 import { isModelAllowed } from './modelIndex.ts';
 
@@ -60,7 +60,7 @@ function box(w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.Buffer
   return g;
 }
 
-function rackModel(item: CatalogItem): EquipmentModel {
+function rackModel(item: CatalogItem,rackMap?:RackSlotMap): EquipmentModel {
   const { w, d, h } = item.dims;
   const kind = rackKind(item);
   const front = rackFrontTexture(kind);
@@ -68,10 +68,10 @@ function rackModel(item: CatalogItem): EquipmentModel {
   const side = mat('rack-side', () => new THREE.MeshStandardMaterial({ map: sidePanelTexture(false), color: 0x9aa0a6, roughness: 0.5, metalness: 0.55 }));
   const top = mat('rack-top', () => new THREE.MeshStandardMaterial({ color: 0x1c1f23, roughness: 0.6, metalness: 0.5 }));
   const frontMat = mat(`rack-front-${kind}`, () =>
-    new THREE.MeshStandardMaterial({ map: front.map, emissiveMap: front.emissive, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.42, metalness: 0.35 }),
+    new THREE.MeshStandardMaterial({ map: front.map, emissiveMap: front.emissive, emissive: 0xffffff, emissiveIntensity: 1.0, roughness: 0.42, metalness: 0.35 }),
   );
   const rearMat = mat(`rack-rear-${kind}`, () =>
-    new THREE.MeshStandardMaterial({ map: rear.map, emissiveMap: rear.emissive, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.5, metalness: 0.35 }),
+    new THREE.MeshStandardMaterial({ map: rear.map, emissiveMap: rear.emissive, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.5, metalness: 0.35 }),
   );
   const plinthH = 0.05;
   // BoxGeometry groups: +x, −x, +y, −y, +z (rear), −z (front)
@@ -85,6 +85,27 @@ function rackModel(item: CatalogItem): EquipmentModel {
       castShadow: false,
     },
   ];
+  // Original low-poly relief: real frame rails and U-map bezels, merged once then instanced for every rack.
+  // The visual details are schematic; the catalog footprint and equipment U positions stay authoritative.
+  const frameParts:THREE.BufferGeometry[]=[],bezelParts:THREE.BufferGeometry[]=[],deviceParts:THREE.BufferGeometry[]=[];
+  for(const z of [-d/2-.012,d/2+.012]) {
+    for(const x of [-w/2+.026,w/2-.026])frameParts.push(box(.028,h-.12,.028,x,h/2,z));
+    for(const y of [.09,h-.04])frameParts.push(box(w-.04,.028,.028,0,y,z));
+    // Door split / hinge relief is actual geometry, including the rear face.
+    // Shared merged parts keep this independent of the number of visible rack instances.
+    frameParts.push(box(.012,h-.18,.024,0,h/2,z));
+    for(const y of [h*.22,h*.78])frameParts.push(box(.035,.06,.035,-w/2+.028,y,z));
+  }
+  const layout=rackDeviceLayout(item,rackMap??rackSlotMap(item,undefined,findCatalogItem),findCatalogItem);
+  for(const module of layout.devices.filter(m=>!['blank','reserved'].includes(m.slot.category))) {
+    const y=module.centerM,mh=Math.max(.005,module.heightM-.008);
+    deviceParts.push(box(module.widthM,mh,.025,0,y,-d/2-.016));
+    bezelParts.push(box(module.widthM,.008,.035,0,y-mh/2,-d/2-.02),box(module.widthM,.008,.035,0,y+mh/2,-d/2-.02));
+    for(const x of [-module.widthM/2+.015,module.widthM/2-.015])frameParts.push(box(.022,Math.min(.12,mh*.7),.045,x,y,-d/2-.025));
+  }
+  parts.push({geometry:mergeGeometries(frameParts),material:mat('rack-relief-frame',()=>new THREE.MeshStandardMaterial({color:0x6c747c,roughness:.4,metalness:.65})),tint:false,castShadow:true});
+  if(deviceParts.length)parts.push({geometry:mergeGeometries(deviceParts),material:mat('rack-device-body',()=>new THREE.MeshStandardMaterial({color:0x313940,roughness:.65,metalness:.4})),tint:true,castShadow:true});
+  if(bezelParts.length)parts.push({geometry:mergeGeometries(bezelParts),material:mat('rack-relief-bezel',()=>new THREE.MeshStandardMaterial({color:0x252b31,roughness:.68,metalness:.35})),tint:true,castShadow:true});
   // neutral status light bar at the top of the front door (no brand colours; QA neutral leaks)
   const accent = kind === 'network' ? 0xc9ccd0 : kind === 'storage' ? 0x9aa3ad : kind === 'mgmt' ? 0xdfe5e8 : 0x8fbf9a;
   parts.push({
@@ -122,7 +143,7 @@ function mechModel(item: CatalogItem): EquipmentModel {
   const tex = mechFrontTexture(kind, w / h);
   const side = mat('mech-side', () => new THREE.MeshStandardMaterial({ map: sidePanelTexture(true), roughness: 0.45, metalness: 0.2 }));
   const frontMat = mat(`mech-front-${kind}-${(w / h).toFixed(2)}`, () =>
-    new THREE.MeshStandardMaterial({ map: tex.map, emissiveMap: tex.emissive, emissive: 0xffffff, emissiveIntensity: 2.0, roughness: 0.45, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ map: tex.map, emissiveMap: tex.emissive, emissive: 0xffffff, emissiveIntensity: 1.0, roughness: 0.45, metalness: 0.2 }),
   );
   const top =
     kind === 'crah'
@@ -147,6 +168,17 @@ function mechModel(item: CatalogItem): EquipmentModel {
       castShadow: false,
     },
   ];
+  const relief:THREE.BufferGeometry[]=[];
+  for(const x of [-w/2+.045,w/2-.045])relief.push(box(.045,h-.14,.035,x,h/2,-d/2-.018));
+  for(const y of [.09,h-.04])relief.push(box(w-.05,.035,.035,0,y,-d/2-.018));
+  if(kind==='crah') {
+    const slats=Math.min(24,Math.max(8,Math.round(h/.11)));
+    for(let i=0;i<slats;i++)relief.push(box(w-.14,.018,.055,0,.16+i*(h-.32)/Math.max(1,slats-1),-d/2-.025));
+  } else {
+    relief.push(box(.025,h-.18,.025,0,h/2,-d/2-.012));
+    for(const x of [-w*.12,w*.12])relief.push(box(.018,.2,.05,x,h*.53,-d/2-.025));
+  }
+  parts.push({geometry:mergeGeometries(relief),material:mat('mech-relief',()=>new THREE.MeshStandardMaterial({color:0x8f969e,roughness:.5,metalness:.45})),tint:false,castShadow:true});
   if (kind === 'cdu') {
     const blue = mat('pipe-blue', () => new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.3, metalness: 0.4 }));
     const red = mat('pipe-red', () => new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.3, metalness: 0.4 }));
@@ -161,14 +193,14 @@ function mechModel(item: CatalogItem): EquipmentModel {
   return { parts, source: 'procedural', dims: { w, d, h } };
 }
 
-export function proceduralModel(item: CatalogItem): EquipmentModel {
+export function proceduralModel(item: CatalogItem,rackMap?:RackSlotMap): EquipmentModel {
   switch (item.category) {
     case 'gpu-rack':
     case 'cpu-rack':
     case 'storage-rack':
     case 'network-rack':
     case 'mgmt-rack':
-      return rackModel(item);
+      return rackModel(item,rackMap);
     case 'column': {
       const { w, d, h } = item.dims;
       return {

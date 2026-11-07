@@ -77,6 +77,13 @@ export const NVIDIA_NODES: NodeSpec[] = [
   },
 ];
 
+/** Generic HGX chassis classes, not OEM product catalog entries. Heights verified against public system examples. */
+const b200Air:NodeSpec={...structuredClone(NVIDIA_NODES[2]),id:'hgx-b200-air-node',model:'HGX B200 8-GPU',name:'B200 8-GPU node (10U, air)',description:'Generic 10U air-cooled HGX B200 class; system quantities and cost are planning estimates.',rackUnits:10,
+ gpu:{...structuredClone(NVIDIA_NODES[2].gpu!),model:'B200',memoryGB:180,wattsW:1000,flopsPeak:2e15,peakTflops:{...ACCELERATOR_FLOPS.b200.peakTflops},scaleUp:{kind:'nvlink',domainSize:8,gbpsPerGpu:14400},accelerator:{vendor:'NVIDIA',family:'Blackwell',formFactor:'sxm'}},
+ nics:hgxNics(400,200),source:'estimate',links:[{label:'Public B200 10U air-cooled chassis example',url:'https://www.supermicro.com/datasheet/datasheet_SuperCluster_B200_10U_Air_Cooled.pdf'}],notes:'10U air chassis and eight 180GB GPUs follow public HGX examples. Node power 14.3kW, host memory, weight, cost and fan/flow parameters are planning estimates; not an OEM SKU.'};
+const liquidNode=(base:NodeSpec,id:string):NodeSpec=>({...structuredClone(base),id,name:`${base.gpu!.model} 8-GPU node (4U, DLC)`,description:'Generic 4U direct-liquid-cooled HGX chassis class.',rackUnits:4,source:'estimate',cooling:{kind:'dlc',liquidFraction:.9,airflowM3s:.12,liquidFlowLpm:20,maxInletC:35,maxCoolantSupplyC:40},links:[{label:'Public 4U liquid-cooled HGX chassis classes',url:'https://www.supermicro.com/en/products/gpu/liquid-cooled'}],notes:'4U/eight-GPU chassis class is supported by public systems. System power is retained from the generic air envelope; liquid capture 90%, 20 LPM and all system-level quantities are estimates. Not an OEM SKU or an NVL72 rack-scale system.'});
+NVIDIA_NODES.push(b200Air,liquidNode(b200Air,'hgx-b200-dlc-node'),liquidNode(NVIDIA_NODES[2],'hgx-b300-dlc-node'));
+
 const hgxRack = (node: NodeSpec, id: string, name: string, color: string): CatalogItem => {
   const r = composeRack({ node, nodesPerRack: 4, rackModel: 'rack-48u-600x1200', id, name, color, source: 'public-spec' });
   r.notes = `${r.notes} Rack composition (4 nodes, 48U, air) is an estimate consistent with hgx-b200-air-4x; per-GPU values are public specs.`;
@@ -177,4 +184,11 @@ const NVIDIA_SWITCHES: CatalogItem[] = [
   },
 ];
 
-export const NVIDIA_EXTRA_CATALOG: CatalogItem[] = [...NVIDIA_RACKS, ...NVIDIA_SWITCHES];
+const DENSE_HGX_RACKS:CatalogItem[] = [
+  ...['hgx-b200-dlc-node','hgx-b300-dlc-node'].map(nodeId=>{
+    const node=NVIDIA_NODES.find(n=>n.id===nodeId)!;
+    const r=composeRack({node,nodesPerRack:8,rackModel:'rack-48u-600x1200',id:nodeId.replace('-node','-8x'),name:`${node.gpu!.model} DLC Rack (8×8 GPU, 4U nodes)`,source:'estimate'});
+    r.notes+=' Eight-node density preset: 32U of servers in a 48U frame, external CDU assumed; validate switch/manifold reserves, power and residual air cooling. Public 4U B300 deployments include 64 GPU/rack. Not a universal density limit.';return r;
+  }),
+];
+export const NVIDIA_EXTRA_CATALOG: CatalogItem[] = [...NVIDIA_RACKS, ...DENSE_HGX_RACKS, ...NVIDIA_SWITCHES];

@@ -11,6 +11,7 @@
 //                per Containment.doorType (default 'sliding', existing viewer)
 //   lights       continuous fixture strips over open aisles at clamp(max(2.6, trayHeight), 2.6, clearHeight − 0.2) (TIA-942-B)
 //   floor marks  hall outline, egress / ramp / other keepouts, reserve positions (planes at z = 0)
+import { regionCells, regionOutline, regionContainsPoint, regionContainsPolyline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintRect } from '../model/geometry.ts';
 import type { Containment, EquipmentInstance, Hall, Keepout, KeepoutDoor, Project } from '../model/types.ts';
@@ -334,5 +335,39 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
     const b = s.axis === 'x' ? v(r6(s.a1), r6(s.c), r6(zl)) : v(r6(s.c), r6(s.a1), r6(zl));
     out.push({ ...arch, id: `light:${hid}#${i + 1}`, emitter: 'light', cls: 'IN-overhead', shape: 'bar', a, b, halfW: 0.04, halfH: 0.025, layer: 'lights', meta: { kind: s.kind, source: 'standard' } });
   });
+  return hall.outline?.length || hall.holes?.length ? shapedShell(hall, out) : out;
+}
+
+/** Decompose floor / ceiling cells and build actual outer + courtyard walls. Rectangular projects keep their existing prims. */
+function shapedShell(hall: Hall, original: Prim[]): Prim[] {
+  const out: Prim[] = [], cells = regionCells(hall), T = WALL_THICKNESS_M, H = hall.clearHeight + Math.max(0,hall.ceilingPlenumHeight);
+  for (const p of original) {
+    if (p.emitter === 'wall' || (p.emitter === 'door' && p.layer === 'doors')) continue;
+    if ((p.emitter === 'room' && p.layer === 'hall-outline') || p.emitter === 'slab' || p.emitter === 'ceiling') {
+      cells.forEach((c,i)=>out.push({...p,id:`${p.id}#cell${i}`,a:v(c.x,c.y,p.a.z),b:v(c.x+c.w,c.y+c.d,p.b.z)}));
+    } else if (p.emitter !== 'light' || regionContainsPolyline(hall,[p.a,p.b])) out.push(p);
+  }
+  const edges = [regionOutline(hall),...hall.holes??[]].flatMap((ring,ri)=>ring.map((a,i)=>({a,b:ring[(i+1)%ring.length],id:`${ri}-${i}`})));
+  const doorEdge = new Map<string,string>();
+  for (const k of hall.keepouts.filter(k=>k.kind==='door')) {
+    const x=k.rect.x+k.rect.w/2,y=k.rect.y+k.rect.d/2;
+    const edge=edges.map(e=>({e,dist:Math.hypot(x-Math.max(Math.min(e.a.x,e.b.x),Math.min(Math.max(e.a.x,e.b.x),x)),y-Math.max(Math.min(e.a.y,e.b.y),Math.min(Math.max(e.a.y,e.b.y),y)))})).sort((a,b)=>a.dist-b.dist)[0];
+    if(edge && edge.dist <= Math.max(k.rect.w,k.rect.d)+T)doorEdge.set(k.id,edge.e.id);
+  }
+  for (const e of edges) {
+    const vertical=Math.abs(e.a.x-e.b.x)<1e-7, fixed=vertical?e.a.x:e.a.y, s0=Math.min(vertical?e.a.y:e.a.x,vertical?e.b.y:e.b.x),s1=Math.max(vertical?e.a.y:e.a.x,vertical?e.b.y:e.b.x);
+    const plusInside=regionContainsPoint(hall,vertical?{x:fixed+0.001,y:(s0+s1)/2}:{x:(s0+s1)/2,y:fixed+0.001});
+    const side=vertical?(plusInside?'W':'E'):(plusInside?'S':'N');
+    const box=(a:number,b:number,z0:number,z1:number):Pick<Prim,'a'|'b'>=>vertical?{a:v(fixed+(plusInside?-T:0),a,z0),b:v(fixed+(plusInside?0:T),b,z1)}:{a:v(a,fixed+(plusInside?-T:0),z0),b:v(b,fixed+(plusInside?0:T),z1)};
+    const arch={system:'arch' as const,halfW:0,halfH:0};
+    const openings=hall.keepouts.filter(k=>doorEdge.get(k.id)===e.id).map(k=>({k,a:Math.max(s0,vertical?k.rect.y:k.rect.x),b:Math.min(s1,vertical?k.rect.y+k.rect.d:k.rect.x+k.rect.w),dd:keepoutDoor(k)})).filter(o=>o.b-o.a>0.05).sort((a,b)=>a.a-b.a);
+    const cuts=[s0,s1,...openings.flatMap(o=>[o.a,o.b])].sort((a,b)=>a-b);
+    for(let i=1;i<cuts.length;i++) {
+      const a=cuts[i-1],b=cuts[i];if(b-a<1e-7)continue;
+      const covering=openings.filter(o=>o.a<=(a+b)/2 && o.b>=(a+b)/2),z0=covering.length?Math.min(H,Math.max(...covering.map(o=>o.dd.clearHeightM))):0;
+      if(z0<H)out.push({...arch,id:`wall:${hall.id}#edge${e.id}-${i}`,emitter:'wall',cls:'EXEMPT',shape:'box',...box(a,b,z0,H),layer:'walls',tag:side,meta:{wall:side,thicknessM:T}});
+    }
+    for(const o of openings)out.push({...arch,id:`door:${o.k.id}`,emitter:'door',cls:'PEN',shape:'box',...box(o.a,o.b,0,Math.min(H,o.dd.clearHeightM)),layer:'doors',refId:o.k.id,tag:o.k.label,meta:{wall:side,...o.dd,widthM:o.b-o.a}});
+  }
   return out;
 }
