@@ -206,7 +206,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH 벽과 겹침',
   'power.rooms.conflict.cdu-gallery': 'CDU 갤러리와 겹침',
   'power.rooms.conflict.hall': '다른 홀과 겹침',
-  'power.rooms.hint': '깊이는 UPS 모듈 수와 풋프린트 표(추정)로 산정: 카탈로그 모듈 치수 + Li-ion 캐비닛 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 라인업마다 1.2 m 작업 공간. 비어 있는 벽이 있으면 CRAH / CDU 갤러리 벽을 피합니다.',
+  'power.rooms.hint': 'UPS 카탈로그의 치수와 전·후·측면 여유 공간을 반영한 개념 배치입니다. 배터리 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 전면 작업 공간 최소 1.2 m, 그룹 간격 0.6 m는 계획 추정값입니다. 출입구·방화·실제 배선 경로는 검토 전입니다.',
   'power.maxq.budgetBasis': '예산 기준',
   'power.maxq.budget.allocation': '랙 할당 합계 (기본값)',
   'power.maxq.budget.hall-budget': '홀 IT 예산 − GPU 외 IT',

@@ -230,9 +230,9 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
 
   return (
     <group>
-      {/* outer slab for context */}
+      {/* Smaller backdrop triangles avoid the floor overdraw seen with a single large quad in oblique overview views. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[W / 2, -0.01, -D / 2]} receiveShadow raycast={() => null}>
-        <planeGeometry args={[W * 4 + 60, D * 4 + 60]} />
+        <planeGeometry args={[W * 4 + 60, D * 4 + 60, 16, 16]} />
         <meshStandardMaterial color="#15181c" roughness={0.95} />
       </mesh>
       {floors.map((floor,i)=><mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[floor.cx, floor.z, -floor.cy]} receiveShadow material={floorMat} raycast={() => null}>

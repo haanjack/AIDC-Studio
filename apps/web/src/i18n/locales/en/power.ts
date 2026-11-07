@@ -206,7 +206,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH wall conflict',
   'power.rooms.conflict.cdu-gallery': 'CDU gallery conflict',
   'power.rooms.conflict.hall': 'overlaps another hall',
-  'power.rooms.hint': 'Depth from the UPS modules and a footprint table (estimate): catalog module dims + Li-ion cabinets 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, 1.2 m working space per lineup. Rooms avoid CRAH / CDU-gallery walls when a free wall exists.',
+  'power.rooms.hint': 'Concept layout using UPS catalog dimensions and front/rear/side clearance. Battery 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, at least 1.2 m front working space and 0.6 m group gaps are planning estimates. Doors, fire separation and actual cable routing remain unreviewed.',
   'power.maxq.budgetBasis': 'Budget basis',
   'power.maxq.budget.allocation': 'Σ rack allocation (default)',
   'power.maxq.budget.hall-budget': 'Hall IT budget − non-GPU IT',

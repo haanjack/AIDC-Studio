@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type {ElectricalCabinet,ElectricalRoomZone,ElectricalRoomLink} from '@aidc/core';
+import {POWER_SIDE_COLORS} from './geometry/primMeshes.ts';
+import type {ElectricalCabinet,ElectricalRoomZone,ElectricalRoomLink,Rect} from '@aidc/core';
 
-export const ELECTRICAL_CABINET_COLORS:Record<string,string>={switchboard:'#8d969e',ups:'#737f8b',battery:'#4f5964','door-switchboard':'#a6adb3','door-ups':'#607b8a','door-battery':'#46515b',work:'#b39961',access:'#73818a',dc:'#c69261',trim:'#333d46',control:'#121a20',vent:'#26313a',A:'#3987e5',B:'#d95926'};
+export const ELECTRICAL_CABINET_COLORS:Record<string,string>={switchboard:'#8d969e',ups:'#737f8b',battery:'#4f5964','door-switchboard':'#a6adb3','door-ups':'#607b8a','door-battery':'#46515b',floor:'#bac1c7',work:'#b39961',access:'#73818a',dc:'#c69261',trim:'#333d46',control:'#121a20',vent:'#26313a',...POWER_SIDE_COLORS};
 /** Original closed-front cabinet relief; no invented meter readings or switching states. */
-export interface ElectricalRoomGeometryInput {side:'A'|'B';units:ElectricalCabinet[];zones?:ElectricalRoomZone[];links?:ElectricalRoomLink[]}
+export interface ElectricalRoomGeometryInput {side:'A'|'B';units:ElectricalCabinet[];rect?:Rect;zones?:ElectricalRoomZone[];links?:ElectricalRoomLink[]}
 export function electricalRoomEquipmentGeometry(rooms:ElectricalRoomGeometryInput[]) {
   const buckets=new Map<string,THREE.BufferGeometry[]>();
   for(const room of rooms)for(const unit of room.units){
@@ -35,6 +36,10 @@ export function electricalRoomEquipmentGeometry(rooms:ElectricalRoomGeometryInpu
   }
   const add=(kind:string,geometry:THREE.BufferGeometry)=>{const list=buckets.get(kind)??[];list.push(geometry);buckets.set(kind,list);};
   for(const room of rooms){
+    if(room.rect&&room.units.length){
+      const r=room.rect,g=new THREE.BoxGeometry(r.w,.08,r.d);
+      g.translate(r.x+r.w/2,-.04,-r.y-r.d/2);add('floor',g);
+    }
     // Floor outlines identify protected work/access space; they are not new assets.
     for(const zone of room.zones??[]){
       const r=zone.rect,kind=zone.kind==='working'?'work':'access',cx=r.x+r.w/2,cz=-(r.y+r.d/2);

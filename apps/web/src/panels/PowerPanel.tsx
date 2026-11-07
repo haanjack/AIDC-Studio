@@ -220,6 +220,7 @@ function PowerDesignPanel() {
                 rowKey={(r) => r.id}
               />
               <p className="hint">{tr('power.rooms.hint')}</p>
+              <p className="hint">{tr('power.room.topology')}</p>
             </div>
           )}
 
