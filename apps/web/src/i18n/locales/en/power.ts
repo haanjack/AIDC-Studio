@@ -215,8 +215,10 @@ const power: Record<string, string> = {
   'power.maxq.budgetHint': 'Default Σ allocation reproduces the vendor example; the hall basis also counts power stranded at the hall level.',
   'power.maxq.util': 'Workload draw = {pct} of the allocation after removing the network share ({kw}).',
   'power.maxq.utilOver': 'Workload draw exceeds the allocation ({pct}) — the allocation basis is below the workload peak.',
+  "power.room.topology": "Dashed: UPS→SWBD / Battery→UPS · not cable routing",
+  "power.room.group": "UPS {side}-{index} · Battery ×{batteries}",
   "power.room.contents": "SWBD {sections} sections · UPS {ups} · Battery {batteries}",
-  "power.room.estimate": "Design quantities · estimated arrangement",
+  "power.room.estimate": "Concept layout · estimated working space",
   "power.room.missing": "{n} items need more space / input review"
 };
 

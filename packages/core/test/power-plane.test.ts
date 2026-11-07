@@ -302,7 +302,7 @@ describe('polish v2 2차 — UPS block sizing, one circuit count, rooms, overlay
     const A = rooms.find((r) => r.side === 'A')!;
     // 6 modules (1 active block of 6) × (3.2 m + 4 × 0.6 m cabinets) along 21.6 − 2 m → 3 per row → 2 UPS rows + 1 switchboard row
     expect([A.upsModules, A.batteryCabinets, A.lineups]).toEqual([6, 24, 3]);
-    expect(A.depthM).toBeCloseTo(1 * (1.2 + 1.2) + 2 * (1.0 + 1.2) + 0.6, 9);
+    expect(A.depthM).toBeCloseTo(1 * (1.2 + 1.2) + 2 * (0.1 + 1.0 + 1.2) + 0.6, 9);
     expect(rooms.find((r) => r.side === 'B')!.upsModules).toBe(12);
     // with free row-end walls (no CRAH units) the rooms stay on W / E
     const noCrah = clone(project);

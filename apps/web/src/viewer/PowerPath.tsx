@@ -42,8 +42,8 @@ export function PowerPathOverlay({ hall, project, prims, paths, rooms: sizedRoom
   const allPaths = paths ?? fallback?.paths ?? [];
   const contents=useMemo(()=>{
     const ups=resolveCatalog(project).items.get(project.power.upsCatalogId);
-    return (sizedRooms??fallback?.rooms??[]).filter(room=>room.hallId===hall.id&&room.switchboardSections!==undefined).map(room=>({room,side:room.side,...electricalRoomContents(room,ups)}));
-  },[sizedRooms,fallback,project,hall.id]);
+    return (sizedRooms??fallback?.rooms??[]).filter(room=>room.hallId===hall.id&&room.switchboardSections!==undefined).map(room=>({room,side:room.side,...electricalRoomContents(room,ups,allPaths)}));
+  },[sizedRooms,fallback,project,hall.id,allPaths]);
   const sub = usePrimSubset(prims, isPower);
 
   const geo = useMemo(() => {
@@ -112,7 +112,7 @@ export function PowerPathOverlay({ hall, project, prims, paths, rooms: sizedRoom
           <Html key={r.id} position={[(b.min.x + b.max.x) / 2, b.max.z + 0.3, -(b.min.y + b.max.y) / 2]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
             <div style={{ background: 'rgba(10,14,18,0.85)', border: `1px solid ${POWER_SIDE_COLORS[side]}`, borderRadius: 4, padding: '2px 6px', color: '#dfe6ee', font: '11px/1.3 system-ui, sans-serif', whiteSpace: 'nowrap' }}>
               SWBD {side} · {Math.round(roomKW(String(r.meta?.switchboardId ?? ''), side)).toLocaleString('en-US')} kW
-              {content&&<><div>{t('power.room.contents',{sections:content.room.switchboardSections??0,ups:content.room.upsModules??0,batteries:content.room.batteryCabinets??0})}</div><small>{t('power.room.estimate')}</small>{content.missing>0&&<div style={{color:'var(--warning)'}}>{t('power.room.missing',{n:content.missing})}</div>}</>}
+              {content&&<><div>{t('power.room.contents',{sections:content.room.switchboardSections??0,ups:content.room.upsModules??0,batteries:content.room.batteryCabinets??0})}</div><small>{t('power.room.estimate')}</small><div style={{color:'#bac5ce',fontSize:10}}>{t('power.room.topology')}</div>{content.missing>0&&<div style={{color:'var(--warning)'}}>{t('power.room.missing',{n:content.missing})}</div>}</>}
             </div>
           </Html>
         );
