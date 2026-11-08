@@ -25,6 +25,7 @@ export * from './layout/templates/index.ts';
 export * from './layout/templates/eligibility.ts'; // stream D (P4): slot eligibility by declared standards, draft visibility, sidecar sizing
 export * from './layout/samples/index.ts'; // stream D (P4): vendor sample projects ("NVIDIA reference")
 export * from './engines/index.ts';
+export * from './engines/networkExperiment.ts';
 export * from './export/index.ts';
 export * from './docs/index.ts';
 // v2 contract modules (stubs until the streams land)

@@ -48,9 +48,10 @@ export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: P
   for(const template of templates.values())for(const parts of Object.values(template))for(const geometry of parts)geometry.dispose();
   return {batches:result,opticalModules,unknown,endpoints:occupied.size-unknown};
 }
-export function buildRackPortHardware(project:Project,analysis:ProjectAnalysis,hallId:string) {
+export function buildRackPortHardware(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[]}={}) {
   // Hardware needs socket locations, not an additional cable-tray route calculation.
-  const view=rackCableGroups(project,analysis,hallId,{detail:true,limit:65536,portsOnly:true});
+  const detail=!!options.connectionKey||!!options.rackIds?.length;
+  const view=rackCableGroups(project,analysis,hallId,{...options,detail:true,limit:detail?1024:65536,portsOnly:true});
   const instances=portHardwareInstances(view.groups,project.network.scaleOut.fabric);
   return {...instances,unknown:view.unknown+instances.unknown,omitted:view.omitted};
 }

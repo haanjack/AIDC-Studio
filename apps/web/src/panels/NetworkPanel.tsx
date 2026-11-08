@@ -1,3 +1,4 @@
+import {NetworkStudy} from './NetworkStudy.tsx';
 import { CableWorkspace } from './CableWorkspace.tsx';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -77,6 +78,7 @@ export function NetworkPanel() {
   const setCab = (patch: Partial<NetworkDesign['cabling']>) => update((d) => { Object.assign(d.network.cabling, patch); });
 
   const TABS: { value: Tab; label: string }[] = [
+    { value: 'design', label: t('network.study.title') },
     { value: 'fabric', label: t('network.tab.fabric') },
     { value: 'clusters', label: t('network.tab.clusters') },
     { value: 'placement', label: t('network.tab.placement') },
@@ -137,14 +139,15 @@ export function NetworkPanel() {
 
   return (
     <div>
-      <style>{NET_PANEL_CSS}</style>
-      <div className="row wrap" style={{ marginBottom: 10, gap: 8 }}>
+      <style>{NET_PANEL_CSS}{`.network-workspace-nav{position:sticky;top:0;z-index:25;background:var(--surface-1,#101418);padding-bottom:8px}[data-network-study]>.tabs{position:sticky;top:48px;z-index:24;background:var(--surface-1,#101418)}[data-network-path-result]{scroll-margin-top:110px}`}</style>
+      <div className="row wrap network-workspace-nav" style={{ marginBottom: 10, gap: 8 }}>
         <div style={{ flex: '1 1 100%', minWidth: 0 }} data-network-tabs><Seg wrap value={tab} options={TABS} onChange={(v) => { setTab(v); if (v === 'schedule') useApp.getState().setPanelWide(true); }} /></div>
         <span className="grow" />
-        {traffic && <span className="pill"><span className="dot" />{t('network.pill.commEff', { v: fmtPct(traffic.commEfficiencyEffective) })}</span>}
-        {placement?.recommended && <span className={`pill ${placement.recommended === spineNow ? 'good' : 'warn'}`}><span className="dot" />{t('network.pill.recommendedSpine', { v: t(`network.spinePlacement.${placement.recommended}`) })}</span>}
+        {tab!=='design'&&traffic && <span className="pill"><span className="dot" />{t('network.pill.commEff', { v: fmtPct(traffic.commEfficiencyEffective) })}</span>}
+        {tab!=='design'&&placement?.recommended && <span className={`pill ${placement.recommended === spineNow ? 'good' : 'warn'}`}><span className="dot" />{t('network.pill.recommendedSpine', { v: t(`network.spinePlacement.${placement.recommended}`) })}</span>}
       </div>
 
+      <NetworkStudy active={tab==='design'}/>
       {tab === 'fabric' && (
         <>
           <Section title={t('network.fabric.scaleOut')}>

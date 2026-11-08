@@ -14,9 +14,9 @@ function HardwareBatch({batch}:{batch:PortHardwareBatch}) {
     {batch.kind==='dark'?<meshBasicMaterial color={batch.color} toneMapped={false}/>:<meshStandardMaterial color={batch.color} roughness={batch.kind==='metal'?.25:.45} metalness={batch.kind==='metal'?.65:.05} transparent={batch.kind==='copper'} opacity={batch.kind==='copper'?.82:1}/>}
   </instancedMesh>;
 }
-/** Installed pluggables remain visible without selection and when routing lines are hidden. */
-export function RackPortHardware({project,analysis,hallId}:{project:Project;analysis:ProjectAnalysis;hallId:string}) {
-  const data=useMemo(()=>buildRackPortHardware(project,analysis,hallId),[project,analysis,hallId]);
+/** Pluggables follow the cable overlay, using the same active cable plan as the connected leads. */
+export function RackPortHardware({project,analysis,hallId,connectionKey,rackIds}:{project:Project;analysis:ProjectAnalysis;hallId:string;connectionKey?:string;rackIds?:string[]}) {
+  const data=useMemo(()=>buildRackPortHardware(project,analysis,hallId,{connectionKey,rackIds}),[project,analysis,hallId,connectionKey,rackIds]);
   useEffect(()=>()=>disposePortHardware(data.batches),[data]);
-  return <group>{data.batches.map((batch,index)=><HardwareBatch key={index} batch={batch}/>)}</group>;
+  return <group name="aidc-rack-port-hardware" userData={{endpoints:data.endpoints,opticalModules:data.opticalModules}}>{data.batches.map((batch,index)=><HardwareBatch key={index} batch={batch}/>)}</group>;
 }

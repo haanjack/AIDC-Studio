@@ -15,7 +15,7 @@ analysis.network.cablePlan={rows:cableViewRows(project,analysis).map(row=>row.fa
 const groups=rackCableGroups(project,analysis,rack.hallId,{detail:true}).groups;
 const base=groups.find(g=>g.rackId===rack.id&&g.termination.attachment==='optic')!;
 
-it('builds installed optical modules for overview without any selected rack or cable',()=>{
+it('builds optical modules for the cable overview without a selected rack',()=>{
   const before=JSON.stringify(project),hardware=buildRackPortHardware(project,analysis,rack.hallId);
   expect(hardware.opticalModules).toBeGreaterThanOrEqual(4*8);
   const ports=rackCableGroups(project,analysis,rack.hallId,{detail:true,portsOnly:true}).groups;
@@ -59,4 +59,17 @@ it('does not invent a transceiver for an unknown medium or treat an integrated A
   expect(unknown.endpoints).toBe(0);expect(unknown.unknown).toBe(1);expect(unknown.batches).toHaveLength(0);
   const aoc=portHardwareInstances([{...base,termination:cableTermination({name:'be0',role:'scale-out',form:'osfp',x:0,z:0,widthM:.025,heightM:.015,basis:'generic'},{...optic,id:'test-aoc',kind:'aoc',name:'AOC'})}],project.network.scaleOut.fabric);
   expect(aoc.endpoints).toBe(1);expect(aoc.opticalModules).toBe(0);expect(aoc.batches.some(b=>b.kind==='metal')).toBe(true);expect(aoc.batches.some(b=>b.kind==='optic')).toBe(false);disposePortHardware(aoc.batches);
+});
+
+
+it('uses the same selected connection scope as the visible cable leads',()=>{
+  const row=analysis.network.cablePlan!.rows.find(r=>r.fabricKey==='scale-out')!;
+  const options={connectionKey:row.connectionKey,rackIds:[rack.id]};
+  const visible=rackCableGroups(project,analysis,rack.hallId,{...options,detail:true,limit:1024,portsOnly:true});
+  const expected=portHardwareInstances(visible.groups,project.network.scaleOut.fabric);
+  const actual=buildRackPortHardware(project,analysis,rack.hallId,options);
+  expect(actual.endpoints).toBe(expected.endpoints);expect(actual.endpoints).toBeGreaterThan(0);
+  expect(actual.opticalModules).toBe(expected.opticalModules);
+  expect(actual.endpoints).toBeLessThan(groups.length);
+  disposePortHardware(actual.batches);disposePortHardware(expected.batches);
 });

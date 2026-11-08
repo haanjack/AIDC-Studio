@@ -50,7 +50,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const t = useT();
   const s = useApp();
   const project = s.previewProject ?? s.project;
-  const { analysis, hallId, selection } = s;
+  const { hallId, selection } = s;
+  const analysis=s.previewProject?s.previewAnalysis:s.analysis;
   const v = s.view2d;
   const space: Space2D = v.mode === '3d' ? 'plan' : v.mode;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];

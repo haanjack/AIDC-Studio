@@ -82,6 +82,7 @@ export interface AppState {
   toast: { id: number; kind: 'info' | 'error' | 'ok'; text: string } | null;
   /** S1 fit-to-space preview: a scratch project shown in the 3D viewer instead of `project` (null = none) */
   previewProject: Project | null;
+  previewAnalysis: ProjectAnalysis | null;
   projects: ProjectListItem[];
 
   init(): Promise<void>;
@@ -138,7 +139,7 @@ export interface AppState {
   setHome(atHome: boolean): void;
   /** open a project JSON exported earlier (Docs panel export) — replaces the open project and saves it server-side */
   importProjectFile(file: File): Promise<void>;
-  setPreviewProject(p: Project | null): void;
+  setPreviewProject(p: Project | null, analysis?: ProjectAnalysis | null): void;
   // v2 project fields (DECISIONS-v2 #1, #10)
   /** deliverable language written to project.locale (default 'en') */
   setLocale(locale: Locale): void;
@@ -332,6 +333,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   toast: null,
   previewProject: null,
+  previewAnalysis: null,
   projects: [],
   projectAdmin: false,
   dataDirSettings: false,
@@ -440,6 +442,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   update(mutator, opts) {
+    if(get().previewProject){get().notify(tUi('layout.review.previewReadOnly'),'info');return false;}
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return false; // T8: read-only while someone else holds the edit lock
     const prev = get().project;
     const draft = structuredClone(prev);
@@ -881,6 +884,7 @@ export const useApp = create<AppState>((set, get) => ({
     projectOpBusy = true;
     try {
       const created = await api.createProject({ template, name, ...(template === 'empty' && preset ? { preset } : {}) });
+      set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id);
       await get().refreshProjects();
       get().notify(tUi('project.toast.created', { name: created.name }), 'ok');
@@ -904,6 +908,7 @@ export const useApp = create<AppState>((set, get) => ({
       if (o.siteName !== undefined) body.site.name = o.siteName;
       if (o.siteLocation !== undefined) body.site.location = o.siteLocation;
       const created = await api.createProject(body);
+      set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id);
       await get().refreshProjects();
       get().notify(tUi('project.toast.created', { name: created.name }), 'ok');
@@ -998,8 +1003,8 @@ export const useApp = create<AppState>((set, get) => ({
       if (get().toast?.id === id) set({ toast: null });
     }, 4500);
   },
-  setPreviewProject(p) {
-    set({ previewProject: p });
+  setPreviewProject(p,analysis=null) {
+    set({ previewProject: p, previewAnalysis: p?analysis:null,...(p?{editMode:false,selection:[]}:{} ) });
   },
 }));
 

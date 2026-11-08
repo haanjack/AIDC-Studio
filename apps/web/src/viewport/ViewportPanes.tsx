@@ -43,17 +43,18 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
   const s = useApp();
   const cableFocus = useCableFocus();
   const powerScenarioResult = usePowerScenarioResult(); // T3 power plane scenario → 3D overlay
-  const { project, hallId, overlays, colorMode, selection, editMode, cameraPreset, cameraNonce, analysis, previewProject } = s;
+  const { project, hallId, overlays, colorMode, selection, editMode, cameraPreset, cameraNonce, analysis:liveAnalysis, previewProject, previewAnalysis } = s;
+  const analysis=previewProject?previewAnalysis:liveAnalysis;
   const ref = useRef<HTMLDivElement>(null);
   const focusFrame=useRef<number|null>(null);
   useEffect(()=>()=>{if(focusFrame.current!==null)cancelAnimationFrame(focusFrame.current);},[]);
   const selectResource=(id:string|null,additive:boolean)=>{
     if(focusFrame.current!==null){cancelAnimationFrame(focusFrame.current);focusFrame.current=null;}
-    const before=useApp.getState();useCableFocus.getState().focus(before.project.id,'');before.select(id,additive);
+    const before=useApp.getState();if(before.previewProject)return;useCableFocus.getState().focus(before.project.id,'');before.select(id,additive);
   };
   const focusResource=(id:string)=>{
     const before=useApp.getState(),e=(before.previewProject??before.project).equipment.find(e=>e.id===id);
-    if(before.editMode||!e||!findCatalogItem(e.catalogId)?.category.endsWith('-rack'))return;
+    if(before.previewProject||before.editMode||!e||!findCatalogItem(e.catalogId)?.category.endsWith('-rack'))return;
     selectResource(id,false);
     focusFrame.current=requestAnimationFrame(()=>{focusFrame.current=null;const current=useApp.getState();if(current.project.id===before.project.id&&current.hallId===before.hallId&&!current.editMode&&current.selection.length===1&&current.selection[0]===id)current.viewerApi?.focusEquipment(id,'front');});
   };
@@ -75,24 +76,24 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
           project={previewProject ?? project}
           hallId={hallId}
           analysis={analysis}
-          field={field}
+          field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
           airReturnMode={s.thermal.options.includePlenum !== false && s.thermal.options.coolerReturn !== 'top' ? 'plenum' : 'top'}
           overlays={overlays}
           colorMode={colorMode}
-          rackValues={rackValues}
+          rackValues={previewProject?undefined:rackValues}
           rackValueRange={rackValueRange}
           focusedCableKey={cableFocus.projectId === project.id ? cableFocus.key : undefined}
           selection={selection}
           onSelect={selectResource}
           onFocusEquipment={focusResource}
-          editMode={editMode}
+          editMode={previewProject?false:editMode}
           onMoveEquipment={(moves) => s.update((d) => { for (const move of moves) { const e = d.equipment.find((x) => x.id === move.id); if (e) e.position = move.position; } })}
           cameraPreset={cameraPreset}
           cameraNonce={cameraNonce}
           cameraMode={s.cameraMode}
           onReady={(api) => s.setViewerApi(api)}
-          powerScenario={powerScenarioResult}
+          powerScenario={previewProject?undefined:powerScenarioResult}
           powerHighlightIds={s.powerHighlight}
         />
       </ViewerBoundary>
