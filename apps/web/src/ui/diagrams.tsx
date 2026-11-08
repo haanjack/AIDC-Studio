@@ -314,14 +314,16 @@ export function FabricTopology({ fabric, endpointLabel = 'GPU/NIC' }: { fabric: 
   const rows = [...tiers.map((t) => ({ name: t.name, count: t.switches, ports: t.portsPerSwitch, down: t.downlinks, up: t.uplinks })), { name: endpointLabel, count: fabric.endpoints, ports: 0, down: 0, up: 0 }];
   const rowH = 74;
   const height = rows.length * rowH + 8;
-  const maxBoxes = Math.max(4, Math.floor((width - 40) / 34));
+  const labelWidth = Math.min(180, Math.max(140, width * 0.25));
+  const plotWidth = Math.max(34, width - labelWidth - 12);
+  const maxBoxes = Math.max(1, Math.floor(plotWidth / 34));
   const boxW = 24;
 
   const positions = rows.map((r) => {
     const n = Math.min(r.count, maxBoxes);
-    const span = Math.min(width - 60, n * 34);
-    const start = (width - span) / 2;
-    return Array.from({ length: n }, (_, i) => start + (n === 1 ? span / 2 : (i * span) / Math.max(1, n - 1)));
+    const span = Math.max(0, n - 1) * 34;
+    const start = labelWidth + Math.max(0, (plotWidth - span - boxW) / 2);
+    return Array.from({ length: n }, (_, i) => start + i * 34);
   });
 
   return (
