@@ -9,8 +9,14 @@ npm install, no build tools, no Docker. Same layout as the official container im
 `aidc-studio-<version>-desktop-win64-setup.exe` (or `-desktop-win64-portable.zip` / `-desktop-linux64.tar.gz`)
 is a **fully standalone Electron app**: the Chromium runtime and Node 24 ship inside, so *nothing* — not even
 Node.js — has to be installed. One window, no browser UI, server log in `%APPDATA%\AIDC Studio\server.log`
-(Linux: `~/.config/AIDC Studio/server.log`); projects live next to it and survive reinstalls. On Linux, extract
+(Linux: `~/.config/AIDC Studio/server.log`). Projects go to the OS data folder — `%APPDATA%\AIDC Studio\data\projects`
+on Windows, `~/.local/share/AIDC Studio/data/projects` on Linux (XDG; earlier builds' `~/.config` data is moved
+there automatically on first launch) — and survive reinstalls. On Linux, extract
 and run `aidc-studio-desktop/aidc-studio` (execute bits are already set in the archive).
+
+**Project folder**: *AIDC Studio → Change Project Folder…* (app menu) opens a native folder picker — or use
+*Storage…* in the project dropdown. The choice is stored in `data/settings/data-dir.json` and applied by an
+automatic server restart inside the app (the window reloads). Existing projects are not moved.
 
 ## Windows — installer
 
@@ -26,7 +32,6 @@ console window (the server log). Close the console (or Ctrl+C) to stop the serve
 launcher switches to a normal browser tab instead. The web app is an installable PWA: in the app window's
 ⋮ menu (or the browser's install icon) choose *Install app* to get a direct Start Menu entry.
 Uninstalling keeps your projects in `data\`.
-
 ## Windows — portable .zip
 
 Extract `aidc-studio-<version>-win64.zip` and double-click `start.bat`. Everything (including `data\`) stays
@@ -52,13 +57,21 @@ Ctrl+C in the terminal stops the server. Live data goes to
 |---|---|---|
 | `PORT` | `8787` | HTTP port |
 | `HOST` | `0.0.0.0` | bind address |
-| `AIDC_DATA_DIR` | see below | project store (versions / locks / trash / catalog live in sibling folders) |
+| `AIDC_DATA_DIR` | see below | project store (versions / locks / trash / catalog live in sibling folders) — beats the stored setting |
+
+Project folder precedence: the `AIDC_DATA_DIR` environment variable (Docker, `install.sh` system installs)
+→ the stored setting `data/settings/data-dir.json` (editable from the app: *Storage…* in the project dropdown,
+applied on the next server start — the desktop edition restarts automatically) → the default `<package>/data/projects`
+(desktop edition: the OS app-data folder). Changing the folder never moves existing projects.
+
 | `AIDC_PUBLIC_ASSETS` | `apps/web/dist/assets` | 3D model / thumbnail root served under `/assets/` |
 | `AIDC_WEB_DIST` | `apps/web/dist` | web app root |
 | `AIDC_OPEN` | – | `1` opens the app in its own window (Chromium `--app`, fallback: default browser) once the server is listening — set by the launchers; `tab` forces a plain browser tab |
 | `AIDC_SEED` | `1` | set `0` to skip seeding the reference project on an empty store |
 
-Data location defaults: installer / .zip → `<package>/data/projects`; Linux install.sh → `~/.local/share/aidc-studio/projects`.
+Data location defaults — one rule: portable packages keep data inside the folder, installed apps use the OS
+data folder. Portable server .zip / .tar.gz → `<package>/data/projects`; Linux install.sh → `~/.local/share/aidc-studio/projects`;
+desktop edition → `%APPDATA%\AIDC Studio\data\projects` (Windows) / `~/.local/share/AIDC Studio/data/projects` (Linux, XDG).
 
 ## What is inside
 
@@ -67,7 +80,7 @@ apps/web/dist/     prebuilt web app (served at /, models under /assets/)
 apps/server/src/   precompiled server (plain ESM JavaScript, .ts file names kept for path resolution)
 engines/           Godot / Unreal export templates
 node_modules/      @aidc/server production dependencies (pure JavaScript)
-data/              created at first start (live project data)
+data/              created at first start (live project data; data/settings stores the folder override)
 install.sh         Linux system installer (menu icon + command)
 ```
 
@@ -94,9 +107,15 @@ npm run release -- --platform linux
 node tools/release/smoke-release.mjs                   # after building both editions for the host OS
 ```
 
-The **Windows release** workflow runs manually or on `v*` tags. It uploads the server ZIP,
-desktop portable ZIP, both setup executables, and checksums as a workflow artifact. It checks
-the packaged server with system Node and with the desktop's bundled Node runtime on Windows,
-and silently installs the desktop package to a temporary folder. This does not certify native UI or GPU behavior.
+The **Windows release** workflow runs manually or on `v*` tags. A manual run without
+`release_tag` uploads the server ZIP, desktop portable ZIP, both setup executables, and checksums
+as a workflow artifact. Tag runs, or manual runs with an existing `release_tag`, attach the four
+packages and `WINDOWS-SHA256SUMS` directly to that GitHub release, avoiding Actions artifact
+storage quotas. Create the release draft before the attachment step. The workflow verifies that
+the checkout matches the source tag; it does not publish the draft.
+
+The workflow checks the packaged server with system Node and with the desktop's bundled Node
+runtime on Windows, and silently installs the desktop package to a temporary folder. This does
+not certify native UI or GPU behavior.
 
 Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.

@@ -2,6 +2,11 @@ name: Windows release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag to build and attach packages to (optional)'
+        required: false
+        type: string
   push:
     tags: ['v*']
 
@@ -11,9 +16,24 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
+    permissions:
+      contents: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - name: Verify release source tag
+        if: inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          AIDC_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if ($env:AIDC_RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid release tag' }
+          $expected = git rev-parse --verify "refs/tags/$($env:AIDC_RELEASE_TAG)^{commit}"
+          if ($LASTEXITCODE -ne 0) { throw 'Release tag not found' }
+          $actual = git rev-parse HEAD
+          if ($actual -ne $expected) { throw 'Checkout does not match release tag' }
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -49,7 +69,23 @@ jobs:
           Get-ChildItem dist-release -File | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist-release/SHA256SUMS -Encoding utf8
+      - name: Attach Windows packages to release
+        if: inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AIDC_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          gh release view $env:AIDC_RELEASE_TAG --json tagName
+          if ($LASTEXITCODE -ne 0) { throw 'Create the release draft before attaching packages' }
+          Copy-Item dist-release/SHA256SUMS dist-release/WINDOWS-SHA256SUMS
+          $files = @(Get-ChildItem dist-release -File | Where-Object { $_.Extension -in '.exe', '.zip' } | ForEach-Object { $_.FullName })
+          if ($files.Count -ne 4) { throw 'Expected four Windows packages' }
+          gh release upload $env:AIDC_RELEASE_TAG @files dist-release/WINDOWS-SHA256SUMS --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
       - uses: actions/upload-artifact@v4
+        if: inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/v')
         with:
           name: aidc-studio-windows-x64
           path: dist-release/*
