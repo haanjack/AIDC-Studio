@@ -6,6 +6,7 @@ import { useT } from '../i18n/index.ts';
 import { Select } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
+import { useModal } from './useModal.ts';
 
 // Data hall lifecycle UI: topbar hall select + "New hall" + manage menu, the same menu on Site-panel hall rows, and the dialogs.
 
@@ -130,9 +131,9 @@ function nameTaken(halls: { id: string; name: string }[], name: string, selfId?:
   return !!n && halls.some((h) => h.id !== selfId && h.name.trim().toLowerCase() === n);
 }
 
-function NameTakenHint({ show }: { show: boolean }) {
+function NameTakenHint({ show, id }: { show: boolean; id?: string }) {
   const t = useT();
-  return show ? <span className="hint" role="alert" data-hall-name-taken style={{ margin: 0, color: 'var(--danger, #d64545)' }}>{t('halls.field.nameTaken')}</span> : null;
+  return show ? <span id={id} className="hint" role="alert" data-hall-name-taken style={{ margin: 0, color: 'var(--danger, #d64545)' }}>{t('halls.field.nameTaken')}</span> : null;
 }
 
 /** Quick sizes for a new hall (m): typical white-space footprints, from a single-pod extension to a full training hall. */
@@ -189,6 +190,8 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
 
 function RenameHallDialog({ hallId, onClose }: { hallId: string; onClose: () => void }) {
   const t = useT();
+  const ref = useRef<HTMLFormElement>(null);
+  useModal(ref, onClose);
   const readOnly = useReadOnly();
   const halls = useApp((s) => s.project.halls);
   const hall = halls.find((h) => h.id === hallId);
@@ -198,14 +201,14 @@ function RenameHallDialog({ hallId, onClose }: { hallId: string; onClose: () => 
   if (!hall) return null;
   const taken = nameTaken(halls, name, hallId);
   return (
-    <form className="modal" role="dialog" aria-label={t('halls.rename.title')} data-hall-dialog="rename" onSubmit={(e) => {
+    <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-label={t('halls.rename.title')} data-hall-dialog="rename" onSubmit={(e) => {
       e.preventDefault();
-      if (taken) return;
-      if (renameHall(hallId, name)) notify(t('halls.toast.renamed', { name: name.trim() }), 'ok');
-      onClose();
+      if (readOnly || taken || !name.trim()) return;
+      if (name.trim() === hall.name) return onClose();
+      if (renameHall(hallId, name)) { notify(t('halls.toast.renamed', { name: name.trim() }), 'ok'); onClose(); }
     }}>
       <h2>{t('halls.rename.title')}</h2>
-      <div className="field"><label htmlFor="hall-rename">{t('halls.field.name')}</label><input id="hall-rename" type="text" autoFocus value={name} aria-invalid={taken || undefined} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} /><NameTakenHint show={taken} /></div>
+      <div className="field"><label htmlFor="hall-rename">{t('halls.field.name')}</label><input id="hall-rename" type="text" data-autofocus value={name} aria-invalid={taken || undefined} aria-describedby={taken ? 'hall-rename-error' : undefined} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} /><NameTakenHint id="hall-rename-error" show={taken} /></div>
       <DialogButtons onClose={onClose} label={t('halls.rename.confirm')} disabled={readOnly || !name.trim() || taken} />
     </form>
   );

@@ -129,7 +129,7 @@ export function templateIdForPreset(preset: StandardsPresetId): string {
  */
 export function createEmptyProject(opts: { name?: string; gpuRackCatalogId?: string; preset?: StandardsPresetId } = {}): Project {
   const ref = createReferenceProject({ gpuRackCatalogId: opts.gpuRackCatalogId }).project;
-  const hall = structuredClone(ref.halls[0]);
+  const hall = { ...structuredClone(ref.halls[0]), name: 'Hall 1' };
   const preset = opts.preset ?? DEFAULT_NEW_PROJECT_PRESET;
   const standards = standardsPreset(preset);
   if (hall.layoutPolicy) hall.layoutPolicy = { ...hall.layoutPolicy, templateId: templateIdForPreset(preset), corridors: standardCorridors(standards.facilityPrecheck) };

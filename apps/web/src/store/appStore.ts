@@ -102,7 +102,7 @@ export interface AppState {
   /** backlog T3 (8): permanently delete every trash entry, or entries deleted more than `olderThanDays` days ago */
   purgeTrash(olderThanDays?: number): Promise<{ ok: true; removed: number } | { ok: false; message: string }>;
   /** create from a template (or a copy of the current project) and open it */
-  newProject(opts: { name: string; template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy'; preset?: string }): Promise<ProjectActionResult>;
+  newProject(opts: { name: string; template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy'; preset?: string; hallName?: string }): Promise<ProjectActionResult>;
   /** copy the CURRENT in-memory project with these overrides into a new project and open it; the original is not changed */
   saveAsNewProject(opts: { name: string; client?: string; description?: string; siteName?: string; siteLocation?: string }): Promise<ProjectActionResult>;
   /** move a project to the server trash; when it is the open project, open the most recently saved remaining one */
@@ -811,7 +811,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   renameHall(id, name) {
     const hall = get().project.halls.find((h) => h.id === id);
-    if (!hall || !name.trim() || hall.name === name.trim()) return false;
+    if (!hall || !name.trim() || hall.name === name.trim() || get().project.halls.some(h => h.id !== id && h.name.trim().toLowerCase() === name.trim().toLowerCase())) return false;
     return get().update((d) => { Object.assign(d, renameHallInProject(d, id, name)); });
   },
   duplicateHall(id, withLayout) {
@@ -877,13 +877,13 @@ export const useApp = create<AppState>((set, get) => ({
       /* keep the previous list */
     }
   },
-  async newProject({ name, template, preset }) {
+  async newProject({ name, template, preset, hallName }) {
     if (template === 'copy') return get().saveAsNewProject({ name });
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
     projectOpBusy = true;
     try {
-      const created = await api.createProject({ template, name, ...(template === 'empty' && preset ? { preset } : {}) });
+      const created = await api.createProject({ template, name, ...(hallName !== undefined ? { hallName } : {}), ...(template === 'empty' && preset ? { preset } : {}) });
       set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id);
       await get().refreshProjects();

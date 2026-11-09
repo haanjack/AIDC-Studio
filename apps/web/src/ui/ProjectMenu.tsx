@@ -187,6 +187,9 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
   const [name, setName] = useState(() => defaultFor(initialStart ?? 'empty'));
   const [edited, setEdited] = useState(false);
+  const [hallName, setHallName] = useState(() => t(initialStart === 'empty' || !initialStart ? 'project.new.defaultHall' : initialStart === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
+  const [hallEdited, setHallEdited] = useState(false);
+  const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Extract<ProjectActionResult, { ok: false }> | null>(null);
   const localErr = projectNameError(name, others);
@@ -194,12 +197,13 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const pick = (s: StartingPoint) => {
     setStart(s);
     if (!edited) setName(defaultFor(s));
+    if (!hallEdited) setHallName(t(s === 'empty' ? 'project.new.defaultHall' : s === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
   };
   const submit = async () => {
-    if (err || busy) return;
+    if (err || hallNameInvalid || busy) return;
     setBusy(true);
     setFailed(null);
-    const r = await newProject({ name, template: start, ...(start === 'empty' ? { preset } : {}) });
+    const r = await newProject({ name, template: start, ...(start !== 'copy' ? { hallName: hallName.trim() } : {}), ...(start === 'empty' ? { preset } : {}) });
     setBusy(false);
     if (r.ok) onClose();
     else setFailed(r);
@@ -216,6 +220,11 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
       <h2 id="project-new-title">{t('project.new.title')}</h2>
       <NameInput id="project-new-name" value={name} onChange={(v) => { setName(v); setEdited(true); setFailed(null); }} error={err} showEmpty={edited}
         suggestion={failed?.suggestion ?? uniqueProjectName(name, taken)} onSuggestion={(v) => { setName(v); setEdited(true); setFailed(null); }} />
+      {start !== 'copy' && <div className="field">
+        <label htmlFor="project-new-hall-name">{t('project.new.hallName')}</label>
+        <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
+        {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
+      </div>}
       <fieldset className="project-start" data-project-start>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
@@ -238,7 +247,7 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
       {start === 'empty' && <PresetSummary preset={preset} />}
       <p className="hint" style={{ margin: 0 }}>{t('project.new.note')}</p>
       <ServerError result={failed} />
-      <Buttons onClose={onClose} label={t('project.new.confirm')} disabled={!!err} busy={busy} />
+      <Buttons onClose={onClose} label={t('project.new.confirm')} disabled={!!err || hallNameInvalid} busy={busy} />
     </form>
   );
 }

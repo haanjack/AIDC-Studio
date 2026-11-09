@@ -44,7 +44,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
 
   const hallA: Hall = {
     id: 'hall-a',
-    name: 'Data Hall A',
+    name: 'Example Hall 1',
     origin: { x: 0, y: 0 },
     width: 0,
     depth: 0,
@@ -88,7 +88,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
   const hallB: Hall = {
     ...hallA,
     id: 'hall-b',
-    name: 'Data Hall B (Phase 2)',
+    name: 'Example Hall 2 (Expansion)',
     origin: { x: hallA.width + 12, y: 0 },
     itPowerBudgetKW: 16_000,
     keepouts: [

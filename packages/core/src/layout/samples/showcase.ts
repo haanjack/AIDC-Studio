@@ -25,7 +25,7 @@ export function createShowcaseProject(options:{nodesPerRack?:4|8}={}):Project {
  const tpl=findLayoutTemplate('std-eia-liquid-uqd-du')!,corridors=standardCorridors(p.standards.facilityPrecheck);
  const base=structuredClone(p.halls[0]);
  const hall=(id:string,name:string):Hall=>({...structuredClone(base),id,name,width:0,depth:0,origin:{x:0,y:0},keepouts:[],itPowerBudgetKW:8000*(dense?2:1),liquidCoolingBudgetKW:7000*(dense?2:1),airCoolingBudgetKW:2500*(dense?2:1)});
- p.halls=[hall('hall-prefill','Hall P — Prefill · 100 racks'),hall('hall-decode','Hall D — Decode · 40 racks')];
+ p.halls=[hall('hall-prefill','Example Hall 1 — Prefill'),hall('hall-decode','Example Hall 2 — Decode')];
  p.equipment=[];p.containments=[];p.trays=[];p.busways=[];p.schedule.waves=[];
  delete p.reservations;delete p.servicesZones;delete p.clusters;
  p.growth='single-build';p.network.scaleOut={...p.network.scaleOut,fabric:'roce-generic-400',topology:'rail-optimized',switchCatalogId:'generic-roce-400',spinePlacement:'central-end'};

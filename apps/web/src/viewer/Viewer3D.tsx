@@ -5,7 +5,7 @@ import {RackPortHardware} from './RackPortHardware.tsx';
 import { cableViewRuns, cableViewRows } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
 import { AdaptiveDpr, PerformanceMonitor, Stats } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -30,6 +30,12 @@ import { useT, type TParams } from '../i18n/index.ts';
 import { equipmentTooltip } from '../view2d/equipmentTooltip.ts';
 import { CutPlane3D } from '../view2d/CutPlane3D.tsx';
 import { FrameGate3D, useGesture2D } from '../view2d/FrameGate3D.tsx';
+
+// Canvas creation is asynchronous. A workspace can close before its event source mounts.
+function viewerPointerEvents(store: Parameters<typeof createPointerEvents>[0]) {
+  const manager = createPointerEvents(store);
+  return { ...manager, connect: (target: HTMLElement) => { if (target) manager.connect?.(target); } };
+}
 
 type Tr = (key: string, params?: TParams) => string;
 import type { ColorMode, ViewerApi, Viewer3DProps } from './types.ts';
@@ -358,6 +364,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#0a0d11', overflow: 'hidden' }}>
       <Canvas
+        events={viewerPointerEvents}
         frameloop={gesture2d ? 'never' : 'always'}
         shadows={{ enabled: true, type: THREE.PCFShadowMap }}
         dpr={dpr}
