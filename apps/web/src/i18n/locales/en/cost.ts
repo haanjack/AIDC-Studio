@@ -1,5 +1,6 @@
 // I18N sweep A — cost panel (English).
 const cost: Record<string, string> = {
+  "cost.task.inputs": "Set prices, contingency and depreciation periods to estimate capital and operating costs. Monetary inputs use USD; the exchange rate is used for KRW display.",
   'cost.domain.it': 'IT equipment',
   'cost.domain.network': 'Network',
   'cost.domain.cabling': 'Cabling/optics',
@@ -8,7 +9,7 @@ const cost: Record<string, string> = {
   'cost.domain.facility': 'Facility',
   'cost.domain.labor': 'Labor',
   'cost.domain.contingency': 'Contingency',
-  'cost.pricing.title': 'Pricing',
+  "cost.pricing.title": "Cost assumptions",
   'cost.pricing.currency': 'Currency',
   'cost.pricing.fx': 'Exchange rate',
   'cost.pricing.labor': 'Labor rate',

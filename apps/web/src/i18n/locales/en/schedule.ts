@@ -1,6 +1,9 @@
 // I18N sweep A — schedule panel (English).
 const schedule: Record<string, string> = {
-  'schedule.settings.title': 'Schedule settings',
+  "schedule.task.inputs": "Enter working hours, people per crew and crew counts by trade. These inputs and rollout target dates determine the estimated service readiness schedule.",
+  "schedule.unit.people": "people/crew",
+  "schedule.unit.crews": "crews",
+  "schedule.settings.title": "Start date and installation crews",
   'schedule.settings.start': 'Project start',
   'schedule.settings.workDays': 'Work days per week',
   'schedule.settings.hoursPerDay': 'Hours per day',

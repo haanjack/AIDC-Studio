@@ -1,5 +1,6 @@
 // Stream T3 — power panel, power plane, Max-Q, one-line diagram (English).
 const power: Record<string, string> = {
+  "power.task.inputs": "Set voltage, distribution and redundancy, then choose equipment. Compare capacity and normal or failure scenarios below.",
   // Power-budget solver (available MW in, a configuration out)
   'power.budget.title': 'Power budget solver',
   'power.budget.hint': 'Enter the megawatts the site can actually get. The solver writes the utility feeds so the firm N-1 capacity is exactly that figure, then grows the hall to the largest pod count whose facility load still fits.',
@@ -47,7 +48,7 @@ const power: Record<string, string> = {
   'power.budget.result.gpusPerMWBoth': 'facility {facility} · rack allocation {rack}',
   'power.budget.result.gpusPerMWFacilityOnly': 'facility {facility}',
   'power.budget.result.gpusPerMWHint': 'The facility figure includes mechanical and losses; the rack figure is Max-Q’s and excludes both.',
-  'power.params.title': 'Power design parameters',
+  "power.params.title": "Distribution and spare capacity",
   'power.params.voltage': 'Distribution voltage',
   'power.params.distribution': 'Distribution',
   'power.params.dist.busway': 'Overhead busway',
@@ -126,7 +127,7 @@ const power: Record<string, string> = {
   'power.overlay.toggle': 'Power',
   'power.overlay.title': 'Power plane overlay: busway circuits A/B with loading, tap-offs, feeders and electrical rooms',
 
-  'power.plane.title': 'Power plane',
+  'power.plane.title': 'Supply paths and failure scenarios',
   'power.plane.scenario': 'Scenario',
   'power.plane.target': 'Target',
   'power.plane.worstCase': 'Worst case (automatic)',

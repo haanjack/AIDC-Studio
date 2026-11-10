@@ -1,11 +1,12 @@
 // Cooling panel strings — Korean (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  "cooling.task.inputs": "시설수·장비수 온도와 냉각 장비, 이중화 조건을 정합니다. 공통 설계 조건을 정한 뒤 아래에서 선택한 홀에 장비를 배치하고 온도를 해석하세요.",
   // design
-  'cooling.design.title': '냉각 설계',
-  'cooling.fwsSupply': 'FWS 공급',
+  "cooling.design.title": "냉각 장비와 운전 조건",
+  'cooling.fwsSupply': '시설수 공급 온도 (FWS)',
   'cooling.fwsSupply.hint': 'Facility water supply (1차측 시설수 공급 온도)',
-  'cooling.fwsReturn': 'FWS 환수',
-  'cooling.tcsSupply': 'TCS 공급',
+  'cooling.fwsReturn': '시설수 환수 온도 (FWS)',
+  'cooling.tcsSupply': '장비수 공급 온도 (TCS)',
   'cooling.tcsSupply.hint': 'Technology cooling system (2차측) 공급 온도',
   'cooling.supplyAir': '급기 온도',
   'cooling.heatRejection': '열 방출',
@@ -77,7 +78,7 @@ const cooling: Record<string, string> = {
   'cooling.place.changes': '변경: {list}',
   'cooling.place.apply': '냉각 설비만 재배치',
   'cooling.place.reset': '되돌리기',
-  'cooling.place.applied': '적용했습니다 (Ctrl+Z로 되돌리기).',
+  'cooling.place.applied': '적용했습니다 (되돌리기 가능).',
   'cooling.place.tcs.title': 'CDU 2차 루프(TCS) 수력 예산',
   'cooling.place.tcs.pod': '포드',
   'cooling.place.tcs.trunk': '주배관 m',

@@ -1,5 +1,10 @@
 // I18N sweep A — 개요 패널 (한국어).
 const overview: Record<string, string> = {
+  'overview.task.information': '참고 사항 {n}건 보기',
+  "overview.task.review": "프로젝트 전체 용량을 살펴보고 배치나 작업 조건을 조정하세요.",
+  "overview.task.layout": "장비 배치 조정",
+  "overview.task.workload": "학습·추론 검토",
+  "overview.task.issues": "오류·경고 {n}건 확인",
   'overview.engineError': '분석 엔진 오류: {error}',
   'overview.analyzing': '분석 중…',
   'overview.composition': '구성',

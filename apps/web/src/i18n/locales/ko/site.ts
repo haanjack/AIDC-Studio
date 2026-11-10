@@ -1,9 +1,15 @@
 // I18N sweep A — 사이트 패널 (한국어).
 const site: Record<string, string> = {
+  "site.hall.settings": "홀 크기와 전력 한도",
+  "site.task.hall": "치수는 장비를 놓을 공간을, IT 전력 한도는 이 홀의 용량 점검 기준을 정합니다. 다른 홀은 위 탭에서 선택하세요.",
+  "site.task.shared": "아래 기후·요금·전력 조건은 모든 홀에 공통으로 적용합니다.",
+  "site.halls.compare": "모든 홀의 면적·사용 용량 비교",
+  "site.reference.standards": "설계 기준 설정",
+  "site.reference.project": "프로젝트 이름·설명·사본 저장",
   'site.growth.phased': '단계별 증설 (phased) — 스파인 홀 끝',
   'site.growth.singleBuild': '일괄 구축 (single-build) — 스파인 홀 중앙',
   'site.profile.iec': 'IEC 415 V (기본)',
-  'site.section.site': '사이트',
+  "site.section.site": "공통 부지·기후 조건",
   'site.field.name': '사이트명',
   'site.field.location': '위치',
   'site.field.elevation': '해발 고도',

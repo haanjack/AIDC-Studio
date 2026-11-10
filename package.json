@@ -3,7 +3,7 @@
   "private": true,
   "license": "Apache-2.0",
   "version": "0.1.0",
-  "description": "Vendor-neutral AI data centre planning, design, simulation and deployment studio (OS-independent, web-first)",
+  "description": "AI data centre design simulator for equipment layout, power, cooling, networking and workloads",
   "type": "module",
   "workspaces": [
     "packages/*",

@@ -1,11 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { findCatalogItem } from '@aidc/core';
-import { useApp, type PageId } from './store/appStore.ts';
-import { THERMAL_COLORMAP } from './viewer/index.ts';
-import { inletValues, rackPowerValues, equipmentKW } from './app/derived.ts';
-import { fmtPower } from './app/format.ts';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useApp, type PageId, type NavigationMode } from './store/appStore.ts';
 import { Icon, type IconName } from './ui/icons.tsx';
-import { Select } from './ui/controls.tsx';
 import { OverviewPanel } from './panels/OverviewPanel.tsx';
 import { SitePanel } from './panels/SitePanel.tsx';
 import { LayoutPanel } from './panels/LayoutPanel.tsx';
@@ -20,22 +15,22 @@ import { DocsPanel } from './panels/DocsPanel.tsx';
 import { CatalogPanel } from './panels/CatalogPanel.tsx';
 import { DrawingsPanel } from './panels/DrawingsPanel.tsx';
 import { HelpButton, HelpDrawer } from './ui/HelpDrawer.tsx';
-// neutralization N3: About dialog (version · MIT · third-party notices · trademarks · asset credits)
-import { AboutButton, AboutDialog } from './ui/AboutDialog.tsx';
 // v2 2차 contract slots (render nothing until T5 / T8 fill them)
 import { PanelCollapseButton, PanelCollapseHandle } from './ui/PanelCollapse.tsx';
-import { UiLocaleSelect } from './i18n/UiLocaleSelect.tsx';
+import { SettingsButton, SettingsDialog } from './ui/SettingsDialog.tsx';
+import { matchesShortcut, shortcutBlocked, shortcutLabel, useShortcuts } from './app/shortcuts.ts';
+import { useSettings } from './app/settings.ts';
 import { AssistantButton, AssistantDrawer } from './ui/AssistantDrawer.tsx';
-import type { Locale } from '@aidc/core';
 // T8: UI i18n (namespace 'shell') + collaboration topbar (lock badge · versions · copy link)
 import { useT } from './i18n/index.ts';
 import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
-import { HallDialogs, HallTopbarControls } from './ui/HallMenu.tsx';
+import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
 import { ProjectDialogs, ProjectTopbar } from './ui/ProjectMenu.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
 import { ViewportToolbar } from './viewport/ViewportToolbar.tsx';
+import { AnalysisWindow } from './viewport/AnalysisWindow.tsx';
 
 /** r4: 'scroll' = the panel body scrolls (today); 'fill' = the page lays out its own full-height columns (Drawings, stream D). */
 type PageBodyMode = 'scroll' | 'fill';
@@ -50,10 +45,11 @@ const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: st
   ] as [PageId, () => ReactNode][]
 ).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: id as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
 
-const LOCALES: { value: Locale; label: string }[] = [{ value: 'en', label: 'EN' }, { value: 'ko', label: 'KO' }];
-const NAV_STAGE_START = new Set<PageId>(['architecture', 'cost', 'catalog']);
+const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
+const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'design', cost: 'results', catalog: 'library' };
+const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed' };
 
-// r4 stream D: the non-wide panel width and the wide / 3D choice are remembered per page (localStorage, try/catch)
+// Remember panel width and 2D visibility per page.
 const PANEL_W_KEY = (p: PageId) => `aidc:panelW:${p}`;
 const PANEL_WIDE_KEY = (p: PageId) => `aidc:panelWide:${p}`;
 function readPanelLocal(key: string): string | null {
@@ -75,11 +71,11 @@ function readPanelWidth(p: PageId): number | null {
   return Number.isFinite(n) && n >= 380 ? n : null;
 }
 /** QA r4 panel: the Drawings list sits left of the sheet from 960 px of panel content (`drawings/model.ts layoutForWidth`). Its
- *  non-wide default is wide enough for two columns when the 3D viewport keeps ≥ 380 px (1440 px windows and up); else 600 px. */
+ *  non-wide default is wide enough for two columns when the 2D view keeps ≥ 380 px; otherwise use 600 px. */
 const DRAWINGS_TWO_COL_PANEL_W = 964;
-function defaultPanelWidth(p: PageId): number {
+function defaultPanelWidth(p: PageId, navigationWidth: number): number {
   if (p !== 'drawings' || typeof window === 'undefined') return 600;
-  const room = window.innerWidth - 64 - DRAWINGS_TWO_COL_PANEL_W;
+  const room = window.innerWidth - navigationWidth - DRAWINGS_TWO_COL_PANEL_W;
   return room >= 380 && DRAWINGS_TWO_COL_PANEL_W <= window.innerWidth * 0.7 ? DRAWINGS_TWO_COL_PANEL_W : 600;
 }
 function readPanelWide(p: PageId): boolean | null {
@@ -87,25 +83,25 @@ function readPanelWide(p: PageId): boolean | null {
   return v === '1' ? true : v === '0' ? false : null;
 }
 
-function gradientCss() {
-  const { x, rgba } = THERMAL_COLORMAP;
-  return `linear-gradient(to right, ${x.map((p, i) => `rgb(${Math.round(rgba[i][0] * 255)},${Math.round(rgba[i][1] * 255)},${Math.round(rgba[i][2] * 255)}) ${(p * 100).toFixed(1)}%`).join(', ')})`;
-}
-
 export function App() {
   const s = useApp();
   const t = useT();
   const readOnly = useReadOnly();
+  const bindings = useShortcuts((state) => state.overrides);
   const {
-    project, hallId, page, panelWide, overlays, colorMode, selection, analysis, thermal, toast, theme,
+    project, hallId, page, panelWide, analysis3dOpen, analysis, toast, theme,
   } = s;
+  const navigationWidth = NAV_WIDTH[s.navigationMode];
+  const navigationWidthRef = useRef(navigationWidth);
+  navigationWidthRef.current = navigationWidth;
   const [panelWidths, setPanelWidths] = useState<Partial<Record<PageId, number>>>({});
-  const panelWidth = panelWidths[page] ?? readPanelWidth(page) ?? defaultPanelWidth(page);
+  const panelWidth = panelWidths[page] ?? readPanelWidth(page) ?? defaultPanelWidth(page, navigationWidth);
   const pageRef = useRef(page);
   pageRef.current = page;
   const lastWidth = useRef(0);
   const dragging = useRef(false);
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0];
+  const activeHallIndex = Math.max(0, project.halls.findIndex((hall) => hall.id === hallId));
 
   useEffect(() => {
     void s.init();
@@ -114,31 +110,37 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (shortcutBlocked(e) || useSettings.getState().open) return;
       const st = useApp.getState();
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (matchesShortcut('settings', e)) {
         e.preventDefault();
-        if (e.shiftKey) st.redo();
-        else st.undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        useSettings.getState().show();
+      } else if (matchesShortcut('undo', e)) {
+        e.preventDefault();
+        st.undo();
+      } else if (matchesShortcut('redo', e)) {
         e.preventDefault();
         st.redo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      } else if (matchesShortcut('save', e)) {
         e.preventDefault();
         void st.save();
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' && !st.analysis3dOpen) {
         st.select(null);
         st.setEditMode(false);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !e.defaultPrevented && st.selection.length && st.page === 'layout') {
+      } else if (matchesShortcut('delete', e) && st.selection.length && st.page === 'layout') {
+        e.preventDefault();
         const ids = st.selection;
         st.update((d) => { d.equipment = d.equipment.filter((x) => !ids.includes(x.id)); });
         st.select(null);
-      } else if (e.key.toLowerCase() === 'r' && st.selection.length && st.editMode) {
+      } else if (matchesShortcut('rotate', e) && st.selection.length && st.editMode) {
+        e.preventDefault();
         const ids = st.selection;
         st.update((d) => { d.equipment.filter((x) => ids.includes(x.id)).forEach((x) => { x.rotationDeg = ((x.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270; }); });
-      } else if (e.key === 'f' && st.selection.length === 1) {
-        st.viewerApi?.focusEquipment(st.selection[0]);
+      } else if (matchesShortcut('focus', e) && st.selection.length === 1) {
+        e.preventDefault();
+        if (st.viewerApi) st.viewerApi.focusEquipment(st.selection[0]);
+        else if (!st.panelWide || st.panelCollapsed) st.view2d.requestFrame({ space: st.view2d.mode, hallId: st.hallId, rect: null, selection: true });
+        else st.openAnalysis3D({ focus: { equipmentId: st.selection[0] } });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -148,7 +150,7 @@ export function App() {
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (!dragging.current) return;
-      const w = Math.round(Math.max(380, Math.min(window.innerWidth * 0.7, e.clientX - 64)));
+      const w = Math.round(Math.max(380, Math.min(window.innerWidth * 0.7, e.clientX - navigationWidthRef.current)));
       lastWidth.current = w;
       setPanelWidths((m) => ({ ...m, [pageRef.current]: w }));
     };
@@ -164,7 +166,7 @@ export function App() {
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
   }, []);
 
-  // r4 stream D: a remembered wide / 3D choice for the page wins over the page default (setPage applies the default)
+  // A saved 2D visibility choice takes precedence over the page default.
   useLayoutEffect(() => {
     const w = readPanelWide(page);
     if (w !== null && w !== useApp.getState().panelWide) useApp.getState().setPanelWide(w);
@@ -175,42 +177,17 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const rack = useMemo(() => {
-    if (colorMode === 'power') return rackPowerValues(project, hallId);
-    if (colorMode === 'inlet-temp') return inletValues(thermal.metrics);
-    return null;
-  }, [colorMode, project, hallId, thermal.metrics]);
-
-  const field = thermal.result && thermal.result.options.hallId === hallId ? thermal.result : null;
   const summary = analysis?.summary;
-  const selectedEq = selection.length === 1 ? project.equipment.find((e) => e.id === selection[0]) : undefined;
-  const selectedItem = selectedEq ? findCatalogItem(selectedEq.catalogId) : undefined;
 
   return (
-    <div className="app">
+    <div className="app" data-navigation={s.navigationMode} style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <header className="topbar" data-readonly={readOnly ? '' : undefined}>
         <div className="brand"><div className="brand-mark">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small></div>
         <ProjectTopbar />
-        <HallTopbarControls />
-        {/* T8: deliverable language (project.locale) and UI language (uiLocale) are separate, labelled selects */}
-        <label className="topbar-lang" title={t('shell.topbar.docLangTitle')} data-doc-locale-select>
-          <span className="topbar-lang-label">{t('shell.topbar.docLang')}</span>
-          <div style={{ width: 62 }}><Select value={project.locale ?? 'en'} options={LOCALES} onChange={(v) => s.setLocale(v)} /></div>
-        </label>
-        <UiLocaleSelect />
-        <button
-          className="btn ghost sm theme-toggle"
-          title={t(theme === 'dark' ? 'shell.topbar.switchToLight' : 'shell.topbar.switchToDark')}
-          aria-label={t(theme === 'dark' ? 'shell.topbar.switchToLight' : 'shell.topbar.switchToDark')}
-          aria-pressed={theme === 'light'}
-          onClick={() => s.setTheme(theme === 'dark' ? 'light' : 'dark')}
-        >
-          <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={15} />
-          <span className="theme-toggle-label">{t(theme === 'dark' ? 'shell.topbar.themeDark' : 'shell.topbar.themeLight')}</span>
-        </button>
+        <SettingsButton />
         <button className="btn ghost sm" title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => { if (window.confirm(t('shell.topbar.resetConfirm', { name: project.name }))) void s.resetProjectToTemplate('reference'); }}><Icon name="refresh" size={15} /></button>
-        <button className="btn ghost sm" title={t('shell.topbar.undo')} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
-        <button className="btn ghost sm" title={t('shell.topbar.redo')} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
+        <button className="btn ghost sm" title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
+        <button className="btn ghost sm" title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
         {summary && (
           <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} style={{ cursor: 'pointer' }} onClick={() => s.setPage('overview')} title={t('shell.topbar.analysisMs', { ms: s.analysisMs.toFixed(0) })}>
@@ -223,95 +200,77 @@ export function App() {
           <span className="dot" />{s.dirty ? t('shell.topbar.savePending') : s.savedAt ? t('shell.topbar.saved') : s.serverOnline ? t('shell.topbar.server') : t('shell.topbar.local')}
         </span>
         <CollabTopbar />
-        <button className="btn sm" onClick={() => void s.save()} title={t('shell.topbar.save')}><Icon name="save" size={14} /></button>
+        <button className="btn sm" onClick={() => void s.save()} title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <AssistantButton />
         <HelpButton />
-        <AboutButton />
       </header>
 
-      {/* T5 (F4): a collapsed panel always shows the viewport, even on pages that open wide */}
+      {/* F4 expands the 2D view without starting the analysis window. */}
       <div className={`main ${panelWide && !s.panelCollapsed ? 'wide' : ''} ${s.panelCollapsed ? 'collapsed' : ''}`}>
         <PanelCollapseHandle />
-        <nav className="nav">
-          {PAGES.map((p) => (
-            <button key={p.id} data-stage-start={NAV_STAGE_START.has(p.id) ? '' : undefined} className={page === p.id ? 'active' : ''} onClick={() => { s.setPage(p.id); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }} title={t(p.title)}>
-              <Icon name={p.icon} />
-              {t(p.label)}
+        <nav className="nav" aria-label={t('shell.nav.aria')}>
+          {PAGES.map((p) => <Fragment key={p.id}>
+            {NAV_GROUPS[p.id] && <div className="nav-group" data-nav-group={NAV_GROUPS[p.id]}>{t(`shell.nav.group.${NAV_GROUPS[p.id]}`)}</div>}
+            <button data-nav-page={p.id} className={page === p.id ? 'active' : ''} aria-current={page === p.id ? 'page' : undefined}
+              aria-label={t(p.label)} aria-describedby={`nav-hint-${p.id}`}
+              onClick={() => { s.setPage(p.id); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }}
+              title={`${t(p.label)} — ${t(`shell.nav.hint.${p.id}`)}`}>
+              <Icon name={p.icon} size={22} />
+              <span className="nav-copy"><span className="nav-label">{t(p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
             </button>
-          ))}
+          </Fragment>)}
         </nav>
 
-        <section className="panel" style={panelWide ? undefined : { width: panelWidth }}>
-          <div className="panel-head">
-            <div style={{ minWidth: 0 }}>
-              <h1>{t(current.title)}</h1>
-              <div className="sub">{t(current.sub)}</div>
-            </div>
-            <span className="spacer" style={{ flex: 1 }} />
-            <PanelCollapseButton />
-            <button className="btn ghost sm" onClick={() => { writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={panelWide ? t('shell.panel.showViewport') : t('shell.panel.expand')}>
-              <Icon name={panelWide ? 'collapse' : 'expand'} size={15} />{panelWide ? t('shell.panel.view3d') : t('shell.panel.wide')}
-            </button>
-          </div>
-          {/* polish v2 2차: read-only while another holder has the edit lock — navigation, view toggles, downloads and the assistant stay usable */}
-          <div className="panel-body" data-fill={current.bodyMode === 'fill' ? '' : undefined}>
-            <ReadOnlyBanner />
-            <ReadOnlyFieldset readOnly={readOnly && page !== 'drawings'}>{current.render()}</ReadOnlyFieldset>
-          </div>
-          <div
-            className="panel-resize"
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              // no text selection while dragging (QA halls-ipmap O5): preventDefault + body[data-panel-resizing] user-select none
-              e.preventDefault();
-              window.getSelection()?.removeAllRanges();
-              dragging.current = true;
-              lastWidth.current = 0;
-              document.body.dataset.panelResizing = '';
-            }}
-          />
-        </section>
-
-        <section className="viewport">
-          <ViewportPanes field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
-          <ViewportToolbar />
-
-          {(overlays.thermal.mode !== 'off' && field) || colorMode === 'inlet-temp' || colorMode === 'power' ? (
-            <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>
-              <div className="secondary" style={{ fontSize: 11.5, marginBottom: 4 }}>
-                {colorMode === 'power' ? t('shell.legend.rackPower') : colorMode === 'inlet-temp' ? t('shell.legend.rackInlet') : t('shell.legend.airTemp')}
+        <HallTabs />
+        <div className="hall-workspace-content" id="hall-workspace-content" role="tabpanel" aria-labelledby={`hall-tab-${activeHallIndex}`}>
+          <section className="panel" style={panelWide ? undefined : { width: panelWidth }}>
+            <div className="panel-head">
+              <div style={{ minWidth: 0 }}>
+                <h1>{t(current.title)}</h1>
+                <div className="sub">{t(current.sub)}</div>
+                <div className="panel-scope">{t(`shell.scope.${PANEL_SCOPE[page] ?? 'project'}`, { name: project.halls[activeHallIndex]?.name ?? '' })}</div>
               </div>
-              <div style={{ height: 8, borderRadius: 4, background: gradientCss() }} />
-              <div className="row" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                <span>{colorMode === 'power' || colorMode === 'inlet-temp' ? rack?.range[0] : overlays.thermal.rangeC[0]}</span>
-                <span className="grow" />
-                <span>{colorMode === 'power' || colorMode === 'inlet-temp' ? rack?.range[1] : overlays.thermal.rangeC[1]}</span>
-              </div>
+              <span className="spacer" style={{ flex: 1 }} />
+              <PanelCollapseButton />
+              <button className="btn ghost sm" onClick={() => { writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={t(panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}>
+                <Icon name={panelWide ? 'layout' : 'expand'} size={15} />{t(panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
+              </button>
             </div>
-          ) : null}
+            {/* polish v2 2차: read-only while another holder has the edit lock — navigation, view toggles, downloads and the assistant stay usable */}
+            <div key={page} className="panel-body" data-fill={current.bodyMode === 'fill' ? '' : undefined}>
+              <ReadOnlyBanner />
+              <ReadOnlyFieldset readOnly={readOnly && page !== 'drawings'}>{current.render()}</ReadOnlyFieldset>
+            </div>
+            <div
+              className="panel-resize"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                // no text selection while dragging (QA halls-ipmap O5): preventDefault + body[data-panel-resizing] user-select none
+                e.preventDefault();
+                window.getSelection()?.removeAllRanges();
+                dragging.current = true;
+                lastWidth.current = 0;
+                document.body.dataset.panelResizing = '';
+              }}
+            />
+          </section>
 
-          {selectedEq && selectedItem && page !== 'layout' && (
-            <div className="viewport-inspector glass" style={{ padding: 10 }}>
-              <div className="row"><strong className="mono">{selectedEq.tag}</strong><span className="grow" /><button className="btn ghost sm" onClick={() => s.select(null)}>✕</button></div>
-              <div className="secondary">{selectedItem.name}</div>
-              <div className="hint" style={{ marginTop: 4 }}>
-                {fmtPower(equipmentKW(selectedEq.catalogId, selectedEq.loadFactor ?? 1))} · ({selectedEq.position.x.toFixed(2)}, {selectedEq.position.y.toFixed(2)}) m · {selectedEq.rotationDeg}°
-              </div>
-              {thermal.metrics?.racks.find((r) => r.id === selectedEq.id) && (
-                <div className="hint">{t('shell.inspector.inlet', { inlet: thermal.metrics.racks.find((r) => r.id === selectedEq.id)!.inletMaxC.toFixed(1), exhaust: thermal.metrics.racks.find((r) => r.id === selectedEq.id)!.exhaustC.toFixed(1) })}</div>
-              )}
-              <button className="btn sm" style={{ marginTop: 6 }} onClick={() => s.setPage('layout')}>{t('shell.inspector.editInLayout')}</button>
-            </div>
+          {!analysis3dOpen && (!panelWide || s.panelCollapsed) && (
+            <section className="viewport" data-workspace-plan>
+              <ViewportPanes field={null} fieldAnchor={undefined} />
+              <ViewportToolbar />
+            </section>
           )}
-        </section>
+        </div>
       </div>
 
       <HelpDrawer page={page} />
-      <AboutDialog />
       <AssistantDrawer />
       <CollabOverlays />
       <HallDialogs />
       <ProjectDialogs />
+      <SettingsDialog />
+      {analysis3dOpen && <AnalysisWindow />}
 
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">

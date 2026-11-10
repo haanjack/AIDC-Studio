@@ -5,10 +5,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { LAYERS, rowGroupsFromEquipment, rowLetter, type ElevationTarget, type SectionDepthPreset } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
+import { shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
 import { Select, Seg } from '../ui/controls.tsx';
 import { crossSectionThroughEquipment, cutMatchesRow, elevationTargets, NUDGE_FINE_M, NUDGE_TILE_M } from './cutTool.ts';
 import { pane2D } from './runtime.ts';
 import type { Tool2D } from './store.ts';
+import { selectViewportMode } from '../viewport/selectMode.ts';
 
 const DEPTHS: { value: string; preset: SectionDepthPreset }[] = [
   { value: 'cut', preset: 'cut' },
@@ -19,13 +21,25 @@ const DEPTHS: { value: string; preset: SectionDepthPreset }[] = [
   { value: '6', preset: 6 },
 ];
 
+export function View2DModePicker() {
+  const t = useT();
+  const bindings = useShortcuts((state) => state.overrides);
+  const mode = useApp((state) => state.view2d.mode);
+  return (
+    <div className="glass v2d-seg" data-viewport-modes title={t('settings.viewportHint', { view3d: shortcutLabel('viewport.3d', bindings), plan: shortcutLabel('viewport.plan', bindings), section: shortcutLabel('viewport.section', bindings), elevation: shortcutLabel('viewport.elevation', bindings), split: shortcutLabel('viewport.split', bindings) })}>
+      <Seg value={mode} options={(['plan', 'section', 'elevation'] as const).map((value) => ({ value, label: t(`view2d.mode.${value}`) }))} onChange={selectViewportMode} />
+    </div>
+  );
+}
+
 export function View2DTools() {
   const t = useT();
+  const bindings = useShortcuts((state) => state.overrides);
   const v = useApp((s) => s.view2d);
   const hallId = useApp((s) => s.hallId);
   const project = useApp((s) => s.previewProject ?? s.project);
   const [exportOpen, setExportOpen] = useState(false);
-  const space = v.mode === '3d' ? 'plan' : v.mode;
+  const space = v.mode;
   const hallCuts = v.cuts.filter((c) => c.hallId === hallId);
   const active = hallCuts.find((c) => c.id === v.activeCutId) ?? null;
   const rows = useMemo(() => rowGroupsFromEquipment(hallId, project.equipment), [hallId, project.equipment]);
@@ -33,11 +47,11 @@ export function View2DTools() {
   const selectedEquipment = project.equipment.find((e) => e.id === selection.at(-1));
   const targets = useMemo(() => elevationTargets(rows, project.containments, hallId), [rows, project.containments, hallId]);
 
-  const tools: { value: Tool2D; label: string; key: string }[] = [
-    { value: 'select', label: t('view2d.tool.select'), key: 'V' },
-    { value: 'pan', label: t('view2d.tool.pan'), key: 'H' },
-    { value: 'measure', label: t('view2d.tool.measure'), key: 'M' },
-    { value: 'cut', label: t('view2d.tool.cut'), key: 'C' },
+  const tools: { value: Tool2D; label: string }[] = [
+    { value: 'select', label: t('view2d.tool.select') },
+    { value: 'pan', label: t('view2d.tool.pan') },
+    { value: 'measure', label: t('view2d.tool.measure') },
+    { value: 'cut', label: t('view2d.tool.cut') },
   ];
 
   const targetLabel = (tg: ElevationTarget) => {
@@ -73,19 +87,19 @@ export function View2DTools() {
 
   return (
     <div className="v2d-tools row" style={{ gap: 4, flexWrap: 'wrap' }} data-v2d-tools>
-      <div className="glass v2d-seg" title={t('view2d.tool.hint')}>
+      <div className="glass v2d-seg" title={tools.map((tool) => `${tool.label} (${shortcutLabel(`view2d.${tool.value}`, bindings)})`).join(' · ')}>
         <Seg
           value={v.tool}
           options={tools.map((x) => ({ value: x.value, label: `${x.label}` }))}
           onChange={(tool) => v.set(tool === 'cut' && space !== 'plan' ? { tool, mode: 'plan' } : { tool })}
         />
       </div>
-      <button className={`btn sm ${v.layersOpen ? 'active' : ''}`} data-v2d-layers-btn onClick={() => v.set({ layersOpen: !v.layersOpen })} title={t('view2d.layersTitle')}>
+      <button className={`btn sm ${v.layersOpen ? 'active' : ''}`} data-v2d-layers-btn onClick={() => v.set({ layersOpen: !v.layersOpen })} title={t('view2d.layersTitle', { key: shortcutLabel('view2d.layers', bindings) })}>
         {t('view2d.layers')} {v.layers.length}/{LAYERS.length}
       </button>
       <div className="glass v2d-seg"><Seg value={v.theme} options={[{ value: 'paper', label: t('view2d.theme.paper') }, { value: 'dark', label: t('view2d.theme.dark') }]} onChange={(theme) => v.set({ theme })} /></div>
       <div className="glass v2d-seg"><Seg value={v.units} options={[{ value: 'metric', label: t('view2d.units.metric') }, { value: 'imperial', label: t('view2d.units.imperial') }]} onChange={(units) => v.set({ units })} /></div>
-      <button className={`btn sm ${v.annotations ? 'active' : ''}`} onClick={() => v.set({ annotations: !v.annotations })} title={t('view2d.annotationsTitle')}>{t('view2d.annotations')}</button>
+      <button className={`btn sm ${v.annotations ? 'active' : ''}`} onClick={() => v.set({ annotations: !v.annotations })} title={t('view2d.annotationsTitle', { key: shortcutLabel('view2d.annotations', bindings) })}>{t('view2d.annotations')}</button>
 
       {(space === 'section' || (space === 'plan' && hallCuts.length > 0)) && (
         <div className="row v2d-cutpicker" style={{ gap: 4 }} data-v2d-cutpicker>
@@ -108,9 +122,9 @@ export function View2DTools() {
               <span>m</span>
             </label>
           )}
-          <button className="btn sm" disabled={!active} onClick={() => v.flipActive()} title={t('view2d.flipTitle')}>⇄</button>
-          <button className="btn sm" disabled={!active} onClick={() => v.nudgeActive(-NUDGE_TILE_M)} title={t('view2d.nudgeTitle', { m: NUDGE_TILE_M, fine: NUDGE_FINE_M })}>‹</button>
-          <button className="btn sm" disabled={!active} onClick={() => v.nudgeActive(NUDGE_TILE_M)} title={t('view2d.nudgeTitle', { m: NUDGE_TILE_M, fine: NUDGE_FINE_M })}>›</button>
+          <button className="btn sm" disabled={!active} onClick={() => v.flipActive()} title={t('view2d.flipTitle', { key: shortcutLabel('view2d.flip', bindings) })}>⇄</button>
+          <button className="btn sm" disabled={!active} onClick={() => v.nudgeActive(-NUDGE_TILE_M)} title={t('view2d.nudgeTitle', { m: NUDGE_TILE_M, fine: NUDGE_FINE_M, back: shortcutLabel('view2d.nudge-', bindings), forward: shortcutLabel('view2d.nudge+', bindings), fineBack: shortcutLabel('view2d.fine-', bindings), fineForward: shortcutLabel('view2d.fine+', bindings) })}>‹</button>
+          <button className="btn sm" disabled={!active} onClick={() => v.nudgeActive(NUDGE_TILE_M)} title={t('view2d.nudgeTitle', { m: NUDGE_TILE_M, fine: NUDGE_FINE_M, back: shortcutLabel('view2d.nudge-', bindings), forward: shortcutLabel('view2d.nudge+', bindings), fineBack: shortcutLabel('view2d.fine-', bindings), fineForward: shortcutLabel('view2d.fine+', bindings) })}>›</button>
           <div className="glass" style={{ padding: 0, width: 118 }} title={t('view2d.depth')}>
             <Select value={String(v.depth)} options={DEPTHS.map((d) => ({ value: d.value, label: t(`view2d.depthPreset.${d.value}`) }))} onChange={(val) => v.set({ depth: DEPTHS.find((d) => d.value === val)?.preset ?? 'next-row' })} />
           </div>
@@ -141,7 +155,7 @@ export function View2DTools() {
               }}
             />
           </div>
-          <button className="btn sm" disabled={!cur} onClick={() => v.flipActive()} title={t('view2d.flipTitle')}>
+          <button className="btn sm" disabled={!cur} onClick={() => v.flipActive()} title={t('view2d.flipTitle', { key: shortcutLabel('view2d.flip', bindings) })}>
             {cur?.kind === 'row-face' ? t(`view2d.face.${cur.face}`) : cur?.kind === 'aisle-end' ? t('view2d.end', { n: cur.end + 1 }) : '⇄'}
           </button>
         </div>

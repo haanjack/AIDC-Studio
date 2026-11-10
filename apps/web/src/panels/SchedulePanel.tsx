@@ -25,10 +25,11 @@ export function SchedulePanel() {
     <div className="grid-auto">
       <div className="card">
         <h3>{tr('schedule.settings.title')}</h3>
+        <p className="task-help">{tr('schedule.task.inputs')}</p>
         <TextField type="date" label={tr('schedule.settings.start')} value={sch.projectStart} onChange={(v) => set('projectStart', v)} />
         <NumberField label={tr('schedule.settings.workDays')} min={4} max={7} value={sch.workDaysPerWeek} onChange={(v) => set('workDaysPerWeek', Math.round(v))} />
         <NumberField label={tr('schedule.settings.hoursPerDay')} min={6} max={24} value={sch.hoursPerDay} onChange={(v) => set('hoursPerDay', v)} />
-        <NumberField label={tr('schedule.settings.crewSize')} min={2} value={sch.crewSize} onChange={(v) => set('crewSize', Math.round(v))} />
+        <NumberField label={tr('schedule.settings.crewSize')} unit={tr('schedule.unit.people')} min={2} value={sch.crewSize} onChange={(v) => set('crewSize', Math.round(v))} />
         <div className="section-title">{tr('schedule.settings.crews')}</div>
         <div className="fields-2">
           <NumberField label={tr('schedule.crew.electrical')} min={1} value={sch.crews.electrical} onChange={(v) => setCrew('electrical', Math.round(v))} />

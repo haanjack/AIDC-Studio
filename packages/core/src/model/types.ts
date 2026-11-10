@@ -2250,6 +2250,8 @@ export interface ModelPreset {
   contextLen: number;
   sourceUrl: string;
   sourceType: 'official-config';
+  /** ISO date this official public config was retrieved for comparison; not a model release date. */
+  configRetrieved?: string;
   // ── optional detail from r2-model-presets.json ──
   /** attention head dim when ≠ hiddenSize / numHeads (Qwen3, gpt-oss, GLM-4.5, Gemma 3) — use it for KV bytes */
   headDim?: number;

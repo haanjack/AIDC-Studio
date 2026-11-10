@@ -1,5 +1,6 @@
 // Stream T3 — 전력 패널 · 전력 플레인 · Max-Q · 단선 결선도 (한국어).
 const power: Record<string, string> = {
+  "power.task.inputs": "전압·배전 방식·이중화를 정하고 사용할 설비를 선택하세요. 아래에서 용량과 정상·장애 시나리오를 비교할 수 있습니다.",
   // 전력 예산 솔버 (가용 MW 입력 → 구성 산출)
   'power.budget.title': '전력 예산 솔버',
   'power.budget.hint': '이 부지가 실제로 확보할 수 있는 메가와트를 입력하세요. 솔버가 N-1 확정 용량이 정확히 그 값이 되도록 수전 피드를 기록한 뒤, 시설 부하가 예산에 들어가는 최대 팟 수까지 홀을 키웁니다.',
@@ -47,7 +48,7 @@ const power: Record<string, string> = {
   'power.budget.result.gpusPerMWBoth': '시설 기준 {facility} · 랙 할당 기준 {rack}',
   'power.budget.result.gpusPerMWFacilityOnly': '시설 기준 {facility}',
   'power.budget.result.gpusPerMWHint': '시설 기준은 기계·손실을 포함하고, 랙 기준은 Max-Q의 값으로 둘을 제외합니다.',
-  'power.params.title': '전력 설계 파라미터',
+  "power.params.title": "배전과 예비 용량 설정",
   'power.params.voltage': '배전 전압',
   'power.params.distribution': '배전 방식',
   'power.params.dist.busway': '오버헤드 버스웨이',
@@ -126,7 +127,7 @@ const power: Record<string, string> = {
   'power.overlay.toggle': '전력',
   'power.overlay.title': '전력 플레인 오버레이: A/B 버스웨이 회로 부하율 · 탭오프 · 피더 · 전기실',
 
-  'power.plane.title': '전력 플레인',
+  'power.plane.title': '공급 경로와 장애 시나리오',
   'power.plane.scenario': '시나리오',
   'power.plane.target': '대상',
   'power.plane.worstCase': '최악 조건 (자동)',

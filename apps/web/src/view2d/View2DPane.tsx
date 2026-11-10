@@ -4,7 +4,7 @@
 // tool, clearance findings, scale bar + north arrow + coordinate readout, SVG / PNG export. Keys are scoped to the pane
 // (data-keyscope="view2d"); consumed keys call preventDefault + stopPropagation.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { findCatalogItem, fmtLength, frameToWorld, rowGroupsFromEquipment, type DrawingCut, type ElevationTarget, type Rect, type Space2D } from '@aidc/core';
+import { findCatalogItem, fmtLength, frameToWorld, rowGroupsFromEquipment, type DrawingCut, type ElevationTarget, type Rect } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { translate, useT } from '../i18n/index.ts';
 import { Canvas2DRenderer, cutSegment, DEFAULT_FONT, type CutMarker, type OverlayState } from './renderer/Canvas2DRenderer.ts';
@@ -17,10 +17,11 @@ import { measureReadout, snapPoint, type Pt2 } from './measure.ts';
 import { equipmentTooltip, networkRoleLabel } from './equipmentTooltip.ts';
 import { downloadBlob, gesture2D, pane2D } from './runtime.ts';
 import { LayersPanel } from './LayersPanel.tsx';
-import { View2DTools } from './View2DToolbar.tsx';
+import { View2DModePicker, View2DTools } from './View2DToolbar.tsx';
 import { tokens } from './palette2d.ts';
 import type { BuildRequest, PrimInfo, Scene2D } from './scene.ts';
 import './view2d.css';
+import { hallPlanFrames, hallAutoFrames, hallViewKey } from '../app/hallViewCache.ts';
 
 const EQUIPMENT = new Set(['rack', 'unit']);
 const POWER = new Set(['busway', 'tapoff', 'circuit', 'feeder']);
@@ -52,7 +53,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const project = s.previewProject ?? s.project;
   const { analysis, hallId, selection } = s;
   const v = s.view2d;
-  const space: Space2D = v.mode === '3d' ? 'plan' : v.mode;
+  const space = v.mode;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const locale = project.locale ?? 'en';
   const hallCuts = useMemo(() => v.cuts.filter((c) => c.hallId === hall?.id), [v.cuts, hall?.id]);
@@ -83,12 +84,12 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const tipRef = useRef<HTMLDivElement>(null);
   const readoutRef = useRef<HTMLSpanElement>(null);
   const rendererRef = useRef<Canvas2DRenderer | null>(null);
-  const frames = useRef(new Map<string, View2DFrame>());
+  const frames = useRef(hallPlanFrames);
   // frames the user has not moved yet: refitted when the pane resizes (Split on / off, panel collapse, first layout).
   // value = the requested world rect (Open in 2D) or null = fit the scene
-  const autoFit = useRef(new Map<string, Rect | null>());
+  const autoFit = useRef(hallAutoFrames);
   const onResizeRef = useRef<() => void>(() => {});
-  const frameKey = `${hall?.id}|${space}|${space === 'section' ? `${activeCut?.id}|${activeCut?.look}|${activeCut?.axis}` : space === 'elevation' ? JSON.stringify(elevation) : ''}`;
+  const frameKey = `${hallViewKey(project.id, hall?.id ?? '')}|${space}|${space === 'section' ? `${activeCut?.id}|${activeCut?.look}|${activeCut?.axis}` : space === 'elevation' ? JSON.stringify(elevation) : ''}`;
   const frameKeyRef = useRef(frameKey);
   frameKeyRef.current = frameKey;
 
@@ -112,8 +113,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
 
   // canvas annotation text follows the document language (project.locale), chrome follows the UI language
   const northLabel = translate(locale, 'view2d.north');
-  const latest = useRef({ selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: v.split, measure });
-  latest.current = { selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: v.split, measure };
+  const latest = useRef({ selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure });
+  latest.current = { selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure };
 
   // ───────────── drawing ─────────────
 
@@ -341,7 +342,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
 
   // camera footprint in Split + Plan
   useEffect(() => {
-    if (!v.split || space !== 'plan') return;
+    if (!showToolbar || space !== 'plan') return;
     const id = setInterval(() => {
       const api = useApp.getState().viewerApi;
       try {
@@ -358,7 +359,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       }
     }, 250);
     return () => clearInterval(id);
-  }, [v.split, space, requestDraw]);
+  }, [showToolbar, space, requestDraw]);
 
   // ───────────── hover card text ─────────────
 
@@ -780,10 +781,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       cx = w.x;
       cy = w.y;
     }
-    if (!v.split) v.set({ split: true });
-    const go = () => useApp.getState().viewerApi?.flyTo({ x: cx - 5, y: cy - 5, z: cz + 5, yaw: 45, pitch: -35 });
-    if (v.split) go();
-    else setTimeout(go, 900);
+    st.openAnalysis3D({ split: true, focus: { pose: { x: cx - 5, y: cy - 5, z: cz + 5, yaw: 45, pitch: -35 } } });
   };
 
   let empty: ReactNode = null;
@@ -838,7 +836,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         <canvas ref={baseRef} className="v2d-base" />
         <canvas ref={overRef} className="v2d-overlay" />
       </div>
-      {showToolbar && <div className="v2d-pane-toolbar"><View2DTools /></div>}
+      {showToolbar && <div className="v2d-pane-toolbar"><View2DModePicker /><View2DTools /></div>}
       <LayersPanel />
       {empty && <div className="v2d-empty glass" data-v2d-empty>{empty}</div>}
       {error && !empty && <div className="v2d-empty glass">{t('view2d.error', { msg: error })}</div>}

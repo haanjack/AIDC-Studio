@@ -29,7 +29,7 @@ export interface FrameRequest {
 }
 
 export interface View2DState {
-  mode: ViewMode;
+  mode: Space2D;
   split: boolean;
   /** 3D pane share of the viewport in Split (0.2 … 0.8) */
   splitRatio: number;
@@ -75,7 +75,7 @@ const PERSIST: (keyof View2DState)[] = ['mode', 'split', 'splitRatio', 'splitAxi
 const LAYER_IDS = new Set<string>(LAYERS.map((l) => l.id));
 
 export const DEFAULT_VIEW2D: View2DState = {
-  mode: '3d',
+  mode: 'plan',
   split: false,
   splitRatio: 0.5,
   splitAxis: 'auto',
@@ -97,9 +97,10 @@ export const DEFAULT_VIEW2D: View2DState = {
 export function parseView2dState(raw: string | null): Partial<View2DState> {
   if (!raw) return {};
   try {
-    const o = JSON.parse(raw) as Partial<View2DState>;
+    const o = JSON.parse(raw) as Partial<Omit<View2DState, 'mode'>> & { mode?: unknown };
     const out: Partial<View2DState> = {};
-    if (o.mode === '3d' || o.mode === 'plan' || o.mode === 'section' || o.mode === 'elevation') out.mode = o.mode;
+    if (o.mode === '3d') out.mode = 'plan';
+    if (o.mode === 'plan' || o.mode === 'section' || o.mode === 'elevation') out.mode = o.mode;
     if (typeof o.split === 'boolean') out.split = o.split;
     if (typeof o.splitRatio === 'number' && o.splitRatio >= 0.2 && o.splitRatio <= 0.8) out.splitRatio = o.splitRatio;
     if (o.splitAxis === 'auto' || o.splitAxis === 'h' || o.splitAxis === 'v') out.splitAxis = o.splitAxis;
@@ -141,6 +142,8 @@ function persist(s: View2DState) {
 interface Host {
   view2d: View2DSlice;
   hallId: string;
+  analysis3dOpen: boolean;
+  openAnalysis3D(options?: { split?: boolean }): void;
   setHall(id: string): void;
 }
 type SetFn = (fn: (s: Host) => Partial<Host>) => void;
@@ -159,15 +162,16 @@ export function createView2dSlice(set: SetFn, get: GetFn): View2DSlice {
     ...init,
     set: patch,
     setMode(mode) {
+      if (mode === '3d') return get().openAnalysis3D();
       const v = get().view2d;
       // the Cut tool only draws on plans: leaving Plan returns it to Select (QA r4 view2d: Digit4 after Digit3 kept a dead Cut tool,
       // crosshair cursor and no marquee in Section / Elevation)
-      patch({ mode, ...(mode === '3d' ? { split: false } : {}), ...(mode !== 'plan' && v.tool === 'cut' ? { tool: 'select' as Tool2D } : {}) });
+      patch({ mode, ...(mode !== 'plan' && v.tool === 'cut' ? { tool: 'select' as Tool2D } : {}) });
     },
     toggleSplit() {
-      const v = get().view2d;
-      if (v.split) patch({ split: false });
-      else patch({ split: true, mode: v.mode === '3d' ? 'plan' : v.mode });
+      const host = get();
+      if (host.analysis3dOpen) patch({ split: !host.view2d.split });
+      else host.openAnalysis3D({ split: true });
     },
     setLayer(id, on) {
       const cur = new Set(get().view2d.layers);
@@ -234,8 +238,10 @@ export function createView2dSlice(set: SetFn, get: GetFn): View2DSlice {
     open(args) {
       const host = get();
       if (args.hallId && args.hallId !== host.hallId) host.setHall(args.hallId);
+      if (args.mode === '3d') return get().openAnalysis3D();
+      const mode = args.mode;
       const v = get().view2d;
-      const p: Partial<View2DState> = { mode: args.mode };
+      const p: Partial<View2DState> = { mode };
       if (args.cut) {
         const exists = v.cuts.some((c) => c.id === args.cut!.id);
         p.cuts = exists ? v.cuts.map((c) => (c.id === args.cut!.id ? { ...args.cut! } : c)) : [...v.cuts, { ...args.cut }];
@@ -243,7 +249,7 @@ export function createView2dSlice(set: SetFn, get: GetFn): View2DSlice {
       } else if (args.cutId && v.cuts.some((c) => c.id === args.cutId)) p.activeCutId = args.cutId;
       if (args.elevation) p.elevation = args.elevation;
       patch(p);
-      if (args.mode !== '3d') set((s) => ({ view2d: { ...s.view2d, frameRequest: { nonce: ++nonce, hallId: args.hallId ?? s.hallId, space: args.mode as Space2D, rect: args.frame ?? null } } }));
+      set((s) => ({ view2d: { ...s.view2d, frameRequest: { nonce: ++nonce, hallId: s.hallId, space: mode, rect: args.frame ?? null } } }));
     },
   };
 }

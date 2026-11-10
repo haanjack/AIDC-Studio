@@ -1,5 +1,7 @@
 // 데이터 홀 추가 · 이름 변경 · 복제 · 삭제 (한국어).
 const halls: Record<string, string> = {
+  "halls.tabs.label": "데이터 홀",
+  "halls.tabs.aria": "작업할 데이터 홀",
   'halls.new': '새 홀',
   'halls.newTitle': '새 데이터 홀 추가 (빈 홀 · 첫 번째 홀 크기 · 마지막 홀 옆에 배치)',
   'halls.manage': '홀 관리 (이름 변경 · 복제 · 삭제)',
@@ -35,6 +37,6 @@ const halls: Record<string, string> = {
   'halls.toast.added': '{name}을(를) 추가했습니다',
   'halls.toast.renamed': '홀 이름을 {name}(으)로 변경했습니다',
   'halls.toast.duplicated': '{name}(으)로 복제했습니다',
-  'halls.toast.removed': '{name}을(를) 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다',
+  'halls.toast.removed': '{name}을(를) 삭제했습니다. 되돌리기로 복원할 수 있습니다',
 };
 export default halls;

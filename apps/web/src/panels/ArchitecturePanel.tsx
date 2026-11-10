@@ -155,7 +155,8 @@ export function ArchitecturePanel() {
   return (
     <div>
       <Section title={t('architecture.setup.title')}>
-        <div className="card">
+        <div className="card" data-task-primary="architecture">
+          <p className="task-help">{t('architecture.task.inputs')}</p>
           <div className="fields-2">
             <div>
               <SelectField
@@ -169,6 +170,7 @@ export function ArchitecturePanel() {
                 <div className="small" style={{ padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 6, marginBottom: 8 }}>
                   <div className="row wrap"><strong>{platform.vendor} · {platform.model}</strong><SourceBadge source={platform.source} /></div>
                   {psum && <div>{psum.plain}</div>}
+                  <details><summary>{t('architecture.task.specs')}</summary>
                   {psum && (
                     <div className="muted">
                       {t('architecture.summary.class', { class: psum.className })}
@@ -177,6 +179,8 @@ export function ArchitecturePanel() {
                   )}
                   {psum && psum.specs.length > 0 && <div className="muted">{t('architecture.summary.specs', { specs: psum.specs.join(', ') })}</div>}
                   <div className="muted">{platform.dims.w} × {platform.dims.d} × {platform.dims.h} m · {fmtInt(platform.weightKg)} kg · {platform.formFactor?.rack ?? t('architecture.value.undeclared')}</div>
+                  </details>
+
                 </div>
               )}
               <SelectField
@@ -202,7 +206,7 @@ export function ArchitecturePanel() {
               {template && (
                 <div className="small" style={{ padding: '7px 9px', borderLeft: `3px solid ${valid ? 'var(--good)' : 'var(--critical)'}`, background: 'var(--surface-2)' }} data-architecture-compat={valid ? 'ok' : 'blocked'}>
                   <div className="row wrap"><strong>{valid ? t('architecture.compat.ok') : t('architecture.compat.blocked')}</strong><SourceBadge source={template.source} />{registered && <span className="badge">{t('architecture.compat.registered')}</span>}</div>
-                  <div className="muted">{template.description}</div>
+                  <details><summary>{t('architecture.task.template')}</summary><div className="muted">{template.description}</div></details>
                   {!valid && eligibility?.reasons.map((r) => <div key={r.rule}>• {t('architecture.compat.reason', { reason: uiLocale === 'ko' ? r.ko : r.en })}</div>)}
                 </div>
               )}
@@ -218,6 +222,11 @@ export function ArchitecturePanel() {
             </div>
           )}
 
+          <div className="row wrap" style={{ marginTop: 12 }}>
+            <button className="btn primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
+            <button className="btn" disabled={!valid || !sizing} onClick={() => handoff('site')}><Icon name="site" size={14} />{t('architecture.action.site')}</button>
+            <span className="hint">{t('architecture.action.hint')}</span>
+          </div>
           {scaleUp && scaleUp.kind !== 'none' && (
             <div
               className="small"
@@ -250,14 +259,12 @@ export function ArchitecturePanel() {
             </div>
           )}
 
-          <div className="row wrap" style={{ marginTop: 12 }}>
-            <button className="btn primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
-            <button className="btn" disabled={!valid || !sizing} onClick={() => handoff('site')}><Icon name="site" size={14} />{t('architecture.action.site')}</button>
-            <span className="hint">{t('architecture.action.hint')}</span>
-          </div>
+
         </div>
       </Section>
 
+      <details className="task-reference" data-architecture-reference>
+        <summary>{t('architecture.baseline.title')}</summary>
       <Section title={t('architecture.baseline.title')}>
         <div className="card">
           <p className="hint" style={{ marginTop: 0 }}>{t('architecture.baseline.desc')}</p>
@@ -282,6 +289,8 @@ export function ArchitecturePanel() {
           </p>
         </div>
       </Section>
+      </details>
+
     </div>
   );
 }

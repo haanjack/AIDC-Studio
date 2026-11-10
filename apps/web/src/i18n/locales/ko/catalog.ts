@@ -1,8 +1,11 @@
 // i18n 네임스페이스 'catalog' (스트림 T5): 카탈로그 패널, 랙 블루프린트, 저장 위치 안내, 패널 접기.
 const catalog: Record<string, string> = {
+  "catalog.task.items": "장비를 검색해 사양과 출처를 확인하세요. 기본 장비를 바꾸려면 사본을 만들어 저장 대상을 선택합니다.",
+  "catalog.task.cables": "케이블의 속도·매체·길이·단가를 확인하거나 직접 등록합니다. 저장한 항목을 네트워크와 배치에 사용할 수 있습니다.",
+  "catalog.task.composer": "섀시와 부품을 조합해 장비 사양을 만듭니다. 완성한 구성을 저장한 뒤 컴퓨트 구성이나 배치에서 선택하세요.",
   // ── 패널 접기 (F4) ──
   'catalog.shell.collapse': '패널 접기',
-  'catalog.shell.collapseTooltip': '패널 접기 — 3D 뷰포트 전체 폭 ({shortcut})',
+  'catalog.shell.collapseTooltip': '패널 접기 · 2D 보기 전체 폭 ({shortcut})',
   'catalog.shell.expand': '패널 펼치기',
   'catalog.shell.expandTooltip': '패널 펼치기 ({shortcut})',
 

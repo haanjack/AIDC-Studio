@@ -46,12 +46,22 @@ export function OverviewPanel() {
   return (
     <div>
       <DataChangeNotice />
-      <div className="card" style={{ marginTop: 4 }}>
-        <div className="secondary" style={{ fontSize: 12 }}>{t('overview.hero.totalGpus')}</div>
-        <div className="hero">{fmtInt(s.gpus)}</div>
-        <div className="muted" style={{ marginTop: 4 }}>
-          {t('overview.hero.line', { gpuRacks: t('overview.hero.gpuRacks', { n: fmtInt(s.gpuRacks) }), racks: t('overview.hero.racks', { n: fmtInt(s.racks) }), halls: t('overview.hero.halls', { n: s.halls }), location: project.site.location })}
-          {(s.acceleratorChips ?? 0) > 0 && t('overview.hero.accelerators', { n: fmtInt(s.acceleratorChips ?? 0) })}
+      <div className="card overview-review" data-task-primary="overview">
+        <div>
+          <div className="secondary" style={{ fontSize: 12 }}>{t('overview.hero.totalGpus')}</div>
+          <div className="overview-gpu-count">{fmtInt(s.gpus)}</div>
+          <div className="muted" style={{ marginTop: 4 }}>
+            {t('overview.hero.line', { gpuRacks: t('overview.hero.gpuRacks', { n: fmtInt(s.gpuRacks) }), racks: t('overview.hero.racks', { n: fmtInt(s.racks) }), halls: t('overview.hero.halls', { n: s.halls }), location: project.site.location })}
+            {(s.acceleratorChips ?? 0) > 0 && t('overview.hero.accelerators', { n: fmtInt(s.acceleratorChips ?? 0) })}
+          </div>
+        </div>
+        <div className="overview-review-actions">
+          <p className="task-help">{t('overview.task.review')}</p>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn primary sm" onClick={() => setPage('layout')}>{t('overview.task.layout')}</button>
+            <button className="btn sm" onClick={() => setPage('workload')}>{t('overview.task.workload')}</button>
+            <button className="btn sm" onClick={() => document.getElementById('overview-design-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('overview.task.issues', { n: s.errors + s.warnings })}</button>
+          </div>
         </div>
       </div>
 
@@ -68,13 +78,15 @@ export function OverviewPanel() {
         />
       </div>
 
-      <Section title={t('ipmap.links.title')}>
-        <div className="row wrap" style={{ gap: 8 }}>
-          <button className="btn sm primary" data-ro-allow data-open-ipmap onClick={openIpMap}>{t('ipmap.links.open')}</button>
-          <span className="hint">{t('ipmap.links.hint')}</span>
+
+<div id="overview-design-issues">      <Section title={t('overview.issues.title')} actions={<button className="btn ghost sm" onClick={() => setPage('layout')}>{t('overview.issues.goLayout')}</button>}>
+        <div className="card">
+          {/* autosize v2 2차: issues with a one-click remedy first ("Fix all" for the safe ones), then the rest with the reason there is none */}
+          <IssueFixes issues={analysis.issues.filter((issue) => issue.severity !== 'info')} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
         </div>
       </Section>
 
+</div>
       <Section title={<><Term id="n-1-feed">{t('overview.headroom.utility')}</Term> · <Term id="white-space">{t('overview.headroom.whiteSpace')}</Term> {t('overview.headroom.suffix')}</>}>
         <div className="card">
           <div className="row"><span className="grow"><Term id="n-1-feed">{t('overview.headroom.utilityCapacity')}</Term> {t('overview.headroom.reqAvail')}</span><span className="secondary nowrap">{fmt2(p.utilityRequiredMVA)} / {fmt2(p.utilityAvailableMVA)} MVA · {fmtPct(utilRatio)}</span></div>
@@ -96,13 +108,10 @@ export function OverviewPanel() {
         </div>
       </Section>
 
-      <Section title={t('overview.issues.title')} actions={<button className="btn ghost sm" onClick={() => setPage('layout')}>{t('overview.issues.goLayout')}</button>}>
-        <div className="card">
-          {/* autosize v2 2차: issues with a one-click remedy first ("Fix all" for the safe ones), then the rest with the reason there is none */}
-          <IssueFixes issues={analysis.issues} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
-        </div>
-      </Section>
-
+      <details className="task-reference" data-overview-reference>
+        <summary>{t('overview.task.information', { n: analysis.issues.filter((issue) => issue.severity === 'info').length })}</summary>
+        <IssueFixes issues={analysis.issues.filter((issue) => issue.severity === 'info')} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
+      </details>
       <Section title={t('standards.ui.checks.title')}>
         <div className="card"><StandardsChecksView /></div>
       </Section>
@@ -120,6 +129,12 @@ export function OverviewPanel() {
         </div>
       </Section>
 
+      <Section title={t('ipmap.links.title')}>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button className="btn sm primary" data-ro-allow data-open-ipmap onClick={openIpMap}>{t('ipmap.links.open')}</button>
+          <span className="hint">{t('ipmap.links.hint')}</span>
+        </div>
+      </Section>
       <Section title={t('overview.config.title')}>
         <div className="card">
           {[...counts].sort((a, b) => b[1] - a[1]).map(([k, v]) => (

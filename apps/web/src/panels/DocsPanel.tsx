@@ -29,7 +29,7 @@ export function DocsPanel() {
   const replaceProject = useApp((s) => s.replaceProject);
   const serverOnline = useApp((s) => s.serverOnline);
   const thermal = useApp((s) => s.thermal);
-  const viewerApi = useApp((s) => s.viewerApi);
+  const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const notify = useApp((s) => s.notify);
   const setLocale = useApp((s) => s.setLocale);
   const [busy, setBusy] = useState<string | null>(null);
@@ -161,7 +161,7 @@ export function DocsPanel() {
   return (
     <div className="grid-auto" style={{ gridTemplateColumns: 'minmax(360px, 460px) 1fr' }}>
       <div>
-        <div className="card" data-docs-design>
+        <div className="card" data-docs-design data-task-primary="docs">
           <div className="row" style={{ marginBottom: 6 }}>
             <h3 style={{ margin: 0 }}>{t('docs.design.title')}</h3>
             <span className="grow" />
@@ -235,8 +235,7 @@ export function DocsPanel() {
             </div>
           ))}
           <div className="row wrap" style={{ marginTop: 10 }}>
-            <button className="btn sm" disabled={!viewerApi} onClick={async () => { if (!viewerApi) return; const buf = await viewerApi.exportGlb(); downloadBlob(new Blob([buf], { type: 'model/gltf-binary' }), `${project.id}.glb`); }}><Icon name="cube" size={13} />{t('docs.export.glb')}</button>
-            <button className="btn sm" disabled={!viewerApi} onClick={() => { if (!viewerApi) return; const url = viewerApi.screenshot(); fetch(url).then((r) => r.blob()).then((b) => downloadBlob(b, `${project.id}.png`)); }}><Icon name="camera" size={13} />{t('docs.export.screenshot')}</button>
+            <button className="btn sm" data-ro-allow data-docs-analysis onClick={() => openAnalysis3D()}><Icon name="cube" size={13} />{t('shell.analysis.export')}</button>
           </div>
         </div>
 

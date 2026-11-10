@@ -39,7 +39,7 @@ const drawings: Record<string, string> = {
   'drawings.list.count': '전체 {total}장 중 {n}장',
   'drawings.list.aria': '도면 시트',
   'drawings.list.noMatch': '검색어나 필터에 맞는 시트가 없습니다.',
-  'drawings.list.collapse': '시트 목록 접기 (F)',
+  'drawings.list.collapse': '시트 목록 접기 ({key})',
   'drawings.list.expand': '시트 목록 펼치기',
   'drawings.list.resize': '시트 목록 너비 조절',
   'drawings.rail.open': '시트 목록 열기',

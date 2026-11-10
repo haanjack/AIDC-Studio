@@ -16,7 +16,12 @@ import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } f
 import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
 // v2-2 project management helpers (pure)
 import { apiErrorInfo, pickFallbackProject } from '../app/projectMenu.ts';
+import { resetHallViewCache } from '../app/hallViewCache.ts';
+import type { View2DState } from '../view2d/store.ts';
 import { createView2dSlice, type View2DSlice } from '../view2d/store.ts';
+import type { CameraPose } from '../viewer/types.ts';
+
+export type NavigationMode = 'detailed' | 'compact';
 
 export type PageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
 /** Application chrome theme. Drawing sheets and the 2D renderer keep their own paper/dark controls. */
@@ -55,6 +60,15 @@ interface ThermalState {
 }
 
 
+interface HallWorkspace {
+  selection: string[];
+  cameraPreset: CameraPreset;
+  cameraMode: CameraMode;
+  view: Pick<View2DState, 'mode' | 'split' | 'activeCutId' | 'elevation' | 'depth'>;
+}
+
+export type AnalysisFocus = { equipmentId: string } | { pose: Partial<CameraPose> };
+
 export interface AppState {
   project: Project;
   past: Project[];
@@ -66,6 +80,7 @@ export interface AppState {
   analysisError: string | null;
   analysisMs: number;
   hallId: string;
+  hallWorkspaces: Record<string, HallWorkspace>;
   page: PageId;
   selection: string[];
   editMode: boolean;
@@ -76,6 +91,8 @@ export interface AppState {
   /** S4 fly camera (PROPOSAL-v2 §3.9): 'orbit' | 'fly' */
   cameraMode: CameraMode;
   panelWide: boolean;
+  analysis3dOpen: boolean;
+  analysisFocus: AnalysisFocus | null;
   viewerApi: ViewerApi | null;
   thermal: ThermalState;
   toast: { id: number; kind: 'info' | 'error' | 'ok'; text: string } | null;
@@ -123,7 +140,9 @@ export interface AppState {
   setCamera(p: CameraPreset): void;
   setCameraMode(m: CameraMode): void;
   setPanelWide(v: boolean): void;
-  setViewerApi(api: ViewerApi): void;
+  openAnalysis3D(options?: { split?: boolean; focus?: AnalysisFocus }): void;
+  closeAnalysis3D(): void;
+  setViewerApi(api: ViewerApi | null): void;
   setThermalOptions(patch: Partial<ThermalOptions>): void;
   startThermal(): void;
   cancelThermal(): void;
@@ -159,6 +178,9 @@ export interface AppState {
   /** Application chrome theme; persisted per browser and independent of project data. */
   theme: AppTheme;
   setTheme(theme: AppTheme): void;
+  /** Navigation labels and explanations; a browser preference, independent of project data. */
+  navigationMode: NavigationMode;
+  setNavigationMode(mode: NavigationMode): void;
   /** Catalog asks Platform & design units to preselect this GPU rack asset. */
   pendingArchitectureRackId: string | null;
   setPendingArchitectureRackId(id: string | null): void;
@@ -223,6 +245,7 @@ function setLibraryCache(lib: CatalogLibrary) {
 const LOCAL_KEY = 'aidc:project';
 const PANEL_COLLAPSED_KEY = 'aidc:panelCollapsed';
 const THEME_KEY = 'aidc:theme';
+const NAVIGATION_MODE_KEY = 'aidc:navigationMode';
 const UI_LOCALE_KEY = 'aidc:uiLocale';
 const LAST_ID_KEY = 'aidc:lastProjectId';
 const HISTORY_LIMIT = 60;
@@ -301,6 +324,7 @@ export const useApp = create<AppState>((set, get) => ({
   analysisError: null,
   analysisMs: 0,
   hallId: initial.halls[0].id,
+  hallWorkspaces: {},
   page: 'overview',
   view2d: createView2dSlice(set as unknown as Parameters<typeof createView2dSlice>[0], get as unknown as Parameters<typeof createView2dSlice>[1]),
   selection: [],
@@ -310,7 +334,9 @@ export const useApp = create<AppState>((set, get) => ({
   cameraPreset: 'iso',
   cameraNonce: 0,
   cameraMode: 'orbit',
-  panelWide: false,
+  panelWide: true,
+  analysis3dOpen: false,
+  analysisFocus: null,
   viewerApi: null,
   thermal: {
     status: 'idle',
@@ -387,6 +413,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   replaceProject(loaded) {
+    resetHallViewCache();
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
     const p = normalizeLoadedProject(upgradeProject(loaded));
@@ -395,6 +422,10 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(p);
     set({
       project: p,
+      hallWorkspaces: {},
+      analysis3dOpen: false,
+      analysisFocus: null,
+      viewerApi: null,
       past: [],
       future: [],
       dirty: false,
@@ -430,6 +461,7 @@ export const useApp = create<AppState>((set, get) => ({
     const prev = past[past.length - 1];
     activateCatalog(prev);
     set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, thermal: withHallThermal(get().thermal, prev) });
+    if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
     get().runAnalysis();
     scheduleSave(get);
   },
@@ -441,6 +473,7 @@ export const useApp = create<AppState>((set, get) => ({
     const next = future[0];
     activateCatalog(next);
     set({ project: next, past: [...past, project], future: future.slice(1), dirty: true, thermal: withHallThermal(get().thermal, next) });
+    if (next.halls[0] && !next.halls.some((hall) => hall.id === get().hallId)) get().setHall(next.halls[0].id);
     get().runAnalysis();
     scheduleSave(get);
   },
@@ -483,13 +516,30 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   setPage(page) {
-    const wideByDefault: PageId[] = ['architecture', 'power', 'cost', 'schedule', 'docs', 'workload', 'catalog', 'drawings'];
-    set({ page, panelWide: wideByDefault.includes(page) });
+    set({ page, panelWide: page !== 'layout' });
   },
   setHall(hallId) {
-    const hall = get().project.halls.find((h) => h.id === hallId);
-    const hasReturnPlenum = (hall?.ceilingPlenumHeight ?? 0) > 0;
-    set({ hallId, selection: [], thermal: { ...get().thermal, options: { ...get().thermal.options, hallId, includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, result: null, status: 'idle' } });
+    const state = get();
+    const hall = state.project.halls.find((h) => h.id === hallId);
+    if (!hall || hallId === state.hallId) return;
+    if (state.thermal.status === 'running') state.cancelThermal();
+    const view = state.view2d;
+    const workspaces = { ...state.hallWorkspaces, [state.hallId]: {
+      selection: [...state.selection], cameraPreset: state.cameraPreset, cameraMode: state.cameraMode,
+      view: { mode: view.mode, split: view.split, activeCutId: view.activeCutId, elevation: view.elevation, depth: view.depth },
+    } };
+    const saved = workspaces[hallId];
+    const hasReturnPlenum = (hall.ceilingPlenumHeight ?? 0) > 0;
+    const selection = (saved?.selection ?? []).filter((id) => state.project.equipment.some((e) => e.id === id && e.hallId === hallId));
+    const activeCutId = saved?.view.activeCutId;
+    set({
+      hallId, hallWorkspaces: workspaces, selection, analysisFocus: null,
+      cameraPreset: saved?.cameraPreset ?? 'iso', cameraMode: saved?.cameraMode ?? 'orbit',
+      view2d: { ...view, ...(saved?.view ?? { activeCutId: null, elevation: null }),
+        activeCutId: activeCutId && view.cuts.some((cut) => cut.id === activeCutId && cut.hallId === hallId) ? activeCutId : null,
+        frameRequest: null },
+      thermal: { ...state.thermal, options: { ...state.thermal.options, hallId, includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
+    });
   },
   select(id, additive = false) {
     if (id === null) return set({ selection: [] });
@@ -525,6 +575,12 @@ export const useApp = create<AppState>((set, get) => ({
   },
   setPanelWide(panelWide) {
     set({ panelWide });
+  },
+  openAnalysis3D({ split = false, focus } = {}) {
+    set((state) => ({ analysis3dOpen: true, analysisFocus: focus ?? null, view2d: { ...state.view2d, split } }));
+  },
+  closeAnalysis3D() {
+    set((state) => ({ analysis3dOpen: false, analysisFocus: null, viewerApi: null, view2d: { ...state.view2d, split: false } }));
   },
   setViewerApi(viewerApi) {
     set({ viewerApi });
@@ -622,6 +678,11 @@ export const useApp = create<AppState>((set, get) => ({
   setTheme(theme) {
     safeLocal(() => localStorage.setItem(THEME_KEY, theme), undefined);
     set({ theme });
+  },
+  navigationMode: safeLocal(() => localStorage.getItem(NAVIGATION_MODE_KEY) === 'compact' ? 'compact' : 'detailed', 'detailed' as NavigationMode),
+  setNavigationMode(navigationMode) {
+    safeLocal(() => localStorage.setItem(NAVIGATION_MODE_KEY, navigationMode), undefined);
+    set({ navigationMode });
   },
   pendingArchitectureRackId: null,
   setPendingArchitectureRackId(id) {

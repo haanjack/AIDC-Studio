@@ -10,6 +10,7 @@ import { collabApi, PAGE_IDS, type LlmStatus } from '../app/collab.ts';
 import { commonHeaders } from '../app/session.ts';
 import { Markdown } from './markdown.tsx';
 import { openHelpTerm, useHelp } from './HelpDrawer.tsx';
+import { useSettings } from '../app/settings.ts';
 
 interface Msg {
   id: number;
@@ -223,7 +224,6 @@ export function AssistantDrawer() {
   const { t } = useI18n();
   const a = useAssistant();
   const [input, setInput] = useState('');
-  const [showSettings, setShowSettings] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const streaming = a.messages.some((m) => m.streaming);
 
@@ -274,11 +274,10 @@ export function AssistantDrawer() {
           <span className="dot" /><span className="label">{statusText}</span>
         </div>
         <span className="grow" />
-        <button className={`btn ghost sm ${showSettings ? 'active' : ''}`} onClick={() => setShowSettings(!showSettings)} title={t('shell.assistant.settings')} data-assistant-settings>⚙</button>
+        <button className="btn ghost sm" onClick={() => useSettings.getState().show('ai')} title={t('shell.assistant.settings')} aria-label={t('shell.assistant.settings')} data-assistant-settings>⚙</button>
         <button className="btn ghost sm" onClick={() => { controller?.abort(); a.clear(); }} disabled={!a.messages.length}>{t('shell.assistant.clear')}</button>
         <button className="btn ghost sm" onClick={() => useApp.getState().setAssistantOpen(false)} aria-label={t('shell.help.close')}>✕</button>
       </div>
-      {showSettings && <AssistantSettings />}
       {st?.locality === 'remote' && <div className="assistant-warn" data-remote-warning>{t('shell.assistant.remoteWarning', { host: st.host })}</div>}
       <div className="help-body" ref={listRef}>
         {!a.messages.length ? <div className="hint" style={{ lineHeight: 1.6 }}>{t('shell.assistant.empty')}</div> : (
@@ -337,7 +336,7 @@ function MessageView({ m }: { m: Msg }) {
   );
 }
 
-function AssistantSettings() {
+export function AssistantSettings() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
   const [baseUrl, setBaseUrl] = useState('');

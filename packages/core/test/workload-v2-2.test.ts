@@ -173,13 +173,30 @@ describe('model presets (self-contained dataset, citations re-sourced in N2b)', 
       expect(b.sourceUrl, b.id).toMatch(/^https:\/\//);
       if (/MLPerf/.test(b.suite)) {
         expect(b.suite, b.id).toContain('MLPerf®');
-        expect(b.retrieved, b.id).toBe('2026-09-15');
+        expect(b.retrieved, b.id).toBe('2026-11-11');
         expect(b.notes ?? '', b.id).toContain('not verified by MLCommons Association');
       }
     }
     expect(findBenchmark('mlperf-t60-llama405b-gb300-512-eth')!.resultId).toBe('6.0-0013');
     expect(findBenchmark('mlperf-t60-dsv3-gb300-512')!.resultId).toBe('6.0-0102');
     expect(MLPERF_NOTICE.trademark).toContain('registered trademark of MLCommons Association');
+  });
+
+  it('keeps historical measurement dates and distinguishes output throughput from API total throughput', () => {
+    for (const [id, date, gpus, output] of [
+      ['ix-dsr1-8k1k-h200-fp8', '2026-03-23', 16, 330.7433719910404],
+      ['ix-dsr1-8k1k-gb200-fp4', '2026-03-23', 44, 3923.7273577760693],
+      ['ix-dsr1-8k1k-mi355x-fp4', '2026-05-31', 16, 1815.1030304834485],
+    ] as const) {
+      const row = findBenchmark(id)!;
+      expect(row.round).toBe(date);
+      expect(row.retrieved).toBe('2026-11-11');
+      expect(row.accelerators).toBe(gpus);
+      expect(row.unit).toBe('output tokens/s/decode GPU');
+      expect(row.value).toBe(output);
+      expect(row.derived?.outputTokensPerSecPerGpu).toBe(row.value);
+      expect(row.derived!.tokensPerSecPerGpu).toBeGreaterThan(row.value);
+    }
   });
 
   it('preset → blueprint fields carry head_dim and the attention pattern', () => {

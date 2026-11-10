@@ -1,5 +1,11 @@
 // Network panel — English UI strings (stream T2). Keys prefixed 'network.'.
 const en: Record<string, string> = {
+  "network.task.fabric": "Choose compute, storage and management networks and their switches. Inspect link counts, bandwidth and cable quantities in the results.",
+  "network.task.clusters": "Group halls and equipment that communicate as one cluster. Joining or splitting halls changes inter-hall connectivity and communication costs.",
+  "network.task.placement": "Compare network equipment locations and routing. Review the selected hall’s placement alongside project-wide connections.",
+  "network.task.traffic": "Choose a workload and inspect communication bottlenecks. Distinguish measured calibration from analytical assumptions.",
+  "network.task.schedule": "Review cable endpoints, media and lengths, then export the connection schedule you need.",
+  "network.task.ip": "Review device and port IP assignments. Filter by network and location to find conflicts or missing addresses.",
   // evidence badges
   'network.src.measured-paper': 'Measured (paper)',
   'network.src.vendor-claim': 'Vendor claim',
@@ -13,7 +19,7 @@ const en: Record<string, string> = {
   'network.src.user': 'User input',
 
   // tabs, tiers, pills
-  'network.tab.fabric': 'Fabric',
+  "network.tab.fabric": "Connections",
   'network.tab.clusters': 'Clusters',
   'network.tab.placement': 'Placement',
   'network.tab.traffic': 'Traffic',

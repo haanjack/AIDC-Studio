@@ -81,8 +81,7 @@ function useFocusPower() {
     st.setSelection(eq);
     st.setPowerHighlight(highlight);
     if (!st.overlays.powerPaths) st.setOverlays({ powerPaths: true });
-    if (st.panelWide) st.setPanelWide(false);
-    if (eq[0]) setTimeout(() => useApp.getState().viewerApi?.focusEquipment(eq[0]), 60);
+    st.openAnalysis3D({ focus: eq[0] ? { equipmentId: eq[0] } : undefined });
   }, []);
 }
 
@@ -113,12 +112,9 @@ export function PowerPanel() {
 
   return (
     <div className="grid-auto">
-      <div className="card" style={{ gridColumn: '1 / -1' }} data-power-standards-checks>
-        <h3>{tr('standards.ui.checks.title')}</h3>
-        <StandardsChecksView families={['rack', 'power']} />
-      </div>
-      <div className="card">
+      <div className="card task-primary" style={{ gridColumn: '1 / -1' }} data-task-primary="power">
         <h3>{tr('power.params.title')}</h3>
+        <p className="task-help">{tr('power.task.inputs')}</p>
         <div className="fields-2">
           <div>
             <SelectField label={tr('power.params.voltage')} value={pw.distributionVoltageV} options={[415, 480, 400, 380].map((v) => ({ value: v as PowerDesign['distributionVoltageV'], label: `${v} V` }))} onChange={(v) => set('distributionVoltageV', v)} />
@@ -232,6 +228,12 @@ export function PowerPanel() {
           <OneLineCard analysis={analysis} result={result} tr={tr} />
         </>
       )}
+
+      <div className="card" style={{ gridColumn: '1 / -1' }} data-power-standards-checks>
+        <h3>{tr('standards.ui.checks.title')}</h3>
+        <StandardsChecksView families={['rack', 'power']} />
+      </div>
+
     </div>
   );
 }

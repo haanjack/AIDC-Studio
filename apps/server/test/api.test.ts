@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import JSZip from 'jszip';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { termRe } from '../../../packages/core/test/guard-terms.ts';
 import type { Project } from '../../../packages/core/src/index.ts';
 import { buildServer } from '../src/app.ts';
@@ -48,6 +48,30 @@ describe('meta', () => {
     const res = await app.inject({ method: 'GET', url: '/api/inferencex/benchmarks?presetId=kimi-k2' });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: expect.stringContaining('exact InferenceX model mapping') });
+  });
+
+  it('refreshes public measurements explicitly, retains fetch time on cache hits, and preserves cache on upstream failure', async () => {
+    const upstream = vi.spyOn(globalThis, 'fetch');
+    const url = '/api/inferencex/benchmarks?presetId=gpt-oss-120b';
+    try {
+      upstream.mockResolvedValueOnce(new Response(JSON.stringify([{ id: 'first', date: '2026-08-22' }])));
+      const first = (await app.inject({ method: 'GET', url: `${url}&refresh=true` })).json();
+      expect(first).toMatchObject({ cached: false, rows: [{ id: 'first', date: '2026-08-22' }] });
+      expect(Number.isFinite(Date.parse(first.fetchedAt))).toBe(true);
+      const cached = (await app.inject({ method: 'GET', url })).json();
+      expect(cached).toEqual({ ...first, cached: true });
+      expect(upstream).toHaveBeenCalledTimes(1);
+
+      upstream.mockResolvedValueOnce(new Response(JSON.stringify([{ id: 'refreshed', date: '2026-11-08' }])));
+      const refreshed = (await app.inject({ method: 'GET', url: `${url}&refresh=true` })).json();
+      expect(refreshed).toMatchObject({ cached: false, rows: [{ id: 'refreshed', date: '2026-11-08' }] });
+      expect(upstream).toHaveBeenCalledTimes(2);
+      upstream.mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
+      expect((await app.inject({ method: 'GET', url: `${url}&refresh=true` })).statusCode).toBe(502);
+      expect((await app.inject({ method: 'GET', url })).json()).toEqual({ ...refreshed, cached: true });
+    } finally {
+      upstream.mockRestore();
+    }
   });
 });
 

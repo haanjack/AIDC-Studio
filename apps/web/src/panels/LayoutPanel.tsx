@@ -70,7 +70,8 @@ const OBJECTIVES: LayoutPolicy['objective'][] = ['max-gpus', 'min-cable', 'token
 
 function initialForm(project: Project, hallId: string): GenForm {
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
-  const o = layoutOptionsFromProject(project, hall);
+  // An empty hall has no saved layout policy. Initialize its form from the template shown in the picker.
+  const o = layoutOptionsFromProject(project, hall, { templateId: hall.layoutPolicy?.templateId ?? DEFAULT_TEMPLATE_ID });
   const hasServices = !!o.services && (o.services.storageRacks + o.services.cpuRacks + o.services.mgmtRacks > 0 || hallEquipment(project, hallId).length === 0);
   const orientation = o.orientation ?? 'x';
   const walls = (o.crahWalls as Wall[] | undefined) ?? rowEndWalls(orientation);
@@ -183,7 +184,7 @@ export function LayoutPanel() {
   const setSelection = useApp((s) => s.setSelection);
   const editMode = useApp((s) => s.editMode);
   const setEditMode = useApp((s) => s.setEditMode);
-  const viewerApi = useApp((s) => s.viewerApi);
+  const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const notify = useApp((s) => s.notify);
   const setGrowth = useApp((s) => s.setGrowth);
   const previewProject = useApp((s) => s.previewProject);
@@ -530,9 +531,13 @@ export function LayoutPanel() {
   return (
     <div>
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
-        <div className="card">
+        <div className="card" data-task-primary="layout">
+          <div className="row wrap layout-task-entry">
+            <p className="task-help">{t('layout.task.inputs')}</p>
+            <button className="btn ghost sm" data-ro-allow onClick={() => document.getElementById('layout-add-equipment')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="plus" size={13} />{t('layout.add.title')}</button>
+          </div>
           <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8, marginBottom: 8, padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 6 }} data-architecture-handoff>
-            <span className="small">{t('layout.architecture.link', { platform: findCatalogItem(form.template.gpuRackCatalogId)?.name ?? form.template.gpuRackCatalogId, template: tplInfo?.name ?? form.templateId })}</span>
+            <span className="small">{t('layout.task.hardware')}</span>
             <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('layout.architecture.edit')}</button>
           </div>
           {sizingSuggestion && (
@@ -670,6 +675,8 @@ export function LayoutPanel() {
                   {gridReasonLine(t, gridChoice)}
                 </p>
               )}
+              <details className="task-reference" data-layout-details>
+                <summary>{t('layout.task.details')}</summary>
               <SelectField label={t('layout.field.crahStrategy')} value={form.crahStrategy} options={STRATEGIES.map((s) => ({ value: s, label: t(`layout.strategy.${s}`) }))} onChange={(v) => setForm({ ...form, crahStrategy: v })} />
               {/* QA autosize v2 2차: the four wall buttons overflowed the narrow form column (EN "All 4" past the card edge) — let them wrap */}
               <style>{'[data-crah-walls] .seg { display: flex; flex-wrap: wrap; max-width: 100%; } [data-crah-walls] .seg button { flex: 1 1 auto; white-space: nowrap; }'}</style>
@@ -684,6 +691,8 @@ export function LayoutPanel() {
               <NumberField label={t('layout.field.podsPerWave')} min={1} value={form.podsPerWave} onChange={(v) => setForm({ ...form, podsPerWave: Math.round(v) })} />
               <NumberField label={t('layout.field.waveStart')} min={1} value={form.waveStart} onChange={(v) => setForm({ ...form, waveStart: Math.round(v) })} />
               <NumberField label={t('layout.field.margin')} unit="m" step={0.1} value={form.marginM} onChange={(v) => setForm({ ...form, marginM: v })} />
+              </details>
+
             </div>
           </div>
           <div className="row wrap" style={{ marginTop: 8, gap: 14 }}>
@@ -801,6 +810,7 @@ export function LayoutPanel() {
         </div>
       </Section>
 
+      <div id="layout-add-equipment">
       <Section title={t('layout.add.title')}>
         <div className="row">
           <div className="grow"><Select value={addId} options={catalogItems().filter((c) => PLACEABLE.includes(c.category)).map((c) => ({ value: c.id, label: `${t(`layout.cat.${c.category}`)} · ${c.name}` }))} onChange={setAddId} /></div>
@@ -817,6 +827,7 @@ export function LayoutPanel() {
           }}><Icon name="plus" size={14} />{t('layout.add.button')}</button>
         </div>
       </Section>
+      </div>
 
       {selected.length > 0 && (
         <Section title={single ? t('layout.sel.titleOne', { tag: single.tag }) : t('layout.sel.titleMany', { n: selected.length })} actions={<button className="btn ghost sm" onClick={() => select(null)}>{t('layout.sel.clear')}</button>}>
@@ -827,7 +838,7 @@ export function LayoutPanel() {
                   <strong>{singleItem.name}</strong>
                   <SourceBadge source={singleItem.source} />
                   <span className="grow" />
-                  <button className="btn ghost sm" onClick={() => viewerApi?.focusEquipment(single.id)}><Icon name="camera" size={13} />{t('layout.sel.focus')}</button>
+                  <button className="btn ghost sm" data-ro-allow onClick={() => openAnalysis3D({ focus: { equipmentId: single.id } })}><Icon name="camera" size={13} />{t('layout.sel.focus')}</button>
                 </div>
                 <div className="hint" style={{ marginBottom: 6 }}>{singleItem.description}</div>
                 <div className="fields-2">

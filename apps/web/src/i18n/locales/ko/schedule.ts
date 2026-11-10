@@ -1,6 +1,9 @@
 // I18N sweep A — 일정 패널 (한국어).
 const schedule: Record<string, string> = {
-  'schedule.settings.title': '일정 설정',
+  "schedule.task.inputs": "하루 작업 시간, 조별 인원과 공종별 조 수를 입력하세요. 도입 단계별 목표 날짜와 함께 서비스 개시 일정을 계산합니다.",
+  "schedule.unit.people": "명/조",
+  "schedule.unit.crews": "조",
+  "schedule.settings.title": "착수일과 작업 인력",
   'schedule.settings.start': '착수일',
   'schedule.settings.workDays': '주당 작업일',
   'schedule.settings.hoursPerDay': '일 작업시간',

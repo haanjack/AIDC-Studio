@@ -411,7 +411,13 @@ describe('view transform (T10)', () => {
 describe('view2d store slice (T10)', () => {
   function makeStore(hallId = 'hall-a') {
     const halls: string[] = [];
-    const host = { hallId, setHall: (id: string) => { halls.push(id); host.hallId = id; }, view2d: null as unknown as View2DSlice };
+    const host = {
+      hallId,
+      analysis3dOpen: false,
+      openAnalysis3D: ({ split = false } = {}) => { host.analysis3dOpen = true; host.view2d.set({ split }); },
+      setHall: (id: string) => { halls.push(id); host.hallId = id; },
+      view2d: null as unknown as View2DSlice,
+    };
     const set = (fn: (s: typeof host) => Partial<typeof host>) => Object.assign(host, fn(host));
     host.view2d = createView2dSlice(set as never, (() => host) as never);
     return { host, halls };
@@ -422,6 +428,7 @@ describe('view2d store slice (T10)', () => {
     expect(parseView2dState(JSON.stringify({ mode: 'nope', theme: 'dark', layers: ['racks', 'bogus'], splitRatio: 9, depth: 'wall', cuts: [{ id: 'c', axis: 'q' }] }))).toEqual({ theme: 'dark', layers: ['racks'], depth: 'wall', cuts: [] });
     expect(DEFAULT_VIEW2D.layers).toContain('racks');
     expect(DEFAULT_VIEW2D.layers).not.toContain('keynotes');
+    expect(parseView2dState(JSON.stringify({ mode: '3d', theme: 'dark' }))).toEqual({ mode: 'plan', theme: 'dark' });
   });
 
   it('adds labelled cuts, flips / nudges the active one, cycles, removes', () => {
@@ -478,8 +485,10 @@ describe('view2d store slice (T10)', () => {
     expect(host.view2d.frameRequest!.nonce).toBeGreaterThan(n);
     host.view2d.toggleSplit();
     expect(host.view2d.split).toBe(true);
+    expect(host.analysis3dOpen).toBe(true);
     host.view2d.setMode('3d');
     expect(host.view2d.split).toBe(false);
+    expect(host.view2d.mode).toBe('elevation');
     host.view2d.applyPreset('power');
     expect(host.view2d.layers).toContain('busway-b');
   });

@@ -1,9 +1,15 @@
 // I18N sweep A — site panel (English).
 const site: Record<string, string> = {
+  "site.hall.settings": "Hall dimensions and power budget",
+  "site.task.hall": "Dimensions define the placement area; the IT power budget is the capacity check for this hall. Select another hall using the tabs above.",
+  "site.task.shared": "Climate, tariffs and power conditions below apply to every hall.",
+  "site.halls.compare": "Compare area and capacity across halls",
+  "site.reference.standards": "Design criteria settings",
+  "site.reference.project": "Project identity and save a copy",
   'site.growth.phased': 'Phased build-out — spine at hall end',
   'site.growth.singleBuild': 'Single build — spine at hall centre',
   'site.profile.iec': 'IEC 415 V (default)',
-  'site.section.site': 'Site',
+  "site.section.site": "Shared site and climate conditions",
   'site.field.name': 'Site name',
   'site.field.location': 'Location',
   'site.field.elevation': 'Elevation',

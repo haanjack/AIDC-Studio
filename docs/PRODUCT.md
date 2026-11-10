@@ -2,9 +2,9 @@
 
 ## Purpose
 
-AIDC Studio treats an AI data centre as one connected engineering system. A change in compute platform, deployment-unit count, network fabric, power topology, cooling method, or delivery date propagates into the related capacity, space, cost, schedule, and document outputs.
+AIDC Studio is a simulator for exploring AI data centre designs. Equipment layout, power, cooling, networking, and workloads share one model. A change in compute platform, deployment-unit count, network fabric, power topology, cooling method, or delivery date propagates into the related capacity, space, cost, schedule, and document outputs.
 
-The product is intended for feasibility studies, consulting, option comparison, concept design, coordinated layout development, and delivery planning. It is deliberately vendor-neutral: NVIDIA, AMD, and NPU systems are catalogued as alternative compute platforms rather than embedded as the product's architecture.
+Use it for feasibility studies, consulting, option comparison, concept design, coordinated layout development, and delivery planning. NVIDIA, AMD, and NPU systems are supported compute platforms within the simulation model.
 
 ## Intended users
 
@@ -187,6 +187,8 @@ The UI and generated documents expose these tags. Estimates, future-platform val
 
 ## Modelling boundaries
 
+The project focuses on design simulation and comparison. Live infrastructure control and day-to-day operations are outside its current scope.
+
 - CFD-lite is for comparative planning and coordination, not final mechanical validation.
 - Power analysis is for capacity and topology planning, not protection or safety studies.
 - Network simulation is deterministic and workload-informed, but it does not replace emulation or production benchmarks.
@@ -197,7 +199,7 @@ The UI and generated documents expose these tags. Estimates, future-platform val
 ## Current priorities
 
 - Deepen template and compute-platform authoring guidance and validation.
-- Expand vendor-neutral NPU and future accelerator coverage while keeping public-spec and estimate boundaries explicit.
+- Expand NPU and future accelerator coverage while keeping public-spec and estimate boundaries explicit.
 - Improve workload-to-network bottleneck visualisation and rail-oriented IPv6 review.
 - Extend scenario comparison across layout, power, cooling, cost, and schedule.
 - Continue improving drawing annotation density, section selection, paper composition, and print quality.

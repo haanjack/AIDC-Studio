@@ -3,11 +3,10 @@ import { create } from 'zustand';
 import { hallRemovalSummary, makeHall } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
-import { Select } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
 
-// Data hall lifecycle UI: topbar hall select + "New hall" + manage menu, the same menu on Site-panel hall rows, and the dialogs.
+// Data hall lifecycle UI: workspace tabs, the shared manage menu and hall dialogs.
 
 type HallDialog = { kind: 'add' } | { kind: 'rename'; hallId: string } | { kind: 'delete'; hallId: string };
 
@@ -73,24 +72,52 @@ export function HallMenu({ hallId }: { hallId: string }) {
   );
 }
 
-/** Topbar: hall select · "+ New hall" · manage menu of the selected hall. */
-export function HallTopbarControls() {
+/** Hall workspace tabs. Navigation never changes the active task or edits a hall. */
+export function HallTabs() {
   const t = useT();
   const readOnly = useReadOnly();
   const halls = useApp((s) => s.project.halls);
   const hallId = useApp((s) => s.hallId);
   const setHall = useApp((s) => s.setHall);
   const openDialog = useHallDialog((s) => s.open);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const reveal = () => list.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal);
+    observer?.observe(list);
+    return () => observer?.disconnect();
+  }, [hallId]);
   return (
-    <>
-      <div className="topbar-hall">
-        <Select value={hallId} options={halls.map((h) => ({ value: h.id, label: h.name }))} onChange={(v) => setHall(v)} />
+    <div className="hall-tabs-bar" data-hall-tabs-bar>
+      <span className="hall-tabs-label">{t('halls.tabs.label')}</span>
+      <div className="hall-tabs" role="tablist" aria-label={t('halls.tabs.aria')} ref={listRef} onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const current = halls.findIndex((hall) => hall.id === hallId);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? halls.length - 1 : (current + (e.key === 'ArrowRight' ? 1 : -1) + halls.length) % halls.length;
+        const hall = halls[next];
+        if (hall) {
+          setHall(hall.id);
+          listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({ preventScroll: true });
+        }
+      }}>
+        {halls.map((hall, index) => <button key={hall.id} id={`hall-tab-${index}`} className="hall-tab" role="tab" data-hall-tab={hall.id}
+          aria-selected={hall.id === hallId} aria-controls="hall-workspace-content" tabIndex={hall.id === hallId ? 0 : -1}
+          title={hall.name} onClick={() => setHall(hall.id)}>{hall.name}</button>)}
       </div>
-      <button className="btn ghost sm topbar-hall-add" data-hall-add title={t('halls.newTitle')} disabled={readOnly} onClick={() => openDialog({ kind: 'add' })}>
+      <button className="btn ghost sm hall-tabs-add" data-hall-add title={t('halls.newTitle')} disabled={readOnly} onClick={() => openDialog({ kind: 'add' })}>
         <Icon name="plus" size={13} /><span className="lbl">{t('halls.new')}</span>
       </button>
       <HallMenu hallId={hallId} />
-    </>
+      <button className="btn sm hall-analysis-button" data-open-analysis aria-haspopup="dialog" onClick={() => useApp.getState().openAnalysis3D()}>
+        <Icon name="cube" size={14} />{t('shell.analysis.open')}
+      </button>
+    </div>
   );
 }
 
