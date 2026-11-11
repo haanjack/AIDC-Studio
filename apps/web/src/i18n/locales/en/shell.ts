@@ -24,8 +24,6 @@ const shell: Record<string, string> = {
   "shell.home.card.referenceHint": "Choose an NVIDIA or AMD GPU model and a scale from its vendor reference.",
   'shell.home.card.nvidia': 'GB300 NVL72 cluster',
   "shell.home.card.nvidiaHint": "GB300 NVL72 rack configuration example.",
-  'shell.home.card.copy': 'Copy current',
-  'shell.home.card.copyHint': 'Duplicate the open project.',
   'shell.topbar.uiLangTitle': 'User-interface language (stored in this browser)',
   'shell.topbar.docLang': 'Docs',
   'shell.topbar.docLangTitle': 'Deliverable language (project.locale) — design document, drawings, BOM',

@@ -20,10 +20,9 @@ export function HomeScreen() {
   const when = (iso?: string) => (iso ? date(iso) : '');
   const recent = [...projects].sort((a, b) => (b.savedAt ?? b.updatedAt ?? '').localeCompare(a.savedAt ?? a.updatedAt ?? '')).slice(0, 8);
 
-  const cards: { start: 'empty' | 'example' | 'copy'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
+  const cards: { start: 'empty' | 'example'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
     { start: 'empty', icon: 'plus', label: t('shell.home.card.empty'), hint: t('shell.home.card.emptyHint') },
     { start: 'example', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
-    { start: 'copy', icon: 'copy', label: t('shell.home.card.copy'), hint: t('shell.home.card.copyHint') },
   ];
 
   return (
@@ -40,7 +39,6 @@ export function HomeScreen() {
         <section aria-labelledby="home-start">
           <div className="home-section-head">
             <h2 id="home-start">{t('shell.home.start')}</h2>
-            <button type="button" className="btn home-open-file" onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>
           </div>
           <div className="home-cards">
             {cards.map((c) => (
@@ -54,7 +52,10 @@ export function HomeScreen() {
         </section>
 
         <section aria-labelledby="home-recent">
-          <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
+          <div className="home-section-head">
+            <h2 id="home-recent">{t('shell.home.recent')}</h2>
+            <button type="button" className="btn home-open-file" onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>
+          </div>
           {!online ? (
             <p className="home-empty" role="status">{t('shell.home.recentOffline')}</p>
           ) : recent.length === 0 ? (

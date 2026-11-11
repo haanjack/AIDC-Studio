@@ -60,6 +60,14 @@ describe('project dropdown options', () => {
     expect(buildProjectOptions({ ...base, trashCount: 3, canManage: false }).map((o) => o.value)).toEqual(['new-1', 'p1']);
   });
 
+  it('offers Save as for the opened project when project management is supported', () => {
+    const args = { projects: [P('p1', 'One')], current: { id: 'p1', name: 'One' }, trashCount: 0, canManage: true, labels: { ...labels, saveAs: 'Save as…', saveAsTitle: 'Keep the original' } };
+    const options = buildProjectOptions(args);
+    expect(options.find(option => option.kind === 'saveAs')).toMatchObject({ label: 'Save as…', title: 'Keep the original' });
+    expect(projectMenuAction(PROJECT_ACTION.saveAs)).toBe('saveAs');
+    expect(buildProjectOptions({ ...args, canManage: false }).some(option => option.kind === 'saveAs')).toBe(false);
+  });
+
   it('the Storage… entry appears only when the server advertises data-dir-settings', () => {
     const base = { projects: [P('p1', 'One')], current: { id: 'p1', name: 'One' }, trashCount: 0, canManage: true, labels: { ...labels, storage: 'Storage…', storageTitle: 'tip' } };
     expect(buildProjectOptions({ ...base, canStorage: true }).map((o) => o.kind)).toEqual(['project', 'separator', 'new', 'delete', 'storage']);

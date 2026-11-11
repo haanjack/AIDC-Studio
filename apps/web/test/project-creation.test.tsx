@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
-import { ProjectDialogs, useProjectDialog } from '../src/ui/ProjectMenu.tsx';
+import { ProjectDialogs, ProjectTopbar, useProjectDialog } from '../src/ui/ProjectMenu.tsx';
 
 const initialState = useApp.getState();
 const newProject = vi.fn().mockResolvedValue({ ok: true, id: 'created-project' });
+const saveAsNewProject = vi.fn().mockResolvedValue({ ok: true, id: 'saved-copy' });
+const openProject = vi.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
   newProject.mockClear();
+  saveAsNewProject.mockClear();
+  openProject.mockClear();
   useApp.setState({
     project: { ...initialState.project, id: 'existing-project', name: 'Existing project' },
     projects: [],
@@ -17,7 +21,7 @@ beforeEach(() => {
     serverOnline: true,
     atHome: true,
     dataDirSettings: null,
-    newProject,
+    newProject, saveAsNewProject, openProject, projectAdmin: true,
   });
   useProjectDialog.setState({ dialog: null });
 });
@@ -29,14 +33,45 @@ afterEach(() => {
 });
 
 describe('project starting points', () => {
-  it('offers an empty site, vendor examples and a copy on Home, and defaults a new project to empty', async () => {
+  it('keeps new-project choices separate from reopening a saved project', async () => {
     useProjectDialog.getState().open({ kind: 'new' });
     const { container } = render(<><HomeScreen /><ProjectDialogs /></>);
-    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['empty', 'example', 'copy']);
+    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['empty', 'example']);
+    expect([...container.querySelectorAll('[data-start]')].map((item) => item.getAttribute('data-start'))).toEqual(['empty', 'example']);
     expect(container.querySelector<HTMLInputElement>('[data-start="empty"] input')!.checked).toBe(true);
     expect(container.querySelector('[data-project-example]')).toBeNull();
     fireEvent.click(container.querySelector('[data-project-confirm]')!);
     await waitFor(() => expect(newProject).toHaveBeenCalledWith(expect.objectContaining({ template: 'empty' })));
+  });
+
+  it('opens the chosen recent project without creating or copying a project', async () => {
+    useApp.setState({ projects: [{ id: 'chosen-source', name: 'Saved design', updatedAt: '2026-11-12T00:00:00Z' }] });
+    const { container } = render(<HomeScreen />);
+    fireEvent.click(container.querySelector('[data-home-recent="chosen-source"]')!);
+    await waitFor(() => expect(openProject).toHaveBeenCalledWith('chosen-source'));
+    expect(newProject).not.toHaveBeenCalled();
+    expect(saveAsNewProject).not.toHaveBeenCalled();
+  });
+
+  it('saves the opened design under a new name through the project menu, with cancel leaving it untouched', async () => {
+    useApp.setState({ atHome: false });
+    const original = JSON.stringify(useApp.getState().project);
+    const { container } = render(<><ProjectTopbar /><ProjectDialogs /></>);
+    const menu = container.querySelector<HTMLSelectElement>('[data-project-select] select')!;
+    fireEvent.change(menu, { target: { value: '__aidc:saveAs' } });
+    expect(menu.value).toBe('existing-project');
+    expect(container.querySelector('[data-project-dialog="saveAs"]')!.textContent).toContain('Original project: Existing project');
+    expect(container.querySelector<HTMLDetailsElement>('.project-saveas-details')!.open).toBe(false);
+    fireEvent.change(container.querySelector('[data-project-name]')!, { target: { value: 'Cancelled draft' } });
+    fireEvent.click(container.querySelector('[data-project-cancel]')!);
+    expect(saveAsNewProject).not.toHaveBeenCalled();
+    expect(JSON.stringify(useApp.getState().project)).toBe(original);
+    fireEvent.change(menu, { target: { value: '__aidc:saveAs' } });
+    fireEvent.change(container.querySelector('[data-project-name]')!, { target: { value: 'Comparison design' } });
+    fireEvent.click(container.querySelector('[data-project-confirm]')!);
+    await waitFor(() => expect(saveAsNewProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'Comparison design' })));
+    expect(newProject).not.toHaveBeenCalled();
+    expect(JSON.stringify(useApp.getState().project)).toBe(original);
   });
 
   it.each([

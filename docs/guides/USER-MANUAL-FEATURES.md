@@ -2,7 +2,8 @@
 
 ## Projects and versions
 
-- **Empty site** starts with one unpopulated hall. Under **Example project**, choose NVIDIA GB300 NVL72, DGX B300 servers, or AMD MI355X, then select a GPU count from the vendor reference. Use **Copy current** to create a separate design for comparison.
+- **Empty site** starts with one unpopulated hall. Under **Example project**, choose NVIDIA GB300 NVL72, DGX B300 servers, or AMD MI355X, then select a GPU count from the vendor reference.
+- To start from an existing design, open it from **Recent projects**, then choose **Save as…** in the top project menu. Enter a new name and select **Save and open** to continue in a separate project while preserving the original. Expand **Edit project details (optional)** to change the client or site details at the same time.
 - Use **Save project** to store the design. With a server connection, use **Versions** to inspect changes to equipment and design metrics or restore an earlier revision.
 - Server-side deletions can be restored from **Recently deleted**. After changing **Storage location**, the server uses the new folder. Move older projects by opening or copying files from their previous location.
 

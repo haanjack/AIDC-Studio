@@ -75,6 +75,8 @@ export function ProjectTopbar() {
     canStorage: dataDirSettings,
     labels: {
       new: t('project.option.new'),
+      saveAs: t('project.section.saveAs'),
+      saveAsTitle: t('project.section.saveAsHint'),
       newTitle: t('project.option.newTitle'),
       delete: t('project.option.delete'),
       deleteTitle: t('project.option.deleteTitle'),
@@ -169,7 +171,7 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
   return <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{t('project.toast.failed', { msg: result.message })}</p>;
 }
 
-type StartingPoint = 'empty' | 'example' | 'copy';
+type StartingPoint = 'empty' | 'example';
 
 function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
   const { t, num } = useI18n();
@@ -181,7 +183,6 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
   const defaultFor = (s: StartingPoint, id: GpuExampleId, count: number) => {
-    if (s === 'copy') return copyProjectName(current.name, taken, t('project.saveAs.copyWord'));
     const name = s === 'empty' ? t('project.new.defaultEmpty') : t('project.new.defaultGpuExample', { model: findGpuExample(id)!.name, gpus: num(count) });
     return uniqueProjectName(name, taken);
   };
@@ -197,7 +198,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const [edited, setEdited] = useState(false);
   const [hallName, setHallName] = useState(() => defaultHallFor(initialStart));
   const [hallEdited, setHallEdited] = useState(false);
-  const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
+  const hallNameInvalid = !hallName.trim() || hallName.trim().length > 160;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Extract<ProjectActionResult, { ok: false }> | null>(null);
   const localErr = projectNameError(name, others);
@@ -229,7 +230,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
     const r = await newProject({
       name, template,
       ...(start === 'example' ? { gpuExampleId, gpuCount } : {}),
-      ...(start !== 'copy' ? { hallName: hallName.trim() } : {}),
+      hallName: hallName.trim(),
       ...(start === 'empty' ? { preset } : {}),
     });
     setBusy(false);
@@ -239,18 +240,17 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
     { id: 'empty', label: t('project.new.tplEmpty'), hint: t('project.new.tplEmptyHint') },
     { id: 'example', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
-    { id: 'copy', label: t('project.new.tplCopy'), hint: t('project.new.tplCopyHint', { name: current.name }) },
   ];
   return (
     <form ref={ref} className="modal project-modal" role="dialog" aria-modal="true" aria-labelledby="project-new-title" data-project-dialog="new" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <h2 id="project-new-title">{t('project.new.title')}</h2>
       <NameInput id="project-new-name" value={name} onChange={(v) => { setName(v); setEdited(true); setFailed(null); }} error={err} showEmpty={edited}
         suggestion={failed?.suggestion ?? uniqueProjectName(name, taken)} onSuggestion={(v) => { setName(v); setEdited(true); setFailed(null); }} />
-      {start !== 'copy' && <div className="field">
+      <div className="field">
         <label htmlFor="project-new-hall-name">{t('project.new.hallName')}</label>
         <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
         {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
-      </div>}
+      </div>
       <fieldset className="project-start" data-project-start disabled={busy}>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
@@ -493,10 +493,15 @@ function SaveAsNewDialog({ onClose }: { onClose: () => void }) {
       <p className="hint" style={{ margin: 0 }}>{t('project.saveAs.help', { name: project.name })}</p>
       <NameInput id="project-saveas-name" value={name} onChange={(v) => { setName(v); setEdited(true); setFailed(null); }} error={err} showEmpty={edited}
         suggestion={failed?.suggestion ?? uniqueProjectName(name, taken)} onSuggestion={(v) => { setName(v); setFailed(null); }} />
-      {field('project-saveas-client', t('project.field.client'), client, setClient)}
-      {field('project-saveas-site', t('project.field.siteName'), siteName, setSiteName)}
-      {field('project-saveas-location', t('project.field.location'), siteLocation, setSiteLocation)}
-      {field('project-saveas-description', t('project.field.description'), description, setDescription)}
+      <details className="project-saveas-details">
+        <summary>{t('project.saveAs.details')}</summary>
+        <div className="project-saveas-fields">
+          {field('project-saveas-client', t('project.field.client'), client, setClient)}
+          {field('project-saveas-site', t('project.field.siteName'), siteName, setSiteName)}
+          {field('project-saveas-location', t('project.field.location'), siteLocation, setSiteLocation)}
+          {field('project-saveas-description', t('project.field.description'), description, setDescription)}
+        </div>
+      </details>
       <ServerError result={failed} />
       <Buttons onClose={onClose} label={t('project.saveAs.confirm')} disabled={!!err} busy={busy} />
     </form>

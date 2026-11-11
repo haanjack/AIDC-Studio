@@ -22,8 +22,6 @@ const shell: Record<string, string> = {
   "shell.home.card.referenceHint": "NVIDIA·AMD GPU 모델과 제조사 레퍼런스 규모를 골라 프로젝트를 만듭니다.",
   'shell.home.card.nvidia': 'GB300 NVL72 cluster',
   "shell.home.card.nvidiaHint": "GB300 NVL72 랙 구성 예시.",
-  'shell.home.card.copy': '현재 프로젝트 복사',
-  'shell.home.card.copyHint': '열려 있는 프로젝트를 복제합니다.',
   'shell.topbar.uiLangTitle': '화면 언어 (이 브라우저에 저장)',
   'shell.topbar.docLang': '문서',
   'shell.topbar.docLangTitle': '산출물 언어 (project.locale) — 설계서 · 도면 · BOM',

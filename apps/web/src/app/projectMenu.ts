@@ -6,8 +6,8 @@ import type { ProjectListItem } from './api.ts';
 export { projectNameError, type ProjectNameError };
 
 /** option values of the non-project entries (never valid project ids: ids start with a letter or digit) */
-export const PROJECT_ACTION = { new: '__aidc:new', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep', storage: '__aidc:storage' } as const;
-export type ProjectMenuAction = 'new' | 'delete' | 'trash' | 'storage';
+export const PROJECT_ACTION = { new: '__aidc:new', saveAs: '__aidc:saveAs', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep', storage: '__aidc:storage' } as const;
+export type ProjectMenuAction = 'new' | 'saveAs' | 'delete' | 'trash' | 'storage';
 
 export interface ProjectOption {
   value: string;
@@ -19,6 +19,8 @@ export interface ProjectOption {
 
 export interface ProjectMenuLabels {
   new: string;
+  saveAs?: string;
+  saveAsTitle?: string;
   delete: string;
   /** "Recently deleted… (n)" */
   trash: (n: number) => string;
@@ -34,7 +36,7 @@ export interface ProjectMenuLabels {
 /**
  * Dropdown options: every project by full name (alphabetical, numeric-aware — the list does not jump around on autosave),
  * the open project even when the list does not have it yet, then — only when the server manages projects — a separator,
- * '<New…>', '[Delete]' and 'Recently deleted…' (when the trash is not empty).
+ * '<New…>', 'Save as…', '[Delete]' and 'Recently deleted…' (when the trash is not empty).
  */
 export function buildProjectOptions(args: {
   projects: readonly ProjectListItem[];
@@ -55,15 +57,17 @@ export function buildProjectOptions(args: {
   if (!canManage) return out;
   out.push({ value: PROJECT_ACTION.separator, label: '──────────', disabled: true, kind: 'separator' });
   out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
+  if (labels.saveAs) out.push({ value: PROJECT_ACTION.saveAs, label: labels.saveAs, title: labels.saveAsTitle, kind: 'saveAs' });
   out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
   if (trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
   if (canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
   return out;
 }
 
-/** 'new' | 'delete' | 'trash' | 'storage' for an action option value, null for a project id (or the separator) */
+/** The corresponding action for a menu option value, null for a project id (or the separator) */
 export function projectMenuAction(value: string): ProjectMenuAction | null {
   if (value === PROJECT_ACTION.new) return 'new';
+  if (value === PROJECT_ACTION.saveAs) return 'saveAs';
   if (value === PROJECT_ACTION.delete) return 'delete';
   if (value === PROJECT_ACTION.trash) return 'trash';
   if (value === PROJECT_ACTION.storage) return 'storage';
