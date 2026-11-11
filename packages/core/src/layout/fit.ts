@@ -175,9 +175,12 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
     byRow.set(e.rowId, (byRow.get(e.rowId) ?? 0) + 1);
   }
   const racksPerRow = byRow.size ? Math.max(...byRow.values()) : base.racksPerRow;
+  const sameTemplate = overrides.templateId === undefined || overrides.templateId === policy?.templateId;
+  const observedRowsPerPod = byRow.size / podCount;
   const cont = project.containments.find((c) => c.hallId === hall.id);
   const template: PodTemplate = {
     ...base,
+    ...(sameTemplate && (observedRowsPerPod === 1 || observedRowsPerPod === 2) ? { rowsPerPod: observedRowsPerPod } : {}),
     gpuRackCatalogId: gpu?.catalogId ?? base.gpuRackCatalogId,
     racksPerRow,
     containment: cont?.kind ?? (byRow.size ? 'none' : base.containment),

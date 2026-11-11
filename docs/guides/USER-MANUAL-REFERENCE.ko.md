@@ -1,5 +1,15 @@
 # 레퍼런스
 
+## 예시 프로젝트의 GPU 규모
+
+예시 프로젝트에서 GPU 모델을 고르면 해당 제조사 자료에 맞는 수량이 표시됩니다. 선택한 GPU 수에 따라 서버와 컴퓨트 랙 수가 계산됩니다.
+
+- **GB300 NVL72**는 72·144·288·576 GPU를 선택합니다. 각각 1·2·4·8랙입니다. [NVIDIA NVL72 AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html)
+- **DGX B300**은 8 GPU 서버 한 대부터 시작할 수 있습니다. 32 GPU는 4서버를 넣은 랙 하나입니다. AC 전원·Quantum-X800 SuperPOD의 1 SU는 72서버·576 GPU이며 1,152 GPU와 2,304 GPU도 선택할 수 있습니다. [NVIDIA DGX B300 AC SuperPOD](https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html)
+- **MI355X**는 서버당 8 GPU이며 8·128·256·512·1,024·2,048 GPU를 선택합니다. 수량은 MI3XX 네트워크 레퍼런스의 노드 및 클러스터 예시를 따릅니다. [AMD Instinct MI3XX Reference Design](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples)
+
+DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인이 반영됩니다. 홀의 통로·지원 설비·워크로드 요청량은 시뮬레이션 입력값입니다. 생성한 프로젝트의 설계 메모에도 선택한 규모와 출처가 저장됩니다.
+
 ## 입력과 결과의 적용 범위
 
 - **프로젝트 공통** · 부지와 기후, 수전 조건, 전력·냉각 계통 설정, 장비 카탈로그와 산출물 언어입니다.

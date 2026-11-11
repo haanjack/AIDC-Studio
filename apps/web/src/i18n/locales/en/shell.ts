@@ -21,7 +21,7 @@ const shell: Record<string, string> = {
   'shell.home.card.empty': 'Empty site',
   "shell.home.card.emptyHint": "One empty hall. Set its name and dimensions, then configure a layout proposal.",
   "shell.home.card.reference": "Example project",
-  "shell.home.card.referenceHint": "Choose NVIDIA or AMD to create a project with equipment and workloads.",
+  "shell.home.card.referenceHint": "Choose an NVIDIA or AMD GPU model and a scale from its vendor reference.",
   'shell.home.card.nvidia': 'GB300 NVL72 cluster',
   "shell.home.card.nvidiaHint": "GB300 NVL72 rack configuration example.",
   'shell.home.card.copy': 'Copy current',

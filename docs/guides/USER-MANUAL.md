@@ -5,7 +5,7 @@ Use an example project to inspect a hall, review a layout proposal, and run work
 ## 1. Open an example project
 
 1. Click the **AIDC Studio** logo to open Home. Choose **Example project**.
-2. Under **Example configuration**, choose **NVIDIA · GB300 NVL72** or **AMD · Instinct MI355X**. Use NVIDIA for this walkthrough.
+2. Under **GPU model**, choose **NVIDIA GB300 NVL72**, **NVIDIA DGX B300**, or **AMD Instinct MI355X**. Use **GPU count** to select a scale from the vendor reference. Check the server and rack counts and the source link below. Use the 72-GPU GB300 NVL72 example for this walkthrough.
 3. Enter a project name and create the project. To use an existing design, select it under **Recent projects** or use **Open project file**.
 4. **Check** that the project name appears in the top bar and the **Data halls** tabs appear above the workspace. Use the hall that contains equipment for this walkthrough.
 

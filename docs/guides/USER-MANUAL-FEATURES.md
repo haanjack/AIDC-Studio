@@ -2,7 +2,7 @@
 
 ## Projects and versions
 
-- **Empty site** starts with one unpopulated hall. Under **Example project**, choose NVIDIA GB300 NVL72 or AMD MI355X to create a design with equipment and workloads. Use **Copy current** to create a separate design for comparison.
+- **Empty site** starts with one unpopulated hall. Under **Example project**, choose NVIDIA GB300 NVL72, DGX B300 servers, or AMD MI355X, then select a GPU count from the vendor reference. Use **Copy current** to create a separate design for comparison.
 - Use **Save project** to store the design. With a server connection, use **Versions** to inspect changes to equipment and design metrics or restore an earlier revision.
 - Server-side deletions can be restored from **Recently deleted**. After changing **Storage location**, the server uses the new folder. Move older projects by opening or copying files from their previous location.
 
@@ -14,6 +14,7 @@
 
 ## Compute configuration
 
+- In an example project, **DGX B300** can start with one eight-GPU server. Workload analysis uses its air-cooled power and thermal load and eight-GPU scale-up domain. Multiple servers scale out through the rack and fabric.
 - In **Compute**, compare accelerator, HBM, node, and cooling specifications. Choose a supported server or rack platform, a layout template, and the number of deployment units.
 - A deployment unit groups compute racks and their supporting equipment for placement. Send the configuration to **Layout** to review and apply a proposal.
 

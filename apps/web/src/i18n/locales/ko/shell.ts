@@ -19,7 +19,7 @@ const shell: Record<string, string> = {
   'shell.home.card.empty': '빈 사이트',
   "shell.home.card.emptyHint": "장비가 없는 상면 1개. 이름과 치수를 지정하고 배치안을 구성합니다.",
   "shell.home.card.reference": "예시 프로젝트",
-  "shell.home.card.referenceHint": "NVIDIA 또는 AMD 구성을 골라 장비와 워크로드가 포함된 프로젝트를 만듭니다.",
+  "shell.home.card.referenceHint": "NVIDIA·AMD GPU 모델과 제조사 레퍼런스 규모를 골라 프로젝트를 만듭니다.",
   'shell.home.card.nvidia': 'GB300 NVL72 cluster',
   "shell.home.card.nvidiaHint": "GB300 NVL72 랙 구성 예시.",
   'shell.home.card.copy': '현재 프로젝트 복사',

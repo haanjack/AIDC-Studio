@@ -23,7 +23,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/pro
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
-  cleanProjectName, createShowcaseProject, createEmptyProject, createReferenceProject, createVendorSampleProject, isStandardsPresetId, PROJECT_NAME_MAX, PROJECT_TEMPLATE_IDS, PROJECT_TEMPLATE_NAMES, projectIdFor, projectNameError,
+  cleanProjectName, createGpuExampleProject, findGpuExample, createShowcaseProject, createEmptyProject, createReferenceProject, createVendorSampleProject, isStandardsPresetId, PROJECT_NAME_MAX, PROJECT_TEMPLATE_IDS, PROJECT_TEMPLATE_NAMES, projectIdFor, projectNameError,
   resolveCatalog, uniqueProjectName, withCatalog, type Project, type ProjectNameError, type ProjectTemplateId,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
@@ -135,6 +135,13 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
     } else {
       const template = (body.template ?? 'reference') as ProjectTemplateId;
       if (!PROJECT_TEMPLATE_IDS.includes(template)) return reply.code(400).send({ code: 'unknown-template', error: `unknown template: ${String(body.template)}` });
+      const gpuExample = findGpuExample(body.gpuExampleId);
+      if (template === 'gpu-example') {
+        if (!gpuExample) return reply.code(400).send({ code: 'unknown-gpu-example', error: 'Choose a supported GPU example' });
+        if (typeof body.gpuCount !== 'number' || !gpuExample.sizes.includes(body.gpuCount)) {
+          return reply.code(400).send({ code: 'invalid-gpu-count', error: 'Choose a GPU quantity from the selected reference' });
+        }
+      }
       // stream D (P4): standards profile preset of an empty site (DO-1 default orv3-hpr-liquid); unknown presets are refused
       if (body.preset !== undefined && !isStandardsPresetId(body.preset)) return reply.code(400).send({ code: 'unknown-preset', error: `unknown standards preset: ${String(body.preset)}` });
       if (body.hallName !== undefined && (typeof body.hallName !== 'string' || !body.hallName.trim() || body.hallName.trim().length > 160)) {
@@ -146,7 +153,8 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
       const gpuRackCatalogId = typeof body.gpuRackCatalogId === 'string' ? body.gpuRackCatalogId : undefined;
       // S3: the template may reference a server-library rack id → resolve builtin ∪ library while generating
       project = withLib(undefined, () =>
-        template === 'showcase' ? createShowcaseProject()
+        template === 'gpu-example' ? createGpuExampleProject(gpuExample!.id, body.gpuCount as number)
+        : template === 'showcase' ? createShowcaseProject()
         : template === 'empty' ? createEmptyProject({ gpuRackCatalogId, preset })
         : template === 'nvidia-reference' ? createVendorSampleProject('nvidia-reference', { pods, gpuRackCatalogId }).project
         : createReferenceProject({ pods, gpuRackCatalogId }).project);
@@ -158,7 +166,7 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
         for (const space of project.facilitySpaces ?? []) if (space.hallId === project.halls[0].id) space.name = hallName;
       }
       requestedName = typeof body.name === 'string' ? body.name : undefined;
-      defaultName = PROJECT_TEMPLATE_NAMES[template];
+      defaultName = template === 'gpu-example' ? project.name : PROJECT_TEMPLATE_NAMES[template];
       source = `template ${template}`;
       if (body.dryRun === true) {
         // template preview (the in-place "reset to template" of the web app): nothing is stored, no name rule

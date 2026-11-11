@@ -4,7 +4,7 @@ import {
   addHall as addHallToProject, analyzeProject, createReferenceProject, defaultSpinePlacement, duplicateHall as duplicateHallInProject, removeHall as removeHallFromProject,
   renameHall as renameHallInProject, resolveCatalog, setActiveCatalog,
   type CatalogLibrary, type GrowthPattern, type Locale, type NewHallOptions, type Project, type ProjectAnalysis, type SizingSuggestion,
-  type ProjectLock, type ProjectVersion,
+  type ProjectLock, type ProjectVersion, type ProjectTemplateId, type GpuExampleId,
 } from '@aidc/core';
 import { detectUiLocale, type UiLocale } from '../i18n/locale.ts';
 import { t as tUi } from '../i18n/index.ts';
@@ -119,7 +119,7 @@ export interface AppState {
   /** backlog T3 (8): permanently delete every trash entry, or entries deleted more than `olderThanDays` days ago */
   purgeTrash(olderThanDays?: number): Promise<{ ok: true; removed: number } | { ok: false; message: string }>;
   /** create from a template (or a copy of the current project) and open it */
-  newProject(opts: { name: string; template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy'; preset?: string; hallName?: string }): Promise<ProjectActionResult>;
+  newProject(opts: { name: string; template: ProjectTemplateId | 'copy'; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; hallName?: string }): Promise<ProjectActionResult>;
   /** copy the CURRENT in-memory project with these overrides into a new project and open it; the original is not changed */
   saveAsNewProject(opts: { name: string; client?: string; description?: string; siteName?: string; siteLocation?: string }): Promise<ProjectActionResult>;
   /** move a project to the server trash; when it is the open project, open the most recently saved remaining one */
@@ -940,13 +940,18 @@ export const useApp = create<AppState>((set, get) => ({
       /* keep the previous list */
     }
   },
-  async newProject({ name, template, preset, hallName }) {
+  async newProject({ name, template, gpuExampleId, gpuCount, preset, hallName }) {
     if (template === 'copy') return get().saveAsNewProject({ name });
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
     projectOpBusy = true;
     try {
-      const created = await api.createProject({ template, name, ...(hallName !== undefined ? { hallName } : {}), ...(template === 'empty' && preset ? { preset } : {}) });
+      const created = await api.createProject({
+        template, name,
+        ...(template === 'gpu-example' ? { gpuExampleId, gpuCount } : {}),
+        ...(hallName !== undefined ? { hallName } : {}),
+        ...(template === 'empty' && preset ? { preset } : {}),
+      });
       set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id);
       await get().refreshProjects();

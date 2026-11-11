@@ -84,6 +84,41 @@ const b200Air:NodeSpec={...structuredClone(NVIDIA_NODES[2]),id:'hgx-b200-air-nod
 const liquidNode=(base:NodeSpec,id:string):NodeSpec=>({...structuredClone(base),id,name:`${base.gpu!.model} 8-GPU node (4U, DLC)`,description:'Generic 4U direct-liquid-cooled HGX chassis class.',rackUnits:4,source:'estimate',cooling:{kind:'dlc',liquidFraction:.9,airflowM3s:.12,liquidFlowLpm:20,maxInletC:35,maxCoolantSupplyC:40},links:[{label:'Public 4U liquid-cooled HGX chassis classes',url:'https://www.supermicro.com/en/products/gpu/liquid-cooled'}],notes:'4U/eight-GPU chassis class is supported by public systems. System power is retained from the generic air envelope; liquid capture 90%, 20 LPM and all system-level quantities are estimates. Not an OEM SKU or an NVL72 rack-scale system.'});
 NVIDIA_NODES.push(b200Air,liquidNode(b200Air,'hgx-b200-dlc-node'),liquidNode(NVIDIA_NODES[2],'hgx-b300-dlc-node'));
 
+const dgxB300: NodeSpec = {
+  ...structuredClone(NVIDIA_NODES[2]),
+  id: 'nvidia-dgx-b300-node',
+  vendor: 'NVIDIA',
+  model: 'DGX B300',
+  name: 'DGX B300 server (8 GPU, 10U, AC)',
+  description: 'Eight B300 GPUs in a 10U air-cooled server with two Intel Xeon 6776P CPUs and eight 800 Gb/s ConnectX-8 adapters.',
+  weightKg: 168,
+  power: { nameplateKW: 15, typicalKW: 11.5, idleKW: 2.8, peakKW: 15, feeds: 2, voltageV: 230 },
+  cooling: { kind: 'air', liquidFraction: 0, airflowM3s: 1500 * 0.00047194745, liquidFlowLpm: 0, maxInletC: 35 },
+  cpu: { count: 2, model: 'Intel Xeon 6776P' },
+  memoryGB: 2048,
+  nics: [
+    ...hgxNics(800, 400).filter((nic) => nic.role !== 'oob'),
+    { role: 'oob', count: 2, portsPerNic: 1, portGbps: 1 },
+  ],
+  links: [
+    { label: 'NVIDIA DGX B300 hardware and power specifications', url: 'https://docs.nvidia.com/dgx/dgxb300-user-guide/introduction-to-dgxb300.html' },
+    { label: 'NVIDIA DGX B300 AC SuperPOD reference architecture', url: 'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html' },
+  ],
+  notes: 'NVIDIA DGX B300 User Guide, checked 2026-11-11: eight GPUs, 10RU, 168 kg AC system, two Xeon 6776P CPUs, 2TB default host RAM, 1500 CFM at 70% PWM, 35C maximum inlet; power specifications list a 15kW system maximum. GPU and performance fields use the shared B300 family table. Typical/idle power, price, installation time and lead time are planning estimates. Physical chassis 482.6 x 904.2 x 442 mm. The example uses the AC/PDU version.',
+};
+NVIDIA_NODES.push(dgxB300);
+const DGX_B300_RACKS = [1, 4].map((nodesPerRack) => {
+  const rack = composeRack({
+    node: dgxB300, nodesPerRack, rackModel: 'rack-48u-600x1200',
+    id: `nvidia-dgx-b300-${nodesPerRack}x`,
+    name: `DGX B300 server rack (${nodesPerRack} × 8 GPU, AC)`,
+    source: 'estimate',
+  });
+  rack.links = dgxB300.links;
+  rack.notes += ' Four servers per rack follows the DGX B300 AC SuperPOD reference. The one-server rack supports a standalone-server study. Rack shell, service clearances and support equipment are planning assumptions.';
+  return rack;
+});
+
 const hgxRack = (node: NodeSpec, id: string, name: string, color: string): CatalogItem => {
   const r = composeRack({ node, nodesPerRack: 4, rackModel: 'rack-48u-600x1200', id, name, color, source: 'public-spec' });
   r.notes = `${r.notes} Rack composition (4 nodes, 48U, air) is an estimate consistent with hgx-b200-air-4x; per-GPU values are public specs.`;
@@ -191,4 +226,4 @@ const DENSE_HGX_RACKS:CatalogItem[] = [
     r.notes+=' Eight-node density preset: 32U of servers in a 48U frame, external CDU assumed; validate switch/manifold reserves, power and residual air cooling. Public 4U B300 deployments include 64 GPU/rack. Not a universal density limit.';return r;
   }),
 ];
-export const NVIDIA_EXTRA_CATALOG: CatalogItem[] = [...NVIDIA_RACKS, ...DENSE_HGX_RACKS, ...NVIDIA_SWITCHES];
+export const NVIDIA_EXTRA_CATALOG: CatalogItem[] = [...NVIDIA_RACKS, ...DENSE_HGX_RACKS, ...DGX_B300_RACKS, ...NVIDIA_SWITCHES];

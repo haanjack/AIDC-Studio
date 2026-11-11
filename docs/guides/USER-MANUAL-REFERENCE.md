@@ -1,5 +1,15 @@
 # Reference
 
+## GPU scales in example projects
+
+Choose a GPU model to see quantities supported by its vendor reference. The selected quantity determines the server and compute-rack counts.
+
+- **GB300 NVL72** offers 72, 144, 288, and 576 GPUs in one, two, four, and eight racks. [NVIDIA NVL72 AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html)
+- **DGX B300** starts with a single eight-GPU server. A four-server rack contains 32 GPUs. The Quantum-X800 and AC Power SuperPOD reference defines one SU as 72 servers and 576 GPUs. Options also include 1,152 and 2,304 GPUs. [NVIDIA DGX B300 AC SuperPOD](https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html)
+- **MI355X** uses eight GPUs per server. Options include 8, 128, 256, 512, 1,024, and 2,048 GPUs from the node and cluster sizes in the MI3XX network reference. [AMD Instinct MI3XX Reference Design](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples)
+
+The DGX B300 example uses 10U air-cooled servers and eight-GPU NVLink domains within each server. Aisles, supporting equipment, and workload request rates are simulation inputs. The selected scale and its source are saved in the project's design notes.
+
 ## Scope of inputs and results
 
 - **Project** · Site and climate, utility feeds, power and cooling system settings, the catalog, and output language.

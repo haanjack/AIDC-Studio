@@ -87,6 +87,8 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'hgx-h100-air-4x': hgx(),
   'hgx-h200-air-4x': hgx(),
   'hgx-b300-air-4x': hgx(),
+  'nvidia-dgx-b300-1x': hgx(),
+  'nvidia-dgx-b300-4x': hgx(),
   'amd-mi300x-air-4x': amdNode(750, 'air'),
   'amd-mi325x-air-3x': amdNode(1000, 'air'),
   'amd-mi350x-air-3x': amdNode(1000, 'air'),
@@ -95,6 +97,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'amd-mi355x-dlc-8x': amdNode(1400, 'liquid'),
   'amd-mi355x-air-4x': amdNode(1400, 'air'),
   'amd-mi355x-dlc-4x': amdNode(1400, 'liquid'),
+  'amd-mi355x-dlc-1x': amdNode(1400, 'liquid'),
   'amd-mi355x-air-2x': amdNode(1400, 'air'),
   'intel-gaudi3-air-4x': {
     standards: [std(OAM, 'open-spec', 'module', 'verified', { note: 'modules in the OAM outline (900 W air; the 1,200 W liquid variant is above the 1000 W envelope and the air value above the 600 W air recommendation); board 417 × 585 mm vs 417 × 655 mm, so baseboard outline conformance is not implied', classId: 'node-ubb8-oam-air', evidence: INTEL_BRIEF })],

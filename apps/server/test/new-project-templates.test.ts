@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NEUTRAL_REFERENCE_NAME, type Project } from '../../../packages/core/src/index.ts';
+import { analyzeProject, NEUTRAL_REFERENCE_NAME, type Project } from '../../../packages/core/src/index.ts';
 import { buildServer } from '../src/app.ts';
 
 // Stream D (P4; DECISIONS-v2-2 §I DO-1, DO-7): new-project starting points — the vendor-neutral reference (default), an empty site
@@ -43,6 +43,27 @@ describe('POST /api/projects starting points', () => {
     expect(p.name).toBe('GB300 NVL72 cluster');
     expect(p.equipment.some((e) => e.catalogId === 'nvidia-gb300-nvl72')).toBe(true);
     expect(p.halls[0].layoutPolicy?.templateId).toBe('rack-scale-liquid-du');
+  });
+
+  it('creates and saves the selected DGX B300 GPU quantity', async () => {
+    const res = await create({ template: 'gpu-example', gpuExampleId: 'dgx-b300', gpuCount: 32 });
+    expect(res.statusCode).toBe(201);
+    const project = res.json() as Project;
+    expect(project.name).toBe('NVIDIA DGX B300 · 32 GPU');
+    expect(project.equipment.filter((item) => item.catalogId === 'nvidia-dgx-b300-4x')).toHaveLength(1);
+    const saved = await app.inject({ method: 'GET', url: `/api/projects/${project.id}` });
+    expect(analyzeProject(saved.json() as Project).summary.gpus).toBe(32);
+  });
+
+  it('rejects missing, invalid and cross-model GPU quantities before saving', async () => {
+    const unknown = await create({ template: 'gpu-example', gpuExampleId: 'unknown', gpuCount: 8 });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().code).toBe('unknown-gpu-example');
+    for (const gpuCount of [undefined, -8, 0, 9, 72, '32', 32.5]) {
+      const res = await create({ template: 'gpu-example', gpuExampleId: 'dgx-b300', gpuCount });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('invalid-gpu-count');
+    }
   });
 
   it('empty + preset: the preset profile and its standard template; default preset orv3-hpr-liquid; unknown presets are refused', async () => {

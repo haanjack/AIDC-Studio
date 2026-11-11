@@ -3,7 +3,7 @@
 // Store actions live in store/appStore.ts; pure helpers in app/projectMenu.ts; server routes in apps/server/src/projects.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { create } from 'zustand';
-import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type StandardsPresetId } from '@aidc/core';
+import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, findGpuExample, GPU_EXAMPLES, gpuExampleSizing, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type GpuExampleId, type StandardsPresetId } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useCollab } from '../app/collab.ts';
@@ -170,26 +170,9 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
 }
 
 type StartingPoint = 'empty' | 'example' | 'copy';
-type ExampleVendor = 'nvidia' | 'amd';
-const EXAMPLES = {
-  nvidia: {
-    template: 'nvidia-reference',
-    label: 'project.new.example.nvidia',
-    name: 'project.new.defaultNvidiaReference',
-    hallName: 'project.new.defaultExampleHall',
-    hint: 'project.new.tplNvidiaReferenceHint',
-  },
-  amd: {
-    template: 'showcase',
-    label: 'project.new.example.amd',
-    name: 'showcase.defaultName',
-    hallName: 'project.new.defaultShowcaseHall',
-    hint: 'showcase.hint',
-  },
-} as const;
 
 function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
-  const { t } = useI18n();
+  const { t, num } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
   const projects = useApp((s) => s.projects);
@@ -197,16 +180,22 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const newProject = useApp((s) => s.newProject);
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
-  const defaultFor = (s: StartingPoint, vendor: ExampleVendor) =>
-    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'empty' ? 'project.new.defaultEmpty' : EXAMPLES[vendor].name), taken);
-  const defaultHallFor = (s: StartingPoint, vendor: ExampleVendor) => t(s === 'empty' ? 'project.new.defaultHall' : EXAMPLES[vendor].hallName);
+  const defaultFor = (s: StartingPoint, id: GpuExampleId, count: number) => {
+    if (s === 'copy') return copyProjectName(current.name, taken, t('project.saveAs.copyWord'));
+    const name = s === 'empty' ? t('project.new.defaultEmpty') : t('project.new.defaultGpuExample', { model: findGpuExample(id)!.name, gpus: num(count) });
+    return uniqueProjectName(name, taken);
+  };
+  const defaultHallFor = (s: StartingPoint) => t(s === 'empty' ? 'project.new.defaultHall' : 'project.new.defaultExampleHall');
   const [start, setStart] = useState<StartingPoint>(initialStart);
-  const [vendor, setVendor] = useState<ExampleVendor>('nvidia');
+  const [gpuExampleId, setGpuExampleId] = useState<GpuExampleId>(GPU_EXAMPLES[0].id);
+  const [gpuCount, setGpuCount] = useState(GPU_EXAMPLES[0].sizes[0]);
+  const example = findGpuExample(gpuExampleId)!;
+  const sizing = gpuExampleSizing(gpuExampleId, gpuCount);
   // stream D (P4, DO-1): an empty site starts from a standards profile preset, the high-power 21-inch OU liquid preset preselected
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
-  const [name, setName] = useState(() => defaultFor(initialStart, 'nvidia'));
+  const [name, setName] = useState(() => defaultFor(initialStart, GPU_EXAMPLES[0].id, GPU_EXAMPLES[0].sizes[0]));
   const [edited, setEdited] = useState(false);
-  const [hallName, setHallName] = useState(() => defaultHallFor(initialStart, 'nvidia'));
+  const [hallName, setHallName] = useState(() => defaultHallFor(initialStart));
   const [hallEdited, setHallEdited] = useState(false);
   const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
   const [busy, setBusy] = useState(false);
@@ -216,21 +205,33 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const pick = (s: StartingPoint) => {
     setStart(s);
     setFailed(null);
-    if (!edited) setName(defaultFor(s, vendor));
-    if (!hallEdited) setHallName(defaultHallFor(s, vendor));
+    if (!edited) setName(defaultFor(s, gpuExampleId, gpuCount));
+    if (!hallEdited) setHallName(defaultHallFor(s));
   };
-  const pickVendor = (value: ExampleVendor) => {
-    setVendor(value);
+  const pickExample = (value: GpuExampleId) => {
+    const count = findGpuExample(value)!.sizes[0];
+    setGpuExampleId(value);
+    setGpuCount(count);
     setFailed(null);
-    if (!edited) setName(defaultFor('example', value));
-    if (!hallEdited) setHallName(defaultHallFor('example', value));
+    if (!edited) setName(defaultFor('example', value, count));
+    if (!hallEdited) setHallName(defaultHallFor('example'));
+  };
+  const pickGpuCount = (count: number) => {
+    setGpuCount(count);
+    setFailed(null);
+    if (!edited) setName(defaultFor('example', gpuExampleId, count));
   };
   const submit = async () => {
     if (err || hallNameInvalid || busy) return;
     setBusy(true);
     setFailed(null);
-    const template = start === 'example' ? EXAMPLES[vendor].template : start;
-    const r = await newProject({ name, template, ...(start !== 'copy' ? { hallName: hallName.trim() } : {}), ...(start === 'empty' ? { preset } : {}) });
+    const template = start === 'example' ? 'gpu-example' : start;
+    const r = await newProject({
+      name, template,
+      ...(start === 'example' ? { gpuExampleId, gpuCount } : {}),
+      ...(start !== 'copy' ? { hallName: hallName.trim() } : {}),
+      ...(start === 'empty' ? { preset } : {}),
+    });
     setBusy(false);
     if (r.ok) onClose();
     else setFailed(r);
@@ -261,12 +262,25 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
         ))}
       </fieldset>
       {start === 'example' && (
-        <div className="field" data-project-example>
-          <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
-          <select id="project-new-example" value={vendor} disabled={busy} onChange={(event) => pickVendor(event.target.value as ExampleVendor)}>
-            {(Object.keys(EXAMPLES) as ExampleVendor[]).map((value) => <option key={value} value={value}>{t(EXAMPLES[value].label)}</option>)}
-          </select>
-          <p className="hint">{t(EXAMPLES[vendor].hint)}</p>
+        <div className="project-gpu-example">
+          <div className="field" data-project-example>
+            <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
+            <select id="project-new-example" value={gpuExampleId} disabled={busy} onChange={(event) => pickExample(event.target.value as GpuExampleId)}>
+              {GPU_EXAMPLES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+          <div className="field" data-project-gpu-count>
+            <label htmlFor="project-new-gpu-count">{t('project.new.gpuCount')}</label>
+            <select id="project-new-gpu-count" value={gpuCount} disabled={busy} onChange={(event) => pickGpuCount(Number(event.target.value))}>
+              {example.sizes.map((count) => {
+                const size = gpuExampleSizing(example.id, count);
+                return <option key={count} value={count}>{num(count)} GPU{size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}</option>;
+              })}
+            </select>
+          </div>
+          <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
+          <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
+          <p className="hint">{t('project.new.gpuExampleHint')}</p>
         </div>
       )}
       {start === 'empty' && (
