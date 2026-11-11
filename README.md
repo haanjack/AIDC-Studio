@@ -39,6 +39,9 @@ The application is web-first and independent of the host operating system or GPU
 
 ## Documentation
 
+- Workflow walkthrough · [English](docs/guides/USER-MANUAL.md) · [한국어](docs/guides/USER-MANUAL.ko.md)
+- Feature guide · [English](docs/guides/USER-MANUAL-FEATURES.md) · [한국어](docs/guides/USER-MANUAL-FEATURES.ko.md)
+- Reference · [English](docs/guides/USER-MANUAL-REFERENCE.md) · [한국어](docs/guides/USER-MANUAL-REFERENCE.ko.md)
 - [Product guide](docs/PRODUCT.md) — users, workflow, capabilities, modelling boundaries, and deliverables
 - [Architecture](docs/ARCHITECTURE.md) — domain model, engines, geometry, UI/server structure, and design principles
 - [Standalone distribution](docs/STANDALONE.md) — single-binary packaging recommendation
