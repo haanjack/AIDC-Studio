@@ -48,7 +48,7 @@ export interface ServerOptions {
   trashDir?: string;
 }
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const inferenceXCache = new Map<string, { expiresAt: number; fetchedAt: string; rows: unknown[] }>();
 
 /**
