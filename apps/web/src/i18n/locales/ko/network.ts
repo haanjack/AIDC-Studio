@@ -1,5 +1,11 @@
 // Network panel — Korean UI strings (stream T2). Keys prefixed 'network.'.
 const ko: Record<string, string> = {
+  "network.task.fabric": "컴퓨트·스토리지·관리용 연결망과 스위치를 정합니다. 계산 결과에서 링크 수, 필요 대역폭과 케이블 수량을 확인하세요.",
+  "network.task.clusters": "함께 통신할 홀과 장비를 클러스터로 묶습니다. 홀을 묶거나 나누면 홀 사이 연결과 통신 비용이 달라집니다.",
+  "network.task.placement": "네트워크 장비의 위치와 경로를 비교합니다. 선택한 홀의 배치와 프로젝트 전체 연결을 함께 검토하세요.",
+  "network.task.traffic": "분석할 워크로드를 고르고 병목 구간을 확인합니다. 측정값으로 보정한 값과 계산상 가정은 구분해 검토하세요.",
+  "network.task.schedule": "케이블 연결의 출발점·도착점·종류·길이를 확인하고 필요한 목록을 내보냅니다.",
+  "network.task.ip": "장비·포트별 IP 배정을 확인합니다. 네트워크와 위치 필터로 범위를 좁혀 주소 충돌이나 누락을 살펴보세요.",
   // evidence badges
   'network.src.measured-paper': '논문 측정',
   'network.src.vendor-claim': '벤더 주장',
@@ -13,7 +19,7 @@ const ko: Record<string, string> = {
   'network.src.user': '사용자 입력',
 
   // tabs, tiers, pills
-  'network.tab.fabric': '패브릭',
+  "network.tab.fabric": "연결망 설정",
   'network.tab.clusters': '클러스터',
   'network.tab.placement': '배치 비교',
   'network.tab.traffic': '트래픽',
@@ -52,7 +58,7 @@ const ko: Record<string, string> = {
   'network.fabric.spinePlacement': '스파인 위치',
   'network.fabric.growthPhased': '증설 방식 phased(한쪽 벽에서 단계 증설) → 기본 권장 홀 끝(central-end)',
   'network.fabric.growthSingle': '증설 방식 single-build(일괄 시공) → 기본 권장 홀 중앙(central-center), 액랭 스위치면 분산(distributed)',
-  'network.fabric.growthHint': '{note} (DECISIONS-v2 #1). 비교기는 항상 네 후보를 계산합니다 — \'배치 비교\' 탭.',
+  'network.fabric.growthHint': '{note} (DECISIONS-v2 #1). 비교기는 항상 네 후보를 계산합니다. \'배치 비교\' 탭.',
   'network.fabric.switchCompatibilityIb': 'InfiniBand와 Ethernet/RoCE는 서로 다른 전송 방식입니다. 현재는 InfiniBand 패브릭이므로 호환되는 InfiniBand 스위치만 표시됩니다. Arista·Cisco·Dell·Juniper 등의 Ethernet/RDMA 스위치를 비교하려면 Generic RoCEv2 Ethernet을 선택하세요.',
   'network.fabric.switchCompatibilityEthernet': '현재는 Ethernet/RoCE 패브릭이므로 호환되는 Ethernet 스위치만 표시되며, InfiniBand Quantum은 의도적으로 제외됩니다. Generic RoCEv2 Ethernet에서 벤더별 800G 선택지를 볼 수 있습니다.',
   'network.aux.title': '프론트엔드 · 스토리지 · OOB',
@@ -290,9 +296,9 @@ const ko: Record<string, string> = {
   'network.method.spread': '스파인 횡단(spread): 같은 N개를 리프/SU마다 한 대씩 골라 모든 링 간선이 스파인을 지나게 합니다. η_fabric = spread busbw ÷ packed busbw. 3-tier는 포드도 가로지르게 고릅니다.',
   'network.method.size': '규모: N ≥ 8, 가능하면 16 노드. 조합마다 3회 반복 후 중앙값.',
   'network.method.env': '환경: NCCL_ALGO=Ring · NCCL_NVLS_ENABLE=0 · NCCL_COLLNET_ENABLE=0 (네트워크 병목 측정), Ethernet은 NCCL_IB_QPS_PER_CONNECTION 1/16 스윕, 레일 최적화는 NCCL_CROSS_NIC=0.',
-  'network.method.footer': '\'# Avg bus bandwidth\' 푸터는 η로 쓰지 않습니다 — 모든 크기와 두 배치의 평균이라 작은 메시지에 끌려 내려갑니다 (nccl-tests #309: 139.56 vs 16 GiB 469.21).',
-  'network.method.nvls': 'η_total > 1.02면 네트워크 병목이 아닌 실행(NVLS/Tree/SHARP)입니다 — NCCL_ALGO=Ring으로 다시 측정하세요.',
-  'network.method.a2a': 'all_reduce(DP/PP 그룹)와 alltoall(EP 그룹)은 따로 보정할 수 있습니다 — 로드밸런싱에 대한 반응이 다릅니다 (Spectrum-X Israel-1: all-reduce 1.5× vs all-to-all 1.1×).',
+  'network.method.footer': '\'# Avg bus bandwidth\' 푸터는 η로 쓰지 않습니다. 모든 크기와 두 배치의 평균이라 작은 메시지에 끌려 내려갑니다 (nccl-tests #309: 139.56 vs 16 GiB 469.21).',
+  'network.method.nvls': 'η_total > 1.02면 네트워크 병목이 아닌 실행(NVLS/Tree/SHARP)입니다. NCCL_ALGO=Ring으로 다시 측정하세요.',
+  'network.method.a2a': 'all_reduce(DP/PP 그룹)와 alltoall(EP 그룹)은 따로 보정할 수 있습니다. 로드밸런싱에 대한 반응이 다릅니다 (Spectrum-X Israel-1: all-reduce 1.5× vs all-to-all 1.1×).',
   'network.method.record': '실행마다 기록: 로드밸런싱 모드·스위치 펌웨어, NCCL/RCCL 버전, 연결당 QP 수, 알고리즘, MTU, PFC/ECN 프로필, NIC 펌웨어.',
   'network.method.kit': '호스트 파일(packed/spread), 환경 스크립트, mpirun/srun 실행 스크립트와 perftest 바이섹션까지 포함한 전체 측정 키트는 문서 > 시험 코드에 있습니다.',
 
@@ -311,7 +317,7 @@ const ko: Record<string, string> = {
   'network.cal.ranks': '전체 랭크 n',
   'network.cal.ranksHint': 'alltoall 보정 (n−1)/(n−g)에 사용',
   'network.cal.nominal': '이론 busbw = {formula} = {v} GB/s (랭크당)',
-  'network.cal.none': '결과 표를 찾지 못했습니다 — \'size\'·\'count\' 헤더 줄과 데이터 행이 포함되었는지 확인하세요',
+  'network.cal.none': '결과 표를 찾지 못했습니다. \'size\'·\'count\' 헤더 줄과 데이터 행이 포함되었는지 확인하세요',
   'network.cal.parsed': '파싱된 실행',
   'network.cal.col.run': '실행',
   'network.cal.col.tool': '도구',
@@ -348,10 +354,10 @@ const ko: Record<string, string> = {
   'network.sens.stepSeries': '스텝 시간',
   'network.sens.current': '현재 η {eta} → {v}',
   'network.sens.days': '학습 기간(일) vs η_fabric',
-  'network.sens.hidden': '이 워크로드는 통신이 연산과 겹쳐 패브릭 차이가 학습 기간에 거의 드러나지 않습니다 — 소배치/MoE all-to-all/노드 간 TP에서 차이가 커집니다. (η 0.5 → 1.0 스텝 시간 차이 {pct} %)',
+  'network.sens.hidden': '이 워크로드는 통신이 연산과 겹쳐 패브릭 차이가 학습 기간에 거의 드러나지 않습니다. 소배치/MoE all-to-all/노드 간 TP에서 차이가 커집니다. (η 0.5 → 1.0 스텝 시간 차이 {pct} %)',
   'network.sens.metaCite': 'Meta는 RoCE와 InfiniBand 두 클러스터 모두에서 대형 GenAI 워크로드(RoCE 클러스터의 Llama 3 학습 포함)를 "without any network bottlenecks" 운영했다고 밝혔습니다:',
-  'network.sens.noBind': '겹침을 끄더라도 η에 따른 스텝 시간 변화가 {pct} %에 그칩니다 — 이 계획의 트래픽은 스파인/코어 계층에서 병목이 되지 않습니다 (링 트래픽이 거의 넘어가지 않음).',
-  'network.sens.visible': 'η 0.5 → 1.0에서 스텝 시간이 {pct} % 달라집니다 — 이 워크로드에서는 패브릭 선택이 학습 기간에 드러납니다.',
+  'network.sens.noBind': '겹침을 끄더라도 η에 따른 스텝 시간 변화가 {pct} %에 그칩니다. 이 계획의 트래픽은 스파인/코어 계층에서 병목이 되지 않습니다 (링 트래픽이 거의 넘어가지 않음).',
+  'network.sens.visible': 'η 0.5 → 1.0에서 스텝 시간이 {pct} % 달라집니다. 이 워크로드에서는 패브릭 선택이 학습 기간에 드러납니다.',
   'network.sens.daysCaption': '학습 기간은 현재 계획의 값을 스텝 시간 비율로 환산했습니다 (굿풋 일정 가정). 곡선은 결정론적 트래픽 모델(노출 통신 = T_nic − min(f·T_nic, W))에서 나옵니다.',
 
   // overlap
@@ -378,7 +384,7 @@ const ko: Record<string, string> = {
   // clusters
   'network.cl.title': '클러스터 범위',
   'network.cl.reset': '기본값으로 (홀마다 분리)',
-  'network.cl.intro': '기본은 홀마다 독립 패브릭입니다 — 각 홀이 자체 리프·스파인·코어와 프론트엔드·스토리지·OOB를 가지며 홀 밖으로 나가는 케이블이 없습니다. 여러 홀을 한 클러스터로 묶을 때만 네트워크 코어 구역(inter-hall-core 랙)의 슈퍼 스파인과 홀 간 SMF 트렁크로 연결합니다.',
+  'network.cl.intro': '기본은 홀마다 독립 패브릭입니다. 각 홀이 자체 리프·스파인·코어와 프론트엔드·스토리지·OOB를 가지며 홀 밖으로 나가는 케이블이 없습니다. 여러 홀을 한 클러스터로 묶을 때만 네트워크 코어 구역(inter-hall-core 랙)의 슈퍼 스파인과 홀 간 SMF 트렁크로 연결합니다.',
   'network.cl.none': '장비가 있는 홀이 없습니다',
   'network.cl.col.name': '클러스터',
   'network.cl.col.halls': '홀',
@@ -456,7 +462,7 @@ const ko: Record<string, string> = {
   'network.ip.col.device': '장치',
   'network.ip.col.link': '링크 (케이블 ID)',
   'network.ip.unnumbered': 'unnumbered',
-  'network.ip.limit': '처음 {n}개 행만 표시합니다 — 전체는 문서 패널의 CSV로 받으세요.',
+  'network.ip.limit': '처음 {n}개 행만 표시합니다. 전체는 문서 패널의 CSV로 받으세요.',
   // I18N sweep B: spine placement + fabric display names
   'network.spinePlacement.central-end': '중앙 집중 · 홀 끝',
   'network.spinePlacement.central-center': '중앙 집중 · 홀 중앙',

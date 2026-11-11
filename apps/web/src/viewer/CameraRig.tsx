@@ -1,7 +1,7 @@
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
 import {rackFrontView} from './rackFrontView.ts';
 import { walkPitch, walkElevation } from './walkNavigation.ts';
 import { orbitYawPosition } from './orbitNavigation.ts';
-import { useEffect, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -19,6 +19,8 @@ const MAX_EYE_DIST_M = 1500;
 import { findCatalogItem, frontVector, type Hall, type Project, footprintRect } from '@aidc/core';
 import type { CameraMode, CameraPose, CameraPreset } from './types.ts';
 import { flyKeyAllowed } from '../view2d/keyscope.ts';
+import { shortcutKeys, useShortcuts } from '../app/shortcuts.ts';
+import { hallCameraViews, hallViewKey } from '../app/hallViewCache.ts';
 
 export interface RigHandle {
   focus(id: string,view?:'front'): void;
@@ -28,8 +30,8 @@ export interface RigHandle {
 
 /**
  * Fly-mode key map (PROPOSAL-v2 §3.9). Codes are KeyboardEvent.code values so the layout is language independent.
- * Shift + forward/back = up/down, R/F = look up/down; Shift + left/right = fast strafe. Wheel changes the speed. Replace entries with
- * `setFlyKeymap` (a settings UI is planned for 2차).
+ * Shift + forward/back adjusts height, Shift + left/right increases strafe speed, and the wheel adjusts movement speed.
+ * Settings uses the same persisted map as the rest of the application.
  */
 export interface FlyKeymap {
   forward: string[];
@@ -43,19 +45,26 @@ export interface FlyKeymap {
   modifier: string[];
 }
 export const FLY_KEYMAP: FlyKeymap = {
-  forward: ['KeyW', 'ArrowUp'],
-  back: ['KeyS', 'ArrowDown'],
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  yawLeft: ['KeyQ'],
-  yawRight: ['KeyE'],
-  lookUp: ['KeyR'],
-  lookDown: ['KeyF'],
+  forward: shortcutKeys('view3d.forward'),
+  back: shortcutKeys('view3d.back'),
+  left: shortcutKeys('view3d.left'),
+  right: shortcutKeys('view3d.right'),
+  yawLeft: shortcutKeys('view3d.yawLeft'),
+  yawRight: shortcutKeys('view3d.yawRight'),
+  lookUp: shortcutKeys('view3d.lookUp'),
+  lookDown: shortcutKeys('view3d.lookDown'),
   modifier: ['ShiftLeft', 'ShiftRight'],
 };
 export function setFlyKeymap(patch: Partial<FlyKeymap>) {
   Object.assign(FLY_KEYMAP, patch);
 }
+useShortcuts.subscribe(() => {
+  setFlyKeymap({
+    forward: shortcutKeys('view3d.forward'), back: shortcutKeys('view3d.back'), left: shortcutKeys('view3d.left'), right: shortcutKeys('view3d.right'),
+    yawLeft: shortcutKeys('view3d.yawLeft'), yawRight: shortcutKeys('view3d.yawRight'),
+    lookUp: shortcutKeys('view3d.lookUp'), lookDown: shortcutKeys('view3d.lookDown'),
+  });
+});
 /** Eye height of the walkthrough presets (m) — ISO 7250 standing eye height of an average adult. */
 export const EYE_HEIGHT_M = 1.7;
 const YAW_SPEED_DEG = 70; // Q/E
@@ -127,6 +136,7 @@ export function CameraRig({
   nonce,
   rigRef,
   mode = 'orbit',
+  persistView = true,
 }: {
   hall: Hall;
   project: Project;
@@ -134,6 +144,7 @@ export function CameraRig({
   nonce?: number;
   rigRef: MutableRefObject<RigHandle | null>;
   mode?: CameraMode;
+  persistView?: boolean;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const camera = useThree((s) => s.camera);
@@ -142,6 +153,16 @@ export function CameraRig({
   const size = useThree((s) => s.size);
   const anim = useRef<{ fromP: THREE.Vector3; toP: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; t: number; dur: number } | null>(null);
   const first = useRef(true);
+  const viewKey = hallViewKey(project.id, hall.id);
+  const previousViewKey = useRef<string | null>(null);
+  // Save before the next hall's passive camera effect runs, and when the viewport is hidden.
+  useLayoutEffect(() => {
+    if (!persistView) return;
+    return () => {
+      const target = controls.current?.target ?? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
+      hallCameraViews.set(viewKey, { position: camera.position.toArray(), target: target.toArray() });
+    };
+  }, [viewKey, camera, persistView]);
   const originalNear=useRef(camera.near),frontNear=useRef<number|null>(null);
   const restoreClipping=()=>{frontNear.current=null;if(controls.current)controls.current.maxPolarAngle=Math.PI*.495;if(camera.near!==originalNear.current){camera.near=originalNear.current;camera.updateProjectionMatrix();}};
   useEffect(()=>()=>{camera.near=originalNear.current;camera.updateProjectionMatrix();},[camera]);
@@ -181,11 +202,17 @@ export function CameraRig({
   };
 
   useEffect(() => {
-    const { pos, target } = presetPose(preset, hall, project, size.width / Math.max(1, size.height));
-    goTo(pos, target, first.current ? 0 : 1.1);
+    const hallChanged = previousViewKey.current !== viewKey;
+    const saved = persistView && hallChanged ? hallCameraViews.get(viewKey) : undefined;
+    if (saved) goTo(new THREE.Vector3(...saved.position), new THREE.Vector3(...saved.target), 0);
+    else {
+      const { pos, target } = presetPose(preset, hall, project, size.width / Math.max(1, size.height));
+      goTo(pos, target, first.current || hallChanged ? 0 : 1.1);
+    }
+    previousViewKey.current = viewKey;
     first.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, nonce, hall.id]);
+  }, [preset, nonce, viewKey, persistView]);
 
   // default fly speed scales with the hall (≈ walking pace in a 60 m hall)
   useEffect(() => {
@@ -193,8 +220,13 @@ export function CameraRig({
   }, [hall.width, hall.depth]);
 
   // mode switch: freeze OrbitControls in fly mode, hand the pose back when returning to orbit
+  const previousMode = useRef({ mode, viewKey });
   useEffect(() => {
     const c = controls.current;
+    const handoff = previousMode.current.mode === 'fly' && previousMode.current.viewKey === viewKey;
+    previousMode.current = { mode, viewKey };
+    fly.current.keys.clear();
+    fly.current.look = false;
     if (mode === 'fly') {
       syncYawPitchFromCamera();
       if (c) c.enabled = false;
@@ -203,14 +235,16 @@ export function CameraRig({
       fly.current.look = false;
       if (document.pointerLockElement === gl.domElement) document.exitPointerLock();
       if (c) {
-        camera.getWorldDirection(tmp.dir);
-        c.target.copy(camera.position).addScaledVector(tmp.dir, 4);
+        if (handoff) {
+          camera.getWorldDirection(tmp.dir);
+          c.target.copy(camera.position).addScaledVector(tmp.dir, 4);
+        }
         c.enabled = true;
         c.update();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, viewKey]);
 
   // Keyboard navigation shares one layout-independent map: orbit mode translates camera + target horizontally, while fly mode
   // walks at eye level and keeps Q/E mouse-look controls. The focused 3D keyscope prevents WASD from leaking out of the viewport.
@@ -235,6 +269,7 @@ export function CameraRig({
     };
     const onKeyUp = (e: KeyboardEvent) => f.keys.delete(e.code);
     const onBlur = () => f.keys.clear();
+    const unsubscribeKeys = useShortcuts.subscribe(onBlur);
     const onPointerDown = (e: PointerEvent) => {
       if (modeRef.current !== 'fly') return;
       if (e.button === 2) {
@@ -292,6 +327,7 @@ export function CameraRig({
     el.addEventListener('contextmenu', onContextMenu);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
+      unsubscribeKeys();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
@@ -569,7 +605,7 @@ export function CameraRig({
     const look = dirFromYawPitch(f.yaw, f.pitch);
     tmp.target.copy(camera.position).addScaledVector(look, 4);
     camera.lookAt(tmp.target);
-    if (c) c.target.copy(tmp.target); // seamless hand-back to orbit
+    if (c) c.target.copy(tmp.target); // hand back to orbit without a jump
   });
 
   if (typeof window !== 'undefined' && window.__AIDC_VIEWER_FLAGS?.controls === false) return null;

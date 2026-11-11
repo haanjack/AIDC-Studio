@@ -39,7 +39,7 @@ const drawings: Record<string, string> = {
   'drawings.list.count': '{n} of {total} sheets',
   'drawings.list.aria': 'Drawing sheets',
   'drawings.list.noMatch': 'No sheet matches the search or filters.',
-  'drawings.list.collapse': 'Collapse the sheet list (F)',
+  'drawings.list.collapse': 'Collapse the sheet list ({key})',
   'drawings.list.expand': 'Show the sheet list',
   'drawings.list.resize': 'Resize the sheet list',
   'drawings.rail.open': 'Open the sheet list',

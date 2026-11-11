@@ -8,6 +8,8 @@
 // repository, see archSourceNote). Throughput rows follow the MLPerf® olympic rule (middle of 3 runs) and carry the MLCommons
 // result ID where one is published; every `derived` value is computed by AIDC Studio and is not verified by MLCommons
 // Association. InferenceX rows carry run dates (stale after 90 days).
+// Public configs and benchmark sources rechecked 2026-11-11: see docs/WORKLOAD-DATA-REVIEW.md.
+// `configRetrieved` / `retrieved` record source checks, never model release or measurement dates.
 //
 // MLPerf® is a registered trademark of MLCommons Association in the United States and other countries.
 import type { BenchmarkRow, ModelPreset, WorkloadBlueprint } from '../model/types.ts';
@@ -52,7 +54,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 70272,
       "kvBytesPerTokenBf16LongContext": 70272,
       "epA2aBytesPerTokenPerMoeLayerFwd": 172032
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "deepseek-r1",
@@ -93,7 +96,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 70272,
       "kvBytesPerTokenBf16LongContext": 70272,
       "epA2aBytesPerTokenPerMoeLayerFwd": 172032
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "deepseek-v4-pro",
@@ -129,7 +133,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 124928,
       "kvBytesPerTokenBf16LongContext": 124928,
       "epA2aBytesPerTokenPerMoeLayerFwd": 129024
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "deepseek-v4-flash",
@@ -165,7 +170,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 88064,
       "kvBytesPerTokenBf16LongContext": 88064,
       "epA2aBytesPerTokenPerMoeLayerFwd": 73728
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "kimi-k2",
@@ -206,7 +212,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 70272,
       "kvBytesPerTokenBf16LongContext": 70272,
       "epA2aBytesPerTokenPerMoeLayerFwd": 172032
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "kimi-k2.5",
@@ -248,7 +255,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 70272,
       "kvBytesPerTokenBf16LongContext": 70272,
       "epA2aBytesPerTokenPerMoeLayerFwd": 172032
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "kimi-k3",
@@ -294,7 +302,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 27648,
       "kvBytesPerTokenBf16LongContext": 27648,
       "epA2aBytesPerTokenPerMoeLayerFwd": 344064
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "qwen3-235b-a22b",
@@ -328,7 +337,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 192512,
       "kvBytesPerTokenBf16LongContext": 192512,
       "epA2aBytesPerTokenPerMoeLayerFwd": 98304
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "qwen3-30b-a3b",
@@ -362,7 +372,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 98304,
       "kvBytesPerTokenBf16LongContext": 98304,
       "epA2aBytesPerTokenPerMoeLayerFwd": 49152
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "qwen3.5-122b-a10b",
@@ -399,7 +410,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 24576,
       "kvBytesPerTokenBf16LongContext": 24576,
       "epA2aBytesPerTokenPerMoeLayerFwd": 73728
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "qwen3.5-35b-a3b",
@@ -436,7 +448,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 20480,
       "kvBytesPerTokenBf16LongContext": 20480,
       "epA2aBytesPerTokenPerMoeLayerFwd": 49152
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "llama4-maverick",
@@ -557,7 +570,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 73728,
       "kvBytesPerTokenBf16LongContext": 36864,
       "epA2aBytesPerTokenPerMoeLayerFwd": 34560
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "gpt-oss-20b",
@@ -595,7 +609,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 49152,
       "kvBytesPerTokenBf16LongContext": 24576,
       "epA2aBytesPerTokenPerMoeLayerFwd": 34560
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "glm-4.5",
@@ -630,7 +645,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 376832,
       "kvBytesPerTokenBf16LongContext": 376832,
       "epA2aBytesPerTokenPerMoeLayerFwd": 122880
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "glm-5.2",
@@ -675,7 +691,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 89856,
       "kvBytesPerTokenBf16LongContext": 89856,
       "epA2aBytesPerTokenPerMoeLayerFwd": 147456
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "minimax-m3",
@@ -713,7 +730,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 122880,
       "kvBytesPerTokenBf16LongContext": 122880,
       "epA2aBytesPerTokenPerMoeLayerFwd": 73728
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "mixtral-8x22b",
@@ -747,7 +765,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 229376,
       "kvBytesPerTokenBf16LongContext": 229376,
       "epA2aBytesPerTokenPerMoeLayerFwd": 36864
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "llama3.1-8b",
@@ -859,7 +878,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
       "kvBytesPerTokenBf16": 262144,
       "kvBytesPerTokenBf16LongContext": 262144,
       "epA2aBytesPerTokenPerMoeLayerFwd": 0
-    }
+    },
+    "configRetrieved": "2026-11-11"
   },
   {
     "id": "gemma-3-27b",
@@ -912,7 +932,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 2242608,
       "tokensPerSecPerGpu": 273.8,
       "tflopsPerGpu": 720.8,
-      "flopsPerToken": 2632937204736.0,
+      "flopsPerToken": 2632937204736,
       "tokensToTarget": 2642411520,
       "mfu": 0.729,
       "mfuBasis": "H100 BF16 dense peak 989 TFLOPS (PaLM/Llama 3 convention; FP8 basis 1,979 TFLOPS gives half)"
@@ -930,7 +950,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "globalBatchSeqs": 1536,
     "systemUrl": "https://github.com/mlcommons/training_results_v5.0/blob/main/NVIDIA/systems/eos-dfw_n1024_ngc25.01_nemo.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v5.0 submission logs (MLCommons result ID not published in the retrieved public results table (submission path in sourceUrl)); not verified by MLCommons Association.",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-t51-llama405b-gb200-2560",
@@ -948,7 +968,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 2371229,
       "tokensPerSecPerGpu": 926.3,
       "tflopsPerGpu": 2438.8,
-      "flopsPerToken": 2632937204736.0,
+      "flopsPerToken": 2632937204736,
       "tokensToTarget": 2673868800,
       "mfuBasis": "No published BF16/FP4 per-GPU peak for this accelerator; tool back-solves mfu = tflopsPerGpu / peakFlopsFor(catalog item, precision)."
     },
@@ -965,7 +985,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "globalBatchSeqs": 960,
     "systemUrl": "https://github.com/mlcommons/training_results_v5.1/blob/main/NVIDIA/systems/hsg_ngpu2560_ngc25.09_nemo.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). Same round at 5,120 GPUs: runs 640.4/599.7/598.3 s -> 9.99 min, 871 tok/s/GPU (NVIDIA blog: '10 minutes', 85% scaling 512->5,120). Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v5.1 submission logs (MLCommons result ID not published in the retrieved public results table (submission path in sourceUrl)); not verified by MLCommons Association.",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-t60-llama405b-gb300-512-eth",
@@ -983,7 +1003,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 748652,
       "tokensPerSecPerGpu": 1462.2,
       "tflopsPerGpu": 3849.9,
-      "flopsPerToken": 2632937204736.0,
+      "flopsPerToken": 2632937204736,
       "tokensToTarget": 2620391424,
       "mfuBasis": "No published BF16/FP4 per-GPU peak for this accelerator; tool back-solves mfu = tflopsPerGpu / peakFlopsFor(catalog item, precision)."
     },
@@ -1001,7 +1021,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "systemUrl": "https://github.com/mlcommons/training_results_v6.0/blob/main/NVIDIA/systems/theia-cmh_ngpu512_ngc26.04_nemo.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v6.0 submission logs (MLCommons result ID 6.0-0013); not verified by MLCommons Association.",
     "resultId": "6.0-0013",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-t60-dsv3-gb200-512",
@@ -1019,7 +1039,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 1822794,
       "tokensPerSecPerGpu": 3560.1,
       "tflopsPerGpu": 866.9,
-      "flopsPerToken": 243491613696.0,
+      "flopsPerToken": 243491613696,
       "tokensToTarget": 3019898880,
       "mfuBasis": "No published BF16/FP4 per-GPU peak for this accelerator; tool back-solves mfu = tflopsPerGpu / peakFlopsFor(catalog item, precision)."
     },
@@ -1037,7 +1057,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "systemUrl": "https://github.com/mlcommons/training_results_v6.0/blob/main/NVIDIA/systems/tyche-hsg_ngpu512_ngc26.04_nemo.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). Eval after every step after the first eval; tokenizer = Llama 3.1 8B (vocab 128K), so N_active slightly differs from the 129,280-vocab model. Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v6.0 submission logs (MLCommons result ID 6.0-0022); not verified by MLCommons Association.",
     "resultId": "6.0-0022",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-t60-dsv3-gb300-512",
@@ -1055,7 +1075,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 2993030,
       "tokensPerSecPerGpu": 5845.8,
       "tflopsPerGpu": 1423.4,
-      "flopsPerToken": 243491613696.0,
+      "flopsPerToken": 243491613696,
       "tokensToTarget": 3145728000,
       "mfuBasis": "No published BF16/FP4 per-GPU peak for this accelerator; tool back-solves mfu = tflopsPerGpu / peakFlopsFor(catalog item, precision)."
     },
@@ -1073,7 +1093,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "systemUrl": "https://github.com/mlcommons/training_results_v6.0/blob/main/NVIDIA/systems/theia_ngpu512_ngc26.04_nemo.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). Same hardware/GPU count/round as mlperf-t60-llama405b-gb300-512-eth (dense) -> MoE/dense TFLOP/s ratio. Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v6.0 submission logs (MLCommons result ID 6.0-0102); not verified by MLCommons Association.",
     "resultId": "6.0-0102",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-t60-dsv3-gb300-8192-roce",
@@ -1091,7 +1111,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
       "tokensPerSec": 25877897,
       "tokensPerSecPerGpu": 3158.9,
       "tflopsPerGpu": 769.2,
-      "flopsPerToken": 243491613696.0,
+      "flopsPerToken": 243491613696,
       "tokensToTarget": 3019898880,
       "mfuBasis": "No published BF16/FP4 per-GPU peak for this accelerator; tool back-solves mfu = tflopsPerGpu / peakFlopsFor(catalog item, precision)."
     },
@@ -1109,7 +1129,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "systemUrl": "https://github.com/mlcommons/training_results_v6.0/blob/main/CoreWeave/systems/CoreWeave_GB300_2048x4.json",
     "notes": "tokens = samples_count at the converging eval x seq_len; time = run_start..run_stop (includes periodic eval, so tokens/s is a lower bound on steady-state). scaling.json factor 1.0389 applied by the review committee to the official score (not to the derived tokens/s). Throughput, tokens/s and TFLOP/s are derived by AIDC Studio from the public MLPerf® Training v6.0 submission logs (MLCommons result ID 6.0-0005); not verified by MLCommons Association.",
     "resultId": "6.0-0005",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "paper-llama3-405b-h100-8192",
@@ -1171,10 +1191,10 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "accelerator": "NVIDIA GB300",
     "accelerators": 72,
     "metric": "output tokens/s (system)",
-    "value": 250634.0,
+    "value": 250634,
     "unit": "tokens/s",
     "derived": {
-      "tokensPerSecPerGpu": 3481.0
+      "tokensPerSecPerGpu": 3481
     },
     "sourceUrl": "https://github.com/mlcommons/inference_results_v6.0/tree/main/closed/NVIDIA/results/GB300-NVL72_GB300-288GB_aarch64x72_TRT",
     "sourceType": "measured-paper",
@@ -1186,7 +1206,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     },
     "notes": "Result ID 6.0-0078, submitter NVIDIA. LoadGen 'Tokens per second' = generated tokens / test duration (loadgen/results.cc). Per-GPU tokens/s is derived by AIDC Studio from the official result; the derived value is not verified by MLCommons Association.",
     "resultId": "6.0-0078",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-i60-dsr1-server-b200-8",
@@ -1213,7 +1233,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     },
     "notes": "Result ID 6.0-0083, submitter Nebius. LoadGen 'Tokens per second' = generated tokens / test duration (loadgen/results.cc). Per-GPU tokens/s is derived by AIDC Studio from the official result; the derived value is not verified by MLCommons Association.",
     "resultId": "6.0-0083",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-i60-gptoss120b-server-mi355x-8",
@@ -1228,7 +1248,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "value": 82136.1,
     "unit": "tokens/s",
     "derived": {
-      "tokensPerSecPerGpu": 10267.0
+      "tokensPerSecPerGpu": 10267
     },
     "sourceUrl": "https://github.com/mlcommons/inference_results_v6.0/tree/main/closed/AMD/results/8xMI355X_2xEPYC_9575F",
     "sourceType": "measured-paper",
@@ -1240,7 +1260,7 @@ export const BENCHMARKS: BenchmarkRow[] = [
     },
     "notes": "Result ID 6.0-0002, submitter AMD. LoadGen 'Tokens per second' = generated tokens / test duration (loadgen/results.cc). Per-GPU tokens/s is derived by AIDC Studio from the official result; the derived value is not verified by MLCommons Association.",
     "resultId": "6.0-0002",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "mlperf-i51-llama2-70b-server-h200-8",
@@ -1263,11 +1283,11 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "latencyConstraint": {
       "ttftP99Ms": 2000,
       "tpotP99Ms": 200,
-      "minInteractivityTokPerSecPerUser": 5.0
+      "minInteractivityTokPerSecPerUser": 5
     },
     "notes": "Result ID 5.1-0007, submitter ASUSTeK. LoadGen 'Tokens per second' = generated tokens / test duration (loadgen/results.cc). Per-GPU tokens/s is derived by AIDC Studio from the official result; the derived value is not verified by MLCommons Association.",
     "resultId": "5.1-0007",
-    "retrieved": "2026-09-15"
+    "retrieved": "2026-11-11"
   },
   {
     "id": "ix-dsr1-8k1k-h200-fp8",
@@ -1277,22 +1297,24 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "model": "deepseek-r1",
     "system": "H200, Dynamo+TRT-LLM, disaggregated multi-node, MTP",
     "accelerator": "NVIDIA H200",
-    "accelerators": null,
-    "metric": "total tokens/s per GPU at >= 50 tok/s/user (median interactivity)",
-    "value": 1491,
-    "unit": "tokens/s/GPU",
+    "accelerators": 16,
+    "metric": "output tokens/s per decode GPU at >= 50 tok/s/user (median interactivity)",
+    "value": 330.7433719910404,
+    "unit": "output tokens/s/decode GPU",
     "derived": {
-      "tokensPerSecPerGpu": 1491,
-      "outputTokensPerSecPerGpu": 331
+      "tokensPerSecPerGpu": 1490.8030695006705,
+      "outputTokensPerSecPerGpu": 330.7433719910404
     },
     "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/23438524239/attempts/5",
     "sourceType": "measured-paper",
     "precision": "FP8",
     "apiUrl": "https://inferencex.semianalysis.com/api/v1/benchmarks?model=DeepSeek-R1-0528",
-    "interactivityTokPerSecPerUser": 52.6,
+    "interactivityTokPerSecPerUser": 52.585735436004256,
     "concurrency": 64,
     "framework": "dynamo-trt",
-    "notes": "Best tput_per_gpu among published points with median_intvty >= 50 (picked by this note from the public API). Open-source harness, public run logs; third-party, not peer-reviewed/audited. Continuous benchmark: re-query before use."
+    "notes": "Public API row 96491, rechecked 2026-11-11. Selected by maximum total tput_per_gpu at ISL8192/OSL1024, single_turn, median_intvty >= 50; this historical maximum is unchanged. Primary value is output_tput_per_gpu (per decode GPU); derived.tokensPerSecPerGpu retains the API total metric with its own denominator. Physical GPU count is prefill + decode. Open-source harness and public run logs; third-party, not peer-reviewed/audited. This is a dated reference point, not the latest recipe; refresh public measurements for current rows.",
+    "retrieved": "2026-11-11",
+    "parallelism": "P/D: prefill 8 GPUs (TP8/EP8), decode 8 GPUs (TP8/EP8); ISL8192 OSL1024; concurrency 64"
   },
   {
     "id": "ix-dsr1-8k1k-gb200-fp4",
@@ -1302,22 +1324,24 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "model": "deepseek-r1",
     "system": "GB200 NVL72, Dynamo+TRT-LLM, disaggregated, MTP",
     "accelerator": "NVIDIA GB200 NVL72",
-    "accelerators": null,
-    "metric": "total tokens/s per GPU at >= 50 tok/s/user (median interactivity)",
-    "value": 12836,
-    "unit": "tokens/s/GPU",
+    "accelerators": 44,
+    "metric": "output tokens/s per decode GPU at >= 50 tok/s/user (median interactivity)",
+    "value": 3923.7273577760693,
+    "unit": "output tokens/s/decode GPU",
     "derived": {
-      "tokensPerSecPerGpu": 12836,
-      "outputTokensPerSecPerGpu": 3924
+      "tokensPerSecPerGpu": 12836.297091777751,
+      "outputTokensPerSecPerGpu": 3923.7273577760693
     },
     "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/23438524239/attempts/5",
     "sourceType": "measured-paper",
     "precision": "FP4",
     "apiUrl": "https://inferencex.semianalysis.com/api/v1/benchmarks?model=DeepSeek-R1-0528",
-    "interactivityTokPerSecPerUser": 66.5,
+    "interactivityTokPerSecPerUser": 66.46403562908955,
     "concurrency": 1229,
     "framework": "dynamo-trt",
-    "notes": "Best tput_per_gpu among published points with median_intvty >= 50 (picked by this note from the public API). Open-source harness, public run logs; third-party, not peer-reviewed/audited. Continuous benchmark: re-query before use."
+    "notes": "Public API row 96352, rechecked 2026-11-11. Selected by maximum total tput_per_gpu at ISL8192/OSL1024, single_turn, median_intvty >= 50; this historical maximum is unchanged. Primary value is output_tput_per_gpu (per decode GPU); derived.tokensPerSecPerGpu retains the API total metric with its own denominator. Physical GPU count is prefill + decode. Open-source harness and public run logs; third-party, not peer-reviewed/audited. This is a dated reference point, not the latest recipe; refresh public measurements for current rows.",
+    "retrieved": "2026-11-11",
+    "parallelism": "P/D: prefill 28 GPUs (TP4/EP4), decode 16 GPUs (TP16/EP16); ISL8192 OSL1024; concurrency 1229"
   },
   {
     "id": "ix-dsr1-8k1k-mi355x-fp4",
@@ -1327,22 +1351,24 @@ export const BENCHMARKS: BenchmarkRow[] = [
     "model": "deepseek-r1",
     "system": "MI355X, MoRI-SGLang, disaggregated multi-node, MTP",
     "accelerator": "AMD Instinct MI355X",
-    "accelerators": null,
-    "metric": "total tokens/s per GPU at >= 50 tok/s/user (median interactivity)",
-    "value": 8175,
-    "unit": "tokens/s/GPU",
+    "accelerators": 16,
+    "metric": "output tokens/s per decode GPU at >= 50 tok/s/user (median interactivity)",
+    "value": 1815.1030304834485,
+    "unit": "output tokens/s/decode GPU",
     "derived": {
-      "tokensPerSecPerGpu": 8175,
-      "outputTokensPerSecPerGpu": 1815
+      "tokensPerSecPerGpu": 8175.047483883502,
+      "outputTokensPerSecPerGpu": 1815.1030304834485
     },
     "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/26714221123/attempts/3",
     "sourceType": "measured-paper",
     "precision": "FP4",
     "apiUrl": "https://inferencex.semianalysis.com/api/v1/benchmarks?model=DeepSeek-R1-0528",
-    "interactivityTokPerSecPerUser": 51.8,
+    "interactivityTokPerSecPerUser": 51.774398970333905,
     "concurrency": 640,
     "framework": "mori-sglang",
-    "notes": "Best tput_per_gpu among published points with median_intvty >= 50 (picked by this note from the public API). Open-source harness, public run logs; third-party, not peer-reviewed/audited. Continuous benchmark: re-query before use."
+    "notes": "Public API row 418947, rechecked 2026-11-11. Selected by maximum total tput_per_gpu at ISL8192/OSL1024, single_turn, median_intvty >= 50; this historical maximum is unchanged. Primary value is output_tput_per_gpu (per decode GPU); derived.tokensPerSecPerGpu retains the API total metric with its own denominator. Physical GPU count is prefill + decode. Open-source harness and public run logs; third-party, not peer-reviewed/audited. This is a dated reference point, not the latest recipe; refresh public measurements for current rows.",
+    "retrieved": "2026-11-11",
+    "parallelism": "P/D: prefill 8 GPUs (TP8/EP8), decode 8 GPUs (TP8/EP8); ISL8192 OSL1024; concurrency 640"
   }
 ];
 

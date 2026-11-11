@@ -92,6 +92,7 @@ export interface Viewer3DProps {
   onMoveEquipment?: (moves: EquipmentMove[]) => void;
   cameraPreset?: CameraPreset;
   cameraNonce?: number;
+  persistCamera?: boolean;
   /** 'orbit' supports horizontal WASD pan and Q/E orbit rotation; 'fly' = WASD/QE walkthrough with mouse look. */
   cameraMode?: CameraMode;
   showStats?: boolean;

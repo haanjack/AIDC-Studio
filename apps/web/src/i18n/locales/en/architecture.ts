@@ -1,5 +1,8 @@
 export default {
-  'architecture.setup.title': 'Compute platform, reference unit and hall DU',
+  'architecture.task.specs': 'Detailed specifications and interfaces',
+  'architecture.task.template': 'Layout baseline details',
+  "architecture.task.inputs": "Choose the hardware and required scale, then open Layout settings. This step does not generate equipment placement inside the hall.",
+  "architecture.setup.title": "Choose hardware and scale",
   'architecture.field.platform': 'Compute platform asset',
   'architecture.field.platformHint': 'A rack specification from the catalog. Choosing a platform filters the physical templates by declared interfaces.',
   'architecture.field.template': 'Physical-interface template',

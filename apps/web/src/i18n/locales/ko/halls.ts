@@ -1,8 +1,10 @@
 // 데이터 홀 추가 · 이름 변경 · 복제 · 삭제 (한국어).
 const halls: Record<string, string> = {
-  "halls.new": "상면 추가",
-  "halls.newTitle": "장비가 없는 상면 추가",
-  "halls.manage": "상면 관리 · 이름 변경·복제·삭제",
+  "halls.tabs.label": "데이터 홀",
+  "halls.tabs.aria": "작업할 데이터 홀",
+  'halls.new': '새 홀',
+  'halls.newTitle': '새 데이터 홀 추가 (빈 홀 · 첫 번째 홀 크기 · 마지막 홀 옆에 배치)',
+  'halls.manage': '홀 관리 (이름 변경 · 복제 · 삭제)',
   'halls.menu.rename': '이름 변경…',
   "halls.menu.duplicateEmpty": "빈 상면으로 복제",
   "halls.menu.duplicateLayout": "배치 포함 복제",
@@ -38,6 +40,6 @@ const halls: Record<string, string> = {
   'halls.toast.added': '{name}을(를) 추가했습니다',
   "halls.toast.renamed": "상면 이름 변경: {name}",
   'halls.toast.duplicated': '{name}(으)로 복제했습니다',
-  'halls.toast.removed': '{name}을(를) 삭제했습니다 — Ctrl+Z로 되돌릴 수 있습니다',
+  'halls.toast.removed': '{name}을(를) 삭제했습니다. 되돌리기로 복원할 수 있습니다',
 };
 export default halls;

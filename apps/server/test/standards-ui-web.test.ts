@@ -56,22 +56,35 @@ describe('profile selector helpers', () => {
   });
 });
 
-describe('template picker filtered by the profile', () => {
-  it('21-inch high-power profile: matching standard templates first, other rack forms hidden, current template kept', () => {
-    const { entries, hidden } = templatePickerEntries('orv3-hpr', DEFAULT_TEMPLATE_ID, false);
+describe('template picker grouped by rack size', () => {
+  it('lists every template, hall rack size first, and hides none', () => {
+    const { entries } = templatePickerEntries('orv3-hpr', DEFAULT_TEMPLATE_ID);
     const ids = entries.map((e) => e.template.id);
-    expect(ids[0]).toBe('std-orv3-hpr-liquid-du');
-    expect(ids).toContain('std-orv3-hpr-rackscale-du');
-    expect(ids).not.toContain('std-eia-air-du');
-    expect(ids).not.toContain('amd-helios-su'); // variant of the wide-rack pod
-    expect(templatePickerEntries('eia-310-19', 'std-eia-air-du', false).entries.map((e) => e.template.id)).not.toContain('amd-su-rail');
-    expect(hidden).toBeGreaterThan(0);
-    expect(entries.filter((e) => e.template.group === 'vendor-sample').length).toBe(LAYOUT_TEMPLATES.filter((t) => t.group === 'vendor-sample').length);
-    const keep = templatePickerEntries('orv3-hpr', 'std-eia-air-du', false);
-    expect(keep.entries.find((e) => e.template.id === 'std-eia-air-du')?.matches).toBe(false);
-    expect(templatePickerEntries('orv3-hpr', DEFAULT_TEMPLATE_ID, true).hidden).toBe(0);
-    expect(templatePickerEntries(undefined, DEFAULT_TEMPLATE_ID, false).hidden).toBe(0);
-    expect(templatePickerEntries('orw', 'std-orw-liquid-sidecar-du', false).entries.find((e) => e.template.id === 'std-orw-liquid-sidecar-du')?.matches).toBe(true);
+    // Nothing is hidden. The old profile filter applied to standard pods only, so a 21-inch
+    // profile dropped 3 of the 5 standards-based templates (both 19-inch pods and the standard
+    // wide-rack pod) while keeping every vendor sample — the vendor-neutral variety disappeared
+    // and the vendor-branded samples did not.
+    expect(ids.length).toBe(LAYOUT_TEMPLATES.length);
+    for (const id of ['std-eia-air-du', 'std-eia-liquid-uqd-du', 'std-orw-liquid-sidecar-du']) expect(ids, id).toContain(id);
+    // retired vendor-named SU presets stay gone
+    expect(ids).not.toContain('amd-helios-su');
+    expect(ids).not.toContain('amd-su-rail');
+    // the hall's own rack size leads, standard pods before vendor samples inside it
+    expect(entries[0].size).toBe('ou21');
+    expect(entries[0].template.id).toBe('std-orv3-hpr-liquid-du');
+    const firstOther = entries.findIndex((e) => e.size !== 'ou21');
+    expect(entries.slice(0, firstOther).every((e) => e.size === 'ou21')).toBe(true);
+    // 19-inch EIA and the vendor rack-scale frame are one size group: both 600 × 1200 mm at 44.45 mm pitch
+    const sizeOf = (id: string) => entries.find((e) => e.template.id === id)!.size;
+    expect(sizeOf('std-eia-air-du')).toBe('std600');
+    expect(sizeOf('rack-scale-liquid-du')).toBe('std600');
+    expect(sizeOf('std-orv3-hpr-rackscale-du')).toBe('ou21');
+    expect(sizeOf('std-orw-liquid-sidecar-du')).toBe('wide');
+    expect(sizeOf('custom')).toBe('other');
+    // `matches` still reports profile fit — it just no longer removes anything
+    expect(entries.find((e) => e.template.id === 'std-eia-air-du')?.matches).toBe(false);
+    expect(templatePickerEntries('orw', 'std-orw-liquid-sidecar-du').entries.find((e) => e.template.id === 'std-orw-liquid-sidecar-du')?.matches).toBe(true);
+    expect(templatePickerEntries(undefined, DEFAULT_TEMPLATE_ID).entries.every((e) => e.matches)).toBe(true);
   });
 });
 

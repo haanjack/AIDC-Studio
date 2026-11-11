@@ -5,20 +5,14 @@ import { useEffect } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
 import { Icon } from './icons.tsx';
+import { matchesShortcut, shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
 
-const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-export const panelCollapseShortcut = () => (isMac() ? '⌘⇧L' : 'Ctrl+Shift+L');
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-}
+export const panelCollapseShortcut = () => shortcutLabel('panel');
 
 /** Collapse button in the page-panel head. */
 export function PanelCollapseButton() {
   const t = useT();
+  useShortcuts((s) => s.overrides);
   const toggle = useApp((s) => s.togglePanelCollapsed);
   return (
     <button className="btn ghost sm" data-panel-collapse onClick={toggle} title={t('catalog.shell.collapseTooltip', { shortcut: panelCollapseShortcut() })} aria-label={t('catalog.shell.collapse')}>
@@ -37,12 +31,12 @@ export function PanelCollapseButton() {
  */
 export function PanelCollapseHandle() {
   const t = useT();
+  useShortcuts((s) => s.overrides);
   const collapsed = useApp((s) => s.panelCollapsed);
   const setCollapsed = useApp((s) => s.setPanelCollapsed);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'l') return;
-      if (isTyping(e.target)) return;
+      if (!matchesShortcut('panel', e)) return;
       e.preventDefault();
       useApp.getState().togglePanelCollapsed();
     };

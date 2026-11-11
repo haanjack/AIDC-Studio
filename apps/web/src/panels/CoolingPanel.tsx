@@ -82,10 +82,9 @@ export function CoolingPanel() {
 
   return (
     <div>
-      <Section title={t('standards.ui.checks.title')}>
-        <div className="card" data-cooling-standards-checks><StandardsChecksView families={['liquid', 'air']} /></div>
-      </Section>
+      <div data-task-primary="cooling">
       <Section title={t('cooling.design.title')}>
+        <p className="task-help">{t('cooling.task.inputs')}</p>
         <div className="fields-2">
           <div>
             <NumberField label={<Term id="fws">{t('cooling.fwsSupply')}</Term>} unit="°C" step={0.5} value={c.fwsSupplyC} onChange={(v) => set('fwsSupplyC', v)} hint={t('cooling.fwsSupply.hint')} />
@@ -111,6 +110,7 @@ export function CoolingPanel() {
         </div>
       </Section>
 
+      </div>
       <PlacementSection hall={hall} draft={draft} setDraft={setDraft} topoOption={topoOption} />
 
       {ca && (
@@ -160,6 +160,9 @@ export function CoolingPanel() {
 
       <CfdSection hall={hall} />
       <VisualSection hall={hall} />
+      <Section title={t('standards.ui.checks.title')}>
+        <div className="card" data-cooling-standards-checks><StandardsChecksView families={['liquid', 'air']} /></div>
+      </Section>
 
     </div>
   );
@@ -838,7 +841,8 @@ function CfdSection({ hall }: { hall: Hall }) {
   const removeScenario = useApp((s) => s.removeThermalScenario);
   const select = useApp((s) => s.select);
   const selection = useApp((s) => s.selection);
-  const viewerApi = useApp((s) => s.viewerApi);
+  const openAnalysis3D = useApp((s) => s.openAnalysis3D);
+  const setThermalOverlay = useApp((s) => s.setThermalOverlay);
   const [scenarioName, setScenarioName] = useState('');
   const c = project.cooling;
   const m = thermal.metrics;
@@ -889,6 +893,11 @@ function CfdSection({ hall }: { hall: Hall }) {
                     ? t('cooling.cfd.cancelled')
                     : t('cooling.cfd.idle')}
           </span>
+          {thermal.result?.options.hallId === hall.id && <button className="btn sm" data-ro-allow data-cooling-analysis onClick={() => {
+            setThermalOverlay({ mode: 'slice' });
+            const rack = m?.racks.find((row) => selection.includes(row.id));
+            openAnalysis3D({ focus: rack ? { equipmentId: rack.id } : undefined });
+          }}><Icon name="cube" size={14} />{t('shell.analysis.thermal')}</button>}
         </div>
         {thermal.history.length > 2 && (
           <div style={{ marginTop: 10 }}>
@@ -943,7 +952,7 @@ function CfdSection({ hall }: { hall: Hall }) {
               rowKey={(r) => r.id}
               initialSort={{ key: 'max', dir: -1 }}
               selectedKeys={selection}
-              onRowClick={(r) => { select(r.id); viewerApi?.focusEquipment(r.id); }}
+              onRowClick={(r) => select(r.id)}
               maxHeight={240}
             />
           </div>

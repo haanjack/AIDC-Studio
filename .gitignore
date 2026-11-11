@@ -32,3 +32,6 @@ __pycache__/
 /screenshots/
 **/__screenshots__/
 deck-p*.png
+
+# Local writing drafts and humanization reports
+/_workspace/

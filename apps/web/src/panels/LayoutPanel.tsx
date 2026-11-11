@@ -72,7 +72,8 @@ const OBJECTIVES: LayoutPolicy['objective'][] = ['max-gpus', 'min-cable', 'token
 
 function initialForm(project: Project, hallId: string): GenForm {
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
-  const o = layoutOptionsFromProject(project, hall);
+  // An empty hall has no saved layout policy. Initialize its form from the template shown in the picker.
+  const o = layoutOptionsFromProject(project, hall, { templateId: hall.layoutPolicy?.templateId ?? DEFAULT_TEMPLATE_ID });
   const hasServices = !!o.services && (o.services.storageRacks + o.services.cpuRacks + o.services.mgmtRacks > 0 || hallEquipment(project, hallId).length === 0);
   const orientation = o.orientation ?? 'x';
   const walls = (o.crahWalls as Wall[] | undefined) ?? rowEndWalls(orientation);
@@ -185,7 +186,7 @@ export function LayoutPanel() {
   const setSelection = useApp((s) => s.setSelection);
   const editMode = useApp((s) => s.editMode);
   const setEditMode = useApp((s) => s.setEditMode);
-  const viewerApi = useApp((s) => s.viewerApi);
+  const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const notify = useApp((s) => s.notify);
   const setGrowth = useApp((s) => s.setGrowth);
   const previewProject = useApp((s) => s.previewProject);
@@ -203,7 +204,7 @@ export function LayoutPanel() {
   const [proposal,setProposal]=useState<{project:Project;source:Project;signature:string;analysis:ProjectAnalysis;result?:Extract<AutoSizeResult,{ok:true}>}|null>(null);
   const [mode, setMode] = useState<Mode>('grow');
   const [form, setForm] = useState<GenForm>(() => initialForm(project, hall.id));
-  const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport } | null>(null);
+  const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport; issues: Extract<AutoSizeResult, { ok: true }>['issues'] } | null>(null);
   const formKey=project.id+':'+hall.id;
   const [formHall, setFormHall] = useState(formKey);
   if (formHall !== formKey) {
@@ -224,7 +225,6 @@ export function LayoutPanel() {
   const [addId, setAddId] = useState('nvidia-gb300-nvl72');
   const [fit, setFit] = useState<FitState>({ status: 'idle', done: 0, total: 0, candidates: [], ms: 0 });
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [showAllTemplates, setShowAllTemplates] = useState(false);
   const worker = useRef<Worker | null>(null);
   const fitOrigin=useRef<{project:Project;signature:string}|null>(null);
   const jobId = useRef(0);
@@ -421,7 +421,7 @@ export function LayoutPanel() {
     if (!update((d) => replaceProject(d, probe))) return false; // fix v2 2차: read-only — beforeEdit already showed its toast
     setSelection([]);
     setPreviewProject(null);
-    setGenReport({ hallId: h.id, report: r.report });
+    setGenReport({ hallId: h.id, report: r.report, issues: r.issues });
     notify(t('layout.toast.generated', { hall: h.name, pods }) + (r.lost ? t('layout.toast.generatedLost', { n: r.lost }) : ''), 'ok');
     return true;
   };
@@ -516,15 +516,16 @@ export function LayoutPanel() {
 
   const preview = (c: FitCandidate) => {
     if(fitOrigin.current?.project!==project||fitOrigin.current?.signature!==reviewSignature){notify(t('layout.review.stale'),'error');return;}
-    if (previewId === c.id) {
+    if (previewProject && previewId === c.id) {
       setPreviewProject(null);
       setPreviewId(null);
       return;
     }
     const scratch = structuredClone(project);
     applyCandidate(scratch, hall.id, c, form);
-    setPreviewProject(scratch,analyzeProject(scratch));
+    setPreviewProject(scratch, analyzeProject(scratch));
     setPreviewId(c.id);
+    openAnalysis3D();
   };
 
   const applyFit = (c: FitCandidate) => {
@@ -579,12 +580,19 @@ export function LayoutPanel() {
         {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:findCatalogItem(form.template.cduCatalogId)?.name},
         {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${placementLabel(spineNow)} · ${form.template.oversubscription}:1`},
         {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`IT ${fmtPower(hall.itPowerBudgetKW)} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
-      ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={()=>{if(proposalCurrent&&proposal){const show=!previewProject;setPreviewProject(show?proposal.project:null,show?proposal.analysis:null);useApp.getState().setPanelWide(!show);}}} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
+      ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
       <div hidden={workspaceTab!=='configure'}>
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
-        <div className="card">
+        <div className="card" data-task-primary="layout">
+          <div className="row wrap layout-task-entry">
+            <p className="task-help">{t('layout.task.inputs')}</p>
+            <button className="btn ghost sm" data-ro-allow onClick={() => {
+              navigate('equipment');
+              requestAnimationFrame(() => document.getElementById('layout-add-equipment')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            }}><Icon name="plus" size={13} />{t('layout.add.title')}</button>
+          </div>
           <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8, marginBottom: 8, padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 6 }} data-architecture-handoff>
-            <span className="small">{t('layout.architecture.link', { platform: findCatalogItem(form.template.gpuRackCatalogId)?.name ?? form.template.gpuRackCatalogId, template: tplInfo?.name ?? form.templateId })}</span>
+            <span className="small">{t('layout.task.hardware')}</span>
             <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('layout.architecture.edit')}</button>
           </div>
           {sizingSuggestion && (
@@ -616,20 +624,19 @@ export function LayoutPanel() {
               <HallStandardsSection hall={hall} />
               {(() => {
                 const hallStd = effectiveStandardsProfile(project, hall);
-                const picker = templatePickerEntries(hallStd?.rackForm, form.templateId, showAllTemplates);
+                const picker = templatePickerEntries(hallStd?.rackForm, form.templateId);
                 const cur = picker.entries.find((e) => e.template.id === form.templateId);
                 const curForm = cur ? templateRackForm(cur.template) : undefined;
                 return (
-                  <div data-layout-anchor="compute" data-template-picker data-template-hidden={picker.hidden}>
+                  <div data-layout-anchor="compute" data-template-picker>
                     <SelectField label={t('layout.field.template')} value={form.templateId}
-                      options={picker.entries.map(({ template: x, matches }) => {
+                      options={picker.entries.map(({ template: x, matches, size }) => {
                         const base = `${t(`layout.group.${x.group}`)} · ${x.name}`;
                         const f = templateRackForm(x);
-                        return { value: x.id, label: matches || !f ? base : t('standards.ui.tpl.otherForm', { name: base, form: t(`standards.rackForm.${f}`) }) };
+                        return { value: x.id, group: t(`standards.rackSize.${size}`), label: matches || !f ? base : t('standards.ui.tpl.otherForm', { name: base, form: t(`standards.rackForm.${f}`) }) };
                       })}
                       onChange={pickTemplate}
-                      hint={hallStd ? `${t('standards.ui.tpl.filtered', { profile: t(`standards.rackForm.${hallStd.rackForm}`) })}${picker.hidden ? ` ${t('standards.ui.tpl.hidden', { n: picker.hidden })}` : ''}` : undefined} />
-                    {hallStd && (picker.hidden > 0 || showAllTemplates) && <div style={{ margin: '-4px 0 8px' }}><Toggle label={t('standards.ui.tpl.showAll')} checked={showAllTemplates} onChange={setShowAllTemplates} /></div>}
+                      hint={hallStd ? t('standards.ui.tpl.grouped', { profile: t(`standards.rackForm.${hallStd.rackForm}`) }) : undefined} />
                     {hallStd && cur && !cur.matches && curForm && (
                       <div className="small" style={{ margin: '-4px 0 8px', padding: '4px 8px', borderLeft: '3px solid var(--warning)' }} data-template-mismatch>
                         {t('standards.ui.tpl.mismatch', { form: t(`standards.rackForm.${curForm}`), current: t(`standards.rackForm.${hallStd.rackForm}`) })}
@@ -741,6 +748,7 @@ export function LayoutPanel() {
               <NumberField label={t('layout.field.podsPerWave')} min={1} value={form.podsPerWave} onChange={(v) => setForm({ ...form, podsPerWave: Math.round(v) })} />
               <NumberField label={t('layout.field.waveStart')} min={1} value={form.waveStart} onChange={(v) => setForm({ ...form, waveStart: Math.round(v) })} />
               <NumberField label={t('layout.field.margin')} unit="m" step={0.1} value={form.marginM} onChange={(v) => setForm({ ...form, marginM: v })} />
+
             </div>
           </div>
           <div data-layout-anchor="budget"/>
@@ -793,7 +801,7 @@ export function LayoutPanel() {
                   )}
                   {previewOnly.lost > 0 && <span style={{ color: 'var(--warn, #e0a030)' }}> · {t('layout.preview.lost', { n: previewOnly.lost })}</span>}
                   {previewOnly.reachRunM > CABLE_REACH_M.value && <span style={{ color: 'var(--warn, #e0a030)' }} data-reach-warning> · {t('layout.preview.reachRun', { run: fmt1(previewOnly.reachRunM), reach: CABLE_REACH_M.value, from: previewOnly.reachFrom ?? '', to: previewOnly.reachTo ?? '' })}</span>}
-                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : 'var(--warn, #e0a030)' }}> · {issueText.msg(i)}</span>)}
+                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : i.severity === 'warning' ? 'var(--warn, #e0a030)' : undefined }}> · {issueText.msg(i)}</span>)}
                 </p>
               )}
               <div className="row" style={{ marginTop: 8 }}>
@@ -807,7 +815,7 @@ export function LayoutPanel() {
                 )}
                 <span className="hint">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
               </div>
-              {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} />}
+              {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} genIssues={genReport.issues} />}
               {zoneMode === 'support-hac' && (form.template.rowsPerPod ?? 2) !== 2 && <p className="hint" style={{ color: 'var(--warn, #e0a030)' }}>{t('layout.zone.support-hac')}: {t('layout.zone.hint')}</p>}
             </>
           )}
@@ -837,7 +845,7 @@ export function LayoutPanel() {
                       { key: 'lost', header: t('layout.fit.col.lost'), num: true, render: (c) => String(c.lostPositions) },
                       { key: 'lim', header: t('layout.fit.col.lim'), render: (c) => t(`layout.limit.${c.limitedBy}`) },
                       { key: 'err', header: t('layout.fit.col.err'), num: true, render: (c) => (c.errors ? <span style={{ color: 'var(--danger, #e57373)' }}>{c.errors}</span> : '0') },
-                      { key: 'act', header: '', render: (c) => <span className="row" style={{ gap: 4 }}><button className={`btn sm ${previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm primary" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
+                      { key: 'act', header: '', render: (c) => <span className="row" style={{ gap: 4 }}><button className={`btn sm ${previewProject && previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm primary" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
                     ]}
                     rows={fit.candidates}
                     rowKey={(c) => c.id}
@@ -861,7 +869,7 @@ export function LayoutPanel() {
 
       </div>
       <div hidden={workspaceTab!=='equipment'}>
-      <div data-layout-add/>
+      <div id="layout-add-equipment" data-layout-add />
       <Section title={t('layout.add.title')}>
         <div className="row">
           <div className="grow"><Select value={addId} options={catalogItems().filter((c) => PLACEABLE.includes(c.category)).map((c) => ({ value: c.id, label: `${t(`layout.cat.${c.category}`)} · ${c.name}` }))} onChange={setAddId} /></div>
@@ -888,7 +896,7 @@ export function LayoutPanel() {
                   <strong>{singleItem.name}</strong>
                   <SourceBadge source={singleItem.source} />
                   <span className="grow" />
-                  <button className="btn ghost sm" onClick={() => viewerApi?.focusEquipment(single.id)}><Icon name="camera" size={13} />{t('layout.sel.focus')}</button>
+                  <button className="btn ghost sm" data-ro-allow onClick={() => openAnalysis3D({ focus: { equipmentId: single.id } })}><Icon name="camera" size={13} />{t('layout.sel.focus')}</button>
                 </div>
                 <div className="hint" style={{ marginBottom: 6 }}>{singleItem.description}</div>
                 <div className="fields-2">

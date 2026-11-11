@@ -1,8 +1,10 @@
 // Data hall add · rename · duplicate · delete (English).
 const halls: Record<string, string> = {
-  "halls.new": "Add hall",
-  "halls.newTitle": "Add an empty hall",
-  "halls.manage": "Manage hall · rename, duplicate or delete",
+  "halls.tabs.label": "Data halls",
+  "halls.tabs.aria": "Data hall workspace",
+  'halls.new': 'New hall',
+  'halls.newTitle': 'Add a data hall (empty · first hall size · placed beside the last hall)',
+  'halls.manage': 'Manage hall (rename · duplicate · delete)',
   'halls.menu.rename': 'Rename…',
   "halls.menu.duplicateEmpty": "Duplicate empty hall",
   "halls.menu.duplicateLayout": "Duplicate with layout",
@@ -31,13 +33,13 @@ const halls: Record<string, string> = {
   "halls.delete.clusters": "Remove the hall from {n} clusters; delete {m} clusters left without halls",
   'halls.delete.wavePods': '{n} pods from schedule waves ({m} emptied waves are removed)',
   'halls.delete.thermal': '{n} thermal results / scenarios of this hall',
-  'halls.delete.undo': 'Project changes can be undone with Ctrl+Z. Thermal results have to be re-run.',
+  'halls.delete.undo': 'Project changes can be undone with Undo. Thermal results have to be re-run.',
   'halls.delete.confirm': 'Delete',
   'halls.cancel': 'Cancel',
   'halls.col.actions': 'Manage',
   'halls.toast.added': 'Added {name}',
   "halls.toast.renamed": "Hall name updated: {name}",
   'halls.toast.duplicated': 'Duplicated as {name}',
-  'halls.toast.removed': 'Deleted {name} — Ctrl+Z to undo',
+  'halls.toast.removed': 'Deleted {name} — Undo is available',
 };
 export default halls;

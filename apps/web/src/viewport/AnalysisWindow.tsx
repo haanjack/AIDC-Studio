@@ -1,0 +1,121 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { inletValues, rackPowerValues } from '../app/derived.ts';
+import { ResourceInspector } from '../inspector/ResourceInspector.tsx';
+import { useApp } from '../store/appStore.ts';
+import { useT } from '../i18n/index.ts';
+import { downloadBlob } from '../view2d/runtime.ts';
+import { Icon } from '../ui/icons.tsx';
+import { cfdGradientCss, valueGradientCss } from '../viewer/colormap.ts';
+import { ViewportPanes } from './ViewportPanes.tsx';
+import { ViewportToolbar } from './ViewportToolbar.tsx';
+
+export function AnalysisWindow() {
+  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D } = useApp();
+  const t = useT();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const hall = project.halls.find((item) => item.id === hallId);
+  const field = thermal.result?.options.hallId === hallId ? thermal.result : null;
+  const rack = useMemo(() => {
+    if (colorMode === 'power') return rackPowerValues(project, hallId);
+    if (colorMode === 'inlet-temp') return inletValues(thermal.metrics);
+    return null;
+  }, [colorMode, project, hallId, thermal.metrics]);
+  const legend = previewProject ? null : rack ? {
+    label: colorMode === 'power' ? 'shell.legend.rackPower' : 'shell.legend.rackInlet',
+    range: rack.range,
+    gradient: valueGradientCss(),
+  } : field && overlays.thermal.mode !== 'off' ? {
+    label: 'shell.legend.airTemp',
+    range: overlays.thermal.rangeC,
+    gradient: cfdGradientCss(),
+  } : null;
+  const filename = `${project.id}-${hallId}`;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement;
+    const { project: { id: projectId }, hallId: openedHallId, view2d: previousView } = useApp.getState();
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      const current = useApp.getState();
+      if (current.project.id === projectId && current.hallId === openedHallId) {
+        const { mode, activeCutId, elevation, depth, tool } = previousView;
+        const view = current.view2d;
+        if (view.mode !== mode || view.activeCutId !== activeCutId || view.elevation !== elevation || view.depth !== depth || view.tool !== tool) {
+          view.set({ mode, activeCutId, elevation, depth, tool });
+        }
+      }
+      if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+      else document.querySelector<HTMLElement>('[data-open-analysis]')?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const exportModel = async () => {
+    if (!viewerApi || exporting) return;
+    setExportError('');
+    setExporting(true);
+    try {
+      const buffer = await viewerApi.exportGlb();
+      downloadBlob(new Blob([buffer], { type: 'model/gltf-binary' }), `${filename}.glb`);
+    } catch (error) {
+      setExportError(t('shell.analysis.exportFailed', { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const exportImage = () => {
+    if (!viewerApi) return;
+    setExportError('');
+    try {
+      const link = document.createElement('a');
+      link.href = viewerApi.screenshot();
+      link.download = `${filename}.png`;
+      link.click();
+    } catch (error) {
+      setExportError(t('shell.analysis.exportFailed', { error: error instanceof Error ? error.message : String(error) }));
+    }
+  };
+
+  return (
+    <dialog ref={dialogRef} className="analysis-window" data-analysis-window aria-labelledby="analysis-window-title"
+      onCancel={(event) => { event.preventDefault(); closeAnalysis3D(); }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || document.pointerLockElement) return;
+        event.preventDefault();
+        closeAnalysis3D();
+      }}>
+      <header className="analysis-header">
+        <div className="analysis-title">
+          <h2 id="analysis-window-title">{t('shell.analysis.open')}</h2>
+          <span>{hall?.name}</span>
+          {previewProject && <span>{t('layout.review.ready')}</span>}
+        </div>
+        <div className="analysis-actions">
+          {!previewProject && <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage} title={t('docs.export.screenshot')}><Icon name="camera" size={14} />PNG</button>}
+          {!previewProject && <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>}
+          <button className="btn sm" data-analysis-close onClick={closeAnalysis3D} autoFocus>{t('shell.analysis.close')}</button>
+        </div>
+      </header>
+      {exportError && <div className="analysis-export-error" role="alert">{exportError}</div>}
+      <div className="viewport analysis-body">
+        <ViewportPanes analysis field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
+        <ViewportToolbar analysis />
+        {legend && (
+          <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>
+            <div className="secondary" style={{ fontSize: 11.5, marginBottom: 4 }}>{t(legend.label)}</div>
+            <div style={{ height: 8, borderRadius: 4, background: legend.gradient }} />
+            <div className="row" style={{ justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+              {legend.range.map((value, index) => <span key={index}>{value.toFixed(1)}</span>)}
+            </div>
+          </div>
+        )}
+        {!previewProject && <ResourceInspector />}
+      </div>
+    </dialog>
+  );
+}

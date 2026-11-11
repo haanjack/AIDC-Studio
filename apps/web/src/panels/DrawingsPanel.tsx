@@ -1,3 +1,4 @@
+import { matchesShortcut, shortcutBlocked, shortcutLabel, useShortcuts, type ShortcutId } from '../app/shortcuts.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { rackElevationFileName, type DrawingSheetMeta } from '@aidc/core';
 import { libraryCache, useApp } from '../store/appStore.ts';
@@ -28,6 +29,7 @@ const EMPTY: DrawingSheetMeta[] = [];
 type View2dOpen = (args: Record<string, unknown>) => void;
 
 export function DrawingsPanel() {
+  const shortcutBindings = useShortcuts((s) => s.overrides);
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const notify = useApp((s) => s.notify);
@@ -204,7 +206,7 @@ export function DrawingsPanel() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const root = rootRef.current;
-      if (!root || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!root || shortcutBlocked(e)) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
       const inRoot = !!target && root.contains(target);
       const onBody = !target || target === document.body;
@@ -213,59 +215,35 @@ export function DrawingsPanel() {
       const inTree = !!target?.closest('.dwg-tree');
       const inPreview = !!target?.closest('.dwg-viewport');
       const k = keyState.current;
-      switch (e.code) {
-        case 'BracketLeft':
-        case 'PageUp':
-          k.step(-1);
-          break;
-        case 'BracketRight':
-        case 'PageDown':
-          k.step(1);
-          break;
-        case 'Home':
-        case 'End':
+      const ids: ShortcutId[] = ['drawings.prev', 'drawings.next', 'drawings.first', 'drawings.last', 'drawings.fit', 'drawings.width', 'drawings.actual', 'drawings.zoomIn', 'drawings.zoomOut', 'drawings.search', 'drawings.collapse'];
+      const action = ids.find((id) => matchesShortcut(id, e));
+      switch (action) {
+        case 'drawings.prev': k.step(-1); break;
+        case 'drawings.next': k.step(1); break;
+        case 'drawings.first':
+        case 'drawings.last':
           if (inTree || !(inPreview || onBody) || !k.order.length) return;
-          k.pick(e.code === 'Home' ? k.order[0] : k.order[k.order.length - 1]);
+          k.pick(action === 'drawings.first' ? k.order[0] : k.order[k.order.length - 1]);
           break;
-        case 'Digit0':
-        case 'Numpad0':
-          preview.current?.fitPage();
-          break;
-        case 'Digit9':
-        case 'Numpad9':
-          preview.current?.fitWidth();
-          break;
-        case 'Digit1':
-        case 'Numpad1':
-          preview.current?.actual();
-          break;
-        case 'Equal':
-        case 'NumpadAdd':
-          preview.current?.zoomBy(1.25);
-          break;
-        case 'Minus':
-        case 'NumpadSubtract':
-          preview.current?.zoomBy(1 / 1.25);
-          break;
-        case 'Slash':
-          if (e.shiftKey) return; // Shift+/ = shortcut sheet (HelpDrawer)
+        case 'drawings.fit': preview.current?.fitPage(); break;
+        case 'drawings.width': preview.current?.fitWidth(); break;
+        case 'drawings.actual': preview.current?.actual(); break;
+        case 'drawings.zoomIn': preview.current?.zoomBy(1.25); break;
+        case 'drawings.zoomOut': preview.current?.zoomBy(1 / 1.25); break;
+        case 'drawings.search':
           if (k.layout === 'rail' || (k.layout === 'two-col' && k.listCollapsed)) {
             if (k.layout === 'two-col') setListCollapsed(false);
             else setFlyout(true);
             setTimeout(() => searchRef.current?.focus(), 0);
           } else searchRef.current?.focus();
           break;
-        case 'KeyF':
-          // toggle the list (two columns) only from the preview and when nothing is selected in the 3D store ('f' = focus selection)
-          if (k.layout !== 'two-col' || !inPreview || e.shiftKey || useApp.getState().selection.length) return;
+        case 'drawings.collapse':
+          if (k.layout !== 'two-col' || !inPreview || useApp.getState().selection.length) return;
           setListCollapsed(!k.listCollapsed);
           break;
-        case 'Escape':
-          if (!k.flyout) return; // fall through to the global Escape
-          setFlyout(false);
-          break;
         default:
-          return;
+          if (e.code !== 'Escape' || !k.flyout) return;
+          setFlyout(false);
       }
       e.preventDefault();
       e.stopPropagation();
@@ -325,7 +303,7 @@ export function DrawingsPanel() {
         compact={layout === 'stacked'}
         kindLabel={meta ? kindLabel(meta) : undefined}
         leading={layout === 'two-col' && !listCollapsed ? (
-          <button className="btn ghost sm" data-collapse-list onClick={() => setListCollapsed(true)} title={t('drawings.list.collapse')} aria-label={t('drawings.list.collapse')}>⇤</button>
+          <button className="btn ghost sm" data-collapse-list onClick={() => setListCollapsed(true)} title={t('drawings.list.collapse', { key: shortcutLabel('drawings.collapse', shortcutBindings) })} aria-label={t('drawings.list.collapse', { key: shortcutLabel('drawings.collapse', shortcutBindings) })}>⇤</button>
         ) : undefined}
         onOpen2D={onOpen2D}
         onSvg={onSvg}

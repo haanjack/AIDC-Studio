@@ -178,10 +178,15 @@ describe('DO-3 severity caps and legacy projects', () => {
     const none = mkCtx(mkProject(undefined), [{ item: hprRack(100) }]);
     expect(evaluateStandardsChecks(none).results).toEqual([]);
   });
-  it('vendor busbar racks (declared vendor rack-scale frame) skip the shelf checks', () => {
+  it('vendor busbar racks (declared vendor rack-scale frame) report that the shelf checks were not modelled', () => {
     const vendor = mkItem({ id: 'vendor-rackscale', power: power(136), formFactor: { rack: 'orv3-mgx', unitPitchMm: 44.45 } });
     const res = evaluateRackPowerChecks(mkCtx(mkProject('orv3-hpr-liquid'), [{ item: vendor }]));
-    expect(res.filter((r) => r.ruleId.startsWith('PW-0') && r.ruleId !== 'PW-04')).toEqual([]);
+    // The shelf checks still do not RUN: a vendor busbar declares no shelf to judge against, and the
+    // profile's ORv3 values must not be attributed to it. Changed 2026-09-21 so the skip is SAID rather
+    // than silent — a vendor rack used to show zero power rows and so looked clean by omission.
+    const pw = res.filter((r) => r.ruleId.startsWith('PW-0') && r.ruleId !== 'PW-04');
+    expect(pw.map((r) => `${r.ruleId}:${r.status}`)).toEqual(['PW-01:not-modelled']);
+    expect(pw[0].standardId).toBeUndefined();
   });
   it('messages never claim compliance or certification', () => {
     const res = evaluateStandardsChecks(mkCtx(mkProject('orv3-hpr-liquid'), [{ item: hprRack(100, { weightKg: 1500 }) }])).results;

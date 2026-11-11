@@ -176,6 +176,7 @@ const ACCEPTS_HPR_RACKSCALE: SlotAccepts = { rackClasses: ['rack-scale-liquid'],
 const ACCEPTS_WIDE: SlotAccepts = { rackClasses: ['rack-scale-liquid'], rackForms: ['orw'], rackPower: ['dc-busbar-50v-hpr', 'hvdc-pm400-sidecar'], cooling: ['dlc'], connectors: ['bmqc', 'lqc'] };
 const ACCEPTS_EIA_AIR: SlotAccepts = { rackClasses: ['accel-node-8x', 'accel-node-pcie', 'accelerator-appliance'], rackForms: ['eia-310-19'], rackPower: ['ac-pdu'], cooling: ['air', 'hybrid'], maxRackKW: RACK_KW_CAP.air };
 const ACCEPTS_EIA_LIQUID: SlotAccepts = { rackClasses: ['accel-node-8x'], rackForms: ['eia-310-19'], rackPower: ['ac-pdu'], cooling: ['dlc', 'hybrid'], connectors: ['uqd', 'uqdb'], maxRackKW: RACK_KW_CAP.dlc };
+const ACCEPTS_ORV3_AIR: SlotAccepts = { rackClasses: ['accel-node-8x'], rackForms: ['orv3'], rackPower: ['dc-busbar-48-54v'], cooling: ['air', 'hybrid'], maxRackKW: RACK_KW_CAP.air };
 const ACCEPTS_ACCELERATOR: SlotAccepts = { rackClasses: ['accel-node-pcie', 'accelerator-appliance', 'accel-node-8x'] };
 
 /** Optional NPU accelerator racks next to UBB8 nodes — 2 racks per DU is an estimate. */
@@ -228,6 +229,18 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     defaults: STD_POLICY_V2HS,
     source: 'estimate',
     notes: 'DO-2 second preset. The archetype (≈97 kW, estimate) is above the 93.5 kW stated for three HPR v1 shelf sets, so PW-01 warns on purpose: a denser rack needs 72 kW shelves in a separate power rack (behind the drafts toggle) or a ±400 VDC sidecar. Vendor rack-scale systems with their own busbar skip the shelf checks. Row counts are estimates.',
+  },
+  {
+    id: 'std-orv3-air-dhx-du',
+    name: '21-inch OU air pod — door heat exchangers (2 × 10, no aisle containment)',
+    description: 'Two rows of 10 air-cooled 21-inch OU racks (600 × 1068 mm) with 4 × 8-module nodes per rack on the 48 V busbar, rear-door heat exchangers instead of aisle containment, network racks at the row end. Aisles from the facility pre-check basis (cold 1.5 m, hot 1.2 m).',
+    group: 'standard',
+    profile: presetProfile('orv3-air-dhx'),
+    pod: { ...HPR_DLC_POD, gpuRackCatalogId: 'ubb8-oam-air-orv3-4x', racksPerRow: 10, containment: 'none', innerAisleM: V1.hotAisleM, outerAisleM: V1.coldAisleM, cduCatalogId: 'cdu-inrack-rpu', cdusPerPod: 0, maxRacksPerRow: 20 },
+    computeSlots: [primary(['ubb8-oam-air-orv3-4x'], 'ubb8-oam-air-orv3-4x', ['accel-node-8x'], ACCEPTS_ORV3_AIR)],
+    defaults: STD_POLICY_V1,
+    source: 'estimate',
+    notes: 'The 21-inch OU rack form had a standards profile, a frame, an 18 kW shelf and a purpose-built door heat exchanger but no template and no placeable compute rack, so the profile could not be built. The set interlocks at 30 kW: 2 × 15 kW shelves at N+1 is exactly the door rating. PW-02 reports a finding on purpose — a full 18 kW shelf draws 18 kW / 47.5 V = 379 A against a 360 A still-air connector rating (500 A at 300 LFM or more), so a fully loaded shelf carries an airflow condition. Containment is none because the rear doors remove the heat at the rack; the generator does not attach the doors, which are applied from the Cooling panel (rack-door topology). Row counts, node quantity and aisles are estimates.',
   },
   {
     id: 'std-orw-liquid-sidecar-du',

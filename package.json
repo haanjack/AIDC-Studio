@@ -3,7 +3,7 @@
   "private": true,
   "license": "Apache-2.0",
   "version": "0.1.1",
-  "description": "Vendor-neutral AI data centre planning, design, simulation and deployment studio (OS-independent, web-first)",
+  "description": "AI data centre design simulator for equipment layout, power, cooling, networking and workloads",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -20,7 +20,9 @@
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.2",
+    "happy-dom": "^20.14.5",
     "tsx": "^4.23.13",
     "typescript": "^5.9.3",
     "vitest": "^5.0.0"

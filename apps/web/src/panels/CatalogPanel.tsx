@@ -269,19 +269,10 @@ export function CatalogPanel() {
     if (!pos) return notify(t('catalog.save.noSpot', { hall: hall.name }), 'error');
     const eqId = `eq-${Date.now().toString(36)}`;
     const tag = `${item.model.replace(/\s+/g, '').slice(0, 8).toUpperCase()}-${st.project.equipment.filter((e) => e.catalogId === item.id).length + 1}`;
-    st.update((d) => { d.equipment.push({ id: eqId, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); });
+    if (!st.update((d) => { d.equipment.push({ id: eqId, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); })) return;
     st.select(eqId);
-    // the catalog page opens wide (viewport unmounted): show the 3D view, then focus once the NEW viewer reports ready
-    const wasHidden = st.panelWide && !st.panelCollapsed;
-    const staleApi = st.viewerApi;
+    st.view2d.open({ mode: 'plan', hallId: hall.id, frame: { x: pos.x - item.dims.w, y: pos.y - item.dims.d, w: 2 * item.dims.w, d: 2 * item.dims.d } });
     st.setPanelWide(false);
-    const started = Date.now();
-    const focusWhenReady = () => {
-      const api = useApp.getState().viewerApi;
-      if (api && (!wasHidden || api !== staleApi)) api.focusEquipment(eqId);
-      else if (Date.now() - started < 8000) setTimeout(focusWhenReady, 150);
-    };
-    setTimeout(focusWhenReady, 150);
     setSaved({ ...info, placed: { tag, hall: hall.name } });
     notify(t('catalog.save.placedToast', { tag, hall: hall.name, x: pos.x.toFixed(1), y: pos.y.toFixed(1) }), 'ok');
   };
@@ -346,6 +337,7 @@ export function CatalogPanel() {
         {t('catalog.activeSummary', { builtin: counts.builtin, library: counts.library, project: counts.project })} {targetHint}
       </p>
 
+      <p className="task-help">{t(`catalog.task.${tab}`)}</p>
       {saved && (
         <SaveLocationCard
           info={saved} onClose={() => setSaved(null)} onShowInList={() => showInList(saved)} onLayoutAdd={() => openLayoutAdd(saved)}

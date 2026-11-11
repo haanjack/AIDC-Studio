@@ -11,7 +11,7 @@ import { Term } from '../ui/Term.tsx';
 
 import { Icon } from '../ui/icons.tsx';
 import { useT } from '../i18n/index.ts';
-import { HallMenu, useHallDialog } from '../ui/HallMenu.tsx';
+import { HallMenu } from '../ui/HallMenu.tsx';
 // v2-2 project management: project name (rename) · client · description · Save as new project…
 import { ProjectIdentitySection } from '../ui/ProjectMenu.tsx';
 // stream E (P5, proposal §6.1): standards profile selector (project default)
@@ -29,7 +29,6 @@ function SiteSettings() {
   const setGrowth = useApp((s) => s.setGrowth);
   const hallId = useApp((s) => s.hallId);
   const setHall = useApp((s) => s.setHall);
-  const openHallDialog = useHallDialog((s) => s.open);
   const site = project.site;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const t = useT();
@@ -56,103 +55,17 @@ function SiteSettings() {
 
   return (
     <div>
-      <ProjectIdentitySection />
-      <PlanningContext compact/>
-      <Section title={t('site.section.site')}>
-        <div className="fields-2">
-          <div>
-            <TextField label={t('site.field.name')} value={site.name} onChange={(v) => setSite('name', v)} />
-            <TextField label={t('site.field.location')} value={site.location} onChange={(v) => setSite('location', v)} />
-            <NumberField label={t('site.field.elevation')} unit="m" value={site.elevationM} onChange={(v) => setSite('elevationM', v)} />
-            <NumberField label={t('site.field.electricityPrice')} unit="$/kWh" step={0.005} value={site.electricityUSDPerKWh} onChange={(v) => setSite('electricityUSDPerKWh', v)} />
-            <NumberField label={t('site.field.carbon')} unit="kg/kWh" step={0.01} value={site.carbonKgPerKWh} onChange={(v) => setSite('carbonKgPerKWh', v)} />
-          </div>
-          <div>
-            <NumberField label={t('site.field.dryBulb')} unit="°C" step={0.1} value={site.climate.designDryBulbC} onChange={(v) => setClimate('designDryBulbC', v)} hint={t('site.field.dryBulbHint')} />
-            <NumberField label={t('site.field.wetBulb')} unit="°C" step={0.1} value={site.climate.designWetBulbC} onChange={(v) => setClimate('designWetBulbC', v)} />
-            <NumberField label={t('site.field.annualMean')} unit="°C" step={0.1} value={site.climate.annualMeanC} onChange={(v) => setClimate('annualMeanC', v)} />
-            <NumberField label={<Term id="economizer">{t('site.field.economizerHours')}</Term>} unit={t('site.field.hoursPerYearUnit')} step={100} value={site.climate.economizerHours} onChange={(v) => setClimate('economizerHours', v)} />
-            <NumberField label={t('site.field.waterPrice')} unit="$/m³" step={0.1} value={site.waterUSDPerM3} onChange={(v) => setSite('waterUSDPerM3', v)} />
-          </div>
-        </div>
-        <div className="fields-2">
-          <div>
-            <SelectField label={<Term id="growth">{t('site.field.growth')}</Term>} value={projectGrowth(project)} options={GROWTH_OPTIONS} onChange={(v) => setGrowth(v)} hint={t('site.field.growthHint')} />
-          </div>
-          <div>
-            <SelectField label={<Term id="power-profile">{t('site.field.powerProfile')}</Term>} value={site.powerProfile ?? 'iec'} options={POWER_PROFILE_OPTIONS} onChange={(v) => setSite('powerProfile', v)} hint={t('site.field.powerProfileHint')} />
-            {/* backlog T1a (DECISIONS-v2-2 §H): Site.targetTier drives the side-by-side electrical-room severity (info, warning at IV) */}
-            <SelectField label={t('site.field.targetTier')} value={site.targetTier ?? ''} options={TIER_OPTIONS} onChange={(v) => update((d) => { if (v) d.site.targetTier = v; else delete d.site.targetTier; })} hint={t('site.field.targetTierHint')} />
-          </div>
-        </div>
-      </Section>
-
-      <ProjectStandardsSection />
-
       <Section
-        title={t('site.feeds.title')}
+        title={t('site.hall.settings')}
         actions={
-          <button className="btn sm" onClick={() => update((d) => {
-            d.site.utility.push({ id: `feed-${Date.now().toString(36)}`, name: `Feed ${String.fromCharCode(65 + d.site.utility.length)}`, voltageKV: 154, capacityMVA: 40, substation: 'New S/S', availableFrom: d.schedule.projectStart });
-          })}><Icon name="plus" size={13} />{t('site.feeds.add')}</button>
+          <button className="btn sm" data-ro-allow onClick={() => document.getElementById('site-shared-conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('site.section.site')}</button>
         }
       >
-        {p && (
-          <div className="card" style={{ marginBottom: 10 }}>
-            <div className="grid-3">
-              <Stat label={t('site.feeds.required')} value={`${fmt2(p.utilityRequiredMVA)} MVA`} delta={t('site.feeds.facilityLoad', { v: fmtPower(p.facilityKW) })} />
-              <Stat label={<Term id="n-1-feed">{t('site.feeds.available')}</Term>} value={`${fmt2(p.utilityAvailableMVA)} MVA`} delta={t('site.feeds.count', { n: site.utility.length })} />
-              <Stat label={t('site.feeds.headroom')} value={`${fmt2(p.utilityAvailableMVA - p.utilityRequiredMVA)} MVA`} delta={t('site.feeds.utilization', { v: fmtPct(ratio) })} />
-            </div>
-            <div style={{ marginTop: 8 }}><Meter ratio={ratio} /></div>
-          </div>
-        )}
-        <DataTable
-          columns={[
-            { key: 'name', header: t('site.feeds.col.name'), render: (f: UtilityFeed) => <input type="text" defaultValue={f.name} onBlur={(e) => e.target.value !== f.name && setFeed(f.id, { name: e.target.value })} /> },
-            { key: 'status', header: t('planning.feedStatus'), render: (f) => <select aria-label={`${f.name} · ${t('planning.feedStatus')}`} value={f.status??'assumed'} onChange={e=>setFeed(f.id,{status:e.target.value as UtilityFeed['status']})}>{['assumed','confirmed','proposed'].map(status=><option key={status} value={status}>{t(`planning.status.${status}`)}</option>)}</select> },
-            { key: 'kv', header: 'kV', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.voltageKV} onBlur={(e) => setFeed(f.id, { voltageKV: Number(e.target.value) })} /> },
-            { key: 'mva', header: 'MVA', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.capacityMVA} onBlur={(e) => setFeed(f.id, { capacityMVA: Number(e.target.value) })} /> },
-            { key: 'ss', header: t('site.feeds.col.substation'), render: (f) => <input type="text" defaultValue={f.substation} onBlur={(e) => setFeed(f.id, { substation: e.target.value })} /> },
-            { key: 'from', header: t('site.feeds.col.availableFrom'), render: (f) => <input type="date" value={f.availableFrom} onChange={(e) => setFeed(f.id, { availableFrom: e.target.value })} /> },
-            { key: 'source', header: t('planning.source'), render: (f) => <input type="text" aria-label={`${f.name} · ${t('planning.source')}`} defaultValue={f.source??''} onBlur={e=>setFeed(f.id,{source:e.target.value})}/> },
-            { key: 'x', header: '', render: (f) => <button className="btn ghost sm" title={t('site.feeds.delete')} onClick={() => update((d) => { d.site.utility = d.site.utility.filter((x) => x.id !== f.id); })}><Icon name="trash" size={13} /></button> },
-          ]}
-          rows={site.utility}
-          rowKey={(f) => f.id}
-        />
-        <p className="hint">{t('site.feeds.hint')}</p>
-      </Section>
 
-      <Section
-        title={t('site.halls.title')}
-        actions={
-          <button className="btn sm" data-site-hall-add onClick={() => openHallDialog({ kind: 'add' })}><Icon name="plus" size={13} />{t('site.halls.add')}</button>
-        }
-      >
-        <DataTable
-          columns={[
-            { key: 'n', header: t('site.halls.col.hall'), render: (h: Hall) => h.name },
-            { key: 'a', header: t('site.halls.col.area'), num: true, render: (h) => `${fmtInt(regionArea(h))} m²` },
-            { key: 'r', header: t('site.halls.col.racks'), num: true, render: (h) => fmtInt(analysis?.space.find((s) => s.hallId === h.id)?.rackCount) },
-            { key: 'it', header: t('site.halls.col.itUsedBudget'), num: true, render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return `${fmtPower(ph?.itKW)} / ${fmtPower(h.itPowerBudgetKW)}`; } },
-            { key: 'u', header: t('site.halls.col.utilization'), render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return <div style={{ minWidth: 80 }}><Meter ratio={ph?.utilization ?? 0} /></div>; } },
-            { key: 'm', header: t('halls.col.actions'), render: (h) => <HallMenu hallId={h.id} /> },
-          ]}
-          rows={project.halls}
-          rowKey={(h) => h.id}
-          selectedKeys={[hall.id]}
-          onRowClick={(h) => setHall(h.id)}
-        />
 
-        <div className="card" style={{ marginTop: 10 }}>
-          <div className="row" style={{ marginBottom: 6 }}>
-            <h3 style={{ margin: 0 }}>{hall.name}</h3>
-            <span className="grow" />
-            <button className="btn sm" data-site-hall-rename onClick={() => openHallDialog({ kind: 'rename', hallId: hall.id })}>{t('halls.menu.rename')}</button>
-            <button className="btn danger sm" data-site-hall-delete disabled={project.halls.length <= 1} title={project.halls.length <= 1 ? t('halls.menu.lastHall') : undefined} onClick={() => openHallDialog({ kind: 'delete', hallId: hall.id })}>{t('site.hall.delete')}</button>
-            <HallMenu hallId={hall.id} />
-          </div>
+        <p className="task-help">{t('site.task.hall')}</p>
+        <div className="card" data-task-primary="site">
+          <h3>{hall.name}</h3>
           <div className="fields-2">
             <div>
               <HallNameField hall={hall} halls={project.halls} />
@@ -212,6 +125,102 @@ function SiteSettings() {
         />
         <p className="hint">{t('site.keepouts.availableFrom', { list: site.utility.map((f) => `${f.name} ${fmtDate(f.availableFrom)}`).join(' · ') })}</p>
       </Section>
+      <div id="site-shared-conditions">
+      <PlanningContext compact />
+      <Section title={t('site.section.site')}>
+        <p className="task-help">{t('site.task.shared')}</p>
+        <div className="fields-2">
+          <div>
+            <TextField label={t('site.field.name')} value={site.name} onChange={(v) => setSite('name', v)} />
+            <TextField label={t('site.field.location')} value={site.location} onChange={(v) => setSite('location', v)} />
+            <NumberField label={t('site.field.elevation')} unit="m" value={site.elevationM} onChange={(v) => setSite('elevationM', v)} />
+            <NumberField label={t('site.field.electricityPrice')} unit="$/kWh" step={0.005} value={site.electricityUSDPerKWh} onChange={(v) => setSite('electricityUSDPerKWh', v)} />
+            <NumberField label={t('site.field.carbon')} unit="kg/kWh" step={0.01} value={site.carbonKgPerKWh} onChange={(v) => setSite('carbonKgPerKWh', v)} />
+          </div>
+          <div>
+            <NumberField label={t('site.field.dryBulb')} unit="°C" step={0.1} value={site.climate.designDryBulbC} onChange={(v) => setClimate('designDryBulbC', v)} hint={t('site.field.dryBulbHint')} />
+            <NumberField label={t('site.field.wetBulb')} unit="°C" step={0.1} value={site.climate.designWetBulbC} onChange={(v) => setClimate('designWetBulbC', v)} />
+            <NumberField label={t('site.field.annualMean')} unit="°C" step={0.1} value={site.climate.annualMeanC} onChange={(v) => setClimate('annualMeanC', v)} />
+            <NumberField label={<Term id="economizer">{t('site.field.economizerHours')}</Term>} unit={t('site.field.hoursPerYearUnit')} step={100} value={site.climate.economizerHours} onChange={(v) => setClimate('economizerHours', v)} />
+            <NumberField label={t('site.field.waterPrice')} unit="$/m³" step={0.1} value={site.waterUSDPerM3} onChange={(v) => setSite('waterUSDPerM3', v)} />
+          </div>
+        </div>
+        <div className="fields-2">
+          <div>
+            <SelectField label={<Term id="growth">{t('site.field.growth')}</Term>} value={projectGrowth(project)} options={GROWTH_OPTIONS} onChange={(v) => setGrowth(v)} hint={t('site.field.growthHint')} />
+          </div>
+          <div>
+            <SelectField label={<Term id="power-profile">{t('site.field.powerProfile')}</Term>} value={site.powerProfile ?? 'iec'} options={POWER_PROFILE_OPTIONS} onChange={(v) => setSite('powerProfile', v)} hint={t('site.field.powerProfileHint')} />
+            {/* backlog T1a (DECISIONS-v2-2 §H): Site.targetTier drives the side-by-side electrical-room severity (info, warning at IV) */}
+            <SelectField label={t('site.field.targetTier')} value={site.targetTier ?? ''} options={TIER_OPTIONS} onChange={(v) => update((d) => { if (v) d.site.targetTier = v; else delete d.site.targetTier; })} hint={t('site.field.targetTierHint')} />
+          </div>
+        </div>
+      </Section>
+      </div>
+
+
+      <Section
+        title={t('site.feeds.title')}
+        actions={
+          <button className="btn sm" onClick={() => update((d) => {
+            d.site.utility.push({ id: `feed-${Date.now().toString(36)}`, name: `Feed ${String.fromCharCode(65 + d.site.utility.length)}`, voltageKV: 154, capacityMVA: 40, substation: 'New S/S', availableFrom: d.schedule.projectStart });
+          })}><Icon name="plus" size={13} />{t('site.feeds.add')}</button>
+        }
+      >
+        {p && (
+          <div className="card" style={{ marginBottom: 10 }}>
+            <div className="grid-3">
+              <Stat label={t('site.feeds.required')} value={`${fmt2(p.utilityRequiredMVA)} MVA`} delta={t('site.feeds.facilityLoad', { v: fmtPower(p.facilityKW) })} />
+              <Stat label={<Term id="n-1-feed">{t('site.feeds.available')}</Term>} value={`${fmt2(p.utilityAvailableMVA)} MVA`} delta={t('site.feeds.count', { n: site.utility.length })} />
+              <Stat label={t('site.feeds.headroom')} value={`${fmt2(p.utilityAvailableMVA - p.utilityRequiredMVA)} MVA`} delta={t('site.feeds.utilization', { v: fmtPct(ratio) })} />
+            </div>
+            <div style={{ marginTop: 8 }}><Meter ratio={ratio} /></div>
+          </div>
+        )}
+        <DataTable
+          columns={[
+            { key: 'name', header: t('site.feeds.col.name'), render: (f: UtilityFeed) => <input type="text" defaultValue={f.name} onBlur={(e) => e.target.value !== f.name && setFeed(f.id, { name: e.target.value })} /> },
+            { key: 'status', header: t('planning.feedStatus'), render: (f) => <select aria-label={`${f.name} · ${t('planning.feedStatus')}`} value={f.status??'assumed'} onChange={e=>setFeed(f.id,{status:e.target.value as UtilityFeed['status']})}>{['assumed','confirmed','proposed'].map(status=><option key={status} value={status}>{t(`planning.status.${status}`)}</option>)}</select> },
+            { key: 'kv', header: 'kV', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.voltageKV} onBlur={(e) => setFeed(f.id, { voltageKV: Number(e.target.value) })} /> },
+            { key: 'mva', header: 'MVA', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.capacityMVA} onBlur={(e) => setFeed(f.id, { capacityMVA: Number(e.target.value) })} /> },
+            { key: 'ss', header: t('site.feeds.col.substation'), render: (f) => <input type="text" defaultValue={f.substation} onBlur={(e) => setFeed(f.id, { substation: e.target.value })} /> },
+            { key: 'from', header: t('site.feeds.col.availableFrom'), render: (f) => <input type="date" value={f.availableFrom} onChange={(e) => setFeed(f.id, { availableFrom: e.target.value })} /> },
+            { key: 'source', header: t('planning.source'), render: (f) => <input type="text" aria-label={`${f.name} · ${t('planning.source')}`} defaultValue={f.source??''} onBlur={e=>setFeed(f.id,{source:e.target.value})}/> },
+            { key: 'x', header: '', render: (f) => <button className="btn ghost sm" title={t('site.feeds.delete')} onClick={() => update((d) => { d.site.utility = d.site.utility.filter((x) => x.id !== f.id); })}><Icon name="trash" size={13} /></button> },
+          ]}
+          rows={site.utility}
+          rowKey={(f) => f.id}
+        />
+        <p className="hint">{t('site.feeds.hint')}</p>
+      </Section>
+
+
+      <details className="task-reference" data-site-hall-comparison>
+        <summary>{t('site.halls.compare')}</summary>
+        <DataTable
+          columns={[
+            { key: 'n', header: t('site.halls.col.hall'), render: (h: Hall) => h.name },
+            { key: 'a', header: t('site.halls.col.area'), num: true, render: (h) => `${fmtInt(regionArea(h))} m²` },
+            { key: 'r', header: t('site.halls.col.racks'), num: true, render: (h) => fmtInt(analysis?.space.find((s) => s.hallId === h.id)?.rackCount) },
+            { key: 'it', header: t('site.halls.col.itUsedBudget'), num: true, render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return `${fmtPower(ph?.itKW)} / ${fmtPower(h.itPowerBudgetKW)}`; } },
+            { key: 'u', header: t('site.halls.col.utilization'), render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return <div style={{ minWidth: 80 }}><Meter ratio={ph?.utilization ?? 0} /></div>; } },
+            { key: 'm', header: t('halls.col.actions'), render: (h) => <HallMenu hallId={h.id} /> },
+          ]}
+          rows={project.halls}
+          rowKey={(h) => h.id}
+          selectedKeys={[hall.id]}
+          onRowClick={(h) => setHall(h.id)}
+        />
+      </details>
+      <details className="task-reference">
+        <summary>{t('site.reference.standards')}</summary>
+        <ProjectStandardsSection />
+      </details>
+      <details className="task-reference">
+        <summary>{t('site.reference.project')}</summary>
+        <ProjectIdentitySection />
+      </details>
+
     </div>
   );
 }

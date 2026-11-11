@@ -27,7 +27,8 @@ import type { NetworkResult } from './network.ts';
  */
 
 const UPS_EFF = 0.97;
-const SITE_PF = 0.95;
+/** Site power factor: MVA at the facility boundary = kW / SITE_PF. Exported so the power-budget solver cannot drift from it. */
+export const SITE_PF = 0.95;
 
 export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResult): PowerAnalysis {
   const { project } = ctx;

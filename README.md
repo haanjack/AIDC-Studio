@@ -1,6 +1,6 @@
 # AIDC Studio
 
-**A vendor-neutral planning and engineering workspace for AI data centres.** AIDC Studio models NVIDIA, AMD, and NPU platforms within one connected system spanning site constraints, compute deployment units, floor layout, power, cooling, networking, workloads, cost, schedule, drawings, and deployment deliverables.
+**An AI data centre design simulator.** Build a model of equipment layout, power, cooling, networking, and workloads, then change the design assumptions to compare estimated performance and cost. AIDC Studio supports NVIDIA, AMD, and NPU platforms and generates drawings, bills of materials, schedules, and design reports from the model.
 
 The application is web-first and independent of the host operating system or GPU streaming infrastructure. It does not require vendor asset packs. All published 2D and 3D assets are original, generic parametric representations built from public dimensions.
 
@@ -29,7 +29,7 @@ The application is web-first and independent of the host operating system or GPU
 - Builds a site and server-hall model from utility, space, floor-loading, environmental, and availability constraints.
 - Converts workload demand into accelerator, deployment-unit, IT-power, cooling, fabric, and floor-space requirements.
 - Generates layouts from standard-based templates and registered compute platforms, then fits or right-sizes the hall around the resulting equipment.
-- Supports vendor-neutral EIA, OCP Open Rack V3, ORW, rack-scale, RCU, and custom deployment-unit patterns.
+- Supports EIA, OCP Open Rack V3, ORW, rack-scale, RCU, and custom deployment-unit patterns.
 - Compares NVIDIA, AMD, and alternative accelerators without treating a vendor reference unit as a universal design unit.
 - Sizes power and cooling systems, evaluates redundancy and failure scenarios, and visualises physical service paths in 2D and 3D.
 - Generates deterministic IPv4/IPv6 plans, rail-oriented fabric maps, cable schedules, switch inventories, and NOS configurations.
@@ -74,6 +74,12 @@ engines/unreal        Unreal Engine 5 Python importer
 7. **Issue deliverables** — Generate reports, drawings, rack plans, cable/IP schedules, NOS configurations, test packs, and model exports.
 
 The default UI is cluster-first: platform and deployment units → site → layout → workload simulation. A separate workload-to-GPU/DU resize what-if remains available for greenfield demand-first studies; it creates a proposal and does not silently replace the placed hardware basis.
+
+## Application settings
+
+Open **Settings** in the top bar (default: Ctrl/Cmd + comma). General preferences—screen language, appearance, and collaboration display name—are stored in this browser. Project settings control output language and drawing units; they travel with the project. AI connection settings apply to everyone using the same server. **Settings → About** contains the application version, licence, bundled open-source notices (view/download), asset credits, and trademark and standards notices.
+
+**Settings → Keyboard shortcuts** lets you record a new combination, unassign a command, or restore defaults. It covers application commands, viewport modes, 2D tools, 3D movement, and drawing-sheet navigation. Conflicting combinations are rejected within overlapping scopes. Custom bindings are saved in this browser, and the help sheet displays the active bindings. Esc, Tab, measurement confirmation, Space-drag panning, drawing-tree arrows, and the Shift movement modifier keep their standard roles.
 
 ## Key modelling concepts
 

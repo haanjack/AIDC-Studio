@@ -402,7 +402,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {prepared && overlays.heatmapFloor && <FloorHeatmap field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
         {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
         {overlays.labels && <Labels hall={hall} items={items} />}
-        <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} />
+        <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} />
         {fxLevel < 2 ? (
           <PostFX ao={fxLevel === 0} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes !== false} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
         ) : (

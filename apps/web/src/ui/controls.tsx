@@ -75,7 +75,7 @@ export function TextField({ label, value, onChange, hint, type = 'text' }: { lab
   );
 }
 
-export interface Option<T extends string | number> { value: T; label: string }
+export interface Option<T extends string | number> { value: T; label: string; /** optional <optgroup> label; when any option carries one the select renders groups */ group?: string }
 
 export function SelectField<T extends string | number>({ label, value, options, onChange, hint }: { label: ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: ReactNode }) {
   const controlId=useId();
@@ -95,9 +95,17 @@ export function Select<T extends string | number>({ value, options, onChange, id
         if (o) onChange(o.value);
       }}
     >
-      {options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
-      ))}
+      {options.some((o) => o.group)
+        ? [...new Set(options.map((o) => o.group ?? ''))].map((g) => (
+          <optgroup key={g} label={g || '\u2014'}>
+            {options.filter((o) => (o.group ?? '') === g).map((o) => (
+              <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
+            ))}
+          </optgroup>
+        ))
+        : options.map((o) => (
+          <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
+        ))}
     </select>
   );
 }

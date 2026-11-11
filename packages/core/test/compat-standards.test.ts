@@ -89,7 +89,10 @@ describe('compat: stored projects (read-only copies of data/projects)', () => {
     const { standards: _rawStandards, halls: rawHalls, notes: rawNotes, ...rawRest } = raw;
     void _s;
     void _rawStandards;
-    expect(JSON.stringify(upRest)).toBe(JSON.stringify(rawRest));
+    expect(upRest).toEqual({
+      ...rawRest,
+      name: rawRest.name === 'NVIDIA reference' ? 'GB300 NVL72 cluster' : rawRest.name,
+    });
     // listed change (QA ui-wording): the unedited retired seed note becomes the neutral seed note; every other note is untouched
     expect(upNotes).toEqual(rawNotes.map((n) => canonicalSeedNote(n)));
     expect(JSON.stringify(upNotes)).not.toMatch(termRe('<T>|<t>|<Tt>'));

@@ -1,5 +1,6 @@
 // I18N sweep A — 비용 패널 (한국어).
 const cost: Record<string, string> = {
+  "cost.task.inputs": "단가·예비비·감가상각 기간을 정해 예상 투자비와 운영비를 계산합니다. 금액 입력은 미달러 기준이며, 환율은 원화 표시에 사용합니다.",
   'cost.domain.it': 'IT 장비',
   'cost.domain.network': '네트워크',
   'cost.domain.cabling': '케이블·광',
@@ -8,7 +9,7 @@ const cost: Record<string, string> = {
   'cost.domain.facility': '시설',
   'cost.domain.labor': '인건비',
   'cost.domain.contingency': '예비비',
-  'cost.pricing.title': '가격 설정',
+  "cost.pricing.title": "비용 계산 가정",
   'cost.pricing.currency': '통화',
   'cost.pricing.fx': '환율',
   'cost.pricing.labor': '인건비',

@@ -127,6 +127,17 @@ export function rackFormOf(item: CatalogItem, profile?: StandardsProfile): RackF
   return profile && profile.rackForm !== 'mixed' ? profile.rackForm : undefined;
 }
 
+/**
+ * True when the ITEM itself says what kind of rack it is — a declared form, a power interface, or a power shelf.
+ *
+ * When this is false every rack parameter can only come from the hall profile, which knows the hall's standard but
+ * cannot know what is mounted inside one rack. Used to keep the shelf-based checks off such a rack: see the
+ * `!shelf || !shelves || !shelfKey` bail below.
+ */
+export function declaresRackIdentity(item: CatalogItem): boolean {
+  return !!(item.formFactor?.rack ?? rackFormFromMeta(item.meta?.rackForm) ?? item.rackPower ?? item.powerShelf);
+}
+
 /** Rack power interface of an item: declared `rackPower`, else implied by the declared form, else the profile's. */
 export function rackPowerOf(item: CatalogItem, profile?: StandardsProfile): RackPowerKey | undefined {
   const form = item.formFactor?.rack ?? rackFormFromMeta(item.meta?.rackForm);
@@ -276,6 +287,10 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
       const kw = item.power?.nameplateKW ?? 0;
       const form = rackFormOf(item, profile);
       const power = rackPowerOf(item, profile);
+      // Nothing on the item declares its form, power interface or shelf: `form` and `power` above are the hall
+      // profile's, not this rack's. The frame checks still run on them — a rack does physically stand in whatever
+      // frame the hall uses — but the power shelf is a component INSIDE the rack, which the hall cannot determine.
+      const inheritedIdentity = !declaresRackIdentity(item);
       const estimate = item.source === 'estimate';
       if (power === 'hvdc-pm400-sidecar') sidecar.push(...g.racks);
       const frame = frameRatingOf(item, form);
@@ -284,7 +299,7 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
       const umap = Array.isArray(item.meta?.umap) ? (item.meta!.umap as { units?: number; kind?: string }[]) : undefined;
       const nodes = item.compute?.nodesPerRack;
       const nodeU = item.formFactor?.nodeHeightUnits;
-      const shelfKey = power === 'dc-busbar-50v-hpr' || power === 'dc-busbar-48-54v' ? shelfClassOf(item, profile, power) : undefined;
+      const shelfKey = !inheritedIdentity && (power === 'dc-busbar-50v-hpr' || power === 'dc-busbar-48-54v') ? shelfClassOf(item, profile, power) : undefined;
       const shelf = shelfKey ? shelfBasisFor(item, shelfKey) : undefined;
       const shelves = shelf ? shelvesInRack(e, item, shelf) : undefined;
       if (frame?.usableUnits !== undefined && (umap?.length || (nodes && nodeU))) {
@@ -365,7 +380,76 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
         add({ id: `std-pw04-rating-${hall.id}`, ruleId: 'PW-04', status: 'finding', naturalSeverity: 'info', refs: [hall.id], basis: 'standard', standardId: std, verification: 'verified',
           ko: `${hall.name}: 버스바 전류 정격은 기본 사양에 정해져 있지 않습니다. 랙 공급사의 정격을 확인하세요.`, en: `${hall.name}: the busbar current rating is not specified in the base specification; confirm the rack vendor's rating.` });
       }
-      if (!shelf || !shelves || !shelfKey) continue;
+      if (!shelf || !shelves || !shelfKey) {
+        // Say WHY the shelf-based checks did not run instead of skipping in silence. Measured 2026-09-21:
+        // a vendor rack-scale platform rack (136 kW) produced ZERO power and rack rows, while the generic `rackscale-liquid-72`
+        // (97.4 kW) in the same hall reported PW-01 over its 82.5 kW shelf capacity \u2014 the vendor rack looked clean
+        // only because nothing was checked. The cause is the item, not the template: swapping the platform inside one
+        // template reproduces it either way.
+        //
+        // This is NOT fixed by inheriting the ORv3 HPR shelf: `std-classification.ts` grades the contributed rack design
+        // `unverified` and notes that inheritance by this generation is not verified, and the GB200 note records a
+        // 1,400 A busbar where ORv3 HPR declares a 100 A IT connector. Published NVIDIA sources (NVL72 reference
+        // architecture "components", DGX GB user guide "hardware") give the shelf count, the 33 kW rating and the
+        // 5.5 kW PSUs, but not the output connector amps, AC input or shelf height that `ItemPowerShelf` requires, so
+        // the shelf cannot be declared without inventing values. See TODOS.md.
+        //
+        // Only vendor-busbar racks are reported here. An `ac-pdu` rack has no DC power shelf by design, so these checks
+        // do not apply to it at all and a "not modelled" row would wrongly suggest missing data.
+        if (confirmed && power === 'vendor-busbar')
+          add({
+            id: `std-pw01-${gid}`, ruleId: 'PW-01', status: 'not-modelled', naturalSeverity: 'info', refs,
+            basis: 'estimate', verification: 'unverified',
+            ko: `${tag}: 벤더 버스바 랙입니다. 전원 셸프가 선언되지 않아 셸프 기반 점검(PW-01·02·03·05·07)을 하지 않았습니다.`,
+            en: `${tag}: vendor-busbar rack. No power shelf is declared, so the shelf-based checks (PW-01, PW-02, PW-03, PW-05, PW-07) were not modelled.`,
+            suggestion: '랙 공급사의 전원 셸프 사양(출력 커넥터 정격·출력 전압·AC 입력)을 카탈로그 항목에 선언하면 점검이 동작합니다.',
+            suggestionEn: 'Declare the rack vendor’s power-shelf specification (output connector rating, output voltage, AC input) on the catalog item to enable these checks.',
+          });
+        // An item that declares NO form, NO power interface and NO shelf used to inherit all three from the hall
+        // profile, and `shelfBasisFor` — with no item shelf to overlay — returned the PURE class values. Measured
+        // 2026-09-22 on a 10 kW rack declaring nothing: under `orv3-hpr-liquid` it reported PW-02 [pass]
+        // basis=standard "shelf output 33 kW / 49 V = 673.5 A vs output connector 700 A", citing ORv3 HPR 33 kW
+        // Power Shelf Rev 0.3 for a rack with no 33 kW shelf, no 49 V output and no 700 A connector. Under
+        // `orv3-air-dhx` the same bare rack raised a PW-02 FINDING (378.9 A vs a 360 A connector) — a real issue
+        // against a real document, every number of it inherited. No standard is cited here for the same reason as
+        // above: there is no document that describes this rack.
+        else if (confirmed && inheritedIdentity && (power === 'dc-busbar-50v-hpr' || power === 'dc-busbar-48-54v'))
+          add({
+            id: `std-pw01-${gid}`, ruleId: 'PW-01', status: 'not-modelled', naturalSeverity: 'info', refs,
+            basis: 'estimate', verification: 'unverified',
+            ko: `${tag}: 랙 폼과 전원 인터페이스를 모두 선언하지 않았습니다. 홀 프로필의 전원 셸프를 이 랙의 것으로 간주하지 않으므로 셸프 기반 점검(PW-01·02·05·07)을 하지 않았습니다.`,
+            en: `${tag}: the rack declares neither a rack form nor a power interface. The hall profile's power shelf is not assumed to be this rack's, so the shelf-based checks (PW-01, PW-02, PW-05, PW-07) were not modelled.`,
+            suggestion: '카탈로그 항목에 랙 폼(formFactor.rack) 또는 전원 셸프 사양을 선언하면 점검이 동작합니다.',
+            suggestionEn: 'Declare the rack form (formFactor.rack) or the power-shelf specification on the catalog item to enable these checks.',
+          });
+        // An AC-PDU rack that says so ITSELF. Measured 2026-09-23: of the 29 platforms a template
+        // offers, 24 get no power and no rack rows, and 21 of those are nineteen-inch AC racks. The
+        // shelf rules genuinely do not apply to them — PW-01 / PW-02 / PW-05 judge a DC busbar power
+        // shelf, which an AC rack has none of by design — but skipping in silence still reads as "checked
+        // and clean". This row says which checks do not apply and why, and cites NO standard: EIA-310 is
+        // recorded as a paid standard that was not read (only its unit pitch is used), so nothing
+        // describes an AC rack's limits. `ItemRackPower` now carries `pduRatingA` / `pduCount` /
+        // `pduPhases` so a rating CAN be declared; no catalog item declares one yet and none is invented
+        // here, so the row is emitted for every declared AC rack rather than only the undeclared ones.
+        //
+        // `inheritedIdentity` is excluded on purpose: a rack that declares nothing is AC only because the
+        // hall profile says so, and the hall does not get to decide what a rack is — the same line drawn
+        // for the shelf path above.
+        // Compute racks only, matching the RK-01 not-modelled row above. The gap this addresses is
+        // "21 of the 29 PLATFORMS a template offers get no power checks"; a hall's storage, CPU,
+        // management and network racks are AC too, and decorating each of those groups turned one row
+        // into four in a generated hall without telling the user anything about a platform choice.
+        else if (confirmed && power === 'ac-pdu' && !inheritedIdentity && item.category === 'gpu-rack')
+          add({
+            id: `std-pw11-${gid}`, ruleId: 'PW-11', status: 'not-modelled', naturalSeverity: 'info', refs,
+            basis: 'estimate', verification: 'unverified',
+            ko: `${tag}: AC 랙 PDU 방식입니다. DC 전원 셸프 점검(PW-01·02·05·07)은 해당하지 않으며, AC 측 규칙은 아직 모델링되지 않았습니다.`,
+            en: `${tag}: AC rack-PDU rack. The DC power-shelf checks (PW-01, PW-02, PW-05, PW-07) do not apply to it, and no AC-side rule is modelled yet.`,
+            suggestion: '카탈로그 항목에 랙 PDU 정격(rackPower.pduRatingA·pduCount·pduPhases)을 선언해 두면 AC 규칙이 추가될 때 바로 점검됩니다.',
+            suggestionEn: 'Declare the rack PDU rating (rackPower.pduRatingA, pduCount, pduPhases) on the catalog item so an AC rule can check it once one exists.',
+          });
+        continue;
+      }
 
       // ── PW-01 shelf capacity ──
       const n = shelfKey === 'hpr-33kw' ? Math.min(shelves.n, shelf.maxSets ?? shelves.n) : shelves.n;

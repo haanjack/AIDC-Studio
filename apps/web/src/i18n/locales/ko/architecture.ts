@@ -1,5 +1,8 @@
 export default {
-  'architecture.setup.title': '컴퓨트 플랫폼 · 레퍼런스 단위 · 홀 DU',
+  'architecture.task.specs': '상세 사양과 인터페이스',
+  'architecture.task.template': '배치 기준 설명',
+  "architecture.task.inputs": "장비 종류와 필요한 규모를 고른 뒤 배치 설정으로 이동하세요. 이 단계에서는 홀 안의 장비 배치를 생성하지 않습니다.",
+  "architecture.setup.title": "플랫폼과 규모 선택",
   'architecture.field.platform': '컴퓨트 플랫폼 자산',
   'architecture.field.platformHint': '카탈로그의 랙 사양입니다. 플랫폼을 고르면 선언된 인터페이스를 기준으로 물리 템플릿을 필터링합니다.',
   'architecture.field.template': '물리 인터페이스 템플릿',

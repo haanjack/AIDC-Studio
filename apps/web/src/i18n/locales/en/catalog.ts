@@ -1,8 +1,11 @@
 // i18n namespace 'catalog' (stream T5): catalog panel, rack blueprint, save guidance, panel collapse (shell keys live here too).
 const catalog: Record<string, string> = {
+  "catalog.task.items": "Search equipment and inspect specifications and sources. To change a built-in item, create a copy and choose where to save it.",
+  "catalog.task.cables": "Review or register cable speeds, media, lengths and prices. Saved entries can be used in networking and placement.",
+  "catalog.task.composer": "Combine chassis and parts to define equipment. Save the configuration, then select it in Compute or Layout.",
   // ── panel collapse (F4) ──
   'catalog.shell.collapse': 'Collapse panel',
-  'catalog.shell.collapseTooltip': 'Collapse panel — full-width 3D viewport ({shortcut})',
+  'catalog.shell.collapseTooltip': 'Collapse panel — full-width 2D view ({shortcut})',
   'catalog.shell.expand': 'Expand panel',
   'catalog.shell.expandTooltip': 'Expand panel ({shortcut})',
 

@@ -1,5 +1,10 @@
 // I18N sweep A — overview panel (English).
 const overview: Record<string, string> = {
+  'overview.task.information': 'View {n} informational findings',
+  "overview.task.review": "Review project capacity, then adjust equipment placement or workload conditions.",
+  "overview.task.layout": "Adjust placement",
+  "overview.task.workload": "Review training & inference",
+  "overview.task.issues": "Review {n} errors / warnings",
   'overview.engineError': 'Analysis engine error: {error}',
   'overview.analyzing': 'Analyzing…',
   'overview.composition': 'Composition',

@@ -1,19 +1,8 @@
 import { useEffect, useState } from 'react';
-import { create } from 'zustand';
 import { useT } from '../i18n/index.ts';
-import { Icon } from './icons.tsx';
 import webPkg from '../../package.json';
 
-/**
- * About dialog (neutralization stream N3): version, Apache-2.0 licence, link to the shipped third-party notices
- * (public/THIRD_PARTY_NOTICES.txt → dist root), trademark / non-affiliation notice and asset credits read at runtime
- * from public/assets/CREDITS.json (optional; the section hides when the file is absent). Strings: 'about' namespace.
- */
-export const useAbout = create<{ open: boolean; setOpen: (open: boolean) => void }>((set) => ({
-  open: false,
-  setOpen: (open) => set({ open }),
-}));
-
+/** Application identity, licences, notices and credits, rendered inside Settings. */
 const BASE = import.meta.env.BASE_URL ?? '/';
 const NOTICES_URL = `${BASE}THIRD_PARTY_NOTICES.txt`;
 const CREDITS_URL = `${BASE}assets/CREDITS.json`;
@@ -60,103 +49,82 @@ export function normalizeCredits(json: unknown): AssetCredit[] {
   return out;
 }
 
-export function AboutButton() {
-  const open = useAbout((s) => s.open);
-  const setOpen = useAbout((s) => s.setOpen);
-  const t = useT();
-  return (
-    <button className={`btn ghost sm ${open ? 'active' : ''}`} title={t('about.button')} aria-label={t('about.button')} data-about-button onClick={() => setOpen(!open)}>
-      <Icon name="info" size={14} />
-    </button>
-  );
-}
-
-export function AboutDialog() {
-  const open = useAbout((s) => s.open);
-  const setOpen = useAbout((s) => s.setOpen);
+export function AboutContent() {
   const t = useT();
   const [credits, setCredits] = useState<AssetCredit[] | null | 'loading'>('loading');
+  const [noticesOpen, setNoticesOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
+    const controller = new AbortController();
+    fetch(CREDITS_URL, { signal: controller.signal })
+      .then((r) => r.ok ? r.json() : null)
+      .then((json) => { if (!controller.signal.aborted) setCredits(json === null ? null : normalizeCredits(json)); })
+      .catch(() => { if (!controller.signal.aborted) setCredits(null); });
+    return () => controller.abort();
+  }, []);
 
-  useEffect(() => {
-    if (!open || credits !== 'loading') return;
-    let alive = true;
-    fetch(CREDITS_URL)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive) setCredits(j === null ? null : normalizeCredits(j)); })
-      .catch(() => { if (alive) setCredits(null); });
-    return () => { alive = false; };
-  }, [open, credits]);
-
-  if (!open) return null;
-  const close = () => setOpen(false);
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={t('about.title')} data-about-dialog style={{ width: 560, maxHeight: '86vh', overflowY: 'auto' }}>
-        <div className="row" style={{ alignItems: 'baseline', gap: 8 }}>
-          <h2>{t('about.title')}</h2>
-          <span className="hint mono">{t('about.version', { version: webPkg.version })}</span>
-          <span className="grow" />
-          <button className="btn ghost sm" onClick={close} aria-label={t('about.close')} title={t('about.close')}>✕</button>
-        </div>
-        <div className="secondary">{t('about.tagline')}</div>
-
-        <section data-about-section="license">
-          <h3 style={{ fontSize: 13, margin: '6px 0 2px' }}>{t('about.license.title')}</h3>
-          <div className="hint">{t('about.license.body')}</div>
-          <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">{t('about.license.link')}</a>
-        </section>
-
-        <section data-about-section="notices">
-          <h3 style={{ fontSize: 13, margin: '6px 0 2px' }}>{t('about.notices.title')}</h3>
-          <div className="hint">{t('about.notices.body')}</div>
-          <a href={NOTICES_URL} target="_blank" rel="noopener noreferrer" data-about-notices>{t('about.notices.link')}</a>
-        </section>
-
-        <section data-about-section="trademarks">
-          <h3 style={{ fontSize: 13, margin: '6px 0 2px' }}>{t('about.trademarks.title')}</h3>
-          <div className="hint">{t('about.trademarks.body')}</div>
-          <div className="hint" style={{ marginTop: 4 }}>{t('about.trademarks.nonAffiliation')}</div>
-        </section>
-
-        {/* stream E (P5, proposal §6.3): non-affiliation notice for parameters cited from standards publications (trademark guidelines v1.7) */}
-        <section data-about-section="standards">
-          <h3 style={{ fontSize: 13, margin: '6px 0 2px' }}>{t('standards.ui.about.title')}</h3>
-          <div className="hint" data-standards-notice>{t('standards.ui.about.notice')}</div>
-        </section>
-
-        {credits !== null && (
-          <section data-about-section="credits">
-            <h3 style={{ fontSize: 13, margin: '6px 0 2px' }}>{t('about.credits.title')}</h3>
-            {credits === 'loading' ? (
-              <div className="hint">{t('about.credits.loading')}</div>
-            ) : credits.filter((c) => !isOwnCredit(c)).length === 0 ? (
-              <div className="hint">{t('about.credits.none')}</div>
-            ) : (
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {credits.filter((c) => !isOwnCredit(c)).map((c, i) => (
-                  <li key={`${c.name}-${i}`} className="hint">
-                    <span className="mono">{c.name}</span>
-                    {c.author && <> · {t('about.credits.author', { author: c.author })}</>}
-                    {c.license && <> · {t('about.credits.license', { license: c.license })}</>}
-                    {c.note && <> · {c.note}</>}
-                    {c.source && /^https?:\/\//.test(c.source) && <> · <a href={c.source} target="_blank" rel="noopener noreferrer">{t('about.credits.source')}</a></>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {credits !== 'loading' && credits.some(isOwnCredit) && (
-              <div className="hint" style={{ marginTop: 4 }} data-about-own-assets>{t('about.credits.own', { count: credits.filter(isOwnCredit).length })}</div>
-            )}
-          </section>
-        )}
-      </div>
+  return <div className="about-content" data-about-content>
+    <div className="about-identity">
+      <strong>AIDC Studio</strong>
+      <span className="hint mono">{t('about.version', { version: webPkg.version })}</span>
+      <p className="secondary">{t('about.tagline')}</p>
     </div>
-  );
+
+    <section className="about-section" data-about-section="license">
+      <h4>{t('about.license.title')}</h4>
+      <p className="hint">{t('about.license.body')}</p>
+      <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">{t('about.license.link')}</a>
+    </section>
+
+    <section className="about-section" data-about-section="notices">
+      <h4>{t('about.notices.title')}</h4>
+      <p className="hint">{t('about.notices.body')}</p>
+      <details className="about-details" data-about-notices onToggle={(e) => setNoticesOpen(e.currentTarget.open)}>
+        <summary>{t('about.notices.link')}</summary>
+        {noticesOpen && <NoticesText />}
+      </details>
+      <a href={NOTICES_URL} download="THIRD_PARTY_NOTICES.txt" data-about-notices-download>{t('about.notices.download')}</a>
+    </section>
+
+    {credits !== null && <details className="about-details about-section" data-about-section="credits">
+      <summary>{t('about.credits.title')}</summary>
+      {credits === 'loading' ? <p className="hint">{t('about.credits.loading')}</p>
+        : credits.filter((c) => !isOwnCredit(c)).length === 0 ? <p className="hint">{t('about.credits.none')}</p>
+        : <ul className="about-credits">{credits.filter((c) => !isOwnCredit(c)).map((c, i) => <li key={`${c.name}-${i}`}>
+          <span>{c.name}</span>
+          {c.author && <span className="hint">{t('about.credits.author', { author: c.author })}</span>}
+          {c.license && <span className="hint">{t('about.credits.license', { license: c.license })}</span>}
+          {c.note && <span className="hint">{c.note}</span>}
+          {c.source && /^https?:\/\//.test(c.source) && <a href={c.source} target="_blank" rel="noopener noreferrer">{t('about.credits.source')}</a>}
+        </li>)}</ul>}
+      {credits !== 'loading' && credits.some(isOwnCredit) && <p className="hint" data-about-own-assets>{t('about.credits.own', { count: credits.filter(isOwnCredit).length })}</p>}
+    </details>}
+
+    <details className="about-details about-section" data-about-section="trademarks">
+      <summary>{t('about.trademarks.title')}</summary>
+      <p className="hint">{t('about.trademarks.body')}</p>
+      <p className="hint">{t('about.trademarks.nonAffiliation')}</p>
+    </details>
+
+    <details className="about-details about-section" data-about-section="standards">
+      <summary>{t('standards.ui.about.title')}</summary>
+      <p className="hint" data-standards-notice>{t('standards.ui.about.notice')}</p>
+    </details>
+  </div>;
+}
+
+function NoticesText() {
+  const t = useT();
+  const [state, setState] = useState<{ text: string } | { error: true } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(NOTICES_URL, { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+      .then((text) => { if (!controller.signal.aborted) setState({ text }); })
+      .catch(() => { if (!controller.signal.aborted) setState({ error: true }); });
+    return () => controller.abort();
+  }, []);
+  if (!state) return <p className="hint" role="status">{t('about.notices.loading')}</p>;
+  if ('error' in state) return <p className="hint" role="alert">{t('about.notices.error')}</p>;
+  return <pre className="about-notices-text" tabIndex={0} aria-label={t('about.notices.title')} data-about-notices-text>{state.text}</pre>;
 }

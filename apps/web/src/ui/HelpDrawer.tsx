@@ -4,6 +4,8 @@ import { GLOSSARY, GLOSSARY_DOMAINS, PAGE_HELP_DOCS, findTerm, searchTerms, type
 import { useApp, type PageId } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Markdown } from './markdown.tsx';
+import { matchesShortcut, SHORTCUTS, shortcutLabel, useShortcuts, type ShortcutId } from '../app/shortcuts.ts';
+import { useSettings } from '../app/settings.ts';
 
 /**
  * Help drawer (S4, PROPOSAL-v2 §3.8; i18n by T8): right-side drawer opened from the topbar '?' with per-page explanations
@@ -79,9 +81,7 @@ export function HelpDrawer({ page }: { page: PageId }) {
   // r4 stream D: Shift+/ (?) toggles the drawer (shortcut sheet on the page topic); inner scopes that handle the key win
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Slash' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      const el = e.target instanceof HTMLElement ? e.target : null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (!matchesShortcut('help', e)) return;
       e.preventDefault();
       toggleHelp();
     };
@@ -109,60 +109,19 @@ export function HelpDrawer({ page }: { page: PageId }) {
   );
 }
 
-/** r4 stream D: keyboard shortcut block per page scope (spec r4-2d-drawings-spec.md §3.3, Drawings scope). Keys are KeyboardEvent.code bindings shown as key caps. */
-const SHORTCUTS: Partial<Record<PageId, { keys: string[]; label: string }[]>> = {
-  drawings: [
-    { keys: ['[', ']', 'PgUp', 'PgDn'], label: 'drawings.keys.prevNext' },
-    { keys: ['Home', 'End'], label: 'drawings.keys.firstLast' },
-    { keys: ['0'], label: 'drawings.keys.fitPage' },
-    { keys: ['9'], label: 'drawings.keys.fitWidth' },
-    { keys: ['1'], label: 'drawings.keys.actual' },
-    { keys: ['=', '−'], label: 'drawings.keys.zoom' },
-    { keys: ['/'], label: 'drawings.keys.search' },
-    { keys: ['↑', '↓', '←', '→', 'Enter'], label: 'drawings.keys.tree' },
-    { keys: ['F'], label: 'drawings.keys.collapse' },
-    { keys: ['Space'], label: 'drawings.keys.pan' },
-    { keys: ['Esc'], label: 'drawings.keys.escape' },
-    { keys: ['?'], label: 'drawings.keys.help' },
-  ],
-};
-
+/** The help sheet reads the same bindings that dispatch keyboard actions. */
 function ShortcutBlock({ page }: { page: PageId }) {
   const { t } = useI18n();
-  const rows = SHORTCUTS[page];
-  // finish r4: the viewport (3D / 2D) keys apply on every page; texts are the view2d toolbar hints (spec §3.3 viewport + 2D pane scopes)
-  const viewport = (
-    <div className="help-section" data-help-shortcuts="viewport">
-      <div className="section-title"><span>{t('view2d.modeKeys').split(/\s[—-]\s/)[0]}</span><span className="line" /></div>
-      <table className="help-keys">
-        <tbody>
-          <tr><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></td><td>{t('view2d.modeKeys')}</td></tr>
-          <tr><td><kbd>V</kbd><kbd>H</kbd><kbd>M</kbd><kbd>C</kbd></td><td>{t('view2d.tool.hint')}</td></tr>
-          <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Shift</kbd></td><td>{t('shell.viewport.orbitKeys')}</td></tr>
-          <tr><td><kbd>Shift/Ctrl</kbd><kbd>Click</kbd><kbd>Drag</kbd><kbd>R</kbd></td><td>{t('shell.viewport.selectionKeys')}</td></tr>
-        </tbody>
-      </table>
-    </div>
-  );
-  if (!rows) return viewport;
-  return (
-    <>
-    {viewport}
-    <div className="help-section" data-help-shortcuts={page}>
-      <div className="section-title"><span>{t('drawings.keys.title')}</span><span className="line" /></div>
-      <table className="help-keys">
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label}>
-              <td>{r.keys.map((k) => <kbd key={k}>{k}</kbd>)}</td>
-              <td>{t(r.label)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    </>
-  );
+  const overrides = useShortcuts((s) => s.overrides);
+  const ids = (Object.keys(SHORTCUTS) as ShortcutId[]).filter((id) => SHORTCUTS[id].scope !== 'drawings' || page === 'drawings');
+  return <div className="help-section" data-help-shortcuts={page}>
+    <div className="section-title"><span>{t('settings.keyboard')}</span><span className="line" /></div>
+    <button className="btn sm" onClick={() => useSettings.getState().show('keyboard')}>{t('settings.customize')}</button>
+    <table className="help-keys"><tbody>{ids.map((id) => <tr key={id}>
+      <td><kbd>{shortcutLabel(id, overrides)}</kbd></td><td>{t(`settings.action.${id}`)}</td>
+    </tr>)}</tbody></table>
+    <p className="hint">{t('settings.fixedKeys')}</p>
+  </div>;
 }
 
 function PageHelpView({ help, locale, onTerm }: { help: PageHelpDoc; locale: Locale; onTerm: (id: string) => void }) {

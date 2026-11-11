@@ -43,6 +43,7 @@ const autosize: Record<string, string> = {
   'autosize.budgets.toggle': 'Size hall budgets to the design',
   'autosize.budgets.hint': 'On: the IT / liquid / air budgets (and the utility feeds) are raised to what the generated design needs, never lowered. Off: the budgets are binding and one budget issue states the exact shortfall.',
   'autosize.report.title': 'Generation check — {hall}',
+  'autosize.report.genNotes': 'Generator notes ({n})',
   'autosize.report.counts': '{pods} DU · CDU {cduPlaced} / {cduRequired} · CRAH {crahPlaced} / {crahRequired} · {net} network racks · hall {w} × {d} m',
   'autosize.report.envelope': 'Hall envelope ({mode}): {w0} × {d0} → {w1} × {d1} m.',
   'autosize.report.envelope.fixed': 'fixed',

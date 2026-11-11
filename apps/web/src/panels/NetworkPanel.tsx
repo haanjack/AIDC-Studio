@@ -147,6 +147,7 @@ export function NetworkPanel() {
         {tab!=='design'&&placement?.recommended && <span className={`pill ${placement.recommended === spineNow ? 'good' : 'warn'}`}><span className="dot" />{t('network.pill.recommendedSpine', { v: t(`network.spinePlacement.${placement.recommended}`) })}</span>}
       </div>
 
+      <p className="task-help" data-network-task={tab}>{t(`network.task.${tab}`)}</p>
       <NetworkStudy active={tab==='design'}/>
       {tab === 'fabric' && (
         <>

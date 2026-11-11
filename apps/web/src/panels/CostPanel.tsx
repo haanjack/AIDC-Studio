@@ -34,6 +34,7 @@ export function CostPanel() {
     <div className="grid-auto">
       <div className="card">
         <h3>{t('cost.pricing.title')}</h3>
+        <p className="task-help">{t('cost.task.inputs')}</p>
         <div className="field"><label>{t('cost.pricing.currency')}</label><Seg value={pr.currency} options={[{ value: 'USD', label: 'USD' }, { value: 'KRW', label: 'KRW' }]} onChange={(v) => set('currency', v)} /></div>
         <NumberField label={t('cost.pricing.fx')} unit="₩/$" step={10} value={pr.fxKRWPerUSD} onChange={(v) => set('fxKRWPerUSD', v)} />
         <NumberField label={t('cost.pricing.labor')} unit="$/h" value={pr.laborUSDPerHour} onChange={(v) => set('laborUSDPerHour', v)} />

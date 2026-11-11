@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   acceleratorPeakSource, analyzeInferenceWorkloadPareto, applyModelPreset, BENCHMARKS, calibrateFromBenchmark, calibrationRecord, catalogItems, REF_POD_TEMPLATE, effectiveShare, fitInferenceXRegression, INFERENCEX_MODELS,
   fillRemainder, findBenchmark, findCatalogItem, findModelPreset, INFERENCE_HBM_UTILIZATION, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, MFU_DEFAULT, MODEL_PRESETS, NODE_SPECS, normalizeShares, peakFlopsFor, podSizing, predictInferenceXPerformance, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks,
@@ -507,7 +507,7 @@ export function WorkloadPanel() {
   // ── presets ──
   const applyPreset = (id: string) => setW((w) => {
     const p = id ? findModelPreset(id) : undefined;
-    if (!p) { delete w.presetId; return; }
+    if (!p) { delete w.presetId; setAdvOpen(true); return; }
     const changedPreset = w.presetId !== p.id;
     w.model = applyModelPreset(w.model, p);
     w.presetId = p.id;
@@ -545,6 +545,17 @@ export function WorkloadPanel() {
   });
   const preset = wl?.presetId ? findModelPreset(wl.presetId) : undefined;
   const modified = wl ? presetModifiedFields(wl) : [];
+  const modifiedLabels: Record<string, string> = {
+    paramsB: 'paramsB', activeParamsB: 'activeParamsB', layers: 'layers', hiddenSize: 'hidden',
+    numHeads: 'numHeads', kvHeads: 'kvHeads', vocab: 'vocab', headDim: 'headDim', seqLen: 'seqLen',
+    attentionWindow: 'attentionWindow', globalLayerInterval: 'globalLayerInterval',
+    'moe.experts': 'experts', 'moe.topK': 'topK', 'moe.shared': 'shared', 'moe.denseLayers': 'denseLayers',
+    'moe.moeLayerInterval': 'moeLayerInterval', mla: 'mlaLatent',
+  };
+  const editStructure = () => {
+    setAdvOpen(true);
+    requestAnimationFrame(() => document.getElementById('workload-model-structure')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const setInferenceServingMode = (mode: 'aggregated' | 'disaggregated') => setW((w) => {
     const cur = w.inference;
     if (!cur || cur.disaggregated === (mode === 'disaggregated')) return;
@@ -607,71 +618,17 @@ export function WorkloadPanel() {
 
   return (
     <div className="grid-auto">
-      {/* ── A. explanation ── */}
-      <div className="card" style={{ gridColumn: '1 / -1' }}>
-        <h3>{t('workload.intro.title')}</h3>
-        <p className="hint" style={{ marginTop: 0 }}>{t('workload.intro.what')}</p>
-        <div className="fields-2">
-          <div>
-            <div className="section-title"><span><Icon name="check" size={12} /> {t('workload.intro.det.title')}</span><span className="line" /></div>
-            <ul className="hint" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-              <li><Affects tags={['compute']} text={t('workload.intro.det.compute')} t={t} /></li>
-              <li><Affects tags={['memory']} text={t('workload.intro.det.memory')} t={t} /></li>
-              <li><Affects tags={['bytes']} text={t('workload.intro.det.bytes')} t={t} /></li>
-              <li><Affects tags={['power']} text={t('workload.intro.det.power')} t={t} /></li>
-            </ul>
-          </div>
-          <div>
-            <div className="section-title"><span><Icon name="warning" size={12} /> {t('workload.intro.cal.title')}</span><span className="line" /></div>
-            <p className="hint" style={{ margin: '4px 0 0' }}><Affects tags={['calib']} text={t('workload.intro.cal.body')} t={t} /></p>
-            <p className="hint" style={{ margin: '6px 0 0' }}><Term id="moe">MoE</Term> — {t('workload.intro.moe')}</p>
-          </div>
-        </div>
-        {dense && moe && (
-          <p className="caption" style={{ marginTop: 8 }}>
-            <strong>{t('workload.intro.evidenceTitle')}</strong> {t('workload.intro.evidence', { dense: fmtInt(dense), moe: fmtInt(moe), ratio: (moe / dense).toFixed(2) })}{' '}
-            <ExternalLink href={findBenchmark(EVIDENCE_DENSE)!.sourceUrl}>405B</ExternalLink> · <ExternalLink href={findBenchmark(EVIDENCE_MOE)!.sourceUrl}>DeepSeek-V3</ExternalLink>{' '}
-            <span className="badge src-public-spec">{t('workload.src.derivedFromMeasured')}</span>
-            <br /><span className="hint" style={{ fontSize: 11 }}>{t('workload.mlperf.notice')}</span>
-          </p>
-        )}
+      <div style={{ gridColumn: '1 / -1' }}>
+        <nav className="row wrap workload-jumps" aria-label={t('workload.flow.aria')}>
+          {['jobs', 'parameters', 'results', 'calibration'].map((section) => (
+            <button key={section} className="btn sm" disabled={section !== 'jobs' && !wl} onClick={() => document.getElementById(`workload-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t(`workload.flow.${section}`)}</button>
+          ))}
+        </nav>
       </div>
-
-      {/* ── B. placed-cluster simulation basis ── */}
-      <div className="card" style={{ gridColumn: '1 / -1' }}>
-        <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
-          <h3 style={{ margin: 0 }}>{t('workload.hardware.title')}</h3>
-          <div className="row wrap" style={{ gap: 6 }}>
-            <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('workload.hardware.changePlatform')}</button>
-            <button className="btn ghost sm" onClick={() => setPage('layout')}><Icon name="layout" size={13} />{t('workload.hardware.openLayout')}</button>
-          </div>
-        </div>
-        {placedGpuRack?.compute ? (
-          <>
-            <div className="workload-cluster-grid" style={{ marginTop: 10 }}>
-              <Stat label={t('workload.hardware.platform')} value={placedGpuRack.name} delta={<span>{placedGpuRack.vendor} · <SourceBadge source={placedGpuRack.source} /></span>} />
-              <Stat label={t('workload.hardware.cluster')} value={t('workload.hardware.gpus', { n: fmtInt(clusterGpus) })} delta={t('workload.hardware.primaryRacks', { racks: placedGpuPlatform?.racks ?? 0, gpus: placedGpuPlatform?.gpus ?? 0 })} />
-              <Stat label={t('workload.hardware.hbm')} value={`${fmt1(placedGpuRack.compute.gpuMemoryGB)} GB/GPU`} delta={t('workload.hardware.usable', { n: fmt1(placedGpuRack.compute.gpuMemoryGB * INFERENCE_HBM_UTILIZATION), pct: fmtPct(INFERENCE_HBM_UTILIZATION) })} />
-              <Stat
-                label={t('workload.hardware.scaleUp')}
-                value={placedGpuRack.compute.scaleUp.family ?? ({ nvlink: 'NVLink', ualink: 'UALink', 'esun-ethernet': 'ESUN Ethernet', pcie: 'PCIe', 'vendor-proprietary': t('workload.hardware.proprietary'), none: t('workload.hardware.none') }[placedGpuRack.compute.scaleUp.kind])}
-                delta={t('workload.hardware.domain', { n: placedGpuRack.compute.scaleUp.domainSize })}
-              />
-            </div>
-            <p className="hint" style={{ margin: '8px 0 0' }}>{t('workload.hardware.actual')}</p>
-            {(placedGpuRack.vendor === 'Generic' || placedGpuRack.source === 'estimate') && <p className="hint warn-text" style={{ margin: '5px 0 0' }}>{t('workload.hardware.estimateWarning')}</p>}
-          </>
-        ) : (
-          <div style={{ marginTop: 10 }}>
-            <StatusLabel severity="warning">{t('workload.hardware.missing')}</StatusLabel>
-            <p className="hint" style={{ margin: '6px 0 0' }}>{t('workload.hardware.missingBody')}</p>
-          </div>
-        )}
-      </div>
-
       {/* ── C. blueprint list + share meter ── */}
-      <div className="card" style={{ gridColumn: '1 / -1' }}>
+      <div id="workload-jobs" className="card" style={{ gridColumn: '1 / -1' }}>
         <h3>{t('workload.list.title')}</h3>
+        <p className="hint">{t('workload.list.help')}</p>
         <DataTable
           columns={[
             { key: 'n', header: t('workload.col.name'), render: (w: WorkloadBlueprint) => w.name },
@@ -716,6 +673,7 @@ export function WorkloadPanel() {
           <div className="grow"><SelectField label={t('workload.list.template')} value={tpl} options={WORKLOAD_TEMPLATES.map((x) => ({ value: x.key, label: t(x.labelKey, x.labelParams) }))} onChange={setTpl} /></div>
           <button className="btn" onClick={() => { const w = WORKLOAD_TEMPLATES.find((x) => x.key === tpl)!.make(); update((d) => { d.workloads.push(w); }); setSelId(w.id); }}><Icon name="plus" size={13} />{t('workload.list.add')}</button>
         </div>
+        <p className="hint" style={{ margin: '6px 0' }}>{t('workload.list.templateHelp')}</p>
         {wl && (
           <div className="row wrap" style={{ marginTop: 6 }}>
             <button className="btn sm" onClick={() => downloadText(JSON.stringify(wl, null, 2), `${wl.id}.blueprint.json`, 'application/json')}><Icon name="download" size={13} />{t('workload.list.exportJson')}</button>
@@ -739,9 +697,69 @@ export function WorkloadPanel() {
         )}
       </div>
 
+        <details className="workload-method task-reference" style={{ gridColumn: '1 / -1' }}>
+          <summary>{t('workload.intro.method')}</summary>
+          <p className="hint">{t('workload.intro.what')}</p>
+        <div className="fields-2">
+          <div>
+            <div className="section-title"><span><Icon name="check" size={12} /> {t('workload.intro.det.title')}</span><span className="line" /></div>
+            <ul className="hint" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              <li><Affects tags={['compute']} text={t('workload.intro.det.compute')} t={t} /></li>
+              <li><Affects tags={['memory']} text={t('workload.intro.det.memory')} t={t} /></li>
+              <li><Affects tags={['bytes']} text={t('workload.intro.det.bytes')} t={t} /></li>
+              <li><Affects tags={['power']} text={t('workload.intro.det.power')} t={t} /></li>
+            </ul>
+          </div>
+          <div>
+            <div className="section-title"><span><Icon name="warning" size={12} /> {t('workload.intro.cal.title')}</span><span className="line" /></div>
+            <p className="hint" style={{ margin: '4px 0 0' }}><Affects tags={['calib']} text={t('workload.intro.cal.body')} t={t} /></p>
+            <p className="hint" style={{ margin: '6px 0 0' }}><Term id="moe">MoE</Term> — {t('workload.intro.moe')}</p>
+          </div>
+        </div>
+        {dense && moe && (
+          <p className="caption" style={{ marginTop: 8 }}>
+            <strong>{t('workload.intro.evidenceTitle')}</strong> {t('workload.intro.evidence', { dense: fmtInt(dense), moe: fmtInt(moe), ratio: (moe / dense).toFixed(2) })}{' '}
+            <ExternalLink href={findBenchmark(EVIDENCE_DENSE)!.sourceUrl}>405B</ExternalLink> · <ExternalLink href={findBenchmark(EVIDENCE_MOE)!.sourceUrl}>DeepSeek-V3</ExternalLink>{' '}
+            <span className="badge src-public-spec">{t('workload.src.derivedFromMeasured')}</span>
+            <br /><span className="hint" style={{ fontSize: 11 }}>{t('workload.mlperf.notice')}</span>
+          </p>
+        )}
+        </details>
+      {/* ── B. placed-cluster simulation basis ── */}
+      <div className="card workload-hardware" style={{ gridColumn: '1 / -1' }}>
+        <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+          <h3 style={{ margin: 0 }}>{t('workload.hardware.title')}</h3>
+          <div className="row wrap" style={{ gap: 6 }}>
+            <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('workload.hardware.changePlatform')}</button>
+            <button className="btn ghost sm" onClick={() => setPage('layout')}><Icon name="layout" size={13} />{t('workload.hardware.openLayout')}</button>
+          </div>
+        </div>
+        {placedGpuRack?.compute ? (
+          <>
+            <div className="workload-cluster-grid" style={{ marginTop: 10 }}>
+              <Stat label={t('workload.hardware.platform')} value={placedGpuRack.name} delta={<span>{placedGpuRack.vendor} · <SourceBadge source={placedGpuRack.source} /></span>} />
+              <Stat label={t('workload.hardware.cluster')} value={t('workload.hardware.gpus', { n: fmtInt(clusterGpus) })} delta={t('workload.hardware.primaryRacks', { racks: placedGpuPlatform?.racks ?? 0, gpus: placedGpuPlatform?.gpus ?? 0 })} />
+              <Stat label={t('workload.hardware.hbm')} value={`${fmt1(placedGpuRack.compute.gpuMemoryGB)} GB/GPU`} delta={t('workload.hardware.usable', { n: fmt1(placedGpuRack.compute.gpuMemoryGB * INFERENCE_HBM_UTILIZATION), pct: fmtPct(INFERENCE_HBM_UTILIZATION) })} />
+              <Stat
+                label={t('workload.hardware.scaleUp')}
+                value={placedGpuRack.compute.scaleUp.family ?? ({ nvlink: 'NVLink', ualink: 'UALink', 'esun-ethernet': 'ESUN Ethernet', pcie: 'PCIe', 'vendor-proprietary': t('workload.hardware.proprietary'), none: t('workload.hardware.none') }[placedGpuRack.compute.scaleUp.kind])}
+                delta={t('workload.hardware.domain', { n: placedGpuRack.compute.scaleUp.domainSize })}
+              />
+            </div>
+            <p className="hint" style={{ margin: '8px 0 0' }}>{t('workload.hardware.actual')}</p>
+            {(placedGpuRack.vendor === 'Generic' || placedGpuRack.source === 'estimate') && <p className="hint warn-text" style={{ margin: '5px 0 0' }}>{t('workload.hardware.estimateWarning')}</p>}
+          </>
+        ) : (
+          <div style={{ marginTop: 10 }}>
+            <StatusLabel severity="warning">{t('workload.hardware.missing')}</StatusLabel>
+            <p className="hint" style={{ margin: '6px 0 0' }}>{t('workload.hardware.missingBody')}</p>
+          </div>
+        )}
+      </div>
+
       {/* ── C. grouped parameters ── */}
       {wl ? (
-        <div className="card wl-form workload-parameters" style={{ gridColumn: '1 / -1' }}>
+        <div id="workload-parameters" className="card wl-form workload-parameters" style={{ gridColumn: '1 / -1' }}>
           <h3 className="row" style={{ gap: 8 }}>
             {t('workload.params.title')}
             {wl.calibration && <span className={`badge ${inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`} title={inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? t('workload.res.staleCalibration') : wl.calibration.source}>{t(inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')} · {wl.calibration.benchmarkId ?? t('workload.cal.userShort')}</span>}
@@ -769,7 +787,7 @@ export function WorkloadPanel() {
               </Field>
               <NumberField label={t('workload.f.duration')} unit={t('workload.u.days')} value={wl.durationDays} onChange={(v) => setW((w) => { w.durationDays = v; })} hint={<Affects tags={['power']} text={t('workload.h.duration')} t={t} />} />
               <Field label={t('workload.f.preset')} hint={<Affects tags={['compute', 'memory', 'bytes']} text={t('workload.h.preset')} t={t} />}>
-                <select value={wl.presetId ?? ''} onChange={(e) => applyPreset(e.target.value)}>
+                <select data-workload-preset value={wl.presetId ?? ''} onChange={(e) => applyPreset(e.target.value)}>
                   <option value="">{t('workload.preset.none')}</option>
                   <optgroup label={t('workload.preset.dense')}>
                     {MODEL_PRESETS.filter((p) => p.kind === 'dense').map((p) => <option key={p.id} value={p.id}>{p.name} · {p.paramsB}B</option>)}
@@ -786,16 +804,22 @@ export function WorkloadPanel() {
                 <ExternalLink href={preset.sourceUrl}>{preset.org} · {preset.name}</ExternalLink>
                 {preset.license ? ` · ${preset.license}` : ''}
                 {preset.archSourceNote ? ` · ${t('workload.preset.mirror')}` : ''}
+                {preset.configRetrieved ? ` · ${t('workload.data.configRetrieved', { date: preset.configRetrieved })}` : ''}
                 {' · '}
                 {modified.length
-                  ? <><span className="badge src-estimate">{t('workload.preset.modified', { fields: modified.join(', ') })}</span> <button className="btn ghost sm" onClick={() => applyPreset(preset.id)}>{t('workload.preset.reapply')}</button></>
+                  ? <><span className="badge src-estimate">{t('workload.preset.modified', { fields: modified.map((field) => modifiedLabels[field] ? t(`workload.f.${modifiedLabels[field]}`) : t(`workload.modelField.${field}`)).join(', ') })}</span> <button className="btn ghost sm" onClick={() => applyPreset(preset.id)}>{t('workload.preset.reapply')}</button></>
                   : <span className="badge src-public-spec">{t('workload.preset.unmodified')}</span>}
                 {preset.contextLen < wl.model.seqLen && <div>{t('workload.preset.seqOverContext', { ctx: fmtInt(preset.contextLen) })}</div>}
               </div>
             )}
+            <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
+              <button className="btn sm" data-workload-edit-model onClick={editStructure}>{t('workload.model.edit')}</button>
+              {!preset && <span className="hint">{t('workload.model.customHelp')}</span>}
+            </div>
           </Section>
 
           <Section title={t('workload.group.model')}>
+            <p className="hint">{t('workload.model.help')}</p>
             <div className="fields-2">
               <NumberField label={t('workload.f.paramsB')} unit="B" value={wl.model.paramsB} onChange={(v) => setW((w) => { w.model.paramsB = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.paramsB')} t={t} />} />
               <NumberField label={t('workload.f.activeParamsB')} unit="B" value={wl.model.activeParamsB} onChange={(v) => setW((w) => { w.model.activeParamsB = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.activeParamsB')} t={t} />} />
@@ -809,6 +833,43 @@ export function WorkloadPanel() {
               />
             </div>
           </Section>
+
+          <details id="workload-model-structure" open={advOpen} onToggle={(e) => setAdvOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 6 }}>
+            <summary className="section-title" style={{ cursor: 'pointer', listStyle: 'revert' }}><span>{t('workload.group.advanced')}</span><span className="line" /></summary>
+            <p className="hint" style={{ margin: '2px 0 6px' }}>{t('workload.group.advancedDesc')}</p>
+            <div className="fields-2">
+              <NumberField label={t('workload.modelField.ffnHidden')} value={wl.model.ffnHidden ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.ffnHidden = Math.round(v); else delete w.model.ffnHidden; })} hint={<span>{t('workload.h.ffnHidden')}</span>} />
+              <NumberField label={t('workload.modelField.kvCacheLayerFraction')} value={wl.model.kvCacheLayerFraction ?? 1} min={0} max={1} step={0.01} onChange={(v) => setW((w) => { w.model.kvCacheLayerFraction = Math.min(1, Math.max(0, v)); })} hint={<span>{t('workload.h.kvCacheLayerFraction')}</span>} />
+              <NumberField label={t('workload.f.numHeads')} value={wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.numHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.numHeads')} t={t} />} />
+              <NumberField label={<Term id="kv-cache">{t('workload.f.kvHeads')}</Term>} value={wl.model.kvHeads ?? wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.kvHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvHeads')} t={t} />} />
+              <NumberField label={t('workload.f.headDim')} value={wl.model.headDim ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.headDim = Math.round(v); else delete w.model.headDim; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.headDim', { def: fmt1(wl.model.hiddenSize / Math.max(1, wl.model.numHeads ?? wl.model.hiddenSize / 128)) })} t={t} />} />
+              <NumberField label={t('workload.f.vocab')} value={wl.model.vocab ?? 128256} onChange={(v) => setW((w) => { w.model.vocab = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.vocab')} t={t} />} />
+              <NumberField label={t('workload.f.attentionWindow')} value={wl.model.attentionWindow ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.attentionWindow = Math.round(v); else delete w.model.attentionWindow; })} hint={<Affects tags={['memory']} text={t('workload.h.attentionWindow')} t={t} />} />
+              <NumberField label={t('workload.f.globalLayerInterval')} value={wl.model.globalLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.globalLayerInterval = Math.round(v); else delete w.model.globalLayerInterval; })} hint={<Affects tags={['memory']} text={t('workload.h.globalLayerInterval')} t={t} />} />
+              <NumberField label={<Term id="moe">{t('workload.f.experts')}</Term>} value={wl.model.moe?.experts ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.moe; else w.model.moe = { ...w.model.moe, experts: Math.round(v), topK: w.model.moe?.topK ?? 8 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.experts')} t={t} />} />
+              {wl.model.moe && (
+                <>
+                  <NumberField label={t('workload.modelField.moe.expertFfn')} value={wl.model.moe.expertFfn ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.expertFfn = Math.round(v); else delete w.model.moe.expertFfn; })} hint={<span>{t('workload.h.expertFfn')}</span>} />
+                  <NumberField label={t('workload.f.topK')} value={wl.model.moe.topK} min={1} onChange={(v) => setW((w) => { if (w.model.moe) w.model.moe.topK = Math.round(v); })} hint={<Affects tags={['bytes']} text={t('workload.h.topK')} t={t} />} />
+                  <NumberField label={t('workload.f.nodeLimit')} value={wl.model.moe.nodeLimit ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.nodeLimit = Math.round(v); else delete w.model.moe.nodeLimit; })} hint={<Affects tags={['bytes']} text={t('workload.h.nodeLimit')} t={t} />} />
+                  <NumberField label={t('workload.f.shared')} value={wl.model.moe.shared ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.shared = Math.round(v); else delete w.model.moe.shared; })} hint={<Affects tags={['compute']} text={t('workload.h.shared')} t={t} />} />
+                  <NumberField label={t('workload.f.denseLayers')} value={wl.model.moe.denseLayers ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.denseLayers = Math.round(v); else delete w.model.moe.denseLayers; })} hint={<Affects tags={['bytes']} text={t('workload.h.denseLayers')} t={t} />} />
+                  <NumberField label={t('workload.f.moeLayerInterval')} value={wl.model.moe.moeLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.moeLayerInterval = Math.round(v); else delete w.model.moe.moeLayerInterval; })} hint={<Affects tags={['bytes']} text={t('workload.h.moeLayerInterval')} t={t} />} />
+                </>
+              )}
+              <NumberField label={t('workload.f.mlaLatent')} value={wl.model.mla?.dLatent ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.mla; else w.model.mla = { dLatent: Math.round(v), dRope: w.model.mla?.dRope ?? 64 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.mlaLatent')} t={t} />} />
+              {wl.model.mla && <NumberField label={t('workload.f.mlaRope')} value={wl.model.mla.dRope} min={0} onChange={(v) => setW((w) => { if (w.model.mla) w.model.mla.dRope = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.mlaRope')} t={t} />} />}
+              {tr && wl.kind !== 'llm-inference' && (
+                <Field label={t('workload.f.recompute')} hint={<Affects tags={['compute']} text={t('workload.h.recompute')} t={t} />}>
+                  <Toggle label={tr.activationRecompute ? t('workload.f.recomputeOn') : t('workload.f.recomputeOff')} checked={!!tr.activationRecompute} onChange={(v) => setW((w) => { w.training!.activationRecompute = v; })} />
+                  {tr.activationRecompute && <select className="input" style={{ marginTop: 4 }} value={tr.activationRecomputeMode ?? 'full'} onChange={(e) => setW((w) => { w.training!.activationRecomputeMode = e.target.value as 'full' | 'selective'; })}>
+                    <option value="full">{t('workload.recomputeMode.full')}</option>
+                    <option value="selective">{t('workload.recomputeMode.selective')}</option>
+                  </select>}
+                </Field>
+              )}
+            </div>
+          </details>
 
           {tr && wl.kind !== 'llm-inference' && (
             <>
@@ -920,91 +981,15 @@ export function WorkloadPanel() {
             </>
           )}
 
-          <details open={advOpen} onToggle={(e) => setAdvOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 6 }}>
-            <summary className="section-title" style={{ cursor: 'pointer', listStyle: 'revert' }}><span>{t('workload.group.advanced')}</span><span className="line" /></summary>
-            <p className="hint" style={{ margin: '2px 0 6px' }}>{t('workload.group.advancedDesc')}</p>
-            <div className="fields-2">
-              <NumberField label={t('workload.f.numHeads')} value={wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.numHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.numHeads')} t={t} />} />
-              <NumberField label={<Term id="kv-cache">{t('workload.f.kvHeads')}</Term>} value={wl.model.kvHeads ?? wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.kvHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvHeads')} t={t} />} />
-              <NumberField label={t('workload.f.headDim')} value={wl.model.headDim ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.headDim = Math.round(v); else delete w.model.headDim; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.headDim', { def: fmt1(wl.model.hiddenSize / Math.max(1, wl.model.numHeads ?? wl.model.hiddenSize / 128)) })} t={t} />} />
-              <NumberField label={t('workload.f.vocab')} value={wl.model.vocab ?? 128256} onChange={(v) => setW((w) => { w.model.vocab = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.vocab')} t={t} />} />
-              <NumberField label={t('workload.f.attentionWindow')} value={wl.model.attentionWindow ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.attentionWindow = Math.round(v); else delete w.model.attentionWindow; })} hint={<Affects tags={['memory']} text={t('workload.h.attentionWindow')} t={t} />} />
-              <NumberField label={t('workload.f.globalLayerInterval')} value={wl.model.globalLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.globalLayerInterval = Math.round(v); else delete w.model.globalLayerInterval; })} hint={<Affects tags={['memory']} text={t('workload.h.globalLayerInterval')} t={t} />} />
-              <NumberField label={<Term id="moe">{t('workload.f.experts')}</Term>} value={wl.model.moe?.experts ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.moe; else w.model.moe = { ...w.model.moe, experts: Math.round(v), topK: w.model.moe?.topK ?? 8 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.experts')} t={t} />} />
-              {wl.model.moe && (
-                <>
-                  <NumberField label={t('workload.f.topK')} value={wl.model.moe.topK} min={1} onChange={(v) => setW((w) => { if (w.model.moe) w.model.moe.topK = Math.round(v); })} hint={<Affects tags={['bytes']} text={t('workload.h.topK')} t={t} />} />
-                  <NumberField label={t('workload.f.nodeLimit')} value={wl.model.moe.nodeLimit ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.nodeLimit = Math.round(v); else delete w.model.moe.nodeLimit; })} hint={<Affects tags={['bytes']} text={t('workload.h.nodeLimit')} t={t} />} />
-                  <NumberField label={t('workload.f.shared')} value={wl.model.moe.shared ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.shared = Math.round(v); else delete w.model.moe.shared; })} hint={<Affects tags={['compute']} text={t('workload.h.shared')} t={t} />} />
-                  <NumberField label={t('workload.f.denseLayers')} value={wl.model.moe.denseLayers ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.denseLayers = Math.round(v); else delete w.model.moe.denseLayers; })} hint={<Affects tags={['bytes']} text={t('workload.h.denseLayers')} t={t} />} />
-                  <NumberField label={t('workload.f.moeLayerInterval')} value={wl.model.moe.moeLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.moeLayerInterval = Math.round(v); else delete w.model.moe.moeLayerInterval; })} hint={<Affects tags={['bytes']} text={t('workload.h.moeLayerInterval')} t={t} />} />
-                </>
-              )}
-              <NumberField label={t('workload.f.mlaLatent')} value={wl.model.mla?.dLatent ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.mla; else w.model.mla = { dLatent: Math.round(v), dRope: w.model.mla?.dRope ?? 64 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.mlaLatent')} t={t} />} />
-              {wl.model.mla && <NumberField label={t('workload.f.mlaRope')} value={wl.model.mla.dRope} min={0} onChange={(v) => setW((w) => { if (w.model.mla) w.model.mla.dRope = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.mlaRope')} t={t} />} />}
-              {tr && wl.kind !== 'llm-inference' && (
-                <Field label={t('workload.f.recompute')} hint={<Affects tags={['compute']} text={t('workload.h.recompute')} t={t} />}>
-                  <Toggle label={tr.activationRecompute ? t('workload.f.recomputeOn') : t('workload.f.recomputeOff')} checked={!!tr.activationRecompute} onChange={(v) => setW((w) => { w.training!.activationRecompute = v; })} />
-                  {tr.activationRecompute && <select className="input" style={{ marginTop: 4 }} value={tr.activationRecomputeMode ?? 'full'} onChange={(e) => setW((w) => { w.training!.activationRecomputeMode = e.target.value as 'full' | 'selective'; })}>
-                    <option value="full">{t('workload.recomputeMode.full')}</option>
-                    <option value="selective">{t('workload.recomputeMode.selective')}</option>
-                  </select>}
-                </Field>
-              )}
-            </div>
-          </details>
+
         </div>
       ) : (
         <div style={{ gridColumn: '1 / -1' }}><Empty>{t('workload.empty')}</Empty></div>
       )}
 
-      {/* ── D. benchmark calibration ── */}
-      {wl && gpuRack && (wl.kind !== 'hpc-simulation') && (
-        <CalibrationCard key={wl.id} wl={wl} wa={wa} gpuRack={gpuRack} setW={setW} t={t} locale={locale} notify={notify} />
-      )}
-
-      {/* ── E. optional reverse-sizing what-if ── */}
-      {wl && (
-        <div className="card wl-form" style={{ gridColumn: '1 / -1' }}>
-          <h3>{t('workload.size.title')}</h3>
-          <div className="fields-2">
-            <div>
-              <SelectField label={t('workload.size.target')} value={targetKind} options={[{ value: 'train-days', label: t('workload.size.trainDays') }, { value: 'tokens-per-s', label: t('workload.size.tps') }]} onChange={setTargetKind} />
-              {targetKind === 'train-days' ? (
-                <NumberField label={t('workload.size.days')} unit={t('workload.u.days')} min={1} value={targetDays} onChange={setTargetDays} />
-              ) : (
-                <NumberField label={t('workload.size.tpsTarget')} unit="tok/s" step={100000} min={1} value={targetTps} onChange={setTargetTps} />
-              )}
-              <NumberField label={<Term id="mfu">{t('workload.size.mfu')}</Term>} step={0.01} min={0} max={1} value={mfuOverride} onChange={setMfuOverride} hint={t('workload.size.mfuHint', { mfu, src: wl.calibration?.mode === 'training' ? t('workload.size.mfuCalibration') : wl.training?.mfuAssumed ? t('workload.size.mfuBlueprint') : mfuDef.citation })} />
-              <div className="field"><label>{t('workload.size.gpuRack')}</label><div className="row"><span>{gpuRack?.name ?? gpuRackId}</span>{gpuRack && <SourceBadge source={gpuRack.source} />}</div></div>
-            </div>
-            <div>
-              {sizing ? (
-                <>
-                  <div className="grid-2">
-                    <Stat label={t('workload.size.gpus')} value={fmtInt(sizing.gpus)} delta={t('workload.size.gpusDelta', { racks: fmtInt(sizing.racks), gpus: gpuRack?.compute?.gpus ?? 0 })} />
-                    <Stat label={t('workload.size.pods')} value={fmtInt(sizing.pods)} delta={t('workload.size.podsDelta', { n: RACKS_PER_POD })} />
-                    <Stat label={t('workload.size.it')} value={`${fmt2(sizing.itMW)} MW`} delta={t('workload.size.itDelta', { pct: fmtPct(NETWORK_SHARE) })} />
-                    <Stat label={t('workload.size.area')} value={`${fmtInt(sizing.areaM2)} m²`} delta={t('workload.size.areaDelta')} />
-                  </div>
-                  <p className="caption">{sizing.note}. {t('workload.size.peak', { peak: fmt1(sizing.peak / 1e15), prec: precision })} <span className="badge src-estimate">{t('workload.size.estimate')}</span></p>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <button className="btn" onClick={storeSuggestion}><Icon name="architecture" size={13} />{t('workload.size.store')}</button>
-                    {sizingSuggestion && <span className="pill good"><span className="dot" />{t('workload.size.saved', { name: sizingSuggestion.workloadName, gpus: fmtInt(sizingSuggestion.gpus), pods: sizingSuggestion.pods })}</span>}
-                    {sizingSuggestion && <button className="btn ghost sm" onClick={() => setSizingSuggestion(null)}>{t('workload.size.clear')}</button>}
-                  </div>
-                </>
-              ) : (
-                <Empty>{wl.kind === 'llm-inference' ? t('workload.size.emptyInf') : t('workload.size.emptyTrain')}</Empty>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── F. simulation result ── */}
       {wa && wl && (
-        <div className="card" style={{ gridColumn: '1 / -1' }}>
+        <div id="workload-results" className="card" style={{ gridColumn: '1 / -1' }}>
           <h3 className="row wrap" style={{ gap: 8 }}>
             {t('workload.res.title', { name: wl.name })}
             {inf && <>
@@ -1131,6 +1116,52 @@ export function WorkloadPanel() {
           )}
         </div>
       )}
+
+      {/* ── D. benchmark calibration ── */}
+      {wl && gpuRack && (wl.kind !== 'hpc-simulation') && (
+        <div id="workload-calibration" style={{ gridColumn: '1 / -1' }}><CalibrationCard key={wl.id} wl={wl} wa={wa} gpuRack={gpuRack} setW={setW} t={t} locale={locale} notify={notify} /></div>
+      )}
+
+      {/* ── E. optional reverse-sizing what-if ── */}
+      {wl && (
+        <div className="card wl-form" style={{ gridColumn: '1 / -1' }}>
+          <h3>{t('workload.size.title')}</h3>
+          <div className="fields-2">
+            <div>
+              <SelectField label={t('workload.size.target')} value={targetKind} options={[{ value: 'train-days', label: t('workload.size.trainDays') }, { value: 'tokens-per-s', label: t('workload.size.tps') }]} onChange={setTargetKind} />
+              {targetKind === 'train-days' ? (
+                <NumberField label={t('workload.size.days')} unit={t('workload.u.days')} min={1} value={targetDays} onChange={setTargetDays} />
+              ) : (
+                <NumberField label={t('workload.size.tpsTarget')} unit="tok/s" step={100000} min={1} value={targetTps} onChange={setTargetTps} />
+              )}
+              <NumberField label={<Term id="mfu">{t('workload.size.mfu')}</Term>} step={0.01} min={0} max={1} value={mfuOverride} onChange={setMfuOverride} hint={t('workload.size.mfuHint', { mfu, src: wl.calibration?.mode === 'training' ? t('workload.size.mfuCalibration') : wl.training?.mfuAssumed ? t('workload.size.mfuBlueprint') : mfuDef.citation })} />
+              <div className="field"><label>{t('workload.size.gpuRack')}</label><div className="row"><span>{gpuRack?.name ?? gpuRackId}</span>{gpuRack && <SourceBadge source={gpuRack.source} />}</div></div>
+            </div>
+            <div>
+              {sizing ? (
+                <>
+                  <div className="grid-2">
+                    <Stat label={t('workload.size.gpus')} value={fmtInt(sizing.gpus)} delta={t('workload.size.gpusDelta', { racks: fmtInt(sizing.racks), gpus: gpuRack?.compute?.gpus ?? 0 })} />
+                    <Stat label={t('workload.size.pods')} value={fmtInt(sizing.pods)} delta={t('workload.size.podsDelta', { n: RACKS_PER_POD })} />
+                    <Stat label={t('workload.size.it')} value={`${fmt2(sizing.itMW)} MW`} delta={t('workload.size.itDelta', { pct: fmtPct(NETWORK_SHARE) })} />
+                    <Stat label={t('workload.size.area')} value={`${fmtInt(sizing.areaM2)} m²`} delta={t('workload.size.areaDelta')} />
+                  </div>
+                  <p className="caption">{sizing.note}. {t('workload.size.peak', { peak: fmt1(sizing.peak / 1e15), prec: precision })} <span className="badge src-estimate">{t('workload.size.estimate')}</span></p>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <button className="btn" onClick={storeSuggestion}><Icon name="architecture" size={13} />{t('workload.size.store')}</button>
+                    {sizingSuggestion && <span className="pill good"><span className="dot" />{t('workload.size.saved', { name: sizingSuggestion.workloadName, gpus: fmtInt(sizingSuggestion.gpus), pods: sizingSuggestion.pods })}</span>}
+                    {sizingSuggestion && <button className="btn ghost sm" onClick={() => setSizingSuggestion(null)}>{t('workload.size.clear')}</button>}
+                  </div>
+                </>
+              ) : (
+                <Empty>{wl.kind === 'llm-inference' ? t('workload.size.emptyInf') : t('workload.size.emptyTrain')}</Empty>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+
     </div>
   );
 }
@@ -1152,6 +1183,8 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
   const [performanceCurveMetric, setPerformanceCurveMetric] = useState<PerformanceCurveMetric>('cluster');
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState('');
+  const [liveFetch, setLiveFetch] = useState<{ at: string; count: number }>();
+  const liveRequest = useRef(0);
   const [cacheRows, setCacheRows] = useState<InferenceXCacheBenchmark[]>([]);
   const [cacheLoading, setCacheLoading] = useState(false);
   const [cacheError, setCacheError] = useState('');
@@ -1171,6 +1204,9 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
   const inferenceXModel = inferenceXModelName(wl.presetId);
 
   useEffect(() => {
+    liveRequest.current += 1;
+    setLiveLoading(false);
+    setLiveFetch(undefined);
     setLiveRows([]);
     setPredictionReport(undefined);
     setPerformanceCurves(undefined);
@@ -1183,10 +1219,13 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
 
   const loadInferenceX = async () => {
     if (training || !wl.presetId || !wl.inference || !inferenceXModel) return;
+    const request = ++liveRequest.current;
     setLiveLoading(true);
     setLiveError('');
     try {
-      const response = await api.inferenceXBenchmarks(wl.presetId);
+      const response = await api.inferenceXBenchmarks(wl.presetId, true);
+      if (request !== liveRequest.current) return;
+      setLiveFetch({ at: response.fetchedAt, count: response.rows.length });
       const match = { presetId: wl.presetId, gpuRack, inference: wl.inference, targetAccelerators: wa?.gpus };
       const report = predictInferenceXPerformance(response.rows, match);
       const curves = inferenceXPerformanceCurves(response.rows, match);
@@ -1202,11 +1241,12 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
       const message = ranked.length ? t('workload.cal.inferenceXLoaded', { n: ranked.length, model: response.model }) : t('workload.cal.inferenceXEmpty');
       notify(message, ranked.length ? 'ok' : 'info');
     } catch (error) {
+      if (request !== liveRequest.current) return;
       const message = error instanceof Error ? error.message : String(error);
       setLiveError(message);
       notify(t('workload.cal.inferenceXFailed'), 'error');
     } finally {
-      setLiveLoading(false);
+      if (request === liveRequest.current) setLiveLoading(false);
     }
   };
 
@@ -1355,18 +1395,19 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
             <>
               {!training && (
                 <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
-                  <button className="btn sm" disabled={!inferenceXModel || liveLoading} onClick={loadInferenceX}><Icon name="refresh" size={13} />{liveLoading ? t('workload.cal.inferenceXLoading') : t('workload.cal.inferenceXLoad')}</button>
+                  <button className="btn sm" data-workload-refresh disabled={!inferenceXModel || liveLoading} onClick={loadInferenceX}><Icon name="refresh" size={13} />{liveLoading ? t('workload.cal.inferenceXLoading') : t('workload.cal.inferenceXLoad')}</button>
                   <span className="hint">{inferenceXModel ? t('workload.cal.inferenceXHint', { model: inferenceXModel }) : t('workload.cal.inferenceXUnsupported')}</span>
                 </div>
               )}
+              {liveFetch && <p className="hint" role="status">{t('workload.data.fetched', { date: new Date(liveFetch.at).toLocaleString(locale === 'ko' ? 'ko-KR' : 'en-US'), n: liveFetch.count })}</p>}
               {liveError && <p className="caption"><StatusIcon severity="warning" /> {t('workload.cal.inferenceXError', { error: liveError })}</p>}
               <DataTable
                 maxHeight={300}
                 columns={[
                 { key: 's', header: t('workload.cal.col.suite'), render: (b: BenchmarkRow) => <span title={b.task}>{b.suite.replace(' (datacenter, closed)', '').replace('SemiAnalysis InferenceX (formerly InferenceMAX)', 'InferenceX')} {b.round}</span> },
-                { key: 'm', header: t('workload.cal.col.model'), render: (b) => <span style={{ fontWeight: b.model === wl.presetId ? 600 : undefined }}>{b.model}</span> },
+                { key: 'm', header: t('workload.cal.col.model'), render: (b) => <span style={{ fontWeight: b.model === wl.presetId ? 600 : undefined }}>{findModelPreset(b.model)?.name ?? b.model}</span> },
                 { key: 'y', header: t('workload.cal.col.system'), render: (b) => <span title={b.system}>{b.accelerator}</span> },
-                { key: 'g', header: 'G', num: true, render: (b) => (b.accelerators ? fmtInt(b.accelerators) : '–') },
+                { key: 'g', header: t('workload.cal.col.gpus'), num: true, render: (b) => (b.accelerators ? fmtInt(b.accelerators) : '–') },
                 { key: 'v', header: t('workload.cal.col.value'), num: true, render: (b) => `${fmt2(b.value)} ${b.unit}` },
                 { key: 'p', header: t('workload.cal.col.perGpu'), num: true, render: (b) => (b.derived?.tflopsPerGpu ? `${fmtInt(b.derived.tflopsPerGpu)} TF/s` : b.derived?.tokensPerSecPerGpu ? `${fmtInt(b.derived.outputTokensPerSecPerGpu ?? b.derived.tokensPerSecPerGpu)} tok/s` : '–') },
                 { key: 't', header: t('workload.cal.col.source'), render: (b) => <span className={`badge ${b.sourceType === 'vendor-claim' ? 'src-estimate' : 'src-public-spec'}`}>{t(`workload.src.${b.sourceType}`)}</span> },
@@ -1376,6 +1417,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
                 selectedKeys={row ? [row.id] : []}
                 onRowClick={(b) => { setRowId(b.id); setOverride(false); }}
               />
+              {!training && <p className="hint">{t('workload.cal.gpuBasis')}</p>}
             </>
           ) : (
             <div className="fields-2">
@@ -1390,6 +1432,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify }: {
           )}
           {mode === 'row' && row && (
             <p className="caption">
+              {t('workload.data.measured', { date: row.round })}{row.retrieved ? ` · ${t('workload.data.retrieved', { date: row.retrieved })}` : ''}<br />
               {row.task} · {row.system}{row.parallelism ? ` · ${row.parallelism}` : ''}{row.precision ? ` · ${row.precision}` : ''} · <ExternalLink href={row.sourceUrl}>{t('workload.cal.sourceLink')}</ExternalLink>{row.resultId ? ` · ${row.resultId}` : ''}{/MLPerf/.test(row.suite) ? <><br />{t('workload.mlperf.notice')}</> : null}
             </p>
           )}

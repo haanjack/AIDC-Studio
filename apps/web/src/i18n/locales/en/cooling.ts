@@ -1,11 +1,12 @@
 // Cooling panel strings — English (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  "cooling.task.inputs": "Set facility and technology water temperatures, cooling equipment and redundancy. After these shared inputs, place equipment and analyze temperatures in the selected hall below.",
   // design
-  'cooling.design.title': 'Cooling design',
-  'cooling.fwsSupply': 'FWS supply',
+  "cooling.design.title": "Cooling equipment and operating conditions",
+  'cooling.fwsSupply': 'Facility water supply (FWS)',
   'cooling.fwsSupply.hint': 'Facility water supply temperature (primary loop)',
-  'cooling.fwsReturn': 'FWS return',
-  'cooling.tcsSupply': 'TCS supply',
+  'cooling.fwsReturn': 'Facility water return (FWS)',
+  'cooling.tcsSupply': 'Technology water supply (TCS)',
   'cooling.tcsSupply.hint': 'Technology cooling system (secondary loop) supply temperature',
   'cooling.supplyAir': 'Supply air temperature',
   'cooling.heatRejection': 'Heat rejection',
@@ -77,7 +78,7 @@ const cooling: Record<string, string> = {
   'cooling.place.changes': 'Changes: {list}',
   'cooling.place.apply': 'Re-place cooling equipment only',
   'cooling.place.reset': 'Reset',
-  'cooling.place.applied': 'Applied (Ctrl+Z to undo).',
+  'cooling.place.applied': 'Applied (Undo is available).',
   'cooling.place.tcs.title': 'CDU secondary loop (TCS) hydraulic budget',
   'cooling.place.tcs.pod': 'Pod',
   'cooling.place.tcs.trunk': 'Trunk m',

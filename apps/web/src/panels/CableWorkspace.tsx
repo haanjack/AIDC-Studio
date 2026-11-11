@@ -2,7 +2,7 @@ import { CableRoutePreview } from './CableRoutePreview.tsx';
 import { useMemo, useRef, useState } from 'react';
 import { cableConnectionView, isOpticalCable, exportPhysicalTopology, buildCableSchedule, buildGeneratedCableSchedule, buildSwitchUnits, cableEditFromRow, cableEndpointKey, cablePortInventory, cableScheduleCsv, cableScheduleHtml,
   cableTypes, resolveCablePlan, summarizeCableSchedule, type CableEdit, type CablePlanRow } from '@aidc/core';
-import { useApp } from '../store/appStore.ts';
+import { useApp, type AnalysisFocus } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useCableFocus } from '../app/cablingNav.ts';
 import { downloadText } from '../app/api.ts';
@@ -39,21 +39,29 @@ export function CableWorkspace() {
   const openEdit = (r: CablePlanRow) => setEdit(r.editId ? structuredClone(project.network.cableEdits!.find(e => e.id === r.editId)!) : cableEditFromRow(r, crypto.randomUUID()));
   const filteredActive = filtered.filter(r => r.state === 'active');
   const showPath = (row: CablePlanRow) => {
-    const s = useApp.getState(); select(row);
-    const hallId = project.equipment.find(e => e.id === row.fromEndpoint.equipmentId)?.hallId;
-    if (hallId) s.setHall(hallId);
-    s.setCameraMode('orbit');s.setEditMode(false);s.view2d.setMode('3d');
-    s.select(row.fromEndpoint.equipmentId); s.select(row.toEndpoint.equipmentId, true);
-    s.setOverlays({ cables: true }); s.setPanelWide(false); s.setCamera('overview');
-    const from=project.equipment.find(e=>e.id===row.fromEndpoint.equipmentId),to=project.equipment.find(e=>e.id===row.toEndpoint.equipmentId);
-    if(from&&to&&from.hallId===to.hallId){
-      const hall=project.halls.find(h=>h.id===from.hallId)!;
+    const s = useApp.getState();
+    const from = project.equipment.find((e) => e.id === row.fromEndpoint.equipmentId);
+    const to = project.equipment.find((e) => e.id === row.toEndpoint.equipmentId);
+    const hall = project.halls.find((h) => h.id === from?.hallId);
+    select(row);
+    if (hall) s.setHall(hall.id);
+    s.setCameraMode('orbit');
+    s.setEditMode(false);
+    s.setSelection([...new Set([row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId])]);
+    s.setOverlays({ cables: true });
+    let focus: AnalysisFocus | undefined = from ? { equipmentId: from.id } : undefined;
+    if (from && to && hall && from.hallId === to.hallId) {
       const routed=cableConnectionView(project,analysis,row).segments.flatMap(s=>s.points).map(p=>({x:p.x-hall.origin.x,y:p.y-hall.origin.y,z:p.z}));
       const points=[...routed,{...from.position,z:0},{...to.position,z:0}],x0=Math.min(...points.map(p=>p.x)),x1=Math.max(...points.map(p=>p.x)),y0=Math.min(...points.map(p=>p.y)),y1=Math.max(...points.map(p=>p.y));
       const x=(x0+x1)/2,y=(y0+y1)/2;
       const distance=Math.max(6,Math.max(x1-x0,y1-y0)+5),z=Math.max(4,distance*.65,...points.map(p=>p.z+2)),height=z-1.3;
-      setTimeout(()=>{const st=useApp.getState();if(st.project.id===project.id&&st.hallId===from.hallId)st.viewerApi?.flyTo({x:x-distance*.8,y:y-distance*.6,z,yaw:Math.atan2(.6,.8)*180/Math.PI,pitch:-Math.atan2(height,distance)*180/Math.PI,targetDistanceM:Math.hypot(distance,height)},.6);},180);
+      focus = { pose: {
+        x: x - distance * .8, y: y - distance * .6, z,
+        yaw: Math.atan2(.6, .8) * 180 / Math.PI, pitch: -Math.atan2(height, distance) * 180 / Math.PI,
+        targetDistanceM: Math.hypot(distance, height),
+      } };
     }
+    s.openAnalysis3D({ focus });
   };
   return <div className="cable-workspace" data-cable-workspace>
     <div className="cable-heading"><div><h2>{t('cabling.title')}</h2><p className="hint">{t('cabling.subtitle')}</p></div>

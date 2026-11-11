@@ -866,6 +866,25 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   const crahCount = opts.crahs === 'auto' ? (airKW > 0 ? redundantCount(Math.max(nHeat, nFlow), opts.crahRedundancy) : 0) : opts.crahs;
   const plan = services ? planCentralRacks(s, nPods, services, opts.fabrics, crahCount, !!opts.joinedCluster) : plan0;
 
+  // A support HAC with nothing to hold is an empty enclosure. `placeSupport` used to emit the containment, the pod and the
+  // stride that reserves its depth even when no services rack was planned, so the hall grew around a box holding zero racks
+  // and the zone reported rows / reserve positions that do not exist. With no services racks at all the mode cannot work —
+  // the same situation as the single-row / cold-aisle cases above — so fall back the same way.
+  if (zoneMode === 'support-hac' && plan.services.length === 0) {
+    if (nPods > 0)
+      issues.push({
+        id: `layout-zone-support-empty-${hall.id}`,
+        severity: 'info',
+        domain: 'layout',
+        message: `${hall.name}: 서포트 HAC에 배치할 서비스 랙이 없어 서포트 HAC를 생성하지 않았습니다.`,
+        messageEn: `${hall.name}: no support HAC was generated because no services rack was planned for one.`,
+        suggestion: '스토리지 / CPU / 관리 랙 수를 지정하거나, 스파인 배치를 분산으로 바꿔 서포트 HAC를 채우세요.',
+        suggestionEn: 'Set storage / CPU / management rack counts, or distribute the spines so a support HAC has something to hold.',
+        refs: [hall.id],
+      });
+    zoneMode = 'end-band';
+  }
+
   // ── zones ──
   const gallery = opts.galleryCdus;
   const gw = gallery?.wall;
@@ -1043,6 +1062,9 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   const placeSupport = (p: number, podNo: number, podName: string, waveId: string, px: number, sy: number) => {
     const supId = `pod-services-${pad(podNo)}`;
     const list = suSvc[p];
+    // Mixed case: fewer services racks than units. A unit that got none gets no enclosure, no pod and no reserve
+    // positions. The row stride still applies — the units that DID get racks need it.
+    if (!list.length) return;
     const defs = [
       { key: 'a', y: sy + suD / 2, rot: 180 as const },
       { key: 'b', y: sy + suD + t.innerAisleM + suD / 2, rot: 0 as const },

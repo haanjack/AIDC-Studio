@@ -3,22 +3,22 @@ import type { SVGProps } from 'react';
 type IconName =
   | 'overview' | 'site' | 'layout' | 'architecture' | 'power' | 'cooling' | 'network' | 'workload' | 'cost' | 'schedule' | 'docs' | 'catalog' | 'drawings'
   | 'check' | 'warning' | 'error' | 'info' | 'play' | 'stop' | 'download' | 'undo' | 'redo' | 'save' | 'plus' | 'trash'
-  | 'camera' | 'expand' | 'collapse' | 'layers' | 'move' | 'rotate' | 'copy' | 'upload' | 'refresh' | 'cube' | 'chevron' | 'sun' | 'moon';
+  | 'camera' | 'expand' | 'collapse' | 'layers' | 'move' | 'rotate' | 'copy' | 'upload' | 'refresh' | 'cube' | 'chevron' | 'sun' | 'moon' | 'settings';
 
 const PATHS: Record<IconName, string> = {
-  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
-  site: 'M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10zM12 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
-  layout: 'M3 4h18v16H3zM3 9h18M9 9v11M15 9v11',
-  architecture: 'M4 5h16v5H4zM6 10v9h12v-9M8 14h3v5M13 14h3v5M7 3h10',
-  power: 'M13 2 4 14h7l-1 8 9-12h-7z',
-  cooling: 'M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0zM12 17.5v-6',
-  network: 'M12 3v5M6 16v-3h12v3M5 16h2v4H5zM11 16h2v4h-2zM17 16h2v4h-2zM10 8h4v4h-4z',
-  workload: 'M8 4H6a2 2 0 0 0-2 2v2M16 4h2a2 2 0 0 1 2 2v2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M7 14l3-3 2 2 5-5',
-  cost: 'M4 7h16v12H4zM4 11h16M8 15h3M16 3v4M8 3v4',
-  schedule: 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4M7 14h5M10 17h6',
-  docs: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
-  catalog: 'M4 5h16v14H4zM4 10h16M9 5v14M13 13h4M13 16h4',
-  drawings: 'M3 4h18v14H3zM3 12h18M8 4v8M16 12v6M6 21h12M12 18v3',
+  overview: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  site: 'M4 21V7l8-4 8 4v14M2 21h20M9 21v-6h6v6M8 9h.01M12 9h.01M16 9h.01',
+  layout: 'M3.5 3.5h17v17h-17zM3.5 9.5h17M9.5 9.5v11M14 13h3v4h-3z',
+  architecture: 'M6 3h12v7H6zM6 14h12v7H6zM9 6.5h.01M12 6.5h3M9 17.5h.01M12 17.5h3M12 10v4',
+  power: 'M13 3 5 13h6l-1 8 9-12h-7z',
+  cooling: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 4.5l3 3 3-3M9 19.5l3-3 3 3M4.5 11l4-1-1-4M16.5 18l-1-4 4-1M4.5 13l4 1-1 4M16.5 6l-1 4 4 1',
+  network: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+  workload: 'M6 6h12v12H6zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M9 14v-3M12 14V9M15 14v-1',
+  cost: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 6v12M15 8.5h-4.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9',
+  schedule: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 3v4M17 3v4M3 11h18M7 15h3M7 18h7',
+  docs: 'M8 3h8l4 4v12H8zM16 3v5h4M4 7v14h12M11 12h6M11 15h4',
+  catalog: 'M3 4h5v17H3zM8 4h5v17H8zM14 5l5-1 3 16-5 1zM3 8h10M3 17h10M15 9l5-1',
+  drawings: 'M5 3h11l4 4v14H5zM16 3v5h4M8 17h8l-8-8zM8 14h3',
   check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 10',
   warning: 'M12 3 2 20h20zM12 10v4M12 17.2v.3',
   error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',
@@ -43,6 +43,7 @@ const PATHS: Record<IconName, string> = {
   cube: 'M12 3 3 7.5v9L12 21l9-4.5v-9zM3 7.5 12 12l9-4.5M12 12v9',
   chevron: 'M9 6l6 6-6 6',
   sun: 'M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 3h4l.6 2.7 2 .9L19 6l2 3.5-2 1.8v1.4l2 1.8-2 3.5-2.4-.6-2 .9L14 21h-4l-.6-2.7-2-.9L5 18l-2-3.5 2-1.8v-1.4L3 9.5 5 6l2.4.6 2-.9z',
   moon: 'M20 15.3A8.5 8.5 0 0 1 8.7 4 8.5 8.5 0 1 0 20 15.3z',
 };
 
