@@ -3,7 +3,7 @@
 // Store actions live in store/appStore.ts; pure helpers in app/projectMenu.ts; server routes in apps/server/src/projects.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { create } from 'zustand';
-import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type StandardsPresetId } from '@aidc/core';
+import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, findGpuExample, GPU_EXAMPLES, gpuExampleSizing, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type GpuExampleId, type StandardsPresetId } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useCollab } from '../app/collab.ts';
@@ -15,7 +15,7 @@ import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
 
-type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' };
+type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: StartingPoint };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
   dialog: null,
@@ -169,10 +169,10 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
   return <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{t('project.toast.failed', { msg: result.message })}</p>;
 }
 
-type StartingPoint = 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy';
+type StartingPoint = 'empty' | 'example' | 'copy';
 
-function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; initialStart?: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' }) {
-  const { t } = useI18n();
+function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
+  const { t, num } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
   const projects = useApp((s) => s.projects);
@@ -180,14 +180,22 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const newProject = useApp((s) => s.newProject);
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
-  const defaultFor = (s: StartingPoint) =>
-    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'showcase' ? 'showcase.defaultName' : s === 'empty' ? 'project.new.defaultEmpty' : s === 'nvidia-reference' ? 'project.new.defaultNvidiaReference' : 'project.new.defaultReference'), taken);
-  const [start, setStart] = useState<StartingPoint>(initialStart ?? 'empty'); // empty site first: one hall to size, add halls as the site grows
+  const defaultFor = (s: StartingPoint, id: GpuExampleId, count: number) => {
+    if (s === 'copy') return copyProjectName(current.name, taken, t('project.saveAs.copyWord'));
+    const name = s === 'empty' ? t('project.new.defaultEmpty') : t('project.new.defaultGpuExample', { model: findGpuExample(id)!.name, gpus: num(count) });
+    return uniqueProjectName(name, taken);
+  };
+  const defaultHallFor = (s: StartingPoint) => t(s === 'empty' ? 'project.new.defaultHall' : 'project.new.defaultExampleHall');
+  const [start, setStart] = useState<StartingPoint>(initialStart);
+  const [gpuExampleId, setGpuExampleId] = useState<GpuExampleId>(GPU_EXAMPLES[0].id);
+  const [gpuCount, setGpuCount] = useState(GPU_EXAMPLES[0].sizes[0]);
+  const example = findGpuExample(gpuExampleId)!;
+  const sizing = gpuExampleSizing(gpuExampleId, gpuCount);
   // stream D (P4, DO-1): an empty site starts from a standards profile preset, the high-power 21-inch OU liquid preset preselected
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
-  const [name, setName] = useState(() => defaultFor(initialStart ?? 'empty'));
+  const [name, setName] = useState(() => defaultFor(initialStart, GPU_EXAMPLES[0].id, GPU_EXAMPLES[0].sizes[0]));
   const [edited, setEdited] = useState(false);
-  const [hallName, setHallName] = useState(() => t(initialStart === 'empty' || !initialStart ? 'project.new.defaultHall' : initialStart === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
+  const [hallName, setHallName] = useState(() => defaultHallFor(initialStart));
   const [hallEdited, setHallEdited] = useState(false);
   const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
   const [busy, setBusy] = useState(false);
@@ -196,23 +204,41 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const err: ProjectNameError | null = localErr ?? (failed?.code === 'name-taken' ? 'taken' : null);
   const pick = (s: StartingPoint) => {
     setStart(s);
-    if (!edited) setName(defaultFor(s));
-    if (!hallEdited) setHallName(t(s === 'empty' ? 'project.new.defaultHall' : s === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
+    setFailed(null);
+    if (!edited) setName(defaultFor(s, gpuExampleId, gpuCount));
+    if (!hallEdited) setHallName(defaultHallFor(s));
+  };
+  const pickExample = (value: GpuExampleId) => {
+    const count = findGpuExample(value)!.sizes[0];
+    setGpuExampleId(value);
+    setGpuCount(count);
+    setFailed(null);
+    if (!edited) setName(defaultFor('example', value, count));
+    if (!hallEdited) setHallName(defaultHallFor('example'));
+  };
+  const pickGpuCount = (count: number) => {
+    setGpuCount(count);
+    setFailed(null);
+    if (!edited) setName(defaultFor('example', gpuExampleId, count));
   };
   const submit = async () => {
     if (err || hallNameInvalid || busy) return;
     setBusy(true);
     setFailed(null);
-    const r = await newProject({ name, template: start, ...(start !== 'copy' ? { hallName: hallName.trim() } : {}), ...(start === 'empty' ? { preset } : {}) });
+    const template = start === 'example' ? 'gpu-example' : start;
+    const r = await newProject({
+      name, template,
+      ...(start === 'example' ? { gpuExampleId, gpuCount } : {}),
+      ...(start !== 'copy' ? { hallName: hallName.trim() } : {}),
+      ...(start === 'empty' ? { preset } : {}),
+    });
     setBusy(false);
     if (r.ok) onClose();
     else setFailed(r);
   };
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
-    {id:'showcase',label:t('showcase.title'),hint:t('showcase.hint')},
-    { id: 'reference', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
     { id: 'empty', label: t('project.new.tplEmpty'), hint: t('project.new.tplEmptyHint') },
-    { id: 'nvidia-reference', label: t('project.new.tplNvidiaReference'), hint: t('project.new.tplNvidiaReferenceHint') },
+    { id: 'example', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
     { id: 'copy', label: t('project.new.tplCopy'), hint: t('project.new.tplCopyHint', { name: current.name }) },
   ];
   return (
@@ -225,7 +251,7 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
         <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
         {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
       </div>}
-      <fieldset className="project-start" data-project-start>
+      <fieldset className="project-start" data-project-start disabled={busy}>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
           <label key={s.id} data-start={s.id}>
@@ -235,6 +261,28 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
           </label>
         ))}
       </fieldset>
+      {start === 'example' && (
+        <div className="project-gpu-example">
+          <div className="field" data-project-example>
+            <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
+            <select id="project-new-example" value={gpuExampleId} disabled={busy} onChange={(event) => pickExample(event.target.value as GpuExampleId)}>
+              {GPU_EXAMPLES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+          <div className="field" data-project-gpu-count>
+            <label htmlFor="project-new-gpu-count">{t('project.new.gpuCount')}</label>
+            <select id="project-new-gpu-count" value={gpuCount} disabled={busy} onChange={(event) => pickGpuCount(Number(event.target.value))}>
+              {example.sizes.map((count) => {
+                const size = gpuExampleSizing(example.id, count);
+                return <option key={count} value={count}>{num(count)} GPU{size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}</option>;
+              })}
+            </select>
+          </div>
+          <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
+          <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
+          <p className="hint">{t('project.new.gpuExampleHint')}</p>
+        </div>
+      )}
       {start === 'empty' && (
         <label className="field" data-project-preset>
           <span>{t('project.new.preset')}</span>

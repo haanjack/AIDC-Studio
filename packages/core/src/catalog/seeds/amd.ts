@@ -133,6 +133,7 @@ const amdRack = (nodeId: string, n: number, id: string, name: string, extraNote:
 };
 
 export const AMD_CATALOG: CatalogItem[] = [
+  amdRack('amd-mi355x-dlc-node', 1, 'amd-mi355x-dlc-1x', 'MI355X server rack (1 × 8 GPU, DLC)', 'One 8-GPU server in a 48U frame for a standalone-server study. Rack occupancy and support equipment are planning assumptions.'),
   amdRack('amd-mi300x-node', 4, 'amd-mi300x-air-4x', 'MI300X UBB8 Air-cooled Rack (4×8 OAM)', 'Nodes per rack (4, ~42 kW air) is an estimate: air-cooled MI300X/MI325X racks are typically 2–4 × 8U servers (AMD × DriveNets RA §12).'),
   amdRack('amd-mi325x-node', 3, 'amd-mi325x-air-3x', 'MI325X UBB8 Air-cooled Rack (3×8 OAM)', 'Nodes per rack (3, ~36 kW air) is an estimate within the AMD DC guide "hot/cold-aisle containment 30–50 kW" band; 4 nodes (~48 kW) needs RDHx.'),
   amdRack('amd-mi350x-node', 3, 'amd-mi350x-air-3x', 'MI350X UBB8 Air-cooled Rack (3×8 OAM)', 'Nodes per rack (3 × 10U, ~36 kW air) is an estimate; 4 × 10U plus a 2U ToR fits 42U; power, airflow and service reserves can justify the lower three-node preset.'),

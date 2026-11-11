@@ -97,14 +97,15 @@ export function copyProjectName(name: string, taken: readonly string[], copyWord
  * (default), `empty` = one empty hall with a standards profile preset (DO-1 preselects `orv3-hpr-liquid`), `nvidia-reference` =
  * the vendor sample.
  */
-export type ProjectTemplateId = 'reference' | 'empty' | 'nvidia-reference' | 'showcase';
+export type ProjectTemplateId = 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'gpu-example';
 
-export const PROJECT_TEMPLATE_IDS: readonly ProjectTemplateId[] = ['reference', 'empty', 'nvidia-reference', 'showcase'];
+export const PROJECT_TEMPLATE_IDS: readonly ProjectTemplateId[] = ['reference', 'empty', 'nvidia-reference', 'showcase', 'gpu-example'];
 
 /** Default names of the server templates (made unique by the server when the client sends no name). */
 export const PROJECT_TEMPLATE_NAMES: Record<ProjectTemplateId, string> = {
   reference: NEUTRAL_REFERENCE_NAME,
   showcase: SHOWCASE_NAME,
+  'gpu-example': 'GPU reference example',
   empty: 'New AI Factory site',
   'nvidia-reference': VENDOR_SAMPLE_NAMES['nvidia-reference'],
 };

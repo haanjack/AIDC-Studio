@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/index.ts';
 import { Markdown } from './markdown.tsx';
 import { matchesShortcut, SHORTCUTS, shortcutLabel, useShortcuts, type ShortcutId } from '../app/shortcuts.ts';
 import { useSettings } from '../app/settings.ts';
+import { UserManual, type ManualPosition } from './UserManual.tsx';
 
 /**
  * Help drawer (S4, PROPOSAL-v2 §3.8; i18n by T8): right-side drawer opened from the topbar '?' with per-page explanations
@@ -15,14 +16,14 @@ import { useSettings } from '../app/settings.ts';
  */
 interface HelpState {
   open: boolean;
-  tab: 'page' | 'glossary';
+  tab: 'manual' | 'page' | 'glossary';
   termId: string | null;
   query: string;
   domain: string;
-  openPage(): void;
+  openPage(tab?: 'manual' | 'page'): void;
   openTerm(id: string): void;
   close(): void;
-  setTab(t: 'page' | 'glossary'): void;
+  setTab(t: HelpState['tab']): void;
   setTermId(id: string | null): void;
   setQuery(q: string): void;
   setDomain(d: string): void;
@@ -33,7 +34,7 @@ export const useHelp = create<HelpState>((set) => ({
   termId: null,
   query: '',
   domain: 'all',
-  openPage: () => set({ open: true, tab: 'page', termId: null }),
+  openPage: (tab = 'page') => set({ open: true, tab, termId: null }),
   openTerm: (id) => set({ open: true, tab: 'glossary', termId: id }),
   close: () => set({ open: false }),
   setTab: (tab) => set({ tab, termId: null }),
@@ -50,7 +51,7 @@ export const toggleHelp = () => {
   if (s.open) s.close();
   else {
     useApp.getState().setAssistantOpen(false);
-    s.openPage();
+    s.openPage(useApp.getState().atHome || s.tab === 'manual' ? 'manual' : 'page');
   }
 };
 
@@ -70,6 +71,7 @@ export function HelpButton() {
 export function HelpDrawer({ page }: { page: PageId }) {
   const s = useHelp();
   const { t, locale } = useI18n();
+  const [manualPosition, setManualPosition] = useState<ManualPosition>({ section: 'workflow', step: 0 });
   useEffect(() => {
     if (!s.open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -91,19 +93,20 @@ export function HelpDrawer({ page }: { page: PageId }) {
   if (!s.open) return null;
   const help = PAGE_HELP[page];
   return (
-    <aside className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer>
+    <aside className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer data-help-tab={s.tab}>
       <div className="help-head">
-        <div className="seg" role="tablist">
+        <div className="seg" role="tablist" aria-label={t('shell.help.aria')}>
+          <button role="tab" aria-selected={s.tab === 'manual'} className={s.tab === 'manual' ? 'on' : ''} onClick={() => s.setTab('manual')}>{t('shell.help.manual')}</button>
           <button role="tab" aria-selected={s.tab === 'page'} className={s.tab === 'page' ? 'on' : ''} onClick={() => s.setTab('page')}>{t('shell.help.thisPage')}</button>
           <button role="tab" aria-selected={s.tab === 'glossary'} className={s.tab === 'glossary' ? 'on' : ''} onClick={() => s.setTab('glossary')}>{t('shell.help.glossary', { n: GLOSSARY.length })}</button>
         </div>
         <span className="grow" />
         <button className="btn ghost sm" onClick={s.close} aria-label={t('shell.help.close')}>✕</button>
       </div>
-      <div className="help-body">
-        {s.tab === 'page'
-          ? <><PageHelpView help={help} locale={locale} onTerm={(id) => s.openTerm(id)} /><ShortcutBlock page={page} /></>
-          : s.termId ? <TermDetail id={s.termId} onBack={() => s.setTermId(null)} onTerm={(id) => s.openTerm(id)} /> : <GlossaryList />}
+      <div className="help-body" key={s.tab}>
+        {s.tab === 'manual' && <UserManual locale={locale} position={manualPosition} onChange={setManualPosition} onClose={s.close} />}
+        {s.tab === 'page' && <><PageHelpView help={help} locale={locale} onTerm={(id) => s.openTerm(id)} /><ShortcutBlock page={page} /></>}
+        {s.tab === 'glossary' && (s.termId ? <TermDetail id={s.termId} onBack={() => s.setTermId(null)} onTerm={(id) => s.openTerm(id)} /> : <GlossaryList />)}
       </div>
     </aside>
   );

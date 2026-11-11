@@ -24,6 +24,7 @@ export * from './layout/fit.ts';
 export * from './layout/templates/index.ts';
 export * from './layout/templates/eligibility.ts'; // stream D (P4): slot eligibility by declared standards, draft visibility, sidecar sizing
 export * from './layout/samples/index.ts'; // stream D (P4): vendor sample projects ("NVIDIA reference")
+export * from './layout/samples/gpuExamples.ts';
 export * from './engines/index.ts';
 // Power-budget solver: exported HERE and never from engines/index.ts — it imports layout/autosize.ts,
 // and layout already imports engines, so re-exporting it there would close an engines → layout → engines cycle.

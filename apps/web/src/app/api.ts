@@ -1,4 +1,4 @@
-import type { CableType, CatalogItem, CatalogLibrary, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis } from '@aidc/core';
+import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
 import { commonHeaders, recordRev, saveHeaders, session, setSharedSecret } from './session.ts';
 
 export interface ProjectListItem {
@@ -111,7 +111,7 @@ export const api = {
   listProjects: () => request<ProjectListItem[]>('/api/projects'),
   // T8: remember the server revision of every project read/written (If-Match on the next save); saves carry the lock token
   getProject: (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`).then((p) => (recordRev(p), p)),
-  createProject: (body: { template: 'reference' | 'empty' | 'nvidia-reference' | 'showcase'; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
+  createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }).then((p) => (recordRev(p), p)),
   saveProject: (p: Project) =>
     request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) }).then((saved) => (recordRev(saved), saved)),

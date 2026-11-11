@@ -20,10 +20,9 @@ export function HomeScreen() {
   const when = (iso?: string) => (iso ? date(iso) : '');
   const recent = [...projects].sort((a, b) => (b.savedAt ?? b.updatedAt ?? '').localeCompare(a.savedAt ?? a.updatedAt ?? '')).slice(0, 8);
 
-  const cards: { start: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
+  const cards: { start: 'empty' | 'example' | 'copy'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
     { start: 'empty', icon: 'plus', label: t('shell.home.card.empty'), hint: t('shell.home.card.emptyHint') },
-    { start: 'reference', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
-    { start: 'showcase', icon: 'cube', label: t('showcase.title'), hint: t('showcase.hint') },
+    { start: 'example', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
     { start: 'copy', icon: 'copy', label: t('shell.home.card.copy'), hint: t('shell.home.card.copyHint') },
   ];
 
