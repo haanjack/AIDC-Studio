@@ -1,3 +1,7 @@
+import { PanelTabs } from '../ui/PanelTabs.tsx';
+import { SpaceWorkspace } from './SpaceWorkspace.tsx';
+import { FacilityAssetsWorkspace } from './FacilityAssetsWorkspace.tsx';
+import { regionArea } from '@aidc/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { GrowthPattern, Hall, Keepout, PowerProfile, Site, UtilityFeed } from '@aidc/core';
 import { projectGrowth, useApp } from '../store/appStore.ts';
@@ -12,8 +16,13 @@ import { HallMenu } from '../ui/HallMenu.tsx';
 import { ProjectIdentitySection } from '../ui/ProjectMenu.tsx';
 // stream E (P5, proposal §6.1): standards profile selector (project default)
 import { ProjectStandardsSection } from '../ui/StandardsProfile.tsx';
+import {PlanningContext} from '../planning/PlanningContext.tsx';
 
 export function SitePanel() {
+  const t=useT(),[tab,setTab]=useState('settings');
+  return <PanelTabs label={t('facility.tabs')} value={tab} options={['settings','spaces','assets'].map(k=>({value:k,label:t(`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
+}
+function SiteSettings() {
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
@@ -117,6 +126,7 @@ export function SitePanel() {
         <p className="hint">{t('site.keepouts.availableFrom', { list: site.utility.map((f) => `${f.name} ${fmtDate(f.availableFrom)}`).join(' · ') })}</p>
       </Section>
       <div id="site-shared-conditions">
+      <PlanningContext compact />
       <Section title={t('site.section.site')}>
         <p className="task-help">{t('site.task.shared')}</p>
         <div className="fields-2">
@@ -170,10 +180,12 @@ export function SitePanel() {
         <DataTable
           columns={[
             { key: 'name', header: t('site.feeds.col.name'), render: (f: UtilityFeed) => <input type="text" defaultValue={f.name} onBlur={(e) => e.target.value !== f.name && setFeed(f.id, { name: e.target.value })} /> },
+            { key: 'status', header: t('planning.feedStatus'), render: (f) => <select aria-label={`${f.name} · ${t('planning.feedStatus')}`} value={f.status??'assumed'} onChange={e=>setFeed(f.id,{status:e.target.value as UtilityFeed['status']})}>{['assumed','confirmed','proposed'].map(status=><option key={status} value={status}>{t(`planning.status.${status}`)}</option>)}</select> },
             { key: 'kv', header: 'kV', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.voltageKV} onBlur={(e) => setFeed(f.id, { voltageKV: Number(e.target.value) })} /> },
             { key: 'mva', header: 'MVA', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.capacityMVA} onBlur={(e) => setFeed(f.id, { capacityMVA: Number(e.target.value) })} /> },
             { key: 'ss', header: t('site.feeds.col.substation'), render: (f) => <input type="text" defaultValue={f.substation} onBlur={(e) => setFeed(f.id, { substation: e.target.value })} /> },
             { key: 'from', header: t('site.feeds.col.availableFrom'), render: (f) => <input type="date" value={f.availableFrom} onChange={(e) => setFeed(f.id, { availableFrom: e.target.value })} /> },
+            { key: 'source', header: t('planning.source'), render: (f) => <input type="text" aria-label={`${f.name} · ${t('planning.source')}`} defaultValue={f.source??''} onBlur={e=>setFeed(f.id,{source:e.target.value})}/> },
             { key: 'x', header: '', render: (f) => <button className="btn ghost sm" title={t('site.feeds.delete')} onClick={() => update((d) => { d.site.utility = d.site.utility.filter((x) => x.id !== f.id); })}><Icon name="trash" size={13} /></button> },
           ]}
           rows={site.utility}
@@ -188,7 +200,7 @@ export function SitePanel() {
         <DataTable
           columns={[
             { key: 'n', header: t('site.halls.col.hall'), render: (h: Hall) => h.name },
-            { key: 'a', header: t('site.halls.col.area'), num: true, render: (h) => `${fmtInt(h.width * h.depth)} m²` },
+            { key: 'a', header: t('site.halls.col.area'), num: true, render: (h) => `${fmtInt(regionArea(h))} m²` },
             { key: 'r', header: t('site.halls.col.racks'), num: true, render: (h) => fmtInt(analysis?.space.find((s) => s.hallId === h.id)?.rackCount) },
             { key: 'it', header: t('site.halls.col.itUsedBudget'), num: true, render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return `${fmtPower(ph?.itKW)} / ${fmtPower(h.itPowerBudgetKW)}`; } },
             { key: 'u', header: t('site.halls.col.utilization'), render: (h) => { const ph = analysis?.power.perHall.find((x) => x.hallId === h.id); return <div style={{ minWidth: 80 }}><Meter ratio={ph?.utilization ?? 0} /></div>; } },

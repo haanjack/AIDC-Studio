@@ -90,6 +90,10 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'amd-mi300x-air-4x': amdNode(750, 'air'),
   'amd-mi325x-air-3x': amdNode(1000, 'air'),
   'amd-mi350x-air-3x': amdNode(1000, 'air'),
+  'hgx-b200-dlc-8x': hgx(),
+  'hgx-b300-dlc-8x': hgx(),
+  'amd-mi355x-dlc-8x': amdNode(1400, 'liquid'),
+  'amd-mi355x-air-4x': amdNode(1400, 'air'),
   'amd-mi355x-dlc-4x': amdNode(1400, 'liquid'),
   'amd-mi355x-air-2x': amdNode(1400, 'air'),
   'intel-gaudi3-air-4x': {

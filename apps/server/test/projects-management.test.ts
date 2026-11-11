@@ -47,11 +47,34 @@ describe('create', () => {
     expect((await list()).find((x) => x.id === p.id)).toMatchObject({ versions: 1, savedBy: 'Consultant Kim' });
   });
 
+  it('accepts an explicit first hall name, trims it and persists it without changing hall ids', async () => {
+    const res = await create({ template: 'empty', name: 'Named hall project', hallName: '  Seoul West Inference  ' });
+    expect(res.statusCode).toBe(201);
+    const p = res.json() as Project;
+    expect(p.halls[0].name).toBe('Seoul West Inference');
+    expect(p.halls[0].id).toBe('hall-a');
+    const stored = JSON.parse(await readFile(join(dataDir(), `${p.id}.json`), 'utf8')) as Project;
+    expect(stored.halls[0]).toEqual(p.halls[0]);
+  });
+
+  it('validates explicit hall names and keeps example naming explicit', async () => {
+    for (const hallName of ['', '  ', null, 42, 'x'.repeat(161)]) {
+      const res = await create({ template: 'empty', hallName });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('invalid-hall-name');
+    }
+    const ref = (await create({ template: 'reference', pods: 1, dryRun: true })).json() as Project;
+    expect(ref.halls.map(h => h.name)).toEqual(['Example Hall 1', 'Example Hall 2 (Expansion)']);
+    expect((await create({ template: 'reference', pods: 1, hallName: 'example hall 2 (expansion)' })).statusCode).toBe(400);
+    const custom = (await create({ template: 'reference', pods: 1, dryRun: true, hallName: 'Custom Reference Hall' })).json() as Project;
+    expect(custom.halls[0].name).toBe('Custom Reference Hall');
+  });
+
   it('empty template: one empty data hall with the reference hall defaults; default names are made unique', async () => {
     const a = (await create({ template: 'empty' })).json() as Project;
     const b = (await create({ template: 'empty' })).json() as Project;
     expect(a.halls).toHaveLength(1);
-    expect(a.halls[0].name).toBe('Data Hall A');
+    expect(a.halls[0].name).toBe('Hall 1');
     expect(a.halls[0].width).toBeGreaterThan(10);
     expect(a.equipment).toEqual([]);
     expect(a.schedule.waves).toEqual([]);

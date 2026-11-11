@@ -1,0 +1,26 @@
+const strings: Record<string,string> = {
+  "rackconfig.edit": "랙 구성 편집",
+  "rackconfig.seed": "복사할 랙 구성",
+  "rackconfig.blank": "새 사용자 정의 랙",
+  "rackconfig.basis": "서버 수는 높이·전력·냉각·네트워크 여유에 따라 정합니다. 수냉 8대/공랭 4대는 선택 가능한 설계 예제이며 고정 상한이 아닙니다. 서버 수·노드·프레임 변경 시 배치를 다시 계산합니다.",
+  "rackconfig.customFrame": "사용자 정의 랙 프레임",
+  "rackconfig.frameName": "프레임 이름",
+  "rackconfig.form": "랙 규격",
+  "rackconfig.dim.w": "폭",
+  "rackconfig.dim.d": "깊이",
+  "rackconfig.dim.h": "높이",
+  "rackconfig.units": "사용 가능 U/OU",
+  "rackconfig.emptyWeight": "빈 프레임 무게",
+  "rackconfig.frameHint": "U/OU 피치에 필요한 높이를 확보해야 합니다. 프레임 크기를 바꾸면 기존 상면의 간격·충돌을 다시 확인하세요. 비용과 내하중은 별도 검토가 필요합니다.",
+  "rackconfig.scope": "적용 범위",
+  "rackconfig.one": "선택한 랙 1개",
+  "rackconfig.type": "같은 구성의 배치된 모든 랙",
+  "rackconfig.applyHint": "새 프로젝트 랙 구성을 저장하고 지정한 랙에 적용합니다. 전력·냉각·네트워크는 다시 계산됩니다. 수동 케이블 편집은 유지하며 충돌을 재검토합니다. 워크로드 할당과 운영 시나리오의 입력값은 자동으로 바꾸지 않습니다.",
+  "rackconfig.apply": "저장하고 랙에 적용",
+  "rackconfig.applied": "사용자 정의 구성을 {n}개 랙에 적용했습니다.",
+  "rackconfig.applyError": "랙 구성을 적용하지 못했습니다. ID와 적용 대상을 확인하세요.",
+  "rackconfig.unsupported": "이 랙은 단일 노드 반복 구성으로 복원할 수 없습니다. 복사할 구성을 바꾸거나 새 사용자 정의 랙에서 시작하세요.",
+  "rackconfig.powerWarning": "스위치를 포함한 {kw} kW가 범용 냉각 계획 기준 {cap} kW를 넘습니다. 저장은 가능하지만 실제 공급·냉각·공기 잔열 용량을 검토하세요.",
+  "rackconfig.invalidFrame": "프레임 높이는 U/OU 피치 × 사용 가능 단위 이상이어야 합니다. 폭·깊이·높이·무게와 단위 수를 확인하세요."
+};
+export default strings;

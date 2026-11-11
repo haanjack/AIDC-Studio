@@ -1,6 +1,7 @@
 // Project management helpers (v2-2 project management): name rules shared by the server (create / rename / restore)
 // and the web UI (inline validation), id slugs, "copy" / "restored" names and the empty-site template.
 // Pure except createEmptyProject (which runs the reference generator once for its hall defaults).
+import { SHOWCASE_NAME } from '../layout/samples/showcase.ts';
 import type { Project } from '../model/types.ts';
 import { createReferenceProject, NEUTRAL_REFERENCE_NAME } from '../layout/reference.ts';
 import { VENDOR_SAMPLE_NAMES } from '../layout/samples/index.ts';
@@ -96,13 +97,14 @@ export function copyProjectName(name: string, taken: readonly string[], copyWord
  * (default), `empty` = one empty hall with a standards profile preset (DO-1 preselects `orv3-hpr-liquid`), `nvidia-reference` =
  * the vendor sample.
  */
-export type ProjectTemplateId = 'reference' | 'empty' | 'nvidia-reference';
+export type ProjectTemplateId = 'reference' | 'empty' | 'nvidia-reference' | 'showcase';
 
-export const PROJECT_TEMPLATE_IDS: readonly ProjectTemplateId[] = ['reference', 'empty', 'nvidia-reference'];
+export const PROJECT_TEMPLATE_IDS: readonly ProjectTemplateId[] = ['reference', 'empty', 'nvidia-reference', 'showcase'];
 
 /** Default names of the server templates (made unique by the server when the client sends no name). */
 export const PROJECT_TEMPLATE_NAMES: Record<ProjectTemplateId, string> = {
   reference: NEUTRAL_REFERENCE_NAME,
+  showcase: SHOWCASE_NAME,
   empty: 'New AI Factory site',
   'nvidia-reference': VENDOR_SAMPLE_NAMES['nvidia-reference'],
 };
@@ -127,7 +129,7 @@ export function templateIdForPreset(preset: StandardsPresetId): string {
  */
 export function createEmptyProject(opts: { name?: string; gpuRackCatalogId?: string; preset?: StandardsPresetId } = {}): Project {
   const ref = createReferenceProject({ gpuRackCatalogId: opts.gpuRackCatalogId }).project;
-  const hall = structuredClone(ref.halls[0]);
+  const hall = { ...structuredClone(ref.halls[0]), name: 'Hall 1' };
   const preset = opts.preset ?? DEFAULT_NEW_PROJECT_PRESET;
   const standards = standardsPreset(preset);
   if (hall.layoutPolicy) hall.layoutPolicy = { ...hall.layoutPolicy, templateId: templateIdForPreset(preset), corridors: standardCorridors(standards.facilityPrecheck) };

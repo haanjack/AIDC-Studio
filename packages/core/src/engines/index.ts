@@ -109,6 +109,11 @@ export function analyzeProject(project: Project): ProjectAnalysis {
 function analyzeProjectInner(project: Project): ProjectAnalysis {
   const p = pipeline(project);
   const issues = validateProjectCtx(p.ctx, { space: p.space, network: p.network.analysis, cooling: p.cooling, power: p.power, schedule: p.schedule, cost: p.cost, workloads: p.workloads });
+  for (const row of p.network.analysis.cablePlan?.rows ?? []) if (row.state === 'conflict') issues.push({
+    id: `cable-edit-${row.connectionKey}`, domain: 'network', severity: 'error', refs: [row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId],
+    message: `${row.cableId}: 물리 연결을 확인하세요 (${row.problems.join(', ')}).`,
+    messageEn: `${row.cableId}: review the physical connection (${row.problems.join(', ')}).`,
+  });
   const racks = p.space.reduce((s, h) => s + h.rackCount, 0);
   const analysis: ProjectAnalysis = {
     generatedAt: new Date().toISOString(),

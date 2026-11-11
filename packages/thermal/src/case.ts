@@ -1,4 +1,4 @@
-import { findCatalogItem, footprintRect, frontVector } from '../../core/src/index.ts';
+import { findCatalogItem, footprintRect, frontVector, regionContainsPoint } from '../../core/src/index.ts';
 import type { CatalogItem, EquipmentInstance, Hall, Project, Rect } from '../../core/src/index.ts';
 import type { ThermalGrid, ThermalOptions } from './types.ts';
 
@@ -174,6 +174,13 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const planeIndex = (p: number, o: number, n: number) => clamp(Math.round((p - o) / h), 0, n);
 
   const solid = new Uint8Array(N);
+  if (hall.outline?.length || hall.holes?.length) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!regionContainsPoint(hall, { x: ox + (i + 0.5) * h, y: oy + (j + 0.5) * h })) {
+        for (let k = 0; k < nz; k++) solid[cell(i,j,k)] = 1;
+      }
+    }
+  }
   const fillSolid = (b: CellBox) => {
     for (let k = b.k0; k <= b.k1; k++) for (let j = b.j0; j <= b.j1; j++) for (let i = b.i0; i <= b.i1; i++) solid[cell(i, j, k)] = 1;
   };

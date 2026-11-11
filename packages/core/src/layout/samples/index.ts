@@ -12,7 +12,7 @@ export { AIR_EIA_NPU_RACKS, AIR_UBB8_RACKS, DLC_UBB8_RACKS, VENDOR_RACKSCALE_POD
  *
  * Vendor products are optional instances: the default for new projects is the vendor-neutral reference
  * (`createReferenceProject()`, layout/reference.ts). The rack-scale GB300 NVL72 hall stays available as the vendor sample
- * named exactly "NVIDIA reference". Its content equals the pre-P4 reference project except the name (golden:
+ * named exactly "GB300 NVL72 cluster". Its content equals the pre-P4 reference project except the name (golden:
  * test/__golden__/reference-nvidia-sample.json).
  */
 
@@ -20,9 +20,9 @@ export type VendorSampleId = 'nvidia-reference';
 
 export const VENDOR_SAMPLE_IDS: readonly VendorSampleId[] = ['nvidia-reference'];
 
-/** Display names of the vendor samples (the consultant's naming: "NVIDIA reference"). */
+/** Display names of the vendor samples (the consultant's naming: "GB300 NVL72 cluster"). */
 export const VENDOR_SAMPLE_NAMES: Record<VendorSampleId, string> = {
-  'nvidia-reference': 'NVIDIA reference',
+  'nvidia-reference': 'GB300 NVL72 cluster',
 };
 
 export function createVendorSampleProject(sample: VendorSampleId, opts: Omit<ReferenceOptions, 'sample'> = {}): { project: Project; pods: PodInfo[] } {
@@ -44,7 +44,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
 
   const hallA: Hall = {
     id: 'hall-a',
-    name: 'Data Hall A',
+    name: 'Example Hall 1',
     origin: { x: 0, y: 0 },
     width: 0,
     depth: 0,
@@ -88,7 +88,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
   const hallB: Hall = {
     ...hallA,
     id: 'hall-b',
-    name: 'Data Hall B (Phase 2)',
+    name: 'Example Hall 2 (Expansion)',
     origin: { x: hallA.width + 12, y: 0 },
     itPowerBudgetKW: 16_000,
     keepouts: [

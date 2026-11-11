@@ -20,14 +20,14 @@
 //   custom      : B = power.maxq.budgetKW (e.g. a busway / UPS envelope the user derived).
 //
 // Worked example (AIDC Studio, `derived`): 5 racks × 130 kW budget = 650 kW; draws 105/95/109/87/79 = 475 kW → 175 kW stranded;
-//   dynamic Max-Q admits one more 110 kW rack (585 ≤ 650 kW).
+//   dynamic power allocation admits one more 110 kW rack (585 ≤ 650 kW).
 import { findCatalogItem } from '../catalog/catalog.ts';
 import type { EvidenceSourceType, MaxQReport, Project, ProjectAnalysis } from '../model/types.ts';
 
 export interface MaxQSource { label: string; url?: string; sourceType: EvidenceSourceType }
 
 export const MAXQ_SOURCES = {
-  workedExample: { label: 'AIDC Studio worked example of static vs dynamic Max-Q provisioning (5 × 130 kW budget, draws 475 kW → 175 kW stranded, +1 × 110 kW rack); the concept follows the NVIDIA Technical Blog post on MaxLPS performance per watt (2026-08-24)', sourceType: 'derived' },
+  workedExample: { label: 'AIDC Studio worked example of static vs dynamic power allocation provisioning (5 × 130 kW budget, draws 475 kW → 175 kW stranded, +1 × 110 kW rack); the concept follows the NVIDIA Technical Blog post on MaxLPS performance per watt (2026-08-24)', sourceType: 'derived' },
   // P6 term sweep: both public pages have the blueprint abbreviation in their URL path, so they are cited by publisher, page title
   // and date (docs.nvidia.com / developer.nvidia.com, accessed 2026-09-15) without the URL.
   maxlpsDocs: { label: 'NVIDIA MaxLPS documentation, overview page (docs.nvidia.com, accessed 2026-09-15): Vera Rubin 227 kW MaxP TDP as the fixed per-rack allocation basis', sourceType: 'vendor-claim' },

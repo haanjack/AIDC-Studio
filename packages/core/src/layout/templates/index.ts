@@ -283,7 +283,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   {
     id: 'rack-scale-liquid-du',
     name: 'Rack-scale liquid-cooled DU (2 × 12, HAC)',
-    description: 'Two rows of 12 rack-scale systems around a contained hot aisle, CDUs at the row start, network racks at the row end, 24 ft DU pitch. Vendor sample of the "NVIDIA reference" project; row geometry is an AIDC Studio default (editable).',
+    description: 'Two rows of 12 rack-scale systems around a contained hot aisle, CDUs at the row start, network racks at the row end, 24 ft DU pitch. Vendor sample of the "GB300 NVL72 cluster" project; row geometry is an AIDC Studio default (editable).',
     group: 'vendor-sample',
     profile: { rackForm: 'orv3-mgx', rackPower: 'vendor-busbar' },
     pod: { ...REF_POD_TEMPLATE, maxRacksPerRow: 24 },

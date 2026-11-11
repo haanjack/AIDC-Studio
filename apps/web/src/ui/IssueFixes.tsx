@@ -6,11 +6,18 @@ import { fmt1, fmtInt } from '../app/format.ts';
 import { StatusIcon, StatusLabel } from './controls.tsx';
 
 /** Layout panel card after "Generate": what the engine-verified generation placed / raised, then this hall's live issues with fixes. */
-export function GenerationReportCard({ report, hallId, genIssues }: { report: AutoSizeReport; hallId: string; genIssues?: Issue[] }) {
+export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
+  report: AutoSizeReport;
+  hallId: string;
+  genIssues?: Issue[];
+  proposal?: { project: Project; analysis: ProjectAnalysis };
+}) {
   const t = useT();
   const issueText = useIssueText();
-  const project = useApp((s) => s.project);
-  const analysis = useApp((s) => s.analysis);
+  const liveProject = useApp((s) => s.project);
+  const liveAnalysis = useApp((s) => s.analysis);
+  const project = proposal?.project ?? liveProject;
+  const analysis = proposal?.analysis ?? liveAnalysis;
   const setSelection = useApp((s) => s.setSelection);
   const hall = project.halls.find((h) => h.id === hallId);
   const issues = useMemo(
@@ -52,7 +59,7 @@ export function GenerationReportCard({ report, hallId, genIssues }: { report: Au
         ) : (
           <>
             <div className="hint">{t('autosize.report.remaining', { n: issues.length })}</div>
-            <IssueFixes issues={issues} project={project} analysis={analysis} hallId={hallId} onRefs={(ids) => setSelection(ids)} />
+            <>{proposal?<ul>{issues.map(issue=><li key={issue.id}>{issueText.msg(issue)}</li>)}</ul>:<IssueFixes issues={issues} project={project} analysis={analysis} hallId={hallId} onRefs={(ids) => setSelection(ids)} />}</>
           </>
         )}
       </div>

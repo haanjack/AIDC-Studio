@@ -85,6 +85,7 @@ export function issueHallId(project: Project, issue: Issue): string | undefined 
 
 /** Hall budgets the design needs (never lower than today): IT at ≤ 90 % utilisation, liquid / air at the engine heat, 100 kW steps. */
 export function hallBudgetTargets(project: Project, analysis: ProjectAnalysis, hallId: string): { it: number; liquid: number; air: number; itKW: number; liquidKW: number; airKW: number } | undefined {
+  if (project.planning?.mode === 'delivery') return undefined;
   const hall = project.halls.find((h) => h.id === hallId);
   if (!hall) return undefined;
   const ph = analysis.power.perHall.find((h) => h.hallId === hallId);
@@ -102,6 +103,7 @@ export function hallBudgetTargets(project: Project, analysis: ProjectAnalysis, h
 
 /** Utility feed capacities (MVA, 0.5 steps, scaled together) that meet the required feed with the N-1 firm rule; undefined when it already holds. */
 export function utilityTargets(project: Project, analysis: ProjectAnalysis): { requiredMVA: number; feeds: Record<string, number> } | undefined {
+  if (project.planning?.mode === 'delivery' || project.site.utility.some(f => f.status === 'confirmed')) return undefined;
   const req = analysis.power.utilityRequiredMVA;
   const feeds = project.site.utility.map((f) => ({ id: f.id, sub: f.substation, mva: f.capacityMVA }));
   if (!feeds.length) return undefined;
@@ -462,6 +464,7 @@ const hallProblemCount = (p: Project, a: ProjectAnalysis, hallId: string) => a.i
 
 /** Apply one remedy (pure). Returns the input unchanged when the remedy no longer applies. */
 export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
+  if (project.planning?.mode==='delivery' && ['hall-budget','budget-utility','utility-feeds'].includes(remedy.kind)) return project;
   const d = structuredClone(project);
   const hall = remedy.hallId ? d.halls.find((h) => h.id === remedy.hallId) : undefined;
   switch (remedy.kind) {
@@ -491,6 +494,7 @@ export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
     }
     case 'budget-utility':
     case 'utility-feeds': {
+      if (d.planning?.mode === 'delivery' || d.site.utility.some(f => f.status === 'confirmed')) return project;
       if (remedy.kind === 'budget-utility') {
         if (!hall) return project;
         hall.itPowerBudgetKW = Math.max(hall.itPowerBudgetKW, Number(remedy.params.it));

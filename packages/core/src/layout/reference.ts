@@ -63,7 +63,7 @@ export function createReferenceProject(opts: ReferenceOptions = {}): { project: 
 
   const hallA: Hall = {
     id: 'hall-a',
-    name: 'Data Hall A',
+    name: 'Example Hall 1',
     origin: { x: 0, y: 0 },
     width: 0,
     depth: 0,
@@ -107,7 +107,7 @@ export function createReferenceProject(opts: ReferenceOptions = {}): { project: 
   const hallB: Hall = {
     ...hallA,
     id: 'hall-b',
-    name: 'Data Hall B (Phase 2)',
+    name: 'Example Hall 2 (Expansion)',
     origin: { x: hallA.width + 12, y: 0 },
     itPowerBudgetKW: 16_000,
     keepouts: [

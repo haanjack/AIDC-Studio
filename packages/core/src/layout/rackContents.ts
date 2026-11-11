@@ -31,6 +31,9 @@ export interface RackSlot {
   /** device description (model / role) */
   model: string;
   catalogId?: string;
+  /** Existing composition identity and reference, independent of its U position. */
+  componentId?: string;
+  componentRef?: string;
   role?: 'leaf' | 'spine' | 'core';
   fabric?: string;
   fabricKey?: string;
@@ -170,7 +173,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   let source: SpecSource = 'estimate';
   let note = 'U-map is a planning estimate';
   let unit: 'U' | 'OU' = rackUnitLabel(item);
-  const umap = item.meta?.umap as { u: number; units: number; kind: string; label: string; kw?: number }[] | undefined;
+  const umap = item.meta?.umap as { u: number; units: number; kind: string; label: string; kw?: number; id?: string; ref?: string }[] | undefined;
 
   if (Array.isArray(umap) && umap.length) {
     source = 'user';
@@ -183,7 +186,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' ? 'blank' : 'other';
       const nodeIndex = e.kind === 'node' ? nodes.indexOf(e) : undefined;
       if (e.kind === 'node') node++;
-      st.put(e.u, { units: Math.max(1, e.units), category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
+      st.put(e.u, { units: Math.max(1, e.units), category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
     }
     void node;
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isHelios(item)) {

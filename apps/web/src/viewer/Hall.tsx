@@ -157,9 +157,9 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
       doorLeaf: merged('doorLeaf'),
       doorDecal: merged('doorDecal', true),
       egress: merged('egress', true),
-      floor: sub.prims.find((p) => p.emitter === 'room' && p.layer === 'hall-outline'),
-      ceiling: sub.prims.find((p) => p.emitter === 'ceiling' && p.meta?.kind !== 'deck'),
-      deck: sub.prims.find((p) => p.emitter === 'ceiling' && p.meta?.kind === 'deck'),
+      floor: sub.prims.filter((p) => p.emitter === 'room' && p.layer === 'hall-outline'),
+      ceiling: sub.prims.filter((p) => p.emitter === 'ceiling' && p.meta?.kind !== 'deck'),
+      deck: sub.prims.filter((p) => p.emitter === 'ceiling' && p.meta?.kind === 'deck'),
       strips: lightStrips(sub.prims),
       reserves: (() => {
         const pts: number[] = [];
@@ -223,20 +223,21 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
     const b = primAabb(p);
     return { cx: (b.min.x + b.max.x) / 2, cy: (b.min.y + b.max.y) / 2, z: b.min.z, w: b.max.x - b.min.x, d: b.max.y - b.min.y };
   };
-  const floor = planeAt(shell.floor) ?? { cx: W / 2, cy: D / 2, z: 0, w: W, d: D };
-  const ceiling = planeAt(shell.ceiling);
-  const deck = planeAt(shell.deck);
+  const floors = shell.floor.map(p=>planeAt(p)!);
+  if (!floors.length && !hall.outline?.length) floors.push({ cx: W / 2, cy: D / 2, z: 0, w: W, d: D });
+  const ceilings = shell.ceiling.map(p=>planeAt(p)!);
+  const decks = shell.deck.map(p=>planeAt(p)!);
 
   return (
     <group>
-      {/* outer slab for context */}
+      {/* Smaller backdrop triangles avoid the floor overdraw seen with a single large quad in oblique overview views. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[W / 2, -0.01, -D / 2]} receiveShadow raycast={() => null}>
-        <planeGeometry args={[W * 4 + 60, D * 4 + 60]} />
+        <planeGeometry args={[W * 4 + 60, D * 4 + 60, 16, 16]} />
         <meshStandardMaterial color="#15181c" roughness={0.95} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[floor.cx, floor.z, -floor.cy]} receiveShadow material={floorMat} raycast={() => null}>
+      {floors.map((floor,i)=><mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[floor.cx, floor.z, -floor.cy]} receiveShadow material={floorMat} raycast={() => null}>
         <planeGeometry args={[floor.w, floor.d]} />
-      </mesh>
+      </mesh>)}
       {shell.walls.map((w, i) => (
         <mesh key={w.side} ref={(m) => (wallRefs.current[i] = m)} geometry={w.geometry} material={wallMats[i]} receiveShadow raycast={() => null} />
       ))}
@@ -269,17 +270,17 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
       {overlays.ceiling && (
         <group>
           {/* suspended ceiling, visible only from below */}
-          {ceiling && (
-            <mesh rotation={[Math.PI / 2, 0, 0]} position={[ceiling.cx, ceiling.z, -ceiling.cy]} material={ceilMat} raycast={() => null}>
+          {ceilings.map((ceiling,i)=>(
+            <mesh key={i} rotation={[Math.PI / 2, 0, 0]} position={[ceiling.cx, ceiling.z, -ceiling.cy]} material={ceilMat} raycast={() => null}>
               <planeGeometry args={[ceiling.w, ceiling.d]} />
             </mesh>
-          )}
-          {deck && (
-            <mesh rotation={[Math.PI / 2, 0, 0]} position={[deck.cx, deck.z, -deck.cy]} raycast={() => null}>
+          ))}
+          {decks.map((deck,i)=>(
+            <mesh key={i} rotation={[Math.PI / 2, 0, 0]} position={[deck.cx, deck.z, -deck.cy]} raycast={() => null}>
               <planeGeometry args={[deck.w, deck.d]} />
               <meshStandardMaterial color="#2a2e33" roughness={0.9} side={THREE.FrontSide} />
             </mesh>
-          )}
+          ))}
         </group>
       )}
       {shell.cols && (

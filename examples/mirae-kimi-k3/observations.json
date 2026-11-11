@@ -1,0 +1,395 @@
+{
+  "schema": "aidc.observations/1",
+  "observations": [
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:00:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 31,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:05:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 32.1,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:05:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:10:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 33.2,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:10:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:15:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 34.3,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:15:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:20:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 35.4,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:20:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:25:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 36.5,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:25:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:30:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 37.6,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:30:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:35:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 38.7,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:35:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:40:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 39.8,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:40:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:45:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 40.9,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:45:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:50:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 42,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:50:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T09:55:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 43.1,
+      "unit": "°C",
+      "observedAt": "2026-11-05T09:55:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:ups-1:temperatureC:2026-11-05T10:00:00.000Z",
+      "assetId": "power:ups-1",
+      "metric": "temperatureC",
+      "value": 44.2,
+      "unit": "°C",
+      "observedAt": "2026-11-05T10:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:00:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 86,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:05:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 82.8,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:05:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:10:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 79.6,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:10:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:15:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 76.4,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:15:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:20:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 73.2,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:20:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:25:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 70,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:25:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:30:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 66.8,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:30:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:35:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 63.6,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:35:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:40:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 60.4,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:40:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:45:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 57.2,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:45:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:50:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 54,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:50:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T09:55:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 50.8,
+      "unit": "%",
+      "observedAt": "2026-11-05T09:55:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:batt-1:socPct:2026-11-05T10:00:00.000Z",
+      "assetId": "power:batt-1",
+      "metric": "socPct",
+      "value": 47.6,
+      "unit": "%",
+      "observedAt": "2026-11-05T10:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:00:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 32,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:05:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 32.7,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:05:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:10:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 33.3,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:10:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:15:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 33.5,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:15:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:20:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 33.4,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:20:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:25:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 32.9,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:25:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:30:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 32.2,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:30:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:35:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 31.5,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:35:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:40:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 30.9,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:40:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:45:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 30.5,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:45:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:50:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 30.6,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:50:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T07:55:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 30.9,
+      "unit": "°C",
+      "observedAt": "2026-11-05T07:55:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    },
+    {
+      "id": "synthetic:power:mech:temperatureC:2026-11-05T08:00:00.000Z",
+      "assetId": "power:mech",
+      "metric": "temperatureC",
+      "value": 31.6,
+      "unit": "°C",
+      "observedAt": "2026-11-05T08:00:00.000Z",
+      "source": "AIDC synthetic showcase",
+      "dataKind": "synthetic"
+    }
+  ]
+}

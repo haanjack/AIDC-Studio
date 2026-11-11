@@ -28,7 +28,7 @@ const schedule: Record<string, string> = {
   'schedule.gantt.title': '구축 일정 (Gantt)',
   'schedule.gantt.leadTime': '리드타임',
   'schedule.gantt.criticalPath': '크리티컬 패스',
-  'schedule.ramp.title': '가동 GPU 누적',
+  'schedule.ramp.title': 'GPU 인도 계획 (가동 가능 수량과 다름)',
   'schedule.milestones.title': '마일스톤',
   'schedule.milestones.col.milestone': '마일스톤',
   'schedule.milestones.col.date': '일자',

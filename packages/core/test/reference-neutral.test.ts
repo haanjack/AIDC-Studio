@@ -144,20 +144,21 @@ describe('neutral reference project (§7.1)', () => {
 });
 
 describe('vendor sample factory (§7.2, DO-7): "NVIDIA reference"', () => {
-  it('matches the canonical vendor-sample golden except the display name', () => {
+  it('matches the canonical vendor-sample golden except project and hall display names', () => {
     const golden = JSON.parse(readFileSync(new URL('reference-nvidia-sample.json', GOLDEN_DIR), 'utf8'));
     const { project: sample, pods: samplePods } = createNvidiaReferenceProject();
-    expect(sample.name).toBe('NVIDIA reference');
+    expect(sample.name).toBe('GB300 NVL72 cluster');
     expect(golden.name).toBe('NVIDIA reference');
     const { createdAt: _c, updatedAt: _u, ...rest } = sample;
     void _c;
     void _u;
-    const sha = createHash('sha256').update(JSON.stringify({ ...rest, name: golden.legacyName })).digest('hex');
+    const legacyHalls = rest.halls.map((h, i) => ({ ...h, name: i === 0 ? 'Data Hall A' : 'Data Hall B (Phase 2)' }));
+    const sha = createHash('sha256').update(JSON.stringify({ ...rest, halls: legacyHalls, name: golden.legacyName })).digest('hex');
     expect(sha).toBe(golden.projectSha);
     expect(samplePods.length).toBe(golden.pods);
     const s = analyzeProject(sample).summary;
     expect({ gpus: s.gpus, racks: s.racks, itKW: +(s.itMW * 1000).toFixed(3), pue: +s.pue.toFixed(5), capexUSD: Math.round(s.capexUSD) }).toEqual({ gpus: golden.gpus, racks: golden.racks, itKW: golden.itKW, pue: golden.pue, capexUSD: golden.capexUSD });
-    expect(PROJECT_TEMPLATE_NAMES['nvidia-reference']).toBe('NVIDIA reference');
+    expect(PROJECT_TEMPLATE_NAMES['nvidia-reference']).toBe('GB300 NVL72 cluster');
   }, 120_000);
 
   it('the factory, the reference option and the named builder agree', () => {

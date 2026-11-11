@@ -6,6 +6,7 @@ import { DataTable, Empty, NumberField, StatusLabel, Stat, TextField } from '../
 import { Gantt } from '../ui/diagrams.tsx';
 import { Term } from '../ui/Term.tsx';
 import { useT } from '../i18n/index.ts';
+import {ScheduleDeliveryTools} from '../planning/ScheduleDeliveryTools.tsx';
 
 export function SchedulePanel() {
   const project = useApp((s) => s.project);
@@ -23,6 +24,7 @@ export function SchedulePanel() {
 
   return (
     <div className="grid-auto">
+      <ScheduleDeliveryTools/>
       <div className="card">
         <h3>{tr('schedule.settings.title')}</h3>
         <p className="task-help">{tr('schedule.task.inputs')}</p>
@@ -77,12 +79,12 @@ export function SchedulePanel() {
         <>
           <div className="card" style={{ gridColumn: '1 / -1' }}>
             <h3>{tr('schedule.gantt.title')} — <Term id="lead-time">{tr('schedule.gantt.leadTime')}</Term> · <Term id="critical-path">{tr('schedule.gantt.criticalPath')}</Term></h3>
-            <Gantt schedule={sa} />
+            <Gantt schedule={sa} baseline={sch.baseline} />
           </div>
           <div className="card">
             <LineChart
               title={tr('schedule.ramp.title')}
-              series={[{ key: 'g', name: 'GPU', points: sa.capacityRamp.map((r) => ({ x: Date.parse(r.date), y: r.gpus })) }]}
+              series={[{ key: 'g', name: 'GPU', points: sa.capacityRamp.map((r) => ({ x: Date.parse(r.date), y: r.gpus })) },...(sch.baseline?[{key:'baseline',name:tr('planning.baseline'),points:sch.baseline.capacityRamp.map(r=>({x:Date.parse(r.date),y:r.gpus}))}]:[])]}
               height={200} step area xFormat={(v) => new Date(v).toISOString().slice(2, 7).replace('-', '.')} yFormat={(v) => fmtInt(v)} yMin={0}
             />
           </div>

@@ -98,6 +98,8 @@ const settings: Record<string, string> = {
   "settings.action.view3d.right": "Move right",
   "settings.action.view3d.yawLeft": "Look left in walkthrough",
   "settings.action.view3d.yawRight": "Look right in walkthrough",
+  "settings.action.view3d.lookUp": "Look up in walkthrough",
+  "settings.action.view3d.lookDown": "Look down in walkthrough",
   "settings.action.drawings.prev": "Previous sheet",
   "settings.action.drawings.next": "Next sheet",
   "settings.action.drawings.first": "First sheet",

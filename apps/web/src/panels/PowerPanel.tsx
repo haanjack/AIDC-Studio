@@ -1,3 +1,6 @@
+import { PanelTabs } from '../ui/PanelTabs.tsx';
+import { OperationsWorkspace } from './OperationsWorkspace.tsx';
+import {PlanningContext} from '../planning/PlanningContext.tsx';
 // stream E (P5, proposal §6.1): rack / rack-power standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -95,6 +98,11 @@ const NORMAL: PowerScenario = { kind: 'normal' };
 // ───────────────────────── panel ─────────────────────────
 
 export function PowerPanel() {
+ const tr=useT(),[tab,setTab]=useState('design');
+ const projectId=useApp(s=>s.project.id);
+ return <PanelTabs label={tr('operations.tabs')} value={tab} options={['design','operations'].map(k=>({value:k,label:tr(`operations.tab.${k}`)}))} onChange={k=>{setTab(k);if(k==='operations')useApp.getState().setPanelWide(true);}}>{tab==='operations'?<OperationsWorkspace key={projectId}/>:<PowerDesignPanel/>}</PanelTabs>;
+}
+function PowerDesignPanel() {
   const tr = useT();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
@@ -210,6 +218,7 @@ export function PowerPanel() {
                 rowKey={(r) => r.id}
               />
               <p className="hint">{tr('power.rooms.hint')}</p>
+              <p className="hint">{tr('power.room.topology')}</p>
             </div>
           )}
 
@@ -229,6 +238,10 @@ export function PowerPanel() {
         </>
       )}
 
+      <div style={{ gridColumn: '1 / -1' }}>
+        <PlanningContext compact />
+        <p className="hint">{tr('planning.engineeringScope')}</p>
+      </div>
       <div className="card" style={{ gridColumn: '1 / -1' }} data-power-standards-checks>
         <h3>{tr('standards.ui.checks.title')}</h3>
         <StandardsChecksView families={['rack', 'power']} />

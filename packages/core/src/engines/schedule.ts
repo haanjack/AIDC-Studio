@@ -3,6 +3,7 @@ import type { CatalogItem, PowerAnalysis, ScheduleAnalysis, ScheduleSettings, Sc
 import { addDays, type Ctx, IT_LOAD_CATEGORIES, parseISO, type Placed } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import type { NetworkResult } from './network.ts';
+import { validateScheduleAdjustments } from '../planning/schedule.ts';
 
 /**
  * Deployment schedule (CPM).
@@ -15,6 +16,9 @@ import type { NetworkResult } from './network.ts';
  */
 
 interface Draft {
+  actualStart?: string;
+  actualEnd?: string;
+  delayDays?: number;
   id: string;
   name: string;
   phase: ScheduleTask['phase'];
@@ -145,7 +149,10 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     const switches = items.reduce((a, p) => a + (switchesByRack.get(p.e.id) ?? 0), 0);
     const cableHours = cables * 0.4 + switches * (sw?.cost.installHours ?? 4);
     task({ id: `${w.id}-cabling`, name: `${w.name}: switches & structured cabling`, phase: 'network', waveId: w.id, durationDays: crewDays(cableHours, 'cabling', 5), dependsOn: ['proc-network', `${w.id}-rack`, ...dep('cabling')], crew: 'cabling', qty: cables, laborHours: cableHours });
-    task({ id: `${w.id}-cx-l3`, name: `${w.name}: L1–L3 commissioning (FAT, install verification, start-up)`, phase: 'commissioning', waveId: w.id, durationDays: cal(10), dependsOn: [`${w.id}-rack`, 'energize', ...dep('cx-l3')], crew: 'commissioning' });
+    const feedIds = project.schedule.waves.find(wave => wave.id === w.id)?.utilityFeedIds;
+    const wavePower = feedIds ? `${w.id}-energize` : 'energize';
+    if (feedIds) task({id:wavePower,name:`${w.name}: phase power energization`,phase:'power',waveId:w.id,durationDays:cal(5),dependsOn:['mvlv','ups',...feedIds.map(id=>`utility-${id}`)]});
+    task({ id: `${w.id}-cx-l3`, name: `${w.name}: L1–L3 commissioning (FAT, install verification, start-up)`, phase: 'commissioning', waveId: w.id, durationDays: cal(10), dependsOn: [`${w.id}-rack`, wavePower, ...dep('cx-l3')], crew: 'commissioning' });
     task({ id: `${w.id}-cx-l4`, name: `${w.name}: L4 functional performance tests`, phase: 'commissioning', waveId: w.id, durationDays: cal(10), dependsOn: [`${w.id}-cx-l3`, 'cooling-plant', 'gens', ...(bess ? ['bess'] : []), ...dep('cx-l4')], crew: 'commissioning' });
     task({ id: `${w.id}-cx-l5`, name: `${w.name}: L5 integrated systems test & cluster burn-in`, phase: 'commissioning', waveId: w.id, durationDays: cal(20), dependsOn: [`${w.id}-cx-l4`, `${w.id}-cabling`, ...dep('cx-l5')], crew: 'commissioning' });
     task({ id: `${w.id}-handover`, name: `${w.name}: handover / ready for service`, phase: 'handover', waveId: w.id, durationDays: 1, dependsOn: [`${w.id}-cx-l5`] });
@@ -160,6 +167,17 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
   void itItems;
 
   // CPM
+  const adjustments = s.adjustments ?? [];
+  validateScheduleAdjustments(adjustments);
+  for (const a of adjustments) {
+    const draft = drafts.find(d => d.id === a.taskId);
+    if (!draft) continue; // Orphaned changes remain visible to the editor after design changes.
+    if (a.durationDays !== undefined) draft.durationDays = a.durationDays;
+    draft.delayDays = (draft.delayDays ?? 0) + (a.delayDays ?? 0);
+    if (a.notBefore && (!draft.notBefore || a.notBefore > draft.notBefore)) draft.notBefore = a.notBefore;
+    if (a.actualStart) draft.actualStart = a.actualStart;
+    if (a.actualEnd) draft.actualEnd = a.actualEnd;
+  }
   const start = s.projectStart;
   const byId = new Map(drafts.map((d) => [d.id, d]));
   const es = new Map<string, number>();
@@ -171,9 +189,13 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     let t = 0;
     for (const dep of d.dependsOn) t = Math.max(t, visit(dep));
     if (d.notBefore) t = Math.max(t, Math.round((parseISO(d.notBefore) - parseISO(start)) / 86_400_000));
+    t += d.delayDays ?? 0;
+    if (d.actualStart) t = Math.round((parseISO(d.actualStart) - parseISO(start)) / 86_400_000);
+    else if(d.actualEnd)t=Math.min(t,Math.round((parseISO(d.actualEnd)-parseISO(start))/86_400_000)-d.durationDays);
     es.set(id, t);
-    ef.set(id, t + d.durationDays);
-    return t + d.durationDays;
+    const end = d.actualEnd ? Math.round((parseISO(d.actualEnd) - parseISO(start)) / 86_400_000) : t + d.durationDays;
+    ef.set(id, end);
+    return end;
   };
   drafts.forEach((d) => visit(d.id));
   const finish = Math.max(0, ...ef.values());
@@ -186,7 +208,7 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     const d = byId.get(id)!;
     const succ = successors.get(id) ?? [];
     const lf = succ.length ? Math.min(...succ.map(lateStart)) : finish;
-    const v = lf - d.durationDays;
+    const v = lf - Math.max(0,ef.get(d.id)!-es.get(d.id)!);
     ls.set(id, v);
     return v;
   };
@@ -195,12 +217,14 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     const slack = lateStart(d.id) - es.get(d.id)!;
     return {
       id: d.id,
+      ...(d.actualStart ? {actualStart:d.actualStart} : {}),
+      ...(d.actualEnd ? {actualEnd:d.actualEnd} : {}),
       name: d.name,
       phase: d.phase,
       waveId: d.waveId,
       start: addDays(start, es.get(d.id)!),
       end: addDays(start, ef.get(d.id)!),
-      durationDays: d.durationDays,
+      durationDays: Math.max(0,ef.get(d.id)!-es.get(d.id)!),
       dependsOn: d.dependsOn,
       critical: slack <= 0,
       crew: d.crew,

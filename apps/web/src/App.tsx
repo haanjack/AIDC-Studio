@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { useApp, type PageId, type NavigationMode } from './store/appStore.ts';
+import { useRackDeviceFocus } from './app/resourceNav.ts';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { OverviewPanel } from './panels/OverviewPanel.tsx';
 import { SitePanel } from './panels/SitePanel.tsx';
@@ -27,6 +28,7 @@ import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useRead
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
 import { ProjectDialogs, ProjectTopbar } from './ui/ProjectMenu.tsx';
+import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
 import { ViewportToolbar } from './viewport/ViewportToolbar.tsx';
@@ -88,10 +90,17 @@ export function App() {
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:600px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width:600px)');
+    const change = () => setNarrow(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
   const {
     project, hallId, page, panelWide, analysis3dOpen, analysis, toast, theme,
   } = s;
-  const navigationWidth = NAV_WIDTH[s.navigationMode];
+  const navigationWidth = narrow ? 56 : NAV_WIDTH[s.navigationMode];
   const navigationWidthRef = useRef(navigationWidth);
   navigationWidthRef.current = navigationWidth;
   const [panelWidths, setPanelWidths] = useState<Partial<Record<PageId, number>>>({});
@@ -112,6 +121,10 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (shortcutBlocked(e) || useSettings.getState().open) return;
       const st = useApp.getState();
+      const deviceFocus = useRackDeviceFocus.getState();
+      const internalSelection = !!deviceFocus.key && deviceFocus.projectId === st.project.id
+        && st.selection.length === 1 && st.selection[0] === deviceFocus.rackId;
+      const walking = st.analysis3dOpen && st.cameraMode === 'fly';
       if (matchesShortcut('settings', e)) {
         e.preventDefault();
         useSettings.getState().show();
@@ -127,16 +140,16 @@ export function App() {
       } else if (e.key === 'Escape' && !st.analysis3dOpen) {
         st.select(null);
         st.setEditMode(false);
-      } else if (matchesShortcut('delete', e) && st.selection.length && st.page === 'layout') {
+      } else if (matchesShortcut('delete', e) && !internalSelection && st.selection.length && st.page === 'layout') {
         e.preventDefault();
         const ids = st.selection;
         st.update((d) => { d.equipment = d.equipment.filter((x) => !ids.includes(x.id)); });
         st.select(null);
-      } else if (matchesShortcut('rotate', e) && st.selection.length && st.editMode) {
+      } else if (matchesShortcut('rotate', e) && !walking && !internalSelection && st.selection.length && st.editMode) {
         e.preventDefault();
         const ids = st.selection;
         st.update((d) => { d.equipment.filter((x) => ids.includes(x.id)).forEach((x) => { x.rotationDeg = ((x.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270; }); });
-      } else if (matchesShortcut('focus', e) && st.selection.length === 1) {
+      } else if (matchesShortcut('focus', e) && !walking && st.selection.length === 1) {
         e.preventDefault();
         if (st.viewerApi) st.viewerApi.focusEquipment(st.selection[0]);
         else if (!st.panelWide || st.panelCollapsed) st.view2d.requestFrame({ space: st.view2d.mode, hallId: st.hallId, rect: null, selection: true });
@@ -181,8 +194,10 @@ export function App() {
 
   return (
     <div className="app" data-navigation={s.navigationMode} style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
-      <header className="topbar" data-readonly={readOnly ? '' : undefined}>
-        <div className="brand"><div className="brand-mark">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small></div>
+      <header className="topbar" data-home={s.atHome ? '' : undefined} data-readonly={readOnly ? '' : undefined}>
+        <button type="button" className="brand" aria-label={t('shell.topbar.home')} title={t('shell.topbar.home')} onClick={() => s.setHome(!s.atHome)}>
+          <div className="brand-mark">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
+        </button>
         <ProjectTopbar />
         <SettingsButton />
         <button className="btn ghost sm" title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => { if (window.confirm(t('shell.topbar.resetConfirm', { name: project.name }))) void s.resetProjectToTemplate('reference'); }}><Icon name="refresh" size={15} /></button>
@@ -205,7 +220,7 @@ export function App() {
         <HelpButton />
       </header>
 
-      {/* F4 expands the 2D view without starting the analysis window. */}
+      {s.atHome ? <HomeScreen /> : (
       <div className={`main ${panelWide && !s.panelCollapsed ? 'wide' : ''} ${s.panelCollapsed ? 'collapsed' : ''}`}>
         <PanelCollapseHandle />
         <nav className="nav" aria-label={t('shell.nav.aria')}>
@@ -213,7 +228,7 @@ export function App() {
             {NAV_GROUPS[p.id] && <div className="nav-group" data-nav-group={NAV_GROUPS[p.id]}>{t(`shell.nav.group.${NAV_GROUPS[p.id]}`)}</div>}
             <button data-nav-page={p.id} className={page === p.id ? 'active' : ''} aria-current={page === p.id ? 'page' : undefined}
               aria-label={t(p.label)} aria-describedby={`nav-hint-${p.id}`}
-              onClick={() => { s.setPage(p.id); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }}
+              onClick={() => { s.setPage(p.id); if (narrow) s.setPanelCollapsed(false); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }}
               title={`${t(p.label)} — ${t(`shell.nav.hint.${p.id}`)}`}>
               <Icon name={p.icon} size={22} />
               <span className="nav-copy"><span className="nav-label">{t(p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
@@ -232,8 +247,8 @@ export function App() {
               </div>
               <span className="spacer" style={{ flex: 1 }} />
               <PanelCollapseButton />
-              <button className="btn ghost sm" onClick={() => { writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={t(panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}>
-                <Icon name={panelWide ? 'layout' : 'expand'} size={15} />{t(panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
+              <button className="btn ghost sm" onClick={() => { if (narrow) { s.setPanelCollapsed(true); return; } writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}>
+                <Icon name={narrow || panelWide ? 'layout' : 'expand'} size={15} />{t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
               </button>
             </div>
             {/* polish v2 2차: read-only while another holder has the edit lock — navigation, view toggles, downloads and the assistant stay usable */}
@@ -263,6 +278,7 @@ export function App() {
           )}
         </div>
       </div>
+      )}
 
       <HelpDrawer page={page} />
       <AssistantDrawer />

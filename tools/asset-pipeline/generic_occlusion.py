@@ -114,7 +114,7 @@ new GLTFLoader().load(q.get('model'), (gltf) => {
 
 
 def gl_check(models_dir: Path, files: list[str], bodies: dict, three_dir: Path):
-    from render_thumbs import find_chrome
+    from render_thumbs import find_chrome, headless_gl_flags
 
     class H(http.server.SimpleHTTPRequestHandler):
         def do_GET(self):
@@ -152,9 +152,9 @@ def gl_check(models_dir: Path, files: list[str], bodies: dict, three_dir: Path):
             y0, y1 = bodies[f]
             for side in ('front', 'rear'):
                 url = f'http://127.0.0.1:{port}/occ.html?model=/models/{f}&side={side}&px=800&y0={y0}&y1={y1}'
-                cmd = [chrome, '--headless=new', '--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist',
+                cmd = [chrome, '--headless=new', '--no-sandbox', *headless_gl_flags(False), '--ignore-gpu-blocklist',
                        '--virtual-time-budget=20000', '--dump-dom', url]
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+                r = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=180)
                 title = r.stdout.split('<title>', 1)[1].split('</title>', 1)[0] if '<title>' in r.stdout else ''
                 if title.startswith('DONE '):
                     d = json.loads(title[5:].replace('&quot;', '"'))
@@ -218,7 +218,7 @@ def main(argv=None):
         bodies[f] = (y0, y1)
     rep = run(Path(args.models).resolve(), args.files, bodies, args.gl, Path(args.three), Path(args.maps) if args.maps else None, args.cols, args.rows, args.max_depth_mm)
     if args.json:
-        Path(args.json).write_text(json.dumps(rep, indent=1))
+        Path(args.json).write_text(json.dumps(rep, indent=1), encoding='utf-8', newline='\n')
     return 0 if rep['ok'] else 1
 
 

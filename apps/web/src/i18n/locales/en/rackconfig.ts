@@ -1,0 +1,26 @@
+const strings: Record<string,string> = {
+  "rackconfig.edit": "Edit rack configuration",
+  "rackconfig.seed": "Rack configuration to copy",
+  "rackconfig.blank": "New custom rack",
+  "rackconfig.basis": "Server count depends on height, power, cooling and networking reserves. Eight liquid-cooled or four air-cooled nodes are design presets, not fixed limits. Changing server count, node or frame recalculates placement.",
+  "rackconfig.customFrame": "Custom rack frame",
+  "rackconfig.frameName": "Frame name",
+  "rackconfig.form": "Rack standard",
+  "rackconfig.dim.w": "Width",
+  "rackconfig.dim.d": "Depth",
+  "rackconfig.dim.h": "Height",
+  "rackconfig.units": "Usable U/OU",
+  "rackconfig.emptyWeight": "Empty frame mass",
+  "rackconfig.frameHint": "Provide enough height for the U/OU pitch. Recheck floor clearances and clashes after changing frame dimensions. Cost and load rating need separate review.",
+  "rackconfig.scope": "Apply to",
+  "rackconfig.one": "This rack only",
+  "rackconfig.type": "All placed racks using this configuration",
+  "rackconfig.applyHint": "Save a project rack configuration and apply it to the selected scope. Power, cooling and networking are recalculated. Manual cable edits are retained for conflict review. Workload allocations and operating scenario inputs are not changed automatically.",
+  "rackconfig.apply": "Save and apply to racks",
+  "rackconfig.applied": "Applied the custom configuration to {n} racks.",
+  "rackconfig.applyError": "Could not apply the configuration. Check its ID and selected racks.",
+  "rackconfig.unsupported": "This rack cannot be reconstructed as repeated nodes. Choose another source or start a new custom rack.",
+  "rackconfig.powerWarning": "Including switches, {kw} kW exceeds the generic {cap} kW cooling planning guide. Saving is allowed; review actual supply, cooling and residual air capacity.",
+  "rackconfig.invalidFrame": "Frame height must cover U/OU pitch × usable units. Check width, depth, height, mass and unit count."
+};
+export default strings;

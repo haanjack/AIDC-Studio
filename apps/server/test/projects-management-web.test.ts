@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyProjectName, PROJECT_NAME_MAX, projectIdFor, projectNameError, projectSlug, uniqueProjectName } from '../../../packages/core/src/index.ts';
 import {
-  apiErrorInfo, buildProjectOptions, deleteBlockReason, deleteConfirmMatches, PROJECT_ACTION, pickFallbackProject, projectMenuAction,
+  apiErrorInfo, buildProjectOptions, deleteBlockReason, PROJECT_ACTION, pickFallbackProject, projectMenuAction,
 } from '../../web/src/app/projectMenu.ts';
 
 const labels = { new: '<New…>', delete: '[Delete]', trash: (n: number) => `Recently deleted… (${n})`, tooltip: (p: { name: string }) => `tip:${p.name}` };
@@ -59,6 +59,13 @@ describe('project dropdown options', () => {
     expect(buildProjectOptions({ ...base, trashCount: 0, canManage: true }).map((o) => o.kind)).toEqual(['project', 'project', 'separator', 'new', 'delete']);
     expect(buildProjectOptions({ ...base, trashCount: 3, canManage: false }).map((o) => o.value)).toEqual(['new-1', 'p1']);
   });
+
+  it('the Storage… entry appears only when the server advertises data-dir-settings', () => {
+    const base = { projects: [P('p1', 'One')], current: { id: 'p1', name: 'One' }, trashCount: 0, canManage: true, labels: { ...labels, storage: 'Storage…', storageTitle: 'tip' } };
+    expect(buildProjectOptions({ ...base, canStorage: true }).map((o) => o.kind)).toEqual(['project', 'separator', 'new', 'delete', 'storage']);
+    expect(buildProjectOptions(base).map((o) => o.kind)).toEqual(['project', 'separator', 'new', 'delete']);
+    expect(projectMenuAction(PROJECT_ACTION.storage)).toBe('storage');
+  });
 });
 
 describe('delete helpers', () => {
@@ -67,13 +74,6 @@ describe('delete helpers', () => {
     expect(pickFallbackProject(list, 'x')).toBe('c');
     expect(pickFallbackProject(list, 'c')).toBe('b');
     expect(pickFallbackProject([P('a', 'A')], 'a')).toBeUndefined();
-  });
-
-  it('confirmation: the full name, ignoring letter case and extra spaces', () => {
-    expect(deleteConfirmMatches('reference ai factory — gb300 nvl72', 'Reference AI Factory — GB300 NVL72')).toBe(true);
-    expect(deleteConfirmMatches('  Seoul   Campus ', 'Seoul Campus')).toBe(true);
-    expect(deleteConfirmMatches('Seoul', 'Seoul Campus')).toBe(false);
-    expect(deleteConfirmMatches('', '')).toBe(false);
   });
 
   it('disabled reasons in priority order', () => {

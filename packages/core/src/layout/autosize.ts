@@ -391,7 +391,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
   }
 
   // budgets
-  const mode = req.budgets ?? (req.autoSize ? 'fit' : 'hold');
+  const mode = d.planning?.mode === 'delivery' ? 'hold' : req.budgets ?? (req.autoSize ? 'fit' : 'hold');
   const before = { it: hall.itPowerBudgetKW, liquid: hall.liquidCoolingBudgetKW, air: hall.airCoolingBudgetKW, mva: d.site.utility.reduce((s, f) => s + f.capacityMVA, 0) };
   const t = hallBudgetTargets(d, a, hallId);
   let utility: AutoSizeReport['budgets']['utility'];

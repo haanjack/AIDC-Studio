@@ -1,16 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { findCatalogItem } from '@aidc/core';
-import { equipmentKW, inletValues, rackPowerValues } from '../app/derived.ts';
-import { fmtPower } from '../app/format.ts';
+import { inletValues, rackPowerValues } from '../app/derived.ts';
+import { ResourceInspector } from '../inspector/ResourceInspector.tsx';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
 import { downloadBlob } from '../view2d/runtime.ts';
 import { Icon } from '../ui/icons.tsx';
+import { cfdGradientCss, valueGradientCss } from '../viewer/colormap.ts';
 import { ViewportPanes } from './ViewportPanes.tsx';
 import { ViewportToolbar } from './ViewportToolbar.tsx';
 
 export function AnalysisWindow() {
-  const { project, hallId, colorMode, thermal, selection, viewerApi, closeAnalysis3D, select, setPage } = useApp();
+  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D } = useApp();
   const t = useT();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -22,9 +22,15 @@ export function AnalysisWindow() {
     if (colorMode === 'inlet-temp') return inletValues(thermal.metrics);
     return null;
   }, [colorMode, project, hallId, thermal.metrics]);
-  const equipment = selection.length === 1 ? project.equipment.find((item) => item.id === selection[0] && item.hallId === hallId) : undefined;
-  const item = equipment ? findCatalogItem(equipment.catalogId) : undefined;
-  const temperature = equipment ? thermal.metrics?.racks.find((row) => row.id === equipment.id) : undefined;
+  const legend = previewProject ? null : rack ? {
+    label: colorMode === 'power' ? 'shell.legend.rackPower' : 'shell.legend.rackInlet',
+    range: rack.range,
+    gradient: valueGradientCss(),
+  } : field && overlays.thermal.mode !== 'off' ? {
+    label: 'shell.legend.airTemp',
+    range: overlays.thermal.rangeC,
+    gradient: cfdGradientCss(),
+  } : null;
   const filename = `${project.id}-${hallId}`;
 
   useLayoutEffect(() => {
@@ -87,10 +93,11 @@ export function AnalysisWindow() {
         <div className="analysis-title">
           <h2 id="analysis-window-title">{t('shell.analysis.open')}</h2>
           <span>{hall?.name}</span>
+          {previewProject && <span>{t('layout.review.ready')}</span>}
         </div>
         <div className="analysis-actions">
-          <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage} title={t('docs.export.screenshot')}><Icon name="camera" size={14} />PNG</button>
-          <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>
+          {!previewProject && <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage} title={t('docs.export.screenshot')}><Icon name="camera" size={14} />PNG</button>}
+          {!previewProject && <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>}
           <button className="btn sm" data-analysis-close onClick={closeAnalysis3D} autoFocus>{t('shell.analysis.close')}</button>
         </div>
       </header>
@@ -98,15 +105,16 @@ export function AnalysisWindow() {
       <div className="viewport analysis-body">
         <ViewportPanes analysis field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
         <ViewportToolbar analysis />
-        {equipment && item && (
-          <aside className="viewport-inspector glass analysis-inspector" data-analysis-selection>
-            <div className="row"><strong className="mono grow">{equipment.tag}</strong><button className="btn ghost sm" aria-label={t('shell.analysis.clearSelection')} onClick={() => select(null)}>×</button></div>
-            <div className="secondary">{item.name}</div>
-            <div className="hint">{fmtPower(equipmentKW(equipment.catalogId, equipment.loadFactor ?? 1))} · ({equipment.position.x.toFixed(2)}, {equipment.position.y.toFixed(2)}) m · {equipment.rotationDeg}°</div>
-            {temperature && <div className="hint">{t('shell.inspector.inlet', { inlet: temperature.inletMaxC.toFixed(1), exhaust: temperature.exhaustC.toFixed(1) })}</div>}
-            <button className="btn sm" onClick={() => { closeAnalysis3D(); setPage('layout'); }}>{t('shell.inspector.editInLayout')}</button>
-          </aside>
+        {legend && (
+          <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>
+            <div className="secondary" style={{ fontSize: 11.5, marginBottom: 4 }}>{t(legend.label)}</div>
+            <div style={{ height: 8, borderRadius: 4, background: legend.gradient }} />
+            <div className="row" style={{ justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+              {legend.range.map((value, index) => <span key={index}>{value.toFixed(1)}</span>)}
+            </div>
+          </div>
         )}
+        {!previewProject && <ResourceInspector />}
       </div>
     </dialog>
   );

@@ -8,6 +8,8 @@
 node_modules/
 /apps/web/dist/
 dist/
+dist-release/
+.release/
 .vite/
 __pycache__/
 *.pyc

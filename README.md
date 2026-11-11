@@ -138,9 +138,9 @@ npm run server          # -> http://localhost:8787
 Optional asset regeneration:
 
 ```bash
-python3 -m venv tools/asset-pipeline/.venv
-tools/asset-pipeline/.venv/bin/pip install -r tools/asset-pipeline/requirements.txt
-tools/asset-pipeline/.venv/bin/python tools/asset-pipeline/build_all.py
+python3 -m venv tools/asset-pipeline/.venv      # Windows: py -m venv tools/asset-pipeline/.venv
+tools/asset-pipeline/.venv/bin/pip install -r tools/asset-pipeline/requirements.txt      # Windows: tools/asset-pipeline/.venv/Scripts/pip
+npm run assets                                  # picks the venv python via tools/asset-pipeline/run.mjs
 ```
 
 Docker uses a two-stage build and installs only production server dependencies in the runtime image:
@@ -148,6 +148,33 @@ Docker uses a two-stage build and installs only production server dependencies i
 ```bash
 docker compose up --build   # -> http://localhost:8787
 ```
+
+Native release packages (no Docker on the target host) are built with `npm run release`:
+
+```bash
+npm run release                                    # Windows + Linux, server + desktop
+npm run release -- --platform win                   # Windows server ZIP + desktop portable ZIP
+npm run release -- --platform linux                 # Linux server + desktop tar.gz
+npm run release -- --platform win --require-installers  # Windows host with Inno Setup: also require both setup.exe files
+npm run release -- --platform win --edition desktop # Windows desktop only
+```
+
+| artifact | install |
+|---|---|
+| `aidc-studio-<version>-desktop-win64-setup.exe` | **Electron desktop app — fully standalone (no Node.js needed)**: Inno Setup installer with Start Menu / Desktop icons |
+| `aidc-studio-<version>-desktop-win64-portable.zip` | desktop app, portable — extract and run `AIDC Studio.exe` |
+| `aidc-studio-<version>-desktop-linux64.tar.gz` | desktop app for Linux — extract, run `aidc-studio-desktop/aidc-studio` |
+| `aidc-studio-<version>-setup-win64.exe` | server edition, Inno Setup installer: Start Menu / Desktop icons, *Apps & features* entry, uninstaller (data kept). Requires Node.js 24 (checked by the installer). |
+| `aidc-studio-<version>-win64.zip` | server edition, portable — extract, run `start.bat` |
+| `aidc-studio-<version>-linux64.tar.gz` | server edition — extract, `sh install.sh` — application-menu icon + `aidc-studio` command, data in `~/.local/share/aidc-studio` |
+
+The desktop edition wraps the same payload in an Electron shell (one window, no browser UI, server log +
+projects in the user data folder). The server-edition launchers open the app in its own window (Chromium app
+mode; the web app is an installable PWA) next to the server console. Each archive carries the prebuilt web
+app, the precompiled server (plain ESM JavaScript, no build tools) and the production dependencies — the same
+layout as the container image. Building the installers needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install JRSoftware.InnoSetup`) and the desktop edition needs `@electron/packager` (devDependency);
+Portable Windows ZIPs can also be built on Linux. Installers require a Windows host with Inno Setup; `--require-installers` fails if the compiler is missing. The desktop build requires `@electron/packager`. The **Windows release** GitHub Actions workflow builds both editions, checks their packaged servers on Windows, and tests the desktop installer. See `tools/release/README-RELEASE.md`.
 
 ## Verification
 

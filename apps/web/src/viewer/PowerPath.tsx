@@ -3,15 +3,16 @@
 // unless the user prefers reduced motion, dropped racks dimmed, capped / bypass / single-path rack plates) and
 // one-line ↔ 3D highlighting. Geometry is merged per material (a handful of draw calls regardless of hall size).
 // r4 A1 (G7): the geometry comes from the circuit / feeder / tap-off / electrical-room scene prims; the analysis paths only colour them.
-// Mounted in Viewer3D inside the hall group when `overlays.powerPaths` is true. The viewer stays store- and i18n-free:
-// the only text is technical abbreviations (SWBD A/B, kW).
+// Mounted in Viewer3D inside the hall group when `overlays.powerPaths` is true.
+// Derived room equipment is visual detail of the existing sizing result, not additional engineering inventory.
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
-import { buildPowerPlane, primAabb, type Hall, type HallPrims, type PowerPath, type PowerRoom, type PowerScenarioResult, type Prim, type Project } from '@aidc/core';
+import { buildPowerPlane, primAabb, electricalRoomContents, resolveCatalog, type Hall, type HallPrims, type PowerPath, type PowerRoom, type PowerScenarioResult, type Prim, type Project } from '@aidc/core';
 import { mergeParts, partsByMat, POWER_SIDE_COLORS, POWER_STATE_COLORS, powerPlaneParts } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
+import {ElectricalRoomEquipment,ElectricalRoomLabel} from './ElectricalRoomEquipment.tsx';
+import {useT} from '../i18n/index.ts';
 
 export { POWER_SIDE_COLORS, POWER_STATE_COLORS } from './geometry/primMeshes.ts';
 export { Penetrations } from './Penetrations.tsx';
@@ -22,6 +23,7 @@ export interface PowerPathOverlayProps {
   /** scene prims of the hall (pod detail: tap-off drop bars) */
   prims: HallPrims | null;
   paths?: PowerPath[];
+  showLabels?: boolean;
   /** sized electrical rooms from the analysis (analysis.power.rooms); with `paths` the overlay never builds its own power plane */
   rooms?: PowerRoom[];
   highlightIds?: string[];
@@ -33,10 +35,15 @@ const isPower = (p: Prim) => POWER.has(p.emitter) && (p.emitter !== 'tapoff' || 
 const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const noRaycast = () => null;
 
-export function PowerPathOverlay({ hall, project, prims, paths, highlightIds, scenario }: PowerPathOverlayProps) {
+export function PowerPathOverlay({ hall, project, prims, paths, rooms: sizedRooms, highlightIds, scenario, showLabels=true }: PowerPathOverlayProps) {
+  const t=useT();
   // polish v2 2차 (QA m8): reuse analysis.power.paths; only a viewer without an analysis builds the plane (once, memoised) for colours
   const fallback = useMemo(() => (paths ? null : buildPowerPlane(project)), [paths, project]);
   const allPaths = paths ?? fallback?.paths ?? [];
+  const contents=useMemo(()=>{
+    const ups=resolveCatalog(project).items.get(project.power.upsCatalogId);
+    return (sizedRooms??fallback?.rooms??[]).filter(room=>room.hallId===hall.id&&room.switchboardSections!==undefined).map(room=>({room,rect:room.rect,side:room.side,...electricalRoomContents(room,ups,allPaths)}));
+  },[sizedRooms,fallback,project,hall.id,allPaths]);
   const sub = usePrimSubset(prims, isPower);
 
   const geo = useMemo(() => {
@@ -88,23 +95,24 @@ export function PowerPathOverlay({ hall, project, prims, paths, highlightIds, sc
 
   return (
     <group name="aidc-power-plane">
+      <ElectricalRoomEquipment rooms={contents} showLabels={showLabels}/>
       {(['runs', 'feeders', 'taps', 'plates'] as const).map((k) => (geo[k] ? <mesh key={k} geometry={geo[k]!} material={mats.colored} raycast={noRaycast} /> : null))}
       {geo.over && <mesh geometry={geo.over} material={mats.over} raycast={noRaycast} />}
       {geo.glow && <mesh geometry={geo.glow} material={mats.glow} raycast={noRaycast} renderOrder={2} />}
       {geo.veil && <mesh geometry={geo.veil} material={mats.veil} raycast={noRaycast} renderOrder={3} />}
-      {geo['rooms-A'] && <mesh geometry={geo['rooms-A']} material={mats.roomA} raycast={noRaycast} renderOrder={1} />}
-      {geo['rooms-B'] && <mesh geometry={geo['rooms-B']} material={mats.roomB} raycast={noRaycast} renderOrder={1} />}
+      {geo['rooms-A'] && !contents.some(c=>c.side==='A'&&c.units.length) && <mesh geometry={geo['rooms-A']} material={mats.roomA} raycast={noRaycast} renderOrder={1} />}
+      {geo['rooms-B'] && !contents.some(c=>c.side==='B'&&c.units.length) && <mesh geometry={geo['rooms-B']} material={mats.roomB} raycast={noRaycast} renderOrder={1} />}
       {roomEdges.A && <lineSegments geometry={roomEdges.A} material={mats.edgeA} raycast={noRaycast} />}
       {roomEdges.B && <lineSegments geometry={roomEdges.B} material={mats.edgeB} raycast={noRaycast} />}
-      {rooms.map((r) => {
+      {showLabels&&rooms.map((r) => {
         const b = primAabb(r);
         const side = r.meta?.side === 'B' ? 'B' : 'A';
+        const content=contents.find(c=>c.room.id===r.refId);
         return (
-          <Html key={r.id} position={[(b.min.x + b.max.x) / 2, b.max.z + 0.3, -(b.min.y + b.max.y) / 2]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-            <div style={{ background: 'rgba(10,14,18,0.85)', border: `1px solid ${POWER_SIDE_COLORS[side]}`, borderRadius: 4, padding: '2px 6px', color: '#dfe6ee', font: '11px/1.3 system-ui, sans-serif', whiteSpace: 'nowrap' }}>
+          <ElectricalRoomLabel key={r.id} position={[(b.min.x + b.max.x) / 2, b.max.z + 0.3, -(b.min.y + b.max.y) / 2]} accent={POWER_SIDE_COLORS[side]}>
               SWBD {side} · {Math.round(roomKW(String(r.meta?.switchboardId ?? ''), side)).toLocaleString('en-US')} kW
-            </div>
-          </Html>
+              {content&&<><div>{t('power.room.contents',{sections:content.room.switchboardSections??0,ups:content.room.upsModules??0,batteries:content.room.batteryCabinets??0})}</div><small>{t('power.room.estimate')}</small>{content.missing>0&&<div style={{color:'var(--warning)'}}>{t('power.room.missing',{n:content.missing})}</div>}</>}
+          </ElectricalRoomLabel>
         );
       })}
     </group>

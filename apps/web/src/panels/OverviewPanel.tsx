@@ -8,6 +8,9 @@ import { hasKey, useT } from '../i18n/index.ts';
 import { openIpMap } from '../app/networkNav.ts';
 // stream E (P5): one-time catalog data notice and standards parameter checks view
 import { DataChangeNotice } from '../ui/DataChangeNotice.tsx';
+import {PlanningContext} from '../planning/PlanningContext.tsx';
+import {CapacityCandidates} from '../planning/CapacityCandidates.tsx';
+import {RackReadiness} from '../planning/RackReadiness.tsx';
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
 
 export function OverviewPanel() {
@@ -63,13 +66,16 @@ export function OverviewPanel() {
             <button className="btn sm" onClick={() => document.getElementById('overview-design-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('overview.task.issues', { n: s.errors + s.warnings })}</button>
           </div>
         </div>
+      <PlanningContext />
+      <CapacityCandidates />
+      <RackReadiness />
       </div>
 
       <div className="grid-3" style={{ marginTop: 10 }}>
         <Stat label={t('overview.stat.itLoad')} value={`${fmt2(s.itMW)} MW`} delta={t('overview.stat.facility', { v: fmt2(s.facilityMW) })} />
         <Stat label={<><Term id="pue">PUE</Term> {t('overview.stat.design')}</>} value={fmt2(s.pue)} delta={t('overview.stat.coolingPpue', { v: fmt2(analysis.cooling.partialPue) })} />
         <Stat label={<Term id="capex-opex">CAPEX</Term>} value={fmtMoney(s.capexUSD, project.pricing)} delta={t('overview.stat.perGpu', { v: fmtMoney(analysis.cost.usdPerGpu, project.pricing) })} />
-        <Stat label={<Term id="rfs">{t('overview.stat.rfs')}</Term>} value={fmtDate(s.readyForService)} delta={t('overview.stat.start', { date: fmtDate(project.schedule.projectStart) })} />
+        <Stat label={<Term id="rfs">{t('overview.stat.rfs')}</Term>} value={project.planning?.mode==='delivery'?fmtDate(s.readyForService):'—'} delta={project.planning?.mode==='delivery'?t('overview.stat.start', { date: fmtDate(project.schedule.projectStart) }):t('planning.optionalSchedule')} />
         <Stat label={<Term id="capex-opex">{t('overview.stat.tco5y')}</Term>} value={fmtMoney(analysis.cost.tcoUSD5y, project.pricing)} delta={t('overview.stat.energy', { v: fmtInt(analysis.cost.energyMWhPerYear) })} />
         <Stat
           label={t('overview.stat.validation')}

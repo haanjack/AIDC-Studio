@@ -56,7 +56,7 @@ def _cfg(usd_rel: str, kind: str) -> dict:
 def _credits(out: Path, entries: list[dict]):
     """Append / replace generic entries in assets/CREDITS.json without disturbing entries written by other streams."""
     path = out / 'CREDITS.json'
-    data = json.loads(path.read_text()) if path.exists() else {}
+    data = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     if isinstance(data, list):
         items, wrapper = data, None
     else:
@@ -76,7 +76,7 @@ def _credits(out: Path, entries: list[dict]):
     items[:] = [e for e in items if not (isinstance(e, dict) and stale(e))] + entries
     if wrapper is not None:
         wrapper.setdefault('note', 'Provenance and licence of every file under apps/web/public/assets.')
-    path.write_text(json.dumps(wrapper if wrapper is not None else items, indent=2) + '\n')
+    path.write_text(json.dumps(wrapper if wrapper is not None else items, indent=2) + '\n', encoding='utf-8', newline='\n')
     print(f'[credits] {path}: {len(entries)} generic entries')
 
 
@@ -91,7 +91,7 @@ def main(argv=None):
     ap.add_argument('--json', default=None, help='write the build report (sizes, occlusion) here')
     args = ap.parse_args(argv)
     spec_path = Path(args.spec).resolve()
-    spec = json.loads(spec_path.read_text())
+    spec = json.loads(spec_path.read_text(encoding='utf-8'))
     out = Path(args.out).resolve()
     models_dir = out / 'models'
     usd_dir = out / 'usd' / 'Generic'
@@ -174,7 +174,7 @@ def main(argv=None):
     if failures:
         print('[generic-build] FAILED:', failures, file=sys.stderr)
         if args.json:
-            Path(args.json).write_text(json.dumps({'failures': failures, 'models': reports}, indent=1))
+            Path(args.json).write_text(json.dumps({'failures': failures, 'models': reports}, indent=1), encoding='utf-8', newline='\n')
         return 1
 
     generic_manifest.write(out, reports, {'generic': {
@@ -193,7 +193,7 @@ def main(argv=None):
                                 'generated': True, 'modified': False})
     _credits(out, credits)
     if args.json:
-        Path(args.json).write_text(json.dumps({'failures': [], 'models': reports, 'occlusion': occ}, indent=1))
+        Path(args.json).write_text(json.dumps({'failures': [], 'models': reports, 'occlusion': occ}, indent=1), encoding='utf-8', newline='\n')
     print('[generic-build] OK:', ', '.join(r['name'] for r in reports))
     return 0
 

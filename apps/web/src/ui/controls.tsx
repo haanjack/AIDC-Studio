@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Issue, Severity, SpecSource } from '@aidc/core';
 import { Icon } from './icons.tsx';
 import { useIssueText, useT } from '../i18n/index.ts';
@@ -18,11 +18,11 @@ export function Section({ title, actions, children }: { title: ReactNode; action
 }
 
 /** `hint`: a string becomes the tooltip (title); any other node is rendered as a visible hint line under the control. */
-export function Field({ label, children, hint }: { label: ReactNode; children: ReactNode; hint?: ReactNode }) {
+export function Field({ label, children, hint, controlId }: { label: ReactNode; children: ReactNode; hint?: ReactNode; controlId?: string }) {
   const tip = typeof hint === 'string' ? hint : undefined;
   return (
     <div className="field" title={tip}>
-      <label>{label}</label>
+      <label htmlFor={controlId}>{label}</label>
       <div>{children}</div>
       {hint !== undefined && tip === undefined && hint !== null && <div className="hint" style={{ marginTop: 3 }}>{hint}</div>}
     </div>
@@ -35,6 +35,7 @@ export function NumberField({
 }: {
   label: ReactNode; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; disabled?: boolean;
 }) {
+  const controlId=useId();
   const shown = digits != null ? Number(value.toFixed(digits)) : value;
   const [text, setText] = useState(String(shown));
   useEffect(() => setText(String(shown)), [shown]);
@@ -47,10 +48,10 @@ export function NumberField({
     else setText(String(shown));
   };
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} controlId={controlId}>
       <div className="with-unit">
         <input
-          type="number" value={text} step={step} min={min} max={max} disabled={disabled}
+          id={controlId} type="number" value={text} step={step} min={min} max={max} disabled={disabled}
           onChange={(e) => setText(e.target.value)} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
@@ -61,12 +62,13 @@ export function NumberField({
 }
 
 export function TextField({ label, value, onChange, hint, type = 'text' }: { label: ReactNode; value: string; onChange: (v: string) => void; hint?: ReactNode; type?: 'text' | 'date' }) {
+  const controlId=useId();
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} controlId={controlId}>
       <input
-        type={type} value={text} onChange={(e) => { setText(e.target.value); if (type === 'date') onChange(e.target.value); }}
+        id={controlId} type={type} value={text} onChange={(e) => { setText(e.target.value); if (type === 'date') onChange(e.target.value); }}
         onBlur={() => text !== value && onChange(text)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       />
     </Field>
@@ -76,16 +78,17 @@ export function TextField({ label, value, onChange, hint, type = 'text' }: { lab
 export interface Option<T extends string | number> { value: T; label: string; /** optional <optgroup> label; when any option carries one the select renders groups */ group?: string }
 
 export function SelectField<T extends string | number>({ label, value, options, onChange, hint }: { label: ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: ReactNode }) {
+  const controlId=useId();
   return (
-    <Field label={label} hint={hint}>
-      <Select value={value} options={options} onChange={onChange} />
+    <Field label={label} hint={hint} controlId={controlId}>
+      <Select id={controlId} value={value} options={options} onChange={onChange} />
     </Field>
   );
 }
 
-export function Select<T extends string | number>({ value, options, onChange }: { value: T; options: Option<T>[]; onChange: (v: T) => void }) {
+export function Select<T extends string | number>({ value, options, onChange, id }: { id?: string; value: T; options: Option<T>[]; onChange: (v: T) => void }) {
   return (
-    <select
+    <select id={id}
       value={String(value)}
       onChange={(e) => {
         const o = options.find((x) => String(x.value) === e.target.value);

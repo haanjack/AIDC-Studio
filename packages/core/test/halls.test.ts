@@ -25,7 +25,7 @@ function danglingHallRefs(p: Project): string[] {
 }
 
 describe('halls.ts — add / rename / duplicate / remove', () => {
-  it('adds an empty hall with the next letter, a unique id, copied tile size / heights and no overlap', () => {
+  it('adds an empty hall with the next available name, a unique id, copied tile size / heights and no overlap', () => {
     const p = ref();
     const first = p.halls[0];
     const { project: q, hallId } = addHall(p);
@@ -36,7 +36,7 @@ describe('halls.ts — add / rename / duplicate / remove', () => {
     // "Data Hall B (Phase 2)" already takes letter B
     const named = { ...p, halls: [{ ...first, name: 'Data Hall A' }, { ...first, id: 'x', name: 'Data Hall B (Phase 2)' }] };
     expect(nextHallName(named)).toBe('Data Hall C');
-    expect(nextHallName({ ...p, halls: [{ ...first, name: 'Hall North' }] })).toBe('Data Hall A');
+    expect(nextHallName({ ...p, halls: [{ ...first, name: 'Hall North' }] })).toBe('Hall 1');
     expect(p.halls.map((x) => x.name)).not.toContain(h.name);
     expect(h.width).toBe(first.width);
     expect(h.depth).toBe(first.depth);
@@ -61,6 +61,26 @@ describe('halls.ts — add / rename / duplicate / remove', () => {
     const id = p.halls[0].id;
     expect(renameHall(p, id, '  Hall North ').halls[0].name).toBe('Hall North');
     expect(renameHall(p, id, '   ').halls[0].name).toBe(p.halls[0].name);
+  });
+
+  it('uses numbered names for new halls and retains the legacy letter sequence', () => {
+    const p = ref(), first = p.halls[0];
+    expect(nextHallName({ ...p, halls: [{ ...first, name: 'Example Hall 1' }] })).toBe('Hall 1');
+    expect(nextHallName({ ...p, halls: [{ ...first, name: 'Hall 1' }, { ...first, id: 'hall-3', name: 'Hall 3' }] })).toBe('Hall 2');
+    expect(nextHallName({ ...p, halls: [{ ...first, name: '상면 1' }] })).toBe('상면 2');
+  });
+
+  it('renames linked space metadata without changing ids, geometry or equipment references', () => {
+    const p = ref(), h = p.halls[0];
+    p.facilitySpaces = [{ ...h, id: 'space-primary', kind: 'data-hall', building: 'B1', level: 'L1', hallId: h.id }];
+    const q = renameHall(p, h.id, '  Seoul West Inference  ');
+    expect(q.halls[0]).toEqual({ ...h, name: 'Seoul West Inference' });
+    expect(q.facilitySpaces![0]).toEqual({ ...p.facilitySpaces[0], name: 'Seoul West Inference' });
+    expect(q.equipment).toBe(p.equipment);
+    expect(p.halls[0].name).toBe('Example Hall 1');
+    expect(renameHall(q, h.id, q.halls[1].name.toUpperCase())).toBe(q);
+    expect(renameHall(q, h.id, '  ')).toBe(q);
+    expect(renameHall(q, 'missing', 'Test')).toBe(q);
   });
 
   it('duplicates with layout: unique ids everywhere, references remapped, analysis sees both halls', () => {

@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
+import {rackFrontView} from './rackFrontView.ts';
+import { walkPitch, walkElevation } from './walkNavigation.ts';
+import { orbitYawPosition } from './orbitNavigation.ts';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -20,14 +23,14 @@ import { shortcutKeys, useShortcuts } from '../app/shortcuts.ts';
 import { hallCameraViews, hallViewKey } from '../app/hallViewCache.ts';
 
 export interface RigHandle {
-  focus(id: string): void;
+  focus(id: string,view?:'front'): void;
   flyTo(pose: Partial<CameraPose>, dur?: number): void;
   getPose(): CameraPose;
 }
 
 /**
  * Fly-mode key map (PROPOSAL-v2 §3.9). Codes are KeyboardEvent.code values so the layout is language independent.
- * Shift + forward/back = up/down, Shift + left/right = fast strafe. Wheel changes the speed. Replace entries with
+ * Shift + forward/back adjusts height, Shift + left/right increases strafe speed, and the wheel adjusts movement speed.
  * Settings uses the same persisted map as the rest of the application.
  */
 export interface FlyKeymap {
@@ -37,6 +40,8 @@ export interface FlyKeymap {
   right: string[];
   yawLeft: string[];
   yawRight: string[];
+  lookUp: string[];
+  lookDown: string[];
   modifier: string[];
 }
 export const FLY_KEYMAP: FlyKeymap = {
@@ -46,6 +51,8 @@ export const FLY_KEYMAP: FlyKeymap = {
   right: shortcutKeys('view3d.right'),
   yawLeft: shortcutKeys('view3d.yawLeft'),
   yawRight: shortcutKeys('view3d.yawRight'),
+  lookUp: shortcutKeys('view3d.lookUp'),
+  lookDown: shortcutKeys('view3d.lookDown'),
   modifier: ['ShiftLeft', 'ShiftRight'],
 };
 export function setFlyKeymap(patch: Partial<FlyKeymap>) {
@@ -55,6 +62,7 @@ useShortcuts.subscribe(() => {
   setFlyKeymap({
     forward: shortcutKeys('view3d.forward'), back: shortcutKeys('view3d.back'), left: shortcutKeys('view3d.left'), right: shortcutKeys('view3d.right'),
     yawLeft: shortcutKeys('view3d.yawLeft'), yawRight: shortcutKeys('view3d.yawRight'),
+    lookUp: shortcutKeys('view3d.lookUp'), lookDown: shortcutKeys('view3d.lookDown'),
   });
 });
 /** Eye height of the walkthrough presets (m) — ISO 7250 standing eye height of an average adult. */
@@ -128,6 +136,7 @@ export function CameraRig({
   nonce,
   rigRef,
   mode = 'orbit',
+  persistView = true,
 }: {
   hall: Hall;
   project: Project;
@@ -135,6 +144,7 @@ export function CameraRig({
   nonce?: number;
   rigRef: MutableRefObject<RigHandle | null>;
   mode?: CameraMode;
+  persistView?: boolean;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const camera = useThree((s) => s.camera);
@@ -146,10 +156,16 @@ export function CameraRig({
   const viewKey = hallViewKey(project.id, hall.id);
   const previousViewKey = useRef<string | null>(null);
   // Save before the next hall's passive camera effect runs, and when the viewport is hidden.
-  useLayoutEffect(() => () => {
-    const target = controls.current?.target ?? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
-    hallCameraViews.set(viewKey, { position: camera.position.toArray(), target: target.toArray() });
-  }, [viewKey, camera]);
+  useLayoutEffect(() => {
+    if (!persistView) return;
+    return () => {
+      const target = controls.current?.target ?? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
+      hallCameraViews.set(viewKey, { position: camera.position.toArray(), target: target.toArray() });
+    };
+  }, [viewKey, camera, persistView]);
+  const originalNear=useRef(camera.near),frontNear=useRef<number|null>(null);
+  const restoreClipping=()=>{frontNear.current=null;if(controls.current)controls.current.maxPolarAngle=Math.PI*.495;if(camera.near!==originalNear.current){camera.near=originalNear.current;camera.updateProjectionMatrix();}};
+  useEffect(()=>()=>{camera.near=originalNear.current;camera.updateProjectionMatrix();},[camera]);
   // fly state (refs: no re-render per frame)
   const fly = useRef({ yaw: 0, pitch: 0, speed: 3, keys: new Set<string>(), look: false, lastX: 0, lastY: 0 });
   const modeRef = useRef<CameraMode>(mode);
@@ -164,6 +180,7 @@ export function CameraRig({
   };
 
   const goTo = (pos: THREE.Vector3, target: THREE.Vector3, dur = 1.1) => {
+    restoreClipping();
     // never animate to a non-finite pose (a NaN camera stays black); recover by jumping when the current pose is already non-finite
     if (![pos.x, pos.y, pos.z, target.x, target.y, target.z].every(Number.isFinite)) return;
     const c = controls.current;
@@ -186,7 +203,7 @@ export function CameraRig({
 
   useEffect(() => {
     const hallChanged = previousViewKey.current !== viewKey;
-    const saved = hallChanged ? hallCameraViews.get(viewKey) : undefined;
+    const saved = persistView && hallChanged ? hallCameraViews.get(viewKey) : undefined;
     if (saved) goTo(new THREE.Vector3(...saved.position), new THREE.Vector3(...saved.target), 0);
     else {
       const { pos, target } = presetPose(preset, hall, project, size.width / Math.max(1, size.height));
@@ -195,7 +212,7 @@ export function CameraRig({
     previousViewKey.current = viewKey;
     first.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, nonce, viewKey]);
+  }, [preset, nonce, viewKey, persistView]);
 
   // default fly speed scales with the hall (≈ walking pace in a 60 m hall)
   useEffect(() => {
@@ -238,12 +255,16 @@ export function CameraRig({
       // r4 (spec §3.3): ignore keys another scope consumed (defaultPrevented) or pressed inside a non-3D key scope (2D pane, Drawings)
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target) || !flyKeyAllowed(e)) return;
       const km = FLY_KEYMAP;
-      const all = modeRef.current === 'fly'
-        ? [...km.forward, ...km.back, ...km.left, ...km.right, ...km.yawLeft, ...km.yawRight, ...km.modifier]
-        : [...km.forward, ...km.back, ...km.left, ...km.right, ...km.modifier];
+      const all = [...km.forward, ...km.back, ...km.left, ...km.right, ...km.yawLeft, ...km.yawRight, ...km.modifier, ...(modeRef.current==='fly'?[...km.lookUp,...km.lookDown]:[])];
       if (!all.includes(e.code)) return;
+      // A short tap should visibly turn as well as a held key. Continuous turning happens in useFrame.
+      if (modeRef.current !== 'fly' && !f.keys.has(e.code) && controls.current?.enabled && (km.yawLeft.includes(e.code) || km.yawRight.includes(e.code))) {
+        const sign=km.yawLeft.includes(e.code)?1:-1;
+        const next=orbitYawPosition(camera.position,controls.current.target,sign*Math.PI/36);
+        camera.position.set(next.x,next.y,next.z);controls.current.update();
+      }
       f.keys.add(e.code);
-      anim.current = null;
+      anim.current = null;restoreClipping();
       if (!km.modifier.includes(e.code)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => f.keys.delete(e.code);
@@ -281,7 +302,7 @@ export function CameraRig({
       } else return;
       f.yaw -= dx * LOOK_DEG_PER_PX;
       f.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, f.pitch - dy * LOOK_DEG_PER_PX));
-      anim.current = null;
+      anim.current = null;restoreClipping();
     };
     const onPointerUp = (e: PointerEvent) => {
       if (e.button === 2) {
@@ -364,7 +385,7 @@ export function CameraRig({
       camera.getWorldDirection(dir);
       plane.setFromNormalAndCoplanarPoint(dir, anchor);
       grab = { anchor, pointerId: e.pointerId };
-      anim.current = null;
+      anim.current = null;restoreClipping();
       el.setPointerCapture?.(e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -390,7 +411,7 @@ export function CameraRig({
       const c = orbitReady();
       if (!c) return;
       e.preventDefault();
-      anim.current = null;
+      anim.current = null;restoreClipping();
       const now = performance.now();
       // keep the anchor while the cursor rests so a wheel burst zooms towards one world point
       if (!wheel || Math.abs(e.clientX - wheel.x) > 3 || Math.abs(e.clientY - wheel.y) > 3 || now - wheel.t > 250) {
@@ -436,12 +457,14 @@ export function CameraRig({
   }, [gl, camera, scene]);
 
   rigRef.current = {
-    focus(id: string) {
+    focus(id: string,view?:'front') {
       const e = project.equipment.find((q) => q.id === id);
-      if (!e) return;
+      if (!e||e.hallId!==hall.id) return;
       const item = findCatalogItem(e.catalogId);
+      if(view==='front'&&item){const pose=rackFrontView(e,item.dims,size.width/Math.max(1,size.height),camera instanceof THREE.PerspectiveCamera?camera.fov:45);goTo(P(pose.position.x,pose.position.y,pose.position.z),P(pose.target.x,pose.target.y,pose.target.z),.8);frontNear.current=pose.near;if(controls.current)controls.current.maxPolarAngle=Math.PI/2;return;}
       const d = item?.dims.d ?? 1.2;
       const h = item?.dims.h ?? 2;
+      const base=e.elevation??0;
       const f = frontVector(Number.isFinite(e.rotationDeg) ? e.rotationDeg : 0);
       const side = { x: -f.y, y: f.x };
       // Keep the eye inside the hall: a rack at a row end next to a wall would otherwise be framed from outside the wall
@@ -472,24 +495,25 @@ export function CameraRig({
           return { x, y, room: room(x, y), dist };
         }),
       );
-      const eyeZ = Math.max(h + 0.8, 2.6);
+      const eyeZ = base+Math.max(h + 0.8, 2.6);
       const best = candidates.find((c) => c.room >= 0 && !blocked(c.x, c.y));
       if (!best) {
         // oblique top view from the service side, above everything
         const ox = Math.min(W - margin, Math.max(margin, e.position.x + f.x * 4));
         const oy = Math.min(D - margin, Math.max(margin, e.position.y + f.y * 4));
-        goTo(P(ox, oy, h + 6), P(e.position.x, e.position.y, h * 0.5), 1.0);
+        goTo(P(ox, oy, base+h + 6), P(e.position.x, e.position.y, base+h * 0.5), 1.0);
         return;
       }
       const pos = P(best.x, best.y, eyeZ);
-      goTo(pos, P(e.position.x, e.position.y, h * 0.55), 1.0);
+      goTo(pos, P(e.position.x, e.position.y, base+h * 0.55), 1.0);
     },
     flyTo(pose, dur = 0.8) {
       const cur = this.getPose();
       const p = { ...cur, ...pose };
       const pos = P(p.x, p.y, p.z);
       const dir = dirFromYawPitch(p.yaw, p.pitch);
-      goTo(pos, pos.clone().addScaledVector(dir, 4), dur);
+      const distance=Number.isFinite(p.targetDistanceM)?Math.max(.1,Math.min(1500,p.targetDistanceM!)):4;
+      goTo(pos, pos.clone().addScaledVector(dir, distance), dur);
     },
     getPose() {
       camera.getWorldDirection(tmp.dir);
@@ -512,7 +536,7 @@ export function CameraRig({
         camera.lookAt(tmp.target);
         syncYawPitchFromCamera();
       } else if (c) c.update();
-      if (a.t >= 1) anim.current = null;
+      if (a.t >= 1) {anim.current = null;if(frontNear.current!==null){camera.near=frontNear.current;camera.updateProjectionMatrix();}}
       return;
     }
     if (!flyMode) {
@@ -522,6 +546,11 @@ export function CameraRig({
       const has = (codes: string[]) => codes.some((k) => f.keys.has(k));
       const fwd = (has(km.forward) ? 1 : 0) - (has(km.back) ? 1 : 0);
       const str = (has(km.right) ? 1 : 0) - (has(km.left) ? 1 : 0);
+      const turn = (has(km.yawLeft) ? 1 : 0) - (has(km.yawRight) ? 1 : 0);
+      if (turn) {
+        const next=orbitYawPosition(camera.position,c.target,turn*YAW_SPEED_DEG*Math.PI/180*Math.min(dt,.1));
+        camera.position.set(next.x,next.y,next.z);c.update();
+      }
       if (!fwd && !str) return;
       camera.getWorldDirection(tmp.dir);
       tmp.dir.y = 0;
@@ -549,6 +578,7 @@ export function CameraRig({
     const step = Math.min(dt, 0.1);
     if (has(km.yawLeft)) f.yaw += YAW_SPEED_DEG * step;
     if (has(km.yawRight)) f.yaw -= YAW_SPEED_DEG * step;
+    f.pitch=walkPitch(f.pitch,Number(has(km.lookUp))-Number(has(km.lookDown)),step);
     if (f.keys.size) {
       // horizontal forward (walkthrough): projected view direction; right = forward × up
       tmp.dir.set(Math.cos((f.yaw * Math.PI) / 180), 0, -Math.sin((f.yaw * Math.PI) / 180));
@@ -556,9 +586,10 @@ export function CameraRig({
       tmp.move.set(0, 0, 0);
       const fwd = (has(km.forward) ? 1 : 0) - (has(km.back) ? 1 : 0);
       const str = (has(km.right) ? 1 : 0) - (has(km.left) ? 1 : 0);
+      tmp.move.y=walkElevation(fwd,mod);
+      // Shift+W/S changes height; R/F pitches the view independently.
       if (mod) {
-        tmp.move.y += fwd; // Shift+W/S = up/down
-        tmp.move.addScaledVector(tmp.right, str * 3); // Shift+A/D = fast strafe
+        tmp.move.addScaledVector(tmp.right,str*3);
       } else {
         tmp.move.addScaledVector(tmp.dir, fwd);
         tmp.move.addScaledVector(tmp.right, str);
@@ -583,6 +614,7 @@ export function CameraRig({
   return (
     <OrbitControls
       ref={controls}
+      onStart={()=>{anim.current=null;restoreClipping();}}
       makeDefault
       enableDamping
       dampingFactor={0.12}

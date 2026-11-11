@@ -200,7 +200,7 @@ const power: Record<string, string> = {
   'power.sweep.title': 'N-1 스윕: 설비별 최악 단일 고장',
   'power.sweep.summary': '단일 고장 조건 {n}개 · 1개 이상에서 탈락한 랙 {dropped}',
 
-  'power.maxq.title': 'Max-Q · 묶인 전력',
+  'power.maxq.title': '전력 예산 최적화',
   'power.maxq.none': '전력 데이터가 있는 GPU 랙이 없습니다.',
   'power.maxq.budget': '할당 예산',
   'power.maxq.budgetDelta': '랙 {racks} × {kw}',
@@ -214,11 +214,11 @@ const power: Record<string, string> = {
   'power.maxq.gpusDelta': '정적 → 동적 ({pct})',
   'power.maxq.capDepth': '최악 제한 깊이',
   'power.maxq.capDelta': '모든 랙이 할당 전력까지 동시에 피크일 때',
-  'power.maxq.chart': 'MW당 GPU: 정적 Max-P vs 동적 Max-Q',
-  'power.maxq.static': '정적 Max-P',
-  'power.maxq.dynamic': '동적 Max-Q',
+  'power.maxq.chart': 'MW당 GPU: 고정 할당과 동적 수용',
+  'power.maxq.static': '고정 할당',
+  'power.maxq.dynamic': '동적 전력 배분',
   'power.maxq.staticMaxQ': '정적 Max-Q {q} kW',
-  'power.maxq.explain': '정적 할당은 워크로드가 덜 쓰더라도 랙마다 Max-P 전력을 예약하므로 그 차이가 묶인 전력이 됩니다. 동적 Max-Q(도메인 전력 서비스)는 실제 소비 기준으로 랙을 수용하고, 동시에 피크가 날 때만 전력을 제한합니다. 예시: 130 kW × 5 = 650 kW 예산, 소비 105 / 95 / 109 / 87 / 79 kW = 475 kW → 175 kW 묶임 → 110 kW 랙 1대 추가 (585 ≤ 650 kW).',
+  'power.maxq.explain': '정적 할당은 워크로드가 덜 쓰더라도 랙마다 정격 전력을 예약하므로 그 차이가 묶인 전력이 됩니다. 동적 전력 배분는 실제 소비 기준으로 랙을 수용하고, 동시에 피크가 날 때만 전력을 제한합니다. 예시: 130 kW × 5 = 650 kW 예산, 소비 105 / 95 / 109 / 87 / 79 kW = 475 kW → 175 kW 묶임 → 110 kW 랙 1대 추가 (585 ≤ 650 kW).',
   'power.maxq.vrBasis': 'Vera Rubin 할당 기준',
   'power.maxq.vr.docs': '227 kW Max-P (제조사 MaxLPS 문서)',
   'power.maxq.vr.blog': '136 kW → 101 kW Max-Q (MaxLPS 블로그)',
@@ -254,7 +254,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH 벽과 겹침',
   'power.rooms.conflict.cdu-gallery': 'CDU 갤러리와 겹침',
   'power.rooms.conflict.hall': '다른 홀과 겹침',
-  'power.rooms.hint': '깊이는 UPS 모듈 수와 풋프린트 표(추정)로 산정: 카탈로그 모듈 치수 + Li-ion 캐비닛 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 라인업마다 1.2 m 작업 공간. 비어 있는 벽이 있으면 CRAH / CDU 갤러리 벽을 피합니다.',
+  'power.rooms.hint': '카탈로그에 등록된 UPS 치수와 전·후·측면 여유 공간을 반영한 설치 예시입니다. 배터리 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 전면 작업 공간 최소 1.2 m, 그룹 간격 0.6 m는 계획 추정값입니다. 실제 시공은 해당 모델의 설치 가이드와 현장 조건을 바탕으로 전문가가 검토합니다.',
   'power.maxq.budgetBasis': '예산 기준',
   'power.maxq.budget.allocation': '랙 할당 합계 (기본값)',
   'power.maxq.budget.hall-budget': '홀 IT 예산 − GPU 외 IT',
@@ -263,6 +263,11 @@ const power: Record<string, string> = {
   'power.maxq.budgetHint': '기본값(할당 합계)은 벤더 예시를 재현하고, 홀 기준은 홀 수준에서 묶인 전력까지 포함합니다.',
   'power.maxq.util': '네트워크 몫({kw})을 뺀 워크로드 소비 = 할당의 {pct}.',
   'power.maxq.utilOver': '워크로드 소비가 할당을 초과합니다 ({pct}) — 할당 기준이 워크로드 피크보다 낮습니다.',
+  "power.room.topology": "점선: UPS→SWBD / 배터리→UPS · 실제 배선 경로 아님",
+  "power.room.group": "UPS {side}-{index} · 배터리 {batteries}대",
+  "power.room.contents": "배전반 {sections}면 · UPS {ups}대 · 배터리 {batteries}대",
+  "power.room.estimate": "설치 예시 · 작업 공간 추정값",
+  "power.room.missing": "장비 {n}개 배치 공간·입력 검토 필요"
 };
 
 export default power;

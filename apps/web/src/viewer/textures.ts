@@ -4,6 +4,15 @@ import * as THREE from 'three';
 
 const cache = new Map<string, THREE.Texture>();
 
+/** A small engraved-style generic device label, driven by its actual rack placement. */
+export function rackDeviceLabelTexture(label:string):THREE.Texture{
+ return cached(`device-label:${label}`,()=>{
+  const [canvas,ctx]=makeCanvas(512,64);ctx.fillStyle='#18232d';ctx.fillRect(0,0,512,64);
+  ctx.font='500 36px system-ui, sans-serif';ctx.fillStyle='#e7edf3';ctx.textBaseline='middle';ctx.fillText(label,12,33,488);
+  return toTexture(canvas);
+ });
+}
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -18,6 +18,13 @@ for (const f of kit) {
 }
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const hasPython = spawnSync('python3', ['--version']).status === 0;
+// the generated kit targets Linux hosts; on Windows only Git Bash understands `bash -n` (the PATH `bash` is often the WSL stub)
+const bashBin = (() => {
+  if (process.env.BASH && existsSync(process.env.BASH)) return process.env.BASH;
+  if (process.platform === 'win32')
+    return ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe', join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Git', 'bin', 'bash.exe')].find((p) => existsSync(p)) ?? null;
+  return 'bash';
+})();
 
 describe('test plan — layout', () => {
   it('has every stage, the pytest skeleton, inventory and README', () => {
@@ -30,9 +37,9 @@ describe('test plan — layout', () => {
     for (const f of kit) expect(f.content, f.path).not.toMatch(/undefined|NaN|\[object/);
   });
 
-  it('shell scripts pass bash -n', () => {
+  it.skipIf(!bashBin)('shell scripts pass bash -n', () => {
     for (const f of kit.filter((x) => x.path.endsWith('.sh'))) {
-      const r = spawnSync('bash', ['-n', join(dir, f.path)], { encoding: 'utf8' });
+      const r = spawnSync(bashBin!, ['-n', join(dir, f.path).replace(/\\/g, '/')], { encoding: 'utf8' });
       expect(r.status, `${f.path}: ${r.stderr}`).toBe(0);
     }
   });

@@ -1,43 +1,24 @@
+import { Html } from '@react-three/drei';
+import { findCatalogItem } from '@aidc/core';
 // Cable bundles from the core geometry (`cableRunPaths`, finish v2 2차; r4 A1: bundles step around interior columns and shafts).
 // Bundles are not scene prims (they need the network analysis and carry a 4 000-bundle budget per hall; spec A0 §6.3), but they read the
 // same core function as the wall audit, so what the audit checks is what the viewer draws.
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cableRunPaths, type CableRun, type CableTray, type Containment, type EquipmentInstance, type Hall, type Vec3, type WallPenetration } from '@aidc/core';
-import { fabricColor } from './colormap.ts';
+import { rackCableRoutePaths, type CableRun, type CableTray, type Containment, type EquipmentInstance, type Hall, type Vec3, type WallPenetration } from '@aidc/core';
+import {roundedPath} from './cableGeometry.ts';
+import {Line} from '@react-three/drei';
+import {CABLE_APPEARANCE,cableVisualKind} from './cableAppearance.ts';
 
-function roundedPath(points: THREE.Vector3[], radius = 0.14): THREE.CurvePath<THREE.Vector3> {
-  const path = new THREE.CurvePath<THREE.Vector3>();
-  const pts = points.filter((p, i) => i === 0 || p.distanceToSquared(points[i - 1]) > 1e-6);
-  if (pts.length < 2) return path;
-  let cur = pts[0].clone();
-  for (let i = 1; i < pts.length; i++) {
-    const p = pts[i];
-    if (i === pts.length - 1) {
-      path.add(new THREE.LineCurve3(cur, p.clone()));
-      break;
-    }
-    const next = pts[i + 1];
-    const dIn = p.clone().sub(cur);
-    const dOut = next.clone().sub(p);
-    const r = Math.min(radius, dIn.length() / 2, dOut.length() / 2);
-    const p1 = p.clone().add(dIn.normalize().multiplyScalar(-r));
-    const p2 = p.clone().add(dOut.normalize().multiplyScalar(r));
-    if (p1.distanceToSquared(cur) > 1e-8) path.add(new THREE.LineCurve3(cur, p1));
-    path.add(new THREE.QuadraticBezierCurve3(p1, p.clone(), p2));
-    cur = p2;
-  }
-  return path;
-}
 
 /**
  * Cable bundles: rows along X or Y, the 4 000-bundle budget per hall, row-less CRAH / CDU endpoints via the main tray, inter-hall trunks
  * to their trunk sleeve and out along the site pathway, detours around columns / shafts.
  */
-export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, containments }: { hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; allEquipment?: EquipmentInstance[]; sleeves?: WallPenetration[]; containments?: Containment[] }) {
+export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, containments,highlight=false,endLabels=[],lineMode=false,scaleOutFabric='' }: { hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; allEquipment?: EquipmentInstance[]; sleeves?: WallPenetration[]; containments?: Containment[];highlight?:boolean;lineMode?:boolean;scaleOutFabric?:string;endLabels?:{id:string;text:string}[] }) {
   const meshes = useMemo(() => {
-    const geo = cableRunPaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments });
+    const geo = rackCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments });
     const byColor = new Map<string, THREE.BufferGeometry[]>();
     const P = (p: Vec3) => new THREE.Vector3(p.x, p.z, -p.y);
     for (const c of geo.paths) {
@@ -45,9 +26,15 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
       const path = roundedPath(c.points.map(P), 0.14);
       const len = path.getLength();
       if (len < 0.05) continue;
-      const g = new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, Math.min(260, Math.max(8, Math.ceil(len / 0.3) + c.points.length * 2)), c.radius, 5, false);
-      g.deleteAttribute('uv');
-      const color = fabricColor(c.fabric);
+      const steps=Math.min(260,Math.max(8,Math.ceil(len/.3)+c.points.length*2));
+      let g:THREE.BufferGeometry;
+      if(lineMode){
+        const points=path.getPoints(steps),vertices:number[]=[];
+        for(let i=1;i<points.length;i++)vertices.push(...points[i-1].toArray(),...points[i].toArray());
+        g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      }else{g=new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>,steps,highlight?Math.max(.006,Math.min(.012,c.radius)):c.radius,5,false);g.deleteAttribute('uv');}
+
+      const run=runs.find(r=>r.id===c.runId);const color = CABLE_APPEARANCE[cableVisualKind(c.fabric,run?.fabricKey,scaleOutFabric)].color;
       const arr = byColor.get(color) ?? [];
       arr.push(g);
       byColor.set(color, arr);
@@ -59,15 +46,17 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
       if (merged) out.push({ color, geometry: merged });
     }
     return out;
-  }, [hall, items, runs, trays, allEquipment, sleeves, containments]);
+  }, [hall, items, runs, trays, allEquipment, sleeves, containments,highlight,lineMode,scaleOutFabric]);
 
   useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
 
   return (
     <group>
+      {endLabels.map((label,i)=>{const e=items.find(e=>e.id===label.id);if(!e)return null;const height=findCatalogItem(e.catalogId)?.dims.h??2;return <Html key={label.id+i} position={[e.position.x,(e.elevation??0)+height+.3,-e.position.y]} center zIndexRange={[18,0]} style={{pointerEvents:'auto'}}><div title={label.text} aria-label={label.text} style={{background:'#101820',color:'#fff',border:`1px solid ${meshes[0]?.color??'#c8d1db'}`,padding:'5px 8px',borderRadius:3,fontSize:12,maxWidth:280,overflowWrap:'anywhere'}}>{label.text.split(' · ')[0]}</div></Html>;})}
+
       {meshes.map((m) => (
-        <mesh key={m.color} geometry={m.geometry} raycast={() => null}>
-          <meshStandardMaterial color={m.color} emissive={m.color} emissiveIntensity={0.7} roughness={0.4} metalness={0.05} />
+        lineMode?<Line key={m.color} points={Array.from({length:m.geometry.attributes.position.count},(_,i)=>[m.geometry.attributes.position.getX(i),m.geometry.attributes.position.getY(i),m.geometry.attributes.position.getZ(i)] as [number,number,number])} segments lineWidth={2.2} color={m.color} toneMapped={false} raycast={()=>null}/>:<mesh key={m.color} geometry={m.geometry} raycast={() => null}>
+          <meshBasicMaterial color={m.color} toneMapped={false} />
         </mesh>
       ))}
     </group>

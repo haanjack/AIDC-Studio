@@ -1,4 +1,5 @@
 // View controls for the 2D workspace and the explicitly opened 3D analysis window.
+import { WalkTools } from './WalkTools.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { useApp, type CameraPreset } from '../store/appStore.ts';
 import type { ColorMode } from '../viewer/index.ts';
@@ -56,13 +57,15 @@ export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
         <>
           <Seg value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} />
           <button
+            disabled={!!s.previewProject}
             className={`btn sm ${s.cameraMode === 'fly' ? 'active' : ''}`}
             data-fly-toggle
             onClick={() => s.setCameraMode(s.cameraMode === 'fly' ? 'orbit' : 'fly')}
-            title={t('shell.viewport.flyTitle', { forward: shortcutLabel('view3d.forward', bindings), back: shortcutLabel('view3d.back', bindings), left: shortcutLabel('view3d.left', bindings), right: shortcutLabel('view3d.right', bindings), yawLeft: shortcutLabel('view3d.yawLeft', bindings), yawRight: shortcutLabel('view3d.yawRight', bindings) })}
+            title={t('shell.viewport.flyTitle', { forward: shortcutLabel('view3d.forward', bindings), back: shortcutLabel('view3d.back', bindings), left: shortcutLabel('view3d.left', bindings), right: shortcutLabel('view3d.right', bindings), yawLeft: shortcutLabel('view3d.yawLeft', bindings), yawRight: shortcutLabel('view3d.yawRight', bindings), lookUp: shortcutLabel('view3d.lookUp', bindings), lookDown: shortcutLabel('view3d.lookDown', bindings) })}
           >
             {s.cameraMode === 'fly' ? t('shell.viewport.flying') : t('shell.viewport.fly')}
           </button>
+          {!s.previewProject && s.cameraMode === 'fly' && <WalkTools />}
           <div className="glass" style={{ padding: 0, width: 130 }}><Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
           <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
             {overlayBtn('containment', t('shell.overlay.containment'))}
@@ -77,7 +80,7 @@ export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
         </>
       )}
       {!analysis && <View2DTools />}
-      {analysis && <button className={`btn sm ${editMode ? 'active' : ''}`} disabled={readOnly} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>}
+      {analysis && <button className={`btn sm ${editMode ? 'active' : ''}`} disabled={readOnly || !!s.previewProject} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>}
     </div>
   );
 }

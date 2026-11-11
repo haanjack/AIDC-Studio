@@ -49,7 +49,7 @@ describe('N2a: neutral labels, stored ids unchanged', () => {
   it('reference project name / description / notes carry no blueprint branding; the template name matches', () => {
     const { project } = createNvidiaReferenceProject();
     // stream D (P4): the GB300 hall is the vendor sample "NVIDIA reference"; the default reference is vendor-neutral
-    expect(project.name).toBe('NVIDIA reference');
+    expect(project.name).toBe('GB300 NVL72 cluster');
     expect(PROJECT_TEMPLATE_NAMES['nvidia-reference']).toBe(project.name);
     expect(PROJECT_TEMPLATE_NAMES.reference).not.toMatch(termRe('nvidia|gb300|<t>', 'i'));
     expect(`${project.description}\n${project.notes.map((n) => `${n.id} ${n.title} ${n.body}`).join('\n')}`).not.toMatch(VENDOR_TEXT);

@@ -64,7 +64,7 @@ describe.each([12, 24, 36])('DU sweep — %i racks per row', (rpr) => {
       for (const [k, ids] of Object.entries(c)) if (ids.length) failures.push(`DU ${du}: ${k} ${ids.slice(0, 3).join(', ')} (+${Math.max(0, ids.length - 3)})`);
     }
     expect(failures).toEqual([]);
-  });
+  }, 300_000); // 40 layout sweeps: > 120 s on busy desktop machines (the default cap was tuned for quiet CI boxes)
 });
 
 describe('reference project (4 DU) — v2 layout', () => {

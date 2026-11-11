@@ -40,6 +40,8 @@ export const SHORTCUTS = define({
   'view3d.right': { scope: 'view3d', keys: ['KeyD', 'ArrowRight'] },
   'view3d.yawLeft': { scope: 'view3d', keys: ['KeyQ'] },
   'view3d.yawRight': { scope: 'view3d', keys: ['KeyE'] },
+  'view3d.lookUp': { scope: 'view3d', keys: ['KeyR'] },
+  'view3d.lookDown': { scope: 'view3d', keys: ['KeyF'] },
   'drawings.prev': { scope: 'drawings', keys: ['BracketLeft', 'PageUp'] },
   'drawings.next': { scope: 'drawings', keys: ['BracketRight', 'PageDown'] },
   'drawings.first': { scope: 'drawings', keys: ['Home'] },
@@ -84,11 +86,17 @@ export const shortcutKeys = (id: ShortcutId, overrides: ShortcutOverrides = useS
 export function scopesOverlap(a: ShortcutScope, b: ShortcutScope): boolean {
   return a === b || a === 'global' || b === 'global' || (a === 'viewport' && (b === 'view2d' || b === 'view3d')) || (b === 'viewport' && (a === 'view2d' || a === 'view3d'));
 }
+const WALK_LOOK_COMMANDS = ['view3d.lookUp', 'view3d.lookDown'] as const;
+const isWalkLook = (id: ShortcutId) => WALK_LOOK_COMMANDS.some((command) => id === command);
+const disabledWhileWalking = (id: ShortcutId) => id === 'rotate' || id === 'focus';
+
 export function shortcutConflict(id: ShortcutId, keys: string[], overrides: ShortcutOverrides): ShortcutId | null {
   for (const other of Object.keys(SHORTCUTS) as ShortcutId[]) {
     if (other === id || !scopesOverlap(SHORTCUTS[id].scope, SHORTCUTS[other].scope)) continue;
     // The drawing list only handles F when no equipment is selected; otherwise focus handles it.
     if ([id, other].includes('focus') && [id, other].includes('drawings.collapse')) continue;
+    // Walkthrough pitch keys share defaults with equipment actions that are disabled in walkthrough.
+    if ((isWalkLook(id) && disabledWhileWalking(other)) || (isWalkLook(other) && disabledWhileWalking(id))) continue;
     if (keys.some((key) => shortcutKeys(other, overrides).includes(key))) return other;
     // Shift modifies the same movement key (vertical movement / speed), so it is reserved in the 3D scope too.
     if (SHORTCUTS[id].scope === 'view3d' && keys.some((key) => shortcutKeys(other, overrides).includes(`Shift+${key}`))) return other;
@@ -105,6 +113,10 @@ export function parseShortcuts(raw: string | null): ShortcutOverrides {
       if (!Object.hasOwn(SHORTCUTS, id) || !Array.isArray(keys) || keys.length > 4 || !keys.every((k) => typeof k === 'string' && validChord(k) && !reservedChord(k, SHORTCUTS[id as ShortcutId].scope))) continue;
       if (SHORTCUTS[id as ShortcutId].scope === 'view3d' && keys.some((key) => key.includes('+'))) continue;
       proposed[id as ShortcutId] = [...new Set(keys)];
+    }
+    // Retain a saved binding if it already uses a newly added walkthrough key.
+    for (const id of WALK_LOOK_COMMANDS) {
+      if (!proposed[id] && shortcutConflict(id, SHORTCUTS[id].keys, proposed)) proposed[id] = [];
     }
     // Never activate a corrupt or conflicting keymap. Validate against the complete map so swaps survive reload.
     if ((Object.keys(proposed) as ShortcutId[]).some((id) => shortcutConflict(id, proposed[id]!, proposed))) return {};

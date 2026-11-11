@@ -1,3 +1,9 @@
+import type { OperationsScenario } from '../operations/simulation.ts';
+import type { PlanningSettings, ScheduleAdjustment, ScheduleBaseline } from '../planning/types.ts';
+import type { FacilitySpace } from '../facility/spaces.ts';
+import type { FacilityEquipment } from '../facility/equipment.ts';
+import type { FacilityPlacement } from '../facility/placements.ts';
+import type { MonitoringRule } from '../operations/monitoring.ts';
 /**
  * AIDC Studio — canonical domain model (the shared contract between all modules).
  *
@@ -308,6 +314,12 @@ export interface CableType {
 // ───────────────────────────── Project ─────────────────────────────
 
 export interface Project {
+  planning?: PlanningSettings;
+  facilitySpaces?: FacilitySpace[];
+  facilityPlacements?: FacilityPlacement[];
+  facilityEquipment?: FacilityEquipment[];
+  monitoringRules?: MonitoringRule[];
+  operationsScenarios?: (OperationsScenario & {id:string})[];
   schemaVersion: 1;
   id: Id;
   name: string;
@@ -407,6 +419,9 @@ export interface Site {
 }
 
 export interface UtilityFeed {
+  /** Absent/assumed/proposed feeds are excluded from confirmed delivery capacity. */
+  status?: 'assumed' | 'confirmed' | 'proposed';
+  source?: string;
   id: Id;
   name: string;
   voltageKV: number;
@@ -441,6 +456,7 @@ export interface Hall {
   layoutPolicy?: LayoutPolicy;
   /** non-rectangular hall outline (hall-local plan polygon). Absent = rectangle [0,width]×[0,depth]. */
   outline?: { x: number; y: number }[];
+  holes?: Vec2[][];
   /** v2 2차 (T1/T4): cooling-equipment placement options used by "regenerate cooling only" (DECISIONS-v2-2 F8) */
   coolingPlacement?: CoolingPlacementOptions;
   // ── r4 (2D drawings contract) ──
@@ -837,7 +853,36 @@ export interface NetworkAddressing {
   planes?: number;
 }
 
+/** A stable physical port address: rack instance id plus local slot / port, independent of display tags. */
+export interface CableEndpoint { equipmentId: Id; port: string }
+/** Persisted expert changes. baseKey identifies the generated connection being replaced or disabled. */
+export interface CableEdit {
+  id: Id;
+  baseKey?: string;
+  from: CableEndpoint;
+  to: CableEndpoint;
+  cableTypeId: string;
+  lengthM: number;
+  fabricKey: 'scale-out' | 'frontend' | 'storage' | 'oob';
+  tier: CableScheduleRow['tier'];
+  speedGbps: number;
+  disabled?: boolean;
+  notes?: string;
+}
+export interface CablePlanRow extends CableScheduleRow {
+  connectionKey: string;
+  fromEndpoint: CableEndpoint;
+  toEndpoint: CableEndpoint;
+  source: 'automatic' | 'manual';
+  state: 'active' | 'disabled' | 'conflict';
+  problems: string[];
+  editId?: string;
+}
+export interface CablePlan { rows: CablePlanRow[]; baseline: CableScheduleRow[]; topologyChanged: boolean }
+
 export interface NetworkDesign {
+  /** Optional expert changes survive layout regeneration; missing endpoints become visible conflicts. */
+  cableEdits?: CableEdit[];
   scaleOut: ScaleOutNetwork;
   frontend: AuxNetwork;
   storage: AuxNetwork;
@@ -1043,6 +1088,8 @@ export interface WorkloadBlueprint {
 // ───────────────────────────── Schedule ─────────────────────────────
 
 export interface DeploymentWave {
+  /** Explicit feed dependencies; absent = all site feeds (legacy behavior). */
+  utilityFeedIds?: Id[];
   id: Id;
   name: string;
   /** pods (DUs) included in this wave */
@@ -1051,6 +1098,8 @@ export interface DeploymentWave {
 }
 
 export interface ScheduleSettings {
+  adjustments?: ScheduleAdjustment[];
+  baseline?: ScheduleBaseline;
   projectStart: ISODate;
   waves: DeploymentWave[];
   workDaysPerWeek: number;
@@ -1412,6 +1461,7 @@ export interface ClusterNetworkSummary {
 }
 
 export interface NetworkAnalysis {
+  cablePlan?: CablePlan;
   fabrics: FabricAnalysis[];
   cableRuns: CableRun[];
   cablesByType: { cableTypeId: string; count: number; totalLengthM: number; transceivers: number }[];
@@ -1887,6 +1937,8 @@ export interface CostAnalysis {
 }
 
 export interface ScheduleTask {
+  actualStart?: ISODate;
+  actualEnd?: ISODate;
   id: Id;
   name: string;
   phase: 'procurement' | 'site' | 'power' | 'cooling' | 'it' | 'network' | 'commissioning' | 'handover';
@@ -1998,6 +2050,10 @@ export interface ProjectAnalysis {
 
 /** One port-to-port cable in the cable schedule (TIA-606-shaped labels, both ends). */
 export interface CableScheduleRow {
+  /** Stable identity metadata; displayed cable numbering is deliberately separate. */
+  connectionKey?: string;
+  fromEndpoint?: CableEndpoint;
+  toEndpoint?: CableEndpoint;
   cableId: string;
   fabric: string;
   fromRack: string;

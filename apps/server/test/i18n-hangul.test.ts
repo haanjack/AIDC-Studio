@@ -34,7 +34,8 @@ export function stripComments(src: string): string {
   const blanked = src.replace(/(^|[\s{(,;])\/\*[\s\S]*?\*\//g, (m, lead: string) => lead + m.slice(lead.length).replace(/[^\n]/g, ' '));
   return blanked
     .split('\n')
-    .map((line) => line.replace(/(^|\s)\/\/.*$/, '$1'))
+    // [^\n]* instead of .* : JS `.` does not match \r, so a CRLF working tree (Windows checkout) would leave the comment unstripped
+    .map((line) => line.replace(/(^|\s)\/\/[^\n]*$/, '$1'))
     .join('\n');
 }
 
@@ -54,7 +55,7 @@ describe('UI i18n: no hard-coded Hangul in .ts / .tsx', () => {
   it('the comment stripper and allow-list behave', () => {
     const sample = [
       "const a = '한글';",
-      '// 주석',
+      '// 주석\r', // CRLF working tree (Windows checkout): the stripper must still blank the comment
       "const b = 'x'; // 주석",
       '/* 블록',
       '   주석 */ const c = 1;',

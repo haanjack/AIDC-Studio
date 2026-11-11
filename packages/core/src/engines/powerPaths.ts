@@ -35,6 +35,8 @@ import type {
 } from '../model/types.ts';
 import { IT_LOAD_CATEGORIES } from './context.ts';
 import { routeFeeders, type FeederLevels, type FeederRouteInput } from './powerGeometry.ts';
+import {ELECTRICAL_ROOM_FOOTPRINT,electricalRoomLineups} from '../layout/electricalRoomSizing.ts';
+export {ELECTRICAL_ROOM_FOOTPRINT} from '../layout/electricalRoomSizing.ts';
 
 const SQRT3 = Math.sqrt(3);
 /** engines/power.ts genset derate (estimate) */
@@ -249,22 +251,6 @@ type Wall = 'N' | 'S' | 'E' | 'W';
 export const ELECTRICAL_ROOM_DEPTH_M = 4.5;
 export const ELECTRICAL_ROOM_GAP_M = 0.4;
 
-/** Footprint table for room sizing (all `estimate` unless the UPS catalog item supplies its own dims / front clearance). */
-export const ELECTRICAL_ROOM_FOOTPRINT = {
-  /** fallback UPS module (Vertiv EXL S1 1200 catalog dims 3.2 × 1.0 m, front clearance 1.2 m — vendor-claim via catalog) */
-  upsModule: { w: 3.2, d: 1.0, frontM: 1.2 },
-  /** Li-ion battery cabinet 0.6 × 0.9 m, 40 kWh usable, 1.25 end-of-life / DoD margin (estimate, typical rack-format Li-ion UPS cabinets) */
-  batteryCabinet: { w: 0.6, d: 0.9, usableKWh: 40, margin: 1.25 },
-  /** LV switchboard section 0.8 × 1.2 m, 4 outgoing busway feeders per section + 2 incomer / tie sections (estimate) */
-  switchboard: { sectionW: 0.8, d: 1.2, feedersPerSection: 4, incomerSections: 2 },
-  /** working space in front of every lineup (IEC 60364-7-729 / NFPA 70 110.26 order of magnitude, not re-read → estimate) */
-  frontClearanceM: 1.2,
-  /** end-of-lineup access aisle on both ends, far-wall margin (estimate) */
-  endAisleM: 1.0,
-  farWallM: 0.6,
-  sourceType: 'estimate' as EvidenceSourceType,
-  citation: 'polish v2 2차 room footprint table (estimate): UPS module = catalog dims + front clearance; Li-ion cabinets 0.6 × 0.9 m / 40 kWh × 1.25; switchboard sections 0.8 × 1.2 m, 4 feeders each + 2 incomers; 1.2 m working space per lineup; 1.0 m end aisles; 0.6 m far-wall margin',
-};
 /** switchboard lineup centre offset from the hall-side room wall (half the section depth) */
 const SWBD_FEED_OFFSET_M = ELECTRICAL_ROOM_FOOTPRINT.switchboard.d / 2;
 /** cooling equipment whose footprint lies within this distance of a wall occupies that wall (estimate) */
@@ -1221,7 +1207,6 @@ export interface ElectricalRoomSizingInput {
  */
 export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: ElectricalRoomSizingInput): PowerRoom[] {
   const F = ELECTRICAL_ROOM_FOOTPRINT;
-  const ups = { w: inp.upsItem?.dims.w ?? F.upsModule.w, d: inp.upsItem?.dims.d ?? F.upsModule.d, frontM: inp.upsItem?.clearance?.front ?? F.upsModule.frontM };
   const cabinetsPerModule = Math.max(1, Math.ceil((inp.moduleKVA * inp.powerFactor * (inp.batteryMinutes / 60) * F.batteryCabinet.margin) / F.batteryCabinet.usableKWh - 1e-9));
   const hallById = new Map(project.halls.map((h) => [h.id, h]));
   for (const room of plane.rooms) {
@@ -1229,23 +1214,19 @@ export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: El
     if (!hall) continue;
     const wall: Wall = room.wall ?? 'W';
     const lengthM = wallNormal(wall) === 'x' ? room.rect.d : room.rect.w;
-    const usable = Math.max(2, lengthM - 2 * F.endAisleM);
     const circuits = plane.circuits.filter((c) => c.roomId === room.id).length;
     const sections = Math.ceil(circuits / F.switchboard.feedersPerSection) + F.switchboard.incomerSections;
     const modules = Math.ceil(inp.upsModulesBySide[room.side] * (inp.hallShare.get(room.hallId) ?? 0) - 1e-9);
     const cabinets = modules * cabinetsPerModule;
-    const swbdRows = Math.max(1, Math.ceil((sections * F.switchboard.sectionW) / usable - 1e-9));
-    const moduleRunM = ups.w + cabinetsPerModule * F.batteryCabinet.w;
-    const perRow = Math.max(1, Math.floor(usable / moduleRunM + 1e-9));
-    const upsRows = modules > 0 ? Math.ceil(modules / perRow) : 0;
-    const depth = swbdRows * (F.switchboard.d + F.frontClearanceM) + upsRows * (Math.max(ups.d, F.batteryCabinet.d) + Math.max(ups.frontM, F.frontClearanceM)) + F.farWallM;
+    const packing=electricalRoomLineups(lengthM,{switchboard:sections,ups:modules,battery:cabinets},inp.upsItem);
+    const {boardRows:swbdRows,upsRows,requiredDepthM:depth,ups}=packing;
     const lo = wallNormal(wall) === 'x' ? room.rect.y : room.rect.x;
     const rect = roomRectOn(hall, wall, lo, lo + lengthM, depth);
     const hallConflict = !room.conflict && overlapsOtherHall(project, hall, rect);
     Object.assign(room, {
       rect, depthM: depth, upsModules: modules, batteryCabinets: cabinets, switchboardSections: sections, lineups: swbdRows + upsRows,
       ...(hallConflict ? { conflict: 'hall' as const } : {}),
-      basis: `${modules} UPS modules (${Math.round((inp.hallShare.get(room.hallId) ?? 0) * 100)} % hall share of side ${room.side}) × ${ups.w} m + ${cabinetsPerModule} battery cabinets each, ${sections} switchboard sections; ${swbdRows} switchboard + ${upsRows} UPS lineup rows along ${round1(lengthM)} m → ${round1(depth)} m deep (${F.sourceType})`,
+      basis: `${modules} UPS modules (${Math.round((inp.hallShare.get(room.hallId) ?? 0) * 100)} % hall share of side ${room.side}) × ${ups.w} m + ${cabinetsPerModule} battery cabinets each, ${sections} switchboard sections; ${swbdRows} switchboard + ${upsRows} UPS lineup rows along ${round1(lengthM)} m → ${round1(depth)} m deep (${F.sourceType}); front/rear/side clearance and group separation included; conceptual placement only`,
     });
   }
   // finish v2 2차 (QA M7): rooms of different halls must not overlap on the site (halls joined N–S with a 12 m gap did, silently)

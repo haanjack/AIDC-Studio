@@ -1,3 +1,4 @@
+import { applyExpertCabling } from './cabling.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { switchesPerNetworkRack } from '../layout/estimates.ts';
 import { detectRowGroups } from '../layout/rows.ts';
@@ -1576,7 +1577,7 @@ function clusterSummary(c: ClusterDef, gpus: number, fabrics: readonly FabricAna
  * Plans are ordered with the largest cluster first, so `plans.find(key === 'scale-out')` (traffic, placement, fabric comparison) reads the
  * cluster that hosts the training job.
  */
-export function analyzeNetworkCtx(ctx: Ctx): NetworkResult {
+function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
   const { project } = ctx;
   const populated = new Set(ctx.placed.map((p) => p.e.hallId));
   const defs = resolveClusters(project);
@@ -1688,9 +1689,12 @@ export function analyzeNetworkCtx(ctx: Ctx): NetworkResult {
     let nearReach = 0;
     let reachM: number | undefined;
     let cableTypeId: string | undefined;
+    // Rounding each source independently can oversubscribe the smallest host by a few ports.
+    // Carry remaining physical capacity across every source so the port schedule can terminate every sized trunk.
+    const ssRemaining = ssHosts.map(x=>x.n*kss);
     sources.forEach((src, i) => {
       if (perSource[i] <= 0) return;
-      const shares = distribute(perSource[i], ssHosts.map((x) => x.n));
+      const shares = allocateByCapacity(perSource[i], ssRemaining);
       ssHosts.forEach((x, j) => {
         const count = shares[j];
         if (count <= 0) return;
@@ -1844,4 +1848,9 @@ export function analyzeNetworkCtx(ctx: Ctx): NetworkResult {
       clusters: summaries,
     },
   };
+}
+
+/** One effective physical plan feeds costs, documents, IP maps and the viewer. */
+export function analyzeNetworkCtx(ctx: Ctx): NetworkResult {
+  return applyExpertCabling(ctx.project, analyzeAutomaticNetworkCtx(ctx));
 }

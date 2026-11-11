@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import type { FabricAnalysis, OneLineNode, PowerAnalysis, ScheduleAnalysis, ScheduleTask, TrafficReport } from '@aidc/core';
+import type { FabricAnalysis, OneLineNode, PowerAnalysis, ScheduleAnalysis, ScheduleTask, ScheduleBaseline, TrafficReport } from '@aidc/core';
 import { SERIES, useWidth } from './charts.tsx';
 import { DataTable, StatusLabel } from './controls.tsx';
 import { fmtDate, fmtPower } from '../app/format.ts';
@@ -314,14 +314,16 @@ export function FabricTopology({ fabric, endpointLabel = 'GPU/NIC' }: { fabric: 
   const rows = [...tiers.map((t) => ({ name: t.name, count: t.switches, ports: t.portsPerSwitch, down: t.downlinks, up: t.uplinks })), { name: endpointLabel, count: fabric.endpoints, ports: 0, down: 0, up: 0 }];
   const rowH = 74;
   const height = rows.length * rowH + 8;
-  const maxBoxes = Math.max(4, Math.floor((width - 40) / 34));
+  const labelWidth = Math.min(180, Math.max(140, width * 0.25));
+  const plotWidth = Math.max(34, width - labelWidth - 12);
+  const maxBoxes = Math.max(1, Math.floor(plotWidth / 34));
   const boxW = 24;
 
   const positions = rows.map((r) => {
     const n = Math.min(r.count, maxBoxes);
-    const span = Math.min(width - 60, n * 34);
-    const start = (width - span) / 2;
-    return Array.from({ length: n }, (_, i) => start + (n === 1 ? span / 2 : (i * span) / Math.max(1, n - 1)));
+    const span = Math.max(0, n - 1) * 34;
+    const start = labelWidth + Math.max(0, (plotWidth - span - boxW) / 2);
+    return Array.from({ length: n }, (_, i) => start + i * 34);
   });
 
   return (
@@ -372,7 +374,7 @@ export const PHASE_LABEL_KEY: Record<ScheduleTask['phase'], string> = {
   procurement: 'ui.gantt.phase.procurement', site: 'ui.gantt.phase.site', power: 'ui.gantt.phase.power', cooling: 'ui.gantt.phase.cooling', it: 'ui.gantt.phase.it', network: 'ui.gantt.phase.network', commissioning: 'ui.gantt.phase.commissioning', handover: 'ui.gantt.phase.handover',
 };
 
-export function Gantt({ schedule }: { schedule: ScheduleAnalysis }) {
+export function Gantt({ schedule,baseline }: { schedule: ScheduleAnalysis; baseline?:ScheduleBaseline }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<{ t: ScheduleTask; x: number; y: number } | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -383,8 +385,9 @@ export function Gantt({ schedule }: { schedule: ScheduleAnalysis }) {
     [schedule.tasks],
   );
   if (!tasks.length) return <div className="empty">{tr('ui.gantt.empty')}</div>;
-  const t0 = Math.min(...tasks.map((t) => Date.parse(t.start)));
-  const t1 = Math.max(...tasks.map((t) => Date.parse(t.end)), ...schedule.milestones.map((m) => Date.parse(m.date)));
+  const baseTasks=new Map(baseline?.tasks.map(t=>[t.id,t]));
+  const t0 = Math.min(...tasks.map((t) => Date.parse(t.start)),...(baseline?.tasks.map(t=>Date.parse(t.start))??[]));
+  const t1 = Math.max(...tasks.map((t) => Date.parse(t.end)), ...schedule.milestones.map((m) => Date.parse(m.date)),...(baseline?.tasks.map(t=>Date.parse(t.end))??[]));
   const labelW = 230;
   const plotW = Math.max(200, width - labelW - 16);
   const rowH = 20;
@@ -409,6 +412,8 @@ export function Gantt({ schedule }: { schedule: ScheduleAnalysis }) {
             <span key={p} className="item"><span className="sw" style={{ background: colorOf(p) }} />{phaseLabel(p)}</span>
           ))}
           <span className="item"><span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>◆</span>{tr('ui.gantt.criticalPath')}</span>
+          {baseline&&<span className="item"><span className="sw" style={{background:'var(--text-muted)'}}/>{tr('planning.baseline')}</span>}
+          {tasks.some(t=>t.actualEnd)&&<span className="item"><span className="sw" style={{background:'var(--good)'}}/>{tr('planning.actualEnd')}</span>}
         </div>
         <span className="grow" />
         <button className="btn ghost sm" onClick={() => setShowTable((v) => !v)}>{showTable ? tr('ui.chart.showChart') : tr('ui.chart.showTable')}</button>
@@ -452,6 +457,8 @@ export function Gantt({ schedule }: { schedule: ScheduleAnalysis }) {
                     {t.critical ? '◆ ' : ''}{t.name.length > 30 ? `${t.name.slice(0, 29)}…` : t.name}
                   </text>
                   <rect x={x1} y={y + 5} width={x2 - x1} height={rowH - 10} rx={3} style={{ fill: colorOf(t.phase), opacity: hover && hover.t.id !== t.id ? 0.55 : 1 }} />
+                  {baseTasks.has(t.id)&&<rect x={sx(Date.parse(baseTasks.get(t.id)!.start))} y={y+16} width={Math.max(2,sx(Date.parse(baseTasks.get(t.id)!.end))-sx(Date.parse(baseTasks.get(t.id)!.start)))} height={2} fill="var(--text-muted)"><title>{tr('planning.baseline')}: {baseTasks.get(t.id)!.start} → {baseTasks.get(t.id)!.end}</title></rect>}
+                  {t.actualEnd&&<rect x={sx(Date.parse(t.actualStart??t.start))} y={y+2} width={Math.max(2,sx(Date.parse(t.actualEnd))-sx(Date.parse(t.actualStart??t.start)))} height={3} fill="var(--good)"><title>{tr('planning.actualEnd')}: {t.actualEnd}</title></rect>}
                 </g>
               );
             })}

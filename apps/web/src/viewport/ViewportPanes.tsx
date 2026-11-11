@@ -1,3 +1,4 @@
+import { useCableFocus } from '../app/cablingNav.ts';
 // r4 stream C (spec §3.2, S2): viewport panes — 3D · Plan · Section · Elevation, and Split (3D + 2D with a Splitter). Available on
 // every page. Mode keys Digit1–5 are scoped to the viewport (a focused / hovered pane, data-keyscope view3d | view2d).
 import { Component, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -10,6 +11,7 @@ import { View2DPane } from '../view2d/View2DPane.tsx';
 import { hoverViewportKeyAction, viewportKeyAction, type ViewportKeyAction } from '../view2d/keyscope.ts';
 import { selectViewportMode } from './selectMode.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
+import { findCatalogItem, rowGroupsFromEquipment } from '@aidc/core';
 
 type ViewerProps = ComponentProps<typeof Viewer3D>;
 
@@ -41,8 +43,10 @@ export interface ViewportPanesProps {
 function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: ViewportPanesProps) {
   const s = useApp();
   const readOnly = useReadOnly();
+  const cableFocus = useCableFocus();
   const powerScenarioResult = usePowerScenarioResult(); // T3 power plane scenario → 3D overlay
-  const { project, hallId, overlays, colorMode, selection, editMode, cameraPreset, cameraNonce, analysis, previewProject } = s;
+  const { project, hallId, overlays, colorMode, selection, editMode, cameraPreset, cameraNonce, analysis:liveAnalysis, previewProject, previewAnalysis } = s;
+  const analysis=previewProject?previewAnalysis:liveAnalysis;
   const ref = useRef<HTMLDivElement>(null);
   const { viewerApi, analysisFocus } = s;
   useEffect(() => {
@@ -50,12 +54,25 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
     const frame = requestAnimationFrame(() => {
       const state = useApp.getState();
       if (state.viewerApi !== viewerApi || state.analysisFocus !== analysisFocus) return;
-      if ('equipmentId' in analysisFocus) viewerApi.focusEquipment(analysisFocus.equipmentId);
+      if ('equipmentId' in analysisFocus) viewerApi.focusEquipment(analysisFocus.equipmentId, analysisFocus.view);
       else viewerApi.flyTo(analysisFocus.pose);
       useApp.setState({ analysisFocus: null });
     });
     return () => cancelAnimationFrame(frame);
   }, [viewerApi, analysisFocus]);
+  const focusFrame=useRef<number|null>(null);
+  useEffect(()=>()=>{if(focusFrame.current!==null)cancelAnimationFrame(focusFrame.current);},[]);
+  const selectResource=(id:string|null,additive:boolean)=>{
+    if(focusFrame.current!==null){cancelAnimationFrame(focusFrame.current);focusFrame.current=null;}
+    const before=useApp.getState();if(before.previewProject)return;useCableFocus.getState().focus(before.project.id,'');before.select(id,additive);
+  };
+  const focusResource=(id:string)=>{
+    const before=useApp.getState(),e=(before.previewProject??before.project).equipment.find(e=>e.id===id);
+    if(before.previewProject||before.editMode||!e||!findCatalogItem(e.catalogId)?.category.endsWith('-rack'))return;
+    selectResource(id,false);
+    focusFrame.current=requestAnimationFrame(()=>{focusFrame.current=null;const current=useApp.getState();if(current.project.id===before.project.id&&current.hallId===before.hallId&&!current.editMode&&current.selection.length===1&&current.selection[0]===id)current.viewerApi?.focusEquipment(id,'front');});
+  };
+
   return (
     <div
       ref={ref}
@@ -73,22 +90,25 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
           project={previewProject ?? project}
           hallId={hallId}
           analysis={analysis}
-          field={field}
+          field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
           airReturnMode={s.thermal.options.includePlenum !== false && s.thermal.options.coolerReturn !== 'top' ? 'plenum' : 'top'}
           overlays={overlays}
           colorMode={colorMode}
-          rackValues={rackValues}
+          rackValues={previewProject?undefined:rackValues}
           rackValueRange={rackValueRange}
+          focusedCableKey={cableFocus.projectId === project.id ? cableFocus.key : undefined}
           selection={selection}
-          onSelect={(id, additive) => s.select(id, additive)}
-          editMode={editMode && !readOnly}
+          onSelect={selectResource}
+          onFocusEquipment={focusResource}
+          editMode={editMode && !readOnly && !previewProject}
           onMoveEquipment={(moves) => s.update((d) => { for (const move of moves) { const e = d.equipment.find((x) => x.id === move.id); if (e) e.position = move.position; } })}
-          cameraPreset={cameraPreset}
+          cameraPreset={previewProject ? 'overview' : cameraPreset}
+          persistCamera={!previewProject}
           cameraNonce={cameraNonce}
-          cameraMode={s.cameraMode}
+          cameraMode={previewProject ? 'orbit' : s.cameraMode}
           onReady={(api) => s.setViewerApi(api)}
-          powerScenario={powerScenarioResult}
+          powerScenario={previewProject?undefined:powerScenarioResult}
           powerHighlightIds={s.powerHighlight}
         />
       </ViewerBoundary>

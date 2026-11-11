@@ -2,7 +2,7 @@
 // (allowlist), the files in apps/web/public/assets, the USD export orientation table and CREDITS.json.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allowedModelFiles, allowedThumbnails, catalogItems, type AssetManifest } from '../src/index.ts';
 import { isGeneratedUsdAssetPath, USD_ASSET_INFO } from '../src/export/usd.ts';
@@ -56,7 +56,7 @@ describe('neutralization integration: catalog ↔ manifest ↔ files ↔ credits
   });
 
   it('CREDITS.json covers every shipped asset file with a matching sha256, and nothing else', () => {
-    const shipped = walk(ASSETS).map((f) => relative(ASSETS, f)).filter((p) => !/^(manifest\.json|CREDITS\.json|models\/_models_report\.json)$/.test(p)).sort();
+    const shipped = walk(ASSETS).map((f) => relative(ASSETS, f).split(sep).join('/')).filter((p) => !/^(manifest\.json|CREDITS\.json|models\/_models_report\.json)$/.test(p)).sort();
     const listed = credits.assets.map((a) => a.path).sort();
     expect(listed).toEqual(shipped);
     for (const a of credits.assets) {

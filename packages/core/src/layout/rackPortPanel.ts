@@ -1,0 +1,65 @@
+import type {CatalogItem,CableType} from '../model/types.ts';
+import type {rackDeviceLayout} from './rackDevices.ts';
+import {rackPortLayout} from './rackPorts.ts';
+import {findNodeSpec} from '../catalog/seeds/index.ts';
+export type PortForm='rj45'|'sfp'|'qsfp'|'osfp'|'pluggable';
+export type PortRole='scale-out'|'frontend'|'storage'|'oob'|'network';
+export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';cage?:string;logicalLane?:number;logicalLanes?:number}
+export type RackDevice=ReturnType<typeof rackDeviceLayout>['devices'][number];
+const prefix={ 'scale-out':'be',frontend:'fe',storage:'st',oob:'oob',network:'P'} as const;
+export function portAddressName(address:string){return address.replace(/^U\d+:/,'').replace(/^N\d+:/,'').replace(/\/\d+$/,'');}
+function formFor(speed:number,text=''):PortForm{
+ if(/rj.?45|base.?t|cat6/i.test(text))return 'rj45';
+ if(/osfp/i.test(text))return 'osfp';if(/qsfp/i.test(text))return 'qsfp';if(/sfp/i.test(text))return 'sfp';
+ return speed<=1?'rj45':speed<=25?'sfp':speed<=400?'qsfp':'osfp';
+}
+export function portOpening(form:PortForm){return form==='rj45'?{widthM:.016,heightM:.014}:form==='sfp'?{widthM:.015,heightM:.011}:form==='osfp'?{widthM:.025,heightM:.015}:{widthM:.022,heightM:.014};}
+/** Original planning profile: separate NIC, host/front-end, storage-network and BMC bands.
+ * OCP defines building blocks, not a single enclosure face; these coordinates are explicitly generic.
+ */
+export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(id:string)=>CatalogItem|undefined=()=>undefined){
+ const ports:DeviceFacePort[]=[],slot=device.slot,component=slot.catalogId?lookup(slot.catalogId):undefined;
+ if(device.kind==='network'&&slot.ports){
+  const form=formFor(component?.switch?.portGbps??100,component?.model),cols=['rj45','sfp'].includes(form)?24:16;
+  const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows,lanes=Math.max(1,Math.ceil(slot.ports/capacity)),cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
+  for(let p=1;p<=slot.ports;p++){const cage=Math.floor((p-1)/lanes),pos=rackPortLayout(device.widthM,device.heightM,[],`P${cage+1}`,cages,cols);
+   ports.push({name:`P${p}`,role:(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole,form,x:hasMgmt?pos.x*.90-device.widthM*.035:pos.x,z:pos.z-(device.heightM>=.07?.003:.002),...opening,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});
+  }
+  // The generic switch BMC is distinct from data cages. Dense logical radices share estimated cages; this is not a verified breakout map.
+  if(hasMgmt)ports.push({name:'mgmt0',role:'oob',form:'rj45',x:device.widthM*.42,z:0,...portOpening('rj45'),basis:'generic',cage:'mgmt'});
+  return {profile:'switch-bank' as const,ports,bands:[]};
+ }
+ if(!['server','storage'].includes(device.kind))return {profile:'none' as const,ports,bands:[]};
+ const node=findNodeSpec(slot.componentRef??String(item.meta?.node??'')),c=component?.compute??item.compute;
+ const nodes=Math.max(1,c?.nodesPerRack??(c?.gpusPerNode?Math.round(c.gpus/c.gpusPerNode):1)),layered=device.heightM>=.10;
+ const roles=['scale-out','frontend','storage','oob'] as const;
+ const bands:{role:PortRole;z:number;label:string}[]=[];
+ for(const role of roles){
+  const nics=node?.nics.filter(n=>n.role===role),specPorts=nics?.reduce((n,s)=>n+s.count*s.portsPerNic,0);
+  const count=Math.min(256,specPorts??Math.max(0,Math.round((role==='scale-out'?(c?.gpus??0)*(c?.scaleOutPortsPerGpu??0):role==='frontend'?c?.frontendPorts??0:role==='storage'?c?.storagePorts??0:c?.oobPorts??nodes)/nodes)));
+  if(!count)continue;
+  const speed=nics?.[0]?.portGbps??(role==='scale-out'?c?.scaleOutPortGbps:role==='frontend'?c?.frontendPortGbps:role==='storage'?c?.storagePortGbps:1)??100;
+  const adapter=nics?.[0]?.catalogId?lookup(nics[0].catalogId):undefined,form=formFor(speed,adapter?.model);
+  const z=(layered?({'scale-out':.30,frontend:.04,storage:-.19,oob:-.37}[role]):role==='scale-out'?.19:-.20)*device.heightM;
+  const center=layered?(role==='oob'?-device.widthM*.30:0):role==='scale-out'?0:role==='frontend'?-device.widthM*.28:role==='storage'?device.widthM*.09:device.widthM*.36;
+  const span=device.widthM*(layered?(role==='scale-out'?.76:role==='oob'?.12:.40):(role==='scale-out'?.76:.18));
+  const columns=Math.min(count,Math.max(1,Math.floor(span/(portOpening(form).widthM+.009))));
+  bands.push({role,z,label:role==='scale-out'?'RDMA / NIC':role==='frontend'?'HOST / FRONT-END':role==='storage'?'STORAGE NIC':'BMC'});
+  for(let i=0;i<count;i++){
+   const col=i%columns,rows=Math.ceil(count/columns),row=Math.floor(i/columns),rowCount=Math.min(columns,count-row*columns);
+   const x=center+(rowCount===1?0:(col/(rowCount-1)-.5)*span),dz=(row-(rows-1)/2)*.018;
+   ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic'});
+  }
+ }
+ return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands};
+}
+/** The medium chooses the attachment, independently from the network's color or purpose. */
+export function cableTermination(port:DeviceFacePort,cable:CableType|undefined){
+ const kind=cable?.kind,medium=cable?.medium??kind,name=`${cable?.id??''} ${cable?.name??''}`;
+ const attachment=kind==='cat6a'?'rj45':kind==='aoc'?'aoc':['dac','aec','acc'].includes(kind??'')?'direct-copper':['mmf','smf'].includes(medium??'')?'optic':'unknown';
+ const form=attachment==='rj45'?'rj45':port.form==='rj45'&&attachment!=='unknown'?'pluggable':port.form;
+ const fibre=attachment!=='optic'?'none':/mpo|sr[48]|dr[48]/i.test(name)?'mpo':/duplex|\blc\b|fr[48]|lr[48]/i.test(name)?'lc':'generic';
+ const exitM=attachment==='rj45'?.032:form==='sfp'?.048:.064;
+ const radiusM=attachment==='rj45'?.003:attachment==='direct-copper'?.0045:.0022;
+ return {form,attachment,fibre,exitM,radiusM,logicalLanes:port.logicalLanes??1,basis:'generic' as const};
+}

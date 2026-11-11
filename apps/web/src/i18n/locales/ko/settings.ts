@@ -98,6 +98,8 @@ const settings: Record<string, string> = {
   "settings.action.view3d.right": "오른쪽으로 이동",
   "settings.action.view3d.yawLeft": "걷기 모드에서 왼쪽 보기",
   "settings.action.view3d.yawRight": "걷기 모드에서 오른쪽 보기",
+  "settings.action.view3d.lookUp": "걷기에서 위 보기",
+  "settings.action.view3d.lookDown": "걷기에서 아래 보기",
   "settings.action.drawings.prev": "이전 시트",
   "settings.action.drawings.next": "다음 시트",
   "settings.action.drawings.first": "첫 시트",

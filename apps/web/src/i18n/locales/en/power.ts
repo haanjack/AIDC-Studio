@@ -200,7 +200,7 @@ const power: Record<string, string> = {
   'power.sweep.title': 'N-1 sweep: worst single contingency per element',
   'power.sweep.summary': '{n} single contingencies · {dropped} racks dropped by at least one',
 
-  'power.maxq.title': 'Max-Q · stranded power',
+  'power.maxq.title': 'Power budget optimization',
   'power.maxq.none': 'No GPU racks with power data.',
   'power.maxq.budget': 'Allocated budget',
   'power.maxq.budgetDelta': '{racks} racks × {kw}',
@@ -214,11 +214,11 @@ const power: Record<string, string> = {
   'power.maxq.gpusDelta': 'static → dynamic ({pct})',
   'power.maxq.capDepth': 'Worst-case cap depth',
   'power.maxq.capDelta': 'if every rack peaks at its allocation at once',
-  'power.maxq.chart': 'GPUs per MW: static Max-P vs dynamic Max-Q',
-  'power.maxq.static': 'Static Max-P',
-  'power.maxq.dynamic': 'Dynamic Max-Q',
+  'power.maxq.chart': 'GPUs per MW: fixed allocation vs dynamic admission',
+  'power.maxq.static': 'Fixed allocation',
+  'power.maxq.dynamic': 'Dynamic power allocation',
   'power.maxq.staticMaxQ': 'Static Max-Q {q} kW',
-  'power.maxq.explain': 'Static provisioning reserves every rack’s Max-P allocation even when the workload draws less; the gap is stranded power. Dynamic Max-Q (domain power service) admits racks on their draw and only caps racks that peak together. Worked example: 5 × 130 kW = 650 kW budget, draws 105 / 95 / 109 / 87 / 79 kW = 475 kW → 175 kW stranded → one more 110 kW rack fits (585 ≤ 650 kW).',
+  'power.maxq.explain': 'Static provisioning reserves every rack’s nameplate allocation even when the workload draws less; the gap is stranded power. Dynamic power allocation admits racks on their draw and only caps racks that peak together. Worked example: 5 × 130 kW = 650 kW budget, draws 105 / 95 / 109 / 87 / 79 kW = 475 kW → 175 kW stranded → one more 110 kW rack fits (585 ≤ 650 kW).',
   'power.maxq.vrBasis': 'Vera Rubin allocation basis',
   'power.maxq.vr.docs': '227 kW Max-P (vendor MaxLPS documentation)',
   'power.maxq.vr.blog': '136 kW → 101 kW Max-Q (MaxLPS blog)',
@@ -254,7 +254,7 @@ const power: Record<string, string> = {
   'power.rooms.conflict.crah': 'CRAH wall conflict',
   'power.rooms.conflict.cdu-gallery': 'CDU gallery conflict',
   'power.rooms.conflict.hall': 'overlaps another hall',
-  'power.rooms.hint': 'Depth from the UPS modules and a footprint table (estimate): catalog module dims + Li-ion cabinets 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, 1.2 m working space per lineup. Rooms avoid CRAH / CDU-gallery walls when a free wall exists.',
+  'power.rooms.hint': 'Installation example using UPS dimensions and front/rear/side clearance recorded in the catalog. Battery 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, at least 1.2 m front working space and 0.6 m group gaps are planning estimates. A qualified professional reviews actual construction against the specific model’s installation guide and site conditions.',
   'power.maxq.budgetBasis': 'Budget basis',
   'power.maxq.budget.allocation': 'Σ rack allocation (default)',
   'power.maxq.budget.hall-budget': 'Hall IT budget − non-GPU IT',
@@ -263,6 +263,11 @@ const power: Record<string, string> = {
   'power.maxq.budgetHint': 'Default Σ allocation reproduces the vendor example; the hall basis also counts power stranded at the hall level.',
   'power.maxq.util': 'Workload draw = {pct} of the allocation after removing the network share ({kw}).',
   'power.maxq.utilOver': 'Workload draw exceeds the allocation ({pct}) — the allocation basis is below the workload peak.',
+  "power.room.topology": "Dashed: UPS→SWBD / Battery→UPS · not cable routing",
+  "power.room.group": "UPS {side}-{index} · Battery ×{batteries}",
+  "power.room.contents": "SWBD {sections} sections · UPS {ups} · Battery {batteries}",
+  "power.room.estimate": "Installation example · estimated working space",
+  "power.room.missing": "{n} items need more space / input review"
 };
 
 export default power;
