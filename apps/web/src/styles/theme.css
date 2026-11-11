@@ -558,6 +558,9 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .project-trash-list li > div { flex: 1; min-width: 0; }
 .project-trash-name { font-weight: 600; word-break: break-word; }
 .project-modal .field > .hint, .project-identity .field > .hint { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 600px) {
+  .project-modal [data-project-example] { grid-template-columns: minmax(0, 1fr); }
+}
 .project-identity .field.wide { grid-template-columns: minmax(0, 1fr) minmax(0, 3.3fr); column-gap: 16px; }
 .ipmap { position: relative; }
 .ipmap svg { display: block; }

@@ -2,7 +2,7 @@
 
 ## Projects and versions
 
-- **Empty site** starts with one unpopulated hall. **Example project** includes equipment. Use **Copy current** to create a separate design for comparison.
+- **Empty site** starts with one unpopulated hall. Under **Example project**, choose NVIDIA GB300 NVL72 or AMD MI355X to create a design with equipment and workloads. Use **Copy current** to create a separate design for comparison.
 - Use **Save project** to store the design. With a server connection, use **Versions** to inspect changes to equipment and design metrics or restore an earlier revision.
 - Server-side deletions can be restored from **Recently deleted**. After changing **Storage location**, the server uses the new folder. Move older projects by opening or copying files from their previous location.
 

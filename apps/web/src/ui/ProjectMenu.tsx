@@ -15,7 +15,7 @@ import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
 
-type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' };
+type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: StartingPoint };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
   dialog: null,
@@ -169,9 +169,26 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
   return <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{t('project.toast.failed', { msg: result.message })}</p>;
 }
 
-type StartingPoint = 'reference' | 'empty' | 'nvidia-reference' | 'showcase' | 'copy';
+type StartingPoint = 'empty' | 'example' | 'copy';
+type ExampleVendor = 'nvidia' | 'amd';
+const EXAMPLES = {
+  nvidia: {
+    template: 'nvidia-reference',
+    label: 'project.new.example.nvidia',
+    name: 'project.new.defaultNvidiaReference',
+    hallName: 'project.new.defaultExampleHall',
+    hint: 'project.new.tplNvidiaReferenceHint',
+  },
+  amd: {
+    template: 'showcase',
+    label: 'project.new.example.amd',
+    name: 'showcase.defaultName',
+    hallName: 'project.new.defaultShowcaseHall',
+    hint: 'showcase.hint',
+  },
+} as const;
 
-function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; initialStart?: 'empty' | 'reference' | 'nvidia-reference' | 'showcase' | 'copy' }) {
+function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
   const { t } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
@@ -180,14 +197,16 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const newProject = useApp((s) => s.newProject);
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
-  const defaultFor = (s: StartingPoint) =>
-    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'showcase' ? 'showcase.defaultName' : s === 'empty' ? 'project.new.defaultEmpty' : s === 'nvidia-reference' ? 'project.new.defaultNvidiaReference' : 'project.new.defaultReference'), taken);
-  const [start, setStart] = useState<StartingPoint>(initialStart ?? 'empty'); // empty site first: one hall to size, add halls as the site grows
+  const defaultFor = (s: StartingPoint, vendor: ExampleVendor) =>
+    s === 'copy' ? copyProjectName(current.name, taken, t('project.saveAs.copyWord')) : uniqueProjectName(t(s === 'empty' ? 'project.new.defaultEmpty' : EXAMPLES[vendor].name), taken);
+  const defaultHallFor = (s: StartingPoint, vendor: ExampleVendor) => t(s === 'empty' ? 'project.new.defaultHall' : EXAMPLES[vendor].hallName);
+  const [start, setStart] = useState<StartingPoint>(initialStart);
+  const [vendor, setVendor] = useState<ExampleVendor>('nvidia');
   // stream D (P4, DO-1): an empty site starts from a standards profile preset, the high-power 21-inch OU liquid preset preselected
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
-  const [name, setName] = useState(() => defaultFor(initialStart ?? 'empty'));
+  const [name, setName] = useState(() => defaultFor(initialStart, 'nvidia'));
   const [edited, setEdited] = useState(false);
-  const [hallName, setHallName] = useState(() => t(initialStart === 'empty' || !initialStart ? 'project.new.defaultHall' : initialStart === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
+  const [hallName, setHallName] = useState(() => defaultHallFor(initialStart, 'nvidia'));
   const [hallEdited, setHallEdited] = useState(false);
   const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
   const [busy, setBusy] = useState(false);
@@ -196,23 +215,29 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
   const err: ProjectNameError | null = localErr ?? (failed?.code === 'name-taken' ? 'taken' : null);
   const pick = (s: StartingPoint) => {
     setStart(s);
-    if (!edited) setName(defaultFor(s));
-    if (!hallEdited) setHallName(t(s === 'empty' ? 'project.new.defaultHall' : s === 'showcase' ? 'project.new.defaultShowcaseHall' : 'project.new.defaultExampleHall'));
+    setFailed(null);
+    if (!edited) setName(defaultFor(s, vendor));
+    if (!hallEdited) setHallName(defaultHallFor(s, vendor));
+  };
+  const pickVendor = (value: ExampleVendor) => {
+    setVendor(value);
+    setFailed(null);
+    if (!edited) setName(defaultFor('example', value));
+    if (!hallEdited) setHallName(defaultHallFor('example', value));
   };
   const submit = async () => {
     if (err || hallNameInvalid || busy) return;
     setBusy(true);
     setFailed(null);
-    const r = await newProject({ name, template: start, ...(start !== 'copy' ? { hallName: hallName.trim() } : {}), ...(start === 'empty' ? { preset } : {}) });
+    const template = start === 'example' ? EXAMPLES[vendor].template : start;
+    const r = await newProject({ name, template, ...(start !== 'copy' ? { hallName: hallName.trim() } : {}), ...(start === 'empty' ? { preset } : {}) });
     setBusy(false);
     if (r.ok) onClose();
     else setFailed(r);
   };
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
-    {id:'showcase',label:t('showcase.title'),hint:t('showcase.hint')},
-    { id: 'reference', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
     { id: 'empty', label: t('project.new.tplEmpty'), hint: t('project.new.tplEmptyHint') },
-    { id: 'nvidia-reference', label: t('project.new.tplNvidiaReference'), hint: t('project.new.tplNvidiaReferenceHint') },
+    { id: 'example', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
     { id: 'copy', label: t('project.new.tplCopy'), hint: t('project.new.tplCopyHint', { name: current.name }) },
   ];
   return (
@@ -225,7 +250,7 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
         <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
         {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
       </div>}
-      <fieldset className="project-start" data-project-start>
+      <fieldset className="project-start" data-project-start disabled={busy}>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
           <label key={s.id} data-start={s.id}>
@@ -235,6 +260,15 @@ function NewProjectDialog({ onClose, initialStart }: { onClose: () => void; init
           </label>
         ))}
       </fieldset>
+      {start === 'example' && (
+        <div className="field" data-project-example>
+          <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
+          <select id="project-new-example" value={vendor} disabled={busy} onChange={(event) => pickVendor(event.target.value as ExampleVendor)}>
+            {(Object.keys(EXAMPLES) as ExampleVendor[]).map((value) => <option key={value} value={value}>{t(EXAMPLES[value].label)}</option>)}
+          </select>
+          <p className="hint">{t(EXAMPLES[vendor].hint)}</p>
+        </div>
+      )}
       {start === 'empty' && (
         <label className="field" data-project-preset>
           <span>{t('project.new.preset')}</span>
