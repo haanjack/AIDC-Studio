@@ -1,0 +1,78 @@
+# High-fidelity digital twin delivery
+
+Owner: coding agent, working toward the user's requested completion target.
+Started: 2026-11-13. This ledger records implementation and evidence, not just intentions.
+
+## Completion criteria
+
+1. Generic racks, server chassis, tray/support/cable assemblies and representative cooling/power
+   equipment remain detailed at inspection distance, preserve engineering dimensions and export with
+   portable PBR materials. Performance and presentation profiles both work.
+2. One reference rack row and its aisle can be inspected in the browser and exported. The same scene
+   has an actually executed Blender Cycles reference render, with resolution, device and render settings
+   recorded. Syntax-only checks do not count as a renderer validation.
+3. The application's high-quality view and image/export controls work through the normal UI, with
+   visible quality/fallback state and a tested route for downstream renderers. Unreal/Omniverse live
+   integration, if included, must be exercised against a real runtime before being called complete.
+4. Airflow tracers follow actual solver fields with interpolation, bounded integration and solid-cell
+   collision checks. Pause, playback speed and particle density are controllable. Illustrative paths,
+   CFD tracers and contaminant-particle physics are labelled distinctly.
+5. What-if runs preserve the baseline, capture their exact inputs and solver version, reject stale
+   results, and compare actual solved metrics/fields. At least load, supply temperature, containment
+   and cooling-loss cases are exercised on a small aisle.
+6. Relevant automated checks and browser/renderer smoke tests pass. Each independently reviewable
+   milestone has its own commit; user changes and unrelated deletions are excluded.
+
+## Milestones
+
+| ID | Deliverable | Required evidence | State |
+| --- | --- | --- | --- |
+| M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Verified; awaiting commit |
+| M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Implemented; awaiting commit |
+| M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Pending |
+| M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Pending |
+| M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
+| M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
+| M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
+| M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
+
+Milestones may be split when a smaller change can be verified and committed independently. A failed
+check is fixed before the milestone is marked complete. Tests are broadened when changes or failures
+justify it, rather than repeating unrelated suites. No push, publication or external deployment is
+implied by local commits.
+
+## Starting state and verification boundary
+
+- Starting HEAD: `07c9415` (`Merge pull request #14 from haanjack/docs/user-manual`).
+- The working tree already had 300 tracked deletions, mostly core/catalog, thermal engine and tools,
+  plus an unrelated untracked `alt-tab-switcher/` directory. The user confirmed that the deletions were
+  unintended and explicitly authorized restoration. Restored exactly the deleted paths from the
+  repository index; existing modified files and the unrelated directory were preserved.
+- Node was not on PATH. A portable Node 22.22.0 runtime and isolated dependencies are in ignored
+  `_workspace/graphics-tools/`. No global runtime installation was performed.
+- Initial verification used ignored `_workspace/graphics-check/`: archive the tracked HEAD, then
+  overlay existing working-tree files. Missing tracked files therefore come from HEAD **only in this
+  verification copy**. Its passing checks are not an original-worktree build. Following the authorized
+  restoration, rerun the milestone checks against the actual working tree before committing M1.
+- The first-pass browser review generated `_workspace/graphics-review/{aisle,server,tray}.png` and
+  `reference-aisle.glb` (~52.4 MB). GLB contained 99 meshes, 93 materials and 24 images; browser errors
+  were empty. Headless frame rates are diagnostic, not a product performance guarantee.
+- Mac hardware and Unreal are not present in this environment. Do not claim their runtime validation.
+
+## Evidence log
+
+### M0 — scope and baseline
+
+- Reviewed the existing working tree and staged index; index was empty.
+- Confirmed that previous first-pass source changes belong to this task and are separable from the
+  300 pre-existing deletions.
+- Restored those 300 deletions after the user's explicit confirmation; no deletions remain.
+
+### M1 — first asset pass
+
+- Seven relevant test files: **83 passed** (geometry/portable assets, existing ventilation and service
+  relief, settings, localization, and scene/mesh dimensional parity).
+- Web TypeScript check and production build passed in the isolated verification copy.
+- Real Chrome/WebGL smoke test exercised aisle/server/tray camera presets, quality switching and GLB
+  export. Fixed discovered geometry-index merging, normal-map export and camera-occlusion defects.
+- Blender handoff script has passed Python syntax checks; its actual renderer validation belongs to M3.
