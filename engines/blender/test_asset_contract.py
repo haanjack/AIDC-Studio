@@ -3,10 +3,26 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from asset_contract import read_glb, review_recipe, to_blender, validate_camera
+from asset_contract import read_glb, review_recipe, to_blender, validate_camera, snapshot_glb
 
 
 class AssetContractTests(unittest.TestCase):
+    def test_render_input_survives_replacement_of_latest_export(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'latest.glb'
+            source.write_bytes(b'first-export')
+            snapshot, digest = snapshot_glb(source, Path(folder) / 'inputs')
+            source.write_bytes(b'second-export')
+            self.assertEqual(snapshot.read_bytes(), b'first-export')
+            self.assertEqual(snapshot.stem, digest)
+            second, second_digest = snapshot_glb(source, Path(folder) / 'inputs')
+            self.assertNotEqual(digest, second_digest)
+            self.assertNotEqual(snapshot, second)
+            snapshot.write_bytes(b'corrupt')
+            source.write_bytes(b'first-export')
+            with self.assertRaises(ValueError):
+                snapshot_glb(source, Path(folder) / 'inputs')
+
     def test_actual_glb_container_length_is_checked(self):
         payload = json.dumps({'asset': {'version': '2.0'}}).encode()
         payload += b' ' * (-len(payload) % 4)

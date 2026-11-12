@@ -13,6 +13,8 @@ const { values } = parseArgs({ options: {
 } });
 const output = resolve(values.output);
 await mkdir(output, { recursive: true });
+const runOutput = resolve(output, 'runs', new Date().toISOString().replace(/[:.]/g, '-'));
+await mkdir(runOutput, { recursive: true });
 const browser = await chromium.launch({ headless: true, ...(values.executable ? { executablePath: values.executable } : values.channel ? { channel: values.channel } : {}) });
 const errors = [], captures = [];
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
@@ -27,8 +29,9 @@ try {
     await page.locator(`[data-lab-view=${view}]`).click();
     // Allow control damping and shader compilation to settle before capturing an inspection image.
     await page.waitForTimeout(1000);
-    const path = resolve(output, `${view}.png`);
+    const path = resolve(runOutput, `${view}.png`);
     const png = await page.screenshot({ path });
+    await writeFile(resolve(output, `${view}.png`), png);
     captures.push({ view, file: path, sha256: hash(png), width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
   }
   await page.locator('[data-lab-view=aisle]').click();
@@ -39,6 +42,11 @@ try {
   const glbPath = resolve(output, 'reference-aisle.glb');
   await download.saveAs(glbPath);
   const bytes = await readFile(glbPath);
+  const snapshotPath = resolve(output, 'inputs', `${hash(bytes)}.glb`);
+  await mkdir(resolve(output, 'inputs'), { recursive: true });
+  try { await writeFile(snapshotPath, bytes, { flag: 'wx' }); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  assert.equal(hash(await readFile(snapshotPath)), hash(bytes), 'Corrupt existing asset snapshot');
   assert.equal(bytes.readUInt32LE(0), 0x46546c67);
   assert.equal(bytes.readUInt32LE(8), bytes.length);
   const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
@@ -64,9 +72,10 @@ try {
     sourceWorktreeDirty: !!execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim(),
     renderer, headless: true, performanceNote: 'Diagnostic headless frame rate, not a product performance guarantee',
     stats: await page.locator('[data-lab-stats]').textContent(), errors, captures,
-    glb: { file: glbPath, bytes: bytes.length, sha256: hash(bytes), meshes: gltf.meshes.length, materials: gltf.materials.length, images: gltf.images.length, recipe },
+    glb: { file: snapshotPath, latest: glbPath, bytes: bytes.length, sha256: hash(bytes), meshes: gltf.meshes.length, materials: gltf.materials.length, images: gltf.images.length, recipe },
   };
   await writeFile(resolve(output, 'asset-review.json'), JSON.stringify(report, null, 2));
+  await writeFile(resolve(runOutput, 'asset-review.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(errors, [], 'Browser errors encountered');
   console.log(JSON.stringify({ errors, glbBytes: bytes.length, renderer, output }, null, 2));
 } finally { await browser.close(); }

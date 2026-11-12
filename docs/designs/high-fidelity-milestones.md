@@ -30,7 +30,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Complete — `49aae6d` |
 | M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Complete — `6ce8d66` |
 | M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Complete — `984a79e` |
-| M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Verified; committing |
+| M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Complete — `9f0176d` plus M3a fix |
+| M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Verified; committing |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
 | M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
@@ -111,4 +112,15 @@ implied by local commits.
   `npm run quality:assets` browser acceptance tool. Runtime Mac/Metal and Unreal remain untested.
 - Python contract tests (2), review-recipe test (1), web type check, production build and the tracked
   browser acceptance command passed. A second actual Cycles server close-up rendered at 1536 × 1024,
-  64 samples; generated images were visually inspected. GLB recipe/input SHA256 matches the render.
+  64 samples; generated images were visually inspected. A final hash cross-check exposed that a later
+  browser run had overwritten the latest GLB; M3 is not complete until the M3a provenance fix passes.
+
+### M3a — immutable inputs
+
+- Blender now snapshots source bytes under their full SHA256 **before** validation/import, and records
+  the preserved path. Import and render use that file even if the latest browser export is replaced.
+- Browser acceptance captures and reports have per-run directories; their GLB reference points to a
+  content-addressed immutable input. Existing snapshots are verified before reuse.
+- Three Python tests passed, including replacement of a latest export and corruption detection. The
+  browser acceptance command passed without errors. Re-executed the 1785 × 1500 / 128-sample Cycles
+  render and verified the recorded SHA256 against the preserved input snapshot.

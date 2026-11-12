@@ -1,8 +1,28 @@
 """Pure Python validation of the AIDC GLB review contract; no Blender dependency."""
 import json
+import hashlib
 import math
+import os
 from pathlib import Path
 import struct
+import tempfile
+
+
+def snapshot_glb(source: Path, directory: Path):
+    """Freeze the bytes used for import, even if a browser later replaces its latest export."""
+    data = source.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f'{digest}.glb'
+    if target.exists():
+        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            raise ValueError('Corrupt existing GLB snapshot')
+    else:
+        with tempfile.NamedTemporaryFile(dir=directory, suffix='.tmp', delete=False) as temporary:
+            temporary.write(data)
+            pending = Path(temporary.name)
+        os.replace(pending, target)
+    return target, digest
 
 
 def read_glb(path: Path):

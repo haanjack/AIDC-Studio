@@ -8,7 +8,6 @@ Run in Blender's bundled Python, not the system Python. The source GLB stays unc
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,7 +18,7 @@ import time
 import bpy
 from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from asset_contract import read_glb, review_recipe, to_blender, validate_camera
+from asset_contract import read_glb, review_recipe, to_blender, validate_camera, snapshot_glb
 
 
 def arguments():
@@ -85,10 +84,11 @@ def area_light(name, position, power, width, height):
 def main():
     args = arguments()
     started = time.perf_counter()
-    gltf = read_glb(args.input)
+    source_snapshot, source_hash = snapshot_glb(args.input, args.output.parent / 'inputs')
+    gltf = read_glb(source_snapshot)
     recipe = review_recipe(gltf)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(args.input.resolve()))
+    bpy.ops.import_scene.gltf(filepath=str(source_snapshot.resolve()))
     scene = bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.render.engine = 'CYCLES'
@@ -144,12 +144,10 @@ def main():
     meshes = [obj for obj in scene.objects if obj.type == 'MESH']
     for mesh in bpy.data.meshes:
         mesh.calc_loop_triangles()
-    with args.input.open('rb') as source:
-        source_hash = hashlib.file_digest(source, 'sha256').hexdigest()
     report = {
         'schema': 'aidc.render/1', 'blenderVersion': bpy.app.version_string, 'engine': 'CYCLES',
         'deviceBackend': backend, 'processor': platform.processor(), 'platform': platform.platform(),
-        'inputSha256': source_hash, 'input': str(args.input.resolve()), 'recipe': recipe,
+        'inputSha256': source_hash, 'input': str(args.input.resolve()), 'inputSnapshot': str(source_snapshot.resolve()), 'recipe': recipe,
         'camera': camera_spec, 'width': scene.render.resolution_x, 'height': scene.render.resolution_y,
         'samples': args.samples, 'viewTransform': scene.view_settings.view_transform,
         'meshObjects': len(meshes), 'triangles': sum(len(obj.data.loop_triangles) for obj in meshes),
