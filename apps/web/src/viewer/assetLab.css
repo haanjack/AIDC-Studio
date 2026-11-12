@@ -6,7 +6,7 @@
 .asset-lab p { margin: 0; color: #a6b6c6; }
 .asset-lab label { display: grid; gap: 6px; }
 .asset-lab select { background: #222e3b; border: 1px solid #465669; color: #e7eef5; padding: 9px; border-radius: 4px; }
-.asset-lab-views { display: flex; gap: 5px; }
+.asset-lab-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .asset-lab-views button { flex: 1; padding: 8px 4px; border: 1px solid #465669; background: transparent; color: #b5c4d2; border-radius: 4px; cursor: pointer; }
 .asset-lab-views button.active { color: #e9f4fb; background: #365064; border-color: #81b3ca; }
 .asset-lab dl { margin: 4px 0; }

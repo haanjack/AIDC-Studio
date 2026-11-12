@@ -24,6 +24,9 @@ keeps the engineering dimensions and rack/U/port placement authoritative and add
   current-image download and GLB export. Lab choices are local to the lab and do not replace a project.
 - `engines/blender/render_asset.py` can import the exported GLB and prepare a Cycles scene with packed
   textures, a camera and lighting on Windows/macOS. It is a downstream script, not a live engine bridge.
+- Modular generic CDU, CRAH/fan-wall and UPS/power cabinets add physical fan apertures, guards, blades,
+  latches, recessed controls and grilles. Detailed project views use these models within catalog dimensions.
+  The reference scene includes a rounded open wire-basket elbow, support and representative cables.
 
 ## Visual acceptance gate
 
@@ -39,7 +42,7 @@ Compare both a human-eye aisle view and server/tray close-ups at the same output
    offline marketing render with an interactive viewport without reporting their different conditions.
 
 This first pass is not acceptance of Omniverse-equivalent fidelity. Manufacturer-specific equipment,
-rear service geometry, wire-basket trays/bends/tees, exact routed cable counts, material scanning and
+rear service geometry, wire-basket vertical risers/tees, exact routed cable counts, material scanning and
 full facility asset coverage remain further asset work. There is no live Unreal/Omniverse session yet.
 
 ## CFD particles after the asset gate

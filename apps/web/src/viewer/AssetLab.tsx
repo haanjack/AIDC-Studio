@@ -11,6 +11,8 @@ import { findCatalogItem, rackSlotMap } from '@aidc/core';
 import { rackDetailModel } from './rackDetailModel.ts';
 import { ladderTrayGeometry, jacketBundleGeometry, metricSurfaceUV } from './assets/industrialGeometry.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
+import { serviceEquipmentModel, type ServiceAssetKind } from './assets/serviceEquipment.ts';
+import { wireBasketGeometry } from './assets/wireBasket.ts';
 import { roundedPath } from './cableGeometry.ts';
 import { PostFX, PlainRender } from './PostFX.tsx';
 import { GRAPHICS_PRESETS, graphicsDpr, type GraphicsPreset } from '../app/graphics.ts';
@@ -19,11 +21,13 @@ import { useApp } from '../store/appStore.ts';
 import '../styles/theme.css';
 import './assetLab.css';
 
-type View = 'aisle' | 'server' | 'tray';
+type View = 'aisle' | 'server' | 'tray' | 'services' | 'basket';
 const views: Record<View, { position: [number, number, number]; target: [number, number, number] }> = {
   aisle: { position: [-2.8, 1.65, -4.2], target: [0, 1.3, -.1] },
   server: { position: [-.85, 1.5, -1.35], target: [-.36, 1.25, -.55] },
   tray: { position: [-.7, 3.5, -2.2], target: [0, 2.72, -.3] },
+  services: { position: [3.6, 1.65, -3.3], target: [2.8, 1.1, 0] },
+  basket: { position: [3.6, 3.6, -1.6], target: [2.4, 2.75, .1] },
 };
 
 function LabCamera({ view }: { view: View }) {
@@ -61,6 +65,22 @@ function AssetRow({ detailed }: { detailed: boolean }) {
     return rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed);
   }, [detailed]);
   const tray = useMemo(() => ladderTrayGeometry({ length: 3.4, width: .45, height: .12 }, detailed), [detailed]);
+  const basketPath = useMemo(() => roundedPath([
+    new THREE.Vector3(1.7, 2.7, -.34), new THREE.Vector3(2.65, 2.7, -.34), new THREE.Vector3(2.65, 2.7, 1),
+  ], .4), []);
+  const basket = useMemo(() => wireBasketGeometry(basketPath, .3, .1, detailed), [basketPath, detailed]);
+  const basketCables = useMemo(() => Array.from({ length: 5 }, (_, lane) => {
+    const points = Array.from({ length: 65 }, (_, i) => {
+      const u = i / 64, tangent = basketPath.getTangentAt(u), point = basketPath.getPointAt(u);
+      return point.addScaledVector(new THREE.Vector3(-tangent.z, 0, tangent.x).normalize(), (lane - 2) * .035).add(new THREE.Vector3(0, .018, 0));
+    });
+    return jacketBundleGeometry(new THREE.CatmullRomCurve3(points), .006, detailed);
+  }), [basketPath, detailed]);
+  const services = useMemo(() => ([
+    { kind: 'cdu' as ServiceAssetKind, dims: { w: .9, d: .8, h: 2.1 }, x: 2.5 },
+    { kind: 'ups' as ServiceAssetKind, dims: { w: .65, d: .9, h: 2 }, x: 3.45 },
+    { kind: 'crah' as ServiceAssetKind, dims: { w: 1.6, d: .85, h: 2.15 }, x: -2.7 },
+  ]).map(asset => ({ ...asset, model: serviceEquipmentModel(asset.kind, asset.dims, detailed) })), [detailed]);
   const materials = useMemo(() => ({
     tray: industrialMaterial('galvanized', '#bac3c9', .85),
     fastener: industrialMaterial('brushed', '#bfc8cf', .9),
@@ -76,6 +96,11 @@ function AssetRow({ detailed }: { detailed: boolean }) {
     model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); });
   }, [model]);
   useEffect(() => () => tray.forEach(p => p.geometry.dispose()), [tray]);
+  useEffect(() => () => basket.forEach(p => p.geometry.dispose()), [basket]);
+  useEffect(() => () => basketCables.forEach(g => g.dispose()), [basketCables]);
+  useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => {
+    p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose());
+  })), [services]);
   useEffect(() => () => cables.forEach(g => g.dispose()), [cables]);
   useEffect(() => () => Object.values(materials).forEach(m => m.dispose()), [materials]);
   return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 1, representation: 'generic-visual-reference', cableCount: 'representative' }}>
@@ -85,6 +110,15 @@ function AssetRow({ detailed }: { detailed: boolean }) {
     <group position={[0, 2.7, -.34]} name="open-ladder-tray" dispose={null}>
       {tray.map(p => <mesh key={p.material} geometry={p.geometry} material={materials[p.material]} castShadow receiveShadow />)}
     </group>
+    <group name="wire-basket-elbow" dispose={null}>{basket.map(p => <mesh key={p.material} geometry={p.geometry} material={materials.tray} castShadow receiveShadow />)}</group>
+    {basketCables.map((geometry, i) => <mesh key={`basket-cable-${i}`} geometry={geometry} name={`basket-representative-cable-${i}`} dispose={null}><meshStandardMaterial color={i < 3 ? '#348f9e' : '#606294'} roughness={.68} /></mesh>)}
+    <group name="basket-support">
+      {[.52, .88].map(z => <mesh key={z} position={[2.65, 2.97, z]} material={materials.support} castShadow><cylinderGeometry args={[.005, .005, .57, 12]} /></mesh>)}
+      <mesh position={[2.65, 2.685, .7]} material={materials.support} castShadow><boxGeometry args={[.035, .025, .44]} /></mesh>
+    </group>
+    {services.map(asset => <group key={asset.kind} name={`reference-${asset.kind}`} position={[asset.x, 0, 0]} dispose={null} userData={{ representation: 'generic-service-equipment', nominalDimensions: asset.dims }}>
+      {asset.model.parts.map((p, i) => <mesh key={i} name={`${asset.kind}-${p.geometry.userData.component}`} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
+    </group>)}
     {cables.map((geometry, i) => <mesh key={i} geometry={geometry} name={`representative-cable-bundle-${i + 1}`} dispose={null}>
       <meshStandardMaterial color={i < 6 ? '#389eae' : '#3f4650'} roughness={.67} />
     </mesh>)}

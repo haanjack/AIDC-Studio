@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { EquipmentModel } from '../models.ts';
+import { bevelBox, metricSurfaceUV } from './industrialGeometry.ts';
+import { industrialMaterial } from './surfaceMaps.ts';
+import { perforatedPanel } from './perforatedPanel.ts';
+
+export type ServiceAssetKind = 'cdu' | 'crah' | 'ups';
+export function serviceAssetKind(category: string): ServiceAssetKind | null {
+  if (category === 'cdu') return 'cdu';
+  if (category === 'crah' || category === 'fan-wall') return 'crah';
+  if (['ups', 'rpp', 'pdu', 'switchgear'].includes(category)) return 'ups';
+  return null;
+}
+
+/** Generic serviceable cabinet, not a manufacturer's internal assembly.
+ * Footprint-centred, base Y=0, front -Z. Doors/fans/ports have actual recesses and openings.
+ * Material buckets bound draw calls independently of the number of screws, blades and grille holes.
+ */
+export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number; d: number; h: number }, detailed = true): EquipmentModel {
+  const { w, d, h } = dims;
+  if (![w, d, h].every(value => Number.isFinite(value) && value > .15)) throw new Error('Invalid service cabinet dimensions');
+  const buckets = new Map<string, { color: string; metalness: number; geometry: THREE.BufferGeometry[]; tint: boolean }>();
+  const add = (key: string, color: string, geometry: THREE.BufferGeometry, metalness = .5, tint = false) => {
+    const bucket = buckets.get(key) ?? { color, metalness, geometry: [], tint };
+    bucket.geometry.push(geometry); buckets.set(key, bucket);
+  };
+  const box = (key: string, color: string, width: number, height: number, depth: number, x: number, y: number, z: number, metalness = .5, tint = false) => {
+    const geometry = detailed ? bevelBox(width, height, depth, .002) : new THREE.BoxGeometry(width, height, depth);
+    geometry.translate(x, y, z); add(key, color, geometry, metalness, tint);
+  };
+  const tube = (key: string, color: string, radius: number, length: number, position: [number, number, number], front = false, segments = 16) => {
+    const geometry = new THREE.CylinderGeometry(radius, radius, length, segments);
+    if (front) geometry.rotateX(Math.PI / 2);
+    geometry.translate(...position); add(key, color, geometry, .75);
+  };
+  const ring = (radius: number, x: number, y: number, z: number) => {
+    const geometry = new THREE.TorusGeometry(radius, .0022, 5, detailed ? 32 : 16);
+    geometry.translate(x, y, z); add('guard', '#a4afb8', geometry, .8);
+  };
+  const front = -d / 2, wall = Math.min(.012, w * .03);
+  // Hollow case. The top/front edge highlights are actual small bevels.
+  for (const x of [-w / 2 + wall / 2, w / 2 - wall / 2]) box('shell', '#aab2ba', wall, h - .08, d, x, h / 2 + .04, 0, .35, true);
+  for (const y of [.05, h - .006]) box('shell', '#aab2ba', w, .012, d, 0, y, 0, .35, true);
+  box('shell', '#aab2ba', w - wall * 2, h - .08, wall, 0, h / 2 + .04, d / 2 - wall / 2, .35, true);
+  box('plinth', '#26303b', w - .012, .055, d - .012, 0, .0275, 0, .25);
+  for (const x of [-w / 2 + .025, w / 2 - .025]) box('frame', '#6c7883', .025, h - .08, .025, x, h / 2 + .02, front + .012, .8);
+
+  if (kind === 'crah') {
+    const fanY = h * .24, fanRadius = Math.min(h * .17, w / 5.4);
+    const fans = Math.max(1, Math.min(4, Math.floor((w - .08) / (fanRadius * 2.35))));
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2 + wall, .065); shape.lineTo(w / 2 - wall, .065);
+    shape.lineTo(w / 2 - wall, h * .48); shape.lineTo(-w / 2 + wall, h * .48); shape.closePath();
+    for (let i = 0; i < fans; i++) {
+      const x = (i - (fans - 1) / 2) * (w - .08) / fans;
+      const hole = new THREE.Path(); hole.absarc(x, fanY, fanRadius, 0, Math.PI * 2, true); shape.holes.push(hole);
+      for (let j = 1; j <= (detailed ? 5 : 2); j++) ring(fanRadius * j / (detailed ? 5 : 2), x, fanY, front - .008);
+      tube('hub', '#4e5d68', fanRadius * .15, .022, [x, fanY, front + .035], true);
+      for (let blade = 0; blade < (detailed ? 7 : 4); blade++) {
+        const angle = blade * Math.PI * 2 / (detailed ? 7 : 4), geometry = bevelBox(fanRadius * .8, fanRadius * .24, .004, .001);
+        geometry.rotateZ(angle + .4); geometry.translate(x + Math.cos(angle) * fanRadius * .52, fanY + Math.sin(angle) * fanRadius * .52, front + .04);
+        add('blade', '#354552', geometry, .2);
+      }
+      for (let spoke = 0; spoke < 8; spoke++) {
+        const angle = spoke * Math.PI / 4, geometry = new THREE.CylinderGeometry(.0018, .0018, fanRadius * 2, 5);
+        geometry.rotateZ(angle); geometry.translate(x, fanY, front - .012); add('guard', '#a4afb8', geometry, .8);
+      }
+    }
+    const panel = new THREE.ExtrudeGeometry(shape, { depth: .003, bevelEnabled: false, curveSegments: detailed ? 24 : 12 });
+    panel.translate(0, 0, front); add('fan-panel', '#687886', panel, .55);
+    const doors = Math.max(1, Math.min(4, Math.ceil(w / .65)));
+    for (let door = 0; door < doors; door++) {
+      const width = (w - .06) / doors, x = (door - (doors - 1) / 2) * width;
+      box('doors', '#c3c8ce', width - .006, h * .48, .012, x, h * .73, front, .35, true);
+      box('latch', '#4f5c66', .012, Math.min(.16, h * .1), .025, x + width * .35, h * .72, front - .018, .8);
+    }
+  } else {
+    const doors = kind === 'cdu' ? 2 : 1, height = h * .72;
+    for (let door = 0; door < doors; door++) {
+      const width = (w - .055) / doors, x = (door - (doors - 1) / 2) * width;
+      box('doors', kind === 'cdu' ? '#c2c8ce' : '#8795a1', width - .005, height, .012, x, h - height / 2 - .025, front, .35, true);
+      box('latch', '#3b4853', .014, Math.min(.18, h * .12), .03, x + width * .3, h * .55, front - .018, .8);
+    }
+    const grille = detailed ? perforatedPanel(w - .07, h * .2, .007, 500) : new THREE.PlaneGeometry(w - .07, h * .2);
+    grille.rotateY(Math.PI); grille.translate(0, h * .15, front - .004); add('grille', '#687987', grille, .65);
+    // Dark recessed volume and generic internal pump/module silhouettes; no fabricated readings.
+    box('recess', '#151e25', w - .06, h * .22, .005, 0, h * .15, front + .12, .1);
+    if (kind === 'cdu') for (const side of [-1, 1]) {
+      const x = side * w * .23;
+      tube('pipe', '#a0aeb9', Math.min(.025, w * .04), h * .22, [x, h * .16, front + .075]);
+      tube('pump', '#415564', Math.min(.048, w * .08), .06, [x, h * .14, front + .075], true);
+      for (const y of [h * .09, h * .23]) tube('coupling', '#a9b3bb', Math.min(.031, w * .05), .016, [x, y, front + .075]);
+    }
+    if (kind === 'ups') for (let slot = 0; slot < 4; slot++) {
+      box('module-joint', '#445564', w * .66, .003, .004, 0, h * (.4 + slot * .11), front - .009, .45);
+      for (const x of [-w * .24, w * .24]) box('latch', '#3b4853', .025, .012, .018, x, h * (.42 + slot * .11), front - .023, .8);
+    }
+  }
+  box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
+  box('control-glass', '#101b23', w * .20, h * .055, .002, -w * .18, h * .85, front - .021, .05);
+  if (detailed) for (const x of [-w / 2 + .04, w / 2 - .04]) for (const y of [.09, h - .04]) tube('fastener', '#566874', .003, .004, [x, y, front - .008], true, 6);
+
+  const parts = [...buckets.entries()].map(([key, bucket]) => {
+    const prepared = bucket.geometry.map(geometry => geometry.index ? geometry.toNonIndexed() : geometry);
+    const geometry = metricSurfaceUV(mergeGeometries(prepared, false)!);
+    new Set([...prepared, ...bucket.geometry]).forEach(g => g.dispose());
+    geometry.userData = { asset: `generic-${kind}`, component: key, nominalDimensions: dims };
+    return { geometry, material: detailed ? industrialMaterial(key === 'shell' || key === 'doors' ? 'powder' : 'brushed', bucket.color, bucket.metalness) : new THREE.MeshStandardMaterial({ color: bucket.color, roughness: .6, metalness: bucket.metalness }), tint: bucket.tint, castShadow: true };
+  });
+  return { parts, dims: { ...dims }, source: 'procedural', ownsMaterials: true };
+}

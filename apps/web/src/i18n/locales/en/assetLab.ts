@@ -1,9 +1,11 @@
 const assetLab: Record<string, string> = {
   'assetLab.title': 'A closer look at the aisle',
-  'assetLab.intro': 'Four reference racks, an open ladder tray and visible cable jackets. Compare overall proportions with close-up hardware detail.',
+  'assetLab.intro': 'Four reference racks, open trays, visible cable jackets and cooling/power cabinets. Compare overall proportions with close-up hardware detail.',
   'assetLab.aisle': 'Aisle',
   'assetLab.server': 'Server',
   'assetLab.tray': 'Tray',
+  'assetLab.services': 'Services',
+  'assetLab.basket': 'Basket elbow',
   'assetLab.geometry': 'Model detail',
   'assetLab.geometryDetail': 'Open chassis, port cages, service handles, bevels and real ventilation holes. Tray rungs, joints and suspension supports.',
   'assetLab.materials': 'Surface detail',

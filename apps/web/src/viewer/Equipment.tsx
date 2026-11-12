@@ -10,6 +10,7 @@ import {rackDetailModel} from './rackDetailModel.ts';
 import {equipmentModelGroups} from './equipmentModelGroups.ts';
 import type { EquipmentMove } from './types.ts';
 import { useGraphics } from '../app/graphics.ts';
+import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -37,7 +38,8 @@ export const LOD1_MIN_INSTANCES = 60;
 
 function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick }: GroupProps) {
   const detailed = useGraphics(s => s.options.detailed);
-  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed):proceduralModel(item,rackMap),[item,rackMap,detail,detailed]);
+  const serviceKind = detailed ? serviceAssetKind(item.category) : null;
+  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
@@ -48,7 +50,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
   const preferLod1 = !detailed && instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
     let alive = true;
-    const url = detail?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
+    const url = detail||serviceKind?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
     if (!url) {
       // no GLB for this item (or it was removed): keep / restore the procedural model
       setModel(fallback);
@@ -72,8 +74,8 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, preferLod1,detail,fallback]);
-  useEffect(()=>()=>{for(const p of fallback.parts){p.geometry.dispose();if(detail)for(const material of Array.isArray(p.material)?p.material:[p.material])material.dispose();}},[fallback,detail]);
+  }, [item.id, preferLod1,detail,fallback,serviceKind]);
+  useEffect(()=>()=>{for(const p of fallback.parts){p.geometry.dispose();if(detail||fallback.ownsMaterials)for(const material of Array.isArray(p.material)?p.material:[p.material])material.dispose();}},[fallback,detail]);
 
   const count = instances.length;
   const meshes = useMemo(

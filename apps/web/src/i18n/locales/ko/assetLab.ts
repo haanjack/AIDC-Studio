@@ -1,9 +1,11 @@
 const assetLab: Record<string, string> = {
   'assetLab.title': '통로를 가까이 살펴보기',
-  'assetLab.intro': '참조 랙 4대와 개방형 사다리 트레이, 내부 케이블을 배치했습니다. 전체 비례와 장비의 세부 형상을 비교합니다.',
+  'assetLab.intro': '참조 랙 4대와 개방형 트레이, 케이블 및 냉각·전력 설비를 배치했습니다. 전체 비례와 장비의 세부 형상을 비교합니다.',
   'assetLab.aisle': '통로',
   'assetLab.server': '서버',
   'assetLab.tray': '트레이',
+  'assetLab.services': '설비',
+  'assetLab.basket': '바스켓 굴곡',
   'assetLab.geometry': '모델 상세도',
   'assetLab.geometryDetail': '개방형 섀시·포트 케이지·서비스 손잡이·모서리 곡면·실제 통풍 구멍과 트레이 가로대·연결부·행거를 표현합니다.',
   'assetLab.materials': '표면 상세도',

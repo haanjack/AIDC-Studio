@@ -22,6 +22,8 @@ export interface EquipmentModel {
   parts: ModelPart[];
   source: 'glb' | 'procedural';
   dims: { w: number; d: number; h: number };
+  /** Custom per-model materials are disposed with this model; shared material-cache entries are not. */
+  ownsMaterials?: boolean;
 }
 
 const matCache = new Map<string, THREE.Material>();

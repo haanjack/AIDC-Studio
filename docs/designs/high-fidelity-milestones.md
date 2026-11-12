@@ -28,8 +28,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | ID | Deliverable | Required evidence | State |
 | --- | --- | --- | --- |
 | M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Complete — `49aae6d` |
-| M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Verified; committing |
-| M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Pending |
+| M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Complete — `6ce8d66` |
+| M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Verified; committing |
 | M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Pending |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
 | M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
@@ -80,3 +80,17 @@ implied by local commits.
   repository `typecheck` and web production build also passed there.
 - Repeated the Chrome asset review/export smoke test against the original-worktree production build
   at port 5179: no browser errors; portable GLB and all three review images generated successfully.
+
+### M2 — modular services and basket elbow
+
+- Added generic CDU, CRAH/fan-wall and UPS/power cabinet models with hollow cases, service latches,
+  recessed controls, geometric grilles and cooler fan apertures/guards/blades. Detailed project views
+  select these assets while retaining the catalog dimensions and analytic tint behavior.
+- Added a portable open wire-basket elbow, support and representative round cable jackets in the
+  reference scene. Vertical basket runs are explicitly rejected by the horizontal asset generator.
+- Service models have at most 16 material buckets and 80k triangles in the tested dimensions; basket
+  geometry has a tested 150k triangle ceiling. Model-owned materials have explicit disposal ownership.
+- Four relevant test files: **46 passed**. Web types and production build passed.
+- Chrome exercised five camera views, quality switching and GLB export with no browser errors.
+  Visually checked service cabinet apertures and the open basket/cable bend. Export: 144 meshes,
+  134 materials, 24 images, approximately 58.6 MB.
