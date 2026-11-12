@@ -11,18 +11,36 @@ Blender is not embedded as a browser game engine.
 4. For a repeatable Cycles render, run:
 
    ```sh
-   blender --background --python engines/blender/render_asset.py -- \
+   blender --background --python-exit-code 1 --python engines/blender/render_asset.py -- \
      --input /path/reference-aisle.glb --output /path/aisle.png \
-     --blend /path/aisle.blend --samples 128 --view aisle
+     --blend /path/aisle.blend --samples 128
    ```
 
    On macOS, the executable is normally `/Applications/Blender.app/Contents/MacOS/Blender`.
    `auto` attempts Metal on Mac and supported GPU backends on other systems. `--device cpu` explicitly
    uses CPU rendering. This does not promise equal performance across devices.
 
-The script adds a camera and a small, repeatable lighting rig. It writes a new scene and does not
-edit the input GLB. Test on Blender 4.5 LTS or later. Runtime rendering still needs validation in Blender;
-Python syntax checks alone do not validate its API or the resulting image.
+The GLB contains an `aidc.review/1` recipe in node extras: the actual inspection camera, vertical FOV,
+output pixel dimensions, named views and selected graphics profile. The script reads this recipe by
+default. `--view aisle|server|tray|services|basket` selects a named view instead, and `--width` together
+with `--height` overrides output size. It adds a small, repeatable lighting rig and writes a new scene;
+the input GLB remains unchanged. A `.render.json` sidecar records the source SHA256, camera, output
+dimensions, samples, device backend, Blender version, geometry counts and actual elapsed time.
+
+Validated on Windows with Blender 4.5.3 LTS / CPU Cycles: a 1785 × 1500, 128-sample reference aisle
+render, packed `.blend`, and successful import of normal/ORM materials and physical openings. The
+Mac/Metal branch is supported by the script but has not been exercised on Mac hardware here.
+
+For repeatable browser captures and a checked GLB export, run the app and then:
+
+```sh
+npm run quality:assets -- --url http://127.0.0.1:5173 --channel chrome
+python -m unittest discover -s engines/blender -p test_asset_contract.py
+```
+
+Omit `--channel chrome` to use Playwright's installed Chromium (`npx playwright install chromium`).
+The browser report includes screenshot hashes, GPU identification and GLB contents. Headless frame
+rates are diagnostic only. Output defaults to ignored `_workspace/graphics-review/`.
 
 The reference assets are generic, original visualizations. They are not manufacturer CAD, exact installed
 cable counts, measured surface scans or CFD meshes. Fine details have an explicit geometry budget. The

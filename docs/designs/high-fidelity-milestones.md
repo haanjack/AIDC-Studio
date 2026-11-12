@@ -29,8 +29,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | --- | --- | --- | --- |
 | M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Complete — `49aae6d` |
 | M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Complete — `6ce8d66` |
-| M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Verified; committing |
-| M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Pending |
+| M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Complete — `984a79e` |
+| M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Verified; committing |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
 | M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
@@ -94,3 +94,21 @@ implied by local commits.
 - Chrome exercised five camera views, quality switching and GLB export with no browser errors.
   Visually checked service cabinet apertures and the open basket/cable bend. Export: 144 meshes,
   134 materials, 24 images, approximately 58.6 MB.
+
+### M3 — reproducible Cycles handoff
+
+- Added GLB-embedded review recipes carrying the actual orbit camera, vertical FOV, canvas dimensions,
+  quality and named inspection views. Blender validates the contract and uses the recorded camera.
+- Corrected Blender's default horizontal sensor fitting to match Three.js's vertical FOV; the old
+  camera silently cropped the reference aisle. Added source-hash/render-setting sidecar reports.
+- Downloaded official Blender 4.5.3 LTS portable build and verified its published SHA256 before use.
+  No system-wide installation was performed. Used an isolated Blender resource directory.
+- Executed CPU Cycles at **1785 × 1500, 128 samples, AgX**, producing `cycles-aisle.png` and a packed
+  `.blend`. Actual import/render/report took **74.746 s**; imported scene contained 294 mesh objects,
+  1,591,288 triangles, 134 materials and 25 images. Visually inspected the generated image.
+- Artifacts and detailed render metadata are in ignored `_workspace/graphics-review/`.
+- Added Python container/camera contract tests, a TypeScript review-recipe test, and the tracked
+  `npm run quality:assets` browser acceptance tool. Runtime Mac/Metal and Unreal remain untested.
+- Python contract tests (2), review-recipe test (1), web type check, production build and the tracked
+  browser acceptance command passed. A second actual Cycles server close-up rendered at 1536 × 1024,
+  64 samples; generated images were visually inspected. GLB recipe/input SHA256 matches the render.

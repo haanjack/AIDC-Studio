@@ -13,6 +13,7 @@ import { ladderTrayGeometry, jacketBundleGeometry, metricSurfaceUV } from './ass
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { serviceEquipmentModel, type ServiceAssetKind } from './assets/serviceEquipment.ts';
 import { wireBasketGeometry } from './assets/wireBasket.ts';
+import { REVIEW_VIEWS as views, reviewRecipe, type ReviewView, type ReviewCamera } from './assets/reviewRecipe.ts';
 import { roundedPath } from './cableGeometry.ts';
 import { PostFX, PlainRender } from './PostFX.tsx';
 import { GRAPHICS_PRESETS, graphicsDpr, type GraphicsPreset } from '../app/graphics.ts';
@@ -21,23 +22,17 @@ import { useApp } from '../store/appStore.ts';
 import '../styles/theme.css';
 import './assetLab.css';
 
-type View = 'aisle' | 'server' | 'tray' | 'services' | 'basket';
-const views: Record<View, { position: [number, number, number]; target: [number, number, number] }> = {
-  aisle: { position: [-2.8, 1.65, -4.2], target: [0, 1.3, -.1] },
-  server: { position: [-.85, 1.5, -1.35], target: [-.36, 1.25, -.55] },
-  tray: { position: [-.7, 3.5, -2.2], target: [0, 2.72, -.3] },
-  services: { position: [3.6, 1.65, -3.3], target: [2.8, 1.1, 0] },
-  basket: { position: [3.6, 3.6, -1.6], target: [2.4, 2.75, .1] },
-};
-
-function LabCamera({ view }: { view: View }) {
+function LabCamera({ view, pose }: { view: ReviewView; pose: React.RefObject<(() => ReviewCamera) | null> }) {
   const camera = useThree(s => s.camera);
   const controls = useRef<OrbitControlsImpl>(null);
   useEffect(() => {
     camera.position.set(...views[view].position);
     controls.current?.target.set(...views[view].target);
     controls.current?.update();
-  }, [camera, view]);
+    const read = () => ({ position: camera.position.toArray(), target: controls.current?.target.toArray() ?? [...views[view].target], verticalFovDeg: (camera as THREE.PerspectiveCamera).fov });
+    pose.current = read;
+    return () => { if (pose.current === read) pose.current = null; };
+  }, [camera, view, pose]);
   return <OrbitControls ref={controls} makeDefault minDistance={.15} maxDistance={15} maxPolarAngle={Math.PI * .49} />;
 }
 
@@ -148,18 +143,22 @@ function AssetLab() {
   const t = useT();
   const locale = useApp(s => s.uiLocale);
   const [preset, setPreset] = useState<GraphicsPreset>('presentation');
-  const [view, setView] = useState<View>('aisle');
+  const [view, setView] = useState<ReviewView>('aisle');
   const [stats, setStats] = useState({ fps: 0, triangles: 0 });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [fxLevel, setFxLevel] = useState(0);
   const options = GRAPHICS_PRESETS[preset], maxDpr = graphicsDpr(options, window.devicePixelRatio);
   const [dpr, setDpr] = useState(maxDpr);
   const root = useRef<THREE.Group>(null);
+  const pose = useRef<(() => ReviewCamera) | null>(null);
   useEffect(() => { setDpr(maxDpr); setFxLevel(0); }, [maxDpr, preset]);
   const exportAsset = async () => {
     if (!root.current) return;
     setBusy(true); setError('');
     try {
+      const canvas = document.querySelector('canvas');
+      if (!canvas || !pose.current) throw new Error('Review scene is not ready');
+      root.current.userData.aidcReview = reviewRecipe(view, pose.current(), canvas.width, canvas.height, options, dpr);
       const result = await new GLTFExporter().parseAsync(root.current, { binary: true, onlyVisible: true });
       download(new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' }), `aidc-reference-aisle-${preset}.glb`);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -172,7 +171,7 @@ function AssetLab() {
       <label>{t('settings.graphics.preset')}<select value={preset} data-lab-preset onChange={e => setPreset(e.target.value as GraphicsPreset)}>
         {(Object.keys(GRAPHICS_PRESETS) as GraphicsPreset[]).map(key => <option key={key} value={key}>{t(`settings.graphics.${key}`)}</option>)}
       </select></label>
-      <div className="asset-lab-views">{(Object.keys(views) as View[]).map(key => <button key={key} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(`assetLab.${key}`)}</button>)}</div>
+      <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(`assetLab.${key}`)}</button>)}</div>
       <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Blender / Unreal</dd></dl>
       <div className="asset-lab-metrics" data-lab-stats>{stats.fps.toFixed(0)} FPS · {(stats.triangles / 1000).toFixed(0)}k △ · {Math.round(dpr * 100)}%</div>
       <button className="btn" data-lab-export disabled={busy} onClick={() => void exportAsset()}>{t(busy ? 'assetLab.exporting' : 'assetLab.export')}</button>
@@ -196,7 +195,7 @@ function AssetLab() {
         <hemisphereLight args={['#dce8f5', '#303335', .65]} />
         <directionalLight position={[-3, 6, -4]} intensity={2} castShadow shadow-mapSize={[options.shadows || 512, options.shadows || 512]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.008} />
         <group ref={root}><AssetRow detailed={options.detailed} /></group>
-        <LabCamera view={view} />
+        <LabCamera view={view} pose={pose} />
         {fxLevel < 2 ? <PostFX detailed={options.detailed} ao={options.ao && fxLevel === 0} aoHalfRes={!options.detailed} onBlackFrame={() => setFxLevel(level => Math.min(2, level + 1))} /> : <PlainRender />}
       </Canvas>
       <span className="asset-lab-help">{t('assetLab.controls')}</span>
