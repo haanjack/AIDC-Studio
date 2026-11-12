@@ -10,6 +10,8 @@ import { rackCableRoutePaths, type CableRun, type CableTray, type Containment, t
 import {roundedPath} from './cableGeometry.ts';
 import {Line} from '@react-three/drei';
 import {CABLE_APPEARANCE,cableVisualKind} from './cableAppearance.ts';
+import { useGraphics } from '../app/graphics.ts';
+import { jacketBundleGeometry } from './assets/industrialGeometry.ts';
 
 
 /**
@@ -17,6 +19,7 @@ import {CABLE_APPEARANCE,cableVisualKind} from './cableAppearance.ts';
  * to their trunk sleeve and out along the site pathway, detours around columns / shafts.
  */
 export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, containments,highlight=false,endLabels=[],lineMode=false,scaleOutFabric='' }: { hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; allEquipment?: EquipmentInstance[]; sleeves?: WallPenetration[]; containments?: Containment[];highlight?:boolean;lineMode?:boolean;scaleOutFabric?:string;endLabels?:{id:string;text:string}[] }) {
+  const detailed = useGraphics(s => s.options.detailed);
   const meshes = useMemo(() => {
     const geo = rackCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments });
     const byColor = new Map<string, THREE.BufferGeometry[]>();
@@ -32,7 +35,7 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
         const points=path.getPoints(steps),vertices:number[]=[];
         for(let i=1;i<points.length;i++)vertices.push(...points[i-1].toArray(),...points[i].toArray());
         g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      }else{g=new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>,steps,highlight?Math.max(.006,Math.min(.012,c.radius)):c.radius,5,false);g.deleteAttribute('uv');}
+      }else{g=jacketBundleGeometry(path,highlight?Math.max(.006,Math.min(.012,c.radius)):c.radius,detailed);g.deleteAttribute('uv');}
 
       const run=runs.find(r=>r.id===c.runId);const color = CABLE_APPEARANCE[cableVisualKind(c.fabric,run?.fabricKey,scaleOutFabric)].color;
       const arr = byColor.get(color) ?? [];
@@ -46,7 +49,7 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
       if (merged) out.push({ color, geometry: merged });
     }
     return out;
-  }, [hall, items, runs, trays, allEquipment, sleeves, containments,highlight,lineMode,scaleOutFabric]);
+  }, [hall, items, runs, trays, allEquipment, sleeves, containments,highlight,lineMode,scaleOutFabric,detailed]);
 
   useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
 
@@ -56,7 +59,7 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
 
       {meshes.map((m) => (
         lineMode?<Line key={m.color} points={Array.from({length:m.geometry.attributes.position.count},(_,i)=>[m.geometry.attributes.position.getX(i),m.geometry.attributes.position.getY(i),m.geometry.attributes.position.getZ(i)] as [number,number,number])} segments lineWidth={2.2} color={m.color} toneMapped={false} raycast={()=>null}/>:<mesh key={m.color} geometry={m.geometry} raycast={() => null}>
-          <meshBasicMaterial color={m.color} toneMapped={false} />
+          <meshStandardMaterial color={m.color} roughness={.68} metalness={0} />
         </mesh>
       ))}
     </group>

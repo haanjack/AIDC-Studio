@@ -2,6 +2,8 @@
 export const viewerStatus = {
   frames: 0,
   fps: 0,
+  dpr: 1,
+  quality: 'balanced',
   glbPending: 0,
   glbLoaded: 0,
   drawCalls: 0,

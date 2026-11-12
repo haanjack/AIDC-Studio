@@ -28,6 +28,7 @@ export interface PostFXProps {
   ao?: boolean;
   nanGuard?: boolean;
   aoHalfRes?: boolean;
+  detailed?: boolean;
   /** called when the composited frame reads back fully black (driver incompatibility) */
   onBlackFrame?: () => void;
 }
@@ -38,7 +39,7 @@ export interface PostFXProps {
  * steps down: without AO, then plain rendering.
  * Rendered at useFrame priority 1 (replaces R3F's default render).
  */
-export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, onBlackFrame }: PostFXProps) {
+export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed = false, onBlackFrame }: PostFXProps) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -51,11 +52,11 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, onBlackFr
     if (ao) {
       const n8 = new N8AOPostPass(scene, camera, size.width, size.height);
       Object.assign(n8.configuration, {
-        aoRadius: 1.1,
+        aoRadius: detailed ? .35 : 1.1,
         distanceFalloff: 0.5,
-        intensity: 2.4,
-        aoSamples: 12,
-        denoiseSamples: 6,
+        intensity: detailed ? 1.4 : 2.4,
+        aoSamples: detailed ? 32 : 12,
+        denoiseSamples: detailed ? 12 : 6,
         denoiseRadius: 10,
         halfRes: aoHalfRes,
         depthAwareUpsampling: aoHalfRes,
@@ -65,13 +66,13 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, onBlackFr
       c.addPass(n8);
     }
     if (nanGuard) c.addPass(new EffectPass(camera, new NanGuardEffect()));
-    const bloom = new BloomEffect({ intensity: 0.65, luminanceThreshold: 0.95, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.55 });
+    const bloom = new BloomEffect({ intensity: detailed ? .18 : .4, luminanceThreshold: 1.1, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.4 });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     c.addPass(new EffectPass(camera, bloom, tone));
     c.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl, scene, camera, ao, nanGuard, aoHalfRes]);
+  }, [gl, scene, camera, ao, nanGuard, aoHalfRes, detailed]);
 
   useEffect(() => {
     composer.setSize(size.width, size.height);

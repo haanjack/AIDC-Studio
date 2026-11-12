@@ -6,7 +6,7 @@ import { cableViewRuns, cableViewRows } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
-import { AdaptiveDpr, PerformanceMonitor, Stats } from '@react-three/drei';
+import { PerformanceMonitor, Stats } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance } from '@aidc/core';
@@ -30,6 +30,7 @@ import { useT, type TParams } from '../i18n/index.ts';
 import { equipmentTooltip } from '../view2d/equipmentTooltip.ts';
 import { CutPlane3D } from '../view2d/CutPlane3D.tsx';
 import { FrameGate3D, useGesture2D } from '../view2d/FrameGate3D.tsx';
+import { graphicsDpr, useGraphics } from '../app/graphics.ts';
 
 // Canvas creation is asynchronous. A workspace can close before its event source mounts.
 function viewerPointerEvents(store: Parameters<typeof createPointerEvents>[0]) {
@@ -135,9 +136,12 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const shadowFrames = useRef(240);
+  const graphics = useGraphics(s => s.options);
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const room = new RoomEnvironment();
+    const target = pmrem.fromScene(room, 0.04);
+    const env = target.texture;
     scene.environment = env;
     scene.environmentIntensity = 0.55;
     scene.background = new THREE.Color('#0a0d11');
@@ -153,14 +157,15 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
       /* ignore */
     }
     return () => {
-      env.dispose();
+      target.dispose();
+      room.dispose();
       pmrem.dispose();
       scene.environment = null;
     };
   }, [gl, scene]);
   useEffect(() => {
     shadowFrames.current = Math.max(shadowFrames.current, 90);
-  }, [items]);
+  }, [items, graphics]);
   useFrame((state, dt) => {
     state.gl.info.reset();
     if (shadowFrames.current > 0 && (shadowFrames.current-- % 15 === 0 || viewerStatus.glbPending > 0)) state.gl.shadowMap.needsUpdate = true;
@@ -342,11 +347,17 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const rig = useRef<RigHandle | null>(null);
   const exportRoot = useRef<THREE.Group>(null);
   const [rackCableSummary,setRackCableSummary]=useState<RackCableSummary>({groups:0,unknown:0,omitted:0});
-  const [dpr, setDpr] = useState(() => Math.min(typeof window !== 'undefined' ? window.devicePixelRatio : 1, 1.75));
+  const graphics = useGraphics(s => s.options);
+  const maxDpr = graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
+  const minDpr = Math.max(.5, maxDpr * .6);
+  const [dpr, setDpr] = useState(maxDpr);
+  useEffect(() => setDpr(maxDpr), [maxDpr, graphics]);
   const flags = (typeof window !== 'undefined' && window.__AIDC_VIEWER_FLAGS) || {};
   // 0 = full post-processing, 1 = without AO, 2 = plain render (automatic fallback on black frames)
   const [fxLevel, setFxLevel] = useState(() => (flags.postfx === false ? 2 : flags.ao === false ? 1 : 0));
   viewerStatus.fxLevel = fxLevel;
+  viewerStatus.dpr = dpr;
+  viewerStatus.quality = graphics.preset;
   // r4 QA view2d: pause the 3D render loop while the 2D pane in Split is being panned / zoomed (view2d/FrameGate3D.tsx)
   const gesture2d = useGesture2D();
 
@@ -366,7 +377,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
       <Canvas
         events={viewerPointerEvents}
         frameloop={gesture2d ? 'never' : 'always'}
-        shadows={{ enabled: true, type: THREE.PCFShadowMap }}
+        shadows={{ enabled: graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
         dpr={dpr}
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: false }}
         camera={{ fov: 45, near: 0.05, far: 3000, position: [-10, 30, 10] }}
@@ -374,8 +385,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           if (e.button === 0) onSelect(null, false);
         }}
       >
-        <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(1, d - 0.25))} onIncline={() => setDpr((d) => Math.min(2, d + 0.25))} />
-        <AdaptiveDpr pixelated={false} />
+        {graphics.adaptive && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
         <group ref={exportRoot} name="aidc-hall">
@@ -384,7 +394,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {overlays.containment && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airflow && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {overlays.trays && <Trays hall={hall} prims={hallPrims} rods={overlays.ceiling} />}
-          {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} />}
+          {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} />}
           {overlays.cables&&analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={props.focusedCableKey} rackIds={selection}/>}
           {overlays.cables&&analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={props.focusedCableKey} rackIds={selection} hall={hall} onSummary={setRackCableSummary}/>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
@@ -404,7 +414,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {overlays.labels && <Labels hall={hall} items={items} />}
         <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} />
         {fxLevel < 2 ? (
-          <PostFX ao={fxLevel === 0} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes !== false} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
+          <PostFX ao={graphics.ao && fxLevel === 0} detailed={graphics.detailed} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes ?? !graphics.detailed} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
         ) : (
           <PlainRender />
         )}

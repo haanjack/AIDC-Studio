@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp, type NavigationMode } from '../store/appStore.ts';
 import { useCollab } from '../app/collab.ts';
 import { useSettings, type SettingsTab } from '../app/settings.ts';
@@ -11,8 +12,9 @@ import { AssistantSettings } from './AssistantDrawer.tsx';
 import { useReadOnly } from './Collab.tsx';
 import { Icon } from './icons.tsx';
 import { AboutContent } from './AboutDialog.tsx';
+import { GraphicsSettings } from './GraphicsSettings.tsx';
 
-const TABS: SettingsTab[] = ['general', 'project', 'keyboard', 'ai', 'about'];
+const TABS: SettingsTab[] = ['general', 'graphics', 'project', 'keyboard', 'ai', 'about'];
 const SCOPES: ShortcutScope[] = ['global', 'viewport', 'view2d', 'view3d', 'drawings'];
 
 export function SettingsButton() {
@@ -29,7 +31,11 @@ export function SettingsButton() {
 export function SettingsDialog() {
   const open = useSettings((s) => s.open);
   // Unmount the body on close so unsaved text and key recording never leak into the next session.
-  return open ? <SettingsBody /> : null;
+  if (!open) return null;
+  // Native modal dialogs occupy the browser top layer. Keep settings inside that layer when
+  // opened from the 3D toolbar, otherwise the visible controls would be inert behind the viewer.
+  const analysis = document.querySelector<HTMLElement>('[data-analysis-window][open]');
+  return analysis ? createPortal(<SettingsBody />, analysis) : <SettingsBody />;
 }
 
 function SettingsBody() {
@@ -113,7 +119,7 @@ function SettingsBody() {
     };
     document.addEventListener('keydown', onKey, true);
     // The workspace remains mounted for a fast return, but cannot be clicked or focused behind this modal.
-    const background = [...document.querySelectorAll<HTMLElement>('.app > header, .app > .main, .app > aside')];
+    const background = [...document.querySelectorAll<HTMLElement>('.app > header, .app > .main, .app > aside, .analysis-header, .analysis-body')];
     const inert = background.map((el) => el.inert);
     background.forEach((el) => { el.inert = true; });
     return () => {
@@ -239,6 +245,7 @@ function SettingsBody() {
             <p className="hint settings-fixed">{t('settings.fixedKeys')}</p>
           </>}
 
+          {tab === 'graphics' && <GraphicsSettings />}
           {tab === 'ai' && <AssistantSettings />}
           {tab === 'about' && <AboutContent />}
           {tab !== 'keyboard' && message && <p role="status" className={`settings-feedback ${message.error ? 'error' : ''}`}>{message.text}</p>}

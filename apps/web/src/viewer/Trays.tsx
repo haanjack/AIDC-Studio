@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import type { Hall, HallPrims, Prim } from '@aidc/core';
 import { buswayParts, disposeParts, mergeParts, partsByMat, pipeParts, trayParts } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
+import { useGraphics } from '../app/graphics.ts';
+import { industrialMaterial } from './assets/surfaceMaps.ts';
 
 export { CableRuns } from './CableRuns.tsx';
 
@@ -15,19 +17,20 @@ const OVERHEAD = new Set<Prim['emitter']>(['tray', 'drop', 'busway', 'tapoff', '
 const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapoff' && p.shape !== 'box');
 
 export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; prims: HallPrims | null; rods?: boolean }) {
+  const detailed = useGraphics(s => s.options.detailed);
   const sub = usePrimSubset(prims, isOverhead);
   const geo = useMemo(() => {
-    const parts = [...trayParts(sub.prims, showRods ? { rodTop: hall.clearHeight } : {}), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];
+    const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];
     const out: Record<string, THREE.BufferGeometry | null> = {};
     for (const [mat, list] of partsByMat(parts)) out[mat] = mergeParts(list);
     disposeParts(parts);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sub.key, showRods, hall.clearHeight]);
+  }, [sub.key, showRods, hall.clearHeight, detailed]);
 
   const mats = useMemo<Record<string, THREE.Material>>(
     () => ({
-      tray: new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.45, metalness: 0.05 }),
+      tray: detailed ? industrialMaterial('galvanized', '#b4bec6', .85) : new THREE.MeshStandardMaterial({ color: '#a6b0b9', roughness: .5, metalness: .7 }),
       busway: new THREE.MeshStandardMaterial({ color: '#1f2225', roughness: 0.4, metalness: 0.7 }),
       tapoff: new THREE.MeshStandardMaterial({ color: '#40464d', roughness: 0.5, metalness: 0.5 }),
       supply: new THREE.MeshStandardMaterial({ color: '#1e63c8', roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }),
@@ -35,14 +38,14 @@ export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; pri
       fitting: new THREE.MeshStandardMaterial({ color: '#2f3a44', roughness: 0.5, metalness: 0.6 }),
       rods: new THREE.MeshStandardMaterial({ color: '#6b7178', roughness: 0.5, metalness: 0.6 }),
     }),
-    [],
+    [detailed],
   );
   useEffect(() => () => Object.values(geo).forEach((g) => g?.dispose()), [geo]);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
   return (
     <group>
-      {Object.entries(geo).map(([k, g]) => (g && mats[k] ? <mesh key={k} geometry={g} material={mats[k]} castShadow={false} receiveShadow raycast={() => null} /> : null))}
+      {Object.entries(geo).map(([k, g]) => (g && mats[k] ? <mesh key={k} name={`infrastructure-${k}`} geometry={g} material={mats[k]} castShadow={detailed} receiveShadow raycast={() => null} /> : null))}
     </group>
   );
 }

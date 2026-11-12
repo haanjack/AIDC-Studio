@@ -27,8 +27,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 
 | ID | Deliverable | Required evidence | State |
 | --- | --- | --- | --- |
-| M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Verified; awaiting commit |
-| M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Implemented; awaiting commit |
+| M0 | Delivery ledger and protected verification environment | Scope reviewed; baseline/deletions recorded; whitespace check | Complete — `49aae6d` |
+| M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Verified; committing |
 | M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Pending |
 | M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Pending |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
@@ -76,3 +76,7 @@ implied by local commits.
 - Real Chrome/WebGL smoke test exercised aisle/server/tray camera presets, quality switching and GLB
   export. Fixed discovered geometry-index merging, normal-map export and camera-occlusion defects.
 - Blender handoff script has passed Python syntax checks; its actual renderer validation belongs to M3.
+- Repeated all seven test files against the restored original working tree: **83 passed**. The full
+  repository `typecheck` and web production build also passed there.
+- Repeated the Chrome asset review/export smoke test against the original-worktree production build
+  at port 5179: no browser errors; portable GLB and all three review images generated successfully.

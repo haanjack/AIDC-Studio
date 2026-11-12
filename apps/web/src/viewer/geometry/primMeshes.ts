@@ -8,6 +8,7 @@
 // parts per material and own the materials.
 import * as THREE from 'three';
 import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
+import { ladderTrayGeometry } from '../assets/industrialGeometry.ts';
 
 export interface MeshPart {
   /** material / bucket key of the emitter */
@@ -78,18 +79,14 @@ const byEmitter = (prims: readonly Prim[], ...emitters: Prim['emitter'][]) => {
 
 // ───────────────────────────── trays, drops, busways, tap-off boxes, pipes ─────────────────────────────
 
-/** tray rail section (m), matches core TRAY_RAIL_M */
-const RAIL = 0.012;
-/** deck plate thickness (m): the prim z range starts 0.006 below the model deck */
-const DECK = 0.012;
 const ROD = 0.012;
 const ROD_STEP = 2.4;
 
 /**
- * Ladder trays (deck + two side rails filling the prim box exactly), vertical tray drops and per-rack cable drops, plus hanger rods to
+ * Open ladder trays (rungs + two side rails filling the prim box exactly), vertical tray drops and per-rack cable drops, plus hanger rods to
  * `rodTop` (decoration) when given. Materials: 'tray', 'rods'.
  */
-export function trayParts(prims: readonly Prim[], o: { rodTop?: number } = {}): MeshPart[] {
+export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed?: boolean } = {}): MeshPart[] {
   const out: MeshPart[] = [];
   for (const p of byEmitter(prims, 'tray', 'drop')) {
     if (p.emitter === 'drop') {
@@ -107,9 +104,12 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number } = {}): 
     const hw = p.halfW;
     const z0 = p.a.z - p.halfH;
     const z1 = p.a.z + p.halfH;
-    out.push({ mat: 'tray', g: frameBox(axis, a0, a1, c - hw + RAIL / 2, c + hw - RAIL / 2, z0, z0 + DECK), primId: p.id });
-    out.push({ mat: 'tray', g: frameBox(axis, a0, a1, c - hw, c - hw + RAIL, z0 + DECK / 2, z1), primId: p.id });
-    out.push({ mat: 'tray', g: frameBox(axis, a0, a1, c + hw - RAIL, c + hw, z0 + DECK / 2, z1), primId: p.id });
+    const ladder = ladderTrayGeometry({ length: a1 - a0, width: 2 * hw, height: z1 - z0 }, !!o.detailed);
+    for (const part of ladder) {
+      if (axis === 'y') part.geometry.rotateY(-Math.PI / 2);
+      part.geometry.translate(axis === 'x' ? (a0 + a1) / 2 : c, z0, -(axis === 'x' ? c : (a0 + a1) / 2));
+      out.push({ mat: part.material === 'tray' ? 'tray' : 'rods', g: part.geometry, primId: part.material === 'tray' ? p.id : undefined, deco: part.material !== 'tray' });
+    }
     if (o.rodTop !== undefined && o.rodTop > z1 + 0.05) {
       for (let a = a0 + 0.3; a < a1; a += ROD_STEP) {
         for (const side of [-1, 1]) {

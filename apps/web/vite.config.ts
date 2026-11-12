@@ -26,6 +26,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         viewer: resolve(__dirname, 'viewer-harness.html'),
+        assets: resolve(__dirname, 'asset-lab.html'),
       },
     },
   },

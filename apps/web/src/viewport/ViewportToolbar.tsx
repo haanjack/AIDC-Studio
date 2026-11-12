@@ -10,6 +10,7 @@ import { useT } from '../i18n/index.ts';
 import { shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
 import { View2DModePicker, View2DTools } from '../view2d/View2DToolbar.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
+import { useSettings } from '../app/settings.ts';
 
 const CAMERAS: { value: CameraPreset; label: string }[] = [
   { value: 'iso', label: 'shell.camera.iso' }, { value: 'top', label: 'shell.camera.top' }, { value: 'aisle', label: 'shell.camera.aisle' },
@@ -67,6 +68,7 @@ export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
           </button>
           {!s.previewProject && s.cameraMode === 'fly' && <WalkTools />}
           <div className="glass" style={{ padding: 0, width: 130 }}><Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
+          <button className="btn sm" data-graphics-open onClick={() => useSettings.getState().show('graphics')}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
           <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
             {overlayBtn('containment', t('shell.overlay.containment'))}
             {overlayBtn('ceiling', t('shell.overlay.ceiling'))}

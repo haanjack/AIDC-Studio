@@ -1,0 +1,96 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/** Geometry is engine-neutral: real openings and round profiles survive GLB export to Blender / Unreal.
+ * Local coordinates: length on X, height on Y, width on Z. Tray base at Y=0.
+ */
+export interface IndustrialPart { material: 'tray' | 'fastener' | 'support'; geometry: THREE.BufferGeometry }
+export interface TrayDimensions { length: number; width: number; height: number }
+
+/** Portable planar UVs at a fixed physical scale rather than stretching one texture over every part. */
+export function metricSurfaceUV(geometry: THREE.BufferGeometry, repeatM = .12) {
+  const position = geometry.attributes.position, normal = geometry.attributes.normal;
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    const x = Math.abs(normal.getX(i)), y = Math.abs(normal.getY(i)), z = Math.abs(normal.getZ(i));
+    uv[i * 2] = (x > y && x > z ? position.getZ(i) : position.getX(i)) / repeatM;
+    uv[i * 2 + 1] = (y >= x && y > z ? position.getZ(i) : position.getY(i)) / repeatM;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geometry;
+}
+
+export function bevelBox(w: number, h: number, d: number, radius = .0015) {
+  return new RoundedBoxGeometry(w, h, d, 1, Math.min(radius, w / 4, h / 4, d / 4));
+}
+
+export function ladderTrayGeometry({ length, width, height }: TrayDimensions, detailed = true): IndustrialPart[] {
+  if (![length, width, height].every(v => Number.isFinite(v) && v > 0)) return [];
+  const buckets: Record<IndustrialPart['material'], THREE.BufferGeometry[]> = { tray: [], fastener: [], support: [] };
+  const box = (key: IndustrialPart['material'], w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const g = detailed ? bevelBox(w, h, d, .001) : new THREE.BoxGeometry(w, h, d);
+    g.translate(x, y, z); buckets[key].push(g);
+  };
+  const rail = Math.min(.012, width / 8, height / 3), rung = Math.min(.012, height / 3);
+  // Folded C-channel side rails. There is deliberately no solid deck underneath the cables.
+  for (const side of [-1, 1]) {
+    const z = side * (width / 2 - rail / 2);
+    if (detailed) {
+      box('tray', length, height, .003, 0, height / 2, side * (width / 2 - .0015));
+      for (const y of [rung / 2, height - rung / 2]) box('tray', length, rung, rail, 0, y, z);
+    } else box('tray', length, height, rail, 0, height / 2, z);
+  }
+  const rungCount = Math.max(2, Math.ceil(length / .25) + 1);
+  for (let i = 0; i < rungCount; i++) {
+    const x = -length / 2 + Math.min(.018, length / 4) + i * Math.max(0, length - .036) / (rungCount - 1);
+    box('tray', Math.min(.025, length / 4), rung, width - rail * 2, x, rung / 2, 0);
+  }
+  if (detailed) {
+    // Splice plates and hex fasteners every 2.4 m, including end connections.
+    const sections = Math.max(1, Math.ceil(length / 2.4));
+    for (let section = 0; section <= sections; section++) {
+      const x = THREE.MathUtils.clamp(-length / 2 + section * length / sections, -length / 2 + .04, length / 2 - .04);
+      for (const side of [-1, 1]) {
+        const z = side * (width / 2 + .0015);
+        box('support', Math.min(.11, length * .4), height * .7, .003, x, height / 2, z);
+        for (const dx of [-.025, .025]) {
+          const bolt = new THREE.CylinderGeometry(.004, .004, .005, 6);
+          bolt.rotateX(Math.PI / 2); bolt.translate(x + dx, height / 2, z + side * .003);
+          buckets.fastener.push(bolt);
+        }
+      }
+    }
+  }
+  return (Object.entries(buckets) as [IndustrialPart['material'], THREE.BufferGeometry[]][]).flatMap(([material, parts]) => {
+    if (!parts.length) return [];
+    const prepared = parts.map(g => g.index ? g.toNonIndexed() : g);
+    const geometry = metricSurfaceUV(mergeGeometries(prepared, false)!);
+    new Set([...parts, ...prepared]).forEach(g => g.dispose());
+    geometry.userData = { asset: 'ladder-tray', component: material, units: 'm', openings: true };
+    return [{ material, geometry }];
+  });
+}
+
+/** A fibre/power route is represented by several actual round jackets, not one emissive ribbon.
+ * This is a representative bundle, never an exact cable-count or bend-radius compliance result.
+ */
+export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: number, detailed = true) {
+  const length = path.getLength();
+  const steps = Math.min(400, Math.max(8, Math.ceil(length / .08)));
+  if (!detailed || radius < .006) return new THREE.TubeGeometry(path, steps, Math.max(.002, radius), 8, false);
+  const geometries: THREE.BufferGeometry[] = [];
+  const frames = path.computeFrenetFrames(steps, false);
+  for (let strand = 0; strand < 7; strand++) {
+    const angle = (strand - 1) * Math.PI / 3, offset = strand === 0 ? 0 : radius * .6;
+    const points = Array.from({ length: steps + 1 }, (_, i) => path.getPointAt(i / steps)
+      .addScaledVector(frames.normals[i], Math.cos(angle) * offset)
+      .addScaledVector(frames.binormals[i], Math.sin(angle) * offset));
+    const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    geometries.push(new THREE.TubeGeometry(curve, steps, radius * .28, 8, false));
+  }
+  const merged = mergeGeometries(geometries, false)!;
+  geometries.forEach(g => g.dispose());
+  merged.userData.representativeBundle = true;
+  return merged;
+}

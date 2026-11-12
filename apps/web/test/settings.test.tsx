@@ -6,6 +6,7 @@ import { useSettings } from '../src/app/settings.ts';
 import { SHORTCUT_STORAGE_KEY, shortcutKeys, useShortcuts } from '../src/app/shortcuts.ts';
 import { useApp } from '../src/store/appStore.ts';
 import { useCollab } from '../src/app/collab.ts';
+import { GRAPHICS_PRESETS, GRAPHICS_STORAGE_KEY, graphicsDpr, parseGraphics, useGraphics } from '../src/app/graphics.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -13,6 +14,38 @@ beforeEach(() => {
   useApp.setState({ uiLocale: 'en', serverOnline: false, theme: 'dark', projectLock: null });
   useCollab.setState({ lock: null, mine: false });
   useSettings.setState({ open: true, tab: 'keyboard' });
+  useGraphics.setState({ options: { ...GRAPHICS_PRESETS.balanced } });
+});
+
+describe('3D graphics preferences', () => {
+  it('persists a fixed high-quality choice without modifying the design or undo history', () => {
+    useSettings.setState({ tab: 'graphics' });
+    const { project, past } = useApp.getState();
+    const { container } = render(<SettingsDialog />);
+    fireEvent.change(container.querySelector('[data-graphics-preset]')!, { target: { value: 'presentation' } });
+    expect(useGraphics.getState().options).toEqual(GRAPHICS_PRESETS.presentation);
+    expect(useGraphics.getState().options.adaptive).toBe(false);
+    fireEvent.change(container.querySelector('[data-graphics-option="resolution"]')!, { target: { value: '2' } });
+    expect(parseGraphics(localStorage.getItem(GRAPHICS_STORAGE_KEY)).resolution).toBe(2);
+    expect(useApp.getState().project).toBe(project); expect(useApp.getState().past).toBe(past);
+  });
+
+  it('rejects invalid saved settings and caps supersampling at the requested device limit', () => {
+    expect(parseGraphics('{broken')).toEqual(GRAPHICS_PRESETS.balanced);
+    expect(parseGraphics('{"preset":"__proto__"}')).toEqual(GRAPHICS_PRESETS.balanced);
+    expect(parseGraphics('{"preset":"presentation","resolution":999,"shadows":8192}')).toEqual(GRAPHICS_PRESETS.presentation);
+    expect(graphicsDpr(GRAPHICS_PRESETS.presentation, 1)).toBe(1.5);
+    expect(graphicsDpr(GRAPHICS_PRESETS.presentation, 3)).toBe(3);
+  });
+
+  it('opens settings inside the native analysis dialog top layer', () => {
+    const host = document.createElement('dialog');
+    host.setAttribute('data-analysis-window', ''); host.setAttribute('open', ''); document.body.append(host);
+    useSettings.setState({ tab: 'graphics' });
+    const view = render(<SettingsDialog />);
+    expect(host.querySelector('[data-graphics-settings]')).not.toBeNull();
+    view.unmount(); host.remove();
+  });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSettings.setState({ open: false }); useShortcuts.setState({ overrides: {} }); });
 

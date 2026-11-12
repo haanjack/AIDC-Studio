@@ -9,6 +9,7 @@ import { viewerStatus } from './status.ts';
 import {rackDetailModel} from './rackDetailModel.ts';
 import {equipmentModelGroups} from './equipmentModelGroups.ts';
 import type { EquipmentMove } from './types.ts';
+import { useGraphics } from '../app/graphics.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -35,7 +36,8 @@ const WHITE = new THREE.Color(1, 1, 1);
 export const LOD1_MIN_INSTANCES = 60;
 
 function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick }: GroupProps) {
-  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem):proceduralModel(item,rackMap),[item,rackMap,detail]);
+  const detailed = useGraphics(s => s.options.detailed);
+  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed):proceduralModel(item,rackMap),[item,rackMap,detail,detailed]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
@@ -43,7 +45,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
 
   // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
   // a regenerate or a project switch that keeps this catalog item), not only at mount (backlog T2 #9)
-  const preferLod1 = instances.length > LOD1_MIN_INSTANCES;
+  const preferLod1 = !detailed && instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
     let alive = true;
     const url = detail?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);

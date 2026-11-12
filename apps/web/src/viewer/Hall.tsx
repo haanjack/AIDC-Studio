@@ -6,6 +6,9 @@ import { ceilingTexture, floorTexture, wallTexture } from './textures.ts';
 import type { ViewerOverlays } from './types.ts';
 import { disposeParts, lightMatrix, lightStrips, lightUnitGeometry, mergeParts, partsByMat, reserveOutlines, shellParts, worldUv, type LightStrip } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
+import { useGraphics } from '../app/graphics.ts';
+import { industrialMaterial } from './assets/surfaceMaps.ts';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 
 export { aisleStrips, dominantRowAxis, fixtureHeight, type AisleStrip } from '@aidc/core';
 
@@ -80,6 +83,21 @@ function stripeTexture(a: string, b: string): THREE.CanvasTexture {
 }
 
 function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]; overlays: ViewerOverlays; clearHeight: number }) {
+  const detailed = useGraphics(s => s.options.detailed);
+  const areaLights = useMemo(() => {
+    if (!detailed) return [];
+    RectAreaLightUniformsLib.init();
+    // A bounded, evenly spaced sample keeps the additional lighting cost independent of hall size.
+    const n = Math.min(6, strips.length);
+    return Array.from({ length: n }, (_, i) => {
+      const s = strips[Math.floor((i + .5) * strips.length / n)];
+      const light = new THREE.RectAreaLight('#f1f5ff', 18, s.len, .12);
+      light.position.set(s.x, s.z - .04, -s.y);
+      light.rotation.set(-Math.PI / 2, 0, s.axis === 'x' ? 0 : Math.PI / 2);
+      return light;
+    });
+  }, [strips, detailed]);
+  useEffect(() => () => areaLights.forEach(l => l.dispose()), [areaLights]);
   const geom = useMemo(() => lightUnitGeometry(), []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f7fb', emissiveIntensity: 3.2, toneMapped: false }), []);
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -104,7 +122,7 @@ function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]
     [geom, mat],
   );
   if (!strips.length) return null;
-  return <instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} frustumCulled={false} raycast={() => null} />;
+  return <group><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
 }
 
 const SHELL = new Set<Prim['emitter']>(['wall', 'column', 'partition', 'door', 'ceiling', 'room', 'light']);
@@ -118,6 +136,7 @@ const WALL_OUTSIDE: Record<string, (x: number, y: number, W: number, D: number) 
 };
 
 export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: ViewerOverlays; prims: HallPrims | null }) {
+  const detailed = useGraphics(s => s.options.detailed);
   const W = hall.width;
   const D = hall.depth;
   const Hc = hall.clearHeight;
@@ -127,8 +146,17 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
     const t = floorTexture().clone();
     t.needsUpdate = true;
     t.repeat.set(W / (hall.tileSize || 0.6), D / (hall.tileSize || 0.6));
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.32, metalness: 0.05, envMapIntensity: 0.6 });
-  }, [W, D, hall.tileSize]);
+    if (!detailed) return new THREE.MeshStandardMaterial({ map: t, roughness: .48, metalness: .05, envMapIntensity: .6 });
+    const material = industrialMaterial('epoxy', '#ffffff', .02);
+    material.map = t;
+    material.normalMap = material.normalMap!.clone();
+    material.roughnessMap = material.roughnessMap!.clone();
+    material.metalnessMap = material.roughnessMap;
+    for (const texture of [material.normalMap, material.roughnessMap]) {
+      texture.repeat.copy(t.repeat); texture.needsUpdate = true;
+    }
+    return material;
+  }, [W, D, hall.tileSize, detailed]);
 
   const ceilMat = useMemo(() => {
     const t = ceilingTexture().clone();
@@ -212,11 +240,13 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
   useEffect(
     () => () => {
       floorMat.map?.dispose();
+      floorMat.normalMap?.dispose();
+      floorMat.roughnessMap?.dispose();
       floorMat.dispose();
-      ceilMat.dispose();
     },
-    [floorMat, ceilMat],
+    [floorMat],
   );
+  useEffect(() => () => { ceilMat.map?.dispose(); ceilMat.dispose(); }, [ceilMat]);
 
   const planeAt = (p: Prim | undefined) => {
     if (!p) return null;
@@ -355,6 +385,7 @@ export function keyLightRig(W: number, D: number, Ht: number, axis: 'x' | 'y'): 
 }
 
 export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInstance[] }) {
+  const shadowSize = useGraphics(s => s.options.shadows);
   const W = hall.width;
   const D = hall.depth;
   const Ht = hall.clearHeight + hall.ceilingPlenumHeight;
@@ -363,6 +394,7 @@ export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInsta
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const lastMap = useRef(0);
+  const mapSize = Math.max(512, Math.min(rig.mapSize, shadowSize || 512));
   useEffect(() => {
     const l = light.current;
     if (!l) return;
@@ -378,14 +410,14 @@ export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInsta
     cam.near = rig.near;
     cam.far = rig.far;
     cam.updateProjectionMatrix();
-    if (lastMap.current !== rig.mapSize) {
-      l.shadow.mapSize.set(rig.mapSize, rig.mapSize);
+    if (lastMap.current !== mapSize) {
+      l.shadow.mapSize.set(mapSize, mapSize);
       l.shadow.map?.dispose();
       (l.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
-      lastMap.current = rig.mapSize;
+      lastMap.current = mapSize;
     }
     l.shadow.needsUpdate = true;
-  }, [rig, target]);
+  }, [rig, target, mapSize]);
   return (
     <group>
       <primitive object={target} />
@@ -396,7 +428,7 @@ export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInsta
         position={[rig.position.x, rig.position.y, rig.position.z]}
         intensity={2.2}
         color="#fff6ea"
-        castShadow
+        castShadow={shadowSize > 0}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
         shadow-radius={3}

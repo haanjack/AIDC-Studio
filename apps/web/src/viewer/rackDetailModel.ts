@@ -7,9 +7,12 @@ import {rackDeviceLabelTexture} from './textures.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
 import {serverFaceRelief} from './serverFaceRelief.ts';
 import {serverVentZones,perforatedVentMaterial} from './serverVentilation.ts';
+import { bevelBox, metricSurfaceUV } from './assets/industrialGeometry.ts';
+import { industrialMaterial } from './assets/surfaceMaps.ts';
+import { perforatedPanel } from './assets/perforatedPanel.ts';
 
 /** Original, generic open-front cabinet. Uses the same placement/U map as the inspector and cable ports. */
-export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined):EquipmentModel{
+export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false):EquipmentModel{
  const {w,d,h}=item.dims,layout=rackDeviceLayout(item,map,lookup),parts:ModelPart[]=[];
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
@@ -17,7 +20,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const label=(text:string,geometry:THREE.BufferGeometry)=>{const list=labelParts.get(text)??[];list.push(geometry);labelParts.set(text,list);};
  const add=(key:string,color:string,width:number,height:number,depth:number,x:number,y:number,z:number,metalness=.35)=>{
   const bucket=buckets.get(key)??{geometries:[],color,metalness};buckets.set(key,bucket);
-  const g=new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
+  const g=detailed?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
  };
  // No opaque front door or center bar in the inspection representation.
  for(const x of [-w/2+.025,w/2-.025])for(const z of [-d/2+.02,d/2-.02])add('frame','#7b8791',.035,h-.06,.035,x,h/2,z,.65);
@@ -43,8 +46,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const ventZones=serverVentZones(device,panel);
   const face=rackFrontPanelGeometry(device.widthM,mh,[...panel.ports,...ventZones]);face.translate(0,device.centerM,faceZ-.002);
   for(const vent of ventZones){
-   const grille=new THREE.PlaneGeometry(vent.widthM,vent.heightM),uv=grille.getAttribute('uv');
-   for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*vent.widthM/.0045,uv.getY(i)*vent.heightM/.0045);
+   const grille=detailed?perforatedPanel(vent.widthM,vent.heightM):new THREE.PlaneGeometry(vent.widthM,vent.heightM),uv=grille.getAttribute('uv');
+   if(!detailed)for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*vent.widthM/.0045,uv.getY(i)*vent.heightM/.0045);
    grille.rotateY(Math.PI);grille.translate(vent.x,device.centerM+vent.z,faceZ-.0025);ventGeometries.push(grille);
    add('vent-backing','#0c141a',vent.widthM,vent.heightM,.002,vent.x,device.centerM+vent.z,faceZ+.009,.05);
   }
@@ -90,10 +93,12 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   }
  }
  for(const [key,bucket] of buckets){
-  const geometry=mergeGeometries(bucket.geometries,false);bucket.geometries.forEach(g=>g.dispose());
-  if(geometry)parts.push({geometry,material:new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness}),tint:key.startsWith('body-'),castShadow:true});
+  const prepared=bucket.geometries.map(g=>g.index?g.toNonIndexed():g);
+  const geometry=mergeGeometries(prepared,false);new Set([...prepared,...bucket.geometries]).forEach(g=>g.dispose());
+  if(geometry&&detailed)metricSurfaceUV(geometry);
+  if(geometry)parts.push({geometry,material:detailed?industrialMaterial(key.startsWith('body-')||key==='shell'?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness}),tint:key.startsWith('body-'),castShadow:true});
  }
  for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}
- if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:perforatedVentMaterial(),tint:false,castShadow:false});}
+ if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
  return {parts,source:'procedural',dims:{w,d,h}};
 }
