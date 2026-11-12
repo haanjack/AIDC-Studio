@@ -1,5 +1,20 @@
 import { GRAPHICS_PRESETS, useGraphics, type GraphicsPreset, type GraphicsOptions } from '../app/graphics.ts';
 import { useT } from '../i18n/index.ts';
+import { useEffect, useState } from 'react';
+import { viewerStatus } from '../viewer/status.ts';
+
+function GraphicsRuntime() {
+  const t = useT();
+  const [runtime, setRuntime] = useState(() => ({ ...viewerStatus }));
+  useEffect(() => { const timer = setInterval(() => setRuntime({ ...viewerStatus }), 1000); return () => clearInterval(timer); }, []);
+  if (!runtime.active) return null;
+  return <div className="graphics-runtime" data-graphics-runtime role="status" aria-live="off">
+    <strong>{t('settings.graphics.runtime', { fps: runtime.fps.toFixed(0), resolution: Math.round(runtime.dpr * 100) })}</strong>
+    <small>{runtime.renderer}</small>
+    <small>{t('settings.graphics.geometry', { calls: runtime.drawCalls, triangles: Math.round(runtime.triangles / 1000) })}</small>
+    {runtime.fxLevel > 0 && <p data-graphics-fallback>{t('settings.graphics.fallback')}</p>}
+  </div>;
+}
 
 export function GraphicsSettings() {
   const t = useT();
@@ -11,6 +26,7 @@ export function GraphicsSettings() {
     <small>{t(`settings.graphics.${key}Hint`)}</small>
   </label>;
   return <div data-graphics-settings>
+    <GraphicsRuntime />
     <label className="settings-field"><span>{t('settings.graphics.preset')}</span>
       <select value={options.preset} data-graphics-preset onChange={e => choose(e.target.value as GraphicsPreset)}>
         {(Object.keys(GRAPHICS_PRESETS) as GraphicsPreset[]).map(value => <option key={value} value={value}>{t(`settings.graphics.${value}`)}{modified && value === options.preset ? ` · ${t('settings.graphics.modified')}` : ''}</option>)}

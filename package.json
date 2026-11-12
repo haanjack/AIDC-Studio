@@ -17,7 +17,8 @@
     "release": "node tools/release/build-release.mjs",
     "typecheck": "tsc -p packages/core && tsc -p packages/thermal && tsc -p apps/web --noEmit && tsc -p apps/server --noEmit",
     "assets": "node tools/asset-pipeline/run.mjs build_all.py",
-    "quality:assets": "node tools/quality/asset-review.mjs"
+    "quality:assets": "node tools/quality/asset-review.mjs",
+    "quality:workspace": "node --import tsx tools/quality/workspace-review.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

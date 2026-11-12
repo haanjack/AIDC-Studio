@@ -81,6 +81,14 @@ Use Blender for authoring, material inspection and offline Cycles images; Three.
 optionally add Unreal for interactive high-fidelity views. Use standard GLB/PBR assets first, with USD
 where an Omniverse workflow needs it. Any Unreal streaming/runtime integration is a separate stage.
 
+## Repeatable acceptance commands
+
+After `npm run build`, run `npm run quality:workspace -- --channel chrome` to exercise the normal
+project → 3D → graphics → PNG/GLB workflow against an isolated local server and test data store.
+Run `npm run quality:assets -- --url http://127.0.0.1:5173 --channel chrome` against a running app for
+the five detailed asset views and portable export. Reports/captures are written under ignored
+`_workspace/`; real project files are not used by the workspace acceptance command.
+
 References checked 2026-11-13:
 
 - [Epic: macOS requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine)

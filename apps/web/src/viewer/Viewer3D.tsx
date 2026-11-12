@@ -138,6 +138,9 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
   const shadowFrames = useRef(240);
   const graphics = useGraphics(s => s.options);
   useEffect(() => {
+    viewerStatus.active = true;
+    viewerStatus.fps = 0;
+    perf.t = 0; perf.n = 0;
     const pmrem = new THREE.PMREMGenerator(gl);
     const room = new RoomEnvironment();
     const target = pmrem.fromScene(room, 0.04);
@@ -157,6 +160,7 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
       /* ignore */
     }
     return () => {
+      viewerStatus.active = false;
       target.dispose();
       room.dispose();
       pmrem.dispose();

@@ -1,4 +1,7 @@
 const settings: Record<string, string> = {
+  'settings.graphics.runtime': '현재 3D 뷰 · {fps} FPS · 픽셀 비율 {resolution}%',
+  'settings.graphics.geometry': '그리기 호출 {calls}회 · 렌더 삼각형 {triangles}천 개',
+  'settings.graphics.fallback': '후처리 호환 모드가 적용되어 일부 효과가 줄어든 상태입니다.',
   'settings.graphics': '3D 그래픽',
   'settings.graphicsHint': '이 브라우저의 3D 뷰에 즉시 적용됩니다. 설계 데이터나 시뮬레이션 격자 해상도는 변경하지 않습니다.',
   'settings.graphics.preset': '품질 프리셋',

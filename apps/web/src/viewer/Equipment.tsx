@@ -33,6 +33,9 @@ interface GroupProps {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+// Rendering bookkeeping must not live in userData: glTF serializes that field as node extras,
+// recursively duplicating geometry and texture objects for every equipment part.
+const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][number]>();
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
@@ -84,7 +87,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
         const m = new THREE.InstancedMesh(p.geometry, p.material, count);
         m.castShadow = p.castShadow;
         m.receiveShadow = true;
-        m.userData.part = p;
+        meshParts.set(m, p);
         return m;
       }),
     [model, count],
@@ -117,7 +120,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
 
   useLayoutEffect(() => {
     for (const m of meshes) {
-      const part = m.userData.part as EquipmentModel['parts'][number];
+      const part = meshParts.get(m)!;
       if (!part.tint) continue;
       if (!colors) {
         m.material = part.material;

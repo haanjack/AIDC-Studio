@@ -31,8 +31,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M1 | First portable rack/server/ladder-tray assets and graphics presets | Geometry/port/envelope tests, settings/i18n checks, web types/build, browser images and GLB | Complete — `6ce8d66` |
 | M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Complete — `984a79e` |
 | M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Complete — `9f0176d` plus M3a fix |
-| M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Verified; committing |
-| M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Pending |
+| M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Complete — `b459677` |
+| M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Verified; committing |
 | M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
 | M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
@@ -124,3 +124,17 @@ implied by local commits.
 - Three Python tests passed, including replacement of a latest export and corruption detection. The
   browser acceptance command passed without errors. Re-executed the 1785 × 1500 / 128-sample Cycles
   render and verified the recorded SHA256 against the preserved input snapshot.
+
+### M4 — normal project workflow
+
+- Graphics settings report the current view's actual DPR, GPU, frame rate, geometry counters and any
+  reduced-effects compatibility mode. Viewer activity resets on mount/unmount.
+- Added a real-server/browser acceptance tool using an isolated project store. It opens a saved
+  project through Home, opens the native 3D dialog, changes graphics in its top layer, saves PNG/GLB,
+  closes the view, and verifies that the stored project remains byte-for-byte equivalent as JSON.
+- That test exposed a real GLB export failure (`RangeError: Invalid string length`): equipment kept
+  geometry/material bookkeeping in serialized `userData`. Moved this bookkeeping to a WeakMap and
+  asserted that renderer internals no longer appear in GLB extras.
+- Browser acceptance passed without errors; generated a 2157 × 1512 project image and a valid GLB.
+  Settings/i18n tests passed (48 tests), with further affected rack/export regression checks run before
+  the milestone commit. Web type checks and production build passed.

@@ -7,6 +7,7 @@ import { SHORTCUT_STORAGE_KEY, shortcutKeys, useShortcuts } from '../src/app/sho
 import { useApp } from '../src/store/appStore.ts';
 import { useCollab } from '../src/app/collab.ts';
 import { GRAPHICS_PRESETS, GRAPHICS_STORAGE_KEY, graphicsDpr, parseGraphics, useGraphics } from '../src/app/graphics.ts';
+import { viewerStatus } from '../src/viewer/status.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -15,9 +16,19 @@ beforeEach(() => {
   useCollab.setState({ lock: null, mine: false });
   useSettings.setState({ open: true, tab: 'keyboard' });
   useGraphics.setState({ options: { ...GRAPHICS_PRESETS.balanced } });
+  viewerStatus.active = false;
 });
 
 describe('3D graphics preferences', () => {
+  it('reports the actual running view and reduced effects instead of silently claiming full quality', () => {
+    Object.assign(viewerStatus, { active: true, fps: 42, dpr: 1.5, fxLevel: 1, renderer: 'Test GPU' });
+    useSettings.setState({ tab: 'graphics' });
+    const { container } = render(<SettingsDialog />);
+    expect(container.querySelector('[data-graphics-runtime]')!.textContent).toContain('42 FPS');
+    expect(container.querySelector('[data-graphics-runtime]')!.textContent).toContain('150%');
+    expect(container.querySelector('[data-graphics-fallback]')!.textContent).toContain('compatibility');
+    viewerStatus.active = false; viewerStatus.fxLevel = 0;
+  });
   it('persists a fixed high-quality choice without modifying the design or undo history', () => {
     useSettings.setState({ tab: 'graphics' });
     const { project, past } = useApp.getState();
