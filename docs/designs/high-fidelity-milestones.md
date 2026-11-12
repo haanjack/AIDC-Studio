@@ -32,8 +32,9 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M2 | Expanded modular infrastructure and service detail | Dimensional/budget tests; close-up visual checks; portable export | Complete — `984a79e` |
 | M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Complete — `9f0176d` plus M3a fix |
 | M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Complete — `b459677` |
-| M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Verified; committing |
-| M5 | Solver-driven airflow playback | Advection/collision tests; real solved-field browser playback; controls tests | Pending |
+| M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Complete — `6bc5bce` |
+| M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Verified; committing |
+| M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Pending |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
 | M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
 
@@ -138,3 +139,12 @@ implied by local commits.
 - Browser acceptance passed without errors; generated a 2157 × 1512 project image and a valid GLB.
   Settings/i18n tests passed (48 tests), with further affected rack/export regression checks run before
   the milestone commit. Web type checks and production build passed.
+
+### M5a — numerical airflow tracer core
+
+- Added cell-centred trilinear velocity sampling with solid-neighbour exclusion, midpoint RK2
+  integration, quarter-cell substeps and an explicit work budget.
+- Conservative voxel traversal prevents both fast wall tunnelling and diagonal corner penetration.
+  Invalid fields and zero playback time never fabricate motion. Inner loops share scratch arrays.
+- Five analytic/boundary tests passed: single-cell dimensions, spatially varying exponential flow,
+  a high-speed one-cell wall, diagonal corner contact, and invalid/paused/budget-limited motion.
