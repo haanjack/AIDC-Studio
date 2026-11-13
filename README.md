@@ -49,6 +49,7 @@ The application is web-first and independent of the host operating system or GPU
 - [Export schema](packages/core/src/export/SCHEMA.md)
 - [Thermal solver](packages/thermal/README.md)
 - [Asset pipeline](tools/asset-pipeline/README.md)
+- [High-fidelity views and thermal experiments (Korean)](docs/guides/HIGH-FIDELITY.ko.md)
 - [Licence](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Trademarks](TRADEMARKS.md)
 
 ## Repository layout

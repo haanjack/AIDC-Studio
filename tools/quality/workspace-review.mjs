@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { buildServer } from '../../apps/server/src/app.ts';
 import { createReferenceProject } from '../../packages/core/src/index.ts';
 
-const { values } = parseArgs({ options: { channel: { type: 'string' }, output: { type: 'string', default: '_workspace/workspace-review' } } });
+const { values } = parseArgs({ options: { channel: { type: 'string' }, output: { type: 'string', default: '_workspace/workspace-review' }, plain: { type: 'boolean', default: false } } });
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const app = await buildServer({
@@ -29,6 +29,7 @@ try {
   page.on('pageerror', error => { errors.push(String(error)); console.error(String(error)); });
   page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.error(message.text()); } });
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
+  if (values.plain) await page.addInitScript(() => { window.__AIDC_VIEWER_FLAGS = { postfx: false }; });
   await page.goto(address);
   await page.locator(`[data-home-recent="${id}"]`).click({ timeout: 45_000 });
   await page.locator('[data-open-analysis]').click();
@@ -39,6 +40,7 @@ try {
   assert.equal(await page.locator('[data-analysis-window] [data-settings-dialog]').count(), 1);
   await page.locator('[data-graphics-preset]').selectOption('presentation');
   await page.waitForFunction(() => window.__viewerStatus?.quality === 'presentation' && window.__viewerStatus?.dpr === 1.5);
+  if (values.plain) await page.locator('[data-graphics-fallback]').waitFor();
   await page.screenshot({ path: resolve(output, 'graphics-settings.png') });
   await page.locator('[data-settings-close]').click();
   console.log('[quality] Presentation settings applied');
@@ -57,11 +59,14 @@ try {
   assert.equal(glbBytes.readUInt32LE(0), 0x46546c67);
   const gltf = JSON.parse(glbBytes.subarray(20, 20 + glbBytes.readUInt32LE(12)).toString('utf8'));
   assert.ok(gltf.nodes.every(node => !node.extras?.part), 'Renderer internals leaked into GLB extras');
+  const runtime = await page.evaluate(() => ({ ...window.__viewerStatus }));
+  if (values.plain) assert.equal(runtime.fxLevel, 2);
+  assert.equal(runtime.glError, 0);
   await page.locator('[data-analysis-close]').click();
   await page.waitForFunction(() => window.__viewerStatus?.active === false);
   const after = (await app.inject({ method: 'GET', url: `/api/projects/${id}` })).json();
   assert.deepEqual(after, before, 'Graphics preferences changed the stored design');
-  const report = { errors, projectUnchanged: true, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
+  const report = { errors, projectUnchanged: true, plain: values.plain, runtime, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
   await writeFile(resolve(output, 'workspace-review.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(report, null, 2));

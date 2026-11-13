@@ -36,8 +36,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Complete — `2510dc1` |
 | M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Complete — `8f6bc95` |
 | M6a | Immutable experiment contract and cooling outage boundaries | Fingerprint/cancel/stale tests; five actual solver runs | Complete — `c05924e` |
-| M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Verified; committing |
-| M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
+| M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Complete — `ff2529b` |
+| M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Complete — acceptance commit containing this ledger |
 
 Milestones may be split when a smaller change can be verified and committed independently. A failed
 check is fixed before the milestone is marked complete. Tests are broadened when changes or failures
@@ -200,3 +200,54 @@ implied by local commits.
 - Download/replay command executed the baseline again: same step count and exactly zero maximum
   inlet difference. These are coarse model comparisons, not a calibrated facility prediction or
   a transient failure/contaminant simulation.
+
+### M7 — integrated verification
+
+- Full repository type check passed. Production build passed (the existing large-chunk advisory
+  remains). Python Blender contract tests: 3 passed.
+- Full 172-file Vitest run: 1,452 passed, 7 skipped, 2 failed. Resolved both failures with scoped
+  checks: the publication wording scan now excludes root-only ignored `_workspace/` tool/cache
+  content while retaining source/public-document coverage (10 passed, 1 skipped). The folder-picker
+  home-directory test required access outside the execution sandbox (8 passed there); application
+  folder-browsing behavior was unchanged. Combined verified outcome: 1,454 passed, 7 skipped.
+  Existing drawing-golden tests also report input-mismatch comparison skips; their snapshots were
+  not regenerated to manufacture coverage for unrelated drawings work.
+- Repeated the production asset review at `ff2529b`: five camera views, all quality presets,
+  original PBR images and 58,607,676-byte portable GLB, no browser errors. Captures/report:
+  `_workspace/graphics-review/runs/2026-11-13T03-51-12-105Z/`.
+- Repeated normal project graphics/PNG/GLB acceptance: no errors, design unchanged, 2157 × 1512
+  PNG. Report: `_workspace/workspace-review/2026-11-13T03-52-52-791Z/`. Executed the real plain
+  renderer and verified its visible compatibility notice with `quality:workspace -- --channel chrome
+  --plain`: no browser/GL errors, actual fxLevel 2, PNG/GLB export and unchanged design. Report:
+  `_workspace/workspace-review/2026-11-13T04-43-10-454Z/`.
+- Repeated actual-worker tracer playback after lifecycle/boundary integration: missing-field prompt,
+  solver-source label, moving/paused/resumed particles, density and speed controls, no browser/GL
+  errors. Report: `_workspace/flow-review/2026-11-13T03-54-10-912Z/`.
+- Replay now checks the complete temperature and velocity fields, solid mask and all blocked-face
+  arrays, not only one inlet metric. Replayed the successful browser bundle's baseline: **zero
+  difference in every compared array**, same 285 steps and max inlet; exact input hash verified.
+- Executed a final Cycles render of the latest browser GLB: **1785 × 1500, 128 samples, CPU,
+  Blender 4.5.3 LTS, AgX, 77.662 s**. Verified the preserved input hash against the browser export,
+  actual camera against its recipe, and PNG dimensions against metadata. Visually inspected
+  `final-cycles-aisle.png`; packed scene is `final-reference-aisle.blend` under
+  `_workspace/graphics-review/`. Input SHA256:
+  `dfb428d5dfc6db8a451df45dd6b076fce9e766f2412e2dd3edb825283cedd8db`.
+- Added a Korean workflow guide linked from README, including graphics controls, inspection views,
+  Blender commands, what-if retention/replay and renderer/platform boundaries. Official macOS,
+  Metal and Pixel Streaming documentation was checked; no Mac or Unreal runtime is claimed.
+
+## Completion audit
+
+| Requirement | Inspected evidence | Outcome |
+| --- | --- | --- |
+| Detailed portable assets and scalable graphics | Asset geometry/envelope/material tests; five final Chrome inspection views and three presets; GLB PBR image/material checks | Verified for the generic rack/server/tray/cable/support and representative service assets |
+| Reference row and aisle in browser and actual offline renderer | Latest GLB SHA256, recipe camera, Cycles execution/report, final PNG visual inspection and packed `.blend` | Verified on Windows CPU Cycles; 1785 × 1500 / 128 samples |
+| Normal UI, graphics state and image/model export | Production project browser acceptance, native-dialog settings, actual DPR/GPU, normal and plain render paths, PNG/GLB and unchanged stored project | Verified; compatibility notice exercised with actual plain rendering |
+| Solved-field tracer playback | Analytic/interpolation/wall/corner/thin-face/history tests; actual worker playback and controls; explicit source/illustration/contaminant labels | Verified; massless airflow tracers only |
+| Reproducible what-if comparison | Five converged browser worker cases; exact inputs/catalog/version/hash; fixed camera; stale/cancel tests; full-field replay comparison | Verified on the small reference aisle |
+| Tests, milestones and workspace preservation | Full types/build, regression run plus scoped failure resolution, three Python tests, real browser/Cycles artifacts and milestone git history; no tracked deletions | Verified; unrelated `alt-tab-switcher/` remains excluded |
+
+The delivered renderer route is Three.js + portable assets + executed Blender Cycles. This evidence
+does not establish Omniverse-equivalent fidelity, manufacturer CAD completeness, full-facility asset
+coverage, calibrated CFD predictions, contaminant physics, or an executed Mac/Unreal/streaming runtime.
+These boundaries are also stated in the user guide; none is presented as an implemented integration.
