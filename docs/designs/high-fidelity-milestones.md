@@ -34,7 +34,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Complete — `b459677` |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Complete — `6bc5bce` |
 | M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Complete — `2510dc1` |
-| M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Verified; committing |
+| M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Complete — `8f6bc95` |
+| M6a | Immutable experiment contract and cooling outage boundaries | Fingerprint/cancel/stale tests; five actual solver runs | Verified; committing |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
 | M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
 
@@ -162,3 +163,17 @@ implied by local commits.
   2.4 s and correctly reported **not converged**; it is playback validation, not accuracy acceptance.
   Confirmed no-field state, actual-field source, movement, pause while frames continue, resume,
   density and speed changes. No browser errors or GL errors. Inspected the saved tracer image.
+
+### M6a — experiment inputs and outage semantics
+
+- Captures frozen project/options/effective-catalog inputs, a declared solver version and canonical
+  SHA256. Context checks cover the case builder's inputs without invalidating on saved result
+  snapshots or timestamps. Captured catalogs can be reloaded without registry-origin hash drift.
+- Added baseline, per-rack load +20% (including explicit overrides and network-rack duty), supply
+  +2 °C, containment removal and a specifically identified room-cooler outage. Unavailable cases
+  remain explicit. Cancelling or invalidating a session rejects late results and pending runs.
+- A failed room cooler retains its cabinet/duct geometry but supplies no cooling or airflow. An
+  outage of the final real unit cannot trigger the cropped-region unlimited virtual-cooling fallback.
+- Six tests passed, including five real solver runs at 0.5 m / 100 steps, input immutability, load
+  effects, supply-temperature effects, containment field changes and cooler identity/count. These
+  short runs test semantics; convergence remains a separate reported result. Thermal types passed.

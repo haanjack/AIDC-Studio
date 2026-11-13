@@ -471,6 +471,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
 
   const racks: ThermalRack[] = [];
   const coolers: ThermalCooler[] = [];
+  const disabledCoolers = new Set(options.disabledCoolerIds ?? []);
+  let disabledPlaced = 0;
   const heatSources: ThermalHeatSource[] = [];
   const overrides = options.airHeatOverridesKW ?? {};
   const blankingOverride = options.overrides?.blanking;
@@ -510,6 +512,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       });
       if (!inlet.faces.length || !exhaust.faces.length) warnings.push(`${inst.tag}: inlet or exhaust face is blocked — heat released without airflow`);
     } else if (COOLER_CATEGORIES.has(item.category)) {
+      if (disabledCoolers.has(inst.id)) { disabledPlaced++; continue; }
       const fa = frontAxis(inst.rotationDeg);
       const nk = box.k1 - box.k0 + 1;
       const supply = makeFaceSet(box, fa.axis, fa.sign, box.k0, box.k0 + Math.max(0, Math.ceil(SUPPLY_FRACTION * nk) - 1));
@@ -659,7 +662,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
 
   // No cooler inside the domain (e.g. a region crop): supply through the side boundaries
   // below 2 m and return through the top layer, so heat still has a way out.
-  if (coolers.length === 0) {
+  // A real outage must not be silently replaced by unlimited virtual cooling.
+  if (coolers.length === 0 && disabledPlaced === 0) {
     const faces: number[] = [];
     const cells: number[] = [];
     const signs: number[] = [];

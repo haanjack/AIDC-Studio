@@ -95,6 +95,8 @@ export interface ThermalOptions {
   roomCoolers?: 'as-designed' | 'none';
   /** multiplies the capacity and max airflow of the hall's CRAHs / fan walls (e.g. an L2A variant whose room system must carry all rack heat) */
   roomCoolerScale?: number;
+  /** Failed room units retain their solid cabinets/ducts but supply no air or cooling. */
+  disabledCoolerIds?: string[];
 }
 
 export interface ThermalGrid {

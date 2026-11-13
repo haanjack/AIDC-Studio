@@ -19,3 +19,5 @@ export { ThermalSolver } from './solver.ts';
 export { runThermal, handleThermalWorkerMessage } from './run.ts';
 export { zoneStats, sampleTemperature, type ZoneBox, type ZoneStats } from './zones.ts';
 export { thermalSnapshotFromResult, appendThermalSnapshot, SNAPSHOT_HEIGHTS_M } from './snapshot.ts';
+export { THERMAL_SOLVER_VERSION, canonicalJSON, captureExperiment, experimentDigest, thermalContextKey, buildExperimentCases, ThermalExperimentSession } from './experiments.ts';
+export type { ExperimentKind, ExperimentStatus, ExperimentInputs, ExperimentCase, ExperimentSolve } from './experiments.ts';
