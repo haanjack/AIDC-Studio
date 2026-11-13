@@ -1,0 +1,263 @@
+extends Node3D
+## Actual desktop renderer. Capture mode refuses the headless/dummy rendering path.
+## godot --path engines/godot --scene res://fidelity.tscn -- --handoff=<handoff.json>
+## Additional user args: --quality=normal|high --capture=<png> --validate-only
+
+const Contract = preload("res://scripts/fidelity_contract.gd")
+
+var manifest: Dictionary = {}
+var imported: Node3D
+var camera: Camera3D
+var world: WorldEnvironment
+var environment: Environment
+var ui: CanvasLayer
+var status_label: Label
+var profile: String = "normal"
+var features: Dictionary = {}
+var statistics: Dictionary = {}
+var _capture_path: String = ""
+var _validate_only: bool = false
+var _capturing: bool = false
+var _ready_usec: int = 0
+var _previous_usec: int = 0
+var _warmup_frames: int = 0
+var _sample_started_usec: int = 0
+var _warmup_elapsed_ms: float = 0.0
+var _wall_ms: Array[float] = []
+var _gpu_ms: Array[float] = []
+var _cpu_ms: Array[float] = []
+var _initial_camera: Dictionary = {}
+
+func _ready() -> void:
+	var handoff_path: String = ""
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--handoff="): handoff_path = argument.trim_prefix("--handoff=")
+		elif argument.begins_with("--quality="): profile = argument.trim_prefix("--quality=")
+		elif argument.begins_with("--capture="): _capture_path = argument.trim_prefix("--capture=")
+		elif argument == "--validate-only": _validate_only = true
+	if profile not in ["normal", "high"]:
+		_failure("Unknown quality profile"); return
+	var read: Dictionary = Contract.read_handoff(handoff_path)
+	if not read.ok:
+		_failure(str(read.error)); return
+	manifest = read.manifest
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var error: Error = document.append_from_file(read.scene_path, state)
+	if error != OK:
+		_failure("GLB import failed: %s" % error); return
+	var scene: Node = document.generate_scene(state)
+	if not scene is Node3D:
+		if scene: scene.free()
+		_failure("GLB did not produce a 3D scene"); return
+	imported = scene as Node3D
+	add_child(imported)
+	statistics = _inspect(imported)
+	statistics.source_meshes = read.gltf.get("meshes", []).size()
+	statistics.source_materials = read.gltf.get("materials", []).size()
+	statistics.source_images = read.gltf.get("images", []).size()
+	if int(statistics.mesh_instances) < 1 or int(statistics.normal_mapped_materials) < 1:
+		_failure("Detailed meshes or normal-map materials were lost"); return
+	if _validate_only:
+		print(JSON.stringify({"schema": "aidc.godot-import/1", "validated": true, "rendered": false, "source_sha256": manifest.scene.sha256, "statistics": statistics}))
+		get_tree().quit(0); return
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_video_adapter_name().is_empty():
+		_failure("Capture requires the actual desktop renderer; dummy rendering is not acceptance"); return
+	get_window().size = Vector2i(int(manifest.review.output.width), int(manifest.review.output.height))
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	camera = Camera3D.new()
+	camera.name = "ReviewCamera"
+	camera.near = 0.02; camera.far = 150.0
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	add_child(camera); camera.make_current()
+	_initial_camera = manifest.review.camera
+	_apply_camera(_initial_camera)
+	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
+	add_child(world)
+	_lighting()
+	_set_profile(profile)
+	_build_ui()
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	print("AIDC native renderer: %s / %s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
+
+func _inspect(root: Node) -> Dictionary:
+	var meshes: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
+	var materials := {}
+	var count_normal: int = 0
+	var count_roughness: int = 0
+	var triangles: int = 0
+	for node: Node in meshes:
+		var instance := node as MeshInstance3D
+		instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		var mesh: Mesh = instance.mesh
+		if not mesh: continue
+		for surface in range(mesh.get_surface_count()):
+			if mesh is ArrayMesh:
+				var array_mesh := mesh as ArrayMesh
+				var indices: int = array_mesh.surface_get_array_index_len(surface)
+				triangles += int((indices if indices > 0 else array_mesh.surface_get_array_len(surface)) / 3)
+			var material: Material = instance.get_active_material(surface)
+			if not material or materials.has(material.get_instance_id()): continue
+			materials[material.get_instance_id()] = true
+			if material is BaseMaterial3D:
+				var base := material as BaseMaterial3D
+				if base.normal_enabled and base.normal_texture: count_normal += 1
+				if base.roughness_texture: count_roughness += 1
+	return {"mesh_instances": meshes.size(), "triangles": triangles, "materials": materials.size(), "normal_mapped_materials": count_normal, "roughness_mapped_materials": count_roughness}
+
+func _apply_camera(pose: Dictionary) -> void:
+	camera.fov = float(pose.verticalFovDeg)
+	camera.position = Contract.vector(pose.position)
+	camera.look_at(Contract.vector(pose.target), Vector3.UP)
+
+func _lighting() -> void:
+	# Small explicit native rig; the GLB's emissive fixture meshes remain unchanged.
+	# Godot has no native rectangle-light node, so these spots approximate ceiling strips.
+	for x in [-1.2, 1.2]:
+		for z in [-1.7, -0.7, 0.3]:
+			var light := SpotLight3D.new()
+			light.position = Vector3(x, 3.12, z)
+			light.rotation_degrees.x = -90.0
+			light.light_color = Color(0.90, 0.95, 1.0)
+			light.light_energy = 3.0
+			light.spot_range = 9.0; light.spot_angle = 64.0
+			light.spot_attenuation = 0.7
+			light.shadow_enabled = true
+			add_child(light)
+	var probe := ReflectionProbe.new()
+	probe.name = "AisleReflectionProbe"
+	probe.position = Vector3(0.0, 1.5, -0.5)
+	probe.size = Vector3(9.0, 4.0, 8.0)
+	probe.interior = true; probe.box_projection = true
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	add_child(probe)
+
+func _set_profile(value: String) -> void:
+	profile = value
+	var advanced: bool = RenderingServer.get_current_rendering_method() == "forward_plus"
+	var high: bool = value == "high" and advanced
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.025, 0.032, 0.043)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.60, 0.66, 0.74)
+	environment.ambient_light_energy = 0.10 if high else 0.28
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.0
+	environment.glow_enabled = advanced
+	environment.glow_intensity = 0.35; environment.glow_bloom = 0.02
+	environment.ssao_enabled = advanced
+	environment.ssao_radius = 0.20; environment.ssao_intensity = 1.4
+	environment.ssil_enabled = high; environment.ssil_radius = 2.0; environment.ssil_intensity = 0.5
+	environment.ssr_enabled = high; environment.ssr_max_steps = 48
+	environment.sdfgi_enabled = high; environment.sdfgi_use_occlusion = true
+	environment.sdfgi_read_sky_light = false
+	environment.sdfgi_bounce_feedback = 0.3; environment.sdfgi_cascades = 4
+	environment.sdfgi_min_cell_size = 0.15
+	get_viewport().use_taa = high
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if high else Viewport.MSAA_2X
+	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": value == "high" and not advanced, "tone_mapper": "ACES", "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "reflection_probe": true, "gi_bake": "not-run"}
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new(); add_child(ui)
+	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
+	var box := VBoxContainer.new(); panel.add_child(box)
+	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
+	var options := OptionButton.new(); options.add_item("Normal"); options.add_item("High")
+	options.select(1 if profile == "high" else 0)
+	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
+	box.add_child(options)
+	var views := OptionButton.new()
+	var names: Array = manifest.review.views.keys()
+	for view: String in names: views.add_item(view.capitalize())
+	views.item_selected.connect(func(index: int):
+		var pose: Dictionary = manifest.review.views[names[index]].duplicate(true)
+		pose.verticalFovDeg = float(_initial_camera.verticalFovDeg)
+		_apply_camera(pose))
+	box.add_child(views)
+	status_label = Label.new(); box.add_child(status_label)
+	var reset := Button.new(); reset.text = "Restore exported camera"; reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
+
+func _process(_delta: float) -> void:
+	if not camera or _capturing: return
+	var now: int = Time.get_ticks_usec()
+	var wall: float = float(now - _previous_usec) / 1000.0; _previous_usec = now
+	_warmup_frames += 1
+	if now - _ready_usec > 4_000_000 and _warmup_frames > 120:
+		if _sample_started_usec == 0:
+			_sample_started_usec = now
+			_warmup_elapsed_ms = float(now - _ready_usec) / 1000.0
+		_wall_ms.append(wall)
+		var viewport: RID = get_viewport().get_viewport_rid()
+		_gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport))
+		_cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(viewport))
+		if _capture_path.is_empty() and _wall_ms.size() > 240:
+			_wall_ms.pop_front(); _gpu_ms.pop_front(); _cpu_ms.pop_front()
+	if status_label:
+		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), "SDFGI" if features.sdfgi else "ambient/probe", str(features.ssr), "\nCompatibility fallback" if features.fallback else ""]
+	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
+		_capturing = true
+		_capture()
+
+func _capture() -> void:
+	ui.hide()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image: Image = get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute(_capture_path.get_base_dir())
+	if image.is_empty() or image.save_png(_capture_path) != OK:
+		_failure("Failed to save actual renderer image"); return
+	var sorted: Array[float] = _wall_ms.duplicate(); sorted.sort()
+	var total: float = 0.0
+	for value in _wall_ms: total += value
+	var gpu_total: float = 0.0
+	for value in _gpu_ms: gpu_total += value
+	var cpu_total: float = 0.0
+	for value in _cpu_ms: cpu_total += value
+	var luminance_min: float = 1.0
+	var luminance_max: float = 0.0
+	var luminance_sum: float = 0.0
+	for y in range(36):
+		for x in range(64):
+			var pixel: Color = image.get_pixel(int(x * image.get_width() / 64), int(y * image.get_height() / 36))
+			var luminance: float = pixel.r * 0.2126 + pixel.g * 0.7152 + pixel.b * 0.0722
+			luminance_min = minf(luminance_min, luminance); luminance_max = maxf(luminance_max, luminance); luminance_sum += luminance
+	var report := {
+		"schema": "aidc.godot-render/1", "rendered": true, "engine": Engine.get_version_info(),
+		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
+		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
+		"features": features, "statistics": statistics, "output": _capture_path,
+		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
+		"timing": {"samples": _wall_ms.size(), "warmup_min_seconds": 4, "warmup_min_frames": 120, "warmup_actual_ms": _warmup_elapsed_ms, "sample_elapsed_ms": float(Time.get_ticks_usec() - _sample_started_usec) / 1000.0, "frame_mean_ms": total / _wall_ms.size(), "frame_p50_ms": sorted[int(sorted.size() * 0.5)], "frame_p95_ms": sorted[int(sorted.size() * 0.95)], "frame_max_ms": sorted.back(), "gpu_mean_ms": gpu_total / _gpu_ms.size(), "render_cpu_mean_ms": cpu_total / _cpu_ms.size()},
+		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"image_luminance": {"min": luminance_min, "max": luminance_max, "mean": luminance_sum / (64 * 36)},
+		"primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		"reference_equivalence": "not-established"
+	}
+	_write_json(_capture_path.get_basename() + ".render.json", report)
+	print(JSON.stringify(report))
+	# Let resources retire before shutting down the rendering device.
+	image = null
+	imported.queue_free(); world.queue_free()
+	for probe: Node in find_children("*", "ReflectionProbe", true, false): probe.queue_free()
+	get_viewport().use_taa = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_tree().quit(0)
+
+func _camera_record() -> Dictionary:
+	return {"position": [camera.position.x, camera.position.y, camera.position.z], "forward": [-camera.global_basis.z.x, -camera.global_basis.z.y, -camera.global_basis.z.z], "vertical_fov_deg": camera.fov}
+
+func _write_json(path: String, value: Dictionary) -> void:
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if file: file.store_string(JSON.stringify(value, "\t"))
+
+func _failure(message: String) -> void:
+	push_error("AIDC: " + message)
+	if not _capture_path.is_empty():
+		DirAccess.make_dir_recursive_absolute(_capture_path.get_base_dir())
+		_write_json(_capture_path.get_basename() + ".failure.json", {"rendered": false, "error": message})
+	get_tree().quit(2)

@@ -2,6 +2,24 @@
 
 Godot 4.4+ project (verified headless with Godot 4.7.2) that renders AIDC Studio layout exports.
 
+## Detailed renderer review
+
+The asset review scene also exports a renderer-neutral ZIP. Extract it, then open its exact
+GLB/camera package in the native renderer (Godot 4.7.2 verified on Windows):
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/absolute/path/handoff.json --quality=high
+node tools/quality/godot-review.mjs --engine /path/to/godot --handoff /path/to/handoff.json
+```
+
+The review command renders normal and high profiles sequentially on the actual GPU, saves PNGs,
+and checks source SHA256, PBR maps, camera, image dimensions and measured GPU work. Headless
+`--validate-only` checks the import but cannot pass render acceptance. High currently evaluates
+SDFGI/SSR/SSIL; baked GI and the opposing-row aisle are later milestones. These initial settings
+are candidates, not a claim of equivalence to the reference videos. The capture includes at least
+four seconds and 120 frames of warmup followed by at least three seconds of measurements.
+Use `--driver opengl3` to exercise the explicit compatibility route.
+
 ## Use
 
 1. In AIDC Studio choose **Export ▸ Godot** (or `GET /api/projects/<id>/export/godot`). The zip contains this

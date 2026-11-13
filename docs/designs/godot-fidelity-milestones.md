@@ -43,8 +43,8 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | ID | Deliverable | Evidence | State |
 | --- | --- | --- | --- |
 | G0a | Restore full scope and evaluate engine choice | User steering, runtime inventory and official licensing/capability references | `f35ffe4` plus this ledger |
-| G0b | Renderer-neutral scene/camera/reference package | Contract/graph/provenance tests, browser ZIP and matching PNG/GLB camera | Verified; committing |
-| G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | Pending |
+| G0b | Renderer-neutral scene/camera/reference package | Contract/graph/provenance tests, browser ZIP and matching PNG/GLB camera | `31bf73b` |
+| G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | Verified; committing |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G4 | Project/hall colour semantics | Persistence/inheritance/export tests and matching browser/Godot legends/materials | Pending |
@@ -69,6 +69,22 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 - Reference-video selection and requested start positions are recorded honestly: the requested start
   is not verified playback time. The headless capture did not show a decoded reference frame, so
   runtime import and visual-equivalence acceptance remain pending. No media playback was mocked.
+- G1: actual Godot 4.7.2 Vulkan/Forward+ captures on AMD Radeon 8060S, using the G0b GLB
+  SHA256 `298af6a2de91e79b873fbf39e1aed277aa2193c6aae92b0b03b01a63c325d9d2` and its
+  exact 1042×586 tray camera. Imported 294 mesh instances / 1,591,288 triangles, 134 materials,
+  74 normal-mapped and 74 roughness-mapped materials. Actual desktop rendering, not dummy mode.
+  `_workspace/godot-review/2026-11-13T12-38-55-240Z/`: normal GPU mean 1.70 ms / wall-frame
+  mean 2.23 ms; high GPU mean 2.73 ms / wall-frame mean 3.31 ms. At least four seconds/120 frames
+  of warmup and three seconds of sampling. Small stationary scene results do not establish whole
+  facility or moving-camera performance. The initial cold capture contained compilation stalls;
+  retained logs are not silently treated as steady-state measurements.
+- G1: actual OpenGL compatibility capture passed, explicitly reports `fallback: true` and disables
+  unsupported GI/SSR/SSIL. `_workspace/godot-review/2026-11-13T12-40-09-214Z/`; wall mean
+  4.26 ms on this GPU. Normal/high preserve the same geometry and source camera.
+- G1 visual inspection: detailed trays/cable jackets/perforations survived import, but the initial
+  open-room lighting is too bright on metal and lacks room depth. G2 must address this. Godot emits
+  a seven-texture RID warning on Forward+ process shutdown despite explicit scene/probe retirement;
+  captures and validation pass, but the warning is an unresolved runtime limitation to investigate.
 
 ## Primary technical references checked 2026-11-13
 
