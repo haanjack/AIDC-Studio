@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -8,14 +9,34 @@ const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: {
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
-const engine = resolve(values.engine), handoffPath = resolve(values.handoff), manifest = JSON.parse(await readFile(handoffPath, 'utf8'));
-const source = await readFile(resolve(dirname(handoffPath), manifest.scene.file));
+const engine = resolve(values.engine), handoffPath = resolve(values.handoff), direct = handoffPath.toLowerCase().endsWith('.glb');
+let manifest = direct ? null : JSON.parse(await readFile(handoffPath, 'utf8'));
+const source = await readFile(direct ? handoffPath : resolve(dirname(handoffPath), manifest.scene.file));
 const gltf = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)).toString('utf8'));
+if (direct) manifest = { scene: { sha256: createHash('sha256').update(source).digest('hex') }, review: gltf.nodes.find(node => node.extras?.aidcReview)?.extras.aidcReview };
+assert.ok(manifest.review, 'Source GLB must include its actual camera/output recipe');
 const codes = gltf.nodes.find(node => node.extras?.aidcCableColors)?.extras.aidcCableColors.codes;
 const expectedColors = codes ? Object.fromEntries(Object.entries(codes).map(([role, code]) => [role, { color: code.color, meaning: code.meaning }])) : {};
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const reports = [];
+// MultiMesh's dummy/headless backend does not retain its instance matrices. Test the real
+// rendering backend before measurements; a dummy renderer cannot validate this invariant.
+{
+  let log = '';
+  const exit = await new Promise((done, reject) => {
+    const args = ['--path', resolve('engines/godot'), '--resolution', '320x180', '--audio-driver', 'Dummy', '--script', 'res://tests/fidelity_batching_test.gd'];
+    if (values.driver) args.push('--rendering-driver', values.driver);
+    if (values.driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
+    const child = spawn(engine, args, { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+    const timeout = setTimeout(() => { child.kill(); reject(new Error('Native batching test timed out')); }, 30_000);
+    child.stdout.on('data', bytes => { log += bytes.toString(); }); child.stderr.on('data', bytes => { log += bytes.toString(); });
+    child.on('error', error => { clearTimeout(timeout); reject(error); }); child.on('exit', code => { clearTimeout(timeout); done(code); });
+  });
+  await writeFile(resolve(output, 'batching-test.log'), log);
+  assert.equal(exit, 0, log); assert.ok(!/^SCRIPT ERROR:|^ERROR:/m.test(log), log);
+  assert.match(log, /"passed":true/);
+}
 for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.quality]) {
   const capture = resolve(output, `${quality}.png`);
   const args = ['--path', resolve('engines/godot'), '--scene', 'res://fidelity.tscn', '--audio-driver', 'Dummy', '--quit-after', '10000'];
@@ -39,11 +60,26 @@ for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.qu
   assert.equal(report.rendered, true); assert.notEqual(report.display_driver, 'headless');
   assert.equal(report.source_sha256, manifest.scene.sha256);
   assert.deepEqual(report.cable_color_codes, expectedColors, 'Native colour convention differs from source');
+  if (gltf.nodes.some(node => node.extras?.aidcCableRole)) assert.ok(report.cable_materials.length > 0, 'Coded cable materials were not inspected');
+  for (const material of report.cable_materials) {
+    const hex = expectedColors[material.role]?.color;
+    assert.ok(hex, 'Cable material has no matching convention');
+    const expected = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
+    for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(material.albedo_srgb[axis] - expected[axis]) < 1e-4, `Native jacket colour differs for ${material.role}`);
+  }
   assert.equal(png.readUInt32BE(0), 0x89504e47);
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [report.width, report.height]);
   assert.deepEqual([report.width, report.height], [manifest.review.output.width, manifest.review.output.height]);
   for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(report.camera.position[axis] - manifest.review.camera.position[axis]) < 1e-5);
+  const camera = manifest.review.camera, direction = camera.target.map((value, i) => value - camera.position[i]), length = Math.hypot(...direction);
+  for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(report.camera.forward[axis] - direction[axis] / length) < 1e-5);
+  assert.ok(Math.abs(report.camera.vertical_fov_deg - camera.verticalFovDeg) < 1e-5);
+  if (camera.nearM !== undefined) assert.ok(Math.abs(report.camera.near_m - camera.nearM) < 1e-5);
+  if (camera.farM !== undefined) assert.ok(Math.abs(report.camera.far_m - camera.farM) < 1e-3);
+  if (manifest.review.project) assert.deepEqual(report.project, manifest.review.project);
   assert.ok(report.statistics.normal_mapped_materials > 0 && report.statistics.roughness_mapped_materials > 0);
+  assert.equal(report.statistics.mesh_instances, gltf.nodes.filter(node => node.mesh !== undefined).length, 'Physical mesh instances were lost during native import/batching');
+  assert.equal(report.statistics.equipment_identity_nodes, gltf.nodes.filter(node => node.extras?.equipmentId).length, 'Equipment identity metadata was lost during import');
   assert.ok(report.image_luminance.mean > .005 && report.image_luminance.max - report.image_luminance.min > .02, 'Blank renderer image');
   assert.ok(report.timing.samples >= 120 && report.timing.frame_mean_ms > 0);
   if (report.features.renderer === 'forward_plus') assert.ok(report.timing.gpu_mean_ms > 0, 'No measured GPU work');

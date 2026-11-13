@@ -7,19 +7,29 @@ static func vector(values: Array) -> Vector3:
 static func read_handoff(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "error": "Handoff manifest does not exist"}
-	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not value is Dictionary or value.get("schema") != "aidc.scene-handoff/1":
-		return {"ok": false, "error": "Unsupported scene handoff"}
-	var manifest: Dictionary = value
-	var scene_spec: Dictionary = manifest.get("scene", {})
-	if scene_spec.get("file") != "scene.glb" or scene_spec.get("units") != "m" or scene_spec.get("axes") != "glTF-y-up":
-		return {"ok": false, "error": "Unsupported scene file, units or axes"}
-	var scene_path: String = path.get_base_dir().path_join("scene.glb")
+	var direct_glb: bool = path.get_extension().to_lower() == "glb"
+	var manifest: Dictionary = {}
+	var scene_spec: Dictionary = {}
+	var scene_path: String = path
+	if not direct_glb:
+		var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not value is Dictionary or value.get("schema") != "aidc.scene-handoff/1":
+			return {"ok": false, "error": "Unsupported scene handoff"}
+		manifest = value
+		scene_spec = manifest.get("scene", {})
+		if scene_spec.get("file") != "scene.glb" or scene_spec.get("units") != "m" or scene_spec.get("axes") != "glTF-y-up":
+			return {"ok": false, "error": "Unsupported scene file, units or axes"}
+		scene_path = path.get_base_dir().path_join("scene.glb")
 	if not FileAccess.file_exists(scene_path):
 		return {"ok": false, "error": "Scene GLB does not exist"}
-	if FileAccess.get_sha256(scene_path) != scene_spec.get("sha256"):
-		return {"ok": false, "error": "Scene SHA256 mismatch"}
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(scene_path)
+	var digest := HashingContext.new(); digest.start(HashingContext.HASH_SHA256); digest.update(bytes)
+	var sha256: String = digest.finish().hex_encode()
+	if direct_glb:
+		scene_spec = {"file": path.get_file(), "sha256": sha256, "byteLength": bytes.size(), "units": "m", "axes": "glTF-y-up"}
+		manifest = {"schema": "aidc.scene-handoff/1", "scene": scene_spec, "source": "embedded-glb-review"}
+	if sha256 != scene_spec.get("sha256"):
+		return {"ok": false, "error": "Scene SHA256 mismatch"}
 	if bytes.size() < 20 or bytes.size() != int(scene_spec.get("byteLength", -1)):
 		return {"ok": false, "error": "Truncated scene"}
 	if bytes.decode_u32(0) != 0x46546c67 or bytes.decode_u32(4) != 2 or bytes.decode_u32(8) != bytes.size() or bytes.decode_u32(16) != 0x4e4f534a:
@@ -30,14 +40,31 @@ static func read_handoff(path: String) -> Dictionary:
 	var gltf: Variant = JSON.parse_string(bytes.slice(20, 20 + json_length).get_string_from_utf8())
 	if not gltf is Dictionary or gltf.get("asset", {}).get("version") != "2.0":
 		return {"ok": false, "error": "Invalid glTF JSON"}
+	for dependency: Dictionary in gltf.get("buffers", []) + gltf.get("images", []):
+		if dependency.has("uri") and not str(dependency.uri).begins_with("data:"):
+			return {"ok": false, "error": "External scene dependencies are not portable"}
 	var embedded_review: Dictionary = {}
 	for node: Dictionary in gltf.get("nodes", []):
 		if node.get("extras", {}).has("aidcReview"):
 			if not embedded_review.is_empty():
 				return {"ok": false, "error": "Multiple review cameras"}
 			embedded_review = node.extras.aidcReview
+	if direct_glb: manifest.review = embedded_review
 	if embedded_review.is_empty() or embedded_review != manifest.get("review"):
 		return {"ok": false, "error": "GLB camera/manifest mismatch"}
+	if embedded_review.get("schema") != "aidc.review/1" or embedded_review.get("units") != "m" or embedded_review.get("axes") != "glTF-y-up":
+		return {"ok": false, "error": "Unsupported scene review recipe"}
+	if embedded_review.get("representation") == "project-hall":
+		var context: Variant = embedded_review.get("project")
+		if not context is Dictionary or not context.get("bounds") is Dictionary:
+			return {"ok": false, "error": "Missing project scene identity"}
+		for key: String in ["id", "hallId", "hallName", "revision"]:
+			if not context.get(key) is String or context[key].is_empty():
+				return {"ok": false, "error": "Invalid project scene identity"}
+		for key: String in ["width", "depth", "height"]:
+			var number: Variant = context.bounds.get(key)
+			if not (number is float or number is int) or not is_finite(float(number)) or float(number) <= 0:
+				return {"ok": false, "error": "Invalid project room bounds"}
 	var camera: Dictionary = embedded_review.get("camera", {})
 	for key in ["position", "target"]:
 		var values: Variant = camera.get(key)
@@ -46,9 +73,20 @@ static func read_handoff(path: String) -> Dictionary:
 		for number: Variant in values:
 			if not (number is float or number is int) or not is_finite(float(number)):
 				return {"ok": false, "error": "Non-finite camera"}
+	var up: Variant = camera.get("up", [0, 1, 0])
+	if not up is Array or up.size() != 3:
+		return {"ok": false, "error": "Invalid camera up vector"}
+	for number: Variant in up:
+		if not (number is float or number is int) or not is_finite(float(number)):
+			return {"ok": false, "error": "Non-finite camera up vector"}
+	if vector(up).cross(vector(camera.target) - vector(camera.position)).length() < 0.000001:
+		return {"ok": false, "error": "Camera up vector is aligned with its direction"}
 	var fov: float = float(camera.get("verticalFovDeg", 0))
 	if not is_finite(fov) or fov <= 5 or fov >= 140 or vector(camera.position).distance_to(vector(camera.target)) < 0.0001:
 		return {"ok": false, "error": "Invalid camera pose"}
+	var near_m: float = float(camera.get("nearM", 0.02)); var far_m: float = float(camera.get("farM", 150.0))
+	if not is_finite(near_m) or not is_finite(far_m) or near_m <= 0 or far_m <= near_m:
+		return {"ok": false, "error": "Invalid camera clipping planes"}
 	var output: Dictionary = embedded_review.get("output", {})
 	for key in ["width", "height"]:
 		var size_: int = int(output.get(key, 0))
@@ -66,4 +104,4 @@ static func read_handoff(path: String) -> Dictionary:
 			if not code is Dictionary or not code.get("color") is String or not hex.search(code.color) or not code.get("meaning") is String or code.meaning.length() > 80:
 				return {"ok": false, "error": "Invalid cable colour code"}
 			palette[role] = {"color": code.color.to_lower(), "meaning": code.meaning}
-	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "gltf": gltf, "cable_colors": palette}
+	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "scene_bytes": bytes, "gltf": gltf, "cable_colors": palette}

@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { Color } from 'three';
 import { buildServer } from '../../apps/server/src/app.ts';
 import { addHall, createReferenceProject, findCatalogItem, resolveCableColorCodes } from '../../packages/core/src/index.ts';
+import { inspectSceneGlb } from '../../apps/web/src/viewer/assets/sceneHandoff.ts';
 
 const { values } = parseArgs({ options: { channel: { type: 'string' }, full: { type: 'boolean', default: false }, output: { type: 'string', default: '_workspace/cable-colors-review' } } });
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
@@ -82,6 +83,11 @@ try {
   const bytes = await readFile(resolve(output, 'scene.glb'));
   assert.ok(bytes.length >= 20, `Empty GLB: ${bytes.toString('utf8')}`);
   const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+  const { review } = inspectSceneGlb(bytes);
+  assert.ok(!gltf.extensionsRequired?.includes('EXT_mesh_gpu_instancing'), 'Native export still requires an unsupported instancing extension');
+  assert.equal(review.representation, 'project-hall'); assert.equal(review.view, 'project');
+  assert.equal(review.project.id, id); assert.equal(review.project.hallId, hallId);
+  assert.ok(review.camera.up && review.camera.nearM > 0 && review.camera.farM > review.camera.nearM);
   const convention = gltf.nodes.find(node => node.extras?.aidcCableColors)?.extras.aidcCableColors;
   assert.equal(convention.hallId, hallId);
   assert.deepEqual(convention.codes[role], { color: '#bd30ff', meaning: 'Hall A · compute uplink', label: `cabling.visual.${role}` });
@@ -112,7 +118,7 @@ try {
   assert.equal(await page.locator(`[data-cable-meaning="${role}"]`).inputValue(), 'Compute fabric · project');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'project.json'), JSON.stringify(saved, null, 2));
-  const report = { output, errors, role, hallId, fullScene: values.full, sceneBytes: bytes.length, palette: convention.codes, cableNodes: cableNodes.length, persistedAfterReload: true, restoredInheritance: true, physicalPlanUnchanged: true };
+  const report = { output, errors, role, hallId, fullScene: values.full, sceneBytes: bytes.length, review, palette: convention.codes, cableNodes: cableNodes.length, persistedAfterReload: true, restoredInheritance: true, physicalPlanUnchanged: true };
   await writeFile(resolve(output, 'cable-colors-review.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {

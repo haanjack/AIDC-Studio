@@ -253,7 +253,7 @@ function SettingsBody() {
           {tab !== 'keyboard' && message && <p role="status" className={`settings-feedback ${message.error ? 'error' : ''}`}>{message.text}</p>}
         </div>
       </div>
-      <div className="settings-footer">{tab !== 'about' && <span className="hint">{t(tab === 'ai' ? 'settings.aiSaveHint' : tab === 'keyboard' ? 'settings.keyboardReady' : tab === 'project' ? 'settings.projectSaveHint' : 'settings.savedHint')}</span>}<button className="btn sm" onClick={close}>{t('settings.done')}</button></div>
+      <div className="settings-footer">{tab !== 'about' && <span className="hint">{t(tab === 'colors' ? 'settings.colors.saveHint' : tab === 'ai' ? 'settings.aiSaveHint' : tab === 'keyboard' ? 'settings.keyboardReady' : tab === 'project' ? 'settings.projectSaveHint' : 'settings.savedHint')}</span>}<button className="btn sm" onClick={close}>{t('settings.done')}</button></div>
     </div>
   </div>;
 }

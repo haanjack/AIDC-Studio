@@ -1,4 +1,4 @@
-import { REVIEW_VIEWS, reviewRecipe, type ReviewRecipe } from './reviewRecipe.ts';
+import { REVIEW_VIEWS, projectReviewRecipe, reviewRecipe, type ReviewRecipe } from './reviewRecipe.ts';
 
 export const REFERENCE_VIDEOS = {
   TRc0z_qcze0: 'https://www.youtube.com/watch?v=TRc0z_qcze0',
@@ -53,9 +53,12 @@ export function inspectSceneGlb(bytes: Uint8Array) {
   const recipes = nodes.map(n => n.extras?.aidcReview).filter(Boolean);
   if (recipes.length !== 1) throw new Error('Expected one actual-camera review recipe');
   const recorded = recipes[0] as ReviewRecipe;
-  if (recorded.schema !== 'aidc.review/1' || recorded.units !== 'm' || recorded.axes !== 'glTF-y-up' || !Object.hasOwn(REVIEW_VIEWS, recorded.view)) throw new Error('Unsupported scene review recipe');
+  if (recorded.schema !== 'aidc.review/1' || recorded.units !== 'm' || recorded.axes !== 'glTF-y-up' || (!Object.hasOwn(REVIEW_VIEWS, recorded.view) && recorded.view !== 'project')) throw new Error('Unsupported scene review recipe');
   // Validate through the existing camera contract, retaining the exact exported values.
-  reviewRecipe(recorded.view, recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr);
+  if (recorded.view === 'project') {
+    if (!recorded.project || recorded.representation !== 'project-hall') throw new Error('Missing project review context');
+    projectReviewRecipe(recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr, recorded.project);
+  } else reviewRecipe(recorded.view, recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr);
   return { gltf, review: structuredClone(recorded) };
 }
 

@@ -9,7 +9,8 @@ import { Canvas, events as createPointerEvents, useFrame, useThree } from '@reac
 import { PerformanceMonitor, Stats } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { exportSceneGlb } from './assets/exportGlb.ts';
-import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance } from '@aidc/core';
+import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance, type Project } from '@aidc/core';
+import { projectReviewRecipe } from './assets/reviewRecipe.ts';
 import { Airflow } from './Airflow.tsx';
 import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
 import { useFlowPlayback } from '../app/flowPlayback.ts';
@@ -196,35 +197,32 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
 }
 const perf = { t: 0, n: 0 };
 
-function ApiBridge({ onReady, rig, exportRoot }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null> }) {
+function ApiBridge({ onReady, rig, exportRoot, project, hallId }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string }) {
   const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const quality = useGraphics(s => s.options);
+  const context = useRef({ project, hallId, quality });
+  context.current = { project, hallId, quality };
   // Stable API object: consumers commonly pass an inline onReady that stores the api in state; handing
   // back the same object keeps that a no-op update instead of an effect ⇄ render loop.
   const api = useMemo<ViewerApi>(
     () => ({
       screenshot: () => gl.domElement.toDataURL('image/png'),
       exportGlb: async () => {
-        const root = exportRoot.current;
-        if (!root) throw new Error('scene not ready');
-        const hidden: THREE.Object3D[] = [];
-        root.traverse((o) => {
-          if (o.userData.pick && o.visible) {
-            o.visible = false;
-            hidden.push(o);
-          }
-        });
-        try {
-          return await exportSceneGlb(root);
-        } finally {
-          hidden.forEach((o) => (o.visible = true));
-        }
+        const current = exportRoot.current;
+        if (!current || !(camera instanceof THREE.PerspectiveCamera)) throw new Error('scene not ready');
+        const { project, hallId, quality } = context.current, hall = project.halls.find(h => h.id === hallId);
+        if (!hall) throw new Error('Scene hall is missing');
+        const position = camera.getWorldPosition(new THREE.Vector3()), target = camera.getWorldDirection(new THREE.Vector3()).add(position);
+        const aidcReview = projectReviewRecipe({ position: position.toArray(), target: target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).toArray(), verticalFovDeg: camera.fov, nearM: camera.near, farM: camera.far }, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
+        return await exportSceneGlb(current, { aidcReview });
       },
       focusEquipment: (id,view) => rig.current?.focus(id,view),
       // S4 fly camera
       flyTo: (pose, dur) => rig.current?.flyTo(pose, dur),
       getCameraPose: () => rig.current?.getPose() ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
     }),
-    [gl, rig, exportRoot],
+    [gl, camera, rig, exportRoot],
   );
   const notified = useRef<{ api: ViewerApi; cb: ((a: ViewerApi) => void) | undefined } | null>(null);
   useEffect(() => {
@@ -425,7 +423,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         ) : (
           <PlainRender />
         )}
-        <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} />
+        <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} />
         {showStats && <Stats />}
       </Canvas>
       {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{palette[role].meaning || t(palette[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}

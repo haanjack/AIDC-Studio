@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { inspectSceneGlb, sceneHandoff, type ReferenceRequest } from '../../web/src/viewer/assets/sceneHandoff.ts';
-import { reviewRecipe } from '../../web/src/viewer/assets/reviewRecipe.ts';
+import { projectReviewRecipe, reviewRecipe } from '../../web/src/viewer/assets/reviewRecipe.ts';
 import { GRAPHICS_PRESETS } from '../../web/src/app/graphics.ts';
 
 function fixture(edit: (gltf: any) => void = () => {}) {
@@ -44,4 +44,16 @@ it('rejects invalid, cyclic, multiply parented and externally dependent scene gr
 it('limits reference IDs and requested timestamps', async () => {
   await expect(sceneHandoff(fixture(), { ...reference, requestedStartSeconds: NaN })).rejects.toThrow();
   await expect(sceneHandoff(fixture(), { ...reference, video: 'untrusted' as any })).rejects.toThrow();
+});
+
+it('carries an actual project camera and hall identity without using asset-lab preset coordinates', async () => {
+  const context = { id: 'project-a', hallId: 'hall-a', hallName: '상면 A', revision: '2026-11-14T00:00:00Z', bounds: { width: 24, depth: 18, height: 4 } };
+  const camera = { position: [12, 10, -30], target: [12, 3, -9], up: [0, 1, 0], verticalFovDeg: 45, nearM: .05, farM: 3000 };
+  const recipe = projectReviewRecipe(camera, 1200, 800, GRAPHICS_PRESETS.presentation, 1.5, context);
+  const bytes = fixture(g => { g.nodes[0].extras.aidcReview = recipe; });
+  const handoff = await sceneHandoff(bytes, null);
+  expect(handoff.review).toMatchObject({ view: 'project', representation: 'project-hall', project: context, camera });
+  expect(Object.keys(handoff.review.views)).toEqual(['project']);
+  expect(() => projectReviewRecipe({ ...camera, farM: 0 }, 1200, 800, GRAPHICS_PRESETS.presentation, 1.5, context)).toThrow();
+  expect(() => projectReviewRecipe(camera, 1200, 800, GRAPHICS_PRESETS.presentation, 1.5, { ...context, hallId: '' })).toThrow();
 });

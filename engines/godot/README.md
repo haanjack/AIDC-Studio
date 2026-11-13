@@ -1,6 +1,6 @@
 # AIDC Studio — Godot 4 viewer
 
-Godot 4.4+ project (verified headless with Godot 4.7.2) that renders AIDC Studio layout exports.
+Godot project verified with Godot 4.7.2 on Windows (actual Vulkan and OpenGL desktop rendering).
 
 ## Detailed renderer review
 
@@ -10,6 +10,9 @@ GLB/camera package in the native renderer (Godot 4.7.2 verified on Windows):
 ```bash
 godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/absolute/path/handoff.json --quality=high
 node tools/quality/godot-review.mjs --engine /path/to/godot --handoff /path/to/handoff.json
+# A normal project's 3D analysis → GLB export also carries its actual camera and hall identity:
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/absolute/path/project.glb --quality=normal
+node tools/quality/godot-review.mjs --engine /path/to/godot --handoff /path/to/project.glb --quality=high
 ```
 
 The review command renders normal and high profiles sequentially on the actual GPU, saves PNGs,
@@ -19,6 +22,15 @@ SDFGI/SSR/SSIL; baked GI and the opposing-row aisle are later milestones. These 
 are candidates, not a claim of equivalence to the reference videos. The capture includes at least
 four seconds and 120 frames of warmup followed by at least three seconds of measurements.
 Use `--driver opengl3` to exercise the explicit compatibility route.
+
+Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
+resolved hall cable convention. Wide browser lines become standard 3D line segments. Instanced
+parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_instancing` extension;
+the native viewer rebuilds bounded MultiMesh batches (8 m cells, at most 256 instances each).
+Batching invariants run on the actual rendering backend, including nested rotation/nonuniform scale,
+identity and transparent-material preservation. Viewport captures retain the requested pixel size even
+when the desktop window must be smaller. This is a scene handoff; solved-field playback/live updates
+and collision-aware navigation are separate milestones still in progress.
 
 ## Use
 

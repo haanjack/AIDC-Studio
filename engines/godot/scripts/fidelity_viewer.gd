@@ -4,6 +4,7 @@ extends Node3D
 ## Additional user args: --quality=normal|high --capture=<png> --validate-only
 
 const Contract = preload("res://scripts/fidelity_contract.gd")
+const Batching = preload("res://scripts/fidelity_batching.gd")
 
 var manifest: Dictionary = {}
 var imported: Node3D
@@ -16,6 +17,7 @@ var profile: String = "normal"
 var features: Dictionary = {}
 var statistics: Dictionary = {}
 var cable_colors: Dictionary = {}
+var cable_materials: Array[Dictionary] = []
 var _capture_path: String = ""
 var _validate_only: bool = false
 var _capturing: bool = false
@@ -45,7 +47,8 @@ func _ready() -> void:
 	cable_colors = read.cable_colors
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
-	var error: Error = document.append_from_file(read.scene_path, state)
+	# Import the verified byte snapshot, not a second file read that could race a scene update.
+	var error: Error = document.append_from_buffer(read.scene_bytes, read.scene_path.get_base_dir(), state)
 	if error != OK:
 		_failure("GLB import failed: %s" % error); return
 	var scene: Node = document.generate_scene(state)
@@ -54,7 +57,25 @@ func _ready() -> void:
 		_failure("GLB did not produce a 3D scene"); return
 	imported = scene as Node3D
 	add_child(imported)
+	# Runtime importer mesh conversion can leave stale entries in GLTFState's scene-node map.
+	# Read metadata from the actual generated tree rather than dereferencing those entries.
+	var identities: int = 0
+	for source_node: Node in [imported] + imported.find_children("*", "Node", true, false):
+		var extras: Variant = source_node.get_meta("extras", {})
+		if extras is Dictionary and extras.has("equipmentId"): source_node.set_meta("equipmentId", str(extras.equipmentId))
+		if source_node.has_meta("equipmentId"): identities += 1
 	statistics = _inspect(imported)
+	statistics.equipment_identity_nodes = identities
+	var materials: Array[Material] = state.get_materials()
+	for source_node: Dictionary in read.gltf.get("nodes", []):
+		var role: String = str(source_node.get("extras", {}).get("aidcCableRole", ""))
+		if role.is_empty() or not source_node.has("mesh"): continue
+		for primitive: Dictionary in read.gltf.meshes[int(source_node.mesh)].get("primitives", []):
+			var index: int = int(primitive.get("material", -1))
+			if index < 0 or index >= materials.size() or not materials[index] is BaseMaterial3D:
+				_failure("Coded cable material was lost during import"); return
+			var colour: Color = (materials[index] as BaseMaterial3D).albedo_color
+			cable_materials.append({"role": role, "material_index": index, "albedo_srgb": [colour.r, colour.g, colour.b]})
 	statistics.source_meshes = read.gltf.get("meshes", []).size()
 	statistics.source_materials = read.gltf.get("materials", []).size()
 	statistics.source_images = read.gltf.get("images", []).size()
@@ -65,7 +86,11 @@ func _ready() -> void:
 		get_tree().quit(0); return
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_video_adapter_name().is_empty():
 		_failure("Capture requires the actual desktop renderer; dummy rendering is not acceptance"); return
-	get_window().size = Vector2i(int(manifest.review.output.width), int(manifest.review.output.height))
+	var output_size := Vector2i(int(manifest.review.output.width), int(manifest.review.output.height))
+	get_window().content_scale_size = output_size
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	var usable: Vector2i = DisplayServer.screen_get_usable_rect().size
+	get_window().size = Vector2i(mini(output_size.x, int(usable.x * 0.9)), mini(output_size.y, int(usable.y * 0.9)))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	camera = Camera3D.new()
 	camera.name = "ReviewCamera"
@@ -78,59 +103,84 @@ func _ready() -> void:
 	add_child(world)
 	_lighting()
 	_set_profile(profile)
+	var batching: Dictionary = Batching.apply(imported)
+	statistics.merge(_inspect(imported), true); statistics.batching = batching
 	_build_ui()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	print("AIDC native renderer: %s / %s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 
 func _inspect(root: Node) -> Dictionary:
-	var meshes: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
+	var meshes: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)
 	var materials := {}
 	var count_normal: int = 0
 	var count_roughness: int = 0
 	var triangles: int = 0
+	var instances: int = 0; var batches: int = 0; var mesh_nodes: int = 0
 	for node: Node in meshes:
-		var instance := node as MeshInstance3D
+		if not node is MeshInstance3D and not node is MultiMeshInstance3D: continue
+		var instance := node as GeometryInstance3D
 		instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
-		var mesh: Mesh = instance.mesh
+		var mesh: Mesh; var copies: int = 1
+		if node is MeshInstance3D: mesh = (node as MeshInstance3D).mesh
+		else:
+			var multi := (node as MultiMeshInstance3D).multimesh
+			if not multi: continue
+			mesh = multi.mesh; copies = multi.instance_count; batches += 1
 		if not mesh: continue
+		instances += copies; mesh_nodes += 1
 		for surface in range(mesh.get_surface_count()):
 			if mesh is ArrayMesh:
 				var array_mesh := mesh as ArrayMesh
 				var indices: int = array_mesh.surface_get_array_index_len(surface)
-				triangles += int((indices if indices > 0 else array_mesh.surface_get_array_len(surface)) / 3)
-			var material: Material = instance.get_active_material(surface)
+				if array_mesh.surface_get_primitive_type(surface) == Mesh.PRIMITIVE_TRIANGLES:
+					triangles += int((indices if indices > 0 else array_mesh.surface_get_array_len(surface)) / 3) * copies
+			var material: Material = (node as MeshInstance3D).get_active_material(surface) if node is MeshInstance3D else (instance.material_override if instance.material_override else mesh.surface_get_material(surface))
 			if not material or materials.has(material.get_instance_id()): continue
 			materials[material.get_instance_id()] = true
 			if material is BaseMaterial3D:
 				var base := material as BaseMaterial3D
 				if base.normal_enabled and base.normal_texture: count_normal += 1
 				if base.roughness_texture: count_roughness += 1
-	return {"mesh_instances": meshes.size(), "triangles": triangles, "materials": materials.size(), "normal_mapped_materials": count_normal, "roughness_mapped_materials": count_roughness}
+	return {"mesh_instances": instances, "mesh_nodes": mesh_nodes, "multimesh_batches": batches, "triangles": triangles, "materials": materials.size(), "normal_mapped_materials": count_normal, "roughness_mapped_materials": count_roughness}
 
 func _apply_camera(pose: Dictionary) -> void:
 	camera.fov = float(pose.verticalFovDeg)
+	camera.near = float(pose.get("nearM", 0.02)); camera.far = float(pose.get("farM", 150.0))
 	camera.position = Contract.vector(pose.position)
-	camera.look_at(Contract.vector(pose.target), Vector3.UP)
+	camera.look_at(Contract.vector(pose.target), Contract.vector(pose.get("up", [0, 1, 0])))
 
 func _lighting() -> void:
 	# Small explicit native rig; the GLB's emissive fixture meshes remain unchanged.
 	# Godot has no native rectangle-light node, so these spots approximate ceiling strips.
-	for x in [-1.2, 1.2]:
-		for z in [-1.7, -0.7, 0.3]:
+	var xs: Array = [-1.2, 1.2]; var zs: Array = [-1.7, -0.7, 0.3]
+	var ceiling: float = 3.12
+	var probe_position := Vector3(0.0, 1.5, -0.5); var probe_size := Vector3(9.0, 4.0, 8.0)
+	if manifest.review.get("representation") == "project-hall":
+		var bounds: Dictionary = manifest.review.project.bounds
+		ceiling = float(bounds.height) - 0.2
+		xs.clear(); zs.clear()
+		var nx: int = clampi(int(ceil(float(bounds.width) / 8.0)), 1, 6)
+		var nz: int = clampi(int(ceil(float(bounds.depth) / 8.0)), 1, 6)
+		for i in range(nx): xs.append(float(bounds.width) * (i + 0.5) / nx)
+		for i in range(nz): zs.append(-float(bounds.depth) * (i + 0.5) / nz)
+		probe_size = Vector3(float(bounds.width) + 0.5, float(bounds.height) + 0.5, float(bounds.depth) + 0.5)
+		probe_position = Vector3(float(bounds.width) / 2.0, float(bounds.height) / 2.0, -float(bounds.depth) / 2.0)
+	for x in xs:
+		for z in zs:
 			var light := SpotLight3D.new()
-			light.position = Vector3(x, 3.12, z)
+			light.position = Vector3(float(x), ceiling, float(z))
 			light.rotation_degrees.x = -90.0
 			light.light_color = Color(0.90, 0.95, 1.0)
 			light.light_energy = 3.0
-			light.spot_range = 9.0; light.spot_angle = 64.0
+			light.spot_range = maxf(9.0, ceiling * 2.0); light.spot_angle = 64.0
 			light.spot_attenuation = 0.7
 			light.shadow_enabled = true
 			add_child(light)
 	var probe := ReflectionProbe.new()
 	probe.name = "AisleReflectionProbe"
-	probe.position = Vector3(0.0, 1.5, -0.5)
-	probe.size = Vector3(9.0, 4.0, 8.0)
+	probe.position = probe_position
+	probe.size = probe_size
 	probe.interior = true; probe.box_projection = true
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
@@ -168,6 +218,8 @@ func _build_ui() -> void:
 	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
 	var box := VBoxContainer.new(); panel.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
+	if manifest.review.get("representation") == "project-hall":
+		var source := Label.new(); source.text = "%s · %s\nRevision %s" % [manifest.review.project.id, manifest.review.project.hallName, manifest.review.project.revision]; box.add_child(source)
 	var options := OptionButton.new(); options.add_item("Normal"); options.add_item("High")
 	options.select(1 if profile == "high" else 0)
 	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
@@ -175,9 +227,10 @@ func _build_ui() -> void:
 	var views := OptionButton.new()
 	var names: Array = manifest.review.views.keys()
 	for view: String in names: views.add_item(view.capitalize())
+	views.select(maxi(0, names.find(manifest.review.view)))
 	views.item_selected.connect(func(index: int):
-		var pose: Dictionary = manifest.review.views[names[index]].duplicate(true)
-		pose.verticalFovDeg = float(_initial_camera.verticalFovDeg)
+		var pose: Dictionary = _initial_camera.duplicate(true)
+		pose.merge(manifest.review.views[names[index]], true)
 		_apply_camera(pose))
 	box.add_child(views)
 	status_label = Label.new(); box.add_child(status_label)
@@ -238,8 +291,10 @@ func _capture() -> void:
 		"schema": "aidc.godot-render/1", "rendered": true, "engine": Engine.get_version_info(),
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
+		"project": manifest.review.get("project"),
 		"features": features, "statistics": statistics, "output": _capture_path,
 		"cable_color_codes": cable_colors,
+		"cable_materials": cable_materials,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
 		"timing": {"samples": _wall_ms.size(), "warmup_min_seconds": 4, "warmup_min_frames": 120, "warmup_actual_ms": _warmup_elapsed_ms, "sample_elapsed_ms": float(Time.get_ticks_usec() - _sample_started_usec) / 1000.0, "frame_mean_ms": total / _wall_ms.size(), "frame_p50_ms": sorted[int(sorted.size() * 0.5)], "frame_p95_ms": sorted[int(sorted.size() * 0.95)], "frame_max_ms": sorted.back(), "gpu_mean_ms": gpu_total / _gpu_ms.size(), "render_cpu_mean_ms": cpu_total / _cpu_ms.size()},
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -259,7 +314,7 @@ func _capture() -> void:
 	get_tree().quit(0)
 
 func _camera_record() -> Dictionary:
-	return {"position": [camera.position.x, camera.position.y, camera.position.z], "forward": [-camera.global_basis.z.x, -camera.global_basis.z.y, -camera.global_basis.z.z], "vertical_fov_deg": camera.fov}
+	return {"position": [camera.position.x, camera.position.y, camera.position.z], "forward": [-camera.global_basis.z.x, -camera.global_basis.z.y, -camera.global_basis.z.z], "up": [camera.global_basis.y.x, camera.global_basis.y.y, camera.global_basis.y.z], "vertical_fov_deg": camera.fov, "near_m": camera.near, "far_m": camera.far}
 
 func _write_json(path: String, value: Dictionary) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)

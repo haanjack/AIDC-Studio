@@ -108,6 +108,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
 
   useLayoutEffect(() => {
     const mat = new THREE.Matrix4();
+    for (const mesh of meshes) { mesh.userData.equipmentIds = instances.map(e => e.id); mesh.userData.catalogId = item.id; }
     instances.forEach((e, i) => {
       equipmentMatrix(e.position.x, e.position.y, e.rotationDeg, e.elevation ?? 0, mat);
       for (const m of meshes) m.setMatrixAt(i, mat);

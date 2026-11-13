@@ -47,9 +47,10 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | `4c30bd5` |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
-| G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | Verified; committing |
-| G4b | Custom project convention in the native project scene | G5 project handoff and actual native render of the edited project | Pending G5 |
-| G5 | Project/CFD/what-if connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
+| G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
+| G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | Verified; committing |
+| G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | Verified; committing |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
@@ -125,6 +126,34 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
   world coordinates), and extended the Blob URL lifetime for large downloads. The representative
   fixture passes; the full fixture's end-to-end download must be rechecked in G6. Failed/null exports
   are never accepted as valid files. Keep this stress case visible rather than claiming it passed.
+- G5a/G4b: actual normal-project GLB now embeds its own project/hall/revision, camera position,
+  target/up vector, FOV, clipping planes, output pixels and quality. The asset-lab presets are not
+  substituted for a project camera. Capture uses an immutable node/material snapshot and imports
+  the verified byte buffer, avoiding a second file read after SHA validation. Large capture pixels
+  are independent of the desktop window size.
+- Runtime gap fixed: Godot rejected `EXT_mesh_gpu_instancing` from the initial Three.js export.
+  Portable snapshots now expand shared-mesh nodes with exact per-instance matrices/colours and
+  equipment IDs; wide Line2 shader geometry becomes real 3D line segments. Native spatial batching
+  reconstructs MultiMesh groups. A real-backend test verifies nested rotated/nonuniform-scaled
+  transforms, identity and transparent-material preservation. Dummy/headless MultiMesh returns
+  identity matrices and is explicitly not accepted for this test. GLTFState's runtime scene-node map
+  also exposed stale importer IDs on one run; native identity reads now traverse the generated tree.
+- Edited-project source: `_workspace/cable-colors-review/2026-11-13T15-45-14-961Z/scene.glb`,
+  SHA256 `de7f226e2568190ef17df84d538017571cc595aefdde0cb8ac59e40ae18df998`,
+  117,706,012 bytes. Browser edit/save/reload/inheritance/material export passed, with actual camera
+  and 2157×1512 pixels. Current focused web contract/snapshot tests passed, with web types/build.
+- Native renders keep all 2,120 physical mesh instances / 1,263,354 triangles, 164 materials,
+  43 images and 83 mapped PBR materials. 1,886 repeated instances become 16 batches; render nodes
+  decrease to 250. Source equipment-identity count (152) and native jacket albedos are checked:
+  RoCE sRGB `[0.74117649,0.18823530,1]` agrees with `#bd30ff` and the custom legend meaning.
+  Normal (current importer): `_workspace/godot-review/2026-11-13T16-53-37-450Z/`, wall mean
+  5.96 ms / GPU 4.79 ms; earlier baseline 4.95 / 4.45 ms. Both are short-run measurements.
+  High: `_workspace/godot-review/2026-11-13T16-31-18-505Z/`, wall mean 10.35 ms / GPU 9.11 ms.
+  Compatibility: `_workspace/godot-review/2026-11-13T16-48-09-243Z/`, wall mean 7.82 ms / GPU
+  7.66 ms, explicit fallback. Timings cover a stationary representative fixture after warmup, not a
+  whole-facility performance promise. Forward+ shutdown still emits the known texture-RID warning.
+- G5a is a usable scene-file handoff. It does not complete G5b's solved fields, what-if identity,
+  stale/cancel handling or launch/live-update workflow, nor G2/G3's visual/navigation acceptance.
 
 ## Primary technical references checked 2026-11-13
 

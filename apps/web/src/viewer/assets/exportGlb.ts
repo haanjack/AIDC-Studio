@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 /** Standard GLB packing, also used if FileReader cannot re-read the exporter's final Blob. */
@@ -21,22 +21,88 @@ export function packGlb(json: Record<string, any>, buffers: ArrayBuffer[]): Arra
   return result;
 }
 
-export async function exportSceneGlb(root: Object3D): Promise<ArrayBuffer> {
-  const exporter = new GLTFExporter();
-  // The writer is supplied by the supported exporter plug-in hook. Retain its already generated
-  // JSON/buffer chunks only for recovery; never put renderer resources in serialised userData.
-  let generated: { json: Record<string, any>; buffers: ArrayBuffer[] } | undefined;
-  exporter.register(writer => {
-    generated = writer as unknown as NonNullable<typeof generated>;
-    return {};
+/** Preserve wide-line endpoints for importers that do not execute Three.js Line2 shaders. */
+export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<string, unknown> = {}) {
+  const root = source.clone(true), materials = new Map<THREE.Material, THREE.Material>(), geometry = new Set<THREE.BufferGeometry>();
+  const wideLines: THREE.Mesh[] = [];
+  const instanced: THREE.InstancedMesh[] = [];
+  root.userData = { ...root.userData, ...structuredClone(extras) };
+  const copy = (material: THREE.Material) => { if (!materials.has(material)) materials.set(material, material.clone()); return materials.get(material)!; };
+  root.traverse(node => {
+    if (node.userData.pick) node.visible = false;
+    const mesh = node as THREE.Mesh;
+    if (mesh.material) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
+    if ((node as unknown as { isLineSegments2?: boolean }).isLineSegments2) wideLines.push(mesh);
+    if (node instanceof THREE.InstancedMesh) instanced.push(node);
   });
-  let result = await exporter.parseAsync(root, { binary: true, onlyVisible: true });
-  if (result == null && generated) {
-    // Observed on a real Windows Chrome export: 259 MB first read succeeded, final FileReader
-    // returned NotReadableError/null even outside the sandbox. Pack the same source bytes directly.
-    result = packGlb(generated.json, generated.buffers);
-    console.warn('AIDC: recovered the GLB from its generated binary chunks after a Blob read failure.');
+  for (const line of wideLines) {
+    const start = line.geometry.getAttribute('instanceStart'), end = line.geometry.getAttribute('instanceEnd');
+    if (!start || !end || start.count !== end.count) throw new Error('Wide line endpoints are missing');
+    const positions = new Float32Array(start.count * 6);
+    for (let i = 0; i < start.count; i++) positions.set([start.getX(i),start.getY(i),start.getZ(i),end.getX(i),end.getY(i),end.getZ(i)], i * 6);
+    const lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.add(lines);
+    const originalMaterial = line.material as THREE.Material & { color?: THREE.Color };
+    const material = new THREE.LineBasicMaterial({ color: originalMaterial.color?.clone() ?? '#ffffff', transparent: originalMaterial.transparent, opacity: originalMaterial.opacity, toneMapped: originalMaterial.toneMapped });
+    materials.set(material, material);
+    const replacement = new THREE.LineSegments(lines, material);
+    replacement.name = line.name; replacement.userData = { ...line.userData, aidcRepresentation: 'portable-polyline' };
+    replacement.position.copy(line.position); replacement.quaternion.copy(line.quaternion); replacement.scale.copy(line.scale);
+    replacement.matrix.copy(line.matrix); replacement.matrixAutoUpdate = line.matrixAutoUpdate; replacement.visible = line.visible;
+    for (const child of [...line.children]) replacement.add(child);
+    if (line.parent) { line.parent.add(replacement); line.removeFromParent(); }
   }
-  if (!(result instanceof ArrayBuffer) || result.byteLength < 20 || new DataView(result).getUint32(0, true) !== 0x46546c67) throw new Error('GLB export did not produce readable binary data.');
-  return result;
+  const colourMaterials = new Map<string, THREE.Material>();
+  for (const batch of instanced) {
+    if (!batch.parent || !batch.visible) continue;
+    const group = new THREE.Group(); group.name = batch.name; group.userData = { ...batch.userData, aidcRepresentation: 'portable-instances' };
+    group.position.copy(batch.position); group.quaternion.copy(batch.quaternion); group.scale.copy(batch.scale);
+    group.matrix.copy(batch.matrix); group.matrixAutoUpdate = batch.matrixAutoUpdate;
+    const matrix = new THREE.Matrix4(), colour = new THREE.Color();
+    for (let i = 0; i < batch.count; i++) {
+      const tint = (material: THREE.Material) => {
+        if (!batch.instanceColor) return material;
+        batch.getColorAt(i, colour);
+        const key = `${material.uuid}:${colour.r}:${colour.g}:${colour.b}`;
+        if (!colourMaterials.has(key)) {
+          const copy = material.clone() as THREE.Material & {color?: THREE.Color};
+          copy.color?.multiply(colour); colourMaterials.set(key, copy); materials.set(copy, copy);
+        }
+        return colourMaterials.get(key)!;
+      };
+      const material = Array.isArray(batch.material) ? batch.material.map(tint) : tint(batch.material);
+      const mesh = new THREE.Mesh(batch.geometry, material); batch.getMatrixAt(i, matrix);
+      mesh.matrix.copy(matrix); mesh.matrixAutoUpdate = false;
+      mesh.name = `${batch.name || 'instance'}-${i}`; mesh.userData = { aidcInstance: i, ...(Array.isArray(batch.userData.equipmentIds) ? { equipmentId: batch.userData.equipmentIds[i] } : {}) };
+      mesh.castShadow = batch.castShadow; mesh.receiveShadow = batch.receiveShadow; group.add(mesh);
+    }
+    for (const child of [...batch.children]) group.add(child);
+    batch.parent.add(group); batch.removeFromParent(); batch.dispose();
+  }
+  return { root, dispose: () => {
+    new Set(materials.values()).forEach(material => material.dispose()); geometry.forEach(g => g.dispose());
+    root.traverse(node => { if (node instanceof THREE.InstancedMesh) node.dispose(); }); root.clear();
+  } };
+}
+
+export async function exportSceneGlb(source: THREE.Object3D, extras: Record<string, unknown> = {}): Promise<ArrayBuffer> {
+  const snapshot = portableSceneSnapshot(source, extras);
+  try {
+    const exporter = new GLTFExporter();
+    // The writer is supplied by the supported exporter plug-in hook. Retain its already generated
+    // JSON/buffer chunks only for recovery; never put renderer resources in serialised userData.
+    let generated: { json: Record<string, any>; buffers: ArrayBuffer[] } | undefined;
+    exporter.register(writer => {
+      generated = writer as unknown as NonNullable<typeof generated>;
+      return {};
+    });
+    let result = await exporter.parseAsync(snapshot.root, { binary: true, onlyVisible: true });
+    if (result == null && generated) {
+      // Observed on a real Windows Chrome export: 259 MB first read succeeded, final FileReader
+      // returned NotReadableError/null even outside the sandbox. Pack the same source bytes directly.
+      result = packGlb(generated.json, generated.buffers);
+      console.warn('AIDC: recovered the GLB from its generated binary chunks after a Blob read failure.');
+    }
+    if (!(result instanceof ArrayBuffer) || result.byteLength < 20 || new DataView(result).getUint32(0, true) !== 0x46546c67) throw new Error('GLB export did not produce readable binary data.');
+    return result;
+  } finally { snapshot.dispose(); }
 }
