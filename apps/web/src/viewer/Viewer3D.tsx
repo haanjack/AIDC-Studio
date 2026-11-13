@@ -11,6 +11,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance } from '@aidc/core';
 import { Airflow } from './Airflow.tsx';
+import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
+import { useFlowPlayback } from '../app/flowPlayback.ts';
 import { AIR_PATH_COLORS, AirPathOverlay } from './AirPaths.tsx';
 import { CameraRig, type RigHandle } from './CameraRig.tsx';
 import { CATEGORY_COLORS, NETWORK_ROLE_COLORS, WAVE_COLORS, cfdGradientCss, valueColor, valueGradientCss } from './colormap.ts';
@@ -307,6 +309,7 @@ function LegendView({ legend, thermal, airPaths }: { legend: Legend; thermal: [n
 export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const { project, hallId, analysis, field, fieldAnchor, airReturnMode, overlays, colorMode, rackValues, rackValueRange, selection, onSelect, editMode, onMoveEquipment, cameraPreset, cameraNonce, cameraMode, showStats, onReady } = props;
   const t = useT();
+  const playback = useFlowPlayback(s => s.options);
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const items = useMemo(() => project.equipment.filter((e) => e.hallId === hall?.id), [project.equipment, hall?.id]);
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
@@ -396,7 +399,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
           <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} />
           {overlays.containment && <Containments hall={hall} prims={hallPrims} />}
-          {overlays.airflow && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
+          {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {overlays.trays && <Trays hall={hall} prims={hallPrims} rods={overlays.ceiling} />}
           {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} />}
           {overlays.cables&&analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={props.focusedCableKey} rackIds={selection}/>}
@@ -414,7 +417,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         )}
         {prepared && (overlays.thermal.mode === 'volume' || overlays.thermal.mode === 'both') && <ThermalVolume field={prepared} rangeC={overlays.thermal.rangeC} opacity={overlays.thermal.opacity} clip={clip} version={fieldVersion} />}
         {prepared && overlays.heatmapFloor && <FloorHeatmap field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
-        {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
+        {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} count={playback.count} speed={playback.speed} paused={playback.paused} />}
         {overlays.labels && <Labels hall={hall} items={items} />}
         <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} />
         {fxLevel < 2 ? (
@@ -426,7 +429,8 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {showStats && <Stats />}
       </Canvas>
       {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role}><i style={{background:CABLE_APPEARANCE[role].color}}/>{t(CABLE_APPEARANCE[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
-      <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={overlays.airflow} />
+      {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
+      <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
     </div>
   );
 }

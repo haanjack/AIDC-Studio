@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
+import { buildServer } from '../../apps/server/src/app.ts';
+import { createReferenceProject } from '../../packages/core/src/index.ts';
+
+const { values } = parseArgs({ options: { channel: { type: 'string' }, output: { type: 'string', default: '_workspace/flow-review' } } });
+const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
+await mkdir(output, { recursive: true });
+const app = await buildServer({ dataDir: resolve(output, 'data/projects'), catalogDir: resolve(output, 'data/catalog'), trashDir: resolve(output, 'data/trash'), dataDirOverrideFile: resolve(output, 'data/settings/data-dir.json'), seed: false, logger: false, webDist: resolve('apps/web/dist'), publicAssets: resolve('apps/web/public/assets') });
+let browser, page;
+const errors = [];
+try {
+  const project = createReferenceProject({ pods: 1, racksPerRow: 1, calibrate: false }).project;
+  project.name = 'Actual solver tracer acceptance';
+  const created = await app.inject({ method: 'POST', url: '/api/projects', payload: project });
+  assert.equal(created.statusCode, 201, created.body);
+  const address = await app.listen({ host: '127.0.0.1', port: 0 });
+  browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
+  page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+  page.on('pageerror', error => { errors.push(String(error)); console.error(String(error)); });
+  page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.error(message.text()); } });
+  await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
+  await page.goto(address);
+  await page.locator(`[data-home-recent="${created.json().id}"]`).click({ timeout: 45_000 });
+  await page.locator('[data-open-analysis]').click();
+  await page.locator('[data-overlay="airflow"]').click();
+  await page.locator('[data-flow-ready="false"]').waitFor();
+  await page.locator('[data-analysis-close]').click();
+  await page.locator('[data-nav-page="cooling"]').click();
+  const section = page.locator('.section').filter({ has: page.locator('[data-cfd-run]') });
+  // All work is done through the production UI and real browser worker.
+  await section.getByRole('radio', { name: '0.5 m', exact: true }).click();
+  await section.getByLabel('Max steps', { exact: true }).fill('100');
+  await section.getByLabel('Max steps', { exact: true }).press('Tab');
+  await page.locator('[data-cfd-run]').click();
+  console.log('[flow] Actual worker solve started');
+  await page.locator('[data-cfd-status="done"]').waitFor({ timeout: 180_000 });
+  const solverStatus = await page.locator('[data-cfd-status]').textContent();
+  await page.locator('[data-cooling-analysis]').click();
+  await page.locator('[data-flow-ready="true"]').waitFor();
+  assert.match(await page.locator('[data-flow-source]').textContent(), /CFD-lite solved/);
+  await page.waitForFunction(() => (window.__viewerStatus?.flowCount ?? 0) > 0 && (window.__viewerStatus?.flowElapsed ?? 0) > .2);
+  await page.locator('[data-flow-pause]').click();
+  await page.waitForFunction(() => document.querySelector('[data-flow-pause]')?.getAttribute('aria-pressed') === 'true');
+  const paused = await page.evaluate(() => ({ elapsed: window.__viewerStatus.flowElapsed, frames: window.__viewerStatus.frames }));
+  await page.waitForFunction(frames => window.__viewerStatus.frames > frames + 4, paused.frames);
+  assert.equal(await page.evaluate(() => window.__viewerStatus.flowElapsed), paused.elapsed);
+  await page.locator('[data-flow-density]').selectOption('4000');
+  await page.waitForFunction(() => window.__viewerStatus.flowCount === 4000);
+  await page.locator('[data-flow-speed]').selectOption('2');
+  await page.locator('[data-flow-pause]').click();
+  await page.waitForFunction(() => window.__viewerStatus.flowElapsed > .4);
+  await page.screenshot({ path: resolve(output, 'solved-tracers.png') });
+  const runtime = await page.evaluate(() => ({ ...window.__viewerStatus }));
+  assert.deepEqual(errors, []);
+  const report = { output, errors, solverStatus, paused: true, resumed: true, density: runtime.flowCount, speed: 2, runtime };
+  await writeFile(resolve(output, 'flow-review.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+} catch (error) {
+  await page?.screenshot({ path: resolve(output, 'failure.png') }).catch(() => {});
+  await writeFile(resolve(output, 'failure.json'), JSON.stringify({ error: String(error), errors }, null, 2));
+  throw error;
+} finally { await browser?.close(); app.server.closeAllConnections?.(); await app.close(); }

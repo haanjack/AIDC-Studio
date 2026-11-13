@@ -33,8 +33,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M3 | Blender reference render and repeatable asset handoff | Actual Cycles render, GLB import/material checks, recorded settings and artifacts | Complete — `9f0176d` plus M3a fix |
 | M3a | Preserve immutable render inputs and acceptance captures | Replacement/corruption regression tests; rerender and verify preserved source hash | Complete — `b459677` |
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Complete — `6bc5bce` |
-| M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Verified; committing |
-| M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Pending |
+| M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Complete — `2510dc1` |
+| M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Verified; committing |
 | M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
 | M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
 
@@ -148,3 +148,17 @@ implied by local commits.
   Invalid fields and zero playback time never fabricate motion. Inner loops share scratch arrays.
 - Five analytic/boundary tests passed: single-cell dimensions, spatially varying exponential flow,
   a high-speed one-cell wall, diagonal corner contact, and invalid/paused/budget-limited motion.
+
+### M5 — solved-field playback
+
+- Replaced extrapolated streaks with deterministic position histories; only traversable trail segments
+  are drawn. Solver snapshots refresh velocity and seed pools without discarding GPU buffers.
+- Added persisted pause, speed (0.25–4×) and density (4k/10k/20k) controls. Missing velocity never
+  generates a substitute field. Solver, supplied and illustrative test fields have explicit labels;
+  design arrows are independently selectable. These are massless tracers, not contaminant physics.
+- Four affected test files passed (**46 tests**), including deterministic histories, wall checks,
+  field updates, zero/invalid fields and playback limits. Web types and production build passed.
+- `quality:flow` executed the production UI and actual thermal worker. The 100-step coarse test took
+  2.4 s and correctly reported **not converged**; it is playback validation, not accuracy acceptance.
+  Confirmed no-field state, actual-field source, movement, pause while frames continue, resume,
+  density and speed changes. No browser errors or GL errors. Inspected the saved tracer image.

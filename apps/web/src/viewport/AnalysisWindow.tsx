@@ -16,7 +16,7 @@ export function AnalysisWindow() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const hall = project.halls.find((item) => item.id === hallId);
-  const field = thermal.result?.options.hallId === hallId ? thermal.result : null;
+  const field = useMemo(() => thermal.result?.options.hallId === hallId ? { ...thermal.result, provenance: 'solver' as const } : null, [thermal.result, hallId]);
   const rack = useMemo(() => {
     if (colorMode === 'power') return rackPowerValues(project, hallId);
     if (colorMode === 'inlet-temp') return inletValues(thermal.metrics);

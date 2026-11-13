@@ -47,7 +47,7 @@ export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
   const vertical = v.splitAxis === 'v' || (v.splitAxis === 'auto' && stacked);
 
   const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string) => (
-    <button className={`btn sm ${overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
+    <button data-overlay={key} aria-pressed={!!overlays[key]} className={`btn sm ${overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
   );
 
   return (

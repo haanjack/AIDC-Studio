@@ -16,6 +16,8 @@ export const viewerStatus = {
   fxLevel: 0,
   layerRenders: 0,
   frameBuilds: 0,
+  flowCount: 0,
+  flowElapsed: 0,
   hoverChanges: 0,
 };
 

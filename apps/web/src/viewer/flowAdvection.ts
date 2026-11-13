@@ -88,7 +88,7 @@ export function advectFlow(field: FlowGrid, positions: Float32Array, offset: num
     const mx = x + scratch.velocity[0] * dt * .5, my = y + scratch.velocity[1] * dt * .5, mz = z + scratch.velocity[2] * dt * .5;
     if (!fluidSegment(field, x, y, z, mx, my, mz)) return 'blocked';
     if (!sampleFlow(field, mx, my, mz, scratch.midpoint)) return 'invalid';
-    const nx = x + scratch.midpoint[0] * dt, ny = y + scratch.midpoint[1] * dt, nz = z + scratch.midpoint[2] * dt;
+    const nx = Math.fround(x + scratch.midpoint[0] * dt), ny = Math.fround(y + scratch.midpoint[1] * dt), nz = Math.fround(z + scratch.midpoint[2] * dt);
     if (!fluidSegment(field, x, y, z, nx, ny, nz)) return 'blocked';
     positions[offset] = nx; positions[offset + 1] = ny; positions[offset + 2] = nz;
     remaining -= dt;

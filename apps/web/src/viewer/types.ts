@@ -15,6 +15,8 @@ export interface ViewerOverlays {
     rangeC: [number, number];
   };
   airflow: boolean;
+  /** Illustrative design paths, independent of solved-field tracers. */
+  airPaths?: boolean;
   heatmapFloor: boolean;
   /** v2 2차 (T3): 3D power plane (busway A/B · tap-offs · RPP · feeders); absent = off */
   powerPaths?: boolean;
@@ -27,6 +29,7 @@ export type ColorMode = 'realistic' | 'category' | 'power' | 'inlet-temp' | 'wav
  * origin = min corner in hall-local plan meters (z = height above floor).
  */
 export interface ScalarField {
+  provenance?: 'solver' | 'illustrative' | 'imported';
   grid: { nx: number; ny: number; nz: number; cellSize: number; origin: { x: number; y: number; z: number } };
   temperature: Float32Array | Uint8Array;
   /** required when temperature is Uint8 quantized: value = min + (u8/255)*(max-min) */
@@ -110,5 +113,6 @@ export const DEFAULT_OVERLAYS: ViewerOverlays = {
   trays: true,
   thermal: { mode: 'off', axis: 'z', position: 1.2, opacity: 0.85, rangeC: [20, 45] },
   airflow: false,
+  airPaths: false,
   heatmapFloor: false,
 };

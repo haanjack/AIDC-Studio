@@ -878,11 +878,11 @@ function CfdSection({ hall }: { hall: Hall }) {
         </div>
         <div className="row" style={{ marginTop: 8 }}>
           {running ? (
-            <button className="btn danger" onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
+            <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
           ) : (
-            <button className="btn primary" onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
+            <button className="btn primary" data-cfd-run onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
           )}
-          <span className="secondary">
+          <span className="secondary" data-cfd-status={thermal.status}>
             {running
               ? t('cooling.cfd.progress', { step: m?.step ?? 0, max: o.maxSteps ?? 600, res: m ? m.residual.toExponential(2) : '–' })
               : thermal.status === 'done'
@@ -1017,6 +1017,7 @@ function VisualSection({ hall }: { hall: Hall }) {
         </div>
         <div className="row wrap" style={{ gap: 14, marginTop: 6 }}>
           <Toggle label={t('cooling.viz.particles')} checked={overlays.airflow} onChange={(v) => setOverlays({ airflow: v })} />
+          <Toggle label={t('flow.paths')} checked={!!overlays.airPaths} onChange={(v) => setOverlays({ airPaths: v })} />
           <Toggle label={t('cooling.viz.floorMap')} checked={overlays.heatmapFloor} onChange={(v) => setOverlays({ heatmapFloor: v })} />
           <Toggle label={t('cooling.viz.ceiling')} checked={overlays.ceiling} onChange={(v) => setOverlays({ ceiling: v })} />
           <Toggle label={t('cooling.viz.inletColor')} checked={colorMode === 'inlet-temp'} onChange={(v) => setColorMode(v ? 'inlet-temp' : 'realistic')} />

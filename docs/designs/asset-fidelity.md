@@ -56,6 +56,11 @@ with every result; prevent traces crossing solids; use substeps and interpolated
 speed and provenance. Keep illustrative airflow paths distinct from solver-derived traces. A real
 contaminant study requires particle size/density, drag, gravity, turbulence dispersion and deposition.
 
+Implemented tracer playback now uses trilinear sampling, RK2 substeps, conservative voxel collision
+checks and actual position histories. The normal 3D view exposes pause, speed and density controls.
+Design paths are independent illustrations; no-result views prompt for a CFD run. Run
+`npm run quality:flow -- --channel chrome` after building for actual worker/browser playback checks.
+
 ## What-if experiment matrix
 
 Existing thermal options can express the following independent reruns, keeping the baseline immutable:

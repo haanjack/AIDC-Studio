@@ -72,7 +72,7 @@ function buildSyntheticField(project: Project, hall: Hall, cs = 0.3): ScalarFiel
       }
     }
   }
-  return { grid: { nx, ny, nz, cellSize: cs, origin: { x: 0, y: 0, z: 0 } }, temperature, velocity };
+  return { provenance: 'illustrative', grid: { nx, ny, nz, cellSize: cs, origin: { x: 0, y: 0, z: 0 } }, temperature, velocity };
 }
 
 function synthesizeAnalysis(project: Project): ProjectAnalysis {
