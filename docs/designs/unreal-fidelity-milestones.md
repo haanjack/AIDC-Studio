@@ -1,5 +1,9 @@
 # Unreal delivery and reference-video comparison
 
+The user subsequently chose a royalty-free desktop route and explicitly requested Godot. Current
+delivery is tracked in [Godot milestones](godot-fidelity-milestones.md). This Unreal-specific engine
+choice is superseded; its full fidelity/runtime/comparison goals carry forward to the chosen engine.
+
 Started 2026-11-13 after the user clarified that Unreal implementation is required for completion.
 The earlier M0–M7 commits deliver the Three.js/Blender/CFD foundation; they do not complete this
 Unreal stage. Never substitute an importer, syntax checks, mocked engine calls or a Blender image

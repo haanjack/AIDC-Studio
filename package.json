@@ -21,7 +21,8 @@
     "quality:workspace": "node --import tsx tools/quality/workspace-review.mjs",
     "quality:flow": "node --import tsx tools/quality/flow-review.mjs",
     "quality:experiments": "node --import tsx tools/quality/experiments-review.mjs",
-    "thermal:replay": "node --import tsx tools/quality/thermal-replay.mjs"
+    "thermal:replay": "node --import tsx tools/quality/thermal-replay.mjs",
+    "quality:handoff": "node --import tsx tools/quality/handoff-review.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

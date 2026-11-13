@@ -18,6 +18,18 @@
 .asset-lab small { color: #91a1b1; font-size: 11px; }
 .asset-lab-locale { margin-top: auto; }
 .asset-lab-viewport { min-width: 0; position: relative; }
+.asset-lab-render { position: relative; min-width: 0; height: 100%; }
+.asset-lab-viewport.comparing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.asset-lab-viewport.comparing .asset-lab-render { height: auto; aspect-ratio: 16 / 9; align-self: center; }
+.asset-reference-controls { margin: 0; padding: 12px 0; border: 0; border-block: 1px solid #33404f; display: grid; gap: 10px; min-width: 0; }
+.asset-lab .asset-reference-toggle { display: flex; gap: 8px; align-items: center; }
+.asset-reference-controls input[type=number], .asset-reference-controls textarea { width: 100%; box-sizing: border-box; background: #222e3b; border: 1px solid #465669; color: #e7eef5; padding: 8px; border-radius: 4px; font: inherit; }
+.asset-reference-player { background: #111820; padding: 16px; border-left: 1px solid #33404f; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.asset-reference-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.asset-reference-player a { color: #95c9d5; }
+.asset-reference-player iframe { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #33404f; margin-block: auto; }
+.asset-reference-player p { font-size: 12px; }
+@media (max-width: 1000px) { .asset-lab-viewport.comparing { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .asset-reference-player { padding: 10px; } .asset-reference-player iframe { flex: 1; min-height: 0; } }
 .asset-lab-help { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #c2cdd7; background: #18212bd9; border: 1px solid #53616f; border-radius: 4px; padding: 7px 14px; pointer-events: none; font-size: 11px; }
 @media (max-width: 700px) { .asset-lab { grid-template-columns: 220px minmax(0, 1fr); } .asset-lab-panel { padding: 18px 14px; } .asset-lab-help { white-space: normal; width: 80%; text-align: center; } }
 @media (max-width: 480px) { .asset-lab { display: flex; flex-direction: column-reverse; } .asset-lab-viewport { height: 60dvh; flex-shrink: 0; } .asset-lab-panel { border-right: 0; } }

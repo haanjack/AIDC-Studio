@@ -1,0 +1,81 @@
+# Godot high-fidelity delivery
+
+The user selected a royalty-free desktop application, then explicitly requested Godot, realistic
+lighting/materials/walkthrough, normal and high-performance modes, evaluation of better alternatives,
+and configurable colour codes by data-hall context. This supersedes the engine choice in the earlier
+Unreal-stage ledger. The fidelity/runtime/CFD/reference-comparison requirements remain in scope.
+Do not mark delivery complete from scaffolding, syntax checks or a different renderer's image.
+
+## Required outcomes
+
+1. Execute the real Godot desktop renderer with imported detailed GLB/PBR assets. Preserve graph
+   transforms/material slots and record source hashes, camera, pixels, GPU/driver and render method.
+2. Tune one opposing-row aisle (six racks, 1.7 m eye height), with open trays/cables/supports, service
+   cabinets, complete room context, metric texture scale, readable labels and restrained status LEDs.
+   Generic indicators must not pretend to be live telemetry.
+3. Provide normal/high graphics modes on the same geometry, plus a capability-aware compatibility
+   route. Actual enabled features and fallback state must be visible. Profile changes must not change
+   engineering dimensions, colour meaning or numerical analysis values.
+4. Evaluate SDFGI, VoxelGI and LightmapGI rather than stacking them indiscriminately. Test real bake
+   operations before claiming baked GI support. Cache keys must identify scene/lighting inputs and
+   prevent stale GI after edits. Baked LightmapGI is a candidate for low-cost static scenes; changing
+   layouts need a dynamic/preview path. GPU/frame measurements and images determine defaults.
+5. Evaluate ACES, exposure, SSAO/SSIL, SSR, local ReflectionProbes, glow and shadows. Avoid crushed
+   blacks, blown highlights and obscured ports. Fog/flow shaders are analysis overlays with explicit
+   provenance, not evidence of a physical simulation. Optional DOF must preserve inspection clarity.
+6. Add collision-aware eye-level walkthrough, orbit/inspection views and optional ambient sound using
+   owned/generated audio. Test navigation and controls in the running app.
+7. Batch repeated geometry/LEDs/cables with MultiMesh where it helps; keep culling/LOD/shadow/update
+   costs bounded. Add appropriate floor/label decals. Record actual frame timing and counts; do not
+   promise 60 FPS from polygon counts or the phrase "high-performance GPU".
+8. Project-default plus hall-specific cable colour/meaning settings persist in project data, appear in
+   legends and exports, and agree between Three.js and Godot. Temperature colours remain separate.
+9. Connect the app's selected project and solved CFD/what-if fields to Godot. Preserve case/input
+   identity, units/axes, solid/thin-face collision rules, pause/speed/density and stale/cancel rejection.
+10. Compare the user-supplied videos/available official frames at recorded shots and output conditions.
+    Record visible gaps and iterate. "Omniverse-equivalent" remains unproven until actual comparable
+    evidence supports it; renderer choice alone does not pass this requirement.
+11. Test and locally commit small milestones; preserve unrelated `alt-tab-switcher/`. No paid engine
+    subscriptions, third-party reference media or engine binaries enter git.
+
+## Milestones
+
+| ID | Deliverable | Evidence | State |
+| --- | --- | --- | --- |
+| G0a | Restore full scope and evaluate engine choice | User steering, runtime inventory and official licensing/capability references | `f35ffe4` plus this ledger |
+| G0b | Renderer-neutral scene/camera/reference package | Contract/graph/provenance tests, browser ZIP and matching PNG/GLB camera | Verified; committing |
+| G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | Pending |
+| G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
+| G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
+| G4 | Project/hall colour semantics | Persistence/inheritance/export tests and matching browser/Godot legends/materials | Pending |
+| G5 | Project/CFD/what-if connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
+| G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
+| G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
+
+## Evidence log
+
+- Godot is the chosen native engine. Unreal has not been installed; no paid purchase was made.
+- Downloaded Godot 4.7.2 stable from official `godotengine/godot-builds` release assets into ignored
+  `_workspace/graphics-tools/godot/`. Verified the archive against official SHA512-SUMS before
+  extracting inside that directory. Actual binary reports `4.7.2.stable.official.ed1daf0bf`.
+  Archive SHA512:
+  `83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993`.
+- G0b: exported scene package contains exact GLB, browser PNG, camera/quality/units/hash manifest and
+  optional reference-video request/notes. Graph validation rejects cycles/multiple parents, malformed
+  transforms/roots and external asset dependencies. Export freezes quality/navigation controls.
+- G0b: four affected test files passed (42 tests); web types and production build passed. Actual Chrome
+  downloaded and verified a package with 144 meshes, 134 materials, 24 images and matching 1042×586
+  PNG/recipe. Report: `_workspace/handoff-review/2026-11-13T05-24-34-668Z/`.
+- Reference-video selection and requested start positions are recorded honestly: the requested start
+  is not verified playback time. The headless capture did not show a decoded reference frame, so
+  runtime import and visual-equivalence acceptance remain pending. No media playback was mocked.
+
+## Primary technical references checked 2026-11-13
+
+- [Godot MIT license](https://godotengine.org/license/)
+- [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
+- [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
+- [SDFGI limitations](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_sdfgi.html)
+- [VoxelGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_voxel_gi.html)
+- [LightmapGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_lightmap_gi.html)
+- [GLTFDocument runtime import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html)
