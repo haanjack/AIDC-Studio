@@ -11,6 +11,7 @@ import {equipmentModelGroups} from './equipmentModelGroups.ts';
 import type { EquipmentMove } from './types.ts';
 import { useGraphics } from '../app/graphics.ts';
 import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
+import type { CablePalette } from './cableAppearance.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -19,6 +20,7 @@ export interface HoverInfo {
 }
 
 interface GroupProps {
+  palette?: CablePalette;
   item: CatalogItem;
   rackMap?:RackSlotMap;
   detail:boolean;
@@ -39,10 +41,10 @@ const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][numbe
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick }: GroupProps) {
+function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette }: GroupProps) {
   const detailed = useGraphics(s => s.options.detailed);
   const serviceKind = detailed ? serviceAssetKind(item.category) : null;
-  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind]);
+  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind,palette]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
@@ -240,6 +242,7 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
 }
 
 export interface EquipmentLayerProps {
+  palette?: CablePalette;
   hall: Hall;
   analysis?:ProjectAnalysis|null;
   items: EquipmentInstance[];
@@ -252,7 +255,7 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
   const groups = useMemo(()=>equipmentModelGroups(items,analysis),[items,analysis]);
   const byId = useMemo(() => new Map(items.map((e) => [e.id, e])), [items]);
@@ -359,7 +362,7 @@ export function EquipmentLayer({ hall, items, analysis, colors, selection, editM
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}

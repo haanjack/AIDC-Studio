@@ -1,4 +1,5 @@
 import { regionCells } from '../facility/geometry.ts';
+import { resolveCableColorCodes, type ResolvedCableColors } from '../model/cableColors.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintSize } from '../model/geometry.ts';
 import type { Containment, EquipmentCategory, Hall, Keepout, Project, ProjectAnalysis } from '../model/types.ts';
@@ -67,6 +68,7 @@ export interface LayoutContainment extends LayoutBox {
 }
 
 export interface LayoutHall {
+  cableColorCodes: ResolvedCableColors;
   id: string;
   name: string;
   origin: { x: number; y: number };
@@ -183,6 +185,7 @@ export function buildLayoutScene(project: Project, analysis?: ProjectAnalysis | 
   }
 
   const layoutHalls: LayoutHall[] = halls.map((h) => ({
+    cableColorCodes: resolveCableColorCodes(project, h.id),
     id: h.id,
     name: h.name,
     origin: { ...h.origin },

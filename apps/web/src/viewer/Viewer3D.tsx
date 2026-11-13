@@ -1,4 +1,4 @@
-import {CABLE_APPEARANCE} from './cableAppearance.ts';
+import {cableAppearance} from './cableAppearance.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor, Stats } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { exportSceneGlb } from './assets/exportGlb.ts';
 import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance } from '@aidc/core';
 import { Airflow } from './Airflow.tsx';
 import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
@@ -214,8 +214,7 @@ function ApiBridge({ onReady, rig, exportRoot }: { onReady?: (api: ViewerApi) =>
           }
         });
         try {
-          const res = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
-          return res as ArrayBuffer;
+          return await exportSceneGlb(root);
         } finally {
           hidden.forEach((o) => (o.visible = true));
         }
@@ -311,6 +310,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const t = useT();
   const playback = useFlowPlayback(s => s.options);
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
+  const palette = useMemo(() => cableAppearance(project, hall?.id), [project.cableColorCodes, project.halls, hall?.id]);
   const items = useMemo(() => project.equipment.filter((e) => e.hallId === hall?.id), [project.equipment, hall?.id]);
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
   const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: 'pod' }) : null), [project, analysis, hall?.id]);
@@ -395,13 +395,13 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {graphics.adaptive && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
-        <group ref={exportRoot} name="aidc-hall">
+        <group ref={exportRoot} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
-          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} />
+          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} />
           {overlays.containment && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {overlays.trays && <Trays hall={hall} prims={hallPrims} rods={overlays.ceiling} />}
-          {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} />}
+          {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
           {overlays.cables&&analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={props.focusedCableKey} rackIds={selection}/>}
           {overlays.cables&&analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={props.focusedCableKey} rackIds={selection} hall={hall} onSummary={setRackCableSummary}/>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
@@ -428,7 +428,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} />
         {showStats && <Stats />}
       </Canvas>
-      {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role}><i style={{background:CABLE_APPEARANCE[role].color}}/>{t(CABLE_APPEARANCE[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
+      {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{palette[role].meaning || t(palette[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
       {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
     </div>

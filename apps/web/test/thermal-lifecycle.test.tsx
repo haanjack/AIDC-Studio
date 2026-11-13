@@ -56,3 +56,10 @@ it('invalidates an in-flight or completed field when the design changes', () => 
   useApp.getState().update(p => { p.cooling.supplyAirC += 1; });
   expect(useApp.getState().thermal.result).toBeNull();
 });
+
+it('preserves the running numerical field when only cable colour conventions change', () => {
+  useApp.getState().startThermal(); const worker = FakeWorker.instances[0];
+  useApp.getState().update(p => { p.cableColorCodes = { oob: { color: '#123456', meaning: 'Management' } }; p.halls[0].cableColorCodes = { roce: { color: '#abcdef' } }; });
+  expect(worker.terminated).toBe(false);
+  worker.finish(); expect(useApp.getState().thermal.status).toBe('done');
+});

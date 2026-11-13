@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SettingsTab = 'general' | 'graphics' | 'project' | 'keyboard' | 'ai' | 'about';
+export type SettingsTab = 'general' | 'graphics' | 'colors' | 'project' | 'keyboard' | 'ai' | 'about';
 export const useSettings = create<{
   open: boolean;
   tab: SettingsTab;

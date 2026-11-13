@@ -6,9 +6,9 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { exportSceneGlb } from './assets/exportGlb.ts';
 import JSZip from 'jszip';
-import { findCatalogItem, rackSlotMap } from '@aidc/core';
+import { findCatalogItem, rackSlotMap, resolveCableColorCodes } from '@aidc/core';
 import { rackDetailModel } from './rackDetailModel.ts';
 import { ladderTrayGeometry, jacketBundleGeometry, metricSurfaceUV } from './assets/industrialGeometry.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
@@ -24,6 +24,8 @@ import { useT } from '../i18n/index.ts';
 import { useApp } from '../store/appStore.ts';
 import '../styles/theme.css';
 import './assetLab.css';
+
+const referenceCableColors = resolveCableColorCodes({ halls: [] });
 
 function LabCamera({ view, pose, enabled = true }: { view: ReviewView; pose: React.RefObject<(() => ReviewCamera) | null>; enabled?: boolean }) {
   const camera = useThree(s => s.camera);
@@ -101,7 +103,7 @@ function AssetRow({ detailed }: { detailed: boolean }) {
   })), [services]);
   useEffect(() => () => cables.forEach(g => g.dispose()), [cables]);
   useEffect(() => () => Object.values(materials).forEach(m => m.dispose()), [materials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 1, representation: 'generic-visual-reference', cableCount: 'representative' }}>
+  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 1, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: {hallId:null,codes:referenceCableColors} }}>
     {[-1.08, -.36, .36, 1.08].map((x, rack) => <group key={rack} name={`reference-rack-${rack + 1}`} position={[x, 0, 0]} dispose={null}>
       {model.parts.map((p, i) => <mesh key={i} name={`rack-${rack + 1}-part-${i}`} geometry={p.geometry} material={p.material} castShadow={p.castShadow} receiveShadow />)}
     </group>)}
@@ -109,7 +111,7 @@ function AssetRow({ detailed }: { detailed: boolean }) {
       {tray.map(p => <mesh key={p.material} geometry={p.geometry} material={materials[p.material]} castShadow receiveShadow />)}
     </group>
     <group name="wire-basket-elbow" dispose={null}>{basket.map(p => <mesh key={p.material} geometry={p.geometry} material={materials.tray} castShadow receiveShadow />)}</group>
-    {basketCables.map((geometry, i) => <mesh key={`basket-cable-${i}`} geometry={geometry} name={`basket-representative-cable-${i}`} dispose={null}><meshStandardMaterial color={i < 3 ? '#348f9e' : '#606294'} roughness={.68} /></mesh>)}
+    {basketCables.map((geometry, i) => <mesh key={`basket-cable-${i}`} geometry={geometry} name={`basket-representative-cable-${i}`} dispose={null}><meshStandardMaterial color={referenceCableColors[i < 3 ? 'roce' : 'oob'].color} roughness={.68} /></mesh>)}
     <group name="basket-support">
       {[.52, .88].map(z => <mesh key={z} position={[2.65, 2.97, z]} material={materials.support} castShadow><cylinderGeometry args={[.005, .005, .57, 12]} /></mesh>)}
       <mesh position={[2.65, 2.685, .7]} material={materials.support} castShadow><boxGeometry args={[.035, .025, .44]} /></mesh>
@@ -118,7 +120,7 @@ function AssetRow({ detailed }: { detailed: boolean }) {
       {asset.model.parts.map((p, i) => <mesh key={i} name={`${asset.kind}-${p.geometry.userData.component}`} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
     </group>)}
     {cables.map((geometry, i) => <mesh key={i} geometry={geometry} name={`representative-cable-bundle-${i + 1}`} dispose={null}>
-      <meshStandardMaterial color={i < 6 ? '#389eae' : '#3f4650'} roughness={.67} />
+      <meshStandardMaterial color={referenceCableColors[i < 6 ? 'roce' : 'ethernet'].color} roughness={.67} />
     </mesh>)}
     {[-1.2, 1.2].map(x => <group key={x} name="tray-trapeze-support">
       {[-.61, -.07].map(z => <mesh key={z} position={[x, 2.98, z]} material={materials.support} castShadow><cylinderGeometry args={[.005, .005, .55, 12]} /></mesh>)}
@@ -166,7 +168,7 @@ function AssetLab() {
       root.current.userData.aidcReview = reviewRecipe(view, pose.current(), canvas.width, canvas.height, options, dpr);
       // Read camera/PNG before yielding; controls and quality changes are disabled during export.
       const png = bundle ? canvas.toDataURL('image/png') : null;
-      const result = await new GLTFExporter().parseAsync(root.current, { binary: true, onlyVisible: true });
+      const result = await exportSceneGlb(root.current);
       if (bundle) {
         const manifest = await sceneHandoff(new Uint8Array(result as ArrayBuffer), comparing ? reference : null);
         const zip = new JSZip();

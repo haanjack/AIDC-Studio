@@ -13,8 +13,9 @@ import { useReadOnly } from './Collab.tsx';
 import { Icon } from './icons.tsx';
 import { AboutContent } from './AboutDialog.tsx';
 import { GraphicsSettings } from './GraphicsSettings.tsx';
+import { CableColorSettings } from './CableColorSettings.tsx';
 
-const TABS: SettingsTab[] = ['general', 'graphics', 'project', 'keyboard', 'ai', 'about'];
+const TABS: SettingsTab[] = ['general', 'graphics', 'colors', 'project', 'keyboard', 'ai', 'about'];
 const SCOPES: ShortcutScope[] = ['global', 'viewport', 'view2d', 'view3d', 'drawings'];
 
 export function SettingsButton() {
@@ -246,6 +247,7 @@ function SettingsBody() {
           </>}
 
           {tab === 'graphics' && <GraphicsSettings />}
+          {tab === 'colors' && <CableColorSettings />}
           {tab === 'ai' && <AssistantSettings />}
           {tab === 'about' && <AboutContent />}
           {tab !== 'keyboard' && message && <p role="status" className={`settings-feedback ${message.error ? 'error' : ''}`}>{message.text}</p>}

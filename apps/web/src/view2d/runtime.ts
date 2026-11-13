@@ -48,5 +48,6 @@ export function downloadBlob(blob: Blob, name: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  // Large geometry downloads can still be handing their Blob to Chrome's download process.
+  setTimeout(() => URL.revokeObjectURL(url), blob.size > 32 * 1024 * 1024 ? 60_000 : 2000);
 }

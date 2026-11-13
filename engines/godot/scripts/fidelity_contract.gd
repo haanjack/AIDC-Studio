@@ -54,4 +54,16 @@ static func read_handoff(path: String) -> Dictionary:
 		var size_: int = int(output.get(key, 0))
 		if size_ < 1 or size_ > 16384:
 			return {"ok": false, "error": "Invalid output dimensions"}
-	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "gltf": gltf}
+	var palette: Dictionary = {}
+	for node: Dictionary in gltf.get("nodes", []):
+		var convention: Variant = node.get("extras", {}).get("aidcCableColors")
+		if convention == null: continue
+		if not convention is Dictionary or not palette.is_empty() or not convention.get("codes") is Dictionary:
+			return {"ok": false, "error": "Invalid cable colour convention"}
+		var hex := RegEx.new(); hex.compile("^#[0-9a-fA-F]{6}$")
+		for role: String in ["roce", "ethernet", "oob", "storage", "ib", "other"]:
+			var code: Variant = convention.codes.get(role)
+			if not code is Dictionary or not code.get("color") is String or not hex.search(code.color) or not code.get("meaning") is String or code.meaning.length() > 80:
+				return {"ok": false, "error": "Invalid cable colour code"}
+			palette[role] = {"color": code.color.to_lower(), "meaning": code.meaning}
+	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "gltf": gltf, "cable_colors": palette}

@@ -39,6 +39,12 @@ Boxes (`floor`, `keepouts`, `containments`) are axis-aligned: `center` + full `s
 ```
 
 ### LayoutHall
+`cableColorCodes` contains the resolved project/hall colour convention keyed by `roce`, `ethernet`,
+`oob`, `storage`, `ib`, `other`. Each entry has `color: #rrggbb` (sRGB) and `meaning: string`.
+An empty meaning uses the renderer's translated built-in role label. Cable routes/types/counts and
+temperature palettes are independent. Project JSON stores optional `cableColorCodes` on the project
+and on each hall; missing fields inherit, and an explicit empty meaning restores the role label.
+
 `id, name, origin {x,y}, width, depth, clearHeight, ceilingPlenumHeight, raisedFloorHeight, trayHeight,
 itPowerBudgetKW, floor: Box, keepouts: Box[]` (keepout `kind`: column | door | egress | ramp | shaft | other).
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackDeviceLayout,rackDevicePortPanel,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import type {EquipmentModel,ModelPart} from './models.ts';
-import {CABLE_APPEARANCE,cableVisualKind} from './cableAppearance.ts';
+import {CABLE_APPEARANCE,cableVisualKind,type CablePalette} from './cableAppearance.ts';
 import {rackDeviceLabelTexture} from './textures.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
 import {serverFaceRelief} from './serverFaceRelief.ts';
@@ -12,7 +12,7 @@ import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { perforatedPanel } from './assets/perforatedPanel.ts';
 
 /** Original, generic open-front cabinet. Uses the same placement/U map as the inspector and cable ports. */
-export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false):EquipmentModel{
+export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE):EquipmentModel{
  const {w,d,h}=item.dims,layout=rackDeviceLayout(item,map,lookup),parts:ModelPart[]=[];
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
@@ -73,7 +73,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    add('port-socket','#090f15',pw-.002,ph-.002,.001,x,y,faceZ+.030,.1);
   }
   if(network&&slot.ports){
-   const role=cableVisualKind(slot.fabric??'',slot.fabricKey),color=CABLE_APPEARANCE[role].color;
+   const role=cableVisualKind(slot.fabric??'',slot.fabricKey),color=palette[role].color;
    add('role-'+role,color,device.widthM*.8,.004,.004,0,device.centerM-mh/2+.006,faceZ-.006,.1);
   }else if(panel.ports.length){
    // Separate front service decks; RDMA cards are centered independently from the host/storage/BMC connectors.

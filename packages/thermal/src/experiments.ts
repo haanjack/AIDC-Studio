@@ -50,7 +50,8 @@ export async function experimentDigest(inputs: ExperimentInputs): Promise<string
 /** Include every input used by buildThermalCase, the options and effective catalog. Derived saved
  * snapshots and project timestamps cannot make an otherwise identical solve stale. */
 export function thermalContextKey(project: Project, options: ThermalOptions, library?: CatalogLibrary | null): string {
-  return canonicalJSON({ solverVersion: THERMAL_SOLVER_VERSION, projectId: project.id, halls: project.halls, equipment: project.equipment, containments: project.containments, cooling: project.cooling, options, catalog: catalogSnapshot(project, library) });
+  const halls = project.halls.map(({ cableColorCodes: _displayOnly, ...hall }) => hall);
+  return canonicalJSON({ solverVersion: THERMAL_SOLVER_VERSION, projectId: project.id, halls, equipment: project.equipment, containments: project.containments, cooling: project.cooling, options, catalog: catalogSnapshot(project, library) });
 }
 
 export function buildExperimentCases(baseline: ExperimentInputs): ExperimentCase[] {

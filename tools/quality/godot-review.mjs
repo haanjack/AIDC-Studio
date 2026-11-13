@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, quality: { type: 'string', default: 'all' }, driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
@@ -9,6 +9,10 @@ assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --h
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
 const engine = resolve(values.engine), handoffPath = resolve(values.handoff), manifest = JSON.parse(await readFile(handoffPath, 'utf8'));
+const source = await readFile(resolve(dirname(handoffPath), manifest.scene.file));
+const gltf = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)).toString('utf8'));
+const codes = gltf.nodes.find(node => node.extras?.aidcCableColors)?.extras.aidcCableColors.codes;
+const expectedColors = codes ? Object.fromEntries(Object.entries(codes).map(([role, code]) => [role, { color: code.color, meaning: code.meaning }])) : {};
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const reports = [];
@@ -34,6 +38,7 @@ for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.qu
   const png = await readFile(capture);
   assert.equal(report.rendered, true); assert.notEqual(report.display_driver, 'headless');
   assert.equal(report.source_sha256, manifest.scene.sha256);
+  assert.deepEqual(report.cable_color_codes, expectedColors, 'Native colour convention differs from source');
   assert.equal(png.readUInt32BE(0), 0x89504e47);
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [report.width, report.height]);
   assert.deepEqual([report.width, report.height], [manifest.review.output.width, manifest.review.output.height]);

@@ -15,6 +15,7 @@ var status_label: Label
 var profile: String = "normal"
 var features: Dictionary = {}
 var statistics: Dictionary = {}
+var cable_colors: Dictionary = {}
 var _capture_path: String = ""
 var _validate_only: bool = false
 var _capturing: bool = false
@@ -41,6 +42,7 @@ func _ready() -> void:
 	if not read.ok:
 		_failure(str(read.error)); return
 	manifest = read.manifest
+	cable_colors = read.cable_colors
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
 	var error: Error = document.append_from_file(read.scene_path, state)
@@ -180,6 +182,13 @@ func _build_ui() -> void:
 	box.add_child(views)
 	status_label = Label.new(); box.add_child(status_label)
 	var reset := Button.new(); reset.text = "Restore exported camera"; reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
+	if not cable_colors.is_empty():
+		var legend := Label.new(); legend.text = "Cable colour convention"; box.add_child(legend)
+		for role: String in cable_colors:
+			var row := HBoxContainer.new(); box.add_child(row)
+			# Canvas colours are the unlit sRGB code; scene jackets remain lit PBR surfaces.
+			var swatch := ColorRect.new(); swatch.color = Color(cable_colors[role].color); swatch.custom_minimum_size = Vector2(18, 12); row.add_child(swatch)
+			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
 
 func _process(_delta: float) -> void:
 	if not camera or _capturing: return
@@ -230,6 +239,7 @@ func _capture() -> void:
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
 		"features": features, "statistics": statistics, "output": _capture_path,
+		"cable_color_codes": cable_colors,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
 		"timing": {"samples": _wall_ms.size(), "warmup_min_seconds": 4, "warmup_min_frames": 120, "warmup_actual_ms": _warmup_elapsed_ms, "sample_elapsed_ms": float(Time.get_ticks_usec() - _sample_started_usec) / 1000.0, "frame_mean_ms": total / _wall_ms.size(), "frame_p50_ms": sorted[int(sorted.size() * 0.5)], "frame_p95_ms": sorted[int(sorted.size() * 0.95)], "frame_max_ms": sorted.back(), "gpu_mean_ms": gpu_total / _gpu_ms.size(), "render_cpu_mean_ms": cpu_total / _cpu_ms.size()},
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

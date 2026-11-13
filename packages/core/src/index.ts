@@ -96,3 +96,4 @@ export * from './planning/readiness.ts';
 export * from './planning/candidates.ts';
 export * from './engines/cableView.ts';
 export * from './engines/rackCableView.ts';
+export * from './model/cableColors.ts';

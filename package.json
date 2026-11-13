@@ -10,6 +10,7 @@
     "apps/*"
   ],
   "scripts": {
+    "quality:cable-colors": "node --import tsx tools/quality/cable-colors-review.mjs",
     "dev": "npm run dev -w @aidc/web",
     "server": "npm run start -w @aidc/server",
     "build": "npm run build -w @aidc/web",

@@ -47,7 +47,8 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | `4c30bd5` |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
-| G4 | Project/hall colour semantics | Persistence/inheritance/export tests and matching browser/Godot legends/materials | Pending |
+| G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | Verified; committing |
+| G4b | Custom project convention in the native project scene | G5 project handoff and actual native render of the edited project | Pending G5 |
 | G5 | Project/CFD/what-if connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
@@ -102,6 +103,28 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
   the suggestion that 90% of a data centre must be dark, excessive bloom or fog that obscures inspection.
   Six opposing generic racks will test room depth, not reproduce the vendor-specific rack geometry
   or establish numerical-analysis accuracy from a promotional image.
+- G4a: Settings → Colour codes provides a colour picker/HEX and meaning per stable cable role;
+  project defaults and hall overrides persist in project JSON, are undoable, respect read-only mode
+  and preserve inheritance on reset/duplication/export. Cable jackets, boots, hardware bands and
+  the legend share the palette. The resolved convention enters layout JSON and GLB extras; native
+  legend swatches are unlit sRGB while jacket surfaces retain PBR lighting. CFD context keys exclude
+  hall display conventions, so recolouring does not cancel a numerical solve.
+- G4a tests: 9 affected files / 67 tests passed; full package typecheck and web production build passed.
+  Actual Chrome colour edit/reload/reset and 117,524,976-byte detailed GLB passed at
+  `_workspace/cable-colors-review/2026-11-13T14-42-42-811Z/`. One compute rack, two network racks
+  and service equipment form the representative fixture; `--full` retains the full reference fixture.
+  The GLB's tagged RoCE bundle material and legend agree with hall override `#bd30ff` and meaning
+  `Hall A · compute uplink`; Hall B inherits project `#ff6b35`. Routes/equipment/network data unchanged.
+- G4a native intake: actual Forward+ capture checked all six convention values against the source
+  GLB (default reference colours) at `_workspace/godot-review/2026-11-13T15-04-50-317Z/`.
+  Custom-project GLBs still need the project-camera/native handoff in G5; do not count this default
+  reference render as proof of that remaining integration.
+- Export robustness: the full fixture exposed a real Chrome final-Blob `NotReadableError` on a
+  259,778,012-byte GLB even outside the sandbox. Added direct standard GLB packing from the same
+  generated JSON/chunks, independently imported with GLTFLoader (including Unicode metadata and
+  world coordinates), and extended the Blob URL lifetime for large downloads. The representative
+  fixture passes; the full fixture's end-to-end download must be rechecked in G6. Failed/null exports
+  are never accepted as valid files. Keep this stress case visible rather than claiming it passed.
 
 ## Primary technical references checked 2026-11-13
 

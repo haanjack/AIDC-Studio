@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackCableGroups,type Project,type ProjectAnalysis,type RackCableGroup} from '@aidc/core';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
-import {CABLE_APPEARANCE,cableVisualKind} from './cableAppearance.ts';
+import {CABLE_APPEARANCE,cableAppearance,cableVisualKind,type CablePalette} from './cableAppearance.ts';
 
 export interface PortHardwareBatch {
   kind: keyof ReturnType<typeof cablePlugGeometry>;
@@ -14,7 +14,7 @@ export interface PortHardwareBatch {
 /** One shared connector mesh per physical form/material; no per-port geometry copies.
  * The active cable plan determines occupancy. Empty/unknown cages are never filled with invented optics.
  */
-export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: Project['network']['scaleOut']['fabric']) {
+export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: Project['network']['scaleOut']['fabric'],palette:CablePalette=CABLE_APPEARANCE) {
   const templates=new Map<string,ReturnType<typeof cablePlugGeometry>>();
   const batches=new Map<string,{kind:PortHardwareBatch['kind'];parts:THREE.BufferGeometry[];color:string;matrices:number[]}>();
   const occupied=new Set<string>(),matrix=new THREE.Matrix4();
@@ -32,7 +32,7 @@ export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: P
     matrix.setPosition(group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y);
     for(const kind of Object.keys(template) as PortHardwareBatch['kind'][]) {
       if(!template[kind].length)continue;
-      const color=kind==='metal'?'#c4cdd5':kind==='dark'?'#111820':kind==='optic'?'#4387b6':kind==='copper'?'#dce6eb':CABLE_APPEARANCE[cableVisualKind(group.fabric,group.fabricKey,scaleOutFabric)].color;
+      const color=kind==='metal'?'#c4cdd5':kind==='dark'?'#111820':kind==='optic'?'#4387b6':kind==='copper'?'#dce6eb':palette[cableVisualKind(group.fabric,group.fabricKey,scaleOutFabric)].color;
       const key=JSON.stringify([shapeKey,kind,color]);
       const batch=batches.get(key)??{kind,parts:template[kind],color,matrices:[]};
       batch.matrices.push(...matrix.elements);batches.set(key,batch);
@@ -52,7 +52,7 @@ export function buildRackPortHardware(project:Project,analysis:ProjectAnalysis,h
   // Hardware needs socket locations, not an additional cable-tray route calculation.
   const detail=!!options.connectionKey||!!options.rackIds?.length;
   const view=rackCableGroups(project,analysis,hallId,{...options,detail:true,limit:detail?1024:65536,portsOnly:true});
-  const instances=portHardwareInstances(view.groups,project.network.scaleOut.fabric);
+  const instances=portHardwareInstances(view.groups,project.network.scaleOut.fabric,cableAppearance(project,hallId));
   return {...instances,unknown:view.unknown+instances.unknown,omitted:view.omitted};
 }
 export function disposePortHardware(batches:PortHardwareBatch[]) {

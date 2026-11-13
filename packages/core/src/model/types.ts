@@ -313,7 +313,12 @@ export interface CableType {
 
 // ───────────────────────────── Project ─────────────────────────────
 
+export type CableColorRole = 'roce' | 'ethernet' | 'oob' | 'storage' | 'ib' | 'other';
+export type CableColorCodes = Partial<Record<CableColorRole, { color?: string; meaning?: string }>>;
+
 export interface Project {
+  /** Display convention only; halls may override individual cable roles. */
+  cableColorCodes?: CableColorCodes;
   planning?: PlanningSettings;
   facilitySpaces?: FacilitySpace[];
   facilityPlacements?: FacilityPlacement[];
@@ -433,6 +438,8 @@ export interface UtilityFeed {
 
 /** A white-space (상면) area. */
 export interface Hall {
+  /** Display convention over project defaults; does not alter the cable plan. */
+  cableColorCodes?: CableColorCodes;
   id: Id;
   name: string;
   /** hall origin in site coordinates (m) */
