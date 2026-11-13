@@ -44,7 +44,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | --- | --- | --- | --- |
 | G0a | Restore full scope and evaluate engine choice | User steering, runtime inventory and official licensing/capability references | `f35ffe4` plus this ledger |
 | G0b | Renderer-neutral scene/camera/reference package | Contract/graph/provenance tests, browser ZIP and matching PNG/GLB camera | `31bf73b` |
-| G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | Verified; committing |
+| G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | `4c30bd5` |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G4 | Project/hall colour semantics | Persistence/inheritance/export tests and matching browser/Godot legends/materials | Pending |
@@ -85,6 +85,23 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
   open-room lighting is too bright on metal and lacks room depth. G2 must address this. Godot emits
   a seven-texture RID warning on Forward+ process shutdown despite explicit scene/probe retirement;
   captures and validation pass, but the warning is an unresolved runtime limitation to investigate.
+- Supporting fix `5860e06`: first-edit autosaves now await the outstanding edit-lock acquisition before
+  capturing save headers. The actual colour-editor review exposed a self-lock race; a focused API
+  test checks no premature request and the final token/base revision. Existing lock conflict rules remain.
+- Reference inspection: the official DSX article links the user's `Odve87ieiYE` video and publishes
+  an associated 5.4054-second local-review clip. Decoded actual frames with HTTP byte-range seeking;
+  the tool rejects a decoded time more than 0.12 s from the requested shot (an initial stale-frame run
+  is not accepted). Verified evidence: `_workspace/reference-frames/2026-11-13T14-37-33-444Z/`;
+  decoded times 0.367, 1.034, 1.702, 2.369, 3.070, 3.737, 4.404 and 5.072 s. Source SHA256
+  `584af861a025e59de7cdee97834ebf1356d45883ba0b764764df35278185a675`.
+  This is a related official clip, not verified playback of either complete user-supplied YouTube video.
+  Reference media remains in ignored `_workspace/`; only the repeatable inspection tool enters git.
+- Visible reference gaps: densely dressed per-port cables, dark powder-coated rack frames with
+  contrasting metal sleds, real backplane/manifold/rail detail and bounded LED emission. Official
+  equipment stills also show bright maintenance lighting and restrained floor reflections. Do not adopt
+  the suggestion that 90% of a data centre must be dark, excessive bloom or fog that obscures inspection.
+  Six opposing generic racks will test room depth, not reproduce the vendor-specific rack geometry
+  or establish numerical-analysis accuracy from a promotional image.
 
 ## Primary technical references checked 2026-11-13
 
