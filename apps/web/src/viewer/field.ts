@@ -23,6 +23,7 @@ export interface PreparedField {
   vel: Float32Array | null;
   maxSpeed: number;
   solid: Uint8Array;
+  blockedFaces?: ScalarField['blockedFaces'];
   tempTex: THREE.Data3DTexture;
   solidTex: THREE.Data3DTexture;
   dispose(): void;
@@ -139,6 +140,7 @@ export function prepareField(field: ScalarField, anchor: { x: number; y: number 
     solid = mask;
   }
   pf.solid = solid;
+  pf.blockedFaces = field.blockedFaces;
 
   // statistics over fluid
   let tMin = Infinity;

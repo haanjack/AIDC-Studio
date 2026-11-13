@@ -35,8 +35,8 @@ Started: 2026-11-13. This ledger records implementation and evidence, not just i
 | M4 | Normal-UI quality/export workflow | Browser interaction tests including native 3D modal; profile and export checks | Complete — `6bc5bce` |
 | M5a | Numerical tracer integration core | Analytic flow, single-cell, high-speed wall and corner collision tests | Complete — `2510dc1` |
 | M5 | Solver-driven airflow playback | Real solved-field browser playback; controls and trail tests | Complete — `8f6bc95` |
-| M6a | Immutable experiment contract and cooling outage boundaries | Fingerprint/cancel/stale tests; five actual solver runs | Verified; committing |
-| M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Pending |
+| M6a | Immutable experiment contract and cooling outage boundaries | Fingerprint/cancel/stale tests; five actual solver runs | Complete — `c05924e` |
+| M6 | Reproducible what-if experiments | Immutable/stale/cancel tests; actual baseline and alternative solves; comparison UI | Verified; committing |
 | M7 | Integrated regression, documentation and delivery | Focused regression suite, production build, browser/renderer acceptance captures | Pending |
 
 Milestones may be split when a smaller change can be verified and committed independently. A failed
@@ -177,3 +177,26 @@ implied by local commits.
 - Six tests passed, including five real solver runs at 0.5 m / 100 steps, input immutability, load
   effects, supply-temperature effects, containment field changes and cooler identity/count. These
   short runs test semantics; convergence remains a separate reported result. Thermal types passed.
+
+### M6 — comparison UI and replay
+
+- Cooling now runs baseline + four alternatives in isolated workers, compares actual inlet/heat/
+  heat-balance/cooler metrics, switches completed fields in the same 3D camera and downloads exact
+  inputs with full fields. Stale fields cannot be selected. Stopping terminates the active worker.
+- Normal single runs also invalidate fields on design/options/catalog changes, reject late responses
+  and errors, and save scenario summaries only from cloned completed inputs/results.
+- Exposed solver MAC face flags so tracers respect thin containment walls as well as solid cells.
+  This closes the boundary case discovered in M6a. Solver/result contract revision is now
+  `cfd-lite/2026-11-13.2`.
+- Affected numerical, history, experiment, localization and lifecycle tests passed (**62 tests**).
+  Web types and production build passed. Full repository types are checked before commit.
+- Production Chrome acceptance executed all five cases at 0.5 m / up to 600 steps. All converged:
+  baseline 27.677 °C (285 steps), load +20% 27.663 °C (401), supply +2 °C 29.670 °C (407),
+  containment removed 36.383 °C (204), one cooler stopped 30.771 °C (172). Heat imbalance was
+  1.1–2.5%. Load-case fan scaling can offset inlet rise; no monotonic temperature result was invented.
+- Browser acceptance verified exact input hashes, complete downloaded fields, fixed comparison
+  camera, unchanged in-memory and stored designs, stale selection rejection and cancellation.
+  No browser errors. Images and JSON: `_workspace/experiments-review/2026-11-13T01-50-26-676Z/`.
+- Download/replay command executed the baseline again: same step count and exactly zero maximum
+  inlet difference. These are coarse model comparisons, not a calibrated facility prediction or
+  a transient failure/contaminant simulation.

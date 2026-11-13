@@ -11,7 +11,8 @@ import { View2DPane } from '../view2d/View2DPane.tsx';
 import { hoverViewportKeyAction, viewportKeyAction, type ViewportKeyAction } from '../view2d/keyscope.ts';
 import { selectViewportMode } from './selectMode.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
-import { findCatalogItem, rowGroupsFromEquipment } from '@aidc/core';
+import { findCatalogItem, rowGroupsFromEquipment, type Project } from '@aidc/core';
+import type { ThermalResult } from '@aidc/thermal';
 
 type ViewerProps = ComponentProps<typeof Viewer3D>;
 
@@ -34,13 +35,14 @@ class ViewerBoundary extends Component<{ children: ReactNode }, { error: string 
 }
 
 export interface ViewportPanesProps {
+  experiment?: { project: Project; result: ThermalResult };
   field: ViewerProps['field'];
   fieldAnchor: ViewerProps['fieldAnchor'];
   rackValues?: ViewerProps['rackValues'];
   rackValueRange?: ViewerProps['rackValueRange'];
 }
 
-function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: ViewportPanesProps) {
+function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment }: ViewportPanesProps) {
   const s = useApp();
   const readOnly = useReadOnly();
   const cableFocus = useCableFocus();
@@ -87,13 +89,13 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
     >
       <ViewerBoundary>
         <Viewer3D
-          project={previewProject ?? project}
+          project={experiment?.project ?? previewProject ?? project}
           hallId={hallId}
-          analysis={analysis}
+          analysis={experiment ? null : analysis}
           field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
-          airReturnMode={s.thermal.options.includePlenum !== false && s.thermal.options.coolerReturn !== 'top' ? 'plenum' : 'top'}
-          overlays={overlays}
+          airReturnMode={(experiment?.result.options ?? s.thermal.options).includePlenum !== false && (experiment?.result.options ?? s.thermal.options).coolerReturn !== 'top' ? 'plenum' : 'top'}
+          overlays={experiment?.result.options.overrides?.containment === 'none' ? { ...overlays, containment: false } : overlays}
           colorMode={colorMode}
           rackValues={previewProject?undefined:rackValues}
           rackValueRange={rackValueRange}
@@ -101,7 +103,7 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange }: Viewport
           selection={selection}
           onSelect={selectResource}
           onFocusEquipment={focusResource}
-          editMode={editMode && !readOnly && !previewProject}
+          editMode={editMode && !readOnly && !previewProject && !experiment}
           onMoveEquipment={(moves) => s.update((d) => { for (const move of moves) { const e = d.equipment.find((x) => x.id === move.id); if (e) e.position = move.position; } })}
           cameraPreset={previewProject ? 'overview' : cameraPreset}
           persistCamera={!previewProject}

@@ -41,7 +41,7 @@ export async function runThermal(
 }
 
 function transferables(r: ThermalResult): Transferable[] {
-  return [r.temperature.buffer, r.velocity.buffer, r.solid.buffer] as Transferable[];
+  return [r.temperature.buffer, r.velocity.buffer, r.solid.buffer, ...(r.blockedFaces ? [r.blockedFaces.x.buffer, r.blockedFaces.y.buffer, r.blockedFaces.z.buffer] : [])] as Transferable[];
 }
 
 const jobs = new Map<string, AbortController>();

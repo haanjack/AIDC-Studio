@@ -169,6 +169,8 @@ export interface ThermalResult {
   velocity: Float32Array;
   /** 1 = solid (equipment, columns, CRAH return ducts) */
   solid: Uint8Array;
+  /** MAC face flags (1 = blocked): retain thin containment walls for tracer collisions. */
+  blockedFaces?: { x: Uint8Array; y: Uint8Array; z: Uint8Array };
   metrics: ThermalMetrics;
   options: ThermalOptions;
 }

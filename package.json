@@ -19,7 +19,9 @@
     "assets": "node tools/asset-pipeline/run.mjs build_all.py",
     "quality:assets": "node tools/quality/asset-review.mjs",
     "quality:workspace": "node --import tsx tools/quality/workspace-review.mjs",
-    "quality:flow": "node --import tsx tools/quality/flow-review.mjs"
+    "quality:flow": "node --import tsx tools/quality/flow-review.mjs",
+    "quality:experiments": "node --import tsx tools/quality/experiments-review.mjs",
+    "thermal:replay": "node --import tsx tools/quality/thermal-replay.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

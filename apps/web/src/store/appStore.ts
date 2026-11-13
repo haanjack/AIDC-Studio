@@ -12,7 +12,7 @@ import type { PowerScenario } from '@aidc/core';
 import { normalizeLoadedProject, upgradeProject } from '@aidc/core';
 import { hallThermalDrop, hallThermalRestore, withHallThermal } from './hallThermalUndo.ts';
 import type { ThermalMetrics, ThermalOptions, ThermalResult, ThermalWorkerRequest, ThermalWorkerResponse } from '@aidc/thermal';
-import { appendThermalSnapshot, thermalSnapshotFromResult } from '@aidc/thermal';
+import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey } from '@aidc/thermal';
 import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } from '../viewer/index.ts';
 import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
 // v2-2 project management helpers (pure)
@@ -50,6 +50,7 @@ export interface ThermalScenario {
 }
 
 interface ThermalState {
+  inputKey?: string | null;
   status: 'idle' | 'running' | 'done' | 'error' | 'cancelled';
   jobId: string | null;
   options: ThermalOptions;
@@ -629,21 +630,26 @@ export const useApp = create<AppState>((set, get) => ({
 
   setThermalOptions(patch) {
     const t = get().thermal;
-    set({ thermal: { ...t, options: { ...t.options, ...patch, overrides: { ...t.options.overrides, ...patch.overrides } } } });
+    worker?.terminate(); worker = null;
+    set({ thermal: { ...t, status: 'idle', jobId: null, inputKey: null, result: null, metrics: null, history: [], error: null, options: { ...t.options, ...patch, overrides: { ...t.options.overrides, ...patch.overrides } } } });
   },
 
   startThermal() {
     const { project, thermal } = get();
-    if (!worker) {
+    const inputKey = thermalContextKey(project, thermal.options, libraryCache);
+    const jobId = `th-${crypto.randomUUID()}`;
+    worker?.terminate();
+    {
       worker = new Worker(new URL('../workers/thermal.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = (ev: MessageEvent<ThermalWorkerResponse>) => {
         const msg = ev.data;
         const t = get().thermal;
-        if (msg.jobId !== t.jobId) return;
+        if (msg.jobId !== t.jobId || t.status !== 'running' || t.inputKey !== inputKey) return;
         if (msg.type === 'progress') {
           const history = [...t.history, { step: msg.metrics.step, residual: msg.metrics.residual, maxInletC: msg.metrics.maxInletC }].slice(-400);
           set({ thermal: { ...t, metrics: msg.metrics, history, result: msg.snapshot ?? t.result } });
         } else if (msg.type === 'done') {
+          worker?.terminate(); worker = null;
           set({ thermal: { ...t, status: 'done', metrics: msg.result.metrics, result: msg.result } });
           // D2: persist a per-hall CFD-lite snapshot (inlet bottom / middle / top) for the rack elevation documents
           try {
@@ -653,16 +659,18 @@ export const useApp = create<AppState>((set, get) => ({
           } catch { /* snapshot is optional */ }
           get().notify(tUi('shell.toast.thermalDone', { c: msg.result.metrics.maxInletC.toFixed(1) }), 'ok');
         } else if (msg.type === 'error') {
+          worker?.terminate(); worker = null;
           set({ thermal: { ...t, status: 'error', error: msg.message } });
           get().notify(tUi('shell.toast.thermalError', { msg: msg.message }), 'error');
         }
       };
       worker.onerror = (ev) => {
+        if (get().thermal.status !== 'running' || get().thermal.jobId !== jobId || get().thermal.inputKey !== inputKey) return;
         set({ thermal: { ...get().thermal, status: 'error', error: ev.message } });
+        worker?.terminate(); worker = null;
       };
     }
-    const jobId = `th-${Date.now()}`;
-    set({ thermal: { ...thermal, status: 'running', jobId, history: [], error: null } });
+    set({ thermal: { ...thermal, status: 'running', jobId, inputKey, result: null, metrics: null, history: [], error: null } });
     const req: ThermalWorkerRequest = { type: 'run', jobId, project, options: thermal.options, snapshotEvery: 25, library: { items: libraryCache.items, cables: libraryCache.cables } };
     worker.postMessage(req);
     if (get().overlays.thermal.mode === 'off') get().setThermalOverlay({ mode: 'slice' });
@@ -670,14 +678,14 @@ export const useApp = create<AppState>((set, get) => ({
 
   cancelThermal() {
     const t = get().thermal;
-    if (worker && t.jobId) worker.postMessage({ type: 'cancel', jobId: t.jobId } satisfies ThermalWorkerRequest);
-    set({ thermal: { ...t, status: 'cancelled' } });
+    worker?.terminate(); worker = null;
+    set({ thermal: { ...t, status: 'cancelled', jobId: null, inputKey: null, result: null, metrics: null, history: [] } });
   },
 
   saveThermalScenario(name) {
     const t = get().thermal;
-    if (!t.metrics) return;
-    const s: ThermalScenario = { id: `sc-${Date.now()}`, name, options: t.options, metrics: t.metrics, at: new Date().toISOString() };
+    if (t.status !== 'done' || !t.result) return;
+    const s: ThermalScenario = { id: `sc-${crypto.randomUUID()}`, name, options: structuredClone(t.result.options), metrics: structuredClone(t.result.metrics), at: new Date().toISOString() };
     set({ thermal: { ...t, scenarios: [...t.scenarios, s] } });
   },
   removeThermalScenario(id) {
@@ -1075,6 +1083,16 @@ export const useApp = create<AppState>((set, get) => ({
     set({ previewProject: p, previewAnalysis: p?analysis:null,...(p?{editMode:false,selection:[]}:{} ) });
   },
 }));
+
+// Derived thermal fields are only current for the exact design/options/catalog that produced them.
+// A completed run's timestamp/saved snapshot updates are deliberately excluded by thermalContextKey.
+useApp.subscribe((state, previous) => {
+  const thermal = state.thermal;
+  if (!thermal.inputKey || (state.project === previous.project && thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
+  if (thermalContextKey(state.project, thermal.options, libraryCache) === thermal.inputKey) return;
+  worker?.terminate(); worker = null;
+  useApp.setState({ thermal: { ...thermal, status: 'idle', jobId: null, inputKey: null, result: null, metrics: null, history: [], error: null } });
+});
 
 // S4: dev/QA hook — lets headless screenshot scripts drive the store (fly mode, pages, viewerApi.flyTo) without UI clicks.
 declare global {

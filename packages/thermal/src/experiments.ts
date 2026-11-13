@@ -2,7 +2,7 @@ import { resolveCatalog, type CatalogLibrary, type Project } from '../../core/sr
 import type { ThermalMetrics, ThermalOptions, ThermalResult } from './types.ts';
 
 /** Bump when the solver, boundaries or experiment interpretation changes. */
-export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-11-13.1';
+export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-11-13.2';
 export type ExperimentKind = 'baseline' | 'load' | 'supply' | 'containment' | 'cooling-loss';
 export type ExperimentStatus = 'pending' | 'running' | 'done' | 'cancelled' | 'error' | 'unavailable';
 export interface ExperimentInputs {

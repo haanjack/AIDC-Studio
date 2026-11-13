@@ -1,5 +1,7 @@
 // stream E (P5, proposal §6.1): liquid / air standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
+import { ThermalExperiments } from './ThermalExperiments.tsx';
+import { useThermalExperiments } from '../app/thermalExperiments.ts';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   compareCoolingTopologiesForHall,
@@ -159,6 +161,7 @@ export function CoolingPanel() {
       />
 
       <CfdSection hall={hall} />
+      <ThermalExperiments />
       <VisualSection hall={hall} />
       <Section title={t('standards.ui.checks.title')}>
         <div className="card" data-cooling-standards-checks><StandardsChecksView families={['liquid', 'air']} /></div>
@@ -832,6 +835,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
 
 function CfdSection({ hall }: { hall: Hall }) {
   const t = useT();
+  const experimentsRunning = useThermalExperiments(s => !!s.session?.running);
   const project = useApp((s) => s.project);
   const thermal = useApp((s) => s.thermal);
   const setThermalOptions = useApp((s) => s.setThermalOptions);
@@ -880,7 +884,7 @@ function CfdSection({ hall }: { hall: Hall }) {
           {running ? (
             <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
           ) : (
-            <button className="btn primary" data-cfd-run onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
+            <button className="btn primary" data-cfd-run disabled={experimentsRunning} onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
           )}
           <span className="secondary" data-cfd-status={thermal.status}>
             {running
@@ -929,7 +933,7 @@ function CfdSection({ hall }: { hall: Hall }) {
             <input type="text" placeholder={t('cooling.cfd.scenarioPlaceholder')} value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} />
             <button
               className="btn"
-              disabled={!m}
+              disabled={thermal.status !== 'done' || !thermal.result}
               onClick={() => {
                 saveScenario(scenarioName || `${o.overrides?.containment === 'none' ? t('cooling.cfd.scenarioNoContainment') : t('cooling.cfd.scenarioDesign')} · ${Math.round(o.loadFactor * 100)}%`);
                 setScenarioName('');

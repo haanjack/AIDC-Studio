@@ -37,6 +37,19 @@ it('blocks a diagonal corner contact instead of stepping past a thin obstacle', 
   expect(fluidSegment(field, .1, 1.5, .5, 1.9, 1.5, .5)).toBe(true);
 });
 
+it('respects thin containment faces even when both neighbouring voxel centres are fluid', () => {
+  const field = grid(4, 3, 2);
+  const faces = field.blockedFaces = { x: new Uint8Array(5 * 3 * 2), y: new Uint8Array(4 * 4 * 2), z: new Uint8Array(4 * 3 * 3) };
+  faces.x[2 + 5 * (1 + 3)] = 1;
+  expect(fluidSegment(field, 1.5, 1.5, 1.5, 2.5, 1.5, 1.5)).toBe(false);
+  expect(fluidSegment(field, 2.5, 1.5, 1.5, 1.5, 1.5, 1.5)).toBe(false);
+  expect(fluidSegment(field, 1.5, .5, .5, 2.5, .5, .5)).toBe(true);
+  faces.y[1 + 4 * (2 + 4)] = 1;
+  expect(fluidSegment(field, 1.5, 1.5, 1.5, 1.5, 2.5, 1.5)).toBe(false);
+  faces.z[1 + 4 * (1 + 3)] = 1;
+  expect(fluidSegment(field, 1.5, 1.5, .5, 1.5, 1.5, 1.5)).toBe(false);
+});
+
 it('does not fabricate motion for invalid data, paused time or exhausted work budgets', () => {
   const field = grid(), positions = new Float32Array([.5, .5, .5]);
   expect(advectFlow(field, positions, 0, 0)).toBe('stationary'); expect(positions[0]).toBe(.5);

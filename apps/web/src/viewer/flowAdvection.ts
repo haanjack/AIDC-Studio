@@ -6,6 +6,7 @@ export interface FlowGrid {
   nx: number; ny: number; nz: number; cs: number;
   origin: { x: number; y: number; z: number };
   solid: Uint8Array;
+  blockedFaces?: { x: Uint8Array; y: Uint8Array; z: Uint8Array };
   vel: Float32Array | null;
   maxSpeed: number;
 }
@@ -63,6 +64,12 @@ export function fluidSegment(field: FlowGrid, x0: number, y0: number, z0: number
       if (subset & ~cross) continue;
       const a = i + (subset & 1 ? sx : 0), b = j + (subset & 2 ? sy : 0), c = k + (subset & 4 ? sz : 0);
       if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz || field.solid[a + nx * (b + ny * c)]) return false;
+      const faces = field.blockedFaces;
+      if (faces) {
+        if ((subset & 1) && faces.x[i + (sx > 0 ? 1 : 0) + (nx + 1) * (b + ny * c)] === 1) return false;
+        if ((subset & 2) && faces.y[a + nx * (j + (sy > 0 ? 1 : 0) + (ny + 1) * c)] === 1) return false;
+        if ((subset & 4) && faces.z[a + nx * (b + ny * (k + (sz > 0 ? 1 : 0)))] === 1) return false;
+      }
     }
     if (cross & 1) { i += sx; tx += stepX; }
     if (cross & 2) { j += sy; ty += stepY; }

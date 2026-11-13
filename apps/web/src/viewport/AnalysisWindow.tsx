@@ -8,20 +8,27 @@ import { Icon } from '../ui/icons.tsx';
 import { cfdGradientCss, valueGradientCss } from '../viewer/colormap.ts';
 import { ViewportPanes } from './ViewportPanes.tsx';
 import { ViewportToolbar } from './ViewportToolbar.tsx';
+import { useThermalExperiments } from '../app/thermalExperiments.ts';
+import type { ExperimentKind } from '@aidc/thermal';
 
 export function AnalysisWindow() {
   const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D } = useApp();
   const t = useT();
+  const experiments = useThermalExperiments();
+  const session = experiments.session;
+  const selected = !previewProject && session && !session.stale ? session.cases.find(c => c.kind === experiments.activeKind && c.status === 'done' && c.inputs.options.hallId === hallId) : undefined;
+  const result = selected?.result ?? thermal.result;
+  const metrics = selected?.result?.metrics ?? thermal.metrics;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const hall = project.halls.find((item) => item.id === hallId);
-  const field = useMemo(() => thermal.result?.options.hallId === hallId ? { ...thermal.result, provenance: 'solver' as const } : null, [thermal.result, hallId]);
+  const field = useMemo(() => result?.options.hallId === hallId ? { ...result, provenance: 'solver' as const } : null, [result, hallId]);
   const rack = useMemo(() => {
     if (colorMode === 'power') return rackPowerValues(project, hallId);
-    if (colorMode === 'inlet-temp') return inletValues(thermal.metrics);
+    if (colorMode === 'inlet-temp') return inletValues(metrics);
     return null;
-  }, [colorMode, project, hallId, thermal.metrics]);
+  }, [colorMode, project, hallId, metrics]);
   const legend = previewProject ? null : rack ? {
     label: colorMode === 'power' ? 'shell.legend.rackPower' : 'shell.legend.rackInlet',
     range: rack.range,
@@ -96,14 +103,19 @@ export function AnalysisWindow() {
           {previewProject && <span>{t('layout.review.ready')}</span>}
         </div>
         <div className="analysis-actions">
+          {!previewProject && session && !session.stale && <select aria-label={t('experiments.case')} data-experiment-view value={selected?.kind ?? ''} onChange={event => experiments.select((event.target.value || null) as ExperimentKind | null)}>
+            <option value="">{t('experiments.current')}</option>
+            {session.cases.filter(c => c.status === 'done').map(c => <option key={c.kind} value={c.kind}>{t(`experiments.kind.${c.kind}`)}</option>)}
+          </select>}
           {!previewProject && <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage} title={t('docs.export.screenshot')}><Icon name="camera" size={14} />PNG</button>}
           {!previewProject && <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>}
           <button className="btn sm" data-analysis-close onClick={closeAnalysis3D} autoFocus>{t('shell.analysis.close')}</button>
         </div>
       </header>
+      {selected && <div data-experiment-banner={selected.kind} className="caption" style={{ padding: '6px 14px' }}>{t(`experiments.kind.${selected.kind}`)} · {t(selected.result?.metrics.converged ? 'experiments.converged' : 'experiments.unconverged')} · {selected.inputs.options.cellSize} m · SHA256 {selected.sha256.slice(0, 12)}</div>}
       {exportError && <div className="analysis-export-error" role="alert">{exportError}</div>}
       <div className="viewport analysis-body">
-        <ViewportPanes analysis field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
+        <ViewportPanes analysis experiment={selected?.result ? { project: selected.inputs.project, result: selected.result } : undefined} field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
         <ViewportToolbar analysis />
         {legend && (
           <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>

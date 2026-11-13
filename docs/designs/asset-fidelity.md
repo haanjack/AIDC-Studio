@@ -71,7 +71,8 @@ Existing thermal options can express the following independent reruns, keeping t
 | Warmer supply air | `supplyAirC` | Inlet limits, RCI, return temperature |
 | Open containment | `overrides.containment = 'none'` | Recirculation and inlet-temperature change |
 | Missing blanking | `overrides.blanking = false` | Recirculation and inlet-temperature change |
-| Reduced cooling airflow | Per-unit `airflowOverridesM3s` | Hot spots, capacity/flow saturation, convergence |
+| Room cooler outage | `disabledCoolerIds`, retaining the failed cabinet/duct | Hot spots, remaining cooler duty, convergence |
+| Reduced room cooling | `roomCoolerScale` (capacity and maximum airflow together) | Capacity/flow saturation, convergence |
 | Utility/cooling capacity limit | Existing operations `grid-limit` / `cooling-limit` events | Admitted IT, curtailed energy, battery SOC |
 
 The existing power scenario engine also models utility loss and component failures. These analyses have
@@ -79,6 +80,18 @@ different assumptions and time scales. A capacity-limit timeline is not a transi
 validate experiments, save exact inputs, solver revision, convergence, result metrics and the compared
 field; reject stale results after the design changes. A missing CFD result must never be replaced with
 an invented particle field or an assumed temperature rise. Test a small row before a full facility.
+
+The Cooling panel now includes a baseline + four-alternative experiment runner. Its load case accounts
+for explicit rack load factors and heat overrides. Completed fields share the existing 3D camera;
+changed design/catalog/settings invalidate selection. Downloads contain frozen inputs, the effective
+catalog, solver version, SHA256, convergence, metrics and complete numerical fields. Session results
+are kept in memory; download them for retention.
+
+After building, run `npm run quality:experiments -- --channel chrome`. Replay a downloaded case with
+`npm run thermal:replay -- --input <experiments.json> --case baseline --output <report.json>`.
+The replay command verifies the input hash and solver version before calculating. An actual coarse
+reference test converged in all five cases and reproduced the baseline exactly; this does not establish
+calibration or grid independence for a real facility.
 
 ## Cross-platform renderer direction
 

@@ -40,6 +40,8 @@ export interface ScalarField {
   velocityScale?: number;
   /** 1 = solid */
   solid?: Uint8Array;
+  /** MAC face flags: 1 = blocked, including sub-voxel containment walls. */
+  blockedFaces?: { x: Uint8Array; y: Uint8Array; z: Uint8Array };
 }
 
 /** Camera pose in hall-local plan coordinates (x, y plan metres; z height above floor). yaw° = 0 looks toward +X, 90 toward +Y (CCW); pitch° > 0 looks up. */

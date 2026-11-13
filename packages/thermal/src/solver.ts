@@ -1120,6 +1120,7 @@ export class ThermalSolver {
       temperature,
       velocity,
       solid: new Uint8Array(c.solid),
+      blockedFaces: { x: c.flagU.slice(), y: c.flagV.slice(), z: c.flagW.slice() },
       metrics: this.metrics(true),
       options: c.options,
     };
