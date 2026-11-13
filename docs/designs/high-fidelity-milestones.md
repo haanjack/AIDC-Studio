@@ -1,5 +1,10 @@
 # High-fidelity digital twin delivery
 
+The user subsequently required Unreal runtime integration and comparison with the reference videos.
+M0–M7 below remain the completed Three.js/Blender foundation. The overall extended delivery is active
+and tracked in [Unreal milestones](unreal-fidelity-milestones.md); it is not complete without actual
+Unreal execution and the reference-shot acceptance evidence.
+
 Owner: coding agent, working toward the user's requested completion target.
 Started: 2026-11-13. This ledger records implementation and evidence, not just intentions.
 
