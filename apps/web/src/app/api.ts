@@ -113,8 +113,12 @@ export const api = {
   getProject: (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`).then((p) => (recordRev(p), p)),
   createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }).then((p) => (recordRev(p), p)),
-  saveProject: (p: Project) =>
-    request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) }).then((saved) => (recordRev(saved), saved)),
+  async saveProject(p: Project) {
+    await session.lockAcquisitions[p.id];
+    const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) });
+    recordRev(saved);
+    return saved;
+  },
   // v2-2: recoverable delete (moves to the server trash); the lock token goes along when this tab holds the edit lock
   deleteProject: (id: string) =>
     request<unknown>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE', headers: session.lockTokens[id] ? { 'x-aidc-lock': session.lockTokens[id] } : {} }),

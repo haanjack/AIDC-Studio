@@ -194,7 +194,10 @@ export const useCollab = create<CollabState>((set, get) => ({
         acquiring = null;
       }
     })();
-    return acquiring;
+    const pending = acquiring;
+    session.lockAcquisitions[id] = pending;
+    void pending.finally(() => { if (session.lockAcquisitions[id] === pending) delete session.lockAcquisitions[id]; });
+    return pending;
   },
   async release() {
     const app = useApp.getState();

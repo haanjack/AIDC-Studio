@@ -35,6 +35,8 @@ export const session = {
   /** projectId → updatedAt of the server copy this browser last loaded or saved (sent as If-Match) */
   baseRev: {} as Record<string, string>,
   lockTokens: safe(() => JSON.parse(sessionStorage.getItem(TOKENS_KEY) ?? '{}') as Record<string, string>, {}),
+  /** First-edit acquisition must finish before an autosave takes its token snapshot. */
+  lockAcquisitions: {} as Record<string, Promise<boolean>>,
   /** set by the collab module: asks the user for the shared secret (returns null when cancelled) */
   requestSecret: null as null | (() => string | null),
 };
