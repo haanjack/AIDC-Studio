@@ -2,9 +2,10 @@ import type {CatalogItem,CableType} from '../model/types.ts';
 import type {rackDeviceLayout} from './rackDevices.ts';
 import {rackPortLayout} from './rackPorts.ts';
 import {findNodeSpec} from '../catalog/seeds/index.ts';
+import {applyHybridGpuPorts,HYBRID_GPU_CHASSIS,serverCoolingProfile} from './serverChassis.ts';
 export type PortForm='rj45'|'sfp'|'qsfp'|'osfp'|'pluggable';
 export type PortRole='scale-out'|'frontend'|'storage'|'oob'|'network';
-export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';cage?:string;logicalLane?:number;logicalLanes?:number}
+export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number}
 export type RackDevice=ReturnType<typeof rackDeviceLayout>['devices'][number];
 const prefix={ 'scale-out':'be',frontend:'fe',storage:'st',oob:'oob',network:'P'} as const;
 export function portAddressName(address:string){return address.replace(/^U\d+:/,'').replace(/^N\d+:/,'').replace(/\/\d+$/,'');}
@@ -27,9 +28,9 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
   }
   // The generic switch BMC is distinct from data cages. Dense logical radices share estimated cages; this is not a verified breakout map.
   if(hasMgmt)ports.push({name:'mgmt0',role:'oob',form:'rj45',x:device.widthM*.42,z:0,...portOpening('rj45'),basis:'generic',cage:'mgmt'});
-  return {profile:'switch-bank' as const,ports,bands:[]};
+  return {profile:'switch-bank' as const,ports,bands:[],chassis:undefined,chassisCooling:undefined};
  }
- if(!['server','storage'].includes(device.kind))return {profile:'none' as const,ports,bands:[]};
+ if(!['server','storage'].includes(device.kind))return {profile:'none' as const,ports,bands:[],chassis:undefined,chassisCooling:undefined};
  const node=findNodeSpec(slot.componentRef??String(item.meta?.node??'')),c=component?.compute??item.compute;
  const nodes=Math.max(1,c?.nodesPerRack??(c?.gpusPerNode?Math.round(c.gpus/c.gpusPerNode):1)),layered=device.heightM>=.10;
  const roles=['scale-out','frontend','storage','oob'] as const;
@@ -51,7 +52,8 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
    ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic'});
   }
  }
- return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands};
+ const cooling=serverCoolingProfile(component&&(component.cooling||component.accelModule)?component:item),hybrid=applyHybridGpuPorts(device,ports,cooling);
+ return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined};
 }
 /** The medium chooses the attachment, independently from the network's color or purpose. */
 export function cableTermination(port:DeviceFacePort,cable:CableType|undefined){

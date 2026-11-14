@@ -81,6 +81,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   if (camera.nearM !== undefined) assert.ok(Math.abs(report.camera.near_m - camera.nearM) < 1e-5);
   if (camera.farM !== undefined) assert.ok(Math.abs(report.camera.far_m - camera.farM) < 1e-3);
   if (manifest.review.project) assert.deepEqual(report.project, manifest.review.project);
+  if (manifest.review.referenceServer) assert.deepEqual(report.reference_server,manifest.review.referenceServer);
   assert.ok(report.statistics.normal_mapped_materials > 0 && report.statistics.roughness_mapped_materials > 0);
   assert.equal(report.statistics.mesh_instances, gltf.nodes.filter(node => node.mesh !== undefined).length, 'Physical mesh instances were lost during native import/batching');
   assert.equal(report.statistics.equipment_identity_nodes, gltf.nodes.filter(node => node.extras?.equipmentId).length, 'Equipment identity metadata was lost during import');

@@ -25,7 +25,7 @@ try {
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'ko'));
   await page.goto(`${values.url.replace(/\/$/, '')}/asset-lab.html`);
   await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('[data-lab-stats]')?.textContent ?? ''), { timeout: 60_000 });
-  for (const view of ['aisle', 'server', 'tray', 'services', 'basket']) {
+  for (const view of ['aisle', 'server', 'serverRear', 'gpu', 'tray', 'services', 'basket']) {
     await page.locator(`[data-lab-view=${view}]`).click();
     // Allow control damping and shader compilation to settle before capturing an inspection image.
     await page.waitForTimeout(1000);

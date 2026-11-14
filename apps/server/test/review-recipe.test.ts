@@ -12,3 +12,8 @@ it('records the actual orbit pose and output pixels without retaining mutable re
   expect(recipe.quality.adaptive).toBe(false);
   expect(() => reviewRecipe('aisle', { position: [NaN, 0, 0], target: [0, 0, 0], verticalFovDeg: 46 }, 100, 100, GRAPHICS_PRESETS.presentation, 1.5)).toThrow();
 });
+
+it('inspects the upper GPU and lower NIC tiers on the same assembled exterior scene',()=>{
+ const recipe=reviewRecipe('gpu',{...REVIEW_VIEWS.gpu,verticalFovDeg:46},1042,586,GRAPHICS_PRESETS.presentation,1.5);
+ expect(recipe.representation).toBe('generic-visual-reference');expect(recipe.views).toEqual(REVIEW_VIEWS);
+});

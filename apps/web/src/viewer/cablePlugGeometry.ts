@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type {RackCableGroup} from '@aidc/core';
 /** Generic pluggable housings. Physical medium drives the shape, separately from role colors. */
-export function cablePlugGeometry(group:RackCableGroup){
+export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotationDeg'|'termination'>){
  const metal:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[],optic:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],boot:THREE.BufferGeometry[]=[];
  const origin=new THREE.Vector3(group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y),a=group.rotationDeg*Math.PI/180;
  const axis=new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),t=group.termination;

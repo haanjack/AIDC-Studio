@@ -39,6 +39,12 @@ godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/absolute/pa
 PNG/GLB로 저장하세요. 랙/U/포트 치수에 맞춘 섀시, 관통 환기구, 모서리, 손잡이, 개방형
 트레이, 지지대와 케이블 재킷을 제공합니다. 제조사 CAD나 설치 케이블 전수 모델은 아닙니다.
 
+**예시 서버**에서 수랭·공랭을 선택하면 각 카탈로그의 실제 노드 높이와 랙당 대수로 바뀝니다.
+현재 비교 예시는 같은 8GPU 노드의 수랭 4U·177.8mm·8대/랙, 공랭 10U·444.5mm·4대/랙입니다.
+이는 카탈로그 계획 프리셋이며 제조사 전체의 표준 높이나 한도가 아닙니다. **GPU·NIC 층 구분**에서
+상단 GPU 트레이, 중간 RoCE·IB 카드, 하단 약 1U CPU·Host/IPMI 구획을 확인할 수 있습니다.
+수랭은 냉각수 커플링과 서비스 패널, 공랭은 큰 흡기 구역과 팬 트레이가 구분됩니다.
+
 Blender는 자산 제작과 Cycles 정지 영상에, Three.js는 현재 앱의 편집·분석에 사용합니다.
 GLB를 공통 전달 형식으로 쓰며, Blender가 Three.js 내부에서 실행되는 구조는 아닙니다.
 저장한 GLB를 다음과 같이 렌더링할 수 있습니다. Blender 실행 파일이 PATH에 있어야 합니다.
@@ -48,16 +54,16 @@ blender --background --factory-startup --python-exit-code 1 --python engines/ble
 ```
 
 검토 장면의 GLB에는 실제 카메라와 출력 크기가 들어갑니다. 렌더 스크립트는 입력을 SHA256
-파일명으로 보존하고 사용 장치·해상도·샘플·시간을 기록합니다. 일반 프로젝트 GLB에는 검토
-카메라가 없으므로 스크립트의 기본 카메라를 사용하거나 Blender에서 구도를 조절해야 합니다.
+파일명으로 보존하고 사용 장치·해상도·샘플·시간을 기록합니다. 일반 프로젝트 GLB에도 실제
+카메라 정보가 포함됩니다. 카메라 정보가 없는 외부 GLB는 기본 카메라를 사용하거나 Blender에서 구도를 조절해야 합니다.
 
-Unreal은 실시간 고품질 뷰를 별도 런타임으로 추가할 때의 선택지입니다. 브라우저와 연결하려면
-데이터 동기화나 Pixel Streaming 구성이 필요합니다. macOS용 Unreal Editor와 Apple Silicon의
-Blender Metal 렌더링은 지원되지만, Unreal의 Lumen·Nanite 지원 조건은 칩과 버전에 따라
-다릅니다. 이번 환경에서 검증한 경로는 Windows Chrome과 Blender CPU Cycles입니다.
-Mac/Metal, Unreal 실행과 스트리밍 연동은 검증하지 않았습니다.
-공식 설명: [Unreal macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine),
-[Pixel Streaming](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-pixel-streaming-in-unreal-engine),
+현재 네이티브 뷰는 Godot을 사용합니다. 자산 검토에서 **비교 장면 패키지**를 내려받아 풀고
+`godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/절대경로/handoff.json --quality=high`
+로 실행합니다. `normal`과 `high`는 같은 형상에 서로 다른 렌더링 효과를 적용하며 호환 렌더러는
+지원하지 않는 효과를 끕니다. 현재는 장면 파일 전달 방식이고, 앱의 실시간 갱신과 CFD·what-if의
+네이티브 재생 연동은 별도 진행 단계입니다. Windows Chrome, Blender CPU Cycles와 Godot의
+Vulkan·OpenGL 실행을 검증했습니다. Mac 실행은 아직 검증하지 않았습니다.
+공식 설명: [Godot 렌더러](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html),
 [Blender GPU 렌더링](https://docs.blender.org/manual/en/5.1/render/cycles/gpu_rendering.html).
 
 **냉각 → CFD-lite**에서 격자와 조건을 정하고 실행합니다. 완료 후 **3D 분석**을 열고 **기류**를

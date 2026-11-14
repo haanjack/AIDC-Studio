@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type {ServerCoolingProfile} from '@aidc/core';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
@@ -9,6 +10,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { exportSceneGlb } from './assets/exportGlb.ts';
 import JSZip from 'jszip';
 import { ReferenceAisle } from './assets/ReferenceAisle.tsx';
+import {referenceServerSpec,referenceViewpoints} from './assets/referenceServers.ts';
 import { REVIEW_VIEWS as views, reviewRecipe, type ReviewView, type ReviewCamera } from './assets/reviewRecipe.ts';
 import { sceneHandoff, type ReferenceRequest } from './assets/sceneHandoff.ts';
 import { ReferenceCompareControls, ReferencePlayer } from './ReferenceCompare.tsx';
@@ -19,17 +21,17 @@ import { useApp } from '../store/appStore.ts';
 import '../styles/theme.css';
 import './assetLab.css';
 
-function LabCamera({ view, pose, enabled = true }: { view: ReviewView; pose: React.RefObject<(() => ReviewCamera) | null>; enabled?: boolean }) {
+function LabCamera({ view, viewpoints,pose, enabled = true }: { view: ReviewView;viewpoints:typeof views; pose: React.RefObject<(() => ReviewCamera) | null>; enabled?: boolean }) {
   const camera = useThree(s => s.camera);
   const controls = useRef<OrbitControlsImpl>(null);
   useEffect(() => {
-    camera.position.set(...views[view].position);
-    controls.current?.target.set(...views[view].target);
+    camera.position.set(...viewpoints[view].position);
+    controls.current?.target.set(...viewpoints[view].target);
     controls.current?.update();
-    const read = () => ({ position: camera.position.toArray(), target: controls.current?.target.toArray() ?? [...views[view].target], verticalFovDeg: (camera as THREE.PerspectiveCamera).fov });
+    const read = () => ({ position: camera.position.toArray(), target: controls.current?.target.toArray() ?? [...viewpoints[view].target], verticalFovDeg: (camera as THREE.PerspectiveCamera).fov });
     pose.current = read;
     return () => { if (pose.current === read) pose.current = null; };
-  }, [camera, view, pose]);
+  }, [camera, view,viewpoints, pose]);
   return <OrbitControls ref={controls} makeDefault enabled={enabled} minDistance={.15} maxDistance={15} maxPolarAngle={Math.PI * .49} />;
 }
 
@@ -59,7 +61,9 @@ function AssetLab() {
   const t = useT();
   const locale = useApp(s => s.uiLocale);
   const [preset, setPreset] = useState<GraphicsPreset>('presentation');
-  const [view, setView] = useState<ReviewView>('aisle');
+  const [view, setView] = useState<ReviewView>(()=>{const requested=new URLSearchParams(window.location.search).get('view');return requested&&Object.hasOwn(views,requested)?requested as ReviewView:'aisle';});
+  const [referenceCooling,setReferenceCooling]=useState<ServerCoolingProfile>(()=>new URLSearchParams(window.location.search).get('cooling')==='air'?'air':'liquid');
+  const serverReference=useMemo(()=>referenceServerSpec(referenceCooling),[referenceCooling]),viewpoints=useMemo(()=>referenceViewpoints(referenceCooling),[referenceCooling]);
   const [stats, setStats] = useState({ fps: 0, triangles: 0 });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [comparing, setComparing] = useState(false);
@@ -76,7 +80,9 @@ function AssetLab() {
     try {
       const canvas = document.querySelector('canvas');
       if (!canvas || !pose.current) throw new Error('Review scene is not ready');
-      root.current.userData.aidcReview = reviewRecipe(view, pose.current(), canvas.width, canvas.height, options, dpr);
+      const recipe=reviewRecipe(view, pose.current(), canvas.width, canvas.height, options, dpr);
+      recipe.views=structuredClone(viewpoints);recipe.referenceServer=structuredClone(serverReference.summary);
+      root.current.userData.aidcReview=recipe;
       // Read camera/PNG before yielding; controls and quality changes are disabled during export.
       const png = bundle ? canvas.toDataURL('image/png') : null;
       const result = await exportSceneGlb(root.current);
@@ -99,7 +105,11 @@ function AssetLab() {
       <label>{t('settings.graphics.preset')}<select value={preset} disabled={busy} data-lab-preset onChange={e => setPreset(e.target.value as GraphicsPreset)}>
         {(Object.keys(GRAPHICS_PRESETS) as GraphicsPreset[]).map(key => <option key={key} value={key}>{t(`settings.graphics.${key}`)}</option>)}
       </select></label>
+      <label>{t('assetLab.referenceServer')}<select data-lab-cooling value={referenceCooling} disabled={busy} onChange={e=>setReferenceCooling(e.target.value as ServerCoolingProfile)}><option value="liquid">{t('assetLab.liquid')}</option><option value="air">{t('assetLab.air')}</option></select></label>
+      <small data-lab-reference-size>{t('assetLab.nodeHeight')}: {serverReference.summary.units}{serverReference.summary.unit} · {(serverReference.summary.nodeHeightM*1000).toFixed(1)} mm · {t('assetLab.nodesPerRack')}: {serverReference.summary.nodesPerRack}</small>
+      <small>{t('assetLab.planningPreset')}</small>
       <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(`assetLab.${key}`)}</button>)}</div>
+      {view==='gpu'&&<p role="status" data-lab-gpu-hint>{t('assetLab.gpuHint')}</p>}
       <ReferenceCompareControls enabled={comparing} onEnabled={setComparing} reference={reference} onChange={setReference} disabled={busy} />
       <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Godot / Blender</dd></dl>
       <div className="asset-lab-metrics" data-lab-stats>{stats.fps.toFixed(0)} FPS · {(stats.triangles / 1000).toFixed(0)}k △ · {Math.round(dpr * 100)}%</div>
@@ -125,8 +135,8 @@ function AssetLab() {
         {options.adaptive && <PerformanceMonitor onDecline={() => setDpr(d => Math.max(.5, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <hemisphereLight args={['#dce8f5', '#303335', .65]} />
         <directionalLight position={[-3, 6, -4]} intensity={2} castShadow shadow-mapSize={[options.shadows || 512, options.shadows || 512]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.008} />
-        <group ref={root}><ReferenceAisle detailed={options.detailed} /></group>
-        <LabCamera view={view} pose={pose} enabled={!busy} />
+        <group ref={root}><ReferenceAisle detailed={options.detailed} cooling={referenceCooling}/></group>
+        <LabCamera view={view} viewpoints={viewpoints} pose={pose} enabled={!busy} />
         {fxLevel < 2 ? <PostFX detailed={options.detailed} ao={options.ao && fxLevel === 0} aoHalfRes={!options.detailed} onBlackFrame={() => setFxLevel(level => Math.min(2, level + 1))} /> : <PlainRender />}
       </Canvas>
       <span className="asset-lab-help">{t('assetLab.controls')}</span>

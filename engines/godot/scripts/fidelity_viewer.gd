@@ -221,6 +221,9 @@ func _build_ui() -> void:
 	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
 	var box := VBoxContainer.new(); panel.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
+	if manifest.review.get("referenceServer") is Dictionary:
+		var reference: Dictionary = manifest.review.referenceServer
+		var source := Label.new(); source.text = "%s · %d%s node · %.1f mm\n%d nodes per rack · %d GPUs per node\nCatalog planning preset" % [str(reference.cooling).capitalize(), int(reference.units), str(reference.unit), float(reference.nodeHeightM) * 1000.0, int(reference.nodesPerRack), int(reference.gpusPerNode)]; box.add_child(source)
 	if manifest.review.get("representation") == "project-hall":
 		var source := Label.new(); source.text = "%s · %s\nRevision %s" % [manifest.review.project.id, manifest.review.project.hallName, manifest.review.project.revision]; box.add_child(source)
 	var options := OptionButton.new(); options.add_item("Normal"); options.add_item("High")
@@ -295,6 +298,7 @@ func _capture() -> void:
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
 		"project": manifest.review.get("project"),
+		"reference_server": manifest.review.get("referenceServer"),
 		"lighting": manifest.lighting, "room": manifest.room,
 		"features": features, "statistics": statistics, "output": _capture_path,
 		"cable_color_codes": cable_colors,

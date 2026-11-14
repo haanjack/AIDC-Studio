@@ -46,10 +46,11 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G0b | Renderer-neutral scene/camera/reference package | Contract/graph/provenance tests, browser ZIP and matching PNG/GLB camera | `31bf73b` |
 | G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | `4c30bd5` |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
+| G2a | Original server exterior, cooling/height and GPU/NIC/host tier distinction | Catalog dimensions/port alignment tests, browser variant switching and native matrices | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
-| G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | Verified; committing |
-| G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | Verified; committing |
+| G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
+| G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
@@ -155,7 +156,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 - G5a is a usable scene-file handoff. It does not complete G5b's solved fields, what-if identity,
   stale/cancel handling or launch/live-update workflow, nor G2/G3's visual/navigation acceptance.
 
-## Primary technical references checked 2026-11-13
+## G2 prototype checkpoint
 
 G2 prototype checkpoint (2026-11-14): six opposing racks, 1.5 m clear aisle and a 1.7 m
 camera now share room bounds, six ceiling-light positions and exact per-socket reference
@@ -169,6 +170,49 @@ compatibility fallback. These are short stationary measurements, not a facility 
 Visual inspection and user feedback reject the current generic server/rack/wiring shape
 quality. G2 visual acceptance remains open. Next priority is an original Dell/Supermicro
 inspired chassis, especially credible connector placement shared with the cable anchors.
+
+## G2a server exterior, cooling and height
+
+The current scope is exterior geometry. An upper GPU tray, middle RoCE/IB adapter tier and
+bottom approximately 1U CPU/host tray are distinct. Rear BMC/USB/VGA share the host level.
+No internal module layout or cutaway is included. Original details and the official air/DLC
+reference inspection are documented in [server-hybrid-chassis.md](server-hybrid-chassis.md).
+
+The asset lab selects two existing eight-GPU-node planning presets: liquid 4U / 177.8 mm /
+8 nodes per rack; air 10U / 444.5 mm / 4 nodes per rack. The same catalog/U map supplies
+all geometry and cable sockets. Height is not a graphics scale or a universal cooling rule.
+Liquid service covers/couplings/auxiliary fans differ from air intake/fan trays. Accelerator
+module classification takes precedence over rack liquid heat-capture fraction.
+
+Focused checks passed: 11 files / 48 tests, including real front/rear plate ray tests in both
+geometry modes, rotated sockets/exits, separate GPU/NIC/host bounds, 1U host dimensions,
+catalog heights/populations, rear-door classification and paths outside chassis bodies.
+Full package typecheck and web production build passed. Actual Chrome selector round-trip, portable ZIP and source
+PBR/camera checks passed for both profiles at 1042×586, with no browser errors:
+
+- Liquid: `_workspace/handoff-review/2026-11-14T05-32-16-049Z/`, source SHA256
+  `7d16e5d3448d6a6f65b09370688203c366aff9349df9490c5f2bd5c0462df0f6`.
+- Air: `_workspace/handoff-review/2026-11-14T05-32-25-801Z/`, source SHA256
+  `5ce3cc30b5882d407d3fed70137922cda2aedf4a11284112d973486434c7dd93`.
+
+Actual Godot normal/high/OpenGL compatibility matrices for both variants passed at
+`_workspace/server-cooling-review/2026-11-14T05-49-34-734Z/`. Source hashes, camera,
+1042×586 output, physical instance/material counts, cable albedos and cooling/height/population
+metadata agree with the browser packages. Same AMD Radeon 8060S GPU, after warmup:
+
+| Profile | Liquid GPU mean / wall mean | Air GPU mean / wall mean |
+| --- | --- | --- |
+| Normal | 2.82 / 3.78 ms | 3.80 / 4.81 ms |
+| High | 3.84 / 4.85 ms | 5.05 / 6.03 ms |
+| Compatibility | 6.61 / 6.78 ms | 10.93 / 11.10 ms |
+
+These are short stationary views, not whole-facility or walkthrough frame-rate promises.
+Actual images were inspected for the shorter DLC service-panel/coupling profile and taller
+air intake/fan profile. The known Forward+ texture-RID shutdown warning remains documented.
+G2's GI comparison and overall visual acceptance remain open; these exterior checks do
+not establish Omniverse parity.
+
+## Primary technical references checked 2026-11-13
 
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)

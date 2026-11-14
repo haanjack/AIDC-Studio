@@ -25,10 +25,10 @@ it('keeps all eight GPU NIC leads in overview at exactly the detailed-view socke
 it('adds projecting server handles and perforated service cassettes without moving or blocking the cable sockets',()=>{
  const p=createShowcaseProject(),rack=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-8x')!,item=findCatalogItem(rack.catalogId)!,map=rackSlotMap(item,undefined,findCatalogItem),device=rackDeviceLayout(item,map,findCatalogItem).devices.find(d=>d.kind==='server')!,panel=rackDevicePortPanel(item,device,findCatalogItem);
  const relief=serverFaceRelief(device,panel),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),objects=relief.map(p=>{const m=new THREE.Mesh(p.geometry,material);m.updateMatrixWorld();return m;});
- expect(relief.filter(p=>p.kind==='cassette')).toHaveLength(11);
+ expect(relief.filter(p=>p.kind==='pcie-bracket')).toHaveLength(10);
  const bounds=new THREE.Box3();for(const p of relief){p.geometry.computeBoundingBox();bounds.union(p.geometry.boundingBox!);expect([...p.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);}
- expect(bounds.min.z).toBeLessThanOrEqual(-.05);expect(relief.some(p=>p.kind==='handle-grip')).toBe(true);
- const ray=new THREE.Raycaster();for(const port of panel.ports){ray.set(new THREE.Vector3(port.x,port.z,-.15),new THREE.Vector3(0,0,1));expect(ray.intersectObjects(objects)).toHaveLength(0);}
+ expect(bounds.min.z).toBeLessThanOrEqual(-.05);expect(relief.some(p=>p.kind==='pull-grip')).toBe(true);
+ const ray=new THREE.Raycaster();for(const port of panel.ports){const rear=port.face==='rear',faceObjects=objects.filter((_,i)=>(relief[i].face==='rear')===rear);ray.set(new THREE.Vector3(port.x,port.z,rear?.15:-.15),new THREE.Vector3(0,0,rear?-1:1));expect(ray.intersectObjects(faceObjects)).toHaveLength(0);}
  // A ray beside a cage hits the projecting cassette face, showing that its relief is actual geometry.
  const port=panel.ports.find(p=>p.role==='scale-out')!;ray.set(new THREE.Vector3(port.x+.014,port.z,-.15),new THREE.Vector3(0,0,1));const hit=ray.intersectObjects(objects)[0];expect(hit).toBeDefined();expect(hit.point.z).toBeLessThan(-.009);
  relief.forEach(p=>p.geometry.dispose());material.dispose();

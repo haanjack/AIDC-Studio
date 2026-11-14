@@ -4,6 +4,7 @@ import {findCatalogItem} from '../catalog/catalog.ts';
 import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
 import {rackDeviceLayout} from '../layout/rackDevices.ts';
 import {rackDevicePortPanel,portAddressName,cableTermination} from '../layout/rackPortPanel.ts';
+import {rackDeviceSocket} from '../layout/serverChassis.ts';
 import {frontVector} from '../model/geometry.ts';
 import {cableRunPaths} from '../layout/geometry3d.ts';
 import {cableViewRows} from './cableView.ts';
@@ -46,7 +47,8 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis){
   const panel=panels.get(panelKey);
   let point:Vec3|undefined,entry:Vec3|undefined;
   if(rack&&item&&map&&slot&&device){
-   const front=frontVector(rack.rotationDeg),x=rack.position.x+front.x*(device.frontM+.001),y=rack.position.y+front.y*(device.frontM+.001),base=rack.elevation??0;
+   const bank=panel?.ports.find(p=>p.name===portAddressName(endpoint.port)),distance=device.frontM-(bank?.face==='rear'?device.depthM+.001:-.001);
+   const front=frontVector(rack.rotationDeg),x=rack.position.x+front.x*distance,y=rack.position.y+front.y*distance,base=rack.elevation??0;
    point={x,y,z:base+device.centerM};
    entry={x,y,z:base+item.dims.h+.12};
   }
@@ -83,24 +85,29 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   const rack=end.rack!,a=rack.rotationDeg*Math.PI/180;
   const bank=end.panel!.ports.find(p=>p.name===portAddressName(end.endpoint.port))!;
   if(!bank)return undefined;
-  return {point:{x:end.point!.x+Math.cos(a)*bank.x,y:end.point!.y+Math.sin(a)*bank.x,z:end.point!.z+bank.z},bank};
+  const socket=rackDeviceSocket(end.device!,bank),base=rack.elevation??0;
+  return {point:{x:rack.position.x+Math.cos(a)*socket.x-Math.sin(a)*socket.y,y:rack.position.y+Math.sin(a)*socket.x+Math.cos(a)*socket.y,z:base+socket.z},bank,rotationDeg:(rack.rotationDeg+socket.rotationDeg)%360};
  };
  const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
   const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
-  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},front=frontVector(rack.rotationDeg),portFace=face(end)!,portIndex=end.panel!.ports.indexOf(portFace.bank);
+  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!,front=frontVector(portFace.rotationDeg),portIndex=end.panel!.ports.indexOf(portFace.bank);
   const termination=cableTermination(portFace.bank,catalog.cables.get(row.cableTypeId)),socketPoint=portFace.point;
   const port={x:socketPoint.x+front.x*termination.exitM,y:socketPoint.y+front.y*termination.exitM,z:socketPoint.z},out={x:port.x+front.x*.16,y:port.y+front.y*.16,z:port.z},sag={...out,z:out.z-.06};
   const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
   const manager=(item.dims.w/2-.04)*(local||portFace.bank.x>=0?1:-1),depth=.16+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035+(portIndex%6)*.009;
-  const side={x:end.point!.x+right.x*manager+front.x*depth,y:end.point!.y+right.y*manager+front.y*depth,z:sag.z},top={...side,z:end.entry!.z};
+  const faceCenter={x:socketPoint.x-right.x*portFace.bank.x,y:socketPoint.y-right.y*portFace.bank.x};
+  const side={x:faceCenter.x+right.x*manager+front.x*depth,y:faceCenter.y+right.y*manager+front.y*depth,z:sag.z},top={...side,z:end.entry!.z};
   const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
   const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
   // Both halves of a local patch meet in the same side manager; no trip through an overhead tray.
   const localDepth=.19+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035;
-  const junction=peerPoint?{x:end.point!.x+right.x*manager+front.x*localDepth,y:end.point!.y+right.y*manager+front.y*localDepth,z:(port.z+peerPoint.z)/2-.06}:undefined;
-  if(junction){side.x=junction.x;side.y=junction.y;}
-  const points=junction?[port,out,sag,side,junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
-  return {rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:rack.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination};
+  // Opposite-face local patches join above the chassis, rather than crossing through its body.
+  const oppositeFace=peer?.panel&&peer.device?(face(peer)?.bank.face==='rear')!==(portFace.bank.face==='rear'):false;
+  const junction=peerPoint?{x:rack.position.x+right.x*manager,y:rack.position.y+right.y*manager,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.06}:undefined;
+  if(junction&&!oppositeFace){junction.x=faceCenter.x+right.x*manager+front.x*localDepth;junction.y=faceCenter.y+right.y*manager+front.y*localDepth;}
+  if(junction&&!oppositeFace){side.x=junction.x;side.y=junction.y;}
+  const points=junction?[port,out,sag,side,...(oppositeFace?[top]:[]),junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
+  return {rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination};
  });
  return {groups:result,unknown:unknown.size,omitted:Math.max(0,groups.size-limit)};
 }

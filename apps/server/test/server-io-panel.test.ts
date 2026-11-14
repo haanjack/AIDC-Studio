@@ -5,15 +5,17 @@ import {rackFrontPanelGeometry} from '../../web/src/viewer/rackFrontPanelGeometr
 import {cablePlugGeometry} from '../../web/src/viewer/cablePlugGeometry.ts';
 import {equipmentModelGroups} from '../../web/src/viewer/equipmentModelGroups.ts';
 import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
+import {rackPatchPath} from '../../web/src/viewer/cableGeometry.ts';
 const project=createShowcaseProject(),analysis=analyzeProject(project),rack=project.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-8x')!,item=findCatalogItem(rack.catalogId)!,map=rackSlotMap(item,undefined,findCatalogItem),device=rackDeviceLayout(item,map,findCatalogItem).devices.find(d=>d.kind==='server')!,panel=rackDevicePortPanel(item,device,findCatalogItem);
 
-it('centers all eight independent RDMA cages and separates the frontend, storage and BMC service decks',()=>{
+it('groups eight front RDMA cages in four paired risers, separates host/storage cards and moves BMC to the rear',()=>{
  const rdma=panel.ports.filter(p=>p.role==='scale-out').sort((a,b)=>a.x-b.x);expect(rdma).toHaveLength(8);expect(panel.profile).toBe('layered-io');
  expect(rdma.reduce((x,p)=>x+p.x,0)/8).toBeCloseTo(0,10);
  for(let i=0;i<4;i++)expect(rdma[i].x).toBeCloseTo(-rdma[7-i].x,10);
- const gaps=rdma.slice(1).map((p,i)=>p.x-rdma[i].x);for(const gap of gaps)expect(gap).toBeCloseTo(gaps[0],10);
- const z=(role:string)=>panel.ports.find(p=>p.role===role)!.z;
- expect(z('scale-out')).toBeGreaterThan(z('frontend'));expect(z('frontend')).toBeGreaterThan(z('storage'));expect(z('storage')).toBeGreaterThan(z('oob'));
+ const gaps=rdma.slice(1).map((p,i)=>p.x-rdma[i].x);expect(gaps[1]).toBeGreaterThan(gaps[0]*1.4);expect(gaps[5]).toBeGreaterThan(gaps[6]*1.4);
+ expect(panel.chassis).toBe('hybrid-gpu/1');expect(rdma.every(p=>p.face==='front')).toBe(true);
+  expect(panel.ports.filter(p=>p.role==='frontend'||p.role==='storage').every(p=>p.z<rdma[0].z)).toBe(true);
+ expect(panel.ports.filter(p=>p.role==='oob').every(p=>p.face==='rear')).toBe(true);
  expect(panel.ports.filter(p=>p.role==='frontend')).toHaveLength(2);expect(panel.ports.filter(p=>p.role==='storage')).toHaveLength(2);expect(panel.ports.find(p=>p.role==='oob')!.form).toBe('rj45');
 });
 
@@ -25,9 +27,44 @@ it('cuts real holes through the metal face at every declared cage and leaves met
 });
 
 it('keeps the completed rack shell, device chassis and deck partitions clear of the port mouth',()=>{
- const model=rackDetailModel(item,map,findCatalogItem),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),objects=model.parts.map(p=>{const mesh=new THREE.Mesh(p.geometry,material);mesh.updateMatrixWorld();return mesh;}),ray=new THREE.Raycaster();
- for(const port of panel.ports){ray.set(new THREE.Vector3(port.x,device.centerM+port.z,-device.frontM-.12),new THREE.Vector3(0,0,1));const hits=ray.intersectObjects(objects);expect(hits.length).toBeGreaterThan(0);expect(hits[0].distance).toBeGreaterThan(.14);}
+ for(const detailed of [false,true]){
+ const model=rackDetailModel(item,map,findCatalogItem,detailed),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),objects=model.parts.map(p=>{const mesh=new THREE.Mesh(p.geometry,material);mesh.updateMatrixWorld();return mesh;}),ray=new THREE.Raycaster();
+ for(const port of panel.ports){const rear=port.face==='rear',mouth=-device.frontM+(rear?device.depthM:0);ray.set(new THREE.Vector3(port.x,device.centerM+port.z,mouth+(rear?.12:-.12)),new THREE.Vector3(0,0,rear?-1:1));const hits=ray.intersectObjects(objects);expect(hits.length).toBeGreaterThan(0);expect(hits[0].distance,`${port.name}: ${(hits[0].object as THREE.Mesh).geometry.userData.component}`).toBeGreaterThan(.14);}
  for(const part of model.parts){part.geometry.dispose();for(const m of Array.isArray(part.material)?part.material:[part.material])m.dispose();}material.dispose();
+ }
+});
+
+it.each([0,90,180,270] as const)('keeps front and rear cable sockets/exits aligned after a %s degree rack rotation',rotationDeg=>{
+ const rotated=structuredClone(project),placed=rotated.equipment.find(e=>e.id===rack.id)!;
+ placed.rotationDeg=rotationDeg;placed.position={x:9.25,y:6.5};placed.elevation=.25;
+ const groups=rackCableGroups(rotated,analysis,rack.hallId,{rackIds:[rack.id],detail:true,portsOnly:true}).groups.filter(g=>g.uStart===device.slot.uStart);
+ expect(groups.some(g=>g.port?.endsWith(':bmc'))).toBe(true);
+ const a=rotationDeg*Math.PI/180;
+ for(const g of groups){
+  const p=panel.ports.find(p=>p.name===portAddressName(g.port!))!,rear=p.face==='rear',depth=device.frontM-(rear?device.depthM+.001:-.001),s=g.socketPoint;
+  expect(s.x).toBeCloseTo(9.25+Math.cos(a)*p.x-Math.sin(a)*depth,8);
+  expect(s.y).toBeCloseTo(6.5+Math.sin(a)*p.x+Math.cos(a)*depth,8);
+  expect(s.z).toBeCloseTo(.25+device.centerM+p.z,8);
+  expect(g.rotationDeg).toBe((rotationDeg+(rear?180:0))%360);
+  const vector=new THREE.Vector3(g.points[0].x-s.x,g.points[0].z-s.z,-g.points[0].y+s.y),exit=new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)).multiplyScalar(rear?-1:1);
+  expect(vector.normalize().dot(exit)).toBeCloseTo(1,8);
+ }
+});
+
+it('joins a synthetic local front/rear service patch above the cabinet without crossing a server body',()=>{
+ // Isolates the physical routing contract; network compatibility is tested by the cabling engine.
+ const copy=structuredClone(analysis),source=copy.network.cablePlan!.rows.find(r=>r.fabricKey==='oob')!;
+ const row={...source,fromEndpoint:{equipmentId:rack.id,port:`U${device.slot.uStart}:bmc`},toEndpoint:{equipmentId:rack.id,port:`U${device.slot.uStart}:fe0`}};
+ copy.network.cablePlan!.rows=[row];
+ const groups=rackCableGroups(project,copy,rack.hallId,{detail:true,portsOnly:true}).groups;
+ expect(groups).toHaveLength(2);expect(groups.every(g=>g.routing==='local')).toBe(true);
+ expect(groups[0].points.at(-1)).toEqual(groups[1].points.at(-1));
+ expect(groups[0].points.at(-1)!.z).toBeGreaterThan((rack.elevation??0)+item.dims.h);
+ const a=rack.rotationDeg*Math.PI/180;
+ for(const g of groups)for(const v of rackPatchPath(g.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y))).getPoints(500)){
+  const dx=v.x-rack.position.x,dy=-v.z-rack.position.y,x=Math.cos(a)*dx+Math.sin(a)*dy,depth=-Math.sin(a)*dx+Math.cos(a)*dy,z=v.y-(rack.elevation??0);
+  expect(Math.abs(x)<device.widthM/2-.001&&z>device.baseM&&z<device.baseM+device.heightM&&depth>device.frontM-device.depthM&&depth<device.frontM).toBe(false);
+ }
 });
 
 it('matches the same hole layout at rotated racks and starts each cable beyond its plug, outside the metal',()=>{
@@ -35,10 +72,13 @@ it('matches the same hole layout at rotated racks and starts each cable beyond i
  const node=view.groups.filter(g=>g.uStart===device.slot.uStart),be=node.filter(g=>g.port?.includes(':be'));expect(be).toHaveLength(8);
  const a=rack.rotationDeg*Math.PI/180;
  for(const group of node){const port=panel.ports.find(p=>p.name===portAddressName(group.port!))!,socket=group.socketPoint,end=group.points[0];
-  expect(socket.x).toBeCloseTo(rack.position.x+Math.cos(a)*port.x-Math.sin(a)*(device.frontM+.001));
-  expect(socket.y).toBeCloseTo(rack.position.y+Math.sin(a)*port.x+Math.cos(a)*(device.frontM+.001));
+  const depth=device.frontM-(port.face==='rear'?device.depthM+.001:-.001);
+  expect(socket.x).toBeCloseTo(rack.position.x+Math.cos(a)*port.x-Math.sin(a)*depth);
+  expect(socket.y).toBeCloseTo(rack.position.y+Math.sin(a)*port.x+Math.cos(a)*depth);
   expect(socket.z).toBeCloseTo((rack.elevation??0)+device.centerM+port.z);
   expect(Math.hypot(end.x-socket.x,end.y-socket.y)).toBeCloseTo(group.termination.exitM);expect(end.z).toBeCloseTo(socket.z);
+  const outward=port.face==='rear'?-1:1;
+  expect((end.x-socket.x)*(-Math.sin(a))+(end.y-socket.y)*Math.cos(a)).toBeCloseTo(outward*group.termination.exitM,8);
  }
  const focus=rackCableGroups(project,analysis,rack.hallId,{connectionKey:analysis.network.cablePlan!.rows.find(r=>r.state==='active'&&r.fromEndpoint.equipmentId===rack.id)!.connectionKey,detail:true});
  const f=focus.groups.find(g=>g.rackId===rack.id)!;expect(f.socketPoint).toEqual(view.groups.find(g=>g.port===f.port)!.socketPoint);

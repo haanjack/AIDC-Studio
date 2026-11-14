@@ -1,0 +1,69 @@
+import type {DeviceFacePort, RackDevice} from './rackPortPanel.ts';
+import type {CatalogItem} from '../model/types.ts';
+
+export const HYBRID_GPU_CHASSIS = 'hybrid-gpu/1' as const;
+export interface ChassisRegion {x:number; z:number; widthM:number; heightM:number}
+export type ServerCoolingProfile='liquid'|'air';
+/** Module cooling takes precedence: a rear-door heat exchanger does not make air-cooled GPUs DLC. */
+export function serverCoolingProfile(item:CatalogItem):ServerCoolingProfile{
+  if(item.accelModule?.cooling==='air')return 'air';
+  if(item.accelModule?.cooling==='liquid')return 'liquid';
+  return (item.cooling?.liquidFraction??0)>.5?'liquid':'air';
+}
+
+/** Original front-access GPU chassis, informed by XE9680 front and AS-8125GS service trays.
+ * Normalized to the existing planning envelope; this is not manufacturer CAD or a BOM.
+ * x is chassis-local (as seen from the front); z is the vertical offset from device centre.
+ */
+export function hybridGpuRegions(device:Pick<RackDevice,'widthM'|'heightM'>,cooling:ServerCoolingProfile='liquid') {
+  const w=device.widthM,h=device.heightM;
+  const hostHeight=Math.min(.04445,h*.30),host={x:0,z:-h/2+hostHeight/2,widthM:w*.88,heightM:hostHeight};
+  const gpuHeight=Math.min(h*(cooling==='air'?.62:.38),h-hostHeight-.060),gpuTop=h/2-.007,gpuBottom=gpuTop-gpuHeight;
+  const nicBottom=-h/2+hostHeight+.008,nicTop=gpuBottom-.014,nic={x:0,z:(nicTop+nicBottom)/2,widthM:w*.65,heightM:nicTop-nicBottom};
+  return {
+    gpuTray:{x:0,z:(gpuTop+gpuBottom)/2,widthM:w*.84,heightM:gpuHeight},
+    gpuVents:cooling==='air'?[-.30,-.10,.10,.30].map(x=>({x:x*w,z:(gpuTop+gpuBottom)/2,widthM:w*.17,heightM:gpuHeight*.70})):[],
+    nicField:nic,hostTray:host,
+    drives:[-.33,.33].map(x=>({x:x*w,z:host.z,widthM:w*.14,heightM:hostHeight*.62})),
+    rearFans:cooling==='air'?Array.from({length:5},(_,i)=>({x:(i-2)*w*.175,z:(gpuTop+gpuBottom)/2,widthM:w*.159,heightM:Math.min(w*.159,gpuHeight*.70)})):[-.24,.24].map(x=>({x:x*w,z:nic.z,widthM:Math.min(.042,w*.10),heightM:Math.min(.042,nic.heightM*.78)})),
+    management:{x:w*.18,z:host.z,widthM:w*.43,heightM:hostHeight*.70},
+  };
+}
+
+export function hybridNicBracket(device:RackDevice,ports:DeviceFacePort[],cooling:ServerCoolingProfile='liquid'):ChassisRegion{
+  const regions=hybridGpuRegions(device,cooling);
+  if(ports[0].role==='scale-out')return {x:ports[0].x,z:regions.nicField.z,widthM:.030,heightM:regions.nicField.heightM};
+  const left=Math.min(...ports.map(p=>p.x-p.widthM/2)),right=Math.max(...ports.map(p=>p.x+p.widthM/2));
+  return {x:(left+right)/2,z:regions.hostTray.z,widthM:right-left+.010,heightM:regions.hostTray.heightM*.70};
+}
+
+/** Preserve logical addresses/counts, relocating only physical sockets of supported tall GPU drawers. */
+export function applyHybridGpuPorts(device:RackDevice,ports:DeviceFacePort[],cooling:ServerCoolingProfile='liquid') {
+  const counts=(role:DeviceFacePort['role'])=>ports.filter(p=>p.role===role).length;
+  if(device.kind!=='server'||device.heightM<.16||device.widthM<.4||!counts('scale-out')
+    ||counts('scale-out')>8||counts('frontend')>2||counts('storage')>2||counts('oob')>2)return false;
+  const w=device.widthM,h=device.heightM;
+  const regions=hybridGpuRegions(device,cooling);
+  const positions=[-.299,-.231,-.122,-.054,.054,.122,.231,.299];
+  for(const role of ['scale-out','frontend','storage','oob'] as const){
+    const group=ports.filter(p=>p.role===role);
+    group.forEach((p,i)=>{
+      p.face=role==='oob'?'rear':'front';
+      if(role==='scale-out'){
+        const slot=group.length===1?3:Math.round(i*7/(group.length-1));
+        p.x=positions[slot]*w;p.z=regions.nicField.z-regions.nicField.heightM*.15;p.bracket=`rdma-${slot}`;
+      }else if(role==='oob'){
+        p.x=w*.30-i*.022;p.z=regions.hostTray.z;p.bracket='rear-management';
+      }else{
+        p.x=(role==='frontend'?-.13:.13)*w+(i-(group.length-1)/2)*.034;p.z=regions.hostTray.z;p.bracket=role==='frontend'?'host-nic':'storage-nic';
+      }
+    });
+  }
+  return true;
+}
+
+/** Socket in planning coordinates: +y is the chassis front, +z is height. */
+export function rackDeviceSocket(device:RackDevice,port:DeviceFacePort){
+  const rear=port.face==='rear';
+  return {x:port.x,y:device.frontM-(rear?device.depthM+.001:-.001),z:device.centerM+port.z,rotationDeg:rear?180:0};
+}

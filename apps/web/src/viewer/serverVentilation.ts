@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import type {RackDevice,rackDevicePortPanel} from '@aidc/core';
+import {hybridGpuRegions,type RackDevice,type rackDevicePortPanel} from '@aidc/core';
 export interface VentZone {x:number;z:number;widthM:number;heightM:number}
 /** Broad ventilation fields, excluding service cassettes, labels, handles and coolant couplers. */
 export function serverVentZones(device:RackDevice,panel:ReturnType<typeof rackDevicePortPanel>):VentZone[] {
   if(device.kind!=='server'||device.heightM<.10||panel.profile!=='layered-io')return [];
+  if(panel.chassis==='hybrid-gpu/1'){
+    const {gpuVents,nicField}=hybridGpuRegions(device,panel.chassisCooling);
+    return [...gpuVents,...[-.34,-.177,0,.177,.34].map(x=>({x:device.widthM*x,z:nicField.z,widthM:device.widthM*.023,heightM:nicField.heightM*.68}))];
+  }
   const reserved:VentZone[]=panel.ports.filter(p=>p.role==='scale-out').map(p=>({x:p.x,z:p.z-.005,widthM:.041,heightM:.058}));
   for(const role of ['frontend','storage','oob'] as const){
     const ports=panel.ports.filter(p=>p.role===role);if(!ports.length)continue;

@@ -7,8 +7,9 @@ import JSZip from 'jszip';
 import { chromium } from 'playwright';
 import { inspectSceneGlb } from '../../apps/web/src/viewer/assets/sceneHandoff.ts';
 
-const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5179' }, view: {type:'string',default:'tray'}, channel: { type: 'string' }, output: { type: 'string', default: '_workspace/handoff-review' } } });
-assert.ok(['aisle','server','tray','services','basket'].includes(values.view));
+const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5179' }, cooling:{type:'string',default:'liquid'},view: {type:'string',default:'tray'}, channel: { type: 'string' }, output: { type: 'string', default: '_workspace/handoff-review' } } });
+assert.ok(['liquid','air'].includes(values.cooling));
+assert.ok(['aisle','server','serverRear','gpu','tray','services','basket'].includes(values.view));
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const origin = new URL(values.url).origin, browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
@@ -21,8 +22,13 @@ try {
     if (message.type() === 'error') (message.location().url.startsWith(origin) ? errors : referenceErrors).push(message.text());
   });
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
-  await page.goto(`${origin}/asset-lab.html`);
+  await page.goto(`${origin}/asset-lab.html?cooling=${values.cooling}`);
   await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('[data-lab-stats]')?.textContent ?? ''));
+  const opposite=values.cooling==='air'?'liquid':'air';
+  await page.locator('[data-lab-cooling]').selectOption(opposite);
+  await page.waitForFunction(units=>document.querySelector('[data-lab-reference-size]')?.textContent.includes(`${units}U`),opposite==='air'?10:4);
+  await page.locator('[data-lab-cooling]').selectOption(values.cooling);
+  await page.waitForFunction(units=>document.querySelector('[data-lab-reference-size]')?.textContent.includes(`${units}U`),values.cooling==='air'?10:4);
   await page.locator('[data-lab-compare]').check();
   await page.locator('[data-lab-reference]').selectOption('Odve87ieiYE');
   await page.locator('[data-lab-reference-time]').fill('62');
@@ -43,6 +49,10 @@ try {
   assert.equal(manifest.scene.sha256, createHash('sha256').update(scene).digest('hex'));
   assert.deepEqual(manifest.review, review);
   assert.equal(review.view, values.view); assert.equal(review.quality.detailed, true);
+  assert.equal(review.referenceServer.cooling,values.cooling);
+  assert.equal(review.referenceServer.units,values.cooling==='air'?10:4);
+  assert.equal(review.referenceServer.nodesPerRack,values.cooling==='air'?4:8);
+  assert.equal(gltf.nodes.some(n=>n.extras?.aidcGpuModule),false);
   assert.equal(png.readUInt32BE(0), 0x89504e47);
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [review.output.width, review.output.height]);
   assert.ok(Math.abs(review.output.width / review.output.height - 16 / 9) < .01);

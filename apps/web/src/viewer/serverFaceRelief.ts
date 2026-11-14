@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type {RackDevice,DeviceFacePort,rackDevicePortPanel} from '@aidc/core';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
+import {hybridGpuRelief,type ChassisPiece} from './hybridGpuRelief.ts';
 /** Original serviceable chassis relief. Coordinates are device-local, front at z=0, outward toward -z. */
-export function serverFaceRelief(device:RackDevice,panel:ReturnType<typeof rackDevicePortPanel>,cooling:'air'|'liquid'='liquid'){
- const parts:{kind:string;color:string;metalness:number;geometry:THREE.BufferGeometry}[]=[],mh=device.heightM-.006;
+export function serverFaceRelief(device:RackDevice,panel:ReturnType<typeof rackDevicePortPanel>,cooling:'air'|'liquid'=panel.chassisCooling??'liquid',detailed=false):ChassisPiece[]{
+ if(panel.chassis==='hybrid-gpu/1')return hybridGpuRelief(device,panel,cooling,detailed);
+ const parts:ChassisPiece[]=[],mh=device.heightM-.006;
  const add=(kind:string,color:string,geometry:THREE.BufferGeometry,metalness=.5)=>parts.push({kind,color,metalness,geometry});
  const box=(kind:string,color:string,w:number,h:number,d:number,x:number,y:number,z:number)=>{const g=new THREE.BoxGeometry(w,h,d);g.translate(x,y,z);add(kind,color,g);};
  const cassette=(ports:DeviceFacePort[],w:number,h:number,x:number,y:number,depth:number,vents:{x:number;z:number;widthM:number;heightM:number}[]=[])=>{

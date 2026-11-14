@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { findCatalogItem, rackSlotMap, resolveCableColorCodes } from '@aidc/core';
+import { findCatalogItem, rackSlotMap, resolveCableColorCodes,type ServerCoolingProfile } from '@aidc/core';
 import { rackDetailModel } from '../rackDetailModel.ts';
 import { rackDeviceLabelTexture } from '../textures.ts';
 import { roundedPath } from '../cableGeometry.ts';
@@ -10,17 +10,17 @@ import { wireBasketGeometry } from './wireBasket.ts';
 import { serviceEquipmentModel, type ServiceAssetKind } from './serviceEquipment.ts';
 import { referenceRackDressing } from './rackDressing.ts';
 import { REFERENCE_LIGHTING, REFERENCE_ROOM, referenceRows } from './referenceAisle.ts';
+import {referenceServerSpec} from './referenceServers.ts';
 
 const palette = resolveCableColorCodes({ halls: [] });
-const item = findCatalogItem('ubb8-oam-dlc-hpr-5x')!;
-const rows = referenceRows(item.dims.d);
 
-export function ReferenceAisle({ detailed }: { detailed: boolean }) {
-  const model = useMemo(() => rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed), [detailed]);
-  const dressing = useMemo(() => referenceRackDressing(item, findCatalogItem, detailed), [detailed]);
+export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolean;cooling?:ServerCoolingProfile }) {
+  const reference=useMemo(()=>referenceServerSpec(cooling),[cooling]),{item}=reference,rows=referenceRows(item.dims.d);
+  const model = useMemo(() => rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed), [detailed,item]);
+  const dressing = useMemo(() => referenceRackDressing(item, findCatalogItem, detailed), [detailed,item]);
   const tray = useMemo(() => ladderTrayGeometry({ length: 3.4, width: .45, height: .12 }, detailed), [detailed]);
   const trayZ = -item.dims.d / 2 - .18;
-  const basketPath = useMemo(() => roundedPath([new THREE.Vector3(1.7, 2.7, trayZ), new THREE.Vector3(2.65, 2.7, trayZ), new THREE.Vector3(2.65, 2.7, .4)], .30), []);
+  const basketPath = useMemo(() => roundedPath([new THREE.Vector3(1.7, 2.7, trayZ), new THREE.Vector3(2.65, 2.7, trayZ), new THREE.Vector3(2.65, 2.7, .4)], .30), [trayZ]);
   const basket = useMemo(() => wireBasketGeometry(basketPath, .3, .1, detailed), [basketPath, detailed]);
   const basketCables = useMemo(() => Array.from({ length: 5 }, (_, lane) => {
     const points = Array.from({ length: 65 }, (_, i) => {
@@ -31,7 +31,7 @@ export function ReferenceAisle({ detailed }: { detailed: boolean }) {
   }), [basketPath, detailed]);
   const cables = useMemo(() => Array.from({ length: 9 }, (_, i) => jacketBundleGeometry(roundedPath([
     new THREE.Vector3(-1.68, 2.74, trayZ - .14 + i * .035), new THREE.Vector3(1.68, 2.74, trayZ - .14 + i * .035),
-  ], .1), .008, detailed)), [detailed]);
+  ], .1), .008, detailed)), [detailed,trayZ]);
   const services = useMemo(() => ([
     { kind: 'cdu' as ServiceAssetKind, dims: { w: .9, d: .8, h: 2.1 }, position: [2.8, 0, 2.1] as [number,number,number], rotation: 0 },
     { kind: 'ups' as ServiceAssetKind, dims: { w: .65, d: .9, h: 2 }, position: [2.8, 0, -2.1] as [number,number,number], rotation: Math.PI },
@@ -42,6 +42,7 @@ export function ReferenceAisle({ detailed }: { detailed: boolean }) {
     support: industrialMaterial('powder', '#454e55', .3), floor: industrialMaterial('epoxy', '#8a9094', .02),
     wall: industrialMaterial('powder', '#b4b8ba', .0), ceiling: industrialMaterial('powder', '#9da4aa', .0),
     sleeves: industrialMaterial('brushed', '#969fa8', .7),
+    dark:industrialMaterial('powder','#25363e',.05),optic:industrialMaterial('powder','#7e9f99',.05),copper:industrialMaterial('powder','#a6b5ba',.05),
   }), []);
   const jacketMaterials = useMemo(() => Object.fromEntries(Object.entries(palette).map(([role, code]) => {
     const material = industrialMaterial('powder', code.color, .02); material.roughness = .78; material.normalScale.setScalar(.07); material.clearcoat = 0;
@@ -50,19 +51,20 @@ export function ReferenceAisle({ detailed }: { detailed: boolean }) {
   useEffect(() => () => {
     model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); });
   }, [model]);
-  useEffect(() => () => { dressing.jackets.forEach(p => p.geometry.dispose()); dressing.sleeves?.dispose(); }, [dressing]);
+  useEffect(() => () => { dressing.jackets.forEach(p => p.geometry.dispose()); dressing.sleeves?.dispose(); dressing.hardware.forEach(p=>p.geometry.dispose()); }, [dressing]);
   useEffect(() => () => tray.forEach(p => p.geometry.dispose()), [tray]);
   useEffect(() => () => basket.forEach(p => p.geometry.dispose()), [basket]);
   useEffect(() => () => [...basketCables, ...cables].forEach(g => g.dispose()), [basketCables, cables]);
   useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); })), [services]);
   useEffect(() => () => [...Object.values(materials), ...Object.values(jacketMaterials)].forEach(m => m.dispose()), [materials, jacketMaterials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 3, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING }}>
+  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 6, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING }}>
     {rows.map(row => <group key={row.id} name={`reference-row-${row.id}`} position={[0,0,row.z]} rotation={[0,row.rotation,0]}>
       {[-.74,0,.74].map((x, rack) => <group key={rack} name={`reference-rack-${row.id}${rack+1}`} position={[x,0,0]} dispose={null} userData={{aidcCollision:{size:[item.dims.w,item.dims.h,item.dims.d],center:[0,item.dims.h/2,0]}}}>
         {model.parts.map((p,i) => <mesh key={i} name={`rack-${row.id}${rack+1}-part-${i}`} geometry={p.geometry} material={p.material} castShadow={p.castShadow} receiveShadow />)}
         <group name="representative-port-patching" userData={{representation:dressing.representation,ports:dressing.ports}}>
           {dressing.jackets.map(p => <mesh key={p.role} geometry={p.geometry} material={jacketMaterials[p.role]} castShadow receiveShadow userData={{aidcCableRole:p.role}} />)}
           {dressing.sleeves && <mesh geometry={dressing.sleeves} material={materials.sleeves} castShadow />}
+          {dressing.hardware.map(p=><mesh key={p.kind} geometry={p.geometry} material={materials[p.kind as 'dark'|'optic'|'copper']} castShadow />)}
         </group>
         <mesh position={[0,2.22,-item.dims.d/2-.022]} rotation={[0,Math.PI,0]}><planeGeometry args={[.24,.038]}/><meshBasicMaterial map={rackDeviceLabelTexture(`${row.id}-${String(rack+1).padStart(2,'0')} · REFERENCE`)} toneMapped={false}/></mesh>
       </group>)}
