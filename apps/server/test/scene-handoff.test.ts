@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { inspectSceneGlb, sceneHandoff, type ReferenceRequest } from '../../web/src/viewer/assets/sceneHandoff.ts';
 import { projectReviewRecipe, reviewRecipe } from '../../web/src/viewer/assets/reviewRecipe.ts';
 import { GRAPHICS_PRESETS } from '../../web/src/app/graphics.ts';
+import { referenceReflections } from '../../web/src/viewer/assets/referenceAisle.ts';
 
 function fixture(edit: (gltf: any) => void = () => {}) {
   const recipe = reviewRecipe('aisle', { position: [1, 2, 3], target: [0, 1, 0], verticalFovDeg: 46 }, 1200, 800, GRAPHICS_PRESETS.presentation, 1.5);
@@ -13,6 +14,15 @@ function fixture(edit: (gltf: any) => void = () => {}) {
   return bytes;
 }
 const reference: ReferenceRequest = { video: 'Odve87ieiYE', requestedStartSeconds: 62, notes: 'Tray comparison pending actual frame inspection' };
+
+it('binds optional local reflection regions to the same hall and rejects malformed or repeated contexts',()=>{
+  expect(inspectSceneGlb(fixture(g=>{g.nodes[0].extras.aidcReflectionVolumes=referenceReflections(1.068);})).reflections?.volumes).toHaveLength(3);
+  for(const edit of [
+    (g:any)=>g.nodes[0].extras.aidcReflectionVolumes.hallId='another-hall',
+    (g:any)=>g.nodes[0].extras.aidcReflectionVolumes.volumes[0].capture=[500,1,0],
+    (g:any)=>g.nodes[1].extras={aidcReflectionVolumes:g.nodes[0].extras.aidcReflectionVolumes},
+  ])expect(()=>inspectSceneGlb(fixture(g=>{g.nodes[0].extras.aidcReflectionVolumes=referenceReflections(1.068);edit(g);}))).toThrow();
+});
 
 it('binds the exact scene bytes, camera and requested reference without claiming runtime or visual acceptance', async () => {
   const bytes = fixture(), manifest = await sceneHandoff(bytes, reference);

@@ -1,4 +1,5 @@
 import { validateNativeAnalysisContext } from './nativeField.ts';
+import { validateNativeReflectionVolumes } from './nativeReflections.ts';
 
 export interface ReviewGraphicsOptions {
   preset: 'performance' | 'balanced' | 'presentation';
@@ -113,6 +114,10 @@ export function inspectSceneGlb(bytes: Uint8Array) {
   if (analyses.length > 1) throw new Error('Multiple native analysis contexts');
   const analysis = analyses.length ? validateNativeAnalysisContext(analyses[0]) : undefined;
   if (analysis && (recorded.view !== 'project' || analysis.projectId !== recorded.project?.id || analysis.hallId !== recorded.project.hallId)) throw new Error('Scene analysis project/hall mismatch');
-  return { gltf, review: structuredClone(recorded), analysis };
+  const regions = nodes.filter(n => n.extras?.aidcReflectionVolumes !== undefined).map(n => n.extras.aidcReflectionVolumes);
+  if (regions.length > 1) throw new Error('Multiple native reflection volumes');
+  const reflections = regions.length ? validateNativeReflectionVolumes(regions[0]) : undefined;
+  if (reflections && reflections.hallId !== (recorded.project?.hallId ?? null)) throw new Error('Reflection volume hall mismatch');
+  return { gltf, review: structuredClone(recorded), analysis, reflections };
 }
 

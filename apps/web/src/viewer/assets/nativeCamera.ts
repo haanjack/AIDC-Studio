@@ -9,12 +9,11 @@ function inside(x: number, y: number, polygon: { x: number; y: number }[]) {
   }
   return result;
 }
-interface Cabinet { id: string; category: string; box: THREE.Box3; front: THREE.Vector3; depth: number }
+export interface NativeCabinet { id: string; category: string; box: THREE.Box3; front: THREE.Vector3; depth: number; width: number }
 
-/** Eye-height viewpoints from real cabinet envelopes and aisle dimensions. Never rescale equipment. */
-export function nativeInteriorViews(root: THREE.Object3D, source: ReviewCamera, hall: Hall, containments: Containment[] = [], aisleHints: Containment[] = containments) {
-  if (hall.clearHeight < 1.9) throw new Error('This hall is too low for an eye-height walkthrough.');
-  const boxes: THREE.Box3[] = [], cabinets: Cabinet[] = [];
+/** Shared physical pick envelopes in world metres; callers never modify the source graph. */
+export function nativeCabinets(root: THREE.Object3D): NativeCabinet[] {
+  const cabinets: NativeCabinet[] = [];
   root.updateWorldMatrix(true,true);
   root.traverse(node => {
     if (!(node instanceof THREE.InstancedMesh) || !node.userData.pick) return;
@@ -22,12 +21,18 @@ export function nativeInteriorViews(root: THREE.Object3D, source: ReviewCamera, 
     const size = node.geometry.boundingBox!.getSize(new THREE.Vector3());
     for (let i=0; i<node.count; i++) {
       const matrix = new THREE.Matrix4(); node.getMatrixAt(i,matrix); matrix.premultiply(node.matrixWorld);
-      const box = node.geometry.boundingBox!.clone().applyMatrix4(matrix);
-      if (box.min.y<1.8 && box.max.y>.02) boxes.push(box);
-      cabinets.push({id:node.userData.equipmentIds?.[i] ?? node.uuid+':'+i,category:node.userData.category ?? '',box,
-        front:new THREE.Vector3(0,0,-1).transformDirection(matrix),depth:size.z*new THREE.Vector3().setFromMatrixColumn(matrix,2).length()});
+      cabinets.push({id:node.userData.equipmentIds?.[i] ?? node.uuid+':'+i,category:node.userData.category ?? '',
+        box:node.geometry.boundingBox!.clone().applyMatrix4(matrix),front:new THREE.Vector3(0,0,-1).transformDirection(matrix),
+        depth:size.z*new THREE.Vector3().setFromMatrixColumn(matrix,2).length(),width:size.x*new THREE.Vector3().setFromMatrixColumn(matrix,0).length()});
     }
   });
+  return cabinets;
+}
+
+/** Eye-height viewpoints from real cabinet envelopes and aisle dimensions. Never rescale equipment. */
+export function nativeInteriorViews(root: THREE.Object3D, source: ReviewCamera, hall: Hall, containments: Containment[] = [], aisleHints: Containment[] = containments) {
+  if (hall.clearHeight < 1.9) throw new Error('This hall is too low for an eye-height walkthrough.');
+  const cabinets = nativeCabinets(root), boxes = cabinets.filter(c=>c.box.min.y<1.8 && c.box.max.y>.02).map(c=>c.box);
   for (const c of containments) {
     const {x,y,w,d}=c.rect,t=.06;
     const add=(x0:number,y0:number,x1:number,y1:number)=>boxes.push(new THREE.Box3(new THREE.Vector3(x0,0,-y1),new THREE.Vector3(x1,c.height,-y0)));
@@ -50,7 +55,7 @@ export function nativeInteriorViews(root: THREE.Object3D, source: ReviewCamera, 
   aim.set(THREE.MathUtils.clamp(aim.x,radius,hall.width-radius),1.7,THREE.MathUtils.clamp(aim.z,-hall.depth+radius,-radius));
   const gpu=cabinets.filter(c=>c.category==='gpu-rack');
   const racks=gpu.length?gpu:cabinets.filter(c=>c.category.endsWith('-rack'));
-  let aisle:{camera:ReviewCamera;score:number;id:string;kind:Containment['kind'];racks:Cabinet[]}|undefined;
+  let aisle:{camera:ReviewCamera;score:number;id:string;kind:Containment['kind'];racks:NativeCabinet[]}|undefined;
   for(const c of aisleHints){
     if(c.height<1.9)continue;
     const {x,y,w,d}=c.rect,axis=w>=d?'x':'y',length=axis==='x'?w:d,margin=.4,distance=length-2*margin;

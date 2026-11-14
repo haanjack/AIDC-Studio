@@ -11,6 +11,27 @@ static func finite_vector(value: Variant) -> bool:
 		if not (number is float or number is int) or not is_finite(float(number)): return false
 	return true
 
+static func valid_reflections(value: Variant, hall_id: Variant) -> bool:
+	if not value is Dictionary or value.get("schema") != "aidc.reflection-volumes/1" or value.get("units") != "m" or value.get("axes") != "glTF-y-up" or not value.has("hallId") or value.get("hallId") != hall_id or not value.get("volumes") is Array or value.volumes.size() > 1024: return false
+	var ids: Dictionary = {}
+	for spec: Variant in value.volumes:
+		if not spec is Dictionary or not spec.get("id") is String or spec.id.is_empty() or spec.id.length() > 200 or ids.has(spec.id) or spec.get("kind") not in ["aisle","service"] or not spec.get("sourceIds") is Array or spec.sourceIds.is_empty() or spec.sourceIds.size() > 1024: return false
+		ids[spec.id] = true
+		for id: Variant in spec.sourceIds:
+			if not id is String or id.is_empty() or id.length() > 200: return false
+		for key: String in ["center","size","capture"]:
+			if not finite_vector(spec.get(key)): return false
+			for n: Variant in spec[key]:
+				if absf(float(n)) > 100000: return false
+		for n: Variant in spec.size:
+			if float(n) <= .05 or float(n) > 1000: return false
+		var angle: Variant = spec.get("rotationYRad")
+		if not (angle is int or angle is float) or not is_finite(float(angle)) or absf(float(angle)) > TAU: return false
+		var local: Vector3 = Basis(Vector3.UP,float(angle)).inverse() * (vector(spec.capture)-vector(spec.center))
+		var half: Vector3 = vector(spec.size)/2.0
+		if absf(local.x) >= half.x or absf(local.y) >= half.y or absf(local.z) >= half.z: return false
+	return true
+
 static func read_handoff(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "error": "Handoff manifest does not exist"}
@@ -179,6 +200,13 @@ static func read_handoff(path: String) -> Dictionary:
 		if value.get("schema") != "aidc.native-analysis/1" or value.get("projectId") != analysis_project.get("id") or value.get("hallId") != analysis_project.get("hallId") or embedded_review.get("representation") != "project-hall": return {"ok":false,"error":"Scene analysis project/hall mismatch"}
 		if not value.get("inputSha256") is String or not input_hash.search(value.inputSha256) or not value.get("solverVersion") is String or not value.solverVersion.begins_with("cfd-lite/") or value.get("caseKind") not in ["current","baseline","load","supply","containment","cooling-loss"] or value.get("containment") not in ["as-designed","none"]: return {"ok":false,"error":"Invalid native analysis identity"}
 		analysis = value
+	var reflections: Dictionary = {}; var seen_reflections: bool = false
+	for node: Dictionary in gltf.get("nodes",[]):
+		var extras: Dictionary = node.get("extras",{})
+		if not extras.has("aidcReflectionVolumes"): continue
+		if seen_reflections or not valid_reflections(extras.aidcReflectionVolumes,embedded_review.get("project",{}).get("hallId")): return {"ok":false,"error":"Invalid native reflection volumes"}
+		seen_reflections = true; reflections = extras.aidcReflectionVolumes
+	manifest.reflections = reflections
 	manifest.analysis = analysis
 	manifest.room = room; manifest.lighting = lighting
 	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "scene_bytes": bytes, "gltf": gltf, "cable_colors": palette}

@@ -11,6 +11,7 @@ const Navigation = preload("res://scripts/fidelity_navigation.gd")
 const Field = preload("res://scripts/fidelity_field.gd")
 const Temperature = preload("res://scripts/fidelity_temperature.gd")
 const Analysis = preload("res://scripts/fidelity_analysis.gd")
+const Reflections = preload("res://scripts/fidelity_reflections.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -47,6 +48,9 @@ var _gi_bounds: AABB
 var _resolved_lights: Array = []
 var _voxel: VoxelGI
 var _reflection: ReflectionProbe
+var _reflections: Node3D
+var _reflection_mode: String = "local"
+var _reflection_options: OptionButton
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
@@ -108,9 +112,12 @@ func _ready() -> void:
 		elif argument.begins_with("--flow-backend="): _flow_backend = argument.trim_prefix("--flow-backend=")
 		elif argument.begins_with("--view="): _view_requested = argument.trim_prefix("--view=")
 		elif argument.begins_with("--mesh-lod="): _mesh_lod_mode = argument.trim_prefix("--mesh-lod=")
+		elif argument.begins_with("--reflections="): _reflection_mode = argument.trim_prefix("--reflections=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _reflection_mode not in ["local","hall"]:
+		_failure("Unknown reflection mode"); return
 	if _mesh_lod_mode not in ["adaptive","full"]:
 		_failure("Mesh detail must be adaptive or full"); return
 	if _gi_requested not in ["auto", "ambient", "sdfgi", "voxel"] or _gi_subdivisions not in [64, 128, 256]:
@@ -272,7 +279,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -378,6 +385,9 @@ func _lighting() -> void:
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
 	_reflection = probe
+	_reflections = Reflections.new(); add_child(_reflections)
+	_reflections.mode = _reflection_mode
+	_reflections.configure(manifest.get("reflections",{}),camera)
 	_gi_bounds = AABB(probe_position - probe_size / 2.0, probe_size).grow(0.35)
 
 func _build_lights(quality: String) -> void:
@@ -491,9 +501,17 @@ func _apply_mesh_lod(value: String) -> void:
 	LOD.apply(get_viewport(), value, profile)
 	features.geometry_detail = value
 	features.mesh_lod_threshold_px = get_viewport().mesh_lod_threshold
+	if _reflection: _reflection.mesh_lod_threshold = get_viewport().mesh_lod_threshold
+	if _reflections: _reflections.set_quality(profile,get_viewport().mesh_lod_threshold,RenderingServer.get_current_rendering_method())
+	if _reflection and not _gi_preparing: _refresh_hall_reflection()
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _refresh_hall_reflection() -> void:
+	_reflection.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	await RenderingServer.frame_post_draw
+	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
 
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
@@ -521,6 +539,14 @@ func _build_ui() -> void:
 	_lod_options.disabled = not _capture_path.is_empty()
 	_lod_options.item_selected.connect(func(index: int): _apply_mesh_lod("full" if index == 1 else "adaptive"))
 	box.add_child(_lod_options)
+	_reflection_options = OptionButton.new()
+	_reflection_options.add_item("Reflections · local aisles"); _reflection_options.add_item("Reflections · hall only")
+	_reflection_options.select(1 if _reflection_mode == "hall" else 0)
+	_reflection_options.disabled = not _capture_path.is_empty()
+	_reflection_options.item_selected.connect(func(index: int):
+		_reflection_mode = "hall" if index == 1 else "local"
+		_reflections.set_mode(_reflection_mode))
+	box.add_child(_reflection_options)
 	var gi := OptionButton.new(); _gi_options = gi
 	var gi_names: Array[String] = ["auto", "ambient", "sdfgi", "voxel"]
 	for label: String in ["GI · automatic", "GI · ambient + probe", "GI · dynamic SDFGI", "GI · baked VoxelGI"]: gi.add_item(label)
@@ -614,6 +640,14 @@ func _sync_temperature_ui() -> void:
 func _process(_delta: float) -> void:
 	_bridge_poll(_delta)
 	if not camera or _capturing or _gi_preparing: return
+	_reflections.tick(_delta)
+	features.reflections = _reflections.summary()
+	if _reflections.busy():
+		if status_label: status_label.text = "Preparing local reflections · %d active / %d pending" % [int(features.reflections.active),int(features.reflections.pending)]
+		_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+		_warmup_frames = 0; _sample_started_usec = 0
+		_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+		return
 	var now: int = Time.get_ticks_usec()
 	var wall: float = float(now - _previous_usec) / 1000.0; _previous_usec = now
 	_warmup_frames += 1
@@ -633,6 +667,7 @@ func _process(_delta: float) -> void:
 	if status_label:
 		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights · %d%% 3D%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights),roundi(_render_scale*100), "\nCapability fallback" if features.fallback else ""]
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
+		status_label.text += "\nReflections · %s · %d / %d local" % [features.reflections.effective,int(features.reflections.active),int(features.reflections.budget)]
 	if _flow_label and _flow:
 		var info: Dictionary = _flow.summary()
 		var timing_scope: String = "CPU enqueue" if _flow is GPUFlow else "CPU update"

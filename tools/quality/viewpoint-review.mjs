@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
 import { analyzeProject, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
 
-const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'}}});
+const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},reflections:{type:'boolean',default:false}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
 const output=resolve(values.output,new Date().toISOString().replace(/[:.]/g,'-')),data=resolve(output,'data/projects');
 await mkdir(data,{recursive:true});
@@ -77,11 +77,19 @@ try{
   for(const [id,keys] of expectedLeads)assert.equal(actualLeads.get(id),keys.size,`${id}: missing/duplicated physical port leads`);
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');
+  assert.equal(scene.reflections.hallId,project.halls[0].id);
+  assert.ok(scene.reflections.volumes.some(v=>v.kind==='aisle'));assert.ok(scene.reflections.volumes.some(v=>v.kind==='service'));
+  assert.equal(native.reflections.candidates,scene.reflections.volumes.length);assert.equal(native.reflections.pending,0);
+  assert.equal(native.reflections.effective,'local');assert.ok(native.reflections.active<=native.reflections.budget);
   assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);
   await writeFile(resolve(output,'desktop.png'),await page.screenshot());await writeFile(resolve(output,'native-start.png'),await readFile(resolve(dir,'initial.png')));
   await desktop.close();desktop=undefined;
   assert.equal(JSON.parse(await readFile(resolve(dir,'state.json'),'utf8')).phase,'closed');
   assert.deepEqual(errors,[]);
+  if(values.reflections){
+    await run('reflection-controls',['--script','res://tests/fidelity_reflections_controls_test.gd','--',`--handoff=${source}`,`--output=${resolve(output,'reflections')}`]);
+    assert.equal(JSON.parse(await readFile(resolve(output,'reflections/reflection-controls.json'),'utf8')).passed,true);
+  }
   await run('viewpoint-controls',['--script','res://tests/fidelity_viewpoints_test.gd','--',`--handoff=${source}`,`--output=${resolve(output,'controls')}`,'--quality=normal']);
   const controls=JSON.parse(await readFile(resolve(output,'controls/viewpoints.json'),'utf8'));assert.equal(controls.passed,true);
   const captures=[];

@@ -9,7 +9,7 @@ import { industrialMaterial } from './surfaceMaps.ts';
 import { wireBasketGeometry } from './wireBasket.ts';
 import { serviceEquipmentModel, type ServiceAssetKind } from './serviceEquipment.ts';
 import { referenceRackDressing } from './rackDressing.ts';
-import { REFERENCE_LIGHTING, REFERENCE_ROOM, referenceRows } from './referenceAisle.ts';
+import { REFERENCE_LIGHTING, REFERENCE_ROOM, referenceRows, referenceReflections } from './referenceAisle.ts';
 import {referenceServerSpec} from './referenceServers.ts';
 import {AisleLuminaires} from './AisleLuminaires.tsx';
 
@@ -58,7 +58,7 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
   useEffect(() => () => [...basketCables, ...cables].forEach(g => g.dispose()), [basketCables, cables]);
   useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); })), [services]);
   useEffect(() => () => [...Object.values(materials), ...Object.values(jacketMaterials)].forEach(m => m.dispose()), [materials, jacketMaterials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 7, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING }}>
+  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 7, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING, aidcReflectionVolumes:referenceReflections(item.dims.d) }}>
     {rows.map(row => <group key={row.id} name={`reference-row-${row.id}`} position={[0,0,row.z]} rotation={[0,row.rotation,0]}>
       {[-.74,0,.74].map((x, rack) => <group key={rack} name={`reference-rack-${row.id}${rack+1}`} position={[x,0,0]} dispose={null} userData={{aidcCollision:{size:[item.dims.w,item.dims.h,item.dims.d],center:[0,item.dims.h/2,0]}}}>
         {model.parts.map((p,i) => <mesh key={i} name={`rack-${row.id}${rack+1}-part-${i}`} geometry={p.geometry} material={p.material} userData={p.geometry.userData.aidcCoolantExterior?{aidcCoolantExterior:p.geometry.userData.aidcCoolantExterior}:{}} castShadow={p.castShadow} receiveShadow />)}

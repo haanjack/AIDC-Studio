@@ -53,6 +53,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2e | Enclosed-aisle light sources and physical blanking gaps | Same-source light ablation, actual nine-light desktop captures and low-ceiling CFD regression | See enclosed-aisle stage below |
 | G2f | Liquid-only exterior hoses and manifold service hardware | Shared coupling anchors, geometric clearance/curve checks and actual project/variant native renders | See coolant-exterior stage below |
 | G2g | Physical native patch leads | Actual metric port rings, rack/role geometry bounds, non-emissive PBR jackets, full native captures and low-ceiling CFD regression | See physical-patch stage below |
+| G2h | Layout-derived local reflection regions | Actual cubemap pixel controls, bounded native selection/UI, same-source hall/local/hall images and unchanged CFD arrays | See local-reflection stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1098,11 +1099,87 @@ the product implementation. Layout-derived placement, bounded runtime selection/
 field invariants and final profile measurements remain to be implemented and verified. The known
 seven-texture shutdown warning, previously listed performance/delivery gaps and overall goal remain open.
 
+## G2h layout-derived native reflection regions
+
+Actual project handoffs now include optional `aidc.reflection-volumes/1` metadata in world metres,
+with oriented bounds, capture origins and source rack/containment identities. A shared world-envelope
+collector supplies both existing inspection views and reflection placement. Enclosed aisles retain
+their real roof height; external service regions use the current hall clear height. Rows are split
+into sections at most 4 m long, with a small surface overlap. Capture origins avoid equipment,
+containment walls/doors, physical column/shaft keepouts, room outlines and holes. This is approximate
+visual parallax placement, not a new engineering envelope, CFD solid or reflection ray tracer.
+The reference aisle derives its regions from the selected rack depth. No project height was replaced.
+
+Core and native intake validate axes/units, hall identity, finite oriented dimensions, unique IDs,
+bounded candidate counts and capture origins strictly inside their own regions. Older snapshots without
+the optional metadata retain hall reflection. The native **Reflections · local aisles / hall only**
+control and `--reflections=local|hall` expose the comparison. The whole-hall probe remains; Normal
+selects at most two local probes, High four, and Compatibility one. Selection retains existing fixed
+captures across small movements and queues new one-shot cubemaps sequentially, with a twelve-frame
+settling interval. It does not move probes or continuously recapture them while walking. Status/readiness
+records active/candidate/budget/pending counts. GI/quality/detail changes refresh local captures;
+full mesh detail now also sets the hall and local capture LOD thresholds to zero. All probes exclude
+the reserved CFD analysis layer.
+
+Focused placement, rotation, blocked-origin, long-row/elevated-base, source immutability, metadata and
+native lifecycle tests pass (27 tests across four affected files); full typecheck and production build
+pass. Actual Forward+ and Compatibility cubemap controls passed at
+`_workspace/local-reflections/product-positive-forward-final/` and
+`product-positive-compatibility-final/`: white physical panels reflect white, changed green panels
+reflect green, disabling local captures removes that contribution, and the red analysis panel is
+excluded. Quality budgets, full LOD, changed camera selection, small-motion/static cache retention and
+malformed contracts also pass. The existing seven-texture Forward+ shutdown warning remains.
+
+Actual development Electron / Godot 4.7.2 / AMD Radeon 8060S six-rack review:
+`_workspace/local-reflections/product-review/2026-11-14T21-31-04-965Z/viewpoint-review.json`.
+Scene SHA256 `ea1d5abe7d63169eb450408fd141558f14320c99b8b27a74933b6daa05b0609d`,
+281,018,736 bytes. The real layout supplies eight candidate regions. All five saved camera controls
+and seven sequential Normal/High/Compatibility captures pass, preserving 7,771 physical instances,
+9,442,048 base triangles, all 2,197 addressed patch leads and ten exterior coolant hoses per GPU rack.
+An independent comparison with the prior physical-patch source checks all 1,339 geometry buffer views,
+node transforms/mesh assignments, accessors, mesh/material descriptors and all 97 encoded image payloads:
+they remain identical (`_workspace/local-reflections/source-preservation.json`). The GLB container and
+source hash change because it now carries the regions; image buffer placement can also differ.
+
+The actual native UI hall/local/hall ablation report is `reflections/reflection-controls.json` in that
+review. Normal service-row means are 23.39 / 25.02 / 23.06 ms; High service means are
+69.80 / 67.97 / 70.79 ms. High aisle means are 62.03 / 65.75 / 63.99 ms. This is short stationary
+sampling, with temporal/thermal variation, not evidence that local reflection improves frame rate.
+The local-vs-hall luminance RMS is 5.13 versus 0.95 for the High service-row repeat, and 4.18 versus
+0.42 in the High aisle. Both pairs of PNGs were inspected: localized reflection removes an unrelated
+bright floor streak and changes dark frame/metal response while retaining visible ports and jackets.
+Ceiling luminaires remain overbright; this stage does not establish photorealistic or reference parity.
+
+Preparation is recorded separately from steady frames. Selecting two new Normal captures takes
+about 0.51–0.61 s in these views; four High captures take 3.27–3.64 s, with observed frame spikes up
+to 145 ms. One-shot caching and bounded selection contain this cost; moving-camera smoothness over a
+whole facility remains unproven. The full warmed 2158×944 matrix records aisle Normal/High means of
+18.28 / 63.23 ms, service Normal/High 22.83 / 71.19 ms, front High 79.20 ms, rear High 62.33 ms and
+Compatibility aisle 49.77 ms. These are measurements on this PC, not a 60 FPS promise.
+
+Fresh normal-worker / 3 m clear / 0.4 m return-plenum / native stale-and-close regression passed:
+`_workspace/local-reflections/height/2026-11-14T21-40-00-976Z/height-review.json`.
+Source SHA256 `744481c555f25b51fdd8ceccdc687c6f4fef0adcae2ee8fd9b7e154cfc9403af`,
+field SHA256 `c70f349ff62624682ea7c54abbdf363e90298de1b9bf728468eb8f554bbbea4f`.
+The hall produces ten roof-aware/service candidates. Actual field UI controls at
+`_workspace/local-reflections/field-forward/reflection-controls.json` and `field-compatibility/`
+both pass Normal/High hall/local toggles, saved view changes, geometry/detail invariants, unchanged
+six field-array hashes, preserved field object/count/paused time and matching field/input identity.
+Forward+ retains zero diagnostic readbacks. Their images were inspected. Compatibility retains darker
+room surfaces and faceted CPU glyphs; its fallback does not provide Forward+ image equivalence.
+
+This closes product integration of local reflection, not G2/G3/G6/G7 overall. Exposure/fixture/surface
+tuning, optional DOF and generated ambience, wider navigation and moving/full-site performance,
+upstream coolant binding, video comparison and packaged/platform acceptance remain open. Full video
+playback and Omniverse equivalence are still unverified.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
+- [ReflectionProbe limits and properties](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html)
+- [Static reflection capture, placement and parallax](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/reflection_probes.html)
 - [SDFGI limitations](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_sdfgi.html)
 - [VoxelGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_voxel_gi.html)
 - [AreaLight3D and renderer/performance limits](https://docs.godotengine.org/en/stable/classes/class_arealight3d.html)
