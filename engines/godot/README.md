@@ -25,8 +25,35 @@ node --import tsx tools/quality/desktop-native-review.mjs --executable C:/tools/
 node --import tsx tools/quality/desktop-native-review.mjs --executable "C:/AIDC/AIDC Studio.exe" --packaged
 ```
 
-Native CFD/what-if field playback is a separate pending milestone; the existing web field overlay
-is not rendered by this native scene bridge yet.
+The app's CFD/what-if field transfer and case binding are pending. A CLI reference playback is
+available for numerical/render verification as described below; the app button does not send a field yet.
+
+## Numerical field reference (CLI prototype)
+
+```bash
+node --import tsx tools/quality/native-field-review.mjs --project /path/project.json --scene /path/scene.glb --engine /path/godot
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/scene.glb --field=/path/baseline.aidf --field-sha=<recorded-sha256> --quality=normal --flow-count=1000
+```
+
+The generator solves the actual project, captures the canonical inputs and compares native numerical
+queries against the web integrator. The `.aidf` format carries float32 temperature/velocity, solid cells
+and all MAC face flags without quantization. Flags 0=open, 1=blocked, 2=prescribed flow remain distinct.
+Native activation checks packet, exact captured-input and source-scene SHA256 plus project/hall identity.
+The app must additionally bind its selected what-if input digest to the exported scene; that is not
+established by manually attaching an input digest to an arbitrary scene file.
+
+The reference uses cell-centred trilinear interpolation, midpoint RK2, quarter-cell CFL steps, solid/
+thin-face traversal and a finite step budget. It transports massless tracers through a steady field;
+it does not simulate dust or solve new CFD in Godot. A stationary field creates no invented motion.
+Native pause, 0.25–4× speed and 1,000/4,000/10,000/20,000 density controls affect visualization only.
+Heads and safe last-step tails use two persistent MultiMeshes. A stale command pauses and hides them.
+
+This is a CPU integration reference, not the final high-performance path. On the verified project,
+4,000 tracers needed approximately 117 ms for the sampled CPU update and approximately 121 ms per
+whole frame, despite approximately 12 ms of GPU render work. A GPU integration path is required.
+Normal/high/Compatibility movement, pause, speed, density, geometry/field preservation and actual
+visible pixels were exercised. These checks do not establish a full-site frame rate or Omniverse parity.
+`--validate-only` checks a supplied field too, while always reporting `rendered: false`.
 
 ## Detailed renderer review
 

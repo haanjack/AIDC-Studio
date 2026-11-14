@@ -57,6 +57,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
 | G5b1 | Actual app/native launch bridge | Detailed interior, verified GPU readiness, stale/update/close/cancel and full 250 MB transfers | `29ee748` |
 | G5b2 | Actual desktop shell and runtime package | Development Electron + native high/exit passed; archive verified; packaged EXE execution blocked by Device Guard | See desktop stage below |
+| G5b3 | Native numerical-field reference | Lossless actual baseline, numerical comparison, visible GPU tracers and controls; CPU bottleneck measured | See numerical-field stage below |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
@@ -535,6 +536,64 @@ packaged runtime acceptance. Inno Setup is absent, so no setup installer was pro
 Twenty-four focused native-runtime/lifecycle/release-target tests and typecheck passed. Native
 CFD/what-if playback, remaining interior/asset/lighting acceptance, full facility budgets, macOS
 execution and Omniverse parity remain open. This stage does not complete G5b or the overall goal.
+
+## G5b3 numerical field transport and native reference playback
+
+The `.aidf` packet preserves the actual Float32 temperature/velocity and Uint8 solid/MAC arrays,
+with bounded grid/container sizes, project/hall/solver identity, captured canonical inputs, convergence
+metrics and source-scene/input/packet SHA256. Portable TypeScript and independent Godot readers
+validate structure; activation also verifies hashes. No synthetic airflow is substituted. The first
+format attempt assumed binary face flags; the real solver exposed prescribed-flow flag 2, which
+must remain passable. Both readers now retain it and only flag 1 blocks a tracer.
+
+`fidelity_field.gd` ports cell-centred fluid-weight-renormalized trilinear sampling, midpoint RK2,
+quarter-cell CFL, conservative voxel/corner and thin-MAC-face traversal, finite work budgets and
+zero-velocity behavior. Godot float32 vectors use a conservative 1e-7 crossing tie tolerance; numerical
+comparisons use a 0.2 mm acceptance limit rather than claiming bit-identical trajectories.
+
+Actual project run:
+`_workspace/native-field-review/2026-11-14T13-48-34-858Z/`.
+The existing full project was solved at 0.5 m: 24×47×17 = 19,176 cells, converged at 285 steps,
+residual approximately 0.00161937. All six array digests match exactly after TypeScript and Godot
+decoding. The 128 actual-field queries differ by at most 4.7777e-7 m from the existing web integrator.
+Nine additional manufactured cases cover uniform/reverse/linear flow, bounded work, solid/corner
+blocking, thin walls, prescribed-flow faces and stationary fields (155 queries total). These
+manufactured tests are not presented as solved CFD. Wrong packet/scene hashes and corruption
+are rejected. A stationary field produces zero tracers. A final scene+field headless validation passed
+and explicitly reports `rendered: false`.
+
+Source GLB SHA256: `85176c557bfb9864bc341baee0e383a74b1d8e74d40fcaa73125d6653716b55d`.
+Field packet SHA256: `645804393c0d2b808240145550ae087686aeed4b342e370c71674170ad7f3d9d`.
+Input SHA256: `0e93ed447c85c1d4001f0364ee3f96e83f92b5dc38d8c4eef637b7c08afef724`.
+
+Actual native GPU artifacts: `_workspace/native-field-capture/`.
+`controls-normal.json`, `controls-high.json` and `controls-compatibility.json` passed movement,
+pause, speed/time, density 1k/4k/10k/20k, unchanged source geometry/field, head/tail endpoint transforms
+and stale-hide checks on AMD Radeon 8060S. With frozen camera/particles, hiding only the tracer
+meshes changed 3,307 / 3,167 / 3,601 pixels respectively above the comparison threshold. PNG pairs
+are retained. Physical geometry remains 6,206 instances / 7,179,600 triangles / 189 mapped materials.
+Tail length is applied in its local Z basis so rotated paths retain correct endpoints.
+
+The first normal 4k capture measured approximately 117.3 ms for its last CPU tracer update,
+120.7 ms whole-frame mean and 11.66 ms GPU mean. It used the existing stationary capture warmup
+and 120 samples. This proves a CPU integration bottleneck; density-control timings are functional
+tests, not comparable performance benchmarks. The current implementation is a CPU numerical
+reference plus two MultiMeshes, not a finished high-performance implementation. The existing
+7-texture-RID shutdown warning remains. Twenty-five focused TypeScript tests and typecheck passed.
+A final 1k capture after reader/UI hardening is `final-normal-1000.png`: all identities were retained,
+with 38.07 ms whole-frame mean, 8.44 ms GPU mean and a 38.36 ms last tracer CPU update. It is a
+different density and run, so it is not claimed as a code speedup. The web production build passed.
+
+Remaining G5b work: a GPU integration path verified against this reference, app field transport and
+acknowledgement, exact selected-case binding in the exported scene, capture of the exact normal-run
+worker inputs, stale/cancel/late-field rejection, and native playback of all five actual what-if cases.
+The CLI accepts an explicit source-bound field; this is not substituted for app/what-if acceptance.
+Existing source/viewport quality gaps, packaging policy block and other overall requirements remain.
+
+The next GPU path can use [particle shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/particle_shader.html)
+or [RenderingDevice compute](https://docs.godotengine.org/en/stable/tutorials/shaders/compute_shaders.html);
+the latter requires Forward+ or Mobile. Actual capability and numerical/performance tests must select
+the path; the CPU reference remains available for comparison and compatibility.
 
 ## Primary technical references
 

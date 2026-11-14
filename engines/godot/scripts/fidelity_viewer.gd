@@ -7,6 +7,8 @@ const Contract = preload("res://scripts/fidelity_contract.gd")
 const Batching = preload("res://scripts/fidelity_batching.gd")
 const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
+const Field = preload("res://scripts/fidelity_field.gd")
+const Flow = preload("res://scripts/fidelity_flow.gd")
 
 var manifest: Dictionary = {}
 var imported: Node3D
@@ -60,6 +62,14 @@ var _bridge_sequence: int = 0
 var _bridge_elapsed: float = 0.0
 var _bridge_stale: bool = false
 var _bridge_ready_pending: bool = false
+var _field_path: String = ""
+var _field_sha: String = ""
+var _flow_count: int = 4000
+var _flow: Node3D
+var _flow_pause: CheckButton
+var _flow_speed: OptionButton
+var _flow_density: OptionButton
+var _flow_label: Label
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -76,6 +86,9 @@ func _ready() -> void:
 		elif argument.begins_with("--bridge-session="): _bridge_session = argument.trim_prefix("--bridge-session=")
 		elif argument.begins_with("--bridge-state="): _bridge_state_path = argument.trim_prefix("--bridge-state=")
 		elif argument.begins_with("--bridge-control="): _bridge_control_path = argument.trim_prefix("--bridge-control=")
+		elif argument.begins_with("--field="): _field_path = argument.trim_prefix("--field=")
+		elif argument.begins_with("--field-sha="): _field_sha = argument.trim_prefix("--field-sha=")
+		elif argument.begins_with("--flow-count="): _flow_count = argument.trim_prefix("--flow-count=").to_int()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -87,6 +100,8 @@ func _ready() -> void:
 		_failure("Unknown light model"); return
 	if _render_scale not in [0.5,0.75,1.0,1.25]:
 		_failure("Render scale must be 0.5, 0.75, 1 or 1.25"); return
+	if _flow_count not in [1000,4000,10000,20000]:
+		_failure("Tracer density must be 1000, 4000, 10000 or 20000"); return
 	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
@@ -130,7 +145,12 @@ func _ready() -> void:
 	if int(statistics.mesh_instances) < 1 or int(statistics.normal_mapped_materials) < 1:
 		_failure("Detailed meshes or normal-map materials were lost"); return
 	if _validate_only:
-		print(JSON.stringify({"schema": "aidc.godot-import/1", "validated": true, "rendered": false, "source_sha256": manifest.scene.sha256, "statistics": statistics}))
+		var numerical: Dictionary = {}
+		if not _field_path.is_empty():
+			var checked: Dictionary = _read_field(_field_path,_field_sha)
+			if not checked.ok: _failure(str(checked.error)); return
+			numerical = {"validated":true,"sha256":checked.candidate.sha256,"input_sha256":checked.candidate.header.inputSha256,"grid":checked.candidate.header.grid}
+		print(JSON.stringify({"schema": "aidc.godot-import/1", "validated": true, "rendered": false, "source_sha256": manifest.scene.sha256, "statistics": statistics,"field":numerical}))
 		get_tree().quit(0); return
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_video_adapter_name().is_empty():
 		_failure("Capture requires the actual desktop renderer; dummy rendering is not acceptance"); return
@@ -156,12 +176,41 @@ func _ready() -> void:
 	_navigation = Navigation.new(); add_child(_navigation)
 	_navigation.configure(camera, imported, manifest)
 	_navigation.enabled = _capture_path.is_empty()
+	if not _field_path.is_empty():
+		var loaded: Dictionary = load_field(_field_path,_field_sha)
+		if not loaded.ok:
+			_failure(str(loaded.error)); return
 	_build_ui()
 	await _set_profile(profile)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	print("AIDC native renderer: %s / %s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 	_bridge_ready_pending = not _bridge_session.is_empty()
+
+func _read_field(path: String, expected_sha: String) -> Dictionary:
+	if not FileAccess.file_exists(path): return {"ok": false, "error": "Numerical field file is missing"}
+	var stream := FileAccess.open(path,FileAccess.READ)
+	if not stream: return {"ok": false, "error": "Cannot read numerical field"}
+	var size_: int = stream.get_length()
+	if size_ < 16 or size_ > 268435456: return {"ok": false, "error": "Invalid numerical field file size"}
+	var bytes: PackedByteArray = stream.get_buffer(size_); stream.close()
+	var candidate := Field.new()
+	var loaded: Dictionary = candidate.load_packet(bytes,expected_sha,str(manifest.scene.sha256))
+	if not loaded.ok: return loaded
+	var project: Dictionary = manifest.review.get("project",{})
+	if candidate.header.projectId != project.get("id") or candidate.header.hallId != project.get("hallId"): return {"ok": false, "error": "Field project/hall mismatch"}
+	return {"ok":true,"candidate":candidate}
+
+func load_field(path: String, expected_sha: String) -> Dictionary:
+	var checked: Dictionary = _read_field(path,expected_sha)
+	if not checked.ok: return checked
+	var candidate: Field = checked.candidate
+	var flow := Flow.new()
+	var prepared: Dictionary = flow.configure(candidate,_flow_count)
+	if not prepared.ok: flow.free(); return prepared
+	if _flow: _flow.free()
+	_flow = flow; add_child(_flow)
+	return {"ok": true, "field": _flow.summary()}
 
 func _bridge_ready() -> void:
 	await RenderingServer.frame_post_draw
@@ -195,7 +244,9 @@ func _bridge_poll(delta: float) -> void:
 		"close":
 			_bridge_state("closed", {"rendered": false})
 			get_tree().quit(0)
-		"stale": _bridge_stale = true
+		"stale":
+			_bridge_stale = true
+			if _flow: _flow.paused = true; _flow.hide()
 
 func _inspect(root: Node) -> Dictionary:
 	var meshes: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)
@@ -434,6 +485,21 @@ func _build_ui() -> void:
 	help.add_theme_font_size_override("font_size", 12); box.add_child(help)
 	status_label = Label.new(); box.add_child(status_label)
 	var reset := Button.new(); reset.text = "Restore exported camera"; reset.disabled = not _capture_path.is_empty(); reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
+	if _flow:
+		_flow_label = Label.new(); box.add_child(_flow_label)
+		_flow_pause = CheckButton.new(); _flow_pause.text = "Pause solved-field tracers"; box.add_child(_flow_pause)
+		_flow_pause.disabled = not _capture_path.is_empty()
+		_flow_pause.toggled.connect(func(value: bool): _flow.paused = value or _bridge_stale)
+		_flow_speed = OptionButton.new(); box.add_child(_flow_speed)
+		var speeds: Array[float] = [.25,.5,1.0,2.0,4.0]
+		for value: float in speeds: _flow_speed.add_item("Tracer speed · %.2f×" % value)
+		_flow_speed.select(2); _flow_speed.disabled = not _capture_path.is_empty()
+		_flow_speed.item_selected.connect(func(index: int): _flow.speed = speeds[index])
+		_flow_density = OptionButton.new(); box.add_child(_flow_density)
+		var counts: Array[int] = [1000,4000,10000,20000]
+		for value: int in counts: _flow_density.add_item("Tracers · %d" % value)
+		_flow_density.select(maxi(0,counts.find(_flow_count))); _flow_density.disabled = not _capture_path.is_empty()
+		_flow_density.item_selected.connect(func(index: int): _flow.set_density(counts[index]))
 	if not cable_colors.is_empty():
 		var legend := Label.new(); legend.text = "Cable colour convention"; box.add_child(legend)
 		for role: String in cable_colors:
@@ -466,6 +532,10 @@ func _process(_delta: float) -> void:
 	if status_label:
 		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights · %d%% 3D%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights),roundi(_render_scale*100), "\nCapability fallback" if features.fallback else ""]
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
+	if _flow_label and _flow:
+		var info: Dictionary = _flow.summary()
+		_flow_label.text = "Solved CFD · %s · %s\n%s · input %s\n%d tracers · %.2f s · %.1f ms CPU update\n20°C blue → 45°C red\nMassless steady-field tracers; not dust physics.%s" % [info.case,"converged" if info.converged else "NOT converged",info.solver_version,str(info.input_sha256).left(12),info.count,info.elapsed_seconds,info.last_update_cpu_ms,"\nSTALE — particles hidden" if _bridge_stale else ""]
+		if info.stationary: _flow_label.text += "\nNo moving fluid cells; no synthetic motion."
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()
@@ -497,6 +567,7 @@ func _capture() -> void:
 		"schema": "aidc.godot-render/1", "rendered": true, "engine": Engine.get_version_info(),
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
+		"field": _flow.summary() if _flow else {},
 		"project": manifest.review.get("project"),
 		"reference_server": manifest.review.get("referenceServer"),
 		"lighting": manifest.lighting, "room": manifest.room,
