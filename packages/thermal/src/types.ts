@@ -162,6 +162,8 @@ export interface ThermalMetrics {
 }
 
 export interface ThermalResult {
+  /** Geometry/domain assumptions retained in worker results and exported reviews. */
+  warnings?: string[];
   grid: ThermalGrid;
   /** °C per cell, index = i + nx*(j + ny*k) */
   temperature: Float32Array;

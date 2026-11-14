@@ -138,6 +138,7 @@ function clipRegion(region: Rect | undefined, hall: Hall): Rect {
 export function buildThermalCase(project: Project, options: ThermalOptions): ThermalCase {
   const hall = project.halls.find((x) => x.id === options.hallId);
   if (!hall) throw new Error(`thermal: hall not found: ${options.hallId}`);
+  if (!Number.isFinite(hall.clearHeight) || hall.clearHeight <= 0 || !Number.isFinite(hall.ceilingPlenumHeight) || hall.ceilingPlenumHeight < 0 || !Number.isFinite(hall.raisedFloorHeight) || hall.raisedFloorHeight < 0) throw new Error('thermal: invalid hall vertical dimensions');
   const h = options.cellSize > 0 ? options.cellSize : 0.3;
   const loadFactor = Math.max(0, options.loadFactor ?? 1);
   const supplyC = options.supplyAirC ?? project.cooling?.supplyAirC ?? 24;
@@ -153,6 +154,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const N = nx * ny * nz;
   const nxny = nx * ny;
   const warnings: string[] = [];
+  if (hall.raisedFloorHeight > 0) warnings.push('Raised-floor void is excluded: the CFD domain starts at finished floor (z = 0); underfloor supply flow is not solved.');
+  if (Math.abs(nz*h-height)>1e-6) warnings.push(`Vertical grid top ${Number((nz*h).toFixed(6))} m approximates the declared ${Number(height.toFixed(6))} m height at ${h} m cell size.`);
 
   const cell = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   const uIdx = (i: number, j: number, k: number) => i + (nx + 1) * (j + ny * k);
@@ -202,6 +205,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     const is = span(fr.x, fr.x + fr.w, ox, nx);
     const js = span(fr.y, fr.y + fr.d, oy, ny);
     const z0 = inst.elevation ?? 0;
+    if (z0+item.dims.h>hall.clearHeight+1e-6) warnings.push(`${inst.tag}: equipment top ${Number((z0+item.dims.h).toFixed(3))} m exceeds room clear height ${hall.clearHeight} m; rasterization is cropped to the modeled room.`);
     const ks = span(z0, z0 + item.dims.h, 0, nz);
     if (!is || !js || !ks) continue;
     let k1 = ks[1];

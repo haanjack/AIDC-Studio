@@ -461,6 +461,7 @@ const DATUM_LABELS: Record<string, { en: string; ko: string }> = {
   ffl: { en: 'FFL', ko: 'FFL' },
   slab: { en: 'TOP OF SLAB', ko: '슬래브 상단' },
   'raised-floor': { en: 'RAISED FLOOR', ko: '이중마루' },
+  'structural-floor': { en: 'STRUCTURAL SLAB TOP', ko: '구조 슬래브 상면' },
   'rack-top': { en: 'TOP OF RACK', ko: '랙 상단' },
   containment: { en: 'TOP OF CONTAINMENT', ko: '컨테인먼트 상단' },
   chimney: { en: 'TOP OF CHIMNEY', ko: '침니 상단' },

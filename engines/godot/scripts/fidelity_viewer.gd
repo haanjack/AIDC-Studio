@@ -566,6 +566,8 @@ func _process(_delta: float) -> void:
 		_flow_label.text = "Solved CFD · %s · %s\n%s · input %s\n%d tracers · %.2f s · %.2f ms %s\n20°C blue → 45°C red\nMassless steady-field tracers; not dust physics.%s" % [info.case,"converged" if info.converged else "NOT converged",info.solver_version,str(info.input_sha256).left(12),info.count,info.elapsed_seconds,info.last_update_cpu_ms,timing_scope,"\nSTALE — particles hidden" if _bridge_stale else ""]
 		if info.stationary: _flow_label.text += "\nNo moving fluid cells; no synthetic motion."
 		_flow_label.text += "\n"+str(info.execution)
+		var grid: Dictionary = info.grid
+		_flow_label.text += "\nGrid z %.2f–%.2f m; underfloor flow excluded." % [float(grid.origin.z),float(grid.origin.z)+float(grid.nz)*float(grid.cellSize)]
 		if not _flow_fallback.is_empty(): _flow_label.text += "\nFallback: "+_flow_fallback
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true

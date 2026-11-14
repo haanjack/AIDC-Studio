@@ -1,5 +1,6 @@
 import { PanelTabs } from '../ui/PanelTabs.tsx';
 import { SpaceWorkspace } from './SpaceWorkspace.tsx';
+import { HallHeightPanel } from './HallHeightPanel.tsx';
 import { FacilityAssetsWorkspace } from './FacilityAssetsWorkspace.tsx';
 import { regionArea } from '@aidc/core';
 import { useEffect, useMemo, useState } from 'react';
@@ -100,6 +101,7 @@ function SiteSettings() {
           )}
         </div>
 
+        <HallHeightPanel project={project} hall={hall} analysis={analysis} />
         <div className="row" style={{ margin: '12px 0 6px' }}>
           <span className="secondary"><Term id="keepout">{t('site.keepouts.title')}</Term></span>
           <span className="grow" />

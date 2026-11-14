@@ -1117,6 +1117,7 @@ export class ThermalSolver {
     for (let n = 0; n < N; n++) if (c.solid[n]) temperature[n] = c.supplyC;
     return {
       grid: { ...c.grid, origin: { ...c.grid.origin } },
+      warnings: [...c.warnings],
       temperature,
       velocity,
       solid: new Uint8Array(c.solid),

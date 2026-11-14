@@ -446,8 +446,8 @@ export interface Hall {
   origin: Vec2;
   width: number; // x
   depth: number; // y
-  clearHeight: number; // floor to underside of ceiling / structure
-  raisedFloorHeight: number; // 0 = slab-on-grade
+  clearHeight: number; // finished floor (FFL = z 0) to underside of ceiling / structure
+  raisedFloorHeight: number; // structural slab top to FFL; the void lies below z 0; 0 = no raised floor
   ceilingPlenumHeight: number; // 0 = no return plenum
   floorLoadingKgPerM2: number; // allowable distributed load
   tileSize: number; // planning grid (0.6 m typical)
@@ -1857,13 +1857,18 @@ export interface ServiceTier {
 
 /** Vertical stack of a hall (spec §2.4). Every field optional; absent = today's defaults (see scene/datums.ts). */
 export interface HallVerticals {
+  /** Optional building constraint: lower structural slab top to upper structural slab top (m).
+   * This explicit structural datum avoids assuming adjacent finished-floor build-ups are identical. */
+  structuralFloorToFloorM?: number;
+  /** Upper slab thickness for the vertical budget (m); absent = lower slab thickness, an estimate. */
+  upperSlabThicknessM?: number;
   /** graphic slab thickness (m), default 0.30 (estimate) */
   slabThicknessM?: number;
   /** S8: default 'pipe-busway-trays' (repo order); 'trays-busway' = trays below the busway */
   stackOrder?: 'pipe-busway-trays' | 'trays-busway';
   /** explicit tiers; absent = pipe rackH+0.22 · busway min(trayHeight−0.22, rackH+0.4) · T1 trayHeight · T2 +0.35 · T3 +0.70 */
   tiers?: ServiceTier[];
-  /** clearance above the top service (m), default 0.30 (TIA-942-B, verify) */
+  /** clearance above the top service (m), default 0.30 (estimate; verify for actual systems) */
   topClearanceM?: number;
 }
 

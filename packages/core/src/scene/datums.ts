@@ -7,8 +7,8 @@
 //   T2        T1 + 0.35 (front-end + storage + main) (existing TRAY_MAIN_RAISE_M)
 //   T3        T1 + 0.70 (OOB)                       (estimate)
 //   (backlog finish: `main` moved from T3 to T2 — layout/rows.ts builds the main / cross trays at T1 + TRAY_MAIN_RAISE_M, the T2 level)
-//   top clearance 0.30 m above the highest service  (standard TIA-942-B, verify)
-//   light     clamp(max(2.6, trayHeight), 2.6, clearHeight − 0.2) (standard) · ceiling clearHeight · deck + ceilingPlenumHeight (existing)
+//   top clearance 0.30 m above the highest service (estimate; verify for the actual systems)
+//   light     preferred max(2.6, trayHeight), bounded below actual ceiling · deck + ceilingPlenumHeight
 // Tray tier z is the deck (underside) level; pipe / busway z is the centre line. Labels are English; sheets translate by datum id.
 // P0 reads the tiers only: prims stay at their model positions (per-tier tray emission is P1).
 import type { Hall, HallVerticals, ServiceTier } from '../model/types.ts';
@@ -20,7 +20,7 @@ export const DEFAULT_RACK_HEIGHT_M = 2.3;
 export const TIER_STEP_M = 0.35;
 
 /** datum ids in bottom-up order (custom tier ids from Hall.verticals.tiers sit between rack-top and top-clearance) */
-export const DATUM_IDS = ['ffl', 'raised-floor', 'rack-top', 'containment', 'pipe', 'busway', 'T1', 'T2', 'T3', 'chimney', 'top-clearance', 'light', 'ceiling', 'deck'] as const;
+export const DATUM_IDS = ['structural-floor', 'ffl', 'raised-floor', 'rack-top', 'containment', 'pipe', 'busway', 'T1', 'T2', 'T3', 'chimney', 'top-clearance', 'light', 'ceiling', 'deck'] as const;
 
 export interface ResolvedTier extends ServiceTier {
   source: DatumSource;
@@ -72,7 +72,7 @@ export function resolveVerticals(hall: Hall, rackH: number = DEFAULT_RACK_HEIGHT
     tiers,
     explicitTiers,
     topClearanceM: verticals?.topClearanceM ?? DEFAULT_TOP_CLEARANCE_M,
-    topClearanceSource: verticals?.topClearanceM !== undefined ? 'existing' : 'standard',
+    topClearanceSource: verticals?.topClearanceM !== undefined ? 'existing' : 'estimate',
   };
 }
 
@@ -114,7 +114,10 @@ export function hallDatums(hall: Hall, prims: readonly Prim[], verticals: HallVe
   }
   const rv = resolveVerticals(hall, hallRackHeight(prims), verticals);
   push('ffl', 0, 'FFL', 'existing');
-  if (hall.raisedFloorHeight > 0) push('raised-floor', hall.raisedFloorHeight, 'TOP OF RAISED FLOOR', 'existing');
+  if (hall.raisedFloorHeight > 0) {
+    push('raised-floor', 0, 'TOP OF RAISED FLOOR', 'existing');
+    push('structural-floor', -hall.raisedFloorHeight, 'STRUCTURAL SLAB TOP', 'existing');
+  }
   if (Number.isFinite(rackTop)) push('rack-top', rackTop, 'TOP OF RACK', 'derived');
   if (Number.isFinite(contTop)) push('containment', contTop, 'TOP OF CONTAINMENT', 'existing');
   if (Number.isFinite(chimneyTop) && chimneyTop > contTop + 1e-6) push('chimney', chimneyTop, 'TOP OF CHIMNEY', 'existing');
@@ -127,7 +130,7 @@ export function hallDatums(hall: Hall, prims: readonly Prim[], verticals: HallVe
     }
     if (Number.isFinite(top)) push('top-clearance', top + rv.topClearanceM, 'MIN. HEADROOM ABOVE SERVICES', rv.topClearanceSource);
   }
-  if (hasLight) push('light', fixtureHeight(hall), 'LIGHT FIXTURE', 'standard');
+  if (hasLight) push('light', fixtureHeight(hall), 'LIGHT FIXTURE', 'estimate');
   push('ceiling', hall.clearHeight, 'CEILING', 'existing');
   if (hall.ceilingPlenumHeight > 0) push('deck', hall.clearHeight + hall.ceilingPlenumHeight, 'UNDERSIDE OF DECK', 'existing');
   return out.sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));

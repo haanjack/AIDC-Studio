@@ -52,6 +52,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2d | Fixture-derived lighting in actual project handoffs | Browser primitive/source audit, native roll/dimension checks, project GI cache matrix and actual Cycles render | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
+| G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
@@ -690,6 +691,50 @@ The reference project currently uses 6 m clear height plus 2.38 m ceiling plenum
 not a fixed data-centre requirement. Low-ceiling cases and shared 3D/CFD vertical coordinates require
 explicit verification next. Temperature slices, remaining visual/navigation/sound work, performance
 and reference comparison, policy-blocked packaged execution and other G7 requirements remain open.
+
+## G3b height budget, FFL consistency and low-ceiling review
+
+The user observed buildings around 3–4 m but explicitly supplied no fixed target or standard. The
+reference project's 6 m clear room + 2.38 m return plenum is retained as sample data; project heights
+are not silently replaced. Site now provides a vertical section and optional structural floor-to-floor
+constraint, explicitly measured lower-slab-top to upper-slab-top. Its budget is raised-floor build-up
++ clear room + return plenum + upper slab. An explicit button derives clear height from that budget.
+Upper slab defaults to the lower slab thickness with an estimate label; no adjacent-floor finish
+assumption is hidden behind a generic floor-to-floor label. Rack/equipment and actual modeled
+service/fixture tops, ceiling gap and requested service access space are shown. Height-envelope
+warnings are distinguished from a spatial clash check. This does not auto-repack services or scale racks.
+
+The audit found contradictory legacy raised-floor primitives: equipment and CFD used FFL z=0 while
+the raised-floor plane was positive. Architectural primitives/datums now put the finished surface at
+0 and the structural slab below the raised-floor void; section bounds include the lower slab. Existing
+native room floor/equipment already used z=0. Fixture heights no longer force a 2.6 m minimum above
+a lower ceiling. Duct extensions reach the declared ceiling without inventing a minimum 0.3 m rise.
+Exploded systems drawings no longer inflate the room ceiling or invent a minimum 0.8 m plenum.
+Default fixture/access-space source labels are estimates, not unverified standards-compliance claims.
+
+CFD retains its current above-FFL domain. Geometry/domain notes now survive solver snapshots and
+workers and appear in the CFD panel: raised-floor flow is excluded, coarse vertical-grid height is
+an approximation, and overheight equipment may be cropped by rasterization. This is disclosed, not
+presented as exact cut-cell meshing or valid physical clearance. Native playback shows the actual
+grid z range and the underfloor exclusion. Numerical array values/integration algorithms are unchanged.
+
+Final actual desktop review: `_workspace/height-review/2026-11-14T17-08-41-984Z/height-review.json`.
+Only isolated review inputs were edited. With 0.30 m raised-floor build-up, 0.40 m return plenum
+and 0.30 m upper slab, entered structural heights of 3/4 m derived clear heights of 2/3 m.
+The 2 m room correctly reports equipment/overhead conflicts. Both preserve the existing equipment.
+The 3 m room's actual 0.5 m worker CFD converged at 105 steps, residual about 0.00984864. Declared
+top = 3.4 m; uniform-grid top = 3.5 m, explicitly recorded in its notes. Actual Electron + native Godot
+Forward+ opened this source-bound field on AMD Radeon 8060S with 4,000 resident GPU tracers, zero
+diagnostic readbacks and the same 6,206 physical instances. Native source/field bounds and captured
+input heights agree. Raising clear height to 4 m invalidated the solved result and paused/hid the old
+native field; app shutdown closed the owned renderer. No page errors occurred. PNGs were inspected.
+Ninety-five focused geometry/drawing/CFD/lifecycle/i18n/field tests, typecheck and production build passed.
+
+This is a height-budget and datum milestone. Independent beam/finish-panel thickness, detailed
+underfloor construction/air supply, service blockage/porosity and structural/BIM validation remain
+open; numerical uniform-grid boundary approximation remains. Current camera/glass composition,
+lighting/reference comparison, native temperature slices, sound, remaining navigation/performance,
+packaging-policy and platform requirements are not closed by this review.
 
 ## Primary technical references
 

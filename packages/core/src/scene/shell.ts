@@ -7,9 +7,9 @@
 //   doors        'door' keepouts as openings through the nearest wall; Keepout.door defaults: leaves 2 if opening ≥ 1.2 m else 1,
 //                swing 'in', clear height 2.4 m (estimate; 2.4 existing in export/layout.ts)
 //   partitions   separate-room partitions to the clear height, closed to both walls (layout/geometry3d.ts partitionWalls, D4)
-//   containment  side blanking panels, roof or ducted chimney (top = max(h + 0.3, clearHeight), existing viewer rule), end doors
+//   containment  side blanking panels, roof or ducted chimney to the declared ceiling, end doors
 //                per Containment.doorType (default 'sliding', existing viewer)
-//   lights       continuous fixture strips over open aisles at clamp(max(2.6, trayHeight), 2.6, clearHeight − 0.2) (TIA-942-B)
+//   lights       preferred strip elevation max(2.6, trayHeight), bounded below the actual ceiling (visual default)
 //   floor marks  hall outline, egress / ramp / other keepouts, reserve positions (planes at z = 0)
 import { regionCells, regionOutline, regionContainsPoint, regionContainsPolyline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
@@ -50,9 +50,9 @@ export function keepoutWall(hall: Hall, k: Keepout): 'N' | 'S' | 'E' | 'W' {
   return cand.reduce((p, q) => (q[1] < p[1] - 1e-9 ? q : p))[0];
 }
 
-/** V2 mounting height of the fixture strips (existing viewer rule, TIA-942-B §6.4.2.4). */
+/** Preferred visual mounting elevation, bounded below the real ceiling; not a code-compliance rule. */
 export function fixtureHeight(hall: Hall): number {
-  return Math.min(Math.max(2.6, hall.trayHeight), Math.max(2.6, hall.clearHeight - 0.2));
+  return Math.min(Math.max(2.6, hall.trayHeight), Math.max(0.05, hall.clearHeight - 0.2));
 }
 
 const RACK_CATS = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack']);
@@ -182,7 +182,7 @@ export function containmentPrims(c: Containment, hall: Hall): Prim[] {
   const out: Prim[] = [];
   const { x, y, w, d } = c.rect;
   const h = c.height;
-  const top = c.ductedToPlenum ? Math.max(h + 0.3, hall.clearHeight) : h;
+  const top = c.ductedToPlenum ? Math.max(h, hall.clearHeight) : h;
   const axis: 'x' | 'y' = w >= d ? 'x' : 'y';
   const a0 = axis === 'x' ? x : y;
   const a1 = a0 + (axis === 'x' ? w : d);
@@ -232,14 +232,15 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
   const Hc = hall.clearHeight;
   const Ht = hall.clearHeight + Math.max(0, hall.ceilingPlenumHeight);
   const slabT = hall.verticals?.slabThicknessM ?? DEFAULT_SLAB_THICKNESS_M;
+  const slabTop = -Math.max(0, hall.raisedFloorHeight ?? 0);
   const arch = { system: 'arch' as const, halfW: 0, halfH: 0 };
   const hid = hall.id;
   if (!(W > 0 && D > 0)) return out;
 
   // floor marks + slab + ceiling
   out.push({ ...arch, id: `room:${hid}#outline`, emitter: 'room', cls: 'EXEMPT', shape: 'plane', a: v(0, 0, 0), b: v(W, D, 0), layer: 'hall-outline', meta: { kind: 'hall' } });
-  out.push({ ...arch, id: `slab:${hid}`, emitter: 'slab', cls: 'EXEMPT', shape: 'box', a: v(-T, -T, r6(-slabT)), b: v(r6(W + T), r6(D + T), 0), layer: 'slab', meta: { thicknessM: slabT, source: hall.verticals?.slabThicknessM !== undefined ? 'existing' : 'estimate' } });
-  if (hall.raisedFloorHeight > 0) out.push({ ...arch, id: `slab:${hid}#raised-floor`, emitter: 'slab', cls: 'EXEMPT', shape: 'plane', a: v(0, 0, hall.raisedFloorHeight), b: v(W, D, hall.raisedFloorHeight), layer: 'slab', meta: { kind: 'raised-floor' } });
+  out.push({ ...arch, id: `slab:${hid}`, emitter: 'slab', cls: 'EXEMPT', shape: 'box', a: v(-T, -T, r6(slabTop-slabT)), b: v(r6(W + T), r6(D + T), slabTop), layer: 'slab', meta: { thicknessM: slabT, source: hall.verticals?.slabThicknessM !== undefined ? 'existing' : 'estimate' } });
+  if (hall.raisedFloorHeight > 0) out.push({ ...arch, id: `slab:${hid}#raised-floor`, emitter: 'slab', cls: 'EXEMPT', shape: 'plane', a: v(0, 0, 0), b: v(W, D, 0), layer: 'slab', meta: { kind: 'raised-floor' } });
   out.push({ ...arch, id: `ceiling:${hid}`, emitter: 'ceiling', cls: 'EXEMPT', shape: 'plane', a: v(0, 0, Hc), b: v(W, D, Hc), layer: 'ceiling', meta: { kind: 'ceiling' } });
   if (hall.ceilingPlenumHeight > 0) out.push({ ...arch, id: `ceiling:${hid}#deck`, emitter: 'ceiling', cls: 'EXEMPT', shape: 'plane', a: v(0, 0, Ht), b: v(W, D, Ht), layer: 'ceiling', meta: { kind: 'deck' } });
 

@@ -220,13 +220,13 @@ describe('scene prims (T2): shell', () => {
     expect(hp.prims.some((x) => x.emitter === 'slab') && hp.prims.some((x) => x.emitter === 'ceiling')).toBe(true);
   });
 
-  it('containment (G8): ducted chimney top = max(h + 0.3, clearHeight); roof otherwise; doors per doorType; axis-aware ends', () => {
+  it('containment (G8): ducted chimney reaches the declared ceiling; roof otherwise; doors per doorType; axis-aware ends', () => {
     const hall = ref.halls[0];
     const c = ref.containments.find((x) => x.hallId === hall.id)!;
     const hp = buildHallPrims(ref, null, { hallId: hall.id });
     const chim = hp.prims.filter((p) => p.refId === c.id && p.meta?.part === 'chimney');
     expect(chim).toHaveLength(2);
-    for (const x of chim) expect(primAabb(x).max.z).toBeCloseTo(Math.max(c.height + 0.3, hall.clearHeight), 9);
+    for (const x of chim) expect(primAabb(x).max.z).toBeCloseTo(Math.max(c.height, hall.clearHeight), 9);
     const doors = hp.prims.filter((p) => p.refId === c.id && p.emitter === 'door');
     expect(doors.map((d) => d.meta?.doorType)).toEqual(['sliding', 'sliding']);
     expect(doors.map((d) => d.meta?.source)).toEqual(['estimate', 'estimate']);
@@ -273,7 +273,7 @@ describe('scene datums (§2.4 Hall.verticals)', () => {
     expect(d.T2.z).toBeCloseTo(hall.trayHeight + 0.35, 9);
     expect(d.T3).toMatchObject({ source: 'estimate' });
     expect(d.T3.z).toBeCloseTo(hall.trayHeight + 0.7, 9);
-    expect(d['top-clearance']).toMatchObject({ source: 'standard' });
+    expect(d['top-clearance']).toMatchObject({ source: 'estimate' });
     expect(d['top-clearance'].z).toBeCloseTo(hall.trayHeight + 0.7 + 0.096 + DEFAULT_TOP_CLEARANCE_M, 9);
     expect(d.light.z).toBeCloseTo(fixtureHeight(hall), 9);
     expect(d.ceiling.z).toBe(hall.clearHeight);

@@ -29,11 +29,11 @@ const C30 = Math.cos(Math.PI / 6);
 function layersFor(scene: HallScene, locale: Locale): Layer[] {
   const hall = scene.hall;
   const rackH = Math.max(2.3, ...scene.racks.map((r) => r.item.dims.h), ...scene.mech.map((m) => m.item.dims.h));
-  const ceiling = Math.max(hall.clearHeight, rackH + 0.6);
+  const ceiling = hall.clearHeight;
   const layers: Layer[] = [];
-  const hasPlenum = hall.ceilingPlenumHeight > 0 || scene.containments.some((c) => c.ductedToPlenum);
-  if (hasPlenum) layers.push({ id: 'plenum', label: tr(locale, 'layerPlenum'), zFrom: ceiling, zTo: ceiling + Math.max(0.8, hall.ceilingPlenumHeight) });
-  layers.push({ id: 'overhead', label: tr(locale, 'layerOverhead'), zFrom: rackH, zTo: ceiling });
+  const hasPlenum = hall.ceilingPlenumHeight > 0;
+  if (hasPlenum) layers.push({ id: 'plenum', label: tr(locale, 'layerPlenum'), zFrom: ceiling, zTo: ceiling + hall.ceilingPlenumHeight });
+  layers.push({ id: 'overhead', label: tr(locale, 'layerOverhead'), zFrom: Math.min(rackH,ceiling), zTo: ceiling });
   layers.push({ id: 'floor', label: tr(locale, 'layerFloor'), zFrom: 0, zTo: rackH });
   if (hall.raisedFloorHeight > 0) layers.push({ id: 'underfloor', label: tr(locale, 'layerUnderfloor'), zFrom: -hall.raisedFloorHeight, zTo: 0 });
   return layers;

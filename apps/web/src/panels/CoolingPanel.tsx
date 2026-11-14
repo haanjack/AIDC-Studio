@@ -918,6 +918,7 @@ function CfdSection({ hall }: { hall: Hall }) {
         )}
       </div>
 
+      {!!thermal.result?.warnings?.length && <details data-cfd-notes style={{marginTop:10}}><summary>{t('site.height.notes',{n:thermal.result.warnings.length})}</summary><ul>{thermal.result.warnings.map((note,i)=><li key={i}>{note}</li>)}</ul></details>}
       {m && (
         <>
           <div className="grid-3" style={{ marginTop: 10 }}>

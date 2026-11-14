@@ -84,6 +84,30 @@ The existing GI-related 7/14 texture-RID shutdown warning remains. These checks 
 full-site frame rate or Omniverse parity; the current camera composition and overbright surfaces need work.
 `--validate-only` checks a supplied field too, while always reporting `rendered: false`.
 
+## Hall heights and CFD domain
+
+**Site → Height budget and vertical section** keeps structural floor-to-floor height, raised-floor
+build-up, room clear height, return plenum, slab thickness, actual equipment/service tops and access
+space separate. Structural floor-to-floor is explicitly measured slab-top to slab-top; adjacent
+finished-floor spacing can differ. The budget is raised floor + clear room + return plenum + upper
+slab. An optional entered constraint can calculate clear height through an explicit button.
+It does not rescale equipment, repack services or silently change a building dimension.
+
+FFL is z=0 across equipment, room, drawing datums and CFD. The raised-floor surface is at 0, with
+the structural slab beneath its void. Low ceilings bound fixture/duct extensions; drawings no longer
+invent a minimum return plenum or inflate the ceiling to fit equipment. Actual service-envelope
+conflicts and requested access space are reported. Default slabs/access space are estimates.
+
+The existing reference's 6 m clear room plus 2.38 m return plenum remains an example, not a default
+requirement for all projects. The user's observed 3–4 m range is not applied as a standard or fixed target.
+The current CFD domain starts at FFL and optionally includes the ceiling return plenum. Underfloor
+flow is not solved. Numerical height is approximated on the selected uniform grid; domain notes
+retain that difference and any cropped overheight equipment. Native tracer UI shows its grid z range.
+Separate beam/panel geometry, detailed underfloor supply and service porosity require further work.
+
+Reproduce the actual development desktop/low-ceiling verification:
+`node --import tsx tools/quality/height-review.mjs --executable /path/electron.exe`.
+
 ## Detailed renderer review
 
 The asset review scene also exports a renderer-neutral ZIP. Extract it, then open its exact

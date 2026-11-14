@@ -187,7 +187,7 @@ export function placeOrthoViewport(win: Rect, main: PaperRect, o: { hallId: stri
 export function orthoZRange(hall: Hall, hp: HallPrims): { z0: number; z1: number } {
   const rv = resolveVerticals(hall, hallRackHeight(hp.prims));
   const top = Math.max(hall.clearHeight + Math.max(0, hall.ceilingPlenumHeight), ...hp.datums.map((d) => d.z));
-  return { z0: r6(-rv.slabThicknessM - 0.05), z1: r6(top + 0.25) };
+  return { z0: r6(-Math.max(0,hall.raisedFloorHeight ?? 0)-rv.slabThicknessM - 0.05), z1: r6(top + 0.25) };
 }
 
 /** Wrap text into lines no wider than maxW (mm). */
