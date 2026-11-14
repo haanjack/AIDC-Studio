@@ -263,6 +263,25 @@ behind the source so they cannot block their own downward beam.
 checks actual per-fixture IDs, bounds, downward normals, material emission, close-up native renders,
 saved camera controls and the Normal/High/Compatibility matrix.
 
+### Optional depth of field
+
+**Camera effects** expands optional background blur controls; the default is **off**. **View target**
+focuses at the current inspection/orbit target, or uses an explicit 2.5 m look-ahead while walking.
+**Manual** allows 0.2–50 m focus distance. Only the far background blurs: it begins 0.8 m beyond the
+focus distance and transitions gradually, keeping foreground hardware/labels sharp. Blur strength is
+adjustable (default 0.025). This is a practical display effect, not a calibrated physical lens.
+
+CameraAttributesPractical preserves the exported pose/FOV/clipping and leaves automatic exposure off.
+Off removes the camera attributes completely. Settings persist across Normal/High without changing
+geometry, physical lighting, reflection captures, colour-code data or solved fields. The current app's
+Forward+ route supports it; Compatibility explicitly reports the requested effect as off/fallback.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --dof=target
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --dof=manual --focus-m=1.2
+godot --path engines/godot --script res://tests/fidelity_focus_render_test.gd -- --output=/path/focus-pixels
+```
+
 ### Tone and exposure
 
 The native **Tone** selector offers automatic, AgX and ACES. Automatic uses AgX on Forward+ to retain

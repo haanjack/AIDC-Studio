@@ -13,6 +13,7 @@ const Temperature = preload("res://scripts/fidelity_temperature.gd")
 const Analysis = preload("res://scripts/fidelity_analysis.gd")
 const Reflections = preload("res://scripts/fidelity_reflections.gd")
 const Display = preload("res://scripts/fidelity_display.gd")
+const Focus = preload("res://scripts/fidelity_focus.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -57,6 +58,13 @@ var _exposure_ev: float = 0.0
 var _tone_options: OptionButton
 var _exposure_control: SpinBox
 var _display_record: Dictionary = {}
+var _focus: RefCounted
+var _focus_mode: String = "off"
+var _focus_distance: float = 2.5
+var _focus_strength: float = .025
+var _focus_options: OptionButton
+var _focus_distance_control: SpinBox
+var _focus_strength_control: HSlider
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
@@ -124,9 +132,16 @@ func _ready() -> void:
 			var number: String = argument.trim_prefix("--exposure-ev=")
 			if not number.is_valid_float(): _failure("Exposure must be a finite number in EV"); return
 			_exposure_ev = number.to_float()
+		elif argument.begins_with("--dof="): _focus_mode = argument.trim_prefix("--dof=")
+		elif argument.begins_with("--focus-m="):
+			var number: String = argument.trim_prefix("--focus-m=")
+			if not number.is_valid_float(): _failure("Focus distance must be a finite number"); return
+			_focus_distance = number.to_float()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _focus_mode not in ["off","target","manual"] or not is_finite(_focus_distance) or _focus_distance < .2 or _focus_distance > 50:
+		_failure("DOF must be off, target or manual; focus distance must be 0.2 to 50 m"); return
 	if _tone_map not in ["auto","agx","aces"] or not is_finite(_exposure_ev) or _exposure_ev < -2 or _exposure_ev > 2:
 		_failure("Tone map must be auto, agx or aces; exposure must be -2 to 2 EV"); return
 	if _reflection_mode not in ["local","hall"]:
@@ -225,6 +240,7 @@ func _ready() -> void:
 	_navigation = Navigation.new(); add_child(_navigation)
 	_navigation.configure(camera, imported, manifest)
 	_navigation.enabled = _capture_path.is_empty()
+	_focus = Focus.new(); _focus.configure(camera,RenderingServer.get_current_rendering_method())
 	if not _field_path.is_empty():
 		var loaded: Dictionary = await load_field(_field_path,_field_sha)
 		if not loaded.ok:
@@ -292,7 +308,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "focus":_focus.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -485,7 +501,7 @@ func _set_profile(value: String) -> void:
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
 	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
-	features.fallback = bool(features.fallback) or bool(features.light_model_fallback)
+	_apply_focus()
 	features.analysis_layer = Analysis.LAYER; features.reflection_capture_mask = _reflection.cull_mask
 	_apply_mesh_lod(_mesh_lod_mode)
 	# A one-shot probe captured before a GI change would retain stale reflections.
@@ -529,7 +545,20 @@ func _apply_display() -> void:
 	_display_record = Display.apply(environment,_tone_map,_exposure_ev,RenderingServer.get_current_rendering_method())
 	features.display = _display_record; features.tone_mapper = "AgX" if _display_record.effective == "agx" else "ACES"
 	features.display_fallback = _display_record.fallback
-	features.fallback = (not bool(features.advanced_available) and (profile == "high" or _gi_requested in ["sdfgi","voxel"])) or bool(features.get("light_model_fallback",false)) or bool(_display_record.fallback)
+	_refresh_fallback()
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _refresh_fallback() -> void:
+	features.fallback = (not bool(features.get("advanced_available",RenderingServer.get_current_rendering_method() == "forward_plus")) and (profile == "high" or _gi_requested in ["sdfgi","voxel"])) or bool(features.get("light_model_fallback",false)) or bool(_display_record.get("fallback",false)) or (_focus != null and bool(_focus.summary().fallback))
+
+func _apply_focus() -> void:
+	_focus.apply(_focus_mode,_focus_distance,_focus_strength)
+	_focus.tick(_navigation.target,_navigation.walking)
+	features.focus = _focus.summary(); _refresh_fallback()
+	if _focus_distance_control: _focus_distance_control.editable = _capture_path.is_empty() and _focus_mode == "manual" and _focus.enabled()
+	if _focus_strength_control: _focus_strength_control.editable = _capture_path.is_empty() and _focus.enabled()
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -565,6 +594,23 @@ func _build_ui() -> void:
 	_exposure_control = SpinBox.new(); _exposure_control.min_value = -2; _exposure_control.max_value = 2; _exposure_control.step = .25
 	_exposure_control.value = _exposure_ev; _exposure_control.editable = _capture_path.is_empty(); exposure_row.add_child(_exposure_control)
 	_exposure_control.value_changed.connect(func(value: float): _exposure_ev = value; _apply_display())
+	var camera_effects := CheckButton.new(); camera_effects.text = "Camera effects"; box.add_child(camera_effects)
+	var effects_box := VBoxContainer.new(); effects_box.visible = false; box.add_child(effects_box)
+	camera_effects.toggled.connect(func(value: bool): effects_box.visible = value)
+	_focus_options = OptionButton.new()
+	for name_: String in ["Depth of field · off","Depth of field · view target","Depth of field · manual"]: _focus_options.add_item(name_)
+	_focus_options.select(["off","target","manual"].find(_focus_mode)); _focus_options.disabled = not _capture_path.is_empty()
+	_focus_options.item_selected.connect(func(index: int): _focus_mode = ["off","target","manual"][index]; _apply_focus())
+	effects_box.add_child(_focus_options)
+	var focus_row := HBoxContainer.new(); effects_box.add_child(focus_row)
+	var focus_label := Label.new(); focus_label.text = "Focus distance · m"; focus_row.add_child(focus_label)
+	_focus_distance_control = SpinBox.new(); _focus_distance_control.min_value = .2; _focus_distance_control.max_value = 50; _focus_distance_control.step = .1; _focus_distance_control.value = _focus_distance
+	_focus_distance_control.editable = _capture_path.is_empty() and _focus_mode == "manual"; focus_row.add_child(_focus_distance_control)
+	_focus_distance_control.value_changed.connect(func(value: float): _focus_distance = value; _apply_focus())
+	var blur_label := Label.new(); blur_label.text = "Background blur"; effects_box.add_child(blur_label)
+	_focus_strength_control = HSlider.new(); _focus_strength_control.min_value = .01; _focus_strength_control.max_value = .06; _focus_strength_control.step = .005; _focus_strength_control.value = _focus_strength
+	_focus_strength_control.editable = _capture_path.is_empty(); effects_box.add_child(_focus_strength_control)
+	_focus_strength_control.value_changed.connect(func(value: float): _focus_strength = value; _apply_focus())
 	_lod_options = OptionButton.new()
 	_lod_options.add_item("Geometry detail · adaptive"); _lod_options.add_item("Geometry detail · full")
 	_lod_options.select(1 if _mesh_lod_mode == "full" else 0)
@@ -672,6 +718,8 @@ func _sync_temperature_ui() -> void:
 func _process(_delta: float) -> void:
 	_bridge_poll(_delta)
 	if not camera or _capturing or _gi_preparing: return
+	if _focus:
+		_focus.tick(_navigation.target,_navigation.walking); features.focus = _focus.summary()
 	_reflections.tick(_delta)
 	features.reflections = _reflections.summary()
 	if _reflections.busy():
@@ -701,6 +749,7 @@ func _process(_delta: float) -> void:
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
 		status_label.text += "\nReflections · %s · %d / %d local" % [features.reflections.effective,int(features.reflections.active),int(features.reflections.budget)]
 		status_label.text += "\nTone · %s · %+.2f EV%s" % [features.tone_mapper,_exposure_ev," (fallback)" if _display_record.fallback else ""]
+		if _focus_mode != "off": status_label.text += "\nDepth of field · %s · %.2f m%s" % [features.focus.effective,float(features.focus.focus_distance_m)," (Forward+ required)" if features.focus.fallback else ""]
 	if _flow_label and _flow:
 		var info: Dictionary = _flow.summary()
 		var timing_scope: String = "CPU enqueue" if _flow is GPUFlow else "CPU update"

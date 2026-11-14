@@ -60,6 +60,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
 | G3c | Physical GPU/service inspection viewpoints | Actual five-view controls, exact poses/free spawns and normal/high/Compatibility captures | `90288f8` |
+| G3d | Optional background depth of field | Actual focus-plane/background GPU pixels, native controls/performance and unchanged geometry/CFD data | See focus stage below |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
@@ -1302,11 +1303,57 @@ Display rolloff and physical fixture assets now reduce the broad white-strip gap
 establish Omniverse equivalence. Surface/exposure tuning, optional DOF/ambience, broader spatial and
 performance work, upstream coolant binding, video comparison and packaged/platform acceptance remain.
 
+## G3d optional depth of field without losing inspection clarity
+
+Native **Camera effects** expands optional **off / view target / manual** depth-of-field controls.
+Default remains off, with no attributes bound to the camera. Target mode uses the actual inspection
+target's forward depth; walkthrough uses an explicitly defined 2.5 m look-ahead, not a claim of surface
+autofocus. Manual focus ranges 0.2–50 m, strength 0.01–0.06 (default 0.025). Only far blur is enabled,
+beginning 0.8 m beyond focus with a gradual transition. CameraAttributesPractical keeps pose, FOV and
+clipping intact, with neutral exposure and no auto-exposure. Off unbinds it completely. Quality changes
+retain the user's focus settings and do not recapture physical probes or change lighting/field inputs.
+The verified Forward+ route supports the effect; Compatibility reports effective off/fallback and
+retains sharp pixels. CLI exposes `--dof=off|target|manual` and `--focus-m`; malformed/unknown/out-of-range
+arguments are rejected before source import. Focus defaults and effective state are recorded in native
+readiness/capture reports. Fallback reporting also remains correct after changing display settings.
+
+Actual GPU known-depth checker test passed:
+`_workspace/focus-review/pixels-forward/focus-render.json` and `pixels-compatibility/`.
+At the 2 m focus plane the sampled patch has exactly zero image difference; the 8 m patch's horizontal
+edge energy falls from 0.430 to 0.015 with blur. Disabling the effect restores the baseline pixels.
+Camera/FOV/clipping, manual-first-use focus, target updates, 2.5 m walkthrough look-ahead and neutral
+exposure checks pass. Compatibility's requested blur preserves both patches exactly and binds no
+camera attributes. These checks establish depth behavior, not a physical lens calibration.
+
+Actual current six-rack source UI review:
+`_workspace/focus-review/controls-final/focus-controls.json` (57 checks pass), retaining scene SHA256
+`b6b98e4a06f35c3ae28e89bfb9adcae85859515385378bbf7db1e103d106e627`, 7,798 instances /
+9,457,706 base triangles. Service-row background pixels change above repeat noise; the close rack
+inspection stays within repeat noise, as intended when its visible surfaces are in the sharp band.
+Their High PNGs were inspected: distant plant/wall edges soften while connectors/jackets remain clear.
+All camera records, physical light/GI/probe capture state and source cable material values remain intact.
+
+Short stationary off/on/off samples in the service view record Normal means 25.55 / 25.53 / 22.44 ms
+and High 68.39 / 69.48 / 65.79 ms. These use at least 90 frames and 2 s of sampling after settling;
+variation prevents a fixed-cost or frame-rate-gain claim. Blur is optional and adds GPU work. Default
+off remains the inspection/performance route. Full-site and moving-camera budgets remain unproven.
+
+The retained actual 3 m clear-height scene/solved field also passes native controls on both renderers:
+`_workspace/focus-review/field-forward/focus-controls.json` (35 checks) and `field-compatibility/`
+(34 checks). All six field-array hashes, object/count/paused time, source/input identity, geometry,
+source cable material values and exact poses survive focus/profile changes; Forward+ retains zero
+diagnostic readbacks. This is a retained solved pair, not another new worker solve. Native script
+parsing and actual controls pass; the known seven-texture Forward+ shutdown warning remains.
+
+Ambience, remaining material/spatial/performance work, upstream coolant binding, reference-video
+comparison and packaged/platform acceptance remain open. This is not overall completion.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
 - [Tone mapping and display exposure](https://docs.godotengine.org/en/stable/tutorials/3d/environment_and_post_processing.html)
+- [Practical camera attributes and DOF support](https://docs.godotengine.org/en/stable/classes/class_cameraattributespractical.html)
 - [Environment tone/white-point properties](https://docs.godotengine.org/en/stable/classes/class_environment.html)
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
 - [ReflectionProbe limits and properties](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html)
