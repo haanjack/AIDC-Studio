@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { delimiter, join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { inspectSceneGlb, nativeFieldContext, verifyNativeField, type NativeViewSession } from '@aidc/core';
+import { inspectSceneGlb, nativeFieldContext, verifyNativeField, NATIVE_SCENE_MAX_BYTES, type NativeViewSession } from '@aidc/core';
 import { REPO_ROOT } from './paths.ts';
 
 /** Server-owned executable/configuration. None of these paths or arguments come from HTTP. */
@@ -108,7 +108,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   const launch = async (bytes: Buffer, quality: string, scale: number, backend: string, field?: { bytes: Buffer; sha256: string }) => {
     if (!available()) throw Object.assign(new Error('Godot is not configured on this PC.'), { statusCode: 503 });
     if (opening || [...sessions.values()].some(s => !terminal(s.value))) throw Object.assign(new Error('Close the current native view before opening another.'), { statusCode: 409 });
-    if (!['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend) || !Buffer.isBuffer(bytes)) throw Object.assign(new Error('Invalid native-view options or binary scene.'), { statusCode: 400 });
+    if (!['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend) || !Buffer.isBuffer(bytes) || bytes.length>NATIVE_SCENE_MAX_BYTES) throw Object.assign(new Error('Invalid native-view options or binary scene.'), { statusCode: 400 });
     opening = true;
     try {
       let review, analysis;
@@ -168,7 +168,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     if (!available()) return reply.code(503).send({ error: 'Godot is not configured on this PC.' });
     if (uploads.size >= 2) return reply.code(409).send({ error: 'A scene transfer is already in progress.' });
     const { byteLength, sha256, quality = 'normal', scale = 1, backend = 'forward_plus', field } = req.body ?? {};
-    if (!Number.isInteger(byteLength) || byteLength! < 20 || byteLength! > 256 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(sha256 ?? '') || !['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend)) return reply.code(400).send({ error: 'Invalid scene transfer.' });
+    if (!Number.isInteger(byteLength) || byteLength! < 20 || byteLength! > NATIVE_SCENE_MAX_BYTES || !/^[a-f0-9]{64}$/.test(sha256 ?? '') || !['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend)) return reply.code(400).send({ error: 'Invalid scene transfer.' });
     if (field !== undefined && (!field || !Number.isInteger(field.byteLength) || field.byteLength! < 16 || field.byteLength! > 256 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(field.sha256 ?? ''))) return reply.code(400).send({ error: 'Invalid field transfer.' });
     const id = randomUUID(), path = join(root, `.upload-${id}.glb`);
     await mkdir(root, { recursive: true }); await writeFile(path, Buffer.alloc(0), { flag: 'wx' });

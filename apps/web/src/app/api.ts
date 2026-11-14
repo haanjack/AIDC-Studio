@@ -1,4 +1,5 @@
 import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
+import { NATIVE_SCENE_MAX_BYTES } from '@aidc/core';
 import { commonHeaders, recordRev, saveHeaders, session, setSharedSecret } from './session.ts';
 
 export interface ProjectListItem {
@@ -89,6 +90,7 @@ export const api = {
   async nativeViewOpen(scene: ArrayBuffer, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', cancelled: () => boolean = () => false, fieldPacket?: (sceneSha256: string) => ArrayBuffer): Promise<import('@aidc/core').NativeViewSession> {
     const check = () => { if (cancelled()) throw new Error('Scene transfer cancelled.'); };
     check();
+    if (scene.byteLength > NATIVE_SCENE_MAX_BYTES) throw new Error(`Native scene is ${(scene.byteLength/1048576).toFixed(1)} MiB; the transfer limit is ${NATIVE_SCENE_MAX_BYTES/1048576} MiB.`);
     const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', scene)), n => n.toString(16).padStart(2, '0')).join('');
     check();
     const field = fieldPacket?.(sha256);

@@ -43,6 +43,11 @@ Packaged-EXE execution remains subject to the separately recorded Windows Device
 
 ## Numerical field playback
 
+Detailed native scenes use ordered 4 MiB upload parts with a 1 GiB scene limit. The browser checks
+that limit before hashing; the server verifies ordered completion and SHA256, and Godot checks file
+size before reading it into memory. The numerical-field limit remains 256 MiB. These are transfer
+budgets, not guarantees that a particular PC can load or render the largest permitted scene.
+
 ```bash
 node --import tsx tools/quality/native-field-review.mjs --project /path/project.json --scene /path/scene.glb --engine /path/godot
 godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/scene.glb --field=/path/baseline.aidf --field-sha=<recorded-sha256> --quality=normal --flow-count=4000

@@ -1023,6 +1023,23 @@ GPU-control fixture remain. The isolated section shader probes add no warning. L
 sound/optional DOF, broader spatial/performance work, upstream liquid binding, reference equivalence
 and packaged/platform delivery remain required; this is not completion of the overall goal.
 
+## Detailed-scene transfer budget
+
+Physical cable jackets exposed the existing 256 MiB scene-upload ceiling: the first real app launch
+was refused before the renderer started. The final review source is 281,016,592 bytes (268 MiB),
+slightly above that old ceiling. The browser/server scene budget is now a shared 1 GiB constant;
+Godot checks the matching limit before reading scene bytes. Ordered 4 MiB parts, complete-file
+SHA256 checks, source/field identity checks and cancellation/expiry remain in place. Numerical fields
+retain their separate 256 MiB limit. No field or geometry precision was reduced to fit the transfer.
+
+Boundary tests accept an announced scene above 256 MiB and at 1 GiB, reject one byte over the scene
+limit and a field over its unchanged limit, and verify cancellation without allocating giant payloads.
+Existing native lifecycle, corruption, source/field binding and shutdown tests passed. Actual development
+Electron transfer/import/readiness/owned shutdown passed for the 268 MiB scene at
+`_workspace/physical-patch-review/2026-11-14T20-52-55-256Z/`; physical-cable visual validation is
+recorded separately below when complete. This budget does not establish full-site memory/performance
+capacity or resolve the previously recorded packaged-EXE policy block.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)

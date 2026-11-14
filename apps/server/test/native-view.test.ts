@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { registerNativeViewRoutes } from '../src/nativeView.ts';
-import { encodeNativeField, nativeFieldContext, projectReviewRecipe, type NativeFieldIdentity } from '@aidc/core';
+import { encodeNativeField, nativeFieldContext, projectReviewRecipe, NATIVE_SCENE_MAX_BYTES, type NativeFieldIdentity } from '@aidc/core';
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => { for (const fn of cleanups.splice(0).reverse()) await fn(); });
@@ -64,6 +64,18 @@ it('requires the local app origin and never exposes an executable launch to LAN 
     expect(response.statusCode).toBe(403);
   }
   expect((await app.inject({ method: 'GET', url: '/api/native-view', headers: { host: 'localhost', origin: 'http://localhost:5173' } })).json().available).toBe(true);
+});
+
+it('bounds large detailed-scene transfers independently from the smaller numerical field budget',async()=>{
+ const {app}=await fixture();
+ for(const byteLength of [256*1024*1024+1,NATIVE_SCENE_MAX_BYTES]){
+  const created=await app.inject({method:'POST',url:'/api/native-view/uploads',payload:{byteLength,sha256:'0'.repeat(64)}});
+  expect(created.statusCode).toBe(201);expect(created.json().chunkBytes).toBe(4*1024*1024);
+  expect((await app.inject({method:'DELETE',url:`/api/native-view/uploads/${created.json().id}`})).json().cancelled).toBe(true);
+ }
+ expect((await app.inject({method:'POST',url:'/api/native-view/uploads',payload:{byteLength:NATIVE_SCENE_MAX_BYTES+1,sha256:'0'.repeat(64)}})).statusCode).toBe(400);
+ expect((await app.inject({method:'POST',url:'/api/native-view/uploads',payload:{byteLength:100,sha256:'0'.repeat(64),field:{byteLength:256*1024*1024+1,sha256:'0'.repeat(64)}}})).statusCode).toBe(400);
+ expect((await app.inject({method:'GET',url:'/api/native-view'})).json().active).toEqual([]);
 });
 
 it('waits for exact scene identity, then supports stale, single-owner and graceful close states', async () => {

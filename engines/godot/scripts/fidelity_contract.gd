@@ -1,5 +1,6 @@
 extends RefCounted
 ## Renderer-neutral handoff validation, before any scene is accepted as current.
+const MAX_SCENE_BYTES: int = 1073741824
 
 static func vector(values: Array) -> Vector3:
 	return Vector3(float(values[0]), float(values[1]), float(values[2]))
@@ -28,7 +29,12 @@ static func read_handoff(path: String) -> Dictionary:
 		scene_path = path.get_base_dir().path_join("scene.glb")
 	if not FileAccess.file_exists(scene_path):
 		return {"ok": false, "error": "Scene GLB does not exist"}
-	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(scene_path)
+	var scene_file := FileAccess.open(scene_path,FileAccess.READ)
+	if not scene_file: return {"ok":false,"error":"Cannot read scene GLB"}
+	var scene_length: int = scene_file.get_length()
+	if scene_length > MAX_SCENE_BYTES:
+		scene_file.close(); return {"ok":false,"error":"Scene exceeds the 1 GiB native asset limit"}
+	var bytes: PackedByteArray = scene_file.get_buffer(scene_length); scene_file.close()
 	var digest := HashingContext.new(); digest.start(HashingContext.HASH_SHA256); digest.update(bytes)
 	var sha256: String = digest.finish().hex_encode()
 	if direct_glb:
