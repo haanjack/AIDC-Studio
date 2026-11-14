@@ -11,6 +11,7 @@ import { serviceEquipmentModel, type ServiceAssetKind } from './serviceEquipment
 import { referenceRackDressing } from './rackDressing.ts';
 import { REFERENCE_LIGHTING, REFERENCE_ROOM, referenceRows } from './referenceAisle.ts';
 import {referenceServerSpec} from './referenceServers.ts';
+import {AisleLuminaires} from './AisleLuminaires.tsx';
 
 const palette = resolveCableColorCodes({ halls: [] });
 
@@ -90,8 +91,6 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
     {[-2.4,0,2.4].map(x=><mesh key={x} name="ceiling-channel" position={[x,3.55,0]} material={materials.support} castShadow><boxGeometry args={[.07,.10,7.2]}/></mesh>)}
     <mesh name="access-door" position={[4.385,1.15,0]} material={materials.support} castShadow><boxGeometry args={[.025,2.3,1.15]}/></mesh>
     <mesh name="door-handle" position={[4.35,1.05,-.38]} material={materials.sleeves} castShadow><boxGeometry args={[.04,.02,.17]}/></mesh>
-    <mesh name="luminaire-housing" position={[0,3.47,0]} material={materials.support} castShadow><boxGeometry args={[7.2,.06,.15]}/></mesh>
-    <mesh name="luminaire-diffuser" position={[0,3.43,0]}><boxGeometry args={[7.1,.012,.09]}/><meshStandardMaterial color="#eef4ff" emissive="#eaf1ff" emissiveIntensity={2}/></mesh>
-    {REFERENCE_LIGHTING.lights.map((light,i)=><rectAreaLight key={i} color={light.color} intensity={18} width={light.widthM} height={light.depthM} position={light.position} rotation={[-Math.PI/2,0,0]}/>)}
+    <AisleLuminaires/>
   </group>;
 }

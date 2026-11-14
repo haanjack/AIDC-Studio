@@ -5,12 +5,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(['auto','ambient','sdfgi','voxel'].includes(values.gi));
 assert.ok([64,128,256].includes(Number(values['gi-subdivisions'])));
 assert.ok(Number(values['light-gain'])>=.25&&Number(values['light-gain'])<=8);
+assert.ok(['auto','spot','area'].includes(values['light-model']));
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
 const engine = resolve(values.engine), handoffPath = resolve(values.handoff), direct = handoffPath.toLowerCase().endsWith('.glb');
 let manifest = direct ? null : JSON.parse(await readFile(handoffPath, 'utf8'));
@@ -52,6 +53,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   args.push('--', `--handoff=${handoffPath}`, `--quality=${quality}`, `--capture=${capture}`,`--gi=${values.gi}`,`--gi-subdivisions=${values['gi-subdivisions']}`);
   if(values['gi-cache'])args.push(`--gi-cache=${resolve(values['gi-cache'])}`);
   args.push(`--light-gain=${values['light-gain']}`);
+  args.push(`--light-model=${values['light-model']}`);
   console.log(`[godot] Actual desktop ${quality} render started`);
   let log = '';
   const exit = await new Promise((done, reject) => {
@@ -87,7 +89,22 @@ if (!testedDrivers.has(driver ?? 'default')) {
   if (camera.farM !== undefined) assert.ok(Math.abs(report.camera.far_m - camera.farM) < 1e-3);
   if (manifest.review.project) assert.deepEqual(report.project, manifest.review.project);
   if (manifest.review.referenceServer) assert.deepEqual(report.reference_server,manifest.review.referenceServer);
+  const rig=gltf.nodes.find(node=>node.extras?.aidcLighting)?.extras.aidcLighting;
+  if(rig){
+    assert.deepEqual(report.lighting,rig);assert.equal(report.resolved_lights.length,rig.lights.length);
+    for(const [i,spec] of rig.lights.entries()){
+      const actual=report.resolved_lights[i],aim=spec.target?spec.target.map((v,j)=>v-spec.position[j]):[0,-1,0],size=Math.hypot(...aim);
+      for(let axis=0;axis<3;axis++){
+        assert.ok(Math.abs(actual.position[axis]-spec.position[axis])<1e-5);
+        assert.ok(Math.abs(actual.direction[axis]-aim[axis]/size)<1e-5,'Native luminaire does not aim at the exported target');
+      }
+      assert.ok(Math.abs(actual.energy-spec.energy*Number(values['light-gain']))<1e-5);
+    }
+  }
   assert.equal(report.features.gi_requested,values.gi);
+  assert.equal(report.features.light_model_requested,values['light-model']);
+  assert.equal(report.features.area_lights,report.resolved_lights.filter(light=>light.type==='area').length);
+  if(report.features.renderer!=='forward_plus'||values['light-model']==='spot'||(values['light-model']==='auto'&&quality==='normal'))assert.equal(report.features.area_lights,0);
   assert.equal(report.light_gain,Number(values['light-gain']));
   if(report.features.renderer==='forward_plus'&&values.gi==='voxel'){
     assert.equal(report.features.voxelgi,true);assert.equal(report.features.sdfgi,false);

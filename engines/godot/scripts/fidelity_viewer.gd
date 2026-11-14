@@ -43,6 +43,10 @@ var _reflection: ReflectionProbe
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
+var _light_model_requested: String = "auto"
+var _active_light_model: String = ""
+var _light_specs: Array = []
+var _light_nodes: Array[Light3D] = []
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -54,6 +58,7 @@ func _ready() -> void:
 		elif argument.begins_with("--gi-subdivisions="): _gi_subdivisions = argument.trim_prefix("--gi-subdivisions=").to_int()
 		elif argument.begins_with("--gi-cache="): _gi_cache_directory = argument.trim_prefix("--gi-cache=")
 		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
+		elif argument.begins_with("--light-model="): _light_model_requested = argument.trim_prefix("--light-model=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -61,6 +66,8 @@ func _ready() -> void:
 		_failure("Invalid GI mode or subdivision count"); return
 	if not is_finite(_light_gain) or _light_gain < 0.25 or _light_gain > 8.0:
 		_failure("Light gain must be between 0.25 and 8"); return
+	if _light_model_requested not in ["auto", "spot", "area"]:
+		_failure("Unknown light model"); return
 	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
@@ -173,8 +180,7 @@ func _apply_camera(pose: Dictionary) -> void:
 	camera.look_at(Contract.vector(pose.target), Contract.vector(pose.get("up", [0, 1, 0])))
 
 func _lighting() -> void:
-	# Small explicit native rig; the GLB's emissive fixture meshes remain unchanged.
-	# Godot has no native rectangle-light node, so these spots approximate ceiling strips.
+	# Preserve the renderer-neutral sources; geometry and camera do not change with quality.
 	var xs: Array = [-1.2, 1.2]; var zs: Array = [-1.7, -0.7, 0.3]
 	var ceiling: float = 3.12
 	var probe_position := Vector3(0.0, 1.5, -0.5); var probe_size := Vector3(9.0, 4.0, 8.0)
@@ -195,15 +201,8 @@ func _lighting() -> void:
 	if lights.is_empty():
 		for x in xs:
 			for z in zs: lights.append({"position": [float(x), ceiling, float(z)], "color": "#e6f2ff", "energy": 3.0, "rangeM": maxf(9.0, ceiling * 2.0), "angleDeg": 64.0})
-	for spec: Dictionary in lights:
-		var light := SpotLight3D.new()
-		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
-		light.light_color = Color(spec.color); light.light_energy = float(spec.energy) * _light_gain
-		light.spot_range = float(spec.rangeM); light.spot_angle = float(spec.angleDeg)
-		light.spot_attenuation = 0.7; light.shadow_enabled = true
-		light.light_bake_mode = Light3D.BAKE_DYNAMIC
-		add_child(light)
-		_resolved_lights.append({"position": spec.position, "color": spec.color, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": light.spot_range, "angle": light.spot_angle, "attenuation": light.spot_attenuation, "shadow": light.shadow_enabled, "bake_mode": light.light_bake_mode})
+	_light_specs = lights
+	_build_lights(profile)
 	var probe := ReflectionProbe.new()
 	probe.name = "AisleReflectionProbe"
 	probe.position = probe_position
@@ -214,12 +213,44 @@ func _lighting() -> void:
 	_reflection = probe
 	_gi_bounds = AABB(probe_position - probe_size / 2.0, probe_size).grow(0.35)
 
+func _build_lights(quality: String) -> void:
+	var available: bool = RenderingServer.get_current_rendering_method() == "forward_plus" and ClassDB.class_exists("AreaLight3D")
+	var model: String = "area" if available and (_light_model_requested == "area" or (_light_model_requested == "auto" and quality == "high")) else "spot"
+	if model == _active_light_model: return
+	for light: Light3D in _light_nodes: light.free()
+	_light_nodes.clear(); _resolved_lights.clear(); _active_light_model = model
+	for spec: Dictionary in _light_specs:
+		var area: bool = model == "area" and spec.has("widthM") and spec.has("depthM")
+		var light: Light3D = ClassDB.instantiate("AreaLight3D") if area else SpotLight3D.new()
+		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
+		light.light_color = Color(spec.color); light.light_energy = float(spec.energy) * _light_gain
+		light.shadow_enabled = true
+		var resolved := {"type": "area" if area else "spot", "position": spec.position, "color": spec.color, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": spec.rangeM, "shadow": true}
+		if area:
+			light.set("area_size", Vector2(float(spec.widthM), float(spec.depthM)))
+			light.set("area_range", float(spec.rangeM)); light.set("area_attenuation", 1.0)
+			light.set("area_normalize_energy", true); light.light_size = 0.12
+			resolved.merge({"size": [spec.widthM, spec.depthM], "attenuation": 1.0, "normalize_energy": true, "shadow_size": light.light_size})
+		else:
+			var spot := light as SpotLight3D
+			spot.spot_range = float(spec.rangeM); spot.spot_angle = float(spec.angleDeg); spot.spot_attenuation = 0.7
+			resolved.merge({"angle": spot.spot_angle, "attenuation": spot.spot_attenuation, "shadow_size": light.light_size})
+		light.light_bake_mode = Light3D.BAKE_DYNAMIC
+		add_child(light); _light_nodes.append(light)
+		if spec.has("target"):
+			var direction: Vector3 = Contract.vector(spec.target) - light.global_position
+			light.look_at(Contract.vector(spec.target), Vector3.FORWARD if absf(direction.normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP)
+		var aim: Vector3 = -light.global_basis.z
+		resolved.merge({"direction": [aim.x, aim.y, aim.z], "bake_mode": light.light_bake_mode})
+		_resolved_lights.append(resolved)
+
 func _set_profile(value: String) -> void:
 	if _gi_preparing: return
 	_gi_preparing = true
 	if _quality_options: _quality_options.disabled = true
 	if _gi_options: _gi_options.disabled = true
 	profile = value
+	_build_lights(value)
 	var advanced: bool = RenderingServer.get_current_rendering_method() == "forward_plus"
 	var high: bool = value == "high" and advanced
 	var effective: String = ("sdfgi" if high else "ambient") if _gi_requested == "auto" else _gi_requested
@@ -241,10 +272,11 @@ func _set_profile(value: String) -> void:
 	environment.sdfgi_read_sky_light = false
 	environment.sdfgi_bounce_feedback = 0.3; environment.sdfgi_cascades = 4
 	environment.sdfgi_min_cell_size = 0.15
-	if effective == "voxel" and not _voxel:
+	var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
+	if effective == "voxel" and (not _voxel or _gi_record.get("key") != GI.cache_key(input)):
+		if _voxel: _voxel.free(); _voxel = null
 		if status_label: status_label.text = "Preparing static VoxelGI…"
 		await RenderingServer.frame_post_draw
-		var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
 		var prepared: Dictionary = GI.prepare(imported, self, input, _gi_cache_directory)
 		if not prepared.ok:
 			_failure(str(prepared.error)); return
@@ -255,6 +287,11 @@ func _set_profile(value: String) -> void:
 	get_viewport().use_taa = high
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if high else Viewport.MSAA_2X
 	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"]), "tone_mapper": "ACES", "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
+	features.light_model_requested = _light_model_requested
+	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
+	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
+	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
+	features.fallback = bool(features.fallback) or bool(features.light_model_fallback)
 	# A one-shot probe captured before a GI change would retain stale reflections.
 	_reflection.update_mode = ReflectionProbe.UPDATE_ALWAYS
 	await RenderingServer.frame_post_draw
@@ -324,7 +361,7 @@ func _process(_delta: float) -> void:
 		if _capture_path.is_empty() and _wall_ms.size() > 240:
 			_wall_ms.pop_front(); _gpu_ms.pop_front(); _cpu_ms.pop_front()
 	if status_label:
-		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), "\nCompatibility fallback" if features.fallback else ""]
+		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights), "\nCapability fallback" if features.fallback else ""]
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()

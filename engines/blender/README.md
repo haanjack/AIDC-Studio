@@ -1,7 +1,7 @@
 # AIDC asset review in Blender
 
 Blender authors and reviews assets and renders final images. The AIDC browser and an optional
-Unreal runtime handle interactive editing and simulation displays. They use the same geometry;
+Godot runtime handle interactive editing and simulation displays. They use the same geometry;
 Blender is not embedded as a browser game engine.
 
 1. Open `/asset-lab.html` from the running web application, or **Settings → 3D graphics → Open asset review scene**.
@@ -23,9 +23,15 @@ Blender is not embedded as a browser game engine.
 The GLB contains an `aidc.review/1` recipe in node extras: the actual inspection camera, vertical FOV,
 output pixel dimensions, named views and selected graphics profile. The script reads this recipe by
 default. `--view aisle|server|tray|services|basket` selects a named view instead, and `--width` together
-with `--height` overrides output size. It adds a small, repeatable lighting rig and writes a new scene;
+with `--height` overrides output size. Camera roll/up and near/far clipping planes are retained.
+When `aidc.lighting-rig/1` is present, Cycles uses its actual light positions, targets, dimensions,
+linearized sRGB colours and explicit `cyclesPowerW`. Legacy GLBs without a rig keep the previous
+review lights. Godot 4.7.2 uses area lights for the high profile and spot approximations for normal;
+the renderer-specific energy
+values are visual calibration, not photometric equivalence. The script writes a new scene;
 the input GLB remains unchanged. A `.render.json` sidecar records the source SHA256, camera, output
-dimensions, samples, device backend, Blender version, geometry counts and actual elapsed time.
+dimensions, resolved camera/light transforms, samples, device backend, Blender version, geometry
+counts and actual elapsed time.
 
 Validated on Windows with Blender 4.5.3 LTS / CPU Cycles: a 1785 × 1500, 128-sample reference aisle
 render, packed `.blend`, and successful import of normal/ORM materials and physical openings. The
@@ -36,6 +42,7 @@ For repeatable browser captures and a checked GLB export, run the app and then:
 ```sh
 npm run quality:assets -- --url http://127.0.0.1:5173 --channel chrome
 python -m unittest discover -s engines/blender -p test_asset_contract.py
+node tools/quality/blender-review.mjs --engine /path/to/blender --handoff /path/to/handoff.json --samples 24
 ```
 
 Omit `--channel chrome` to use Playwright's installed Chromium (`npx playwright install chromium`).

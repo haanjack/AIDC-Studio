@@ -48,6 +48,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G2a | Original server exterior, cooling/height and GPU/NIC/host tier distinction | Catalog dimensions/port alignment tests, browser variant switching and native matrices | Verified in this milestone commit |
 | G2b | Runtime GI choices and verified VoxelGI cache | Actual bake/hit/corruption/recovery/light-change captures; real-backend transform/material tests | Verified in this milestone commit |
+| G2c | Directed shared fixtures and high-quality area lights | Same-source spot/area/Cycles renders, native profile/cache switching and Compatibility fallback | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
@@ -256,6 +257,62 @@ editable handoffs. No successful LightmapGI bake or measured quality/speed is cl
 G2 still needs lighting/reflection tuning and visual acceptance. G3 navigation, G5b actual
 CFD/what-if/app lifecycle integration and later acceptance requirements remain pending.
 
+## G2c directed lighting and area-light evaluation
+
+The previous downward-only rig left rack fronts poorly lit while brightening the floor. Six paired
+sources now aim across the clear aisle toward the opposite rack face, with two additional sources
+for the end walkways. Fixture geometry faces the same targets and sits behind the light origins to
+avoid self-shadowing. A roof-intersection check protects the intended unobstructed path to each
+rack face. The rig is `aisle-crosslight/2`; it is a visual reference, not a photometric measurement.
+
+An earlier assumption that this runtime had no rectangle light was incorrect. The actual 4.7.2
+ClassDB probe and official documentation confirm `AreaLight3D`. High now uses dimensioned area
+sources with soft shadows; normal and Compatibility keep spot approximations. This is capability
+checked, with actual counts/fallback shown in the native UI. GLBs without source dimensions keep
+spots. The resolved source type, size, direction and energy enter cache identity. An actual native
+UI test switches explicit VoxelGI from high/area to normal/spot, verifies a different cache, then
+returns to the verified high/area cache. Camera changes alone still do not rebake.
+
+Source: `_workspace/handoff-review/2026-11-14T07-08-29-439Z/`, SHA256
+`ed5e6eb1a698fd6cfd8ffcdb10ea1b30b966dbc09ae868612c5c269463404879`.
+The source retains the actual 1.7 m camera, 1042×586 output, 710 physical mesh instances,
+2,998,964 triangles and 120 mapped PBR materials. Extra fixture meshes account for the small
+geometry change from G2b. Server dimensions, cooling profiles and exterior tier layout are unchanged.
+
+At the same source/camera and light gain 1, the high/SDFGI spot render measured 8.49 ms GPU
+(`_workspace/spot-light-review/2026-11-14T07-12-06-815Z/`) and area 11.55 ms
+(`_workspace/area-light-review/2026-11-14T07-11-30-359Z/`). Area shadows are visibly softer and
+the end wall receives more even light. These renderers' light energies are visual calibration,
+not equivalent lumens/lux. The initial crosslight-only variant left the end wall too dark and
+was not adopted. A later 0.65 gain exposure trial did not sufficiently improve cable highlights;
+it remains a review override rather than a new default. Cable highlight and shadow artifacts
+remain visible compared with Cycles; G2 visual acceptance and Omniverse parity remain open.
+
+The complete default-gain sequence is at
+`_workspace/crosslight-gi-review/2026-11-14T07-13-13-660Z/`, including `comparison.html`:
+
+| Mode | Actual lights | GPU mean | Frame p95 |
+| --- | --- | --- | --- |
+| Normal / ambient | 8 spot | 6.55 ms | 8.44 ms |
+| High / ambient | 8 area | 10.89 ms | 13.06 ms |
+| High / SDFGI | 8 area | 11.87 ms | 14.66 ms |
+| High / VoxelGI | 8 area | 11.55 ms | 13.45 ms |
+| Compatibility | 8 spot | 28.51 ms | 30.86 ms |
+
+These are short stationary measurements on AMD Radeon 8060S, not facility/walkthrough benchmarks.
+Compatibility is a capability fallback and was slower here. VoxelGI baked 710 instances in 8.94 s;
+the next process prepared a verified hit in 40.8 ms. Corruption/recovery/light-change checks passed.
+UI tests passed on Vulkan and OpenGL. Repeated GI switches recorded stable texture memory in
+the sampled phase; the known 14-texture-RID shutdown warning remains and is not claimed fixed.
+
+Blender previously replaced the imported rig with fixed review lights. It now validates and reads
+the same positions/targets/dimensions, explicit Cycles watts and linearized colour. Camera roll/up
+and clipping planes are preserved. The actual 24-sample CPU Cycles render at
+`_workspace/blender-review/2026-11-14T07-16-00-272Z/` took 9.18 s, retained all 710 objects /
+2,998,964 triangles and passed source/camera/light-transform checks. It is an offline denoised
+comparison, not a real-time performance result. Five pure Python contract tests passed; the
+browser handoff, 11 affected TypeScript tests, package typecheck and web production build passed.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -263,5 +320,7 @@ CFD/what-if/app lifecycle integration and later acceptance requirements remain p
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
 - [SDFGI limitations](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_sdfgi.html)
 - [VoxelGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_voxel_gi.html)
+- [AreaLight3D and renderer/performance limits](https://docs.godotengine.org/en/stable/classes/class_arealight3d.html)
+- [Blender colour API](https://docs.blender.org/api/current/mathutils.html)
 - [LightmapGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_lightmap_gi.html)
 - [GLTFDocument runtime import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html)

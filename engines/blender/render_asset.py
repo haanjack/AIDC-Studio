@@ -16,9 +16,9 @@ import sys
 import time
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from asset_contract import read_glb, review_recipe, to_blender, validate_camera, snapshot_glb
+from asset_contract import read_glb, review_recipe, to_blender, camera_basis, lighting_recipe, linear_rgb, snapshot_glb
 
 
 def arguments():
@@ -87,6 +87,7 @@ def main():
     source_snapshot, source_hash = snapshot_glb(args.input, args.output.parent / 'inputs')
     gltf = read_glb(source_snapshot)
     recipe = review_recipe(gltf)
+    rig = lighting_recipe(gltf)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source_snapshot.resolve()))
     scene = bpy.context.scene
@@ -100,11 +101,21 @@ def main():
     world.node_tree.nodes['Background'].inputs['Color'].default_value = (.18, .21, .25, 1)
     world.node_tree.nodes['Background'].inputs['Strength'].default_value = .35
     scene.world = world
-    # glTF Y-up -> Blender Z-up: (x, y, z) -> (x, -z, y).
-    for x in [-1.2, 1.2]:
-        area_light(f'AIDC aisle strip {x}', (x, .7, 3.2), 130, .12, 3)
-    fill = area_light('AIDC camera fill', (-3, 3, 3.5), 180, 3, 3)
-    fill.rotation_euler = (Vector((0, 0, 1.2)) - fill.location).to_track_quat('-Z', 'Y').to_euler()
+    resolved_lights = []
+    if rig:
+        for index, spec in enumerate(rig['lights']):
+            light = area_light(f'AIDC rig {index+1}', to_blender(spec['position']), spec['cyclesPowerW'], spec['widthM'], spec['depthM'])
+            target = spec.get('target', [spec['position'][0], spec['position'][1]-1, spec['position'][2]])
+            direction = Vector(to_blender(target))-light.location
+            light.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+            light.data.color = linear_rgb(spec['color'])
+            resolved_lights.append({'position': list(light.location), 'forward': list(direction.normalized()), 'colorLinear': list(light.data.color), 'powerW': light.data.energy, 'widthM': light.data.size, 'depthM': light.data.size_y})
+    else:
+        # Legacy GLBs without a renderer-neutral rig retain the previous review lighting.
+        for x in [-1.2, 1.2]:
+            area_light(f'AIDC aisle strip {x}', (x, .7, 3.2), 130, .12, 3)
+        fill = area_light('AIDC camera fill', (-3, 3, 3.5), 180, 3, 3)
+        fill.rotation_euler = (Vector((0, 0, 1.2)) - fill.location).to_track_quat('-Z', 'Y').to_euler()
     views = {
         'aisle': {'position': [-2.8, 1.65, -4.2], 'target': [0, 1.3, -.1]},
         'server': {'position': [-.85, 1.5, -1.35], 'target': [-.36, 1.25, -.55]},
@@ -115,18 +126,18 @@ def main():
     if recipe:
         views.update(recipe.get('views', {}))
     camera_spec = recipe['camera'] if recipe and args.view == 'auto' else {**views['aisle' if args.view == 'auto' else args.view], 'verticalFovDeg': 46}
-    validate_camera(camera_spec)
-    position, target = to_blender(camera_spec['position']), to_blender(camera_spec['target'])
+    basis = camera_basis(camera_spec)
     data = bpy.data.cameras.new('AIDC review camera')
     camera = bpy.data.objects.new('AIDC review camera', data)
     bpy.context.collection.objects.link(camera)
-    camera.location = position
-    camera.rotation_euler = (Vector(target) - camera.location).to_track_quat('-Z', 'Y').to_euler()
+    camera.location = to_blender(camera_spec['position'])
+    camera.rotation_euler = Matrix(basis).to_quaternion().to_euler()
     # Match the browser's vertical FOV. Blender's default horizontal sensor fitting cropped the aisle.
     data.sensor_fit = 'VERTICAL'
     data.sensor_height = 24
     data.lens = data.sensor_height / (2 * math.tan(math.radians(camera_spec['verticalFovDeg']) / 2))
-    data.clip_start = .02
+    data.clip_start = camera_spec.get('nearM', .02)
+    data.clip_end = camera_spec.get('farM', 150)
     scene.camera = camera
     scene.view_settings.view_transform = 'AgX'
     output = recipe['output'] if recipe else {'width': 1920, 'height': 1080}
@@ -149,6 +160,8 @@ def main():
         'deviceBackend': backend, 'processor': platform.processor(), 'platform': platform.platform(),
         'inputSha256': source_hash, 'input': str(args.input.resolve()), 'inputSnapshot': str(source_snapshot.resolve()), 'recipe': recipe,
         'camera': camera_spec, 'width': scene.render.resolution_x, 'height': scene.render.resolution_y,
+        'lighting': {'source': 'embedded-rig' if rig else 'legacy-review-fallback', 'rig': rig, 'resolved': resolved_lights, 'axes': 'Blender-z-up', 'calibration': 'visual-reference-not-photometric'},
+        'resolvedCamera': {'position': list(camera.location), 'forward': list(camera.rotation_euler.to_matrix() @ Vector((0, 0, -1))), 'up': list(camera.rotation_euler.to_matrix() @ Vector((0, 1, 0))), 'nearM': data.clip_start, 'farM': data.clip_end},
         'samples': args.samples, 'viewTransform': scene.view_settings.view_transform,
         'meshObjects': len(meshes), 'triangles': sum(len(obj.data.loop_triangles) for obj in meshes),
         'materials': len(bpy.data.materials), 'images': len(bpy.data.images),

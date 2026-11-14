@@ -1,9 +1,10 @@
 import json
+import copy
 from pathlib import Path
 import struct
 import tempfile
 import unittest
-from asset_contract import read_glb, review_recipe, to_blender, validate_camera, snapshot_glb
+from asset_contract import read_glb, review_recipe, to_blender, validate_camera, camera_basis, lighting_recipe, linear_rgb, snapshot_glb
 
 
 class AssetContractTests(unittest.TestCase):
@@ -42,6 +43,31 @@ class AssetContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_camera({'position': [0, float('nan'), 1], 'target': [0, 0, 0], 'verticalFovDeg': 46})
         self.assertIsNone(review_recipe({'nodes': []}))
+
+    def test_top_down_camera_retains_up_and_validates_clipping(self):
+        camera = {'position': [0, 8, 0], 'target': [0, 0, 0], 'up': [0, 0, -1], 'verticalFovDeg': 46, 'nearM': .1, 'farM': 100}
+        self.assertEqual(camera_basis(camera), ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+        for patch in [{'up': [0, 1, 0]}, {'nearM': 0}, {'farM': .05}, {'farM': float('inf')}]:
+            with self.assertRaises(ValueError):
+                validate_camera({**camera, **patch})
+
+    def test_lighting_uses_one_valid_embedded_rig_and_keeps_legacy_downward_sources(self):
+        light = {'position': [1, 3, .5], 'target': [1, 1, -.8], 'color': '#eaf1ff', 'cyclesPowerW': 35, 'widthM': .8, 'depthM': .1}
+        rig = {'schema': 'aidc.lighting-rig/1', 'lights': [light]}
+        def gltf(value):
+            return {'nodes': [{'extras': {'aidcLighting': value}}]}
+        self.assertIsNone(lighting_recipe({'nodes': []}))
+        self.assertEqual(lighting_recipe(gltf(rig)), rig)
+        legacy = copy.deepcopy(rig)
+        del legacy['lights'][0]['target']
+        self.assertEqual(lighting_recipe(gltf(legacy)), legacy)
+        for patch in [{'target': light['position']}, {'target': [0, float('nan'), 1]}, {'cyclesPowerW': -1}, {'widthM': 0}, {'color': 'blue'}]:
+            with self.assertRaises(ValueError):
+                lighting_recipe(gltf({**rig, 'lights': [{**light, **patch}]}))
+        with self.assertRaises(ValueError):
+            lighting_recipe({'nodes': gltf(rig)['nodes'] * 2})
+        self.assertEqual(linear_rgb('#ffffff'), (1, 1, 1))
+        self.assertAlmostEqual(linear_rgb('#808080')[0], .2158605)
 
 
 if __name__ == '__main__':

@@ -12,11 +12,15 @@ func _run() -> void:
 	var viewer := Viewer.new(); root.add_child(viewer)
 	await _settled(viewer)
 	var passed: bool = viewer.features.gi_effective == "ambient"
+	passed = passed and int(viewer.features.area_lights) == 0
 	var advanced: bool = RenderingServer.get_current_rendering_method() == "forward_plus"
 	passed = passed and viewer._gi_options.disabled == not advanced
 	viewer._quality_options.select(1); viewer._quality_options.item_selected.emit(1)
 	await _settled(viewer)
 	passed = passed and viewer.features.gi_effective == ("sdfgi" if advanced else "ambient")
+	var high_area_count: int = int(viewer.features.area_lights)
+	if advanced and ClassDB.class_exists("AreaLight3D"):
+		passed = passed and high_area_count == viewer._light_specs.filter(func(light: Dictionary) -> bool: return light.has("widthM") and light.has("depthM")).size()
 	var key: String = ""
 	var memory: Array[float] = []
 	if advanced:
@@ -49,7 +53,17 @@ func _run() -> void:
 			for frame in range(16): await process_frame
 			memory.append(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED))
 		passed = passed and memory.back() - memory[1] <= 2 * 1024 * 1024
+		# Explicit VoxelGI survives a graphics-profile change with the correct light model
+		# and a distinct cache key; returning to high reuses its verified area-light cache.
+		viewer._gi_options.select(3); viewer._gi_options.item_selected.emit(3)
+		await _settled(viewer)
+		viewer._quality_options.select(0); viewer._quality_options.item_selected.emit(0)
+		await _settled(viewer)
+		passed = passed and viewer._gi_record.key != key and viewer._voxel.visible and int(viewer.features.area_lights) == 0
+		viewer._quality_options.select(1); viewer._quality_options.item_selected.emit(1)
+		await _settled(viewer)
+		passed = passed and viewer._gi_record.key == key and viewer._gi_record.state == "hit" and int(viewer.features.area_lights) == high_area_count
 	else:
 		passed = passed and viewer.features.fallback and viewer._voxel == null and viewer._gi_options.disabled
-	print(JSON.stringify({"test": "native-GI-controls-mutual-exclusion-and-camera-cache", "passed": passed, "renderer": RenderingServer.get_current_rendering_method(), "cache_key": key, "texture_memory_samples": memory}))
+	print(JSON.stringify({"test": "native-GI-controls-mutual-exclusion-and-camera-cache", "passed": passed, "renderer": RenderingServer.get_current_rendering_method(), "cache_key": key, "high_area_lights": high_area_count, "texture_memory_samples": memory}))
 	viewer.queue_free(); await process_frame; quit(0 if passed else 1)

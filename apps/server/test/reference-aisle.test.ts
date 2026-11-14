@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { findCatalogItem, rackDeviceLayout, rackDevicePortPanel, rackSlotMap } from '../../../packages/core/src/index.ts';
 import { referenceRackDressing,referencePortLead } from '../../web/src/viewer/assets/rackDressing.ts';
-import { referenceRows, REFERENCE_ROOM } from '../../web/src/viewer/assets/referenceAisle.ts';
+import { referenceRows, REFERENCE_ROOM,REFERENCE_LIGHTING } from '../../web/src/viewer/assets/referenceAisle.ts';
 import { rackDetailModel } from '../../web/src/viewer/rackDetailModel.ts';
 import {referenceServerSpec} from '../../web/src/viewer/assets/referenceServers.ts';
 
@@ -11,6 +11,24 @@ it('keeps a measured 1.5 m clear aisle between six opposing rack footprints', ()
   expect(rows[0].z - item.dims.d/2 - (rows[1].z + item.dims.d/2)).toBeCloseTo(1.5, 8);
   expect(rows.map(r=>r.rotation)).toEqual([0, Math.PI]);
   expect(REFERENCE_ROOM.eyeHeightM).toBe(1.7);
+});
+
+it('aims the paired luminaires across the aisle at rack fronts without a ray entering the rack roof first',()=>{
+ expect(REFERENCE_LIGHTING.lights).toHaveLength(8);
+ const rackLights=REFERENCE_LIGHTING.lights.filter(l=>l.position[2]!==0);
+ expect(rackLights).toHaveLength(6);
+ for(const light of rackLights){
+  expect(Math.abs(light.position[2])).toBeLessThan(REFERENCE_ROOM.aisleClearWidthM/2);
+  expect(light.position[2]*light.target[2]).toBeLessThan(0);
+  expect(light.target[1]).toBeGreaterThan(0);expect(light.target[1]).toBeLessThan(2.3);
+  const fraction=(light.position[1]-2.3)/(light.position[1]-light.target[1]);
+  const zAtRoof=light.position[2]+(light.target[2]-light.position[2])*fraction;
+  expect(Math.abs(zAtRoof)).toBeLessThan(REFERENCE_ROOM.aisleClearWidthM/2);
+ }
+ for(const light of REFERENCE_LIGHTING.lights.filter(l=>l.position[2]===0)){
+  expect(Math.abs(light.position[0])).toBeGreaterThan(2);
+  expect(light.target).toEqual([light.position[0],0,0]);
+ }
 });
 
 it.each(['liquid','air'] as const)('dresses actual %s catalog sockets in both modes and places rack feet on the floor',cooling => {

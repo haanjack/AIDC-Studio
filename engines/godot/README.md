@@ -23,6 +23,16 @@ are candidates, not a claim of equivalence to the reference videos. The capture 
 four seconds and 120 frames of warmup followed by at least three seconds of measurements.
 Use `--driver opengl3` to exercise the explicit compatibility route.
 
+The reference rig aims paired ceiling fixtures across the aisle at rack fronts and includes two
+end-walkway sources. Imported fixture geometry, light positions and targets agree across renderers.
+On the verified 4.7.2 runtime, high quality uses `AreaLight3D` for sources with explicit dimensions;
+normal and Compatibility use spot approximations. Missing area-light capability also falls back to
+spots. The status panel reports the actual area/spot counts. Older GLBs without source dimensions
+keep their spot rig. `--light-model=spot|area|auto` is a review override; auto is the default.
+The resolved model/direction/size/energy enter the GI cache identity, so switching quality while
+using VoxelGI selects the correct cache. Returning to the previous model can reuse its valid data.
+Area-light energy and Cycles watts are separately calibrated visual parameters, not equal lux.
+
 ### GI selection and cache
 
 The native GI selector offers automatic, ambient/probe, SDFGI and VoxelGI. Automatic uses
@@ -32,7 +42,7 @@ first use; later launches reuse verified binary data. Defaults do not require a 
 
 ```bash
 godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/handoff.json --quality=high --gi=voxel
-node tools/quality/gi-review.mjs --engine /path/to/godot --handoff /path/handoff.json --light-gain 2
+node tools/quality/gi-review.mjs --engine /path/to/godot --handoff /path/handoff.json --light-gain 1
 ```
 
 `--gi-subdivisions=64|128|256` controls voxel density; the default is 128. `--gi-cache=/path`

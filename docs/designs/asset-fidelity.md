@@ -20,7 +20,7 @@ keeps the engineering dimensions and rack/U/port placement authoritative and add
 - Browser settings have performance, balanced and presentation presets, resolution scaling, optional
   adaptation, detailed assets, AO and shadow limits. Presentation locks the requested resolution by
   default. Settings are browser preferences and do not modify project geometry or solver grid size.
-- `/asset-lab.html` provides four racks, an aisle, a supported tray with visible cables, camera presets,
+- `/asset-lab.html` provides six opposing racks, an aisle, a supported tray with visible cables, camera presets,
   current-image download and GLB export. Lab choices are local to the lab and do not replace a project.
 - `engines/blender/render_asset.py` can import the exported GLB and prepare a Cycles scene with packed
   textures, a camera and lighting on Windows/macOS. It is a downstream script, not a live engine bridge.
@@ -37,7 +37,7 @@ Compare both a human-eye aisle view and server/tray close-ups at the same output
    are visible; no opaque floor plate hides the cable jackets.
 3. Roughness and normal maps preserve detail at oblique angles without excessive bloom or moiré.
 4. GLB import preserves dimensions, openings, normals, material channels and hierarchy in the target
-   renderer. Live browser appearance alone does not verify Blender or Unreal appearance.
+   renderer. Live browser appearance alone does not verify Blender or Godot appearance.
 5. Record output pixels, actual DPR, frame rate, triangle count, GPU and render time. Do not compare an
    offline marketing render with an interactive viewport without reporting their different conditions.
 
@@ -96,8 +96,9 @@ calibration or grid independence for a real facility.
 ## Cross-platform renderer direction
 
 Use Blender for authoring, material inspection and offline Cycles images; Three.js for portable editing;
-optionally add Unreal for interactive high-fidelity views. Use standard GLB/PBR assets first, with USD
-where an Omniverse workflow needs it. Any Unreal streaming/runtime integration is a separate stage.
+use Godot for the chosen native interactive view. Use standard GLB/PBR assets first, with USD
+where an Omniverse workflow needs it. The current Godot work is tracked in
+[godot-fidelity-milestones.md](godot-fidelity-milestones.md); it supersedes the earlier Unreal choice.
 
 ## Repeatable acceptance commands
 

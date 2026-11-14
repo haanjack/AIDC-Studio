@@ -70,6 +70,13 @@ Vulkan·OpenGL 실행을 검증했습니다. Mac 실행은 아직 검증하지 �
 공식 설명: [Godot 렌더러](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html),
 [Blender GPU 렌더링](https://docs.blender.org/manual/en/5.1/render/cycles/gpu_rendering.html).
 
+검토 통로의 조명은 랙 전면을 향하는 좌우 여섯 등과 통로 끝 두 등으로 구성됩니다.
+Godot 4.7.2의 고성능 모드는 크기가 기록된 등기구에 면광원을 사용하고, 일반·호환 모드는
+스폿 조명으로 근사합니다. 적용된 면광원·스폿 수는 상태창에 표시됩니다. 형상·카메라와 조명
+위치·방향은 유지하며, 실제 렌더 방식에 맞는 밝기 보정값을 사용합니다. Blender도 동일한
+등기구 배치와 카메라·클리핑 정보를 읽습니다. 광학적으로 동일한 조도나 Omniverse 동급 품질을
+검증했다는 의미는 아닙니다.
+
 **냉각 → CFD-lite**에서 격자와 조건을 정하고 실행합니다. 완료 후 **3D 분석**을 열고 **기류**를
 켜면 실제 해석 속도장을 따라 추적 입자가 움직입니다. 우측 하단에서 일시 정지·배속·입자 수를
 조절합니다. 색상은 공기 온도이며, 입자는 고체 셀과 containment 면 경계를 통과하지 않습니다.

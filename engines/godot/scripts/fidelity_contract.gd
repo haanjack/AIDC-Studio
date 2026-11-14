@@ -130,6 +130,11 @@ static func read_handoff(path: String) -> Dictionary:
 			for light: Variant in lighting.lights:
 				if not light is Dictionary or not finite_vector(light.get("position")) or not light.get("color") is String or not hex.search(light.color):
 					return {"ok": false, "error": "Invalid light position or colour"}
+				if light.has("target") and (not finite_vector(light.target) or vector(light.target).distance_to(vector(light.position)) < 0.001):
+					return {"ok": false, "error": "Invalid light target"}
+				for key: String in ["widthM", "depthM"]:
+					if light.has(key) and (not (light[key] is int or light[key] is float) or not is_finite(float(light[key])) or float(light[key]) <= 0 or float(light[key]) > 100):
+						return {"ok": false, "error": "Invalid area light dimensions"}
 				for key: String in ["energy", "rangeM", "angleDeg"]:
 					var number: Variant = light.get(key)
 					if not (number is int or number is float) or not is_finite(float(number)) or float(number) <= 0 or float(number) > 100:

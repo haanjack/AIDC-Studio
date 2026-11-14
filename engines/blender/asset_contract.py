@@ -3,6 +3,7 @@ import json
 import hashlib
 import math
 import os
+import re
 from pathlib import Path
 import struct
 import tempfile
@@ -35,15 +36,71 @@ def read_glb(path: Path):
     return json.loads(data[20:20 + json_length])
 
 
+def finite_vector(value):
+    return isinstance(value, (list, tuple)) and len(value) == 3 and all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value)
+
+
+def cross(a, b):
+    return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+
+
+def normalized(vector):
+    length = math.sqrt(sum(v*v for v in vector))
+    if length < 1e-8:
+        raise ValueError('Orientation vectors must not be zero or parallel')
+    return tuple(v/length for v in vector)
+
+
 def validate_camera(camera):
     position, target, fov = camera['position'], camera['target'], camera['verticalFovDeg']
-    if len(position) != 3 or len(target) != 3 or not all(math.isfinite(v) for v in position + target):
+    up = camera.get('up', [0, 1, 0])
+    if not all(finite_vector(v) for v in [position, target, up]):
         raise ValueError('Camera vectors must contain three finite numbers')
     if not math.isfinite(fov) or not 5 < fov < 140:
         raise ValueError('Camera vertical field of view is invalid')
     if sum((a - b) ** 2 for a, b in zip(position, target)) < 1e-8:
         raise ValueError('Camera position and target must differ')
+    normalized(cross(tuple(b-a for a, b in zip(position, target)), up))
+    near, far = camera.get('nearM', .02), camera.get('farM', 150)
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in [near, far]) or not 0 < near < far:
+        raise ValueError('Camera clipping planes must be finite and ordered')
     return camera
+
+
+def camera_basis(camera):
+    """Blender rotation matrix: local X right, Y up, -Z forward; retain camera roll."""
+    validate_camera(camera)
+    forward = normalized(to_blender(tuple(b-a for a, b in zip(camera['position'], camera['target']))))
+    right = normalized(cross(forward, to_blender(camera.get('up', [0, 1, 0]))))
+    up = cross(right, forward)
+    return tuple(tuple(column[row] for column in [right, up, tuple(-v for v in forward)]) for row in range(3))
+
+
+def lighting_recipe(gltf):
+    candidates = [node['extras']['aidcLighting'] for node in gltf.get('nodes', []) if 'aidcLighting' in node.get('extras', {})]
+    if not candidates:
+        return None
+    if len(candidates) != 1 or not isinstance(candidates[0], dict):
+        raise ValueError('Expected one lighting rig')
+    rig = candidates[0]
+    if rig.get('schema') != 'aidc.lighting-rig/1' or not isinstance(rig.get('lights'), list) or not 1 <= len(rig['lights']) <= 64:
+        raise ValueError('Invalid lighting rig')
+    for light in rig['lights']:
+        if not isinstance(light, dict) or not finite_vector(light.get('position')) or not re.fullmatch(r'#[0-9a-fA-F]{6}', str(light.get('color'))):
+            raise ValueError('Invalid light position or colour')
+        if 'target' in light and (not finite_vector(light['target']) or sum((a-b)**2 for a, b in zip(light['position'], light['target'])) < 1e-6):
+            raise ValueError('Invalid light target')
+        for key in ['cyclesPowerW', 'widthM', 'depthM']:
+            value = light.get(key)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f'Invalid light {key}')
+    return rig
+
+
+def linear_rgb(hex_color):
+    srgb = [int(hex_color[i:i+2], 16)/255 for i in [1, 3, 5]]
+    return tuple(v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in srgb)
 
 
 def review_recipe(gltf):

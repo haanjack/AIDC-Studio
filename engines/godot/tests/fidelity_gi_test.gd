@@ -6,7 +6,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var engine := {"version": "test", "hash": "one"}
-	var lights := [{"position": [0, 3, 0], "energy": 1.0}]
+	var lights := [{"position": [0, 3, 0], "direction": [0, -1, 0], "energy": 1.0}]
 	var box := AABB(Vector3(-3, -0.2, -3), Vector3(6, 4, 6))
 	var original: Dictionary = GI.descriptor("source-a", lights, box, 128, engine)
 	var key: String = GI.cache_key(original)
@@ -15,7 +15,8 @@ func _run() -> void:
 	var passed: bool = key == GI.cache_key(GI.descriptor("source-a", lights, box, 128, engine))
 	passed = passed and round_trip.input_json == serialized
 	passed = passed and key != GI.cache_key(GI.descriptor("source-b", lights, box, 128, engine))
-	passed = passed and key != GI.cache_key(GI.descriptor("source-a", [{"position": [0, 3, 0], "energy": 2.0}], box, 128, engine))
+	passed = passed and key != GI.cache_key(GI.descriptor("source-a", [{"position": [0, 3, 0], "direction": [0, -1, 0], "energy": 2.0}], box, 128, engine))
+	passed = passed and key != GI.cache_key(GI.descriptor("source-a", [{"position": [0, 3, 0], "direction": [0, -0.8, 0.6], "energy": 1.0}], box, 128, engine))
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box.grow(0.1), 128, engine))
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box, 256, engine))
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box, 128, {"version": "test", "hash": "two"}))
@@ -40,5 +41,5 @@ func _run() -> void:
 		passed = passed and instance.global_transform.is_equal_approx(transforms[i]) and instance.layers == 0 and instance.is_visible_in_tree()
 		passed = passed and instance.get_active_material(0) == green
 	passed = passed and single.material_override == green and repeated.material_override == green and mesh.material == red
-	print(JSON.stringify({"test": "GI-source-transforms-overrides-and-cache-invalidation", "passed": passed, "instances": source.instances, "runtime_voxel_bake": ClassDB.class_has_method("VoxelGI", "bake"), "runtime_lightmap_bake": ClassDB.class_has_method("LightmapGI", "bake")}))
+	print(JSON.stringify({"test": "GI-source-transforms-overrides-and-cache-invalidation", "passed": passed, "instances": source.instances, "runtime_voxel_bake": ClassDB.class_has_method("VoxelGI", "bake"), "runtime_lightmap_bake": ClassDB.class_has_method("LightmapGI", "bake"), "runtime_area_lights": ClassDB.class_exists("AreaLight3D")}))
 	parent.free(); quit(0 if passed else 1)

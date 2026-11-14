@@ -28,7 +28,7 @@ function LabCamera({ view, viewpoints,pose, enabled = true }: { view: ReviewView
     camera.position.set(...viewpoints[view].position);
     controls.current?.target.set(...viewpoints[view].target);
     controls.current?.update();
-    const read = () => ({ position: camera.position.toArray(), target: controls.current?.target.toArray() ?? [...viewpoints[view].target], verticalFovDeg: (camera as THREE.PerspectiveCamera).fov });
+    const read = () => ({ position: camera.position.toArray(), target: controls.current?.target.toArray() ?? [...viewpoints[view].target],up:camera.up.toArray(), verticalFovDeg: (camera as THREE.PerspectiveCamera).fov,nearM:(camera as THREE.PerspectiveCamera).near,farM:(camera as THREE.PerspectiveCamera).far });
     pose.current = read;
     return () => { if (pose.current === read) pose.current = null; };
   }, [camera, view,viewpoints, pose]);
