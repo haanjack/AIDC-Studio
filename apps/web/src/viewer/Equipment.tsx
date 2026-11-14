@@ -89,6 +89,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
         const m = new THREE.InstancedMesh(p.geometry, p.material, count);
         m.castShadow = p.castShadow;
         m.receiveShadow = true;
+        if(p.geometry.userData.aidcCoolantExterior)m.userData.aidcCoolantExterior=p.geometry.userData.aidcCoolantExterior;
         meshParts.set(m, p);
         return m;
       }),

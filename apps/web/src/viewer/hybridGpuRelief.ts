@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {hybridGpuRegions,hybridNicBracket,type RackDevice,type rackDevicePortPanel} from '@aidc/core';
+import {hybridGpuRegions,hybridNicBracket,hybridGpuCoolantPorts,type RackDevice,type rackDevicePortPanel} from '@aidc/core';
 import {bevelBox} from './assets/industrialGeometry.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
 
@@ -92,11 +92,11 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
   // Pull-out asset tag, original neutral markings.
   box('asset-tag','#89949c',.030,.005,.020,w*.30,-h/2+.004,.013,.4);
   box('asset-tag-inset','#26313a',.022,.002,.001,w*.30,-h/2+.004,.024,.1);
-  if(cooling==='liquid')for(const [i,x] of [-w*.30,w*.30].entries()){
-    const y=gpu.z,body=new THREE.CylinderGeometry(.0064,.0064,.032,12,1,true);body.rotateX(Math.PI/2);add('coolant-qd','#b3bdc2',place(body,x,y,.027,'front'),.75);
-    for(const out of [.028,.044]){const ring=new THREE.TorusGeometry(.008,.0014,5,16);add('coolant-collar','#8a959e',place(ring,x,y,out,'front'),.7);}
-    const ring=new THREE.TorusGeometry(.0073,.0013,5,16);add('coolant-band',i===0?'#467899':'#965652',place(ring,x,y,.038,'front'),.2);
-    const valve=new THREE.CylinderGeometry(.0045,.0045,.002,12);valve.rotateX(Math.PI/2);add('coolant-valve','#25343e',place(valve,x,y,.041,'front'),.25);
+  for(const port of hybridGpuCoolantPorts(device,cooling)){
+    const {x,z:y,outM}=port,body=new THREE.CylinderGeometry(.0064,.0064,.032,12,1,true);body.rotateX(Math.PI/2);add('coolant-qd','#b3bdc2',place(body,x,y,outM-.017,'front'),.75);
+    for(const out of [outM-.016,outM]){const ring=new THREE.TorusGeometry(.008,.0014,5,16);add('coolant-collar','#8a959e',place(ring,x,y,out,'front'),.7);}
+    const ring=new THREE.TorusGeometry(.0073,.0013,5,16);add('coolant-band',port.circuit==='supply'?'#467899':'#965652',place(ring,x,y,outM-.006,'front'),.2);
+    const valve=new THREE.CylinderGeometry(.0045,.0045,.002,12);valve.rotateX(Math.PI/2);add('coolant-valve','#25343e',place(valve,x,y,outM-.003,'front'),.25);
   }
   if(cooling==='liquid'){
     box('rear-liquid-cover','#687984',w*.76,gpu.heightM*.82,.004,0,gpu.z,.003,.65,'rear');

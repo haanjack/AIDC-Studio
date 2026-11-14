@@ -43,6 +43,20 @@ try{
   const session=info.active[0],dir=resolve(data,'.native-view',session.id),native=JSON.parse(await readFile(resolve(dir,'state.json'),'utf8'));
   source=resolve(dir,'scene.glb');const bytes=await readFile(source),scene=inspectSceneGlb(bytes),metadata=scene.gltf.nodes.find(n=>n.extras?.aidcNativeView).extras.aidcNativeView;
   assert.equal(metadata.selection,'service-row');assert.ok(gpuIds.includes(metadata.focusId));
+  const coolant=scene.gltf.nodes.filter(n=>n.extras?.aidcCoolantExterior?.component==='hose');
+  const dressed=new Set(),hoseInstances=[];
+  for(const group of coolant){
+    const spec=group.extras.aidcCoolantExterior;
+    assert.equal(spec.representation,'generic-unrated-exterior');
+    assert.equal(spec.layout.manifolds.length,2);assert.equal(spec.layout.hoses.length,10);
+    assert.ok(spec.layout.manifolds.every(m=>m.upstream==='unbound'));
+    for(const index of group.children){
+      const node=scene.gltf.nodes[index];assert.ok(gpuIds.includes(node.extras.equipmentId));
+      assert.ok(!dressed.has(node.extras.equipmentId));dressed.add(node.extras.equipmentId);
+      assert.ok(node.mesh!==undefined);hoseInstances.push({equipmentId:node.extras.equipmentId,count:spec.layout.hoses.length});
+    }
+  }
+  assert.deepEqual([...dressed].sort(),[...gpuIds].sort());
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');
   assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);
@@ -67,7 +81,7 @@ try{
     scene.review.views[view].position.forEach((n,i)=>assert.ok(Math.abs(n-report.camera.position[i])<1e-5));
     captures.push(report);
   }
-  const report={passed:true,output,source,session,native,metadata,controls,captures,gpuIds,errors};
+  const report={passed:true,output,source,session,native,metadata,controls,captures,gpuIds,hoseInstances,errors};
   await writeFile(resolve(output,'viewpoint-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,output,source,instances:native.statistics.mesh_instances,metadata}));
 }catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors,source},null,2));throw error;}
 finally{await desktop?.close();}

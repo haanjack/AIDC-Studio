@@ -53,6 +53,9 @@ try {
   assert.equal(review.referenceServer.units,values.cooling==='air'?10:4);
   assert.equal(review.referenceServer.nodesPerRack,values.cooling==='air'?4:8);
   assert.equal(gltf.nodes.some(n=>n.extras?.aidcGpuModule),false);
+  const coolant=gltf.nodes.filter(n=>n.extras?.aidcCoolantExterior?.component==='hose');
+  assert.equal(coolant.length,values.cooling==='liquid'?6:0);
+  for(const node of coolant){assert.ok(node.mesh!==undefined);assert.equal(node.extras.aidcCoolantExterior.layout.hoses.length,16);}
   assert.equal(png.readUInt32BE(0), 0x89504e47);
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [review.output.width, review.output.height]);
   assert.ok(Math.abs(review.output.width / review.output.height - 16 / 9) < .01);

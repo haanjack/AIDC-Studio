@@ -96,3 +96,33 @@ Browser review records the selected catalog, cooling, node units/height, populat
 actual camera. Godot preserves the same source geometry and displays that reference
 identity. `tools/quality/server-cooling-review.mjs` runs normal/high/compatibility matrices
 for both source packages and checks their distinct height/population metadata.
+
+## Exterior coolant service hardware
+
+`hybridGpuCoolantPorts` now owns the same two front coupling coordinates for the relief
+and mating hoses. `rackCoolantExterior` is a pure rack-local service layout; supported
+liquid drawers get a supply/return pair, front-facing mating connectors, smooth U-shaped
+black protective hoses and two clamped vertical manifold exteriors. Air-cooled modules,
+including a rear-door heat-capture override, do not receive this DLC hardware. Physical
+node/cabinet dimensions, GPU/NIC/host tiers, logical sockets and engineering inputs are
+unchanged. The endpoints and outward axes transform correctly at all four rack rotations
+and an elevated rack base. Tests cover manager clearance, GPU-tier bounds, an
+uppermost drawer, finite geometry and a curvature guard against kinked tube geometry.
+The curvature guard is not a manufacturer's bend-radius compliance test.
+
+The black corrugation normal map is original deterministic data with a metric UV pitch,
+exported as an ordinary PBR texture. Metal couplings, strain-relief boots, colour bands,
+end closures and mounting brackets remain real mesh geometry. No server internals were added.
+`aidc.coolant-exterior/1` metadata identifies the original, unrated exterior. Its capped
+manifolds explicitly retain `upstream: unbound`: these local hoses do not claim a connection
+to the derived facility pipe network, add BOM/flow/pressure ratings or modify CFD solids.
+Binding the rack headers to actual upstream branches remains required work.
+
+Actual desktop six-rack review (60 exterior hoses):
+`_workspace/viewpoint-review/2026-11-14T18-32-11-127Z/viewpoint-review.json`.
+The same source/physical instances survive all five inspection controls and seven
+normal/high/Compatibility captures. Separate asset-lab switching, actual GLB export and
+Godot high captures of the 4U liquid / 10U air presets passed at
+`_workspace/coolant-source-review/2026-11-14T18-45-16-950Z/coolant-source-review.json`.
+Only the liquid source contains the new service hardware. The ordinary project uses its
+own 6OU node height / five-node population; it is not resized to the 4U reference preset.

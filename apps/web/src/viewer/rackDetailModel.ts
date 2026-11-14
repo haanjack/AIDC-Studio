@@ -10,6 +10,7 @@ import {serverVentZones,perforatedVentMaterial} from './serverVentilation.ts';
 import { bevelBox, metricSurfaceUV } from './assets/industrialGeometry.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { perforatedPanel } from './assets/perforatedPanel.ts';
+import { rackCoolantModel } from './rackCoolantModel.ts';
 
 /** Original cabinet with open front/rear inspection. Placement/U map and cable sockets share one source. */
 export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE):EquipmentModel{
@@ -124,5 +125,6 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  }
  for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
+ parts.push(...rackCoolantModel(item,layout.devices,lookup,detailed));
  return {parts,source:'procedural',dims:{w,d,h}};
 }

@@ -51,6 +51,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2c | Directed shared fixtures and high-quality area lights | Same-source spot/area/Cycles renders, native profile/cache switching and Compatibility fallback | Verified in this milestone commit |
 | G2d | Fixture-derived lighting in actual project handoffs | Browser primitive/source audit, native roll/dimension checks, project GI cache matrix and actual Cycles render | Verified in this milestone commit |
 | G2e | Enclosed-aisle light sources and physical blanking gaps | Same-source light ablation, actual nine-light desktop captures and low-ceiling CFD regression | See enclosed-aisle stage below |
+| G2f | Liquid-only exterior hoses and manifold service hardware | Shared coupling anchors, geometric clearance/curve checks and actual project/variant native renders | See coolant-exterior stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -818,6 +819,58 @@ not presented as a fully fitting design. Underfloor flow and uniform-grid notes 
 The QA now verifies dimensions and source instance counts instead of treating an old hard-coded
 mesh count as proof of unchanged equipment. 103 focused geometry/drawing/handoff tests, typecheck
 and production build passed; no page errors occurred.
+
+## G2f liquid-only exterior service hardware
+
+The shared chassis contract now supplies the same two GPU-tier coolant-coupling anchors to the
+metal relief and mating hoses. Supported liquid GPU drawers receive black protective hoses,
+front-facing metal couplers/strain-relief boots, supply/return identification bands and two clamped
+vertical manifold exteriors. Air modules (including rear-door heat capture) do not receive DLC hoses.
+The first short side-facing route was replaced with a smooth U-shaped service loop after checking
+its tight curvature. Tests cover exact axial endpoints, all four rotations/elevation, manager clearance,
+GPU-tier bounds, uppermost drawers, finite geometry, portable provenance and a tube-curvature guard.
+That guard is not manufacturer bend-radius compliance. Cabinet/node heights, logical network
+addresses and engineering inputs are unchanged. No internal GPU/CPU boards or cutaways were added.
+
+The corrugation normal/roughness texture is original deterministic data with metric UV pitch and
+ordinary portable PBR materials. Real coupler/collar/boot/bracket geometry survives export. The
+`aidc.coolant-exterior/1` metadata explicitly labels the original unrated exterior and capped
+manifolds' `upstream: unbound`. This is not yet connected to the derived facility branches, an
+installed hydraulic bill of materials or a new CFD solid/flow model. Header binding and appropriate
+mechanical/flow sizing remain required; see `server-hybrid-chassis.md` for the detailed boundary.
+
+Actual Electron/Godot six-rack review:
+`_workspace/viewpoint-review/2026-11-14T18-32-11-127Z/viewpoint-review.json`.
+Source SHA256 `dc024081a7f2e28199fc90bf16456f4550ab7910cfc5c56a8e5cb2d681543a85`.
+Each of six actual project GPU racks contains ten service hoses (60 total), preserving the existing
+five-node / 6OU / 288 mm device population. All five camera controls/free spawns and seven sequential
+normal/high/Compatibility captures passed. The 7,711 physical instances, 8,611,200 source triangles,
+195 mapped materials, source hashes and actual poses agree across profiles. PNGs were inspected.
+
+Independent actual asset-lab switching/export and Godot high captures:
+`_workspace/coolant-source-review/2026-11-14T18-45-16-950Z/coolant-source-review.json`.
+The 4U / 177.8 mm / eight-node liquid preset carries sixteen hoses per rack; the 10U / 444.5 mm /
+four-node air preset carries none. Both retain eight GPUs per node and their own camera heights.
+The source/variant checks were added to the repeatable handoff tool. Twenty-six focused tests,
+full typecheck and production build passed. No page/import errors occurred; the known seven-texture
+RID shutdown warning remains. Reference-video playback and Omniverse equivalence are still unproven.
+
+Performance remains open. The first short-route source measured about 32.6 ms in its service-row
+high capture, but later captures of both retained and current sources became much slower. Current
+single-source high replays under `_workspace/coolant-performance/` measured 91.6 ms for that earlier
+source and 97.7 ms for the corrected U-loop source with unchanged camera/output/lighting/features.
+Do not attribute the whole slowdown to the new geometry or reuse the earlier timing as a current
+performance promise. Source triangles increased by 2.8% from G2e; that is not a frame-cost estimate.
+
+Diagnostic `passes.json` retained 16.62 million rendered primitives / 816 draws with shadows and
+8.66 million / 432 draws without them; disabling the one-shot probe added no benefit. A uniform
+shadow-atlas experiment (`atlas.json`) also reduced the extra draws, but whole-frame time only
+changed from about 97.7 to 92.3 ms. Its shadow pixels were not independently validated, and no atlas
+change ships from this experiment. The cause of the broader runtime change is unresolved. G6 next
+needs actual render-pass/culling investigation, spatial treatment of broad world-space cable meshes,
+moving-camera measurements and quality controls that retain the detailed geometry. Local probes,
+upstream coolant binding, the previously listed remaining requirements and packaged-runtime policy
+block remain open; this is a verified exterior-detail milestone, not full delivery.
 
 ## Primary technical references
 
