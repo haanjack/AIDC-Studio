@@ -6,6 +6,7 @@ extends Node3D
 const Contract = preload("res://scripts/fidelity_contract.gd")
 const Batching = preload("res://scripts/fidelity_batching.gd")
 const GI = preload("res://scripts/fidelity_gi.gd")
+const Navigation = preload("res://scripts/fidelity_navigation.gd")
 
 var manifest: Dictionary = {}
 var imported: Node3D
@@ -47,6 +48,8 @@ var _light_model_requested: String = "auto"
 var _active_light_model: String = ""
 var _light_specs: Array = []
 var _light_nodes: Array[Light3D] = []
+var _navigation: Node3D
+var _walk_button: CheckButton
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -133,6 +136,9 @@ func _ready() -> void:
 	_lighting()
 	var batching: Dictionary = Batching.apply(imported)
 	statistics.merge(_inspect(imported), true); statistics.batching = batching
+	_navigation = Navigation.new(); add_child(_navigation)
+	_navigation.configure(camera, imported, manifest)
+	_navigation.enabled = _capture_path.is_empty()
 	_build_ui()
 	await _set_profile(profile)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
@@ -178,6 +184,7 @@ func _apply_camera(pose: Dictionary) -> void:
 	camera.near = float(pose.get("nearM", 0.02)); camera.far = float(pose.get("farM", 150.0))
 	camera.position = Contract.vector(pose.position)
 	camera.look_at(Contract.vector(pose.target), Contract.vector(pose.get("up", [0, 1, 0])))
+	if _navigation: _navigation.adopt_pose(pose)
 
 func _lighting() -> void:
 	# Preserve the renderer-neutral sources; geometry and camera do not change with quality.
@@ -306,7 +313,12 @@ func _set_profile(value: String) -> void:
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
 	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
-	var box := VBoxContainer.new(); panel.add_child(box)
+	var scroll := ScrollContainer.new(); scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; panel.add_child(scroll)
+	var resize_panel := func():
+		scroll.custom_minimum_size = Vector2(minf(360, get_viewport().get_visible_rect().size.x-28), maxf(100,minf(650,get_viewport().get_visible_rect().size.y-28)))
+		panel.size = Vector2.ZERO
+	resize_panel.call(); get_viewport().size_changed.connect(resize_panel)
+	var box := VBoxContainer.new(); box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
 	if manifest.review.get("referenceServer") is Dictionary:
 		var reference: Dictionary = manifest.review.referenceServer
@@ -335,6 +347,16 @@ func _build_ui() -> void:
 		pose.merge(manifest.review.views[names[index]], true)
 		_apply_camera(pose))
 	box.add_child(views)
+	_walk_button = CheckButton.new(); _walk_button.text = "Walk at 1.7 m"
+	_walk_button.disabled = not _navigation.reason.is_empty() or not _navigation.enabled
+	_walk_button.toggled.connect(func(value: bool):
+		if not _navigation.set_walk(value): _walk_button.set_pressed_no_signal(false)
+		_walk_button.release_focus())
+	_navigation.mode_changed.connect(func(value: bool): _walk_button.set_pressed_no_signal(value))
+	box.add_child(_walk_button)
+	var help := Label.new()
+	help.text = "Walk: WASD · RMB look · Shift faster · Esc exit\nInspect: LMB orbit · RMB pan · wheel zoom" if _navigation.reason.is_empty() else _navigation.reason
+	help.add_theme_font_size_override("font_size", 12); box.add_child(help)
 	status_label = Label.new(); box.add_child(status_label)
 	var reset := Button.new(); reset.text = "Restore exported camera"; reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
 	if not cable_colors.is_empty():
@@ -344,6 +366,8 @@ func _build_ui() -> void:
 			# Canvas colours are the unlit sRGB code; scene jackets remain lit PBR surfaces.
 			var swatch := ColorRect.new(); swatch.color = Color(cable_colors[role].color); swatch.custom_minimum_size = Vector2(18, 12); row.add_child(swatch)
 			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
+	for label: Node in box.find_children("*", "Label", true, false):
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _process(_delta: float) -> void:
 	if not camera or _capturing or _gi_preparing: return
@@ -399,6 +423,7 @@ func _capture() -> void:
 		"features": features, "statistics": statistics, "output": _capture_path,
 		"gi_cache": _gi_record if features.voxelgi else {}, "resolved_lights": _resolved_lights,
 		"light_gain": _light_gain,
+		"navigation": {"mode": "walk" if _navigation.walking else "inspection", "eye_height_m": _navigation.EYE_HEIGHT, "declared_envelopes": _navigation.envelope_count, "unavailable_reason": _navigation.reason},
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),

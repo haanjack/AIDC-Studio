@@ -114,6 +114,12 @@ static func read_handoff(path: String) -> Dictionary:
 	var seen_room: bool = false; var seen_lighting: bool = false
 	for node: Dictionary in gltf.get("nodes", []):
 		var extras: Dictionary = node.get("extras", {})
+		if extras.has("aidcCollision"):
+			var collision: Variant = extras.aidcCollision
+			if not collision is Dictionary or not finite_vector(collision.get("size")) or not finite_vector(collision.get("center")):
+				return {"ok": false, "error": "Invalid equipment collision envelope"}
+			for dimension: Variant in collision.size:
+				if float(dimension) <= 0 or float(dimension) > 10000: return {"ok": false, "error": "Invalid collision envelope dimensions"}
 		if extras.has("aidcRoom"):
 			if seen_room or not extras.aidcRoom is Dictionary: return {"ok": false, "error": "Invalid room context"}
 			seen_room = true; room = extras.aidcRoom

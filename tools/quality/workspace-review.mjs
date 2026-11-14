@@ -59,6 +59,9 @@ try {
   assert.equal(glbBytes.readUInt32LE(0), 0x46546c67);
   const gltf = JSON.parse(glbBytes.subarray(20, 20 + glbBytes.readUInt32LE(12)).toString('utf8'));
   assert.ok(gltf.nodes.every(node => !node.extras?.part), 'Renderer internals leaked into GLB extras');
+  const envelopes=gltf.nodes.filter(node=>node.extras?.aidcCollision);
+  assert.ok(envelopes.length>0&&envelopes.every(node=>node.mesh===undefined),'Collision envelopes must be metadata without render geometry');
+  assert.deepEqual([...new Set(envelopes.map(node=>node.extras.aidcCollision.equipmentId))].sort(),[...new Set(gltf.nodes.map(node=>node.extras?.equipmentId).filter(Boolean))].sort(),'Visible equipment and collision envelope identities differ');
   const runtime = await page.evaluate(() => ({ ...window.__viewerStatus }));
   if (values.plain) assert.equal(runtime.fxLevel, 2);
   assert.equal(runtime.glError, 0);
@@ -66,7 +69,7 @@ try {
   await page.waitForFunction(() => window.__viewerStatus?.active === false);
   const after = (await app.inject({ method: 'GET', url: `/api/projects/${id}` })).json();
   assert.deepEqual(after, before, 'Graphics preferences changed the stored design');
-  const report = { errors, projectUnchanged: true, plain: values.plain, runtime, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
+  const report = { errors, projectUnchanged: true, plain: values.plain, runtime, collisionEnvelopes:envelopes.length, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
   await writeFile(resolve(output, 'workspace-review.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(report, null, 2));

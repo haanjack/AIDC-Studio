@@ -46,3 +46,20 @@ it('expands instances with shared geometry, exact matrices and independent colou
   expect(batch.parent).toBe(root); expect(batch.material).toBe(material);
   snapshot.dispose(); batch.dispose(); geometry.dispose(); material.dispose();
 });
+
+it('keeps nominal equipment collision envelopes and elevated rotated instance transforms without exporting pick geometry',()=>{
+  const root=new Group(),parent=new Group(),geometry=new BoxGeometry(.6,2.3,1.2).translate(0,1.15,0),material=new MeshStandardMaterial(),pick=new InstancedMesh(geometry,material,1);
+  parent.position.set(4,0,-2);root.add(parent);parent.add(pick);pick.userData={pick:true,equipmentIds:['rack-a']};
+  const transform=new Matrix4().makeRotationY(Math.PI/2).setPosition(1,.4,-3);pick.setMatrixAt(0,transform);
+  const snapshot=portableSceneSnapshot(root);snapshot.root.updateMatrixWorld(true);
+  let envelope:Group|undefined; snapshot.root.traverse(n=>{if(n.userData.aidcCollision)envelope=n as Group;});
+  expect(envelope?.userData.aidcCollision.equipmentId).toBe('rack-a');
+  expect(envelope?.userData.aidcCollision.center[1]).toBeCloseTo(1.15,6);
+  expect(envelope?.userData.aidcCollision.size[1]).toBeCloseTo(2.3,6);
+  envelope!.getWorldPosition(new Vector3()).toArray().forEach((v,i)=>expect(v).toBeCloseTo([5,.4,-5][i],6));
+  const actual=envelope!.matrixWorld.elements,expected=new Matrix4().makeTranslation(4,0,-2).multiply(transform).elements;
+  actual.forEach((v,i)=>expect(v).toBeCloseTo(expected[i],6));
+  expect(snapshot.root.getObjectByProperty('isInstancedMesh',true)?.visible).toBe(false);
+  expect(pick.visible).toBe(true);expect(pick.parent).toBe(parent);
+  snapshot.dispose();pick.dispose();geometry.dispose();material.dispose();
+});

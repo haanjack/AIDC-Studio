@@ -26,15 +26,37 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
   const root = source.clone(true), materials = new Map<THREE.Material, THREE.Material>(), geometry = new Set<THREE.BufferGeometry>();
   const wideLines: THREE.Mesh[] = [];
   const instanced: THREE.InstancedMesh[] = [];
+  const pickEnvelopes: THREE.InstancedMesh[] = [];
   root.userData = { ...root.userData, ...structuredClone(extras) };
   const copy = (material: THREE.Material) => { if (!materials.has(material)) materials.set(material, material.clone()); return materials.get(material)!; };
   root.traverse(node => {
-    if (node.userData.pick) node.visible = false;
+    if (node.userData.pick) {
+      if (node.visible && node instanceof THREE.InstancedMesh) pickEnvelopes.push(node);
+      node.visible = false;
+    }
     const mesh = node as THREE.Mesh;
     if (mesh.material) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
     if ((node as unknown as { isLineSegments2?: boolean }).isLineSegments2) wideLines.push(mesh);
     if (node instanceof THREE.InstancedMesh) instanced.push(node);
   });
+  // Preserve the existing nominal picking envelopes as metadata, with no render geometry.
+  // These use the exact same instance transforms and elevated bases as the visible equipment.
+  for(const batch of pickEnvelopes){
+    if(!batch.parent)continue;
+    batch.geometry.computeBoundingBox();const bounds=batch.geometry.boundingBox;
+    if(!bounds||bounds.isEmpty())continue;
+    const size=bounds.getSize(new THREE.Vector3()).toArray(),center=bounds.getCenter(new THREE.Vector3()).toArray();
+    const group=new THREE.Group();group.name='equipment-collision-envelopes';
+    group.position.copy(batch.position);group.quaternion.copy(batch.quaternion);group.scale.copy(batch.scale);
+    group.matrix.copy(batch.matrix);group.matrixAutoUpdate=batch.matrixAutoUpdate;
+    for(let i=0;i<batch.count;i++){
+      const node=new THREE.Group();node.name=`equipment-envelope-${i}`;
+      batch.getMatrixAt(i,node.matrix);node.matrixAutoUpdate=false;
+      node.userData={aidcCollision:{size,center,...(batch.userData.equipmentIds?.[i]?{equipmentId:batch.userData.equipmentIds[i]}:{})}};
+      group.add(node);
+    }
+    batch.parent.add(group);
+  }
   for (const line of wideLines) {
     const start = line.geometry.getAttribute('instanceStart'), end = line.geometry.getAttribute('instanceEnd');
     if (!start || !end || start.count !== end.count) throw new Error('Wide line endpoints are missing');

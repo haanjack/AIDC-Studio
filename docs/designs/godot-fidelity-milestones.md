@@ -50,6 +50,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2b | Runtime GI choices and verified VoxelGI cache | Actual bake/hit/corruption/recovery/light-change captures; real-backend transform/material tests | Verified in this milestone commit |
 | G2c | Directed shared fixtures and high-quality area lights | Same-source spot/area/Cycles renders, native profile/cache switching and Compatibility fallback | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
+| G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
@@ -254,7 +255,7 @@ ClassDB probe confirms no runtime `LightmapGI.bake`, while `VoxelGI.bake` is exp
 Evidence: `gi-capabilities.log` in the comparison directory. It is not selected for live
 editable handoffs. No successful LightmapGI bake or measured quality/speed is claimed.
 
-G2 still needs lighting/reflection tuning and visual acceptance. G3 navigation, G5b actual
+G2 still needs lighting/reflection tuning and visual acceptance. G3's remaining work, G5b actual
 CFD/what-if/app lifecycle integration and later acceptance requirements remain pending.
 
 ## G2c directed lighting and area-light evaluation
@@ -313,6 +314,54 @@ and clipping planes are preserved. The actual 24-sample CPU Cycles render at
 comparison, not a real-time performance result. Five pure Python contract tests passed; the
 browser handoff, 11 affected TypeScript tests, package typecheck and web production build passed.
 
+## G3a native navigation and project envelopes
+
+The detailed renderer now supports inspection orbit/pan/zoom and a UI-selected 1.7 m eye-height
+walk. Godot's 0.22 m radius / 1.8 m high character capsule moves at 1.4 m/s (Shift 2.8), stops
+at declared equipment/room walls and slides along them. An occupied inspection start searches
+for a free nearby spawn. Input is handled after GUI consumption; releases and focus-loss clear
+held state. RMB capture/release and Esc return the cursor. Named views/restore leave walk mode
+and retain the exported camera pose. Fixed-camera capture mode disables navigation.
+
+Project GLB export now preserves existing nominal picking boxes as metadata-only nodes, with
+the same elevated/rotated instance transforms and equipment IDs. Source render geometry/materials
+and the stored project are not changed. Godot validates positive finite envelopes before import.
+Transformed boxes use conservative global AABBs, so rotated equipment can block extra space.
+Navigation is currently a level-floor proxy; containment panels, cables, stairs/ramps and full
+facility collision coverage are still pending. It does not reuse or replace CFD solid/thin-face
+rules. Old scenes without envelopes explicitly disable walk until re-exported.
+
+Final reference matrix: `_workspace/final-navigation-review/2026-11-14T08-06-50-543Z/`.
+Normal/high/Compatibility each passed 22 actual native input/physics/capture checks, including
+WASD distance, fixed eye height, faster movement against a rack, wall slide, safe spawn, text-focus
+gating, cursor release over UI, Esc, orbit/pan/zoom, panel scrolling and exact camera restore.
+The six-rack source hash remains `ed5e6eb1a698fd6cfd8ffcdb10ea1b30b966dbc09ae868612c5c269463404879`.
+The capsule stopped at z=0.52983 m before the rack front at z=0.75 m. Focus loss is tested via
+the native window signal, not OS Alt-Tab automation. Actual images were inspected.
+
+Actual Chrome project export: `_workspace/navigation-project-export/2026-11-14T07-59-34-750Z/`.
+It contains 27 envelope identities matching the visible equipment, no envelope meshes, no browser
+errors and an unchanged stored design. Source SHA256
+`8d1a1771e7104eeef5c4c5bd04f90d09fa41a16aa3d9d02541c1581b2969b08b`.
+Project navigation matrix: `_workspace/project-navigation-review/2026-11-14T08-03-03-287Z/`.
+All three render modes passed 11 native checks each, including free eye-height spawn from the
+overhead project camera, movement outside equipment, hall bounds and exact restoration.
+An initial large-output test exposed resolution-scaled mouse motion; unscaled `screen_relative`
+fixed look sensitivity and the actual 2157×1512 project test now passes.
+
+Fixed-camera project import/render matrix:
+`_workspace/navigation-project-render/2026-11-14T08-04-16-621Z/`. Source hash, 2157×1512 output,
+704 physical mesh instances / 6,429,100 triangles / 189 mapped PBR materials / 27 envelopes agree.
+Native batching retained them with 53 batches. Short stationary GPU means were 14.70 / 24.28 /
+41.55 ms for normal/high/Compatibility on AMD Radeon 8060S. This project fixture retains its
+fallback spot rig; G2c's area lights apply to sources with declared dimensions. These timings are
+not walking or full-facility frame-rate promises. The known Forward+ shutdown warning remains.
+
+Four affected TypeScript files / 15 tests, full package typecheck and web production build passed.
+The real GI controls/cache/camera test was rerun after the UI/navigation changes and passed;
+its repeated sampled texture memory remained stable. G3's sound/optional DOF/remaining surface
+work and G5b's native app/CFD/what-if connection remain open.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -324,3 +373,5 @@ browser handoff, 11 affected TypeScript tests, package typecheck and web product
 - [Blender colour API](https://docs.blender.org/api/current/mathutils.html)
 - [LightmapGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_lightmap_gi.html)
 - [GLTFDocument runtime import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html)
+- [CharacterBody3D collision movement](https://docs.godotengine.org/en/stable/classes/class_characterbody3d.html)
+- [Unscaled mouse motion](https://docs.godotengine.org/en/stable/classes/class_inputeventmousemotion.html)

@@ -72,8 +72,37 @@ parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_inst
 the native viewer rebuilds bounded MultiMesh batches (8 m cells, at most 256 instances each).
 Batching invariants run on the actual rendering backend, including nested rotation/nonuniform scale,
 identity and transparent-material preservation. Viewport captures retain the requested pixel size even
-when the desktop window must be smaller. This is a scene handoff; solved-field playback/live updates
-and collision-aware navigation are separate milestones still in progress.
+when the desktop window must be smaller. This is a scene handoff; solved-field playback and live
+updates remain separate milestones in progress.
+
+### Inspection and walkthrough
+
+In the detailed renderer, LMB drags orbit around the inspection target, RMB drags pan and the
+wheel changes distance. Named views and **Restore exported camera** return to their exact poses.
+**Walk at 1.7 m** enters a level-floor walk: WASD moves at 1.4 m/s, Shift at 2.8 m/s, held RMB
+captures the pointer for looking, and Esc returns to inspection. Mouse release/focus loss restore
+the pointer; focused text controls do not move the camera. Look uses unscaled screen motion,
+independent of the exported pixel size or desktop window scaling. The panel scrolls on short windows.
+
+Walk collision uses a 0.22 m radius / 1.8 m high Godot capsule and declared equipment envelopes
+plus room walls. The reference scene supplies six rack and three service envelopes. New project
+GLBs carry the same nominal picking boxes used by the browser, including instance rotation and
+elevation, as metadata without added render geometry. Re-export older project GLBs to include them.
+Scenes without room/envelope data disable walk explicitly. An occupied camera position searches
+for a nearby free spawn. Global AABBs conservatively enclose transformed boxes; rotated layouts
+can therefore block extra space. This is level-floor navigation, with no stairs, containment-panel
+or cable collision coverage yet. These proxies are separate from CFD solid and thin-face boundaries.
+Automated render captures disable navigation to preserve their recorded camera.
+
+```bash
+node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix
+node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/project.glb --matrix
+```
+
+These tests run the actual desktop renderer/physics and inject native input events. They verify
+walking, collision, cursor release, UI focus/scrolling, orbit/pan/zoom and camera restoration, with
+actual PNGs and source identity. Their focus-loss check exercises the native signal; it is not an
+automated OS Alt-Tab test. Navigation validation does not establish whole-facility frame rates.
 
 ## Use
 
