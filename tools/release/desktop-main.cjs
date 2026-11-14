@@ -4,7 +4,7 @@
 // plain-ESM JavaScript with .ts names — the bundled Node 24 loads it exactly like a system Node 24) as a child
 // process with ELECTRON_RUN_AS_NODE=1, waits for /api/health and shows it in an app window. Live data goes to
 // the per-user app-data folder (%APPDATA%\AIDC Studio — Electron derives it from productName). Dev mode
-// (npm run dev:desktop → electron .): spawns the system node on the repo.
+// (electron tools/release/desktop-main.cjs): uses its own Node runtime plus the repo's tsx loader.
 const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -13,12 +13,17 @@ const path = require('node:path');
 
 const PAYLOAD = app.isPackaged ? app.getAppPath() : path.resolve(__dirname, '..', '..');
 const SERVER = path.join(PAYLOAD, 'apps', 'server', 'src', 'main.ts');
-const DATA_DIR = path.join(app.getPath('userData'), 'data', 'projects');
+if (process.env.AIDC_DESKTOP_USER_DATA) {
+  const userData = path.resolve(process.env.AIDC_DESKTOP_USER_DATA);
+  fs.mkdirSync(userData, { recursive: true }); app.setPath('userData', userData);
+}
+const DATA_DIR = process.env.AIDC_DATA_DIR || path.join(app.getPath('userData'), 'data', 'projects');
 const LOG = path.join(app.getPath('userData'), 'server.log');
 
 let win = null;
 let child = null;
 let quitting = false;
+let shutdownDone = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -39,17 +44,17 @@ function pickPort() {
 }
 
 function startServer(port) {
-  const node = app.isPackaged ? process.execPath : 'node'; // packaged: the Electron binary itself, as Node
+  const node = process.execPath; // the same Electron binary, running its bundled Node
   const env = {
     ...process.env,
-    ...(app.isPackaged ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+    ELECTRON_RUN_AS_NODE: '1',
     PORT: String(port),
     HOST: '127.0.0.1', // desktop shell: loopback only
     AIDC_DATA_DIR: DATA_DIR,
     AIDC_PUBLIC_ASSETS: path.join(PAYLOAD, 'apps', 'web', 'dist', 'assets'),
     AIDC_OPEN: '',
   };
-  child = spawn(node, [SERVER], { cwd: PAYLOAD, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  child = spawn(node, [...(app.isPackaged ? [] : ['--import', 'tsx']), SERVER], { cwd: PAYLOAD, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
   fs.writeFileSync(LOG, `AIDC Studio server log — ${new Date().toISOString()} — port ${port}\n`);
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => fs.appendFile(LOG, d, () => {}));
@@ -59,6 +64,10 @@ function startServer(port) {
       dialog.showErrorBox('AIDC Studio', `The local server exited unexpectedly (code ${code}).\nLog: ${LOG}`);
       app.quit();
     }
+  });
+  child.on('error', error => {
+    if (!quitting) dialog.showErrorBox('AIDC Studio', `The local server could not start: ${error.message}`);
+    app.quit();
   });
 }
 
@@ -115,8 +124,15 @@ async function main() {
   createWindow(port);
 }
 
-app.on('before-quit', () => {
+app.on('before-quit', event => {
+  if (shutdownDone || !child || child.exitCode !== null) { quitting = true; return; }
+  event.preventDefault();
+  if (quitting) return;
   quitting = true;
-  if (child?.exitCode === null) child.kill();
+  const server = child;
+  const deadline = setTimeout(() => server.kill(), 7000);
+  server.once('exit', () => { clearTimeout(deadline); shutdownDone = true; app.quit(); });
+  if (server.connected) server.send({ type: 'aidc:shutdown' }, error => { if (error) server.kill(); });
+  else server.kill();
 });
 app.on('window-all-closed', () => app.quit());

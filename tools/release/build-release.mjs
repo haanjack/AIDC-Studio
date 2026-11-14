@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { makeTarGz, makeZip } from './archive.mjs';
 import { releaseTargets } from './targets.mjs';
+import { stageGodotRuntime } from './native-runtime.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const STAGE = join(ROOT, '.release', 'aidc-studio');
@@ -44,6 +45,7 @@ const run = (cmd, cwd) => {
 function prepare() {
   rmSync(join(ROOT, '.release'), { recursive: true, force: true });
   mkdirSync(STAGE, { recursive: true });
+  mkdirSync(OUT, { recursive: true });
   if (!skipBuild) run('npm run build -w @aidc/web');
   if (!existsSync(join(ROOT, 'apps/web/dist/index.html'))) throw new Error('apps/web/dist/index.html missing — run the web build first');
 }
@@ -72,7 +74,7 @@ function copyPayload() {
   for (const m of ['package.json', 'package-lock.json', 'packages/core/package.json', 'packages/thermal/package.json', 'apps/web/package.json', 'apps/server/package.json'])
     cpSync(join(ROOT, m), join(STAGE, m));
   cpSync(join(ROOT, 'apps/web/dist'), join(STAGE, 'apps/web/dist'), { recursive: true });
-  cpSync(join(ROOT, 'engines'), join(STAGE, 'engines'), { recursive: true });
+  cpSync(join(ROOT, 'engines'), join(STAGE, 'engines'), { recursive: true, filter: source => !source.split(/[\\/]/).some(part => part === '.godot' || part === '__pycache__') });
   for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(ROOT, f), join(STAGE, f));
   // launchers (zip / tar.gz) + installers (Windows setup, Linux install.sh) + icons (shortcut / .desktop)
   cpSync(join(import.meta.dirname, 'start.bat'), join(STAGE, 'start.bat'));
@@ -200,6 +202,9 @@ async function buildDesktop() {
       quiet: true,
     });
     if (!appPath) throw new Error(`No packaged application returned for ${platform}`);
+    const nativeSource = process.env[target === 'win' ? 'AIDC_GODOT_BUNDLE_WIN' : 'AIDC_GODOT_BUNDLE_LINUX'];
+    const native = await stageGodotRuntime(join(appPath, 'resources', 'app', 'engines', 'godot'), nativeSource, platform);
+    log(native.bundled ? `bundled Godot for ${platform}, SHA256 ${native.sha256}` : `Godot runtime not bundled for ${platform}; AIDC_GODOT_BIN is required on the target PC`);
     if (target === 'win') {
       const exe = 'AIDC Studio.exe';
       if (!existsSync(join(appPath, exe))) throw new Error('Packaged Windows executable missing');

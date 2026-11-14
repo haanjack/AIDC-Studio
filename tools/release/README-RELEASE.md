@@ -18,6 +18,36 @@ and run `aidc-studio-desktop/aidc-studio` (execute bits are already set in the a
 *Storage…* in the project dropdown. The choice is stored in `data/settings/data-dir.json` and applied by an
 automatic server restart inside the app (the window reloads). Existing projects are not moved.
 
+## Native Godot graphics
+
+Project editing uses the desktop app's Electron window. High-fidelity 3D uses a separate native Godot
+window, opened from **3D analysis → Godot**. This renderer runs directly on the GPU and has Normal,
+High, internal 3D resolution and Compatibility controls. This does not establish reference-video
+quality parity. The current native bridge transfers project geometry/materials; native CFD/what-if
+field playback is still pending.
+
+To include the engine in a desktop distribution, set `AIDC_GODOT_BUNDLE_WIN` or
+`AIDC_GODOT_BUNDLE_LINUX` to the corresponding Godot binary before running the release builder.
+Place Godot's official `LICENSE.txt` and `COPYRIGHT.txt` beside that input binary. The builder copies
+the binary and both notices into the packaged app and records its SHA256 in `native-runtime.json`.
+It omits development `.godot` and Python caches. The binary is an explicit local build input and is
+not committed to this repository. Without a bundled binary, configure `AIDC_GODOT_BIN` on the
+target PC. macOS packaging and execution have not been verified.
+
+```powershell
+$env:AIDC_GODOT_BUNDLE_WIN = 'C:/tools/Godot/Godot_v4.7.2-stable_win64.exe'
+npm run release -- --platform win --edition desktop
+```
+
+Closing the desktop app asks its local server to close the owned Godot process before exiting.
+Desktop tests can set `AIDC_DESKTOP_USER_DATA` and `AIDC_DATA_DIR` to isolated absolute folders;
+ordinary installations keep the default user data location.
+
+Some managed Windows PCs require an approved Authenticode signing/allowlisting process for a
+custom application executable. The current unsigned portable build was created and its contents
+verified, but this PC's Device Guard blocked that packaged executable. Development Electron +
+Godot execution passed. Packaged end-to-end execution is not claimed for that blocked build.
+
 ## Windows — installer
 
 Run `aidc-studio-<version>-setup-win64.exe`:

@@ -2,6 +2,32 @@
 
 Godot project verified with Godot 4.7.2 on Windows (actual Vulkan and OpenGL desktop rendering).
 
+## Open from AIDC Studio
+
+The desktop application keeps project editing in its Electron window and opens the detailed 3D scene
+in a separate native Godot window. In **3D analysis**, choose **Godot → Normal / High**, internal 3D
+resolution and renderer, then **Open Godot**. **Update Godot view** replaces an outdated project
+snapshot; **Close Godot** exits the owned renderer. Changing the design marks the old view stale.
+The graphics selectors do not change equipment dimensions, server heights or numerical grids.
+The native snapshot restores hidden interior walls/ceiling and prepares detailed assets independently
+of the browser preview preset. Initial scene composition and bloom still need visual tuning.
+
+Development installations can set `AIDC_GODOT_BIN` to the engine executable before starting the
+local app. A packaged desktop app first uses the runtime under `engines/godot/bin/` when included
+at build time. The launch API accepts only local app requests and never accepts executable paths
+from the UI. A SHA256-verified scene is transferred in 4 MiB parts; readiness requires an actual
+desktop GPU frame after warmup. Headless import is not native-render acceptance.
+
+```powershell
+# Development desktop test (an actual Electron executable is required):
+node --import tsx tools/quality/desktop-native-review.mjs --executable C:/tools/electron/electron.exe
+# Packaged app test; uses its bundled Godot without AIDC_GODOT_BIN:
+node --import tsx tools/quality/desktop-native-review.mjs --executable "C:/AIDC/AIDC Studio.exe" --packaged
+```
+
+Native CFD/what-if field playback is a separate pending milestone; the existing web field overlay
+is not rendered by this native scene bridge yet.
+
 ## Detailed renderer review
 
 The asset review scene also exports a renderer-neutral ZIP. Extract it, then open its exact

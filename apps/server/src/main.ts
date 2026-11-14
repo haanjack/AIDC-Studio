@@ -12,9 +12,17 @@ if (process.env.AIDC_OPEN === '1' || process.env.AIDC_OPEN === 'tab') {
   openUi(`http://localhost:${port}`, process.env.AIDC_OPEN)?.unref();
 }
 
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => {
-    app.log.info(`received ${sig}, shutting down`);
-    void app.close().then(() => process.exit(0));
-  });
+let shuttingDown = false;
+function shutdown(reason: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  app.log.info(`received ${reason}, shutting down`);
+  void app.close().then(() => process.exit(0), error => { app.log.error(error); process.exit(1); });
+}
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => shutdown(sig));
+// Windows process.kill does not deliver a graceful SIGTERM. The desktop parent uses its private
+// Node IPC channel, and a parent crash/disconnect also releases the owned native renderer.
+if (process.send) {
+  process.on('message', message => { if (message && typeof message === 'object' && 'type' in message && message.type === 'aidc:shutdown') shutdown('desktop shutdown'); });
+  process.on('disconnect', () => shutdown('desktop disconnected'));
 }

@@ -55,6 +55,8 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
+| G5b1 | Actual app/native launch bridge | Detailed interior, verified GPU readiness, stale/update/close/cancel and full 250 MB transfers | `29ee748` |
+| G5b2 | Actual desktop shell and runtime package | Development Electron + native high/exit passed; archive verified; packaged EXE execution blocked by Device Guard | See desktop stage below |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
@@ -492,6 +494,47 @@ This stage validates the local UI-to-Godot bridge. The actual Electron shell and
 bundled runtime still need their own launch/exit test. Native CFD/what-if field playback remains
 unimplemented. The automatic entrance and high-mode bloom in these images remain visually weak;
 these artifacts do not establish Omniverse parity or a performance benchmark.
+
+## G5b2 desktop shell, shutdown and portable runtime
+
+The user reaffirmed the desktop application target. The existing Electron shell now uses its own
+Node runtime, loads repository TypeScript through tsx in development, and uses the compiled server
+in a packaged build. Its private Node IPC channel requests graceful server shutdown on Windows;
+closing/crashing the desktop parent releases the owned Godot renderer. A bounded process kill is
+the fallback for a renderer that cannot respond. No OS security policy was changed.
+
+Actual development desktop test:
+`_workspace/desktop-native-review/2026-11-14T13-01-36-267Z/`.
+Electron 44.5.1 opened the real application window, generated the full project snapshot, launched
+native high/Forward+ at 75% on AMD Radeon 8060S and verified its image/hash. Closing the app
+published the native closed state, removed the owned Godot PID and stopped the local server.
+The test used isolated data/user-data folders and reported no renderer errors.
+
+Windows release inputs were the verified official Electron 44.5.1 runtime and Godot 4.7.2 binary.
+`AIDC_GODOT_BUNDLE_WIN` / `AIDC_GODOT_BUNDLE_LINUX` explicitly select a native binary for each
+desktop target. The builder requires/copies official engine LICENSE.txt and COPYRIGHT.txt, records
+binary SHA256, and excludes development .godot/Python caches. Runtime discovery prefers that
+packaged binary. The desktop-only release exposed a missing output-directory initialization; the
+builder now creates it for every target selection.
+
+Created `dist-release/aidc-studio-0.1.2-desktop-win64-portable.zip`, 259.4 MB, SHA256
+`7b949cb66815d4d146422a000630837a467bf68f0c4c123e5b1ce8e8b0685f04`.
+Extraction into `_workspace/desktop-package-extracted/` verified 2,405 entries, absence of .godot
+caches and the copied Godot binary SHA256
+`ab1824f85bfd8e0e4128182c000c4003a3e042245b2967848d089b2a04b22424`.
+The archive is a build artifact from this stage; later source changes require rebuilding it.
+
+Packaged executable launch was attempted, but Windows reported:
+`was blocked by your organization's Device Guard policy` and `Contact your support person for more info.`
+The observed stderr is retained by the tool run at 2026-11-14 13:08:12 UTC; the attempted extracted
+application was under `_workspace/desktop-package-extracted/AIDC Studio/`. No policy bypass or
+replacement executable was attempted. An approved signing/allowlisting process is required to
+verify that packaged executable on this PC. The development desktop test is not substituted for
+packaged runtime acceptance. Inno Setup is absent, so no setup installer was produced.
+
+Twenty-four focused native-runtime/lifecycle/release-target tests and typecheck passed. Native
+CFD/what-if playback, remaining interior/asset/lighting acceptance, full facility budgets, macOS
+execution and Omniverse parity remain open. This stage does not complete G5b or the overall goal.
 
 ## Primary technical references
 

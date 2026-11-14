@@ -27,6 +27,8 @@ function localRequest(req: FastifyRequest) {
 
 function findEngine(): string | undefined {
   if (process.env.AIDC_GODOT_BIN) return resolve(process.env.AIDC_GODOT_BIN);
+  const bundled = join(REPO_ROOT, 'engines', 'godot', 'bin', process.platform === 'win32' ? 'godot.exe' : 'godot');
+  if (existsSync(bundled)) return bundled;
   const portable = join(REPO_ROOT, '_workspace', 'graphics-tools', 'godot');
   try {
     const name = readdirSync(portable).sort().find(n => /^Godot_v.*-stable_win64\.exe$/i.test(n));
@@ -195,9 +197,17 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   });
   app.addHook('onClose', async () => {
     for (const id of uploads.keys()) await discardUpload(id);
-    for (const session of sessions.values()) {
-      if (session.stop) clearTimeout(session.stop);
-      if (session.child?.exitCode === null) session.child.kill();
-    }
+    await Promise.all([...sessions.values()].map(async session => {
+      const child = session.child;
+      if (!child || child.exitCode !== null || child.pid === undefined) return;
+      let timeout: ReturnType<typeof setTimeout>;
+      const exited = new Promise<void>(resolve => {
+        child.once('exit', () => resolve());
+        timeout = setTimeout(() => { child.kill(); resolve(); }, 4000);
+      });
+      await control(session, 'close').catch(() => child.kill());
+      await exited;
+      clearTimeout(timeout!); if (session.stop) clearTimeout(session.stop);
+    }));
   });
 }

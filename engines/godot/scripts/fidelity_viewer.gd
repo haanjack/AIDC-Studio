@@ -170,7 +170,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -192,7 +192,9 @@ func _bridge_poll(delta: float) -> void:
 	if sequence <= _bridge_sequence: return
 	_bridge_sequence = sequence
 	match command.get("kind"):
-		"close": get_tree().quit(0)
+		"close":
+			_bridge_state("closed", {"rendered": false})
+			get_tree().quit(0)
 		"stale": _bridge_stale = true
 
 func _inspect(root: Node) -> Dictionary:
