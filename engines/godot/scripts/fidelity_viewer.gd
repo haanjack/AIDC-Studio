@@ -14,6 +14,7 @@ const Analysis = preload("res://scripts/fidelity_analysis.gd")
 const Reflections = preload("res://scripts/fidelity_reflections.gd")
 const Display = preload("res://scripts/fidelity_display.gd")
 const Focus = preload("res://scripts/fidelity_focus.gd")
+const Ambience = preload("res://scripts/fidelity_ambience.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -65,6 +66,11 @@ var _focus_strength: float = .025
 var _focus_options: OptionButton
 var _focus_distance_control: SpinBox
 var _focus_strength_control: HSlider
+var _ambience: Node
+var _ambience_mode: String = "off"
+var _ambience_volume: float = 35.0
+var _ambience_options: OptionButton
+var _ambience_volume_control: HSlider
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
@@ -137,9 +143,16 @@ func _ready() -> void:
 			var number: String = argument.trim_prefix("--focus-m=")
 			if not number.is_valid_float(): _failure("Focus distance must be a finite number"); return
 			_focus_distance = number.to_float()
+		elif argument.begins_with("--ambience="): _ambience_mode = argument.trim_prefix("--ambience=")
+		elif argument.begins_with("--ambience-volume="):
+			var number: String = argument.trim_prefix("--ambience-volume=")
+			if not number.is_valid_float(): _failure("Ambience volume must be a finite number"); return
+			_ambience_volume = number.to_float()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _ambience_mode not in ["off","fans","cooling"] or not is_finite(_ambience_volume) or _ambience_volume < 0 or _ambience_volume > 100:
+		_failure("Ambience must be off, fans or cooling; volume must be 0 to 100"); return
 	if _focus_mode not in ["off","target","manual"] or not is_finite(_focus_distance) or _focus_distance < .2 or _focus_distance > 50:
 		_failure("DOF must be off, target or manual; focus distance must be 0.2 to 50 m"); return
 	if _tone_map not in ["auto","agx","aces"] or not is_finite(_exposure_ev) or _exposure_ev < -2 or _exposure_ev > 2:
@@ -241,6 +254,8 @@ func _ready() -> void:
 	_navigation.configure(camera, imported, manifest)
 	_navigation.enabled = _capture_path.is_empty()
 	_focus = Focus.new(); _focus.configure(camera,RenderingServer.get_current_rendering_method())
+	_ambience = Ambience.new(); add_child(_ambience)
+	_ambience.set_volume(_ambience_volume); _ambience.set_mode(_ambience_mode)
 	if not _field_path.is_empty():
 		var loaded: Dictionary = await load_field(_field_path,_field_sha)
 		if not loaded.ok:
@@ -308,7 +323,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "focus":_focus.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "focus":_focus.summary(), "ambience":_ambience.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -611,6 +626,20 @@ func _build_ui() -> void:
 	_focus_strength_control = HSlider.new(); _focus_strength_control.min_value = .01; _focus_strength_control.max_value = .06; _focus_strength_control.step = .005; _focus_strength_control.value = _focus_strength
 	_focus_strength_control.editable = _capture_path.is_empty(); effects_box.add_child(_focus_strength_control)
 	_focus_strength_control.value_changed.connect(func(value: float): _focus_strength = value; _apply_focus())
+	var sound := CheckButton.new(); sound.text = "Room ambience"; box.add_child(sound)
+	var sound_box := VBoxContainer.new(); sound_box.visible = false; box.add_child(sound_box)
+	sound.toggled.connect(func(value: bool): sound_box.visible = value)
+	_ambience_options = OptionButton.new()
+	for name_: String in ["Sound · off","Sound · server fans","Sound · cooling plant"]: _ambience_options.add_item(name_)
+	_ambience_options.select(["off","fans","cooling"].find(_ambience_mode)); _ambience_options.disabled = not _capture_path.is_empty()
+	_ambience_options.item_selected.connect(func(index: int):
+		_ambience_mode = ["off","fans","cooling"][index]; _ambience.set_mode(_ambience_mode))
+	sound_box.add_child(_ambience_options)
+	var volume_label := Label.new(); volume_label.text = "Volume"; sound_box.add_child(volume_label)
+	_ambience_volume_control = HSlider.new(); _ambience_volume_control.min_value = 0; _ambience_volume_control.max_value = 100; _ambience_volume_control.step = 1; _ambience_volume_control.value = _ambience_volume
+	_ambience_volume_control.editable = _capture_path.is_empty(); sound_box.add_child(_ambience_volume_control)
+	_ambience_volume_control.value_changed.connect(func(value: float): _ambience_volume = value; _ambience.set_volume(value))
+	var sound_note := Label.new(); sound_note.text = "Illustrative room sound · pauses in background"; sound_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sound_box.add_child(sound_note)
 	_lod_options = OptionButton.new()
 	_lod_options.add_item("Geometry detail · adaptive"); _lod_options.add_item("Geometry detail · full")
 	_lod_options.select(1 if _mesh_lod_mode == "full" else 0)
@@ -720,6 +749,7 @@ func _process(_delta: float) -> void:
 	if not camera or _capturing or _gi_preparing: return
 	if _focus:
 		_focus.tick(_navigation.target,_navigation.walking); features.focus = _focus.summary()
+	if _ambience: features.ambience = _ambience.summary()
 	_reflections.tick(_delta)
 	features.reflections = _reflections.summary()
 	if _reflections.busy():
@@ -750,6 +780,7 @@ func _process(_delta: float) -> void:
 		status_label.text += "\nReflections · %s · %d / %d local" % [features.reflections.effective,int(features.reflections.active),int(features.reflections.budget)]
 		status_label.text += "\nTone · %s · %+.2f EV%s" % [features.tone_mapper,_exposure_ev," (fallback)" if _display_record.fallback else ""]
 		if _focus_mode != "off": status_label.text += "\nDepth of field · %s · %.2f m%s" % [features.focus.effective,float(features.focus.focus_distance_m)," (Forward+ required)" if features.focus.fallback else ""]
+		if _ambience_mode != "off": status_label.text += "\nAmbience · %s · %.0f%%%s" % [_ambience_mode,_ambience_volume," (background paused)" if features.ambience.paused_for_focus else ""]
 	if _flow_label and _flow:
 		var info: Dictionary = _flow.summary()
 		var timing_scope: String = "CPU enqueue" if _flow is GPUFlow else "CPU update"

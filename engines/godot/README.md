@@ -282,6 +282,31 @@ godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/projec
 godot --path engines/godot --script res://tests/fidelity_focus_render_test.gd -- --output=/path/focus-pixels
 ```
 
+### Optional room ambience
+
+**Room ambience** expands **off / server fans / cooling plant** and a 0–100 volume control. It starts
+off and allocates no PCM data until enabled. The two stereo loops are original procedural audio;
+no external samples, microphone or recording are used. They are illustrative room sound, not measured
+acoustics, positional equipment audio or CFD/RPM telemetry. The maximum source gain is 0.25, with
+short fades for preset/volume changes. Volume zero pauses playback; raising it resumes the stream.
+
+The native window pauses sound on losing focus and fades back in on return. Normal/High changes
+retain the stream/preset/volume. Closing the viewer stops and releases its player, cache and fades.
+At most two four-second 22,050 Hz stereo PCM16 loops are cached (705,600 bytes together). These
+options do not change geometry, lighting, cable conventions or numerical fields. Both renderer routes
+use the same ambience helper. CLI values are validated before scene import.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --ambience=fans --ambience-volume=35
+godot --headless --audio-driver Dummy --path engines/godot --script res://tests/fidelity_ambience_test.gd -- --output=/path/ambience-mixer
+godot --audio-driver Dummy --path engines/godot --script res://tests/fidelity_ambience_controls_test.gd -- --handoff=/path/project.glb --field=/path/field.aidf --output=/path/ambience-controls
+```
+
+The tests capture only their own Godot audio bus with Dummy output; they do not record a microphone
+or play through the PC speakers. They verify actual mixed PCM, looping, mute/resume, focus signals,
+rapid switching, native controls and close during a fade. This is functional mixer validation, not a
+speaker/listening evaluation or acoustic calibration.
+
 ### Tone and exposure
 
 The native **Tone** selector offers automatic, AgX and ACES. Automatic uses AgX on Forward+ to retain

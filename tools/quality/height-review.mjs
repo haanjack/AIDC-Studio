@@ -52,6 +52,9 @@ try{
   native=JSON.parse(await readFile(resolve(dir,'state.json'),'utf8'));
   const scene=inspectSceneGlb(await readFile(resolve(dir,'scene.glb')));
   const packet=await readFile(resolve(dir,'field.aidf')),field=await verifyNativeField(packet,native.field.field_sha256,native.sourceSha256);
+  assert.equal(native.focus.requested,'off');assert.equal(native.focus.effective,'off');
+  assert.equal(native.ambience.requested,'off');assert.equal(native.ambience.playing,false);
+  assert.equal(native.ambience.cached_presets,0);assert.equal(native.ambience.pcm_bytes,0);
   assert.equal(scene.review.project.bounds.height,3);assert.equal(field.data.grid.origin.z,0);
   const capturedProject=JSON.parse(field.header.inputsJSON).project,captured=capturedProject.halls[0];
   assert.equal(captured.clearHeight,3);assert.equal(captured.raisedFloorHeight,.3);assert.equal(captured.ceilingPlenumHeight,.4);

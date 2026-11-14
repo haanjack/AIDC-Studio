@@ -61,6 +61,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
 | G3c | Physical GPU/service inspection viewpoints | Actual five-view controls, exact poses/free spawns and normal/high/Compatibility captures | `90288f8` |
 | G3d | Optional background depth of field | Actual focus-plane/background GPU pixels, native controls/performance and unchanged geometry/CFD data | See focus stage below |
+| G3e | Optional original room ambience | Actual own-bus mixed PCM, native preset/volume/focus/quality/close controls and preserved CFD arrays | See ambience stage below |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
@@ -1345,8 +1346,58 @@ source cable material values and exact poses survive focus/profile changes; Forw
 diagnostic readbacks. This is a retained solved pair, not another new worker solve. Native script
 parsing and actual controls pass; the known seven-texture Forward+ shutdown warning remains.
 
-Ambience, remaining material/spatial/performance work, upstream coolant binding, reference-video
-comparison and packaged/platform acceptance remain open. This is not overall completion.
+Ambience is tracked in G3e below. Remaining material/spatial/performance work, upstream coolant
+binding, reference-video comparison and packaged/platform acceptance remain open.
+
+## G3e optional original room ambience
+
+The native **Room ambience** panel adds off / server fans / cooling plant and 0–100 volume. Both
+renderer routes start off, with no PCM allocated. These are original deterministic procedural stereo
+loops, not external samples, recordings, measured equipment acoustics, positional sources or CFD/RPM
+telemetry. Preset/volume changes use short fades; volume zero pauses the stream, raising it resumes,
+and native window-focus signals pause/resume it. Normal/High retains the player/stream/preset/volume.
+Viewer exit cancels fades and releases the player/streams/cache. CLI preset and finite 0–100 volume
+are validated before scene import; four invalid inputs were rejected with exit 2.
+
+Two four-second 22,050 Hz PCM16 stereo loops are generated only when first selected and then reused.
+Their combined cache is bounded to 705,600 PCM bytes. Peak source gain is 0.25; this is a modest visual
+ambience choice, not calibrated sound pressure. Tail/prefix crossfading and explicit sample loop bounds
+avoid a discontinuous repeat. PCM digests are
+fans `8096e1ba94ce225dfb3abb297a42dbd79ad1a3ed45f671a87e21a2ea202900c9` and
+cooling `feb6d599752adf1ca0e879c0c7d80d37dd2391e9c90bcebc1fa3cbee328c9651`.
+
+`_workspace/ambience-review/mixer-final/ambience.json` passes 18 checks using the actual Godot mixer,
+an isolated test bus and Dummy output. It checks silent default, actual nonzero output, volume gain,
+zero-volume silence and subsequent resume, focus pause/resume, distinct deterministic presets,
+bounded PCM, exact seam/endpoints, actual repeated playback, rapid switching, off and close during
+a fade. The native test caught an additional issue: a paused stream did not satisfy the old
+`player.playing` condition, so moving volume above zero could leave it paused. The helper now checks
+the bound stream and resumes it correctly. Default/off/muted/unfocused output measures exactly zero.
+This is functional mixer validation, not a microphone, speaker recording or listening evaluation.
+
+Actual native UI controls also pass on the retained solved 3 m clear-height project/field pair:
+`_workspace/ambience-review/field-forward-final/ambience-controls.json` (24 checks) and
+`_workspace/ambience-review/field-compatibility/ambience-controls.json` (23 checks). Preset/volume,
+mute/unmute, actual Window focus signals, Normal/High changes and close during a fade are exercised.
+Before quality changes, sound options preserve physical geometry, pose, lighting/GI/probe captures,
+source cable colours and default-off camera attributes. All six numerical-array hashes, field object,
+paused time/count and source/input identities remain intact; Forward+ retains zero diagnostic readbacks.
+Source scene SHA256 is `05e74eb0f4d866295774a1040ccaebf1696924df6694be3815aa9daf8617b5bd`;
+field SHA256 is `4aa19c2f9336cfc28e4aee8fbba9adc4c76089f22d723c13b6d5fa94345a4af3`.
+The Forward+ native-options PNG was inspected. The pre-existing seven-texture shutdown warning remains.
+
+Fresh full Electron → actual worker solve → native renderer acceptance also passes at
+`_workspace/ambience-review/height/2026-11-14T23-24-31-887Z/height-review.json`. It tests the structural
+3/4 m examples (2/3 m clear with the explicitly entered 0.3 m floor, 0.4 m plenum and 0.3 m upper slab),
+retains all original equipment, solves the 3 m clear case, checks the exact scene/field pair and zero GPU
+readbacks, hides stale overlays after a height edit and verifies owned shutdown with no page errors.
+Readiness now additionally proves DOF off, sound off and zero cached PCM; its PNG was inspected.
+New scene SHA256 `d2d86da83e7d4b5a0cd879b797ccca24e45be9a87fde86e4727c88148c173516`, field SHA256
+`fe33e5986c114f3031016b136897ec4c923e727b4ef745883f304ea343a4cc8c`. These remain isolated examples,
+not asserted building specifications or changes to the user's project/default dimensions.
+
+This closes the optional room-sound submilestone. It does not establish measured acoustics, whole-site
+rendering performance, Omniverse visual parity or complete G3/G7 delivery.
 
 ## Primary technical references
 
@@ -1354,6 +1405,8 @@ comparison and packaged/platform acceptance remain open. This is not overall com
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
 - [Tone mapping and display exposure](https://docs.godotengine.org/en/stable/tutorials/3d/environment_and_post_processing.html)
 - [Practical camera attributes and DOF support](https://docs.godotengine.org/en/stable/classes/class_cameraattributespractical.html)
+- [PCM format and sample loop bounds](https://docs.godotengine.org/en/stable/classes/class_audiostreamwav.html)
+- [Isolated audio-bus PCM capture](https://docs.godotengine.org/en/stable/classes/class_audioeffectcapture.html)
 - [Environment tone/white-point properties](https://docs.godotengine.org/en/stable/classes/class_environment.html)
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
 - [ReflectionProbe limits and properties](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html)
