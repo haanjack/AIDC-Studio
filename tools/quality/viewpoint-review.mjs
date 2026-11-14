@@ -4,9 +4,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
+import * as THREE from 'three';
 import { analyzeProject, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
 
-const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},reflections:{type:'boolean',default:false}}});
+const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},reflections:{type:'boolean',default:false},fixtures:{type:'boolean',default:false}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
 const output=resolve(values.output,new Date().toISOString().replace(/[:.]/g,'-')),data=resolve(output,'data/projects');
 await mkdir(data,{recursive:true});
@@ -27,6 +28,44 @@ async function run(name,args){
   const code=await new Promise((done,reject)=>{child.once('error',reject);child.once('exit',done);}).finally(async()=>{clearTimeout(timer);await writeFile(resolve(output,name+'.log'),log);});
   assert.equal(code,0,log.slice(-3500));assert.doesNotMatch(log,/(?:^|\n)(?:SCRIPT )?ERROR:/);
 }
+function auditFixtures(scene,bytes){
+  const g=scene.gltf,worlds=new Map(),identity=new THREE.Matrix4();
+  const walk=(index,parent)=>{
+    const n=g.nodes[index],local=n.matrix?new THREE.Matrix4().fromArray(n.matrix):new THREE.Matrix4().compose(new THREE.Vector3().fromArray(n.translation??[0,0,0]),new THREE.Quaternion().fromArray(n.rotation??[0,0,0,1]),new THREE.Vector3().fromArray(n.scale??[1,1,1]));
+    const world=parent.clone().multiply(local);worlds.set(index,world);for(const child of n.children??[])walk(child,world);
+  };
+  for(const index of g.scenes[g.scene??0].nodes)walk(index,identity);
+  const fixtures=new Map(),binaryStart=28+bytes.readUInt32LE(12);
+  for(const batch of g.nodes.filter(n=>n.extras?.aidcLuminaire)){
+    const spec=batch.extras.aidcLuminaire;assert.equal(spec.schema,'aidc.luminaire/1');assert.equal(spec.representation,'generic-unrated-linear-led');
+    for(const index of batch.children??[]){
+      const n=g.nodes[index],id=n.extras?.aidcFixtureSourceId;if(!id||n.mesh===undefined)continue;
+      const item=fixtures.get(id)??{id,nominal:spec.nominal,components:[],bounds:new THREE.Box3()};item.components.push(spec.component);
+      for(const primitive of g.meshes[n.mesh].primitives){
+        const position=g.accessors[primitive.attributes.POSITION];assert.ok(position.min&&position.max);
+        item.bounds.union(new THREE.Box3(new THREE.Vector3().fromArray(position.min),new THREE.Vector3().fromArray(position.max)).applyMatrix4(worlds.get(index)));
+        const material=g.materials[primitive.material];
+        if(spec.component==='diffuser'){
+          assert.equal(spec.emittingFace,'down');assert.equal(spec.prismPitchM,.004);assert.equal(material.extensions.KHR_materials_emissive_strength.emissiveStrength,3.2);
+          assert.ok(material.emissiveTexture&&material.normalTexture&&material.pbrMetallicRoughness.metallicRoughnessTexture);
+          const normal=g.accessors[primitive.attributes.NORMAL],view=g.bufferViews[normal.bufferView],offset=binaryStart+(view.byteOffset??0)+(normal.byteOffset??0);
+          assert.equal(normal.componentType,5126);const direction=new THREE.Vector3(bytes.readFloatLE(offset),bytes.readFloatLE(offset+4),bytes.readFloatLE(offset+8)).transformDirection(worlds.get(index));
+          assert.ok(direction.dot(new THREE.Vector3(0,-1,0))>.99999,'Diffuser emits upward or sideways');
+        }else assert.ok((material.emissiveFactor??[0,0,0]).every(n=>n===0),'Metal/plastic housing emits light');
+      }
+      fixtures.set(id,item);
+    }
+  }
+  const lighting=g.nodes.find(n=>n.extras?.aidcLighting).extras.aidcLighting;assert.equal(fixtures.size,lighting.fixtureCount);
+  for(const fixture of fixtures.values())assert.deepEqual(fixture.components.sort(),['diffuser','endcaps','fasteners','housing']);
+  for(const light of lighting.lights){
+    const item=fixtures.get(light.sourceId);assert.ok(item,'Physical source ID is missing');
+    const center=item.bounds.getCenter(new THREE.Vector3()),size=item.bounds.getSize(new THREE.Vector3());
+    assert.ok(center.distanceTo(new THREE.Vector3(light.position[0],light.position[1]+.04,light.position[2]))<2e-5,'Fixture center moved away from its source');
+    const expected=light.up[0]?[.08,.05,light.widthM]:[light.widthM,.05,.08];expected.forEach((v,i)=>assert.ok(Math.abs(size.getComponent(i)-v)<2e-5,'Fixture dimensions changed'));
+  }
+  return [...fixtures.values()].map(({bounds,...item})=>({...item,min:bounds.min.toArray(),max:bounds.max.toArray()}));
+}
 try{
   desktop=await electron.launch({executablePath:resolve(values.executable),args:[resolve('tools/release/desktop-main.cjs')],cwd:resolve('.'),env,timeout:60000});
   page=await desktop.firstWindow({timeout:60000});await page.waitForURL('http://127.0.0.1:*/**');const address=new URL(page.url()).origin;
@@ -43,6 +82,7 @@ try{
   const info=await page.request.get(`${address}/api/native-view`).then(r=>r.json());assert.equal(info.active.length,1);
   const session=info.active[0],dir=resolve(data,'.native-view',session.id),native=JSON.parse(await readFile(resolve(dir,'state.json'),'utf8'));
   source=resolve(dir,'scene.glb');const bytes=await readFile(source),scene=inspectSceneGlb(bytes),metadata=scene.gltf.nodes.find(n=>n.extras?.aidcNativeView).extras.aidcNativeView;
+  const fixtureAudit=auditFixtures(scene,bytes);assert.equal(native.display.effective,'agx');assert.equal(native.display.exposure_ev,0);
   assert.equal(metadata.selection,'service-row');assert.ok(gpuIds.includes(metadata.focusId));
   const coolant=scene.gltf.nodes.filter(n=>n.extras?.aidcCoolantExterior?.component==='hose');
   const dressed=new Set(),hoseInstances=[];
@@ -86,6 +126,7 @@ try{
   await desktop.close();desktop=undefined;
   assert.equal(JSON.parse(await readFile(resolve(dir,'state.json'),'utf8')).phase,'closed');
   assert.deepEqual(errors,[]);
+  if(values.fixtures)await run('fixture-controls',['--script','res://tests/fidelity_luminaire_test.gd','--',`--handoff=${source}`,`--output=${resolve(output,'fixtures')}`]);
   if(values.reflections){
     await run('reflection-controls',['--script','res://tests/fidelity_reflections_controls_test.gd','--',`--handoff=${source}`,`--output=${resolve(output,'reflections')}`]);
     assert.equal(JSON.parse(await readFile(resolve(output,'reflections/reflection-controls.json'),'utf8')).passed,true);
@@ -107,7 +148,7 @@ try{
     scene.review.views[view].position.forEach((n,i)=>assert.ok(Math.abs(n-report.camera.position[i])<1e-5));
     captures.push(report);
   }
-  const report={passed:true,output,source,sourceTransfer,session,native,metadata,controls,captures,gpuIds,hoseInstances,physicalPatchLeads:Object.fromEntries(actualLeads),errors};
+  const report={passed:true,output,source,sourceTransfer,session,native,metadata,controls,captures,gpuIds,hoseInstances,physicalPatchLeads:Object.fromEntries(actualLeads),fixtureAudit,errors};
   await writeFile(resolve(output,'viewpoint-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,output,source,instances:native.statistics.mesh_instances,metadata}));
 }catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors,source,sourceTransfer},null,2));throw error;}
 finally{await desktop?.close();}

@@ -5,12 +5,13 @@ import { useFrame } from '@react-three/fiber';
 import { dominantRowAxis, primAabb, type EquipmentInstance, type Hall, type HallPrims, type Prim } from '@aidc/core';
 import { ceilingTexture, floorTexture, wallTexture } from './textures.ts';
 import type { ViewerOverlays } from './types.ts';
-import { disposeParts, lightMatrix, lightStrips, lightUnitGeometry, mergeParts, partsByMat, reserveOutlines, shellParts, worldUv, type LightStrip } from './geometry/primMeshes.ts';
+import { disposeParts, lightMatrix, lightStrips, LIGHT_UNIT, mergeParts, partsByMat, reserveOutlines, shellParts, worldUv, type LightStrip } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
 import { useGraphics } from '../app/graphics.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import {hallLightingRig} from './hallLighting.ts';
+import {linearLuminaireModel,type LuminairePart} from './assets/linearLuminaire.ts';
 
 export { aisleStrips, dominantRowAxis, fixtureHeight, type AisleStrip } from '@aidc/core';
 
@@ -20,7 +21,7 @@ export { aisleStrips, dominantRowAxis, fixtureHeight, type AisleStrip } from '@a
  *   walls / doors      0.30 m wall slabs split around room doors with a header above each door (G9); door frames + leaves in the
  *                      opening and a floor decal in front of it; walls between the camera and the hall fade out
  *   partitions         separate-room partitions to the clear height, closed against both walls (G10)
- *   V1 fixture strips  shared open-aisle strips and estimated task strips inside containment; one emissive InstancedMesh,
+ *   V1 fixture strips  shared open-aisle/task strip positions with metric housing/diffuser/hardware batches,
  *                      with a bounded physical-source light recipe for detailed preview and native export
  *   V2 strip height    open strips are bounded below the room ceiling; task strips follow the containment headrail.
  *                      These placements are visual estimates, not an assertion of code compliance.
@@ -84,6 +85,17 @@ function stripeTexture(a: string, b: string): THREE.CanvasTexture {
   return t;
 }
 
+function FixturePartBatch({strips,part}:{strips:LightStrip[];part:LuminairePart}) {
+  const ref=useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(()=>{
+    const mesh=ref.current;if(!mesh)return;
+    strips.forEach((strip,i)=>mesh.setMatrixAt(i,lightMatrix(strip).scale(new THREE.Vector3(1/strip.len,1,1))));
+    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+  },[strips]);
+  return <instancedMesh ref={ref} name={`linear-luminaire-${part.component}`} args={[part.geometry,part.material,strips.length]} dispose={null}
+    userData={{aidcLuminaire:part.geometry.userData.aidcLuminaire,fixtureIds:strips.map(s=>s.primId)}} castShadow={part.castShadow} receiveShadow raycast={()=>null}/>;
+}
+
 function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]; overlays: ViewerOverlays; clearHeight: number }) {
   const detailed = useDetailedGraphics();
   const rig=useMemo(()=>hallLightingRig(strips,clearHeight),[strips,clearHeight]);
@@ -97,31 +109,25 @@ function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]
     });
   }, [rig, detailed]);
   useEffect(() => () => areaLights.forEach(l => l.dispose()), [areaLights]);
-  const geom = useMemo(() => lightUnitGeometry(), []);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f7fb', emissiveIntensity: 3.2, toneMapped: false }), []);
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    strips.forEach((s, i) => mesh.setMatrixAt(i, lightMatrix(s, m)));
-    mesh.count = strips.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }, [strips]);
+  const models=useMemo(()=>{
+    const groups=new Map<number,LightStrip[]>();for(const strip of strips){const group=groups.get(strip.len)??[];group.push(strip);groups.set(strip.len,group);}
+    return [...groups].map(([length,items])=>({length,items,parts:linearLuminaireModel(length,detailed,LIGHT_UNIT.w,LIGHT_UNIT.h)}));
+  },[strips,detailed]);
+  const ref = useRef<THREE.Group>(null);
   useFrame(({ camera }) => {
     // luminaires only when looking from inside the room (or with the ceiling shown)
     if (ref.current) ref.current.visible = overlays.ceiling || camera.position.y < clearHeight;
   });
   useEffect(
     () => () => {
-      geom.dispose();
-      mat.dispose();
+      models.forEach(model=>model.parts.forEach(part=>{part.geometry.dispose();part.material.dispose();}));
     },
-    [geom, mat],
+    [models],
   );
   if (!strips.length) return null;
-  return <group name="hall-fixture-lighting" userData={{aidcLighting:rig}}><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} userData={{aidcInterior:"fixture"}} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
+  return <group name="hall-fixture-lighting" userData={{aidcLighting:rig}}><group ref={ref} userData={{aidcInterior:'fixture'}}>
+    {models.flatMap(model=>model.parts.map(part=><FixturePartBatch key={`${model.length}:${part.component}`} strips={model.items} part={part}/>))}
+  </group>{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
 }
 
 const SHELL = new Set<Prim['emitter']>(['wall', 'column', 'partition', 'door', 'ceiling', 'room', 'light']);

@@ -55,6 +55,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2g | Physical native patch leads | Actual metric port rings, rack/role geometry bounds, non-emissive PBR jackets, full native captures and low-ceiling CFD regression | See physical-patch stage below |
 | G2h | Layout-derived local reflection regions | Actual cubemap pixel controls, bounded native selection/UI, same-source hall/local/hall images and unchanged CFD arrays | See local-reflection stage below |
 | G2i | Highlight rolloff and native exposure controls | Actual HDR ramp, same-source ACES/AgX views, native UI/profile/CFD invariants and renderer matrix | See display-transform stage below |
+| G2j | Physical linear-luminaire assets | Metric component/map tests, actual fixture-source/normal/bounds audit, close renders, unchanged non-fixture assets and fresh low-ceiling CFD | See luminaire stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1228,6 +1229,78 @@ runner's syntax/actual execution pass; no TypeScript/product geometry changed in
 
 Physical fixture/surface work, optional DOF/ambience, remaining spatial/performance and coolant
 binding, video equivalence and packaged/platform acceptance remain open. Overall completion is unproven.
+
+## G2j physical linear-luminaire assets
+
+Project ceiling/task strips now use a shared original folded housing, a single downward diffuser,
+end caps and small fasteners instead of an all-sided emissive box. Their existing centres and nominal
+length / 0.08 m width / 0.05 m height remain unchanged. The rig's directed light positions, widths,
+targets, colour and energy remain unchanged. Geometry is generated at the actual strip length, then
+instanced without length scaling, preserving cap/screw dimensions and surface UV scale. Non-emissive
+metal/plastic parts frame the emitter; only the lower diffuser emits, at the previous strength 3.2,
+with original deterministic normal/roughness/emission maps at a generic 4 mm prism-cell pitch.
+Maps are portable PBR images, not custom-renderer-only shaders. Geometry/material ownership and
+shared-map lifetime follow the existing asset pipeline. The economical browser version omits tiny
+fasteners/maps; both native profiles retain the same detailed snapshot. `aidc.luminaire/1` records
+unrated generic exterior identity, nominal size and component; portable instances retain the actual
+source fixture ID. No photometric/IES/manufacturer qualification or new CFD solid is asserted.
+
+The reference aisle shares this model, aligning its downward face with each tilted directed source.
+Its reference asset revision is 8. Reference housings now use the shared profile dimensions rather
+than the former oversized box surround, with the body centre 0.04 m behind the unchanged light origin.
+This changes reference fixture dressing only; the room, server/cooling variants and source rig remain.
+
+Twelve focused tests pass across luminaire assets, source lighting and native interior files.
+They cover short/long strips in both axes and detail levels, exact composite bounds, physical UV pitch,
+finite/bounded geometry, one-sided emission/raycast, non-emitting housing, unobstructed downward source,
+map colour spaces, reference-axis alignment, portable fixture IDs and source immutability. Typecheck
+and production build pass (the existing large PostFX chunk warning remains).
+
+Actual Electron / Godot 4.7.2 / AMD Radeon 8060S project review:
+`_workspace/fixture-review/project/2026-11-14T22-21-52-493Z/viewpoint-review.json`.
+Source SHA256 `b6b98e4a06f35c3ae28e89bfb9adcae85859515385378bbf7db1e103d106e627`,
+281,466,172 bytes: 447,436 bytes more than the prior detailed source. All nine fixtures carry all four
+components (9 old luminous instances → 36 component instances), correct source positions/envelopes,
+downward normals and mapped emitter material. Total is 7,798 instances / 9,457,706 base triangles,
+342 materials and 101 images: 15,658 more base triangles. Native close-up Normal/High PNGs in
+`fixtures/` were inspected: the metal lip, dark cap and fine diffuser pattern remain distinguishable.
+The five saved-view controls and seven sequential profile captures also pass, retaining all addressed
+patch leads and the actual HPR rack/node/coolant geometry.
+
+An independent prior/current GLB comparison (`_workspace/fixture-review/source-preservation.json`)
+checks the 7,762 non-fixture instance signatures: exact accessor/index bytes, PBR descriptors resolved
+through actual image/sampler payloads, and world transforms at 1 nm rounding. There are zero unmatched
+old/new signatures; collision envelopes and all old encoded image payloads remain identical. Thus
+this asset stage changes the luminaires, not hidden server/NIC/GPU/host positions or cable dimensions.
+
+At the recorded 2158×944 stationary poses, aisle Normal/High means are 18.54 / 63.94 ms and service
+Normal/High 23.75 / 70.71 ms. High front/rear are 78.92 / 61.53 ms; Compatibility aisle is 45.04 ms.
+These short same-source measurements do not prove a performance gain, 60 FPS, full-site scale or
+moving-camera smoothness. The known seven-texture Forward+ shutdown warning remains.
+
+Fresh actual worker / low-ceiling native regression passed:
+`_workspace/fixture-review/height/2026-11-14T22-28-08-577Z/height-review.json`.
+Scene SHA256 `05e74eb0f4d866295774a1040ccaebf1696924df6694be3815aa9daf8617b5bd`,
+field SHA256 `4aa19c2f9336cfc28e4aee8fbba9adc4c76089f22d723c13b6d5fa94345a4af3`.
+The isolated 3 m clear / 0.4 m return-plenum case converges, opens with its matching scene/field,
+4,000 resident GPU tracers and zero diagnostic readbacks, acknowledges the hidden section, hides stale
+analysis after a height edit and exits with the app. Original equipment and height-budget constraints
+remain intact; these examples do not replace project heights. No page errors occurred.
+
+Current reference cooling variants also pass fresh asset-lab handoff and actual native High rendering:
+`_workspace/coolant-source-review/2026-11-14T22-31-22-773Z/coolant-source-review.json`.
+Liquid SHA256 `ff6a0e7f2a67049aa44a86591723f21cb0d882386329025b3af40b4bf9f0132d`
+retains 4U / 177.8 mm nodes, eight nodes per rack; air SHA256
+`9162608fd194c1165b99a390b45b880edae3e09678eabb5165c0d20b83591708`
+retains 10U / 444.5 mm nodes, four nodes per rack. Independent reference comparisons at
+`_workspace/fixture-review/reference-liquid-preservation.json` and `reference-air-preservation.json`
+preserve all 730 / 622 non-fixture instances, collision envelopes and old texture payloads exactly;
+only the eight fixtures change from two old parts to four. These are planning presets, not an assertion
+that every liquid/air product uses those heights. The actual project keeps its original 6OU HPR model.
+
+Display rolloff and physical fixture assets now reduce the broad white-strip gap, but they do not
+establish Omniverse equivalence. Surface/exposure tuning, optional DOF/ambience, broader spatial and
+performance work, upstream coolant binding, video comparison and packaged/platform acceptance remain.
 
 ## Primary technical references
 

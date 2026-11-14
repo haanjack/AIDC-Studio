@@ -243,6 +243,26 @@ and reports the actual scale property, filter and an explicitly estimated intern
 The scaling test separately reads the real 3D shader's `VIEWPORT_SIZE` through rendered pixels,
 so an accepted property value alone cannot prove that a backend actually scales its buffer.
 
+### Physical linear luminaires
+
+Detailed project snapshots replace all-sided luminous boxes with separate metal housing, a single
+downward diffuser, end caps and fasteners. Project strip positions and nominal 80 mm width / 50 mm
+height / actual length stay unchanged; directed source positions, energy and targets also stay unchanged.
+Each `aidc.luminaire/1` component carries its nominal dimensions and physical fixture source ID through
+portable instancing. Bodies/caps/fasteners have no emission. The diffuser uses original portable normal,
+roughness and emission maps at a fixed generic 4 mm cell pitch. This is an unrated visual fixture,
+not a manufacturer's CAD model, IES profile or photometric calculation.
+
+Meshes are grouped by actual length, so screws/caps and texture cells are not stretched when a strip
+gets longer. Both native profiles use the same detailed snapshot. The economical browser variant
+retains body/diffuser/caps and omits the small fasteners and data maps. The reference aisle shares this
+model, with its lower diffuser aligned to each tilted physical-source direction. Fixture bodies sit
+behind the source so they cannot block their own downward beam.
+
+`node --import tsx tools/quality/viewpoint-review.mjs --executable /path/electron.exe --engine /path/godot --fixtures`
+checks actual per-fixture IDs, bounds, downward normals, material emission, close-up native renders,
+saved camera controls and the Normal/High/Compatibility matrix.
+
 ### Tone and exposure
 
 The native **Tone** selector offers automatic, AgX and ACES. Automatic uses AgX on Forward+ to retain

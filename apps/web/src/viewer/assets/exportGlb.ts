@@ -103,7 +103,7 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
       const material = Array.isArray(batch.material) ? batch.material.map(tint) : tint(batch.material);
       const mesh = new THREE.Mesh(batch.geometry, material); batch.getMatrixAt(i, matrix);
       mesh.matrix.copy(matrix); mesh.matrixAutoUpdate = false;
-      mesh.name = `${batch.name || 'instance'}-${i}`; mesh.userData = { aidcInstance: i, ...(Array.isArray(batch.userData.equipmentIds) ? { equipmentId: batch.userData.equipmentIds[i] } : {}) };
+      mesh.name = `${batch.name || 'instance'}-${i}`; mesh.userData = { aidcInstance: i, ...(Array.isArray(batch.userData.equipmentIds) ? { equipmentId: batch.userData.equipmentIds[i] } : {}), ...(Array.isArray(batch.userData.fixtureIds) ? { aidcFixtureSourceId: batch.userData.fixtureIds[i] } : {}) };
       mesh.castShadow = batch.castShadow; mesh.receiveShadow = batch.receiveShadow; group.add(mesh);
     }
     for (const child of [...batch.children]) group.add(child);
