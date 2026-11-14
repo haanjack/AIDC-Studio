@@ -12,6 +12,7 @@ const Field = preload("res://scripts/fidelity_field.gd")
 const Temperature = preload("res://scripts/fidelity_temperature.gd")
 const Analysis = preload("res://scripts/fidelity_analysis.gd")
 const Reflections = preload("res://scripts/fidelity_reflections.gd")
+const Display = preload("res://scripts/fidelity_display.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -51,6 +52,11 @@ var _reflection: ReflectionProbe
 var _reflections: Node3D
 var _reflection_mode: String = "local"
 var _reflection_options: OptionButton
+var _tone_map: String = "auto"
+var _exposure_ev: float = 0.0
+var _tone_options: OptionButton
+var _exposure_control: SpinBox
+var _display_record: Dictionary = {}
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
@@ -113,9 +119,16 @@ func _ready() -> void:
 		elif argument.begins_with("--view="): _view_requested = argument.trim_prefix("--view=")
 		elif argument.begins_with("--mesh-lod="): _mesh_lod_mode = argument.trim_prefix("--mesh-lod=")
 		elif argument.begins_with("--reflections="): _reflection_mode = argument.trim_prefix("--reflections=")
+		elif argument.begins_with("--tone-map="): _tone_map = argument.trim_prefix("--tone-map=")
+		elif argument.begins_with("--exposure-ev="):
+			var number: String = argument.trim_prefix("--exposure-ev=")
+			if not number.is_valid_float(): _failure("Exposure must be a finite number in EV"); return
+			_exposure_ev = number.to_float()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _tone_map not in ["auto","agx","aces"] or not is_finite(_exposure_ev) or _exposure_ev < -2 or _exposure_ev > 2:
+		_failure("Tone map must be auto, agx or aces; exposure must be -2 to 2 EV"); return
 	if _reflection_mode not in ["local","hall"]:
 		_failure("Unknown reflection mode"); return
 	if _mesh_lod_mode not in ["adaptive","full"]:
@@ -279,7 +292,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -442,10 +455,8 @@ func _set_profile(value: String) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.60, 0.66, 0.74)
 	environment.ambient_light_energy = 0.10 if high else 0.28
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.tonemap_exposure = 1.0
 	environment.glow_enabled = advanced
-	environment.glow_intensity = 0.35; environment.glow_bloom = 0.02
+	_display_record = Display.apply(environment,_tone_map,_exposure_ev,RenderingServer.get_current_rendering_method())
 	environment.ssao_enabled = advanced
 	environment.ssao_radius = 0.20; environment.ssao_intensity = 1.4
 	environment.ssil_enabled = high; environment.ssil_radius = 2.0; environment.ssil_intensity = 0.5
@@ -468,8 +479,9 @@ func _set_profile(value: String) -> void:
 	if _voxel: _voxel.visible = effective == "voxel"
 	get_viewport().use_taa = high
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if high else Viewport.MSAA_2X
-	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"]), "tone_mapper": "ACES", "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
+	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": (not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"])) or bool(_display_record.fallback), "tone_mapper": "AgX" if _display_record.effective == "agx" else "ACES", "display":_display_record, "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
 	features.light_model_requested = _light_model_requested
+	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
 	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
@@ -513,6 +525,15 @@ func _refresh_hall_reflection() -> void:
 	await RenderingServer.frame_post_draw
 	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
 
+func _apply_display() -> void:
+	_display_record = Display.apply(environment,_tone_map,_exposure_ev,RenderingServer.get_current_rendering_method())
+	features.display = _display_record; features.tone_mapper = "AgX" if _display_record.effective == "agx" else "ACES"
+	features.display_fallback = _display_record.fallback
+	features.fallback = (not bool(features.advanced_available) and (profile == "high" or _gi_requested in ["sdfgi","voxel"])) or bool(features.get("light_model_fallback",false)) or bool(_display_record.fallback)
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
 	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
@@ -533,6 +554,17 @@ func _build_ui() -> void:
 	options.select(1 if profile == "high" else 0)
 	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
 	box.add_child(options)
+	_tone_options = OptionButton.new()
+	for name_: String in ["Tone · automatic", "Tone · AgX", "Tone · ACES"]: _tone_options.add_item(name_)
+	_tone_options.select(["auto","agx","aces"].find(_tone_map)); _tone_options.disabled = not _capture_path.is_empty()
+	_tone_options.item_selected.connect(func(index: int):
+		_tone_map = ["auto","agx","aces"][index]; _apply_display())
+	box.add_child(_tone_options)
+	var exposure_row := HBoxContainer.new(); box.add_child(exposure_row)
+	var exposure_label := Label.new(); exposure_label.text = "Exposure · EV"; exposure_row.add_child(exposure_label)
+	_exposure_control = SpinBox.new(); _exposure_control.min_value = -2; _exposure_control.max_value = 2; _exposure_control.step = .25
+	_exposure_control.value = _exposure_ev; _exposure_control.editable = _capture_path.is_empty(); exposure_row.add_child(_exposure_control)
+	_exposure_control.value_changed.connect(func(value: float): _exposure_ev = value; _apply_display())
 	_lod_options = OptionButton.new()
 	_lod_options.add_item("Geometry detail · adaptive"); _lod_options.add_item("Geometry detail · full")
 	_lod_options.select(1 if _mesh_lod_mode == "full" else 0)
@@ -668,6 +700,7 @@ func _process(_delta: float) -> void:
 		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights · %d%% 3D%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights),roundi(_render_scale*100), "\nCapability fallback" if features.fallback else ""]
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
 		status_label.text += "\nReflections · %s · %d / %d local" % [features.reflections.effective,int(features.reflections.active),int(features.reflections.budget)]
+		status_label.text += "\nTone · %s · %+.2f EV%s" % [features.tone_mapper,_exposure_ev," (fallback)" if _display_record.fallback else ""]
 	if _flow_label and _flow:
 		var info: Dictionary = _flow.summary()
 		var timing_scope: String = "CPU enqueue" if _flow is GPUFlow else "CPU update"

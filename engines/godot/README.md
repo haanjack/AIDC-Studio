@@ -243,6 +243,26 @@ and reports the actual scale property, filter and an explicitly estimated intern
 The scaling test separately reads the real 3D shader's `VIEWPORT_SIZE` through rendered pixels,
 so an accepted property value alone cannot prove that a backend actually scales its buffer.
 
+### Tone and exposure
+
+The native **Tone** selector offers automatic, AgX and ACES. Automatic uses AgX on Forward+ to retain
+bright diffuser gradients and shadow detail; Compatibility uses ACES and reports a fallback when AgX
+is explicitly requested. ACES remains selectable. Forward+ ACES uses white 6; AgX uses white 16.29 /
+contrast 1.25. Compatibility retains its existing white point because its LDR path does not preserve
+the same high-radiance range. Bloom is restrained (intensity 0.2, whole-frame bloom 0).
+
+**Exposure · EV** ranges from -2 to +2 in quarter-stop increments. +1 EV doubles the radiance fed to
+the display transform. Tone/exposure persist while changing Normal/High and do not rebuild GI or
+reflection captures. They affect displayed brightness/colour, including analysis overlays; original
+cable colour values/meanings, geometry, camera poses and solved Celsius/velocity arrays are unchanged.
+These are display controls, not measured fixture lumens or a new physical lighting calibration.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --tone-map=auto --exposure-ev=0
+node tools/quality/godot-review.mjs --engine /path/godot --handoff /path/project.glb --tone-map=aces --exposure-ev=-0.5
+godot --path engines/godot --script res://tests/fidelity_display_render_test.gd -- --output=/path/display-pixels
+```
+
 ### Local reflections
 
 **Reflections · local aisles** (default) uses oriented static volumes derived from the actual rack

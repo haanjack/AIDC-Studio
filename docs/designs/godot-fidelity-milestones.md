@@ -54,6 +54,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2f | Liquid-only exterior hoses and manifold service hardware | Shared coupling anchors, geometric clearance/curve checks and actual project/variant native renders | See coolant-exterior stage below |
 | G2g | Physical native patch leads | Actual metric port rings, rack/role geometry bounds, non-emissive PBR jackets, full native captures and low-ceiling CFD regression | See physical-patch stage below |
 | G2h | Layout-derived local reflection regions | Actual cubemap pixel controls, bounded native selection/UI, same-source hall/local/hall images and unchanged CFD arrays | See local-reflection stage below |
+| G2i | Highlight rolloff and native exposure controls | Actual HDR ramp, same-source ACES/AgX views, native UI/profile/CFD invariants and renderer matrix | See display-transform stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1173,10 +1174,67 @@ tuning, optional DOF and generated ambience, wider navigation and moving/full-si
 upstream coolant binding, video comparison and packaged/platform acceptance remain open. Full video
 playback and Omniverse equivalence are still unverified.
 
+## G2i highlight rolloff and native display controls
+
+The previous fidelity viewer used ACES with white 1, glow intensity 0.35 and whole-frame bloom 0.02.
+The actual six-rack ceiling strips therefore became broad undifferentiated white shapes. Same-source
+experiments compared that state, ACES white 6, AgX and lower fixture emission. Lowering emission alone
+crushed aisle shadows, so the product does not globally dim its fixtures. Automatic display now uses
+AgX on Forward+, white 16.29 / contrast 1.25, restrained glow 0.2 and whole-frame bloom 0. ACES remains
+selectable with white 6 on Forward+. Compatibility retains ACES / white 1. A direct raw-AgX experiment
+there also clipped radiances 3.2 and 6 to the same white; the chosen LDR route does not claim HDR parity.
+Explicit AgX requests on that route report effective ACES/fallback rather than pretending to match.
+
+Native **Tone · automatic / AgX / ACES** and **Exposure · EV** (-2 to +2, quarter stops) are available;
+CLI and the quality runner accept `--tone-map` / `--exposure-ev`. +1 EV doubles the radiance multiplier.
+Display settings persist across Normal/High and do not change lights, rebuild GI or recapture probes.
+Status/readiness/capture records report the requested/effective transform, exposure, white points and
+fallback. These controls affect displayed 3D colour/brightness, including analysis overlays, while
+source cable colour values/meanings and solved quantities remain unchanged. They are not lumens/lux
+calibration. Unknown tone maps, malformed exposure and out-of-range exposure are rejected before import.
+
+Actual Forward+ HDR-ramp test: `_workspace/highlight-review/pixels-forward/display-render.json`.
+Four unshaded shader radiances 0.18 / 1 / 3.2 / 6 previously produce luminances
+0.584 / 1 / 1 / 1; automatic AgX gives 0.463 / 0.796 / 0.922 / 0.961. The +1 EV pixel test and shadow
+retention checks pass. Compatibility's preserved fallback / EV checks pass at
+`pixels-compatibility-final/`; direct raw AgX evidence is `compat-agx-experiment/`. Its clipping remains
+a measured limitation, not a reason to claim that the AgX API itself is unavailable. The fixtures are
+still generic luminous boxes at this stage; separate housing/diffuser geometry is the next asset step.
+
+Real native UI comparison of all six variants at both profiles and the actual GPU/service views:
+`_workspace/highlight-review/display-controls/display-controls.json` (81 checks pass).
+It retains the exact prior Electron handoff SHA256
+`ea1d5abe7d63169eb450408fd141558f14320c99b8b27a74933b6daa05b0609d`, all 7,771 instances /
+9,442,048 base triangles, camera records, resolved physical lights, GI state, probe capture counts,
+and source cable colour/material data. A two-pixel sampling grid in the High aisle records near-white
+(luma > 0.98) fraction 0.00928 → 0 and near-black (< 0.025) fraction 0.02077 → 0.00215; Normal shows
+0.00814 → 0 and 0.10731 → 0.00953. These are image samples, not a calibrated perceptual-quality score.
+High aisle, service (+0.5 EV) and field PNGs were inspected: the ceiling no longer has the same broad
+white halo, dark frame faces remain separable, and the port/jacket detail remains visible.
+
+The retained actual 3 m clear / 0.4 m return-plenum scene/field pair from G2h also passes actual UI
+controls in `_workspace/highlight-review/field-forward/` and `field-compatibility/`. All six field-array
+hashes, field object/count/paused time, source/input identities and cable conventions survive tone,
+exposure and profile changes; Forward+ retains zero diagnostic readbacks. This is a retained solved
+pair, not a claim of another new worker solve. Compatibility remains substantially darker than Forward+.
+
+Full warmed same-source 2158×944 matrix:
+`_workspace/highlight-review/matrix/2026-11-14T22-05-18-407Z/`.
+Service-row Normal / High / Compatibility whole-frame means are 25.37 / 67.76 / 65.26 ms; actual
+batching, source identity, dimensions, textures/materials, geometry/detail, colour meanings and exact
+camera checks pass. This does not establish a frame-rate gain or a moving/full-facility budget. The
+existing seven-texture Forward+ shutdown warning remains. Native script parsing and the quality
+runner's syntax/actual execution pass; no TypeScript/product geometry changed in this milestone.
+
+Physical fixture/surface work, optional DOF/ambience, remaining spatial/performance and coolant
+binding, video equivalence and packaged/platform acceptance remain open. Overall completion is unproven.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
+- [Tone mapping and display exposure](https://docs.godotengine.org/en/stable/tutorials/3d/environment_and_post_processing.html)
+- [Environment tone/white-point properties](https://docs.godotengine.org/en/stable/classes/class_environment.html)
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)
 - [ReflectionProbe limits and properties](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html)
 - [Static reflection capture, placement and parallax](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/reflection_probes.html)
