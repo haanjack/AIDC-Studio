@@ -12,7 +12,7 @@ import type { PowerScenario } from '@aidc/core';
 import { normalizeLoadedProject, upgradeProject } from '@aidc/core';
 import { hallThermalDrop, hallThermalRestore, withHallThermal } from './hallThermalUndo.ts';
 import type { ThermalMetrics, ThermalOptions, ThermalResult, ThermalWorkerRequest, ThermalWorkerResponse } from '@aidc/thermal';
-import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey } from '@aidc/thermal';
+import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey, captureExperiment, canonicalJSON, type ExperimentInputs } from '@aidc/thermal';
 import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } from '../viewer/index.ts';
 import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
 // v2-2 project management helpers (pure)
@@ -50,6 +50,7 @@ export interface ThermalScenario {
 }
 
 interface ThermalState {
+  completed?: { inputs: ExperimentInputs; result: ThermalResult } | null;
   inputKey?: string | null;
   status: 'idle' | 'running' | 'done' | 'error' | 'cancelled';
   jobId: string | null;
@@ -454,7 +455,7 @@ export const useApp = create<AppState>((set, get) => ({
       hallId,
       selection: [],
       atHome: false, // any project replacement leaves the welcome screen
-      thermal: { ...get().thermal, status: 'idle', result: null, metrics: null, history: [], options: defaultThermalOptions(p, hallId) },
+      thermal: { ...get().thermal, status: 'idle', completed: null, result: null, metrics: null, history: [], options: defaultThermalOptions(p, hallId) },
     });
     get().runAnalysis();
   },
@@ -631,11 +632,12 @@ export const useApp = create<AppState>((set, get) => ({
   setThermalOptions(patch) {
     const t = get().thermal;
     worker?.terminate(); worker = null;
-    set({ thermal: { ...t, status: 'idle', jobId: null, inputKey: null, result: null, metrics: null, history: [], error: null, options: { ...t.options, ...patch, overrides: { ...t.options.overrides, ...patch.overrides } } } });
+    set({ thermal: { ...t, status: 'idle', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: null, options: { ...t.options, ...patch, overrides: { ...t.options.overrides, ...patch.overrides } } } });
   },
 
   startThermal() {
     const { project, thermal } = get();
+    const inputs = captureExperiment(project, thermal.options, libraryCache);
     const inputKey = thermalContextKey(project, thermal.options, libraryCache);
     const jobId = `th-${crypto.randomUUID()}`;
     worker?.terminate();
@@ -650,7 +652,10 @@ export const useApp = create<AppState>((set, get) => ({
           set({ thermal: { ...t, metrics: msg.metrics, history, result: msg.snapshot ?? t.result } });
         } else if (msg.type === 'done') {
           worker?.terminate(); worker = null;
-          set({ thermal: { ...t, status: 'done', metrics: msg.result.metrics, result: msg.result } });
+          if (canonicalJSON(msg.result.options) !== canonicalJSON(inputs.options)) {
+            set({ thermal: { ...t, status: 'error', completed: null, result: null, metrics: null, error: 'Solver returned mismatched inputs.' } }); return;
+          }
+          set({ thermal: { ...t, status: 'done', metrics: msg.result.metrics, result: msg.result, completed: { inputs, result: msg.result } } });
           // D2: persist a per-hall CFD-lite snapshot (inlet bottom / middle / top) for the rack elevation documents
           try {
             const hId = t.options.hallId ?? get().hallId;
@@ -670,8 +675,8 @@ export const useApp = create<AppState>((set, get) => ({
         worker?.terminate(); worker = null;
       };
     }
-    set({ thermal: { ...thermal, status: 'running', jobId, inputKey, result: null, metrics: null, history: [], error: null } });
-    const req: ThermalWorkerRequest = { type: 'run', jobId, project, options: thermal.options, snapshotEvery: 25, library: { items: libraryCache.items, cables: libraryCache.cables } };
+    set({ thermal: { ...thermal, status: 'running', jobId, inputKey, completed: null, result: null, metrics: null, history: [], error: null } });
+    const req: ThermalWorkerRequest = { type: 'run', jobId, project: inputs.project, options: inputs.options, snapshotEvery: 25, library: inputs.library };
     worker.postMessage(req);
     if (get().overlays.thermal.mode === 'off') get().setThermalOverlay({ mode: 'slice' });
   },
@@ -679,7 +684,7 @@ export const useApp = create<AppState>((set, get) => ({
   cancelThermal() {
     const t = get().thermal;
     worker?.terminate(); worker = null;
-    set({ thermal: { ...t, status: 'cancelled', jobId: null, inputKey: null, result: null, metrics: null, history: [] } });
+    set({ thermal: { ...t, status: 'cancelled', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [] } });
   },
 
   saveThermalScenario(name) {
@@ -1091,7 +1096,7 @@ useApp.subscribe((state, previous) => {
   if (!thermal.inputKey || (state.project === previous.project && thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
   if (thermalContextKey(state.project, thermal.options, libraryCache) === thermal.inputKey) return;
   worker?.terminate(); worker = null;
-  useApp.setState({ thermal: { ...thermal, status: 'idle', jobId: null, inputKey: null, result: null, metrics: null, history: [], error: null } });
+  useApp.setState({ thermal: { ...thermal, status: 'idle', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: null } });
 });
 
 // S4: dev/QA hook — lets headless screenshot scripts drive the store (fly mode, pages, viewerApi.flyTo) without UI clicks.

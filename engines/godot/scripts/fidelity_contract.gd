@@ -150,5 +150,18 @@ static func read_handoff(path: String) -> Dictionary:
 					var number: Variant = light.get(key)
 					if not (number is int or number is float) or not is_finite(float(number)) or float(number) <= 0 or float(number) > 100:
 						return {"ok": false, "error": "Invalid light settings"}
+	var analysis: Dictionary = {}; var analysis_seen: bool = false
+	var analysis_project: Dictionary = embedded_review.get("project",{})
+	var input_hash := RegEx.new(); input_hash.compile("^[a-f0-9]{64}$")
+	for node: Dictionary in gltf.get("nodes",[]):
+		var extras: Dictionary = node.get("extras",{})
+		if not extras.has("aidcAnalysisContext"): continue
+		var value: Variant = extras.aidcAnalysisContext
+		if analysis_seen or not value is Dictionary: return {"ok":false,"error":"Invalid native analysis context"}
+		analysis_seen = true
+		if value.get("schema") != "aidc.native-analysis/1" or value.get("projectId") != analysis_project.get("id") or value.get("hallId") != analysis_project.get("hallId") or embedded_review.get("representation") != "project-hall": return {"ok":false,"error":"Scene analysis project/hall mismatch"}
+		if not value.get("inputSha256") is String or not input_hash.search(value.inputSha256) or not value.get("solverVersion") is String or not value.solverVersion.begins_with("cfd-lite/") or value.get("caseKind") not in ["current","baseline","load","supply","containment","cooling-loss"] or value.get("containment") not in ["as-designed","none"]: return {"ok":false,"error":"Invalid native analysis identity"}
+		analysis = value
+	manifest.analysis = analysis
 	manifest.room = room; manifest.lighting = lighting
 	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "scene_bytes": bytes, "gltf": gltf, "cable_colors": palette}

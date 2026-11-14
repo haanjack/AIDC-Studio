@@ -28,6 +28,27 @@ export interface NativeFieldHeader extends NativeFieldIdentity {
   floatEncoding: 'f32-le';
   grid: NativeFieldGrid;
 }
+/** Written into the actual scene snapshot before its SHA256 is computed. */
+export interface NativeAnalysisContext {
+  schema: 'aidc.native-analysis/1';
+  projectId: string;
+  hallId: string;
+  inputSha256: string;
+  solverVersion: string;
+  caseKind: NativeFieldIdentity['caseKind'];
+  containment: 'as-designed' | 'none';
+}
+export function validateNativeAnalysisContext(value: unknown): NativeAnalysisContext {
+  const v = value as NativeAnalysisContext;
+  if (!v || v.schema !== 'aidc.native-analysis/1' || !v.projectId || typeof v.projectId !== 'string' || !v.hallId || typeof v.hallId !== 'string'
+    || !hash(v.inputSha256) || typeof v.solverVersion !== 'string' || !v.solverVersion.startsWith('cfd-lite/')
+    || !['current', 'baseline', 'load', 'supply', 'containment', 'cooling-loss'].includes(v.caseKind) || !['as-designed', 'none'].includes(v.containment)) throw new Error('Invalid native analysis context');
+  return { schema: v.schema, projectId: v.projectId, hallId: v.hallId, inputSha256: v.inputSha256, solverVersion: v.solverVersion, caseKind: v.caseKind, containment: v.containment };
+}
+export function nativeFieldContext(header: NativeFieldIdentity): NativeAnalysisContext {
+  const inputs = JSON.parse(header.inputsJSON);
+  return validateNativeAnalysisContext({ schema: 'aidc.native-analysis/1', projectId: header.projectId, hallId: header.hallId, inputSha256: header.inputSha256, solverVersion: header.solverVersion, caseKind: header.caseKind, containment: inputs.options?.overrides?.containment ?? 'as-designed' });
+}
 const MAGIC = 0x46444941; // AIDF
 const align4 = (n: number) => Math.ceil(n / 4) * 4;
 const hash = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

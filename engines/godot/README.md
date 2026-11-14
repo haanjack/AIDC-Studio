@@ -25,8 +25,21 @@ node --import tsx tools/quality/desktop-native-review.mjs --executable C:/tools/
 node --import tsx tools/quality/desktop-native-review.mjs --executable "C:/AIDC/AIDC Studio.exe" --packaged
 ```
 
-The app's CFD/what-if field transfer and case binding are pending. A CLI reference playback is
-available for numerical/render verification as described below; the app button does not send a field yet.
+After completing CFD, select **Include CFD tracers** to send its actual solved field with the scene.
+The what-if selector uses the selected case's captured inputs, geometry and result. Unchecking tracers
+still preserves the selected containment change. Normal-run inputs are frozen before the worker starts;
+saved result snapshots and later display edits cannot rewrite their provenance.
+
+Scene and field use bounded, ordered binary parts. Both must finish and pass packet/scene/input/case
+identity checks before Godot launches. Readiness additionally requires a matching native field
+acknowledgement and an actual rendered frame. A case/design/catalog change marks the old view stale
+and pauses/hides its tracers. **Update Godot view** replaces the owned process with a new verified pair;
+this is a full snapshot refresh, not an incremental in-place update.
+
+Actual Electron development-app verification of the normal worker result plus all five what-if cases:
+`node --import tsx tools/quality/desktop-field-review.mjs --executable /path/electron.exe`.
+This also checks exact array hashes, physical containment changes, stale hiding and app-owned shutdown.
+Packaged-EXE execution remains subject to the separately recorded Windows Device Guard block.
 
 ## Numerical field reference (CLI prototype)
 
@@ -40,8 +53,9 @@ The generator solves the actual project, captures the canonical inputs and compa
 queries against the web integrator. The `.aidf` format carries float32 temperature/velocity, solid cells
 and all MAC face flags without quantization. Flags 0=open, 1=blocked, 2=prescribed flow remain distinct.
 Native activation checks packet, exact captured-input and source-scene SHA256 plus project/hall identity.
-The app must additionally bind its selected what-if input digest to the exported scene; that is not
-established by manually attaching an input digest to an arbitrary scene file.
+The app writes `aidc.native-analysis/1` into the actual scene before hashing it, binding the selected
+input digest, solver/case/project/hall and containment mode. Server and native readers validate the
+pair independently. Manually attaching a digest to an arbitrary CLI scene is only a numerical review.
 
 The reference uses cell-centred trilinear interpolation, midpoint RK2, quarter-cell CFL steps, solid/
 thin-face traversal and a finite step budget. It transports massless tracers through a steady field;
@@ -232,5 +246,5 @@ Controls: LMB orbit · RMB/MMB pan · wheel zoom · WASD move · UI toggles for 
 
 ## Not included yet
 
-- Thermal field slices / airflow particles (the web viewer has them). Planned: load the solver's
-  temperature grid as an `ImageTexture3D` and sample it in a slice shader.
+- Temperature-field slices in the native fidelity viewer (planned). Solved-field tracers and app
+  what-if playback are implemented above. The legacy layout-only viewer does not provide them.

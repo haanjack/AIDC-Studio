@@ -1,4 +1,5 @@
 import type { ProjectReviewContext } from './sceneReview.ts';
+import type { NativeAnalysisContext } from './nativeField.ts';
 
 export interface NativeViewSession {
   id: string;
@@ -12,4 +13,14 @@ export interface NativeViewSession {
   adapter?: string;
   renderer?: string;
   error?: string;
+  analysis?: NativeAnalysisContext;
+  field?: {
+    phase: 'loading' | 'ready';
+    sha256: string;
+    inputSha256: string;
+    caseKind: NativeAnalysisContext['caseKind'];
+    converged: boolean;
+    execution?: string;
+    count?: number;
+  };
 }

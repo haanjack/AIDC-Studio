@@ -86,18 +86,26 @@ export interface DataDirSettings {
 
 export const api = {
   nativeViewInfo(): Promise<{ available: boolean; reason: string | null; active: import('@aidc/core').NativeViewSession[] }> { return request('/api/native-view'); },
-  async nativeViewOpen(scene: ArrayBuffer, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', cancelled: () => boolean = () => false): Promise<import('@aidc/core').NativeViewSession> {
+  async nativeViewOpen(scene: ArrayBuffer, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', cancelled: () => boolean = () => false, fieldPacket?: (sceneSha256: string) => ArrayBuffer): Promise<import('@aidc/core').NativeViewSession> {
     const check = () => { if (cancelled()) throw new Error('Scene transfer cancelled.'); };
     check();
     const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', scene)), n => n.toString(16).padStart(2, '0')).join('');
     check();
-    const upload = await request<{ id: string; chunkBytes: number }>('/api/native-view/uploads', { method: 'POST', body: JSON.stringify({ byteLength: scene.byteLength, sha256, quality, scale, backend }) });
+    const field = fieldPacket?.(sha256);
+    check();
+    const fieldSha = field ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', field)), n => n.toString(16).padStart(2, '0')).join('') : undefined;
+    check();
+    const upload = await request<{ id: string; chunkBytes: number }>('/api/native-view/uploads', { method: 'POST', body: JSON.stringify({ byteLength: scene.byteLength, sha256, quality, scale, backend, ...(field ? { field: { byteLength: field.byteLength, sha256: fieldSha } } : {}) }) });
     const path = `/api/native-view/uploads/${encodeURIComponent(upload.id)}`;
     let opened = false;
     try {
       for (let offset = 0; offset < scene.byteLength; offset += upload.chunkBytes) {
         check();
         await request(`${path}?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: scene.slice(offset, offset + upload.chunkBytes) }, 30000);
+      }
+      if (field) for (let offset = 0; offset < field.byteLength; offset += upload.chunkBytes) {
+        check();
+        await request(`${path}/field?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: field.slice(offset, offset + upload.chunkBytes) }, 30000);
       }
       check();
       const session = await request<import('@aidc/core').NativeViewSession>(`${path}/open`, { method: 'POST' }, 120000);

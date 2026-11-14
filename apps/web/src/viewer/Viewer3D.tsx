@@ -209,7 +209,7 @@ function NativePreparationGate({ ready }: { ready: () => void }) {
   return null;
 }
 
-function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, finishNative }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string; prepareNative: (preview: string) => Promise<void>; finishNative: () => void }) {
+function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, finishNative }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string; prepareNative: (preview: string, containment?: 'as-designed' | 'none') => Promise<void>; finishNative: () => void }) {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const quality = useGraphics(s => s.options);
@@ -222,7 +222,8 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, f
       screenshot: () => gl.domElement.toDataURL('image/png'),
       exportGlb: async (options = {}) => {
         const captured = context.current;
-        if (options.native) await prepareNative(gl.domElement.toDataURL('image/png'));
+        const containmentMode = options.analysis?.containment ?? options.containment ?? 'as-designed';
+        if (options.native) await prepareNative(gl.domElement.toDataURL('image/png'), containmentMode);
         try {
         const current = exportRoot.current;
         if (!current || !(camera instanceof THREE.PerspectiveCamera)) throw new Error('scene not ready');
@@ -231,8 +232,9 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, f
         if (!hall) throw new Error('Scene hall is missing');
         const position = camera.getWorldPosition(new THREE.Vector3()), target = camera.getWorldDirection(new THREE.Vector3()).add(position);
         const sourceCamera = { position: position.toArray(), target: target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).toArray(), verticalFovDeg: camera.fov, nearM: camera.near, farM: camera.far };
-        const aidcReview = projectReviewRecipe(options.native ? nativeInteriorCamera(current, sourceCamera, hall, project.containments.filter(c => c.hallId === hallId)) : sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
-        const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera } } : {}) }, { interior: options.native });
+        const containments = containmentMode === 'none' ? [] : project.containments.filter(c => c.hallId === hallId);
+        const aidcReview = projectReviewRecipe(options.native ? nativeInteriorCamera(current, sourceCamera, hall, containments) : sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
+        const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera }, ...(options.analysis ? { aidcAnalysisContext: options.analysis } : {}) } : {}) }, { interior: options.native });
         if (captured.project !== context.current.project || captured.hallId !== context.current.hallId) throw new Error('Project changed while exporting the scene.');
         return buffer;
         } finally { if (options.native) finishNative(); }
@@ -372,12 +374,13 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const rig = useRef<RigHandle | null>(null);
   const exportRoot = useRef<THREE.Group>(null);
   const [preparingNative, setPreparingNative] = useState(false);
+  const [nativeContainment, setNativeContainment] = useState(true);
   const [nativePreview, setNativePreview] = useState('');
   const nativePreparation = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
   const preparationTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prepareNative = useCallback((preview: string) => new Promise<void>((resolve, reject) => {
+  const prepareNative = useCallback((preview: string, containment: 'as-designed' | 'none' = 'as-designed') => new Promise<void>((resolve, reject) => {
     if (nativePreparation.current) { reject(new Error('A native snapshot is already being prepared.')); return; }
-    nativePreparation.current = { resolve, reject }; setNativePreview(preview); setPreparingNative(true);
+    nativePreparation.current = { resolve, reject }; setNativePreview(preview); setNativeContainment(containment !== 'none'); setPreparingNative(true);
     preparationTimeout.current = setTimeout(() => {
       nativePreparation.current?.reject(new Error('Detailed scene preparation timed out.'));
       nativePreparation.current = null; setNativePreview(''); setPreparingNative(false);
@@ -432,7 +435,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
           <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} />
-          {overlays.containment && <Containments hall={hall} prims={hallPrims} />}
+          {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} rods={overlays.ceiling || preparingNative} /></group>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>

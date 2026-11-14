@@ -11,7 +11,7 @@ import { View2DPane } from '../view2d/View2DPane.tsx';
 import { hoverViewportKeyAction, viewportKeyAction, type ViewportKeyAction } from '../view2d/keyscope.ts';
 import { selectViewportMode } from './selectMode.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
-import { findCatalogItem, rowGroupsFromEquipment, type Project } from '@aidc/core';
+import { findCatalogItem, rowGroupsFromEquipment, type Project, type ProjectAnalysis } from '@aidc/core';
 import type { ThermalResult } from '@aidc/thermal';
 
 type ViewerProps = ComponentProps<typeof Viewer3D>;
@@ -35,7 +35,7 @@ class ViewerBoundary extends Component<{ children: ReactNode }, { error: string 
 }
 
 export interface ViewportPanesProps {
-  experiment?: { project: Project; result: ThermalResult };
+  experiment?: { project: Project; result: ThermalResult; analysis?: ProjectAnalysis };
   field: ViewerProps['field'];
   fieldAnchor: ViewerProps['fieldAnchor'];
   rackValues?: ViewerProps['rackValues'];
@@ -91,7 +91,7 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
         <Viewer3D
           project={experiment?.project ?? previewProject ?? project}
           hallId={hallId}
-          analysis={experiment ? null : analysis}
+          analysis={experiment ? experiment.analysis ?? null : analysis}
           field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
           airReturnMode={(experiment?.result.options ?? s.thermal.options).includePlenum !== false && (experiment?.result.options ?? s.thermal.options).coolerReturn !== 'top' ? 'plenum' : 'top'}

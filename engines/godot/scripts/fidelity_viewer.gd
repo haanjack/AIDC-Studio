@@ -205,6 +205,12 @@ func _read_field(path: String, expected_sha: String) -> Dictionary:
 	if not loaded.ok: return loaded
 	var project: Dictionary = manifest.review.get("project",{})
 	if candidate.header.projectId != project.get("id") or candidate.header.hallId != project.get("hallId"): return {"ok": false, "error": "Field project/hall mismatch"}
+	var analysis: Dictionary = manifest.get("analysis",{})
+	if not analysis.is_empty():
+		for key: String in ["projectId","hallId","inputSha256","solverVersion","caseKind"]:
+			if candidate.header.get(key) != analysis.get(key): return {"ok":false,"error":"Field does not match selected scene analysis"}
+		var inputs: Dictionary = JSON.parse_string(candidate.header.inputsJSON)
+		if inputs.get("options",{}).get("overrides",{}).get("containment","as-designed") != analysis.containment: return {"ok":false,"error":"Field containment does not match scene"}
 	return {"ok":true,"candidate":candidate}
 
 func load_field(path: String, expected_sha: String) -> Dictionary:
@@ -230,6 +236,7 @@ func load_field(path: String, expected_sha: String) -> Dictionary:
 			flow = Flow.new(); prepared = flow.configure(candidate,_flow_count)
 			if not prepared.ok: flow.free(); return prepared
 			_flow = flow; add_child(flow)
+	if _bridge_stale: _flow.paused = true; _flow.hide()
 	return {"ok": true, "field": _flow.summary()}
 
 func _bridge_ready() -> void:
@@ -239,7 +246,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "field":_flow.summary() if _flow else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -267,6 +274,7 @@ func _bridge_poll(delta: float) -> void:
 		"stale":
 			_bridge_stale = true
 			if _flow: _flow.paused = true; _flow.hide()
+			_bridge_state("stale", {"field":_flow.summary() if _flow else {},"field_visible":_flow.visible if _flow else false})
 
 func _inspect(root: Node) -> Dictionary:
 	var meshes: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)

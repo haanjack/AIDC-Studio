@@ -58,7 +58,9 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b1 | Actual app/native launch bridge | Detailed interior, verified GPU readiness, stale/update/close/cancel and full 250 MB transfers | `29ee748` |
 | G5b2 | Actual desktop shell and runtime package | Development Electron + native high/exit passed; archive verified; packaged EXE execution blocked by Device Guard | See desktop stage below |
 | G5b3 | Native numerical-field reference | Lossless actual baseline, numerical comparison, visible GPU tracers and controls; CPU bottleneck measured | See numerical-field stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
+| G5b4 | GPU-resident tracer integration | Actual GPU numerical/input-hash/control/projection/depth tests and sequential whole-frame measurements | `f22412b` |
+| G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current + five selected cases verified; full snapshot refresh |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
@@ -642,6 +644,52 @@ Remaining G5b: attach exact captured normal-worker and selected experiment input
 scene, transport/acknowledge those fields through the app, reject stale/cancelled transfers and
 verify all actual what-if cases from the desktop application. Other open visual, navigation,
 packaging-policy and platform requirements remain as recorded above.
+
+## G5b5 actual desktop CFD and selected what-if connection
+
+Normal CFD now freezes the exact experiment/project/options/effective catalog before starting its
+worker and posts those captured inputs. A completed result retains that snapshot alongside the exact
+result object; changed or restored unrelated results cannot borrow its provenance. The native scene
+stores `aidc.native-analysis/1` before hashing, including input SHA256, solver/case/project/hall and
+containment mode. The packet then binds to the resulting scene SHA256. Independent server and Godot
+readers reject a mismatched pair. Native readiness checks the actual field acknowledgement as well
+as the rendered desktop frame. Graphics settings do not quantize the field or change equipment sizes.
+
+The scene transfer optionally owns an ordered `.aidf` transfer. Both files must be complete and
+verified before launch; partial/cancelled or late uploads cannot be activated separately on a current
+session. Update replaces the owned renderer with a complete new pair. This deliberately retains the
+existing snapshot lifecycle rather than adding a competing live-field IPC path. App shutdown also
+prevents a late launch during preparation. Catalog changes invalidate native views, including when
+the analysis dialog is closed. Native stale commands acknowledge paused/hidden fields.
+
+The app offers an optional CFD tracer checkbox. Actual selected-case engineering analysis is retained
+for port hardware/cable exports instead of passing `analysis: null`. Native preparation restores
+physical containment independently of a hidden preview overlay, except for the selected no-containment
+case. Disabling tracers preserves that scenario geometry too (covered by the export-request test).
+
+Actual development desktop acceptance on Electron 44.5.1 / Godot 4.7.2 / AMD Radeon 8060S:
+`_workspace/desktop-field-review/2026-11-14T16-38-37-116Z/desktop-field-review.json`.
+The normal worker and all five actual what-if worker cases converged. All six fields opened in native
+Forward+ with 4,000 GPU-resident tracers, zero diagnostic playback readbacks, exact selected-input
+digests and exact hashes for all six temperature/velocity/solid/MAC arrays. The normal capture predates
+the saved thermal snapshot as intended; the test proves it was not reconstructed from the later project.
+Source geometry retained 6,206 physical instances / 189 mapped materials; removing containment removed
+its actual five meshes (6,201 remaining). PNGs and each complete source/field pair are retained.
+Changing cases paused/hid the old native field before replacing the renderer. Every preceding process
+closed, and closing the Electron app closed its final renderer and local server. No page errors occurred.
+
+The first review stopped after solving the five cases because Playwright's browser download event
+did not acknowledge Electron's native save dialog. The tool now observes the actual Electron
+DownloadItem and writes into its isolated review directory; the complete rerun passed. This is
+development-runtime acceptance, not packaged-EXE or macOS acceptance. Sixty-two focused tests,
+typecheck and the production build passed. Existing GI shutdown warnings and visual gaps remain.
+
+New user steering (15 November): audit floor-to-floor height, structural/floor/ceiling void depths,
+usable room height, rack/equipment elevations and overhead service/maintenance clearances together.
+The reference project currently uses 6 m clear height plus 2.38 m ceiling plenum; this is a sample,
+not a fixed data-centre requirement. Low-ceiling cases and shared 3D/CFD vertical coordinates require
+explicit verification next. Temperature slices, remaining visual/navigation/sound work, performance
+and reference comparison, policy-blocked packaged execution and other G7 requirements remain open.
 
 ## Primary technical references
 

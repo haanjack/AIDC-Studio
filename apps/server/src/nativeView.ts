@@ -3,8 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { delimiter, join, resolve } from 'node:path';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { inspectSceneGlb, type NativeViewSession } from '@aidc/core';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { inspectSceneGlb, nativeFieldContext, verifyNativeField, type NativeViewSession } from '@aidc/core';
 import { REPO_ROOT } from './paths.ts';
 
 /** Server-owned executable/configuration. None of these paths or arguments come from HTTP. */
@@ -49,6 +49,8 @@ async function atomicJson(path: string, value: unknown) {
 }
 
 interface OwnedSession { value: NativeViewSession; dir: string; child?: ChildProcess; sequence: number; logs: string; stop?: ReturnType<typeof setTimeout> }
+interface TransferPart { path: string; byteLength: number; sha256: string; offset: number }
+interface SceneTransfer extends TransferPart { quality: string; scale: number; backend: string; busy: boolean; expiry: ReturnType<typeof setTimeout>; field?: TransferPart }
 const terminal = (value: NativeViewSession) => value.phase === 'closed' || value.phase === 'error';
 
 export async function registerNativeViewRoutes(app: FastifyInstance, defaults: { dataDir: string; templatesRoot: string }, opts: NativeViewOptions = {}) {
@@ -56,9 +58,10 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   const projectDir = opts.projectDir ?? join(defaults.templatesRoot, 'godot');
   const root = opts.sessionDir ?? join(defaults.dataDir, '.native-view');
   const sessions = new Map<string, OwnedSession>();
-  const uploads = new Map<string, { path: string; byteLength: number; sha256: string; offset: number; quality: string; scale: number; backend: string; busy: boolean; expiry: ReturnType<typeof setTimeout> }>();
+  const uploads = new Map<string, SceneTransfer>();
   let opening = false;
-  const available = () => !!engine && existsSync(engine) && existsSync(join(projectDir, 'fidelity.tscn'));
+  let shuttingDown = false;
+  const available = () => !shuttingDown && !!engine && existsSync(engine) && existsSync(join(projectDir, 'fidelity.tscn'));
 
   const control = async (session: OwnedSession, kind: 'stale' | 'close') => {
     if (terminal(session.value)) return;
@@ -76,6 +79,13 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
       if (state.phase === 'error') throw new Error(String(state.error ?? 'Native renderer failed'));
       if (state.phase === 'ready') {
         if (!['forward_plus', 'gl_compatibility', 'mobile'].includes(state.renderer) || typeof state.adapter !== 'string' || !state.adapter || state.rendered !== true) throw new Error('Native renderer did not verify a desktop frame');
+        if (session.value.field) {
+          const expected = session.value.field, actual = state.field;
+          if (!actual || actual.provenance !== 'solver' || actual.field_sha256 !== expected.sha256 || actual.input_sha256 !== expected.inputSha256 || actual.case !== expected.caseKind || actual.solver_version !== session.value.analysis?.solverVersion
+            || actual.converged !== expected.converged || !Number.isInteger(actual.count) || actual.count < 0 || actual.count > 20000
+            || !['GPU compute + resident state textures', 'CPU integration + MultiMesh rendering'].includes(actual.execution)) throw new Error('Native field acknowledgement mismatch');
+          expected.phase = 'ready'; expected.execution = actual.execution; expected.count = actual.count;
+        } else if (state.field?.provenance === 'solver') throw new Error('Unexpected native field acknowledgement');
         if (session.value.phase === 'starting') session.value.phase = 'ready';
         session.value.adapter = state.adapter;
         session.value.renderer = state.renderer;
@@ -95,22 +105,33 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   };
   app.get('/api/native-view', { preHandler: gate }, async () => ({ available: available(), reason: available() ? null : 'Godot is not configured on this PC. Set AIDC_GODOT_BIN to the engine executable.', active: [...sessions.values()].filter(s => !terminal(s.value)).map(s => s.value) }));
 
-  const launch = async (bytes: Buffer, quality: string, scale: number, backend: string) => {
+  const launch = async (bytes: Buffer, quality: string, scale: number, backend: string, field?: { bytes: Buffer; sha256: string }) => {
     if (!available()) throw Object.assign(new Error('Godot is not configured on this PC.'), { statusCode: 503 });
     if (opening || [...sessions.values()].some(s => !terminal(s.value))) throw Object.assign(new Error('Close the current native view before opening another.'), { statusCode: 409 });
     if (!['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend) || !Buffer.isBuffer(bytes)) throw Object.assign(new Error('Invalid native-view options or binary scene.'), { statusCode: 400 });
     opening = true;
     try {
-      let review;
-      try { ({ review } = inspectSceneGlb(bytes)); } catch (error) { throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { statusCode: 400 }); }
+      let review, analysis;
+      try { ({ review, analysis } = inspectSceneGlb(bytes)); } catch (error) { throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { statusCode: 400 }); }
       if (review.view !== 'project' || !review.project || review.quality.detailed !== true) throw Object.assign(new Error('Native rendering requires a detailed project snapshot.'), { statusCode: 400 });
       const id = randomUUID(), dir = join(root, id), sourceSha256 = createHash('sha256').update(bytes).digest('hex');
+      let playback: NativeViewSession['field'];
+      try {
+        if (!!field !== !!analysis) throw new Error('A CFD scene requires its matching field transfer.');
+        if (field) {
+          const parsed = await verifyNativeField(field.bytes, field.sha256, sourceSha256);
+          if (JSON.stringify(nativeFieldContext(parsed.header)) !== JSON.stringify(analysis)) throw new Error('Field does not match the selected scene analysis.');
+          playback = { phase: 'loading', sha256: parsed.sha256, inputSha256: parsed.header.inputSha256, caseKind: parsed.header.caseKind, converged: parsed.header.converged };
+        }
+      } catch (error) { throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { statusCode: 400 }); }
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, 'scene.glb'), bytes);
-      const session: OwnedSession = { dir, logs: '', sequence: 0, value: { id, phase: 'starting', sourceSha256, project: review.project, startedAt: new Date().toISOString(), quality: quality as 'normal' | 'high', renderScale: scale } };
+      if (field) await writeFile(join(dir, 'field.aidf'), field.bytes);
+      if (shuttingDown) throw Object.assign(new Error('The desktop app is closing.'), { statusCode: 503 });
+      const session: OwnedSession = { dir, logs: '', sequence: 0, value: { id, phase: 'starting', sourceSha256, project: review.project, startedAt: new Date().toISOString(), quality: quality as 'normal' | 'high', renderScale: scale, ...(analysis ? { analysis, field: playback } : {}) } };
       sessions.set(id, session);
       for (const [key, old] of sessions) if (sessions.size > 16 && terminal(old.value)) sessions.delete(key);
-      const child = spawn(engine!, [...(opts.engineArgs ?? []), '--path', projectDir, '--rendering-method', backend, '--scene', 'res://fidelity.tscn', '--', `--handoff=${join(dir, 'scene.glb')}`, `--quality=${quality}`, `--render-scale=${scale}`, `--bridge-session=${id}`, `--bridge-state=${join(dir, 'state.json')}`, `--bridge-control=${join(dir, 'control.json')}`], { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(engine!, [...(opts.engineArgs ?? []), '--path', projectDir, '--rendering-method', backend, '--scene', 'res://fidelity.tscn', '--', `--handoff=${join(dir, 'scene.glb')}`, `--quality=${quality}`, `--render-scale=${scale}`, `--bridge-session=${id}`, `--bridge-state=${join(dir, 'state.json')}`, `--bridge-control=${join(dir, 'control.json')}`, ...(field ? [`--field=${join(dir, 'field.aidf')}`, `--field-sha=${field.sha256}`] : [])], { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
       session.child = child;
       const timer = setTimeout(() => { void refresh(session).then(() => {
         if (!terminal(session.value) && session.value.phase !== 'closing' && !session.value.readyAt) {
@@ -141,41 +162,50 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     const upload = uploads.get(id);
     if (!upload) return;
     clearTimeout(upload.expiry); uploads.delete(id); await rm(upload.path, { force: true });
+    if (upload.field) await rm(upload.field.path, { force: true });
   };
-  app.post<{ Body: { byteLength?: number; sha256?: string; quality?: string; scale?: number; backend?: string } }>('/api/native-view/uploads', { preHandler: gate, bodyLimit: 2048 }, async (req, reply) => {
+  app.post<{ Body: { byteLength?: number; sha256?: string; quality?: string; scale?: number; backend?: string; field?: { byteLength?: number; sha256?: string } } }>('/api/native-view/uploads', { preHandler: gate, bodyLimit: 2048 }, async (req, reply) => {
     if (!available()) return reply.code(503).send({ error: 'Godot is not configured on this PC.' });
     if (uploads.size >= 2) return reply.code(409).send({ error: 'A scene transfer is already in progress.' });
-    const { byteLength, sha256, quality = 'normal', scale = 1, backend = 'forward_plus' } = req.body ?? {};
+    const { byteLength, sha256, quality = 'normal', scale = 1, backend = 'forward_plus', field } = req.body ?? {};
     if (!Number.isInteger(byteLength) || byteLength! < 20 || byteLength! > 256 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(sha256 ?? '') || !['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend)) return reply.code(400).send({ error: 'Invalid scene transfer.' });
+    if (field !== undefined && (!field || !Number.isInteger(field.byteLength) || field.byteLength! < 16 || field.byteLength! > 256 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(field.sha256 ?? ''))) return reply.code(400).send({ error: 'Invalid field transfer.' });
     const id = randomUUID(), path = join(root, `.upload-${id}.glb`);
     await mkdir(root, { recursive: true }); await writeFile(path, Buffer.alloc(0), { flag: 'wx' });
+    const fieldPart = field ? { path: `${path}.aidf`, byteLength: field.byteLength!, sha256: field.sha256!, offset: 0 } : undefined;
+    if (fieldPart) await writeFile(fieldPart.path, Buffer.alloc(0), { flag: 'wx' });
     const expiry = setTimeout(() => { void discardUpload(id).catch(error => app.log.error(error)); }, 10 * 60 * 1000);
     expiry.unref();
-    uploads.set(id, { path, byteLength: byteLength!, sha256: sha256!, quality, scale, backend, offset: 0, busy: false, expiry });
+    uploads.set(id, { path, byteLength: byteLength!, sha256: sha256!, quality, scale, backend, offset: 0, busy: false, expiry, field: fieldPart });
     return reply.code(201).send({ id, chunkBytes: 4 * 1024 * 1024 });
   });
-  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, async (req, reply) => {
+  const appendPart = async (req: FastifyRequest<{ Params: { id: string }; Querystring: { offset?: string } }>, reply: FastifyReply, field: boolean) => {
     const upload = uploads.get(req.params.id);
     if (!upload) return reply.code(404).send({ error: 'Scene transfer not found.' });
+    const part = field ? upload.field : upload;
+    if (!part) return reply.code(404).send({ error: 'Field transfer not found.' });
     const bytes = req.body as Buffer, offset = Number(req.query.offset);
-    if (upload.busy || !Number.isSafeInteger(offset) || offset !== upload.offset) return reply.code(409).send({ error: 'Scene transfer offset mismatch.' });
-    if (!Buffer.isBuffer(bytes) || !bytes.length || upload.offset + bytes.length > upload.byteLength) return reply.code(400).send({ error: 'Invalid scene transfer part.' });
+    if (upload.busy || !Number.isSafeInteger(offset) || offset !== part.offset) return reply.code(409).send({ error: 'Scene transfer offset mismatch.' });
+    if (!Buffer.isBuffer(bytes) || !bytes.length || part.offset + bytes.length > part.byteLength) return reply.code(400).send({ error: 'Invalid scene transfer part.' });
     upload.busy = true;
-    try { await appendFile(upload.path, bytes); upload.offset += bytes.length; }
+    try { await appendFile(part.path, bytes); part.offset += bytes.length; }
     catch (error) { await discardUpload(req.params.id); throw error; }
     finally { upload.busy = false; }
-    return { offset: upload.offset };
-  });
+    return { offset: part.offset };
+  };
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, false));
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id/field', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, true));
   app.post<{ Params: { id: string } }>('/api/native-view/uploads/:id/open', { preHandler: gate }, async (req, reply) => {
     const upload = uploads.get(req.params.id);
     if (!upload) return reply.code(404).send({ error: 'Scene transfer not found.' });
-    if (upload.busy || upload.offset !== upload.byteLength) return reply.code(409).send({ error: 'Scene transfer is incomplete.' });
+    if (upload.busy || upload.offset !== upload.byteLength || (upload.field && upload.field.offset !== upload.field.byteLength)) return reply.code(409).send({ error: 'Scene/field transfer is incomplete.' });
     upload.busy = true;
     let result: NativeViewSession;
     try {
       const bytes = await readFile(upload.path);
       if (bytes.length !== upload.byteLength || createHash('sha256').update(bytes).digest('hex') !== upload.sha256) throw Object.assign(new Error('Transferred scene SHA256 mismatch.'), { statusCode: 400 });
-      result = await launch(bytes, upload.quality, upload.scale, upload.backend);
+      const field = upload.field ? { bytes: await readFile(upload.field.path), sha256: upload.field.sha256 } : undefined;
+      result = await launch(bytes, upload.quality, upload.scale, upload.backend, field);
     } finally { await discardUpload(req.params.id); }
     return reply.code(202).send(result);
   });
@@ -196,6 +226,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     return session.value;
   });
   app.addHook('onClose', async () => {
+    shuttingDown = true;
     for (const id of uploads.keys()) await discardUpload(id);
     await Promise.all([...sessions.values()].map(async session => {
       const child = session.child;

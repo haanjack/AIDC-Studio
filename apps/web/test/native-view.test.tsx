@@ -19,6 +19,7 @@ it('ignores autosave timestamps but invalidates actual engineering and cooling c
   expect(nativeSceneContext({ ...project, equipment: [{ catalogId: 'air-10u' }] } as Project, 'hall')).not.toBe(key);
   expect(nativeSceneContext(project, 'other-hall')).not.toBe(key);
   expect(nativeSceneContext(project, 'hall', 'other-case')).not.toBe(key);
+  expect(nativeSceneContext(project, 'hall', '', 1)).not.toBe(key);
 });
 
 it('cancels a pending exporter without launching its late scene', async () => {
@@ -49,4 +50,12 @@ it('rejects an exported scene when its project changed during preparation', asyn
   useNativeView.getState().invalidate('changed'); result.resolve(new ArrayBuffer(4)); await opening;
   expect(api.nativeViewOpen).not.toHaveBeenCalled();
   expect(useNativeView.getState().error).toMatch(/Project changed/);
+});
+
+it('keeps the selected containment change when the user omits the CFD overlay', async () => {
+  const viewer = { exportGlb: vi.fn(async () => new ArrayBuffer(4)) } as unknown as ViewerApi;
+  vi.mocked(api.nativeViewOpen).mockResolvedValue(fakeSession);
+  await useNativeView.getState().open(viewer, 'no-containment', 'normal', 1, 'forward_plus', undefined, 'none');
+  expect(viewer.exportGlb).toHaveBeenCalledWith({ native: true, analysis: undefined, containment: 'none' });
+  expect(vi.mocked(api.nativeViewOpen).mock.calls[0][5]).toBeUndefined();
 });

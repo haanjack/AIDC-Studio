@@ -62,4 +62,11 @@ it('preserves the running numerical field when only cable colour conventions cha
   useApp.getState().update(p => { p.cableColorCodes = { oob: { color: '#123456', meaning: 'Management' } }; p.halls[0].cableColorCodes = { roce: { color: '#abcdef' } }; });
   expect(worker.terminated).toBe(false);
   worker.finish(); expect(useApp.getState().thermal.status).toBe('done');
+  const completed = useApp.getState().thermal.completed!;
+  expect(completed.result).toBe(useApp.getState().thermal.result);
+  expect(completed.inputs.project.cableColorCodes).not.toEqual(useApp.getState().project.cableColorCodes);
+  expect(completed.inputs.project).toEqual(worker.request.project);
+  expect(completed.inputs.options).toEqual(worker.request.options);
+  expect(completed.inputs.library).toEqual(worker.request.library);
+  expect(Object.isFrozen(completed.inputs.project)).toBe(true);
 });

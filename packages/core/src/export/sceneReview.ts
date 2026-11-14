@@ -1,3 +1,5 @@
+import { validateNativeAnalysisContext } from './nativeField.ts';
+
 export interface ReviewGraphicsOptions {
   preset: 'performance' | 'balanced' | 'presentation';
   resolution: number; adaptive: boolean; detailed: boolean; ao: boolean;
@@ -102,6 +104,10 @@ export function inspectSceneGlb(bytes: Uint8Array) {
     if (!recorded.project || recorded.representation !== 'project-hall') throw new Error('Missing project review context');
     projectReviewRecipe(recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr, recorded.project);
   } else reviewRecipe(recorded.view, recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr);
-  return { gltf, review: structuredClone(recorded) };
+  const analyses = nodes.filter(n => n.extras?.aidcAnalysisContext !== undefined).map(n => n.extras.aidcAnalysisContext);
+  if (analyses.length > 1) throw new Error('Multiple native analysis contexts');
+  const analysis = analyses.length ? validateNativeAnalysisContext(analyses[0]) : undefined;
+  if (analysis && (recorded.view !== 'project' || analysis.projectId !== recorded.project?.id || analysis.hallId !== recorded.project.hallId)) throw new Error('Scene analysis project/hall mismatch');
+  return { gltf, review: structuredClone(recorded), analysis };
 }
 

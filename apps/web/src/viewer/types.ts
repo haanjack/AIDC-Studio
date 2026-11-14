@@ -1,4 +1,4 @@
-import type { PowerScenarioResult, Project, ProjectAnalysis } from '@aidc/core';
+import type { NativeAnalysisContext, PowerScenarioResult, Project, ProjectAnalysis } from '@aidc/core';
 
 export interface ViewerOverlays {
   containment: boolean;
@@ -64,7 +64,7 @@ export interface EquipmentMove {
 
 export interface ViewerApi {
   screenshot(): string;
-  exportGlb(options?: { native?: boolean }): Promise<ArrayBuffer>;
+  exportGlb(options?: { native?: boolean; analysis?: NativeAnalysisContext; containment?: 'as-designed' | 'none' }): Promise<ArrayBuffer>;
   focusEquipment(id: string, view?:'front'): void;
   /** S4 fly camera: move the camera to a pose (instant when dur = 0; default short glide). Works in orbit and fly mode. */
   flyTo(pose: Partial<CameraPose>, dur?: number): void;

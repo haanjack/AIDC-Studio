@@ -12,9 +12,11 @@ import { useThermalExperiments } from '../app/thermalExperiments.ts';
 import type { ExperimentKind } from '@aidc/thermal';
 import { nativeSceneContext, useNativeView } from '../app/nativeView.ts';
 import { NativeViewControls } from './NativeViewControls.tsx';
+import { analyzeProject, resolveCatalog, withCatalog } from '@aidc/core';
+import type { NativeFieldSource } from '../app/nativeField.ts';
 
 export function AnalysisWindow() {
-  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D } = useApp();
+  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D, libraryVersion } = useApp();
   const t = useT();
   const experiments = useThermalExperiments();
   const session = experiments.session;
@@ -25,7 +27,10 @@ export function AnalysisWindow() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const nativePreparing = useNativeView(s => s.preparing);
-  const nativeContext = useMemo(() => nativeSceneContext(selected?.inputs.project ?? project, hallId, selected?.sha256), [project, hallId, selected?.sha256]);
+  const numerical: NativeFieldSource | undefined = selected?.result ? { inputs: selected.inputs, result: selected.result, caseKind: selected.kind }
+    : thermal.status === 'done' && thermal.completed?.result === thermal.result && thermal.result?.options.hallId === hallId ? { ...thermal.completed, caseKind: 'current' } : undefined;
+  const nativeContext = useMemo(() => nativeSceneContext(selected?.inputs.project ?? project, hallId, selected?.sha256 ?? (numerical ? thermal.jobId ?? '' : ''), libraryVersion), [project, hallId, selected?.sha256, numerical?.result, thermal.jobId, libraryVersion]);
+  const experimentAnalysis = useMemo(() => selected ? withCatalog(resolveCatalog(selected.inputs.project, selected.inputs.library), () => analyzeProject(selected.inputs.project)) : undefined, [selected?.inputs]);
   const hall = project.halls.find((item) => item.id === hallId);
   const field = useMemo(() => result?.options.hallId === hallId ? { ...result, provenance: 'solver' as const } : null, [result, hallId]);
   const rack = useMemo(() => {
@@ -116,11 +121,11 @@ export function AnalysisWindow() {
           <button className="btn sm" data-analysis-close onClick={closeAnalysis3D} autoFocus>{t('shell.analysis.close')}</button>
         </div>
       </header>
-      {!previewProject && <NativeViewControls viewer={viewerApi} context={nativeContext} exporting={exporting} />}
+      {!previewProject && <NativeViewControls viewer={viewerApi} context={nativeContext} exporting={exporting} field={numerical?.result.blockedFaces ? numerical : undefined} containment={selected?.inputs.options.overrides?.containment} />}
       {selected && <div data-experiment-banner={selected.kind} className="caption" style={{ padding: '6px 14px' }}>{t(`experiments.kind.${selected.kind}`)} · {t(selected.result?.metrics.converged ? 'experiments.converged' : 'experiments.unconverged')} · {selected.inputs.options.cellSize} m · SHA256 {selected.sha256.slice(0, 12)}</div>}
       {exportError && <div className="analysis-export-error" role="alert">{exportError}</div>}
       <div className="viewport analysis-body">
-        <ViewportPanes analysis experiment={selected?.result ? { project: selected.inputs.project, result: selected.result } : undefined} field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
+        <ViewportPanes analysis experiment={selected?.result ? { project: selected.inputs.project, result: selected.result, analysis: experimentAnalysis } : undefined} field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} />
         <ViewportToolbar analysis />
         {legend && (
           <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>

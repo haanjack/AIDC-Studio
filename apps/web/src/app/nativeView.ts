@@ -3,10 +3,11 @@ import type { NativeViewSession, Project } from '@aidc/core';
 import type { ViewerApi } from '../viewer/types.ts';
 import { api } from './api.ts';
 import { useApp } from '../store/appStore.ts';
+import { prepareNativeField, type NativeFieldSource } from './nativeField.ts';
 
-export function nativeSceneContext(project: Project, hallId: string, scenario = '') {
+export function nativeSceneContext(project: Project, hallId: string, scenario = '', libraryVersion = 0) {
   const { updatedAt: _updated, createdAt: _created, ...content } = project;
-  return JSON.stringify([hallId, scenario, content]);
+  return JSON.stringify([hallId, scenario, libraryVersion, content]);
 }
 const ended = (session: NativeViewSession | null) => !session || session.phase === 'closed' || session.phase === 'error';
 let epoch = 0;
@@ -23,7 +24,7 @@ interface NativeViewState {
   error: string;
   connect(): Promise<void>;
   invalidate(context: string): void;
-  open(viewer: ViewerApi, context: string, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility'): Promise<void>;
+  open(viewer: ViewerApi, context: string, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', field?: NativeFieldSource, containment?: 'as-designed' | 'none'): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -66,7 +67,7 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
       void api.nativeViewControl(session!.id, 'stale').then(updated => { if (run === epoch) set({ session: updated }); }).catch(error => set({ error: String(error) }));
     }
   },
-  open: async (viewer, context, quality, scale, backend) => {
+  open: async (viewer, context, quality, scale, backend, field, containment = 'as-designed') => {
     if (get().preparing) return;
     const run = ++epoch;
     if (timer) clearTimeout(timer);
@@ -82,10 +83,12 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
         }
       }
       if (run !== epoch) return;
-      const bytes = await viewer.exportGlb({ native: true });
+      const numerical = field ? await prepareNativeField(field) : undefined;
+      if (run !== epoch || currentContext !== context) return;
+      const bytes = await viewer.exportGlb({ native: true, analysis: numerical?.context, containment: numerical?.context.containment ?? containment });
       if (run !== epoch) return;
       if (currentContext !== context) throw new Error('Project changed while preparing the native scene.');
-      const session = await api.nativeViewOpen(bytes, quality, scale, backend, () => run !== epoch || currentContext !== context);
+      const session = await api.nativeViewOpen(bytes, quality, scale, backend, () => run !== epoch || currentContext !== context, numerical?.packet);
       if (run !== epoch) { await api.nativeViewControl(session.id, 'close'); return; }
       set({ session });
       if (currentContext !== context) get().invalidate(currentContext!);
@@ -108,8 +111,8 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
 
 // The desktop view remains owned and observable when the browser's analysis dialog is closed.
 useApp.subscribe((state, previous) => {
-  if (!ended(useNativeView.getState().session) && (state.project !== previous.project || state.hallId !== previous.hallId)) {
-    const context = nativeSceneContext(state.project, state.hallId);
-    if (context !== nativeSceneContext(previous.project, previous.hallId)) useNativeView.getState().invalidate(context);
+  if ((!ended(useNativeView.getState().session) || useNativeView.getState().preparing) && (state.project !== previous.project || state.hallId !== previous.hallId || state.libraryVersion !== previous.libraryVersion)) {
+    const context = nativeSceneContext(state.project, state.hallId, '', state.libraryVersion);
+    if (context !== nativeSceneContext(previous.project, previous.hallId, '', previous.libraryVersion)) useNativeView.getState().invalidate(context);
   }
 });

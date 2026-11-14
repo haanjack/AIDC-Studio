@@ -41,7 +41,7 @@ export function Containments({ prims }: { hall?: Hall; prims: HallPrims | null }
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
   return (
-    <group>
+    <group name="aisle-containment" userData={{ aidcContainment: { schema: 'aidc.containment-visual/1' } }}>
       {Object.entries(geo).map(([k, g]) =>
         g && mats[k] ? <mesh key={k} geometry={g} material={mats[k]} raycast={() => null} renderOrder={k.startsWith('glass') || k === 'frosted' || k === 'blank' ? 2 : 0} /> : null,
       )}

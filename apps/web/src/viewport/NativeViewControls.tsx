@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNativeView } from '../app/nativeView.ts';
 import { useT } from '../i18n/index.ts';
 import type { ViewerApi } from '../viewer/types.ts';
+import type { NativeFieldSource } from '../app/nativeField.ts';
 
-export function NativeViewControls({ viewer, context, exporting }: { viewer: ViewerApi | null; context: string; exporting: boolean }) {
+export function NativeViewControls({ viewer, context, exporting, field, containment }: { viewer: ViewerApi | null; context: string; exporting: boolean; field?: NativeFieldSource; containment?: 'as-designed' | 'none' }) {
   const native = useNativeView(), t = useT();
   const [quality, setQuality] = useState<'normal' | 'high'>('normal');
   const [scale, setScale] = useState(1);
   const [backend, setBackend] = useState<'forward_plus' | 'gl_compatibility'>('forward_plus');
+  const [includeField, setIncludeField] = useState(true);
   useEffect(() => { void native.connect(); }, []);
   useEffect(() => { native.invalidate(context); }, [context]);
   const session = native.session, active = session && session.phase !== 'closed' && session.phase !== 'error';
@@ -24,9 +26,11 @@ export function NativeViewControls({ viewer, context, exporting }: { viewer: Vie
     <select data-native-backend aria-label={t('shell.native.backend')} value={backend} disabled={!!busy} onChange={e => setBackend(e.target.value as typeof backend)}>
       <option value="forward_plus">Forward+</option><option value="gl_compatibility">Compatibility</option>
     </select>
-    <button className="btn sm" data-native-open disabled={!viewer || !native.available || !!busy || exporting} onClick={() => { if (viewer) void native.open(viewer, context, quality, scale, backend); }}>{t(active ? 'shell.native.update' : 'shell.native.open')}</button>
+    <label title={!field ? t('shell.native.fieldUnavailable') : undefined}><input type="checkbox" data-native-field checked={includeField && !!field} disabled={!!busy || !field} onChange={e => setIncludeField(e.target.checked)} /> {t('shell.native.field')}</label>
+    <button className="btn sm" data-native-open disabled={!viewer || !native.available || !!busy || exporting} onClick={() => { if (viewer) void native.open(viewer, context, quality, scale, backend, includeField ? field : undefined, containment); }}>{t(active ? 'shell.native.update' : 'shell.native.open')}</button>
     {(active || native.preparing) && <button className="btn sm" data-native-close onClick={() => void native.close()}>{t(native.preparing ? 'shell.native.cancel' : 'shell.native.close')}</button>}
     <span role="status" data-native-status>{t(`shell.native.phase.${phase}`)}{session?.adapter && ` · ${session.adapter} / ${session.renderer}`}</span>
+    {session?.field && <span data-native-field-status>{t(session.field.caseKind === 'current' ? 'experiments.current' : `experiments.kind.${session.field.caseKind}`)} · {t(session.field.phase === 'ready' ? (session.field.converged ? 'experiments.converged' : 'experiments.unconverged') : 'shell.native.fieldLoading')}</span>}
     {!native.available && native.unavailable && <span className="caption">{t('shell.native.unavailable')} {native.unavailable}</span>}
     {native.error && <span role="alert" data-native-error>{native.error}</span>}
   </div>;
