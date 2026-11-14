@@ -23,9 +23,10 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const g=detailed?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
  };
  // No opaque front door or center bar in the inspection representation.
- for(const x of [-w/2+.025,w/2-.025])for(const z of [-d/2+.02,d/2-.02])add('frame','#7b8791',.035,h-.06,.035,x,h/2,z,.65);
+ for(const x of [-w/2+.025,w/2-.025])for(const z of [-d/2+.02,d/2-.02])add('frame','#27323c',.035,h-.06,.035,x,h/2,z,.25);
+ for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
  for(const y of [.04,h-.025]){
-  add('frame','#7b8791',w,.035,d,0,y,0,.65);
+  add('frame','#27323c',w,.035,d,0,y,0,.25);
  }
  for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);
  add('shell','#202830',w-.06,h-.12,.012,0,h/2,d/2-.015);
@@ -96,7 +97,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const prepared=bucket.geometries.map(g=>g.index?g.toNonIndexed():g);
   const geometry=mergeGeometries(prepared,false);new Set([...prepared,...bucket.geometries]).forEach(g=>g.dispose());
   if(geometry&&detailed)metricSurfaceUV(geometry);
-  if(geometry)parts.push({geometry,material:detailed?industrialMaterial(key.startsWith('body-')||key==='shell'?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness}),tint:key.startsWith('body-'),castShadow:true});
+  if(geometry)parts.push({geometry,material:detailed?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness}),tint:key.startsWith('body-'),castShadow:true});
  }
  for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}

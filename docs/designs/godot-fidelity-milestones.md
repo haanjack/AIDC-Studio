@@ -157,6 +157,19 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 
 ## Primary technical references checked 2026-11-13
 
+G2 prototype checkpoint (2026-11-14): six opposing racks, 1.5 m clear aisle and a 1.7 m
+camera now share room bounds, six ceiling-light positions and exact per-socket reference
+patching between browser and native runtime. Rack feet contact the floor. Focused aisle,
+asset and camera tests passed (8 tests); types/build passed. Source package
+`_workspace/handoff-review/2026-11-14T02-51-45-620Z/`, SHA256
+`a2a5c52f79dbfabf61b6bbf25a1369f653ffe1296642a6260a798856d8e642a4`.
+Actual three-profile GPU matrix: `_workspace/godot-review/2026-11-14T03-01-18-538Z/`.
+Normal/high/compatibility GPU means 4.53/5.64/13.00 ms at 1042×586, with explicit
+compatibility fallback. These are short stationary measurements, not a facility benchmark.
+Visual inspection and user feedback reject the current generic server/rack/wiring shape
+quality. G2 visual acceptance remains open. Next priority is an original Dell/Supermicro
+inspired chassis, especially credible connector placement shared with the cable anchors.
+
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
 - [GI comparison](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html)

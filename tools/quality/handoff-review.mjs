@@ -7,7 +7,8 @@ import JSZip from 'jszip';
 import { chromium } from 'playwright';
 import { inspectSceneGlb } from '../../apps/web/src/viewer/assets/sceneHandoff.ts';
 
-const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5179' }, channel: { type: 'string' }, output: { type: 'string', default: '_workspace/handoff-review' } } });
+const { values } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5179' }, view: {type:'string',default:'tray'}, channel: { type: 'string' }, output: { type: 'string', default: '_workspace/handoff-review' } } });
+assert.ok(['aisle','server','tray','services','basket'].includes(values.view));
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const origin = new URL(values.url).origin, browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
@@ -26,7 +27,7 @@ try {
   await page.locator('[data-lab-reference]').selectOption('Odve87ieiYE');
   await page.locator('[data-lab-reference-time]').fill('62');
   await page.locator('[data-lab-review-notes]').fill('Automation checks archive provenance only; visual comparison remains pending.');
-  await page.locator('[data-lab-view="tray"]').click();
+  await page.locator(`[data-lab-view="${values.view}"]`).click();
   assert.match(await page.locator('[data-lab-reference-player] iframe').getAttribute('src'), /Odve87ieiYE\?start=62/);
   await page.screenshot({ path: resolve(output, 'reference-comparison.png') });
   const ready = page.waitForEvent('download', { timeout: 120_000 });
@@ -41,7 +42,7 @@ try {
   assert.equal(manifest.schema, 'aidc.scene-handoff/1');
   assert.equal(manifest.scene.sha256, createHash('sha256').update(scene).digest('hex'));
   assert.deepEqual(manifest.review, review);
-  assert.equal(review.view, 'tray'); assert.equal(review.quality.detailed, true);
+  assert.equal(review.view, values.view); assert.equal(review.quality.detailed, true);
   assert.equal(png.readUInt32BE(0), 0x89504e47);
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [review.output.width, review.output.height]);
   assert.ok(Math.abs(review.output.width / review.output.height - 16 / 9) < .01);

@@ -1,11 +1,11 @@
 import type { GraphicsOptions } from '../../app/graphics.ts';
 
 export const REVIEW_VIEWS = {
-  aisle: { position: [-2.8, 1.65, -4.2], target: [0, 1.3, -.1] },
-  server: { position: [-.85, 1.5, -1.35], target: [-.36, 1.25, -.55] },
-  tray: { position: [-.7, 3.5, -2.2], target: [0, 2.72, -.3] },
-  services: { position: [3.6, 1.65, -3.3], target: [2.8, 1.1, 0] },
-  basket: { position: [3.6, 3.6, -1.6], target: [2.4, 2.75, .1] },
+  aisle: { position: [-1.65, 1.7, 0], target: [1.2, 1.45, 0] },
+  server: { position: [-1.05, 1.52, -.1], target: [-.74, 1.32, -.75] },
+  tray: { position: [-.9, 3.18, -.08], target: [.1, 2.72, -.57] },
+  services: { position: [1.25, 1.65, .3], target: [2.8, 1.1, 2.1] },
+  basket: { position: [3.65, 3.18, .3], target: [2.3, 2.72, 1.05] },
 } satisfies Record<string, { position: [number, number, number]; target: [number, number, number] }>;
 export type ReviewView = keyof typeof REVIEW_VIEWS;
 export interface ReviewCamera { position: number[]; target: number[]; up?: number[]; verticalFovDeg: number; nearM?: number; farM?: number }
@@ -36,7 +36,7 @@ export function reviewRecipe(view: ReviewView, camera: ReviewCamera, width: numb
   const direction = camera.target.map((value, i) => value - camera.position[i]), up = camera.up ?? [0, 1, 0];
   if (Math.hypot(...direction) < 1e-4 || Math.hypot(up[1]*direction[2]-up[2]*direction[1], up[2]*direction[0]-up[0]*direction[2], up[0]*direction[1]-up[1]*direction[0]) < 1e-6) throw new Error('Invalid review camera orientation');
   return {
-    schema: 'aidc.review/1', assetRevision: 2, units: 'm', axes: 'glTF-y-up', view,
+    schema: 'aidc.review/1', assetRevision: 3, units: 'm', axes: 'glTF-y-up', view,
     camera: { ...camera, position: [...camera.position], target: [...camera.target], ...(camera.up ? { up: [...camera.up] } : {}) },
     views: structuredClone(REVIEW_VIEWS), output: { width: Math.round(width), height: Math.round(height) },
     quality: { ...quality, effectiveDpr: dpr }, representation: 'generic-visual-reference',

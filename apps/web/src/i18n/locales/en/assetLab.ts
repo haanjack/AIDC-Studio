@@ -1,6 +1,6 @@
 const assetLab: Record<string, string> = {
   'assetLab.title': 'A closer look at the aisle',
-  'assetLab.intro': 'Four reference racks, open trays, visible cable jackets and cooling/power cabinets. Compare overall proportions with close-up hardware detail.',
+  'assetLab.intro': 'Six opposing reference racks in a complete room: socket-aligned patch leads, open trays, suspension hardware and cooling/power cabinets. Inspect the aisle at 1.7 m eye height or use the detail views.',
   'assetLab.aisle': 'Aisle',
   'assetLab.server': 'Server',
   'assetLab.tray': 'Tray',

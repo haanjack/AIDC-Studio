@@ -166,17 +166,20 @@ func _lighting() -> void:
 		for i in range(nz): zs.append(-float(bounds.depth) * (i + 0.5) / nz)
 		probe_size = Vector3(float(bounds.width) + 0.5, float(bounds.height) + 0.5, float(bounds.depth) + 0.5)
 		probe_position = Vector3(float(bounds.width) / 2.0, float(bounds.height) / 2.0, -float(bounds.depth) / 2.0)
-	for x in xs:
-		for z in zs:
-			var light := SpotLight3D.new()
-			light.position = Vector3(float(x), ceiling, float(z))
-			light.rotation_degrees.x = -90.0
-			light.light_color = Color(0.90, 0.95, 1.0)
-			light.light_energy = 3.0
-			light.spot_range = maxf(9.0, ceiling * 2.0); light.spot_angle = 64.0
-			light.spot_attenuation = 0.7
-			light.shadow_enabled = true
-			add_child(light)
+	if not manifest.room.is_empty():
+		probe_size = Contract.vector(manifest.room.max) - Contract.vector(manifest.room.min)
+		probe_position = (Contract.vector(manifest.room.max) + Contract.vector(manifest.room.min)) / 2.0
+	var lights: Array = manifest.lighting.get("lights", [])
+	if lights.is_empty():
+		for x in xs:
+			for z in zs: lights.append({"position": [float(x), ceiling, float(z)], "color": "#e6f2ff", "energy": 3.0, "rangeM": maxf(9.0, ceiling * 2.0), "angleDeg": 64.0})
+	for spec: Dictionary in lights:
+		var light := SpotLight3D.new()
+		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
+		light.light_color = Color(spec.color); light.light_energy = float(spec.energy)
+		light.spot_range = float(spec.rangeM); light.spot_angle = float(spec.angleDeg)
+		light.spot_attenuation = 0.7; light.shadow_enabled = true
+		add_child(light)
 	var probe := ReflectionProbe.new()
 	probe.name = "AisleReflectionProbe"
 	probe.position = probe_position
@@ -292,6 +295,7 @@ func _capture() -> void:
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
 		"project": manifest.review.get("project"),
+		"lighting": manifest.lighting, "room": manifest.room,
 		"features": features, "statistics": statistics, "output": _capture_path,
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,

@@ -1,6 +1,6 @@
 const assetLab: Record<string, string> = {
   'assetLab.title': '통로를 가까이 살펴보기',
-  'assetLab.intro': '참조 랙 4대와 개방형 트레이, 케이블 및 냉각·전력 설비를 배치했습니다. 전체 비례와 장비의 세부 형상을 비교합니다.',
+  'assetLab.intro': '마주 보는 랙 6대와 벽·천장, 포트에 맞춘 패치 케이블, 개방형 트레이와 냉각·전력 설비를 구성했습니다. 높이 1.7m의 통로 시점과 근접 시점으로 확인하세요.',
   'assetLab.aisle': '통로',
   'assetLab.server': '서버',
   'assetLab.tray': '트레이',

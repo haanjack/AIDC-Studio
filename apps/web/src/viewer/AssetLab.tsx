@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
@@ -8,24 +8,16 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { exportSceneGlb } from './assets/exportGlb.ts';
 import JSZip from 'jszip';
-import { findCatalogItem, rackSlotMap, resolveCableColorCodes } from '@aidc/core';
-import { rackDetailModel } from './rackDetailModel.ts';
-import { ladderTrayGeometry, jacketBundleGeometry, metricSurfaceUV } from './assets/industrialGeometry.ts';
-import { industrialMaterial } from './assets/surfaceMaps.ts';
-import { serviceEquipmentModel, type ServiceAssetKind } from './assets/serviceEquipment.ts';
-import { wireBasketGeometry } from './assets/wireBasket.ts';
+import { ReferenceAisle } from './assets/ReferenceAisle.tsx';
 import { REVIEW_VIEWS as views, reviewRecipe, type ReviewView, type ReviewCamera } from './assets/reviewRecipe.ts';
 import { sceneHandoff, type ReferenceRequest } from './assets/sceneHandoff.ts';
 import { ReferenceCompareControls, ReferencePlayer } from './ReferenceCompare.tsx';
-import { roundedPath } from './cableGeometry.ts';
 import { PostFX, PlainRender } from './PostFX.tsx';
 import { GRAPHICS_PRESETS, graphicsDpr, type GraphicsPreset } from '../app/graphics.ts';
 import { useT } from '../i18n/index.ts';
 import { useApp } from '../store/appStore.ts';
 import '../styles/theme.css';
 import './assetLab.css';
-
-const referenceCableColors = resolveCableColorCodes({ halls: [] });
 
 function LabCamera({ view, pose, enabled = true }: { view: ReviewView; pose: React.RefObject<(() => ReviewCamera) | null>; enabled?: boolean }) {
   const camera = useThree(s => s.camera);
@@ -56,87 +48,6 @@ function Environment({ onStats }: { onStats: (fps: number, triangles: number) =>
   useFrame(() => gl.info.reset(), -1);
   useFrame((_, delta) => { elapsed.current += delta; frames.current++; if (elapsed.current >= 1) { onStats(frames.current / elapsed.current, gl.info.render.triangles); elapsed.current = 0; frames.current = 0; } }, 2);
   return null;
-}
-
-function AssetRow({ detailed }: { detailed: boolean }) {
-  const model = useMemo(() => {
-    const item = findCatalogItem('ubb8-oam-dlc-hpr-5x');
-    if (!item) throw new Error('Asset review catalog item is unavailable');
-    return rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed);
-  }, [detailed]);
-  const tray = useMemo(() => ladderTrayGeometry({ length: 3.4, width: .45, height: .12 }, detailed), [detailed]);
-  const basketPath = useMemo(() => roundedPath([
-    new THREE.Vector3(1.7, 2.7, -.34), new THREE.Vector3(2.65, 2.7, -.34), new THREE.Vector3(2.65, 2.7, 1),
-  ], .4), []);
-  const basket = useMemo(() => wireBasketGeometry(basketPath, .3, .1, detailed), [basketPath, detailed]);
-  const basketCables = useMemo(() => Array.from({ length: 5 }, (_, lane) => {
-    const points = Array.from({ length: 65 }, (_, i) => {
-      const u = i / 64, tangent = basketPath.getTangentAt(u), point = basketPath.getPointAt(u);
-      return point.addScaledVector(new THREE.Vector3(-tangent.z, 0, tangent.x).normalize(), (lane - 2) * .035).add(new THREE.Vector3(0, .018, 0));
-    });
-    return jacketBundleGeometry(new THREE.CatmullRomCurve3(points), .006, detailed);
-  }), [basketPath, detailed]);
-  const services = useMemo(() => ([
-    { kind: 'cdu' as ServiceAssetKind, dims: { w: .9, d: .8, h: 2.1 }, x: 2.5 },
-    { kind: 'ups' as ServiceAssetKind, dims: { w: .65, d: .9, h: 2 }, x: 3.45 },
-    { kind: 'crah' as ServiceAssetKind, dims: { w: 1.6, d: .85, h: 2.15 }, x: -2.7 },
-  ]).map(asset => ({ ...asset, model: serviceEquipmentModel(asset.kind, asset.dims, detailed) })), [detailed]);
-  const materials = useMemo(() => ({
-    tray: industrialMaterial('galvanized', '#bac3c9', .85),
-    fastener: industrialMaterial('brushed', '#bfc8cf', .9),
-    support: industrialMaterial('brushed', '#84929c', .8),
-    floor: industrialMaterial('epoxy', '#929a9f', .03),
-  }), []);
-  const cables = useMemo(() => Array.from({ length: 9 }, (_, i) => {
-    const z = -.48 + i * .035;
-    const path = roundedPath([new THREE.Vector3(-1.65, 2.75, z), new THREE.Vector3(1.35, 2.75, z), new THREE.Vector3(1.62, 2.75, z), new THREE.Vector3(1.62, 2.4, .24)], .16);
-    return jacketBundleGeometry(path, .009, detailed);
-  }), [detailed]);
-  useEffect(() => () => {
-    model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); });
-  }, [model]);
-  useEffect(() => () => tray.forEach(p => p.geometry.dispose()), [tray]);
-  useEffect(() => () => basket.forEach(p => p.geometry.dispose()), [basket]);
-  useEffect(() => () => basketCables.forEach(g => g.dispose()), [basketCables]);
-  useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => {
-    p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose());
-  })), [services]);
-  useEffect(() => () => cables.forEach(g => g.dispose()), [cables]);
-  useEffect(() => () => Object.values(materials).forEach(m => m.dispose()), [materials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 1, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: {hallId:null,codes:referenceCableColors} }}>
-    {[-1.08, -.36, .36, 1.08].map((x, rack) => <group key={rack} name={`reference-rack-${rack + 1}`} position={[x, 0, 0]} dispose={null}>
-      {model.parts.map((p, i) => <mesh key={i} name={`rack-${rack + 1}-part-${i}`} geometry={p.geometry} material={p.material} castShadow={p.castShadow} receiveShadow />)}
-    </group>)}
-    <group position={[0, 2.7, -.34]} name="open-ladder-tray" dispose={null}>
-      {tray.map(p => <mesh key={p.material} geometry={p.geometry} material={materials[p.material]} castShadow receiveShadow />)}
-    </group>
-    <group name="wire-basket-elbow" dispose={null}>{basket.map(p => <mesh key={p.material} geometry={p.geometry} material={materials.tray} castShadow receiveShadow />)}</group>
-    {basketCables.map((geometry, i) => <mesh key={`basket-cable-${i}`} geometry={geometry} name={`basket-representative-cable-${i}`} dispose={null}><meshStandardMaterial color={referenceCableColors[i < 3 ? 'roce' : 'oob'].color} roughness={.68} /></mesh>)}
-    <group name="basket-support">
-      {[.52, .88].map(z => <mesh key={z} position={[2.65, 2.97, z]} material={materials.support} castShadow><cylinderGeometry args={[.005, .005, .57, 12]} /></mesh>)}
-      <mesh position={[2.65, 2.685, .7]} material={materials.support} castShadow><boxGeometry args={[.035, .025, .44]} /></mesh>
-    </group>
-    {services.map(asset => <group key={asset.kind} name={`reference-${asset.kind}`} position={[asset.x, 0, 0]} dispose={null} userData={{ representation: 'generic-service-equipment', nominalDimensions: asset.dims }}>
-      {asset.model.parts.map((p, i) => <mesh key={i} name={`${asset.kind}-${p.geometry.userData.component}`} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
-    </group>)}
-    {cables.map((geometry, i) => <mesh key={i} geometry={geometry} name={`representative-cable-bundle-${i + 1}`} dispose={null}>
-      <meshStandardMaterial color={referenceCableColors[i < 6 ? 'roce' : 'ethernet'].color} roughness={.67} />
-    </mesh>)}
-    {[-1.2, 1.2].map(x => <group key={x} name="tray-trapeze-support">
-      {[-.61, -.07].map(z => <mesh key={z} position={[x, 2.98, z]} material={materials.support} castShadow><cylinderGeometry args={[.005, .005, .55, 12]} /></mesh>)}
-      <mesh position={[x, 2.685, -.34]} material={materials.support} castShadow><boxGeometry args={[.035, .025, .6]} /></mesh>
-    </group>)}
-    <mesh name="epoxy-floor" position={[0, -.045, -.7]} material={materials.floor} receiveShadow><boxGeometry args={[8, .08, 7]} onUpdate={g => metricSurfaceUV(g, .3)} /></mesh>
-    {/* Tile joints are geometry so they survive export without a custom floor shader. */}
-    {Array.from({ length: 13 }, (_, i) => <mesh key={`x-${i}`} position={[-3.6 + i * .6, -.003, -.7]}><boxGeometry args={[.002, .001, 7]} /><meshStandardMaterial color="#555e67" roughness={.9} /></mesh>)}
-    {Array.from({ length: 12 }, (_, i) => <mesh key={`z-${i}`} position={[0, -.003, -4 + i * .6]}><boxGeometry args={[8, .001, .002]} /><meshStandardMaterial color="#555e67" roughness={.9} /></mesh>)}
-    <mesh name="rear-wall" position={[0, 1.7, 1.7]} receiveShadow><boxGeometry args={[8, 3.4, .15]} /><meshStandardMaterial color="#b7bec4" roughness={.85} /></mesh>
-    {[-1.2, 1.2].map(x => <group key={`fixture-${x}`}>
-      <mesh name="luminaire-housing" position={[x, 3.25, -.7]}><boxGeometry args={[.14, .045, 3.1]} /><meshStandardMaterial color="#aeb6be" metalness={.6} roughness={.35} /></mesh>
-      <mesh name="luminaire-diffuser" position={[x, 3.22, -.7]}><boxGeometry args={[.09, .008, 3]} /><meshStandardMaterial color="#f6faff" emissive="#e6f1ff" emissiveIntensity={3} /></mesh>
-      <rectAreaLight color="#f3f6ff" intensity={30} width={.12} height={3} position={[x, 3.2, -.7]} rotation={[-Math.PI / 2, 0, 0]} />
-    </group>)}
-  </group>;
 }
 
 function download(blob: Blob, name: string) {
@@ -190,7 +101,7 @@ function AssetLab() {
       </select></label>
       <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(`assetLab.${key}`)}</button>)}</div>
       <ReferenceCompareControls enabled={comparing} onEnabled={setComparing} reference={reference} onChange={setReference} disabled={busy} />
-      <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Blender / Unreal</dd></dl>
+      <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Godot / Blender</dd></dl>
       <div className="asset-lab-metrics" data-lab-stats>{stats.fps.toFixed(0)} FPS · {(stats.triangles / 1000).toFixed(0)}k △ · {Math.round(dpr * 100)}%</div>
       <button className="btn" data-lab-export disabled={busy} onClick={() => void exportAsset()}>{t(busy ? 'assetLab.exporting' : 'assetLab.export')}</button>
       <button className="btn" data-lab-handoff disabled={busy} onClick={() => void exportAsset(true)}>{t('assetLab.handoff')}</button>
@@ -214,7 +125,7 @@ function AssetLab() {
         {options.adaptive && <PerformanceMonitor onDecline={() => setDpr(d => Math.max(.5, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <hemisphereLight args={['#dce8f5', '#303335', .65]} />
         <directionalLight position={[-3, 6, -4]} intensity={2} castShadow shadow-mapSize={[options.shadows || 512, options.shadows || 512]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.008} />
-        <group ref={root}><AssetRow detailed={options.detailed} /></group>
+        <group ref={root}><ReferenceAisle detailed={options.detailed} /></group>
         <LabCamera view={view} pose={pose} enabled={!busy} />
         {fxLevel < 2 ? <PostFX detailed={options.detailed} ao={options.ao && fxLevel === 0} aoHalfRes={!options.detailed} onBlackFrame={() => setFxLevel(level => Math.min(2, level + 1))} /> : <PlainRender />}
       </Canvas>

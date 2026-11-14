@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, quality: { type: 'string', default: 'all' }, driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
@@ -20,28 +20,32 @@ const expectedColors = codes ? Object.fromEntries(Object.entries(codes).map(([ro
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const reports = [];
+const jobs = values.matrix ? [{quality:'normal',driver:values.driver,tag:'normal'},{quality:'high',driver:values.driver,tag:'high'},{quality:'high',driver:'opengl3',tag:'compatibility'}] : (values.quality === 'all' ? ['normal','high'] : [values.quality]).map(quality=>({quality,driver:values.driver,tag:quality}));
+const testedDrivers = new Set();
+for (const job of jobs) {
+const {quality,driver,tag} = job;
 // MultiMesh's dummy/headless backend does not retain its instance matrices. Test the real
 // rendering backend before measurements; a dummy renderer cannot validate this invariant.
-{
+if (!testedDrivers.has(driver ?? 'default')) {
   let log = '';
   const exit = await new Promise((done, reject) => {
     const args = ['--path', resolve('engines/godot'), '--resolution', '320x180', '--audio-driver', 'Dummy', '--script', 'res://tests/fidelity_batching_test.gd'];
-    if (values.driver) args.push('--rendering-driver', values.driver);
-    if (values.driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
+    if (driver) args.push('--rendering-driver', driver);
+    if (driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
     const child = spawn(engine, args, { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
     const timeout = setTimeout(() => { child.kill(); reject(new Error('Native batching test timed out')); }, 30_000);
     child.stdout.on('data', bytes => { log += bytes.toString(); }); child.stderr.on('data', bytes => { log += bytes.toString(); });
     child.on('error', error => { clearTimeout(timeout); reject(error); }); child.on('exit', code => { clearTimeout(timeout); done(code); });
   });
-  await writeFile(resolve(output, 'batching-test.log'), log);
+  await writeFile(resolve(output, `batching-test-${driver ?? 'default'}.log`), log);
   assert.equal(exit, 0, log); assert.ok(!/^SCRIPT ERROR:|^ERROR:/m.test(log), log);
   assert.match(log, /"passed":true/);
+  testedDrivers.add(driver ?? 'default');
 }
-for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.quality]) {
-  const capture = resolve(output, `${quality}.png`);
+  const capture = resolve(output, `${tag}.png`);
   const args = ['--path', resolve('engines/godot'), '--scene', 'res://fidelity.tscn', '--audio-driver', 'Dummy', '--quit-after', '10000'];
-  if (values.driver) args.push('--rendering-driver', values.driver);
-  if (values.driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
+  if (driver) args.push('--rendering-driver', driver);
+  if (driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
   args.push('--', `--handoff=${handoffPath}`, `--quality=${quality}`, `--capture=${capture}`);
   console.log(`[godot] Actual desktop ${quality} render started`);
   let log = '';
@@ -52,10 +56,10 @@ for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.qu
     child.stdout.on('data', collect); child.stderr.on('data', collect);
     child.on('error', error => { clearTimeout(timeout); reject(error); });
     child.on('exit', code => { clearTimeout(timeout); done(code); });
-  }).finally(async () => { await writeFile(resolve(output, `${quality}.log`), log); });
+  }).finally(async () => { await writeFile(resolve(output, `${tag}.log`), log); });
   assert.equal(exit, 0, log.slice(-5000));
   assert.ok(!/^SCRIPT ERROR:|^ERROR:/m.test(log), log.slice(-5000));
-  const report = JSON.parse(await readFile(resolve(output, `${quality}.render.json`), 'utf8'));
+  const report = JSON.parse(await readFile(resolve(output, `${tag}.render.json`), 'utf8'));
   const png = await readFile(capture);
   assert.equal(report.rendered, true); assert.notEqual(report.display_driver, 'headless');
   assert.equal(report.source_sha256, manifest.scene.sha256);
@@ -84,7 +88,7 @@ for (const quality of values.quality === 'all' ? ['normal', 'high'] : [values.qu
   assert.ok(report.timing.samples >= 120 && report.timing.frame_mean_ms > 0);
   if (report.features.renderer === 'forward_plus') assert.ok(report.timing.gpu_mean_ms > 0, 'No measured GPU work');
   reports.push(report);
-  console.log(JSON.stringify({ quality, adapter: report.adapter, renderer: report.features.renderer, fallback: report.features.fallback, gpuMs: report.timing.gpu_mean_ms, frameMs: report.timing.frame_mean_ms, image: capture }));
+  console.log(JSON.stringify({ quality, tag, adapter: report.adapter, renderer: report.features.renderer, fallback: report.features.fallback, gpuMs: report.timing.gpu_mean_ms, frameMs: report.timing.frame_mean_ms, image: capture }));
 }
 await writeFile(resolve(output, 'godot-review.json'), JSON.stringify({ output, reports }, null, 2));
 console.log(`[godot] Acceptance evidence: ${output}`);

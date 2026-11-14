@@ -4,6 +4,12 @@ extends RefCounted
 static func vector(values: Array) -> Vector3:
 	return Vector3(float(values[0]), float(values[1]), float(values[2]))
 
+static func finite_vector(value: Variant) -> bool:
+	if not value is Array or value.size() != 3: return false
+	for number: Variant in value:
+		if not (number is float or number is int) or not is_finite(float(number)): return false
+	return true
+
 static func read_handoff(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "error": "Handoff manifest does not exist"}
@@ -104,4 +110,29 @@ static func read_handoff(path: String) -> Dictionary:
 			if not code is Dictionary or not code.get("color") is String or not hex.search(code.color) or not code.get("meaning") is String or code.meaning.length() > 80:
 				return {"ok": false, "error": "Invalid cable colour code"}
 			palette[role] = {"color": code.color.to_lower(), "meaning": code.meaning}
+	var room: Dictionary = {}; var lighting: Dictionary = {}
+	var seen_room: bool = false; var seen_lighting: bool = false
+	for node: Dictionary in gltf.get("nodes", []):
+		var extras: Dictionary = node.get("extras", {})
+		if extras.has("aidcRoom"):
+			if seen_room or not extras.aidcRoom is Dictionary: return {"ok": false, "error": "Invalid room context"}
+			seen_room = true; room = extras.aidcRoom
+			if room.get("schema") != "aidc.reference-room/1" or not finite_vector(room.get("min")) or not finite_vector(room.get("max")):
+				return {"ok": false, "error": "Invalid room bounds"}
+			for axis in range(3):
+				if float(room.max[axis]) <= float(room.min[axis]): return {"ok": false, "error": "Empty room bounds"}
+		if extras.has("aidcLighting"):
+			if seen_lighting or not extras.aidcLighting is Dictionary: return {"ok": false, "error": "Invalid lighting context"}
+			seen_lighting = true; lighting = extras.aidcLighting
+			if lighting.get("schema") != "aidc.lighting-rig/1" or not lighting.get("lights") is Array or lighting.lights.is_empty() or lighting.lights.size() > 64:
+				return {"ok": false, "error": "Invalid lighting rig"}
+			var hex := RegEx.new(); hex.compile("^#[0-9a-fA-F]{6}$")
+			for light: Variant in lighting.lights:
+				if not light is Dictionary or not finite_vector(light.get("position")) or not light.get("color") is String or not hex.search(light.color):
+					return {"ok": false, "error": "Invalid light position or colour"}
+				for key: String in ["energy", "rangeM", "angleDeg"]:
+					var number: Variant = light.get(key)
+					if not (number is int or number is float) or not is_finite(float(number)) or float(number) <= 0 or float(number) > 100:
+						return {"ok": false, "error": "Invalid light settings"}
+	manifest.room = room; manifest.lighting = lighting
 	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "scene_bytes": bytes, "gltf": gltf, "cable_colors": palette}
