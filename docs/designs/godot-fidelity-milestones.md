@@ -67,6 +67,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current + five selected cases verified; full snapshot refresh |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
+| G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -872,6 +873,57 @@ moving-camera measurements and quality controls that retain the detailed geometr
 upstream coolant binding, the previously listed remaining requirements and packaged-runtime policy
 block remain open; this is a verified exterior-detail milestone, not full delivery.
 
+## G6b adaptive geometry detail with a full-detail override
+
+Runtime GLB import now generates additional meshoptimizer LOD index buffers for large static
+triangle meshes before scene generation. Small meshes, blend shapes and skinned vertex formats are
+excluded. All original base attributes, indices and material objects remain unchanged. Native
+**Geometry detail · adaptive/full** is independent of lighting quality and internal 3D resolution;
+adaptive uses 2 px projected error in normal mode and 1 px in high mode. Full uses threshold zero,
+disabling automatic LOD. Switching quality preserves an explicit full selection. Preparation of the
+current six-rack source takes about 2.4–2.7 seconds; no cache or full-facility memory budget is claimed.
+
+The source test fingerprints all 339 original surfaces, including base indices and material identities:
+`_workspace/coolant-performance/lod-source.json`. Every fingerprint agrees after preparation;
+103 surfaces receive 800 additional LOD levels. The original source SHA256 remains
+`dc024081a7f2e28199fc90bf16456f4550ab7910cfc5c56a8e5cb2d681543a85`.
+The 7,711 physical instances, 8,611,200 base triangles and 195 mapped materials are unchanged.
+The numerical mesh test also verifies valid decreasing LOD index counts and the full/normal/high
+thresholds. No cabinet dimensions, engineering inputs, cable conventions or CFD arrays are edited.
+
+Real desktop controls captured full/adaptive/full for service row, rack front/rear and GPU aisle in
+both profiles: `_workspace/lod-review/controls/lod-controls.json`. Near-front and service PNGs were
+inspected: connectors, tier dividers, perforations and corrugated coolant hoses remain legible.
+Image metrics record temporal full-repeat noise separately, rather than equating every changed pixel
+with LOD error. The high near-front luma RMS delta was 0.226 (0–255 scale), versus 0.147 for repeated
+full detail. This is a local inspection result, not reference-video parity or a moving-camera guarantee.
+
+The matching low-ceiling scene/field controls at `_workspace/lod-review/field-controls-final/` also preserve
+the paused field SHA/input SHA, density, elapsed state and resident tracer object across all switches,
+with zero diagnostic readbacks. This source is the earlier 6,210-instance height-review scene; it is
+not substituted for the current coolant-source visual/performance measurements.
+
+Sequential actual Godot 4.7.2 / AMD Radeon 8060S / 2158×944 service-row captures:
+
+| Condition | Whole-frame mean | GPU mean |
+| --- | ---: | ---: |
+| High, full detail | 96.49 ms | 94.16 ms |
+| High, adaptive | 64.17 ms | 61.69 ms |
+| High, full repeat | 97.56 ms | 95.14 ms |
+| Normal, adaptive (final matrix) | 23.62 ms | 21.47 ms |
+| High, adaptive (final matrix) | 65.60 ms | 63.23 ms |
+| Compatibility, adaptive | 63.03 ms | 62.73 ms |
+
+Evidence: `_workspace/lod-review/full/2026-11-14T19-09-44-780Z/`,
+`adaptive/2026-11-14T19-12-04-384Z/`, `full-repeat/2026-11-14T19-21-07-294Z/`, and
+`matrix/2026-11-14T19-22-05-602Z/`. Source/camera/output/profile checks pass in every capture.
+The first pair reduces rendered primitives from 16,615,290 to 4,251,514 while retaining 816 draws,
+and reduces whole-frame time by about one third. These short stationary measurements still fall
+short of 60 FPS on this PC. Compatibility is a capability fallback, not a speed guarantee.
+Spatial culling, moving-camera budgets, full-facility load, local reflections, upstream coolant binding,
+native temperature slices and the previously listed delivery requirements remain open. The known
+seven-texture RID exit warning is unchanged. This milestone is progress, not completion.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -886,3 +938,4 @@ block remain open; this is a verified exterior-detail milestone, not full delive
 - [CharacterBody3D collision movement](https://docs.godotengine.org/en/stable/classes/class_characterbody3d.html)
 - [Unscaled mouse motion](https://docs.godotengine.org/en/stable/classes/class_inputeventmousemotion.html)
 - [Viewport 3D scaling](https://docs.godotengine.org/en/stable/classes/class_viewport.html)
+- [ImporterMesh LOD generation](https://docs.godotengine.org/en/stable/classes/class_importermesh.html)

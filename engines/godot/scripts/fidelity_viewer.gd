@@ -5,6 +5,7 @@ extends Node3D
 
 const Contract = preload("res://scripts/fidelity_contract.gd")
 const Batching = preload("res://scripts/fidelity_batching.gd")
+const LOD = preload("res://scripts/fidelity_lod.gd")
 const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
 const Field = preload("res://scripts/fidelity_field.gd")
@@ -74,6 +75,9 @@ var _flow_label: Label
 var _flow_backend: String = "auto"
 var _flow_fallback: String = ""
 var _view_requested: String = ""
+var _mesh_lod_mode: String = "adaptive"
+var _lod_record: Dictionary = {}
+var _lod_options: OptionButton
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -95,9 +99,12 @@ func _ready() -> void:
 		elif argument.begins_with("--flow-count="): _flow_count = argument.trim_prefix("--flow-count=").to_int()
 		elif argument.begins_with("--flow-backend="): _flow_backend = argument.trim_prefix("--flow-backend=")
 		elif argument.begins_with("--view="): _view_requested = argument.trim_prefix("--view=")
+		elif argument.begins_with("--mesh-lod="): _mesh_lod_mode = argument.trim_prefix("--mesh-lod=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _mesh_lod_mode not in ["adaptive","full"]:
+		_failure("Mesh detail must be adaptive or full"); return
 	if _gi_requested not in ["auto", "ambient", "sdfgi", "voxel"] or _gi_subdivisions not in [64, 128, 256]:
 		_failure("Invalid GI mode or subdivision count"); return
 	if not is_finite(_light_gain) or _light_gain < 0.25 or _light_gain > 8.0:
@@ -124,6 +131,7 @@ func _ready() -> void:
 	var error: Error = document.append_from_buffer(read.scene_bytes, read.scene_path.get_base_dir(), state)
 	if error != OK:
 		_failure("GLB import failed: %s" % error); return
+	_lod_record = LOD.prepare(state)
 	var scene: Node = document.generate_scene(state)
 	if not scene is Node3D:
 		if scene: scene.free()
@@ -152,6 +160,7 @@ func _ready() -> void:
 	statistics.source_meshes = read.gltf.get("meshes", []).size()
 	statistics.source_materials = read.gltf.get("materials", []).size()
 	statistics.source_images = read.gltf.get("images", []).size()
+	statistics.lod = _lod_record
 	if int(statistics.mesh_instances) < 1 or int(statistics.normal_mapped_materials) < 1:
 		_failure("Detailed meshes or normal-map materials were lost"); return
 	if _validate_only:
@@ -441,6 +450,7 @@ func _set_profile(value: String) -> void:
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
 	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
 	features.fallback = bool(features.fallback) or bool(features.light_model_fallback)
+	_apply_mesh_lod(_mesh_lod_mode)
 	# A one-shot probe captured before a GI change would retain stale reflections.
 	_reflection.update_mode = ReflectionProbe.UPDATE_ALWAYS
 	await RenderingServer.frame_post_draw
@@ -457,6 +467,15 @@ func _apply_render_scale(value: float) -> void:
 	get_viewport().scaling_3d_scale = value
 	_render_scale = get_viewport().scaling_3d_scale
 	# Resolution is a raster setting; it never changes the camera, geometry, GI key or solver.
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _apply_mesh_lod(value: String) -> void:
+	_mesh_lod_mode = value
+	LOD.apply(get_viewport(), value, profile)
+	features.geometry_detail = value
+	features.mesh_lod_threshold_px = get_viewport().mesh_lod_threshold
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -481,6 +500,12 @@ func _build_ui() -> void:
 	options.select(1 if profile == "high" else 0)
 	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
 	box.add_child(options)
+	_lod_options = OptionButton.new()
+	_lod_options.add_item("Geometry detail · adaptive"); _lod_options.add_item("Geometry detail · full")
+	_lod_options.select(1 if _mesh_lod_mode == "full" else 0)
+	_lod_options.disabled = not _capture_path.is_empty()
+	_lod_options.item_selected.connect(func(index: int): _apply_mesh_lod("full" if index == 1 else "adaptive"))
+	box.add_child(_lod_options)
 	var gi := OptionButton.new(); _gi_options = gi
 	var gi_names: Array[String] = ["auto", "ambient", "sdfgi", "voxel"]
 	for label: String in ["GI · automatic", "GI · ambient + probe", "GI · dynamic SDFGI", "GI · baked VoxelGI"]: gi.add_item(label)

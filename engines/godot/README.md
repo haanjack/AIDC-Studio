@@ -204,6 +204,32 @@ and reports the actual scale property, filter and an explicitly estimated intern
 The scaling test separately reads the real 3D shader's `VIEWPORT_SIZE` through rendered pixels,
 so an accepted property value alone cannot prove that a backend actually scales its buffer.
 
+### Geometry detail
+
+The **Geometry detail** selector offers **adaptive** (default) and **full** independently of
+lighting quality and 3D resolution. Runtime import adds meshoptimizer LOD index buffers to large,
+static triangle meshes. Every original vertex attribute, base index buffer, material and instance
+transform remains available. Adaptive detail uses Godot's projected-error thresholds of 2 pixels
+in normal mode and 1 pixel in high mode; full uses threshold 0, disabling automatic LOD. Small,
+skinned and blend-shape meshes are excluded from preparation. This does not resize equipment or
+edit CFD arrays. The current six-rack source takes about 2.5 seconds to prepare its additional LOD
+buffers on the review PC; cache/memory and full-facility moving-camera budgets remain open.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --quality=high --mesh-lod=full
+node tools/quality/godot-review.mjs --engine /path/godot --handoff /path/project.glb --quality=high --mesh-lod=adaptive
+godot --headless --path engines/godot --script res://tests/fidelity_lod_test.gd
+godot --headless --path engines/godot --script res://tests/fidelity_lod_source_test.gd -- --source=/path/project.glb --output=/path/lod-source.json
+godot --path engines/godot --script res://tests/fidelity_lod_controls_test.gd -- --handoff=/path/project.glb --output=/path/lod-controls
+```
+
+The source test fingerprints all base surface arrays/material identities before and after LOD
+preparation. The real-renderer controls test captures full/adaptive/full for near inspection and
+aisle views, records repeat-frame temporal noise separately, and checks unchanged physical geometry.
+Pass a matching `--field=/path/field.aidf --flow-backend=gpu` to verify that quality/detail changes
+also preserve the paused numerical field and resident tracer object without diagnostic readback.
+Inspect the resulting PNGs; reduced primitive counts alone do not establish visual acceptance.
+
 Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
 resolved hall cable convention. Wide browser lines become standard 3D line segments. Instanced
 parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_instancing` extension;

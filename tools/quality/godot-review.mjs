@@ -17,9 +17,10 @@ function metadataEqual(actual,expected){
   }else assert.equal(actual,expected);
 }
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},'render-scale':{type:'string',default:'1'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},'render-scale':{type:'string',default:'1'},'mesh-lod':{type:'string',default:'adaptive'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
+assert.ok(['adaptive','full'].includes(values['mesh-lod']));
 assert.ok(['auto','ambient','sdfgi','voxel'].includes(values.gi));
 assert.ok([64,128,256].includes(Number(values['gi-subdivisions'])));
 assert.ok(Number(values['light-gain'])>=.25&&Number(values['light-gain'])<=8);
@@ -68,6 +69,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   args.push(`--light-gain=${values['light-gain']}`);
   args.push(`--light-model=${values['light-model']}`);
   args.push(`--render-scale=${values['render-scale']}`);
+  args.push(`--mesh-lod=${values['mesh-lod']}`);
   console.log(`[godot] Actual desktop ${quality} render started`);
   let log = '';
   const exit = await new Promise((done, reject) => {
@@ -123,6 +125,8 @@ if (!testedDrivers.has(driver ?? 'default')) {
   }
   assert.equal(report.features.gi_requested,values.gi);
   assert.equal(report.features.requested_profile,quality);
+  assert.equal(report.features.geometry_detail,values['mesh-lod']);
+  assert.equal(report.features.mesh_lod_threshold_px,values['mesh-lod']==='full'?0:quality==='high'?1:2);
   assert.equal(report.resolution.render_scale,Number(values['render-scale']));
   assert.equal(report.resolution.filter,'bilinear');
   assert.equal(report.features.light_model_requested,values['light-model']);
