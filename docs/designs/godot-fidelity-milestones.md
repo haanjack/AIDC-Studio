@@ -595,6 +595,54 @@ or [RenderingDevice compute](https://docs.godotengine.org/en/stable/tutorials/sh
 the latter requires Forward+ or Mobile. Actual capability and numerical/performance tests must select
 the path; the CPU reference remains available for comparison and compatibility.
 
+## G5b4 verified GPU-resident solved-field tracers
+
+The desktop Forward+/Mobile path now uses the global RenderingDevice on the render thread for
+the same trilinear/RK2/CFL/solid/MAC traversal as the CPU reference. All six original arrays remain
+lossless storage buffers; particle state and two RGBA32F images remain on the GPU. Texture2DRD
+feeds one static MultiMesh of head discs and depth-tested trail ribbons. No production playback
+calls the diagnostic readback helpers. A 0.08 simulation-second anchor keeps trails legible at high
+frame rates; a separate solid/face chord check suppresses unsafe straight segments. The CPU draw
+reference now checks that chord too. Compatibility automatically uses CPU; forced GPU fails explicitly.
+GPU initialization failure can fall back to the CPU reference with a visible reason.
+
+Actual sequential review: `_workspace/gpu-flow-review/2026-11-14T14-56-23-475Z/`.
+Same source `85176c55…716b55d`, field `64580439…70ad7f3d9d`, input `0e93ed44…afef724`,
+6,206 physical instances, 7,179,600 triangles, 189 mapped materials and 1438×819 camera/output.
+Compute shader SHA256: `ea52262774e19a1b63b7354675029b5a812f490206606f25a071f967960f51ec`.
+All 155 GPU numerical queries passed, maximum position difference 9.5368e-7 m; the six GPU source
+array hashes match the originals exactly. Runtime tests passed pause/speed, all four densities,
+position/temperature texture agreement, safe chords, projection at four independently predicted
+screen locations, opaque depth occlusion, quality switching without field reset, actual visible
+pixels, stale freeze/hide, stationary zero-count diagnostics and release during pending initialization.
+The initial diagnostic-signal test exposed deleting the viewer during its own signal callback;
+diagnostics now resume consumers on a later SceneTree frame. The final retained logs have no ERROR.
+The existing GI-related 7/14 texture-RID shutdown warning still occurs; explicit release counts for
+our eight buffers/two images are not presented as proof that the whole renderer is leak-free.
+
+Whole-frame mean / p95 milliseconds on AMD Radeon 8060S:
+
+| Pipeline and mode | Mean | p95 |
+| --- | ---: | ---: |
+| CPU reference, normal, 4k | 130.42 | 146.39 |
+| GPU, normal, 4k | 9.07 | 9.84 |
+| GPU, normal, 20k | 13.05 | 14.25 |
+| GPU, high, 20k, 100% | 47.43 | 48.28 |
+| GPU, high, 20k, 75% | 29.40 | 30.93 |
+
+Runs were sequential with unchanged physical geometry. CPU spheres/boxes and GPU billboards
+are different glyphs, so this measures the complete tracer pipeline, not isolated compute speed.
+All GPU capture runs report zero diagnostic readbacks. CPU enqueue time is labelled separately;
+viewport GPU timing may omit external compute work. High mode does not reach 60 fps on this PC.
+The screenshots were inspected: camera/glass composition and overbright lighting still fall short
+of the target. This stage does not establish Omniverse parity or finish app/what-if field binding.
+
+Reproduce with `node tools/quality/gpu-flow-review.mjs --engine ... --scene ... --field ... --spec ...`.
+Remaining G5b: attach exact captured normal-worker and selected experiment inputs to the native
+scene, transport/acknowledge those fields through the app, reject stale/cancelled transfers and
+verify all actual what-if cases from the desktop application. Other open visual, navigation,
+packaging-policy and platform requirements remain as recorded above.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)

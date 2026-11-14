@@ -1,6 +1,7 @@
 extends SceneTree
 const Viewer = preload("res://scripts/fidelity_viewer.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
+const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 var output: String = ""
 
 func _initialize() -> void:
@@ -11,8 +12,8 @@ func _initialize() -> void:
 func _run() -> void:
 	var viewer := Viewer.new(); root.add_child(viewer)
 	while viewer._gi_preparing or viewer.features.is_empty(): await process_frame
-	if not viewer._flow or DisplayServer.get_name() == "headless":
-		push_error("Actual native renderer and solved field are required"); quit(2); return
+	if not viewer._flow or viewer._flow is GPUFlow or DisplayServer.get_name() == "headless":
+		push_error("Actual native renderer, solved field and --flow-backend=cpu (or Compatibility fallback) are required"); quit(2); return
 	var flow: Node3D = viewer._flow
 	var geometry: Dictionary = viewer._inspect(viewer.imported)
 	var sha: String = flow.field.sha256
@@ -41,6 +42,7 @@ func _run() -> void:
 			ok = ok and flow._heads.multimesh.get_instance_transform(i).origin.distance_to(Flow.world(flow.positions[i])) < .0001
 			var tail: Transform3D = flow._tails.multimesh.get_instance_transform(i)
 			if absf(tail.basis.determinant()) > 1e-12:
+				ok = ok and flow.field.fluid_segment(before[i],flow.positions[i])
 				var first: Vector3 = tail*Vector3(0,0,.5); var last: Vector3 = tail*Vector3(0,0,-.5)
 				ok = ok and ((first.distance_to(Flow.world(before[i])) < .0001 and last.distance_to(Flow.world(flow.positions[i])) < .0001) or (last.distance_to(Flow.world(before[i])) < .0001 and first.distance_to(Flow.world(flow.positions[i])) < .0001))
 		densities.append({"count":count_,"passed":ok,"update_cpu_ms":flow.update_ms})

@@ -20,14 +20,20 @@ var _random := RandomNumberGenerator.new()
 var _heads: MultiMeshInstance3D
 var _tails: MultiMeshInstance3D
 
-func configure(candidate: Field, density: int = 4000) -> Dictionary:
+func _prepare_field(candidate: Field) -> Dictionary:
 	field = candidate
 	if field.header.is_empty(): return {"ok": false, "error": "No verified numerical field"}
+	seeds.clear()
 	_random.seed = 2317
 	var stride: int = maxi(1,int(ceil(float(field.solid.size())/300000.0)))
 	for cell: int in field.solid.size():
 		if field.solid[cell] or cell%stride: continue
 		if Vector3(field.velocity[3*cell],field.velocity[3*cell+1],field.velocity[3*cell+2]).length() > .01: seeds.append(cell)
+	return {"ok":true}
+
+func configure(candidate: Field, density: int = 4000) -> Dictionary:
+	var prepared: Dictionary = _prepare_field(candidate)
+	if not prepared.ok: return prepared
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
@@ -78,7 +84,7 @@ func _draw(particle: int, previous: Vector3, safe_path: bool) -> void:
 	_heads.multimesh.set_instance_color(particle,color)
 	var start: Vector3 = world(previous); var end: Vector3 = world(point); var length_: float = start.distance_to(end)
 	var transform_ := Transform3D(Basis().scaled(Vector3.ZERO),end)
-	if safe_path and length_ > 1e-7:
+	if safe_path and length_ > 1e-7 and field.fluid_segment(previous,point):
 		var direction: Vector3 = (end-start).normalized()
 		var up := Vector3.RIGHT if absf(direction.dot(Vector3.UP)) > .99 else Vector3.UP
 		var orientation: Basis = Basis.looking_at(direction,up)

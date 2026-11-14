@@ -32,7 +32,8 @@ available for numerical/render verification as described below; the app button d
 
 ```bash
 node --import tsx tools/quality/native-field-review.mjs --project /path/project.json --scene /path/scene.glb --engine /path/godot
-godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/scene.glb --field=/path/baseline.aidf --field-sha=<recorded-sha256> --quality=normal --flow-count=1000
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/scene.glb --field=/path/baseline.aidf --field-sha=<recorded-sha256> --quality=normal --flow-count=4000
+node tools/quality/gpu-flow-review.mjs --engine /path/godot --scene /path/scene.glb --field /path/baseline.aidf --spec /path/spec.json
 ```
 
 The generator solves the actual project, captures the canonical inputs and compares native numerical
@@ -46,13 +47,27 @@ The reference uses cell-centred trilinear interpolation, midpoint RK2, quarter-c
 thin-face traversal and a finite step budget. It transports massless tracers through a steady field;
 it does not simulate dust or solve new CFD in Godot. A stationary field creates no invented motion.
 Native pause, 0.25–4× speed and 1,000/4,000/10,000/20,000 density controls affect visualization only.
-Heads and safe last-step tails use two persistent MultiMeshes. A stale command pauses and hides them.
+Forward+ and Mobile automatically use GPU compute, persistent particle buffers and two resident
+RGBA32F state textures. One static MultiMesh draws head discs and depth-tested trail ribbons;
+ordinary playback performs no position readback or per-particle CPU transform upload. Trails retain
+up to 0.08 simulation seconds and are hidden/reset when a straight chord would cross an obstacle.
+A stale command pauses and hides them. Compatibility uses the CPU reference and reports the fallback.
+`--flow-backend=cpu` forces that reference; `--flow-backend=gpu` refuses unsupported renderers.
 
-This is a CPU integration reference, not the final high-performance path. On the verified project,
-4,000 tracers needed approximately 117 ms for the sampled CPU update and approximately 121 ms per
-whole frame, despite approximately 12 ms of GPU render work. A GPU integration path is required.
-Normal/high/Compatibility movement, pause, speed, density, geometry/field preservation and actual
-visible pixels were exercised. These checks do not establish a full-site frame rate or Omniverse parity.
+The actual GPU implementation passed all 155 numerical queries against the CPU/web reference,
+including solid/corner/thin-face blocking; all six input-array hashes survived GPU upload exactly.
+Native tests verify head/temperature textures, projection, opaque depth, stationary fields, movement,
+pause, speed, density, stale hiding and owned device-resource release, including closing during startup.
+Diagnostic readback is explicit and used only by these tests.
+
+Sequential measurements on AMD Radeon 8060S at 1438×819, with the same source/camera/geometry:
+normal CPU 4k = 130.42 ms; normal GPU 4k = 9.07 ms; normal GPU 20k = 13.05 ms;
+high GPU 20k = 47.43 ms; high GPU 20k at 75% internal resolution = 29.40 ms whole-frame mean.
+CPU spheres/boxes and GPU billboards differ, so this compares complete tracer pipelines, not isolated
+compute speed. Viewport GPU timing may omit the external compute pass; CPU enqueue time is not GPU time.
+The review script runs scenes sequentially and retains reports, logs and actual images.
+The existing GI-related 7/14 texture-RID shutdown warning remains. These checks do not establish a
+full-site frame rate or Omniverse parity; the current camera composition and overbright surfaces need work.
 `--validate-only` checks a supplied field too, while always reporting `rendered: false`.
 
 ## Detailed renderer review

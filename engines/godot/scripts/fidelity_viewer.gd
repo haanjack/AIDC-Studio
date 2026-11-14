@@ -9,6 +9,7 @@ const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
 const Field = preload("res://scripts/fidelity_field.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
+const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
 var manifest: Dictionary = {}
 var imported: Node3D
@@ -70,6 +71,8 @@ var _flow_pause: CheckButton
 var _flow_speed: OptionButton
 var _flow_density: OptionButton
 var _flow_label: Label
+var _flow_backend: String = "auto"
+var _flow_fallback: String = ""
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -89,6 +92,7 @@ func _ready() -> void:
 		elif argument.begins_with("--field="): _field_path = argument.trim_prefix("--field=")
 		elif argument.begins_with("--field-sha="): _field_sha = argument.trim_prefix("--field-sha=")
 		elif argument.begins_with("--flow-count="): _flow_count = argument.trim_prefix("--flow-count=").to_int()
+		elif argument.begins_with("--flow-backend="): _flow_backend = argument.trim_prefix("--flow-backend=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -102,6 +106,8 @@ func _ready() -> void:
 		_failure("Render scale must be 0.5, 0.75, 1 or 1.25"); return
 	if _flow_count not in [1000,4000,10000,20000]:
 		_failure("Tracer density must be 1000, 4000, 10000 or 20000"); return
+	if _flow_backend not in ["auto","cpu","gpu"]:
+		_failure("Flow backend must be auto, cpu or gpu"); return
 	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
@@ -177,7 +183,7 @@ func _ready() -> void:
 	_navigation.configure(camera, imported, manifest)
 	_navigation.enabled = _capture_path.is_empty()
 	if not _field_path.is_empty():
-		var loaded: Dictionary = load_field(_field_path,_field_sha)
+		var loaded: Dictionary = await load_field(_field_path,_field_sha)
 		if not loaded.ok:
 			_failure(str(loaded.error)); return
 	_build_ui()
@@ -205,11 +211,25 @@ func load_field(path: String, expected_sha: String) -> Dictionary:
 	var checked: Dictionary = _read_field(path,expected_sha)
 	if not checked.ok: return checked
 	var candidate: Field = checked.candidate
-	var flow := Flow.new()
+	var use_gpu: bool = _flow_backend != "cpu" and RenderingServer.get_current_rendering_method() in ["forward_plus","mobile"]
+	if _flow_backend == "gpu" and not use_gpu: return {"ok":false,"error":"GPU field integration requires Forward+ or Mobile"}
+	_flow_fallback = "" if use_gpu or _flow_backend == "cpu" else "RenderingDevice unavailable; using CPU reference"
+	var flow: Node3D = GPUFlow.new() if use_gpu else Flow.new()
 	var prepared: Dictionary = flow.configure(candidate,_flow_count)
 	if not prepared.ok: flow.free(); return prepared
 	if _flow: _flow.free()
 	_flow = flow; add_child(_flow)
+	if use_gpu:
+		var began: int = Time.get_ticks_msec()
+		while not flow.gpu_ready and flow.gpu_error.is_empty() and Time.get_ticks_msec()-began < 15000: await get_tree().process_frame
+		if not flow.gpu_ready:
+			var reason: String = flow.gpu_error if not flow.gpu_error.is_empty() else "GPU field initialization timed out"
+			flow.free(); _flow = null
+			if _flow_backend == "gpu": return {"ok":false,"error":reason}
+			_flow_fallback = reason
+			flow = Flow.new(); prepared = flow.configure(candidate,_flow_count)
+			if not prepared.ok: flow.free(); return prepared
+			_flow = flow; add_child(flow)
 	return {"ok": true, "field": _flow.summary()}
 
 func _bridge_ready() -> void:
@@ -534,8 +554,11 @@ func _process(_delta: float) -> void:
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
 	if _flow_label and _flow:
 		var info: Dictionary = _flow.summary()
-		_flow_label.text = "Solved CFD · %s · %s\n%s · input %s\n%d tracers · %.2f s · %.1f ms CPU update\n20°C blue → 45°C red\nMassless steady-field tracers; not dust physics.%s" % [info.case,"converged" if info.converged else "NOT converged",info.solver_version,str(info.input_sha256).left(12),info.count,info.elapsed_seconds,info.last_update_cpu_ms,"\nSTALE — particles hidden" if _bridge_stale else ""]
+		var timing_scope: String = "CPU enqueue" if _flow is GPUFlow else "CPU update"
+		_flow_label.text = "Solved CFD · %s · %s\n%s · input %s\n%d tracers · %.2f s · %.2f ms %s\n20°C blue → 45°C red\nMassless steady-field tracers; not dust physics.%s" % [info.case,"converged" if info.converged else "NOT converged",info.solver_version,str(info.input_sha256).left(12),info.count,info.elapsed_seconds,info.last_update_cpu_ms,timing_scope,"\nSTALE — particles hidden" if _bridge_stale else ""]
 		if info.stationary: _flow_label.text += "\nNo moving fluid cells; no synthetic motion."
+		_flow_label.text += "\n"+str(info.execution)
+		if not _flow_fallback.is_empty(): _flow_label.text += "\nFallback: "+_flow_fallback
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()
