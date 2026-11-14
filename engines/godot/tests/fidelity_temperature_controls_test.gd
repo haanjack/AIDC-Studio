@@ -1,5 +1,6 @@
 extends SceneTree
 const Viewer=preload("res://scripts/fidelity_viewer.gd")
+const Analysis=preload("res://scripts/fidelity_analysis.gd")
 var output:String=""
 class InputGuard extends Node:
 	func _input(_event:InputEvent)->void:get_viewport().set_input_as_handled()
@@ -23,6 +24,8 @@ func _run()->void:
 	var field_id:int=viewer._flow.get_instance_id();var before:Dictionary=viewer._flow.summary()
 	var source:Array=_arrays(viewer._flow.field);var geometry:Dictionary=viewer._inspect(viewer.imported)
 	var checks:Dictionary={"actual_renderer":DisplayServer.get_name()!="headless","hidden_default":not viewer._temperature.visible and viewer._temperature.texture==null}
+	checks.analysis_isolated=viewer._flow._heads.layers==Analysis.LAYER and viewer._flow._heads.gi_mode==GeometryInstance3D.GI_MODE_DISABLED and viewer._temperature.plane.layers==Analysis.LAYER and viewer._reflection.cull_mask&Analysis.LAYER==0
+	if viewer._flow._tails:checks.cpu_trails_isolated=viewer._flow._tails.layers==Analysis.LAYER and viewer._flow._tails.gi_mode==GeometryInstance3D.GI_MODE_DISABLED
 	var records:Array=[];var visible_pixels:bool=false
 	# Tilt the actual exported inspection view downwards for the horizontal section.
 	var pose:Dictionary=viewer._initial_camera.duplicate(true);pose.position=pose.position.duplicate();pose.target=pose.target.duplicate()

@@ -1,6 +1,7 @@
 extends Node3D
 ## Exact cell temperatures from the validated field. One nearest-filtered texel per solver cell.
 const Field = preload("res://scripts/fidelity_field.gd")
+const Analysis = preload("res://scripts/fidelity_analysis.gd")
 var field: Field
 var mode: String = "hidden"
 var axis: int = 2
@@ -35,7 +36,7 @@ func configure(candidate: Field) -> void:
 	material = ShaderMaterial.new(); material.shader = load("res://shaders/fidelity_temperature.gdshader")
 	material.set_shader_parameter("opacity",opacity)
 	plane = MeshInstance3D.new(); plane.name = "SolvedGridTemperatureSection"; plane.material_override = material
-	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; plane.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	Analysis.configure_visual(plane)
 	add_child(plane); hide()
 
 func set_mode(value: String) -> void:

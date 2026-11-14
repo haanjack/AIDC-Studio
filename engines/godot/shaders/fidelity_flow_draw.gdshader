@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, skip_vertex_transform, fog_disabled, depth_draw_never;
+#include "res://shaders/fidelity_analysis.gdshaderinc"
 uniform sampler2D head_state : filter_nearest, repeat_disable;
 uniform sampler2D previous_state : filter_nearest, repeat_disable;
 uniform int state_width=256;
@@ -9,18 +10,13 @@ varying float opacity;
 varying vec2 local_uv;
 varying flat int is_tail;
 vec3 world_point(vec3 plan) { return vec3(plan.x,plan.z,-plan.y); }
-vec3 hsv_rgb(vec3 hsv) {
-    vec3 p=abs(fract(hsv.xxx+vec3(0.0,2.0/3.0,1.0/3.0))*6.0-3.0);
-    return hsv.z*mix(vec3(1.0),clamp(p-1.0,0.0,1.0),hsv.y);
-}
 void vertex() {
     ivec2 texel=ivec2(INSTANCE_ID%state_width,INSTANCE_ID/state_width);
     vec4 head=texelFetch(head_state,texel,0);
     vec4 previous=texelFetch(previous_state,texel,0);
     vec3 end_view=(VIEW_MATRIX*vec4(world_point(head.xyz),1.0)).xyz;
     vec3 start_view=(VIEW_MATRIX*vec4(world_point(previous.xyz),1.0)).xyz;
-    float fraction=clamp((head.w-temperature_range.x)/max(0.1,temperature_range.y-temperature_range.x),0.0,1.0);
-    tint=hsv_rgb(vec3((1.0-fraction)*0.667,0.95,1.0));
+    tint=aidc_temperature_rgb(head.w,temperature_range);
     is_tail=UV.x>1.5?1:0;
     local_uv=vec2(UV.x-(is_tail==1?2.0:0.0),UV.y);
     if(is_tail==0) {

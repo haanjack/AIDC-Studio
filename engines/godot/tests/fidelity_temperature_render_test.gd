@@ -1,6 +1,7 @@
 extends SceneTree
 const Field=preload("res://scripts/fidelity_field.gd")
 const Temperature=preload("res://scripts/fidelity_temperature.gd")
+const Analysis=preload("res://scripts/fidelity_analysis.gd")
 var output:String=""
 var viewport:SubViewport
 var camera:Camera3D
@@ -29,6 +30,7 @@ func _run()->void:
 		field.header={"inputSha256":"synthetic-input","hallId":"h","inputsJSON":JSON.stringify({"project":{"halls":[{"id":"h","width":2,"depth":2,"clearHeight":2}]},"options":{"includePlenum":false}})}
 		var mode:String=["x","y","z"][selected];var across:Array=[0,1] if selected==2 else ([0,2] if selected==1 else [1,2])
 		var section:=Temperature.new();viewport.add_child(section);section.configure(field);section.set_mode(mode);section.set_coordinate(.5);section.set_opacity(1)
+		checks[mode+"_illumination_isolated"]=section.plane.layers==Analysis.LAYER and section.plane.gi_mode==GeometryInstance3D.GI_MODE_DISABLED and section.plane.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var center:=Vector3.ONE;center[selected]=.5
 		var normal:=Vector3.ZERO;normal[selected]=1;var up:=Vector3.ZERO;up[across[1]]=1
 		camera.position=Temperature._world(center+normal*4);camera.look_at(Temperature._world(center),Temperature._world(up))
@@ -45,7 +47,7 @@ func _run()->void:
 				if row==1 and column==1:checks[key+"_opaque_depth"]= _distance(actual,original)<.01
 				elif field.solid[index]:checks[key+"_solid_hole"]= _distance(actual,original)<.01
 				else:
-					var expected_hue:float=(1-clampf((field.temperature[index]-20)/25,0,1))*.66
+					var expected_hue:float=Analysis.temperature_colour(field.temperature[index]).h
 					var hue_delta:float=absf(actual.h-expected_hue);hue_delta=minf(hue_delta,1-hue_delta)
 					checks[key+"_temperature_colour"]=hue_delta<.035 and actual.s>.35 and actual.v>.5
 				pixels.append({"cell":index,"temperature_c":field.temperature[index],"solid":field.solid[index],"pixel":[actual.r,actual.g,actual.b]})
@@ -54,7 +56,7 @@ func _run()->void:
 		checks[mode+"_alpha_blends"]=_distance(_pixel(blended,free),_pixel(baseline,free))>.02 and _distance(_pixel(blended,free),_pixel(full,free))>.02
 		backing.hide();obstacle.hide();section.set_opacity(1);camera.position=Temperature._world(center-normal*4);camera.look_at(Temperature._world(center),Temperature._world(up))
 		var rear:Image=await _capture(mode+"-rear")
-		var blue:Color=_pixel(rear,free);checks[mode+"_two_sided"]=absf(blue.h-.66)<.035 and blue.s>.35 and blue.v>.5
+		var blue:Color=_pixel(rear,free);checks[mode+"_two_sided"]=absf(blue.h-.667)<.035 and blue.s>.35 and blue.v>.5
 		records.append({"axis":mode,"pixels":pixels,"texture":section.record})
 		section.free();backing.free();obstacle.free()
 	var passed:bool=checks.values().all(func(value:bool)->bool:return value)

@@ -1,6 +1,7 @@
 extends Node3D
 ## Persistent batched heads/tails, driven only by the verified solved velocity field.
 const Field = preload("res://scripts/fidelity_field.gd")
+const Analysis = preload("res://scripts/fidelity_analysis.gd")
 var field: Field
 var positions := PackedVector3Array()
 var ages := PackedFloat32Array()
@@ -15,7 +16,7 @@ var blocked_steps: int = 0
 var budget_steps: int = 0
 var respawns: int = 0
 var update_ms: float = 0.0
-var temperature_range := Vector2(20,45)
+var temperature_range := Analysis.TEMPERATURE_RANGE
 var _random := RandomNumberGenerator.new()
 var _heads: MultiMeshInstance3D
 var _tails: MultiMeshInstance3D
@@ -48,7 +49,7 @@ func configure(candidate: Field, density: int = 4000) -> Dictionary:
 func _batch(title: String, mesh: Mesh) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new(); node.name = title
 	var multi := MultiMesh.new(); multi.transform_format = MultiMesh.TRANSFORM_3D; multi.use_colors = true; multi.mesh = mesh
-	node.multimesh = multi; node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.multimesh = multi; Analysis.configure_visual(node)
 	add_child(node)
 	return node
 
@@ -77,8 +78,7 @@ func _draw(particle: int, previous: Vector3, safe_path: bool) -> void:
 	var point: Vector3 = positions[particle]; var cell: int = field.fluid_cell(point)
 	var color := Color(0,0,0,0)
 	if cell >= 0:
-		var fraction: float = clampf((field.temperature[cell]-temperature_range.x)/maxf(.1,temperature_range.y-temperature_range.x),0,1)
-		color = Color.from_hsv((1-fraction)*.667,.95,1)
+		color = Analysis.temperature_colour(field.temperature[cell],temperature_range)
 		color.a = minf(.85,minf(ages[particle]*2,(lifetimes[particle]-ages[particle])*1.5))
 	_heads.multimesh.set_instance_transform(particle,Transform3D(Basis.IDENTITY,world(point)))
 	_heads.multimesh.set_instance_color(particle,color)

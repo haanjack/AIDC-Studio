@@ -10,6 +10,7 @@ const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
 const Field = preload("res://scripts/fidelity_field.gd")
 const Temperature = preload("res://scripts/fidelity_temperature.gd")
+const Analysis = preload("res://scripts/fidelity_analysis.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -373,6 +374,7 @@ func _lighting() -> void:
 	probe.position = probe_position
 	probe.size = probe_size
 	probe.interior = true; probe.box_projection = true
+	Analysis.configure_probe(probe)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
 	_reflection = probe
@@ -462,6 +464,7 @@ func _set_profile(value: String) -> void:
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
 	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
 	features.fallback = bool(features.fallback) or bool(features.light_model_fallback)
+	features.analysis_layer = Analysis.LAYER; features.reflection_capture_mask = _reflection.cull_mask
 	_apply_mesh_lod(_mesh_lod_mode)
 	# A one-shot probe captured before a GI change would retain stale reflections.
 	_reflection.update_mode = ReflectionProbe.UPDATE_ALWAYS

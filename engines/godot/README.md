@@ -41,7 +41,7 @@ Actual Electron development-app verification of the normal worker result plus al
 This also checks exact array hashes, physical containment changes, stale hiding and app-owned shutdown.
 Packaged-EXE execution remains subject to the separately recorded Windows Device Guard block.
 
-## Numerical field reference (CLI prototype)
+## Numerical field playback
 
 ```bash
 node --import tsx tools/quality/native-field-review.mjs --project /path/project.json --scene /path/scene.glb --engine /path/godot
@@ -93,6 +93,10 @@ both the requested section coordinate and the containing cell centre/grid spacin
 the original float32 Celsius value and solid mask, with nearest filtering and no invented subcell
 interpolation. The 20°C blue → 32.5°C green → 45°C red palette is separate from cable conventions.
 Solid cells are discarded, ordinary opaque depth testing stays enabled, and both sides are visible.
+CPU/GPU tracers and sections share the same temperature palette. Analysis geometry uses a reserved
+visual layer, disables GI/shadow contribution and is excluded from physical reflection-probe capture.
+It remains visible to the inspection camera; toggling an analysis overlay cannot leave its colours
+in the probe's static cubemap after hiding it.
 
 The plane is cropped to the captured hall/return-plenum domain, including a partial final grid cell;
 its UVs retain the original metric cell spacing. This avoids stretching a rounded-up CFD grid to fit
@@ -104,6 +108,7 @@ its uploaded data. Scene/field and section texture hashes are retained in native
 ```bash
 godot --headless --path engines/godot --script res://tests/fidelity_temperature_test.gd
 godot --path engines/godot --script res://tests/fidelity_temperature_render_test.gd -- --output=/path/temperature-pixels
+godot --path engines/godot --script res://tests/fidelity_analysis_reflection_test.gd -- --output=/path/analysis-reflection
 godot --path engines/godot --script res://tests/fidelity_temperature_controls_test.gd -- --handoff=/path/scene.glb --field=/path/field.aidf --flow-backend=gpu --output=/path/temperature-controls
 ```
 

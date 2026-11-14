@@ -53,7 +53,7 @@ func _on_initialized(result: Dictionary) -> void:
 	var size_: Vector3 = Vector3(field.dims.x,field.dims.z,field.dims.y)*field.cs
 	multi.custom_aabb = AABB(Vector3(field.origin.x,field.origin.z,-field.origin.y-size_.z),size_).grow(.05)
 	_heads = MultiMeshInstance3D.new(); _heads.name = "GPU resident CFD heads and paths"; _heads.multimesh = multi
-	_heads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Analysis.configure_visual(_heads)
 	add_child(_heads)
 	gpu_ready = true
 	set_density(count)

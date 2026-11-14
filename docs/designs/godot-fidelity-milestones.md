@@ -65,6 +65,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b4 | GPU-resident tracer integration | Actual GPU numerical/input-hash/control/projection/depth tests and sequential whole-frame measurements | `f22412b` |
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
+| G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current + five selected cases verified; full snapshot refresh |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
@@ -983,6 +984,44 @@ and zero page errors all passed. These example heights are not applied to the us
 
 This is an analysis-overlay milestone. Physical CFD validation, underfloor supply/service porosity,
 reference equivalence, remaining rendering/navigation/sound work and packaged delivery remain open.
+
+## G5b7 analysis illumination isolation and a shared palette
+
+CPU tracer heads/trails, GPU tracer glyphs and the temperature section now use reserved visual
+layer 20, with GI and shadow contribution disabled. Physical ReflectionProbe capture excludes that
+layer while the ordinary inspection camera retains it. This prevents an analysis overlay from
+becoming part of a static cubemap during a quality/GI refresh. It does not disable physical equipment
+reflections or alter the light rig, scene assets, dimensions, engineering inputs or field arrays.
+The two GPU draw shaders share one colour include, matching the existing CPU tracer HSV recipe;
+this also corrects the initially lighter section palette to agree with the tracers.
+
+Actual root-viewport metallic-sphere positive controls passed on Forward+ and Compatibility:
+`_workspace/analysis-isolation/forward-final/` and `compatibility-final/`.
+The reflected sample is red when the analysis layer is deliberately included, white when only the
+physical white panel is captured, unchanged white when the excluded overlay turns blue, and green
+when the actual physical panel turns green. The panels are behind the camera, so this checks cubemap
+reflections rather than direct visibility. The refresh sequence matches the viewer's current probe
+refresh. The probe's own metallic test target is excluded from capture to avoid self-reflection.
+These checks establish layer isolation, not complete local-probe coverage or colourimetric parity.
+
+The shared-palette three-axis GPU probes passed on both renderers at
+`_workspace/analysis-isolation/temperature-render-forward/` and `temperature-render-compatibility/`,
+retaining known Celsius hues, solid discard, opaque depth, two-sided viewing and alpha blending.
+The actual low-ceiling UI reviews at `temperature-controls-forward/` and
+`temperature-controls-compatibility/` also passed normal/high sections, CPU/GPU layer and GI flags,
+all six unchanged array hashes, particle/geometry invariants and stale hiding. Their PNGs were
+inspected. Production Forward+ playback retains zero diagnostic readbacks. The numerical section
+tests still pass. The actual GPU flow control regression at
+`_workspace/analysis-isolation/gpu-flow.json` passed lossless upload of all six arrays, movement,
+pause/speed, 1k/4k/10k/20k density, projection, opaque occlusion, field preservation across quality,
+stale hiding, stationary fields and resource cleanup (8 buffers / 2 images), including pending init.
+Its 30 diagnostic readbacks are explicit QA probes; ordinary playback still performs none. The compute
+kernel and its numerical algorithm were not edited, so the unchanged 155-query suite was not rerun.
+
+Known seven-texture probe shutdown warnings and the existing fourteen-texture warning in the extended
+GPU-control fixture remain. The isolated section shader probes add no warning. Local aisle probes,
+sound/optional DOF, broader spatial/performance work, upstream liquid binding, reference equivalence
+and packaged/platform delivery remain required; this is not completion of the overall goal.
 
 ## Primary technical references
 
