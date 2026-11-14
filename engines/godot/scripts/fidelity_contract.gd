@@ -94,6 +94,17 @@ static func read_handoff(path: String) -> Dictionary:
 	if not is_finite(near_m) or not is_finite(far_m) or near_m <= 0 or far_m <= near_m:
 		return {"ok": false, "error": "Invalid camera clipping planes"}
 	var output: Dictionary = embedded_review.get("output", {})
+	var views: Variant = embedded_review.get("views")
+	if not views is Dictionary or views.is_empty() or views.size() > 64: return {"ok":false,"error":"Invalid review viewpoints"}
+	for key: Variant in views:
+		var pose: Variant = views[key]
+		if not key is String or key.length() > 80 or not pose is Dictionary or not finite_vector(pose.get("position")) or not finite_vector(pose.get("target")): return {"ok":false,"error":"Invalid review viewpoint"}
+		var pose_up: Vector3 = vector(pose.get("up",camera.get("up",[0,1,0]))) if finite_vector(pose.get("up",camera.get("up",[0,1,0]))) else Vector3.ZERO
+		if pose_up.cross(vector(pose.target)-vector(pose.position)).length() < 0.000001: return {"ok":false,"error":"Invalid review viewpoint orientation"}
+		if vector(pose.target).distance_to(vector(pose.position)) < 0.0001: return {"ok":false,"error":"Invalid review viewpoint target"}
+		if pose.has("verticalFovDeg") and (not (pose.verticalFovDeg is int or pose.verticalFovDeg is float) or not is_finite(float(pose.verticalFovDeg)) or float(pose.verticalFovDeg) <= 5 or float(pose.verticalFovDeg) >= 140): return {"ok":false,"error":"Invalid review viewpoint field of view"}
+		var view_near: Variant = pose.get("nearM",near_m); var view_far: Variant = pose.get("farM",far_m)
+		if not (view_near is int or view_near is float) or not (view_far is int or view_far is float) or not is_finite(float(view_near)) or not is_finite(float(view_far)) or float(view_near) <= 0 or float(view_far) <= float(view_near): return {"ok":false,"error":"Invalid review viewpoint clipping planes"}
 	for key in ["width", "height"]:
 		var size_: int = int(output.get(key, 0))
 		if size_ < 1 or size_ > 16384:

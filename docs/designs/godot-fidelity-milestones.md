@@ -736,6 +736,33 @@ open; numerical uniform-grid boundary approximation remains. Current camera/glas
 lighting/reference comparison, native temperature slices, sound, remaining navigation/performance,
 packaging-policy and platform requirements are not closed by this review.
 
+## G3c physical inspection viewpoints
+
+The native export now identifies actual GPU cabinet envelopes, front directions and adjacent
+containment corridors in world coordinates. Short closed-door aisles no longer fail an unrelated
+3 m empty-runway rule. Named views expose the GPU aisle, service row, focused rack front and
+rear. An automatic hot-aisle export starts at a collision-free service face when available, so the
+upper GPU tray, middle RDMA tier and lower host connectors can be inspected immediately. A valid
+existing interior camera is preserved. No-containment comparisons retain aisle hints without
+creating phantom panels. Equipment dimensions, placement and solved-field arrays do not change.
+
+Both readers validate named poses, orientation, FOV and clipping before the native selector uses
+them. The native CLI also accepts an explicit named view. Actual Electron + Godot review:
+`_workspace/viewpoint-review/2026-11-14T17-47-36-064Z/viewpoint-review.json`.
+Six GPU racks in an isolated 3.6 m clear review room opened at central cabinet `eq-du01-a-02`.
+All five view controls exited walking and restored exact exported positions/directions/FOVs,
+with free capsule spawn points and unchanged 7,672 physical instances / 8,379,228 triangles /
+189 mapped materials. Seven sequential normal/high/Compatibility captures retained the source
+hash and physical geometry. The deterministic pose suite now consumes unrelated desktop input;
+the existing native input/physics suite remains separate. Twenty-one focused tests, typecheck
+and the production build passed. Electron and its owned native process closed normally.
+
+Captured service-row normal/high mean luminance was 0.140/0.491; the hot aisle was 0.043/0.333.
+Inspection found a substantial lighting-model mismatch, excessive bright glass/metal in high mode,
+continuous containment blanking veiling the rear faces, and disconnected front DLC sockets.
+These captures establish accessible inspection views, not reference visual equivalence. Lighting,
+physical blanking gaps, exterior coolant detail and the previously listed open requirements remain.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)

@@ -11,7 +11,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { exportSceneGlb } from './assets/exportGlb.ts';
 import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance, type Project } from '@aidc/core';
 import { projectReviewRecipe } from './assets/reviewRecipe.ts';
-import { nativeInteriorCamera } from './assets/nativeCamera.ts';
+import { nativeInteriorViews } from './assets/nativeCamera.ts';
 import { GraphicsDetailOverride } from './GraphicsDetail.tsx';
 import { Airflow } from './Airflow.tsx';
 import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
@@ -232,9 +232,12 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, f
         if (!hall) throw new Error('Scene hall is missing');
         const position = camera.getWorldPosition(new THREE.Vector3()), target = camera.getWorldDirection(new THREE.Vector3()).add(position);
         const sourceCamera = { position: position.toArray(), target: target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).toArray(), verticalFovDeg: camera.fov, nearM: camera.near, farM: camera.far };
-        const containments = containmentMode === 'none' ? [] : project.containments.filter(c => c.hallId === hallId);
-        const aidcReview = projectReviewRecipe(options.native ? nativeInteriorCamera(current, sourceCamera, hall, containments) : sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
-        const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera }, ...(options.analysis ? { aidcAnalysisContext: options.analysis } : {}) } : {}) }, { interior: options.native });
+        const aisleHints = project.containments.filter(c => c.hallId === hallId);
+        const containments = containmentMode === 'none' ? [] : aisleHints;
+        const nativeViews = options.native ? nativeInteriorViews(current,sourceCamera,hall,containments,aisleHints) : undefined;
+        const aidcReview = projectReviewRecipe(nativeViews?.camera ?? sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
+        if (nativeViews) aidcReview.views = nativeViews.views;
+        const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera, selection:nativeViews!.selection, aisleId:nativeViews!.aisleId, focusId:nativeViews!.focusId }, ...(options.analysis ? { aidcAnalysisContext: options.analysis } : {}) } : {}) }, { interior: options.native });
         if (captured.project !== context.current.project || captured.hallId !== context.current.hallId) throw new Error('Project changed while exporting the scene.');
         return buffer;
         } finally { if (options.native) finishNative(); }

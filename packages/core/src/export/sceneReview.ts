@@ -25,7 +25,7 @@ export interface ReviewRecipe {
   axes: 'glTF-y-up';
   view: ReviewView | 'project';
   camera: ReviewCamera;
-  views: Record<string, { position: number[]; target: number[] }>;
+  views: Record<string, { position: number[]; target: number[]; up?: number[]; verticalFovDeg?: number }>;
   output: { width: number; height: number };
   quality: ReviewGraphicsOptions & { effectiveDpr: number };
   representation: 'generic-visual-reference' | 'project-hall';
@@ -104,6 +104,11 @@ export function inspectSceneGlb(bytes: Uint8Array) {
     if (!recorded.project || recorded.representation !== 'project-hall') throw new Error('Missing project review context');
     projectReviewRecipe(recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr, recorded.project);
   } else reviewRecipe(recorded.view, recorded.camera, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr);
+  if (!recorded.views || typeof recorded.views !== 'object' || Array.isArray(recorded.views) || !Object.keys(recorded.views).length || Object.keys(recorded.views).length > 64) throw new Error('Invalid review viewpoints');
+  for (const [name, pose] of Object.entries(recorded.views)) {
+    if (name.length > 80 || !pose || typeof pose !== 'object') throw new Error('Invalid review viewpoint');
+    reviewRecipe('aisle', { ...recorded.camera, ...pose }, recorded.output.width, recorded.output.height, recorded.quality, recorded.quality.effectiveDpr);
+  }
   const analyses = nodes.filter(n => n.extras?.aidcAnalysisContext !== undefined).map(n => n.extras.aidcAnalysisContext);
   if (analyses.length > 1) throw new Error('Multiple native analysis contexts');
   const analysis = analyses.length ? validateNativeAnalysisContext(analyses[0]) : undefined;

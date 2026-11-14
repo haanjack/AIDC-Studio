@@ -73,6 +73,7 @@ var _flow_density: OptionButton
 var _flow_label: Label
 var _flow_backend: String = "auto"
 var _flow_fallback: String = ""
+var _view_requested: String = ""
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -93,6 +94,7 @@ func _ready() -> void:
 		elif argument.begins_with("--field-sha="): _field_sha = argument.trim_prefix("--field-sha=")
 		elif argument.begins_with("--flow-count="): _flow_count = argument.trim_prefix("--flow-count=").to_int()
 		elif argument.begins_with("--flow-backend="): _flow_backend = argument.trim_prefix("--flow-backend=")
+		elif argument.begins_with("--view="): _view_requested = argument.trim_prefix("--view=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -113,6 +115,8 @@ func _ready() -> void:
 	if not read.ok:
 		_failure(str(read.error)); return
 	manifest = read.manifest
+	if not _view_requested.is_empty() and not manifest.review.views.has(_view_requested):
+		_failure("Unknown review viewpoint"); return
 	cable_colors = read.cable_colors
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
@@ -173,7 +177,9 @@ func _ready() -> void:
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(camera); camera.make_current()
 	_initial_camera = manifest.review.camera
-	_apply_camera(_initial_camera)
+	var initial_pose: Dictionary = _initial_camera.duplicate(true)
+	if not _view_requested.is_empty(): initial_pose.merge(manifest.review.views[_view_requested],true)
+	_apply_camera(initial_pose)
 	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
 	add_child(world)
 	_lighting()
@@ -495,7 +501,7 @@ func _build_ui() -> void:
 	views.disabled = not _capture_path.is_empty()
 	var names: Array = manifest.review.views.keys()
 	for view: String in names: views.add_item(view.capitalize())
-	views.select(maxi(0, names.find(manifest.review.view)))
+	views.select(maxi(0, names.find(_view_requested if not _view_requested.is_empty() else manifest.review.view)))
 	views.item_selected.connect(func(index: int):
 		var pose: Dictionary = _initial_camera.duplicate(true)
 		pose.merge(manifest.review.views[names[index]], true)
@@ -598,6 +604,7 @@ func _capture() -> void:
 			luminance_min = minf(luminance_min, luminance); luminance_max = maxf(luminance_max, luminance); luminance_sum += luminance
 	var report := {
 		"schema": "aidc.godot-render/1", "rendered": true, "engine": Engine.get_version_info(),
+		"viewpoint": _view_requested if not _view_requested.is_empty() else manifest.review.view,
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
 		"field": _flow.summary() if _flow else {},
