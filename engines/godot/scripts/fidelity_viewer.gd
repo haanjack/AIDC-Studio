@@ -50,6 +50,9 @@ var _light_specs: Array = []
 var _light_nodes: Array[Light3D] = []
 var _navigation: Node3D
 var _walk_button: CheckButton
+var _view_options: OptionButton
+var _scale_options: OptionButton
+var _render_scale: float = 1.0
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -62,6 +65,7 @@ func _ready() -> void:
 		elif argument.begins_with("--gi-cache="): _gi_cache_directory = argument.trim_prefix("--gi-cache=")
 		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
 		elif argument.begins_with("--light-model="): _light_model_requested = argument.trim_prefix("--light-model=")
+		elif argument.begins_with("--render-scale="): _render_scale = argument.trim_prefix("--render-scale=").to_float()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -71,6 +75,8 @@ func _ready() -> void:
 		_failure("Light gain must be between 0.25 and 8"); return
 	if _light_model_requested not in ["auto", "spot", "area"]:
 		_failure("Unknown light model"); return
+	if _render_scale not in [0.5,0.75,1.0,1.25]:
+		_failure("Render scale must be 0.5, 0.75, 1 or 1.25"); return
 	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
@@ -124,6 +130,7 @@ func _ready() -> void:
 	var usable: Vector2i = DisplayServer.screen_get_usable_rect().size
 	get_window().size = Vector2i(mini(output_size.x, int(usable.x * 0.9)), mini(output_size.y, int(usable.y * 0.9)))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_apply_render_scale(_render_scale)
 	camera = Camera3D.new()
 	camera.name = "ReviewCamera"
 	camera.near = 0.02; camera.far = 150.0
@@ -309,8 +316,17 @@ func _set_profile(value: String) -> void:
 	await RenderingServer.frame_post_draw
 	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
 	_gi_preparing = false
-	if _quality_options: _quality_options.disabled = false
-	if _gi_options: _gi_options.disabled = not advanced
+	if _quality_options: _quality_options.disabled = not _capture_path.is_empty()
+	if _gi_options: _gi_options.disabled = not advanced or not _capture_path.is_empty()
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _apply_render_scale(value: float) -> void:
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = value
+	_render_scale = get_viewport().scaling_3d_scale
+	# Resolution is a raster setting; it never changes the camera, geometry, GI key or solver.
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -343,7 +359,16 @@ func _build_ui() -> void:
 		_gi_requested = gi_names[index]
 		_set_profile(profile))
 	box.add_child(gi)
+	_scale_options = OptionButton.new()
+	var scales: Array[float] = [0.5,0.75,1.0,1.25]
+	for scale_: float in scales: _scale_options.add_item("3D resolution · %d%%" % roundi(scale_*100))
+	_scale_options.select(scales.find(_render_scale))
+	_scale_options.disabled = not _capture_path.is_empty()
+	_scale_options.item_selected.connect(func(index: int): _apply_render_scale(scales[index]))
+	box.add_child(_scale_options)
 	var views := OptionButton.new()
+	_view_options = views
+	views.disabled = not _capture_path.is_empty()
 	var names: Array = manifest.review.views.keys()
 	for view: String in names: views.add_item(view.capitalize())
 	views.select(maxi(0, names.find(manifest.review.view)))
@@ -363,7 +388,7 @@ func _build_ui() -> void:
 	help.text = "Walk: WASD · RMB look · Shift faster · Esc exit\nInspect: LMB orbit · RMB pan · wheel zoom" if _navigation.reason.is_empty() else _navigation.reason
 	help.add_theme_font_size_override("font_size", 12); box.add_child(help)
 	status_label = Label.new(); box.add_child(status_label)
-	var reset := Button.new(); reset.text = "Restore exported camera"; reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
+	var reset := Button.new(); reset.text = "Restore exported camera"; reset.disabled = not _capture_path.is_empty(); reset.pressed.connect(func(): _apply_camera(_initial_camera)); box.add_child(reset)
 	if not cable_colors.is_empty():
 		var legend := Label.new(); legend.text = "Cable colour convention"; box.add_child(legend)
 		for role: String in cable_colors:
@@ -390,7 +415,7 @@ func _process(_delta: float) -> void:
 		if _capture_path.is_empty() and _wall_ms.size() > 240:
 			_wall_ms.pop_front(); _gpu_ms.pop_front(); _cpu_ms.pop_front()
 	if status_label:
-		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights), "\nCapability fallback" if features.fallback else ""]
+		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights · %d%% 3D%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights),roundi(_render_scale*100), "\nCapability fallback" if features.fallback else ""]
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()
@@ -432,6 +457,7 @@ func _capture() -> void:
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
+		"resolution": {"render_scale": _render_scale,"filter":"bilinear","internal_pixels_estimate":[floori(image.get_width()*_render_scale),floori(image.get_height()*_render_scale)]},
 		"timing": {"samples": _wall_ms.size(), "warmup_min_seconds": 4, "warmup_min_frames": 120, "warmup_actual_ms": _warmup_elapsed_ms, "sample_elapsed_ms": float(Time.get_ticks_usec() - _sample_started_usec) / 1000.0, "frame_mean_ms": total / _wall_ms.size(), "frame_p50_ms": sorted[int(sorted.size() * 0.5)], "frame_p95_ms": sorted[int(sorted.size() * 0.95)], "frame_max_ms": sorted.back(), "gpu_mean_ms": gpu_total / _gpu_ms.size(), "render_cpu_mean_ms": cpu_total / _cpu_ms.size()},
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"image_luminance": {"min": luminance_min, "max": luminance_max, "mean": luminance_sum / (64 * 36)},

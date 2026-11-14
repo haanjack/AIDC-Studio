@@ -29,9 +29,12 @@ func _run() -> void:
 		key = viewer._gi_record.key
 		passed = passed and viewer._voxel.visible and not viewer.environment.sdfgi_enabled and viewer._gi_record.state == "hit"
 		var voxel_id: int = viewer._voxel.get_instance_id()
-		var view_controls: OptionButton
-		for candidate: Node in viewer.ui.find_children("*", "OptionButton", true, false):
-			if candidate != viewer._quality_options and candidate != viewer._gi_options: view_controls = candidate
+		var view_controls: OptionButton = viewer._view_options
+		viewer._scale_options.select(0); viewer._scale_options.item_selected.emit(0)
+		await process_frame
+		passed = passed and viewer._render_scale == .5 and viewer._voxel.get_instance_id() == voxel_id and viewer._gi_record.key == key
+		viewer._scale_options.select(2); viewer._scale_options.item_selected.emit(2)
+		await process_frame
 		var previous: Vector3 = viewer.camera.position
 		if view_controls.item_count > 1:
 			view_controls.select(1); view_controls.item_selected.emit(1)

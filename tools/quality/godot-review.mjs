@@ -17,13 +17,14 @@ function metadataEqual(actual,expected){
   }else assert.equal(actual,expected);
 }
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},'render-scale':{type:'string',default:'1'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(['auto','ambient','sdfgi','voxel'].includes(values.gi));
 assert.ok([64,128,256].includes(Number(values['gi-subdivisions'])));
 assert.ok(Number(values['light-gain'])>=.25&&Number(values['light-gain'])<=8);
 assert.ok(['auto','spot','area'].includes(values['light-model']));
+assert.ok([.5,.75,1,1.25].includes(Number(values['render-scale'])));
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
 const engine = resolve(values.engine), handoffPath = resolve(values.handoff), direct = handoffPath.toLowerCase().endsWith('.glb');
 let manifest = direct ? null : JSON.parse(await readFile(handoffPath, 'utf8'));
@@ -66,6 +67,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   if(values['gi-cache'])args.push(`--gi-cache=${resolve(values['gi-cache'])}`);
   args.push(`--light-gain=${values['light-gain']}`);
   args.push(`--light-model=${values['light-model']}`);
+  args.push(`--render-scale=${values['render-scale']}`);
   console.log(`[godot] Actual desktop ${quality} render started`);
   let log = '';
   const exit = await new Promise((done, reject) => {
@@ -120,6 +122,9 @@ if (!testedDrivers.has(driver ?? 'default')) {
     }
   }
   assert.equal(report.features.gi_requested,values.gi);
+  assert.equal(report.features.requested_profile,quality);
+  assert.equal(report.resolution.render_scale,Number(values['render-scale']));
+  assert.equal(report.resolution.filter,'bilinear');
   assert.equal(report.features.light_model_requested,values['light-model']);
   assert.equal(report.features.area_lights,report.resolved_lights.filter(light=>light.type==='area').length);
   if(report.features.renderer!=='forward_plus'||values['light-model']==='spot'||(values['light-model']==='auto'&&quality==='normal'))assert.equal(report.features.area_lights,0);

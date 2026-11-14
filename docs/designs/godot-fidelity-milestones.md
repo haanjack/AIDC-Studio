@@ -57,6 +57,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
+| G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -414,6 +415,44 @@ comparison, not a real-time benchmark. Ten focused TypeScript tests, six Python 
 typecheck and the web production build passed. Omniverse parity, complete interior handoff from
 cutaway views, remaining G3 work and native CFD/app integration are not established by this stage.
 
+## G6a native 3D resolution
+
+The native selector and `--render-scale=0.5|0.75|1|1.25` expose a raster tradeoff independently
+of the quality profile. The final viewport/PNG dimensions and 2D UI remain unchanged; bilinear
+scaling changes only the internal 3D buffer. Default stays 100%. Cameras, engineering dimensions,
+render geometry and the numerical grid are not scaled. Lower values visibly reduce fine detail.
+The sidecar labels internal pixels as an estimate rather than claiming an unavailable exact API.
+
+The installed engine does not expose the initially considered `viewport_get_render_scene_buffers`
+method. Validation instead encodes the actual spatial shader `VIEWPORT_SIZE` into real pixels.
+This independently proves the internal resolution changes at 50/75/100/125%, while output remains
+320×180. Readback is approximate because of colour encoding. Actual Vulkan and OpenGL probes
+and controls passed at `_workspace/scaling-review/2026-11-14T10-24-48-845Z/`.
+
+The same source `3aa76d5e1c71ee9e2aa190f88fbd156fd571f0bcea0083cccbaec6ec7043898f`
+was captured at 2157×1512 in both profiles. Camera, materials, all 704 physical instances /
+6,429,100 triangles, 53 native batches and source hash agree across scales. Actual images were
+inspected: 50% is softer and is not presented as full-resolution fidelity. Same-run GPU means on
+AMD Radeon 8060S:
+
+| Internal scale | Normal | High / area / SDFGI |
+| --- | --- | --- |
+| 50% | 11.20 ms | 17.63 ms |
+| 75% | 12.86 ms | 22.84 ms |
+| 100% | 15.23 ms | 29.68 ms |
+
+These are short stationary measurements; earlier-session timing fluctuated substantially and
+cannot be compared as if conditions were constant. No full-facility or walking FPS is promised.
+125% was exercised by the real shader/UI tests, not included in this performance table.
+The GI controls test was rerun against the verified project cache and confirms that resolution
+changes preserve the same VoxelGI instance/key without a bake. Its sampled texture memory stayed
+stable at 1,356,418,160 bytes. The existing 14-texture-RID shutdown warning remains. Project
+navigation normal/high/Compatibility again passed 11 checks per mode at
+`_workspace/hall-scaling-navigation/2026-11-14T10-29-15-496Z/`.
+The full project also passed a 50% Compatibility capture at
+`_workspace/scaling-compatibility-render/2026-11-14T10-31-20-329Z/`. Automated captures freeze
+quality/GI/resolution/view controls to prevent conditions changing during measurement.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -427,3 +466,4 @@ cutaway views, remaining G3 work and native CFD/app integration are not establis
 - [GLTFDocument runtime import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html)
 - [CharacterBody3D collision movement](https://docs.godotengine.org/en/stable/classes/class_characterbody3d.html)
 - [Unscaled mouse motion](https://docs.godotengine.org/en/stable/classes/class_inputeventmousemotion.html)
+- [Viewport 3D scaling](https://docs.godotengine.org/en/stable/classes/class_viewport.html)

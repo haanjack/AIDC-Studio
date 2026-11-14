@@ -80,6 +80,24 @@ requires editor baking and UV2 preparation; its bake method is not exposed in th
 It is not offered as a runtime option for editable project handoffs. No LightmapGI bake,
 image-quality or performance result is claimed.
 
+### 3D resolution
+
+The **3D resolution** selector offers 50%, 75%, 100% and 125%. It changes the internal 3D
+raster buffer, keeping the window/output PNG dimensions and 2D controls intact. Lower scales
+reduce fine detail and GPU work; 125% supersamples at a higher cost. Bilinear filtering is used
+on the verified Vulkan and OpenGL routes. This setting does not resize equipment, change the
+camera/solver grid or rebake GI. Quality and resolution are independent choices; default is 100%.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --quality=high --render-scale=0.75
+node tools/quality/scaling-review.mjs --engine /path/to/godot --handoff /path/project.glb
+```
+
+`godot-review.mjs --render-scale 0.5|0.75|1|1.25` preserves the requested output/camera checks
+and reports the actual scale property, filter and an explicitly estimated internal pixel size.
+The scaling test separately reads the real 3D shader's `VIEWPORT_SIZE` through rendered pixels,
+so an accepted property value alone cannot prove that a backend actually scales its buffer.
+
 Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
 resolved hall cable convention. Wide browser lines become standard 3D line segments. Instanced
 parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_instancing` extension;
