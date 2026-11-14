@@ -64,6 +64,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b3 | Native numerical-field reference | Lossless actual baseline, numerical comparison, visible GPU tracers and controls; CPU bottleneck measured | See numerical-field stage below |
 | G5b4 | GPU-resident tracer integration | Actual GPU numerical/input-hash/control/projection/depth tests and sequential whole-frame measurements | `f22412b` |
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
+| G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current + five selected cases verified; full snapshot refresh |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
@@ -923,6 +924,65 @@ short of 60 FPS on this PC. Compatibility is a capability fallback, not a speed 
 Spatial culling, moving-camera budgets, full-facility load, local reflections, upstream coolant binding,
 native temperature slices and the previously listed delivery requirements remain open. The known
 seven-texture RID exit warning is unchanged. This milestone is progress, not completion.
+
+## Conservative source-occlusion experiment
+
+After G6b, a separate prototype used only closed opaque source meshes, exact shared-position edge
+checks, retained source triangles inset by 1 mm, a 0.015 m² minimum triangle area and a camera-inside
+guard. It never used rack/collision envelopes as occluders or filled perforations with nominal boxes.
+The current source supplied 3,250 occluder triangles from 142 instances, prepared in about 0.74 s.
+Evidence: `_workspace/occlusion-review/probe-normal/`, `probe-high/` and their adjacent logs;
+the isolated implementation remains under `_workspace/occlusion_source_subset.gd`.
+
+Normal off/on/off images were pixel-identical in all four poses. Service-row draws changed from
+624 to 494, but whole-frame means were 22.16 / 22.68 / 22.82 ms. The aisle showed a small benefit,
+18.47 / 17.23 / 17.79 ms, with no consistent gain across the other poses. High service row measured
+65.91 / 64.28 / 65.72 ms; high toggles also changed pixels beyond repeated-full temporal noise
+(near-front luma RMS 1.40 versus 0.051). Those changes were not visually accepted as equivalent.
+No source-occlusion switch or default is shipped from this experiment. Further spatial treatment of
+broad merged cable/tray bounds and moving-camera validation is needed before accepting this path.
+
+## G5b6 solved temperature sections
+
+The native viewer now offers an optional horizontal XY or vertical XZ/YZ temperature section from
+the exact validated scene/field pair. Default is hidden. Position, opacity, requested coordinate,
+containing cell centre and actual grid spacing are visible. Each nearest-filtered RGF texel stores
+the original float32 Celsius value and solid mask. It uses the tracer palette (20°C blue / 32.5°C
+green / 45°C red), independent of cable conventions. Solids are discarded; ordinary opaque depth
+testing and two-sided viewing remain active. These are cell values, not a new CFD solution or
+invented subcell interpolation. A partial top/edge grid cell is cropped using matching metric UVs,
+so the rounded numerical domain does not stretch the section past the captured physical domain.
+
+The numerical test verifies each orientation with a nonzero origin, exact temperature/mask values,
+coordinate conversion, partial-height UVs, bounded positions, opacity, same-cell texture reuse,
+stale rejection and unchanged source arrays. Actual GPU shader probes passed on Forward+ and
+OpenGL Compatibility, including known Celsius hues, solid holes, an opaque foreground obstacle,
+alpha blending and reverse-face viewing in all three orientations:
+`_workspace/temperature-review/render-forward/` and `render-compatibility/`.
+
+Actual low-ceiling source/field UI reviews in `_workspace/temperature-review/forward-final/` and
+`compatibility/` passed both normal/high selections and all section orientations. PNGs were inspected.
+The field SHA256 remains `6350f5a214018750b85afbd714ca3050bf2181576497f943bbe868bc7c1c0b2f`;
+all six field-array hashes, the 4,000 paused tracers, elapsed state, field object and physical geometry
+remain unchanged. Forward+ retains GPU-resident playback and zero diagnostic readbacks; Compatibility
+explicitly retains its CPU reference fallback. The represented 12 × 23.4 × 3.4 m domain is cropped
+from a 12 × 23.5 × 3.5 m numerical grid at 0.5 m spacing. The selected 1.70 m horizontal plane reports
+its 1.75 m cell centre. A real stale command hides both tracers and the section, including attempts
+to reselect the section, and disables analysis controls. The known Forward+ seven-texture exit
+warning remains unchanged; no new warning appeared in the isolated temperature shader probes.
+
+Fresh actual development Electron regression:
+`_workspace/temperature-review/desktop-height/2026-11-14T19-50-36-585Z/height-review.json`.
+The app solved its current 3 m clear / 0.4 m return-plenum case and opened all 6,222 current physical
+instances / 7,256,352 base triangles with GPU-resident tracers and the initially hidden section.
+Scene SHA256 `ae6e962db0666bb90cf1dd4f88d42c021acce5faf1c9069f78431ade7f662b24` and field SHA256
+`8326e62c5b347de7e6b83d2401925373be356805ad41363cab7b696d142dba0d` match the actual exported pair.
+The section acknowledgement matches the field/input hashes. Structural 3/4 m examples, original
+equipment dimensions, normal-worker solve, height-edit stale hiding, app-owned renderer shutdown
+and zero page errors all passed. These example heights are not applied to the user's projects.
+
+This is an analysis-overlay milestone. Physical CFD validation, underfloor supply/service porosity,
+reference equivalence, remaining rendering/navigation/sound work and packaged delivery remain open.
 
 ## Primary technical references
 

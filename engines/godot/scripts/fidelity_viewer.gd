@@ -9,6 +9,7 @@ const LOD = preload("res://scripts/fidelity_lod.gd")
 const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
 const Field = preload("res://scripts/fidelity_field.gd")
+const Temperature = preload("res://scripts/fidelity_temperature.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -78,6 +79,12 @@ var _view_requested: String = ""
 var _mesh_lod_mode: String = "adaptive"
 var _lod_record: Dictionary = {}
 var _lod_options: OptionButton
+var _temperature: Node3D
+var _section_options: OptionButton
+var _section_position: SpinBox
+var _section_opacity: HSlider
+var _section_label: Label
+var _section_sync: bool = false
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -252,6 +259,9 @@ func load_field(path: String, expected_sha: String) -> Dictionary:
 			if not prepared.ok: flow.free(); return prepared
 			_flow = flow; add_child(flow)
 	if _bridge_stale: _flow.paused = true; _flow.hide()
+	if _temperature: _temperature.free()
+	_temperature = Temperature.new(); add_child(_temperature); _temperature.configure(candidate)
+	_temperature.set_stale(_bridge_stale)
 	return {"ok": true, "field": _flow.summary()}
 
 func _bridge_ready() -> void:
@@ -261,7 +271,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "field":_flow.summary() if _flow else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -289,7 +299,9 @@ func _bridge_poll(delta: float) -> void:
 		"stale":
 			_bridge_stale = true
 			if _flow: _flow.paused = true; _flow.hide()
-			_bridge_state("stale", {"field":_flow.summary() if _flow else {},"field_visible":_flow.visible if _flow else false})
+			if _temperature: _temperature.set_stale(true)
+			_sync_temperature_ui()
+			_bridge_state("stale", {"field":_flow.summary() if _flow else {},"field_visible":_flow.visible if _flow else false,"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _inspect(root: Node) -> Dictionary:
 	var meshes: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)
@@ -559,6 +571,16 @@ func _build_ui() -> void:
 		for value: int in counts: _flow_density.add_item("Tracers · %d" % value)
 		_flow_density.select(maxi(0,counts.find(_flow_count))); _flow_density.disabled = not _capture_path.is_empty()
 		_flow_density.item_selected.connect(func(index: int): _flow.set_density(counts[index]))
+		_section_options = OptionButton.new(); box.add_child(_section_options)
+		for label: String in ["Temperature section · hidden","Temperature section · horizontal XY","Temperature section · vertical XZ","Temperature section · vertical YZ"]: _section_options.add_item(label)
+		_section_options.disabled = not _capture_path.is_empty()
+		_section_options.item_selected.connect(func(index: int): _temperature.set_mode(["hidden","z","y","x"][index]); _sync_temperature_ui())
+		_section_position = SpinBox.new(); _section_position.step = .05; _section_position.suffix = " m"; box.add_child(_section_position)
+		_section_position.value_changed.connect(func(value: float):
+			if not _section_sync: _temperature.set_coordinate(value); _sync_temperature_ui())
+		_section_opacity = HSlider.new(); _section_opacity.min_value = .15; _section_opacity.max_value = .8; _section_opacity.step = .05; _section_opacity.value = .45; box.add_child(_section_opacity)
+		_section_opacity.value_changed.connect(func(value: float): _temperature.set_opacity(value); _sync_temperature_ui())
+		_section_label = Label.new(); box.add_child(_section_label); _sync_temperature_ui()
 	if not cable_colors.is_empty():
 		var legend := Label.new(); legend.text = "Cable colour convention"; box.add_child(legend)
 		for role: String in cable_colors:
@@ -568,6 +590,23 @@ func _build_ui() -> void:
 			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
 	for label: Node in box.find_children("*", "Label", true, false):
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func _sync_temperature_ui() -> void:
+	if not _temperature or not _section_position: return
+	_section_sync = true
+	var axis: int = _temperature.axis
+	_section_position.min_value = _temperature.bounds.position[axis]
+	_section_position.max_value = _temperature.bounds.end[axis]-.000001
+	_section_position.set_value_no_signal(_temperature.positions[axis])
+	_section_options.disabled = _bridge_stale or not _capture_path.is_empty()
+	_section_position.editable = _temperature.mode != "hidden" and not _bridge_stale and _capture_path.is_empty()
+	_section_opacity.editable = _section_position.editable
+	_section_sync = false
+	_section_label.text = "Solved temperature · 20°C blue → 45°C red"
+	if _temperature.mode != "hidden":
+		_section_label.text += "\n%s = %.2f m · cell centre %.2f m\n%.2f m grid · %.0f%% opacity" % ["Height above FFL" if axis == 2 else ("Hall X" if axis == 0 else "Hall Y"),_temperature.positions[axis],float(_temperature.record.cell_center_m),_temperature.field.cs,_temperature.opacity*100]
+	_section_label.text += "\nCell values; no interpolation."
+	if _bridge_stale: _section_label.text += "\nSTALE — section hidden"
 
 func _process(_delta: float) -> void:
 	_bridge_poll(_delta)
@@ -633,6 +672,7 @@ func _capture() -> void:
 		"adapter": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"display_driver": DisplayServer.get_name(), "source_sha256": manifest.scene.sha256,
 		"field": _flow.summary() if _flow else {},
+		"temperature_section": _temperature.summary() if _temperature else {},
 		"project": manifest.review.get("project"),
 		"reference_server": manifest.review.get("referenceServer"),
 		"lighting": manifest.lighting, "room": manifest.room,

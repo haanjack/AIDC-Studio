@@ -84,6 +84,35 @@ The existing GI-related 7/14 texture-RID shutdown warning remains. These checks 
 full-site frame rate or Omniverse parity; the current camera composition and overbright surfaces need work.
 `--validate-only` checks a supplied field too, while always reporting `rendered: false`.
 
+### Solved temperature sections
+
+When a validated CFD field is attached, **Temperature section** offers horizontal XY and vertical
+XZ/YZ sections. It starts hidden. The coordinate control uses height above FFL, hall Y or hall X,
+respectively; the opacity slider preserves the physical scene behind the overlay. The label reports
+both the requested section coordinate and the containing cell centre/grid spacing. Each texel holds
+the original float32 Celsius value and solid mask, with nearest filtering and no invented subcell
+interpolation. The 20°C blue → 32.5°C green → 45°C red palette is separate from cable conventions.
+Solid cells are discarded, ordinary opaque depth testing stays enabled, and both sides are visible.
+
+The plane is cropped to the captured hall/return-plenum domain, including a partial final grid cell;
+its UVs retain the original metric cell spacing. This avoids stretching a rounded-up CFD grid to fit
+the ceiling. Underfloor air remains outside this solver. Changing section/quality/opacity does not
+modify the field, particle state, equipment or engineering inputs. A stale command hides the section
+and disables its controls. Only one section texture is retained; moving within the same layer reuses
+its uploaded data. Scene/field and section texture hashes are retained in native evidence.
+
+```bash
+godot --headless --path engines/godot --script res://tests/fidelity_temperature_test.gd
+godot --path engines/godot --script res://tests/fidelity_temperature_render_test.gd -- --output=/path/temperature-pixels
+godot --path engines/godot --script res://tests/fidelity_temperature_controls_test.gd -- --handoff=/path/scene.glb --field=/path/field.aidf --flow-backend=gpu --output=/path/temperature-controls
+```
+
+The synthetic GPU probe checks known Celsius colours, solid holes, opaque occlusion, alpha blending
+and reverse-face viewing in all three orientations. Repeat it with `--rendering-method gl_compatibility
+--rendering-driver opengl3` to exercise that backend. The actual-field controls test verifies all six
+array hashes, particle/geometry invariants, native menu controls and the real stale command. Use
+`--flow-backend=auto` for Compatibility's explicitly reported CPU tracer fallback.
+
 ## Hall heights and CFD domain
 
 **Site → Height budget and vertical section** keeps structural floor-to-floor height, raised-floor

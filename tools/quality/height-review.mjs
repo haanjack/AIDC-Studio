@@ -56,6 +56,9 @@ try{
   const capturedProject=JSON.parse(field.header.inputsJSON).project,captured=capturedProject.halls[0];
   assert.equal(captured.clearHeight,3);assert.equal(captured.raisedFloorHeight,.3);assert.equal(captured.ceilingPlenumHeight,.4);
   assert.equal(native.field.execution,'GPU compute + resident state textures');assert.equal(native.field.diagnostic_readbacks,0);
+  assert.equal(native.temperature_section.mode,'hidden');assert.equal(native.temperature_section.visible,false);
+  assert.equal(native.temperature_section.field_sha256,native.field.field_sha256);
+  assert.equal(native.temperature_section.input_sha256,native.field.input_sha256);
   assert.ok(field.data.grid.nz*field.data.grid.cellSize<4);
   assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);
   assert.deepEqual(capturedProject.equipment,project.equipment,'Height edits changed the planning equipment');
@@ -80,6 +83,7 @@ try{
   await new Promise(done=>setTimeout(done,600));
   const stale=JSON.parse(await readFile(resolve(dir,'state.json'),'utf8'));
   assert.equal(stale.phase,'stale');assert.equal(stale.field_visible,false);assert.equal(stale.field.paused,true);
+  assert.equal(stale.temperature_section.stale,true);assert.equal(stale.temperature_section.visible,false);
   await desktop.close();desktop=undefined;
   assert.equal(JSON.parse(await readFile(resolve(dir,'state.json'),'utf8')).phase,'closed');
   assert.deepEqual(errors,[]);
