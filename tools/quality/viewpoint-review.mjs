@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
-import { createReferenceProject, findCatalogItem, inspectSceneGlb } from '../../packages/core/src/index.ts';
+import { analyzeProject, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
 
 const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
@@ -18,7 +18,7 @@ await writeFile(resolve(data,`${project.id}.json`),JSON.stringify(project));
 const gpuIds=project.equipment.filter(e=>e.hallId===project.halls[0].id && findCatalogItem(e.catalogId)?.category==='gpu-rack').map(e=>e.id);
 assert.equal(gpuIds.length,6);
 const env={...process.env,AIDC_DESKTOP_USER_DATA:resolve(output,'user-data'),AIDC_DATA_DIR:data,AIDC_SEED:'0',AIDC_GODOT_BIN:resolve(values.engine)};delete env.ELECTRON_RUN_AS_NODE;
-let desktop,page,source;const errors=[];
+let desktop,page,source,sourceTransfer;const errors=[];
 async function run(name,args){
   console.log('[viewpoints] '+name);
   const child=spawn(resolve(values.engine),['--path',resolve('engines/godot'),...args],{windowsHide:true,shell:false,stdio:['ignore','pipe','pipe']});
@@ -32,6 +32,7 @@ try{
   page=await desktop.firstWindow({timeout:60000});await page.waitForURL('http://127.0.0.1:*/**');const address=new URL(page.url()).origin;
   await page.evaluate(()=>localStorage.setItem('aidc:uiLocale','en'));await page.reload();
   page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/native-view/uploads')){sourceTransfer=request.postDataJSON();console.log('[viewpoints] Scene transfer bytes: '+sourceTransfer.byteLength);}});
   await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});await page.locator('[data-open-analysis]').click();
   await page.waitForFunction(()=>!document.querySelector('[data-native-open]')?.disabled);
   await page.locator('[data-native-open]').click({timeout:90000});
@@ -57,6 +58,23 @@ try{
     }
   }
   assert.deepEqual([...dressed].sort(),[...gpuIds].sort());
+  const cables=scene.gltf.nodes.filter(n=>n.extras?.aidcCableGeometry);
+  const expectedLeads=new Map();
+  for(const group of rackCableGroups(project,analyzeProject(project),project.halls[0].id,{detail:true,limit:65536}).groups){
+    const set=expectedLeads.get(group.rackId)??new Set();
+    set.add(JSON.stringify([group.socketPoint,group.points[0],group.fabricKey]));expectedLeads.set(group.rackId,set);
+  }
+  const actualLeads=new Map();
+  for(const node of cables){
+    const spec=node.extras.aidcCableGeometry;
+    assert.equal(spec.schema,'aidc.patch-cable-geometry/1');assert.equal(spec.representation,'per-port-leads-and-representative-manager-bundles');
+    assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.equal(spec.packingFactor,.72);
+    assert.ok(node.mesh!==undefined);assert.ok(scene.gltf.meshes[node.mesh].primitives.every(p=>(p.mode??4)===4&&p.attributes.NORMAL!==undefined));
+    for(const primitive of scene.gltf.meshes[node.mesh].primitives)assert.ok((scene.gltf.materials[primitive.material].emissiveFactor??[0,0,0]).every(v=>v===0),'Physical cable jacket emits light');
+    actualLeads.set(spec.rackId,(actualLeads.get(spec.rackId)??0)+spec.leadCount);
+  }
+  assert.deepEqual([...actualLeads.keys()].sort(),[...expectedLeads.keys()].sort());
+  for(const [id,keys] of expectedLeads)assert.equal(actualLeads.get(id),keys.size,`${id}: missing/duplicated physical port leads`);
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');
   assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);
@@ -81,7 +99,7 @@ try{
     scene.review.views[view].position.forEach((n,i)=>assert.ok(Math.abs(n-report.camera.position[i])<1e-5));
     captures.push(report);
   }
-  const report={passed:true,output,source,session,native,metadata,controls,captures,gpuIds,hoseInstances,errors};
+  const report={passed:true,output,source,sourceTransfer,session,native,metadata,controls,captures,gpuIds,hoseInstances,physicalPatchLeads:Object.fromEntries(actualLeads),errors};
   await writeFile(resolve(output,'viewpoint-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,output,source,instances:native.statistics.mesh_instances,metadata}));
-}catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors,source},null,2));throw error;}
+}catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors,source,sourceTransfer},null,2));throw error;}
 finally{await desktop?.close();}

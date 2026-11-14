@@ -270,7 +270,15 @@ also preserve the paused numerical field and resident tracer object without diag
 Inspect the resulting PNGs; reduced primitive counts alone do not establish visual acceptance.
 
 Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
-resolved hall cable convention. Wide browser lines become standard 3D line segments. Instanced
+resolved hall cable convention. Native snapshots now use round, metric per-port patch leads even
+when no rack is selected. They share only common manager risers, represented by estimated-area
+bundles; these are not manufactured-harness, bend-radius or clearance certifications. Rack/role
+chunks keep cable bounds local, and role materials are shared. PVC jackets are lit PBR surfaces
+without emission. Portable metadata records port-lead/bundle counts and the diameter estimate.
+The existing installed plug geometry and addressed connections remain intact. These visual meshes
+do not add new CFD solids or change the hydraulic/network bill of materials.
+
+Other wide browser lines become standard 3D line segments. Instanced
 parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_instancing` extension;
 the native viewer rebuilds bounded MultiMesh batches (8 m cells, at most 256 instances each).
 Batching invariants run on the actual rendering backend, including nested rotation/nonuniform scale,

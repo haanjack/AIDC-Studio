@@ -52,6 +52,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2d | Fixture-derived lighting in actual project handoffs | Browser primitive/source audit, native roll/dimension checks, project GI cache matrix and actual Cycles render | Verified in this milestone commit |
 | G2e | Enclosed-aisle light sources and physical blanking gaps | Same-source light ablation, actual nine-light desktop captures and low-ceiling CFD regression | See enclosed-aisle stage below |
 | G2f | Liquid-only exterior hoses and manifold service hardware | Shared coupling anchors, geometric clearance/curve checks and actual project/variant native renders | See coolant-exterior stage below |
+| G2g | Physical native patch leads | Actual metric port rings, rack/role geometry bounds, non-emissive PBR jackets, full native captures and low-ceiling CFD regression | See physical-patch stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1026,7 +1027,7 @@ and packaged/platform delivery remain required; this is not completion of the ov
 ## Detailed-scene transfer budget
 
 Physical cable jackets exposed the existing 256 MiB scene-upload ceiling: the first real app launch
-was refused before the renderer started. The final review source is 281,016,592 bytes (268 MiB),
+was refused before the renderer started. The first successful review source is 281,016,592 bytes (268 MiB),
 slightly above that old ceiling. The browser/server scene budget is now a shared 1 GiB constant;
 Godot checks the matching limit before reading scene bytes. Ordered 4 MiB parts, complete-file
 SHA256 checks, source/field identity checks and cancellation/expiry remain in place. Numerical fields
@@ -1039,6 +1040,63 @@ Electron transfer/import/readiness/owned shutdown passed for the 268 MiB scene a
 `_workspace/physical-patch-review/2026-11-14T20-52-55-256Z/`; physical-cable visual validation is
 recorded separately below when complete. This budget does not establish full-site memory/performance
 capacity or resolve the previously recorded packaged-EXE policy block.
+
+## G2g physical patch leads in actual project snapshots
+
+Native preparation previously kept the browser overview's thin screen-space patch lines when no rack
+was selected. Those lines became one-pixel portable polylines in Godot, weakening the close hardware
+view even though the installed plugs were detailed. Native snapshots now draw each addressed physical
+port lead with a round cross-section at the termination's actual radius, following the same axial exit
+and service-loop curve. Shared manager risers become representative round-jacket bundles sized from
+summed jacket area at an explicitly estimated 0.72 packing factor. Local connections retain individual
+round tails. This is visual dressing, not a manufactured harness, bend-radius/clearance certification,
+new CFD solid or hydraulic/network BOM. Existing plug geometry, addresses, routes, project data,
+equipment dimensions and cable-colour meanings are unchanged. The ordinary browser overview keeps
+its economical lines; selected-rack detail retains its existing complete paths.
+
+Physical cable meshes are partitioned by rack and role, rather than one broad hall-wide patch mesh,
+and share role materials. `aidc.patch-cable-geometry/1` records original rack/role identity, lead/riser
+counts and the bundle estimate. Native PVC jackets have no emission. Tests verify all eight GPU NIC
+lead rings at the same socket exit, exact metric radius/axis/centre, finite positions/normals/UVs,
+source immutability, identical addressed groups and no omitted ports. Existing cable-colour and port
+hardware tests pass, as do full typecheck and production build.
+
+Final actual Electron / Godot 4.7.2 / AMD Radeon 8060S review:
+`_workspace/physical-patch-final/2026-11-14T21-05-27-263Z/viewpoint-review.json`.
+Scene SHA256 `a8d2edf0fb4917929be5ab569ef5ef79a72bb62ef0ae3e7a6b688c7bfe95ee7c`.
+All 2,197 physical port leads across 22 racks agree with the original connection data; the six GPU
+racks retain 65 addressed leads each and ten exterior coolant hoses each. The same 7,771 instances,
+9,442,048 base triangles, 195 mapped materials, source poses and dimensions survive all five controls
+and seven sequential normal/high/Compatibility captures. The non-emissive material assertion passes
+against actual GLB primitives. Near-front/service PNGs were inspected: the former hairline fans now
+have visible jacket thickness and lit curved surfaces. Source size is 281,016,324 bytes (268 MiB).
+The additional physical cable data is about 21.8 MB / 830,848 base triangles in the numerical audit.
+
+At the recorded 2158×944 stationary poses, normal/high whole-frame means are 17.23 / 62.58 ms
+in the GPU aisle and 23.01 / 67.09 ms in the service row. The high near-front/rear means are
+77.98 / 61.51 ms; Compatibility's aisle is 47.12 ms. These short measurements document cost on
+this PC, not a full-facility or moving-camera 60 FPS guarantee.
+
+The actual source LOD fingerprint test (`_workspace/physical-patch-final/lod-source.json`) checks all
+399 surfaces; base arrays, indices and material identities remain byte-identical after generating
+1,132 optional LOD levels. Full detail remains available. These images and checks reduce a visible
+asset gap; they do not establish reference-video or Omniverse equivalence.
+
+Fresh normal-worker / native CFD / height-edit lifecycle regression:
+`_workspace/physical-patch-final/height/2026-11-14T21-11-09-399Z/height-review.json`.
+The 3 m clear / 0.4 m return-plenum example again converges, opens with the exact scene/field pair,
+4,000 resident GPU tracers and zero diagnostic readbacks, then hides stale analysis on a height edit
+and closes the owned renderer with the app. Original equipment envelopes and underfloor/grid notes
+remain intact; no page errors occurred. These example heights do not replace user project values.
+
+Local-reflection work remains open. An isolated same-source hall/local/hall experiment at
+`_workspace/local-reflections/high-experiment/` used three bounds from the actual GPU aisle and its
+service faces. It changed reflection/parallax pixels without changing physical geometry or steady
+draw counts. Service-row whole-frame means were 65.32 / 66.30 / 67.00 ms; aisle means were
+60.99 / 59.23 / 59.55 ms. PNGs were inspected, but these manually placed experimental probes are not
+the product implementation. Layout-derived placement, bounded runtime selection/refresh, controls,
+field invariants and final profile measurements remain to be implemented and verified. The known
+seven-texture shutdown warning, previously listed performance/delivery gaps and overall goal remain open.
 
 ## Primary technical references
 

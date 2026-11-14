@@ -4,6 +4,41 @@ import {createShowcaseProject,analyzeProject,findCatalogItem,rackSlotMap,rackDev
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {serverFaceRelief} from '../../web/src/viewer/serverFaceRelief.ts';
 
+it('exports per-port round jackets and bounded rack/role risers without changing addressed connections',()=>{
+ const project=createShowcaseProject({nodesPerRack:4}),rack=project.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-4x')!;
+ project.equipment=project.equipment.filter(e=>e.id===rack.id||e.hallId===rack.hallId&&findCatalogItem(e.catalogId)?.category==='network-rack');
+ const before=JSON.stringify(project),analysis=analyzeProject(project);
+ const overview=buildRackCableGeometry(project,analysis,rack.hallId,[],undefined,{includePortHardware:false});
+ const native=buildRackCableGeometry(project,analysis,rack.hallId,[],undefined,{includePortHardware:false,physicalOverview:true});
+ try{
+  expect(JSON.stringify(project)).toBe(before);expect(native.groups).toEqual(overview.groups);expect(native.omitted).toBe(0);
+  expect(native.fanCount).toBe(overview.fanCount);expect(native.riserCount).toBe(overview.riserCount);
+  expect(native.buckets.every(b=>b.tubes&&b.rackId&&b.physical&&b.lines.length===0&&b.trunks.length===0)).toBe(true);
+  expect(new Set(native.buckets.map(b=>b.id)).size).toBe(native.buckets.length);
+  expect(native.buckets.reduce((sum,b)=>sum+b.physical!.leadCount,0)).toBe(native.fanCount);
+  expect(native.buckets.reduce((sum,b)=>sum+b.physical!.riserCount,0)).toBe(native.riserCount);
+  expect(native.sockets).toBeNull();expect(native.connectorLines).toEqual([]);
+  const source=native.groups.filter(g=>g.rackId===rack.id&&g.fabricKey==='scale-out'),firstU=source[0].uStart;
+  const eight=source.filter(g=>g.uStart===firstU);expect(eight).toHaveLength(8);
+  const geometry=native.buckets.find(b=>b.rackId===rack.id&&b.kind==='roce')!.tubes!,positions=geometry.attributes.position;
+  for(const group of eight){
+   const center=new THREE.Vector3(group.points[0].x,group.points[0].z,-group.points[0].y),direction=new THREE.Vector3(group.points[1].x,group.points[1].z,-group.points[1].y).sub(center).normalize();
+   const ring=new Map<string,THREE.Vector3>();
+   for(let i=0;i<positions.count;i++){
+    const point=new THREE.Vector3().fromBufferAttribute(positions,i),delta=point.clone().sub(center);
+    if(Math.abs(delta.dot(direction))<1e-5&&Math.abs(delta.length()-group.termination.radiusM)<1e-5)ring.set(point.toArray().map(v=>v.toFixed(6)).join(','),point);
+   }
+   expect(ring.size).toBe(8);
+   const actual=[...ring.values()].reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/ring.size);
+   expect(actual.distanceTo(center)).toBeLessThan(2e-6);
+  }
+  for(const bucket of native.buckets){
+   const g=bucket.tubes!;expect(g.index!.count).toBeGreaterThan(0);
+   expect([...g.attributes.position.array,...g.attributes.normal.array,...g.attributes.uv.array].every(Number.isFinite)).toBe(true);
+  }
+ }finally{for(const data of [overview,native])for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}}
+});
+
 it('keeps all eight GPU NIC leads in overview at exactly the detailed-view sockets, with no rack selected',()=>{
  const p=createShowcaseProject({nodesPerRack:4}),rack=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-4x')!;
  p.equipment=p.equipment.filter(e=>e.id===rack.id||e.hallId===rack.hallId&&findCatalogItem(e.catalogId)?.category==='network-rack');
