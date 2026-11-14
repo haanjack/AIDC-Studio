@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from asset_contract import read_glb, review_recipe, to_blender, validate_camera, camera_basis, lighting_recipe, linear_rgb, snapshot_glb
+from asset_contract import read_glb, review_recipe, to_blender, validate_camera, camera_basis, light_basis, lighting_recipe, linear_rgb, snapshot_glb
 
 
 class AssetContractTests(unittest.TestCase):
@@ -68,6 +68,12 @@ class AssetContractTests(unittest.TestCase):
             lighting_recipe({'nodes': gltf(rig)['nodes'] * 2})
         self.assertEqual(linear_rgb('#ffffff'), (1, 1, 1))
         self.assertAlmostEqual(linear_rgb('#808080')[0], .2158605)
+
+    def test_long_fixture_axis_survives_y_up_conversion_and_light_roll(self):
+        light = {'position': [1, 3, 0], 'target': [1, 0, 0], 'up': [-1, 0, 0]}
+        self.assertEqual(light_basis(light), ((0, -1, 0), (1, 0, 0), (0, 0, 1)))
+        with self.assertRaises(ValueError):
+            light_basis({**light, 'up': [0, -1, 0]})
 
 
 if __name__ == '__main__':

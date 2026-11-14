@@ -25,10 +25,11 @@ output pixel dimensions, named views and selected graphics profile. The script r
 default. `--view aisle|server|tray|services|basket` selects a named view instead, and `--width` together
 with `--height` overrides output size. Camera roll/up and near/far clipping planes are retained.
 When `aidc.lighting-rig/1` is present, Cycles uses its actual light positions, targets, dimensions,
+optional local up axis (including long-strip roll),
 linearized sRGB colours and explicit `cyclesPowerW`. Legacy GLBs without a rig keep the previous
 review lights. Godot 4.7.2 uses area lights for the high profile and spot approximations for normal;
-the renderer-specific energy
-values are visual calibration, not photometric equivalence. The script writes a new scene;
+the renderer-specific energy values are visual calibration, not photometric equivalence. Normal
+project GLBs also carry their fixture-derived rig. The script writes a new scene;
 the input GLB remains unchanged. A `.render.json` sidecar records the source SHA256, camera, output
 dimensions, resolved camera/light transforms, samples, device backend, Blender version, geometry
 counts and actual elapsed time.

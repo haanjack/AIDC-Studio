@@ -138,9 +138,14 @@ static func read_handoff(path: String) -> Dictionary:
 					return {"ok": false, "error": "Invalid light position or colour"}
 				if light.has("target") and (not finite_vector(light.target) or vector(light.target).distance_to(vector(light.position)) < 0.001):
 					return {"ok": false, "error": "Invalid light target"}
+				if light.has("up"):
+					var direction: Vector3 = vector(light.target) - vector(light.position) if light.has("target") else Vector3.DOWN
+					if not finite_vector(light.up) or vector(light.up).cross(direction).length() < 0.000001: return {"ok": false, "error": "Invalid light up vector"}
 				for key: String in ["widthM", "depthM"]:
-					if light.has(key) and (not (light[key] is int or light[key] is float) or not is_finite(float(light[key])) or float(light[key]) <= 0 or float(light[key]) > 100):
+					if light.has(key) and (not (light[key] is int or light[key] is float) or not is_finite(float(light[key])) or float(light[key]) <= 0 or float(light[key]) > 10000):
 						return {"ok": false, "error": "Invalid area light dimensions"}
+				if light.has("areaEnergy") and (not (light.areaEnergy is int or light.areaEnergy is float) or not is_finite(float(light.areaEnergy)) or float(light.areaEnergy) <= 0 or float(light.areaEnergy) > 10000):
+					return {"ok": false, "error": "Invalid area light energy"}
 				for key: String in ["energy", "rangeM", "angleDeg"]:
 					var number: Variant = light.get(key)
 					if not (number is int or number is float) or not is_finite(float(number)) or float(number) <= 0 or float(number) > 100:

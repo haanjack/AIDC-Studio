@@ -9,6 +9,7 @@ import { usePrimSubset } from './geometry/usePrims.ts';
 import { useGraphics } from '../app/graphics.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import {hallLightingRig} from './hallLighting.ts';
 
 export { aisleStrips, dominantRowAxis, fixtureHeight, type AisleStrip } from '@aidc/core';
 
@@ -84,19 +85,16 @@ function stripeTexture(a: string, b: string): THREE.CanvasTexture {
 
 function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]; overlays: ViewerOverlays; clearHeight: number }) {
   const detailed = useGraphics(s => s.options.detailed);
+  const rig=useMemo(()=>hallLightingRig(strips,clearHeight),[strips,clearHeight]);
   const areaLights = useMemo(() => {
-    if (!detailed) return [];
+    if (!detailed||!rig) return [];
     RectAreaLightUniformsLib.init();
-    // A bounded, evenly spaced sample keeps the additional lighting cost independent of hall size.
-    const n = Math.min(6, strips.length);
-    return Array.from({ length: n }, (_, i) => {
-      const s = strips[Math.floor((i + .5) * strips.length / n)];
-      const light = new THREE.RectAreaLight('#f1f5ff', 18, s.len, .12);
-      light.position.set(s.x, s.z - .04, -s.y);
-      light.rotation.set(-Math.PI / 2, 0, s.axis === 'x' ? 0 : Math.PI / 2);
+    return rig.lights.map(spec=>{
+      const light = new THREE.RectAreaLight(spec.color,spec.browserIntensity,spec.widthM,spec.depthM);
+      light.position.set(...spec.position);light.up.set(...spec.up);light.lookAt(new THREE.Vector3(...spec.target));
       return light;
     });
-  }, [strips, detailed]);
+  }, [rig, detailed]);
   useEffect(() => () => areaLights.forEach(l => l.dispose()), [areaLights]);
   const geom = useMemo(() => lightUnitGeometry(), []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f7fb', emissiveIntensity: 3.2, toneMapped: false }), []);
@@ -122,7 +120,7 @@ function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]
     [geom, mat],
   );
   if (!strips.length) return null;
-  return <group><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
+  return <group name="hall-fixture-lighting" userData={{aidcLighting:rig}}><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
 }
 
 const SHELL = new Set<Prim['emitter']>(['wall', 'column', 'partition', 'door', 'ceiling', 'room', 'light']);

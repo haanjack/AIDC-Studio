@@ -18,7 +18,7 @@ import time
 import bpy
 from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from asset_contract import read_glb, review_recipe, to_blender, camera_basis, lighting_recipe, linear_rgb, snapshot_glb
+from asset_contract import read_glb, review_recipe, to_blender, camera_basis, light_basis, lighting_recipe, linear_rgb, snapshot_glb
 
 
 def arguments():
@@ -105,11 +105,10 @@ def main():
     if rig:
         for index, spec in enumerate(rig['lights']):
             light = area_light(f'AIDC rig {index+1}', to_blender(spec['position']), spec['cyclesPowerW'], spec['widthM'], spec['depthM'])
-            target = spec.get('target', [spec['position'][0], spec['position'][1]-1, spec['position'][2]])
-            direction = Vector(to_blender(target))-light.location
-            light.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+            light.rotation_euler = Matrix(light_basis(spec)).to_quaternion().to_euler()
             light.data.color = linear_rgb(spec['color'])
-            resolved_lights.append({'position': list(light.location), 'forward': list(direction.normalized()), 'colorLinear': list(light.data.color), 'powerW': light.data.energy, 'widthM': light.data.size, 'depthM': light.data.size_y})
+            basis = light.rotation_euler.to_matrix()
+            resolved_lights.append({'position': list(light.location), 'forward': list(basis @ Vector((0,0,-1))), 'right': list(basis @ Vector((1,0,0))), 'up': list(basis @ Vector((0,1,0))), 'colorLinear': list(light.data.color), 'powerW': light.data.energy, 'widthM': light.data.size, 'depthM': light.data.size_y})
     else:
         # Legacy GLBs without a renderer-neutral rig retain the previous review lighting.
         for x in [-1.2, 1.2]:

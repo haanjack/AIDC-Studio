@@ -38,6 +38,8 @@ if(rig){
   for(const [i,spec] of rig.lights.entries()){
     const actual=report.lighting.resolved[i],target=spec.target??[spec.position[0],spec.position[1]-1,spec.position[2]];
     close(actual.position,blender(spec.position));close(actual.forward,unit(blender(target.map((v,j)=>v-spec.position[j]))));
+    const forward=unit(target.map((v,j)=>v-spec.position[j])),preferred=spec.up??(Math.abs(forward[1])>.99?[0,0,-1]:[0,1,0]),right=unit(cross(forward,preferred)),up=cross(right,forward);
+    close(actual.right,blender(right));close(actual.up,blender(up));
     close([actual.powerW,actual.widthM,actual.depthM],[spec.cyclesPowerW,spec.widthM,spec.depthM]);
     const srgb=[1,3,5].map(j=>parseInt(spec.color.slice(j,j+2),16)/255);
     close(actual.colorLinear,srgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4));

@@ -4,7 +4,9 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { buildServer } from '../../apps/server/src/app.ts';
-import { createReferenceProject } from '../../packages/core/src/index.ts';
+import { buildHallPrims,createReferenceProject } from '../../packages/core/src/index.ts';
+import {lightStrips} from '../../apps/web/src/viewer/geometry/primMeshes.ts';
+import {hallLightingRig} from '../../apps/web/src/viewer/hallLighting.ts';
 
 const { values } = parseArgs({ options: { channel: { type: 'string' }, output: { type: 'string', default: '_workspace/workspace-review' }, plain: { type: 'boolean', default: false } } });
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
@@ -62,6 +64,9 @@ try {
   const envelopes=gltf.nodes.filter(node=>node.extras?.aidcCollision);
   assert.ok(envelopes.length>0&&envelopes.every(node=>node.mesh===undefined),'Collision envelopes must be metadata without render geometry');
   assert.deepEqual([...new Set(envelopes.map(node=>node.extras.aidcCollision.equipmentId))].sort(),[...new Set(gltf.nodes.map(node=>node.extras?.equipmentId).filter(Boolean))].sort(),'Visible equipment and collision envelope identities differ');
+  const rigs=gltf.nodes.filter(node=>node.extras?.aidcLighting);assert.equal(rigs.length,1);
+  const expectedRig=hallLightingRig(lightStrips(buildHallPrims(before,null,{hallId:before.halls[0].id}).prims),before.halls[0].clearHeight);
+  assert.deepEqual(rigs[0].extras.aidcLighting,expectedRig,'Project export lost its actual fixture-derived lighting rig');
   const runtime = await page.evaluate(() => ({ ...window.__viewerStatus }));
   if (values.plain) assert.equal(runtime.fxLevel, 2);
   assert.equal(runtime.glError, 0);
@@ -69,7 +74,7 @@ try {
   await page.waitForFunction(() => window.__viewerStatus?.active === false);
   const after = (await app.inject({ method: 'GET', url: `/api/projects/${id}` })).json();
   assert.deepEqual(after, before, 'Graphics preferences changed the stored design');
-  const report = { errors, projectUnchanged: true, plain: values.plain, runtime, collisionEnvelopes:envelopes.length, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
+  const report = { errors, projectUnchanged: true, plain: values.plain, runtime, collisionEnvelopes:envelopes.length, declaredLights:expectedRig.lights.length,lightingRevision:expectedRig.revision, pngPixels: [pngBytes.readUInt32BE(16), pngBytes.readUInt32BE(20)], output };
   await writeFile(resolve(output, 'workspace-review.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(report, null, 2));

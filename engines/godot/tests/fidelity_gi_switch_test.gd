@@ -33,7 +33,17 @@ func _run() -> void:
 		for candidate: Node in viewer.ui.find_children("*", "OptionButton", true, false):
 			if candidate != viewer._quality_options and candidate != viewer._gi_options: view_controls = candidate
 		var previous: Vector3 = viewer.camera.position
-		view_controls.select(1); view_controls.item_selected.emit(1)
+		if view_controls.item_count > 1:
+			view_controls.select(1); view_controls.item_selected.emit(1)
+		else:
+			# Project handoffs have one exported view. Exercise the real orbit input instead.
+			var point: Vector2 = viewer.get_viewport().get_visible_rect().size*.8
+			var button := InputEventMouseButton.new(); button.position = point; button.button_index = MOUSE_BUTTON_LEFT; button.pressed = true
+			Input.parse_input_event(button); Input.flush_buffered_events()
+			var motion := InputEventMouseMotion.new(); motion.position = point; motion.relative = Vector2(30,10); motion.screen_relative = motion.relative
+			Input.parse_input_event(motion); Input.flush_buffered_events()
+			button = InputEventMouseButton.new(); button.position = point; button.button_index = MOUSE_BUTTON_LEFT; button.pressed = false
+			Input.parse_input_event(button); Input.flush_buffered_events()
 		await process_frame
 		passed = passed and not viewer.camera.position.is_equal_approx(previous) and viewer._voxel.get_instance_id() == voxel_id and viewer._gi_record.key == key
 		viewer._gi_options.select(1); viewer._gi_options.item_selected.emit(1)

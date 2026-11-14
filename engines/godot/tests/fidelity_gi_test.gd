@@ -20,6 +20,9 @@ func _run() -> void:
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box.grow(0.1), 128, engine))
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box, 256, engine))
 	passed = passed and key != GI.cache_key(GI.descriptor("source-a", lights, box, 128, {"version": "test", "hash": "two"}))
+	var oriented := [{"position": [0,3,0],"direction": [0,-1,0],"right": [1,0,0],"up": [0,0,-1],"energy": 1.0}]
+	var rolled: Array = oriented.duplicate(true); rolled[0].right = [0,0,-1]; rolled[0].up = [-1,0,0]
+	passed = passed and GI.cache_key(GI.descriptor("source-a", oriented, box, 128, engine)) != GI.cache_key(GI.descriptor("source-a", rolled, box, 128, engine))
 	var parent := Node3D.new(); root.add_child(parent); parent.position = Vector3(4, 1, 2); parent.rotation.y = 0.4
 	var scene := Node3D.new(); parent.add_child(scene); scene.rotation.y = 0.3; scene.scale = Vector3(1.2, 0.8, 1.1)
 	var mesh := BoxMesh.new(); var red := StandardMaterial3D.new(); red.albedo_color = Color.RED; mesh.material = red

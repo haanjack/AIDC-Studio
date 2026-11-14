@@ -5,6 +5,18 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+// Godot's JSON writer may shorten IEEE-754 decimal tails. Preserve every key/ID/string;
+// permit only numeric serialization noise, separately from the actual float32 pose checks.
+function metadataEqual(actual,expected){
+  if(typeof expected==='number'){
+    assert.equal(typeof actual,'number');assert.ok(Math.abs(actual-expected)<=Math.max(1,Math.abs(expected))*1e-12);return;
+  }
+  if(expected&&typeof expected==='object'){
+    assert.equal(Array.isArray(actual),Array.isArray(expected));assert.deepEqual(Object.keys(actual).sort(),Object.keys(expected).sort());
+    for(const key of Object.keys(expected))metadataEqual(actual[key],expected[key]);
+  }else assert.equal(actual,expected);
+}
+
 const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
@@ -91,14 +103,20 @@ if (!testedDrivers.has(driver ?? 'default')) {
   if (manifest.review.referenceServer) assert.deepEqual(report.reference_server,manifest.review.referenceServer);
   const rig=gltf.nodes.find(node=>node.extras?.aidcLighting)?.extras.aidcLighting;
   if(rig){
-    assert.deepEqual(report.lighting,rig);assert.equal(report.resolved_lights.length,rig.lights.length);
+    metadataEqual(report.lighting,rig);assert.equal(report.resolved_lights.length,rig.lights.length);
     for(const [i,spec] of rig.lights.entries()){
       const actual=report.resolved_lights[i],aim=spec.target?spec.target.map((v,j)=>v-spec.position[j]):[0,-1,0],size=Math.hypot(...aim);
+      const unit=v=>v.map(x=>x/Math.hypot(...v)),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+      const forward=unit(aim),preferred=spec.up??(Math.abs(forward[1])>.99?[0,0,-1]:[0,1,0]),right=unit(cross(forward,preferred)),up=cross(right,forward);
       for(let axis=0;axis<3;axis++){
-        assert.ok(Math.abs(actual.position[axis]-spec.position[axis])<1e-5);
+        assert.ok(Math.abs(actual.position[axis]-spec.position[axis])<Math.max(1,Math.abs(spec.position[axis]))*1e-6);
         assert.ok(Math.abs(actual.direction[axis]-aim[axis]/size)<1e-5,'Native luminaire does not aim at the exported target');
+        assert.ok(Math.abs(actual.right[axis]-right[axis])<1e-5,'Native light width axis differs from fixture');
+        assert.ok(Math.abs(actual.up[axis]-up[axis])<1e-5,'Native light roll differs from fixture');
       }
-      assert.ok(Math.abs(actual.energy-spec.energy*Number(values['light-gain']))<1e-5);
+      const energy=(actual.type==='area'?(spec.areaEnergy??spec.energy):spec.energy)*Number(values['light-gain']);
+      assert.ok(Math.abs(actual.energy-energy)<Math.max(1,energy)*1e-6);
+      if(actual.type==='area')[spec.widthM,spec.depthM].forEach((dimension,axis)=>assert.ok(Math.abs(actual.size[axis]-dimension)<Math.max(1,dimension)*1e-6));
     }
   }
   assert.equal(report.features.gi_requested,values.gi);

@@ -71,10 +71,22 @@ def validate_camera(camera):
 def camera_basis(camera):
     """Blender rotation matrix: local X right, Y up, -Z forward; retain camera roll."""
     validate_camera(camera)
-    forward = normalized(to_blender(tuple(b-a for a, b in zip(camera['position'], camera['target']))))
-    right = normalized(cross(forward, to_blender(camera.get('up', [0, 1, 0]))))
+    return orientation_basis(camera['position'], camera['target'], camera.get('up', [0, 1, 0]))
+
+
+def orientation_basis(position, target, up):
+    forward = normalized(to_blender(tuple(b-a for a, b in zip(position, target))))
+    right = normalized(cross(forward, to_blender(up)))
     up = cross(right, forward)
     return tuple(tuple(column[row] for column in [right, up, tuple(-v for v in forward)]) for row in range(3))
+
+
+def light_basis(light):
+    position = light['position']
+    target = light.get('target', [position[0], position[1]-1, position[2]])
+    direction = normalized(tuple(b-a for a, b in zip(position, target)))
+    up = light.get('up', [0, 0, -1] if abs(direction[1]) > .99 else [0, 1, 0])
+    return orientation_basis(position, target, up)
 
 
 def lighting_recipe(gltf):
@@ -91,6 +103,9 @@ def lighting_recipe(gltf):
             raise ValueError('Invalid light position or colour')
         if 'target' in light and (not finite_vector(light['target']) or sum((a-b)**2 for a, b in zip(light['position'], light['target'])) < 1e-6):
             raise ValueError('Invalid light target')
+        if 'up' in light and not finite_vector(light['up']):
+            raise ValueError('Invalid light up vector')
+        light_basis(light)  # Reject zero/parallel up vectors before importing any geometry.
         for key in ['cyclesPowerW', 'widthM', 'depthM']:
             value = light.get(key)
             if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:

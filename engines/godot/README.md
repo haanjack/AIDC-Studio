@@ -33,6 +33,20 @@ The resolved model/direction/size/energy enter the GI cache identity, so switchi
 using VoxelGI selects the correct cache. Returning to the previous model can reuse its valid data.
 Area-light energy and Cycles watts are separately calibrated visual parameters, not equal lux.
 
+Project GLBs now embed the same bounded sample of actual hall fixture primitives used by the
+browser's detailed lighting. Source IDs, positions, length/width, aim and local up/width axes travel
+with the GLB. Long Y-oriented strips retain their roll. High uses dimensioned area sources and
+their explicit `areaEnergy`; normal/Compatibility use `energy` for spot approximations. These
+different renderer approximations are not photometric equivalence. The recipe records the total
+fixture count and the at-most-six emitted-light sample. Browser ambient/key/fill remain preview
+conventions. An older GLB without this recipe retains the previous native fallback grid.
+
+`resolved_lights` records actual native positions, orientation axes, area dimensions and energy.
+Those resolved values enter cache identity, including light roll. Source bytes remain protected by
+SHA256; numeric metadata comparisons allow only decimal-serialization noise, while actual float32
+transforms have a separate tolerance. This avoids rejecting a valid `1.8000000000000007` → `1.8`
+JSON round trip without dropping any field or identity check.
+
 ### GI selection and cache
 
 The native GI selector offers automatic, ambient/probe, SDFGI and VoxelGI. Automatic uses

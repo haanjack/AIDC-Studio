@@ -49,6 +49,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2a | Original server exterior, cooling/height and GPU/NIC/host tier distinction | Catalog dimensions/port alignment tests, browser variant switching and native matrices | Verified in this milestone commit |
 | G2b | Runtime GI choices and verified VoxelGI cache | Actual bake/hit/corruption/recovery/light-change captures; real-backend transform/material tests | Verified in this milestone commit |
 | G2c | Directed shared fixtures and high-quality area lights | Same-source spot/area/Cycles renders, native profile/cache switching and Compatibility fallback | Verified in this milestone commit |
+| G2d | Fixture-derived lighting in actual project handoffs | Browser primitive/source audit, native roll/dimension checks, project GI cache matrix and actual Cycles render | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
@@ -361,6 +362,57 @@ Four affected TypeScript files / 15 tests, full package typecheck and web produc
 The real GI controls/cache/camera test was rerun after the UI/navigation changes and passed;
 its repeated sampled texture memory remained stable. G3's sound/optional DOF/remaining surface
 work and G5b's native app/CFD/what-if connection remain open.
+
+## G2d actual project fixture lighting
+
+Inspection confirmed that the real reference project already uses `hybrid-gpu/1` for its 6OU DLC
+drawers; a different native appearance was not evidence of a separate generic server model.
+The material gap was lighting: normal project GLBs lacked a rig and Godot substituted a grid.
+`hall-strips/1` now derives the same bounded sample of up to six fixture primitives used by the
+browser detailed preview. The recipe preserves primitive IDs, complete fixture count, positions,
+strip dimensions and aim. An explicit local up axis preserves the long dimension of Y-oriented
+strips. Browser area width now matches the existing 80 mm fixture width. Browser ambient/key/fill
+remain preview conventions; shared fixtures do not establish equal photometry across engines.
+
+Native high uses area dimensions and explicit `areaEnergy`, while normal/Compatibility use spot
+`energy`. Cycles uses explicit watts. These are visual calibration values, not engineering loads.
+Native resolved positions, actual dimensions and basis axes are read from the light objects;
+Cycles records actual object orientation rather than echoing its requested direction. Roll joins
+the GI key. The geometry, camera, catalog heights and project analysis inputs are unchanged.
+
+Chrome export: `_workspace/hall-lighting-export/2026-11-14T08-29-13-446Z/`, SHA256
+`3aa76d5e1c71ee9e2aa190f88fbd156fd571f0bcea0083cccbaec6ec7043898f`.
+The project remains unchanged and has no browser errors. Six lights match the authoritative hall
+primitives, including four 1.8 m X strips and two 15.402 m Y strips. Source geometry remains 704
+physical mesh instances / 6,429,100 triangles, with 27 collision envelopes and 189 mapped materials.
+An initial verification rejected decimal tails (`1.8000000000000007` versus `1.8`) in Godot JSON.
+Metadata checks now preserve every field/ID and allow only 1e-12 relative serialization noise;
+actual float32 dimensions/poses have separate checks. Exact source-byte SHA256 remains mandatory.
+
+Actual native matrix: `_workspace/hall-lighting-render/2026-11-14T08-36-06-810Z/`.
+At 2157×1512, measured GPU means were 35.45 ms normal, 87.33 ms high/area/SDFGI and 110.04 ms
+Compatibility. A same-period fallback-rig baseline at
+`_workspace/hall-lighting-baseline/2026-11-14T08-39-08-678Z/` measured 36.15 / 62.14 / 97.92 ms.
+Both sets were substantially slower than earlier-session measurements, so earlier numbers cannot
+be used to claim an optimization. In this comparison, area quality has higher GPU cost. The ordinary
+spot approximation still leaves dark regions. A normal gain 1.875 review did not resolve this and
+was not adopted as a default. Resolution/performance controls and lighting acceptance remain open.
+
+Full actual project GI sequence:
+`_workspace/hall-lighting-gi-review/2026-11-14T08-47-16-933Z/`.
+VoxelGI baked all 704 instances in 23.93 s; the next process prepared a verified hit in 26.6 ms.
+Deliberate corruption was rejected/rebuilt; changed resolved light energy used a separate cache.
+Normal/high/Compatibility, source/camera/material/geometry checks and both native UI tests passed.
+Project packages have one named camera, so the UI test now exercises real orbit input to verify
+camera movement without rebaking. Quality/model switching selects the correct cache. Repeated
+sampled texture memory stayed at 1,356,417,904 bytes; the known shutdown RID warning remains.
+
+Actual CPU Cycles, 24 samples, same 2157×1512 source/camera:
+`_workspace/hall-lighting-cycles/2026-11-14T08-56-28-156Z/`, 82.13 s. All 704 objects / 6,429,100
+triangles / six source axes and dimensions passed the transform audit. It is an offline denoised
+comparison, not a real-time benchmark. Ten focused TypeScript tests, six Python tests, package
+typecheck and the web production build passed. Omniverse parity, complete interior handoff from
+cutaway views, remaining G3 work and native CFD/app integration are not established by this stage.
 
 ## Primary technical references
 

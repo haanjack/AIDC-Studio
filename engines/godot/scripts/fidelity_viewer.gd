@@ -230,25 +230,30 @@ func _build_lights(quality: String) -> void:
 		var area: bool = model == "area" and spec.has("widthM") and spec.has("depthM")
 		var light: Light3D = ClassDB.instantiate("AreaLight3D") if area else SpotLight3D.new()
 		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
-		light.light_color = Color(spec.color); light.light_energy = float(spec.energy) * _light_gain
+		light.light_color = Color(spec.color); light.light_energy = float(spec.get("areaEnergy",spec.energy) if area else spec.energy) * _light_gain
 		light.shadow_enabled = true
 		var resolved := {"type": "area" if area else "spot", "position": spec.position, "color": spec.color, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": spec.rangeM, "shadow": true}
 		if area:
 			light.set("area_size", Vector2(float(spec.widthM), float(spec.depthM)))
 			light.set("area_range", float(spec.rangeM)); light.set("area_attenuation", 1.0)
 			light.set("area_normalize_energy", true); light.light_size = 0.12
-			resolved.merge({"size": [spec.widthM, spec.depthM], "attenuation": 1.0, "normalize_energy": true, "shadow_size": light.light_size})
+			var dimensions: Vector2 = light.get("area_size")
+			resolved.merge({"size": [dimensions.x, dimensions.y], "range": light.get("area_range"), "attenuation": light.get("area_attenuation"), "normalize_energy": light.get("area_normalize_energy"), "shadow_size": light.light_size})
 		else:
 			var spot := light as SpotLight3D
 			spot.spot_range = float(spec.rangeM); spot.spot_angle = float(spec.angleDeg); spot.spot_attenuation = 0.7
-			resolved.merge({"angle": spot.spot_angle, "attenuation": spot.spot_attenuation, "shadow_size": light.light_size})
+			resolved.merge({"range": spot.spot_range,"angle": spot.spot_angle, "attenuation": spot.spot_attenuation, "shadow_size": light.light_size})
 		light.light_bake_mode = Light3D.BAKE_DYNAMIC
 		add_child(light); _light_nodes.append(light)
-		if spec.has("target"):
-			var direction: Vector3 = Contract.vector(spec.target) - light.global_position
-			light.look_at(Contract.vector(spec.target), Vector3.FORWARD if absf(direction.normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP)
+		if spec.has("target") or spec.has("up"):
+			var target: Vector3 = Contract.vector(spec.target) if spec.has("target") else light.global_position+Vector3.DOWN
+			var direction: Vector3 = target - light.global_position
+			var up: Vector3 = Contract.vector(spec.up) if spec.has("up") else (Vector3.FORWARD if absf(direction.normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP)
+			light.look_at(target, up)
 		var aim: Vector3 = -light.global_basis.z
-		resolved.merge({"direction": [aim.x, aim.y, aim.z], "bake_mode": light.light_bake_mode})
+		var right: Vector3 = light.global_basis.x; var resolved_up: Vector3 = light.global_basis.y
+		var position_: Vector3 = light.global_position
+		resolved.merge({"position": [position_.x,position_.y,position_.z],"direction": [aim.x, aim.y, aim.z], "right": [right.x,right.y,right.z], "up": [resolved_up.x,resolved_up.y,resolved_up.z], "bake_mode": light.light_bake_mode})
 		_resolved_lights.append(resolved)
 
 func _set_profile(value: String) -> void:
