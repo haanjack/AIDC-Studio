@@ -216,7 +216,7 @@ describe('scene prims (T2): shell', () => {
     const cols = hb.prims.filter((x) => x.emitter === 'column');
     expect(cols).toHaveLength(2);
     for (const c of cols) expect(primAabb(c).max.z).toBeCloseTo(ref.halls[1].clearHeight + ref.halls[1].ceilingPlenumHeight, 9);
-    for (const l of hp.prims.filter((x) => x.emitter === 'light')) expect(l.a.z).toBeCloseTo(fixtureHeight(hall), 9);
+    for (const l of hp.prims.filter((x) => x.emitter === 'light' && !x.meta?.containmentId)) expect(l.a.z).toBeCloseTo(fixtureHeight(hall), 9);
     expect(hp.prims.some((x) => x.emitter === 'slab') && hp.prims.some((x) => x.emitter === 'ceiling')).toBe(true);
   });
 
@@ -244,6 +244,15 @@ describe('scene prims (T2): shell', () => {
     expect(dy).toHaveLength(2);
     for (const b of dy) expect(b.max.y - b.min.y).toBeCloseTo(0.05, 9);
     expect(dy.map((b) => (b.min.y + b.max.y) / 2)).toEqual([cy.rect.y, cy.rect.y + cy.rect.d].map((v) => expect.closeTo(v, 9)));
+    for (const q of [ref, y]) {
+      const hall_ = q.halls[0], ct = q.containments.find(x => x.id === c.id)!;
+      const fixture = buildHallPrims(q, null, { hallId: hall_.id }).prims.filter(x => x.emitter === 'light' && x.meta?.containmentId === ct.id);
+      expect(fixture).toHaveLength(1);expect(fixture[0].meta?.source).toBe('estimate');
+      const b = primAabb(fixture[0]);
+      expect(b.min.x).toBeGreaterThan(ct.rect.x);expect(b.max.x).toBeLessThan(ct.rect.x+ct.rect.w);
+      expect(b.min.y).toBeGreaterThan(ct.rect.y);expect(b.max.y).toBeLessThan(ct.rect.y+ct.rect.d);
+      expect(b.max.z).toBeLessThan(Math.min(ct.height,hall_.clearHeight));
+    }
   });
 
   it('separate-room partitions go to the clear height and close against both walls', () => {

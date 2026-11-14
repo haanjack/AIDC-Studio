@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
-import { createReferenceProject, inspectSceneGlb, verifyNativeField } from '../../packages/core/src/index.ts';
+import { createReferenceProject, findCatalogItem, inspectSceneGlb, verifyNativeField } from '../../packages/core/src/index.ts';
 
 const {values}=parseArgs({options:{executable:{type:'string'},output:{type:'string',default:'_workspace/height-review'}}});
 assert.ok(values.executable,'Pass --executable for the official Electron development runtime');
@@ -53,11 +53,20 @@ try{
   const scene=inspectSceneGlb(await readFile(resolve(dir,'scene.glb')));
   const packet=await readFile(resolve(dir,'field.aidf')),field=await verifyNativeField(packet,native.field.field_sha256,native.sourceSha256);
   assert.equal(scene.review.project.bounds.height,3);assert.equal(field.data.grid.origin.z,0);
-  const captured=JSON.parse(field.header.inputsJSON).project.halls[0];
+  const capturedProject=JSON.parse(field.header.inputsJSON).project,captured=capturedProject.halls[0];
   assert.equal(captured.clearHeight,3);assert.equal(captured.raisedFloorHeight,.3);assert.equal(captured.ceilingPlenumHeight,.4);
   assert.equal(native.field.execution,'GPU compute + resident state textures');assert.equal(native.field.diagnostic_readbacks,0);
   assert.ok(field.data.grid.nz*field.data.grid.cellSize<4);
-  assert.equal(native.statistics.mesh_instances,6206,'Changing room height resized or removed equipment');
+  assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);
+  assert.deepEqual(capturedProject.equipment,project.equipment,'Height edits changed the planning equipment');
+  const envelopes=scene.gltf.nodes.filter(n=>n.extras?.aidcCollision).map(n=>n.extras.aidcCollision);
+  const equipment=project.equipment.filter(e=>e.hallId===captured.id && findCatalogItem(e.catalogId) && !['switch','nic'].includes(findCatalogItem(e.catalogId).category));
+  assert.equal(envelopes.length,equipment.length);
+  for(const e of equipment){
+    const box=envelopes.find(b=>b.equipmentId===e.id),dims=findCatalogItem(e.catalogId).dims;
+    assert.ok(box,e.id);
+    [dims.w,dims.h,dims.d].forEach((size,i)=>assert.ok(Math.abs(box.size[i]-size)<1e-5,`${e.id}: physical envelope resized`));
+  }
   await writeFile(resolve(output,'low-ceiling-native.png'),await readFile(resolve(dir,'initial.png')));
   const numerical=await page.evaluate(()=>({grid:window.__aidcApp.getState().thermal.result.grid,metrics:window.__aidcApp.getState().thermal.result.metrics,warnings:window.__aidcApp.getState().thermal.result.warnings}));
   assert.ok(numerical.warnings.some(note=>note.includes('underfloor supply flow is not solved')));

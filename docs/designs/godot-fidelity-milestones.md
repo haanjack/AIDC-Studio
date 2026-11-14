@@ -50,9 +50,11 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2b | Runtime GI choices and verified VoxelGI cache | Actual bake/hit/corruption/recovery/light-change captures; real-backend transform/material tests | Verified in this milestone commit |
 | G2c | Directed shared fixtures and high-quality area lights | Same-source spot/area/Cycles renders, native profile/cache switching and Compatibility fallback | Verified in this milestone commit |
 | G2d | Fixture-derived lighting in actual project handoffs | Browser primitive/source audit, native roll/dimension checks, project GI cache matrix and actual Cycles render | Verified in this milestone commit |
+| G2e | Enclosed-aisle light sources and physical blanking gaps | Same-source light ablation, actual nine-light desktop captures and low-ceiling CFD regression | See enclosed-aisle stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
+| G3c | Physical GPU/service inspection viewpoints | Actual five-view controls, exact poses/free spawns and normal/high/Compatibility captures | `90288f8` |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
 | G5a | Exact project scene/camera handoff | Actual edited project GLB in native normal/high/compatibility, full instance/material/identity checks | `14db84f` |
@@ -762,6 +764,60 @@ Inspection found a substantial lighting-model mismatch, excessive bright glass/m
 continuous containment blanking veiling the rear faces, and disconnected front DLC sockets.
 These captures establish accessible inspection views, not reference visual equivalence. Lighting,
 physical blanking gaps, exterior coolant detail and the previously listed open requirements remain.
+
+## G2e enclosed-aisle illumination and gap blanking
+
+Inspection found two actual scene defects: continuous translucent containment side boxes covered
+the rack faces, and the shared fixture generator explicitly excluded the enclosed aisles without
+providing an interior source. Increasing ambient light alone would not fix either model defect.
+Core shell geometry now subtracts intersecting equipment envelopes from boundary blanking in both
+plan and height, retaining real gaps (including gaps below elevated cabinets). The viewer uses
+opaque powder-like gap panels. Roof/chimney/door geometry and equipment sizes remain independent.
+Coverage tests check empty/cabinet cells, rotation, elevations, unrelated halls and complete rows;
+this uses planning envelopes, not vendor air-sealing CAD or an updated porous CFD boundary model.
+
+Containment headrails now carry estimated task-strip primitives below their declared top/room
+ceiling. Their actual IDs, positions, axes and dimensions feed the same browser/native lighting
+recipe. Enclosed and open strips share a bounded nine-source sample. These are visual estimates,
+not verified site luminaires, measured lux or electrical-load additions. Broad-hall source selection,
+local reflection probes, light culling and moving-camera facility performance still need work.
+
+Held-source area/spot evaluation is retained under `_workspace/lighting-review/area-before/`
+and `area-lower/`. Area lighting in normal mode increased service-row whole-frame mean from about
+18.6 to 23.5 ms, so normal retains spots. Area gain 0.35 reduced the excessive service-front
+brightness; the new `hall-strips/2` recipe applies that calibration (7 per area rather than 20).
+Both profiles still use the same fixture geometry and bounded selected sources.
+
+Final actual Electron / Godot 4.7.2 / AMD Radeon 8060S review:
+`_workspace/viewpoint-review/2026-11-14T18-02-41-555Z/viewpoint-review.json`.
+Source SHA256 `cb9cff5f3e039e6611b330a979eff946b06f73dc7189dbbc7bd498cc052ed5e3`.
+All five controls/free spawns and seven sequential 2158×944 captures passed, preserving 7,675 physical
+instances / 8,379,216 triangles / 189 mapped materials across quality modes. The three additional
+instances are task-strip fixtures. PNGs were inspected. Stationary whole-frame means:
+
+| View | Normal Forward+ | High Forward+ | Compatibility |
+| --- | ---: | ---: | ---: |
+| GPU hot aisle | 9.17 ms | 21.27 ms | 24.81 ms |
+| Service row | 18.53 ms | 32.20 ms | — |
+
+The coarse image mean luminance changed from 0.043/0.333 to 0.220/0.420 for the hot aisle
+(normal/high), from 0.140/0.491 to 0.212/0.307 for the service row, and from 0.006 to 0.076 for
+Compatibility's hot aisle. This is a simple diagnostic, not a perceptual parity metric. The rear
+connectors are now readable in normal mode; Compatibility remains visibly darker and simpler.
+These short stationary measurements are not a full-facility 60 FPS claim. Known texture-RID exit
+warnings remain. Full reference equivalence and disconnected DLC exterior hoses remain open.
+
+Low-ceiling desktop regression:
+`_workspace/height-review/2026-11-14T18-06-02-024Z/height-review.json`.
+The 3/4 m structural examples again derived 2/3 m clear rooms. The 3 m scene retained every
+equipment placement and each catalog-sized collision envelope, while importing all 6,210 current
+physical instances. The actual CFD still converged at step 105 / residual 0.00984864 and opened
+with 4,000 resident GPU tracers, zero diagnostic readbacks, exact scene/field binding and successful
+stale-hide/app shutdown. The 3 m example still reports 0.64 m service-plus-access deficit; it is
+not presented as a fully fitting design. Underfloor flow and uniform-grid notes remain visible.
+The QA now verifies dimensions and source instance counts instead of treating an old hard-coded
+mesh count as proof of unchanged equipment. 103 focused geometry/drawing/handoff tests, typecheck
+and production build passed; no page errors occurred.
 
 ## Primary technical references
 

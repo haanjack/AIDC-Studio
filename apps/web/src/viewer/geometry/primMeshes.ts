@@ -394,6 +394,7 @@ export function worldUv(g: THREE.BufferGeometry, tile = 4): void {
 
 export interface LightStrip {
   primId: string;
+  containmentId?: string;
   axis: 'x' | 'y';
   /** centre (hall-local plan x, y, z) */
   x: number;
@@ -411,7 +412,7 @@ export function lightStrips(prims: readonly Prim[]): LightStrip[] {
   for (const p of byEmitter(prims, 'light')) {
     const axis = barAxis(p) ?? 'x';
     const len = Math.max(0.05, axis === 'x' ? Math.abs(p.b.x - p.a.x) : Math.abs(p.b.y - p.a.y));
-    out.push({ primId: p.id, axis, x: (p.a.x + p.b.x) / 2, y: (p.a.y + p.b.y) / 2, z: p.a.z, len });
+    out.push({ primId: p.id, ...(typeof p.meta?.containmentId === 'string' ? {containmentId:p.meta.containmentId} : {}), axis, x: (p.a.x + p.b.x) / 2, y: (p.a.y + p.b.y) / 2, z: p.a.z, len });
   }
   return out;
 }

@@ -20,10 +20,10 @@ export { aisleStrips, dominantRowAxis, fixtureHeight, type AisleStrip } from '@a
  *   walls / doors      0.30 m wall slabs split around room doors with a header above each door (G9); door frames + leaves in the
  *                      opening and a floor decal in front of it; walls between the camera and the hall fade out
  *   partitions         separate-room partitions to the clear height, closed against both walls (G10)
- *   V1 fixture strips  the `light` prims of core scene/shell.ts aisleStrips (moved from here, identical rule): one continuous strip per
- *                      open aisle, never over racks, contained hot aisles or tray centre lines (TIA-942-B §6.4.2.5, §8.6.4) — one
- *                      InstancedMesh, emissive only
- *   V2 strip height    z = clamp(max(2.6, trayHeight), 2.6, clearHeight − 0.2) (TIA-942-B §6.4.2.4 ≥ 2.6 m to obstructions)
+ *   V1 fixture strips  shared open-aisle strips and estimated task strips inside containment; one emissive InstancedMesh,
+ *                      with a bounded physical-source light recipe for detailed preview and native export
+ *   V2 strip height    open strips are bounded below the room ceiling; task strips follow the containment headrail.
+ *                      These placements are visual estimates, not an assertion of code compliance.
  *   V3 key light       shadow-casting directional light, azimuth parallel to the dominant row axis, elevation 65°
  *   V4 shadow frustum  the eight hall-box corners in light space ± 2 m; mapSize = clamp(nextPow2(extent / 0.04 m), 1024, 4096)
  *   V5 fill            hemisphere #dfe9f5 / #23272c, ambient 0.12, non-shadow fill from the opposite azimuth

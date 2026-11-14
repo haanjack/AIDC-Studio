@@ -177,8 +177,29 @@ export function aisleStrips(hall: Hall, items: readonly EquipmentInstance[], con
   return cut;
 }
 
-/** Containment prims (G8): side blanking, roof or chimney + transoms, end doors per doorType. */
-export function containmentPrims(c: Containment, hall: Hall): Prim[] {
+/** Rectangle complement of equipment coverage, with adjacent vertical strips coalesced. */
+function blankingGaps(a0: number, a1: number, height: number, covers: { a0: number; a1: number; z0: number; z1: number }[]) {
+  const levels = [...new Set([0, height, ...covers.flatMap(b => [b.z0, b.z1])])].sort((a, b) => a-b);
+  const gaps: { a0: number; a1: number; z0: number; z1: number }[] = [];
+  for (let i = 0; i+1 < levels.length; i++) {
+    const z0 = levels[i], z1 = levels[i+1];
+    if (z1-z0 < 1e-6) continue;
+    const blocked = covers.filter(b => b.z0 <= z0 && b.z1 >= z1).sort((a, b) => a.a0-b.a0);
+    const add = (left: number, right: number) => {
+      if (right-left < 1e-6) return;
+      const previous = gaps.find(g => Math.abs(g.a0-left) < 1e-6 && Math.abs(g.a1-right) < 1e-6 && Math.abs(g.z1-z0) < 1e-6);
+      if (previous) previous.z1 = z1;
+      else gaps.push({ a0: left, a1: right, z0, z1 });
+    };
+    let edge = a0;
+    for (const b of blocked) { add(edge, b.a0); edge = Math.max(edge, b.a1); }
+    add(edge, a1);
+  }
+  return gaps;
+}
+
+/** Containment prims (G8): gap blanking, roof or chimney + transoms, end doors per doorType. */
+export function containmentPrims(c: Containment, hall: Hall, equipment: readonly EquipmentInstance[] = []): Prim[] {
   const out: Prim[] = [];
   const { x, y, w, d } = c.rect;
   const h = c.height;
@@ -193,9 +214,26 @@ export function containmentPrims(c: Containment, hall: Hall): Prim[] {
     axis === 'x' ? { a: v(r6(aa0), r6(pp0), r6(z0)), b: v(r6(aa1), r6(pp1), r6(z1)) } : { a: v(r6(pp0), r6(aa0), r6(z0)), b: v(r6(pp1), r6(aa1), r6(z1)) };
   const base = { cls: 'IN-floor' as const, halfW: 0, halfH: 0, refId: c.id, system: 'arch' as const, ...(c.podId ? { podId: c.podId } : {}) };
   const meta = { kind: c.kind, axis, ducted: c.ductedToPlenum, height: h, top };
-  // blanking / side panels behind the rack line on both long edges (viewer: 0.02 m at ±0.05 m outside the aisle rect)
-  out.push({ ...base, id: `containment-panel:${c.id}#side0`, emitter: 'containment-panel', shape: 'box', ...box(a0, a1, p0 - 0.06, p0 - 0.04, 0, h), layer: 'containment', meta });
-  out.push({ ...base, id: `containment-panel:${c.id}#side1`, emitter: 'containment-panel', shape: 'box', ...box(a0, a1, p1 + 0.04, p1 + 0.06, 0, h), layer: 'containment', meta });
+  // The cabinet forms this boundary itself. Blanking fills remaining plan/height gaps;
+  // a continuous translucent wall would incorrectly veil every rack service face.
+  for (const [side, boundary] of [p0, p1].entries()) {
+    const band0 = boundary+(side === 0 ? -.06 : .04), band1 = boundary+(side === 0 ? -.04 : .06);
+    const covers = equipment.flatMap(e => {
+      const item = e.hallId === hall.id ? findCatalogItem(e.catalogId) : undefined;
+      if (!item || item.category === 'switch' || item.category === 'nic') return [];
+      const f = footprintRect(item.dims, e.position, e.rotationDeg);
+      const lo = axis === 'x' ? f.y : f.x, hi = lo+(axis === 'x' ? f.d : f.w);
+      if (lo > band1+1e-6 || hi < band0-1e-6) return [];
+      const start = Math.max(a0, axis === 'x' ? f.x : f.y), end = Math.min(a1, axis === 'x' ? f.x+f.w : f.y+f.d);
+      const z0 = Math.max(0, e.elevation ?? 0), z1 = Math.min(h, (e.elevation ?? 0)+item.dims.h);
+      return end-start > 1e-6 && z1-z0 > 1e-6 ? [{ a0: start, a1: end, z0, z1 }] : [];
+    });
+    blankingGaps(a0, a1, h, covers).forEach((gap, index) => out.push({
+      ...base, id: `containment-panel:${c.id}#side${side}-${index+1}`, emitter: 'containment-panel', shape: 'box',
+      ...box(gap.a0, gap.a1, band0, band1, gap.z0, gap.z1),
+      layer: 'containment', meta: { ...meta, part: 'gap-blanking', source: 'derived-equipment-envelopes' },
+    }));
+  }
   if (c.ductedToPlenum && top > h + 1e-6) {
     out.push({ ...base, cls: 'IN-overhead', id: `containment-roof:${c.id}#chimney0`, emitter: 'containment-roof', shape: 'box', ...box(a0, a1, p0 - 0.025, p0 + 0.025, h, top), layer: 'containment-roof', meta: { ...meta, part: 'chimney' } });
     out.push({ ...base, cls: 'IN-overhead', id: `containment-roof:${c.id}#chimney1`, emitter: 'containment-roof', shape: 'box', ...box(a0, a1, p1 - 0.025, p1 + 0.025, h, top), layer: 'containment-roof', meta: { ...meta, part: 'chimney' } });
@@ -327,15 +365,27 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
 
   // containment
   const conts = project.containments.filter((c) => c.hallId === hid);
-  for (const c of conts) out.push(...containmentPrims(c, hall));
+  for (const c of conts) out.push(...containmentPrims(c, hall, eq));
 
   // light strips
   const zl = fixtureHeight(hall);
   aisleStrips(hall, eq, conts).forEach((s, i) => {
     const a = s.axis === 'x' ? v(r6(s.a0), r6(s.c), r6(zl)) : v(r6(s.c), r6(s.a0), r6(zl));
     const b = s.axis === 'x' ? v(r6(s.a1), r6(s.c), r6(zl)) : v(r6(s.c), r6(s.a1), r6(zl));
-    out.push({ ...arch, id: `light:${hid}#${i + 1}`, emitter: 'light', cls: 'IN-overhead', shape: 'bar', a, b, halfW: 0.04, halfH: 0.025, layer: 'lights', meta: { kind: s.kind, source: 'standard' } });
+    out.push({ ...arch, id: `light:${hid}#${i + 1}`, emitter: 'light', cls: 'IN-overhead', shape: 'bar', a, b, halfW: 0.04, halfH: 0.025, layer: 'lights', meta: { kind: s.kind, source: 'estimate' } });
   });
+  // A sealed/ducted aisle also needs light inside its enclosure. These estimated
+  // task strips follow the containment headrail rather than an arbitrarily high room ceiling.
+  for (const c of conts) {
+    const axis = c.rect.w >= c.rect.d ? 'x' : 'y', length = axis === 'x' ? c.rect.w : c.rect.d;
+    const z = Math.min(c.height, hall.clearHeight)-.14;
+    if (length <= .6 || z <= .05) continue;
+    const along = (axis === 'x' ? c.rect.x : c.rect.y), across = axis === 'x' ? c.rect.y+c.rect.d/2 : c.rect.x+c.rect.w/2;
+    const a = axis === 'x' ? v(r6(along+.3),r6(across),r6(z)) : v(r6(across),r6(along+.3),r6(z));
+    const b = axis === 'x' ? v(r6(along+length-.3),r6(across),r6(z)) : v(r6(across),r6(along+length-.3),r6(z));
+    out.push({ ...arch, id: `light:${c.id}#task`, emitter: 'light', cls: 'IN-overhead', shape: 'bar', a, b, halfW: .04, halfH: .025, layer: 'lights', refId: c.id,
+      meta: { kind: 'contained-aisle', source: 'estimate', containmentId: c.id, mount: 'containment-headrail' } });
+  }
   return hall.outline?.length || hall.holes?.length ? shapedShell(hall, out) : out;
 }
 
