@@ -453,6 +453,46 @@ The full project also passed a 50% Compatibility capture at
 `_workspace/scaling-compatibility-render/2026-11-14T10-31-20-329Z/`. Automated captures freeze
 quality/GI/resolution/view controls to prevent conditions changing during measurement.
 
+## G5b1 actual project launch bridge and complete interior snapshot
+
+The analysis controls can prepare a detailed native scene without persisting changes to browser
+graphics preferences. Hidden shell walls/ceiling/fixtures are restored only in the independent
+snapshot. Physical tray and cable detail is included; the native entrance avoids nominal equipment,
+declared room holes and conservative containment boundaries. A valid interior inspection camera is
+retained. Automatic entrance composition still needs visual acceptance; it is not a reference camera.
+Preparation keeps the previous browser image visible and avoids drawing the temporary detailed
+geometry there. Ordinary GLB export retains its visible-scene semantics.
+
+Local-only Fastify routes own the configured Godot executable and each process. The client cannot
+supply executable paths or arbitrary arguments. Loopback address, Host and browser Origin checks
+reject remote sites/LAN requests. Launch is followed by starting/ready/stale/closing/closed/error
+states, with a startup deadline, source SHA256 and session identity checks. Godot publishes ready
+only after the real desktop renderer has warmed for at least 4 seconds and 120 frames, retaining
+its initial PNG. A running PID or headless import is not ready acceptance. Cancelling an exporter or
+upload closes any late owned process; project edits mark an existing native view stale.
+
+The first integration exposed a repeated temporary rack-list rebuild, an overly early black-frame
+ready signal, and a large binary CDP event exceeding Node's string limit. These were corrected with
+a stable list, the render warmup, and ordered 4 MiB binary transfers. The server rejects missing,
+duplicate/out-of-order, oversized and corrupt transfers, verifies complete SHA256 before launch,
+and removes cancelled/expired transfer files. Native source snapshots remain review artifacts.
+
+Actual full-project UI/GPU run:
+`_workspace/native-view-review/2026-11-14T11-23-45-297Z/`.
+Normal/Forward+ at 100%, high/Forward+ at 75% and normal/OpenGL Compatibility at 50% all passed
+on AMD Radeon 8060S. Each snapshot is approximately 250.85 MB / 7,179,600 triangles, with 27
+equipment envelopes. Readiness, exact native/source hashes, detailed mapped materials, restored
+walls/ceiling, all equipment IDs, stale/update/close/cancel, unchanged browser preferences and
+unchanged project before the explicit colour edit passed with no browser errors. Hashes differ
+after that explicit project edit and between independently captured metadata snapshots; the native
+frame is checked against its own exact uploaded source. Fifty-three focused TypeScript tests,
+typecheck, production web build and a native validation/capture also passed.
+
+This stage validates the local UI-to-Godot bridge. The actual Electron shell and distributable with
+bundled runtime still need their own launch/exit test. Native CFD/what-if field playback remains
+unimplemented. The automatic entrance and high-mode bloom in these images remain visually weak;
+these artifacts do not establish Omniverse parity or a performance benchmark.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)

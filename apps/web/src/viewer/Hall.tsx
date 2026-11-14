@@ -1,3 +1,4 @@
+import { useDetailedGraphics } from './GraphicsDetail.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -84,7 +85,7 @@ function stripeTexture(a: string, b: string): THREE.CanvasTexture {
 }
 
 function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]; overlays: ViewerOverlays; clearHeight: number }) {
-  const detailed = useGraphics(s => s.options.detailed);
+  const detailed = useDetailedGraphics();
   const rig=useMemo(()=>hallLightingRig(strips,clearHeight),[strips,clearHeight]);
   const areaLights = useMemo(() => {
     if (!detailed||!rig) return [];
@@ -120,7 +121,7 @@ function FixtureStrips({ strips, overlays, clearHeight }: { strips: LightStrip[]
     [geom, mat],
   );
   if (!strips.length) return null;
-  return <group name="hall-fixture-lighting" userData={{aidcLighting:rig}}><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
+  return <group name="hall-fixture-lighting" userData={{aidcLighting:rig}}><instancedMesh key={strips.length} ref={ref} args={[geom, mat, strips.length]} userData={{aidcInterior:"fixture"}} frustumCulled={false} raycast={() => null} />{areaLights.map((light, i) => <primitive key={i} object={light} />)}</group>;
 }
 
 const SHELL = new Set<Prim['emitter']>(['wall', 'column', 'partition', 'door', 'ceiling', 'room', 'light']);
@@ -134,7 +135,7 @@ const WALL_OUTSIDE: Record<string, (x: number, y: number, W: number, D: number) 
 };
 
 export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: ViewerOverlays; prims: HallPrims | null }) {
-  const detailed = useGraphics(s => s.options.detailed);
+  const detailed = useDetailedGraphics();
   const W = hall.width;
   const D = hall.depth;
   const Hc = hall.clearHeight;
@@ -267,7 +268,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
         <planeGeometry args={[floor.w, floor.d]} />
       </mesh>)}
       {shell.walls.map((w, i) => (
-        <mesh key={w.side} ref={(m) => (wallRefs.current[i] = m)} geometry={w.geometry} material={wallMats[i]} receiveShadow raycast={() => null} />
+        <mesh key={w.side} ref={(m) => (wallRefs.current[i] = m)} userData={{aidcInterior:"wall"}} geometry={w.geometry} material={wallMats[i]} receiveShadow raycast={() => null} />
       ))}
       {shell.curb && (
         <mesh geometry={shell.curb} raycast={() => null}>
@@ -295,8 +296,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
           <meshStandardMaterial color="#9aa5b1" roughness={0.9} transparent opacity={0.35} depthWrite={false} />
         </mesh>
       )}
-      {overlays.ceiling && (
-        <group>
+      <group visible={overlays.ceiling} userData={{aidcInterior:"ceiling"}}>
           {/* suspended ceiling, visible only from below */}
           {ceilings.map((ceiling,i)=>(
             <mesh key={i} rotation={[Math.PI / 2, 0, 0]} position={[ceiling.cx, ceiling.z, -ceiling.cy]} material={ceilMat} raycast={() => null}>
@@ -310,7 +310,6 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
             </mesh>
           ))}
         </group>
-      )}
       {shell.cols && (
         <mesh geometry={shell.cols} castShadow receiveShadow raycast={() => null}>
           <meshStandardMaterial color="#9a9ea3" roughness={0.9} />

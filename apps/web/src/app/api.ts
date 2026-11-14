@@ -85,6 +85,27 @@ export interface DataDirSettings {
 }
 
 export const api = {
+  nativeViewInfo(): Promise<{ available: boolean; reason: string | null; active: import('@aidc/core').NativeViewSession[] }> { return request('/api/native-view'); },
+  async nativeViewOpen(scene: ArrayBuffer, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', cancelled: () => boolean = () => false): Promise<import('@aidc/core').NativeViewSession> {
+    const check = () => { if (cancelled()) throw new Error('Scene transfer cancelled.'); };
+    check();
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', scene)), n => n.toString(16).padStart(2, '0')).join('');
+    check();
+    const upload = await request<{ id: string; chunkBytes: number }>('/api/native-view/uploads', { method: 'POST', body: JSON.stringify({ byteLength: scene.byteLength, sha256, quality, scale, backend }) });
+    const path = `/api/native-view/uploads/${encodeURIComponent(upload.id)}`;
+    let opened = false;
+    try {
+      for (let offset = 0; offset < scene.byteLength; offset += upload.chunkBytes) {
+        check();
+        await request(`${path}?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: scene.slice(offset, offset + upload.chunkBytes) }, 30000);
+      }
+      check();
+      const session = await request<import('@aidc/core').NativeViewSession>(`${path}/open`, { method: 'POST' }, 120000);
+      opened = true; return session;
+    } finally { if (!opened) await request(path, { method: 'DELETE' }).catch(() => {}); }
+  },
+  nativeViewStatus(id: string): Promise<import('@aidc/core').NativeViewSession> { return request(`/api/native-view/sessions/${encodeURIComponent(id)}`); },
+  nativeViewControl(id: string, kind: 'stale' | 'close'): Promise<import('@aidc/core').NativeViewSession> { return request(`/api/native-view/sessions/${encodeURIComponent(id)}/control`, { method: 'POST', body: JSON.stringify({ kind }) }); },
   operationsRun(project:Project,scenario:OperationsScenario):Promise<OperationsRun> { return request(`/api/operations/${encodeURIComponent(project.id)}/runs`,{method:'POST',body:JSON.stringify({project,scenario})},60000); },
   operationsRuns(projectId:string):Promise<{runs:OperationsRunSummary[]}> { return request(`/api/operations/${encodeURIComponent(projectId)}/runs`); },
   operationsLoad(projectId:string,id:string):Promise<OperationsRun> { return request(`/api/operations/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(id)}`); },

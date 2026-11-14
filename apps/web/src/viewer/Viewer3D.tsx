@@ -3,7 +3,7 @@ import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
 import { cableViewRuns, cableViewRows } from '@aidc/core';
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor, Stats } from '@react-three/drei';
@@ -11,6 +11,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { exportSceneGlb } from './assets/exportGlb.ts';
 import { buildHallPrims, findCatalogItem, type CatalogItem, type EquipmentInstance, type Project } from '@aidc/core';
 import { projectReviewRecipe } from './assets/reviewRecipe.ts';
+import { nativeInteriorCamera } from './assets/nativeCamera.ts';
+import { GraphicsDetailOverride } from './GraphicsDetail.tsx';
 import { Airflow } from './Airflow.tsx';
 import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
 import { useFlowPlayback } from '../app/flowPlayback.ts';
@@ -196,8 +198,18 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
   return null;
 }
 const perf = { t: 0, n: 0 };
+const ALL_NATIVE_RACKS: string[] = [];
 
-function ApiBridge({ onReady, rig, exportRoot, project, hallId }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string }) {
+function NativePreparationGate({ ready }: { ready: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (viewerStatus.glbPending > 0) { frames.current = 0; return; }
+    if (++frames.current === 3) ready();
+  });
+  return null;
+}
+
+function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, finishNative }: { onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string; prepareNative: (preview: string) => Promise<void>; finishNative: () => void }) {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const quality = useGraphics(s => s.options);
@@ -208,21 +220,29 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId }: { onReady?: (a
   const api = useMemo<ViewerApi>(
     () => ({
       screenshot: () => gl.domElement.toDataURL('image/png'),
-      exportGlb: async () => {
+      exportGlb: async (options = {}) => {
+        const captured = context.current;
+        if (options.native) await prepareNative(gl.domElement.toDataURL('image/png'));
+        try {
         const current = exportRoot.current;
         if (!current || !(camera instanceof THREE.PerspectiveCamera)) throw new Error('scene not ready');
-        const { project, hallId, quality } = context.current, hall = project.halls.find(h => h.id === hallId);
+        if (captured.project !== context.current.project || captured.hallId !== context.current.hallId) throw new Error('Project changed while preparing the scene.');
+        const { project, hallId } = captured, quality = options.native ? { ...captured.quality, detailed: true } : captured.quality, hall = project.halls.find(h => h.id === hallId);
         if (!hall) throw new Error('Scene hall is missing');
         const position = camera.getWorldPosition(new THREE.Vector3()), target = camera.getWorldDirection(new THREE.Vector3()).add(position);
-        const aidcReview = projectReviewRecipe({ position: position.toArray(), target: target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).toArray(), verticalFovDeg: camera.fov, nearM: camera.near, farM: camera.far }, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
-        return await exportSceneGlb(current, { aidcReview });
+        const sourceCamera = { position: position.toArray(), target: target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).toArray(), verticalFovDeg: camera.fov, nearM: camera.near, farM: camera.far };
+        const aidcReview = projectReviewRecipe(options.native ? nativeInteriorCamera(current, sourceCamera, hall, project.containments.filter(c => c.hallId === hallId)) : sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
+        const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera } } : {}) }, { interior: options.native });
+        if (captured.project !== context.current.project || captured.hallId !== context.current.hallId) throw new Error('Project changed while exporting the scene.');
+        return buffer;
+        } finally { if (options.native) finishNative(); }
       },
       focusEquipment: (id,view) => rig.current?.focus(id,view),
       // S4 fly camera
       flyTo: (pose, dur) => rig.current?.flyTo(pose, dur),
       getCameraPose: () => rig.current?.getPose() ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
     }),
-    [gl, camera, rig, exportRoot],
+    [gl, camera, rig, exportRoot, prepareNative, finishNative],
   );
   const notified = useRef<{ api: ViewerApi; cb: ((a: ViewerApi) => void) | undefined } | null>(null);
   useEffect(() => {
@@ -351,6 +371,21 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
 
   const rig = useRef<RigHandle | null>(null);
   const exportRoot = useRef<THREE.Group>(null);
+  const [preparingNative, setPreparingNative] = useState(false);
+  const [nativePreview, setNativePreview] = useState('');
+  const nativePreparation = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
+  const preparationTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prepareNative = useCallback((preview: string) => new Promise<void>((resolve, reject) => {
+    if (nativePreparation.current) { reject(new Error('A native snapshot is already being prepared.')); return; }
+    nativePreparation.current = { resolve, reject }; setNativePreview(preview); setPreparingNative(true);
+    preparationTimeout.current = setTimeout(() => {
+      nativePreparation.current?.reject(new Error('Detailed scene preparation timed out.'));
+      nativePreparation.current = null; setNativePreview(''); setPreparingNative(false);
+    }, 30000);
+  }), []);
+  const finishNative = useCallback(() => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current = null; setNativePreview(''); setPreparingNative(false); }, []);
+  const nativeReady = useCallback(() => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.resolve(); }, []);
+  useEffect(() => () => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.reject(new Error('The viewer was closed.')); nativePreparation.current = null; }, []);
   const [rackCableSummary,setRackCableSummary]=useState<RackCableSummary>({groups:0,unknown:0,omitted:0});
   const graphics = useGraphics(s => s.options);
   const maxDpr = graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
@@ -370,7 +405,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const tooltip = (e: EquipmentInstance, item: CatalogItem) =>
     equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r) });
 
-  const runs = useMemo(()=>analysis?cableViewRuns(project,analysis,'all',props.focusedCableKey):[],[project,analysis,props.focusedCableKey]);
+  const runs = useMemo(()=>analysis?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):[],[project,analysis,props.focusedCableKey,preparingNative]);
 
   if (!hall) return <div style={{ color: '#ccc', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
   const thermalOn = !!prepared && overlays.thermal.mode !== 'off';
@@ -381,7 +416,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#0a0d11', overflow: 'hidden' }}>
       <Canvas
         events={viewerPointerEvents}
-        frameloop={gesture2d ? 'never' : 'always'}
+        frameloop={gesture2d && !preparingNative ? 'never' : 'always'}
         shadows={{ enabled: graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
         dpr={dpr}
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: false }}
@@ -393,20 +428,25 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {graphics.adaptive && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
-        <group ref={exportRoot} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
+        <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
+        <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
           <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} />
           {overlays.containment && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
-          {overlays.trays && <Trays hall={hall} prims={hallPrims} rods={overlays.ceiling} />}
-          {overlays.cables && runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
-          {overlays.cables&&analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={props.focusedCableKey} rackIds={selection}/>}
-          {overlays.cables&&analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={props.focusedCableKey} rackIds={selection} hall={hall} onSummary={setRackCableSummary}/>}
+          {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} rods={overlays.ceiling || preparingNative} /></group>}
+          {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
+          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!preparingNative && !focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
+          {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?undefined:selection}/>}
+          {analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary}/>}
+          </group>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (
             <Penetrations hall={hall} prims={hallPrims} penetrations={[...(overlays.powerPaths ? analysis?.power.penetrations ?? [] : []), ...(overlays.cables ? analysis?.network.penetrations ?? [] : [])]} pathways={overlays.cables && (!focusedRow || focusedRow.tier==='inter-hall') ? analysis?.network.interHallPathways : undefined} />
           )}
         </group>
+        </GraphicsDetailOverride.Provider>
+        {preparingNative && <NativePreparationGate ready={nativeReady} />}
         <RackDeviceHighlight project={project} analysis={analysis} selection={selection} hallId={hallId}/>
         <CutPlane3D hall={hall} />
         <FrameGate3D />
@@ -423,9 +463,10 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         ) : (
           <PlainRender />
         )}
-        <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} />
+        <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} prepareNative={prepareNative} finishNative={finishNative} />
         {showStats && <Stats />}
       </Canvas>
+      {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
       {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{palette[role].meaning || t(palette[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
       {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />

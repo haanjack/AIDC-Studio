@@ -1,4 +1,5 @@
 import { registerOperationsRoutes } from './operations.ts';
+import { registerNativeViewRoutes, type NativeViewOptions } from './nativeView.ts';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -46,6 +47,7 @@ export interface ServerOptions {
   catalogDir?: string;
   /** deleted projects (recoverable); default `<dataDir>/../trash` */
   trashDir?: string;
+  nativeView?: NativeViewOptions;
 }
 
 const VERSION = '0.1.2';
@@ -115,6 +117,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   const logger = opts.logger ? { serializers: { req: (r: { method: string; url: string; hostname?: string; ip?: string }) => ({ method: r.method, url: redactUrl(r.url), hostname: r.hostname, remoteAddress: r.ip }) } } : false;
   const app = Fastify({ logger, bodyLimit: 256 * 1024 * 1024 });
   await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
+  await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
   const store = new ProjectStore(cfg.dataDir);
   await store.init();

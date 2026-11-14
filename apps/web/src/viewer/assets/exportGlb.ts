@@ -22,12 +22,13 @@ export function packGlb(json: Record<string, any>, buffers: ArrayBuffer[]): Arra
 }
 
 /** Preserve wide-line endpoints for importers that do not execute Three.js Line2 shaders. */
-export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<string, unknown> = {}) {
+export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: { interior?: boolean } = {}) {
   const root = source.clone(true), materials = new Map<THREE.Material, THREE.Material>(), geometry = new Set<THREE.BufferGeometry>();
   const wideLines: THREE.Mesh[] = [];
   const instanced: THREE.InstancedMesh[] = [];
   const pickEnvelopes: THREE.InstancedMesh[] = [];
   root.userData = { ...root.userData, ...structuredClone(extras) };
+  if (options.interior) root.visible = true;
   const copy = (material: THREE.Material) => { if (!materials.has(material)) materials.set(material, material.clone()); return materials.get(material)!; };
   root.traverse(node => {
     if (node.userData.pick) {
@@ -36,6 +37,14 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
     }
     const mesh = node as THREE.Mesh;
     if (mesh.material) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
+    if (options.interior && node.userData.aidcInterior) {
+      node.visible = true;
+      if (node.userData.aidcInterior === 'wall' && mesh.material) {
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          material.opacity = 1; material.transparent = false; material.depthWrite = true;
+        }
+      }
+    }
     if ((node as unknown as { isLineSegments2?: boolean }).isLineSegments2) wideLines.push(mesh);
     if (node instanceof THREE.InstancedMesh) instanced.push(node);
   });
@@ -106,8 +115,8 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
   } };
 }
 
-export async function exportSceneGlb(source: THREE.Object3D, extras: Record<string, unknown> = {}): Promise<ArrayBuffer> {
-  const snapshot = portableSceneSnapshot(source, extras);
+export async function exportSceneGlb(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: { interior?: boolean } = {}): Promise<ArrayBuffer> {
+  const snapshot = portableSceneSnapshot(source, extras, options);
   try {
     const exporter = new GLTFExporter();
     // The writer is supplied by the supported exporter plug-in hook. Retain its already generated

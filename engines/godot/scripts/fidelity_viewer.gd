@@ -53,6 +53,13 @@ var _walk_button: CheckButton
 var _view_options: OptionButton
 var _scale_options: OptionButton
 var _render_scale: float = 1.0
+var _bridge_session: String = ""
+var _bridge_state_path: String = ""
+var _bridge_control_path: String = ""
+var _bridge_sequence: int = 0
+var _bridge_elapsed: float = 0.0
+var _bridge_stale: bool = false
+var _bridge_ready_pending: bool = false
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -66,6 +73,9 @@ func _ready() -> void:
 		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
 		elif argument.begins_with("--light-model="): _light_model_requested = argument.trim_prefix("--light-model=")
 		elif argument.begins_with("--render-scale="): _render_scale = argument.trim_prefix("--render-scale=").to_float()
+		elif argument.begins_with("--bridge-session="): _bridge_session = argument.trim_prefix("--bridge-session=")
+		elif argument.begins_with("--bridge-state="): _bridge_state_path = argument.trim_prefix("--bridge-state=")
+		elif argument.begins_with("--bridge-control="): _bridge_control_path = argument.trim_prefix("--bridge-control=")
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
@@ -151,6 +161,39 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	print("AIDC native renderer: %s / %s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
+	_bridge_ready_pending = not _bridge_session.is_empty()
+
+func _bridge_ready() -> void:
+	await RenderingServer.frame_post_draw
+	var first_frame: Image = get_viewport().get_texture().get_image()
+	if first_frame.is_empty():
+		_failure("Native renderer did not produce an image"); return
+	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
+		_failure("Native renderer could not retain the first frame"); return
+	_bridge_state("ready", {"rendered": true, "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics})
+
+func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
+	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
+	var value := {"schema": "aidc.native-state/1", "sessionId": _bridge_session, "sourceSha256": manifest.get("scene", {}).get("sha256", ""), "phase": phase}
+	value.merge(extra, true)
+	var temp: String = _bridge_state_path + ".tmp"
+	_write_json(temp, value)
+	if DirAccess.rename_absolute(temp, _bridge_state_path) != OK: push_error("AIDC: could not publish native state")
+
+func _bridge_poll(delta: float) -> void:
+	if _bridge_control_path.is_empty(): return
+	_bridge_elapsed += delta
+	if _bridge_elapsed < 0.2: return
+	_bridge_elapsed = 0.0
+	if not FileAccess.file_exists(_bridge_control_path): return
+	var command: Variant = JSON.parse_string(FileAccess.get_file_as_string(_bridge_control_path))
+	if not command is Dictionary or command.get("schema") != "aidc.native-control/1" or command.get("sessionId") != _bridge_session: return
+	var sequence: int = int(command.get("sequence", 0))
+	if sequence <= _bridge_sequence: return
+	_bridge_sequence = sequence
+	match command.get("kind"):
+		"close": get_tree().quit(0)
+		"stale": _bridge_stale = true
 
 func _inspect(root: Node) -> Dictionary:
 	var meshes: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)
@@ -400,11 +443,15 @@ func _build_ui() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _process(_delta: float) -> void:
+	_bridge_poll(_delta)
 	if not camera or _capturing or _gi_preparing: return
 	var now: int = Time.get_ticks_usec()
 	var wall: float = float(now - _previous_usec) / 1000.0; _previous_usec = now
 	_warmup_frames += 1
 	if now - _ready_usec > 4_000_000 and _warmup_frames > 120:
+		if _bridge_ready_pending:
+			_bridge_ready_pending = false
+			_bridge_ready()
 		if _sample_started_usec == 0:
 			_sample_started_usec = now
 			_warmup_elapsed_ms = float(now - _ready_usec) / 1000.0
@@ -416,6 +463,7 @@ func _process(_delta: float) -> void:
 			_wall_ms.pop_front(); _gpu_ms.pop_front(); _cpu_ms.pop_front()
 	if status_label:
 		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s\n%d area / %d spot lights · %d%% 3D%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), int(features.area_lights), int(features.spot_lights),roundi(_render_scale*100), "\nCapability fallback" if features.fallback else ""]
+		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()
@@ -485,6 +533,7 @@ func _write_json(path: String, value: Dictionary) -> void:
 
 func _failure(message: String) -> void:
 	push_error("AIDC: " + message)
+	_bridge_state("error", {"rendered": false, "error": message})
 	if not _capture_path.is_empty():
 		DirAccess.make_dir_recursive_absolute(_capture_path.get_base_dir())
 		_write_json(_capture_path.get_basename() + ".failure.json", {"rendered": false, "error": message})

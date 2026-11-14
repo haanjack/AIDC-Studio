@@ -1,3 +1,4 @@
+import { useDetailedGraphics } from './GraphicsDetail.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
@@ -9,7 +10,6 @@ import { viewerStatus } from './status.ts';
 import {rackDetailModel} from './rackDetailModel.ts';
 import {equipmentModelGroups} from './equipmentModelGroups.ts';
 import type { EquipmentMove } from './types.ts';
-import { useGraphics } from '../app/graphics.ts';
 import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
 import type { CablePalette } from './cableAppearance.ts';
 
@@ -42,7 +42,7 @@ const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][numbe
 export const LOD1_MIN_INSTANCES = 60;
 
 function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette }: GroupProps) {
-  const detailed = useGraphics(s => s.options.detailed);
+  const detailed = useDetailedGraphics();
   const serviceKind = detailed ? serviceAssetKind(item.category) : null;
   const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind,palette]);
   const [model, setModel] = useState<EquipmentModel>(fallback);

@@ -10,6 +10,8 @@ import { ViewportPanes } from './ViewportPanes.tsx';
 import { ViewportToolbar } from './ViewportToolbar.tsx';
 import { useThermalExperiments } from '../app/thermalExperiments.ts';
 import type { ExperimentKind } from '@aidc/thermal';
+import { nativeSceneContext, useNativeView } from '../app/nativeView.ts';
+import { NativeViewControls } from './NativeViewControls.tsx';
 
 export function AnalysisWindow() {
   const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D } = useApp();
@@ -22,6 +24,8 @@ export function AnalysisWindow() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+  const nativePreparing = useNativeView(s => s.preparing);
+  const nativeContext = useMemo(() => nativeSceneContext(selected?.inputs.project ?? project, hallId, selected?.sha256), [project, hallId, selected?.sha256]);
   const hall = project.halls.find((item) => item.id === hallId);
   const field = useMemo(() => result?.options.hallId === hallId ? { ...result, provenance: 'solver' as const } : null, [result, hallId]);
   const rack = useMemo(() => {
@@ -108,10 +112,11 @@ export function AnalysisWindow() {
             {session.cases.filter(c => c.status === 'done').map(c => <option key={c.kind} value={c.kind}>{t(`experiments.kind.${c.kind}`)}</option>)}
           </select>}
           {!previewProject && <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage} title={t('docs.export.screenshot')}><Icon name="camera" size={14} />PNG</button>}
-          {!previewProject && <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>}
+          {!previewProject && <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting || nativePreparing} onClick={() => void exportModel()} title={t('docs.export.glb')}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : 'GLB'}</button>}
           <button className="btn sm" data-analysis-close onClick={closeAnalysis3D} autoFocus>{t('shell.analysis.close')}</button>
         </div>
       </header>
+      {!previewProject && <NativeViewControls viewer={viewerApi} context={nativeContext} exporting={exporting} />}
       {selected && <div data-experiment-banner={selected.kind} className="caption" style={{ padding: '6px 14px' }}>{t(`experiments.kind.${selected.kind}`)} · {t(selected.result?.metrics.converged ? 'experiments.converged' : 'experiments.unconverged')} · {selected.inputs.options.cellSize} m · SHA256 {selected.sha256.slice(0, 12)}</div>}
       {exportError && <div className="analysis-export-error" role="alert">{exportError}</div>}
       <div className="viewport analysis-body">

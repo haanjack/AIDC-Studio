@@ -1,3 +1,4 @@
+import { useDetailedGraphics } from './GraphicsDetail.tsx';
 // Overhead infrastructure of one hall, drawn from the scene prims (r4 A1, spec S1): ladder trays, vertical tray drops and per-rack cable
 // drops (G4 / G5), busways at 0.17 m (G3) with tap-off boxes on both A and B (G6), TCS supply / return pipes (cut at columns, G2) and
 // pipe fittings when a derived pipe network is present, plus hanger rods to the ceiling (decoration). The prims come from
@@ -8,7 +9,6 @@ import * as THREE from 'three';
 import type { Hall, HallPrims, Prim } from '@aidc/core';
 import { buswayParts, disposeParts, mergeParts, partsByMat, pipeParts, trayParts } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
-import { useGraphics } from '../app/graphics.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 
 export { CableRuns } from './CableRuns.tsx';
@@ -17,7 +17,7 @@ const OVERHEAD = new Set<Prim['emitter']>(['tray', 'drop', 'busway', 'tapoff', '
 const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapoff' && p.shape !== 'box');
 
 export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; prims: HallPrims | null; rods?: boolean }) {
-  const detailed = useGraphics(s => s.options.detailed);
+  const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
   const geo = useMemo(() => {
     const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];

@@ -1,3 +1,4 @@
+import { useDetailedGraphics } from './GraphicsDetail.tsx';
 import { Html } from '@react-three/drei';
 import { findCatalogItem } from '@aidc/core';
 // Cable bundles from the core geometry (`cableRunPaths`, finish v2 2차; r4 A1: bundles step around interior columns and shafts).
@@ -10,7 +11,6 @@ import { rackCableRoutePaths, type CableRun, type CableTray, type Containment, t
 import {roundedPath} from './cableGeometry.ts';
 import {Line} from '@react-three/drei';
 import {CABLE_APPEARANCE,cableVisualKind,type CablePalette,type CableVisualKind} from './cableAppearance.ts';
-import { useGraphics } from '../app/graphics.ts';
 import { jacketBundleGeometry } from './assets/industrialGeometry.ts';
 
 
@@ -19,7 +19,7 @@ import { jacketBundleGeometry } from './assets/industrialGeometry.ts';
  * to their trunk sleeve and out along the site pathway, detours around columns / shafts.
  */
 export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, containments,highlight=false,endLabels=[],lineMode=false,scaleOutFabric='',palette=CABLE_APPEARANCE }: { hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; allEquipment?: EquipmentInstance[]; sleeves?: WallPenetration[]; containments?: Containment[];highlight?:boolean;lineMode?:boolean;scaleOutFabric?:string;palette?:CablePalette;endLabels?:{id:string;text:string}[] }) {
-  const detailed = useGraphics(s => s.options.detailed);
+  const detailed = useDetailedGraphics();
   const meshes = useMemo(() => {
     const geo = rackCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments });
     const byRole = new Map<CableVisualKind, THREE.BufferGeometry[]>();
