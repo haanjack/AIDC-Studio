@@ -17,11 +17,44 @@ node tools/quality/godot-review.mjs --engine /path/to/godot --handoff /path/to/p
 
 The review command renders normal and high profiles sequentially on the actual GPU, saves PNGs,
 and checks source SHA256, PBR maps, camera, image dimensions and measured GPU work. Headless
-`--validate-only` checks the import but cannot pass render acceptance. High currently evaluates
-SDFGI/SSR/SSIL; baked GI and the opposing-row aisle are later milestones. These initial settings
+`--validate-only` checks the import but cannot pass render acceptance. High evaluates
+SDFGI/SSR/SSIL; the six-rack aisle can also use actual cached VoxelGI. These settings
 are candidates, not a claim of equivalence to the reference videos. The capture includes at least
 four seconds and 120 frames of warmup followed by at least three seconds of measurements.
 Use `--driver opengl3` to exercise the explicit compatibility route.
+
+### GI selection and cache
+
+The native GI selector offers automatic, ambient/probe, SDFGI and VoxelGI. Automatic uses
+ambient/probe in normal quality and SDFGI in high quality. Only one GI method is active;
+Compatibility uses ambient/probe and reports the fallback. VoxelGI performs a real bake on
+first use; later launches reuse verified binary data. Defaults do not require a bake.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/handoff.json --quality=high --gi=voxel
+node tools/quality/gi-review.mjs --engine /path/to/godot --handoff /path/handoff.json --light-gain 2
+```
+
+`--gi-subdivisions=64|128|256` controls voxel density; the default is 128. `--gi-cache=/path`
+overrides the default `user://gi-cache` directory. Cache identity includes the complete source
+SHA256, actual light settings, engine build, probe bounds, density and bake revision/settings.
+The binary resource checksum must also agree. Interrupted/corrupt pairs are rejected and
+rebaked. Moving the native camera does not change bake geometry or lighting.
+
+Baking uses a temporary, non-rendered mesh tree with exact world transforms and material
+overrides, including expanded MultiMesh instances. Render geometry and source identity stay
+untouched. This avoids the engine's generic MultiMesh bake path losing material overrides.
+One-shot reflection probes refresh after a GI change.
+
+The comparison tool tests real rendering, fresh bake, cache hit, deliberate cache corruption,
+recovery, light-change invalidation and Compatibility fallback on the same scene/camera.
+`--light-gain` is an explicit review calibration override, recorded with resolved lights; it
+does not alter engineering heat loads or claim photometric calibration.
+
+LightmapGI was evaluated using official documentation and the installed engine's API. It
+requires editor baking and UV2 preparation; its bake method is not exposed in this runtime.
+It is not offered as a runtime option for editable project handoffs. No LightmapGI bake,
+image-quality or performance result is claimed.
 
 Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
 resolved hall cable convention. Wide browser lines become standard 3D line segments. Instanced

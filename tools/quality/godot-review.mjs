@@ -5,9 +5,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
+assert.ok(['auto','ambient','sdfgi','voxel'].includes(values.gi));
+assert.ok([64,128,256].includes(Number(values['gi-subdivisions'])));
+assert.ok(Number(values['light-gain'])>=.25&&Number(values['light-gain'])<=8);
 assert.ok(!values.driver || ['vulkan', 'd3d12', 'opengl3'].includes(values.driver));
 const engine = resolve(values.engine), handoffPath = resolve(values.handoff), direct = handoffPath.toLowerCase().endsWith('.glb');
 let manifest = direct ? null : JSON.parse(await readFile(handoffPath, 'utf8'));
@@ -46,7 +49,9 @@ if (!testedDrivers.has(driver ?? 'default')) {
   const args = ['--path', resolve('engines/godot'), '--scene', 'res://fidelity.tscn', '--audio-driver', 'Dummy', '--quit-after', '10000'];
   if (driver) args.push('--rendering-driver', driver);
   if (driver === 'opengl3') args.push('--rendering-method', 'gl_compatibility');
-  args.push('--', `--handoff=${handoffPath}`, `--quality=${quality}`, `--capture=${capture}`);
+  args.push('--', `--handoff=${handoffPath}`, `--quality=${quality}`, `--capture=${capture}`,`--gi=${values.gi}`,`--gi-subdivisions=${values['gi-subdivisions']}`);
+  if(values['gi-cache'])args.push(`--gi-cache=${resolve(values['gi-cache'])}`);
+  args.push(`--light-gain=${values['light-gain']}`);
   console.log(`[godot] Actual desktop ${quality} render started`);
   let log = '';
   const exit = await new Promise((done, reject) => {
@@ -82,6 +87,15 @@ if (!testedDrivers.has(driver ?? 'default')) {
   if (camera.farM !== undefined) assert.ok(Math.abs(report.camera.far_m - camera.farM) < 1e-3);
   if (manifest.review.project) assert.deepEqual(report.project, manifest.review.project);
   if (manifest.review.referenceServer) assert.deepEqual(report.reference_server,manifest.review.referenceServer);
+  assert.equal(report.features.gi_requested,values.gi);
+  assert.equal(report.light_gain,Number(values['light-gain']));
+  if(report.features.renderer==='forward_plus'&&values.gi==='voxel'){
+    assert.equal(report.features.voxelgi,true);assert.equal(report.features.sdfgi,false);
+    assert.ok(['baked','hit'].includes(report.gi_cache.state));assert.ok(report.gi_cache.data_bytes>0);
+    assert.equal(createHash('sha256').update(await readFile(report.gi_cache.resource)).digest('hex'),report.gi_cache.resource_sha256);
+  }else if(report.features.renderer!=='forward_plus'||values.gi==='ambient'){
+    assert.equal(report.features.voxelgi,false);assert.equal(report.features.sdfgi,false);
+  }
   assert.ok(report.statistics.normal_mapped_materials > 0 && report.statistics.roughness_mapped_materials > 0);
   assert.equal(report.statistics.mesh_instances, gltf.nodes.filter(node => node.mesh !== undefined).length, 'Physical mesh instances were lost during native import/batching');
   assert.equal(report.statistics.equipment_identity_nodes, gltf.nodes.filter(node => node.extras?.equipmentId).length, 'Equipment identity metadata was lost during import');
@@ -89,7 +103,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   assert.ok(report.timing.samples >= 120 && report.timing.frame_mean_ms > 0);
   if (report.features.renderer === 'forward_plus') assert.ok(report.timing.gpu_mean_ms > 0, 'No measured GPU work');
   reports.push(report);
-  console.log(JSON.stringify({ quality, tag, adapter: report.adapter, renderer: report.features.renderer, fallback: report.features.fallback, gpuMs: report.timing.gpu_mean_ms, frameMs: report.timing.frame_mean_ms, image: capture }));
+  console.log(JSON.stringify({ quality, tag, adapter: report.adapter, renderer: report.features.renderer, fallback: report.features.fallback,gi:report.features.gi_effective,cache:report.gi_cache.state,gpuMs: report.timing.gpu_mean_ms, frameMs: report.timing.frame_mean_ms, image: capture }));
 }
 await writeFile(resolve(output, 'godot-review.json'), JSON.stringify({ output, reports }, null, 2));
 console.log(`[godot] Acceptance evidence: ${output}`);

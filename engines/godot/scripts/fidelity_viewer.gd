@@ -5,6 +5,7 @@ extends Node3D
 
 const Contract = preload("res://scripts/fidelity_contract.gd")
 const Batching = preload("res://scripts/fidelity_batching.gd")
+const GI = preload("res://scripts/fidelity_gi.gd")
 
 var manifest: Dictionary = {}
 var imported: Node3D
@@ -30,6 +31,18 @@ var _wall_ms: Array[float] = []
 var _gpu_ms: Array[float] = []
 var _cpu_ms: Array[float] = []
 var _initial_camera: Dictionary = {}
+var _gi_requested: String = "auto"
+var _gi_subdivisions: int = 128
+var _gi_cache_directory: String = "user://gi-cache"
+var _gi_preparing: bool = false
+var _gi_record: Dictionary = {}
+var _gi_bounds: AABB
+var _resolved_lights: Array = []
+var _voxel: VoxelGI
+var _reflection: ReflectionProbe
+var _quality_options: OptionButton
+var _gi_options: OptionButton
+var _light_gain: float = 1.0
 
 func _ready() -> void:
 	var handoff_path: String = ""
@@ -37,9 +50,18 @@ func _ready() -> void:
 		if argument.begins_with("--handoff="): handoff_path = argument.trim_prefix("--handoff=")
 		elif argument.begins_with("--quality="): profile = argument.trim_prefix("--quality=")
 		elif argument.begins_with("--capture="): _capture_path = argument.trim_prefix("--capture=")
+		elif argument.begins_with("--gi="): _gi_requested = argument.trim_prefix("--gi=")
+		elif argument.begins_with("--gi-subdivisions="): _gi_subdivisions = argument.trim_prefix("--gi-subdivisions=").to_int()
+		elif argument.begins_with("--gi-cache="): _gi_cache_directory = argument.trim_prefix("--gi-cache=")
+		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
 		elif argument == "--validate-only": _validate_only = true
 	if profile not in ["normal", "high"]:
 		_failure("Unknown quality profile"); return
+	if _gi_requested not in ["auto", "ambient", "sdfgi", "voxel"] or _gi_subdivisions not in [64, 128, 256]:
+		_failure("Invalid GI mode or subdivision count"); return
+	if not is_finite(_light_gain) or _light_gain < 0.25 or _light_gain > 8.0:
+		_failure("Light gain must be between 0.25 and 8"); return
+	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
 		_failure(str(read.error)); return
@@ -102,10 +124,10 @@ func _ready() -> void:
 	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
 	add_child(world)
 	_lighting()
-	_set_profile(profile)
 	var batching: Dictionary = Batching.apply(imported)
 	statistics.merge(_inspect(imported), true); statistics.batching = batching
 	_build_ui()
+	await _set_profile(profile)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	print("AIDC native renderer: %s / %s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
@@ -176,10 +198,12 @@ func _lighting() -> void:
 	for spec: Dictionary in lights:
 		var light := SpotLight3D.new()
 		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
-		light.light_color = Color(spec.color); light.light_energy = float(spec.energy)
+		light.light_color = Color(spec.color); light.light_energy = float(spec.energy) * _light_gain
 		light.spot_range = float(spec.rangeM); light.spot_angle = float(spec.angleDeg)
 		light.spot_attenuation = 0.7; light.shadow_enabled = true
+		light.light_bake_mode = Light3D.BAKE_DYNAMIC
 		add_child(light)
+		_resolved_lights.append({"position": spec.position, "color": spec.color, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": light.spot_range, "angle": light.spot_angle, "attenuation": light.spot_attenuation, "shadow": light.shadow_enabled, "bake_mode": light.light_bake_mode})
 	var probe := ReflectionProbe.new()
 	probe.name = "AisleReflectionProbe"
 	probe.position = probe_position
@@ -187,11 +211,19 @@ func _lighting() -> void:
 	probe.interior = true; probe.box_projection = true
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
+	_reflection = probe
+	_gi_bounds = AABB(probe_position - probe_size / 2.0, probe_size).grow(0.35)
 
 func _set_profile(value: String) -> void:
+	if _gi_preparing: return
+	_gi_preparing = true
+	if _quality_options: _quality_options.disabled = true
+	if _gi_options: _gi_options.disabled = true
 	profile = value
 	var advanced: bool = RenderingServer.get_current_rendering_method() == "forward_plus"
 	var high: bool = value == "high" and advanced
+	var effective: String = ("sdfgi" if high else "ambient") if _gi_requested == "auto" else _gi_requested
+	if not advanced: effective = "ambient"
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.025, 0.032, 0.043)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -205,13 +237,31 @@ func _set_profile(value: String) -> void:
 	environment.ssao_radius = 0.20; environment.ssao_intensity = 1.4
 	environment.ssil_enabled = high; environment.ssil_radius = 2.0; environment.ssil_intensity = 0.5
 	environment.ssr_enabled = high; environment.ssr_max_steps = 48
-	environment.sdfgi_enabled = high; environment.sdfgi_use_occlusion = true
+	environment.sdfgi_enabled = effective == "sdfgi"; environment.sdfgi_use_occlusion = true
 	environment.sdfgi_read_sky_light = false
 	environment.sdfgi_bounce_feedback = 0.3; environment.sdfgi_cascades = 4
 	environment.sdfgi_min_cell_size = 0.15
+	if effective == "voxel" and not _voxel:
+		if status_label: status_label.text = "Preparing static VoxelGI…"
+		await RenderingServer.frame_post_draw
+		var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
+		var prepared: Dictionary = GI.prepare(imported, self, input, _gi_cache_directory)
+		if not prepared.ok:
+			_failure(str(prepared.error)); return
+		_voxel = prepared.node; _gi_record = prepared.record
+		if int(_gi_record.baked_instances) > 0 and int(_gi_record.baked_instances) != int(statistics.mesh_instances):
+			_failure("Voxel bake geometry differs from imported physical instance count"); return
+	if _voxel: _voxel.visible = effective == "voxel"
 	get_viewport().use_taa = high
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if high else Viewport.MSAA_2X
-	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": value == "high" and not advanced, "tone_mapper": "ACES", "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "reflection_probe": true, "gi_bake": "not-run"}
+	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"]), "tone_mapper": "ACES", "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
+	# A one-shot probe captured before a GI change would retain stale reflections.
+	_reflection.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	await RenderingServer.frame_post_draw
+	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
+	_gi_preparing = false
+	if _quality_options: _quality_options.disabled = false
+	if _gi_options: _gi_options.disabled = not advanced
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -227,9 +277,18 @@ func _build_ui() -> void:
 	if manifest.review.get("representation") == "project-hall":
 		var source := Label.new(); source.text = "%s · %s\nRevision %s" % [manifest.review.project.id, manifest.review.project.hallName, manifest.review.project.revision]; box.add_child(source)
 	var options := OptionButton.new(); options.add_item("Normal"); options.add_item("High")
+	_quality_options = options
 	options.select(1 if profile == "high" else 0)
 	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
 	box.add_child(options)
+	var gi := OptionButton.new(); _gi_options = gi
+	var gi_names: Array[String] = ["auto", "ambient", "sdfgi", "voxel"]
+	for label: String in ["GI · automatic", "GI · ambient + probe", "GI · dynamic SDFGI", "GI · baked VoxelGI"]: gi.add_item(label)
+	gi.select(gi_names.find(_gi_requested))
+	gi.item_selected.connect(func(index: int):
+		_gi_requested = gi_names[index]
+		_set_profile(profile))
+	box.add_child(gi)
 	var views := OptionButton.new()
 	var names: Array = manifest.review.views.keys()
 	for view: String in names: views.add_item(view.capitalize())
@@ -250,7 +309,7 @@ func _build_ui() -> void:
 			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
 
 func _process(_delta: float) -> void:
-	if not camera or _capturing: return
+	if not camera or _capturing or _gi_preparing: return
 	var now: int = Time.get_ticks_usec()
 	var wall: float = float(now - _previous_usec) / 1000.0; _previous_usec = now
 	_warmup_frames += 1
@@ -265,7 +324,7 @@ func _process(_delta: float) -> void:
 		if _capture_path.is_empty() and _wall_ms.size() > 240:
 			_wall_ms.pop_front(); _gpu_ms.pop_front(); _cpu_ms.pop_front()
 	if status_label:
-		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), "SDFGI" if features.sdfgi else "ambient/probe", str(features.ssr), "\nCompatibility fallback" if features.fallback else ""]
+		status_label.text = "%s · %s\n%.0f FPS · GI %s · SSR %s%s" % [RenderingServer.get_video_adapter_name(), features.renderer, Engine.get_frames_per_second(), str(features.gi_effective), str(features.ssr), "\nCompatibility fallback" if features.fallback else ""]
 	if not _capture_path.is_empty() and _wall_ms.size() >= 120 and now - _sample_started_usec >= 3_000_000:
 		_capturing = true
 		_capture()
@@ -301,6 +360,8 @@ func _capture() -> void:
 		"reference_server": manifest.review.get("referenceServer"),
 		"lighting": manifest.lighting, "room": manifest.room,
 		"features": features, "statistics": statistics, "output": _capture_path,
+		"gi_cache": _gi_record if features.voxelgi else {}, "resolved_lights": _resolved_lights,
+		"light_gain": _light_gain,
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
@@ -315,6 +376,7 @@ func _capture() -> void:
 	# Let resources retire before shutting down the rendering device.
 	image = null
 	imported.queue_free(); world.queue_free()
+	if _voxel: _voxel.queue_free()
 	for probe: Node in find_children("*", "ReflectionProbe", true, false): probe.queue_free()
 	get_viewport().use_taa = false
 	await get_tree().process_frame

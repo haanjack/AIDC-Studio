@@ -47,6 +47,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G1 | Real Godot GLB import and renderer capture | Verified official runtime, full scene import, source hash/camera/PBR checks and actual GPU PNG | `4c30bd5` |
 | G2 | Six-rack aisle and lighting/GI comparison | Normal/high/compatibility images and measurements; real GI bake experiments | Pending |
 | G2a | Original server exterior, cooling/height and GPU/NIC/host tier distinction | Catalog dimensions/port alignment tests, browser variant switching and native matrices | Verified in this milestone commit |
+| G2b | Runtime GI choices and verified VoxelGI cache | Actual bake/hit/corruption/recovery/light-change captures; real-backend transform/material tests | Verified in this milestone commit |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G4a | Project/hall colour semantics | Persistence/inheritance/export tests, actual browser edit/reload and native palette intake | `af32eee` |
 | G4b | Custom project convention in the native project scene | G5a project handoff and actual native render/material audit of the edited project | `14db84f` |
@@ -212,7 +213,50 @@ air intake/fan profile. The known Forward+ texture-RID shutdown warning remains 
 G2's GI comparison and overall visual acceptance remain open; these exterior checks do
 not establish Omniverse parity.
 
-## Primary technical references checked 2026-11-13
+## G2b actual GI evaluation and cache
+
+Source: `_workspace/handoff-review/2026-11-14T06-24-56-818Z/`, SHA256
+`ef9cdb3709a95c9d9858294f083982e3fbda56ba7d3b5eecdb391432a139af17`.
+All comparisons retain its actual 1.7 m aisle camera, 1042×586 output, 696 physical mesh
+instances, 2,998,876 triangles and 120 mapped PBR materials. No geometry was removed to
+make a GI method pass. Bake proxies preserve exact transforms, visibility and material
+overrides; a real-backend nested-scale/MultiMesh test checks this explicitly.
+
+`_workspace/gi-review/2026-11-14T06-42-39-819Z/` contains actual ambient, SDFGI and VoxelGI
+renders, normal/Compatibility captures and an interactive `comparison.html`. At review
+light gain 2 (an explicit calibration override), measured GPU means were 4.63 ms normal,
+5.40 ms high/ambient, 6.07 ms SDFGI and 5.94 ms fresh VoxelGI. These short stationary
+measurements do not establish whole-facility or walkthrough performance. Light gain 4
+overexposed floor/cable highlights and was rejected. Lighting acceptance remains open.
+
+VoxelGI baked all 696 instances in 8.88 s. The next process reported a verified cache hit
+with 47 ms cache preparation. A deliberately corrupted generated resource was rejected
+and rebuilt; changing resolved light energy changed the key and baked a separate resource.
+Resource checksums, source/camera/material identities and fallback assertions all passed.
+Compatibility requested VoxelGI but reported ambient/probe with no claimed bake.
+Actual UI-signal tests also switched quality/GI, verified mutual exclusion, moved to another
+camera without recreating/rebaking the voxel resource, and checked the disabled GI control
+on OpenGL. Six repeated SDFGI↔VoxelGI cycles recorded stable texture memory at
+1,005,715,312 bytes in the same settled phase. This short test does not prove long-run
+resource stability. Forward+ still reports texture RIDs on shutdown (14 after repeated
+switching); the existing cleanup limitation is not treated as solved.
+
+The cache includes source bytes, engine build, resolved lights, bounds, density and bake
+settings/revision. Metadata compares the exact serialized descriptor: a first test exposed
+JSON numeric/StringName round-trip inequality, which caused unnecessary rebakes; the
+native hit/corruption/recovery sequence now verifies the correction. Initial UI preparation
+is explicit; measurements start after bake/reflection refresh and warmup.
+
+LightmapGI remains an evaluated alternative for frozen scenes. Official documentation
+requires editor baking/UV2 and disallows baking in exported projects; the actual 4.7.2
+ClassDB probe confirms no runtime `LightmapGI.bake`, while `VoxelGI.bake` is exposed.
+Evidence: `gi-capabilities.log` in the comparison directory. It is not selected for live
+editable handoffs. No successful LightmapGI bake or measured quality/speed is claimed.
+
+G2 still needs lighting/reflection tuning and visual acceptance. G3 navigation, G5b actual
+CFD/what-if/app lifecycle integration and later acceptance requirements remain pending.
+
+## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
 - [Renderer/capability comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)

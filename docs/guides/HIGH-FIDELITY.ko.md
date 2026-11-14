@@ -34,7 +34,7 @@ godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/absolute/pa
 설비 장면에 대한 것이며 Godot의 CFD 재생·실시간 갱신·충돌을 고려한 보행 모드는 후속
 마일스톤에서 연결합니다. 상세 검증 명령과 출력 메타데이터는 `engines/godot/README.md`에 있습니다.
 
-**3D 그래픽 설정의 자산 검토 장면** 링크(`/asset-lab.html`)에서 랙 네 대와 통로를 확인할 수
+**3D 그래픽 설정의 자산 검토 장면** 링크(`/asset-lab.html`)에서 마주 보는 랙 여섯 대와 통로를 확인할 수
 있습니다. 서버, 트레이, 냉각·전력 설비, 와이어 바스켓의 카메라 프리셋을 바꿔 근접 검토하고
 PNG/GLB로 저장하세요. 랙/U/포트 치수에 맞춘 섀시, 관통 환기구, 모서리, 손잡이, 개방형
 트레이, 지지대와 케이블 재킷을 제공합니다. 제조사 CAD나 설치 케이블 전수 모델은 아닙니다.
@@ -60,7 +60,11 @@ blender --background --factory-startup --python-exit-code 1 --python engines/ble
 현재 네이티브 뷰는 Godot을 사용합니다. 자산 검토에서 **비교 장면 패키지**를 내려받아 풀고
 `godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/절대경로/handoff.json --quality=high`
 로 실행합니다. `normal`과 `high`는 같은 형상에 서로 다른 렌더링 효과를 적용하며 호환 렌더러는
-지원하지 않는 효과를 끕니다. 현재는 장면 파일 전달 방식이고, 앱의 실시간 갱신과 CFD·what-if의
+지원하지 않는 효과를 끕니다. 현재는 장면 파일 전달 방식입니다.
+
+네이티브 GI 메뉴에서는 자동·주변광·SDFGI·VoxelGI를 선택할 수 있습니다. VoxelGI는 최초
+베이크가 필요하며 장비·조명 입력이 바뀌거나 캐시가 손상되면 다시 생성합니다. 호환 렌더러에서는
+지원되지 않는 GI 옵션이 비활성화됩니다. 앱의 실시간 갱신과 CFD·what-if의
 네이티브 재생 연동은 별도 진행 단계입니다. Windows Chrome, Blender CPU Cycles와 Godot의
 Vulkan·OpenGL 실행을 검증했습니다. Mac 실행은 아직 검증하지 않았습니다.
 공식 설명: [Godot 렌더러](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html),
