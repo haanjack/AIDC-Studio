@@ -16,6 +16,7 @@ const Display = preload("res://scripts/fidelity_display.gd")
 const Focus = preload("res://scripts/fidelity_focus.gd")
 const Ambience = preload("res://scripts/fidelity_ambience.gd")
 const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
+const Textures = preload("res://scripts/fidelity_textures.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -87,6 +88,8 @@ var _render_scale: float = 1.0
 var _aa_mode: String = "auto"
 var _aa_record: Dictionary = {}
 var _aa_options: OptionButton
+var _textures:RefCounted=Textures.new()
+var _texture_record:Dictionary={}
 var _bridge_session: String = ""
 var _bridge_state_path: String = ""
 var _bridge_control_path: String = ""
@@ -195,6 +198,9 @@ func _ready() -> void:
 	var error: Error = document.append_from_buffer(read.scene_bytes, read.scene_path.get_base_dir(), state)
 	if error != OK:
 		_failure("GLB import failed: %s" % error); return
+	_texture_record=_textures.prepare(state.get_materials())
+	if not _texture_record.failures.is_empty():
+		_failure("Physical texture preparation failed: %s"%JSON.stringify(_texture_record.failures));return
 	_lod_record = LOD.prepare(state)
 	var scene: Node = document.generate_scene(state)
 	if not scene is Node3D:
@@ -225,6 +231,7 @@ func _ready() -> void:
 	statistics.source_materials = read.gltf.get("materials", []).size()
 	statistics.source_images = read.gltf.get("images", []).size()
 	statistics.lod = _lod_record
+	statistics.texture_sampling = _texture_record
 	if int(statistics.mesh_instances) < 1 or int(statistics.normal_mapped_materials) < 1:
 		_failure("Detailed meshes or normal-map materials were lost"); return
 	if _validate_only:
@@ -505,6 +512,7 @@ func _set_profile(value: String) -> void:
 	environment.sdfgi_bounce_feedback = 0.3; environment.sdfgi_cascades = 4
 	environment.sdfgi_min_cell_size = 0.15
 	var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
+	input.asset_texture_signature=_texture_record.signature
 	if effective == "voxel" and (not _voxel or _gi_record.get("key") != GI.cache_key(input)):
 		if _voxel: _voxel.free(); _voxel = null
 		if status_label: status_label.text = "Preparing static VoxelGI…"
@@ -516,7 +524,9 @@ func _set_profile(value: String) -> void:
 		if int(_gi_record.baked_instances) > 0 and int(_gi_record.baked_instances) != int(statistics.mesh_instances):
 			_failure("Voxel bake geometry differs from imported physical instance count"); return
 	if _voxel: _voxel.visible = effective == "voxel"
+	_texture_record.sampling=_textures.apply_quality(get_viewport(),value,RenderingServer.get_current_rendering_method())
 	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": (not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"])) or bool(_display_record.fallback), "tone_mapper": "AgX" if _display_record.effective == "agx" else "ACES", "display":_display_record, "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
+	features.texture_sampling=_texture_record
 	features.light_model_requested = _light_model_requested
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()

@@ -274,6 +274,32 @@ are available as `--review-aa taa|fsr2|msaa4` in motion and walking tools. Fixed
 yield stale GPU timestamp samples; `gpu_timing.valid` reports this. Use the uncaptured walking
 traces for performance comparisons, not encoded-video FPS or repeated timestamp values.
 
+### Asset texture sampling
+
+The fidelity runtime prepares missing mip chains on physical GLTF materials before scene creation.
+Level zero remains byte-identical: data maps filter linearly, normals renormalize, and albedo/emission
+maps filter in float linear light with premultiplied alpha before encoding smaller levels back to
+straight sRGB. Existing authored chains remain intact. A texture shared by incompatible colour/data
+roles gets separate variants. Numerical-field shader textures are outside this path.
+
+Normal and Compatibility use 4× anisotropic filtering; High/Forward+ uses 8×. Quality switches reuse
+the prepared chains. Preparation counts, time, mode breakdown, source preservation and a digest of
+the actual pyramids appear under `statistics.texture_sampling` and `features.texture_sampling`.
+The digest also enters the VoxelGI cache descriptor. This consumes additional texture memory and
+one-time import CPU/readback work; it does not change the original scene bytes or solver arrays.
+
+`fidelity_textures_test.gd` checks linear-light/alpha/normal arithmetic and exact original pixels.
+`fidelity_textures_controls_test.gd` checks actual GPU mip pixels with a no-mip negative control,
+Normal/High switches, semantic variants, scalar/geometry/palette invariants and the actual field.
+These GPU controls require the desktop renderer; numerical image arithmetic can run headless.
+
+Motion review keeps original frame dimensions: even sizes use H.264/MP4 and odd sizes VP9/WebM.
+The playback verifier reads the actual WebM timestamp scale and still checks exact container frames,
+PNG differences and adjacent-frame negative controls. To finish a captured sequence after an encoder
+failure, run the same `motion-review.mjs` arguments with `--resume --output <existing-timestamp-root>`.
+Keep the original quality, AA, FPS, raw-format and field arguments. Raw hashes and encoded-file
+identity are rechecked, while the captured runtime snapshot and completed video are retained.
+
 ### Physical linear luminaires
 
 Detailed project snapshots replace all-sided luminous boxes with separate metal housing, a single

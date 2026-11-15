@@ -81,6 +81,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6c | Finer native batches and measured walking routes | Actual capsule traces, 8/2/8 controls, complete source-resource audit and close hardware images | See walking-performance stage below |
 | G6d | Verified native motion clips and efficient capture | Fixed-delta camera/field evidence, encoded/decoded frame checks, same-pose temporal comparison and lossless raw capture | Capture/codec verified; native AA follow-up in G6e |
 | G6e | Native AA choices and sharper High motion | Same-source TAA/FSR2/MSAA4 movies, uncaptured walking traces, actual UI/field/backend checks and desktop startup | See antialiasing stage below; broader aliasing/reference acceptance remains open |
+| G6f | Asset mipmaps and GPU sampling | Original pixels preserved, role-aware pyramids, native GPU pixel controls, same-source timing and solved-field video | See texture-sampling stage below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -1820,7 +1821,7 @@ worker baseline, not a new run of all five what-if cases or a claim that its ide
 fixture. No solver/field shader changes are included.
 
 The denser physical mesh adds render cost. The intermediate High service capture measures GPU
-104.44 ms versus render-thread CPU 3.63 ms at 2158×944; Normal measures 28.14 / 2.17 ms. These are
+104.44 ms versus render-thread CPU 3.63 ms at 2158×943; Normal measures 28.14 / 2.17 ms. These are
 specific stationary captures, not a performance improvement or 60 FPS result. Prior High capture
 also used a different AA default, so cross-stage timing is not a controlled geometry-only comparison.
 The existing resolution/AA/profile controls remain available; larger facility and performance work
@@ -1834,6 +1835,98 @@ mipmaps (`_workspace/pbr-review/import-audit/audit.json`); normal scales and ORM
 export. This is an open texture-filtering/material issue, not a fix included in this cable stage.
 Broader materials, original reference-video comparison, G2/G6/G7 and packaged/platform acceptance
 remain pending.
+
+## G6f asset texture sampling
+
+The actual Vulkan audit found all 101 physical ImageTextures missing mip chains despite their
+materials requesting mipmapped filtering. Normal scales and ORM channels were already correct.
+The initial data-map-only baseline → mipmaps → anisotropy → baseline experiment and images are
+retained at `_workspace/pbr-review/data-comparison/`; it isolated six normal and seven data maps.
+
+`fidelity_textures.gd` now prepares physical GLTF materials before scene creation. Original level
+zero stays byte-identical. Data maps filter linearly, normals renormalize, and colour/emission maps
+filter in float linear light with premultiplied alpha before smaller levels return to straight
+sRGB. Authored chains remain intact; conflicting colour/data roles get separate variants.
+Numerical-field ShaderMaterials/textures are excluded. Normal/Compatibility use 4× anisotropy,
+High/Forward+ 8×, and profile switches reuse the existing pyramids.
+
+`_workspace/pbr-review/full-import-audit/` verifies zero missing chains and all 101 original image
+hashes retained. There are 301 textured materials, 88 sRGB / 7 linear / 6 normal maps and 6–10
+smaller levels per image. Payload bytes grow from 87,588,864 to 116,786,548: 27.85 MiB extra logical
+texture data, not a total GPU-memory measurement. One-time preparation takes about 5.5 s in the
+standalone desktop renderer / 8.0 s in the app / 3.1 s in headless image validation; there is no
+per-frame generation. The actual-pyramid
+signature is `975508391cce372c943619e236cb4a0e1078dc4a0388e4b97c1022bd8fbeb5da`.
+
+All 14 image-arithmetic checks pass, including linear-light means, alpha edges, normal length,
+original bytes, RGB format, odd sizes and authored chains. Native controls pass 129 Vulkan and
+128 OpenGL checks at `_workspace/pbr-review/controls-forward/` and `controls-compatibility/`.
+Actual GPU mip-one values are sRGB 188 versus data 128; the unprepared negative control is 128.
+Profile switches preserve pyramids, PBR scalars, geometry, camera, palette and all six actual paused
+field arrays. Vulkan retains 4,000 resident GPU tracers with zero field diagnostic readbacks;
+Compatibility retains explicit CPU integration. Synthetic numerical shader textures are unchanged.
+Explicit cleanup fixes the control test's extra temporary textures on Compatibility; the existing
+seven-texture Forward+ shutdown warning remains in ordinary captures. It is not claimed fixed.
+
+The GI source/cache test passes on the actual Vulkan renderer. Its failed dummy/headless run is
+not source-transform acceptance. Real subdivision-64 VoxelGI baking and restart/cache-hit pass at
+`_workspace/pbr-review/voxel-first.render.json` and `voxel-repeat.render.json`. Cache metadata binds
+the pyramid signature to key `3f7295ab76b6d314bdc5c2b537729b3a2117c099cf5ac14eb0108c065566dee5`.
+
+### Same-source timing
+
+`_workspace/pbr-review/full-comparison/summary.json` records uncaptured 120-frame intervals, with
+PNG/readback outside each interval. Each case has 117–120 distinct GPU timestamps. All use source
+SHA256 `5741aee38aa7a92eb5c31fc7908e8e60f6d007d9ddd178e512df8c7c18688f9a`, 2158×943 output,
+the same pose and 7,798 physical instances / 11,056,026 base triangles. Normal stays MSAA2 and High
+MSAA4. The test explicitly uploads bare/prepared chains: actual texture audits confirm 0 / 101 / 0
+mipmapped textures. Original images are restored afterward. Baseline repeat drift is visible.
+
+| Profile | Bare baseline 1 GPU mean ms | Prepared GPU mean ms | Bare baseline 2 GPU mean ms |
+| --- | ---: | ---: | ---: |
+| Normal | 34.179 | 21.151 | 30.228 |
+| High | 88.343 | 76.889 | 87.436 |
+
+Actual before/after images were inspected. This is one stationary six-rack example, not a facility
+benchmark or a 60 FPS result. High remains GPU heavy; larger loads and further surface/specular
+tuning remain open. Source shape, original image detail and cable conventions are preserved.
+
+### Moving solved field and original dimensions
+
+Production High / MSAA4 / 8× sampling passes all 15 native motion/field checks at
+`_workspace/pbr-review/motion/2026-11-15T04-10-28-750Z/`. The G2l solved scene/field pair retains
+all six arrays, field object and 4,000 GPU tracers, advancing 0.0583 → 8.0917 s with zero field
+diagnostic readbacks. All 241 consecutive 2158×943 frames use fixed simulation 30 FPS; fixed-delta
+GPU timestamps are not real-time performance proof.
+
+The odd height exposed the bundled H.264 encoder restriction. Commit `4282a7e` adds VP9/WebM for
+odd sizes without padding/cropping/resampling, MIME-aware playback and capture resumption. Resume
+checks every raw SHA, source/field identity, quality, AA, format and FPS and verifies an existing
+encoded file. It retains capture/runtime snapshots and failed-stage logs. WebM's actual Segment
+TimestampScale is parsed, so exact seek validation uses container PTS with the same 0.2 ms tolerance
+and adjacent-frame negative controls. The original codec and nominal-time seek failures remain
+recorded; no native recapture was needed.
+
+The WebM passes all eleven decoded-frame pixel/negative controls and observed playback. Video SHA256
+`33355ef1a9393d1f3cd706886d1d91b31bd0130f4a80017b05bbf20809db1dcd`; maximum luma/RGB RMS
+differences 1.902 / 4.070 codes stay inside the existing 4 / 6 codec gates. Playback has 227 callbacks
+and 13 additional reported decoder drops, so flawless 30 FPS playback is not asserted. These are
+codec/display checks, not photorealism scores. The prior even-sized MP4 also passes eleven frames
+and full playback at `_workspace/pbr-review/mp4-decoder-regression/` without overwriting its older
+evidence. The actual moving native witness frame was inspected.
+
+Fresh Electron → High / 75% native readiness → owned app/server/renderer shutdown passes at
+`_workspace/pbr-review/desktop/2026-11-15T04-37-16-083Z/desktop-native-review.json`. It explicitly
+verifies the mipmap policy, 101 generated textures, no preparation failures, unchanged original
+pixels, 8× filtering and automatic MSAA4 at the requested scale, with no page errors. This is the
+existing two-GPU-rack lifecycle fixture, distinct from the six-rack quality/field tests. The release
+builder recursively copies engine scripts, and the export template tree includes the new helper.
+Packaged executable execution remains unaccepted under the recorded Device Guard block.
+
+Full reference-video comparison, G2/G6/G7, upstream coolant binding, facility/navigation loads and
+packaged/platform acceptance remain open. Technical APIs: [Image mipmaps](https://docs.godotengine.org/en/stable/classes/class_image.html),
+[material filters](https://docs.godotengine.org/en/stable/classes/class_basematerial3d.html),
+[Matroska timestamp units](https://www.matroska.org/technical/elements.html).
 
 ## Primary technical references
 
