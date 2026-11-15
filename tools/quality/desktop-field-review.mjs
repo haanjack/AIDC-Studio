@@ -124,13 +124,14 @@ try {
     const bundlePath = resolve(output, 'experiments.json');
     // Electron owns its native save dialog. Observe its actual DownloadItem and save only into
     // this isolated review directory; Playwright's browser download event does not acknowledge it.
-    await desktop.evaluate(({ BrowserWindow }, path) => {
+    const appWindow=await desktop.browserWindow(page);
+    await appWindow.evaluate((win, path) => {
       globalThis.__aidcReviewDownload = 'pending';
-      BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
+      win.webContents.session.once('will-download', (_event, item) => {
         item.setSavePath(path);
         item.once('done', (_event, state) => { globalThis.__aidcReviewDownload = state; });
       });
-    }, bundlePath);
+    }, bundlePath);await appWindow.dispose();
     await page.locator('[data-experiments-export]').click();
     await waitFor(async () => {
       const state = await desktop.evaluate(() => globalThis.__aidcReviewDownload);

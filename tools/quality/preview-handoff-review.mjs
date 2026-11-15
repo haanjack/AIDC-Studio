@@ -4,7 +4,9 @@ import {resolve} from 'node:path';
 
 export async function inspectPreviewHandoff({desktop,page,output,mode,processId,readNative,markNativeStale,analysis,source}){
  const devtools=await page.context().newCDPSession(page);await devtools.send('Emulation.setFocusEmulationEnabled',{enabled:false});
- const mainWindowId=await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].id);
+ // getAllWindows() order changes when our blank focus target is created. Bind
+ // this check to the actual app page, including later what-if sessions.
+ const appWindow=await desktop.browserWindow(page),mainWindowId=await appWindow.evaluate(win=>win.id);await appWindow.dispose();
  const focusLog=[];
  const fields=()=>page.evaluate(async()=>{
   const r=window.__aidcApp.getState().thermal.completed.result;
@@ -28,7 +30,7 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
    globalThis.__aidcPreviewFocusTarget.show();globalThis.__aidcPreviewFocusTarget.focus();
   },{value,id:mainWindowId});
   await page.waitForTimeout(150);
-  focusLog.push({requested:value,window:await desktop.evaluate(({BrowserWindow},id)=>{const w=BrowserWindow.fromId(id);return {focused:w.isFocused(),visible:w.isVisible(),webFocused:w.webContents.isFocused()};},mainWindowId),document:await page.evaluate(()=>({focused:document.hasFocus(),visibility:document.visibilityState}))});
+  focusLog.push({requested:value,window:await desktop.evaluate(({BrowserWindow},id)=>{const w=BrowserWindow.fromId(id);return {id:w.id,url:w.webContents.getURL(),focused:w.isFocused(),visible:w.isVisible(),webFocused:w.webContents.isFocused()};},mainWindowId),document:await page.evaluate(()=>({focused:document.hasFocus(),visibility:document.visibilityState}))});
   await writeFile(resolve(output,'preview-focus.json'),JSON.stringify(focusLog,null,2));
   await page.waitForFunction(value=>document.hasFocus()===value,value,{timeout:10000});
  };
@@ -90,6 +92,6 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
   checks.export_restored=reexport.restored.frameloop==='never'&&reexport.restored.reason==='native'&&reexport.restored.glError===0&&JSON.stringify(reexport.restored.camera)===JSON.stringify(background.after.camera);
   checks.stale_preview_resumed=stalePreview.frameloop==='always'&&!stalePreview.suspended&&!stalePreview.focused;
  }
- const report={passed:Object.values(checks).every(Boolean),mode,checks,samples,firstResume,minimized,reexport,stalePreview,nativeField:{before:nativeBefore.field,after:nativeAfter.field,scope:'Ready acknowledgement to actual stale acknowledgement; no continuous telemetry or per-interval GPU timing.'},fieldHashes:beforeFields,focusTarget:'Owned blank Electron window; native process remains live. No OS Alt-Tab simulation.',visibilityScope:'Real window minimization is verified separately. This automation runtime keeps document.visibilityState visible; the hidden-document branch is not observed here.'};
+ const report={passed:Object.values(checks).every(Boolean),mode,checks,mainWindowId,pageUrl:page.url(),samples,firstResume,minimized,reexport,stalePreview,nativeField:{before:nativeBefore.field,after:nativeAfter.field,scope:'Ready acknowledgement to actual stale acknowledgement; no continuous telemetry or per-interval GPU timing.'},fieldHashes:beforeFields,focusTarget:'Owned blank Electron window; native process remains live. No OS Alt-Tab simulation.',visibilityScope:'Real window minimization is verified separately. This automation runtime keeps document.visibilityState visible; the hidden-document branch is not observed here.'};
  await writeFile(resolve(output,'preview-handoff.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({previewHandoff:report.passed,mode,frames:samples.map(s=>s.frames),flowAdvances:samples.map(s=>s.flowAdvance)}));assert.equal(report.passed,true,JSON.stringify(checks));return report;
 }
