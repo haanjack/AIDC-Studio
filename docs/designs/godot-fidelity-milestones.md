@@ -79,6 +79,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2q | Reserved rack service volumes and separate return/riser passages | Shared body/socket placement, sub-roof containment guards, actual profile/close captures and current-field refresh | Interim placement verified; full separation still fails, including a roof regression |
 | G2r | Reserved curved roof bends and cabinet collectors | Independent curved-capsule/frame guards, rotated/elevated variants, actual profile/close renders and field refresh | Roof bend separation verified; service/stem contacts and upstream harness remain open |
 | G2s | Physical rack blanking and revised air-server rears | Actual empty-unit/installation-state audits, both cooling-profile matrices and full app/CFD refresh | Verified for reviewed layouts; broader harness/reference acceptance remains open |
+| G2t | Isolated GPU service leads and cooling-fixture clearance | Bounded service heights, separate jacket lanes, actual coolant-triangle guards and strict scoped separation | Reviewed geometry/native profiles verified; CFD refresh in progress |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -2602,3 +2603,62 @@ suites). The strengthened actual-switch/panel jacket guard also passes its focus
 typecheck and production build pass after the preview/normal-case override wiring. The existing seven-
 Texture RID shutdown warning remains. Full service/stem separation, upstream harness/support fit,
 manufacturer CAD, full video comparison, broader performance, Mac and release acceptance stay open.
+
+## G2t: isolated GPU service leads
+
+GPU racks now allocate one service shelf per physical cage. These are path reservations, not added
+metal trays. The previous shared shelves mixed NIC and host port heights and compressed long fans
+into crossing curves. Bounded isotonic heights adjust only the necessary shelves instead of raising
+every lead because one bottom host row approaches the cabinet base. The service floor is 65 mm above
+the finished rack datum, clear of the existing 57.5 mm base slab. Insufficient space keeps the full
+visible jacket and failure flags.
+
+Each GPU service arch leaves its existing plug axially, remains outside the device face, then returns
+through the inner passage before the existing quarter turn and outer vertical manager. Equal outward
+handles are limited by actual cabinet depth with a 2 mm reserve; metric radii and source sockets are
+unchanged. Front loops stay close to their NIC/host tier, avoiding the next drawer's quick disconnects.
+Rear management leads use a separate drop. These are generic visual routes, not rated cable designs.
+
+An earlier jacket-only candidate was rejected after the close native image exposed host leads through
+coolant fittings. The added regression inspects the actual rendered triangles of hoses, mates, boots,
+manifold caps and support brackets for HPR and ordinary liquid racks, rotated and elevated. Sampling
+the full jackets at 1.5 mm keeps more than 0.2 mm clearance in both tested layouts. This is a sampled
+fixture check; it does not certify arbitrary layouts, manufacturer fits or all cabinet/tray supports.
+
+`isolated-gpu-service-shelves/1` identifies the new geometry. Exported rack/role records count the
+actual service arches; fixed-roof cache signatures include their handle parameter. The clearance
+report adds an explicit GPU-rack scope while retaining the complete-scene gate. In the reviewed
+26-rack project, all 390 GPU jackets pass 1.5 mm curved-chord sampling with zero penetration tolerance;
+the minimum sampled candidate gap is about 0.285 mm. All 2,181 planned roof routes still pass the
+separate roof-bend guard. Service, manager and roof overflows are zero.
+
+The whole-jacket gate still fails with 2,403 contact pairs, all outside the GPU racks. Its real
+`--require-clear` exit remains 2. This is a reduction from 2,763, not complete harness acceptance.
+`_workspace/service-dressing-review/geometry-preservation.json` verifies all 1,807 non-GPU jacket
+records are unchanged, as are all source groups, 3,482 logical addresses, socket positions and jacket
+radii. The final reference project SHA256 is
+`b959c62ae2ddf4c7dba07d6f5a0fe50d9b3ef9a3a69d6f7b65accfe6c2f369cf`.
+
+Seven affected suites pass 53 tests, including strict whole-jacket separation, body/base/cabinet and
+curvature guards for all three GPU rack variants at four rotations and a 0.3 m elevation. Full
+typecheck and production build pass.
+
+The final real Electron/Godot handoff passes at
+`_workspace/service-dressing-review/final-qualified/2026-11-15T21-07-28-252Z/viewpoint-review.json`.
+All seven Normal/High/Compatibility captures and the five-view control checks pass on AMD Radeon
+8060S. Source SHA256 is `026400366a30d8267a162892f10cf91ed89736042ada37ed1f6de8a0be28ef38`,
+369,398,528 bytes, 7,994 mesh instances, 12,487,926 reported triangles, 398 source materials and
+100 images, at 2158x943 pixels. The final front and aisle PNGs were inspected.
+
+Six same-source High close/witness captures pass at
+`_workspace/service-dressing-review/final-close/2026-11-15T21-15-36-896Z/`. The final NIC/service image
+was inspected: the front leads stay above the next drawer's exposed water connections. The remaining
+non-GPU contact witness is retained. Successful capture/source/camera checks do not pass the failing
+whole-jacket separation gate or establish video equivalence. Earlier `qualified/` and `close/` images
+in this stage are rejected prototypes; they are not the final evidence above.
+
+The actual app/CFD refresh is still running and will be recorded after all cases reach terminal
+results. Network/service rack dressing, continuous local patches, upstream collectors/trunks and
+broader support/hose fit remain required work with G2/G6/G7. Manufacturer limits, original-video
+equivalence, whole-facility frame rate, Mac and release acceptance remain unverified. The existing
+seven-Texture RID shutdown warning remains.

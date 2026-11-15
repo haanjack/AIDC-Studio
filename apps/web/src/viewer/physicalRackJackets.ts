@@ -5,11 +5,11 @@ import {packRackRoofRoutes,type RackRoofRoute} from './rackRoofRouting.ts';
 import {physicalJacketPath} from './cableGeometry.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='reserved-roof-bends/1';
+export const RACK_CABLE_GEOMETRY_MODEL='isolated-gpu-service-shelves/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];roofRoute?:RackRoofRoute;roofFailure?:string;
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -64,6 +64,6 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
    endpoint.z=handoff;
   });
  }
- packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides])})));
+ packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM])})));
  return jackets;
 }

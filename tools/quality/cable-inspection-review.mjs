@@ -28,7 +28,7 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>s.schema==='aidc.p
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
 }
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);
@@ -63,7 +63,7 @@ if(values['clearance-report']){
   const target=new THREE.Vector3().fromArray(witness.point),view=pose(`clearance-witness-${i+1}`,target,front(group).multiplyScalar(.38).addScaledVector(up,.06),`${witness.a.port} / ${witness.b.port}`);
   view.rackId=group.rackId;shots.push(view);
  }
- routingClearance={report:resolve(values['clearance-report']),reportSha256:hash(bytes),sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,penetratingJacketPairs:report.penetratingJacketPairs,roofBends:report.roofBends??null,geometrySourceFiles:report.geometrySourceFiles,scope:'Current planner diagnostics for this project/code. These are inspection targets, not an audit reconstructed from the supplied GLB mesh.'};
+ routingClearance={report:resolve(values['clearance-report']),reportSha256:hash(bytes),sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,penetratingJacketPairs:report.penetratingJacketPairs,roofBends:report.roofBends??null,gpuRacks:report.gpuRacks??null,geometrySourceFiles:report.geometrySourceFiles,scope:'Current planner diagnostics for this project/code. These are inspection targets, not an audit reconstructed from the supplied GLB mesh.'};
 }
 await mkdir(output,{recursive:true});const posesPath=resolve(output,'poses.json');
 await writeFile(posesPath,JSON.stringify({sourceSha256,projectSha256:hash(projectBytes),shots},null,2));

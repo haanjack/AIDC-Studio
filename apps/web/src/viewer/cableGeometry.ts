@@ -16,10 +16,17 @@ class RelaxedLead extends THREE.Curve<THREE.Vector3>{
  * Guides keep the lead clear of the chassis and corner post; legacy callers retain a relaxed cubic.
  * This is visual routing, not a bend-radius compliance solver.
  */
-export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.Curve<THREE.Vector3>{
+export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[],serviceArcHandleM?:number):THREE.Curve<THREE.Vector3>{
  if(guides&&guides.length>=4){
   const [outside,approach,inner,manager]=guides,vertical=new THREE.Vector3(0,1,0),direction=inner.clone().sub(approach).setY(0).normalize();
-  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=filletedLead([points[0],points[1],outside,approach],.035);
+  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=serviceArcHandleM?new THREE.CurvePath<THREE.Vector3>():filletedLead([points[0],points[1],outside,approach],.035);
+  if(serviceArcHandleM){
+   // Complete the arch outside the device face before returning in depth at
+   // the inner side passage. A direct cubic to approach cut through the body.
+   const axis=points[1].clone().sub(points[0]).normalize(),entry=outside.clone().addScaledVector(axis,Math.max(axis.dot(points[0].clone().sub(outside)),axis.dot(approach.clone().sub(outside))+.003));
+   path.add(new THREE.CubicBezierCurve3(points[0],points[0].clone().addScaledVector(axis,serviceArcHandleM),entry.clone().addScaledVector(axis,serviceArcHandleM),entry));
+   path.add(new THREE.LineCurve3(entry,approach));
+  }
   path.add(new THREE.CubicBezierCurve3(approach,approach.clone().addScaledVector(direction,handle),inner.clone().addScaledVector(vertical,-handle),inner));
   const rise=(manager.y-inner.y)/2;
   path.add(new THREE.CubicBezierCurve3(inner,inner.clone().addScaledVector(vertical,rise),manager.clone().addScaledVector(vertical,-rise),manager));
@@ -92,10 +99,11 @@ function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THRE
  }
  path.add(new THREE.LineCurve3(current,points.at(-1)!.clone()));return path;
 }
-export function physicalJacketPath(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute);}
-export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute):THREE.CurvePath<THREE.Vector3>{
+export function physicalJacketLead(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM);}
+export function physicalJacketPath(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM);}
+export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
- const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides));
+ const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides,serviceArcHandleM));
  const rest=roof?rackRoofPath(roof):roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;

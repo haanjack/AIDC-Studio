@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import * as T from 'three';
 import {createReferenceProject,analyzeProject,rackCableGroups,findCatalogItem,rackSlotMap,rackDeviceLayout,cableViewRows} from '../../../packages/core/src/index.ts';
 import {physicalRackJackets,physicalJacketKey} from '../../web/src/viewer/physicalRackJackets.ts';
-import {physicalJacketPath,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
+import {physicalJacketPath,physicalJacketLead,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {cableLaneAssignment} from '../../web/src/viewer/cableLaneAssignment.ts';
 import {serviceShelfHeights} from '../../web/src/viewer/rackServicePassages.ts';
@@ -39,7 +39,7 @@ it('separates the circular jackets throughout overlapping vertical manager runs'
 it('keeps the packed full jackets outside device bodies with smooth, non-pinched bends',()=>{
  const loads=new Map((analysis.network.rackLoads??[]).map(l=>[l.rackId,l]));expect(loads.size).toBeGreaterThan(0);
  const jackets=physicalRackJackets(project,groups),bodies=new Map(project.equipment.flatMap(rack=>{const item=findCatalogItem(rack.catalogId),load=loads.get(rack.id);if(!item?.category.endsWith('-rack'))return [];const all=rackDeviceLayout(item,rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity}),findCatalogItem).devices;return [[rack.id,{rack,item,devices:all.filter(d=>['server','network','storage','power'].includes(d.kind)),blanks:all.filter(d=>d.slot.category==='blank'||d.slot.category==='reserved')}] as const];}));
- let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity,roofClearance=Infinity,roofSamples=0,blankingClearance=Infinity;
+ let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity,roofClearance=Infinity,roofSamples=0,blankingClearance=Infinity,baseClearance=Infinity;
  for(const j of jackets.values()){
   const {rack,item,devices,blanks}=bodies.get(j.group.rackId)!,a=rack.rotationDeg*Math.PI/180,curves=flatten(pathFor(j)).filter(c=>c.getLength()>1e-8);
   for(const [i,c]of curves.entries()){
@@ -50,6 +50,7 @@ it('keeps the packed full jackets outside device bodies with smooth, non-pinched
     for(const d of devices)clearance=Math.min(clearance,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-d.depthM-depth,depth-d.frontM),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
     for(const d of blanks)blankingClearance=Math.min(blankingClearance,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-.007-depth,depth-d.frontM-.0041),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
     floorClearance=Math.min(floorClearance,height-j.radiusM);
+    baseClearance=Math.min(baseClearance,Math.hypot(Math.max(0,Math.abs(x)-item.dims.w/2),Math.max(0,Math.abs(depth)-item.dims.d/2),Math.max(0,Math.abs(height-.04)-.0175))-j.radiusM);
     if(height>item.dims.h-.06&&height<item.dims.h+.04){
      const box=(cx:number,cd:number,cz:number,hx:number,hd:number,hz:number)=>Math.hypot(Math.max(0,Math.abs(x-cx)-hx),Math.max(0,Math.abs(depth-cd)-hd),Math.max(0,Math.abs(height-cz)-hz))-j.radiusM;
      roofSamples++;roofClearance=Math.min(roofClearance,box(0,0,item.dims.h-.0085,(item.dims.w-.09)/2,item.dims.d/2,.001));
@@ -61,7 +62,7 @@ it('keeps the packed full jackets outside device bodies with smooth, non-pinched
  }
  expect(clearance).toBeGreaterThan(.0005);expect(minRatio).toBeGreaterThan(5);expect(minJoin).toBeGreaterThan(.9999);expect(postClearance).toBeGreaterThan(0);expect(floorClearance).toBeGreaterThan(0);
  expect(roofSamples).toBeGreaterThan(1000);expect(roofClearance).toBeGreaterThan(0);
- expect(blankingClearance).toBeGreaterThan(.0005);
+ expect(blankingClearance).toBeGreaterThan(.0005);expect(baseClearance).toBeGreaterThan(.0005);
 });
 
 it('sweeps an unchanged jacket radius from each connector through the roof rather than splicing seven enlarged strands',()=>{
@@ -79,7 +80,7 @@ it('retains the same packed path when a rack or individual connection is selecte
  const native=buildRackCableGeometry(project,analysis,project.halls[0].id,[],undefined,{physicalOverview:true,includePortHardware:false});
  const row=cableViewRows(project,analysis).find(r=>r.state==='active'&&r.fromEndpoint.equipmentId==='eq-du01-a-02'&&r.fabricKey==='scale-out')!;
  const selected=buildRackCableGeometry(project,analysis,project.halls[0].id,[],row.connectionKey,{includePortHardware:false});
- try{for(const g of selected.groups){const key=physicalJacketKey(g);expect(selected.jackets!.get(key)?.points).toEqual(native.jackets!.get(key)?.points);}}
+ try{for(const g of selected.groups){const key=physicalJacketKey(g),actual=selected.jackets!.get(key)!,whole=native.jackets!.get(key)!;expect(actual.points).toEqual(whole.points);expect(actual.leadGuides).toEqual(whole.leadGuides);expect(actual.serviceArcHandleM).toBe(whole.serviceArcHandleM);expect(actual.roofRoute).toEqual(whole.roofRoute);}}
  finally{for(const view of [native,selected])for(const bucket of view.buckets){bucket.tubes?.dispose();bucket.boots?.dispose();}}
 });
 
@@ -90,9 +91,37 @@ it.each(['ubb8-oam-dlc-hpr-5x','amd-mi355x-dlc-8x','amd-mi355x-air-4x'])('rotate
   rack.rotationDeg=rotation;const groups=rackCableGroups(p,a,rack.hallId,{rackIds:[rack.id],detail:true,limit:65536}).groups,jackets=physicalRackJackets(p,groups),angle=rotation*Math.PI/180;
   const local=new Map([...jackets.values()].map(j=>[j.group.port!,[3,4].map(i=>{const dx=j.points[i].x-rack.position.x,dy=j.points[i].y-rack.position.y;return{x:Math.cos(angle)*dx+Math.sin(angle)*dy,y:-Math.sin(angle)*dx+Math.cos(angle)*dy,z:j.points[i].z-rack.elevation!};})]));
   expect([...jackets.values()].every(j=>j.managerFits&&j.roofFits)).toBe(true);
+  const separation=auditCableClearance([...jackets.values()].map(j=>({key:j.key,rackId:rack.id,radiusM:j.radiusM,path:pathFor(j)})),{curveStepM:.0015,toleranceM:0});
+  expect(separation.penetratingJacketPairs,JSON.stringify(separation.witnesses.slice(0,2))).toBe(0);expect(separation.sampledSeparationPass).toBe(true);
+  const item=findCatalogItem(catalogId)!,load=a.network.rackLoads?.find(l=>l.rackId===rack.id),devices=rackDeviceLayout(item,rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity}),findCatalogItem).devices.filter(d=>['server','network','storage','power'].includes(d.kind));
+  let bodyGap=Infinity,cabinetGap=Infinity,baseGap=Infinity,bendRatio=Infinity;
+  for(const j of jackets.values())for(const curve of flatten(physicalJacketLead(j))){
+   if(!(curve instanceof T.LineCurve3))for(let k=1;k<50;k++)bendRatio=Math.min(bendRatio,radius(curve,k/50)/j.radiusM);
+   for(const q of curve.getPoints(Math.max(2,Math.ceil(curve.getLength()/.004)))){
+    const dx=q.x-rack.position.x,dy=-q.z-rack.position.y,x=Math.cos(angle)*dx+Math.sin(angle)*dy,depth=-Math.sin(angle)*dx+Math.cos(angle)*dy,height=q.y-rack.elevation!;
+    cabinetGap=Math.min(cabinetGap,item.dims.w/2-Math.abs(x)-j.radiusM,item.dims.d/2-Math.abs(depth)-j.radiusM);
+    baseGap=Math.min(baseGap,height-.0575-j.radiusM);
+    for(const d of devices)bodyGap=Math.min(bodyGap,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-d.depthM-depth,depth-d.frontM),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
+   }
+  }
+  expect(bodyGap).toBeGreaterThan(.0005);expect(cabinetGap).toBeGreaterThan(.001);expect(baseGap).toBeGreaterThan(.0005);expect(bendRatio).toBeGreaterThan(5);
   if(!baseline)baseline=local;
   else for(const [port,points]of local)for(const [i,point]of points.entries())for(const axis of ['x','y','z'] as const)expect(point[axis]).toBeCloseTo(baseline.get(port)![i][axis],7);
  }
+});
+
+it('gives each GPU cage a distinct service shelf with connected ends and separated whole jackets',()=>{
+ const jackets=[...physicalRackJackets(project,groups).values()].filter(j=>findCatalogItem(project.equipment.find(r=>r.id===j.group.rackId)!.catalogId)?.category==='gpu-rack');
+ expect(jackets.length).toBeGreaterThan(300);
+ const shelves=new Map<string,typeof jackets>();
+ for(const j of jackets){
+  expect(j.serviceArcHandleM).toBeGreaterThan(0);
+  const key=JSON.stringify([j.group.rackId,j.points[3].x>project.equipment.find(r=>r.id===j.group.rackId)!.position.x,j.points[3].y,j.points[3].z]),shelf=shelves.get(key)??[];shelf.push(j);shelves.set(key,shelf);
+  const lead=physicalJacketLead(j);expect(lead.getPoint(0).distanceTo(v(j.points[0]))).toBeLessThan(1e-10);expect(lead.getPoint(1).distanceTo(v(j.points[3]))).toBeLessThan(1e-10);
+ }
+ expect(shelves.size).toBe(jackets.length);expect([...shelves.values()].every(shelf=>shelf.length===1)).toBe(true);
+ const separation=auditCableClearance(jackets.map(j=>({key:j.key,rackId:j.group.rackId,radiusM:j.radiusM,path:pathFor(j)})),{curveStepM:.0015,toleranceM:0});
+ expect(separation.jackets).toBe(jackets.length);expect(separation.witnesses).toEqual([]);expect(separation.sampledSeparationPass).toBe(true);
 });
 
 it('reports an overfilled synthetic manager without deleting or shrinking its jackets',()=>{
@@ -157,6 +186,9 @@ it('separates incoming passages from vertical managers and keeps sub-roof servic
 it('finds the nearest ordered service heights with metric separation rather than collapsing rows onto one guide',()=>{
  expect(serviceShelfHeights([0,0,0],[2,2,2],0)).toEqual([2,0,-2]);
  expect(serviceShelfHeights([4,1,-2],[2,2,2],0)).toEqual([4,1,-2]);
+ expect(serviceShelfHeights([10,1,-1],[2,2,2],0,{min:0,max:10})).toEqual([10,2,0]);
+ expect(serviceShelfHeights([12,6,2],[2,2,2],0,{min:0,max:10})).toEqual([10,6,2]);
+ expect(()=>serviceShelfHeights([0,0,0],[2,2,2],0,{min:0,max:3})).toThrow(/bounds/);
  expect(()=>serviceShelfHeights([0],[0])).toThrow(/dimensions/);expect(()=>serviceShelfHeights([0],[])).toThrow(/dimensions/);
 });
 
