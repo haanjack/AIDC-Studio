@@ -616,11 +616,15 @@ failed routing status remains separate from successful rendering/camera checks.
 Current physical rack dressing reserves front/rear service volumes and separate incoming/vertical
 passages. ORv3 uses an advisory reference envelope; generic EIA and power-shelf placement are
 estimates. Known catalog-bounded component depths are not shortened to manufacture service space.
-Placement and packing expose insufficient space. The new GLB marker is
-`separate-service-passages/1`; a current clearance report cannot be applied to an older unmarked GLB.
-Sub-roof cabinet/body/post checks and normal/high/Compatibility images pass for the reviewed layout.
-Full curved-jacket separation still fails, with an outstanding roof regression. These checks do not
-establish complete harness/support clearance or manufacturer bend-radius compliance.
+Placement and packing expose insufficient space. The current GLB marker is
+`reserved-roof-bends/1`; a current clearance report cannot be applied to an older GLB. Cabinet
+collectors follow their service face and rotation, retaining immutable logical anchors with an
+explicitly unbound upstream handoff. The new roof-bend audit passes for the reviewed layout;
+whole-jacket separation still fails in service leads and unchanged vertical stems. Its `roofBends`
+result excludes those stems and does not override the overall failed result. The failure gate also
+rejects service/manager/roof overflow. Sub-roof/roof-frame/body/post checks and actual
+normal/high/Compatibility images pass. Close images still show disconnected transitions into
+representative tray trunks. Full harness/support clearance and manufacturer bend limits remain open.
 
 ```bash
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix

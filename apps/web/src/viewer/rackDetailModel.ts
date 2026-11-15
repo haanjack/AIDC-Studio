@@ -28,7 +28,10 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
  add('frame','#27323c',w,.035,d,0,.04,0,.25);
  // Roof side entries align with the internal cable gutters instead of a solid plate over the risers.
- add('frame','#27323c',w-.09,.035,d,0,h-.025,0,.25);
+ // A separate thin roof skin sits above the top equipment space. The deep
+ // perimeter folds carry the frame; a 35 mm solid centre slab intersected the
+ // uppermost populated device and its connector exits.
+ add('frame','#27323c',w-.09,.002,d,0,h-.0085,0,.25);
  for(const x of [-w/2+.007,w/2-.007])add('frame','#27323c',.014,.035,d,x,h-.025,0,.25);
  for(const z of [-d/2+.0175,d/2-.0175])add('frame','#27323c',w,.035,.035,0,h-.025,z,.25);
  for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);

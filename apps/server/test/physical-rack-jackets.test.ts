@@ -2,16 +2,18 @@ import {expect,it} from 'vitest';
 import * as T from 'three';
 import {createReferenceProject,analyzeProject,rackCableGroups,findCatalogItem,rackSlotMap,rackDeviceLayout,cableViewRows} from '../../../packages/core/src/index.ts';
 import {physicalRackJackets,physicalJacketKey} from '../../web/src/viewer/physicalRackJackets.ts';
-import {rackPatchPath,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
+import {physicalJacketPath,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {cableLaneAssignment} from '../../web/src/viewer/cableLaneAssignment.ts';
 import {serviceShelfHeights} from '../../web/src/viewer/rackServicePassages.ts';
+import {rackRoofPath} from '../../web/src/viewer/rackRoofRouting.ts';
+import {auditCableClearance} from '../../../tools/quality/cable-clearance.ts';
 
 const project=createReferenceProject({pods:1,racksPerRow:3,calibrate:false}).project,analysis=analyzeProject(project);
 const groups=rackCableGroups(project,analysis,project.halls[0].id,{detail:true,limit:65536}).groups;
 const v=(p:{x:number;y:number;z:number})=>new T.Vector3(p.x,p.z,-p.y);
 const flatten=(c:T.Curve<T.Vector3>):T.Curve<T.Vector3>[]=>c instanceof T.CurvePath?c.curves.flatMap(flatten):[c];
-const pathFor=(j:ReturnType<typeof physicalRackJackets> extends Map<string,infer V>?V:never)=>rackPatchPath(j.points.map(v),j.leadGuides?.map(v));
+const pathFor=(j:ReturnType<typeof physicalRackJackets> extends Map<string,infer V>?V:never)=>physicalJacketPath(j);
 function radius(c:T.Curve<T.Vector3>,t:number){const e=1e-5,a=c.getPoint(t-e),b=c.getPoint(t),d=c.getPoint(t+e),first=d.clone().sub(a).multiplyScalar(.5/e),second=d.clone().add(a).addScaledVector(b,-2).multiplyScalar(1/e**2),cross=first.clone().cross(second).length();return cross<1e-9?Infinity:first.length()**3/cross;}
 
 it('covers every visible cage once, retaining shared logical addresses and immutable socket/project data',()=>{
@@ -36,7 +38,7 @@ it('separates the circular jackets throughout overlapping vertical manager runs'
 
 it('keeps the packed full jackets outside device bodies with smooth, non-pinched bends',()=>{
  const jackets=physicalRackJackets(project,groups),bodies=new Map(project.equipment.flatMap(rack=>{const item=findCatalogItem(rack.catalogId);return item?.category.endsWith('-rack')?[[rack.id,{rack,item,devices:rackDeviceLayout(item,rackSlotMap(item,undefined,findCatalogItem),findCatalogItem).devices.filter(d=>['server','network','storage','power'].includes(d.kind))}] as const]:[];}));
- let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity;
+ let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity,roofClearance=Infinity,roofSamples=0;
  for(const j of jackets.values()){
   const {rack,item,devices}=bodies.get(j.group.rackId)!,a=rack.rotationDeg*Math.PI/180,curves=flatten(pathFor(j)).filter(c=>c.getLength()>1e-8);
   for(const [i,c]of curves.entries()){
@@ -46,11 +48,17 @@ it('keeps the packed full jackets outside device bodies with smooth, non-pinched
     const dx=p.x-rack.position.x,dy=-p.z-rack.position.y,x=Math.cos(a)*dx+Math.sin(a)*dy,depth=-Math.sin(a)*dx+Math.cos(a)*dy,height=p.y-(rack.elevation??0);
     for(const d of devices)clearance=Math.min(clearance,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-d.depthM-depth,depth-d.frontM),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
     floorClearance=Math.min(floorClearance,height-j.radiusM);
+    if(height>item.dims.h-.06&&height<item.dims.h+.04){
+     const box=(cx:number,cd:number,cz:number,hx:number,hd:number,hz:number)=>Math.hypot(Math.max(0,Math.abs(x-cx)-hx),Math.max(0,Math.abs(depth-cd)-hd),Math.max(0,Math.abs(height-cz)-hz))-j.radiusM;
+     roofSamples++;roofClearance=Math.min(roofClearance,box(0,0,item.dims.h-.0085,(item.dims.w-.09)/2,item.dims.d/2,.001));
+     for(const sign of [-1,1])roofClearance=Math.min(roofClearance,box(sign*(item.dims.w/2-.007),0,item.dims.h-.025,.007,item.dims.d/2,.0175),box(0,sign*(item.dims.d/2-.0175),item.dims.h-.025,item.dims.w/2,.0175,.0175));
+    }
     for(const sx of [-1,1])for(const sy of [-1,1])postClearance=Math.min(postClearance,Math.hypot(Math.max(0,Math.abs(x-sx*(item.dims.w/2-.018))-.012),Math.max(0,Math.abs(depth-sy*(item.dims.d/2-.02))-.0175),Math.max(0,.03-height,height-(item.dims.h-.03)))-j.radiusM);
    }
   }
  }
  expect(clearance).toBeGreaterThan(.0005);expect(minRatio).toBeGreaterThan(5);expect(minJoin).toBeGreaterThan(.9999);expect(postClearance).toBeGreaterThan(0);expect(floorClearance).toBeGreaterThan(0);
+ expect(roofSamples).toBeGreaterThan(1000);expect(roofClearance).toBeGreaterThan(0);
 });
 
 it('sweeps an unchanged jacket radius from each connector through the roof rather than splicing seven enlarged strands',()=>{
@@ -147,4 +155,33 @@ it('finds the nearest ordered service heights with metric separation rather than
  expect(serviceShelfHeights([0,0,0],[2,2,2],0)).toEqual([2,0,-2]);
  expect(serviceShelfHeights([4,1,-2],[2,2,2],0)).toEqual([4,1,-2]);
  expect(()=>serviceShelfHeights([0],[0])).toThrow(/dimensions/);expect(()=>serviceShelfHeights([0],[])).toThrow(/dimensions/);
+});
+
+it('separates curved roof bends and collector legs above the unchanged manager stems from local/unrouted cords',()=>{
+ const jackets=[...physicalRackJackets(project,groups).values()],roofKeys=new Set(jackets.filter(j=>j.group.routing==='overhead').map(j=>j.key));
+ expect(roofKeys.size).toBeGreaterThan(2000);
+ const traces=jackets.map(j=>{
+  if(roofKeys.has(j.key)){
+   expect(j.roofFits).toBe(true);expect(j.roofRoute).toBeDefined();expect(j.roofRoute!.logicalAnchor).toEqual(j.group.points.at(-1));expect(j.roofRoute!.handoff).toBe('unbound-representative-route');
+   const rack=project.equipment.find(r=>r.id===j.group.rackId)!,hall=project.halls.find(h=>h.id===rack.hallId)!;
+   expect(j.points.at(-1)!.z).toBeLessThanOrEqual(hall.trayHeight-.09);
+  }
+  // The first straight is the pre-existing manager stem. Its service-level
+  // contacts remain covered by the failing whole-jacket clearance audit.
+  const route=j.roofRoute,firstBend=route?.segments.findIndex(points=>points.length===4);
+  return {key:j.key,rackId:j.group.rackId,radiusM:j.radiusM,path:route?rackRoofPath({...route,segments:route.segments.slice(firstBend)}):pathFor(j)};
+ });
+ const audit=auditCableClearance(traces,{curveStepM:.0015,toleranceM:0,witnessLimit:100000});
+ expect(audit.witnesses.filter(w=>roofKeys.has(w.a.key)||roofKeys.has(w.b.key)).map(w=>[w.a.rackId,w.a.key,w.b.key,w.gapM])).toEqual([]);
+});
+
+it('isolates cached roof plans from consumers and rejects an insufficient changed tray budget',()=>{
+ const rack=project.equipment.find(r=>r.id==='eq-du01-a-02')!,source=groups.filter(g=>g.rackId===rack.id),first=physicalRackJackets(project,source),j=[...first.values()].find(j=>j.roofRoute)!;
+ const original=structuredClone(j.roofRoute);j.roofRoute!.segments[0][0].x+=10;
+ expect(physicalRackJackets(project,source).get(j.key)!.roofRoute).toEqual(original);
+ const p=structuredClone(project),hall=p.halls.find(h=>h.id===rack.hallId)!;hall.trayHeight=(rack.elevation??0)+findCatalogItem(rack.catalogId)!.dims.h+.04;
+ const before=JSON.stringify(p),crowded=[...physicalRackJackets(p,source).values()];
+ expect(crowded).toHaveLength(first.size);expect(crowded.some(j=>!j.roofFits&&j.roofFailure==='headroom')).toBe(true);
+ for(const j of crowded){expect(j.radiusM).toBe(j.group.termination.radiusM);expect(j.points[0]).toEqual(j.group.points[0]);}
+ expect(JSON.stringify(p)).toBe(before);
 });

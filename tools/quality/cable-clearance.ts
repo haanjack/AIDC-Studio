@@ -1,19 +1,10 @@
 import * as T from 'three';
-export const CABLE_PLANNER_SOURCES=['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/rackServicePassages.ts','apps/web/src/viewer/cableLaneAssignment.ts','packages/core/src/layout/rackDevices.ts','packages/core/src/engines/rackCableView.ts','packages/core/src/layout/rackPortPanel.ts','packages/core/src/layout/serverChassis.ts'] as const;
+import {cableSegmentDistanceSquared} from '../../apps/web/src/viewer/cablePathClearance.ts';
+export {cableSegmentDistanceSquared} from '../../apps/web/src/viewer/cablePathClearance.ts';
+export const CABLE_PLANNER_SOURCES=['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/cablePathClearance.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/rackServicePassages.ts','apps/web/src/viewer/rackRoofRouting.ts','apps/web/src/viewer/rackDetailModel.ts','apps/web/src/viewer/cableLaneAssignment.ts','packages/core/src/layout/rackDevices.ts','packages/core/src/engines/rackCableView.ts','packages/core/src/layout/rackPortPanel.ts','packages/core/src/layout/serverChassis.ts'] as const;
 
 export interface CableTrace {key:string;rackId:string;radiusM:number;path:T.Curve<T.Vector3>;port?:string;attachment?:string;roofMinY?:number}
 type Segment={a:T.Vector3;b:T.Vector3;lo:T.Vector3;hi:T.Vector3;owner:number;section:number};
-/** Squared distance of two finite segments, including parallel/zero-length ones. */
-export function cableSegmentDistanceSquared(a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3){
- const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=d.x-c.x,vy=d.y-c.y,vz=d.z-c.z,wx=a.x-c.x,wy=a.y-c.y,wz=a.z-c.z;
- const aa=ux*ux+uy*uy+uz*uz,bb=ux*vx+uy*vy+uz*vz,cc=vx*vx+vy*vy+vz*vz,dd=ux*wx+uy*wy+uz*wz,ee=vx*wx+vy*wy+vz*wz,den=aa*cc-bb*bb;
- let s=den>Number.EPSILON*aa*cc?T.MathUtils.clamp((bb*ee-cc*dd)/den,0,1):0,t=cc>0?(bb*s+ee)/cc:0;
- if(t<0){t=0;s=aa>0?T.MathUtils.clamp(-dd/aa,0,1):0;}
- else if(t>1){t=1;s=aa>0?T.MathUtils.clamp((bb-dd)/aa,0,1):0;}
- else if(cc===0)s=aa>0?T.MathUtils.clamp(-dd/aa,0,1):0;
- const x=wx+ux*s-vx*t,y=wy+uy*s-vy*t,z=wz+uz*s-vz*t;
- return {s,t,distanceSquared:x*x+y*y+z*z};
-}
 const flatten=(c:T.Curve<T.Vector3>):T.Curve<T.Vector3>[]=>c instanceof T.CurvePath?c.curves.flatMap(flatten):[c];
 function curvatureRadius(curve:T.Curve<T.Vector3>,t:number){
  let first:T.Vector3,second:T.Vector3;

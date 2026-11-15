@@ -77,6 +77,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2o | Constant-radius individual rack jackets | Physical cage deduplication, separated metric lanes, selection/rotation tests and native/field refresh | See individual-jacket stage below; upstream harness fidelity remains open |
 | G2p | Curved-jacket fault localization | Sampled segment/capsule distances, bend/inside-radius diagnostics, failing separation gate and actual GPU witness views | Diagnostic milestone verified; physical dressing fails separation and remains open |
 | G2q | Reserved rack service volumes and separate return/riser passages | Shared body/socket placement, sub-roof containment guards, actual profile/close captures and current-field refresh | Interim placement verified; full separation still fails, including a roof regression |
+| G2r | Reserved curved roof bends and cabinet collectors | Independent curved-capsule/frame guards, rotated/elevated variants, actual profile/close renders and field refresh | Roof bend separation verified; service/stem contacts and upstream harness remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -2462,3 +2463,58 @@ a typed-array union `reduce` call in the test; an iterative maximum fixed it bef
 The seven-texture RID shutdown warning remains. No FPS, complete harness packing, manufacturer fit,
 original-video equivalence, new air-reference runtime matrix, Mac or release acceptance is claimed.
 Full routing correction and the remaining required outcomes stay open.
+
+## G2r: reserved roof bends and service-face collectors
+
+`rackRoofRouting.ts` replaces coplanar roof fans with metric circular intake/outlet bends and planar
+S transitions. Source bands share a 6.75 mm grid in the reviewed 6 mm maximum-diameter layout.
+The bounded planner tries deterministic orders, reserves sampled finite capsules and reports
+headroom/capacity failures without deleting a jacket, shrinking a radius or raising the tray/ceiling.
+Nominal 3 mm curve sampling adds 0.15 mm to each reservation radius; independent diagnostics use
+1.5 mm curve sampling, the original jacket radii and zero penetration tolerance for the roof bends.
+This is sampled geometric separation, not continuous-curve or manufacturer certification.
+
+Collectors rotate with the cabinet and follow the front/rear service face. Logical tray anchors stay
+immutable in the original group and route metadata. The new `reserved-roof-bends/1` marker explicitly
+describes `per-cage-jackets-to-cabinet-collectors` and an `unbound-representative-route` handoff.
+These independent collectors do **not** establish a connected, capacity-rated upstream harness.
+Process-local plans use a bounded 48-rack cache keyed by dimensions, poses, tray budget, metric
+source/anchor data and fixed local/unrouted paths. Cached storage/retrieval clones plain geometry
+records; consumer mutation and changed tray-height tests prevent stale or shared-mutable reuse.
+
+An independent frame check found the old 35 mm solid central roof slab intersecting uppermost CPU
+connector exits. The generic centre skin is now 2 mm thick, with the same top datum and the existing
+35 mm perimeter folds. Raycasts through the generated mesh verify both skin faces. The path guard
+samples central/perimeter roof boxes in addition to bodies, posts, floor and cabinet containment.
+Three liquid/air/ORv3 variants at four rotations and 300 mm elevation retain the same local lanes.
+This thin skin is generic exterior geometry, not a manufacturer specification.
+
+On the preserved reference project the whole-jacket audit changes 8,762 -> 2,763 contact pairs.
+Its height-based roof zone changes 6,181 -> 0; service/manager changes 2,581 -> 2,763, so that remaining
+increase is not hidden. All 2,181 overhead jackets receive a reserved roof route, within the unchanged
+2.9 m tray budget; service/manager/roof overflow counts are zero. All 2,197 jackets and their metric
+radii remain. The separate roof-bend audit also has zero contacts against roof bends/collector legs
+and unchanged local/unrouted cords. It deliberately excludes the preceding unchanged vertical stems:
+their service-level contacts remain in the failing whole-jacket audit. `--require-clear` returns 2.
+The report now includes this narrower roof result alongside the overall failure and fingerprints
+the roof/frame/distance sources. An older G2q GLB is rejected before renderer launch.
+
+Actual Electron transfer, five native viewpoint controls and seven Normal/High/Compatibility images
+pass at `_workspace/roof-passage-review/qualified/2026-11-15T18-43-34-079Z/` on AMD Radeon 8060S.
+Source SHA256 is `c1d012b1d0ed887fdcb144c61cf874d8e5915513e30a3c700f98e7846a26e7d0`,
+354,391,044 bytes, 7,876 instances, 12,150,218 base triangles, 355 materials, 101 images, 2158x943 pixels.
+Seven High close/witness captures pass at `close/2026-11-15T18-49-18-608Z/`. Actual service, roof-entry
+and collector PNGs were inspected. `asset-preservation.json` verifies original image bytes, resolved
+PBR/samplers, lighting, palette, viewpoints and output against G2q; the roof skin/cables intentionally
+change. Successful captures establish rendering/source/camera checks, not harness acceptance.
+
+The enlarged images show disconnected transitions from cabinet collectors to representative tray
+trunks, especially the rear-side leads, and regular undressed service fans. These visible gaps remain
+required work with full service/stem separation and support clearance. No complete-harness,
+photorealism, original-video equivalence, FPS, manufacturer-fit, Mac or release acceptance is claimed.
+
+Eleven affected suites pass 87 tests, including the stronger full frame/curvature/body/rotation guards;
+the generated-roof raycast addition also passes in the three-test rack-detail suite. Full typecheck
+and production build pass; server typecheck passes after the raycast addition. The existing seven-
+texture RID shutdown warning remains. The runtime CFD/what-if refresh for this geometry is recorded
+below after its actual completion; previous cases retain their original identities until then.

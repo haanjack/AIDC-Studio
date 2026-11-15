@@ -17,6 +17,12 @@ it('gives placed leaf switches to the render model and keeps unchanged rack maps
  expect(equipmentModelGroups(project.equipment,analysis).find(g=>g.instances.some(e=>e.id===gpu.id))!.detail).toBe(true);
  const model=rackDetailModel(group.item,group.rackMap!,findCatalogItem);
  expect(model.parts.length).toBeGreaterThan(5);
+ // Cast through the generated central roof, independently of the path guard's
+ // box envelope. A deep solid slab would occupy the upper equipment space.
+ const frame=model.parts.find(p=>p.geometry.userData.component==='frame')!,probeMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),probe=new THREE.Mesh(frame.geometry,probeMaterial);
+ probe.updateMatrixWorld();const h=group.item.dims.h,ray=new THREE.Raycaster(new THREE.Vector3(0,h+.1,0),new THREE.Vector3(0,-1,0));
+ const roof=[...new Set(ray.intersectObject(probe).filter(hit=>hit.point.y>h-.05).map(hit=>Number(hit.point.y.toFixed(6))))].sort((a,b)=>a-b);
+ expect(roof).toEqual([Number((h-.0095).toFixed(6)),Number((h-.0075).toFixed(6))]);probeMaterial.dispose();
  for(const p of model.parts){expect([...p.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}
 });
 

@@ -107,12 +107,12 @@ try{
   const actualLeads=new Map();
   for(const node of cables){
     const spec=node.extras.aidcCableGeometry;
-    assert.equal(spec.schema,'aidc.patch-cable-geometry/2');assert.equal(spec.representation,'per-cage-jackets-to-route-anchors');
+    assert.equal(spec.schema,'aidc.patch-cable-geometry/2');assert.equal(spec.representation,'per-cage-jackets-to-cabinet-collectors');
     assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
     assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
-    assert.equal(spec.managerPacking,'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-hex-grid');assert.equal(spec.managerOverflows,0);
-    assert.equal(spec.geometryModel,'separate-service-passages/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
-    assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,'separated-collectors+minimum-length-lanes');
+    assert.equal(spec.managerPacking,'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
+    assert.equal(spec.geometryModel,'reserved-roof-bends/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
+    assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,'capsule-reserved-bends+service-face-collectors');assert.equal(spec.collectorHandoff,'unbound-representative-route');assert.ok(Number.isInteger(spec.roofPlannedCount)&&spec.roofPlannedCount>=0&&spec.roofPlannedCount<=spec.jacketCount);
     assert.ok(node.mesh!==undefined);assert.ok(scene.gltf.meshes[node.mesh].primitives.every(p=>(p.mode??4)===4&&p.attributes.NORMAL!==undefined));
     for(const primitive of scene.gltf.meshes[node.mesh].primitives)assert.ok((scene.gltf.materials[primitive.material].emissiveFactor??[0,0,0]).every(v=>v===0),'Physical cable jacket emits light');
     actualLeads.set(spec.rackId,(actualLeads.get(spec.rackId)??0)+spec.leadCount);

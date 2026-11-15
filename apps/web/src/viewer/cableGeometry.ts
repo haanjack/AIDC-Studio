@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type {PhysicalRackJacket} from './physicalRackJackets.ts';
+import {rackRoofPath,type RackRoofRoute} from './rackRoofRouting.ts';
 /** Small visual service slack with zero endpoint slope, retaining the adjoining
  * fillets' tangents. This is a geometric hanging shape, not a tension solver. */
 class RelaxedLead extends THREE.Curve<THREE.Vector3>{
@@ -90,10 +92,11 @@ function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THRE
  }
  path.add(new THREE.LineCurve3(current,points.at(-1)!.clone()));return path;
 }
-export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
+export function physicalJacketPath(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute);}
+export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
  const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides));
- const rest=roundedPath(points.slice(3),.14);
+ const rest=roof?rackRoofPath(roof):roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;
 }

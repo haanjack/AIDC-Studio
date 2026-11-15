@@ -1,13 +1,15 @@
 import {resolveCatalog,type Project,type RackCableGroup} from '@aidc/core';
 import {cableLaneAssignment} from './cableLaneAssignment.ts';
 import {packRackServicePassages} from './rackServicePassages.ts';
+import {packRackRoofRoutes,type RackRoofRoute} from './rackRoofRouting.ts';
+import {physicalJacketPath} from './cableGeometry.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='separate-service-passages/1';
+export const RACK_CABLE_GEOMETRY_MODEL='reserved-roof-bends/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];roofRoute?:RackRoofRoute;roofFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -21,11 +23,12 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[]});
  }
  packRackServicePassages(project,jackets.values());
- // The final section is vertical. Distinct horizontal hex-grid lanes keep
- // jackets separate at the route anchor without changing the source centreline.
+ // Visible diagnostic fallback for an over-capacity roof. A successful reserved
+ // route replaces this legacy tail below; failed tails retain their full metric
+ // jackets and explicitly report roofFits=false.
  const anchors=new Map<string,PhysicalRackJacket[]>();
  for(const jacket of jackets.values())if(jacket.group.routing==='overhead'&&jacket.points.length>5){
-  const key=JSON.stringify([jacket.group.rackId,jacket.group.points.at(-1)]),list=anchors.get(key)??[];
+  const end=jacket.group.points.at(-1)!,key=JSON.stringify([jacket.group.rackId,end.x,end.y]),list=anchors.get(key)??[];
   list.push(jacket);anchors.set(key,list);
  }
  const roofLevels=new Map<string,{height:number;radius:number}>(),occupiedAnchors=new Map<string,{x:number;y:number;radius:number}[]>();
@@ -61,5 +64,6 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
    endpoint.z=handoff;
   });
  }
+ packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides])})));
  return jackets;
 }

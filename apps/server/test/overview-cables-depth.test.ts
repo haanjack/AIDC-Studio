@@ -20,7 +20,9 @@ it('exports per-port round jackets and bounded rack/role risers without changing
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.riserCount,0)).toBe(native.riserCount);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(native.jackets!.size);
   expect(native.buckets.every(b=>b.physical!.schema==='aidc.patch-cable-geometry/2'&&b.physical!.diameterBasis==='termination-jacket-radius'&&b.physical!.managerOverflows===0)).toBe(true);
-  expect(native.buckets.every(b=>b.physical!.geometryModel==='separate-service-passages/1'&&b.physical!.serviceOverflows===0&&b.physical!.managerWidthM===.0145)).toBe(true);
+  expect(native.buckets.every(b=>b.physical!.geometryModel==='reserved-roof-bends/1'&&b.physical!.serviceOverflows===0&&b.physical!.managerWidthM===.0145)).toBe(true);
+  expect(native.buckets.every(b=>b.physical!.representation==='per-cage-jackets-to-cabinet-collectors'&&b.physical!.collectorHandoff==='unbound-representative-route')).toBe(true);
+  expect(native.buckets.reduce((sum,b)=>sum+b.physical!.roofPlannedCount,0)).toBe([...native.jackets!.values()].filter(j=>j.group.routing==='overhead').length);
   for(const bucket of native.buckets){
    const cords=native.groups.filter(g=>g.rackId===bucket.rackId&&g.routing!=='local'&&cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)===bucket.kind);
    const unique=new Set(cords.map(g=>JSON.stringify([g.socketPoint,g.points[0]])));
