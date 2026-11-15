@@ -36,6 +36,7 @@ The application is web-first and independent of the host operating system or GPU
 - Runs a browser/Node CFD-lite solver with containment, ceiling-return-plenum, direct room-return, in-row, RDHx, and liquid-to-air comparison cases.
 - Produces coordinated plans, sections, elevations, MEP isometrics, one-lines, rack elevations, reports, BOMs, schedules, acceptance-test kits, and deployment bundles.
 - Exports JSON, OpenUSD, glTF, Godot, and Unreal integration packages.
+- Uses shared server sockets and internal side managers for rack patching in project and native views.
 
 ## Documentation
 

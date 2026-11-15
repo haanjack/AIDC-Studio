@@ -1,16 +1,21 @@
 import * as THREE from 'three';
-/** A patch cord leaves the connector axially, hangs into a service loop, then joins a vertical manager.
- * Cubic handles express the cable's relaxed shape; this is not a bend-radius compliance solver.
+/** A patch cord leaves the connector axially, then returns through a side opening into the rack.
+ * Guides keep the lead clear of the chassis and corner post; legacy callers retain a relaxed cubic.
+ * This is visual routing, not a bend-radius compliance solver.
  */
-export function rackPatchLead(points:THREE.Vector3[]):THREE.CubicBezierCurve3{
+export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.Curve<THREE.Vector3>{
+ if(guides?.length){
+  const side=points[3],rising=points[4].y>=side.y,approach=side.clone().add(new THREE.Vector3(0,rising?-.045:.045,0));
+  return roundedPath([points[0],points[1],...guides,approach,side],.035);
+ }
  const [port,out,,side,next]=points,rising=next.y>=side.y;
  const exit=out.clone().sub(port),c1=port.clone().addScaledVector(exit,1.25);
  const c2=side.clone().add(new THREE.Vector3(0,rising?-.12:.10,0));
  return new THREE.CubicBezierCurve3(port.clone(),c1,c2,side.clone());
 }
-export function rackPatchPath(points:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
+export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
- const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points));
+ const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides));
  const rest=roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;

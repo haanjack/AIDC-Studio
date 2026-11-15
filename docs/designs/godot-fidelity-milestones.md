@@ -56,6 +56,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2h | Layout-derived local reflection regions | Actual cubemap pixel controls, bounded native selection/UI, same-source hall/local/hall images and unchanged CFD arrays | See local-reflection stage below |
 | G2i | Highlight rolloff and native exposure controls | Actual HDR ramp, same-source ACES/AgX views, native UI/profile/CFD invariants and renderer matrix | See display-transform stage below |
 | G2j | Physical linear-luminaire assets | Metric component/map tests, actual fixture-source/normal/bounds audit, close renders, unchanged non-fixture assets and fresh low-ceiling CFD | See luminaire stage below |
+| G2k | Internal rack cable management | Short port service exits, chassis/post guides, internal side channels and roof entries; actual before/after native views and CFD regression | See internal-routing stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1512,6 +1513,63 @@ remain covered by their earlier actual-app evidence, not reclassified as new six
 Temporal motion-video quality, larger facility loads, broader navigation obstacles, upstream coolant
 binding, reference-video comparison and packaged/platform acceptance remain open. The known
 seven-texture Forward+ shutdown warning remains. This submilestone does not complete G6/G7.
+
+## G2k internal rack cable management
+
+User review identified the external cable curtains as a visual problem. Vertical management had
+been placed 160–300 mm beyond the connector faces; all same-rack patches also chose the same side.
+Patch leads now retain the original sockets/plugs, leave axially for 35 mm beyond the jacket start,
+pass through the gap between chassis and corner post, and return into an internal side gutter.
+Local pairs share a nearer side channel; opposite-face pairs still meet above the chassis. Tray
+routes and their existing anchors are unchanged. Reference-aisle dressing uses the same guided lead.
+
+Corner posts move outward and narrow within the existing rack envelope. Managers move inside on
+both faces, and the roof gains side cable entries aligned with the gutters. Overhead jacket bundles
+split by estimated cross-sectional area and pack along the side depth, with a derived `managerFits`
+flag. Local patches use a shared staging channel. This is generic visual routing, not a certified
+cable-capacity, bend-radius or installation model; arbitrary overfilled cabinets are not accepted by
+the representative fixture result. Native/browser rendering shares these routes. Shared vertical
+bundle sections are rendered once per channel, separately from their roof exits; bundled-cord
+metadata counts unique physical port leads rather than counting every rendered section twice.
+
+Six affected test files pass all 40 cases, including rotated/elevated racks, exact socket/plug/tray
+endpoints, local front/rear patches, guided curve tangents and chassis clearance in the reference
+scene. Full workspace typecheck and the production web build pass. An initial typecheck caught an
+untyped rotation array in the added test; its literal types were corrected before final validation.
+
+Fresh Electron → actual Godot source transfer and seven native captures pass at
+`_workspace/internal-cables-review/2026-11-15T01-22-17-932Z/`. Normal/High Forward+ and OpenGL
+Compatibility use the same source SHA256
+`3ee91cbd657498685de434d00238d1dff7a91ecfe32dcb3170042fca7fb1b94e`.
+The source retains all 2,197 unique physical port leads / 7,798 physical instances, with 9,611,978
+base triangles. The front/rear High and initial service-row PNGs were visually inspected against the
+previous same-camera front image: outside vertical curtains are removed, while connector service
+leads and coolant hoses remain visible. Viewpoint/collision controls, luminaire source audit,
+liquid-only exterior dressing, palette intake and owned process shutdown pass without page errors.
+
+`source-preservation.json` compares exact accessor bytes, resolved PBR/image identity and world
+transforms with the previous source. All node transforms and collision envelopes match; all original
+image payloads remain. There are 7,642 identical non-fixture instances plus the unchanged 36 fixture
+instances. The 120 changed instances are 68 patch-cable meshes and two material groups in each of
+26 rack frames/managers; chassis, connector hardware and coolant geometry stay identical.
+`cable-envelope-audit.json` measures actual exported jacket POSITION vertices, not just guide points.
+Between floor +0.12 m and roof −0.12 m, maximum front/rear envelope excess drops from 282.2 mm to
+67.2 mm, including the necessary exposed port/service leads. No jacket vertices exceed the side
+envelope. This measurement does not certify bend radii or internal packing.
+
+Fresh actual six-GPU-rack worker → native CFD → stale hide → app/server shutdown also passes at
+`_workspace/internal-cables-review/field/2026-11-15T01-28-03-506Z/desktop-field-review.json`.
+All six worker arrays are retained losslessly, three planned containment shapes are verified despite
+one merged wrapper, 4,000 GPU tracers play with zero diagnostic readbacks, and the source project
+file remains unchanged. Scene SHA256
+`bfad57a5966a4b95b36570ea55091795c1d486ce751df6adc9f374d600d0a5ef`, field SHA256
+`788313231f47efc8d6d148335f3fb31e3986a9d3cab92f51dae91d2bc1d0895b`, input SHA256
+`b051482d50c5b6960c0a5173a831d4a5e4eafc7b8816bdbfa2baf4d75450e6f2`.
+This baseline-only regression does not claim new runs of all five what-if cases. The isolated 3.6 m
+clear-height example and all engineering dimensions are preserved.
+
+This closes the internal-routing correction. Temporal video review and the remaining G2/G6/G7
+acceptance criteria stay open; no new performance or Omniverse-parity claim is made.
 
 ## Primary technical references
 

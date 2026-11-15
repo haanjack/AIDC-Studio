@@ -29,10 +29,10 @@ it('places the cable connector on the actual switch chassis front and declared n
  expect(p.z).toBeCloseTo((leaf.elevation??0)+device.centerM+bank.z);
 });
 
-it('uses a smooth hanging cubic patch with an axial connector exit and an unchanged tray endpoint',()=>{
+it('uses an axial service lead through the frame opening into an internal manager and unchanged tray endpoint',()=>{
  const rack=project.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-8x')!,group=rackCableGroups(project,analysis,rack.hallId,{rackIds:[rack.id],detail:true}).groups[0];
- const points=group.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y)),curve=rackPatchPath(points),first=curve.curves[0] as THREE.CubicBezierCurve3;
- expect(first.isCubicBezierCurve3).toBe(true);expect(curve.getPoint(0).distanceTo(points[0])).toBeLessThan(1e-7);expect(curve.getPoint(1).distanceTo(points.at(-1)!)).toBeLessThan(1e-7);
+ const points=group.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y)),curve=rackPatchPath(points,group.leadGuides?.map(p=>new THREE.Vector3(p.x,p.z,-p.y))),first=curve.curves[0];
+ expect(group.leadGuides).toHaveLength(2);expect(group.managerFits).toBe(true);expect(curve.getPoint(0).distanceTo(points[0])).toBeLessThan(1e-7);expect(curve.getPoint(1).distanceTo(points.at(-1)!)).toBeLessThan(1e-7);
  const direction=points[1].clone().sub(points[0]).normalize();expect(first.getTangent(0).dot(direction)).toBeCloseTo(1,5);
  const outgoing=first.getTangent(1),incoming=curve.curves[1].getTangent(0);expect(outgoing.dot(incoming)).toBeCloseTo(1,4);
  expect(first.getPoints(40).some(p=>p.y<Math.min(points[0].y,points[3].y)-.005)).toBe(true);

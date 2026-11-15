@@ -59,7 +59,7 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis){
 export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:CablePlanRow){
  const resolve=rackCableResolver(project,analysis);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
 }
-export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];fabricKey:string;fabric:string;port?:string;connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>}
+export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>}
 /** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
 export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={}){
  const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
@@ -88,26 +88,51 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   const socket=rackDeviceSocket(end.device!,bank),base=rack.elevation??0;
   return {point:{x:rack.position.x+Math.cos(a)*socket.x-Math.sin(a)*socket.y,y:rack.position.y+Math.sin(a)*socket.x+Math.cos(a)*socket.y,z:base+socket.z},bank,rotationDeg:(rack.rotationDeg+socket.rotationDeg)%360};
  };
+ const channels=new Map<string,{rack:NonNullable<ReturnType<typeof resolve>['rack']>;width:number;depth:number;side:number;role:string;local:boolean;bins:{r2:number;fans:Set<string>;members:{group:RackCableGroup;points:Vec3[]}[]}[]}>();
  const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
   const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
-  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!,front=frontVector(portFace.rotationDeg),portIndex=end.panel!.ports.indexOf(portFace.bank);
+  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!,front=frontVector(portFace.rotationDeg);
   const termination=cableTermination(portFace.bank,catalog.cables.get(row.cableTypeId)),socketPoint=portFace.point;
-  const port={x:socketPoint.x+front.x*termination.exitM,y:socketPoint.y+front.y*termination.exitM,z:socketPoint.z},out={x:port.x+front.x*.16,y:port.y+front.y*.16,z:port.z},sag={...out,z:out.z-.06};
+  const port={x:socketPoint.x+front.x*termination.exitM,y:socketPoint.y+front.y*termination.exitM,z:socketPoint.z},out={x:port.x+front.x*.035,y:port.y+front.y*.035,z:port.z},sag={...out,z:out.z-.025};
   const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
-  const manager=(item.dims.w/2-.04)*(local||portFace.bank.x>=0?1:-1),depth=.16+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035+(portIndex%6)*.009;
-  const faceCenter={x:socketPoint.x-right.x*portFace.bank.x,y:socketPoint.y-right.y*portFace.bank.x};
-  const side={x:faceCenter.x+right.x*manager+front.x*depth,y:faceCenter.y+right.y*manager+front.y*depth,z:sag.z},top={...side,z:end.entry!.z};
-  const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
   const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
+  const peerX=peerPoint?(peerPoint.x-rack.position.x)*right.x+(peerPoint.y-rack.position.y)*right.y:portFace.bank.x;
+  const sideSign=(local?portFace.bank.x+peerX:portFace.bank.x)>=0?1:-1,manager=(item.dims.w/2-.0295)*sideSign,gate=(item.dims.w/2-.039)*sideSign;
+  const faceCenter={x:socketPoint.x-right.x*portFace.bank.x,y:socketPoint.y-right.y*portFace.bank.x};
+  const outside={x:faceCenter.x+right.x*gate+front.x*(termination.exitM+.035),y:faceCenter.y+right.y*gate+front.y*(termination.exitM+.035),z:sag.z};
+  const behindPost={x:rack.position.x+right.x*gate+front.x*(item.dims.d/2-.12),y:rack.position.y+right.y*gate+front.y*(item.dims.d/2-.12),z:sag.z};
+  const side={x:rack.position.x+right.x*manager,y:rack.position.y+right.y*manager,z:sag.z},top={...side,z:end.entry!.z};
+  const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
   // Both halves of a local patch meet in the same side manager; no trip through an overhead tray.
-  const localDepth=.19+Math.max(0,['scale-out','frontend','storage','oob'].indexOf(row.fabricKey??''))*.035;
   // Opposite-face local patches join above the chassis, rather than crossing through its body.
   const oppositeFace=peer?.panel&&peer.device?(face(peer)?.bank.face==='rear')!==(portFace.bank.face==='rear'):false;
-  const junction=peerPoint?{x:rack.position.x+right.x*manager,y:rack.position.y+right.y*manager,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.06}:undefined;
-  if(junction&&!oppositeFace){junction.x=faceCenter.x+right.x*manager+front.x*localDepth;junction.y=faceCenter.y+right.y*manager+front.y*localDepth;}
-  if(junction&&!oppositeFace){side.x=junction.x;side.y=junction.y;}
+  const junction=peerPoint?{x:side.x,y:side.y,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.025}:undefined;
   const points=junction?[port,out,sag,side,...(oppositeFace?[top]:[]),junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
-  return {rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination};
+  const group:RackCableGroup={rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides:[outside,behindPost],fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination};
+  const role=row.fabricKey??row.fabric,key=JSON.stringify([rack.id,sideSign,role,local]);
+  const channel=channels.get(key)??{rack,width:item.dims.w,depth:item.dims.d,side:sideSign,role,local,bins:[]};
+  const fan=JSON.stringify([socketPoint,termination.form]),r2=termination.radiusM**2,capacity=.0125**2*.72;
+  let bin=channel.bins.find(b=>b.fans.has(fan))??(local?channel.bins[0]:channel.bins.find(b=>b.r2+r2<=capacity));
+  if(!bin){bin={r2:0,fans:new Set(),members:[]};channel.bins.push(bin);}
+  if(!bin.fans.has(fan)){bin.fans.add(fan);bin.r2=local?Math.max(bin.r2,r2):bin.r2+r2;}
+  bin.members.push({group,points:[side,top,...(junction?[junction]:[])]});channels.set(key,channel);
+  return group;
  });
+ // Pack representative overhead bundles along the internal side gutter. Local patches use a
+ // shared staging channel; this is visual routing, not a cable-capacity or bend-radius certificate.
+ const cursors=new Map<string,number>();
+ for(const [key,channel] of [...channels].sort(([a],[b])=>a.localeCompare(b))){
+  const a=channel.rack.rotationDeg*Math.PI/180,front=frontVector(channel.rack.rotationDeg),right={x:Math.cos(a),y:Math.sin(a)},sideKey=JSON.stringify([channel.rack.id,channel.side]);
+  let cursor=cursors.get(sideKey)??channel.depth/2-.08;
+  for(const [index,bin] of channel.bins.entries()){
+   const radius=Math.sqrt(bin.r2/.72),depth=cursor-radius,fits=radius<=.0135&&depth-radius>=-channel.depth/2+.08;
+   for(const {group,points} of bin.members){
+    for(const point of points){point.x=channel.rack.position.x+right.x*(channel.width/2-.0295)*channel.side+front.x*depth;point.y=channel.rack.position.y+right.y*(channel.width/2-.0295)*channel.side+front.y*depth;}
+    group.managerChannelId=key+':'+index;group.managerFits=fits;
+   }
+   cursor-=radius*2+.006;
+  }
+  cursors.set(sideKey,cursor);
+ }
  return {groups:result,unknown:unknown.size,omitted:Math.max(0,groups.size-limit)};
 }

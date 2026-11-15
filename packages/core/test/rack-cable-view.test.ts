@@ -85,3 +85,21 @@ it('joins patch leads and tray tubes at the same raised riser points without cha
  const selected=rackCableGroups(p,a,hall.id,{rackIds:[row.fromEndpoint.equipmentId],detail:true}).groups.find(g=>g.port===row.fromEndpoint.port)!;
  expect(selected.points.at(-1)).toEqual(overviewPath.points[0]);
 });
+
+it('keeps vertical management inside rotated cabinets, with short service exits and unchanged socket terminations',()=>{
+ const q=structuredClone(p),id=row.fromEndpoint.equipmentId,rack=q.equipment.find(e=>e.id===id)!,item=findCatalogItem(rack.catalogId)!;
+ for(const rotation of [0,90,180,270] as const){
+  rack.rotationDeg=rotation;rack.elevation=.3;const before=JSON.stringify(q),r=rotation*Math.PI/180;
+  const view=rackCableGroups(q,a,rack.hallId,{rackIds:[id],detail:true});expect(view.groups.length).toBeGreaterThan(0);
+  const local=(v:{x:number;y:number})=>({x:Math.cos(r)*(v.x-rack.position.x)+Math.sin(r)*(v.y-rack.position.y),y:-Math.sin(r)*(v.x-rack.position.x)+Math.cos(r)*(v.y-rack.position.y)});
+  for(const g of view.groups){
+   expect(g.managerFits).toBe(true);expect(g.managerChannelId).toBeTruthy();expect(g.leadGuides).toHaveLength(2);
+   const manager=local(g.points[3]),gate=local(g.leadGuides![1]);
+   expect(Math.abs(manager.x)).toBeCloseTo(item.dims.w/2-.0295,7);expect(Math.abs(manager.y)).toBeLessThan(item.dims.d/2-.06);
+   expect(Math.abs(gate.x)).toBeCloseTo(item.dims.w/2-.039,7);expect(Math.abs(gate.y)).toBeCloseTo(item.dims.d/2-.12,7);
+   expect(Math.hypot(g.points[1].x-g.points[0].x,g.points[1].y-g.points[0].y)).toBeCloseTo(.035,7);
+   expect(Math.hypot(g.points[0].x-g.socketPoint.x,g.points[0].y-g.socketPoint.y)).toBeCloseTo(g.termination.exitM,7);
+  }
+  expect(JSON.stringify(q)).toBe(before);
+ }
+});

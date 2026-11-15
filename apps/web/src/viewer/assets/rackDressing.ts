@@ -7,16 +7,16 @@ import { cablePlugGeometry } from '../cablePlugGeometry.ts';
 
 export function referencePortLead(item:CatalogItem,device:RackDevice,port:DeviceFacePort,index:number){
   const side=port.x<0?-1:1,lane=index%4,rear=port.face==='rear',out=rear?1:-1;
-  const socket=rackDeviceSocket(device,port),y=socket.z,face=-socket.y,manager=side*(item.dims.w/2-.026+lane*.004);
+  const socket=rackDeviceSocket(device,port),y=socket.z,face=-socket.y,manager=side*(item.dims.w/2-.0295),gate=side*(item.dims.w/2-.039),inside=out*(item.dims.d/2-.16-lane*.065);
   const termination={form:port.form,attachment:port.form==='rj45'?'rj45' as const:'optic' as const,fibre:port.form==='rj45'?'none' as const:'mpo' as const,exitM:port.form==='rj45'?.032:.064,radiusM:port.form==='rj45'?.0025:.0022,logicalLanes:port.logicalLanes??1,basis:'generic' as const};
   const path=rackPatchPath([
     new THREE.Vector3(port.x,y,face+out*termination.exitM),new THREE.Vector3(port.x,y,face+out*(termination.exitM+.045)),
     new THREE.Vector3(port.x,y-.04,face+out*.16),
-    new THREE.Vector3(manager,y-.04-(index%3)*.007,face+out*(.17+lane*.009)),
-    new THREE.Vector3(manager,item.dims.h+.10,face+out*(.17+lane*.009)),
+    new THREE.Vector3(manager,y-.04-(index%3)*.007,inside),
+    new THREE.Vector3(manager,item.dims.h+.10,inside),
     new THREE.Vector3(manager,2.72,out*(item.dims.d/2+.18)),
     ...(rear?[new THREE.Vector3(manager,2.72,-item.dims.d/2-.18)]:[]),
-  ]);
+  ],[new THREE.Vector3(gate,y-.04,face+out*(termination.exitM+.045)),new THREE.Vector3(gate,y-.04,out*(item.dims.d/2-.12))]);
   return {socket,termination,path};
 }
 

@@ -24,17 +24,19 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const g=detailed?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
  };
  // No opaque front door or center bar in the inspection representation.
- for(const x of [-w/2+.025,w/2-.025])for(const z of [-d/2+.02,d/2-.02])add('frame','#27323c',.035,h-.06,.035,x,h/2,z,.25);
+ for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-.02])add('frame','#27323c',.024,h-.06,.035,x,h/2,z,.25);
  for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
- for(const y of [.04,h-.025]){
-  add('frame','#27323c',w,.035,d,0,y,0,.25);
- }
+ add('frame','#27323c',w,.035,d,0,.04,0,.25);
+ // Roof side entries align with the internal cable gutters instead of a solid plate over the risers.
+ add('frame','#27323c',w-.09,.035,d,0,h-.025,0,.25);
+ for(const x of [-w/2+.007,w/2-.007])add('frame','#27323c',.014,.035,d,x,h-.025,0,.25);
+ for(const z of [-d/2+.0175,d/2-.0175])add('frame','#27323c',w,.035,.035,0,h-.025,z,.25);
  for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);
  // Rear inspection is open too: an opaque cabinet back would bury rear service sockets/cables.
- // Front vertical cable-management rails sit beside the equipment, leaving the device faces clear.
- for(const x of [-w/2+.055,w/2-.055]){
-  add('manager','#151c24',.025,h-.18,.035,x,h/2,-d/2-.09);
-  for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',.05,.012,.075,x,y,-d/2-.095);
+ // Internal front/rear side managers; no management rail projects into the service aisle.
+ for(const x of [-w/2+.0295,w/2-.0295])for(const z of [-d/2+.12,d/2-.12]){
+  add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
+  for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',.025,.012,.055,x,y,z);
  }
  for(const device of layout.devices){
   const slot=device.slot;if(['blank','reserved'].includes(slot.category))continue;

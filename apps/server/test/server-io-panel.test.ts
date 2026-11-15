@@ -61,7 +61,7 @@ it('joins a synthetic local front/rear service patch above the cabinet without c
  expect(groups[0].points.at(-1)).toEqual(groups[1].points.at(-1));
  expect(groups[0].points.at(-1)!.z).toBeGreaterThan((rack.elevation??0)+item.dims.h);
  const a=rack.rotationDeg*Math.PI/180;
- for(const g of groups)for(const v of rackPatchPath(g.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y))).getPoints(500)){
+ for(const g of groups)for(const v of rackPatchPath(g.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y)),g.leadGuides?.map(p=>new THREE.Vector3(p.x,p.z,-p.y))).getPoints(500)){
   const dx=v.x-rack.position.x,dy=-v.z-rack.position.y,x=Math.cos(a)*dx+Math.sin(a)*dy,depth=-Math.sin(a)*dx+Math.cos(a)*dy,z=v.y-(rack.elevation??0);
   expect(Math.abs(x)<device.widthM/2-.001&&z>device.baseM&&z<device.baseM+device.heightM&&depth>device.frontM-device.depthM&&depth<device.frontM).toBe(false);
  }

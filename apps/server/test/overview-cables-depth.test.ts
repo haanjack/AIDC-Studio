@@ -2,6 +2,7 @@ import {expect,it} from 'vitest';
 import * as THREE from 'three';
 import {createShowcaseProject,analyzeProject,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel} from '../../../packages/core/src/index.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
+import {cableVisualKind} from '../../web/src/viewer/cableAppearance.ts';
 import {serverFaceRelief} from '../../web/src/viewer/serverFaceRelief.ts';
 
 it('exports per-port round jackets and bounded rack/role risers without changing addressed connections',()=>{
@@ -17,6 +18,12 @@ it('exports per-port round jackets and bounded rack/role risers without changing
   expect(new Set(native.buckets.map(b=>b.id)).size).toBe(native.buckets.length);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.leadCount,0)).toBe(native.fanCount);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.riserCount,0)).toBe(native.riserCount);
+  for(const bucket of native.buckets){
+   const cords=native.groups.filter(g=>g.rackId===bucket.rackId&&g.routing!=='local'&&cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)===bucket.kind);
+   const unique=new Set(cords.map(g=>JSON.stringify([g.socketPoint,g.points[0]])));
+   expect(bucket.physical!.managerRouting).toBe('internal-side-channel');
+   expect(bucket.physical!.bundledCordCount).toBe(unique.size);
+  }
   expect(native.sockets).toBeNull();expect(native.connectorLines).toEqual([]);
   const source=native.groups.filter(g=>g.rackId===rack.id&&g.fabricKey==='scale-out'),firstU=source[0].uStart;
   const eight=source.filter(g=>g.uStart===firstU);expect(eight).toHaveLength(8);
