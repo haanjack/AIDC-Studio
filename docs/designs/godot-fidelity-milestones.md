@@ -1,5 +1,20 @@
 # Godot high-fidelity delivery
 
+## Current goal (Godot)
+
+AIDC Studio의 기존 Three.js·Blender 구현을 이어 Godot 기반 고품질 데스크톱 뷰와
+앱·CFD·what-if 연동을 완성하고, 실제 Godot 런타임과 GPU에서 검증한다. 일반·고성능·호환
+그래픽 모드와 상면별 케이블 색상 설정을 제공한다. 사용자가 제시한 두 영상과 비교 가능한
+구도·자산·재질·조명·출력 조건을 정리하고 실제 렌더 결과로 Omniverse 예시와의 품질 차이를
+줄인다. 작은 마일스톤마다 테스트와 로컬 커밋을 수행하며, 동급 품질 여부는 비교 증거로
+판단한다. 미검증 항목과 필수 자산·런타임·영상 접근의 부족을 완료로 간주하지 않는다.
+
+This is the authoritative current development objective. The app's older Goal text still names
+Unreal, but it is superseded by the user's explicit Godot choice and their 2026-11-15 correction.
+The available Goal tool can change status only; the displayed objective has not been edited through
+that tool. Do not mark the old goal achieved merely to replace its text. Existing pending outcomes
+and acceptance requirements below remain in scope.
+
 The user selected a royalty-free desktop application, then explicitly requested Godot, realistic
 lighting/materials/walkthrough, normal and high-performance modes, evaluation of better alternatives,
 and configurable colour codes by data-hall context. This supersedes the engine choice in the earlier
