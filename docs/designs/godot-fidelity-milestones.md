@@ -60,6 +60,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2l | Smooth physical cable bends | Curvature/tangent/post-clearance checks, bend-aware tube sampling, relaxed service slack and native exterior review | See cable-bend stage below |
 | G2m | Serviceable GPU-server rears | Shared USB/VGA cutouts, formed panels/pulls, air/DLC fan distinction, actual native variants and unchanged CFD/source contracts | See rear-service stage below |
 | G2n | Open vertical cable drops and close bend inspection | Device-clearance/strand/rung checks, unchanged support envelopes and actual same-source native close views | See cable-inspection stage below |
+| G2o | Constant-radius individual rack jackets | Physical cage deduplication, separated metric lanes, selection/rotation tests and native/field refresh | See individual-jacket stage below; upstream harness fidelity remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -76,7 +77,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current + five selected cases verified; full snapshot refresh |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current asset snapshot + five selected cases verified; G2o refresh |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
@@ -2204,3 +2205,106 @@ individual jackets to representative bundles remains a fidelity limit; this mile
 certify full per-cord continuity, support/packing capacity, all cable-to-cable clearances, hydraulic
 connection, manufacturer hardware or Omniverse equivalence. Broader dressing, power hardware,
 facility-scale acceptance, original-video comparison and platform/release gates remain open.
+
+## G2o constant-radius individual rack jackets
+
+G2n's direct roof view exposes the remaining change of strand diameter between the small port leads
+and seven enlarged representative manager strands. Physical rack inspection now sweeps one continuous
+tube at the termination's radius, from its existing plug through the manager to the route anchor.
+The lightweight browser overview retains its line representation. Detailed selection uses the same
+full-rack lane placement as the native snapshot, rather than repacking only the selected connection.
+
+The actual six-rack project has 3,482 addressed paths and 2,197 distinct visible cage positions; 1,019
+cages have multiple logical addresses. Each such cage keeps one lead and its address list. This does
+not infer a manufacturer breakout map. The existing plugs, sockets, logical counts, catalog, cable
+conventions and project JSON remain unchanged. Long tray trunks are still representative, and six
+visible cage leads have no resolved upstream route. No new upstream connection is invented for them.
+
+Metric shelf lanes separate jackets in the internal side gutter; hex-grid lanes separate jackets
+at common route anchors. An initial 29 mm lane width passed the body guard but failed the new post
+guard (-3 mm). The accepted 16 mm corridor stays inward of the corner posts. The unchanged guards
+then pass, including X/Y/180-degree rotation and elevation of HPR, 4U liquid and 10U air presets.
+The source and detailed/native selection scopes retain the same jacket paths.
+
+`_workspace/individual-jackets-review/geometry-audit.json` records 930,746 samples at nominal 4 mm
+spacing: minimum body clearance 2.9 mm, post clearance 0.616 mm and floor clearance 180.225 mm.
+Minimum curvature/jacket-radius ratio is 5.58721 and minimum join tangent dot is 0.9999999967.
+Overlapping vertical manager runs keep a minimum 0.5 mm jacket gap, with zero manager overflows.
+These are sampled/conservative-envelope checks and lane separation, not continuous collision proof,
+manufacturer minimum bend certification, all-cord/support clearance or packing/capacity acceptance.
+
+`aidc.patch-cable-geometry/2` records the constant-radius representation, actual jacket/shared-cage
+counts, overflow count, packing methods and the remaining representative upstream layer. The existing
+`riserCount` counts planned routing sections (also exposed as `routeSectionCount`), not seven-strand
+meshes. The native source audit and quality tools check the new schema explicitly.
+
+The first native images passed renderer/image gates but exposed coloured roof spans intersecting in
+one plane. An exact straight-section diagnostic counted 23,350 coplanar centreline crossings in that
+candidate. It was rejected as finished dressing. Minimum-length assignment now maps jackets to
+physical slots at the same logical route endpoint. Separate collector levels avoid crossings between
+different route groups, and final vertical slots reserve clearance across neighbouring collectors.
+The handoff can extend up the original vertical riser, with a bend-length allowance and an explicit
+tray-height limit; insufficient space is recorded rather than shrinking or dropping jackets.
+
+The final regression finds zero coplanar crossings among 2,181 horizontal straight sections and
+checks separated overlapping final collector risers. Curved spans, support intersections and all
+possible layouts remain outside this specific crossing check. A small exhaustive assignment witness
+checks the solver independently, and a deliberately overfilled fixture verifies overflow reporting.
+
+Six focused suites pass 39 tests, including actual full-tube rings, immutable source data, shared cage
+deduplication, manager separation, smooth/post/body/floor clearance and selection/rotation invariants.
+Full typecheck and the production web build pass. The roof-fix qualification passes five native
+viewpoint controls and all seven Normal/High/Compatibility captures under
+`qualified/2026-11-15T09-16-16-162Z/`. The same physical source is
+`5960c5c393022aa1074b245f2fe2267e3d6390e0838d0fd5cc55061c2c17d77b`.
+Five High close views pass at `qualified-close/2026-11-15T09-24-09-013Z/`; actual front and both roof
+PNGs were inspected. Source/geometry remain unchanged between these camera views.
+
+The integrated refresh passes at `accepted-desktop/2026-11-15T09-27-18-940Z/desktop-field-review.json`.
+Earlier `final-desktop/` and `native-final/` directories contain the pre-roof candidate, even though
+their original directory names say final. They are not relabelled as accepted roof geometry.
+
+The accepted normal scene is SHA256
+`8cdea29bb388a18016e3951938f0e91bd0a5f44dea445a0e557c71930a06accb`.
+`source-preservation-accepted.json` compares it to G2n: all 7,876 physical instances remain, with
+7,808 exactly matching records and only 68 rack/role patch meshes replaced. All 101 image payloads,
+PBR/sampler descriptors, fixtures, installed connectors, cabinet geometry, collision envelopes,
+cable conventions, exported viewpoints and 2158×943 pixels match. Base triangles change
+11,325,114 → 11,602,762 (+2.45%). This is not a measured whole-facility FPS result.
+
+`qualified-source-identity.json` independently compares the earlier visual-qualification GLB to
+this actual solved-field scene. Every physical geometry/material/world-transform record matches,
+as do all images, envelopes, palette, viewpoints and output. The distinct scene hashes retain
+their own project/analysis identities; the qualification images are not relabelled as field captures.
+
+### Accepted current scene and five actual what-if cases
+
+The actual Electron worker/native run opens current, baseline, load, supply, containment and
+cooling-loss snapshots. Every scene/field/input identity matches the selected worker result, with
+six zero-loss arrays for each case. All six sessions pass their eighteen focus/minimize/re-export/
+stale controls (108 total). Owned-process/server shutdown and original source-file preservation
+pass, with no page errors. The containment case removes the five actual panel/roof records
+(7,871 instances); the other cases retain 7,876. All cases advance the resident GPU field with
+zero diagnostic readbacks. `field-summary-accepted.json` records the case/source/field/input hashes
+and ready → stale acknowledgement times, not continuous timing or FPS measurements.
+
+`worker-preservation-accepted.json` also compares the current solve to G2n: input SHA256 remains
+`89fe262a149c1858354b15693b4b5e47cb6032f3cc9c3c8a90133a04986db311` and all six arrays match exactly.
+Field SHA256 `c7c55030d044dacce34d2c053ee6cdc98089f37cb3777f4b73aa51ceefafb711` binds the accepted
+current scene. What-if hashes refer to their actual new captures; they are not claimed identical to
+earlier experiments with different snapshot identities.
+
+The first multi-case review failed on the second session because the observer selected the first
+BrowserWindow after creating its own blank focus target. Its failure remains under
+`desktop/2026-11-15T08-35-13-570Z/`. Commit `999530d` binds focus and the experiment-download session
+to the actual Playwright page's BrowserWindow. The accepted reports record app window 1 for all six
+cases. The observer still distinguishes real minimization from this automation runtime's unchanged
+document visibility; no OS Alt-Tab claim is added. A separate close-capture attempt rejected the
+tool's incorrect `auto` mesh-detail argument. Its default is corrected to the engine's `adaptive`;
+no renderer gate was bypassed or fallback silently substituted.
+
+All artifact paths in this section are under ignored `_workspace/individual-jackets-review/`.
+This accepts individual rack jackets and the specified straight/vertical routing guards. Long tray
+trunks remain representative, shared-cage breakout maps and six upstream cage routes are unverified,
+and curved-span/support clearance is not exhaustive. Manufacturer data, full harness continuity,
+larger facilities, original-video comparison and platform/release acceptance remain open.

@@ -463,11 +463,19 @@ also preserve the paused numerical field and resident tracer object without diag
 Inspect the resulting PNGs; reduced primitive counts alone do not establish visual acceptance.
 
 Project GLBs preserve the node transforms, individual equipment identity, PBR textures and the
-resolved hall cable convention. Native snapshots now use round, metric per-port patch leads even
-when no rack is selected. They share only common manager risers, represented by estimated-area
-bundles; these are not manufactured-harness, bend-radius or clearance certifications. Rack/role
-chunks keep cable bounds local, and role materials are shared. PVC jackets are lit PBR surfaces
-without emission. Portable metadata records port-lead/bundle counts and the diameter estimate.
+resolved hall cable convention. Native snapshots use a continuous round jacket per visible cage,
+from its plug through the manager to its overhead route anchor, even when no rack is selected.
+The jacket keeps its termination radius throughout. Metric shelf lanes in the side gutter and
+hex-grid lanes at the anchor separate the individual jackets; source sockets and logical addresses
+are preserved. Minimum-length slot assignment and separate collector elevations address roof
+crossings; a handoff may continue up the existing vertical riser, bounded below the tray bend.
+Detailed selection uses the same placement as the full snapshot. Shared logical
+lanes keep one cage lead and their address list; a manufacturer breakout map is still unverified.
+Long tray trunks remain representative bundles, so this is not an end-to-end manufactured harness,
+packing/capacity certificate or exhaustive clearance result. Rack/role chunks keep bounds local,
+and role materials are shared. PVC jackets are lit PBR surfaces without emission. Portable
+`aidc.patch-cable-geometry/2` metadata records actual jacket/shared-cage counts, manager overflows,
+packing methods, roof-space overflow, routing-section counts and the remaining representative upstream layer.
 The existing installed plug geometry and addressed connections remain intact. These visual meshes
 do not add new CFD solids or change the hydraulic/network bill of materials.
 

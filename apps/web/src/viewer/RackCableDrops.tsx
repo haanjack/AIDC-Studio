@@ -6,7 +6,8 @@ import {cableAppearance,cableVisualKind,type CableVisualKind} from './cableAppea
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {useT} from '../i18n/index.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
-/** Every port lead stays visible in overview; shared risers are bundled. Installed plugs live in RackPortHardware. */
+/** Overview uses light lines; physical inspection keeps a continuous jacket per
+ * visible cage through the manager. Installed plugs live in RackPortHardware. */
 export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean}){
  const t=useT();
  const palette=useMemo(()=>cableAppearance(project,hall.id),[project.cableColorCodes,project.halls,hall.id]);

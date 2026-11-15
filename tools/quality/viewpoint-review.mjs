@@ -107,8 +107,11 @@ try{
   const actualLeads=new Map();
   for(const node of cables){
     const spec=node.extras.aidcCableGeometry;
-    assert.equal(spec.schema,'aidc.patch-cable-geometry/1');assert.equal(spec.representation,'per-port-leads-and-representative-manager-bundles');
-    assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.equal(spec.packingFactor,.72);
+    assert.equal(spec.schema,'aidc.patch-cable-geometry/2');assert.equal(spec.representation,'per-cage-jackets-to-route-anchors');
+    assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
+    assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
+    assert.equal(spec.managerPacking,'metric-rectangular-shelves');assert.equal(spec.anchorPacking,'metric-hex-grid');assert.equal(spec.managerOverflows,0);
+    assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,'separated-collectors+minimum-length-lanes');
     assert.ok(node.mesh!==undefined);assert.ok(scene.gltf.meshes[node.mesh].primitives.every(p=>(p.mode??4)===4&&p.attributes.NORMAL!==undefined));
     for(const primitive of scene.gltf.meshes[node.mesh].primitives)assert.ok((scene.gltf.materials[primitive.material].emissiveFactor??[0,0,0]).every(v=>v===0),'Physical cable jacket emits light');
     actualLeads.set(spec.rackId,(actualLeads.get(spec.rackId)??0)+spec.leadCount);

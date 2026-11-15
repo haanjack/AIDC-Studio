@@ -7,18 +7,26 @@ import {parseArgs} from 'node:util';
 import * as THREE from 'three';
 import {analyzeProject,rackCableGroups,inspectSceneGlb} from '../../packages/core/src/index.ts';
 
-const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'auto'}}});
+const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'adaptive'}}});
 assert.ok(values.project&&values.scene&&values.engine,'Pass --project, --scene (original GLB) and --engine');
 const profiles=values.profiles.split(',');assert.ok(profiles.length&&new Set(profiles).size===profiles.length&&profiles.every(p=>['normal','high','compatibility'].includes(p)));
-assert.ok(['auto','full'].includes(values['mesh-lod']));
+assert.ok(['adaptive','full'].includes(values['mesh-lod']));
 const projectPath=resolve(values.project),scenePath=resolve(values.scene),engine=resolve(values.engine),output=resolve(values.output,new Date().toISOString().replace(/[:.]/g,'-'));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const projectBytes=await readFile(projectPath),sceneBytes=await readFile(scenePath),project=JSON.parse(projectBytes),source=inspectSceneGlb(sceneBytes),sourceSha256=hash(sceneBytes);
 const native=source.gltf.nodes.find(n=>n.extras?.aidcNativeView)?.extras.aidcNativeView;
 assert.ok(native?.focusId&&source.review.views['rack-front'],'A focused detailed project scene is required');
 const rack=project.equipment.find(e=>e.id===native.focusId);assert.ok(rack,'Focused rack is absent from the supplied project');
+const physicalCableRecords=source.gltf.nodes.filter(n=>n.extras?.aidcCableGeometry).map(n=>n.extras.aidcCableGeometry);
 const analysis=analyzeProject(project),groups=rackCableGroups(project,analysis,rack.hallId,{rackIds:[rack.id],detail:true,limit:65536});
 assert.equal(groups.omitted,0);
+if(physicalCableRecords.length&&physicalCableRecords.every(s=>s.schema==='aidc.patch-cable-geometry/2')){
+ const all=rackCableGroups(project,analysis,rack.hallId,{detail:true,limit:65536});assert.equal(all.omitted,0);
+ const sockets=new Set(all.groups.map(g=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form])));
+ assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
+ assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
+ assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
+}
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);
 const cable=node[0],bmc=groups.groups.find(g=>g.uStart===unit&&g.fabricKey==='oob');assert.ok(bmc,'A rear management lead is required');
@@ -54,5 +62,5 @@ for(const profile of profiles){
  console.log('[cable inspection] passed '+profile);
 }
 assert.equal(hash(await readFile(scenePath)),sourceSha256);assert.equal(hash(await readFile(projectPath)),hash(projectBytes));
-await writeFile(resolve(output,'review.json'),JSON.stringify({passed:true,project:projectPath,projectSha256:hash(projectBytes),source:scenePath,sourceSha256,shots,meshLod:values['mesh-lod'],output:source.review.output,captures,scope:'Poses derived from the supplied project and matched focus ID. Source files preserved. Render inspection complements sampled geometry tests; it does not certify every cable-to-cable clearance.'},null,2));
+await writeFile(resolve(output,'review.json'),JSON.stringify({passed:true,project:projectPath,projectSha256:hash(projectBytes),source:scenePath,sourceSha256,shots,meshLod:values['mesh-lod'],physicalCableRecords,output:source.review.output,captures,scope:'Poses derived from the supplied project and matched focus ID. Source files preserved. Render inspection complements sampled geometry tests; it does not certify every cable-to-cable clearance.'},null,2));
 console.log(JSON.stringify({passed:true,output,sourceSha256}));

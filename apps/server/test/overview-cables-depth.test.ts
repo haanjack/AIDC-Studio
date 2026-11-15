@@ -18,6 +18,8 @@ it('exports per-port round jackets and bounded rack/role risers without changing
   expect(new Set(native.buckets.map(b=>b.id)).size).toBe(native.buckets.length);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.leadCount,0)).toBe(native.fanCount);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.riserCount,0)).toBe(native.riserCount);
+  expect(native.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(native.jackets!.size);
+  expect(native.buckets.every(b=>b.physical!.schema==='aidc.patch-cable-geometry/2'&&b.physical!.diameterBasis==='termination-jacket-radius'&&b.physical!.managerOverflows===0)).toBe(true);
   for(const bucket of native.buckets){
    const cords=native.groups.filter(g=>g.rackId===bucket.rackId&&g.routing!=='local'&&cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)===bucket.kind);
    const unique=new Set(cords.map(g=>JSON.stringify([g.socketPoint,g.points[0]])));
