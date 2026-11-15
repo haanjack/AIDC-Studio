@@ -613,6 +613,15 @@ as packing acceptance. The optional native witness views validate the report's p
 and target the reported locations; they do not reconstruct the supplied GLB's curves. The report's
 failed routing status remains separate from successful rendering/camera checks.
 
+Current physical rack dressing reserves front/rear service volumes and separate incoming/vertical
+passages. ORv3 uses an advisory reference envelope; generic EIA and power-shelf placement are
+estimates. Known catalog-bounded component depths are not shortened to manufacture service space.
+Placement and packing expose insufficient space. The new GLB marker is
+`separate-service-passages/1`; a current clearance report cannot be applied to an older unmarked GLB.
+Sub-roof cabinet/body/post checks and normal/high/Compatibility images pass for the reviewed layout.
+Full curved-jacket separation still fails, with an outstanding roof regression. These checks do not
+establish complete harness/support clearance or manufacturer bend-radius compliance.
+
 ```bash
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/project.glb --matrix

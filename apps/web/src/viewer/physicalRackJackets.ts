@@ -1,11 +1,13 @@
 import {resolveCatalog,type Project,type RackCableGroup} from '@aidc/core';
 import {cableLaneAssignment} from './cableLaneAssignment.ts';
+import {packRackServicePassages} from './rackServicePassages.ts';
 
 type Point=RackCableGroup['points'][number];
+export const RACK_CABLE_GEOMETRY_MODEL='separate-service-passages/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;logicalAddresses:string[];
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -18,45 +20,7 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   if(prior){if(group.port&&!prior.logicalAddresses.includes(group.port))prior.logicalAddresses.push(group.port);continue;}
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[]});
  }
- const bins=new Map<string,{rackId:string;side:number;depth:number;jackets:PhysicalRackJacket[]}>();
- for(const jacket of jackets.values()){
-  const g=jacket.group,rack=racks.get(g.rackId);if(!rack||g.routing==='local'||g.points.length<5)continue;
-  const angle=rack.rotationDeg*Math.PI/180,dx=g.points[3].x-rack.position.x,dy=g.points[3].y-rack.position.y;
-  const side=Math.sign(Math.cos(angle)*dx+Math.sin(angle)*dy)||1,depth=-Math.sin(angle)*dx+Math.cos(angle)*dy;
-  const key=JSON.stringify([g.rackId,g.managerChannelId??[g.fabricKey,g.fabric,side,depth]]),bin=bins.get(key)??{rackId:g.rackId,side,depth,jackets:[]};
-  bin.jackets.push(jacket);bins.set(key,bin);
- }
- const cursors=new Map<string,number>();
- for(const bin of [...bins.values()].sort((a,b)=>a.rackId.localeCompare(b.rackId)||a.side-b.side||b.depth-a.depth)){
-  const rack=racks.get(bin.rackId)!,item=catalog.items.get(rack.catalogId);if(!item)continue;
-  // Keep the entry lanes inward of the corner posts as the lead returns through
-  // the side gate. Filling the full side gutter made outer lanes hit a post.
-  const angle=rack.rotationDeg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),width=.016,gap=.0005;
-  // Shelf packing reserves an actual circular jacket footprint, rather than
-  // making every lead converge onto the same representative bundle centre.
-  const rows:{width:number;height:number;members:{jacket:PhysicalRackJacket;x:number}[]}[]=[];
-  for(const jacket of [...bin.jackets].sort((a,b)=>b.radiusM-a.radiusM||compareJackets(a,b))){
-   const diameter=2*jacket.radiusM;let row=rows.at(-1);
-   if(!row||row.width+gap+diameter>width){row={width:0,height:diameter,members:[]};rows.push(row);}
-   const x=row.width+(row.members.length?gap:0)+jacket.radiusM;
-   row.members.push({jacket,x});row.width=x+jacket.radiusM;row.height=Math.max(row.height,diameter);
-  }
-  const key=JSON.stringify([rack.id,bin.side]),front=cursors.get(key)??item.dims.d/2-.08;
-  let rowDepth=0;
-  for(const row of rows){
-   for(const {jacket,x} of row.members){
-    const across=(item.dims.w/2-.035+x-row.width/2)*bin.side,depth=front-rowDepth-row.height/2;
-    const fits=row.width<=width&&depth-jacket.radiusM>=-item.dims.d/2+.08;
-    jacket.managerFits=Boolean(jacket.managerFits&&fits);
-    if(fits)for(const index of [3,4]){
-     jacket.points[index].x=rack.position.x+c*across-s*depth;
-     jacket.points[index].y=rack.position.y+s*across+c*depth;
-    }
-   }
-   rowDepth+=row.height+gap;
-  }
-  cursors.set(key,front-rowDepth-.006);
- }
+ packRackServicePassages(project,jackets.values());
  // The final section is vertical. Distinct horizontal hex-grid lanes keep
  // jackets separate at the route anchor without changing the source centreline.
  const anchors=new Map<string,PhysicalRackJacket[]>();

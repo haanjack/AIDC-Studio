@@ -5,9 +5,9 @@ import {resolve,dirname} from 'node:path';
 import {parseArgs} from 'node:util';
 import * as T from 'three';
 import {analyzeProject,rackCableGroups,resolveCatalog} from '../../packages/core/src/index.ts';
-import {physicalRackJackets} from '../../apps/web/src/viewer/physicalRackJackets.ts';
+import {physicalRackJackets,RACK_CABLE_GEOMETRY_MODEL} from '../../apps/web/src/viewer/physicalRackJackets.ts';
 import {rackPatchPath} from '../../apps/web/src/viewer/cableGeometry.ts';
-import {auditCableClearance,auditCableBends} from './cable-clearance.ts';
+import {auditCableClearance,auditCableBends,CABLE_PLANNER_SOURCES} from './cable-clearance.ts';
 
 const {values}=parseArgs({options:{project:{type:'string'},output:{type:'string',default:'_workspace/cable-clearance-review/review.json'},'require-clear':{type:'boolean',default:false}}});
 assert.ok(values.project,'Pass --project with the actual source project JSON');
@@ -16,8 +16,8 @@ const groups=project.halls.flatMap(h=>{const result=rackCableGroups(project,anal
 const v=p=>new T.Vector3(p.x,p.z,-p.y),jackets=[...physicalRackJackets(project,groups).values()];
 const traces=jackets.map(j=>{const rack=equipment.get(j.group.rackId),item=catalog.items.get(rack.catalogId);return {key:j.key,rackId:rack.id,radiusM:j.radiusM,port:j.group.port,attachment:j.group.termination.attachment,path:rackPatchPath(j.points.map(v),j.leadGuides?.map(v)),roofMinY:(rack.elevation??0)+item.dims.h+.09};});
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex'),geometrySourceFiles={};
-for(const file of ['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/cableLaneAssignment.ts'])geometrySourceFiles[file]=hash(await readFile(file));
-const report={...auditCableClearance(traces),bends:auditCableBends(traces),project:resolve(values.project),projectSha256:hash(bytes),geometrySourceFiles,logicalPaths:groups.length};
+for(const file of CABLE_PLANNER_SOURCES)geometrySourceFiles[file]=hash(await readFile(file));
+const report={...auditCableClearance(traces),geometryModel:RACK_CABLE_GEOMETRY_MODEL,bends:auditCableBends(traces),project:resolve(values.project),projectSha256:hash(bytes),geometrySourceFiles,logicalPaths:groups.length,serviceOverflows:jackets.filter(j=>j.serviceFits===false).length,managerOverflows:jackets.filter(j=>!j.managerFits).length,roofOverflows:jackets.filter(j=>!j.roofFits).length};
 const output=resolve(values.output);await mkdir(dirname(output),{recursive:true});await writeFile(output,JSON.stringify(report,null,2));
 console.log(JSON.stringify({output,sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,jackets:report.jackets,penetratingJacketPairs:report.penetratingJacketPairs,minCandidateGapM:report.minCandidateGapM,byZone:report.byZone}));
 if(values['require-clear']&&(!report.sampledSeparationPass||!report.bends.continuityPass))process.exitCode=2;

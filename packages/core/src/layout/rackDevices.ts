@@ -28,9 +28,22 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
  const devices=map.slots.map(slot=>{
   const kind=rackDeviceKind(slot),component=slot.catalogId?lookup(slot.catalogId):undefined;
   const widthM=Math.max(.01,Math.min(component?.dims.w??Infinity,item.dims.w-.09));
-  const depthM=Math.max(.005,Math.min(component?.dims.d??item.dims.d*(kind==='server'?.84:kind==='storage'?.88:kind==='network'?.66:kind==='power'?.58:.04),item.dims.d-.07));
+  // Reserve room for installed connectors and service bends. The old generic
+  // 35 mm front gap put even a bare QSFP boot outside the cabinet. These are
+  // renderer assumptions, not modifications to the catalog chassis dimensions.
+  // ORv3 reference: Datum A is 208.94 mm behind the frame front; the guide's
+  // chassis face is 18 mm ahead of A (805.5 - 787.5), with an 805 mm body.
+  // This advisory IT-gear reference excludes power-shelf geometry.
+  const orv3=['orv3','orv3-hpr'].includes(item.formFactor?.rack??''),power=kind==='power';
+  const requestedFrontInsetM=power?.13:orv3?.19094:.19,requestedRearInsetM=power?.035:orv3?.07206:.11;
+  const genericDepth=orv3&&kind==='server'?.805:item.dims.d*(kind==='server'?.84:kind==='storage'?.88:kind==='network'?.66:power?.58:.04);
+  const depthM=Math.max(.005,Math.min(component?.dims.d??Math.min(genericDepth,item.dims.d-requestedFrontInsetM-requestedRearInsetM),item.dims.d-.07));
+  // A known deep component keeps its existing catalog-bounded depth. Reduce
+  // the available service inset and expose that shortfall instead of shortening it.
+  const frontInsetM=Math.min(requestedFrontInsetM,Math.max(.035,item.dims.d-depthM-.035));
   const heightM=slot.units*frame.pitchM,baseM=frame.baseM+(slot.uStart-1)*frame.pitchM;
-  return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-.035,depthBasis:component?'catalog-bounded' as const:'generic' as const};
+  return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-frontInsetM,depthBasis:component?'catalog-bounded' as const:'generic' as const,
+   servicePlacement:{basis:power?'generic-power-service-volume':orv3?'orv3-it-gear-reference':'generic-service-volume',requestedFrontInsetM,requestedRearInsetM,frontInsetM,rearInsetM:item.dims.d-frontInsetM-depthM,fits:frontInsetM>=requestedFrontInsetM-1e-9&&item.dims.d-frontInsetM-depthM>=requestedRearInsetM-1e-9}};
  });
  return {frame,devices};
 }

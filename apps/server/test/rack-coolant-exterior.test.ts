@@ -23,10 +23,17 @@ it('mates both ends axially at the common coupling coordinates, preserving GPU/N
   const exterior=rackCoolantExterior(item,devices,findCatalogItem);
   const managers:THREE.Box3[]=[];
   const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x,y,z),new THREE.Vector3(w,h,d));
-  for(const side of [-1,1]){
-    const x=side*(item.dims.w/2-.055);
-    managers.push(box(x,item.dims.h/2,-item.dims.d/2-.09,.025,item.dims.h-.18,.035));
-    for(let y=.18;y<item.dims.h-.08;y+=.18)managers.push(box(x,y,-item.dims.d/2-.095,.05,.012,.075));
+  for(const side of [-1,1])for(const face of [-1,1]){
+    const x=side*(item.dims.w/2-.0295),z=face*(item.dims.d/2-.12);
+    managers.push(box(x,item.dims.h/2,z,.012,item.dims.h-.18,.02));
+    for(let y=.18;y<item.dims.h-.08;y+=.18)managers.push(box(x,y,z,.025,.012,.055));
+  }
+  for(const manifold of exterior.manifolds){
+    expect(Math.abs(manifold.y)+manifold.radiusM).toBeLessThan(item.dims.d/2);
+    for(let i=0;i<=100;i++){
+      const point=three({x:manifold.x,y:manifold.y,z:manifold.bottomM+(manifold.topM-manifold.bottomM)*i/100});
+      for(const manager of managers)expect(manager.distanceToPoint(point)).toBeGreaterThan(manifold.radiusM);
+    }
   }
   for(const hose of exterior.hoses){
     const device=devices.find(d=>d.key===hose.deviceKey)!,port=hybridGpuCoolantPorts(device).find(p=>p.circuit===hose.circuit)!;
@@ -42,6 +49,7 @@ it('mates both ends axially at the common coupling coordinates, preserving GPU/N
       expect(p.y-hose.radiusM).toBeGreaterThan(device.centerM+gpu.z-gpu.heightM/2);
       expect(p.y+hose.radiusM).toBeLessThan(device.centerM+gpu.z+gpu.heightM/2);
       expect(Math.abs(p.x)+hose.radiusM).toBeLessThan(item.dims.w/2);
+      expect(Math.abs(p.z)+hose.radiusM).toBeLessThan(item.dims.d/2);
       for(const box of managers)expect(box.distanceToPoint(p)).toBeGreaterThan(hose.radiusM);
       expect(-p.z-hose.radiusM).toBeGreaterThan(device.frontM);
     }
@@ -89,7 +97,8 @@ it('keeps ordinary meshes, metric corrugation UVs and explicit unbound provenanc
     const hose=root.children.find(n=>(n as THREE.Mesh).geometry.userData.component==='coolant-hose') as THREE.Mesh;
     expect((hose.material as THREE.MeshStandardMaterial).metalness).toBe(0);
     expect((hose.material as THREE.MeshStandardMaterial).normalMap).toBeTruthy();
-    expect(Math.max(...hose.geometry.attributes.uv.array)).toBeGreaterThan(1);
+    let maxUv=-Infinity;for(const value of hose.geometry.attributes.uv.array)maxUv=Math.max(maxUv,value);
+    expect(maxUv).toBeGreaterThan(1);
     const tagged=snapshot.root.children.filter(n=>n.userData.aidcCoolantExterior?.component==='hose');
     expect(tagged).toHaveLength(1);expect(tagged[0].userData.aidcCoolantExterior.layout.hoses).toHaveLength(16);
     expect(tagged[0].children[0].userData.equipmentId).toBe('rack-a');

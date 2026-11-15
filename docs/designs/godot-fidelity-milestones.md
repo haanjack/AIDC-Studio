@@ -77,6 +77,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2n | Open vertical cable drops and close bend inspection | Device-clearance/strand/rung checks, unchanged support envelopes and actual same-source native close views | See cable-inspection stage below |
 | G2o | Constant-radius individual rack jackets | Physical cage deduplication, separated metric lanes, selection/rotation tests and native/field refresh | See individual-jacket stage below; upstream harness fidelity remains open |
 | G2p | Curved-jacket fault localization | Sampled segment/capsule distances, bend/inside-radius diagnostics, failing separation gate and actual GPU witness views | Diagnostic milestone verified; physical dressing fails separation and remains open |
+| G2q | Reserved rack service volumes and separate return/riser passages | Shared body/socket placement, sub-roof containment guards, actual profile/close captures and current-field refresh | Interim placement verified; full separation still fails, including a roof regression |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -93,7 +94,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | Current asset snapshot + five selected cases verified; G2o refresh |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2o current + five cases retained; G2q current refresh verified, five new-geometry cases pending |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
@@ -2388,3 +2389,77 @@ crossing missed by straight-only checks, pair deduplication, actual radius reten
 conversion, tangent reversal, invalid inputs and the existing jacket/body/post/selection guards.
 Server typecheck, web typecheck and production build pass. Full routing correction, support contacts,
 manufacturer/breakout data and room/engine/reference/release acceptance remain open.
+
+## G2q: reserved service volumes and separate incoming passages
+
+The 35 mm generic front inset put even a QSFP boot outside the cabinet. The shared
+`rackDeviceLayout` now reserves front/rear service space; the same placement moves the device
+body, exterior sockets, cables, elevation and selection corners together. Rack height, OU/U pitch,
+equipment footprint/positions, power and logical connections remain project data.
+
+For ORv3 IT gear the advisory reference uses an 805 mm body and a 190.94 mm front inset, derived
+from the base frame's 208.94 mm Datum A and the guide's 18 mm face-to-latch offset
+(805.5 - 787.5 mm). This is a reference envelope, not manufacturer CAD or a mandatory chassis size.
+Sources: [ORv3 base Rev 1.1](https://www.opencompute.org/documents/open-rack-base-specification-version-3-rev1-1-030524-pdf/)
+and [IT Gear Design Guide Rev 02](https://www.opencompute.org/documents/ocp-orv3-it-gear-design-guide-rev-02-june032024-pdf).
+Generic EIA geometry reserves 190 mm front / 110 mm rear; the 130 mm power-shelf front inset is a
+separate estimate, since the IT-gear guide excludes power shelves. Only generic body depth adapts
+to that space. Known catalog-bounded depths retain their previous bounded value; insufficient
+service space is exposed by `servicePlacement.fits`, with an independent deep-component test.
+
+`rackServicePassages.ts` reserves an inner return passage and an outer vertical manager, with
+14.5 mm shelves, ordered metric feed heights, separate nearby port-row departure planes, 45 mm
+turns and an 80 mm rising transition into the manager. Front/rear feeds pack from opposite ends.
+Unfitted space is reported without removing a jacket or reducing its diameter. Legacy lightweight
+guides also start farther inside the cabinet. Tests sample all sub-roof cords against the cabinet
+envelope and retain the existing body/post/floor/curvature/rotation/selection guards.
+
+The revised body placement also requires the liquid exterior to move together. Manifolds sit in
+the service volume ahead of the manager hooks, with side-facing branch couplings. Ordinary meshes,
+exact mating axes, metric corrugation and unbound hydraulic provenance remain. Both hoses and
+vertical manifolds pass internal-manager and cabinet-envelope checks. An array-spread assertion
+was replaced with an iterative UV maximum so larger valid meshes do not exceed JS argument limits.
+
+This remains an interim routing change. On the same preserved project, sampled contacts change
+65,637 -> 8,762 pairs: service/manager 61,854 -> 2,581 (95.8% reduction), roof 3,783 -> 6,181
+(a regression requiring correction). There are still 2,197 jackets, six unresolved upstream leads,
+shared-cage uncertainty and representative parent trunks. Curved separation fails and
+`--require-clear` returns 2. Zero service/manager/roof overflows and smooth tangent joins do not
+override that failure. Manufacturer bend limits and exhaustive support/curve clearance remain open.
+
+The `separate-service-passages/1` model marker, service overflow count and packing parameters enter
+the existing physical-cable extras. Diagnostic fingerprints now include the passage planner and
+core placement/port sources. Native close inspection targets the current physical paths. Passing a
+new report with an older GLB is rejected before GPU launch (`model-guard.json`), preserving the
+separate failed separation status in successful image/camera reports.
+
+Actual Electron transfer and five native viewpoint controls pass at
+`_workspace/service-passage-review/qualified/2026-11-15T11-10-44-964Z/`; all seven Normal/High/
+Compatibility captures pass on the real AMD Radeon 8060S. Source SHA256 is
+`473b19d9b16c09513ee2d2bcb0bb23e2a5f7b04f4180c71ae6f832216a43780d`, 2158x943 pixels,
+7,876 instances, 355 materials, 101 images and 11,758,778 base triangles. Seven additional High
+close views pass at `close/2026-11-15T11-25-51-001Z/`; actual front, NIC and internal-entry PNGs
+were inspected. `asset-preservation.json` proves original image bytes, resolved PBR/samplers,
+lighting, palette, five viewpoints and output match G2o. It does not claim unchanged rack geometry.
+
+The actual current worker/native field refresh passes at
+`desktop/2026-11-15T11-18-27-106Z/desktop-field-review.json`, including eighteen focus/minimize/
+re-export/stale checks, lossless six-array intake, zero diagnostic readbacks and verified shutdown.
+Its scene SHA256 is `93c51e5ce76fb5a7407fd185a94af1c287cb59aa85f12facdc3a1664d99cb46b`;
+field SHA256 is `28912edd2f2ffe37597257d6fbde8df6ac182801c22ff91efe54784d1dae7954`.
+`physical-identity.json` proves every qualified/field physical geometry/PBR/image-sampler record,
+world transform (rounded to 1e-9), envelope, palette, viewpoint and output agrees. Distinct source
+hashes retain their own project/analysis identities.
+
+`numeric-preservation.json` proves all six arrays match G2o exactly. Input SHA256 is now
+`654fbaf367c77021213feed833f8c64e390c088d7772bcaf222ff0f2172431e6`; the only input differences
+are the fresh project's `createdAt` and `updatedAt`. These timestamps were removed only for that
+comparison, not from actual exported inputs or field identity. The five what-if scenes were not
+refreshed in this current-only run and retain their G2o evidence.
+
+Eleven focused suites pass 94 tests; the strengthened coolant suite also passes its additional
+manifold-envelope assertions. Full typecheck and production build pass. The first typecheck caught
+a typed-array union `reduce` call in the test; an iterative maximum fixed it before the final build.
+The seven-texture RID shutdown warning remains. No FPS, complete harness packing, manufacturer fit,
+original-video equivalence, new air-reference runtime matrix, Mac or release acceptance is claimed.
+Full routing correction and the remaining required outcomes stay open.

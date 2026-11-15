@@ -5,6 +5,7 @@ import {physicalRackJackets,physicalJacketKey} from '../../web/src/viewer/physic
 import {rackPatchPath,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {cableLaneAssignment} from '../../web/src/viewer/cableLaneAssignment.ts';
+import {serviceShelfHeights} from '../../web/src/viewer/rackServicePassages.ts';
 
 const project=createReferenceProject({pods:1,racksPerRow:3,calibrate:false}).project,analysis=analyzeProject(project);
 const groups=rackCableGroups(project,analysis,project.halls[0].id,{detail:true,limit:65536}).groups;
@@ -122,4 +123,28 @@ it('removes the observed coplanar roof crossings and separates final collector r
   minVerticalGap=Math.min(minVerticalGap,Math.hypot(a.c.v1.x-b.c.v1.x,a.c.v1.z-b.c.v1.z)-a.j.radiusM-b.j.radiusM);
  }
  expect(horizontal.length).toBeGreaterThan(2000);expect(crossings).toBe(0);expect(minVerticalGap).toBeGreaterThan(.0004);
+});
+
+it('separates incoming passages from vertical managers and keeps sub-roof service cords inside the cabinet',()=>{
+ const jackets=[...physicalRackJackets(project,groups).values()],racks=new Map(project.equipment.map(r=>[r.id,r]));let clearance=Infinity,passages=0;
+ for(const j of jackets){
+  expect(j.serviceFits).not.toBe(false);const rack=racks.get(j.group.rackId)!,item=findCatalogItem(rack.catalogId)!,angle=rack.rotationDeg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const across=(p:{x:number;y:number})=>Math.abs(c*(p.x-rack.position.x)+s*(p.y-rack.position.y));
+  if(j.leadGuides?.length===4){
+   passages++;
+   for(const k of jackets)if(k.group.rackId===j.group.rackId&&k.group.routing!=='local')clearance=Math.min(clearance,across(k.points[3])-k.radiusM-across(j.leadGuides[0])-j.radiusM);
+  }
+  for(const curve of flatten(pathFor(j)))for(const p of curve.getPoints(Math.max(2,Math.ceil(curve.getLength()/.006)))){
+   const height=p.y-(rack.elevation??0);if(height>=item.dims.h-.03)continue;
+   const dx=p.x-rack.position.x,dy=-p.z-rack.position.y,x=c*dx+s*dy,depth=-s*dx+c*dy;
+   expect(Math.abs(x)+j.radiusM).toBeLessThan(item.dims.w/2);expect(Math.abs(depth)+j.radiusM).toBeLessThan(item.dims.d/2);
+  }
+ }
+ expect(passages).toBeGreaterThan(2000);expect(clearance).toBeGreaterThan(.0005);
+});
+
+it('finds the nearest ordered service heights with metric separation rather than collapsing rows onto one guide',()=>{
+ expect(serviceShelfHeights([0,0,0],[2,2,2],0)).toEqual([2,0,-2]);
+ expect(serviceShelfHeights([4,1,-2],[2,2,2],0)).toEqual([4,1,-2]);
+ expect(()=>serviceShelfHeights([0],[0])).toThrow(/dimensions/);expect(()=>serviceShelfHeights([0],[])).toThrow(/dimensions/);
 });

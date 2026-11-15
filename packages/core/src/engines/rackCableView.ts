@@ -123,7 +123,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
  const cursors=new Map<string,number>();
  for(const [key,channel] of [...channels].sort(([a],[b])=>a.localeCompare(b))){
   const a=channel.rack.rotationDeg*Math.PI/180,front=frontVector(channel.rack.rotationDeg),right={x:Math.cos(a),y:Math.sin(a)},sideKey=JSON.stringify([channel.rack.id,channel.side]);
-  let cursor=cursors.get(sideKey)??channel.depth/2-.08;
+  let cursor=cursors.get(sideKey)??channel.depth/2-.16;
   for(const [index,bin] of channel.bins.entries()){
    const radius=Math.sqrt(bin.r2/.72),depth=cursor-radius,fits=radius<=.0135&&depth-radius>=-channel.depth/2+.08;
    for(const {group,points} of bin.members){

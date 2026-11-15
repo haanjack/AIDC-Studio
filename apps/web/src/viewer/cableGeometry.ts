@@ -15,6 +15,14 @@ class RelaxedLead extends THREE.Curve<THREE.Vector3>{
  * This is visual routing, not a bend-radius compliance solver.
  */
 export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.Curve<THREE.Vector3>{
+ if(guides&&guides.length>=4){
+  const [outside,approach,inner,manager]=guides,vertical=new THREE.Vector3(0,1,0),direction=inner.clone().sub(approach).setY(0).normalize();
+  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=filletedLead([points[0],points[1],outside,approach],.035);
+  path.add(new THREE.CubicBezierCurve3(approach,approach.clone().addScaledVector(direction,handle),inner.clone().addScaledVector(vertical,-handle),inner));
+  const rise=(manager.y-inner.y)/2;
+  path.add(new THREE.CubicBezierCurve3(inner,inner.clone().addScaledVector(vertical,rise),manager.clone().addScaledVector(vertical,-rise),manager));
+  return path;
+ }
  if(guides?.length){
   const side=points[3],outside=guides[0].clone(),rising=points[4].y>=side.y;
   // The old last guide was only 9.5 mm beside the manager. Dipping below it and

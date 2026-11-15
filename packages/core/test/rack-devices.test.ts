@@ -32,3 +32,14 @@ it('transforms the same generic body through rack rotation and elevation without
   expect(Math.max(...ys)-Math.min(...ys)).toBeCloseTo(rotationDeg%180===0?device.depthM:device.widthM);
  }
 });
+
+it('reserves front and rear service volumes and distinguishes the advisory ORv3 envelope from generic placement',()=>{
+ const frame=findCatalogItem('ubb8-oam-dlc-hpr-5x')!,layout=rackDeviceLayout(frame,rackSlotMap(frame,undefined,findCatalogItem),findCatalogItem),node=layout.devices.find(d=>d.kind==='server')!;
+ expect(node.depthM).toBe(.805);expect(frame.dims.d/2-node.frontM).toBeCloseTo(.20894-(.8055-.7875),10);
+ expect(node.servicePlacement.basis).toBe('orv3-it-gear-reference');expect(node.servicePlacement.fits).toBe(true);
+ const generic=rackDeviceLayout(item,map,findCatalogItem).devices.find(d=>d.kind==='server')!;
+ expect(generic.servicePlacement.basis).toBe('generic-service-volume');expect(generic.servicePlacement.frontInsetM).toBe(.19);expect(generic.servicePlacement.rearInsetM).toBeGreaterThanOrEqual(.11-1e-9);
+ const deep:CatalogItem={...item,id:'deep-known-node',dims:{w:.44,d:1.1,h:.04445}},slot=map.slots.find(s=>s.category==='gpu-node')!;
+ const known=rackDeviceLayout(item,{...map,slots:[{...slot,catalogId:deep.id}]},id=>id===deep.id?deep:undefined).devices[0];
+ expect(known.depthM).toBe(1.1);expect(known.depthBasis).toBe('catalog-bounded');expect(known.servicePlacement.fits).toBe(false);
+});

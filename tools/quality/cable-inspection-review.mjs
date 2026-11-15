@@ -6,6 +6,8 @@ import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import * as THREE from 'three';
 import {analyzeProject,rackCableGroups,inspectSceneGlb} from '../../packages/core/src/index.ts';
+import {CABLE_PLANNER_SOURCES} from './cable-clearance.ts';
+import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '../../apps/web/src/viewer/physicalRackJackets.ts';
 
 const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'adaptive'},'clearance-report':{type:'string'}}});
 assert.ok(values.project&&values.scene&&values.engine,'Pass --project, --scene (original GLB) and --engine');
@@ -26,20 +28,24 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>s.schema==='aidc.p
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
+ if(physicalCableRecords.every(s=>s.geometryModel==='separate-service-passages/1'))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
 }
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);
 const cable=node[0],bmc=groups.groups.find(g=>g.uStart===unit&&g.fabricKey==='oob');assert.ok(bmc,'A rear management lead is required');
+const full=rackCableGroups(project,analysis,rack.hallId,{detail:true,limit:65536});assert.equal(full.omitted,0);
+const currentModel=physicalCableRecords.length&&physicalCableRecords.every(s=>s.geometryModel===RACK_CABLE_GEOMETRY_MODEL),physical=currentModel?physicalRackJackets(project,full.groups):null;
+const actualPoints=g=>physical?.get(physicalJacketKey(g))?.points??g.points,cablePoints=actualPoints(cable);
 const v=p=>new THREE.Vector3(p.x,p.z,-p.y),up=new THREE.Vector3(0,1,0),angle=rack.rotationDeg*Math.PI/180,right=new THREE.Vector3(Math.cos(angle),0,-Math.sin(angle));
 const front=g=>new THREE.Vector3(-Math.sin(g.rotationDeg*Math.PI/180),0,-Math.cos(g.rotationDeg*Math.PI/180));
-const manager=v(cable.points[3]),sign=Math.sign(manager.clone().sub(v({...rack.position,z:rack.elevation??0})).dot(right))||1;
+const manager=v(cablePoints[3]),sign=Math.sign(manager.clone().sub(v({...rack.position,z:rack.elevation??0})).dot(right))||1;
 const pose=(name,target,offset,port)=>({name,position:target.clone().add(offset).toArray(),target:target.toArray(),up:[0,1,0],verticalFovDeg:45,nearM:.02,farM:source.review.camera.farM,rackId:rack.id,port});
 const socketCenter=node.reduce((sum,g)=>sum.add(v(g.socketPoint)),new THREE.Vector3()).multiplyScalar(1/node.length);
 const shots=[
  pose('nic-service-bends',socketCenter,front(cable).multiplyScalar(.65).addScaledVector(up,.12),node.map(g=>g.port).join(', ')),
  pose('internal-manager-entry',manager,front(cable).multiplyScalar(.50).addScaledVector(right,-sign*.20).addScaledVector(up,.12),cable.port),
- pose('roof-tray-entry',v(cable.points[4]),front(cable).multiplyScalar(.70).addScaledVector(right,-sign*.08).addScaledVector(up,.24),cable.port),
- pose('roof-connection-face',v(cable.points.at(-1)),front(cable).multiplyScalar(.65).addScaledVector(up,.18),cable.port),
+ pose('roof-tray-entry',v(cablePoints[4]),front(cable).multiplyScalar(.70).addScaledVector(right,-sign*.08).addScaledVector(up,.24),cable.port),
+ pose('roof-connection-face',v(cablePoints.at(-1)),front(cable).multiplyScalar(.65).addScaledVector(up,.18),cable.port),
  pose('rear-management-bend',v(bmc.socketPoint),front(bmc).multiplyScalar(.55).addScaledVector(up,.08),bmc.port),
 ];
 let routingClearance;
@@ -47,8 +53,9 @@ if(values['clearance-report']){
  const bytes=await readFile(resolve(values['clearance-report'])),report=JSON.parse(bytes);
  assert.equal(report.schema,'aidc.cable-clearance/1');assert.equal(report.coordinates,'scene-Y-up');
  assert.equal(report.projectSha256,hash(projectBytes),'Clearance report project differs from this inspection');
- for(const file of ['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/cableLaneAssignment.ts'])assert.equal(report.geometrySourceFiles?.[file],hash(await readFile(file)),'Clearance report geometry code differs from this checkout');
- const all=rackCableGroups(project,analysis,rack.hallId,{detail:true,limit:65536});assert.equal(all.omitted,0);
+ for(const file of CABLE_PLANNER_SOURCES)assert.equal(report.geometrySourceFiles?.[file],hash(await readFile(file)),'Clearance report geometry code differs from this checkout');
+ assert.ok(physicalCableRecords.length&&physicalCableRecords.every(record=>record.geometryModel===report.geometryModel),'Clearance report geometry model differs from supplied GLB');
+ const all=full;
  const focused=report.rackWitnesses.find(w=>w.a.rackId===rack.id),other=report.rackWitnesses.find(w=>w.a.rackId!==rack.id);
  for(const [i,witness]of [focused,other].filter(Boolean).entries()){
   assert.ok(witness.point.length===3&&witness.point.every(Number.isFinite),'Invalid clearance point');
