@@ -1,10 +1,13 @@
 extends SceneTree
 const Viewer = preload("res://scripts/fidelity_viewer.gd")
+const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
 var output: String = ""
+var probe_aa: String = "off"
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): output = arg.trim_prefix("--output=")
+		if arg.begins_with("--probe-aa="): probe_aa = arg.trim_prefix("--probe-aa=")
 	call_deferred("_run")
 
 func _run() -> void:
@@ -28,12 +31,13 @@ ALBEDO=OUTPUT_IS_SRGB?code:mix(code/12.92,pow((code+vec3(0.055))/1.055,vec3(2.4)
 	var probes: Array = []
 	for scale_: float in [.5,.75,1.0,1.25]:
 		root.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR; root.scaling_3d_scale = scale_
-		await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
+		var aa:Dictionary=Antialiasing.apply(root,probe_aa,"high",RenderingServer.get_current_rendering_method())
+		for frame:int in 32:await RenderingServer.frame_post_draw
 		var image: Image = root.get_texture().get_image(); var pixel: Color = image.get_pixel(160,90)
 		var decoded := Vector2(pixel.r,pixel.g)*512
 		# Pixel encoding/readback is approximate; the observed reduction must still be real.
 		passed = passed and image.get_size() == Vector2i(320,180) and absf(decoded.x-320*scale_)<12 and absf(decoded.y-180*scale_)<12
-		probes.append({"scale":scale_,"output":[image.get_width(),image.get_height()],"shader_size_approx":[decoded.x,decoded.y]})
+		probes.append({"scale":scale_,"output":[image.get_width(),image.get_height()],"shader_size_approx":[decoded.x,decoded.y],"aa":aa})
 		image = null
 	scene.free(); root.scaling_3d_scale = 1
 	var viewer := Viewer.new(); root.add_child(viewer)

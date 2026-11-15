@@ -5,10 +5,11 @@ import {cp,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 
-const {values}=parseArgs({options:{engine:{type:'string'},blender:{type:'string'},channel:{type:'string',default:'chrome'},handoff:{type:'string'},field:{type:'string'},quality:{type:'string',default:'all'},'raw-format':{type:'string',default:'rgba'},fps:{type:'string',default:'30'},output:{type:'string',default:'_workspace/motion-review'}}});
+const {values}=parseArgs({options:{engine:{type:'string'},blender:{type:'string'},channel:{type:'string',default:'chrome'},handoff:{type:'string'},field:{type:'string'},quality:{type:'string',default:'all'},'review-aa':{type:'string',default:'current'},'raw-format':{type:'string',default:'rgba'},fps:{type:'string',default:'30'},output:{type:'string',default:'_workspace/motion-review'}}});
 assert.ok(values.engine&&values.handoff,'Pass --engine and --handoff');assert.ok(['all','normal','high'].includes(values.quality));
 const fps=Number(values.fps);assert.ok([30,60].includes(fps));
 assert.ok(['rgba','png'].includes(values['raw-format']));
+assert.ok(['current','taa','msaa4','fsr2'].includes(values['review-aa']));
 const source=await readFile(resolve(values.handoff)),sha=createHash('sha256').update(source).digest('hex');
 assert.equal(source.toString('ascii',0,4),'glTF');
 const gltf=JSON.parse(source.subarray(20,20+source.readUInt32LE(12)).toString('utf8'));
@@ -25,7 +26,7 @@ await writeFile(resolve(runtime,'project.godot'),config);
 const reports=[];
 for(const quality of values.quality==='all'?['normal','high']:[values.quality]){
   const directory=resolve(output,quality),raw=resolve(directory,'raw');await mkdir(raw,{recursive:true});
-  const args=['--path',runtime,'--audio-driver','Dummy','--fixed-fps',String(fps),'--script','res://tests/fidelity_motion_review.gd','--',`--handoff=${resolve(values.handoff)}`,`--quality=${quality}`,`--clip-fps=${fps}`,`--raw-format=${values['raw-format']}`,`--output=${directory}`];
+  const args=['--path',runtime,'--audio-driver','Dummy','--fixed-fps',String(fps),'--script','res://tests/fidelity_motion_review.gd','--',`--handoff=${resolve(values.handoff)}`,`--quality=${quality}`,`--clip-fps=${fps}`,`--review-aa=${values['review-aa']}`,`--raw-format=${values['raw-format']}`,`--output=${directory}`];
   if(values.field)args.push(`--field=${resolve(values.field)}`,'--flow-backend=gpu');
   console.log(`[motion] ${quality}: actual native lossless frames, ${width}x${height}, fixed ${fps} FPS`);
   let log='',timedOut=false;

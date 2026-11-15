@@ -234,7 +234,7 @@ image-quality or performance result is claimed.
 The **3D resolution** selector offers 50%, 75%, 100% and 125%. It changes the internal 3D
 raster buffer, keeping the window/output PNG dimensions and 2D controls intact. Lower scales
 reduce fine detail and GPU work; 125% supersamples at a higher cost. Bilinear filtering is used
-on the verified Vulkan and OpenGL routes. This setting does not resize equipment, change the
+unless FSR2 is explicitly selected on Forward+. This setting does not resize equipment, change the
 camera/solver grid or rebake GI. Quality and resolution are independent choices; default is 100%.
 
 ```bash
@@ -246,6 +246,33 @@ node tools/quality/scaling-review.mjs --engine /path/to/godot --handoff /path/pr
 and reports the actual scale property, filter and an explicitly estimated internal pixel size.
 The scaling test separately reads the real 3D shader's `VIEWPORT_SIZE` through rendered pixels,
 so an accepted property value alone cannot prove that a backend actually scales its buffer.
+
+### Antialiasing
+
+The native **Anti-aliasing** selector offers automatic, off, MSAA 2×, MSAA 4×, TAA and FSR2.
+Automatic uses MSAA 2× for Normal/Compatibility and MSAA 4× for High/Forward+, preserving moving
+cable/port detail in the reviewed aisle. TAA and FSR2 remain explicit alternatives for temporal
+filtering of reflective surfaces; MSAA does not solve specular aliasing. No universal technique or
+frame-rate advantage is asserted. Renderer, material and camera-path differences still matter.
+
+```bash
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --quality=high --anti-aliasing=msaa4
+godot --path engines/godot --scene res://fidelity.tscn -- --handoff=/path/project.glb --quality=high --anti-aliasing=fsr2 --render-scale=0.75
+```
+
+TAA/FSR2 need Forward+. Unsupported retained/CLI choices fall back to MSAA 2× on Compatibility;
+the temporal menu items are disabled there. FSR2 uses native temporal AA at 100% and upscaling below
+100%. Above 100% it explicitly falls back to MSAA 4×/bilinear, preserving the requested resolution.
+Applied mode/reason are visible in the status panel and native readiness/render metadata. Manual
+choices survive quality/resolution changes within the native window. AA changes neither GI bake
+identity, camera, lights, source geometry nor numerical arrays.
+
+Actual native widget/profile/scale/field checks use `fidelity_antialiasing_controls_test.gd`.
+The resolution shader probe also accepts `--probe-aa=fsr2 --anti-aliasing=fsr2`; it reads the real
+3D `VIEWPORT_SIZE` through pixels before checking project UI invariants. Review-only AA overrides
+are available as `--review-aa taa|fsr2|msaa4` in motion and walking tools. Fixed-delta capture can
+yield stale GPU timestamp samples; `gpu_timing.valid` reports this. Use the uncaptured walking
+traces for performance comparisons, not encoded-video FPS or repeated timestamp values.
 
 ### Physical linear luminaires
 
@@ -468,9 +495,9 @@ capture only. Separate stages can be run with `encode-motion.py` inside Blender 
 
 For the current six-rack source, changing capture storage reduced the first-to-last-frame write span
 from 177.79 s to 24.06 s; all 11 comparison witnesses retain identical RGBA8 pixels. This is capture
-throughput, not an interactive rendering speedup. Current High moving frames show more softness
-than their same-pose settled views; MSAA/temporal alternatives still need comparison before changing
-the production default. A green encode/decode report does not accept temporal quality or visual parity.
+throughput, not an interactive rendering speedup. The former High TAA default showed moving softness;
+the antialiasing comparison above informed the new High MSAA 4× default. A green encode/decode report
+does not accept temporal quality or visual parity across arbitrary scenes.
 
 ### Inspection and walkthrough
 

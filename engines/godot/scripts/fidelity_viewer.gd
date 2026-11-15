@@ -15,6 +15,7 @@ const Reflections = preload("res://scripts/fidelity_reflections.gd")
 const Display = preload("res://scripts/fidelity_display.gd")
 const Focus = preload("res://scripts/fidelity_focus.gd")
 const Ambience = preload("res://scripts/fidelity_ambience.gd")
+const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -83,6 +84,9 @@ var _walk_button: CheckButton
 var _view_options: OptionButton
 var _scale_options: OptionButton
 var _render_scale: float = 1.0
+var _aa_mode: String = "auto"
+var _aa_record: Dictionary = {}
+var _aa_options: OptionButton
 var _bridge_session: String = ""
 var _bridge_state_path: String = ""
 var _bridge_control_path: String = ""
@@ -124,6 +128,7 @@ func _ready() -> void:
 		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
 		elif argument.begins_with("--light-model="): _light_model_requested = argument.trim_prefix("--light-model=")
 		elif argument.begins_with("--render-scale="): _render_scale = argument.trim_prefix("--render-scale=").to_float()
+		elif argument.begins_with("--anti-aliasing="): _aa_mode = argument.trim_prefix("--anti-aliasing=")
 		elif argument.begins_with("--bridge-session="): _bridge_session = argument.trim_prefix("--bridge-session=")
 		elif argument.begins_with("--bridge-state="): _bridge_state_path = argument.trim_prefix("--bridge-state=")
 		elif argument.begins_with("--bridge-control="): _bridge_control_path = argument.trim_prefix("--bridge-control=")
@@ -168,6 +173,8 @@ func _ready() -> void:
 		_failure("Light gain must be between 0.25 and 8"); return
 	if _light_model_requested not in ["auto", "spot", "area"]:
 		_failure("Unknown light model"); return
+	if _aa_mode not in Antialiasing.MODES:
+		_failure("Invalid anti-aliasing mode"); return
 	if _render_scale not in [0.5,0.75,1.0,1.25]:
 		_failure("Render scale must be 0.5, 0.75, 1 or 1.25"); return
 	if _flow_count not in [1000,4000,10000,20000]:
@@ -324,7 +331,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "focus":_focus.summary(), "ambience":_ambience.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "display":_display_record, "antialiasing":_aa_record, "focus":_focus.summary(), "ambience":_ambience.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -509,14 +516,13 @@ func _set_profile(value: String) -> void:
 		if int(_gi_record.baked_instances) > 0 and int(_gi_record.baked_instances) != int(statistics.mesh_instances):
 			_failure("Voxel bake geometry differs from imported physical instance count"); return
 	if _voxel: _voxel.visible = effective == "voxel"
-	get_viewport().use_taa = high
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if high else Viewport.MSAA_2X
 	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": (not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"])) or bool(_display_record.fallback), "tone_mapper": "AgX" if _display_record.effective == "agx" else "ACES", "display":_display_record, "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
 	features.light_model_requested = _light_model_requested
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
 	features.light_model_fallback = _light_model_requested == "area" and int(features.area_lights) == 0
+	_apply_antialiasing()
 	_apply_focus()
 	features.analysis_layer = Analysis.LAYER; features.reflection_capture_mask = _reflection.cull_mask
 	_apply_mesh_lod(_mesh_lod_mode)
@@ -532,10 +538,25 @@ func _set_profile(value: String) -> void:
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
 
 func _apply_render_scale(value: float) -> void:
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	if value>1.0 and get_viewport().scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2:
+		get_viewport().scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
 	get_viewport().scaling_3d_scale = value
 	_render_scale = get_viewport().scaling_3d_scale
+	_apply_antialiasing()
 	# Resolution is a raster setting; it never changes the camera, geometry, GI key or solver.
+	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
+	_warmup_frames = 0; _sample_started_usec = 0
+	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
+
+func _apply_antialiasing() -> void:
+	_aa_record = Antialiasing.apply(get_viewport(),_aa_mode,profile,RenderingServer.get_current_rendering_method())
+	# Keep features empty until scene initialization publishes its real readiness state.
+	if not features.is_empty():
+		features.antialiasing = _aa_record
+		_refresh_fallback()
+	if _aa_options:
+		_aa_options.disabled = not _capture_path.is_empty()
+		for mode: String in ["taa","fsr2"]: _aa_options.set_item_disabled(Antialiasing.MODES.find(mode),RenderingServer.get_current_rendering_method() != "forward_plus")
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -567,7 +588,7 @@ func _apply_display() -> void:
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
 
 func _refresh_fallback() -> void:
-	features.fallback = (not bool(features.get("advanced_available",RenderingServer.get_current_rendering_method() == "forward_plus")) and (profile == "high" or _gi_requested in ["sdfgi","voxel"])) or bool(features.get("light_model_fallback",false)) or bool(_display_record.get("fallback",false)) or (_focus != null and bool(_focus.summary().fallback))
+	features.fallback = (not bool(features.get("advanced_available",RenderingServer.get_current_rendering_method() == "forward_plus")) and (profile == "high" or _gi_requested in ["sdfgi","voxel"])) or bool(features.get("light_model_fallback",false)) or bool(_display_record.get("fallback",false)) or bool(_aa_record.get("fallback",false)) or (_focus != null and bool(_focus.summary().fallback))
 
 func _apply_focus() -> void:
 	_focus.apply(_focus_mode,_focus_distance,_focus_strength)
@@ -670,6 +691,11 @@ func _build_ui() -> void:
 	_scale_options.disabled = not _capture_path.is_empty()
 	_scale_options.item_selected.connect(func(index: int): _apply_render_scale(scales[index]))
 	box.add_child(_scale_options)
+	_aa_options = OptionButton.new()
+	for label: String in ["Anti-aliasing · automatic","Anti-aliasing · off","Anti-aliasing · MSAA 2×","Anti-aliasing · MSAA 4×","Anti-aliasing · TAA","Anti-aliasing · FSR2"]: _aa_options.add_item(label)
+	_aa_options.select(Antialiasing.MODES.find(_aa_mode)); _aa_options.disabled = not _capture_path.is_empty()
+	_aa_options.item_selected.connect(func(index: int): _aa_mode = Antialiasing.MODES[index]; _apply_antialiasing())
+	box.add_child(_aa_options)
 	var views := OptionButton.new()
 	_view_options = views
 	views.disabled = not _capture_path.is_empty()
@@ -780,6 +806,7 @@ func _process(_delta: float) -> void:
 		if _bridge_stale: status_label.text += "\nProject changed: update this view in AIDC Studio."
 		status_label.text += "\nReflections · %s · %d / %d local" % [features.reflections.effective,int(features.reflections.active),int(features.reflections.budget)]
 		status_label.text += "\nTone · %s · %+.2f EV%s" % [features.tone_mapper,_exposure_ev," (fallback)" if _display_record.fallback else ""]
+		status_label.text += "\nAA · %s%s" % [str(_aa_record.get("effective","off")).to_upper()," · "+str(_aa_record.reason) if _aa_record.get("fallback",false) else ""]
 		if _focus_mode != "off": status_label.text += "\nDepth of field · %s · %.2f m%s" % [features.focus.effective,float(features.focus.focus_distance_m)," (Forward+ required)" if features.focus.fallback else ""]
 		if _ambience_mode != "off": status_label.text += "\nAmbience · %s · %.0f%%%s" % [_ambience_mode,_ambience_volume," (background paused)" if features.ambience.paused_for_focus else ""]
 	if _flow_label and _flow:
@@ -835,7 +862,7 @@ func _capture() -> void:
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,
 		"width": image.get_width(), "height": image.get_height(), "camera": _camera_record(),
-		"resolution": {"render_scale": _render_scale,"filter":"bilinear","internal_pixels_estimate":[floori(image.get_width()*_render_scale),floori(image.get_height()*_render_scale)]},
+		"resolution": {"render_scale": _render_scale,"filter":_aa_record.get("upscaler","bilinear"),"internal_pixels_estimate":[floori(image.get_width()*_render_scale),floori(image.get_height()*_render_scale)]},
 		"timing": {"samples": _wall_ms.size(), "warmup_min_seconds": 4, "warmup_min_frames": 120, "warmup_actual_ms": _warmup_elapsed_ms, "sample_elapsed_ms": float(Time.get_ticks_usec() - _sample_started_usec) / 1000.0, "frame_mean_ms": total / _wall_ms.size(), "frame_p50_ms": sorted[int(sorted.size() * 0.5)], "frame_p95_ms": sorted[int(sorted.size() * 0.95)], "frame_max_ms": sorted.back(), "gpu_mean_ms": gpu_total / _gpu_ms.size(), "render_cpu_mean_ms": cpu_total / _cpu_ms.size()},
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"image_luminance": {"min": luminance_min, "max": luminance_max, "mean": luminance_sum / (64 * 36)},

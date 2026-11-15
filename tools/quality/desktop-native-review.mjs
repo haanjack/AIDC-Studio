@@ -52,6 +52,8 @@ try {
   assert.equal(native.phase, 'ready'); assert.equal(native.rendered, true);
   assert.equal(native.sourceSha256, session.sourceSha256); assert.ok(native.processId > 0);
   assert.equal(native.renderer, 'forward_plus'); assert.ok(native.statistics.normal_mapped_materials > 0);
+  assert.equal(native.antialiasing.requested,'auto');assert.equal(native.antialiasing.effective,'msaa4');
+  assert.equal(native.antialiasing.render_scale,.75);assert.equal(native.antialiasing.taa,false);
   await page.screenshot({ path: resolve(output, 'desktop-app.png') });
   await writeFile(resolve(output, 'native-high.png'), await readFile(resolve(dir, 'initial.png')));
   console.log(`[desktop] ${runtime.electron} app + actual ${native.adapter} frame verified`);

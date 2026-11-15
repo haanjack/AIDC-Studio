@@ -6,6 +6,7 @@ var output:String=""
 var quick:bool=false
 var batch_cell_m:float=2.0
 var live_field:bool=false
+var review_aa:String="current"
 class InputGuard extends Node:
 	func _input(_event:InputEvent)->void:get_viewport().set_input_as_handled()
 func _initialize()->void:
@@ -14,6 +15,7 @@ func _initialize()->void:
 		if arg=="--quick":quick=true
 		if arg=="--live-field":live_field=true
 		if arg.begins_with("--batch-cell-m="):batch_cell_m=arg.trim_prefix("--batch-cell-m=").to_float()
+		if arg.begins_with("--review-aa="):review_aa=arg.trim_prefix("--review-aa=")
 	call_deferred("_run")
 func _frames(n:int)->void:
 	for i:int in n:await RenderingServer.frame_post_draw
@@ -58,6 +60,8 @@ func _hashes(field:RefCounted)->Array:
 func _run()->void:
 	DirAccess.make_dir_recursive_absolute(output);var viewer:=Viewer.new();viewer._batch_cell_m=batch_cell_m;root.add_child(viewer)
 	while viewer.features.is_empty() or viewer._gi_preparing:await process_frame
+	if review_aa!="current":
+		viewer._aa_mode=review_aa;viewer._apply_antialiasing()
 	root.add_child(InputGuard.new());viewer.ui.hide();var nav:Node3D=viewer._navigation
 	# Keep the production physics movement active; held keys are injected directly, no OS input.
 	nav.set_process_input(false);nav.set_process_unhandled_input(false)
@@ -119,4 +123,5 @@ func _run()->void:
 		if after.has("diagnostic_readbacks"):checks.zero_diagnostic_readbacks=after.diagnostic_readbacks==0
 	var passed:bool=checks.values().all(func(v:bool)->bool:return v)
 	var report:Dictionary={"passed":passed,"checks":checks,"schema":"aidc.walk-performance/1","source_sha256":source,"geometry":geometry,"batching":viewer.statistics.batching,"quality":viewer.profile,"render_scale":viewer._render_scale,"features":viewer.features,"records":records,"field_before":before,"field_after":after,"field_hashes":hashes,"field_playback":"live" if live_field else "paused","renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"output_pixels":[root.get_texture().get_width(),root.get_texture().get_height()],"measurement":"frame_post_draw wall intervals; includes moving reflection work and trace overhead; PNG writes excluded; viewport GPU time is not whole-process GPU time"}
+	report.antialiasing={"review_override":review_aa,"taa":root.use_taa,"msaa_3d":root.msaa_3d,"scaling_mode":root.scaling_3d_mode,"fsr_sharpness":root.fsr_sharpness}
 	var file:=FileAccess.open(output.path_join("walk-performance.json"),FileAccess.WRITE);file.store_string(JSON.stringify(report,"\t"));file.close();print(JSON.stringify({"passed":passed,"checks":checks,"output":output}));viewer.free();await _frames(4);quit(0 if passed else 1)

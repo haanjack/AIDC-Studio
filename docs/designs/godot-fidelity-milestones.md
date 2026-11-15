@@ -78,7 +78,8 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
 | G6c | Finer native batches and measured walking routes | Actual capsule traces, 8/2/8 controls, complete source-resource audit and close hardware images | See walking-performance stage below |
-| G6d | Verified native motion clips and efficient capture | Fixed-delta camera/field evidence, encoded/decoded frame checks, same-pose temporal comparison and lossless raw capture | Capture/codec verified; High motion clarity remains open |
+| G6d | Verified native motion clips and efficient capture | Fixed-delta camera/field evidence, encoded/decoded frame checks, same-pose temporal comparison and lossless raw capture | Capture/codec verified; native AA follow-up in G6e |
+| G6e | Native AA choices and sharper High motion | Same-source TAA/FSR2/MSAA4 movies, uncaptured walking traces, actual UI/field/backend checks and desktop startup | See antialiasing stage below; broader aliasing/reference acceptance remains open |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -1653,6 +1654,111 @@ full playback/comparison of both user YouTube references, broader facility/navig
 coolant binding and packaged/platform acceptance remain open. Web fetches of the two original
 YouTube pages remain unsuccessful in this turn. Related official frames are not relabeled as proof
 of original playback or Omniverse equivalence.
+
+## G6e native antialiasing and High motion clarity
+
+The native window now offers automatic/off/MSAA 2×/MSAA 4×/TAA/FSR2 and validates the launch option
+`--anti-aliasing`. Automatic retains Normal/Compatibility MSAA 2× and changes High/Forward+ from
+TAA to MSAA 4×. The reviewed hardware edges remain clearer while moving. TAA and FSR2 remain user
+choices; this does not claim that MSAA is universally better for reflective photorealistic scenes.
+Specular aliasing and broader camera paths remain to evaluate. All engineering/solver inputs stay
+unchanged. This supersedes G6d's pending High-default decision, not the full G6/G7 acceptance criteria.
+
+The separate raster-policy module applies the effective mode and reports requested/effective choices,
+sampling, upscaler and capability fallback. Unsupported retained/CLI temporal modes use MSAA 2× on
+Compatibility. FSR2 is native temporal AA at 100%, an upscaler below it, and explicitly falls back
+to MSAA 4×/bilinear above 100%, retaining the scale. Manual choices persist across profile/scale
+changes in the current native window. UI, capture/readiness metadata and status show the result.
+AA changes do not invalidate GI or recapture reflection regions. Transient TAA+FSR2/downsampling
+warnings found in the initial controls run were corrected by ordering raster changes before final
+validation. The existing seven-texture Forward+ shutdown warning remains separate.
+
+### Same-source comparison
+
+All captures use SHA256 `3ee91cbd657498685de434d00238d1dff7a91ecfe32dcb3170042fca7fb1b94e`,
+7,798 instances / 9,611,978 base triangles / 342 materials, the same 241 camera poses at 2158×944,
+the same 1.7 m / 1.4 m/s service-row path, lighting and High effects. Actual applied viewport modes
+are recorded, rather than inferred from labels. Native capture, H.264 encoding, exact decoded-frame
+pixel/adjacent controls and observed complete playback pass for:
+
+- TAA: `_workspace/aa-review/taa/2026-11-15T02-10-10-804Z/`.
+- FSR2 at native 100%: `_workspace/aa-review/fsr2/2026-11-15T02-11-19-433Z/`.
+- MSAA 4×: `_workspace/aa-review/msaa4/2026-11-15T02-12-39-346Z/`.
+
+The original PNGs and videos are retained. `_workspace/aa-review/contact.png` compares original
+pixels in a fixed 248×196 port/cable crop, enlarged 2× with nearest-neighbor filtering: columns
+TAA/FSR2/MSAA4, upper moving/lower settled. Source/geometry/output and all poses match, as recorded
+in `comparison.json`. The crop was inspected: TAA softens moving port/cable edges, FSR2 has stronger
+edge enhancement, and MSAA 4× keeps clearer edges with much less moving/settled difference. Its
+calibrated crop luma RMS is 0.170 codes, versus TAA 6.015 and FSR2 8.318; settled repeats are 0,
+1.744 and 3.456 respectively. Calibration is explicit (one gray-code native RMS = 0.5). These
+differences include AA/lighting/reflection history and are not standalone image-quality scores.
+
+The fixed-delta capture's GPU timestamps were identical across every frame and are excluded from
+performance decisions. New reports flag `gpu_timing.valid: false` for this condition. Independent
+uncaptured native capsule traces, including moving reflection work and all wall intervals, pass
+sequential TAA / FSR2 / MSAA4 / TAA cases under `_workspace/aa-review/realtime-*/`:
+
+| Requested AA | GPU aisle mean / p95 | Side corridor mean / p95 |
+| --- | ---: | ---: |
+| TAA first | 28.337 / 34.856 ms | 24.898 / 34.155 ms |
+| FSR2 | 24.842 / 29.767 ms | 22.139 / 29.490 ms |
+| MSAA4 | 26.951 / 32.641 ms | 22.282 / 30.515 ms |
+| TAA repeat | 24.361 / 28.202 ms | 19.868 / 26.845 ms |
+
+Each retains exact metric checkpoint poses, physical counts and output dimensions. The requested
+review override uses the same setters as the separately verified movie cases; these timed reports
+predate the additional applied-AA metadata field. Real-time GPU samples vary and remain in the raw
+traces; they are not the frozen offline timestamps. Differences overlap repeat-run variation, so no
+reliable speed advantage or universal 60 FPS result is claimed. This is the current six-rack example,
+not a broad facility benchmark. Image readback/PNG encoding occurs outside measured route intervals.
+
+### Production/default and actual controls
+
+Fresh production **automatic High**, without a review AA override, passes native capture → encode →
+decode → playback at `_workspace/aa-review/default-high/2026-11-15T02-32-36-668Z/`.
+It records `requested:auto`, `effective:msaa4`, TAA off and bilinear 100%, with all source geometry,
+poses and palette preserved. Same-pose full-frame luma difference is 0.177 codes versus settled
+repeat 0; the prior TAA example is 4.039 / 1.042. The actual moving image was inspected. Video SHA256
+`f074d244a7810e7403b68826d48c21b60f226c0a19221e6e511ba26f6284f26e`.
+
+Actual widget/profile/scale tests pass 84 checks on Vulkan/Forward+ and 83 on OpenGL/Compatibility
+at `_workspace/aa-review/controls-forward-final/` and `controls-compatibility/`. They exercise all
+six mode requests, both profiles, all four scales, unsupported retained/CLI requests, manual-choice
+retention and unchanged pose/geometry counts/palette/lights/GI/probe state. The actual solved field
+object and all six original arrays remain unchanged and paused. Forward+ field diagnostic readbacks
+remain zero; Compatibility uses its explicit CPU integration fallback. Native control PNGs were
+inspected, including the visible new menu. These framebuffer captures do not imply absence of
+screenshot readback.
+
+Actual shader-buffer probes pass at `_workspace/aa-review/scaling-fsr2/scaling.json` and
+`scaling-compatibility/scaling.json`. The probe reads 3D `VIEWPORT_SIZE` from rendered pixels at a
+fixed 320×180 output, rather than accepting only the requested property. Forward+ observes roughly
+161×90 / 239×135 / 319×181 / 400×225 at 50/75/100/125%, with FSR2 in the first three cases and explicit
+MSAA4/bilinear fallback in the last. Compatibility retains its reported MSAA2 fallback and real
+scale changes. The 8-bit probe has an explicit ±12 pixel decoding tolerance; it does not claim exact
+buffer dimensions from approximate colour encoding. Project pose and all 7,798 source instances
+remain unchanged in the subsequent actual viewer UI checks.
+
+Fresh automatic High with the actual solved field also passes capture → encode → exact witness
+decode/negative controls → full playback at
+`_workspace/aa-review/default-high-live/2026-11-15T02-45-44-102Z/`. All 15 checks pass, 4,000 resident
+GPU tracers advance 0.0583 → 8.0917 s, and the original six arrays, field object, geometry and palette
+remain unchanged with zero field diagnostic readbacks. Auto applies MSAA4 at 100%; video SHA256
+`0909a9748db0e0b858f63659b22f4dd3497ad402746e77310915c86efad0fed4`. Observed video playback has
+240 callbacks and zero additional reported decoder drops. These remain offline quality clips,
+separate from uncaptured wall-time performance measurements.
+
+Fresh Electron development desktop → actual High / 75% native frame → owned shutdown passes at
+`_workspace/aa-review/desktop/2026-11-15T02-30-04-600Z/desktop-native-review.json`, with explicit
+readiness checks for automatic MSAA4, no TAA and retained 75% scale, no page errors and server/renderer
+exit. This is the existing two-GPU-rack lifecycle fixture, distinct from the six-rack motion/field
+tests. The release builder recursively copies engine scripts, so the new module is included by its
+existing staging rule; packaged executable execution is still not accepted.
+
+Broader specular-aliasing/material tuning, reference-video comparison, larger facility/navigation
+loads, upstream coolant binding and packaged/platform acceptance remain open. No source CAD,
+engineering height, cable convention or CFD solver change is included in this stage.
 
 ## Primary technical references
 

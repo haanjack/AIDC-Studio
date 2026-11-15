@@ -6,6 +6,7 @@ const Contract=preload("res://scripts/fidelity_contract.gd")
 var output:String=""
 var fps:int=30
 var raw_format:String="rgba"
+var review_aa:String="current"
 class InputGuard extends Node:
 	func _input(_event:InputEvent)->void:get_viewport().set_input_as_handled()
 func _initialize()->void:
@@ -13,6 +14,7 @@ func _initialize()->void:
 		if arg.begins_with("--output="):output=arg.trim_prefix("--output=")
 		if arg.begins_with("--clip-fps="):fps=arg.trim_prefix("--clip-fps=").to_int()
 		if arg.begins_with("--raw-format="):raw_format=arg.trim_prefix("--raw-format=")
+		if arg.begins_with("--review-aa="):review_aa=arg.trim_prefix("--review-aa=")
 	call_deferred("_run")
 func _frames(n:int)->void:
 	for i:int in n:await RenderingServer.frame_post_draw
@@ -31,6 +33,8 @@ func _run()->void:
 	DirAccess.make_dir_recursive_absolute(output);DirAccess.make_dir_recursive_absolute(output.path_join("witness"));DirAccess.make_dir_recursive_absolute(output.path_join("raw"))
 	var viewer:=Viewer.new();root.add_child(viewer)
 	while viewer.features.is_empty() or viewer._gi_preparing:await process_frame
+	if review_aa!="current":
+		viewer._aa_mode=review_aa;viewer._apply_antialiasing()
 	root.add_child(InputGuard.new());viewer.ui.hide();var nav:Node3D=viewer._navigation;nav.enabled=false
 	await physics_frame;await physics_frame
 	if viewer._flow:viewer._flow_pause.button_pressed=true
@@ -76,7 +80,7 @@ func _run()->void:
 			h=HashingContext.new();h.start(HashingContext.HASH_SHA256);h.update(png)
 			png_references.append({"frame":frame,"file":png_name,"sha256":h.finish().hex_encode()})
 			if frame in selected:witnesses.append({"frame":frame,"engine_frame":draw,"image":png_name})
-		records.append({"frame":frame,"engine_frame":draw,"delta":delta,"camera":camera,"reflections_busy":viewer._reflections.busy(),"file":"raw/"+name_,"sha256":digest,"bytes":payload.size(),"timing_ms":{"post_draw_wait":(post_draw-frame_start)/1000.0,"readback":(readback-post_draw)/1000.0,"pack":(packed-readback)/1000.0,"write_and_hash":(written-packed)/1000.0,"png_reference":(Time.get_ticks_usec()-written)/1000.0}})
+		records.append({"frame":frame,"engine_frame":draw,"delta":delta,"camera":camera,"reflections_busy":viewer._reflections.busy(),"file":"raw/"+name_,"sha256":digest,"bytes":payload.size(),"viewport_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()),"timing_ms":{"post_draw_wait":(post_draw-frame_start)/1000.0,"readback":(readback-post_draw)/1000.0,"pack":(packed-readback)/1000.0,"write_and_hash":(written-packed)/1000.0,"png_reference":(Time.get_ticks_usec()-written)/1000.0}})
 		if frame%30==0:print("AIDC motion frame "+str(frame)+" / "+str(total))
 	if viewer._flow:viewer._flow_pause.button_pressed=true
 	var field_after:Dictionary=viewer._flow.summary() if viewer._flow else {};var capture_seconds:float=(Time.get_ticks_usec()-capture_start)/1000000.0
@@ -93,6 +97,9 @@ func _run()->void:
 	for i:int in 3:
 		await _frames(1);root.get_texture().get_image().save_png(output.path_join("settled-%d.png"%i))
 	var passed:bool=checks.values().all(func(v:bool)->bool:return v)
-	var aa:Dictionary={"taa":root.use_taa,"msaa_3d":root.msaa_3d,"screen_space_aa":root.screen_space_aa,"scaling_mode":root.scaling_3d_mode}
+	var aa:Dictionary={"review_override":review_aa,"taa":root.use_taa,"msaa_3d":root.msaa_3d,"screen_space_aa":root.screen_space_aa,"scaling_mode":root.scaling_3d_mode,"fsr_sharpness":root.fsr_sharpness}
+	var gpu_distinct:Dictionary={}
+	for record:Dictionary in records:gpu_distinct[record.viewport_gpu_ms]=true
 	var report:Dictionary={"passed":passed,"checks":checks,"schema":"aidc.motion-review/1","capture_method":"post-draw lossless frames at fixed simulation delta","raw_format":raw_format,"raw_layout":"top-down RGBA8 without mipmaps" if raw_format=="rgba" else "PNG","capture_seconds":capture_seconds,"png_references":png_references,"antialiasing":aa,"source_sha256":source,"geometry":geometry,"quality":viewer.profile,"render_scale":viewer._render_scale,"fps":fps,"frames":records,"witnesses":witnesses,"middle_frame":per_leg/2,"settled_camera":viewer._camera_record(),"path":{"start":_array(start),"end":_array(end),"eye_height_m":1.7,"speed_mps":1.4,"legs":4},"features":viewer.features,"field_before":field_before,"field_after":field_after,"field_hashes":hashes,"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"output_pixels":[root.get_texture().get_width(),root.get_texture().get_height()],"acceptance":"controlled offline camera path; fixed simulation FPS does not establish real-time performance; moving/settled differences can include temporal GI and AA"}
+	report.gpu_timing={"valid":gpu_distinct.size()>1,"distinct_samples":gpu_distinct.size(),"scope":"Diagnostic viewport timestamps only; fixed-delta readback can yield stale values. Use uncaptured real-time traces for performance."}
 	var file:=FileAccess.open(output.path_join("motion-review.json"),FileAccess.WRITE);file.store_string(JSON.stringify(report,"\t"));file.close();print(JSON.stringify({"passed":passed,"output":output}));viewer.free();await _frames(4);quit(0 if passed else 2)
