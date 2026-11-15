@@ -79,7 +79,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2q | Reserved rack service volumes and separate return/riser passages | Shared body/socket placement, sub-roof containment guards, actual profile/close captures and current-field refresh | Interim placement verified; full separation still fails, including a roof regression |
 | G2r | Reserved curved roof bends and cabinet collectors | Independent curved-capsule/frame guards, rotated/elevated variants, actual profile/close renders and field refresh | Roof bend separation verified; service/stem contacts and upstream harness remain open |
 | G2s | Physical rack blanking and revised air-server rears | Actual empty-unit/installation-state audits, both cooling-profile matrices and full app/CFD refresh | Verified for reviewed layouts; broader harness/reference acceptance remains open |
-| G2t | Isolated GPU service leads and cooling-fixture clearance | Bounded service heights, separate jacket lanes, actual coolant-triangle guards and strict scoped separation | Reviewed geometry/native profiles verified; CFD refresh in progress |
+| G2t | Isolated GPU service leads and cooling-fixture clearance | Bounded service heights, actual coolant-triangle guards, strict GPU separation and six-case native refresh | Reviewed geometry/profiles/field handoff verified; broader harness acceptance remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -96,7 +96,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2s current + five-case refresh and removed-panel case verified; larger acceptance remains open |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2t current + five-case refresh verified; G2s removed-panel case verified; larger acceptance remains open |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
@@ -2657,8 +2657,26 @@ non-GPU contact witness is retained. Successful capture/source/camera checks do 
 whole-jacket separation gate or establish video equivalence. Earlier `qualified/` and `close/` images
 in this stage are rejected prototypes; they are not the final evidence above.
 
-The actual app/CFD refresh is still running and will be recorded after all cases reach terminal
-results. Network/service rack dressing, continuous local patches, upstream collectors/trunks and
-broader support/hose fit remain required work with G2/G6/G7. Manufacturer limits, original-video
-equivalence, whole-facility frame rate, Mac and release acceptance remain unverified. The existing
-seven-Texture RID shutdown warning remains.
+The actual app/worker/native refresh passes all six current, baseline, load, supply, containment
+removal and cooling-loss cases at
+`_workspace/service-dressing-review/desktop/2026-11-15T21-17-10-216Z/desktop-field-review.json`.
+Every case passes all eighteen preview/focus/minimize/re-export checks, lossless six-array intake,
+stale hiding and verified shutdown, with zero diagnostic GPU readbacks. Inspection of every actual
+case's GLB JSON also verifies the new geometry model, 390 service arches and 2,197 jackets. All six
+cases retain the physically audited 587 blanking panels across 26 racks.
+
+`_workspace/service-dressing-review/numeric-preservation.json` verifies exact equality of all six
+numerical arrays in all six cases against G2s. Normal worker inputs differ only at project creation
+and update timestamps (`18:43:34.083Z` versus `21:07:28.257Z` on 2026-11-15); only those two fields are
+omitted from the comparison. Actual captured inputs, field/case identities and scene hashes are
+neither normalized nor relabelled. The current source SHA256 is
+`6fde3c7076dd55e402f5b315f96f430f80e67316d159a54c191837fd3740670c`, field SHA256
+`d775f108f124767ec0e504cae1d95c9ef05dfd14d132afc607195ffcf911f808`, input SHA256
+`440880084366af4bdd7890e04bf77a5f0d1ed12f08ee0b1011146e54a94466e5`.
+All review jobs reach terminal results before the next asset change.
+
+Network/service rack dressing, continuous local patches, upstream collectors/trunks and broader
+support/hose fit remain required work with G2/G6/G7. The remaining sampled jacket contacts comprise
+1,899 in network racks, 264 in CPU racks and 240 in storage racks; the complete-scene gate stays
+failed. Manufacturer limits, original-video equivalence, whole-facility frame rate, Mac and release
+acceptance remain unverified. The existing seven-Texture RID shutdown warning remains.
