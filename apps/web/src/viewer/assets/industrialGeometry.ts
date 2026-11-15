@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {cableSweep} from '../cableGeometry.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -76,8 +77,7 @@ export function ladderTrayGeometry({ length, width, height }: TrayDimensions, de
  * This is a representative bundle, never an exact cable-count or bend-radius compliance result.
  */
 export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: number, detailed = true) {
-  const length = path.getLength();
-  const steps = Math.min(400, Math.max(8, Math.ceil(length / .08)));
+  const sweep=cableSweep(path,.08),steps=sweep.segments;path=sweep.curve;
   if (!detailed || radius < .006) return new THREE.TubeGeometry(path, steps, Math.max(.002, radius), 8, false);
   const geometries: THREE.BufferGeometry[] = [];
   const frames = path.computeFrenetFrames(steps, false);
@@ -87,7 +87,15 @@ export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: n
       .addScaledVector(frames.normals[i], Math.cos(angle) * offset)
       .addScaledVector(frames.binormals[i], Math.sin(angle) * offset));
     const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-    geometries.push(new THREE.TubeGeometry(curve, steps, radius * .28, 8, false));
+    // Catmull-Rom control points are already distributed by curvature. Keep one
+    // ring at every control point rather than redistributing them by arc length.
+    class Strand extends THREE.Curve<THREE.Vector3>{
+      constructor(){super();}
+      override getPoint(t:number,target=new THREE.Vector3()){return curve.getPoint(t,target);}
+      override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}
+      override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}
+    }
+    geometries.push(new THREE.TubeGeometry(new Strand(), steps, radius * .28, 8, false));
   }
   const merged = mergeGeometries(geometries, false)!;
   geometries.forEach(g => g.dispose());

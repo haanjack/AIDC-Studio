@@ -1,17 +1,86 @@
 import * as THREE from 'three';
+/** Small visual service slack with zero endpoint slope, retaining the adjoining
+ * fillets' tangents. This is a geometric hanging shape, not a tension solver. */
+class RelaxedLead extends THREE.Curve<THREE.Vector3>{
+ constructor(private start:THREE.Vector3,private end:THREE.Vector3,private sag:number){super();}
+ override getPoint(t:number,target=new THREE.Vector3()){
+  target.lerpVectors(this.start,this.end,t);target.y-=16*t*t*(1-t)*(1-t)*this.sag;return target;
+ }
+ override getTangent(t:number,target=new THREE.Vector3()){
+  target.subVectors(this.end,this.start);target.y-=32*t*(1-t)*(1-2*t)*this.sag;return target.normalize();
+ }
+}
 /** A patch cord leaves the connector axially, then returns through a side opening into the rack.
  * Guides keep the lead clear of the chassis and corner post; legacy callers retain a relaxed cubic.
  * This is visual routing, not a bend-radius compliance solver.
  */
 export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.Curve<THREE.Vector3>{
  if(guides?.length){
-  const side=points[3],rising=points[4].y>=side.y,approach=side.clone().add(new THREE.Vector3(0,rising?-.045:.045,0));
-  return roundedPath([points[0],points[1],...guides,approach,side],.035);
+  const side=points[3],outside=guides[0].clone(),rising=points[4].y>=side.y;
+  // The old last guide was only 9.5 mm beside the manager. Dipping below it and
+  // doubling back to a vertical tangent pinched the jacket into a near hairpin.
+  // A level approach and a quarter-circle turn use the service-depth gap.
+  const direction=side.clone().sub(outside).setY(0).normalize(),vertical=new THREE.Vector3(0,rising?1:-1,0);
+  const radius=Math.min(.045,Math.hypot(side.x-outside.x,side.z-outside.z)*.45),handle=radius*4/3*Math.tan(Math.PI/8);
+  outside.y=side.y-vertical.y*radius;
+  const entry=side.clone().addScaledVector(direction,-radius).addScaledVector(vertical,-radius);
+  const path=filletedLead([points[0],points[1],outside,entry],.035);
+  path.add(new THREE.CubicBezierCurve3(entry,entry.clone().addScaledVector(direction,handle),side.clone().addScaledVector(vertical,-handle),side.clone()));
+  return path;
  }
  const [port,out,,side,next]=points,rising=next.y>=side.y;
  const exit=out.clone().sub(port),c1=port.clone().addScaledVector(exit,1.25);
  const c2=side.clone().add(new THREE.Vector3(0,rising?-.12:.10,0));
  return new THREE.CubicBezierCurve3(port.clone(),c1,c2,side.clone());
+}
+/** Retain curve boundaries and sample bends by angle instead of spreading a few
+ * rings uniformly over a long cord. Each circular fillet gets at least 9 rings/90°.
+ * Straight segments remain cheap; bundles can request intermediate straight rings. */
+export function cableSweep(path:THREE.Curve<THREE.Vector3>,straightStep=Infinity){
+ const flatten=(c:THREE.Curve<THREE.Vector3>):THREE.Curve<THREE.Vector3>[]=>c instanceof THREE.CurvePath?c.curves.flatMap(flatten):[c];
+ const ranges:{curve:THREE.Curve<THREE.Vector3>;start:number;count:number}[]=[];let segments=0;
+ for(const curve of flatten(path)){
+  const length=curve.getLength();if(length<1e-9)continue;
+  let angle=0,previous=curve.getTangent(0);
+  for(let j=1;j<=16;j++){const tangent=curve.getTangent(j/16);angle+=Math.acos(THREE.MathUtils.clamp(previous.dot(tangent),-1,1));previous=tangent;}
+  const count=Math.max(1,Math.ceil(length/(curve instanceof THREE.LineCurve3?straightStep:.016)),Math.ceil(angle/(Math.PI/18)));
+  ranges.push({curve,start:segments,count});segments+=count;
+ }
+ class Sweep extends THREE.Curve<THREE.Vector3>{
+  constructor(){super();}
+  private at(t:number){
+   const position=THREE.MathUtils.clamp(t,0,1)*segments,range=ranges.find(r=>position<=r.start+r.count)??ranges.at(-1)!;
+   return {curve:range.curve,t:THREE.MathUtils.clamp((position-range.start)/range.count,0,1)};
+  }
+  override getPoint(t:number,target=new THREE.Vector3()){const p=this.at(t);return p.curve.getPoint(p.t,target);}
+  override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}
+  override getTangent(t:number,target=new THREE.Vector3()){const p=this.at(t);return p.curve.getTangent(p.t,target);}
+  override getTangentAt(t:number,target=new THREE.Vector3()){return this.getTangent(t,target);}
+ }
+ if(!segments)throw new RangeError('Cable sweep needs a nonzero path');
+ return {curve:new Sweep(),segments};
+}
+export function cableTubeGeometry(path:THREE.Curve<THREE.Vector3>,radius:number,radialSegments=8){
+ const sweep=cableSweep(path);return new THREE.TubeGeometry(sweep.curve,sweep.segments,radius,radialSegments,false);
+}
+/** Circular fillets with tangent continuity. Endpoint legs have only one corner,
+ * so they can use more of their length than an edge shared by two corners. */
+function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THREE.Vector3>{
+ const path=new THREE.CurvePath<THREE.Vector3>();let current=points[0].clone();
+ for(let i=1;i<points.length-1;i++){
+  const corner=points[i],incoming=corner.clone().sub(points[i-1]),outgoing=points[i+1].clone().sub(corner),inLength=incoming.length(),outLength=outgoing.length();
+  incoming.normalize();outgoing.normalize();const angle=Math.acos(THREE.MathUtils.clamp(incoming.dot(outgoing),-1,1));
+  if(angle<1e-6)continue;
+  const trim=Math.min(radius*Math.tan(angle/2),inLength*(i===1?.8:.45),outLength*(i===points.length-2?.8:.45));
+  const effective=trim/Math.tan(angle/2),handle=4/3*effective*Math.tan(angle/4);
+  const start=corner.clone().addScaledVector(incoming,-trim),end=corner.clone().addScaledVector(outgoing,trim);
+  if(current.distanceToSquared(start)>1e-12){
+   const length=current.distanceTo(start);
+   path.add(i===2&&length>.06?new RelaxedLead(current,start,Math.min(.02,length*.035)):new THREE.LineCurve3(current,start));
+  }
+  path.add(new THREE.CubicBezierCurve3(start,start.clone().addScaledVector(incoming,handle),end.clone().addScaledVector(outgoing,-handle),end));current=end;
+ }
+ path.add(new THREE.LineCurve3(current,points.at(-1)!.clone()));return path;
 }
 export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);

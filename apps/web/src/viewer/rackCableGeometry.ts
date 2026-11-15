@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackCableGroups,type Project,type ProjectAnalysis} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
-import {rackPatchPath,rackPatchLead,roundedPath} from './cableGeometry.ts';
+import {rackPatchPath,rackPatchLead,roundedPath,cableTubeGeometry} from './cableGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
 import {jacketBundleGeometry} from './assets/industrialGeometry.ts';
 
@@ -15,11 +15,11 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const view=rackCableGroups(project,analysis,hallId,{connectionKey,rackIds,detail:true,limit:detail?1024:65536});
  const buckets=new Map<string,Bucket>(),sockets:THREE.BufferGeometry[]=[],collars:THREE.BufferGeometry[]=[],optics:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[];
  const plugged=new Set<string>(),fans=new Set<string>(),connectorLines:Point[]=[];
- const risers=new Map<string,{bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>}>();
+ const risers=new Map<string,{bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>;highestEntry:number;roofY:number;stemKey?:string}>();
  const sample=(curve:THREE.Curve<THREE.Vector3>,steps:number,out:Point[])=>{const p=curve.getPoints(steps);for(let i=1;i<p.length;i++)out.push(p[i-1].toArray() as Point,p[i].toArray() as Point);};
  const tube=(curve:THREE.Curve<THREE.Vector3>,radius:number,bucket:Bucket)=>{
   const length=curve.getLength();if(length<1e-6)return;
-  bucket.tubes.push(new THREE.TubeGeometry(curve,Math.min(48,Math.max(12,Math.ceil(length/.035))),radius,8,false));
+  bucket.tubes.push(cableTubeGeometry(curve,radius));
  };
  for(const group of view.groups){
   const kind=cableVisualKind(group.fabric,group.fabricKey,project.network.scaleOut.fabric),key=physicalOverview?JSON.stringify([group.rackId,kind]):kind;
@@ -28,8 +28,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
   const points=group.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
   const guides=group.leadGuides?.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
   if(detail){
-   const curve=rackPatchPath(points,guides),steps=Math.min(192,Math.max(40,Math.ceil(curve.getLength()/.035)));
-   bucket.tubes.push(new THREE.TubeGeometry(curve,steps,group.termination.radiusM,6,false));
+   bucket.tubes.push(cableTubeGeometry(rackPatchPath(points,guides),group.termination.radiusM,6));
   }else{
    const fanKey=JSON.stringify([group.rackId,group.socketPoint,points[0].toArray(),kind]),newFan=!fans.has(fanKey);
    if(newFan){
@@ -44,12 +43,14 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
     if(physicalOverview)tube(curve,group.termination.radiusM,bucket);else sample(curve,8,bucket.trunks);
    }else{
     if(newFan)bucket.bundledCords++;
-    const sections=group.managerChannelId&&tail.length>2?[{id:group.managerChannelId,points:tail.slice(0,2)},{id:JSON.stringify(tail.slice(1).map(p=>p.toArray())),points:tail.slice(1)}]:[{id:group.managerChannelId??JSON.stringify(tail.map((p,i)=>i===0?[p.x,p.z]:p.toArray())),points:tail}];
+    const stemKey=JSON.stringify([group.rackId,kind,group.managerChannelId]);
+    const sections:{id:string;points:THREE.Vector3[];stemKey?:string}[]=group.managerChannelId&&tail.length>2?[{id:group.managerChannelId,points:tail.slice(0,2).map(p=>p.clone())},{id:JSON.stringify(tail.slice(1).map(p=>p.toArray())),points:tail.slice(1).map(p=>p.clone()),stemKey}]:[{id:group.managerChannelId??JSON.stringify(tail.map((p,i)=>i===0?[p.x,p.z]:p.toArray())),points:tail}];
     for(const section of sections){
      const riserKey=JSON.stringify([group.rackId,kind,section.id]),prior=risers.get(riserKey);
-     if(!prior)risers.set(riserKey,{bucket,points:section.points,radiusSquared:group.termination.radiusM**2,fans:new Set([fanKey])});
+     if(!prior)risers.set(riserKey,{bucket,points:section.points,radiusSquared:group.termination.radiusM**2,fans:new Set([fanKey]),highestEntry:tail[0].y,roofY:tail[1].y,stemKey:section.stemKey});
      else{
       prior.points[0].y=Math.min(prior.points[0].y,section.points[0].y);
+      prior.highestEntry=Math.max(prior.highestEntry,tail[0].y);
       if(!prior.fans.has(fanKey)){prior.radiusSquared+=group.termination.radiusM**2;prior.fans.add(fanKey);}
      }
     }
@@ -59,6 +60,13 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
    const plugKey=JSON.stringify([group.rackId,group.socketPoint,group.termination.form]);
    if(!plugged.has(plugKey)){plugged.add(plugKey);const plug=cablePlugGeometry(group);sockets.push(...plug.dark);collars.push(...plug.metal);optics.push(...plug.optic);copper.push(...plug.copper);bucket.boots.push(...plug.boot);}
   }
+ }
+ // Stop a shared vertical bundle below its roof bend. Every branch starts vertically
+ // at that same point, instead of attaching a horizontal tube at a square elbow.
+ for(const branch of risers.values())if(branch.stemKey){
+  const stem=risers.get(branch.stemKey)!;
+  const join=stem.points[1].clone();join.y=Math.min(stem.roofY,Math.max(stem.roofY-.16,stem.highestEntry+.005));
+  stem.points[1].copy(join);branch.points.unshift(join.clone());
  }
  for(const {bucket,points,radiusSquared} of risers.values()){
   const curve=roundedPath(points,.14);

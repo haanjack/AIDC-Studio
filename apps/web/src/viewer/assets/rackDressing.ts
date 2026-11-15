@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rackDeviceLayout, rackDevicePortPanel, rackDeviceSocket, rackSlotMap, type CatalogItem, type RackDevice, type DeviceFacePort } from '@aidc/core';
 import type { CableVisualKind } from '../cableAppearance.ts';
-import { rackPatchPath } from '../cableGeometry.ts';
+import { rackPatchPath,cableTubeGeometry } from '../cableGeometry.ts';
 import { cablePlugGeometry } from '../cablePlugGeometry.ts';
 
 export function referencePortLead(item:CatalogItem,device:RackDevice,port:DeviceFacePort,index:number){
@@ -34,9 +34,8 @@ export function referenceRackDressing(item: CatalogItem, lookup: (id: string) =>
       cages.add(cage);
       const role: CableVisualKind = port.role === 'scale-out' ? 'roce' : port.role === 'storage' ? 'storage' : port.role === 'oob' ? 'oob' : 'ethernet';
       const {socket,termination,path}=referencePortLead(item,device,port,ports);
-      const steps = Math.min(detailed ? 128 : 56, Math.max(20, Math.ceil(path.getLength() / (detailed ? .035 : .09))));
       const radius = termination.radiusM;
-      const tube = new THREE.TubeGeometry(path, steps, radius, detailed ? 8 : 5, false);
+      const tube = cableTubeGeometry(path,radius,detailed ? 8 : 5);
       const plug=cablePlugGeometry({socketPoint:{x:socket.x,y:socket.y,z:socket.z},rotationDeg:socket.rotationDeg,termination});
       const list = jackets.get(role) ?? []; list.push(tube,...plug.boot); jackets.set(role, list);
       sleeves.push(...plug.metal);dark.push(...plug.dark);optic.push(...plug.optic);copper.push(...plug.copper);

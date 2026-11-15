@@ -57,6 +57,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2i | Highlight rolloff and native exposure controls | Actual HDR ramp, same-source ACES/AgX views, native UI/profile/CFD invariants and renderer matrix | See display-transform stage below |
 | G2j | Physical linear-luminaire assets | Metric component/map tests, actual fixture-source/normal/bounds audit, close renders, unchanged non-fixture assets and fresh low-ceiling CFD | See luminaire stage below |
 | G2k | Internal rack cable management | Short port service exits, chassis/post guides, internal side channels and roof entries; actual before/after native views and CFD regression | See internal-routing stage below |
+| G2l | Smooth physical cable bends | Curvature/tangent/post-clearance checks, bend-aware tube sampling, relaxed service slack and native exterior review | See cable-bend stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -1759,6 +1760,80 @@ existing staging rule; packaged executable execution is still not accepted.
 Broader specular-aliasing/material tuning, reference-video comparison, larger facility/navigation
 loads, upstream coolant binding and packaged/platform acceptance remain open. No source CAD,
 engineering height, cable convention or CFD solver change is included in this stage.
+
+## G2l cable-bend correction
+
+The user's follow-up identified unnatural cable bends as another exterior-quality requirement.
+The G2k lead was tangent-continuous but had a near reversal between a guide only 9.5 mm beside
+the manager and a point 45 mm below it. Tangent continuity alone did not prevent a pinched tube.
+The original six-rack example has 3,482 addressed endpoint groups: 1,724 lead curves had a sampled
+curvature radius smaller than their own jacket radius; 2,132 were below three jacket radii. The
+worst sampled curve radius was 0.125 mm. Original evidence is retained at
+`_workspace/cable-bend-review/before.json`.
+
+Guided leads now use circular fillets and a level approach to a broad quarter-circle into the
+vertical manager. Long lateral sections have at most 20 mm of geometric service slack with zero
+endpoint slope. The old short guide reversal is removed. Connector sockets, plugs, axial departure
+direction, manager destinations and tray anchors remain unchanged. Shared vertical bundles end
+below the roof bend, and each roof branch starts vertically at that same point. Physical tube
+rings follow curve boundaries and local turning angle, including representative bundle strands;
+long straight runs no longer consume the small fixed ring budget intended for a bend. Reference
+asset dressing uses the same lead/sampling functions.
+
+The final current-example audit covers complete paths, including local patches and roof tails.
+All 3,482 paths have sampled curvature radius at least 27.765 mm / 6.170 jacket radii, with minimum
+adjacent primitive tangent dot product 0.9999999967. This is a geometric quality check, not a cable
+manufacturer's installation rating, cable/cable collision certificate or tension simulation.
+`apps/server/test/cable-bends.test.ts` checks the full example, exact start/end/axial directions,
+both vertical directions, original project preservation, actual post/floor clearance and actual
+tube rings around a 30 mm bend beside a five-metre straight segment. All 38 affected cases in
+seven files, workspace typecheck and the production web build pass.
+
+The first actual native review passes all seven Normal/High/Compatibility captures and five native
+viewpoint/free-spawn controls at
+`_workspace/cable-bend-review/native/2026-11-15T03-19-27-092Z/`. Source SHA256
+`389853d2f10ffb33da061e8e081e05a758212d808db0877ed1026377159acf0e` retains all 7,798 physical
+instances / 2,197 unique physical port leads, with 10,827,946 base triangles. Actual front/service
+PNGs were inspected. They exposed overly taut long lateral runs; the bounded service slack was
+added afterward, so this first review is intermediate evidence, not the final source acceptance.
+Its exact source audit confirms all 7,727 non-cable instances, resolved PBR/images/world transforms
+and collision envelopes unchanged, excluding only 71 jacket-role meshes (68 rack groups and three
+tray groups). Original image payloads remain identical.
+
+Final relaxed-source review passes the same desktop lifecycle, seven native captures and all eleven
+viewpoint/free-spawn checks at
+`_workspace/cable-bend-review/relaxed-native/2026-11-15T03-28-10-329Z/`. Source SHA256
+`5741aee38aa7a92eb5c31fc7908e8e60f6d007d9ddd178e512df8c7c18688f9a` has 11,056,026 base triangles,
+with the same 7,798 instances, 342 materials, 101 images and 2,197 physical port leads. Final front
+and rear High images were inspected. `source-preservation-final.json` independently repeats exact
+identity of all 7,727 non-cable instances, image payloads and collision envelopes against G2k.
+
+Fresh six-GPU-rack desktop worker → native field → stale hide → owned app/server shutdown also
+passes at `_workspace/cable-bend-review/field/2026-11-15T03-35-24-263Z/desktop-field-review.json`.
+All six current worker arrays are retained losslessly, the three planned containment shapes are
+verified inside one wrapper, and 4,000 GPU-resident tracers advance with zero field diagnostic
+readbacks. There are no page errors and the supplied source project file is unchanged. Scene SHA256
+`fe4eb306b926caf0abd00615c93ef6c8ac10aa39bb98959f7394c21dfebeb21e`, field SHA256
+`c0277f4a8a3a3c4da6ac85c9610659d5b733a77918443785f290c8546002d01e`, input SHA256
+`89fe262a149c1858354b15693b4b5e47cb6032f3cc9c3c8a90133a04986db311`. This is a fresh normal
+worker baseline, not a new run of all five what-if cases or a claim that its identity equals an older
+fixture. No solver/field shader changes are included.
+
+The denser physical mesh adds render cost. The intermediate High service capture measures GPU
+104.44 ms versus render-thread CPU 3.63 ms at 2158×944; Normal measures 28.14 / 2.17 ms. These are
+specific stationary captures, not a performance improvement or 60 FPS result. Prior High capture
+also used a different AA default, so cross-stage timing is not a controlled geometry-only comparison.
+The existing resolution/AA/profile controls remain available; larger facility and performance work
+remain open.
+
+The final High service capture records GPU 99.35 ms / render-thread CPU 3.09 ms; it remains GPU
+heavy. The larger source mesh is an explicit cost of the curved exterior, not a throughput win.
+
+An independent actual Vulkan import audit also found all 101 imported asset ImageTextures lack
+mipmaps (`_workspace/pbr-review/import-audit/audit.json`); normal scales and ORM channels match the
+export. This is an open texture-filtering/material issue, not a fix included in this cable stage.
+Broader materials, original reference-video comparison, G2/G6/G7 and packaged/platform acceptance
+remain pending.
 
 ## Primary technical references
 
