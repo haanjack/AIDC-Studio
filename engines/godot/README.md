@@ -437,6 +437,41 @@ remain in the review outputs. Viewport GPU time is separate from wall time and m
 compute work. An attached field is paused by default; `--live-field` includes actual playback and
 checks that its immutable numerical arrays and identity survive navigation.
 
+### Offline motion and video review
+
+```bash
+node tools/quality/motion-review.mjs --engine /path/godot --blender /path/blender --handoff /path/project.glb
+node tools/quality/motion-review.mjs --engine /path/godot --blender /path/blender --handoff /path/project.glb --field /path/field.aidf --quality normal
+```
+
+This runs the actual native viewer with a scripted, capsule-checked service-row camera path:
+1.7 m eye height, four 2.8 m legs at 1.4 m/s, 241 frames at the default fixed 30 FPS. It is an offline
+quality review, not a recording of keyboard input or a real-time performance benchmark. The earlier
+walking traces measure real movement/frame timing separately. Normal/High retain identical source,
+poses, geometry and palette. Optional live GPU tracers preserve their field arrays/object and record
+playback progress; framebuffer capture intentionally reads pixels back, while field diagnostic
+readbacks stay at zero.
+
+The tool snapshots scripts/config into its ignored output directory and retains the source output
+resolution even when the visible window is smaller. Every raw frame carries its engine frame number,
+camera, simulation delta, SHA256 and capture-stage times. Uncompressed top-down RGBA8 avoids a PNG
+compression stall on every frame. PNG witnesses, adjacent-frame controls and matching settled views
+remain available. Raw data plus the encoder's uncompressed BMP staging uses about 3.9 GB per
+2158×944 / 241-frame profile; `--raw-format png` trades slower capture for less disk use.
+
+With `--blender`, the tool encodes H.264 using neutral sRGB/Standard settings, then uses an actual
+Chrome video decoder to check exact witness frame times, pixels against original PNGs, adjacent-frame
+negative controls and uninterrupted playback. `review.html`, `review.json`, each `motion.mp4`, raw
+camera reports and `decoded/playback.json` remain together. Without Blender it verifies lossless
+capture only. Separate stages can be run with `encode-motion.py` inside Blender and
+`motion-playback-review.mjs --input /path/motion-review.json` after encoding.
+
+For the current six-rack source, changing capture storage reduced the first-to-last-frame write span
+from 177.79 s to 24.06 s; all 11 comparison witnesses retain identical RGBA8 pixels. This is capture
+throughput, not an interactive rendering speedup. Current High moving frames show more softness
+than their same-pose settled views; MSAA/temporal alternatives still need comparison before changing
+the production default. A green encode/decode report does not accept temporal quality or visual parity.
+
 ### Inspection and walkthrough
 
 In the detailed renderer, LMB drags orbit around the inspection target, RMB drags pan and the

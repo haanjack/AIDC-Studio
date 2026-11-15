@@ -78,6 +78,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
 | G6c | Finer native batches and measured walking routes | Actual capsule traces, 8/2/8 controls, complete source-resource audit and close hardware images | See walking-performance stage below |
+| G6d | Verified native motion clips and efficient capture | Fixed-delta camera/field evidence, encoded/decoded frame checks, same-pose temporal comparison and lossless raw capture | Capture/codec verified; High motion clarity remains open |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -1571,6 +1572,88 @@ clear-height example and all engineering dimensions are preserved.
 This closes the internal-routing correction. Temporal video review and the remaining G2/G6/G7
 acceptance criteria stay open; no new performance or Omniverse-parity claim is made.
 
+## G6d native motion clips and capture throughput
+
+The native quality harness now records a controlled service-row camera sweep on the actual desktop
+renderer. It checks the free capsule path at 81 positions, then disables user navigation and hides
+the review UI. The scripted camera stays at 1.7 m, travels four 2.8 m legs at 1.4 m/s, and records
+241 consecutive drawn frames at fixed 30 FPS / 8.033 s. This is not WASD footage or a real-time FPS
+benchmark. Source snapshots/config are isolated in ignored output directories. Production rendering,
+engineering dimensions, field solvers and graphics defaults are unchanged by this review tooling.
+
+Actual Normal and High captures pass at
+`_workspace/motion-review/internal-cables/2026-11-15T01-36-48-110Z/` with the corrected cable source
+SHA256 `3ee91cbd657498685de434d00238d1dff7a91ecfe32dcb3170042fca7fb1b94e`, 7,798 physical
+instances / 9,611,978 base triangles / 342 materials. All 241 camera poses match between modes.
+Every original frame retains its engine frame number, delta, pose and byte hash. The 11 selected
+witnesses and matching settled views provide a temporal reference. No automatic visual-quality pass
+is derived from image differences. The actual High moving and settled images were inspected:
+moving cable/perforation edges appear softer. Normal middle moving/settled pixels are identical;
+High luma RMS is 4.040 codes against the settled pose, versus 1.042 codes between settled repeats.
+This includes temporal AA, lighting and reflection history; it does not isolate TAA causally.
+MSAA/FSR2 alternatives and larger/cut/disocclusion routes remain to evaluate before changing defaults.
+
+Blender 4.5.3 VSE encodes these already tone-mapped frames with sRGB / Standard / no look, exposure 0
+and gamma 1, then H.264 MP4. An actual Chrome decoder verifies all 11 exact witness timestamps and
+compares decoded pixels to native PNGs. Every correct frame is closer than its adjacent-frame
+negative control. Normal luma codec RMS is 1.298–1.891 codes; High is 1.053–1.628 codes. The explicit
+codec gates are luma RMS <4 and RGB RMS <6 codes; these are not renderer-fidelity scores. Both
+8.033 s clips complete uninterrupted playback with 240 observed callbacks and zero additional
+reported video-decoder drops. Callback count and decoder drops describe video playback, not Godot
+frame-rate performance. Exact seek/encode evidence is retained in each `decoded/playback.json`.
+
+### GPU usage and lossless capture optimization
+
+User observation correctly identified very low GPU utilization during capture. The renderer is
+Vulkan/Forward+ on AMD Radeon 8060S; a valid live Windows counter observation during per-frame PNG
+capture reported only 0.84–0.94% on that process's 3D engine. The capture loop serialized CPU PNG
+compression between GPU frames. A CPU-only 2158×944 probe measured PNG compression at 490 ms
+versus 0.97 ms for an uncompressed container. The tested DDS variant was not readable by Blender,
+so the implemented path stores native RGBA8 directly, then uses vectorized BGRA conversion into
+standard top-down uncompressed BMP for encoding. The independent Blender BMP/PNG loader check
+has exactly equal pixels; custom RGBA-mask BMP interpretation was rejected during investigation.
+
+The default capture now retains raw top-down RGBA8, with PNG references only for witnesses and
+their adjacent controls. The encoder verifies every raw-frame hash, and neutral encode/decode checks
+stay active. Fresh complete Normal capture → encode → decode → playback passes at
+`_workspace/motion-review/fast-raw/2026-11-15T01-56-46-825Z/`. Same source and all poses are preserved.
+The first-to-last-frame file-write span drops 177.791 → 24.055 s (about 7.4×); total recorded capture
+is 24.968 s. An independent original-PNG versus new raw-RGBA comparison verifies exact equality of
+all channels in all 11 selected witnesses. PNG file hashes differ because channel/container encoding
+changes; pixel identity is the claim. Capture-stage averages retain readback, packing, file/hash and
+reference-PNG costs; this is not an app rendering speedup. Raw plus staging uses more disk space.
+
+A later GPU counter attempt outlived its owned process and produced expired samples / a negative
+CPU delta. `_workspace/motion-review/fast-raw-gpu-samples.json` explicitly marks it invalid; it is
+excluded from utilization claims. A separate actual native render at 2158×944 retains Vulkan device
+identity and measured GPU mean 10.266 ms / render CPU mean 2.068 ms at
+`_workspace/motion-review/steady-gpu.render.json`. Its wall p95 is 36.228 ms and maximum 1021.829 ms,
+including preparation work. It proves active GPU rendering, not a guaranteed real-time frame rate.
+
+### Actual live-field movie
+
+The complete optimized command with an actual solved six-rack field also passes at
+`_workspace/motion-review/fast-live-field/2026-11-15T02-01-15-419Z/`. All 15 checks pass; 4,000
+resident GPU tracers advance from 0.0583 to 8.0917 s, the original six field hashes and field object
+remain unchanged, and field diagnostic readbacks remain zero. This intentionally captures framebuffer
+pixels; zero field diagnostic readbacks does not mean no screenshot readback. Recorded capture takes
+17.361 s in this run, with the same fixed simulation interval and preserved geometry/palette. The
+source is the verified actual-app scene SHA256
+`bfad57a5966a4b95b36570ea55091795c1d486ce751df6adc9f374d600d0a5ef` and field SHA256
+`788313231f47efc8d6d148335f3fb31e3986a9d3cab92f51dae91d2bc1d0895b`.
+Encoded video SHA256 `83c94beee7e1ae52b2ac8b64a9e3e80885bc37e0c34bc3a692fcb43830161906`.
+All 11 exact decoded witness checks, adjacent controls and observed full playback pass. The live PNG
+was inspected. No field kernel or what-if solver change is included; the five what-if cases are not
+reclassified as newly rendered movies.
+
+The earlier Movie Maker attempt timed out and remains separate from these successful direct
+post-draw captures. Source snapshots and logs are retained. JS/encoder syntax checks pass; actual
+runtime jobs test the new tools without repeating unrelated app tests. High temporal clarity, actual
+full playback/comparison of both user YouTube references, broader facility/navigation loads, upstream
+coolant binding and packaged/platform acceptance remain open. Web fetches of the two original
+YouTube pages remain unsuccessful in this turn. Related official frames are not relabeled as proof
+of original playback or Omniverse equivalence.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -1595,3 +1678,6 @@ acceptance criteria stay open; no new performance or Omniverse-parity claim is m
 - [ImporterMesh LOD generation](https://docs.godotengine.org/en/stable/classes/class_importermesh.html)
 - [MultiMesh visibility granularity](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html)
 - [Viewport pass statistics and timings](https://docs.godotengine.org/en/stable/classes/class_renderingserver.html)
+- [Offline rendering and fixed simulation FPS](https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html)
+- [3D antialiasing tradeoffs](https://docs.godotengine.org/en/stable/tutorials/3d/3d_antialiasing.html)
+- [Uncompressed top-down BMP headers](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapv4header)
