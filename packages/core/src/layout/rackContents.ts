@@ -183,7 +183,9 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     let k = 0;
     for (const e of [...umap].sort((a, b) => b.u - a.u)) {
       k++;
-      const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' ? 'blank' : 'other';
+      // Composer free runs are empty units, not passive installed chassis. The
+      // renderer may cover them according to the rack's blanking setting.
+      const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' || e.kind === 'free' ? 'blank' : 'other';
       const nodeIndex = e.kind === 'node' ? nodes.indexOf(e) : undefined;
       if (e.kind === 'node') node++;
       st.put(e.u, { units: Math.max(1, e.units), category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
