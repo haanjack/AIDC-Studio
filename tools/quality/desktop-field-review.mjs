@@ -7,8 +7,10 @@ import { _electron as electron } from 'playwright';
 import { createReferenceProject, inspectSceneGlb, nativeFieldContext, verifyNativeField } from '../../packages/core/src/index.ts';
 import { experimentDigest } from '../../packages/thermal/src/index.ts';
 import {auditContainmentSource} from './containment-source-audit.mjs';
+import {inspectPreviewHandoff} from './preview-handoff-review.mjs';
 
-const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false }, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+assert.ok(!values['preview-handoff']||['observe','verify'].includes(values['preview-handoff']));
 assert.ok(values.executable, 'Pass --executable pointing to the official Electron development runtime');
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 const data = resolve(output, 'data/projects'); await mkdir(data, { recursive: true });
@@ -71,6 +73,7 @@ async function openAndInspect(kind, expected) {
   await page.screenshot({ path: resolve(output, `${kind}-desktop.png`) });
   const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit };
   cases.push(report); previous = { id: session.id, processId: native.processId };
+  if(values['preview-handoff'])report.previewHandoff=await inspectPreviewHandoff({desktop,page,output,mode:values['preview-handoff'],processId:native.processId,readNative:()=>readNative(session.id),markNativeStale:async()=>{const response=await fetch(`${address}/api/native-view/sessions/${session.id}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'stale'})});assert.equal(response.ok,true);},analysis:scene.analysis,source:{sha256:session.sourceSha256,meshes:scene.gltf.meshes.length,materials:scene.gltf.materials.length,images:scene.gltf.images.length}});
   await writeFile(resolve(output, 'progress.json'), JSON.stringify(cases, null, 2));
   console.log(JSON.stringify({ kind, input: native.field.input_sha256, adapter: native.adapter, instances: native.statistics.mesh_instances, containmentGeometry: containments.length }));
 }
@@ -86,6 +89,9 @@ try {
   page = await desktop.firstWindow({ timeout: 60000 });
   await page.waitForURL('http://127.0.0.1:*/**'); address = new URL(page.url()).origin;
   await page.evaluate(() => localStorage.setItem('aidc:uiLocale', 'en')); await page.reload();
+  if(values['preview-handoff']){
+    await page.evaluate(()=>localStorage.setItem('aidc:graphics:v1',JSON.stringify({preset:'balanced',resolution:1,adaptive:false,detailed:false,ao:true,shadows:2048})));await page.reload();
+  }
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   await page.locator(`[data-home-recent="${project.id}"]`).click({ timeout: 45000 });
@@ -107,6 +113,7 @@ try {
   await writeFile(resolve(output,'normal-worker.json'),JSON.stringify(current,null,2));
   // A hidden preview overlay must not remove real physical containment from a native CFD scene.
   await page.evaluate(() => window.__aidcApp.getState().setOverlays({ containment: false }));
+  if(values['preview-handoff'])await page.evaluate(()=>window.__aidcApp.getState().setOverlays({airflow:true}));
   await page.locator('[data-open-analysis]').click();
   await openAndInspect('current', current);
   if (!values['baseline-only']) {

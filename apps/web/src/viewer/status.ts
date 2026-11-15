@@ -1,6 +1,8 @@
 /** Lightweight runtime probe (also exposed on window for scripted screenshots). */
 export const viewerStatus = {
   active: false,
+  suspended:false,
+  suspendReason:'',
   frames: 0,
   fps: 0,
   dpr: 1,

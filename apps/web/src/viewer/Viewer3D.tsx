@@ -37,6 +37,7 @@ import { equipmentTooltip } from '../view2d/equipmentTooltip.ts';
 import { CutPlane3D } from '../view2d/CutPlane3D.tsx';
 import { FrameGate3D, useGesture2D } from '../view2d/FrameGate3D.tsx';
 import { graphicsDpr, useGraphics } from '../app/graphics.ts';
+import {PreviewIdleGate,usePreviewActivity,type PreviewPauseReason} from './PreviewActivity.tsx';
 
 // Canvas creation is asynchronous. A workspace can close before its event source mounts.
 function viewerPointerEvents(store: Parameters<typeof createPointerEvents>[0]) {
@@ -167,6 +168,7 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
     }
     return () => {
       viewerStatus.active = false;
+      viewerStatus.suspended=false;viewerStatus.suspendReason='';
       target.dispose();
       room.dispose();
       pmrem.dispose();
@@ -407,6 +409,15 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   viewerStatus.quality = graphics.preset;
   // r4 QA view2d: pause the 3D render loop while the 2D pane in Split is being panned / zoomed (view2d/FrameGate3D.tsx)
   const gesture2d = useGesture2D();
+  const pageActivity=usePreviewActivity();
+  const pauseReason:PreviewPauseReason|null=preparingNative?null:pageActivity==='hidden'?'hidden':props.nativeActive&&pageActivity==='unfocused'?'native':null;
+  const [settledPause,setSettledPause]=useState<PreviewPauseReason|null>(null);
+  useEffect(()=>setSettledPause(null),[pauseReason]);
+  // A hidden document may receive no animation frames. Settle visible native handoffs
+  // before freezing; hidden documents resume and restore their scene when shown.
+  const suspended=!preparingNative&&(gesture2d||pauseReason==='hidden'||!!pauseReason&&settledPause===pauseReason);
+  viewerStatus.suspended=suspended;viewerStatus.suspendReason=suspended?(gesture2d?'gesture2d':pauseReason??''):'';
+  if(suspended)viewerStatus.fps=0;
 
   // r4: one tooltip builder for the 3D view and the 2D view (view2d/equipmentTooltip.ts)
   const tooltip = (e: EquipmentInstance, item: CatalogItem) =>
@@ -423,7 +434,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#0a0d11', overflow: 'hidden' }}>
       <Canvas
         events={viewerPointerEvents}
-        frameloop={gesture2d && !preparingNative ? 'never' : 'always'}
+        frameloop={suspended?'never':'always'}
         shadows={{ enabled: graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
         dpr={dpr}
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: false }}
@@ -432,7 +443,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           if (e.button === 0) onSelect(null, false);
         }}
       >
-        {graphics.adaptive && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
+        {graphics.adaptive && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
@@ -457,6 +468,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <RackDeviceHighlight project={project} analysis={analysis} selection={selection} hallId={hallId}/>
         <CutPlane3D hall={hall} />
         <FrameGate3D />
+        <PreviewIdleGate reason={pauseReason==='native'?pauseReason:null} ready={setSettledPause}/>
         {prepared && (overlays.thermal.mode === 'slice' || overlays.thermal.mode === 'both') && (
           <ThermalSlice field={prepared} axis={overlays.thermal.axis} position={overlays.thermal.position} opacity={overlays.thermal.opacity} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />
         )}

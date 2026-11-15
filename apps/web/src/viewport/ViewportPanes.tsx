@@ -13,6 +13,7 @@ import { selectViewportMode } from './selectMode.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
 import { findCatalogItem, rowGroupsFromEquipment, type Project, type ProjectAnalysis } from '@aidc/core';
 import type { ThermalResult } from '@aidc/thermal';
+import {useNativeView} from '../app/nativeView.ts';
 
 type ViewerProps = ComponentProps<typeof Viewer3D>;
 
@@ -44,6 +45,7 @@ export interface ViewportPanesProps {
 
 function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment }: ViewportPanesProps) {
   const s = useApp();
+  const nativeActive=useNativeView(s=>!!s.session&&['starting','ready','closing'].includes(s.session.phase));
   const readOnly = useReadOnly();
   const cableFocus = useCableFocus();
   const powerScenarioResult = usePowerScenarioResult(); // T3 power plane scenario → 3D overlay
@@ -89,6 +91,7 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
     >
       <ViewerBoundary>
         <Viewer3D
+          nativeActive={nativeActive}
           project={experiment?.project ?? previewProject ?? project}
           hallId={hallId}
           analysis={experiment ? experiment.analysis ?? null : analysis}

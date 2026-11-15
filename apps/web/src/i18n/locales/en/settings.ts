@@ -17,6 +17,7 @@ const settings: Record<string, string> = {
   'settings.colors.invalid': 'Use six hexadecimal digits, for example #29b6ff.',
   'settings.colors.previewHint': 'Legend preview. Cable routes, types and quantities are preserved. Temperature and CFD colours use a separate scale.',
   'settings.graphics.runtime': 'Live 3D view · {fps} FPS · {resolution}% pixel ratio',
+  'settings.graphics.paused': '3D preview paused',
   'settings.graphics.geometry': '{calls} draw calls · {triangles}k rendered triangles',
   'settings.graphics.fallback': 'A compatibility post-processing mode is active; some effects are reduced.',
   'settings.graphics': '3D graphics',

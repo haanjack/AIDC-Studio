@@ -12,6 +12,14 @@ The graphics selectors do not change equipment dimensions, server heights or num
 The native snapshot restores hidden interior walls/ceiling and prepares detailed assets independently
 of the browser preview preset. Initial scene composition and bloom still need visual tuning.
 
+While a current native view is open, an unfocused editor stops its web 3D render loop and web
+tracer integration after restoring two loaded preview frames. The preserved image and camera stay
+available. Selecting the editor resumes rendering; stale/closed native sessions also release this
+pause. Hidden/minimized documents pause directly. Native scene preparation temporarily enables the
+web loop so detailed exports can finish, then restores the preview before it waits again. The adaptive
+resolution monitor restarts after a pause and does not count idle time as slow rendering. Graphics
+settings display **3D preview paused**. Godot's quality, resolution and GPU field playback are independent.
+
 Development installations can set `AIDC_GODOT_BIN` to the engine executable before starting the
 local app. A packaged desktop app first uses the runtime under `engines/godot/bin/` when included
 at build time. The launch API accepts only local app requests and never accepts executable paths
@@ -44,6 +52,15 @@ copy of a larger project. It preserves the source file and reports that the five
 not rerun. Containment verification compares all planned aisles' emitted world-position geometry;
 several aisles share one material-grouped visual wrapper, so wrapper count is not an aisle count.
 Packaged-EXE execution remains subject to the separately recorded Windows Device Guard block.
+
+Add `--preview-handoff=observe` to record the old continuously rendering preview or
+`--preview-handoff=verify` to check background/minimized pauses, focus restoration and a detailed export
+started while unfocused. This opt-in check fixes the browser graphics resolution (adaptive off), hashes
+the six solved arrays and compares native ready/stale field acknowledgements. The final actual stale
+command also verifies that its paused/hidden tracers release the editor preview. Focus moves to an owned blank
+Electron test window while Godot stays live; it is not an OS Alt-Tab automation or a native FPS benchmark.
+The current Electron automation runtime keeps document visibility `visible` even after minimize/hide;
+the report records actual window minimization and does not claim to have observed the hidden-document branch.
 
 ## Numerical field playback
 

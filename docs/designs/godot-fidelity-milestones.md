@@ -82,6 +82,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6d | Verified native motion clips and efficient capture | Fixed-delta camera/field evidence, encoded/decoded frame checks, same-pose temporal comparison and lossless raw capture | Capture/codec verified; native AA follow-up in G6e |
 | G6e | Native AA choices and sharper High motion | Same-source TAA/FSR2/MSAA4 movies, uncaptured walking traces, actual UI/field/backend checks and desktop startup | See antialiasing stage below; broader aliasing/reference acceptance remains open |
 | G6f | Asset mipmaps and GPU sampling | Original pixels preserved, role-aware pyramids, native GPU pixel controls, same-source timing and solved-field video | See texture-sampling stage below |
+| G6g | Pause duplicate web preview during native viewing | Actual focus/frame/field/image controls, minimized-window observation and unfocused detailed export | See preview-handoff stage below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -1955,3 +1956,74 @@ packaged/platform acceptance remain open. Technical APIs: [Image mipmaps](https:
 - [Offline rendering and fixed simulation FPS](https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html)
 - [3D antialiasing tradeoffs](https://docs.godotengine.org/en/stable/tutorials/3d/3d_antialiasing.html)
 - [Uncompressed top-down BMP headers](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapv4header)
+
+## G6g native viewing and duplicate preview work
+
+The editor's R3F canvas previously stayed on `frameloop='always'` after launching Godot. Its GPU
+postprocessing and CPU web tracers continued even when another window had focus. The new pause
+follows an active native session and actual document focus. The focused editor continues to render;
+stale/error/closed native sessions release the native pause. Hidden documents pause directly.
+Native detailed-scene preparation overrides the pause. Two loaded frames restore the ordinary
+preview/shadows before a visible unfocused canvas freezes its drawing buffer. Unmounting cancels
+the one-shot after-render gate. The same camera and source images remain available.
+
+The existing 2D gesture pause still applies, with native preparation taking precedence. The adaptive
+resolution monitor is unmounted during a pause/preparation so its performance.now-based history
+cannot include idle/export time on resume. Graphics runtime status reports the paused preview rather
+than a misleading FPS. Native rendering, AA, resolution, materials and field integration are unchanged.
+
+`desktop-field-review.mjs --preview-handoff=observe|verify --project <fixed-project> --baseline-only`
+opts into actual desktop controls with adaptive browser resolution off. It uses a separate owned blank
+Electron focus target while the real Godot process stays alive. It does not automate OS Alt-Tab or
+claim that the surrogate is the native window. The existing worker/transport checks still bind the
+actual solved field, compare all six arrays, exercise stale hiding and verify app-owned shutdown.
+
+The pre-change baseline at `_workspace/preview-handoff/before-window/2026-11-15T05-19-33-804Z/`
+renders 100 background web frames and advances web tracers 1.8476 s over a 1.9177 s observation.
+The first verified change at `_workspace/preview-handoff/after/2026-11-15T05-24-11-027Z/` records
+focused/background/focused frame increments 99 / 0 / 92. Background web tracer time stays unchanged,
+the preserved PNG-data hash and camera match, and focused rendering resumes with bounded time steps.
+All six normal-worker arrays match and Godot remains alive. These counts describe duplicate work
+stopped; they are not measurements of native FPS improvement or total CPU/GPU utilization.
+
+`_workspace/preview-handoff/source-preservation-final.json` compares the baseline and final scene using
+exact accessor bytes, resolved PBR/image/sampler descriptors and world transforms at 1e-9 m precision.
+All 7,798 physical instances, including fixtures, match with zero unmatched records; all original
+image payloads and collision envelopes match. No native geometry or texture quality was reduced.
+
+Two extended-review attempts initially expected minimization to produce document visibility `hidden`.
+The RAF-poll and timer-poll failures remain recorded under `after-controls/` and `final/`. A separate
+owned-window probe at `_workspace/preview-handoff/window-probe/states.json` observes actual minimize
+(`isMinimized=true`, `isVisible=false`) and hide, but the automation runtime keeps document visibility
+`visible`. The final check therefore asserts real window minimization and actual stopped frames
+separately. The hidden-document branch is not claimed observed in this Electron environment.
+
+The subsequent `final-controls/` run passes the preview/minimize/export controls but exposes another
+observer error: `state.json` is a lifecycle acknowledgement, so rereading ready cannot measure later
+field progress. The failed report is retained. The final review requests the actual stale command
+at the end; its new acknowledgement contains the renderer's later field summary and pauses/hides
+the native tracers. It also verifies that this stale session resumes the still-unfocused web preview.
+
+All 18 extended checks pass at
+`_workspace/preview-handoff/acknowledged/2026-11-15T05-43-25-379Z/`. Focused/background/focused web
+increments are 101 / 0 / 96, with no background web tracer advance. The actual minimized window is
+not visible, with unchanged frame/image/flow/camera. An unfocused native export renders temporarily,
+retains detailed quality and 406 meshes / 342 materials / 101 images, then returns to a loaded paused
+preview. The repeated export's entire byte hash differs; this export check asserts counts/quality
+and camera restoration, not exact repeated-GLB identity. The separate final physical-source audit
+above verifies exact logical geometry/material/image identity against the pre-change native scene.
+
+Native ready → stale acknowledgements advance field time 7.2098 → 34.2801 s and GPU dispatch submissions
+147 → 1,125, with zero field diagnostic readbacks. This is lifecycle-to-lifecycle progress, not
+continuous telemetry or per-interval GPU performance. All six actual solved arrays match. Stale
+visibility, source-project preservation and app-owned process/server shutdown pass with no page
+errors. The five what-if cases were not rerun in this baseline-only review.
+
+Typecheck and the production web build pass. The existing native-view, 2D/key-scope and cable-bend
+suites pass 48 tests. Native source/camera/field invariants are additionally checked by the desktop
+review, not inferred from those unit tests. Broader G2/G6/G7, facility loads, original reference-video
+comparison and packaged/platform acceptance remain open.
+
+Implementation references: [R3F Canvas frameloop](https://r3f.docs.pmnd.rs/api/canvas),
+[frame hooks and render priority](https://r3f.docs.pmnd.rs/api/hooks). Installed R3F resets its clock
+on a frameloop switch; installed Drei's adaptive monitor samples performance.now intervals.

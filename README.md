@@ -2,7 +2,7 @@
 
 **An AI data centre design simulator.** Build a model of equipment layout, power, cooling, networking, and workloads, then change the design assumptions to compare estimated performance and cost. AIDC Studio supports NVIDIA, AMD, and NPU platforms and generates drawings, bills of materials, schedules, and design reports from the model.
 
-The application is web-first and independent of the host operating system or GPU streaming infrastructure. It does not require vendor asset packs. All published 2D and 3D assets are original, generic parametric representations built from public dimensions.
+The application provides a web editor and an Electron desktop shell with a separate native Godot 3D window. Rendering runs locally without GPU streaming infrastructure. It does not require vendor asset packs. All published 2D and 3D assets are original, generic parametric representations built from public dimensions.
 
 > AIDC Studio supports early planning, option comparison, and design coordination. Its CFD-lite, power, network, cost, and schedule models do not replace final engineering analysis, authority review, or vendor-certified design.
 

@@ -9,7 +9,7 @@ function GraphicsRuntime() {
   useEffect(() => { const timer = setInterval(() => setRuntime({ ...viewerStatus }), 1000); return () => clearInterval(timer); }, []);
   if (!runtime.active) return null;
   return <div className="graphics-runtime" data-graphics-runtime role="status" aria-live="off">
-    <strong>{t('settings.graphics.runtime', { fps: runtime.fps.toFixed(0), resolution: Math.round(runtime.dpr * 100) })}</strong>
+    <strong>{runtime.suspended?t('settings.graphics.paused'):t('settings.graphics.runtime', { fps: runtime.fps.toFixed(0), resolution: Math.round(runtime.dpr * 100) })}</strong>
     <small>{runtime.renderer}</small>
     <small>{t('settings.graphics.geometry', { calls: runtime.drawCalls, triangles: Math.round(runtime.triangles / 1000) })}</small>
     {runtime.fxLevel > 0 && <p data-graphics-fallback>{t('settings.graphics.fallback')}</p>}

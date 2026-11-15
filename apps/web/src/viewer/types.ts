@@ -101,6 +101,8 @@ export interface Viewer3DProps {
   /** 'orbit' supports horizontal WASD pan and Q/E orbit rotation; 'fly' = WASD/QE walkthrough with mouse look. */
   cameraMode?: CameraMode;
   showStats?: boolean;
+  /** A native renderer owns the view; an unfocused browser preview can sleep. */
+  nativeActive?: boolean;
   onReady?: (api: ViewerApi) => void;
   /** v2 2차 (T3): active power scenario result (run colours, rack states) and ids highlighted from the power panel / one-line */
   powerScenario?: PowerScenarioResult | null;
