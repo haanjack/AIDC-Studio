@@ -35,6 +35,7 @@ export function hybridGpuRegions(device:Pick<RackDevice,'widthM'|'heightM'>,cool
   const gpuHeight=Math.min(h*(cooling==='air'?.62:.38),h-hostHeight-.060),gpuTop=h/2-.007,gpuBottom=gpuTop-gpuHeight;
   const nicBottom=-h/2+hostHeight+.008,nicTop=gpuBottom-.014,nic={x:0,z:(nicTop+nicBottom)/2,widthM:w*.65,heightM:nicTop-nicBottom};
   const airFanSize=Math.min(w*.248,gpuHeight*.40);
+  const rearAccessCovers=cooling==='air'?Array.from({length:4},(_,i)=>({x:(i-1.5)*w*.202,z:nic.z,widthM:w*.174,heightM:nic.heightM*.84})):[];
   return {
     gpuTray:{x:0,z:(gpuTop+gpuBottom)/2,widthM:w*.84,heightM:gpuHeight},
     gpuVents:cooling==='air'?[-.30,-.10,.10,.30].map(x=>({x:x*w,z:(gpuTop+gpuBottom)/2,widthM:w*.17,heightM:gpuHeight*.70})):[],
@@ -44,6 +45,9 @@ export function hybridGpuRegions(device:Pick<RackDevice,'widthM'|'heightM'>,cool
     // its two small assist fans. Counts are exterior templates, not a cooling BOM.
     rearFans:cooling==='air'?Array.from({length:6},(_,i)=>({x:(i%3-1)*w*.285,z:(gpuTop+gpuBottom)/2+(Math.floor(i/3)-.5)*airFanSize*1.12,widthM:airFanSize,heightM:airFanSize})):[-.24,.24].map(x=>({x:x*w,z:nic.z,widthM:Math.min(.042,w*.10),heightM:Math.min(.042,nic.heightM*.78)})),
     management:{x:w*.18,z:host.z,widthM:w*.43,heightM:hostHeight*.70},
+    // Vented covers for the paired adapter/riser groups; no added ports or PSUs.
+    rearAccessCovers,
+    rearAccessOpenings:rearAccessCovers.map(p=>({...p,widthM:p.widthM-.006,heightM:p.heightM-.006})),
     // Fixed visual service connectors have no network addresses or capacity.
     // Their openings are shared by the rear sheet metal and connector geometry.
     rearIoOpenings:[

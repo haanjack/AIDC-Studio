@@ -8,8 +8,10 @@ import { createReferenceProject, inspectSceneGlb, nativeFieldContext, verifyNati
 import { experimentDigest } from '../../packages/thermal/src/index.ts';
 import {auditContainmentSource} from './containment-source-audit.mjs';
 import {inspectPreviewHandoff} from './preview-handoff-review.mjs';
+import {auditRackBlankingSource} from './rack-blanking-source-audit.mjs';
 
-const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'},blanking:{type:'string',default:'as-designed'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+assert.ok(['as-designed','on','off'].includes(values.blanking));
 assert.ok(!values['preview-handoff']||['observe','verify'].includes(values['preview-handoff']));
 assert.ok(values.executable, 'Pass --executable pointing to the official Electron development runtime');
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
@@ -64,6 +66,7 @@ async function openAndInspect(kind, expected) {
   assert.deepEqual(arrays(decoded.data).map(rawHash), expected.hashes);
   const containments = scene.gltf.nodes.filter(n => n.extras?.aidcContainment);
   const containmentAudit=auditContainmentSource(bytes,scene.gltf,expected.inputs,scene.review.project.hallId,kind==='containment');
+  const blankingAudit=auditRackBlankingSource(bytes,scene.gltf,expected.inputs,scene.review.project.hallId);
   assert.ok(native.statistics.normal_mapped_materials > 0);
   if (previous) {
     assert.equal((await readNative(previous.id)).phase, 'closed');
@@ -71,7 +74,7 @@ async function openAndInspect(kind, expected) {
   }
   await writeFile(resolve(output, `${kind}-native.png`), await readFile(resolve(dir, 'initial.png')));
   await page.screenshot({ path: resolve(output, `${kind}-desktop.png`) });
-  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit };
+  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit,blankingAudit };
   cases.push(report); previous = { id: session.id, processId: native.processId };
   if(values['preview-handoff'])report.previewHandoff=await inspectPreviewHandoff({desktop,page,output,mode:values['preview-handoff'],processId:native.processId,readNative:()=>readNative(session.id),markNativeStale:async()=>{const response=await fetch(`${address}/api/native-view/sessions/${session.id}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'stale'})});assert.equal(response.ok,true);},analysis:scene.analysis,source:{sha256:session.sourceSha256,meshes:scene.gltf.meshes.length,materials:scene.gltf.materials.length,images:scene.gltf.images.length}});
   await writeFile(resolve(output, 'progress.json'), JSON.stringify(cases, null, 2));
@@ -99,6 +102,7 @@ try {
   const cfd = page.locator('.section').filter({ has: page.locator('[data-cfd-run]') });
   await cfd.getByRole('radio', { name: '0.5 m', exact: true }).click();
   await cfd.getByLabel('Max steps', { exact: true }).fill('600'); await cfd.getByLabel('Max steps', { exact: true }).press('Tab');
+  if(values.blanking!=='as-designed')await cfd.getByLabel('Blanking panels',{exact:true}).selectOption(values.blanking);
   await page.locator('[data-cfd-run]').click();
   console.log('[desktop CFD] Solving the normal-run worker field');
   await page.waitForFunction(() => window.__aidcApp.getState().thermal.status === 'done', null, { timeout: 180000 });
@@ -106,7 +110,7 @@ try {
     const { thermal, project } = window.__aidcApp.getState(), completed = thermal.completed;
     const result = completed.result;
     const hashes = await Promise.all([result.temperature, result.velocity, result.solid, result.blockedFaces.x, result.blockedFaces.y, result.blockedFaces.z].map(async array => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', array)), n => n.toString(16).padStart(2, '0')).join('')));
-    return { inputs: completed.inputs, hashes, snapshotChanged: JSON.stringify(project) !== JSON.stringify(completed.inputs.project) };
+    return { inputs: completed.inputs, hashes, rackInlets:result.metrics.racks.map(r=>({id:r.id,inletAvgC:r.inletAvgC,inletMaxC:r.inletMaxC})),snapshotChanged: JSON.stringify(project) !== JSON.stringify(completed.inputs.project) };
   });
   assert.equal(current.snapshotChanged, true, 'Normal input capture was reconstructed after saving its result');
   current.sha256 = await experimentDigest(current.inputs);
@@ -159,7 +163,7 @@ try {
   await assert.rejects(fetch(`${address}/api/health`, { signal: AbortSignal.timeout(1000) }));
   assert.deepEqual(errors, []);
   if(sourceProject)assert.equal(await readFile(resolve(values.project),'utf8'),sourceProject,'Review changed its source project file');
-  const report = { passed: true, output, runtime, errors, sourceProject:values.project?resolve(values.project):null,baselineOnly:values['baseline-only'],exactNormalWorkerCapture: true, allFieldsLossless: true, selectedCasesBound: !values['baseline-only'], staleHidden: true, appShutdownVerified: true, cases };
+  const report = { passed: true, output, runtime, errors, sourceProject:values.project?resolve(values.project):null,baselineOnly:values['baseline-only'],blanking:values.blanking,exactNormalWorkerCapture: true, allFieldsLossless: true, selectedCasesBound: !values['baseline-only'], staleHidden: true, appShutdownVerified: true, cases };
   await writeFile(resolve(output, 'desktop-field-review.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ passed: true, output, cases: cases.map(c => c.kind) }));
 } catch (error) {

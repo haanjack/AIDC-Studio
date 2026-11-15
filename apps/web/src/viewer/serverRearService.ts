@@ -41,7 +41,26 @@ export function rearServerService(device:RackDevice,panel:ReturnType<typeof rack
    for(const dy of [-bh*.20,bh*.20])box('rear-cover-pressed-rib','#87949c',bw*.70,.0014,.002,x,gpu.z+dy,.007);
   }
  }else{
-  plate('rear-fan-bulkhead',0,gpu.z,gpu.widthM,gpu.heightM*.94,.005,r.rearFans,'#667781');
+  plate('rear-fan-bulkhead',0,gpu.z,gpu.widthM,gpu.heightM*.94,.005,r.rearFans,'#34434e');
+  // Removable carriers share the front tray's folds, latches and captive screws.
+  for(const fan of r.rearFans){
+   const {x,z:y,widthM:bw,heightM:bh}=fan;
+   for(const dx of [-bw/2,bw/2])box('rear-fan-carrier','#2b3741',.005,bh+.005,.006,x+dx,y,.021,.35);
+   for(const dy of [-bh/2,bh/2])box('rear-fan-carrier','#2b3741',bw+.005,.005,.006,x,y+dy,.021,.35);
+   const ring=new THREE.TorusGeometry(Math.min(bw,bh)*.40,.0012,6,detailed?48:24);
+   add('rear-fan-guard-seat','#a0adb5',ring,x,y,.022,.7);
+   for(const dx of [-bw*.43,bw*.43])screw(x+dx,y-bh*.40,.024);
+  }
+  for(const cover of r.rearAccessCovers){
+   const {x,z:y,widthM:bw,heightM:bh}=cover,vents=[];
+   for(let row=0;row<6;row++)for(const side of [-1,1])vents.push({x:x+side*bw*.19,z:y+(row-2.5)*.006,widthM:bw*.25,heightM:.0024});
+   box('rear-riser-shadow','#0b131a',bw-.004,bh-.004,.001,x,y,-.009,.05);
+   plate('rear-riser-service-cover',x,y,bw,bh,.007,vents,'#87949d');
+   for(const dx of [-bw*.39,bw*.39])screw(x+dx,y+bh*.39,.010);
+   box('rear-riser-release','#557b94',bw*.24,.005,.006,x,y-bh*.40,.014,.2);
+   box('rear-riser-release-inset','#16242f',bw*.13,.0015,.001,x,y-bh*.40,.0175,.05);
+  }
+  for(const y of [gpu.z-gpu.heightM/2-.005,r.hostTray.z+r.hostTray.heightM/2+.003])box('rear-tier-divider','#647783',w*.88,.003,.014,0,y,.008,.65);
  }
  for(const side of [-1,1])pull(side*w*.435,gpu.z,Math.min(.050,gpu.heightM*.62));
  for(const fan of r.rearFans){

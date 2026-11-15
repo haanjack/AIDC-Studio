@@ -120,7 +120,7 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
       const g=new THREE.ExtrudeGeometry(shape,{depth:.0012,bevelEnabled:false,steps:1});g.rotateZ(blade*Math.PI*2/7);
       add('fan-impeller','#27343e',place(g,x,y,-.006,'rear'),.06,'rear');
     }
-    box('fan-release','#92765f',fw*.22,.005,.006,x,y+fh*.41,.021,.2,'rear');
+    box('fan-release',cooling==='air'?'#557b94':'#92765f',fw*.22,.005,.006,x,y+fh*.41,.021,.2,'rear');
     for(const dx of [-fw*.42,fw*.42])screw(x+dx,y-fh*.39,.022,'rear');
   }
   result.push(...rearServerService(device,panel,cooling,detailed));

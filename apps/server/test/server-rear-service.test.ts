@@ -38,6 +38,22 @@ it('fits two rows of large air fan modules in the GPU tier with physical webbing
  for(let i=0;i<fan.length;i++)for(const g of fan.slice(i+1))expect(Math.abs(fan[i].x-g.x)>(fan[i].widthM+g.widthM)/2+.005||Math.abs(fan[i].z-g.z)>(fan[i].heightM+g.heightM)/2+.005).toBe(true);
 });
 
+it('gives only air drawers four vented rear riser covers with matching body apertures and removable fan carriers',()=>{
+ const {device,item,map}=referenceServerSpec('air'),panel=rackDevicePortPanel(item,device,findCatalogItem),regions=hybridGpuRegions(device,'air'),parts=rearServerService(device,panel,'air',true),model=rackDetailModel(item,map,findCatalogItem,true),ray=new THREE.Raycaster();
+ expect(regions.rearAccessCovers).toHaveLength(4);expect(regions.rearAccessOpenings).toHaveLength(4);expect(parts.filter(p=>p.kind==='rear-riser-service-cover')).toHaveLength(4);expect(parts.filter(p=>p.kind==='rear-fan-guard-seat')).toHaveLength(6);
+ const bodies=model.parts.filter(p=>p.geometry.userData.component==='body-server').map(p=>mesh(p.geometry)),rear=-device.frontM+device.depthM;
+ for(const [i,c]of regions.rearAccessCovers.entries()){
+  expect(c.z-c.heightM/2).toBeGreaterThan(regions.nicField.z-regions.nicField.heightM/2);expect(c.z+c.heightM/2).toBeLessThan(regions.nicField.z+regions.nicField.heightM/2);
+  ray.set(new THREE.Vector3(c.x,device.centerM+c.z,rear+.02),new THREE.Vector3(0,0,-1));ray.far=.025;expect(ray.intersectObjects(bodies)).toHaveLength(0);
+  const cover=mesh(parts.filter(p=>p.kind==='rear-riser-service-cover')[i].geometry);
+  for(const side of [-1,1])for(let row=0;row<6;row++){ray.set(new THREE.Vector3(c.x+side*c.widthM*.19,c.z+(row-2.5)*.006,.03),new THREE.Vector3(0,0,-1));ray.far=.029;expect(ray.intersectObject(cover)).toHaveLength(0);}
+  ray.set(new THREE.Vector3(c.x,c.z,.03),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(cover).length).toBeGreaterThan(0);
+ }
+ const liquid=referenceServerSpec('liquid'),liquidPanel=rackDevicePortPanel(liquid.item,liquid.device,findCatalogItem),liquidParts=rearServerService(liquid.device,liquidPanel,'liquid',true);
+ expect(hybridGpuRegions(liquid.device,'liquid').rearAccessOpenings).toEqual([]);expect(liquidParts.some(p=>/rear-riser|rear-fan-carrier|rear-fan-guard-seat/.test(p.kind))).toBe(false);
+ for(const p of [...parts,...liquidParts])p.geometry.dispose();for(const p of model.parts){p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}
+});
+
 it('makes two single USB mouths and a recessed HD15 female face with real contact bores',()=>{
  const {device,item}=referenceServerSpec('liquid'),panel=rackDevicePortPanel(item,device,findCatalogItem),parts=rearServerService(device,panel,'liquid',true),r=hybridGpuRegions(device,'liquid');
  expect(parts.filter(p=>p.kind==='rear-usb-shell')).toHaveLength(2);expect(parts.filter(p=>p.kind==='rear-usb-tongue')).toHaveLength(2);

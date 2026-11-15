@@ -20,6 +20,7 @@ export interface HoverInfo {
 }
 
 interface GroupProps {
+  blanking:boolean;
   palette?: CablePalette;
   item: CatalogItem;
   rackMap?:RackSlotMap;
@@ -41,10 +42,10 @@ const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][numbe
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette }: GroupProps) {
+function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette }: GroupProps) {
   const detailed = useDetailedGraphics();
   const serviceKind = detailed ? serviceAssetKind(item.category) : null;
-  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind,palette]);
+  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind,palette,blanking]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
@@ -90,6 +91,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
         m.castShadow = p.castShadow;
         m.receiveShadow = true;
         if(p.geometry.userData.aidcCoolantExterior)m.userData.aidcCoolantExterior=p.geometry.userData.aidcCoolantExterior;
+        if(p.geometry.userData.aidcRackBlanking)m.userData.aidcRackBlanking=p.geometry.userData.aidcRackBlanking;
         meshParts.set(m, p);
         return m;
       }),
@@ -153,7 +155,7 @@ function EquipmentGroup({ item, rackMap, detail, instances, colors, editMode, on
   );
 
   return (
-    <group>
+    <group userData={model.rackBlanking?{aidcRackBlanking:{...model.rackBlanking,component:'state',equipmentIds:instances.map(e=>e.id)}}:{}}>
       {meshes.map((m, i) => (
         <primitive key={i} object={m} />
       ))}
@@ -246,6 +248,7 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
 }
 
 export interface EquipmentLayerProps {
+  blankingOverride?:boolean;
   palette?: CablePalette;
   hall: Hall;
   analysis?:ProjectAnalysis|null;
@@ -259,9 +262,9 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette,blankingOverride }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
-  const groups = useMemo(()=>equipmentModelGroups(items,analysis),[items,analysis]);
+  const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride),[items,analysis,blankingOverride]);
   const byId = useMemo(() => new Map(items.map((e) => [e.id, e])), [items]);
 
   const [hover, setHover] = useState<string | null>(null);
@@ -366,7 +369,7 @@ export function EquipmentLayer({ hall, items, analysis, colors, selection, editM
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}

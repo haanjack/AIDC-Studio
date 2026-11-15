@@ -626,6 +626,15 @@ rejects service/manager/roof overflow. Sub-roof/roof-frame/body/post checks and 
 normal/high/Compatibility images pass. Close images still show disconnected transitions into
 representative tray trunks. Full harness/support clearance and manufacturer bend limits remain open.
 
+Empty/reserved rack units use physical front blanking plates at their actual U/OU pitch. The existing
+rack installation flag and the selected numerical case's blanking override control the same exported
+geometry; they do not add a new CFD solid or installed device. `aidc.rack-blanking/1` extras record
+installation state and covered units. `desktop-field-review.mjs` audits actual exported opaque panel
+triangles and accepts `--blanking on|off|as-designed` for an explicit normal-worker case.
+
+The air-cooled rear has six removable fan carriers and four vented riser service covers, retaining
+the original rear host/BMC/USB/VGA mouths. These generic covers do not declare extra NICs or PSUs.
+
 ```bash
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/project.glb --matrix

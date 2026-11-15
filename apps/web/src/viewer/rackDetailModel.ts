@@ -11,10 +11,12 @@ import { bevelBox, metricSurfaceUV } from './assets/industrialGeometry.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { perforatedPanel } from './assets/perforatedPanel.ts';
 import { rackCoolantModel } from './rackCoolantModel.ts';
+import {rackBlankingLayout} from './rackBlanking.ts';
 
 /** Original cabinet with open front/rear inspection. Placement/U map and cable sockets share one source. */
-export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE):EquipmentModel{
+export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE,blanking=true):EquipmentModel{
  const {w,d,h}=item.dims,layout=rackDeviceLayout(item,map,lookup),parts:ModelPart[]=[];
+ const rackBlanking=rackBlankingLayout(item,map,lookup,blanking);
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
  const ventGeometries:THREE.BufferGeometry[]=[];
@@ -41,6 +43,16 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',.025,.012,.055,x,y,z);
  }
+ for(const panel of rackBlanking.panels){
+  const {widthM:bw,heightM:bh,centerM:y}=panel,z=-panel.frontM;
+  add('blanking-panel','#28323b',bw,bh-.001,.002,0,y,z-.001,.25);
+  add('blanking-gasket','#0c1319',bw,bh,.001,0,y,z+.0007,.02);
+  for(const dy of [-bh/2+.002,bh/2-.002])add('blanking-fold','#43505b',bw,.003,.007,0,y+dy,z+.0035,.35);
+  for(const x of [-bw/2+.011,bw/2-.011]){
+   const g=new THREE.CylinderGeometry(.0023,.0023,.0015,8);g.rotateX(Math.PI/2);g.translate(x,y,z-.003);const bucket=buckets.get('blanking-fastener')??{geometries:[],color:'#8c989f',metalness:.7};bucket.geometries.push(g);buckets.set('blanking-fastener',bucket);
+   add('blanking-screw-slot','#1b252d',.0028,.0005,.0004,x,y,z-.0039,.05);
+  }
+ }
  for(const device of layout.devices){
   const slot=device.slot;if(['blank','reserved'].includes(slot.category))continue;
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;
@@ -57,7 +69,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const face=rackFrontPanelGeometry(device.widthM,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:frontPorts),...ventZones]);face.translate(0,device.centerM,faceZ-.002);
   const faceBucket=buckets.get('body-'+device.kind)!;faceBucket.geometries.push(face);
   if(hybrid){
-   const rear=rackFrontPanelGeometry(device.widthM,mh,[...panel.ports.filter(p=>p.face==='rear'),...regions!.rearFans,...regions!.rearIoOpenings].map(p=>({...p,x:-p.x})));
+   const rear=rackFrontPanelGeometry(device.widthM,mh,[...panel.ports.filter(p=>p.face==='rear'),...regions!.rearFans,...regions!.rearIoOpenings,...regions!.rearAccessOpenings].map(p=>({...p,x:-p.x})));
    rear.rotateY(Math.PI);rear.translate(0,device.centerM,faceZ+device.depthM+.002);faceBucket.geometries.push(rear);
   }
   for(const vent of ventZones){
@@ -83,6 +95,9 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    label(text,geometry);
    if(hybrid)for(const [title,y,width] of [[panel.chassisCooling==='liquid'?'GPU TRAY · DLC':'GPU TRAY · AIR',regions!.gpuTray.z+regions!.gpuTray.heightM/2-.003,device.widthM*.42],['RoCE / IB',regions!.nicField.z+regions!.nicField.heightM/2+.006,device.widthM*.40],['CPU / HOST · 1U',regions!.hostTray.z+regions!.hostTray.heightM/2-.004,device.widthM*.40]] as const){
     const sign=new THREE.PlaneGeometry(width,.006);sign.rotateY(Math.PI);sign.translate(0,device.centerM+y,faceZ-.015);label(title,sign);
+   }
+   if(hybrid&&panel.chassisCooling==='air')for(const [i,fan]of regions!.rearFans.entries()){
+    const sign=new THREE.PlaneGeometry(.020,.0038);sign.translate(fan.x,device.centerM+fan.z-fan.heightM*.43,faceZ+device.depthM+.023);label(`FAN ${i+1}`,sign);
    }
   }
   const cages=new Set<string>();
@@ -121,15 +136,16 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const prepared=bucket.geometries.map(g=>g.index?g.toNonIndexed():g);
   const geometry=mergeGeometries(prepared,false);new Set([...prepared,...bucket.geometries]).forEach(g=>g.dispose());
   if(geometry)geometry.userData.component=key;
+  if(geometry&&key.startsWith('blanking-'))geometry.userData.aidcRackBlanking={...rackBlanking,component:key};
   if(geometry&&detailed)metricSurfaceUV(geometry);
   if(geometry){
    const status=/^server-(carrier-status|nic-link-led|power-indicator)/.test(key);
-   const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
+   const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&key!=='blanking-fastener'?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
    parts.push({geometry,material,tint:key.startsWith('body-'),castShadow:!status});
   }
  }
  for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
  parts.push(...rackCoolantModel(item,layout.devices,lookup,detailed));
- return {parts,source:'procedural',dims:{w,d,h}};
+ return {parts,source:'procedural',dims:{w,d,h},rackBlanking};
 }

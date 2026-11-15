@@ -59,3 +59,11 @@ it('keeps the selected containment change when the user omits the CFD overlay', 
   expect(viewer.exportGlb).toHaveBeenCalledWith({ native: true, analysis: undefined, containment: 'none' });
   expect(vi.mocked(api.nativeViewOpen).mock.calls[0][5]).toBeUndefined();
 });
+
+it('keeps the selected missing-blanking case when the user omits the CFD overlay',async()=>{
+ const viewer={exportGlb:vi.fn(async()=>new ArrayBuffer(4))} as unknown as ViewerApi;
+ vi.mocked(api.nativeViewOpen).mockResolvedValue(fakeSession);
+ await useNativeView.getState().open(viewer,'no-blanking','normal',1,'forward_plus',undefined,'as-designed',false);
+ expect(viewer.exportGlb).toHaveBeenCalledWith({native:true,analysis:undefined,containment:'as-designed',blanking:false});
+ expect(vi.mocked(api.nativeViewOpen).mock.calls[0][5]).toBeUndefined();
+});

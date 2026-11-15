@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {rackSlotMap,rackDeviceLayout,findCatalogItem,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import { mechFrontTexture, rackFrontTexture, rackRearTexture, sidePanelTexture, grilleTexture, type RackFaceKind } from './textures.ts';
 import { isModelAllowed } from './modelIndex.ts';
+import type {RackBlankingLayout} from './rackBlanking.ts';
 
 /**
  * Equipment model = list of parts in LOCAL space:
@@ -19,6 +20,7 @@ export interface ModelPart {
 }
 
 export interface EquipmentModel {
+  rackBlanking?:RackBlankingLayout;
   parts: ModelPart[];
   source: 'glb' | 'procedural';
   dims: { w: number; d: number; h: number };

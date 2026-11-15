@@ -110,6 +110,30 @@ five-node HPR population. Native source audits and final GPU/CFD review are reco
 
 ## Exterior GPU / NIC separation
 
+### Air rear and empty rack units
+
+Air drawers now use individual dark fan carriers with guard seats, captive fasteners, blue release
+tabs and neutral fan numbers. Four folded, vented riser-access covers occupy the middle service
+tier; shared openings cut through the main rear sheet metal. They add no NIC addresses, extra PSUs
+or electrical capacity. The bottom host tray keeps the original BMC/USB/VGA positions and clear
+axial exits. Tall rear inspection views pull back according to chassis height so the bottom host
+tray remains visible. Liquid rear relief and both front chassis reliefs retain their geometry.
+
+Empty/reserved U and OU positions receive individual thin front blanking plates, with folded returns,
+dark joint seals and captive screws. Composer `free` entries now resolve to empty units rather than
+invented passive chassis. Physical unit pitch and populated device positions remain shared rack-map
+data. The rack's existing `blanking` flag controls the mesh; a captured analysis override applies to
+both preview/desktop export without modifying the project or population. Removed panels remain
+removed in an exported what-if view even if the numerical overlay is excluded.
+
+`aidc.rack-blanking/1` extras record actual installation state and eligible unit positions. Native
+source checks cast against exported opaque panel triangles at three points per empty unit and match
+those states to captured CFD inputs. These meshes make the existing thermal blanking assumption
+visible; they do not introduce a new mesh-based CFD boundary or a new heat/equipment inventory.
+The existing solver represents missing blanking as a correction to rack inlet temperature metrics;
+it does not resolve airflow leaking through individual panel gaps. Spatial field arrays must not be
+presented as a newly simulated recirculation response to these exterior meshes.
+
 The user specified an upper GPU tier, middle RoCE/IB tier and bottom 1U host tray, and requested exterior
 work only. **GPU / NIC tiers** (`asset-lab.html?view=gpu`) is a closer camera on the same
 assembled rack. Formed dividers separate the three levels. The eight scale-out sockets are NIC cages,

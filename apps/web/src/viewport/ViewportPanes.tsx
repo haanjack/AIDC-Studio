@@ -36,6 +36,7 @@ class ViewerBoundary extends Component<{ children: ReactNode }, { error: string 
 }
 
 export interface ViewportPanesProps {
+  blankingOverride?:boolean;
   experiment?: { project: Project; result: ThermalResult; analysis?: ProjectAnalysis };
   field: ViewerProps['field'];
   fieldAnchor: ViewerProps['fieldAnchor'];
@@ -43,7 +44,7 @@ export interface ViewportPanesProps {
   rackValueRange?: ViewerProps['rackValueRange'];
 }
 
-function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment }: ViewportPanesProps) {
+function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment,blankingOverride }: ViewportPanesProps) {
   const s = useApp();
   const nativeActive=useNativeView(s=>!!s.session&&['starting','ready','closing'].includes(s.session.phase));
   const readOnly = useReadOnly();
@@ -98,6 +99,7 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
           field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
           airReturnMode={(experiment?.result.options ?? s.thermal.options).includePlenum !== false && (experiment?.result.options ?? s.thermal.options).coolerReturn !== 'top' ? 'plenum' : 'top'}
+          blankingOverride={experiment?experiment.result.options.overrides?.blanking:blankingOverride}
           overlays={experiment?.result.options.overrides?.containment === 'none' ? { ...overlays, containment: false } : overlays}
           colorMode={colorMode}
           rackValues={previewProject?undefined:rackValues}

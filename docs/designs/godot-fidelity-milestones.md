@@ -78,6 +78,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2p | Curved-jacket fault localization | Sampled segment/capsule distances, bend/inside-radius diagnostics, failing separation gate and actual GPU witness views | Diagnostic milestone verified; physical dressing fails separation and remains open |
 | G2q | Reserved rack service volumes and separate return/riser passages | Shared body/socket placement, sub-roof containment guards, actual profile/close captures and current-field refresh | Interim placement verified; full separation still fails, including a roof regression |
 | G2r | Reserved curved roof bends and cabinet collectors | Independent curved-capsule/frame guards, rotated/elevated variants, actual profile/close renders and field refresh | Roof bend separation verified; service/stem contacts and upstream harness remain open |
+| G2s | Physical rack blanking and revised air-server rears | Actual empty-unit/installation-state audits, both cooling-profile matrices and full app/CFD refresh | Verified for reviewed layouts; broader harness/reference acceptance remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -94,7 +95,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2r current + five-case refresh verified; larger acceptance remains open |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2s current + five-case refresh and removed-panel case verified; larger acceptance remains open |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
@@ -2530,3 +2531,74 @@ verified and diagnostic GPU readbacks remain zero. The current scene SHA256 is
 Current worker inputs differ only at project creation/update timestamps; those are omitted only for
 the comparison. Actual case/input/field/scene identities are not normalized or relabelled. All review
 jobs reach terminal results before the next asset milestone starts.
+
+## G2s: physical blanking and air-server rear revision
+
+The user retained the current EoR/rail-optimized example and requested covers for empty rack units
+and a rear exterior matching the front's detail level. Logical network placement and port addresses
+remain unchanged. The catalog composer's `free` entries previously resolved to `other`, so the viewer
+drew invented passive chassis in genuinely empty slots. `2d57676` corrects them to blank units;
+three core regressions verify 5 OU / 8 U / 16 U of empty space without moving any existing node.
+
+`rackBlankingLayout` now derives individual front plates from blank/reserved slots at the actual U/OU
+pitch. Folded returns, captive screws and dark joint seals are ordinary opaque geometry. Populated
+server/switch/power slots stay exposed. The existing rack installation flag splits instance groups;
+captured analysis overrides select the same state in the analysis preview and native export without
+editing project data. An unchecked numerical-overlay path retains the explicit blanking selection in
+its exporter call. This latter path has a focused UI-bridge unit check, separately from the actual
+field-bearing runtime checks below.
+
+`aidc.rack-blanking/1` extras identify installation state and eligible units. The source auditor reads
+actual exported triangle buffers and casts three rays per empty unit, matching every rack against
+captured CFD project/override data. The jacket/body guard now also uses actual placed switch maps
+and independently checks a conservative envelope of the panel/fold/fastener assembly; it passes
+with more than 0.5 mm jacket clearance. Existing curvature/frame/rotation/socket guards remain.
+
+The air rear adds six dark removable fan carriers, circular guard seats, captive hardware, neutral
+fan numbers and blue releases. Four folded, vented riser-service covers fill the middle tier, using
+shared body apertures and dark recessed backing. Tier dividers retain the bottom approximately-1U
+host/BMC/USB/VGA deck. These covers add neither network ports nor PSUs/power capacity. Tests raycast
+the new cover slits and shared body apertures while keeping existing service mouths clear. A tall
+rear camera pulls back according to chassis height after the first native image clipped the host
+tray. Actual final images show the complete rear. `chassis-preservation.json` compares exact buffers
+and colour/metalness descriptors against `398a532`: both front reliefs and the complete liquid chassis
+relief match in ordinary and detailed modes. Empty rack units intentionally change to panels.
+
+Actual local asset exports pass at
+`_workspace/blanking-rear-review/final-asset/2026-11-15T19-20-09-354Z/` with no page errors or external
+requests. Liquid SHA256 is `2ae6943a3410eac78d04fce9f0f5bff73f2dba6ae7112f45625d111b3e7f20a2`
+(4U / eight-node reference); air SHA256 is `acbe63798db89766947d35603684765ebced4b34ae74e935d1226f3471e9698e`
+(10U / four-node reference). All six actual Normal/High/Compatibility captures pass on AMD Radeon
+8060S at `native/2026-11-15T19-21-02-373Z/`, 2085x1650 pixels. The final air High PNG was inspected.
+These are profile/source/renderer checks, not a whole-facility frame-rate or visual-equivalence claim.
+
+The actual app/worker/native refresh passes all six current/baseline/load/supply/containment/cooling-
+loss cases at `desktop/2026-11-15T19-23-26-675Z/desktop-field-review.json`. Each case verifies 587
+physical panels across 26 racks and all eighteen focus/minimize/re-export checks, lossless six-array
+intake, zero diagnostic readbacks, stale hiding and shutdown. `numeric-preservation.json` verifies
+exact normal-worker inputs and all six numerical arrays in all six cases against G2r, without input
+or timestamp normalization. Each new packet retains its own scene/input/case identity.
+
+The current source SHA256 is `53f23ae19893f4599fcc7bcd09957afba22c5a13d99a90e2c6903c435b901b25`,
+7,994 mesh instances; current field SHA256 is
+`64ab58a99ca19ae692b19228eb948d0bddc7eca750e5d497dfa3fe26bfda18ca`, input SHA256 remains
+`5e22eff153fe87bcb6655932879de355b5ae5a15c8630a203a272bb945ff659d`.
+`project-front-high.png` is an additional clean High capture of this exact source and its actual
+`rack-front` pose, at 2158x943 pixels. Physical top blanks and the network-rack blanks were inspected.
+
+An actual UI-selected removed-panel worker/native case passes at
+`removed/2026-11-15T19-35-37-467Z/desktop-field-review.json`: zero physical panels and zero installed
+racks, all eighteen preview/lifecycle checks, exact captured inputs/field arrays and verified shutdown.
+Source SHA256 is `ccd4df9a008a27e10701fb299f475d0881ea7c0532d516ce17c53ac3710b78d1`,
+field SHA256 `1d609f0a9e492bb7dbc6beb7e8a31c1da73bc124e3bcf29143a3ffc6c197e8a0`, input SHA256
+`d694b3f315a8e0a4505219c490780125e945fdb9b5802b3f1886d75840c9378f`.
+`removed-panels.json` verifies that only `options.overrides.blanking` differs. Spatial arrays are
+unchanged: the existing solver applies missing-panel recirculation as a rack inlet-metric correction,
+with a maximum average-inlet correction of about 1.181 C in this case. It does not resolve airflow
+through individual panel gaps. The new exterior must not be presented as a new spatial leak simulation.
+
+Twelve affected suites pass 94 tests, plus three core free-unit regressions (97 tests across thirteen
+suites). The strengthened actual-switch/panel jacket guard also passes its focused rerun. Full
+typecheck and production build pass after the preview/normal-case override wiring. The existing seven-
+Texture RID shutdown warning remains. Full service/stem separation, upstream harness/support fit,
+manufacturer CAD, full video comparison, broader performance, Mac and release acceptance stay open.

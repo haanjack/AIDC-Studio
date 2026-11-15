@@ -24,7 +24,7 @@ interface NativeViewState {
   error: string;
   connect(): Promise<void>;
   invalidate(context: string): void;
-  open(viewer: ViewerApi, context: string, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', field?: NativeFieldSource, containment?: 'as-designed' | 'none'): Promise<void>;
+  open(viewer: ViewerApi, context: string, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', field?: NativeFieldSource, containment?: 'as-designed' | 'none',blanking?:boolean): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -67,7 +67,7 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
       void api.nativeViewControl(session!.id, 'stale').then(updated => { if (run === epoch) set({ session: updated }); }).catch(error => set({ error: String(error) }));
     }
   },
-  open: async (viewer, context, quality, scale, backend, field, containment = 'as-designed') => {
+  open: async (viewer, context, quality, scale, backend, field, containment = 'as-designed',blanking) => {
     if (get().preparing) return;
     const run = ++epoch;
     if (timer) clearTimeout(timer);
@@ -85,7 +85,8 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
       if (run !== epoch) return;
       const numerical = field ? await prepareNativeField(field) : undefined;
       if (run !== epoch || currentContext !== context) return;
-      const bytes = await viewer.exportGlb({ native: true, analysis: numerical?.context, containment: numerical?.context.containment ?? containment });
+      const physicalBlanking=field?field.inputs.options.overrides?.blanking:blanking;
+      const bytes = await viewer.exportGlb({ native: true, analysis: numerical?.context, containment: numerical?.context.containment ?? containment,...(physicalBlanking===undefined?{}:{blanking:physicalBlanking}) });
       if (run !== epoch) return;
       if (currentContext !== context) throw new Error('Project changed while preparing the native scene.');
       const session = await api.nativeViewOpen(bytes, quality, scale, backend, () => run !== epoch || currentContext !== context, numerical?.packet);

@@ -37,16 +37,18 @@ it('separates the circular jackets throughout overlapping vertical manager runs'
 });
 
 it('keeps the packed full jackets outside device bodies with smooth, non-pinched bends',()=>{
- const jackets=physicalRackJackets(project,groups),bodies=new Map(project.equipment.flatMap(rack=>{const item=findCatalogItem(rack.catalogId);return item?.category.endsWith('-rack')?[[rack.id,{rack,item,devices:rackDeviceLayout(item,rackSlotMap(item,undefined,findCatalogItem),findCatalogItem).devices.filter(d=>['server','network','storage','power'].includes(d.kind))}] as const]:[];}));
- let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity,roofClearance=Infinity,roofSamples=0;
+ const loads=new Map((analysis.network.rackLoads??[]).map(l=>[l.rackId,l]));expect(loads.size).toBeGreaterThan(0);
+ const jackets=physicalRackJackets(project,groups),bodies=new Map(project.equipment.flatMap(rack=>{const item=findCatalogItem(rack.catalogId),load=loads.get(rack.id);if(!item?.category.endsWith('-rack'))return [];const all=rackDeviceLayout(item,rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity}),findCatalogItem).devices;return [[rack.id,{rack,item,devices:all.filter(d=>['server','network','storage','power'].includes(d.kind)),blanks:all.filter(d=>d.slot.category==='blank'||d.slot.category==='reserved')}] as const];}));
+ let clearance=Infinity,minRatio=Infinity,minJoin=1,postClearance=Infinity,floorClearance=Infinity,roofClearance=Infinity,roofSamples=0,blankingClearance=Infinity;
  for(const j of jackets.values()){
-  const {rack,item,devices}=bodies.get(j.group.rackId)!,a=rack.rotationDeg*Math.PI/180,curves=flatten(pathFor(j)).filter(c=>c.getLength()>1e-8);
+  const {rack,item,devices,blanks}=bodies.get(j.group.rackId)!,a=rack.rotationDeg*Math.PI/180,curves=flatten(pathFor(j)).filter(c=>c.getLength()>1e-8);
   for(const [i,c]of curves.entries()){
    if(i)minJoin=Math.min(minJoin,curves[i-1].getTangent(1).dot(c.getTangent(0)));
    if(!(c instanceof T.LineCurve3))for(let k=1;k<50;k++)minRatio=Math.min(minRatio,radius(c,k/50)/j.radiusM);
    for(const p of c.getPoints(Math.max(2,Math.ceil(c.getLength()/.004)))){
     const dx=p.x-rack.position.x,dy=-p.z-rack.position.y,x=Math.cos(a)*dx+Math.sin(a)*dy,depth=-Math.sin(a)*dx+Math.cos(a)*dy,height=p.y-(rack.elevation??0);
     for(const d of devices)clearance=Math.min(clearance,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-d.depthM-depth,depth-d.frontM),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
+    for(const d of blanks)blankingClearance=Math.min(blankingClearance,Math.hypot(Math.max(0,Math.abs(x)-d.widthM/2),Math.max(0,d.frontM-.007-depth,depth-d.frontM-.0041),Math.max(0,d.baseM-height,height-d.baseM-d.heightM))-j.radiusM);
     floorClearance=Math.min(floorClearance,height-j.radiusM);
     if(height>item.dims.h-.06&&height<item.dims.h+.04){
      const box=(cx:number,cd:number,cz:number,hx:number,hd:number,hz:number)=>Math.hypot(Math.max(0,Math.abs(x-cx)-hx),Math.max(0,Math.abs(depth-cd)-hd),Math.max(0,Math.abs(height-cz)-hz))-j.radiusM;
@@ -59,6 +61,7 @@ it('keeps the packed full jackets outside device bodies with smooth, non-pinched
  }
  expect(clearance).toBeGreaterThan(.0005);expect(minRatio).toBeGreaterThan(5);expect(minJoin).toBeGreaterThan(.9999);expect(postClearance).toBeGreaterThan(0);expect(floorClearance).toBeGreaterThan(0);
  expect(roofSamples).toBeGreaterThan(1000);expect(roofClearance).toBeGreaterThan(0);
+ expect(blankingClearance).toBeGreaterThan(.0005);
 });
 
 it('sweeps an unchanged jacket radius from each connector through the roof rather than splicing seven enlarged strands',()=>{
