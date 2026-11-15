@@ -76,6 +76,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
+| G6c | Finer native batches and measured walking routes | Actual capsule traces, 8/2/8 controls, complete source-resource audit and close hardware images | See walking-performance stage below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -1399,6 +1400,119 @@ not asserted building specifications or changes to the user's project/default di
 This closes the optional room-sound submilestone. It does not establish measured acoustics, whole-site
 rendering performance, Omniverse visual parity or complete G3/G7 delivery.
 
+## G6c native walking traces and finer instance groups
+
+Native repeated hardware now groups by 2 m world-position cells instead of 8 m, retaining the
+256-instance cap. Mesh extents may exceed a cell; this changes grouping/frustum granularity, not
+engineering dimensions or the original geometry/detail thresholds. The review-only cell override is
+set before scene initialization. Mesh/material objects stay shared; source path/equipment identities
+are retained per instance.
+
+The actual current six-GPU-rack hall source remains SHA256
+`b6b98e4a06f35c3ae28e89bfb9adcae85859515385378bbf7db1e103d106e627`, 7,798 physical instances /
+9,457,706 base triangles, at 2158×944 on AMD Radeon 8060S / Godot 4.7.2. The complete source audit
+passes on Vulkan/Forward+ and OpenGL/Compatibility in `_workspace/walk-performance/source-forward/`
+and `source-compatibility/`: every original instance keeps the exact Mesh and active Material objects,
+source path/equipment identity, layer, shadow/GI mode and world transform. Maximum transform error is
+zero for both cell sizes. Groups change 201 → 337, with merged instances 6,962 → 6,848; this deliberately
+accepts more render nodes to make visibility/LOD decisions more local. The existing nested rotated /
+nonuniform-scale batching test passes on both actual backends with the new 2 m default, including
+identity and transparent-material preservation. This does not rely on dummy MultiMesh matrices.
+
+`walk-performance-review.mjs` runs sequential actual native processes. The script uses the production
+walking capsule at 1.7 m eye height / 1.4 m/s, with test-injected held keys. It derives and checks free
+paths at 80 mm intervals: four 2.6 m legs in the GPU aisle and two 16 m legs in the side corridor.
+Each route warms for at least 4 s / 120 drawn frames and completes initial reflection work. All moving
+wall intervals are retained, including probe work; positions, viewport GPU time, visible/shadow
+draws/primitives and capture state accompany each sample. Screenshot readback/encoding occurs only
+after timing. Checkpoint images are untimed metric-pose replays, not a motion video or proof that
+temporal aliasing/ghosting is accepted. Trace overhead is included; viewport GPU time is not total
+process GPU time. DOF/audio start off. Source/detail/palette and all route-arrival/eye-height gates pass.
+
+Controlled 8 / 2 / 8 m jobs retain the same source, output, exact checkpoint poses, base instance/
+triangle/material counts, and existing Normal 2 px / High 1 px projected-error thresholds:
+
+| Renderer / profile | Route | 8 m first mean | 2 m mean | 8 m repeat mean | 2 m p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Forward+ Normal | GPU aisle | 17.63 ms | 15.82 ms | 18.27 ms | 20.50 ms |
+| Forward+ Normal | Side corridor | 12.84 ms | 12.86 ms | 13.00 ms | 18.97 ms |
+| Forward+ High | GPU aisle | 60.98 ms | 62.88 ms | 62.99 ms | 74.01 ms |
+| Forward+ High | Side corridor | 45.93 ms | 45.53 ms | 46.18 ms | 64.01 ms |
+| Compatibility | GPU aisle | 48.73 ms | 35.95 ms | 49.20 ms | 52.93 ms |
+| Compatibility | Side corridor | 18.08 ms | 17.23 ms | 18.17 ms | 51.65 ms |
+
+Evidence roots under `_workspace/walk-performance/` are
+`controlled-normal/2026-11-14T23-42-15-233Z/`,
+`controlled-high/2026-11-14T23-47-14-760Z/` and
+`controlled-compatibility/2026-11-14T23-55-42-467Z/`.
+Their `review.json` / `review.html` summarize p95/p99/max; each case's `walk-performance.json` retains
+every raw trace sample, not only selected means.
+The initial prototype runs are separate; the controlled runs avoid PNG writes between measured legs.
+Normal aisle time improves about 12% relative to the two controls; corridor mean changes little.
+High has no reliable mean-time gain within run variation. Compatibility's aisle improves about 27%.
+No universal frame-rate gain or 60 FPS is inferred. Reflections still prepare while moving: corridor
+capture counts are 10 Normal, 8 High and 12 Compatibility. This grouping change does not eliminate
+reflection transitions or accept broader facility scale.
+
+With 2 m groups / High / 75% internal 3D resolution, the same source and output camera measure
+36.98 ms aisle / 28.95 ms corridor means, p95 45.91 / 41.19 ms. Evidence:
+`_workspace/walk-performance/high75/2026-11-15T00-02-05-516Z/`. This is an explicit resolution/quality
+tradeoff; original base geometry and solver dimensions remain unchanged.
+
+Each 8/2/8 run also compares six actual rendered checkpoint PNGs. The offline image tool calibrates
+its native metric with a one-code grayscale increment, then reports luma RMS in 8-bit code units.
+Candidate RMS ranges are 0–0.269 Normal, 0.072–0.717 High and 0–0.222 Compatibility. All are within
+the predeclared `max(0.5, repeat RMS × 1.5 + 0.25)` review envelope. Exit 0 verifies matching source /
+pose / size and a completed comparison; it is explicitly not a photorealism or visual-parity gate.
+The High aisle and Normal corridor baseline/candidate PNGs were inspected without visible loss of
+hardware/context detail. Near front/rear 8/2/8 captures in
+`_workspace/walk-performance/detail-views/2026-11-14T23-52-32-308Z/` also preserve exact poses:
+Normal front is pixel-identical; Normal rear RMS is 0.429 codes, High front 0.00121 and High rear
+0.130. Their actual front/rear PNGs were inspected; ports, hoses and jackets remain visible.
+
+### Actual six-rack CFD and live walking
+
+The existing desktop-field harness now accepts an isolated copy of a provided project and an explicit
+`--baseline-only` review. It still defaults to the normal worker plus all five what-if cases; a
+baseline-only report sets `selectedCasesBound: false` and does not claim those cases were rerun.
+The larger fixture first exposed the old 30 s locator wait, despite a generated native first frame;
+it now uses one bounded 180 s readiness check, preserving explicit errors and native/array gates.
+This is a harness correction, not acceptance of large-snapshot export/startup responsiveness.
+
+The harness also initially mistook material-group wrappers for individual planned aisles. The shared
+renderer merges all containments into one wrapper. Verification now rebuilds every captured aisle's
+physical primitives and compares every emitted world-position vertex group at 10 µm quantization.
+The actual three-aisle scene has one wrapper, five material groups and 5,040 vertices. An offline
+positive audit of the retained run passes; controls removing one expected aisle or moving the exported
+wrapper by 10 mm both fail as intended. Evidence:
+`_workspace/walk-performance/six-rack-field-final/2026-11-15T00-09-59-117Z/containment-source-audit.json`
+and `containment-negative-controls.json`. Earlier failed harness runs remain separate from acceptance.
+
+Fresh full Electron → actual six-GPU-rack worker solve → native rendering → stale hide → owned app/
+server shutdown passes at
+`_workspace/walk-performance/six-rack-field-verified/2026-11-15T00-18-15-324Z/desktop-field-review.json`.
+It retains all 7,798 physical instances, checks all three containment shapes despite a hidden preview
+overlay, exact scene/canonical input binding and all six original worker-array hashes, converged
+playback, the actual 2 m batching default and zero diagnostic readbacks. No page errors occur and the
+provided source-project file remains unchanged. The 3.6 m example clear height is preserved; no
+building/default value is assigned from the user's approximate 3–4 m observation.
+Scene SHA256 `5782e16b3d33e2c235398ad2865ded588b3f089b2c179685566965b4561d32d2`,
+field SHA256 `bc84215db5075bf5c51928dfd26e98489e9df137b8b45222e30a6405c9d173c9`,
+input SHA256 `81084c4249275d863f4172be9011624ada27dba318add520d50751cf6862d00a`.
+
+The verified pair then passes both complete walking routes with 4,000 actual GPU tracers playing:
+`_workspace/walk-performance/live-field/2026-11-15T00-22-11-968Z/`. All 20 checks pass; original six
+array hashes, field object/count/source/input identity, geometry and palette remain intact, with zero
+diagnostic readbacks. Playback advances from 0.10 to 43.41 s and is not stationary. Normal / 100%
+at the same 2158×944 output measures aisle mean 16.12 ms / p95 20.94 ms and corridor mean 12.71 ms /
+p95 19.46 ms, including moving reflection work. This includes the live pipeline; it does not isolate
+GPU-compute time or rerun the unchanged kernel's prior numerical-query suite. The five what-if cases
+remain covered by their earlier actual-app evidence, not reclassified as new six-rack runs here.
+
+Temporal motion-video quality, larger facility loads, broader navigation obstacles, upstream coolant
+binding, reference-video comparison and packaged/platform acceptance remain open. The known
+seven-texture Forward+ shutdown warning remains. This submilestone does not complete G6/G7.
+
 ## Primary technical references
 
 - [Godot MIT license](https://godotengine.org/license/)
@@ -1421,3 +1535,5 @@ rendering performance, Omniverse visual parity or complete G3/G7 delivery.
 - [Unscaled mouse motion](https://docs.godotengine.org/en/stable/classes/class_inputeventmousemotion.html)
 - [Viewport 3D scaling](https://docs.godotengine.org/en/stable/classes/class_viewport.html)
 - [ImporterMesh LOD generation](https://docs.godotengine.org/en/stable/classes/class_importermesh.html)
+- [MultiMesh visibility granularity](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html)
+- [Viewport pass statistics and timings](https://docs.godotengine.org/en/stable/classes/class_renderingserver.html)

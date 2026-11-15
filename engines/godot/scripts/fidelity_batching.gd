@@ -1,7 +1,8 @@
 extends RefCounted
 ## Spatially bounded batches; preserve transforms and source identity for each repeated part.
 
-static func apply(root: Node3D) -> Dictionary:
+static func apply(root: Node3D, cell_size_m: float = 2.0) -> Dictionary:
+	assert(is_finite(cell_size_m) and cell_size_m >= 1.0 and cell_size_m <= 16.0)
 	var buckets: Dictionary = {}
 	var before: int = 0
 	for candidate: Node in root.find_children("*", "MeshInstance3D", true, false):
@@ -15,7 +16,7 @@ static func apply(root: Node3D) -> Dictionary:
 				eligible = false; break
 		if not eligible: continue
 		var point: Vector3 = node.global_position
-		var key: String = "%s:%s:%s:%s:%s:%s:%s" % [node.mesh.get_instance_id(), node.material_override.get_instance_id() if node.material_override else 0, node.layers, node.cast_shadow, floori(point.x / 8.0), floori(point.y / 8.0), floori(point.z / 8.0)]
+		var key: String = "%s:%s:%s:%s:%s:%s:%s" % [node.mesh.get_instance_id(), node.material_override.get_instance_id() if node.material_override else 0, node.layers, node.cast_shadow, floori(point.x / cell_size_m), floori(point.y / cell_size_m), floori(point.z / cell_size_m)]
 		if not buckets.has(key): buckets[key] = []
 		buckets[key].append(node)
 	var batches: int = 0; var merged: int = 0
@@ -39,4 +40,4 @@ static func apply(root: Node3D) -> Dictionary:
 			batch.set_meta("aidcInstances", sources); root.add_child(batch)
 			for node: MeshInstance3D in chunk: node.free()
 			batches += 1; merged += chunk.size()
-	return {"before_mesh_nodes": before, "batches": batches, "merged_instances": merged, "spatial_cell_m": 8, "max_instances_per_batch": 256}
+	return {"before_mesh_nodes": before, "batches": batches, "merged_instances": merged, "spatial_cell_m": cell_size_m, "max_instances_per_batch": 256}

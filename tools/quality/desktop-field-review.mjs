@@ -6,12 +6,14 @@ import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
 import { createReferenceProject, inspectSceneGlb, nativeFieldContext, verifyNativeField } from '../../packages/core/src/index.ts';
 import { experimentDigest } from '../../packages/thermal/src/index.ts';
+import {auditContainmentSource} from './containment-source-audit.mjs';
 
-const { values } = parseArgs({ options: { executable: { type: 'string' }, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false }, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
 assert.ok(values.executable, 'Pass --executable pointing to the official Electron development runtime');
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 const data = resolve(output, 'data/projects'); await mkdir(data, { recursive: true });
-const project = createReferenceProject({ pods: 1, racksPerRow: 1, calibrate: false }).project;
+const sourceProject = values.project ? await readFile(resolve(values.project), 'utf8') : null;
+const project = sourceProject ? JSON.parse(sourceProject) : createReferenceProject({ pods: 1, racksPerRow: 1, calibrate: false }).project;
 project.id = 'desktop-field-review'; project.name = 'Desktop solved CFD and what-if acceptance';
 await writeFile(resolve(data, `${project.id}.json`), JSON.stringify(project));
 const env = { ...process.env, AIDC_DESKTOP_USER_DATA: resolve(output, 'user-data'), AIDC_DATA_DIR: data, AIDC_SEED: '0' };
@@ -34,11 +36,14 @@ async function openAndInspect(kind, expected) {
   await page.waitForFunction(() => !document.querySelector('[data-native-open]')?.disabled);
   await page.locator('[data-native-open]').click({ timeout: 90000 });
   console.log(`[desktop CFD] Opening actual native ${kind}`);
-  await waitFor(async () => {
-    const error = page.locator('[data-native-error]');
-    if (await error.count()) throw new Error(await error.textContent());
-    return await page.locator('[data-native-view]').getAttribute('data-native-phase') === 'ready';
-  }, `${kind} native view did not become ready`);
+  // A large immutable export can keep the renderer busy longer than a locator's default 30 s.
+  // Keep one bounded readiness wait, including explicit UI errors, for the actual large fixture.
+  await page.waitForFunction(() => document.querySelector('[data-native-error]') ||
+    ['ready','error'].includes(document.querySelector('[data-native-view]')?.getAttribute('data-native-phase')),
+  null,{timeout:180000});
+  const error=page.locator('[data-native-error]');
+  assert.equal(await page.locator('[data-native-view]').getAttribute('data-native-phase'),'ready',
+    await error.count()?await error.textContent():`${kind} native readiness failed`);
   const info = await page.request.get(`${address}/api/native-view`).then(r => r.json());
   assert.equal(info.active.length, 1);
   const session = await page.request.get(`${address}/api/native-view/sessions/${info.active[0].id}`).then(r => r.json());
@@ -48,6 +53,7 @@ async function openAndInspect(kind, expected) {
   assert.equal(native.field.execution, 'GPU compute + resident state textures'); assert.equal(native.field.diagnostic_readbacks, 0);
   assert.equal(native.field.input_sha256, expected.sha256); assert.equal(native.field.count, 4000);
   assert.equal(native.field.converged, true); assert.ok(native.field.elapsed_seconds > 0);
+  assert.equal(native.statistics.batching.spatial_cell_m,2);
   const bytes = await readFile(resolve(dir, 'scene.glb')), scene = inspectSceneGlb(bytes);
   assert.equal(hash(bytes), session.sourceSha256); assert.equal(scene.review.quality.detailed, true);
   const field = await readFile(resolve(dir, 'field.aidf'));
@@ -55,8 +61,7 @@ async function openAndInspect(kind, expected) {
   assert.deepEqual(nativeFieldContext(decoded.header), scene.analysis);
   assert.deepEqual(arrays(decoded.data).map(rawHash), expected.hashes);
   const containments = scene.gltf.nodes.filter(n => n.extras?.aidcContainment);
-  assert.equal(containments.length, kind === 'containment' ? 0 : 1, `${kind} physical containment geometry`);
-  if (containments.length) assert.ok(containments[0].children.some(i => scene.gltf.nodes[i].mesh !== undefined));
+  const containmentAudit=auditContainmentSource(bytes,scene.gltf,expected.inputs,scene.review.project.hallId,kind==='containment');
   assert.ok(native.statistics.normal_mapped_materials > 0);
   if (previous) {
     assert.equal((await readNative(previous.id)).phase, 'closed');
@@ -64,7 +69,7 @@ async function openAndInspect(kind, expected) {
   }
   await writeFile(resolve(output, `${kind}-native.png`), await readFile(resolve(dir, 'initial.png')));
   await page.screenshot({ path: resolve(output, `${kind}-desktop.png`) });
-  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length };
+  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit };
   cases.push(report); previous = { id: session.id, processId: native.processId };
   await writeFile(resolve(output, 'progress.json'), JSON.stringify(cases, null, 2));
   console.log(JSON.stringify({ kind, input: native.field.input_sha256, adapter: native.adapter, instances: native.statistics.mesh_instances, containmentGeometry: containments.length }));
@@ -99,40 +104,43 @@ try {
   });
   assert.equal(current.snapshotChanged, true, 'Normal input capture was reconstructed after saving its result');
   current.sha256 = await experimentDigest(current.inputs);
+  await writeFile(resolve(output,'normal-worker.json'),JSON.stringify(current,null,2));
   // A hidden preview overlay must not remove real physical containment from a native CFD scene.
   await page.evaluate(() => window.__aidcApp.getState().setOverlays({ containment: false }));
   await page.locator('[data-open-analysis]').click();
   await openAndInspect('current', current);
-  await page.locator('[data-analysis-close]').click();
-  await page.locator('[data-experiments-run]').click();
-  console.log('[desktop CFD] Solving all five actual what-if worker fields');
-  await page.waitForFunction(() => document.querySelectorAll('[data-experiment-status="done"]').length === 5, null, { timeout: 240000 });
-  const bundlePath = resolve(output, 'experiments.json');
-  // Electron owns its native save dialog. Observe its actual DownloadItem and save only into
-  // this isolated review directory; Playwright's browser download event does not acknowledge it.
-  await desktop.evaluate(({ BrowserWindow }, path) => {
-    globalThis.__aidcReviewDownload = 'pending';
-    BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
-      item.setSavePath(path);
-      item.once('done', (_event, state) => { globalThis.__aidcReviewDownload = state; });
-    });
-  }, bundlePath);
-  await page.locator('[data-experiments-export]').click();
-  await waitFor(async () => {
-    const state = await desktop.evaluate(() => globalThis.__aidcReviewDownload);
-    if (['cancelled', 'interrupted'].includes(state)) throw new Error(`Electron field download ${state}`);
-    return state === 'completed';
-  }, 'Electron field download did not complete', 30000);
-  const bundle = JSON.parse(await readFile(bundlePath, 'utf8'));
-  await page.locator('[data-experiment-open="baseline"]').click();
-  // Selecting the baseline invalidates the normal-run native snapshot immediately.
-  await assertStale();
-  for (const item of bundle.cases) {
-    assert.equal(item.status, 'done'); assert.equal(await experimentDigest(item.inputs), item.sha256);
-    if (item.kind !== 'baseline') { await page.locator('[data-experiment-view]').selectOption(item.kind); await assertStale(); }
-    const result = item.result;
-    const typed = { ...result, temperature: Float32Array.from(result.temperature), velocity: Float32Array.from(result.velocity), solid: Uint8Array.from(result.solid), blockedFaces: { x: Uint8Array.from(result.blockedFaces.x), y: Uint8Array.from(result.blockedFaces.y), z: Uint8Array.from(result.blockedFaces.z) } };
-    await openAndInspect(item.kind, { sha256: item.sha256, hashes: arrays(typed).map(rawHash) });
+  if (!values['baseline-only']) {
+    await page.locator('[data-analysis-close]').click();
+    await page.locator('[data-experiments-run]').click();
+    console.log('[desktop CFD] Solving all five actual what-if worker fields');
+    await page.waitForFunction(() => document.querySelectorAll('[data-experiment-status="done"]').length === 5, null, { timeout: 240000 });
+    const bundlePath = resolve(output, 'experiments.json');
+    // Electron owns its native save dialog. Observe its actual DownloadItem and save only into
+    // this isolated review directory; Playwright's browser download event does not acknowledge it.
+    await desktop.evaluate(({ BrowserWindow }, path) => {
+      globalThis.__aidcReviewDownload = 'pending';
+      BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
+        item.setSavePath(path);
+        item.once('done', (_event, state) => { globalThis.__aidcReviewDownload = state; });
+      });
+    }, bundlePath);
+    await page.locator('[data-experiments-export]').click();
+    await waitFor(async () => {
+      const state = await desktop.evaluate(() => globalThis.__aidcReviewDownload);
+      if (['cancelled', 'interrupted'].includes(state)) throw new Error(`Electron field download ${state}`);
+      return state === 'completed';
+    }, 'Electron field download did not complete', 30000);
+    const bundle = JSON.parse(await readFile(bundlePath, 'utf8'));
+    await page.locator('[data-experiment-open="baseline"]').click();
+    // Selecting the baseline invalidates the normal-run native snapshot immediately.
+    await assertStale();
+    for (const item of bundle.cases) {
+      assert.equal(item.status, 'done'); assert.equal(await experimentDigest(item.inputs), item.sha256);
+      if (item.kind !== 'baseline') { await page.locator('[data-experiment-view]').selectOption(item.kind); await assertStale(); }
+      const result = item.result;
+      const typed = { ...result, temperature: Float32Array.from(result.temperature), velocity: Float32Array.from(result.velocity), solid: Uint8Array.from(result.solid), blockedFaces: { x: Uint8Array.from(result.blockedFaces.x), y: Uint8Array.from(result.blockedFaces.y), z: Uint8Array.from(result.blockedFaces.z) } };
+      await openAndInspect(item.kind, { sha256: item.sha256, hashes: arrays(typed).map(rawHash),inputs:item.inputs });
+    }
   }
   await page.locator('[data-analysis-close]').click();
   await page.evaluate(() => window.__aidcApp.getState().update(p => { p.cableColorCodes = { oob: { color: '#123456', meaning: 'QA management' } }; }));
@@ -142,7 +150,8 @@ try {
   await waitFor(() => !alive(previous.processId), 'App shutdown left the native process alive', 5000);
   await assert.rejects(fetch(`${address}/api/health`, { signal: AbortSignal.timeout(1000) }));
   assert.deepEqual(errors, []);
-  const report = { passed: true, output, runtime, errors, exactNormalWorkerCapture: true, allFieldsLossless: true, selectedCasesBound: true, staleHidden: true, appShutdownVerified: true, cases };
+  if(sourceProject)assert.equal(await readFile(resolve(values.project),'utf8'),sourceProject,'Review changed its source project file');
+  const report = { passed: true, output, runtime, errors, sourceProject:values.project?resolve(values.project):null,baselineOnly:values['baseline-only'],exactNormalWorkerCapture: true, allFieldsLossless: true, selectedCasesBound: !values['baseline-only'], staleHidden: true, appShutdownVerified: true, cases };
   await writeFile(resolve(output, 'desktop-field-review.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ passed: true, output, cases: cases.map(c => c.kind) }));
 } catch (error) {

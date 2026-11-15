@@ -104,6 +104,7 @@ var _view_requested: String = ""
 var _mesh_lod_mode: String = "adaptive"
 var _lod_record: Dictionary = {}
 var _lod_options: OptionButton
+var _batch_cell_m: float = 2.0
 var _temperature: Node3D
 var _section_options: OptionButton
 var _section_position: SpinBox
@@ -248,7 +249,7 @@ func _ready() -> void:
 	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
 	add_child(world)
 	_lighting()
-	var batching: Dictionary = Batching.apply(imported)
+	var batching: Dictionary = Batching.apply(imported,_batch_cell_m)
 	statistics.merge(_inspect(imported), true); statistics.batching = batching
 	_navigation = Navigation.new(); add_child(_navigation)
 	_navigation.configure(camera, imported, manifest)

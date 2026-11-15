@@ -39,6 +39,10 @@ this is a full snapshot refresh, not an incremental in-place update.
 Actual Electron development-app verification of the normal worker result plus all five what-if cases:
 `node --import tsx tools/quality/desktop-field-review.mjs --executable /path/electron.exe`.
 This also checks exact array hashes, physical containment changes, stale hiding and app-owned shutdown.
+`--project /path/project.json --baseline-only` tests the actual worker/native baseline on an isolated
+copy of a larger project. It preserves the source file and reports that the five what-if cases were
+not rerun. Containment verification compares all planned aisles' emitted world-position geometry;
+several aisles share one material-grouped visual wrapper, so wrapper count is not an aisle count.
 Packaged-EXE execution remains subject to the separately recorded Windows Device Guard block.
 
 ## Numerical field playback
@@ -393,11 +397,45 @@ do not add new CFD solids or change the hydraulic/network bill of materials.
 
 Other wide browser lines become standard 3D line segments. Instanced
 parts become shared-mesh glTF nodes, avoiding the unsupported `EXT_mesh_gpu_instancing` extension;
-the native viewer rebuilds bounded MultiMesh batches (8 m cells, at most 256 instances each).
+the native viewer rebuilds MultiMesh groups by 2 m world-position cells, at most 256 instances each.
+This improves frustum granularity for repeated hardware; source parts can extend beyond their cell.
 Batching invariants run on the actual rendering backend, including nested rotation/nonuniform scale,
 identity and transparent-material preservation. Viewport captures retain the requested pixel size even
-when the desktop window must be smaller. This is a scene handoff; solved-field playback and live
-updates remain separate milestones in progress.
+when the desktop window must be smaller. Solved-field playback and full snapshot updates are
+described above.
+
+### Walking performance review
+
+```bash
+node tools/quality/walk-performance-review.mjs --engine /path/godot --handoff /path/project.glb --matrix
+node tools/quality/walk-performance-review.mjs --engine /path/godot --handoff /path/project.glb --quality normal --compare-cells
+node tools/quality/walk-performance-review.mjs --engine /path/godot --handoff /path/project.glb --quality high --compatibility --compare-cells
+node tools/quality/walk-performance-review.mjs --engine /path/godot --handoff /path/project.glb --field /path/field.aidf --live-field
+godot --path engines/godot --script res://tests/fidelity_batching_source_test.gd -- --handoff=/path/project.glb --output=/path/batch-source
+```
+
+The review runs sequential native jobs. It derives a GPU aisle and a free side corridor from the
+actual scene and checks the capsule path at 80 mm intervals. The production walking capsule moves
+at 1.4 m/s with test-injected held keys, retaining 1.7 m eye height. It warms for at least 4 s / 120
+drawn frames and waits for initial reflections, then records wall intervals, viewport GPU timings,
+visible/shadow draw/primitive counts, positions and moving reflection preparation without discarding
+slow moving frames. PNG readback/encoding runs after each measured route. Checkpoint PNGs replay
+the recorded metric poses; they are not motion-video frames or proof of temporal image quality.
+
+`--compare-cells` runs 8 / 2 / 8 m groupings; this review override is separate from equipment or solver
+dimensions. The source audit checks every imported instance's original Mesh/Material objects, world
+transform, identity, layer and shadow/GI settings on an actual backend. Near front/rear captures and
+offline before/candidate/repeat image metrics are available through `fidelity_batching_views.gd` and
+`fidelity_batching_pixels.gd`; inspect the images as well as the numeric repeat envelope.
+
+The 7,798-instance representative hall showed lower Normal GPU-aisle wall time with 2 m groups
+(15.82 ms versus 17.63 / 18.27 ms controls), with little change in corridor mean. High remained within
+run variation. Compatibility's aisle improved from 48.73 / 49.20 ms to 35.95 ms. These are AMD Radeon
+8060S measurements at 2158×944, with unchanged base geometry and detail thresholds. They do not
+establish arbitrary facility scale or a guaranteed 60 FPS. Full raw traces and p95/p99/max values
+remain in the review outputs. Viewport GPU time is separate from wall time and may omit external
+compute work. An attached field is paused by default; `--live-field` includes actual playback and
+checks that its immutable numerical arrays and identity survive navigation.
 
 ### Inspection and walkthrough
 
