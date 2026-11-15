@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {cableSegmentDistanceSquared} from '../../apps/web/src/viewer/cablePathClearance.ts';
 export {cableSegmentDistanceSquared} from '../../apps/web/src/viewer/cablePathClearance.ts';
-export const CABLE_PLANNER_SOURCES=['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/cablePathClearance.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/rackServicePassages.ts','apps/web/src/viewer/rackRoofRouting.ts','apps/web/src/viewer/rackDetailModel.ts','apps/web/src/viewer/cableLaneAssignment.ts','packages/core/src/layout/rackDevices.ts','packages/core/src/engines/rackCableView.ts','packages/core/src/layout/rackPortPanel.ts','packages/core/src/layout/serverChassis.ts'] as const;
+export const CABLE_PLANNER_SOURCES=['apps/web/src/viewer/rackCableGeometry.ts','apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/cablePathClearance.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/rackServicePassages.ts','apps/web/src/viewer/cableReservations.ts','apps/web/src/viewer/rackLocalCords.ts','apps/web/src/viewer/rackRoofRouting.ts','apps/web/src/viewer/rackDetailModel.ts','apps/web/src/viewer/cableLaneAssignment.ts','packages/core/src/layout/rackDevices.ts','packages/core/src/engines/rackCableView.ts','packages/core/src/layout/rackPortPanel.ts','packages/core/src/layout/serverChassis.ts'] as const;
 
 export interface CableTrace {key:string;rackId:string;radiusM:number;path:T.Curve<T.Vector3>;port?:string;attachment?:string;roofMinY?:number}
 type Segment={a:T.Vector3;b:T.Vector3;lo:T.Vector3;hi:T.Vector3;owner:number;section:number};

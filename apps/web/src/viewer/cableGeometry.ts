@@ -11,6 +11,27 @@ class RelaxedLead extends THREE.Curve<THREE.Vector3>{
  override getTangent(t:number,target=new THREE.Vector3()){
   target.subVectors(this.end,this.start);target.y-=32*t*(1-t)*(1-2*t)*this.sag;return target.normalize();
  }
+ capsuleSegments(deviation:number,chord:number){const maximumSpeed=this.start.distanceTo(this.end)+16*Math.sqrt(3)/9*Math.abs(this.sag);return Math.max(1,Math.ceil(maximumSpeed/chord),Math.ceil(Math.sqrt(4*Math.abs(this.sag)/deviation)));}
+}
+/** Conservative centreline chords for reservation only. Bezier curves stay in
+ * their control hull. For the quartic slack curve, ||p''|| <= 32*sag, hence the
+ * linear-interpolation error is <= 4*sag*(delta t)^2. Renderer tessellation and
+ * the independent dense clearance audit are unchanged. */
+export function cableCapsulePoints(curve:THREE.Curve<THREE.Vector3>,deviation=.00005,maxChord=.025){
+ if(!Number.isFinite(deviation)||deviation<=0||!Number.isFinite(maxChord)||maxChord<=0)throw new RangeError('Invalid reservation chord bounds');
+ if(curve instanceof RelaxedLead)return curve.getPoints(curve.capsuleSegments(deviation,maxChord));
+ if(curve instanceof THREE.CubicBezierCurve3||curve instanceof THREE.QuadraticBezierCurve3){
+  const controls=curve instanceof THREE.CubicBezierCurve3?[curve.v0,curve.v1,curve.v2,curve.v3]:[curve.v0,curve.v1,curve.v2],points=[controls[0].clone()],target=new THREE.Vector3();
+  const split=(p:THREE.Vector3[],depth:number)=>{
+   const line=new THREE.Line3(p[0],p.at(-1)!),flat=p.slice(1,-1).every(q=>line.closestPointToPoint(q,true,target).distanceTo(q)<=deviation);
+   if(flat&&p[0].distanceTo(p.at(-1)!)<=maxChord){points.push(p.at(-1)!.clone());return;}
+   if(depth>=24)throw new RangeError('Reservation chord subdivision did not converge');
+   const left=[p[0]],right=[p.at(-1)!];let level=p;
+   while(level.length>1){level=level.slice(1).map((q,i)=>q.clone().add(level[i]).multiplyScalar(.5));left.push(level[0]);right.unshift(level.at(-1)!);}
+   split(left,depth+1);split(right,depth+1);
+  };split(controls,0);return points;
+ }
+ return curve.getPoints(Math.max(1,Math.ceil(curve.getLength()/(curve instanceof THREE.LineCurve3?maxChord:.003))));
 }
 /** A patch cord leaves the connector axially, then returns through a side opening into the rack.
  * Guides keep the lead clear of the chassis and corner post; legacy callers retain a relaxed cubic.
@@ -99,8 +120,17 @@ function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THRE
  }
  path.add(new THREE.LineCurve3(current,points.at(-1)!.clone()));return path;
 }
-export function physicalJacketLead(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM);}
-export function physicalJacketPath(jacket:PhysicalRackJacket){const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM);}
+function localCordPath(jacket:PhysicalRackJacket,half:boolean){
+ const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y),cord=jacket.localCord!,p=cord.controls.map(v),path=new THREE.CurvePath<THREE.Vector3>();
+ if(!half){path.add(new THREE.CubicBezierCurve3(p[0],p[1],p[2],p[3]));return path;}
+ const a=p[0].clone().add(p[1]).multiplyScalar(.5),b=p[1].clone().add(p[2]).multiplyScalar(.5),c=p[2].clone().add(p[3]).multiplyScalar(.5),d=a.clone().add(b).multiplyScalar(.5),e=b.clone().add(c).multiplyScalar(.5),mid=d.clone().add(e).multiplyScalar(.5);
+ path.add(cord.end==='a'?new THREE.CubicBezierCurve3(p[0],a,d,mid):new THREE.CubicBezierCurve3(p[3],c,e,mid));return path;
+}
+export const physicalCordKey=(jacket:PhysicalRackJacket)=>jacket.localCord?'local-cord:'+jacket.localCord.id:jacket.key;
+export function physicalCordPath(jacket:PhysicalRackJacket){return jacket.localCord?localCordPath(jacket,false):physicalJacketPath(jacket);}
+export function physicalRackCords(jackets:Iterable<PhysicalRackJacket>){const cords=new Map<string,{key:string;representative:PhysicalRackJacket;ends:PhysicalRackJacket[];path:THREE.CurvePath<THREE.Vector3>}>();for(const j of jackets){const key=physicalCordKey(j),prior=cords.get(key);if(prior)prior.ends.push(j);else cords.set(key,{key,representative:j,ends:[j],path:physicalCordPath(j)});}return cords;}
+export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM);}
+export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM);}
 export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
  const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides,serviceArcHandleM));

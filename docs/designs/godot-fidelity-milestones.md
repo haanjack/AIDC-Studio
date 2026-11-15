@@ -2680,3 +2680,73 @@ support/hose fit remain required work with G2/G6/G7. The remaining sampled jacke
 1,899 in network racks, 264 in CPU racks and 240 in storage racks; the complete-scene gate stays
 failed. Manufacturer limits, original-video equivalence, whole-facility frame rate, Mac and release
 acceptance remain unverified. The existing seven-Texture RID shutdown warning remains.
+
+## G2u: continuous addressed local patch cords
+
+Same-rack patches with two resolved cages now use one continuous, constant-radius cubic cord,
+identified by the actual logical connection key. Previously, two separately drawn leads met in a
+side manager. Both addressed port records remain; their half-curves meet with opposite tangents,
+while the native/detail renderer and clearance audit use the complete cord once. Selecting either
+connection end retains the same complete path and both source sockets. Missing identities, unequal
+jackets, unsupported opposite service faces and insufficient space retain visible fallback geometry
+and an explicit failure instead of guessing a peer or hiding a cable.
+
+The reservation check bounds Bezier deviation by its control hull and the quartic slack curve by
+its second derivative, using at most 50 micrometre centreline deviation and 25 mm chords with an
+additional capsule margin. Independent dense audit sampling and render tessellation are unchanged.
+Local loops retain an axial departure at both plugs, a 2 mm cabinet depth reserve and sampled generic
+curvature guards. These are visual routes, not manufacturer-rated bend or support designs.
+
+`joined-local-service-cords/1` and `aidc.patch-cable-geometry/3` distinguish source cage leads from
+rendered physical cords. The reference has 2,197 cage leads and 3,482 logical addresses, with five
+resolved local cords joining ten cages: 2,192 rendered cords in total. Eight other same-rack logical
+connections still lack a resolved peer model. Their visible endpoints include shared cages, so
+counting only the representative physical record undercounts them. The exported logical count and
+clearance report now retain all eight connection identities. The complete-harness gate also rejects
+unresolved local connections.
+
+`_workspace/local-cord-review/preservation.json` compares every producer record with G2t at source
+SHA256 `b959c62ae2ddf4c7dba07d6f5a0fe50d9b3ef9a3a69d6f7b65accfe6c2f369cf`. All 2,197 records match
+after omitting only the newly added local identity/cord fields. All sockets, metric radii, logical
+addresses, existing guide/roof records and nonlocal rendered paths are preserved. The full planning
+observation there is about 12 seconds under concurrent checks, not a G6 frame-rate acceptance.
+
+Nine affected suites pass 61 tests in total, including the added full-cord tube ends, actual connection
+selection, four rotations plus elevation, unresolved shared-cage identities and bounded reservation
+sampling. The nine-suite run passed 59 tests before the two final selection/count regressions; the
+three affected suites then passed all eleven tests. Full typecheck and production build pass after
+the final logical-count correction.
+
+The preflight whole-jacket audit drops from 2,403 contact pairs to 2,240, retaining a failing
+`--require-clear` exit of 2. Five intended joined pairs now have one physical owner, so this difference
+must not be described as 163 independent geometric repairs. The remaining contacts comprise 1,736
+in network racks, 264 in CPU racks and 240 in storage racks. GPU racks retain all 390 strict complete-
+jacket passes, and all 2,181 planned roof routes pass their separate 1.5 mm/zero-tolerance guard.
+Service, manager and roof overflows remain zero. Local-to-local separation does not certify clearance
+against the other still-failing service leads.
+
+A multi-column service/fan search prototype was rejected: it reduced some service-only contacts but
+exceeded the existing 120-second overview test limit and still left dense-rack contacts. Its files
+and diagnostics remain privately under `_workspace/rack-harness-review/`; its planner and altered
+nonlocal passage geometry are excluded from production. The first native review in
+`_workspace/local-cord-review/qualified/` was also rejected when its assertion exposed the shared-cage
+logical-count issue. Neither prototype is final acceptance. Network/service dressing, the eight
+unresolved logical peers, upstream collector/trunk connectivity and support fit remain required
+work under G2/G6/G7, alongside original-video comparison, broader performance, Mac and release checks.
+
+The final real app/Godot handoff passes at
+`_workspace/local-cord-review/final-qualified/2026-11-15T23-28-01-931Z/viewpoint-review.json`.
+All seven Normal/High/Compatibility captures and five-view control checks pass on Radeon 8060S;
+Forward+ uses Vulkan 1.4.315 and Compatibility uses OpenGL 3.3. Source SHA256 is
+`b45cbfc8f3ed14cbfe0d2881ba53abf9cadc87dab35c9a2ba87ded7d706de87e`, 369,300,220 bytes,
+7,994 mesh instances, 12,484,166 reported triangles, 398 source materials and 100 images at 2158x943.
+The final high aisle, service and front PNGs were inspected. The front blanks remain visible; the
+dense network fan crossings remain visible too. These images do not establish video equivalence.
+
+Eight same-source High close captures pass at
+`_workspace/local-cord-review/close/2026-11-15T23-36-14-137Z/review.json`, including one actual local
+cord in each of the two affected network racks. Camera/source/geometry checks pass while the report
+explicitly retains `sampledSeparationPass:false`. `final-clearance.json` binds the exact final project
+SHA256 `bb3214053817178b7a4076f0c58417c054ade8526014c83843f0e55ca6ff9c74` and all fourteen geometry
+source fingerprints, including the renderer's cord/count logic. Its local-to-local test covers five
+cords only; the complete 2,240-contact gate and eight unresolved logical connections stay failed.

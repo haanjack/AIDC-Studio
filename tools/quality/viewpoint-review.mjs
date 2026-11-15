@@ -107,12 +107,13 @@ try{
   const actualLeads=new Map();
   for(const node of cables){
     const spec=node.extras.aidcCableGeometry;
-    assert.equal(spec.schema,'aidc.patch-cable-geometry/2');assert.equal(spec.representation,'per-cage-jackets-to-cabinet-collectors');
+    assert.equal(spec.schema,'aidc.patch-cable-geometry/3');assert.equal(spec.representation,'per-cage-leads;joined-local-cords;cabinet-collectors');
     assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
     assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
     assert.equal(spec.managerPacking,'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
-    assert.equal(spec.geometryModel,'isolated-gpu-service-shelves/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
-    assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,gpuIds.includes(spec.rackId)?'row-preserving-cubic':'filleted-polyline');
+    assert.equal(spec.geometryModel,'joined-local-service-cords/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
+    assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,gpuIds.includes(spec.rackId)?'row-preserving-cubic':'filleted-polyline+joined-local-cords');
+    assert.equal(spec.cordCount+spec.localCordCount,spec.jacketCount);assert.ok(Number.isInteger(spec.unresolvedLocalConnectionCount)&&spec.unresolvedLocalConnectionCount>=0);
     assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,'capsule-reserved-bends+service-face-collectors');assert.equal(spec.collectorHandoff,'unbound-representative-route');assert.ok(Number.isInteger(spec.roofPlannedCount)&&spec.roofPlannedCount>=0&&spec.roofPlannedCount<=spec.jacketCount);
     assert.ok(node.mesh!==undefined);assert.ok(scene.gltf.meshes[node.mesh].primitives.every(p=>(p.mode??4)===4&&p.attributes.NORMAL!==undefined));
     for(const primitive of scene.gltf.meshes[node.mesh].primitives)assert.ok((scene.gltf.materials[primitive.material].emissiveFactor??[0,0,0]).every(v=>v===0),'Physical cable jacket emits light');
@@ -120,6 +121,8 @@ try{
   }
   assert.deepEqual([...actualLeads.keys()].sort(),[...expectedLeads.keys()].sort());
   for(const [id,keys] of expectedLeads)assert.equal(actualLeads.get(id),keys.size,`${id}: missing/duplicated physical port leads`);
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.localCordCount,0),5);
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.unresolvedLocalConnectionCount,0),8);
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');
   assert.equal(scene.reflections.hallId,project.halls[0].id);

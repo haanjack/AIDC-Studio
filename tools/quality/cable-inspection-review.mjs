@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {analyzeProject,rackCableGroups,inspectSceneGlb} from '../../packages/core/src/index.ts';
 import {CABLE_PLANNER_SOURCES} from './cable-clearance.ts';
 import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '../../apps/web/src/viewer/physicalRackJackets.ts';
+import {physicalRackCords} from '../../apps/web/src/viewer/cableGeometry.ts';
 
 const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'adaptive'},'clearance-report':{type:'string'}}});
 assert.ok(values.project&&values.scene&&values.engine,'Pass --project, --scene (original GLB) and --engine');
@@ -22,13 +23,14 @@ const rack=project.equipment.find(e=>e.id===native.focusId);assert.ok(rack,'Focu
 const physicalCableRecords=source.gltf.nodes.filter(n=>n.extras?.aidcCableGeometry).map(n=>n.extras.aidcCableGeometry);
 const analysis=analyzeProject(project),groups=rackCableGroups(project,analysis,rack.hallId,{rackIds:[rack.id],detail:true,limit:65536});
 assert.equal(groups.omitted,0);
-if(physicalCableRecords.length&&physicalCableRecords.every(s=>s.schema==='aidc.patch-cable-geometry/2')){
+if(physicalCableRecords.length&&physicalCableRecords.every(s=>['aidc.patch-cable-geometry/2','aidc.patch-cable-geometry/3'].includes(s.schema))){
  const all=rackCableGroups(project,analysis,rack.hallId,{detail:true,limit:65536});assert.equal(all.omitted,0);
  const sockets=new Set(all.groups.map(g=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form])));
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ for(const s of physicalCableRecords)if(s.schema==='aidc.patch-cable-geometry/3'){assert.equal(s.cordCount+s.localCordCount,s.jacketCount);}
 }
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);
@@ -48,6 +50,12 @@ const shots=[
  pose('roof-connection-face',v(cablePoints.at(-1)),front(cable).multiplyScalar(.65).addScaledVector(up,.18),cable.port),
  pose('rear-management-bend',v(bmc.socketPoint),front(bmc).multiplyScalar(.55).addScaledVector(up,.08),bmc.port),
 ];
+if(physical){
+ const seen=new Set();for(const cord of physicalRackCords(physical.values()).values()){
+  const j=cord.representative;if(!j.localCord||seen.has(j.group.rackId))continue;seen.add(j.group.rackId);
+  const view=pose(`local-patch-${seen.size}`,cord.path.getPoint(.5),front(j.group).multiplyScalar(.55).addScaledVector(up,.08),cord.ends.map(e=>e.group.port).join(' / '));view.rackId=j.group.rackId;shots.push(view);
+ }
+}
 let routingClearance;
 if(values['clearance-report']){
  const bytes=await readFile(resolve(values['clearance-report'])),report=JSON.parse(bytes);
