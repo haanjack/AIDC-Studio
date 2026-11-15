@@ -8,7 +8,7 @@
 // parts per material and own the materials.
 import * as THREE from 'three';
 import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
-import { ladderTrayGeometry } from '../assets/industrialGeometry.ts';
+import { ladderTrayGeometry,verticalCableLadderGeometry } from '../assets/industrialGeometry.ts';
 
 export interface MeshPart {
   /** material / bucket key of the emitter */
@@ -88,9 +88,21 @@ const ROD_STEP = 2.4;
  */
 export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed?: boolean } = {}): MeshPart[] {
   const out: MeshPart[] = [];
+  const rowAxes=new Map<string,'x'|'y'>();
+  for(const p of byEmitter(prims,'tray')){const axis=barAxis(p);if(p.rowId&&axis&&!rowAxes.has(p.rowId))rowAxes.set(p.rowId,axis);}
   for (const p of byEmitter(prims, 'tray', 'drop')) {
     if (p.emitter === 'drop') {
-      out.push({ mat: 'tray', g: aabbBox(primAabb(p)), primId: p.id });
+      const box=primAabb(p),height=box.max.z-box.min.z;
+      if(p.shape==='bar'&&Math.abs(p.b.x-p.a.x)<EPS&&Math.abs(p.b.y-p.a.y)<EPS&&height>EPS){
+        // A solid proxy hid the cable riser inside this volume, making the roof
+        // branches look severed. Retain its exact envelope with an open ladder.
+        const acrossY=rowAxes.get(p.rowId??'')==='y',width=acrossY?box.max.y-box.min.y:box.max.x-box.min.x,depth=acrossY?box.max.x-box.min.x:box.max.y-box.min.y;
+        for(const part of verticalCableLadderGeometry({width,height,depth},!!o.detailed)){
+          if(acrossY)part.geometry.rotateY(Math.PI/2);
+          part.geometry.translate((box.min.x+box.max.x)/2,box.min.z,-(box.min.y+box.max.y)/2);
+          out.push({mat:'tray',g:part.geometry,primId:p.id});
+        }
+      }else out.push({ mat: 'tray', g: aabbBox(box), primId: p.id });
       continue;
     }
     const axis = barAxis(p);

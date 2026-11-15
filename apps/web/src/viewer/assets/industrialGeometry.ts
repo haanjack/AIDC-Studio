@@ -73,6 +73,27 @@ export function ladderTrayGeometry({ length, width, height }: TrayDimensions, de
   });
 }
 
+/** Open vertical cable ladder: width X, height Y, depth Z, base at Y=0.
+ * Side channels retain the planning envelope; sparse rear rungs leave the
+ * cable route visible instead of representing its whole volume as solid metal. */
+export function verticalCableLadderGeometry({width,height,depth}:{width:number;height:number;depth:number},detailed=true):IndustrialPart[]{
+  if(![width,height,depth].every(v=>Number.isFinite(v)&&v>0))return [];
+  const pieces:THREE.BufferGeometry[]=[],wall=Math.min(.003,width/8,depth/8),fold=Math.min(.012,width/5),rung=Math.min(.012,height/4);
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>{
+    const g=detailed?bevelBox(w,h,d,.0007):new THREE.BoxGeometry(w,h,d);g.translate(x,y,z);pieces.push(g);
+  };
+  for(const side of [-1,1]){
+    box(wall,height,depth,side*(width/2-wall/2),height/2,0);
+    for(const face of [-1,1])box(fold,height,wall,side*(width/2-fold/2),height/2,face*(depth/2-wall/2));
+  }
+  const count=Math.max(2,Math.ceil(height/.25)+1);
+  for(let i=0;i<count;i++)box(width-2*wall,rung,wall,0,rung/2+i*(height-rung)/(count-1),depth/2-wall/2);
+  const prepared=pieces.map(g=>g.index?g.toNonIndexed():g),geometry=metricSurfaceUV(mergeGeometries(prepared,false)!);
+  new Set([...pieces,...prepared]).forEach(g=>g.dispose());
+  geometry.userData={asset:'vertical-cable-ladder',units:'m',openings:true,representation:'generic-unrated-support'};
+  return [{material:'tray',geometry}];
+}
+
 /** A fibre/power route is represented by several actual round jackets, not one emissive ribbon.
  * This is a representative bundle, never an exact cable-count or bend-radius compliance result.
  */

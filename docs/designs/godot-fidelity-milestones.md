@@ -59,6 +59,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2k | Internal rack cable management | Short port service exits, chassis/post guides, internal side channels and roof entries; actual before/after native views and CFD regression | See internal-routing stage below |
 | G2l | Smooth physical cable bends | Curvature/tangent/post-clearance checks, bend-aware tube sampling, relaxed service slack and native exterior review | See cable-bend stage below |
 | G2m | Serviceable GPU-server rears | Shared USB/VGA cutouts, formed panels/pulls, air/DLC fan distinction, actual native variants and unchanged CFD/source contracts | See rear-service stage below |
+| G2n | Open vertical cable drops and close bend inspection | Device-clearance/strand/rung checks, unchanged support envelopes and actual same-source native close views | See cable-inspection stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -2137,3 +2138,69 @@ Compatibility at the G6h path. These presentation captures remain GPU heavy; 60 
 This completes rear-service detail and the associated fallback visibility correction. Rear power
 hardware remains simplified and has no invented PSU inventory. Broader asset/material fidelity,
 original reference-video comparison, G2/G6/G7 and packaged/platform acceptance remain open.
+
+## G2n open vertical drops and cable close inspection
+
+The bend follow-up now samples the complete 3,482 addressed paths against conservative device-body
+envelopes, including the manager and roof sections. The six-rack diagnostic records zero sampled
+body intersections and approximately 3.7 mm minimum jacket-to-body clearance at the rear lead above
+the neighbouring lower server (`_workspace/cable-clearance-review/before.json`). The regression uses
+4 mm nominal sample spacing, also rotates/elevates the 4U liquid and 10U air presets, and checks
+actual seven-strand mesh rings through short/compound bends. G2l's curvature/tangent/post/floor guards
+still pass. Sampling is not a continuous collision proof or manufacturer bend-radius certification.
+
+The first close native study at `native/2026-11-15T07-43-35-287Z/` uses the G2m source `290bf0e0…`.
+Its four views pass the unchanged blank-image/camera/physical-count gates on all three render profiles,
+but visual inspection exposes opaque metal columns hiding the roof cable risers. `trayParts` rendered
+every vertical drop's complete planning AABB as solid metal. These pixels were not accepted as a
+finished physical support merely because the automated image gates passed.
+
+Vertical bar drops now use original open side channels and sparse rear rungs in both geometry modes.
+The channels follow the associated row-tray axis while retaining every original prim envelope; no
+tray/room/rack dimensions, cable path, socket or analysis input changes. Tests verify real ray openings,
+positive rung/rail hits, metric bounds and X/Y row orientation. The existing 2D/3D consistency sweep
+also passes. Seven focused suites pass 63 tests; full typecheck and the production web build pass.
+The final asset suite was rerun after test-resource cleanup (8 checks). The initial typecheck found
+an overly wide rotation-array type in the new test; adding the literal tuple type resolves it.
+
+### Final physical source and actual desktop field
+
+The new scene is SHA256 `a2aeed92019996f30ba823c7e90609cfdc654fe1ed85a8800ce72813b5e7e73f`.
+`source-preservation.json` compares exact geometry accessors, resolved PBR/image/sampler identity and
+world transforms rounded to 1e-9. Of 7,876 physical instances, 7,875 match exactly; the sole old/new
+changed record is `infrastructure-tray`. All server/cable/fixture instances, 101 image payloads,
+collision envelopes, cable conventions, five exported viewpoints and 2158×943 output match.
+Base triangles change 11,289,666 → 11,325,114 (+0.31%); this is not a frame-rate acceptance result.
+
+The actual Electron worker/native review passes at
+`desktop/2026-11-15T07-52-05-793Z/desktop-field-review.json`. All eighteen focus/minimize/re-export/
+stale controls pass, source files are preserved, owned processes shut down and no page errors occur.
+`worker-preservation.json` verifies the same input digest `89fe262a…` and all six pre-change solved
+arrays exactly. Field SHA256 `b2c56e617a559e8450bf8fa239f12475697e4fabe1b09cf7814efb3f1db58897`
+binds the new scene. Ready → actual stale acknowledgements advance GPU field time 7.30 → 34.39 s,
+with zero field diagnostic readbacks. The five what-if cases were not rerun for this support change.
+
+### Same-pose GPU inspection and occlusion control
+
+`tools/quality/cable-inspection-review.mjs` derives a separate SHA-bound pose recipe from the supplied
+project's focused GPU rack. It preserves the original GLB/camera recipe and runs profiles sequentially.
+`final/2026-11-15T07-54-53-433Z/` passes the same four close views on Normal/High/Compatibility on
+AMD 8060S (Vulkan/OpenGL), with identical physical counts and output pixels. Actual final High roof/
+manager images and the Compatibility NIC image were inspected. The fallback is flatter and remains
+a visibility/compatibility path, not photorealism parity.
+
+Some neighbouring branches remain hidden by a side channel at the oblique roof angle. The full-detail
+High control at `full-detail/2026-11-15T07-58-39-486Z/` retains that occlusion: disabling mesh LOD does
+not remove it. Exact-source CPU triangle rays at the affected pixels identify the opaque tray-side
+channel at x=7.44 m (`occluder-rays.json`); the source contains both the patch endpoint and continuing
+trunk. This is not accepted as evidence of missing cable geometry or a reason to remove structural
+rails. A fifth, direct connection-face pose is added and passes the actual High/full study at
+`connection-face/2026-11-15T08-04-47-832Z/`; its PNG was also inspected. Earlier four-view evidence
+is retained with its original poses rather than relabelled as this later five-view run.
+
+All evidence paths in this section are under ignored `_workspace/cable-clearance-review/`.
+These supports and seven-strand trunks are generic visual templates. The visible transition from
+individual jackets to representative bundles remains a fidelity limit; this milestone does not
+certify full per-cord continuity, support/packing capacity, all cable-to-cable clearances, hydraulic
+connection, manufacturer hardware or Omniverse equivalence. Broader dressing, power hardware,
+facility-scale acceptance, original-video comparison and platform/release gates remain open.

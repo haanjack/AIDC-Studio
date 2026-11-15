@@ -567,6 +567,26 @@ can therefore block extra space. This is level-floor navigation, with no stairs,
 or cable collision coverage yet. These proxies are separate from CFD solid and thin-face boundaries.
 Automated render captures disable navigation to preserve their recorded camera.
 
+Cable inspection can derive five close views from a detailed project scene's focused GPU rack:
+NIC service bends, internal manager entry, roof/tray entry, the connection face and rear management. The separate pose
+recipe is bound to the original GLB SHA256; it does not rewrite the exported camera or field binding.
+Profiles run sequentially on the actual GPU, preserve physical counts/output pixels and reject blank
+images. Inspect the resulting PNGs as well: the first roof close view exposed an opaque vertical-drop
+proxy despite passing those automatic checks. Vertical drops now use open side channels and sparse
+rungs within the same planning envelope in both geometry presets.
+
+```bash
+node --import tsx tools/quality/cable-inspection-review.mjs --engine /path/to/godot --project /path/project.json --scene /path/project.glb
+```
+
+The source project must contain the scene's focused rack. The report records both input hashes and
+the matched focus ID; this camera study is not a reconstruction of manufacturer CAD. The cable-bend
+suite checks curvature/tangents, sampled device-body/post clearance, rotated/elevated air and liquid
+presets, and actual representative-strand mesh rings. Support rungs and openings have separate ray
+and metric-envelope tests. These checks are not manufacturer minimum bend-radius certification,
+packing/capacity acceptance or an exhaustive cable-to-cable/support clearance analysis.
+Use `--profiles high --mesh-lod full` for a source-detail control without mesh simplification.
+
 ```bash
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/project.glb --matrix

@@ -1,12 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ladderTrayGeometry, jacketBundleGeometry } from '../../web/src/viewer/assets/industrialGeometry.ts';
+import { ladderTrayGeometry, verticalCableLadderGeometry, jacketBundleGeometry } from '../../web/src/viewer/assets/industrialGeometry.ts';
 import { perforatedPanel } from '../../web/src/viewer/assets/perforatedPanel.ts';
 import { industrialMaterial } from '../../web/src/viewer/assets/surfaceMaps.ts';
 import { findCatalogItem, rackSlotMap } from '../../../packages/core/src/index.ts';
+import type {Prim} from '../../../packages/core/src/index.ts';
 import { rackDetailModel } from '../../web/src/viewer/rackDetailModel.ts';
+import {trayParts} from '../../web/src/viewer/geometry/primMeshes.ts';
 
 describe('portable industrial assets', () => {
+  it.each(['x','y'] as const)('keeps a %s-row drop at its exact planning envelope while exposing its centre',axis=>{
+    const drop:Prim={id:'drop:test',emitter:'drop',cls:'IN-overhead',shape:'bar',a:{x:2,y:3,z:1.5},b:{x:2,y:3,z:2.14},halfW:.06,halfH:.04,layer:'drops',rowId:'r1'};
+    const tray:Prim={...drop,id:'tray:test',emitter:'tray',a:{x:2,y:3,z:2.14},b:{x:axis==='x'?4:2,y:axis==='y'?5:3,z:2.14}};
+    const before=JSON.stringify([drop,tray]);
+    for(const detailed of [false,true]){
+      const all=trayParts([drop,tray],{detailed}),parts=all.filter(p=>p.primId===drop.id),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+      const mesh=new THREE.Mesh(parts[0].g,material);mesh.updateMatrixWorld();
+      const box=new THREE.Box3().setFromObject(mesh),expected=new THREE.Box3(new THREE.Vector3(1.94,1.5,-3.04),new THREE.Vector3(2.06,2.14,-2.96));
+      expect(box.min.distanceTo(expected.min)).toBeLessThan(1e-6);expect(box.max.distanceTo(expected.max)).toBeLessThan(1e-6);
+      const ray=new THREE.Raycaster(axis==='x'?new THREE.Vector3(2,1.7736,-3.2):new THREE.Vector3(1.8,1.7736,-3),axis==='x'?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0));
+      expect(ray.intersectObject(mesh)).toHaveLength(0);
+      all.forEach(p=>p.g.dispose());material.dispose();
+    }
+    expect(JSON.stringify([drop,tray])).toBe(before);
+  });
+  it('leaves vertical cable drops open between sparse rungs in both quality modes',()=>{
+    for(const detailed of [false,true]){
+      const parts=verticalCableLadderGeometry({width:.12,height:.614,depth:.12},detailed),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+      const mesh=new THREE.Mesh(parts[0].geometry,material);mesh.updateMatrixWorld();
+      const size=new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+      expect(size.x).toBeCloseTo(.12,6);expect(size.y).toBeCloseTo(.614,6);expect(size.z).toBeCloseTo(.12,6);
+      // The actual roof branch formerly disappeared into a full .12 m metal box.
+      const ray=new THREE.Raycaster(new THREE.Vector3(0,.2736,-.2),new THREE.Vector3(0,0,1));
+      expect(ray.intersectObject(mesh)).toHaveLength(0);
+      ray.set(new THREE.Vector3(0,.006,-.2),new THREE.Vector3(0,0,1));expect(ray.intersectObject(mesh).length).toBeGreaterThan(0);
+      ray.set(new THREE.Vector3(.059,.2736,-.2),new THREE.Vector3(0,0,1));expect(ray.intersectObject(mesh).length).toBeGreaterThan(0);
+      expect(parts[0].geometry.userData.openings).toBe(true);parts.forEach(p=>p.geometry.dispose());material.dispose();
+    }
+  });
   it('retains every chassis material group when mixing bevelled boxes and perforated faces', () => {
     const item = findCatalogItem('ubb8-oam-dlc-hpr-5x')!, map = rackSlotMap(item, undefined, findCatalogItem);
     const standard = rackDetailModel(item, map, findCatalogItem), detailed = rackDetailModel(item, map, findCatalogItem, true);
