@@ -595,6 +595,24 @@ and metric-envelope tests. These checks are not manufacturer minimum bend-radius
 packing/capacity acceptance or an exhaustive cable-to-cable/support clearance analysis.
 Use `--profiles high --mesh-lod full` for a source-detail control without mesh simplification.
 
+The sampled separation audit also checks curved jacket spans. It records centreline and inside
+bend radius separately, tangent joins, per-rack penetrating pairs and their coordinates. A smooth
+curve can still intersect another jacket; the earlier straight-section guards do not establish this.
+It hashes the project and planner files, leaves project/scene files unchanged, and excludes supports,
+self-intersections, inter-rack spans and representative parent tray trunks. No manufacturer radius
+is inferred from the generic cable model.
+
+```bash
+node --import tsx tools/quality/cable-clearance-review.mjs --project /path/project.json --output _workspace/clearance.json --require-clear
+node --import tsx tools/quality/cable-inspection-review.mjs --engine /path/to/godot --project /path/project.json --scene /path/project.glb --clearance-report _workspace/clearance.json --profiles high
+```
+
+`--require-clear` returns exit code 2 for failed sampled separation or tangent continuity, after
+writing the report. Current six-rack dressing fails separation. Do not treat its PNG/render checks
+as packing acceptance. The optional native witness views validate the report's project/code hashes
+and target the reported locations; they do not reconstruct the supplied GLB's curves. The report's
+failed routing status remains separate from successful rendering/camera checks.
+
 ```bash
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/handoff.json --matrix
 node tools/quality/navigation-review.mjs --engine /path/to/godot --handoff /path/project.glb --matrix

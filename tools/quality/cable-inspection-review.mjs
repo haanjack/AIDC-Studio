@@ -7,7 +7,7 @@ import {parseArgs} from 'node:util';
 import * as THREE from 'three';
 import {analyzeProject,rackCableGroups,inspectSceneGlb} from '../../packages/core/src/index.ts';
 
-const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'adaptive'}}});
+const {values}=parseArgs({options:{project:{type:'string'},scene:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/cable-inspection-review'},profiles:{type:'string',default:'normal,high,compatibility'},'mesh-lod':{type:'string',default:'adaptive'},'clearance-report':{type:'string'}}});
 assert.ok(values.project&&values.scene&&values.engine,'Pass --project, --scene (original GLB) and --engine');
 const profiles=values.profiles.split(',');assert.ok(profiles.length&&new Set(profiles).size===profiles.length&&profiles.every(p=>['normal','high','compatibility'].includes(p)));
 assert.ok(['adaptive','full'].includes(values['mesh-lod']));
@@ -42,6 +42,22 @@ const shots=[
  pose('roof-connection-face',v(cable.points.at(-1)),front(cable).multiplyScalar(.65).addScaledVector(up,.18),cable.port),
  pose('rear-management-bend',v(bmc.socketPoint),front(bmc).multiplyScalar(.55).addScaledVector(up,.08),bmc.port),
 ];
+let routingClearance;
+if(values['clearance-report']){
+ const bytes=await readFile(resolve(values['clearance-report'])),report=JSON.parse(bytes);
+ assert.equal(report.schema,'aidc.cable-clearance/1');assert.equal(report.coordinates,'scene-Y-up');
+ assert.equal(report.projectSha256,hash(projectBytes),'Clearance report project differs from this inspection');
+ for(const file of ['apps/web/src/viewer/cableGeometry.ts','apps/web/src/viewer/physicalRackJackets.ts','apps/web/src/viewer/cableLaneAssignment.ts'])assert.equal(report.geometrySourceFiles?.[file],hash(await readFile(file)),'Clearance report geometry code differs from this checkout');
+ const all=rackCableGroups(project,analysis,rack.hallId,{detail:true,limit:65536});assert.equal(all.omitted,0);
+ const focused=report.rackWitnesses.find(w=>w.a.rackId===rack.id),other=report.rackWitnesses.find(w=>w.a.rackId!==rack.id);
+ for(const [i,witness]of [focused,other].filter(Boolean).entries()){
+  assert.ok(witness.point.length===3&&witness.point.every(Number.isFinite),'Invalid clearance point');
+  const group=all.groups.find(g=>g.rackId===witness.a.rackId&&g.port===witness.a.port);assert.ok(group,'Clearance witness port is absent from this project');
+  const target=new THREE.Vector3().fromArray(witness.point),view=pose(`clearance-witness-${i+1}`,target,front(group).multiplyScalar(.38).addScaledVector(up,.06),`${witness.a.port} / ${witness.b.port}`);
+  view.rackId=group.rackId;shots.push(view);
+ }
+ routingClearance={report:resolve(values['clearance-report']),reportSha256:hash(bytes),sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,penetratingJacketPairs:report.penetratingJacketPairs,geometrySourceFiles:report.geometrySourceFiles,scope:'Current planner diagnostics for this project/code. These are inspection targets, not an audit reconstructed from the supplied GLB mesh.'};
+}
 await mkdir(output,{recursive:true});const posesPath=resolve(output,'poses.json');
 await writeFile(posesPath,JSON.stringify({sourceSha256,projectSha256:hash(projectBytes),shots},null,2));
 const captures=[];
@@ -62,5 +78,5 @@ for(const profile of profiles){
  console.log('[cable inspection] passed '+profile);
 }
 assert.equal(hash(await readFile(scenePath)),sourceSha256);assert.equal(hash(await readFile(projectPath)),hash(projectBytes));
-await writeFile(resolve(output,'review.json'),JSON.stringify({passed:true,project:projectPath,projectSha256:hash(projectBytes),source:scenePath,sourceSha256,shots,meshLod:values['mesh-lod'],physicalCableRecords,output:source.review.output,captures,scope:'Poses derived from the supplied project and matched focus ID. Source files preserved. Render inspection complements sampled geometry tests; it does not certify every cable-to-cable clearance.'},null,2));
+await writeFile(resolve(output,'review.json'),JSON.stringify({passed:true,project:projectPath,projectSha256:hash(projectBytes),source:scenePath,sourceSha256,shots,meshLod:values['mesh-lod'],physicalCableRecords,routingClearance,output:source.review.output,captures,scope:'Passed means render/camera/source checks only. Poses derive from the supplied project; optional clearance witnesses retain their separate failing status. Source files preserved. This does not certify physical cable packing.'},null,2));
 console.log(JSON.stringify({passed:true,output,sourceSha256}));

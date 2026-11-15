@@ -61,6 +61,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2m | Serviceable GPU-server rears | Shared USB/VGA cutouts, formed panels/pulls, air/DLC fan distinction, actual native variants and unchanged CFD/source contracts | See rear-service stage below |
 | G2n | Open vertical cable drops and close bend inspection | Device-clearance/strand/rung checks, unchanged support envelopes and actual same-source native close views | See cable-inspection stage below |
 | G2o | Constant-radius individual rack jackets | Physical cage deduplication, separated metric lanes, selection/rotation tests and native/field refresh | See individual-jacket stage below; upstream harness fidelity remains open |
+| G2p | Curved-jacket fault localization | Sampled segment/capsule distances, bend/inside-radius diagnostics, failing separation gate and actual GPU witness views | Diagnostic milestone verified; physical dressing fails separation and remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -2308,3 +2309,67 @@ This accepts individual rack jackets and the specified straight/vertical routing
 trunks remain representative, shared-cage breakout maps and six upstream cage routes are unverified,
 and curved-span/support clearance is not exhaustive. Manufacturer data, full harness continuity,
 larger facilities, original-video comparison and platform/release acceptance remain open.
+
+## G2p: curved-jacket fault localization (routing acceptance fails)
+
+The user's concern about unnatural bends requires checking thickness through curved spans as well
+as smooth tangents. G2o's straight/vertical guards did not test this. The new read-only
+`tools/quality/cable-clearance-review.mjs` audits the current physical jacket planner, hashes its
+project and three direct geometry sources, and writes diagnostic positions. It does not reconstruct
+curves from a GLB or claim complete manufacturing/collision validation.
+
+`tools/quality/cable-clearance.ts` uses per-rack spatial bins and bounded segment distances after
+an AABB broad phase. Curve centreline samples use nominal 2 mm spacing and straight samples 20 mm;
+circular capsule envelopes retain each jacket's actual radius. A pair is counted once when its
+sampled gap is below -0.2 mm. These are sampled envelope contacts, not exact rendered-mesh
+intersection counts. A gap above the tolerance is not continuous-curve clearance proof. Supports,
+self-intersections, different racks and parent tray trunks are outside this audit.
+
+Curvature diagnostics separately report centreline radius, inside radius (centreline minus jacket
+radius), inside-radius/diameter ratio and tangent joins. Generic cable types do not supply verified
+manufacturer bend limits. Analytic quadratic/cubic derivatives and numerical derivatives for other
+curves prevent a centreline/jacket-radius number from being mistaken for an inside-radius/diameter
+requirement. Empty/non-finite paths and invalid settings are rejected.
+
+The actual preserved six-rack project is
+`_workspace/individual-jackets-review/qualified/2026-11-15T09-16-16-162Z/data/projects/viewpoint-review.json`,
+SHA256 `01598ee744f586df0f506de0270908a27ef3bbf8b8d2cf1dea489209a3ca7855`.
+`_workspace/jacket-curve-review/accepted-source-clearance.json` and `final-clearance.json` are byte
+identical, SHA256 `33ef29d5dd866ef04aa5b8a5574de0d58de768e4ca8b6e685fdece5e4386b073`.
+They report 2,197 jackets, 65,637 penetrating jacket pairs (61,854 service/manager and 3,783 roof),
+minimum sampled gap -6 mm. This counts pairs, not 65,637 separate cables. Tangent continuity passes
+(minimum dot 0.9999999967, maximum join angle 0.004663 degrees), but separation fails. The minimum
+sampled inside-radius/diameter ratio is 2.29463 for the generic RJ45 geometry. It is a diagnostic,
+not a manufacturer compliance result. `--require-clear` actually returns exit code 2 after writing
+this failed report. None of these failures is converted into a completed dressing milestone.
+
+Two routing experiments were rejected. Staggered service exit lengths alone left 64,033 contacts
+in the reference fixture. A larger circular-cubic roof fillet made its 90-degree radius more uniform
+but increased the actual preserved fixture's contacts to 65,828 (4,002 roof contacts). Neither
+experiment changes the accepted planner. Candidate code/reports remain under ignored
+`_workspace/jacket-curve-review/`. The three product geometry source files are unchanged from G2o.
+The next correction must change the shared service/manager routing and reserve space for whole
+jacket thickness, rather than accepting larger arcs or moving an arbitrary common guide.
+
+`cable-inspection-review.mjs --clearance-report` rejects a different project or geometry-source hash
+before launching the renderer. Both negative cases were exercised; results are in
+`report-guard-results.json`. It adds separate focused-rack and network-rack witness views while
+retaining the original five inspection poses and immutable GLB. Diagnostics explicitly remain
+planner targets; a matching report does not assert that an arbitrary supplied GLB was reconstructed.
+
+Actual Godot High/Forward+ rendering passes all seven camera/image/source checks at
+`_workspace/jacket-curve-review/native/2026-11-15T10-13-56-228Z/`, on AMD Radeon 8060S / Vulkan 1.4.315.
+The unchanged visual-qualification GLB is still SHA256
+`5960c5c393022aa1074b245f2fe2267e3d6390e0838d0fd5cc55061c2c17d77b`, at 2158x943 pixels.
+Both witness PNGs were inspected: a GPU-side cable crosses an existing management riser, and the
+network fan converges through shared service space. A successful render report retains
+`routingClearance.sampledSeparationPass: false`; it is not physical routing acceptance.
+The existing seven-texture RID shutdown warning remains. No new CFD solve, geometry change,
+normal/Compatibility refresh, FPS or original-video-equivalence claim is made for this diagnostic
+milestone. G2o's separate solved-field evidence remains identified by its original hashes.
+
+Seven focused suites pass 53 tests, including finite/skew/parallel/degenerate segment cases, a curved
+crossing missed by straight-only checks, pair deduplication, actual radius retention, inside-radius
+conversion, tangent reversal, invalid inputs and the existing jacket/body/post/selection guards.
+Server typecheck, web typecheck and production build pass. Full routing correction, support contacts,
+manufacturer/breakout data and room/engine/reference/release acceptance remain open.
