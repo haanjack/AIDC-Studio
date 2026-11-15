@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {hybridGpuRegions,hybridNicBracket,hybridGpuCoolantPorts,type RackDevice,type rackDevicePortPanel} from '@aidc/core';
 import {bevelBox} from './assets/industrialGeometry.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
+import {rearServerService} from './serverRearService.ts';
 
 export interface ChassisPiece {kind:string;color:string;metalness:number;geometry:THREE.BufferGeometry;face?:'front'|'rear'}
 
@@ -98,35 +99,30 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
     const ring=new THREE.TorusGeometry(.0073,.0013,5,16);add('coolant-band',port.circuit==='supply'?'#467899':'#965652',place(ring,x,y,outM-.006,'front'),.2);
     const valve=new THREE.CylinderGeometry(.0045,.0045,.002,12);valve.rotateX(Math.PI/2);add('coolant-valve','#25343e',place(valve,x,y,outM-.003,'front'),.25);
   }
-  if(cooling==='liquid'){
-    box('rear-liquid-cover','#687984',w*.76,gpu.heightM*.82,.004,0,gpu.z,.003,.65,'rear');
-    for(const x of [-w*.34,w*.34])for(const y of [gpu.z-gpu.heightM*.32,gpu.z+gpu.heightM*.32])screw(x,y,.007,'rear');
-  }
   // Supermicro-like removable fan trays at the rear, with impeller behind a real perforated grille.
   for(const fan of regions.rearFans){
     const {x,z:y,widthM:fw,heightM:fh}=fan,r=Math.min(fw,fh)*.40;
     for(const dx of [-fw/2,fw/2])box('fan-tray-edge','#8d989f',.002,fh,.025,x+dx,y,.008,.65,'rear');
     for(const dy of [-fh/2,fh/2])box('fan-tray-edge','#8d989f',fw,.002,.025,x,y+dy,.008,.65,'rear');
-    const hub=new THREE.CylinderGeometry(r*.19,r*.19,.008,12);hub.rotateX(Math.PI/2);add('fan-hub','#66727b',place(hub,x,y,-.008,'rear'),.5,'rear');
+    // A dark recessed duct prevents the omitted server internals from reading as a
+    // transparent box. It is an exterior-module shadow box, not a thermal boundary.
+    const duct=new THREE.Shape();duct.moveTo(-fw/2,-fh/2);duct.lineTo(fw/2,-fh/2);duct.lineTo(fw/2,fh/2);duct.lineTo(-fw/2,fh/2);duct.closePath();
+    const bore=new THREE.Path();bore.absarc(0,0,r*.99,0,Math.PI*2,true);duct.holes.push(bore);
+    add('fan-duct','#172128',place(new THREE.ExtrudeGeometry(duct,{depth:.030,steps:1,bevelEnabled:false,curveSegments:detailed?16:10}),x,y,.014,'rear'),.08,'rear');
+    const depthCard=new THREE.CircleGeometry(r*.99,detailed?32:20);depthCard.rotateY(Math.PI);
+    add('fan-depth','#080e13',place(depthCard,x,y,-.021,'rear'),.0,'rear');
+    const hub=new THREE.CylinderGeometry(r*.26,r*.22,.009,16);hub.rotateX(Math.PI/2);add('fan-hub','#303c45',place(hub,x,y,-.003,'rear'),.1,'rear');
     for(let blade=0;blade<7;blade++){
-      const angle=blade*Math.PI*2/7,g=new THREE.BoxGeometry(r*.75,r*.23,.002);g.rotateZ(angle+.32);
-      add('fan-impeller','#253139',place(g,x+Math.cos(angle)*r*.5,y+Math.sin(angle)*r*.5,-.010,'rear'),.2,'rear');
+      const shape=new THREE.Shape(),point=(t:number,side:number)=>{const a=.12+t*.66+side*(.27-.04*t),radius=r*(.20+.73*t);return [Math.cos(a)*radius,Math.sin(a)*radius] as const;};
+      const steps=detailed?8:4;
+      for(let j=0;j<=steps;j++){const p=point(j/steps,-1);if(j)shape.lineTo(...p);else shape.moveTo(...p);}
+      for(let j=steps;j>=0;j--)shape.lineTo(...point(j/steps,1));shape.closePath();
+      const g=new THREE.ExtrudeGeometry(shape,{depth:.0012,bevelEnabled:false,steps:1});g.rotateZ(blade*Math.PI*2/7);
+      add('fan-impeller','#27343e',place(g,x,y,-.006,'rear'),.06,'rear');
     }
     box('fan-release','#92765f',fw*.22,.005,.006,x,y+fh*.41,.021,.2,'rear');
     for(const dx of [-fw*.42,fw*.42])screw(x+dx,y-fh*.39,.022,'rear');
   }
-  // Dedicated rear service I/O cluster. BMC opening is cut by rackDetailModel, not painted here.
-  const mgmt=regions.management;
-  for(const dy of [-mgmt.heightM/2,mgmt.heightM/2])box('io-border','#66737c',mgmt.widthM,.002,.006,mgmt.x,mgmt.z+dy,.004,.6,'rear');
-  for(const x of [w*.17,w*.12]){
-    box('rear-usb-shell','#aeb9bf',.014,.012,.008,x,mgmt.z,.004,.7,'rear');
-    for(const dy of [-.003,.003]){box('rear-usb-mouth','#0b151d',.012,.0045,.001,x,mgmt.z+dy,.0085,.05,'rear');box('rear-usb-tongue','#3c617c',.009,.001,.002,x,mgmt.z+dy,.009,.1,'rear');}
-  }
-  box('vga-shell','#aab4bd',.032,.012,.010,w*.02,mgmt.z,.005,.8,'rear');
-  box('vga-insert','#365681',.024,.008,.002,w*.02,mgmt.z,.011,.1,'rear');
-  for(let row=0;row<3;row++)for(let col=0;col<5;col++){
-    const pin=new THREE.CylinderGeometry(.0006,.0006,.0005,5);pin.rotateX(Math.PI/2);add('vga-pin','#151e27',place(pin,w*.02+(col-2)*.0035+(row%2)*.001,mgmt.z+(row-1)*.002,.0125,'rear'),.2,'rear');
-  }
-  for(const dx of [-.019,.019])screw(w*.02+dx,mgmt.z,.011,'rear');
+  result.push(...rearServerService(device,panel,cooling,detailed));
   return result;
 }

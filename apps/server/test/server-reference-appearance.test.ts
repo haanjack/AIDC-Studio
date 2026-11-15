@@ -25,7 +25,7 @@ it('separates the upper external GPU tray from the lower RoCE/IB card tier',()=>
 
 it('keeps rear assist-fan trays in both GPU chassis and adds front coolant couplers only for liquid cooling',()=>{
  const airItem=findCatalogItem('amd-mi355x-air-4x')!,airMap=rackSlotMap(airItem,undefined,findCatalogItem),airDevice=rackDeviceLayout(airItem,airMap,findCatalogItem).devices.find(d=>d.kind==='server')!,airPanel=rackDevicePortPanel(airItem,airDevice,findCatalogItem),air=serverFaceRelief(airDevice,airPanel,'air'),liquid=serverFaceRelief(device,panel,'liquid');
- expect(air.filter(p=>p.kind==='fan-hub'&&p.face==='rear')).toHaveLength(5);expect(liquid.filter(p=>p.kind==='fan-hub'&&p.face==='rear')).toHaveLength(2);expect(air.some(p=>p.kind==='coolant-qd')).toBe(false);
+ expect(air.filter(p=>p.kind==='fan-hub'&&p.face==='rear')).toHaveLength(6);expect(liquid.filter(p=>p.kind==='fan-hub'&&p.face==='rear')).toHaveLength(2);expect(air.some(p=>p.kind==='coolant-qd')).toBe(false);
  expect(liquid.filter(p=>p.kind==='dlc-service-cover')).toHaveLength(4);expect(air.some(p=>p.kind==='dlc-service-cover')).toBe(false);
  const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),ray=new THREE.Raycaster();
  for(const port of airPanel.ports){const rear=port.face==='rear',objects=air.filter(p=>(p.face==='rear')===rear).map(p=>{const mesh=new THREE.Mesh(p.geometry,material);mesh.updateMatrixWorld();return mesh;});ray.set(new THREE.Vector3(port.x,port.z,rear?.15:-.15),new THREE.Vector3(0,0,rear?-1:1));expect(ray.intersectObjects(objects)).toHaveLength(0);}

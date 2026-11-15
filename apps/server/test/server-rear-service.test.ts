@@ -1,0 +1,65 @@
+import {expect,it} from 'vitest';
+import * as THREE from 'three';
+import {hybridGpuRegions,rackDevicePortPanel,findCatalogItem} from '../../../packages/core/src/index.ts';
+import {referenceServerSpec} from '../../web/src/viewer/assets/referenceServers.ts';
+import {rearServerService} from '../../web/src/viewer/serverRearService.ts';
+import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
+import {serverFaceRelief} from '../../web/src/viewer/serverFaceRelief.ts';
+
+const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+const mesh=(geometry:THREE.BufferGeometry)=>{const m=new THREE.Mesh(geometry,material);m.updateMatrixWorld();return m;};
+const bounds=(geometry:THREE.BufferGeometry)=>{geometry.computeBoundingBox();return geometry.boundingBox!;};
+for(const cooling of ['liquid','air'] as const)for(const detailed of [false,true]){
+ it(`${cooling} / detail ${detailed}: keeps actual network mouths and rear cable exits clear`,()=>{
+  const {device,item}=referenceServerSpec(cooling),panel=rackDevicePortPanel(item,device,findCatalogItem),before=JSON.stringify({device,panel,item});
+  const parts=rearServerService(device,panel,cooling,detailed),objects=parts.map(p=>mesh(p.geometry)),ray=new THREE.Raycaster();
+  for(const p of panel.ports.filter(p=>p.face==='rear'))for(const x of [-.42,0,.42])for(const y of [-.42,0,.42]){
+   ray.set(new THREE.Vector3(p.x+x*p.widthM,p.z+y*p.heightM,.08),new THREE.Vector3(0,0,-1));ray.far=.085;
+   expect(ray.intersectObjects(objects),p.name).toHaveLength(0);
+  }
+  for(const p of parts){const b=bounds(p.geometry);expect(b.min.x).toBeGreaterThan(-device.widthM/2);expect(b.max.x).toBeLessThan(device.widthM/2);expect(b.min.y).toBeGreaterThan(-device.heightM/2+.002);expect(b.max.y).toBeLessThan(device.heightM/2-.002);expect(b.max.z).toBeLessThan(.030);expect([...p.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);p.geometry.dispose();}
+  expect(JSON.stringify({device,panel,item})).toBe(before);
+ });
+ it(`${cooling} / detail ${detailed}: cuts USB and VGA through the assembled rear sheet metal`,()=>{
+  const {device,item,map}=referenceServerSpec(cooling),r=hybridGpuRegions(device,cooling),model=rackDetailModel(item,map,findCatalogItem,detailed);
+  const bodies=model.parts.filter(p=>p.geometry.userData.component==='body-server').map(p=>mesh(p.geometry)),ray=new THREE.Raycaster();
+  const rear=-device.frontM+device.depthM;
+  for(const p of r.rearIoOpenings){ray.set(new THREE.Vector3(p.x,device.centerM+p.z,rear+.020),new THREE.Vector3(0,0,-1));ray.far=.025;expect(ray.intersectObjects(bodies),p.kind).toHaveLength(0);}
+  // The small region between the service ports remains real sheet metal.
+  ray.set(new THREE.Vector3(device.widthM*.085,device.centerM+r.hostTray.z,rear+.020),new THREE.Vector3(0,0,-1));expect(ray.intersectObjects(bodies).length).toBeGreaterThan(0);
+  for(const p of model.parts){p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}
+ });
+}
+
+it('fits two rows of large air fan modules in the GPU tier with physical webbing between apertures',()=>{
+ const {device}=referenceServerSpec('air'),r=hybridGpuRegions(device,'air'),fan=r.rearFans;
+ expect(new Set(fan.map(f=>f.z)).size).toBe(2);expect(fan).toHaveLength(6);
+ for(const f of fan){expect(f.widthM).toBeGreaterThan(.10);expect(f.z-f.heightM/2).toBeGreaterThan(r.gpuTray.z-r.gpuTray.heightM/2);expect(f.z+f.heightM/2).toBeLessThan(r.gpuTray.z+r.gpuTray.heightM/2);expect(Math.abs(f.x)+f.widthM/2).toBeLessThan(r.gpuTray.widthM/2);}
+ for(let i=0;i<fan.length;i++)for(const g of fan.slice(i+1))expect(Math.abs(fan[i].x-g.x)>(fan[i].widthM+g.widthM)/2+.005||Math.abs(fan[i].z-g.z)>(fan[i].heightM+g.heightM)/2+.005).toBe(true);
+});
+
+it('makes two single USB mouths and a recessed HD15 female face with real contact bores',()=>{
+ const {device,item}=referenceServerSpec('liquid'),panel=rackDevicePortPanel(item,device,findCatalogItem),parts=rearServerService(device,panel,'liquid',true),r=hybridGpuRegions(device,'liquid');
+ expect(parts.filter(p=>p.kind==='rear-usb-shell')).toHaveLength(2);expect(parts.filter(p=>p.kind==='rear-usb-tongue')).toHaveLength(2);
+ const vga=r.rearIoOpenings.find(p=>p.kind==='vga')!,insert=mesh(parts.find(p=>p.kind==='vga-female-insert')!.geometry),ray=new THREE.Raycaster();ray.far=.02;
+ for(let row=0;row<3;row++)for(let col=0;col<5;col++){ray.set(new THREE.Vector3(vga.x+(col-2)*.00229+(row%2)*.001145,vga.z+(row-1)*.002,.020),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(insert)).toHaveLength(0);}
+ ray.set(new THREE.Vector3(vga.x+.001145,vga.z-.002,.020),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(insert).length).toBeGreaterThan(0);
+ const centres=parts.filter(p=>p.kind==='vga-jackscrew').map(p=>bounds(p.geometry).getCenter(new THREE.Vector3()).x).sort((a,b)=>a-b);expect(centres[1]-centres[0]).toBeCloseTo(.02499,7);
+ const frontMaterial=new THREE.MeshBasicMaterial({side:THREE.FrontSide}),backing=new THREE.Mesh(parts.find(p=>p.kind==='vga-contact-pocket')!.geometry,frontMaterial);backing.updateMatrixWorld();
+ ray.set(new THREE.Vector3(vga.x,vga.z,.020),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(backing).length).toBeGreaterThan(0);frontMaterial.dispose();
+ for(const p of parts)p.geometry.dispose();
+});
+
+it.each(['liquid','air'] as const)('gives %s fan modules open circular ducts, recessed depth and curved blades',cooling=>{
+ const {device,item}=referenceServerSpec(cooling),panel=rackDevicePortPanel(item,device,findCatalogItem),parts=serverFaceRelief(device,panel,cooling,true),r=hybridGpuRegions(device,cooling);
+ const ducts=parts.filter(p=>p.kind==='fan-duct'),backs=parts.filter(p=>p.kind==='fan-depth'),blades=parts.filter(p=>p.kind==='fan-impeller');
+ expect(ducts).toHaveLength(r.rearFans.length);expect(blades).toHaveLength(r.rearFans.length*7);
+ const ray=new THREE.Raycaster();ray.far=.08;
+ for(let i=0;i<ducts.length;i++){
+  const f=r.rearFans[i];ray.set(new THREE.Vector3(f.x,f.z,.04),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(mesh(ducts[i].geometry))).toHaveLength(0);
+  const front=new THREE.MeshBasicMaterial({side:THREE.FrontSide}),back=new THREE.Mesh(backs[i].geometry,front);back.updateMatrixWorld();expect(ray.intersectObject(back)[0].distance).toBeCloseTo(.061,5);front.dispose();
+  ray.set(new THREE.Vector3(f.x+f.widthM*.46,f.z+f.heightM*.46,.04),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(mesh(ducts[i].geometry)).length).toBeGreaterThan(0);
+ }
+ for(const blade of blades){const positions=blade.geometry.attributes.position;expect(positions.count).toBeGreaterThan(60);expect([...positions.array].every(Number.isFinite)).toBe(true);}
+ for(const p of parts)p.geometry.dispose();
+});

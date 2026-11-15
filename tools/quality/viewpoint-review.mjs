@@ -7,7 +7,7 @@ import { _electron as electron } from 'playwright';
 import * as THREE from 'three';
 import { analyzeProject, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
 
-const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},reflections:{type:'boolean',default:false},fixtures:{type:'boolean',default:false}}});
+const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},'fixed-preview':{type:'boolean',default:false},reflections:{type:'boolean',default:false},fixtures:{type:'boolean',default:false}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
 const output=resolve(values.output,new Date().toISOString().replace(/[:.]/g,'-')),data=resolve(output,'data/projects');
 await mkdir(data,{recursive:true});
@@ -69,7 +69,7 @@ function auditFixtures(scene,bytes){
 try{
   desktop=await electron.launch({executablePath:resolve(values.executable),args:[resolve('tools/release/desktop-main.cjs')],cwd:resolve('.'),env,timeout:60000});
   page=await desktop.firstWindow({timeout:60000});await page.waitForURL('http://127.0.0.1:*/**');const address=new URL(page.url()).origin;
-  await page.evaluate(()=>localStorage.setItem('aidc:uiLocale','en'));await page.reload();
+  await page.evaluate(fixed=>{localStorage.setItem('aidc:uiLocale','en');if(fixed)localStorage.setItem('aidc:graphics:v1',JSON.stringify({preset:'balanced',resolution:1,adaptive:false,detailed:false,ao:true,shadows:2048}));},values['fixed-preview']);await page.reload();
   page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/native-view/uploads')){sourceTransfer=request.postDataJSON();console.log('[viewpoints] Scene transfer bytes: '+sourceTransfer.byteLength);}});
   await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});await page.locator('[data-open-analysis]').click();
@@ -148,7 +148,7 @@ try{
     scene.review.views[view].position.forEach((n,i)=>assert.ok(Math.abs(n-report.camera.position[i])<1e-5));
     captures.push(report);
   }
-  const report={passed:true,output,source,sourceTransfer,session,native,metadata,controls,captures,gpuIds,hoseInstances,physicalPatchLeads:Object.fromEntries(actualLeads),fixtureAudit,errors};
+  const report={passed:true,output,source,sourceTransfer,fixedPreview:values['fixed-preview'],session,native,metadata,controls,captures,gpuIds,hoseInstances,physicalPatchLeads:Object.fromEntries(actualLeads),fixtureAudit,errors};
   await writeFile(resolve(output,'viewpoint-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,output,source,instances:native.statistics.mesh_instances,metadata}));
 }catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors,source,sourceTransfer},null,2));throw error;}
 finally{await desktop?.close();}

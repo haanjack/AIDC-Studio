@@ -54,7 +54,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const face=rackFrontPanelGeometry(device.widthM,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:frontPorts),...ventZones]);face.translate(0,device.centerM,faceZ-.002);
   const faceBucket=buckets.get('body-'+device.kind)!;faceBucket.geometries.push(face);
   if(hybrid){
-   const rear=rackFrontPanelGeometry(device.widthM,mh,[...panel.ports.filter(p=>p.face==='rear'),...regions!.rearFans].map(p=>({...p,x:-p.x})));
+   const rear=rackFrontPanelGeometry(device.widthM,mh,[...panel.ports.filter(p=>p.face==='rear'),...regions!.rearFans,...regions!.rearIoOpenings].map(p=>({...p,x:-p.x})));
    rear.rotateY(Math.PI);rear.translate(0,device.centerM,faceZ+device.depthM+.002);faceBucket.geometries.push(rear);
   }
   for(const vent of ventZones){

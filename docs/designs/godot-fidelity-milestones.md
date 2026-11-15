@@ -58,6 +58,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2j | Physical linear-luminaire assets | Metric component/map tests, actual fixture-source/normal/bounds audit, close renders, unchanged non-fixture assets and fresh low-ceiling CFD | See luminaire stage below |
 | G2k | Internal rack cable management | Short port service exits, chassis/post guides, internal side channels and roof entries; actual before/after native views and CFD regression | See internal-routing stage below |
 | G2l | Smooth physical cable bends | Curvature/tangent/post-clearance checks, bend-aware tube sampling, relaxed service slack and native exterior review | See cable-bend stage below |
+| G2m | Serviceable GPU-server rears | Shared USB/VGA cutouts, formed panels/pulls, air/DLC fan distinction, actual native variants and unchanged CFD/source contracts | See rear-service stage below |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -2068,3 +2069,71 @@ this is a visibility correction, not a photorealism or frame-rate acceptance cla
 server-exterior milestone is recorded separately once its final integrated review completes.
 
 API reference: [ReflectionProbe ambient modes and colour energy](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html).
+
+## G2m GPU-server rear service detail
+
+The previous rear had broad flat covers, four USB-like mouths and no matching through-openings in
+the base metal for its fixed USB/VGA service details. The new shared `rearIoOpenings` cuts those
+openings in both chassis and I/O shield. Two single USB-A shells contain recessed tongues/contacts;
+the HD15-shaped VGA has a D-shell, flange, fifteen real contact bores and hex screw locks. Dimensional
+reference, provenance and the limits of this original generic design are in
+[`server-hybrid-chassis.md`](server-hybrid-chassis.md#rear-service-hardware). No manufacturer CAD,
+logos or third-party binaries enter the repository.
+
+Rear host/GPU panels have folded hems, seams, captive screws and curved pulls. Air's larger GPU
+cooling volume uses six large fan modules in two rows; liquid retains its two small assist fans and
+two rear service covers. These are exterior templates, not fan/PSU capacity declarations. Perforated
+guards, circular ducts, curved blade profiles and recessed dark depth cards hide the omitted server
+internals. The cards are visual occlusion, not new CFD boundaries. There is no GPU/CPU cutaway.
+
+The first seven-view gallery under `_workspace/rear-service-review/project/2026-11-15T06-14-22-837Z/`
+is an intermediate candidate, before the final fan-depth and single-sided connector-backing checks.
+Inspection prompted those changes. The Compatibility image failure and its separate lighting fix
+are retained and covered by G6h (`673b8e4`); the blank-image gate was not weakened.
+
+### Final model and source preservation
+
+The five focused TypeScript suites pass 34 tests, including actual assembled rear sheet-metal rays,
+all network-mouth corner/centre clearances, finite/metric bounds, single-sided backing visibility,
+fifteen contact bores, fan duct apertures/depth and air/DLC separation. Original server I/O, cooling
+and cable-bend checks still pass. Full typecheck, then the final web typecheck and web build pass.
+`_workspace/rear-service-review/model-preservation.json` compares actual geometry-buffer/material
+hashes: all 246 liquid and 196 air front relief pieces, logical port panels, catalog values and device
+envelopes match the pre-change models. No front GPU/NIC/host coordinates were moved.
+
+`_workspace/rear-service-review/source-preservation-final.json` includes every physical instance,
+fixture and cable in the actual project. Exact accessor bytes and resolved PBR/image/sampler identity,
+with world transform components rounded to 1e-9, retain 7,720 old records exactly. The 78 old / 156 new
+changed records belong only to `ubb8-oam-dlc-hpr-5x` rack geometry. All 101 image payloads, collision
+envelopes, cable palette, five view poses and 2158×943 output dimensions match. The actual six GPU
+racks keep their original 6OU / five-node population. Physical instances change 7,798 → 7,876 and
+base triangles 11,056,026 → 11,289,666 (+2.11%); no whole-facility performance claim follows from this.
+
+### Final native and field review
+
+`_workspace/rear-service-review/final/review.json` binds the final scene to SHA256
+`290bf0e01ac5d469e768f76d2d633b9e40f102ba6260fd47d1083faa32a5ec1e`. It passes the actual five-view
+normal controls, high rear and Compatibility rear captures, with the same camera/pixels and all
+physical instances retained. The actual final project and both detailed variant PNGs were inspected.
+
+The actual Electron worker/native review at
+`final/field/2026-11-15T06-57-10-538Z/desktop-field-review.json` passes all eighteen focus/minimize/
+export/stale controls, exact scene/field acknowledgement, six lossless solved arrays and app-owned
+shutdown, with no page errors. The original project file is preserved. Worker input digest remains
+`89fe262a149c1858354b15693b4b5e47cb6032f3cc9c3c8a90133a04986db311`; all six arrays match the
+pre-change actual worker run. The packet digest changes to
+`44bbc86b6871ae786cefe7a1c3ce02abd7f64e07a2b3fd73d1c02af33d21c732` because it binds this new
+scene. Native GPU field time advances 7.2980 → 37.9235 s before the final stale acknowledgement,
+with zero field diagnostic readbacks. The five what-if cases were not rerun for this exterior change.
+
+`server-service-review.mjs --channel chrome` exports the two local asset-lab handoffs without opening
+reference videos. It rejects external requests and verifies no reference iframe is present. Final
+inputs under `final-variants/2026-11-15T06-35-01-036Z/` retain liquid 4U / eight nodes and air 10U /
+four nodes, each eight GPUs per node. Actual High renders and native import/metadata/image gates
+pass for both at `final/air-high/2026-11-15T07-00-39-126Z/` and
+`final/liquid-high/2026-11-15T07-01-19-323Z/`, 2085×1650. Air's same final source also passes
+Compatibility at the G6h path. These presentation captures remain GPU heavy; 60 FPS is not asserted.
+
+This completes rear-service detail and the associated fallback visibility correction. Rear power
+hardware remains simplified and has no invented PSU inventory. Broader asset/material fidelity,
+original reference-video comparison, G2/G6/G7 and packaged/platform acceptance remain open.

@@ -63,7 +63,7 @@ Compact and denser custom layouts retain their existing generic layout.
 - Bottom tier: approximately 1U (44.45 mm) CPU/host service tray, front host/storage
   adapters and two representative boot carriers. Rear BMC/USB/VGA occupy this same
   host level. No CPU or GPU internals are drawn; carriers do not add storage capacity.
-- Rear fan templates differ: five larger air modules versus two smaller liquid auxiliary
+- Rear fan templates differ: six larger air modules in two rows versus two smaller liquid auxiliary
   fans, with impellers behind real perforated grilles. These are representative cooling
   details, not a fan/PSU bill of materials. Rear power hardware remains
   simplified; no extra PSUs or power connections are inferred from the visual design.
@@ -79,6 +79,34 @@ Compact and denser custom layouts retain their existing generic layout.
 The asset lab provides **Server** and **Server rear** presets. Browser and Godot export
 the same physical source geometry. Technical import/performance checks do not establish
 Omniverse-equivalent image quality; the aisle's overall visual acceptance remains open.
+
+## Rear service hardware
+
+The rear now has folded cover seams, captive screws and curved tray/fan pulls. Liquid GPU drawers
+use two removable rear service covers; air drawers use a shared bulkhead with six large fan apertures
+in two rows. Fan count is an original exterior template, not a specified cooling capacity or a BOM.
+Perforated guards sit in front of circular ducts and swept blade profiles. A dark recessed depth card
+hides the omitted internals; it does not define a new CFD solid or sealed airflow boundary.
+
+The bottom approximately 1U host tray retains the original BMC/network coordinates and orientation.
+Two single USB-A receptacles have metal shells, recessed tongues and contacts. The HD15-shaped VGA
+receptacle has a separate flange, D-shaped shell, fifteen actual contact bores and two hex screw locks.
+Core `rearIoOpenings` supplies the same USB/VGA openings to the main sheet metal and I/O shield.
+They do not add network addresses, storage, PSU inventory or electrical/thermal capacity. The hardware
+stays inside the chassis width and below 30 mm outward relief, leaving the 35 mm axial cable exits clear.
+
+Public dimensional facts were checked against the complete two-page
+[NorComp high-density female drawing](https://content.norcomp.net/rohspdfs/Connectors/18Y/180/180-YYY-20YLYY1.pdf):
+30.80 mm flange width, 24.99 mm screw centres, 16.34 mm face width and 2.29 mm horizontal contact pitch
+for the 15-position shell. Depth, corner treatment and the remaining hybrid-chassis details are
+original representative geometry; this is not the manufacturer's CAD or a fabrication model.
+The PDF and page renders remain ignored under `_workspace/rear-service-review/`; PDF SHA256
+`87f325f1b075401fece9086379c33334dd083e27bbe4c46b0b7c82f266da18db`.
+
+The front GPU/NIC/host relief, logical port panels, catalog values and device envelopes remain
+byte-identical in the 4U liquid and 10U air model comparison. The actual project keeps its own 6OU
+five-node HPR population. Native source audits and final GPU/CFD review are recorded in the
+[Godot milestone ledger](godot-fidelity-milestones.md).
 
 ## Exterior GPU / NIC separation
 
