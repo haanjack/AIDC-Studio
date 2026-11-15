@@ -94,7 +94,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G5b5 | Desktop field/selected-case binding | Actual Electron normal worker + five what-if fields, lossless hashes, physical containment and stale/exit acknowledgements | Verified in this milestone commit |
 | G5b6 | Native solved temperature sections | Exact grid/solid textures, three orientations, actual GPU depth/colour tests, field controls and desktop stale binding | See temperature-section stage below |
 | G5b7 | Analysis illumination isolation | Shared temperature palette, explicit GI/shadow exclusion and actual physical-reflection positive controls | See analysis-isolation stage below |
-| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2o current + five cases retained; G2q current refresh verified, five new-geometry cases pending |
+| G5b | CFD/what-if and app lifecycle connection | Real app/native handshake, numerical field identity, playback and stale/cancel tests | G2r current + five-case refresh verified; larger acceptance remains open |
 | G6 | Performance and reference iterations | MultiMesh/LOD/culling budgets, measured timings, comparable shots and documented gaps | Pending |
 | G6a | Native 3D resolution control | Actual shader-buffer probes, UI/geometry/camera/GI invariants and same-source scale captures | Verified in this milestone commit |
 | G6b | Runtime mesh LOD and full-detail override | Unchanged source surfaces, actual near-view/UI/CFD invariants and sequential normal/high/Compatibility measurements | See geometry-detail stage below |
@@ -2516,5 +2516,17 @@ photorealism, original-video equivalence, FPS, manufacturer-fit, Mac or release 
 Eleven affected suites pass 87 tests, including the stronger full frame/curvature/body/rotation guards;
 the generated-roof raycast addition also passes in the three-test rack-detail suite. Full typecheck
 and production build pass; server typecheck passes after the raycast addition. The existing seven-
-texture RID shutdown warning remains. The runtime CFD/what-if refresh for this geometry is recorded
-below after its actual completion; previous cases retain their original identities until then.
+texture RID shutdown warning remains.
+
+The actual full worker/native refresh passes at
+`_workspace/roof-passage-review/desktop/2026-11-15T18-50-30-224Z/desktop-field-review.json` for current,
+baseline, load, supply, containment removal and cooling loss. Each case passes all eighteen duplicate-
+preview/focus/minimize/re-export checks, lossless six-array intake and stale hiding; shutdown is
+verified and diagnostic GPU readbacks remain zero. The current scene SHA256 is
+`e15e8b4532babaf3d22ad337fbedcb07910d2ef45895e4120cc67642f2435a4e`, field SHA256
+`114b2ffb102c22ec00c9957e1c9a837c9dda68a5b45f3d574944b0f5b48e86f2`, input SHA256
+`5e22eff153fe87bcb6655932879de355b5ae5a15c8630a203a272bb945ff659d`.
+`numeric-preservation.json` verifies all six arrays match the original G2o arrays in **all six cases**.
+Current worker inputs differ only at project creation/update timestamps; those are omitted only for
+the comparison. Actual case/input/field/scene identities are not normalized or relabelled. All review
+jobs reach terminal results before the next asset milestone starts.
