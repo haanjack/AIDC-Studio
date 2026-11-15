@@ -9,6 +9,12 @@ in a separate native Godot window. In **3D analysis**, choose **Godot → Normal
 resolution and renderer, then **Open Godot**. **Update Godot view** replaces an outdated project
 snapshot; **Close Godot** exits the owned renderer. Changing the design marks the old view stale.
 The graphics selectors do not change equipment dimensions, server heights or numerical grids.
+
+On the verified Compatibility backend, reflection probes use the WorldEnvironment's declared
+colour/energy explicitly when its ambient source is COLOR. Automatic probe ambient mode produced
+black server rears in this case. Forward+ retains automatic environment mode. Both hall and local
+probes expose their effective mode/energy in the native report. This preserves fallback visibility
+without adding lights or changing source materials, and does not replace Forward+'s GI features.
 The native snapshot restores hidden interior walls/ceiling and prepares detailed assets independently
 of the browser preview preset. Initial scene composition and bloom still need visual tuning.
 

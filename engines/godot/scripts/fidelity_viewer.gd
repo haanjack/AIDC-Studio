@@ -446,7 +446,7 @@ func _lighting() -> void:
 	_reflection = probe
 	_reflections = Reflections.new(); add_child(_reflections)
 	_reflections.mode = _reflection_mode
-	_reflections.configure(manifest.get("reflections",{}),camera)
+	_reflections.configure(manifest.get("reflections",{}),camera,environment)
 	_gi_bounds = AABB(probe_position - probe_size / 2.0, probe_size).grow(0.35)
 
 func _build_lights(quality: String) -> void:
@@ -501,6 +501,7 @@ func _set_profile(value: String) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.60, 0.66, 0.74)
 	environment.ambient_light_energy = 0.10 if high else 0.28
+	var reflection_ambient: Dictionary = Reflections.configure_ambient(_reflection,environment,RenderingServer.get_current_rendering_method())
 	environment.glow_enabled = advanced
 	_display_record = Display.apply(environment,_tone_map,_exposure_ev,RenderingServer.get_current_rendering_method())
 	environment.ssao_enabled = advanced
@@ -527,6 +528,7 @@ func _set_profile(value: String) -> void:
 	_texture_record.sampling=_textures.apply_quality(get_viewport(),value,RenderingServer.get_current_rendering_method())
 	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": (not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"])) or bool(_display_record.fallback), "tone_mapper": "AgX" if _display_record.effective == "agx" else "ACES", "display":_display_record, "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
 	features.texture_sampling=_texture_record
+	features.reflection_ambient=reflection_ambient
 	features.light_model_requested = _light_model_requested
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()

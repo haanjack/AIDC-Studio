@@ -83,6 +83,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6e | Native AA choices and sharper High motion | Same-source TAA/FSR2/MSAA4 movies, uncaptured walking traces, actual UI/field/backend checks and desktop startup | See antialiasing stage below; broader aliasing/reference acceptance remains open |
 | G6f | Asset mipmaps and GPU sampling | Original pixels preserved, role-aware pyramids, native GPU pixel controls, same-source timing and solved-field video | See texture-sampling stage below |
 | G6g | Pause duplicate web preview during native viewing | Actual focus/frame/field/image controls, minimized-window observation and unfocused detailed export | See preview-handoff stage below |
+| G6h | Preserve colour ambient lighting in Compatibility probes | Actual backend pixel controls, same-scene probe ablation and visible native air-server rear | See probe-ambient stage below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -2027,3 +2028,43 @@ comparison and packaged/platform acceptance remain open.
 Implementation references: [R3F Canvas frameloop](https://r3f.docs.pmnd.rs/api/canvas),
 [frame hooks and render priority](https://r3f.docs.pmnd.rs/api/hooks). Installed R3F resets its clock
 on a frameloop switch; installed Drei's adaptive monitor samples performance.now intervals.
+
+## G6h Compatibility probe ambient lighting
+
+The GPU-server rear review exposed an actual dark Compatibility image, rejected by the existing
+blank-image gate at `_workspace/rear-service-review/air-compatibility/2026-11-15T06-31-28-644Z/`.
+The failed source was the first rear-service candidate. This was not accepted as a working fallback.
+
+A separate actual OpenGL ablation loads the later fixed physical scene
+`7b44fa0056869ba7621d3056b0c662b6df5a23ad6804403db31b09c26eed67e7` once, retains its camera
+and changes only probe/ambient settings. `_workspace/rear-service-review/ambient-probe/probe.json`
+records local/hall automatic ambient mean 0.000128, no-probe 0.04691 and an explicit hall colour
+source 0.08115. Changing `interior` alone does not recover the image. These are output RGB-derived
+means, not light-meter values. The unshaded diagnostic is a negative control, not a product mode.
+
+The native viewer now supplies the existing WorldEnvironment colour and energy explicitly to hall
+and local ReflectionProbes on Compatibility when the environment source is COLOR. It retains
+environment mode on Forward+ and for other source types. New local probes inherit the current
+environment resource after quality changes. Capture masks, probe budgets, geometry, materials,
+lighting-source records, tone mapping, source fields and physics are unchanged. Native records expose
+the effective probe ambient mode and energy; no extra lights or per-frame readbacks are introduced.
+
+`fidelity_reflection_ambient_test.gd` passes 15 checks on actual OpenGL and 11 on actual Vulkan at
+`_workspace/rear-service-review/ambient-controls-compatibility/` and `ambient-controls-forward/`.
+The Compatibility automatic-probe negative control is 0.000764 versus corrected 0.13875; changing
+the declared energy to 0.1 yields 0.07100. It checks hall/local setup, actual pixels, unchanged source
+values and unchanged camera/material/geometry. Forward+ pre/post pixels are identical at 0.093287.
+Forward+'s automatic irradiance energy response is not asserted by this workaround test: an initial
+broader assertion did not pass even with recapture. The final test keeps that sample visible and
+limits its energy-response gate to the explicit Compatibility path. The existing seven-texture
+Forward+ shutdown warning remains; no general engine/resource-cleanup fix is claimed.
+
+The full later scene passes the unchanged native renderer/blank-image/import/metadata gates at
+`_workspace/rear-service-review/air-compatibility-fixed/2026-11-15T06-50-09-286Z/`, AMD 8060S,
+2085×1650, source SHA above, 732 physical instances and 6,262,916 base triangles. Output mean is
+0.08206, both hall and selected local probes use colour ambient 0.28, and the actual PNG was inspected.
+The fallback is visibly flatter than Forward+ and remains expensive at this presentation resolution;
+this is a visibility correction, not a photorealism or frame-rate acceptance claim. The physical
+server-exterior milestone is recorded separately once its final integrated review completes.
+
+API reference: [ReflectionProbe ambient modes and colour energy](https://docs.godotengine.org/en/stable/classes/class_reflectionprobe.html).
