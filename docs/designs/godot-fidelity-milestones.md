@@ -9,11 +9,10 @@ AIDC Studio의 기존 Three.js·Blender 구현을 이어 Godot 기반 고품질 
 줄인다. 작은 마일스톤마다 테스트와 로컬 커밋을 수행하며, 동급 품질 여부는 비교 증거로
 판단한다. 미검증 항목과 필수 자산·런타임·영상 접근의 부족을 완료로 간주하지 않는다.
 
-This is the authoritative current development objective. The app's older Goal text still names
-Unreal, but it is superseded by the user's explicit Godot choice and their 2026-11-15 correction.
-The available Goal tool can change status only; the displayed objective has not been edited through
-that tool. Do not mark the old goal achieved merely to replace its text. Existing pending outcomes
-and acceptance requirements below remain in scope.
+This is the authoritative current development objective. The user updated the app's Goal to Godot
+and resumed it on 2026-11-16, matching the development direction and this ledger. The earlier Unreal
+wording was not marked achieved to replace it. Existing pending outcomes and acceptance requirements
+below remain in scope.
 
 The user selected a royalty-free desktop application, then explicitly requested Godot, realistic
 lighting/materials/walkthrough, normal and high-performance modes, evaluation of better alternatives,
