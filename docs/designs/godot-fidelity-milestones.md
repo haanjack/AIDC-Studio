@@ -3201,6 +3201,33 @@ impossible. Background preparation and a suitable service-volume/routing design 
 
 The full production cable gate retains 1,736 network contacts, eight unresolved local peers and 66
 unlocated active endpoints; the strict compute and roof scopes still pass. The exact six-case native
-field refresh is pending at implementation commit time. Parent G2/G6/G7, full-facility performance,
+field refresh is accepted below. Parent G2/G6/G7, full-facility performance,
 the initial capture delay, network routing, original-video comparison, non-EIA fit and Mac/release
 requirements remain open. The known seven-Texture RID shutdown warning persists.
+
+The completed field refresh passes at
+`_workspace/candidate-memory-review/desktop/2026-11-16T10-48-10-677Z/desktop-field-review.json`.
+All six current, baseline, load, supply, containment-removal and cooling-loss cases pass all eighteen
+preview/lifecycle checks, lossless six-array intake, stale hiding and verified shutdown. Every actual
+lifecycle file reaches `closed`. Minimized before/after and restored-export queues are zero; ready
+and stale diagnostic GPU readbacks are zero. Every case passes the twenty-rack / 201-device mounting
+audit, fourteen-rack / 168-device host audit and 571-panel blanking audit. Containment removal has
+8,645 mesh instances and zero containment geometry; the other cases have 8,650 instances.
+
+`numeric-preservation.json` verifies matching raw numerical-array hashes for all six arrays in all
+six cases against G2x. The complete normal-input diff contains only the two project timestamps, from
+`2026-11-16T04:56:33.687Z` to `2026-11-16T10:18:59.112Z`. No input field or actual identity is omitted,
+normalized or relabelled. The current-case scene SHA256 is
+`e760a9c13e2852ee8e338a980bd0a32fb69728f1ddb8cb0af5165dee81f4b8e5`, input SHA256
+`58d9b771df4f2898db254f1786bd7f148fd56fa06b745457d8ce63b298c73eb0`, and field SHA256
+`9f431d6a9f2b3f0d4f7b22910524ff80852a250f0adc5bf50914737e24dd121a`.
+Equality concerns the existing rack-envelope CFD solver; per-server ventilation and blanking-gap
+physics are not established by these results.
+
+`completed-verification.json` independently checks all six actual GLB byte hashes, closed identities,
+eighteen checks per case, zero queues/readbacks, all 34 current source fingerprints, unchanged asset
+bindings, the seven recovered captures and diagnostic memory records after implementation commit
+`912a213`. The actual whole-harness gate still exits 2, verified via a direct child-process status in
+`require-clear-exit.json`. The final process inventory finds zero review-owned app/runtime jobs.
+G6i's candidate-storage and field substage is accepted; broader rendering, routing and reference
+acceptance remain open.
