@@ -2977,7 +2977,49 @@ rounds decimal numbers (maximum measured delta about 1.78e-15); the actual befor
 compare exactly. The storage-front and CPU-rear pairs were inspected. The CPU pair includes the
 intentional population change from 1U to 2U, not a pure material comparison at an unchanged device.
 
-The exact six-case app/worker/native field refresh is the next verification step for this source.
+The exact six-case app/worker/native field refresh is accepted below for this source.
 Network routing, unlocated auxiliary/I/O models, mounting fit, full-facility performance, Mac/release,
 original-video access/comparison and parent G2/G6/G7 acceptance remain open. The seven-Texture RID
 shutdown warning persists. These exteriors do not establish Omniverse or manufacturer equivalence.
+
+The final field refresh passes at
+`_workspace/compact-host-review/desktop/2026-11-16T03-58-30-030Z/desktop-field-review.json`.
+All six current, baseline, load, supply, containment-removal and cooling-loss cases pass all eighteen
+preview/lifecycle checks, lossless six-array intake, stale hiding and verified shutdown. All minimized
+before/after and restored-export queues are zero; diagnostic GPU readbacks remain zero at ready and
+stale acknowledgement. All six actual lifecycle files reach `closed`. Each case passes the new
+exported-body/coverage audit for fourteen rack bindings / 168 devices and all physical blanking audits:
+571 panels, reduced from 587 by the corrected node heights/populations. Containment removal has 8,325
+source mesh instances and zero containment geometry; the other cases have 8,330 instances.
+
+`numeric-preservation.json` proves exact equality of all six raw numerical arrays in all six cases
+against G2v. The full normal-input diff contains exactly six changes: the two project timestamps
+(`2026-11-16T02:19:39.067Z` to `2026-11-16T03:33:28.515Z`) and four added catalog fields: CPU
+`compute.nodesPerRack=20` / `formFactor.nodeHeightUnits=2`, storage `compute.nodesPerRack=8` /
+`formFactor.nodeHeightUnits=2`. The complete catalog is present in the captured library. No input
+field is omitted, normalized or relabelled. Actual input/field/case/scene hashes remain distinct.
+Unchanged arrays concern the existing rack-envelope solver; they do not prove resolved per-server
+ventilation or individual blanking-gap physics. The current scene SHA256 is
+`b76e057c0df9445f5078000437f046948dde2de36a0707191d4b8c450f5b622b`, input SHA256
+`997a69b104f54aede6fc5cef39d1134fbcd8535cc155e810fe1d811f4e9663f1`, field SHA256
+`1c855176f69084d3506aa0a7e11cc05b8da41b2555278a9cc9ce0002e27581ee`.
+
+`completed-verification.json` independently checks the six actual GLB byte hashes, closed session
+identities, all eighteen checks, zero queues/readbacks and all twenty-six unchanged source fingerprints
+after implementation commit `64a6292`. Every actual case GLB has schema 3, `compact-host-service-cords/1`,
+496 planned compute fans with zero failures, 390 GPU arches, 2,173 cage leads, 2,168 physical cords,
+five joined local cords and eight unresolved local connections. The full audit remains failed with
+1,736 contacts and 66 unlocated active endpoints. No review-owned app/runtime jobs remain.
+
+A read-only follow-up at `mount-interface-audit.json` measures the remaining mounting gap. Current
+CPU/storage ears reach only 220 mm from centre, about 12.6 mm short of the bolt centres in the
+[RackSolutions Model 119 reference drawing, page 2](https://content.racksolutions.com/data_sheets/Open-Frame-Wall-Mount-Rack_data_sheet_rev3.pdf).
+Current 510 mm blanks are 27.4 mm wider than a 19-inch panel, and their fastener locations differ by
+about 11.4 mm per side from that reference. These measurements are against a prospective reference,
+not an installed-fit certificate. The drawing's opening and hole spacing are rounded inch dimensions.
+The [Dell rack installation guide, page 9 / PDF page 11](https://dl.dell.com/manuals/all-products/esuprt_ser_stor_net/esuprt_poweredge/poweredge-1955_setup%20guide2_en-us.pdf)
+also documents the repeating three-hole U pattern. Existing generic GPU sidewalls can use the full
+510 mm planning envelope too; directly adding narrower rails would intersect those walls. Separate
+body, front-panel and mounting dimensions before adding the missing rail/ear/blanking interfaces,
+while preserving declared catalog envelopes and validating socket/path effects. This audit changes
+no production geometry, saved project or QA input. Parent G2/G6/G7 remain open.
