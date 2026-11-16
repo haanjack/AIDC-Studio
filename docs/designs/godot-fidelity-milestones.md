@@ -84,6 +84,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2v | Reserved CPU/storage service fans | Strict compute-cord separation, native close views and six-case refresh | Reviewed compute scope verified; broader harness acceptance remains open |
 | G2w | Compact host exteriors and node allocation | CPU/storage front/rear hardware, catalog/address conservation and six-case refresh | Reviewed exteriors and field handoff verified; manufacturer equivalence remains open |
 | G2x | Nominal 19-inch mounting interfaces | Actual punched rails/blank slots, mounting states and cord-to-metal checks | See mounting stage below; broader fit/performance/harness acceptance remains open |
+| G2y | Brushed-metal finish without coherent scanlines | Controlled cooling-profile render pairs, exact asset conservation and actual app viewpoints | Reviewed finish verified; broader asset/reference/performance acceptance remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3231,3 +3232,61 @@ bindings, the seven recovered captures and diagnostic memory records after imple
 `require-clear-exit.json`. The final process inventory finds zero review-owned app/runtime jobs.
 G6i's candidate-storage and field substage is accepted; broader rendering, routing and reference
 acceptance remain open.
+
+## G2y: irregular portable brushed-metal finish
+
+The rear close views exposed coherent horizontal lines across metal panels. The old brushed normal
+map used full-width sine waves at seven- and nineteen-pixel periods, with a different physical pitch
+at each resolution. Brushed maps now use three deterministic, periodic, directionally elongated value
+fields. Their original generic height terms use metre units over the existing 120 mm metric UV tile;
+central differences account for texel spacing. The brushed normal scale is consequently one. Roughness
+uses the same irregular fields around the previous .75 base. Base colour, metallic factors and base
+roughness factors retain their values. These are original procedural surfaces, not measured OEM
+finishes. Other surface kinds, including the ribbed coolant-hose corrugations, are preserved.
+
+Three new tests check low coherent-row energy, directional variation, repeat boundaries, portable ORM
+channels/non-colour data and normal-strength stability at 512/1024 pixels. The existing industrial
+asset suite also passes: eleven tests across the two suites. The blanking, rear-service and mounting
+suites pass another twenty-five tests. Full typecheck and production build pass. Runtime validation
+uses that unchanged build; no production source changes follow it.
+
+Evidence is under `_workspace/brushed-finish-review/`. Actual local-app cooling handoffs are in
+`server-handoff/2026-11-16T11-18-30-626Z/`. Liquid SHA256 is
+`d745bdb63ddfaa71929ee00e9b348ccd78e97e8a15f753dab7b95155e1100471`; air SHA256 is
+`4c04cd87cf7200a06085fcb7cabef2a46a54b1edc29c16ef985ce7357a243040`.
+`source-comparison.json` verifies exact meshes/accessors, every geometry payload, node transforms,
+camera/output/lighting and all other material properties against the G2x handoffs. Only the brushed
+normal/roughness image payloads and normal scales change. All twenty-nine other texture bindings and
+encoded payloads in each handoff remain exact. All binary views are accounted for.
+
+Both cooling variants pass native Normal, High and OpenGL Compatibility matrices in
+`server-native/2026-11-16T11-19-17-612Z/`. `native-comparison.json` binds six before/after pairs with
+identical 2085 x 1650 output, camera, engine, lights, quality, geometry statistics, LOD policy and cable
+colours. The earlier G2x baseline renders are explicitly reused, unedited. Both before/after High
+images for liquid and air were inspected: panel-wide repetitive lines are reduced and fan/port/rail
+geometry remains visible. High actually uses Forward+, SDFGI, SSAO, SSIL and SSR on Radeon 8060S;
+Compatibility records its OpenGL fallbacks. All native texture intake reports preserve mip zero and
+report no preparation failures. Diagnostic GPU means for liquid/air are 23.8/42.4 ms in Normal,
+105.0/131.9 ms in High and 58.4/141.4 ms in Compatibility. These measurements do not establish a
+performance improvement, smooth motion or whole-facility FPS acceptance.
+
+The actual desktop app handoff, five native viewpoint controls and seven Normal/High/Compatibility
+captures pass in `qualified/2026-11-16T11-22-52-041Z/`. Its 410,739,676-byte GLB SHA256 is
+`d05011b11e5ac1248ba095dfce551b1d26049f6e0aae349f5ada008c6e6cfaad`, with 8,650 mesh instances,
+677 meshes, 613 source materials and 98 images. Against G6i, all 2,175 geometry payloads and all mesh,
+accessor, node and transform records are exact except the explicitly recorded project revision:
+`2026-11-16T10:18:59.112Z` versus `2026-11-16T11:22:52.045Z`. Exactly two texture payloads change;
+the other ninety-six resolved texture bindings/payloads are exact. The original files and actual
+hashes remain distinct. The aisle and front High images were inspected; the front retains installed
+blanking panels without covering occupied server faces or cable sockets. The actual app native session
+reaches `closed`. The field/CFD six-case refresh from G6i is not rerun or relabelled in this material
+stage. Exact geometry conservation establishes asset preservation, not finer ventilation physics.
+`completed-verification.json` independently verifies all six before/after source byte hashes, all
+thirteen current captures, texture intake, the closed session and the final source-file fingerprints.
+The final process inventory finds zero review-owned native/app jobs; the user's preview remains open.
+
+This finish substage is accepted. G2/G6/G7, dark/detail balance, manufacturer-level exterior precision,
+original-video comparison, non-EIA fit, Mac/release and full-facility performance remain open. The
+previous full-harness gate still records 1,736 network contacts, eight unresolved local peers and 66
+unlocated active endpoints; this stage makes no new wiring-clearance claim. The known Texture RID
+shutdown warning remains. No Omniverse-equivalence claim follows from these controlled material views.

@@ -8,6 +8,26 @@ export type SurfaceKind = 'powder' | 'brushed' | 'galvanized' | 'epoxy' | 'ribbe
 export const RIBBED_HOSE_REPEAT_M = 16*.0035;
 const cache = new Map<string, { normal: THREE.Texture; roughness: THREE.Texture }>();
 
+/** Periodic value noise: neighbouring tiles share their values and first derivatives.
+ * Elongated cells give short, irregular brush marks rather than full-width sine bands.
+ */
+function periodicGrain(columns: number, rows: number, seed: number) {
+  const values = new Float32Array(columns * rows);
+  for (let i = 0; i < values.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    values[i] = seed / 4294967296 - .5;
+  }
+  const phaseX = (seed & 65535) / 65536 * columns, phaseY = (seed >>> 16) / 65536 * rows;
+  return (u: number, v: number) => {
+    const x = u * columns + phaseX, y = v * rows + phaseY, ix = Math.floor(x), iy = Math.floor(y);
+    const sx = x - ix, sy = y - iy, fx = sx * sx * (3 - 2 * sx), fy = sy * sy * (3 - 2 * sy);
+    const x0 = ix % columns, x1 = (ix + 1) % columns, y0 = (iy % rows) * columns, y1 = ((iy + 1) % rows) * columns;
+    const a = values[y0 + x0] * (1 - fx) + values[y0 + x1] * fx;
+    const b = values[y1 + x0] * (1 - fx) + values[y1 + x1] * fx;
+    return a * (1 - fy) + b * fy;
+  };
+}
+
 export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
   const key = `${kind}:${resolution}`;
   const cached = cache.get(key);
@@ -15,22 +35,31 @@ export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
   const roughness = new Uint8Array(resolution * resolution * 4);
   const normal = new Uint8Array(roughness.length);
   const height = new Float32Array(resolution * resolution);
+  const grain = kind === 'brushed' ? [periodicGrain(24, 160, 2749), periodicGrain(8, 48, 7193), periodicGrain(64, 96, 6101)] : null;
   let seed = 2749;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   for (let y = 0; y < resolution; y++) for (let x = 0; x < resolution; x++) {
     const noise = random() - .5;
-    const striation = Math.sin(y * Math.PI * 2 / 7) * .3 + Math.sin(y * Math.PI * 2 / 19) * .12;
     const spangle = Math.sin(x * .061 + Math.sin(y * .037) * 3) * Math.cos(y * .049 + Math.cos(x * .043) * 2);
-    height[y * resolution + x] = kind === 'brushed' ? striation + noise * .1 : kind === 'galvanized' ? spangle * .2 + noise * .08 : noise * .25;
+    height[y * resolution + x] = kind === 'galvanized' ? spangle * .2 + noise * .08 : noise * .25;
     const value = Math.round(THREE.MathUtils.clamp((kind === 'ribbed-rubber' ? .92 : .75) + noise * .16 + (kind === 'galvanized' ? spangle * .14 : 0), 0, 1) * 255);
     const i = (y * resolution + x) * 4;
     // glTF-compatible packed ORM: green = roughness, blue = full metalness multiplier.
     roughness.set([255, value, 255, 255], i);
+    if (grain) {
+      const u = (x + .5) / resolution, v = (y + .5) / resolution;
+      const fine = grain[0](u, v), medium = grain[1](u, v), cross = grain[2](u, v);
+      // Original generic finish, not an OEM scan. Height is in metres over the
+      // same 120 mm tile used by metricSurfaceUV; both resolutions keep its scale.
+      height[y * resolution + x] = fine * .000016 + medium * .000006 + cross * .000003;
+      roughness[i + 1] = Math.round(THREE.MathUtils.clamp(.75 + fine * .10 + medium * .08 + cross * .04, 0, 1) * 255);
+    }
   }
   for (let y = 0; y < resolution; y++) for (let x = 0; x < resolution; x++) {
     const dx = height[y * resolution + (x + 1) % resolution] - height[y * resolution + (x + resolution - 1) % resolution];
     const dy = height[((y + 1) % resolution) * resolution + x] - height[((y + resolution - 1) % resolution) * resolution + x];
-    const n = (kind === 'ribbed-rubber' ? new THREE.Vector3(Math.cos(x/resolution*Math.PI*32)*.65,dy*.08,1) : new THREE.Vector3(-dx, -dy, 1)).normalize();
+    const slopeScale = kind === 'brushed' ? resolution / (.12 * 2) : 1;
+    const n = (kind === 'ribbed-rubber' ? new THREE.Vector3(Math.cos(x/resolution*Math.PI*32)*.65,dy*.08,1) : new THREE.Vector3(-dx * slopeScale, -dy * slopeScale, 1)).normalize();
     normal.set([Math.round((n.x * .5 + .5) * 255), Math.round((n.y * .5 + .5) * 255), Math.round((n.z * .5 + .5) * 255), 255], (y * resolution + x) * 4);
   }
   const texture = (data: Uint8Array, suffix: string) => {
@@ -64,7 +93,7 @@ export function industrialMaterial(kind: SurfaceKind, color: THREE.ColorRepresen
   const material = new THREE.MeshPhysicalMaterial({
     color, metalness, roughness: kind === 'brushed' ? .38 : kind === 'epoxy' ? .42 : kind === 'ribbed-rubber' ? .9 : .62,
     roughnessMap: maps.roughness, metalnessMap: maps.roughness, normalMap: maps.normal,
-    normalScale: new THREE.Vector2(kind === 'ribbed-rubber' ? .8 : .18, kind === 'ribbed-rubber' ? .8 : .18),
+    normalScale: new THREE.Vector2(kind === 'ribbed-rubber' ? .8 : kind === 'brushed' ? 1 : .18, kind === 'ribbed-rubber' ? .8 : kind === 'brushed' ? 1 : .18),
     clearcoat: kind === 'powder' || kind === 'epoxy' ? .15 : 0,
     clearcoatRoughness: .4,
   });
