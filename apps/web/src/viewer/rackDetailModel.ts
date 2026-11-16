@@ -15,6 +15,7 @@ import {rackBlankingLayout} from './rackBlanking.ts';
 import {compactHostRelief} from './compactHostRelief.ts';
 import {mountingPlate,mountingBolt,rackDeviceMountingRelief} from './rackMountingHardware.ts';
 import {rackMountingModel} from './rackMountingModel.ts';
+import {networkServiceBand} from './rackNetworkProfile.ts';
 
 /** Original cabinet with open front/rear inspection. Placement/U map and cable sockets share one source. */
 export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE,blanking=true):EquipmentModel{
@@ -41,7 +42,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // A separate thin roof skin sits above the top equipment space. The deep
  // perimeter folds carry the frame; a 35 mm solid centre slab intersected the
  // uppermost populated device and its connector exits.
- add('frame','#27323c',w-.09,.002,d,0,h-.0085,0,.25);
+ const networkBand=networkServiceBand(item);
+ add('frame','#27323c',networkBand?.roofPlateWidthM??w-.09,.002,d,0,h-.0085,0,.25);
  for(const x of [-w/2+.007,w/2-.007])add('frame','#27323c',.014,.035,d,x,h-.025,0,.25);
  for(const z of [-d/2+.0175,d/2-.0175])add('frame','#27323c',w,.035,.035,0,h-.025,z,.25);
  for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);
@@ -163,6 +165,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const geometry=mergeGeometries(prepared,false);new Set([...prepared,...bucket.geometries]).forEach(g=>g.dispose());
   if(geometry)geometry.userData.component=key;
   if(geometry&&mounting.state&&(key==='frame'||key.startsWith('server-mount-')||key.startsWith('blanking-')))geometry.userData.aidcRackMounting={...mounting.state,component:key};
+  if(geometry&&key==='frame'&&networkBand)geometry.userData.aidcNetworkCableEntries={schema:'aidc.network-cable-entries/1',...networkBand};
   if(geometry&&key.startsWith('body-')&&hostExteriors.some(d=>'body-'+d.kind===key))geometry.userData.aidcHostExterior={schema:'aidc.host-exterior/1',basis:'generic-host-exterior',devices:hostExteriors.filter(d=>'body-'+d.kind===key),scope:'Exterior carrier blanks and closed power-service covers; no added drive/PSU inventory, capacity or manufacturer CAD claim.'};
   if(geometry&&key==='body-network'&&managedSwitches.length)geometry.userData.aidcManagedSwitchExterior={schema:'aidc.managed-switch-exterior/1',basis:'generic-managed-copper',devices:managedSwitches,scope:'Declared access/uplink counts and separate management interface; original generic port locations, not manufacturer CAD or a validated breakout map.'};
   if(geometry&&key.startsWith('blanking-'))geometry.userData.aidcRackBlanking={...rackBlanking,component:key};

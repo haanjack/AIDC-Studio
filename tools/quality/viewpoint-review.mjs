@@ -7,6 +7,7 @@ import { _electron as electron } from 'playwright';
 import * as THREE from 'three';
 import { analyzeProject, cableViewRows, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
 import { physicalJacketKey, RACK_CABLE_GEOMETRY_MODEL } from '../../apps/web/src/viewer/physicalRackJackets.ts';
+import {networkServiceBand} from '../../apps/web/src/viewer/rackNetworkProfile.ts';
 
 const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},'fixed-preview':{type:'boolean',default:false},reflections:{type:'boolean',default:false},fixtures:{type:'boolean',default:false}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
@@ -109,15 +110,16 @@ try{
   const actualLeads=new Map();
   for(const node of cables){
     const spec=node.extras.aidcCableGeometry;
+    const network=spec.networkRouteCount>0,band=network?networkServiceBand(findCatalogItem(project.equipment.find(r=>r.id===spec.rackId).catalogId)):undefined;
     assert.equal(spec.schema,'aidc.patch-cable-geometry/3');assert.equal(spec.representation,'per-cage-leads;joined-local-cords;cabinet-collectors');
     assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
     assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
-    assert.equal(spec.managerPacking,computeIds.includes(spec.rackId)?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
-    assert.equal(spec.geometryModel,RACK_CABLE_GEOMETRY_MODEL);assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
-    assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,gpuIds.includes(spec.rackId)?'row-preserving-cubic':computeIds.includes(spec.rackId)?'capsule-reserved-fillets':'filleted-polyline+joined-local-cords');
-    assert.equal(spec.plannedFanCount,computeIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.fanReservationFailures,0);assert.ok(computeIds.includes(spec.rackId)?spec.maximumServiceColumns>=1&&spec.maximumServiceColumns<=2:spec.maximumServiceColumns===0);
+    assert.equal(spec.managerPacking,network?'source-row-grid':computeIds.includes(spec.rackId)?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
+    assert.equal(spec.geometryModel,RACK_CABLE_GEOMETRY_MODEL);assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,network?band.widthM:.0145);assert.equal(spec.networkRouteFailures,0);
+    assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,network?'elliptic-source-grid':gpuIds.includes(spec.rackId)?'row-preserving-cubic':computeIds.includes(spec.rackId)?'capsule-reserved-fillets':'filleted-polyline+joined-local-cords');
+    assert.equal(spec.plannedFanCount,computeIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.fanReservationFailures,0);assert.ok(network?Number.isInteger(spec.networkRouteCount)&&spec.networkRouteCount<=spec.jacketCount&&spec.maximumServiceColumns>=1&&spec.maximumServiceColumns<=spec.networkRouteCount:computeIds.includes(spec.rackId)?spec.maximumServiceColumns>=1&&spec.maximumServiceColumns<=2:spec.maximumServiceColumns===0);
     assert.equal(spec.cordCount+spec.localCordCount,spec.jacketCount);assert.ok(Number.isInteger(spec.unresolvedLocalConnectionCount)&&spec.unresolvedLocalConnectionCount>=0);
-    assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,'capsule-reserved-bends+service-face-collectors');assert.equal(spec.collectorHandoff,'unbound-representative-route');assert.ok(Number.isInteger(spec.roofPlannedCount)&&spec.roofPlannedCount>=0&&spec.roofPlannedCount<=spec.jacketCount);
+    assert.equal(spec.roofOverflows,0);assert.equal(spec.roofRouting,network?'concentric-side-grid':'capsule-reserved-bends+service-face-collectors');assert.equal(spec.collectorHandoff,'unbound-representative-route');assert.ok(Number.isInteger(spec.roofPlannedCount)&&spec.roofPlannedCount>=0&&spec.roofPlannedCount<=spec.jacketCount);
     assert.ok(node.mesh!==undefined);assert.ok(scene.gltf.meshes[node.mesh].primitives.every(p=>(p.mode??4)===4&&p.attributes.NORMAL!==undefined));
     for(const primitive of scene.gltf.meshes[node.mesh].primitives)assert.ok((scene.gltf.materials[primitive.material].emissiveFactor??[0,0,0]).every(v=>v===0),'Physical cable jacket emits light');
     actualLeads.set(spec.rackId,(actualLeads.get(spec.rackId)??0)+spec.leadCount);

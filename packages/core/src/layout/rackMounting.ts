@@ -1,10 +1,11 @@
 import type {CatalogItem} from '../model/types.ts';
+export const EIA_RENDER_INTERFACE={openingM:.450,panelWidthM:.4826,holeSpacingM:.4651,railWidthM:.022,sheetM:.002,railReturnM:.0015,railTabOffsetM:.002} as const;
 
 /** Nominal original 19-inch rendering interface, informed by RackSolutions
  * Model 119 and Dell's repeating-U drawing. Not an OEM rail/load certificate. */
 export function rackMountingProfile(item:CatalogItem,frame:{pitchM:number;baseM:number;heightM:number;fitted:boolean},units:number){
  if(item.formFactor?.rack!=='eia-310-19')return undefined;
- const openingM=.450,panelWidthM=.4826,holeSpacingM=.4651,railWidthM=.022,sheetM=.002;
+ const {openingM,panelWidthM,holeSpacingM,railWidthM,sheetM}=EIA_RENDER_INTERFACE;
  const railCenterX=openingM/2+railWidthM/2,deckTopM=Math.max(.003,Math.min(.041,frame.baseM-.002));
  const reasons:string[]=[];
  if(frame.fitted||Math.abs(frame.pitchM-.04445)>1e-8)reasons.push('unit-pitch');

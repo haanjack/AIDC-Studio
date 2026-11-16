@@ -4,7 +4,8 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {_electron as electron} from 'playwright';
-import {inspectSceneGlb} from '../../packages/core/src/index.ts';
+import {analyzeProject,inspectSceneGlb,rackCableGroups,resolveCatalog} from '../../packages/core/src/index.ts';
+import {networkServiceBand} from '../../apps/web/src/viewer/rackNetworkProfile.ts';
 
 const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},project:{type:'string'},output:{type:'string',default:'_workspace/project-handoff-review'}}});
 assert.ok(values.executable&&values.engine&&values.project,'Pass --executable, --engine and --project');
@@ -29,12 +30,18 @@ try{
  const managedSwitches=scene.gltf.nodes.flatMap(n=>n.extras?.aidcManagedSwitchExterior?.devices??[]);
  for(const device of managedSwitches){assert.ok(device.ports.length>0);assert.equal(new Set(device.ports.map(p=>p.name)).size,device.ports.length);assert.ok(device.ports.every(p=>p.basis==='generic'));}
  const expectedIssues=new Map(),records=scene.gltf.nodes.map(n=>n.extras?.aidcCableGeometry).filter(Boolean);
+ const catalog=resolveCatalog(project),equipment=new Map(project.equipment.map(e=>[e.id,e])),analysis=analyzeProject(project),networkCages=new Set();
+ const renderedHall=scene.review.project?.hallId;assert.ok(project.halls.some(h=>h.id===renderedHall),'Missing rendered-hall identity');
+ for(const g of rackCableGroups(project,analysis,renderedHall,{detail:true,portsOnly:true,limit:65536}).groups){const rack=equipment.get(g.rackId),item=rack&&catalog.items.get(rack.catalogId);if(item&&networkServiceBand(item)&&g.routing!=='local'&&g.deviceEnvelope)networkCages.add(JSON.stringify([g.rackId,g.socketPoint,g.termination.form]));}
+ const actualNetworkRoutes=records.reduce((sum,r)=>sum+(r.networkRouteCount??0),0);assert.equal(actualNetworkRoutes,networkCages.size,'Missing/duplicated structured network-grid cords');
+ for(const r of records)if(r.networkRouteCount){const band=networkServiceBand(catalog.items.get(equipment.get(r.rackId).catalogId));assert.equal(r.managerPacking,'source-row-grid');assert.equal(r.serviceFan,'elliptic-source-grid');assert.equal(r.roofRouting,'concentric-side-grid');assert.ok(Math.abs(r.managerWidthM-band.widthM)<1e-12);assert.ok(Number.isInteger(r.networkRouteFailures)&&r.networkRouteFailures>=0&&r.networkRouteFailures<=r.networkRouteCount);}
+ const entries=scene.gltf.nodes.map(n=>n.extras?.aidcNetworkCableEntries).filter(Boolean);if(actualNetworkRoutes)assert.ok(entries.length>0,'Missing actual roof-entry geometry metadata');for(const entry of entries){assert.equal(entry.schema,'aidc.network-cable-entries/1');assert.equal(entry.roofPlateWidthM,.470);}
  for(const r of records)for(const issue of r.portSpeedIssues??[]){const value={rackId:r.rackId,...issue};expectedIssues.set(JSON.stringify([value.rackId,value.port,value.linkGbps,value.portGbps]),value);}
  assert.deepEqual(native.port_speed_issues,[...expectedIssues.values()]);
  const image=await readFile(resolve(directory,'initial.png'));assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[scene.review.output.width,scene.review.output.height]);
  await writeFile(resolve(output,'native.png'),image);await page.screenshot({path:resolve(output,'desktop.png')});
  await desktop.close();desktop=undefined;const closed=JSON.parse(await readFile(resolve(directory,'state.json'),'utf8'));assert.equal(closed.phase,'closed');assert.equal(closed.sourceSha256,session.sourceSha256);assert.deepEqual(errors,[]);
- const sum=k=>records.reduce((total,r)=>total+(r[k]??0),0),report={passed:true,scope:'Actual project/native handoff only. No CFD solve, cable-clearance pass, image equivalence or performance acceptance is implied.',source,sourceSha256:session.sourceSha256,sourceProject:resolve(values.project),output,native,closed,errors,routingAcceptance:'not-established',routingDiagnostics:{roofOverflows:sum('roofOverflows'),serviceOverflows:sum('serviceOverflows'),unresolvedLocalConnections:sum('unresolvedLocalConnectionCount'),portSpeedIssues:[...expectedIssues.values()]}};
+ const sum=k=>records.reduce((total,r)=>total+(r[k]??0),0),report={passed:true,scope:'Actual project/native handoff only. No CFD solve, cable-clearance pass, image equivalence or performance acceptance is implied.',source,sourceSha256:session.sourceSha256,sourceProject:resolve(values.project),output,native,closed,errors,routingAcceptance:'not-established',routingDiagnostics:{networkRoutes:actualNetworkRoutes,networkRouteFailures:sum('networkRouteFailures'),roofEntryPrototypeNodes:entries.length,roofOverflows:sum('roofOverflows'),serviceOverflows:sum('serviceOverflows'),unresolvedLocalConnections:sum('unresolvedLocalConnectionCount'),portSpeedIssues:[...expectedIssues.values()]}};
  await writeFile(resolve(output,'project-handoff-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,source,sourceSha256:session.sourceSha256,instances:native.statistics.mesh_instances,diagnostics:report.routingDiagnostics,output}));
 }catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors},null,2));throw error;}
 finally{await desktop?.close();}

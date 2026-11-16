@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
-import {rackRoofPath,type RackRoofRoute} from './rackRoofRouting.ts';
+import {rackRoofPath,metricCablePath,type RackRoofRoute} from './rackRoofRouting.ts';
+import type {Vec3} from '@aidc/core';
 /** Small visual service slack with zero endpoint slope, retaining the adjoining
  * fillets' tangents. This is a geometric hanging shape, not a tension solver. */
 class RelaxedLead extends THREE.Curve<THREE.Vector3>{
@@ -129,11 +130,11 @@ function localCordPath(jacket:PhysicalRackJacket,half:boolean){
 export const physicalCordKey=(jacket:PhysicalRackJacket)=>jacket.localCord?'local-cord:'+jacket.localCord.id:jacket.key;
 export function physicalCordPath(jacket:PhysicalRackJacket){return jacket.localCord?localCordPath(jacket,false):physicalJacketPath(jacket);}
 export function physicalRackCords(jackets:Iterable<PhysicalRackJacket>){const cords=new Map<string,{key:string;representative:PhysicalRackJacket;ends:PhysicalRackJacket[];path:THREE.CurvePath<THREE.Vector3>}>();for(const j of jackets){const key=physicalCordKey(j),prior=cords.get(key);if(prior)prior.ends.push(j);else cords.set(key,{key,representative:j,ends:[j],path:physicalCordPath(j)});}return cords;}
-export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v));}
-export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v));}
-export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number,fanWaypoints?:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
+export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);if(jacket.serviceRoute)return metricCablePath(jacket.serviceRoute.segments);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v));}
+export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v),jacket.serviceRoute?.segments);}
+export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number,fanWaypoints?:THREE.Vector3[],serviceSegments?:readonly Vec3[][]):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
- const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides,serviceArcHandleM,fanWaypoints));
+ const path=new THREE.CurvePath<THREE.Vector3>();path.add(serviceSegments?metricCablePath(serviceSegments):rackPatchLead(points,guides,serviceArcHandleM,fanWaypoints));
  const rest=roof?rackRoofPath(roof):roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;

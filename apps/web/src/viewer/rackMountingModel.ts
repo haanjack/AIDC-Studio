@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {rackDeviceLayout,RackMountingProfile} from '@aidc/core';
+import {EIA_RENDER_INTERFACE} from '@aidc/core';
 import type {ModelPart} from './models.ts';
 import type {RackBlankingLayout} from './rackBlanking.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
@@ -41,9 +42,10 @@ export function rackMountingModel(layout:ReturnType<typeof rackDeviceLayout>,bla
   const direction=rear?-1:1,depth=rear?profile.rearM:profile.frontM,x=side*profile.railCenterX;
   const apertures=holes.map(y=>({x:direction*(side*profile.holeSpacingM/2-x),z:y-center,widthM:profile.squareHoleM,heightM:profile.squareHoleM}));
   const g=rackFrontPanelGeometry(profile.railWidthM,height,apertures);if(rear)g.rotateY(Math.PI);g.translate(x,center,-depth-direction*.003);put('rail',g);
-  box('rail-return',.0015,height,.024,side*(profile.openingM/2+profile.railWidthM+.00075),center,-depth+direction*.011);
+  const railReturn=EIA_RENDER_INTERFACE.railReturnM;
+  box('rail-return',railReturn,height,.024,side*(profile.openingM/2+profile.railWidthM+railReturn/2),center,-depth+direction*.011);
   // The tabs stay inside the roof-skin edge, leaving the side cable gutters open.
-  for(const y of [low+.001,high-.001])box('rail-tab',.022,.002,.024,side*(profile.railCenterX+.002),y,-depth+direction*.009);
+  for(const y of [low+.001,high-.001])box('rail-tab',.022,.002,.024,side*(profile.railCenterX+EIA_RENDER_INTERFACE.railTabOffsetM),y,-depth+direction*.009);
   for(let u=0;u<=profile.units;u++)box('unit-mark',.004,.00035,.0002,side*(profile.openingM/2+profile.railWidthM-.0025),profile.unitBaseM+u*profile.pitchM,-depth-direction*.0032);
  }
  for(const {side,rear,y}of nuts.values()){

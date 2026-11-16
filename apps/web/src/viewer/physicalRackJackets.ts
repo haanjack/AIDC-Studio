@@ -6,13 +6,14 @@ import {physicalJacketPath} from './cableGeometry.ts';
 import {packRackLocalCords} from './rackLocalCords.ts';
 import {packRackComputePassages} from './rackComputePassages.ts';
 import {packRackComputeFans} from './rackComputeFans.ts';
+import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute} from './rackNetworkRoutes.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='managed-switch-service-cords/1';
+export const RACK_CABLE_GEOMETRY_MODEL='elliptic-network-service-cords/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];end:'a'|'b'};localCordFailure?:string;
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];end:'a'|'b'};localCordFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -26,7 +27,8 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[],localConnectionKeys:group.localConnectionKey?[group.localConnectionKey]:[]});
  }
  const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
- packRackServicePassages(project,[...jackets.values()].filter(j=>!computeKeys.has(j.key)));
+ packNetworkSurfaceRoutes(project,jackets.values());
+ packRackServicePassages(project,[...jackets.values()].filter(j=>!computeKeys.has(j.key)&&!j.serviceRoute));
  packRackComputePassages(project,compute);
  packRackLocalCords(project,jackets.values());
  packRackComputeFans(project,compute);
@@ -71,6 +73,7 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
    endpoint.z=handoff;
   });
  }
- packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])})));
+ packSurfaceRoofRoutes(project,jackets.values());
+ packRackRoofRoutes(project,[...jackets.values()].filter(j=>!j.serviceRoute),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])})));
  return jackets;
 }

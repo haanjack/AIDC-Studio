@@ -16,8 +16,11 @@ function applyCached(all:PhysicalRackJacket[],cached:CachedRoof[]){
 const v=(p:Vec3)=>new T.Vector3(p.x,p.y,p.z);
 const curves=(segments:readonly Vec3[][])=>segments.map(p=>p.length===2?new T.LineCurve3(v(p[0]),v(p[1])):new T.CubicBezierCurve3(v(p[0]),v(p[1]),v(p[2]),v(p[3])));
 export function rackRoofPath(route:RackRoofRoute){
+ return metricCablePath(route.segments);
+}
+export function metricCablePath(segments:readonly Vec3[][]){
  const path=new T.CurvePath<T.Vector3>(),three=(p:Vec3)=>new T.Vector3(p.x,p.z,-p.y);
- for(const p of route.segments)path.add(p.length===2?new T.LineCurve3(three(p[0]),three(p[1])):new T.CubicBezierCurve3(three(p[0]),three(p[1]),three(p[2]),three(p[3])));
+ for(const p of segments)path.add(p.length===2?new T.LineCurve3(three(p[0]),three(p[1])):new T.CubicBezierCurve3(three(p[0]),three(p[1]),three(p[2]),three(p[3])));
  return path;
 }
 type Sample={a:T.Vector3;b:T.Vector3;radius:number;lo:T.Vector3;hi:T.Vector3};

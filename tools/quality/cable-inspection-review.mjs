@@ -29,9 +29,9 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>['aidc.patch-cable
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1','compact-host-service-cords/1','managed-switch-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1','compact-host-service-cords/1','managed-switch-service-cords/1','elliptic-network-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
  for(const s of physicalCableRecords)if(s.schema==='aidc.patch-cable-geometry/3'){assert.equal(s.cordCount+s.localCordCount,s.jacketCount);}
- for(const s of physicalCableRecords)if(s.plannedFanCount!==undefined){assert.ok(Number.isInteger(s.fanReservationFailures)&&s.fanReservationFailures>=0&&s.fanReservationFailures<=s.plannedFanCount);assert.ok(s.maximumServiceColumns>=0&&s.maximumServiceColumns<=2);}
+ for(const s of physicalCableRecords)if(s.plannedFanCount!==undefined){assert.ok(Number.isInteger(s.fanReservationFailures)&&s.fanReservationFailures>=0&&s.fanReservationFailures<=s.plannedFanCount);assert.ok(s.networkRouteCount?s.maximumServiceColumns>=1&&s.maximumServiceColumns<=s.networkRouteCount:s.maximumServiceColumns>=0&&s.maximumServiceColumns<=2);}
 }
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);

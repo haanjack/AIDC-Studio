@@ -85,6 +85,9 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2w | Compact host exteriors and node allocation | CPU/storage front/rear hardware, catalog/address conservation and six-case refresh | Reviewed exteriors and field handoff verified; manufacturer equivalence remains open |
 | G2x | Nominal 19-inch mounting interfaces | Actual punched rails/blank slots, mounting states and cord-to-metal checks | See mounting stage below; broader fit/performance/harness acceptance remains open |
 | G2y | Brushed-metal finish without coherent scanlines | Controlled cooling-profile render pairs, exact asset conservation and actual app viewpoints | Reviewed finish verified; broader asset/reference/performance acceptance remains open |
+| G2z | Managed-switch port banks and reusable project validation | Actual catalog-driven app handoff and High close inspection | `f1e8fa2`; dense network dressing remains open |
+| G2aa | Component-level routing diagnosis | Actual curve-role attribution and selected-rack/full failed reports | `32f1f0c`; diagnostic acceptance only |
+| G2ab | Ordered network side grids and complementary roof bends | Strict grid/metal guards, actual app handoff, controlled High comparison and Compatibility capture | Reviewed grid verified; 85 whole-harness contacts and upstream continuity remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3476,3 +3479,62 @@ appearance have not yet been qualified. Obstacle-aware local-patch variants curr
 connections and are also unaccepted. These records determine the next geometry work, not final
 asset fidelity or whole-harness acceptance. No CFD, native-frame or video-equivalence refresh is
 implied by this diagnostic change.
+
+## G2ab — ordered network side grids and complementary roof bends (2026-11-17 KST)
+
+The source-row prototype is now typed production geometry for supported nominal EIA network racks.
+Exact device centre/height comes from the resolved U envelope, not an inferred rack-unit pitch.
+Source sockets, physical jacket diameter, logical addresses and unsupported shared-cage identities
+remain intact. Missing envelopes, non-EIA interfaces and cabinets without sufficient nominal side
+space retain the legacy route. No manufacturer cabinet, cable-support or bend certification is implied.
+
+The service band clears the actual rail returns and tabs: 250–285 mm from the centre of a 600 mm
+cabinet, rather than the rejected prototype's 244.3 mm inner edge. Sources preserve their ordering
+within device rows, use an axial height transition, a constant-height elliptic fan, nested side returns
+and upward turns. Exact constructed components carry semantic roles for clearance diagnostics.
+Complementary concentric roof bends translate each grid towards the cabinet collector. Supported
+network cabinets now have an actual 470 mm centre roof sheet and open side entries; existing
+perimeter folds remain. Both the exported geometry and metadata describe these generic entries.
+Collectors remain explicitly `unbound-representative-route`; upstream trunk continuity is unfinished.
+
+`_workspace/network-dressing-review/final-clearance.json` records 2,183 physical cords and 85
+penetrating pairs, down from 1,974. The full strict command still exits 2. Its remaining deepest-pair
+roles are 40 local-patch/service-fan, 28 manager-transition/vertical-manager, 16 legacy-tail/manager-
+transition and one manager-transition/service-fan. These are not accepted as a clear whole harness.
+The new grid subset contains 1,284 cords with zero sampled contacts at 1.5 mm curved-chord spacing
+and zero penetration tolerance. Minimum sampled inside bend radius/diameter is about 2.278, not a
+manufacturer limit. Roof overflow is zero and tangent continuity passes.
+
+`product-metal.json` independently checks those same 1,284 grid cords against actual body, rail,
+blanking, shell and roof-entry triangles, with true radii plus a conservative 25 micrometre curve
+bound. All four reviewed network racks have zero contacts. This excludes unsupported local/fallback
+cords and does not certify solid containment, tray supports or a complete installed harness.
+`non-network-preservation.json` verifies exact equality of 886 non-network geometry/radius/control
+records against the previous orchestration. GPU, CPU/storage and the local-cord builder are unchanged.
+
+Forty-seven scoped tests pass across network grids, physical jackets, compute/local cords, mounting,
+overview depth and curve-section attribution. Checks cover source endpoints/tangents, full thickness,
+strict separation, actual metal, four rotations/elevation, low-tray failure preservation and legacy
+fallbacks. Full typecheck/build pass. No numerical CFD rerun was needed for this visual geometry
+change; earlier field evidence retains its own source/input hashes.
+
+The actual Electron project handoff passes in
+`handoff/2026-11-16T15-21-31-104Z/project-handoff-review.json`. Its real GLB SHA256 is
+`b95f3cd75d94741434ef8bc3b8783be8adc500e3c44fa93c7623e4fd58ee1c6b`, with 8,719 imported
+instances. Hashes, PBR data, output, diagnostics and closed session state pass. The same unchanged
+source passes six High/Forward+ captures and one Normal/OpenGL Compatibility capture on AMD Radeon
+8060S at 2158 x 944. Compatibility correctly uses ambient GI and nine spot lights without the
+unsupported SDFGI/SSAO/SSIL/SSR/glow features. Native images were inspected. The initial high-angle
+roof shot was obstructed; refined close shots expose open entries and the unfinished upstream ends.
+
+`comparison.html` displays untouched before/after native PNGs at the exact preserved B-rack camera,
+same High renderer, resolution, lighting and texture settings. Texture preparation times are retained
+as measurements, not settings or FPS. The static comparison page was checked for image loading and
+layout; the 3D images themselves come from Godot. `completed-verification.json` records actual file,
+planner/native source and image hashes, metal results and the retained failed whole-harness scope.
+
+Fourteen 100G-on-declared-10G speed conflicts, 45 unlocated ends and two unsupported shared-cage
+connections remain explicit. Cable supports, local crossings, continuous upstream collection and
+the overly uniform cable appearance require further work. The existing Texture RID shutdown warning
+persists. This grid substage is verified; full G2/G6/G7, original-video comparison, photorealistic
+asset precision, motion performance, Mac and release acceptance remain open.
