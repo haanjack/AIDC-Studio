@@ -7,13 +7,14 @@ import {packRackLocalCords} from './rackLocalCords.ts';
 import {packRackComputePassages} from './rackComputePassages.ts';
 import {packRackComputeFans} from './rackComputeFans.ts';
 import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute} from './rackNetworkRoutes.ts';
+import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='elliptic-network-service-cords/1';
+export const RACK_CABLE_GEOMETRY_MODEL='reserved-network-local-cords/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];end:'a'|'b'};localCordFailure?:string;
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -75,5 +76,6 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
  }
  packSurfaceRoofRoutes(project,jackets.values());
  packRackRoofRoutes(project,[...jackets.values()].filter(j=>!j.serviceRoute),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])})));
+ packNetworkLocalCords(project,jackets.values());
  return jackets;
 }

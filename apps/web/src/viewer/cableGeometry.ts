@@ -122,10 +122,11 @@ function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THRE
  path.add(new THREE.LineCurve3(current,points.at(-1)!.clone()));return path;
 }
 function localCordPath(jacket:PhysicalRackJacket,half:boolean){
- const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y),cord=jacket.localCord!,p=cord.controls.map(v),path=new THREE.CurvePath<THREE.Vector3>();
- if(!half){path.add(new THREE.CubicBezierCurve3(p[0],p[1],p[2],p[3]));return path;}
- const a=p[0].clone().add(p[1]).multiplyScalar(.5),b=p[1].clone().add(p[2]).multiplyScalar(.5),c=p[2].clone().add(p[3]).multiplyScalar(.5),d=a.clone().add(b).multiplyScalar(.5),e=b.clone().add(c).multiplyScalar(.5),mid=d.clone().add(e).multiplyScalar(.5);
- path.add(cord.end==='a'?new THREE.CubicBezierCurve3(p[0],a,d,mid):new THREE.CubicBezierCurve3(p[3],c,e,mid));return path;
+ const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y),cord=jacket.localCord!,segments=(cord.segments??[cord.controls]).map(p=>p.map(v)),path=new THREE.CurvePath<THREE.Vector3>(),add=(p:THREE.Vector3[])=>path.add(new THREE.CubicBezierCurve3(p[0],p[1],p[2],p[3]));
+ if(!half){segments.forEach(add);return path;}
+ const count=segments.length,middle=Math.floor(count/2),selected=cord.end==='a'?segments.slice(0,middle):segments.slice(middle+(count%2));
+ if(count%2){const p=segments[middle],a=p[0].clone().add(p[1]).multiplyScalar(.5),b=p[1].clone().add(p[2]).multiplyScalar(.5),c=p[2].clone().add(p[3]).multiplyScalar(.5),d=a.clone().add(b).multiplyScalar(.5),e=b.clone().add(c).multiplyScalar(.5),mid=d.clone().add(e).multiplyScalar(.5);if(cord.end==='a')selected.push([p[0],a,d,mid]);else selected.unshift([mid,e,c,p[3]]);}
+ if(cord.end==='b')selected.reverse().forEach(p=>add([...p].reverse()));else selected.forEach(add);return path;
 }
 export const physicalCordKey=(jacket:PhysicalRackJacket)=>jacket.localCord?'local-cord:'+jacket.localCord.id:jacket.key;
 export function physicalCordPath(jacket:PhysicalRackJacket){return jacket.localCord?localCordPath(jacket,false):physicalJacketPath(jacket);}

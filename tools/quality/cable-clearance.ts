@@ -8,6 +8,7 @@ export const CABLE_PLANNER_SOURCES=[
  'apps/web/src/viewer/rackDensePassages.ts',
  'apps/web/src/viewer/rackNetworkRoutes.ts',
  'apps/web/src/viewer/rackNetworkProfile.ts',
+ 'apps/web/src/viewer/rackNetworkLocalCords.ts',
  'apps/web/src/viewer/fanSampleCache.ts',
  'apps/web/src/viewer/rackCableGeometry.ts',
  'apps/web/src/viewer/cableGeometry.ts',

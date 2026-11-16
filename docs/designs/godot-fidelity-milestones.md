@@ -88,6 +88,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2z | Managed-switch port banks and reusable project validation | Actual catalog-driven app handoff and High close inspection | `f1e8fa2`; dense network dressing remains open |
 | G2aa | Component-level routing diagnosis | Actual curve-role attribution and selected-rack/full failed reports | `32f1f0c`; diagnostic acceptance only |
 | G2ab | Ordered network side grids and complementary roof bends | Strict grid/metal guards, actual app handoff, controlled High comparison and Compatibility capture | Reviewed grid verified; 85 whole-harness contacts and upstream continuity remain open |
+| G2ac | Reserved composite local patch cords | Actual project-wide local/metal guards, preserved context on selection, rotations/cache/failure checks and controlled native views | Reviewed local scope verified; 45 default/49 strict whole-harness contacts remain |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3538,3 +3539,60 @@ connections remain explicit. Cable supports, local crossings, continuous upstrea
 the overly uniform cable appearance require further work. The existing Texture RID shutdown warning
 persists. This grid substage is verified; full G2/G6/G7, original-video comparison, photorealistic
 asset precision, motion performance, Mac and release acceptance remain open.
+
+## G2ac — reserved composite local patch cords (2026-11-17 KST)
+
+Known joined same-face local pairs in supported network grids now reserve their complete paths
+against neighbouring jackets. Separate axial escapes, a smooth intermediate join and compact
+two-part elbows supply alternatives to the former single arch. A bounded constraint search chooses
+mutually compatible candidates, rather than letting a greedy earlier cord block the next pair.
+Source endpoints, physical radii, original connection identities and the shared-cage failures are
+preserved. This does not add missing port locations, invent breakout maps or join opposite faces.
+
+`rackNetworkLocalCords.ts` plans in cabinet coordinates with a one-nanometre planning grid and a
+bounded exact-input cache. Original source endpoints are restored exactly. Full cords and their
+addressed halves use the same piecewise curves and tangent-continuous join. Existing detail packing
+already supplies the whole rack context, so selecting a connection retains its overview path.
+If a complete compatible assignment cannot be found, full-size connected legacy curves remain
+visible with `clearanceFits: false`. Exported `reservedLocalCordCount` and `localRouteFailures`
+separate those route failures from missing/shared-cage connectivity. The strict CLI retains failures.
+
+Thirty-two scoped tests pass across local cords, physical jackets, overview depth and section roles,
+including six dedicated network-local tests. They verify independent schedule/cage ownership, zero
+local contacts against all other cords at 1.5 mm/zero tolerance, actual populated cabinet triangles,
+source/half/end tangent identity, thickness, four rotations/elevation, selection consistency and
+cache invalidation with a genuinely blocked source. Full typecheck/build pass; after the compact
+search optimization, the six dedicated tests, server typecheck and build pass again. No new CFD
+solve or complete graphics-option matrix was needed for this geometry change.
+
+`_workspace/local-patch-review/product-review.json` qualifies eleven local cords with zero contacts
+against the complete project jackets and zero actual cabinet-metal contacts. Their minimum sampled
+inside radius/diameter exceeds 2.15; this is generic planning evidence, not a cable-maker rating.
+All 1,286 existing non-local network jacket records remain exactly equal to G2ab. The final compact
+family ordering also matches all 2,194 physical jacket records from the frozen pre-optimization
+planner. One current construction observation is about 5.8 s cold and 0.44 s repeated; it is not a
+controlled comparative benchmark or motion FPS acceptance.
+
+The full CLI at `final-clearance.json` retains exit code 2: 2,183 physical cords and 45 remaining
+penetrating pairs, down from 85 under the same 2 mm curved sampling/0.2 mm tolerance. A separate
+1.5 mm/zero-tolerance whole-project audit has 49 remaining pairs. Neither result establishes whole
+routing acceptance. All remaining default pairs involve manager transitions/vertical managers or
+legacy tails; joined local cords have no contacts. Roof overflow is zero and bend continuity passes.
+
+The actual Electron/Normal Godot handoff passes and closes at
+`handoff/2026-11-16T16-32-42-090Z/`, with source SHA256
+`d26738406d70ffe08050979e245ceb664371cde497d56277d42e85dda58b5ad2`, 8,719 imported instances,
+eleven reserved local cords and zero local-route failures. Two High/Forward+ views on Radeon 8060S
+at 2158 x 944 pass source/camera/geometry/image checks. An unchanged prior GLB is also captured at
+the identical service-rack camera, and the B-rack comparison reuses the earlier identical camera.
+Normal and all High images were inspected. Captures preceded the final search-order optimization;
+the exact complete-jacket conservation check above establishes unchanged captured geometry.
+Native sources, lighting, materials, display and texture settings are unchanged. Texture preparation
+timings are retained separately. `comparison.html` displays untouched PNGs; page loading/layout was
+checked. `completed-verification.json` records source/native/planner/image hashes and these scopes.
+
+Two shared-cage connections, 45 unlocated ends, fourteen requested-100G/declared-10G conflicts and
+continuous upstream collection remain open. Dense parallel dressing still looks overly uniform and
+needs practical support/asset/material work. The existing seven Texture RID shutdown warnings
+persist. Full G2/G6/G7, original-video equivalence, performance, Mac and release acceptance remain
+open; the active Godot objective has not been marked complete.
