@@ -2875,3 +2875,30 @@ profiles and need further asset detail. The read-only `oob-panel-audit.json` con
 OOB panels already have 48 distinct cages; their missing management/uplink models must not be confused
 with a cage-count issue. The existing seven-Texture RID shutdown warning and broader performance,
 Mac, release and original-video acceptance remain open.
+
+The exact G2v app/worker/native field refresh passes all six current, baseline, load, supply,
+containment removal and cooling-loss cases at
+`_workspace/compute-service-review/desktop/2026-11-16T02-55-43-373Z/desktop-field-review.json`.
+Each case passes all eighteen preview/lifecycle checks, lossless six-array intake and stale hiding,
+with zero diagnostic GPU readbacks. Minimized before/after and restored-export queues are zero in
+every case. All six actual lifecycle files reach `closed`; process inspection finds no remaining
+review-owned Electron, Node or Godot jobs.
+
+`_workspace/compute-service-review/numeric-preservation.json` proves exact equality of all six
+numerical arrays in all six cases against G2u. Normal worker inputs differ only in the two project
+creation/update timestamps (`2026-11-15T23:28:01.936Z` versus `2026-11-16T02:19:39.067Z`); only those
+two fields are omitted from the input comparison. Actual inputs, packet identities, scene identities
+and array contents remain unmodified. The current scene SHA256 is
+`3d54553a573c978c2122f43cbef5c71868172a87a987e6626f47319946ee107d`, input SHA256
+`c5c0458c8ce2ba08ed8eb0f0bc3848fbb9b0951baea2ca707cfb0484b06318e3`, field SHA256
+`e4ec56ab0af73b260214bca92cf9d97a4739be0af023c747a1010d6bdde89116`.
+
+Inspection of every actual case GLB verifies schema 3, `reserved-compute-service-cords/1`, 520 planned
+compute fans with zero reservation failures, 390 GPU arches, 2,197 cage leads, 2,192 physical cords,
+five joined local cords and eight unresolved logical connections. All six cases retain 587 physically
+audited blanking panels. Containment removal has 7,989 mesh instances and zero containment geometry;
+the other cases have 7,994 instances. `completed-verification.json` independently verifies the six
+actual GLB hashes, closed lifecycle identities, all eighteen checks, zero queues and readbacks, the
+source project hash and all sixteen unchanged geometry-source fingerprints after commit `305f193`.
+It also asserts that the complete-harness gate remains failed with 1,736 contacts and eight unresolved
+logical peers. G2v's field refresh is accepted; parent G2/G6/G7 and asset/video equivalence are not.
