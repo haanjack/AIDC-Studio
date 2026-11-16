@@ -5,6 +5,7 @@ import {rackSlotMap,rackDeviceLayout,findCatalogItem,type CatalogItem,type RackS
 import { mechFrontTexture, rackFrontTexture, rackRearTexture, sidePanelTexture, grilleTexture, type RackFaceKind } from './textures.ts';
 import { isModelAllowed } from './modelIndex.ts';
 import type {RackBlankingLayout} from './rackBlanking.ts';
+import type {RackMountingState} from './rackMountingModel.ts';
 
 /**
  * Equipment model = list of parts in LOCAL space:
@@ -21,6 +22,7 @@ export interface ModelPart {
 
 export interface EquipmentModel {
   rackBlanking?:RackBlankingLayout;
+  rackMounting?:RackMountingState;
   parts: ModelPart[];
   source: 'glb' | 'procedural';
   dims: { w: number; d: number; h: number };

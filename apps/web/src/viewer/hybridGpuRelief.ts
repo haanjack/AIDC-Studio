@@ -20,7 +20,7 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
     box('screw-slot','#343c42',.0024,.0005,.0004,x,y,out+.001,.2,face);
   };
   // Formed tray seams, two-stage pull handles, release tabs and rack ears.
-  for(const y of [-h*.478,h*.478])box('tray-flange','#879198',w-.005,.004,.018,0,y,.007,.7);
+  for(const y of [-h*.478,h*.478])box('tray-flange','#879198',(device.mounting?.bodyWidthM??w)-.005,.004,.018,0,y,.007,.7);
   // Upper GPU tray, middle RoCE/IB adapters, bottom approximately 1U CPU/host tray.
   const gpu=regions.gpuTray;
   const gpuCover=rackFrontPanelGeometry(gpu.widthM,gpu.heightM,regions.gpuVents.map(v=>({...v,x:v.x-gpu.x,z:v.z-gpu.z})));
@@ -40,10 +40,9 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
   for(const y of [gpu.z-gpu.heightM/2-.005,regions.hostTray.z+regions.hostTray.heightM/2+.003])box('tier-divider','#303e48',w*.88,.004,.032,0,y,.009,.55);
   for(const y of [-regions.hostTray.heightM/2,regions.hostTray.heightM/2])box('host-tray-flange','#798791',regions.hostTray.widthM,.002,.016,0,regions.hostTray.z+y,.006,.6);
   for(const side of [-1,1]){
-    const x=side*w*.465;
-    box('rack-ear','#737d84',.025,h-.012,.009,x,0,.004,.7);
-    for(const y of [-h*.40,h*.40])screw(x,y,.011);
-    for(const y of [-h*.13,h*.13])box('pull-mount','#b4bcc1',.018,.013,.038,x,y,.021,.75);
+    const x=side*(device.mounting?.fits?device.mounting.holeX:w*.465);
+    if(!device.mounting?.fits){box('rack-ear','#737d84',.025,h-.012,.009,x,0,.004,.7);for(const y of [-h*.40,h*.40])screw(x,y,.011);}
+    for(const y of [-h*.13,h*.13])box('pull-mount','#b4bcc1',.018,.013,.038,x,y,device.mounting?.fits ? .024 : .021,.75);
     box('pull-grip','#1b2228',.015,h*.26,.017,x,0,.042,.1);
     box('release-tab','#557184',.012,.019,.006,x,-h*.19,.013,.2);
   }

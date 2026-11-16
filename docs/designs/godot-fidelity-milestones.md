@@ -3023,3 +3023,77 @@ also documents the repeating three-hole U pattern. Existing generic GPU sidewall
 body, front-panel and mounting dimensions before adding the missing rail/ear/blanking interfaces,
 while preserving declared catalog envelopes and validating socket/path effects. This audit changes
 no production geometry, saved project or QA input. Parent G2/G6/G7 remain open.
+
+## G2x: nominal 19-inch mounting interfaces
+
+The follow-up now distinguishes declared planning/port envelopes from generic rendering bodies and
+mounting assemblies. Explicit `eia-310-19` racks receive four punched uprights, three square holes per
+44.45 mm U, unit marks, fitted cage nuts, front ears, bolts and original side ledges/rear shoes. The
+nominal opening is 450 mm, assembly span 482.6 mm and hole spacing 465.1 mm. These are original
+rendering interfaces informed by the RackSolutions/Dell drawings cited above, not an OEM rail kit,
+load rating or installation certificate. ORv3 does not inherit this 19-inch interface.
+
+Generic eligible bodies use an estimated width up to 445 mm while catalog envelopes, socket positions
+and cable routes retain their original values. Known component dimensions and unverified network
+port-bank envelopes are retained. Width, datum or compressed-pitch failures are explicit; incompatible
+bodies retain their declared geometry rather than disappearing or being clipped. The common builder
+replaces old floating ears and the U1-intersecting base slab. Blanking panels now span 482.6 mm with
+real mounting slots, bolt locations and narrower seals/returns. GPU pulls clear the fitted rails;
+coolant hoses and manifolds remain unchanged. No server internals or new equipment inventory is added.
+
+One cached unit-label atlas per rack height avoids one texture per label. Repeated metallic parts are
+merged by component. These details still increase source cost: the reviewed scene has 8,650 mesh
+instances, 13,878,886 reported triangles, 613 source materials and 98 images, versus 8,330 instances,
+12,817,798 triangles, 485 materials and 96 images in G2w. This is not a performance acceptance.
+
+Eighteen affected suites pass 130 distinct tests. They cover real rail holes/webs, ear slots and nut
+bores, ledge/body-floor alignment, U1 clearance, incompatible widths/datums, preserved non-EIA
+geometry, full-radius curved cable capsules and existing liquid hardware. Full typecheck and
+production build pass; the final two coolant/rigid-transform regressions and server typecheck also
+pass after the last quality-only changes. No production source changes occur after the qualified build.
+
+Evidence is under `_workspace/rack-mounting-review/`. The real app/Godot handoff passes seven captures
+across Normal, High and Compatibility plus five view controls at
+`qualified/2026-11-16T04-56-33-684Z/viewpoint-review.json`. Project SHA256 is
+`e4cd5512d9540228081be5276f553c7528b6a79356af68655e26aca6504d0b06`; actual GLB SHA256 is
+`ba608f064099f12c2ed6eb2a3429606dbdb3efe1ac9a7b0b382b21de682b2018` (413,840,244 bytes).
+The source audit binds these bytes and 31 geometry-source fingerprints. All twenty EIA rack bindings
+and 201 occupied device mounting states fit this nominal interface. Eight unique actual rail meshes
+pass 4,176 opening and 4,176 solid-web probes, including instance transforms. The physical blanking
+audit passes 571 panels across 26 racks, checking actual widths, opaque centres and mounting slots.
+These are rendered-source checks, not a mechanical certification of every assembled join.
+
+`final-mounted-clearance.json` reconstructs mounting/frame/blanking triangles from that actual GLB.
+All 1,778 complete cords in the twenty mounted racks pass with their full radii, zero penetration
+tolerance and a conservative 25 micrometre flattening allowance. The audit checks segment crossings
+through triangle interiors as well as edge/end distances; BVH reordering retains part ownership.
+It binds the same 31 geometry fingerprints and four audit/library dependencies. This surface-distance
+check is not solid containment, a manufacturer bend-radius certificate or whole-harness acceptance.
+The report retains all 2,168 scene cords and 66 unlocated endpoints explicitly.
+`cable-mesh-preservation.json` proves exact attributes, indices and composed world matrices for all 68
+rack/role cable meshes against G2w. The full regular gate still exits 2 with 1,736 network contacts,
+eight unresolved local peers and the same unlocated endpoints. No failure gate or cable radius is
+relaxed to accept mounting hardware.
+
+Fourteen High/full-detail close captures pass at `close/2026-11-16T05-20-32-882Z/review.json`; the four
+CPU/storage front/rear images were inspected. `controlled/review.json` verifies four exact actual
+camera pairs at 1920x1080 High/full detail. Its before frames explicitly reuse G2w's accepted captures;
+they are not relabelled as new renders. The new derived source changes only `review.output`, preserves
+every binary chunk and all other JSON values, and keeps original scenes untouched. Derived before
+and after hashes are `8ca47aec1f067a8ce7c9e6aa4d7396bf498b450a62250473f688f199078288ce` and
+`b02bef88b89c67be6d37b37fcbb243f4f2c37fb04989fb4759f9d75a14e6daeb`.
+Maximum recipe JSON echo rounding delta is about 1.78e-15; actual camera records compare exactly.
+
+Separate liquid/air native matrices pass all three modes at
+`server-native/2026-11-16T05-13-13-758Z/server-cooling-review.json`. The liquid High and air Normal
+images were inspected. The AMD Radeon 8060S uses Vulkan Forward+ or OpenGL Compatibility. At
+2085x1650 the 120-sample diagnostic captures report liquid Normal/High GPU means of 25.57/110.33 ms,
+and air Normal/High of 38.79/139.80 ms. Compatibility GPU means are 54.66/122.83 ms respectively.
+These are static scene diagnostics after the recorded warmup, not a controlled hardware benchmark
+or a before/after speed comparison. High SDFGI is currently too costly on this device; G6 stays open.
+Repetitive metal microdetail, dark inspection areas and the seven-Texture RID shutdown warning also
+remain visible limitations. No Omniverse, original-video or manufacturer equivalence is established.
+
+The exact six-case app/worker/native field refresh is pending for this source at implementation
+commit time. Parent G2/G6/G7, network routing, unlocated auxiliary/I/O models, non-EIA mounting,
+full-facility performance, Mac/release and original-video access/comparison remain open.

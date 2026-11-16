@@ -1,12 +1,15 @@
 import type {CatalogItem,EquipmentInstance} from '../model/types.ts';
 import type {RackSlot,RackSlotMap} from './rackContents.ts';
+import {rackMountingProfile,rackDeviceMounting} from './rackMounting.ts';
 
 /** Physical U/OU pitch is authoritative; centering inside the cabinet is a generic placement assumption. */
 export function rackMountingFrame(item:CatalogItem,map:RackSlotMap){
  const declaredPitchM=(item.formFactor?.unitPitchMm??(map.unit==='OU'?48:44.45))/1000;
  const cabinetHeightM=Math.max(.001,item.dims.h),pitchM=Math.min(declaredPitchM,cabinetHeightM/Math.max(1,map.totalU));
  const heightM=pitchM*map.totalU,baseM=(cabinetHeightM-heightM)/2;
- return {pitchM,declaredPitchM,heightM,baseM,fitted:pitchM<declaredPitchM-1e-8,datum:'generic-centered' as const};
+ const frame={pitchM,declaredPitchM,heightM,baseM,fitted:pitchM<declaredPitchM-1e-8,datum:'generic-centered' as const};
+ const mounting=rackMountingProfile(item,frame,map.totalU);
+ return {...frame,...(mounting?{mounting}:{})};
 }
 export type RackDeviceKind='server'|'network'|'storage'|'power'|'passive';
 export function rackDeviceKind(slot:RackSlot):RackDeviceKind{
@@ -44,7 +47,9 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
   // the available service inset and expose that shortfall instead of shortening it.
   const frontInsetM=Math.min(requestedFrontInsetM,Math.max(.035,item.dims.d-depthM-.035));
   const heightM=slot.units*frame.pitchM,baseM=frame.baseM+(slot.uStart-1)*frame.pitchM;
+  const mounting=frame.mounting?rackDeviceMounting(frame.mounting,{widthM,depthBasis:component?'catalog-bounded':'generic',frontM:item.dims.d/2-frontInsetM,heightM,genericBodyEstimate:!(kind==='network'&&slot.ports)}):undefined;
   return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-frontInsetM,depthBasis:component?'catalog-bounded' as const:'generic' as const,
+   ...(mounting?{mounting}:{}),
    servicePlacement:{basis:power?'generic-power-service-volume':orv3?'orv3-it-gear-reference':'generic-service-volume',requestedFrontInsetM,requestedRearInsetM,frontInsetM,rearInsetM:item.dims.d-frontInsetM-depthM,fits:frontInsetM>=requestedFrontInsetM-1e-9&&item.dims.d-frontInsetM-depthM>=requestedRearInsetM-1e-9}};
  });
  return {frame,devices};

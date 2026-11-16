@@ -28,6 +28,11 @@ export const CABLE_PLANNER_SOURCES=[
  'packages/core/src/catalog/catalog.ts',
  'packages/core/src/catalog/seeds/std-classification.ts',
  'packages/core/src/engines/links.ts',
+ 'packages/core/src/layout/rackMounting.ts',
+ 'apps/web/src/viewer/rackMountingHardware.ts',
+ 'apps/web/src/viewer/rackMountingModel.ts',
+ 'apps/web/src/viewer/hybridGpuRelief.ts',
+ 'apps/web/src/viewer/rackBlanking.ts',
 ] as const;
 
 export interface CableTrace {key:string;rackId:string;radiusM:number;path:T.Curve<T.Vector3>;port?:string;attachment?:string;roofMinY?:number}

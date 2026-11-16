@@ -10,7 +10,7 @@ export function auditRackBlankingSource(bytes,gltf,inputs,hallId){
   const analysis=analyzeProject(project),loads=new Map(analysis.network.rackLoads.map(l=>[l.rackId,l]));
   return project.equipment.filter(e=>e.hallId===hallId&&catalog.items.get(e.catalogId)?.category.endsWith('-rack')).map(e=>{
    const item=catalog.items.get(e.catalogId),load=loads.get(e.id),map=rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}),layout=rackDeviceLayout(item,map,id=>catalog.items.get(id));
-   const panels=layout.devices.filter(d=>['blank','reserved'].includes(d.slot.category)).flatMap(d=>Array.from({length:d.slot.units},(_,i)=>({unit:d.slot.uStart+i,center:d.baseM+(i+.5)*layout.frame.pitchM,front:d.frontM,width:d.widthM})));
+   const panels=layout.devices.filter(d=>['blank','reserved'].includes(d.slot.category)).flatMap(d=>Array.from({length:d.slot.units},(_,i)=>({unit:d.slot.uStart+i,center:d.baseM+(i+.5)*layout.frame.pitchM,front:d.frontM,width:d.mounting?.fits?d.mounting.panelSpanM:d.widthM,...(d.mounting?.fits?{boltXs:[-d.mounting.holeX,d.mounting.holeX]}:{})})));
    return {id:e.id,installed:override??e.blanking!==false,panels};
   });
  });
@@ -33,11 +33,14 @@ export function auditRackBlankingSource(bytes,gltf,inputs,hallId){
      const geometry=new T.BufferGeometry().setAttribute('position',vector3(primitive.attributes.POSITION));
      if(primitive.indices!==undefined){const a=gltf.accessors[primitive.indices],view=gltf.bufferViews[a.bufferView],start=binaryStart+(view.byteOffset??0)+(a.byteOffset??0),indices=[];for(let i=0;i<a.count;i++)indices.push(a.componentType===5125?bytes.readUInt32LE(start+i*4):bytes.readUInt16LE(start+i*2));geometry.setIndex(indices);}
      const mesh=new T.Mesh(geometry,material);mesh.updateMatrixWorld();
-     try{for(const p of plan.panels){for(const x of [-p.width*.30,0,p.width*.30]){ray.set(new T.Vector3(x,p.center,-p.front-.02),new T.Vector3(0,0,1));ray.far=.04;assert.ok(ray.intersectObject(mesh).length,`${id} empty unit ${p.unit} has no opaque panel`);}sampledUnits++;}}finally{geometry.dispose();}
+     try{
+      geometry.computeBoundingBox();const width=Math.max(...plan.panels.map(p=>p.width));assert.ok(Math.abs(geometry.boundingBox.min.x+width/2)<2e-7&&Math.abs(geometry.boundingBox.max.x-width/2)<2e-7,`${id}: binary blanking width differs`);
+      for(const p of plan.panels){for(const x of [-p.width/2+.003,-p.width*.30,0,p.width*.30,p.width/2-.003]){ray.set(new T.Vector3(x,p.center,-p.front-.02),new T.Vector3(0,0,1));ray.far=.04;assert.ok(ray.intersectObject(mesh).length,`${id} empty unit ${p.unit} has no opaque panel`);}for(const x of p.boltXs??[]){ray.set(new T.Vector3(x,p.center,-p.front-.02),new T.Vector3(0,0,1));ray.far=.04;assert.equal(ray.intersectObject(mesh).length,0,`${id}: mounting slot is closed`);}sampledUnits++;}
+     }finally{geometry.dispose();}
     }
    }
   }
  }finally{material.dispose();}
  for(const plan of expected){const spec=actual.get(plan.id);assert.equal(spec.installed,plan.installed);assert.deepEqual([...spec.eligibleUnits].sort((a,b)=>a-b),plan.panels.map(p=>p.unit).sort((a,b)=>a-b));assert.equal(spec.panelCount,plan.installed?plan.panels.length:0);assert.equal(drawn.get(plan.id)??0,plan.installed?plan.panels.length:0);}
- return {passed:true,override:override??'as-designed',racks:expected.length,installedRacks:expected.filter(e=>e.installed).length,physicalPanels:[...drawn.values()].reduce((s,n)=>s+n,0),sampledUnits,scope:'Exported opaque front plates at three points per resolved empty/reserved unit, plus captured rack/analysis installation state. Not a new CFD boundary or airflow certificate.'};
+ return {passed:true,override:override??'as-designed',racks:expected.length,installedRacks:expected.filter(e=>e.installed).length,physicalPanels:[...drawn.values()].reduce((s,n)=>s+n,0),sampledUnits,scope:'Exported front plates: five opaque probes per empty/reserved unit, exact binary width and open EIA mounting slots, plus captured installation state. Not a new CFD boundary or airflow certificate.'};
 }

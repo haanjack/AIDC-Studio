@@ -43,6 +43,7 @@ export * from './layout/grid.ts';
 // D2: shared rack U-map resolver (drawings · rack plan · cable schedule · rack elevations)
 export * from './layout/rackContents.ts';
 export * from './layout/rackDevices.ts';
+export * from './layout/rackMounting.ts';
 export * from './layout/rackPorts.ts';
 export * from './layout/rackPortPanel.ts';
 export * from './layout/serverChassis.ts';

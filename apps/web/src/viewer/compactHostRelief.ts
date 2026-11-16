@@ -42,7 +42,7 @@ export function compactHostRelief(device:RackDevice,panel:ReturnType<typeof rack
  // Front rack ears, formed grips and a recessed control strip.
  for(const side of [-1,1]){
   const x=side*(w/2-.012);
-  box('host-rack-ear','#6f7d88',.019,h-.010,.005,x,0,.006,'front',.6);
+  if(!device.mounting?.fits)box('host-rack-ear','#6f7d88',.019,h-.010,.005,x,0,.006,'front',.6);
   const gripH=Math.min(.035,h*.45);
   for(const dy of [-gripH/2,gripH/2])box('host-grip-foot','#a3b0ba',.009,.004,.016,x,dy,.016,'front',.65);
   box('host-grip','#24323d',.006,gripH,.006,x,0,.025,'front',.15);

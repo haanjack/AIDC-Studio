@@ -10,6 +10,7 @@ import {auditContainmentSource} from './containment-source-audit.mjs';
 import {inspectPreviewHandoff} from './preview-handoff-review.mjs';
 import {auditRackBlankingSource} from './rack-blanking-source-audit.mjs';
 import {auditCompactHostSource} from './compact-host-source-audit.mjs';
+import {auditRackMountingSource} from './rack-mounting-source-audit.mjs';
 
 const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'},blanking:{type:'string',default:'as-designed'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
 assert.ok(['as-designed','on','off'].includes(values.blanking));
@@ -69,6 +70,7 @@ async function openAndInspect(kind, expected) {
   const containmentAudit=auditContainmentSource(bytes,scene.gltf,expected.inputs,scene.review.project.hallId,kind==='containment');
   const blankingAudit=auditRackBlankingSource(bytes,scene.gltf,expected.inputs,scene.review.project.hallId);
   const hostExteriorAudit=auditCompactHostSource(bytes,scene.gltf,expected.inputs.project,scene.review.project.hallId,expected.inputs.library);
+  const mountingAudit=auditRackMountingSource(bytes,scene.gltf,expected.inputs.project,scene.review.project.hallId,expected.inputs.library);
   assert.ok(native.statistics.normal_mapped_materials > 0);
   if (previous) {
     assert.equal((await readNative(previous.id)).phase, 'closed');
@@ -76,7 +78,7 @@ async function openAndInspect(kind, expected) {
   }
   await writeFile(resolve(output, `${kind}-native.png`), await readFile(resolve(dir, 'initial.png')));
   await page.screenshot({ path: resolve(output, `${kind}-desktop.png`) });
-  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit,blankingAudit,hostExteriorAudit };
+  const report = { kind, session, native, zeroLossArrayHashes: expected.hashes, containmentGeometry: containments.length,containmentAudit,blankingAudit,hostExteriorAudit,mountingAudit };
   cases.push(report); previous = { id: session.id, processId: native.processId };
   if(values['preview-handoff'])report.previewHandoff=await inspectPreviewHandoff({desktop,page,output,mode:values['preview-handoff'],processId:native.processId,readNative:()=>readNative(session.id),markNativeStale:async()=>{const response=await fetch(`${address}/api/native-view/sessions/${session.id}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'stale'})});assert.equal(response.ok,true);},analysis:scene.analysis,source:{sha256:session.sourceSha256,meshes:scene.gltf.meshes.length,materials:scene.gltf.materials.length,images:scene.gltf.images.length}});
   await writeFile(resolve(output, 'progress.json'), JSON.stringify(cases, null, 2));
