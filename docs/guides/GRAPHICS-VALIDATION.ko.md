@@ -57,6 +57,13 @@ npx vitest run apps/server/test/pluggable-exterior.test.ts apps/server/test/rack
 외장·재질 수정 때문에 기존 CFD나 전체 배선 검사까지 다시 수행할 필요가 없다. 배선
 알고리즘·치수·장착 위치가 달라졌다면 해당 범위의 검사로 돌아간다.
 
+네트워크 랙의 유지 밴드는 실제 수직 배선과 주변 케이블을 이용해 자동 배치한다. 관련
+생성기를 수정할 때는 `npx vitest run apps/server/test/rack-cable-supports.test.ts`로
+측벽 부착, 케이블과 지지대의 실제 삼각형 간섭, 회전·높이·연결 선택 문맥을 확인한다.
+들어가지 않는 후보 위치는 `aidc.cable-supports/1` 진단에 남긴다. 후보 제외가 있어도
+케이블을 이동·축소하거나 지지대가 모두 설치된 것으로 표시하지 않는다. 이 검사는 제조사
+하중·설치 간격의 인증을 대신하지 않는다. 지지대만 바꾼 경우 CFD는 다시 풀지 않는다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell

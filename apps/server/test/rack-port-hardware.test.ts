@@ -30,7 +30,7 @@ it('keeps detailed routing tubes while avoiding duplicate module geometry in the
   expect(wires.groups.some(g=>g.termination.attachment==='optic')).toBe(true);expect(wires.collars).toBeNull();expect(wires.optics).toBeNull();expect(wires.copper).toBeNull();expect(wires.contacts).toBeNull();expect(wires.sockets).toBeNull();
   expect(wires.connectorLines).toHaveLength(0);
   expect(wires.buckets.some(b=>b.tubes)).toBe(true);expect(wires.buckets.every(b=>!b.boots)).toBe(true);
-  wires.buckets.forEach(b=>b.tubes?.dispose());
+  wires.buckets.forEach(b=>b.tubes?.dispose());wires.supports?.parts.forEach(p=>p.geometry.dispose());
 });
 
 it('places shared module templates at the exact socket and orientation used by detailed plugs',()=>{

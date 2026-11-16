@@ -91,6 +91,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ac | Reserved composite local patch cords | Actual project-wide local/metal guards, preserved context on selection, rotations/cache/failure checks and controlled native views | Reviewed local scope verified; 45 default/49 strict whole-harness contacts remain |
 | G2ad | Separate collectors for unresolved local branches | All located cabinet cords and actual network metal clear; source inventory conserved; real native warning and controlled views | Geometry scope verified; two shared-cage connections, missing interfaces and upstream continuity remain open |
 | G2ae | Reusable pluggable exteriors and lit PBR materials | Mating/exit/template guards, actual app export conservation and controlled native close views | Reviewed connector scope verified; broader asset fidelity and harness acceptance remain open |
+| G2af | Occupancy-aware network cable retention | Actual manager-interference finding, full network cord/metal guards and controlled native views | Upper retention verified; intermediate support planes and full harness remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3711,3 +3712,60 @@ shutdown warnings persist. Missing interfaces, two unverified branches, fourteen
 upstream continuity/supports, original-video comparison, motion FPS, Mac/release and full G2/G6/G7
 remain open. The Godot goal remains active. Validation scoping is recorded in
 `docs/guides/GRAPHICS-VALIDATION.ko.md`; server changes do not require repeating every prior test.
+
+## G2af — network sidewall retention and manager interference (2026-11-17 KST)
+
+Inspecting support geometry exposed a gap in the previous mounting audit: its supplied surfaces did
+not include the old `manager` component. A fresh check of that component in the actual populated
+service-spine cabinet finds 177 penetrating cords. That is one inspected cabinet, not a project-wide
+total. The old corner bars and repeated fingers occupied the reserved EIA network side grid.
+
+Supported EIA network cabinets now use generic sidewall retention around the actual occupied
+straight manager stems. Fixed corner manager geometry is removed for those cabinets. The existing
+sidewall remains, with two anchor plates/fasteners per band. Other cabinet profiles retain their
+management geometry and are outside this correction. Retention bands are original visual assets;
+the role of cable containment is informed by the [Panduit retainer documentation](https://www.panduit.com/en/products/cabinets-thermal-management-racks-enclosures/cable-managers/cable-manager-accessories/p205000.html).
+Their dimensions, material and attachment do not claim OEM equivalence or a rated hardware assembly.
+
+The common generator derives the band envelope from the actual straight stems. It rejects any
+proposed band, anchor or fastener box intersecting conservative full-cord hull bounds. Cubics and
+quadratics use de Casteljau subdivisions; relaxed leads retain their sag bound. Malformed geometry
+stays unsupported. No source point, jacket, cable radius or route is changed to accommodate a band.
+Current accepted geometry is eight upper bands in four populated network racks. Eighteen nominal
+intermediate planes remain rejected and explicit in `aidc.cable-supports/1`. A private 64-piece versus
+8-piece Bezier-hull probe gives the same plan; this does not prove every rejected plane impossible.
+The arrangement is partial retention, without support spacing/load or complete harness acceptance.
+
+Seven focused support tests pass: immutable inputs and attached finite geometry, actual full-cord
+capsules versus support triangles, four orientations/elevation, obstructed and malformed inputs,
+unrelated cabinet preservation, and stable cabinet context when selecting one connection. Six
+existing port-hardware tests also pass. Full typecheck/build pass; final web typecheck/build pass
+after the malformed-input guard. No numerical CFD or jacket-to-jacket/options matrix was repeated.
+
+`_workspace/cable-support-review/product-review.json` checks all 1,297 located cords in four
+populated network cabinets against actual frame/shell/body/mounting/blanking and new retention
+triangles, including conservative 25 micrometre curve/radius bounds: zero penetrating cords. Empty
+or unlocated interfaces are outside that qualification. Original jacket-to-jacket evidence is reused
+for unchanged paths. The former GPU cabinet managers and connector-to-connector fit are not covered.
+
+The actual Electron/Normal Godot handoff passes and closes at
+`handoff/2026-11-16T18-38-34-158Z/`, source SHA256
+`a3f3ae0ea2d228080fd298f918bf01ba1e669e5b76ae549720d38e5eea745095`.
+`export-review.json` compares actual before/after GLBs. All 8,713 other source meshes preserve
+geometry, world transforms and instance metadata. Exactly six removed meshes match the former
+network manager recipe, and twelve new support meshes are added. All 68 cable buckets, their
+2,194 jackets/2,183 cords and routing diagnostics match exactly. No numerical field was re-solved.
+
+Four controlled High/Forward+ captures on Radeon 8060S at 2158 x 944 compare the old and new
+sources at the same wider service-spine and close sidewall camera. The Normal output, close pair
+and current wider view were inspected: a band now encloses the actual bundle with a visible sidewall
+fastener instead of an oversized unrelated corner protrusion. The wider view retains very uniform
+pipe-like dressing and unfinished upstream collection; this does not establish photoreal equivalence.
+Source instances change from 8,719 to 8,725, weighted source triangles from 15,198,486 to 15,169,622,
+and GLB size decreases by 2,225,400 bytes. These counts are not frame-time measurements. The
+existing Texture RID shutdown warning remains.
+
+Intermediate support placement needs actual candidate review and/or routing space reserved for
+hardware. Full continuous upstream collection, missing interfaces, two unverified shared branches,
+fourteen speed conflicts, broader assets, original-video comparison, motion FPS, Mac/release and
+full G2/G6/G7 remain open. The active Godot objective is not complete.

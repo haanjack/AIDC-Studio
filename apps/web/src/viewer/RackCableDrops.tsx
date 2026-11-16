@@ -5,6 +5,7 @@ import {type Project,type ProjectAnalysis,type Hall} from '@aidc/core';
 import {cableAppearance,cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from './portHardwareMaterial.ts';
+import {industrialMaterial} from './assets/surfaceMaps.ts';
 import {useT} from '../i18n/index.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
@@ -16,8 +17,10 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
  const materials=useMemo(()=>new Map((Object.keys(palette) as CableVisualKind[]).map(kind=>[kind,{tube:new THREE.MeshStandardMaterial({color:palette[kind].color,roughness:.56,metalness:.05,emissive:physicalOverview?'#000000':palette[kind].color,emissiveIntensity:physicalOverview?0:.08}),boot:new THREE.MeshStandardMaterial({color:palette[kind].color,roughness:.35,metalness:.15})}])),[palette,physicalOverview]);
  useEffect(()=>()=>{for(const pair of materials.values()){pair.tube.dispose();pair.boot.dispose();}},[materials]);
  const hardwareMaterials=useMemo(()=>Object.fromEntries(Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>[kind,portHardwareMaterial(kind as PortHardwareKind,color)])),[]);
+ const supportMaterials=useMemo(()=>({band:industrialMaterial('powder','#263238',0),anchor:industrialMaterial('powder','#3b474e',.15),fastener:industrialMaterial('brushed','#8c989f',.75)}),[]);
+ useEffect(()=>()=>Object.values(supportMaterials).forEach(material=>material.dispose()),[supportMaterials]);
  useEffect(()=>()=>Object.values(hardwareMaterials).forEach(material=>material.dispose()),[hardwareMaterials]);
- useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();},[data]);
+ useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
  useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unknown,omitted:data.omitted,unrouted:data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
  return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,omitted:data.omitted,scope:'Active logical endpoints without a resolved device socket stay unlocated; no guessed physical connector.'}}}>
   {data.sockets&&<mesh geometry={data.sockets} material={hardwareMaterials.dark} raycast={()=>null}/>}
@@ -25,6 +28,7 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
   {data.optics&&<mesh geometry={data.optics} material={hardwareMaterials.optic} raycast={()=>null}/>}
   {data.copper&&<mesh geometry={data.copper} material={hardwareMaterials.copper} raycast={()=>null}/>}
   {data.contacts&&<mesh geometry={data.contacts} material={hardwareMaterials.contact} raycast={()=>null}/>}
+  {data.supports&&<group name="rack-cable-supports" userData={{aidcCableSupports:data.supports.record}}>{data.supports.parts.map(p=><mesh key={`${p.rackId}-${p.kind}`} name={`cable-support-${p.rackId}-${p.kind}`} geometry={p.geometry} material={supportMaterials[p.kind]} castShadow receiveShadow raycast={()=>null}/>)}</group>}
   {connectionKey&&data.groups.map((g,i)=><Html key={i} position={[g.points[0].x,g.points[0].z+.04,-g.points[0].y]} zIndexRange={[19,0]} style={{pointerEvents:'none'}}><div className="cable-port-label" style={{borderColor:palette[cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)].color}}>{g.label} · {g.port} · {g.termination.form.toUpperCase()} / {g.termination.attachment.toUpperCase()}{g.termination.logicalLanes>1&&<small>{t('cabling.visual.sharedCage',{n:g.termination.logicalLanes})}</small>}</div></Html>)}
   {data.buckets.map(b=><group key={b.id}>
    {b.lines.length>0&&<Line points={b.lines} segments lineWidth={1.35} color={palette[b.kind].color} toneMapped={false} raycast={()=>null}/>}

@@ -17,4 +17,5 @@ it('builds finite tube, socket and connector meshes from the same detailed termi
  for(const g of all){expect(g).not.toBeNull();expect([...g!.attributes.position.array].every(Number.isFinite)).toBe(true);g!.dispose();}
  geometry.optics?.dispose();
  geometry.contacts?.dispose();
+ geometry.supports?.parts.forEach(p=>p.geometry.dispose());
 });

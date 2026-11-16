@@ -49,7 +49,9 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);
  // Rear inspection is open too: an opaque cabinet back would bury rear service sockets/cables.
  // Internal front/rear side managers; no management rail projects into the service aisle.
- for(const x of [-w/2+.0295,w/2-.0295])for(const z of [-d/2+.12,d/2-.12]){
+ // EIA network stems use the full reserved side grid. Fixed corner bars/fingers
+ // cut through that grid; occupied runs get sidewall retention in the cable layer.
+ if(!networkBand)for(const x of [-w/2+.0295,w/2-.0295])for(const z of [-d/2+.12,d/2-.12]){
   add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',.025,.012,.055,x,y,z);
  }
