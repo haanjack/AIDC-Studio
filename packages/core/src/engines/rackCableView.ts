@@ -134,5 +134,6 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   }
   cursors.set(sideKey,cursor);
  }
- return {groups:result,unknown:unknown.size,omitted:Math.max(0,groups.size-limit)};
+ const unknownEndpoints=[...unknown].map(key=>{const [equipmentId,port]=JSON.parse(key) as [string,string];return {equipmentId,port};});
+ return {groups:result,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};
 }

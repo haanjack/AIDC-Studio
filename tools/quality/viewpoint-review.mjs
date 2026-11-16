@@ -112,7 +112,7 @@ try{
     assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
     assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
     assert.equal(spec.managerPacking,computeIds.includes(spec.rackId)?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
-    assert.equal(spec.geometryModel,'reserved-compute-service-cords/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
+    assert.equal(spec.geometryModel,'compact-host-service-cords/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
     assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,gpuIds.includes(spec.rackId)?'row-preserving-cubic':computeIds.includes(spec.rackId)?'capsule-reserved-fillets':'filleted-polyline+joined-local-cords');
     assert.equal(spec.plannedFanCount,computeIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.fanReservationFailures,0);assert.ok(computeIds.includes(spec.rackId)?spec.maximumServiceColumns>=1&&spec.maximumServiceColumns<=2:spec.maximumServiceColumns===0);
     assert.equal(spec.cordCount+spec.localCordCount,spec.jacketCount);assert.ok(Number.isInteger(spec.unresolvedLocalConnectionCount)&&spec.unresolvedLocalConnectionCount>=0);
@@ -124,7 +124,7 @@ try{
   assert.deepEqual([...actualLeads.keys()].sort(),[...expectedLeads.keys()].sort());
   for(const [id,keys] of expectedLeads)assert.equal(actualLeads.get(id),keys.size,`${id}: missing/duplicated physical port leads`);
   assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.localCordCount,0),5);
-  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.plannedFanCount,0),520);
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.plannedFanCount,0),496);
   assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.unresolvedLocalConnectionCount,0),8);
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');

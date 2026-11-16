@@ -27,7 +27,9 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
  const frame=rackMountingFrame(item,map);
  const devices=map.slots.map(slot=>{
   const kind=rackDeviceKind(slot),component=slot.catalogId?lookup(slot.catalogId):undefined;
-  const widthM=Math.max(.01,Math.min(component?.dims.w??Infinity,item.dims.w-.09));
+  const compactHost=['cpu-server','mgmt-server','storage-shelf','storage-controller'].includes(slot.category);
+  const fallbackWidth=compactHost&&item.formFactor?.rack==='eia-310-19'?.445:Infinity;
+  const widthM=Math.max(.01,Math.min(component?.dims.w??fallbackWidth,item.dims.w-.09));
   // Reserve room for installed connectors and service bends. The old generic
   // 35 mm front gap put even a bare QSFP boot outside the cabinet. These are
   // renderer assumptions, not modifications to the catalog chassis dimensions.

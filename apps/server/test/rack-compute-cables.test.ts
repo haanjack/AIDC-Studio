@@ -14,7 +14,7 @@ const traces=(jackets:ReturnType<typeof physicalRackJackets>)=>[...jackets.value
 
 it('separates all complete CPU/storage jackets without changing the source cages, radii or addressed groups',()=>{
  const before=JSON.stringify(project),source=JSON.stringify(groups),all=physicalRackJackets(project,groups),jackets=new Map([...all].filter(([,j])=>computeIds.has(j.group.rackId)));
- expect(computeIds.size).toBe(12);expect(jackets.size).toBe(520);expect([...jackets.values()].every(j=>j.fanFits&&j.managerFits&&j.roofFits&&j.serviceFits!==false&&j.serviceColumns!>=1&&j.serviceColumns!<=2)).toBe(true);
+ expect(computeIds.size).toBe(12);expect(jackets.size).toBe(4*20*3+8*8*4);expect([...jackets.values()].every(j=>j.fanFits&&j.managerFits&&j.roofFits&&j.serviceFits!==false&&j.serviceColumns!>=1&&j.serviceColumns!<=2)).toBe(true);
  for(const j of jackets.values()){expect(j.points[0]).toEqual(j.group.points[0]);expect(j.radiusM).toBe(j.group.termination.radiusM);expect(j.logicalAddresses).toContain(j.group.port);}
  const audit=auditCableClearance(traces(jackets),{curveStepM:.0015,toleranceM:0});expect(audit.sampledSeparationPass,JSON.stringify(audit.witnesses.slice(0,2))).toBe(true);expect(audit.penetratingJacketPairs).toBe(0);
  const bends=auditCableBends(traces(jackets));expect(bends.continuityPass).toBe(true);expect(bends.minimum!.insideRadiusToDiameter).toBeGreaterThan(2);
@@ -41,7 +41,7 @@ it.each(['cpu-rack','storage-rack'])('keeps %s service leads rigid at four rotat
 });
 
 it('reports insufficient overhead room when a CPU cabinet is raised without raising its tray',()=>{
- const p=structuredClone(project),rack=p.equipment.find(r=>catalog.items.get(r.catalogId)?.category==='cpu-rack')!;rack.elevation=.3;
+ const p=structuredClone(project),rack=p.equipment.find(r=>catalog.items.get(r.catalogId)?.category==='cpu-rack')!;rack.elevation=.8;
  const a=analyzeProject(p),source=rackCableGroups(p,a,rack.hallId,{rackIds:[rack.id],detail:true,limit:65536}).groups,jackets=physicalRackJackets(p,source);
  expect([...jackets.values()].every(j=>j.fanFits&&j.managerFits&&j.serviceFits!==false)).toBe(true);expect([...jackets.values()].some(j=>!j.roofFits&&j.roofFailure==='headroom')).toBe(true);
  for(const j of jackets.values()){expect(j.radiusM).toBe(j.group.termination.radiusM);expect(j.points[0]).toEqual(j.group.points[0]);}

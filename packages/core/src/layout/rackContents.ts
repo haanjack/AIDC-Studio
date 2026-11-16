@@ -298,12 +298,18 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     for (let i = 0; i < nodes; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `N${pad2(i + 1)}`, model: perNode === 8 ? `GPU server HGX / UBB8 ${perNode}× GPU` : `${c.accelerator?.family ?? 'Accelerator'} node (${perNode}× ${c.gpuModel ?? 'accelerator'})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'cpu-rack') {
-    const count = Math.min(totalU - 2, Math.max(1, c?.cpus ? Math.round(c.cpus / 2) : 20));
-    for (let i = 0; i < count; i++) st.put(totalU - 2 - i, { units: 1, category: 'cpu-server', label: `S${pad2(i + 1)}`, model: 'CPU server (1U)', nodeIndex: i, source });
+    const ru = Math.max(1, Math.round(item.formFactor?.nodeHeightUnits ?? 1));
+    const requested = Math.max(1, c?.nodesPerRack ?? (c?.cpus ? Math.round(c.cpus / 2) : 20));
+    const count = Math.min(Math.floor((totalU - 2) / ru), requested);
+    note = `planning estimate — ${count} of ${requested} CPU nodes, ${ru}${unit} each`;
+    for (let i = 0; i < count; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'cpu-server', label: `S${pad2(i + 1)}`, model: `CPU server (${ru}${unit})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'storage-rack') {
-    const count = Math.min(Math.floor((totalU - 2) / 2), Math.max(1, Math.round((item.storage?.rawTB ?? 1000) / 500)));
-    for (let i = 0; i < count; i++) st.put(totalU - 2 - (i + 1) * 2 + 1, { units: 2, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: 'Storage node (2U)', nodeIndex: i, source });
+    const ru = Math.max(1, Math.round(item.formFactor?.nodeHeightUnits ?? 2));
+    const requested = Math.max(1, c?.nodesPerRack ?? Math.round((item.storage?.rawTB ?? 1000) / 500));
+    const count = Math.min(Math.floor((totalU - 2) / ru), requested);
+    note = `planning estimate — ${count} of ${requested} storage nodes, ${ru}${unit} each`;
+    for (let i = 0; i < count; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'mgmt-rack') {
     const count = Math.min(totalU - 2, 12);

@@ -5,7 +5,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import * as THREE from 'three';
-import {analyzeProject,rackCableGroups,inspectSceneGlb,resolveCatalog} from '../../packages/core/src/index.ts';
+import {analyzeProject,rackCableGroups,inspectSceneGlb,resolveCatalog,rackSlotMap,rackDeviceLayout} from '../../packages/core/src/index.ts';
 import {CABLE_PLANNER_SOURCES} from './cable-clearance.ts';
 import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '../../apps/web/src/viewer/physicalRackJackets.ts';
 import {physicalRackCords} from '../../apps/web/src/viewer/cableGeometry.ts';
@@ -29,7 +29,7 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>['aidc.patch-cable
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1','compact-host-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
  for(const s of physicalCableRecords)if(s.schema==='aidc.patch-cable-geometry/3'){assert.equal(s.cordCount+s.localCordCount,s.jacketCount);}
  for(const s of physicalCableRecords)if(s.plannedFanCount!==undefined){assert.ok(Number.isInteger(s.fanReservationFailures)&&s.fanReservationFailures>=0&&s.fanReservationFailures<=s.plannedFanCount);assert.ok(s.maximumServiceColumns>=0&&s.maximumServiceColumns<=2);}
 }
@@ -60,6 +60,11 @@ if(physical){
   const device=project.equipment.find(e=>e.id===j.group.rackId),category=device&&catalog.items.get(device.catalogId)?.category;
   if(!['cpu-rack','storage-rack'].includes(category)||categories.has(category)||!j.fanFits)continue;categories.add(category);
   const view=pose(`compute-service-${categories.size}`,v(j.points[0]),front(j.group).multiplyScalar(.65).addScaledVector(up,.12),j.group.port);view.rackId=j.group.rackId;shots.push(view);
+  const item=catalog.items.get(device.catalogId),load=analysis.network.rackLoads.find(l=>l.rackId===device.id),map=rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}),nodes=rackDeviceLayout(item,map,id=>catalog.items.get(id)).devices.filter(d=>['server','storage'].includes(d.kind)),node=nodes[Math.floor(nodes.length/2)],a=device.rotationDeg*Math.PI/180;
+  assert.ok(node,'Missing compute chassis for inspection');
+  const outward=new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),center=v({x:device.position.x-Math.sin(a)*node.frontM,y:device.position.y+Math.cos(a)*node.frontM,z:(device.elevation??0)+node.centerM});
+  const rear=center.clone().addScaledVector(outward,-node.depthM),kind=category==='cpu-rack'?'cpu':'storage';
+  for(const [face,target,direction]of [['front',center,1],['rear',rear,-1]]){const close=pose(`compact-${kind}-${face}`,target,outward.clone().multiplyScalar(.42*direction).addScaledVector(up,.025),`${map.unit}${node.slot.uStart}`);close.rackId=device.id;shots.push(close);}
  }
 }
 let routingClearance;

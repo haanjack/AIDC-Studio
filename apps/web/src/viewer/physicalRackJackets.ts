@@ -8,7 +8,7 @@ import {packRackComputePassages} from './rackComputePassages.ts';
 import {packRackComputeFans} from './rackComputeFans.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='reserved-compute-service-cords/1';
+export const RACK_CABLE_GEOMETRY_MODEL='compact-host-service-cords/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;

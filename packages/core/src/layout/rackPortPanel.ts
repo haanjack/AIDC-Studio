@@ -3,6 +3,7 @@ import type {rackDeviceLayout} from './rackDevices.ts';
 import {rackPortLayout} from './rackPorts.ts';
 import {findNodeSpec} from '../catalog/seeds/index.ts';
 import {applyHybridGpuPorts,HYBRID_GPU_CHASSIS,serverCoolingProfile} from './serverChassis.ts';
+import {applyCompactHostPorts,COMPACT_HOST_CHASSIS} from './compactServerChassis.ts';
 export type PortForm='rj45'|'sfp'|'qsfp'|'osfp'|'pluggable';
 export type PortRole='scale-out'|'frontend'|'storage'|'oob'|'network';
 export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number}
@@ -53,7 +54,8 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
   }
  }
  const cooling=serverCoolingProfile(component&&(component.cooling||component.accelModule)?component:item),hybrid=applyHybridGpuPorts(device,ports,cooling);
- return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined};
+ const compact=!hybrid&&applyCompactHostPorts(device,ports);
+ return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:compact?COMPACT_HOST_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined};
 }
 /** The medium chooses the attachment, independently from the network's color or purpose. */
 export function cableTermination(port:DeviceFacePort,cable:CableType|undefined){

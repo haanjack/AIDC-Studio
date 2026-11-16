@@ -21,7 +21,7 @@ it('exports per-port round jackets and bounded rack/role risers without changing
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.riserCount,0)).toBe(native.riserCount);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(native.jackets!.size);
   expect(native.buckets.every(b=>b.physical!.schema==='aidc.patch-cable-geometry/3'&&b.physical!.diameterBasis==='termination-jacket-radius'&&b.physical!.managerOverflows===0)).toBe(true);
-  expect(native.buckets.every(b=>b.physical!.geometryModel==='reserved-compute-service-cords/1'&&b.physical!.serviceOverflows===0&&b.physical!.managerWidthM===.0145)).toBe(true);
+  expect(native.buckets.every(b=>b.physical!.geometryModel==='compact-host-service-cords/1'&&b.physical!.serviceOverflows===0&&b.physical!.managerWidthM===.0145)).toBe(true);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.cordCount,0)).toBe(physicalRackCords(native.jackets!.values()).size);
   expect(native.buckets.every(b=>b.physical!.cordCount+b.physical!.localCordCount===b.physical!.jacketCount)).toBe(true);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.serviceArcCount,0)).toBe([...native.jackets!.values()].filter(j=>j.serviceArcHandleM).length);

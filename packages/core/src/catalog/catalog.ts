@@ -122,7 +122,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     power: { nameplateKW: 18, typicalKW: 12, idleKW: 5, peakKW: 20, feeds: 2, voltageV: 415 },
     cooling: { liquidFraction: 0, airflowM3s: 1.4, liquidFlowLpm: 0, maxInletC: 35 },
     compute: {
-      gpus: 0, gpuModel: '-', cpus: 40, cpuModel: 'x86', scaleUp: { kind: 'none', domainSize: 0, gbpsPerGpu: 0 },
+      gpus: 0, gpuModel: '-', cpus: 40, cpuModel: 'x86', nodesPerRack: 20, scaleUp: { kind: 'none', domainSize: 0, gbpsPerGpu: 0 },
       scaleOutPortsPerGpu: 0, scaleOutPortGbps: 0, frontendPorts: 40, frontendPortGbps: 100,
       storagePorts: 0, storagePortGbps: 0, oobPorts: 22,
       gpuMemoryGB: 0, gpuFlopsPeak: 0,
@@ -143,7 +143,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     cooling: { liquidFraction: 0, airflowM3s: 1.1, liquidFlowLpm: 0, maxInletC: 35 },
     storage: { rawTB: 5760, usableTB: 4600, throughputGBps: 64 },
     compute: {
-      gpus: 0, gpuModel: '-', cpus: 8, cpuModel: 'x86', scaleUp: { kind: 'none', domainSize: 0, gbpsPerGpu: 0 },
+      gpus: 0, gpuModel: '-', cpus: 8, cpuModel: 'x86', nodesPerRack: 8, scaleUp: { kind: 'none', domainSize: 0, gbpsPerGpu: 0 },
       scaleOutPortsPerGpu: 0, scaleOutPortGbps: 0, frontendPorts: 8, frontendPortGbps: 100,
       storagePorts: 16, storagePortGbps: 400, oobPorts: 10,
       gpuMemoryGB: 0, gpuFlopsPeak: 0,

@@ -113,8 +113,8 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'cerebras-cs3-2x': npuModule('wafer-scale appliance (proprietary)', 'accelerator-appliance'),
   'google-tpu7x-cloud': { standards: [prop('host', 'cloud-only reference; not placeable')] },
   // ── CPU / storage / network / management racks ──
-  'cpu-rack-2s-20': { standards: [eiaRack], formFactor: eiaFF(48) },
-  'storage-rack-afa': { standards: [eiaRack], formFactor: eiaFF(48) },
+  'cpu-rack-2s-20': { standards: [eiaRack], formFactor: {...eiaFF(48), nodeHeightUnits: 2} },
+  'storage-rack-afa': { standards: [eiaRack], formFactor: {...eiaFF(48), nodeHeightUnits: 2} },
   'network-rack-48u': { standards: [eiaRack], formFactor: eiaFF(48, 42) },
   'mgmt-rack-42u': { standards: [eiaRack], formFactor: eiaFF(42) },
   // ── switches ──

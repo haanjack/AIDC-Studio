@@ -16,7 +16,7 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
  useEffect(()=>()=>{for(const pair of materials.values()){pair.tube.dispose();pair.boot.dispose();}},[materials]);
  useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();},[data]);
  useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unknown,omitted:data.omitted,unrouted:data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
- return <group>
+ return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,omitted:data.omitted,scope:'Active logical endpoints without a resolved device socket stay unlocated; no guessed physical connector.'}}}>
   {data.sockets&&<mesh geometry={data.sockets} raycast={()=>null}><meshBasicMaterial color="#111820" toneMapped={false}/></mesh>}
   {data.collars&&<mesh geometry={data.collars} raycast={()=>null}><meshStandardMaterial color="#c4cdd5" roughness={.25} metalness={.65}/></mesh>}
   {data.optics&&<mesh geometry={data.optics} raycast={()=>null}><meshStandardMaterial color="#4387b6" roughness={.45} metalness={.05}/></mesh>}

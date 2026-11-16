@@ -2902,3 +2902,82 @@ actual GLB hashes, closed lifecycle identities, all eighteen checks, zero queues
 source project hash and all sixteen unchanged geometry-source fingerprints after commit `305f193`.
 It also asserts that the complete-harness gate remains failed with 1,736 contacts and eight unresolved
 logical peers. G2v's field refresh is accepted; parent G2/G6/G7 and asset/video equivalence are not.
+
+## G2w: compact host exteriors and node allocation
+
+Inspection of the actual compute close images exposed a data problem beneath the simple surfaces.
+`cpu-rack-2s-20` described twenty 2U servers but placed twenty 1U bodies. The all-flash archetype
+described eight nodes but estimated twelve from raw TB. Neither declared `nodesPerRack`, so the
+network and port-panel fallback treated the entire rack as one node: every CPU body received forty
+frontend and twenty-two OOB openings, and every storage body received thirty-four openings. Some
+openings extended beyond their own chassis height. This was not a missing post-processing effect.
+
+The two builtin archetypes now declare twenty/eight nodes and 2U node heights. U placement respects
+those declarations; explicit composer maps retain precedence and an explicit 1U configuration remains
+supported. CPU nodes have two frontend ports and one BMC; storage nodes have one frontend, two storage
+ports and one BMC. Automatic addresses now distribute over all nodes. Aggregate fabric port totals
+remain unchanged. The two additional rack-level OOB addresses per rack are retained as unlocated
+`MGMT1`/`MGMT2`, rather than attaching them to an invented connector. A saved legacy manual address
+such as `N01:fe37` remains stored, with `baseline-missing`/`port-missing` conflicts, and is not rewritten.
+
+`compact-host/1` shares rear socket positions among hardware, sheet-metal openings and cable routes.
+Generic EIA host bodies without explicit component dimensions use an estimated 445 mm body width.
+CPU fronts have eight carrier-blank faces; the all-flash fronts have twenty-four vertical carrier
+faces. Folded lips, latches, recessed seats, fasteners, grips and control strips provide real relief.
+Rear adapter shields have actual addressed holes; USB/VGA hardware, exhaust perforations, riser covers
+and closed power-service covers distinguish the rear. These are original exterior templates, not a
+drive/PSU BOM, capacity change or manufacturer CAD. Mounting ears/rails and their fit still need work.
+
+The rear service organization is informed by the
+[Dell R660 rear-view manual](https://www.dell.com/support/manuals/en-au/poweredge-r660/r660_ism_pub/rear-view-of-the-system?guid=guid-d4f2f353-3fcb-46e0-a1b1-0427862dd1c0)
+and [Supermicro SSG-621E exterior/I/O specifications](https://www.supermicro.com/en/products/system/storage/2u/ssg-621e-acr16l).
+Their distinct chassis, bay counts and capacities are not copied onto the planning archetypes.
+Shared GPU USB/VGA code was extracted without changing its geometry: `gpu-service-preservation.json`
+checks exact attributes, indices and piece properties for liquid/air and both detail levels against
+`45f4c2e` (90 liquid or 181 air pieces). GPU internals are not added.
+
+Twenty affected suites pass 138 tests, including the eleven new host regressions. These cover actual
+assembled mouth clearance in both detail levels, binary-ready front openings, node/port conservation,
+all-node address distribution, explicit unlocated auxiliaries, retained legacy manual conflicts,
+1U spacing, strict compute routing and existing GPU/network behavior. Full typecheck and production
+build pass; the final legacy regression and server typecheck pass after its optional-field typing fix.
+The raised-without-tray headroom fixture now uses 0.8 m elevation: the corrected rear sockets no longer
+fail the old 0.3 m configuration. This is an explicit fixture geometry change, not a relaxed tolerance.
+
+`_workspace/compact-host-review/final-clearance.json` binds project SHA256
+`72c606cec9782a9845b9efe9b4f00c4a2b10676a613cf0c1a3448dcce8b50b85` and twenty-six geometry/source
+fingerprints, including node classification, catalog and logical allocation dependencies. All 496
+complete compute cords pass 1.5 mm curved chords at zero penetration tolerance, with a minimum sampled
+candidate gap of about 0.326 mm. GPU cords and all planned roof bends retain their strict passes.
+There are 2,173 known cage leads and 2,168 physical cords, including the five existing local joins.
+The 24 removed first-node assignments are reported among 66 active endpoints without resolved sockets;
+they have not been deleted from the logical plan. `aidc.cable-coverage/1` exports that exact list with
+zero display-limit omissions. The complete-harness gate remains failed with 1,736 network contacts,
+eight unresolved local connections and the unlocated endpoints; `require-clear-exit.json` records
+actual exit 2. A successful compute scope is not full-harness acceptance.
+
+The real app/Godot handoff passes seven captures across Normal, High and Compatibility and the five
+view controls at `qualified/2026-11-16T03-33-28-510Z/viewpoint-review.json`. Scene SHA256 is
+`ada18bc3a644cce6b3246146f14b124542f373a8ccff4c2d7042f4d5a9cfd4a0`, 373,948,864 bytes, 8,330 mesh
+instances, 12,817,798 reported triangles, 485 source materials and 96 images, at 2158x944 pixels on
+Radeon 8060S. This is a rendering check, not a performance guarantee. `source-audit.json` binds that
+scene/project and the same twenty-six fingerprints. It checks fourteen rack bindings / 168 exterior
+devices and binary body openings on three unique meshes: 312 network-mouth, 120 USB/VGA and 400 carrier
+samples, plus opaque metal between openings. Unit rays separately check assembled hardware clearance.
+`non-compute-mesh-preservation.json` proves exact attribute/index bytes and composed world matrices for
+all 36 non-compute rack/role cable meshes against the actual G2v source `661497979e89f25a54db079deeded621e6253832976db786a1736c212a6d79df`.
+
+Fourteen High/full-detail close captures pass at `close/2026-11-16T03-43-48-373Z/review.json`, including
+new CPU/storage front/rear poses. All four new images were inspected. `controlled/review.json` compares
+four exact actual camera pairs at 1920x1080, High/full detail. Separate source copies change only
+`review.output`; all binary chunks and all other JSON values are verified unchanged, and originals
+remain untouched. Before/after derived hashes are `5caf7b67aacd9c12bad51b3cd66ad1aa84c8db4dfa2ddf75c9bfbe94c0222176`
+and `8ca47aec1f067a8ce7c9e6aa4d7396bf498b450a62250473f688f199078288ce`. Godot's recipe JSON echo
+rounds decimal numbers (maximum measured delta about 1.78e-15); the actual before/after camera records
+compare exactly. The storage-front and CPU-rear pairs were inspected. The CPU pair includes the
+intentional population change from 1U to 2U, not a pure material comparison at an unchanged device.
+
+The exact six-case app/worker/native field refresh is the next verification step for this source.
+Network routing, unlocated auxiliary/I/O models, mounting fit, full-facility performance, Mac/release,
+original-video access/comparison and parent G2/G6/G7 acceptance remain open. The seven-Texture RID
+shutdown warning persists. These exteriors do not establish Omniverse or manufacturer equivalence.
