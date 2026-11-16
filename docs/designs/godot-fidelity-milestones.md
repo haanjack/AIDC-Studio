@@ -2766,3 +2766,38 @@ QA hook now exposes that queue, and the review waits for zero queued frames befo
 minimized and restored-export intervals. The unchanged frame/time/pixel requirements remain; the
 checks additionally require an empty queue. This changes diagnostic readiness, not the render
 policy or simulated fields. The six related native-view UI tests, full typecheck and build pass.
+
+The final app/worker/native field refresh passes all six current, baseline, load, supply, containment
+removal and cooling-loss cases at
+`_workspace/local-cord-review/final-desktop/2026-11-15T23-53-28-489Z/desktop-field-review.json`.
+Each case passes all eighteen preview/lifecycle checks, lossless six-array intake, stale hiding and
+verified shutdown, with zero diagnostic GPU readbacks. The minimized before/after and restored-export
+queues are zero in every case. All six lifecycle files reach `closed`, and no review processes remain.
+
+`_workspace/local-cord-review/numeric-preservation.json` verifies exact equality of all six numerical
+arrays in all six cases against G2t. Normal worker inputs differ only in the two project creation and
+update timestamps (`21:07:28.257Z` versus `23:28:01.936Z` on 2026-11-15); only those fields are omitted
+from the comparison. Actual inputs and packet/case/scene identities are not normalized or relabelled.
+The current scene SHA256 is `55734a6bdf56bfda944c91cab166bd17c5ccd081cb20e3e4f95eae5664f22d2e`, field
+SHA256 `266dfd85907a767ddfa9a6d9b29217e03ae938e0277a8fdb2e082f962bd6a754`, input SHA256
+`459b6c718678abd75b7733349504430912488ae42b127cf234f07bf5d970ce48`.
+Inspection of every actual case GLB verifies schema 3, the new model, 390 GPU arches, 2,197 cage leads,
+2,192 physical cords, five joined local cords and eight unresolved logical connections. Each case
+retains 587 physically audited blanking panels. Containment removal has 7,989 mesh instances and zero
+containment geometry; the other cases have 7,994 instances. Geometry source fingerprints still match
+the final clearance report after all checks and commits. The existing seven-Texture RID shutdown
+warning, full harness contacts and parent G2/G6/G7 acceptance remain open.
+
+The eight unresolved logical peers are traced in `unresolved-analysis.json`: six `mgmt0` addresses
+and two `UP1`/`UP2` addresses refer to `switch-oob-1g-48`. Its generic panel currently enumerates only
+`P1` through `P48`, with management omitted for OOB slots. Source connections have been preserved.
+A future correction must reconcile the intended switch profile and logical addresses with actual
+port geometry; an alias or extra physical cage must not be invented solely to make the count pass.
+
+A private CPU/storage-only follow-up candidate is recorded in
+`_workspace/local-cord-review/compute-candidate/review.json`. All 520 full jackets across twelve racks
+retain sampled body/blanking/base/post clearance and bend continuity; four contacts remain, one in
+each CPU rack. Storage racks have no sampled contacts in that candidate. It took about 23 seconds
+under concurrent desktop review and has no native acceptance or production changes. Restricting the
+search to tractable rack types and resolving its remaining contacts is a possible next milestone;
+the rejected dense-network planner is not reinstated by this experiment.
