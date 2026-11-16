@@ -16,6 +16,7 @@ export * from './layout/generate.ts';
 export * from './layout/reference.ts';
 export * from './layout/rows.ts';
 export * from './layout/geometry3d.ts'; // finish v2 2차 (D1): partitions, cable-run paths
+export * from './layout/trayRouting.ts';
 export * from './engines/powerGeometry.ts'; // finish v2 2차 (D1): feeder routing + sleeves
 export * from './layout/trunkSleeves.ts'; // finish v2 2차 (D5): inter-hall trunk sleeve positions
 export * from './layout/wallAudit.ts'; // finish v2 2차 (D1): wall-piercing / clash audit

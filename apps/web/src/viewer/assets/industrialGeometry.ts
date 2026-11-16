@@ -125,3 +125,17 @@ export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: n
   merged.userData.representativeBundle = true;
   return merged;
 }
+
+/** A bounded sample of actual-size jackets, never swollen stand-ins for an
+ * aggregate cable count. Caller metadata distinguishes sample/population. */
+export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true){
+  if(!Number.isFinite(radiusM)||radiusM<=0||!Number.isFinite(population)||population<1)throw new RangeError('Invalid tray jacket population');
+  const count=Math.max(1,Math.min(detailed?32:8,Math.floor(population))),columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns),pitch=radiusM*2+.0005,sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
+  for(let strand=0;strand<count;strand++){
+    const x=(strand%columns-(columns-1)/2)*pitch,y=(Math.floor(strand/columns)-(rows-1)/2)*pitch;
+    const points=Array.from({length:steps+1},(_,i)=>sweep.curve.getPointAt(i/steps).addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y)),curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
+    class Strand extends THREE.Curve<THREE.Vector3>{constructor(){super();}override getPoint(t:number,target=new THREE.Vector3()){return curve.getPoint(t,target);}override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}}
+    const strandPath=new Strand();geometries.push(cableJacketUV(new THREE.TubeGeometry(strandPath,steps,radiusM,radials,false),strandPath,steps,radials,radiusM));
+  }
+  const geometry=mergeGeometries(geometries,false)!;geometries.forEach(g=>g.dispose());geometry.userData.aidcTraySample={representation:'sampled-jackets',population,sampled:count,radiusM};return geometry;
+}

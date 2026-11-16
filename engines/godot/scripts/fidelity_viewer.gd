@@ -81,6 +81,7 @@ var _light_model_options: OptionButton
 const LIGHT_MODELS = ["auto", "spot", "area"]
 var _port_speed_issues: Array = []
 var _unresolved_local_collectors: Array = []
+var _tray_routing: Dictionary = {}
 var _active_light_model: String = ""
 var _light_specs: Array = []
 var _light_nodes: Array[Light3D] = []
@@ -199,6 +200,9 @@ func _ready() -> void:
 	var collector_issues: Dictionary = Contract.read_unresolved_local_collectors(read.gltf.get("nodes",[]))
 	if not collector_issues.ok: _failure(str(collector_issues.error)); return
 	_unresolved_local_collectors = collector_issues.issues
+	var tray_routing:Dictionary=Contract.read_tray_routing(read.gltf.get("nodes",[]))
+	if not tray_routing.ok: _failure(str(tray_routing.error));return
+	_tray_routing=tray_routing.summary
 	if not _view_requested.is_empty() and not manifest.review.views.has(_view_requested):
 		_failure("Unknown review viewpoint"); return
 	cable_colors = read.cable_colors
@@ -348,7 +352,7 @@ func _bridge_ready() -> void:
 		_failure("Native renderer did not produce an image"); return
 	if first_frame.save_png(_bridge_state_path.get_base_dir().path_join("initial.png")) != OK:
 		_failure("Native renderer could not retain the first frame"); return
-	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "port_speed_issues":_port_speed_issues, "unresolved_local_collectors":_unresolved_local_collectors, "display":_display_record, "antialiasing":_aa_record, "focus":_focus.summary(), "ambience":_ambience.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
+	_bridge_state("ready", {"rendered": true, "processId": OS.get_process_id(), "renderer": RenderingServer.get_current_rendering_method(), "adapter": RenderingServer.get_video_adapter_name(), "output": [first_frame.get_width(), first_frame.get_height()], "statistics": statistics, "port_speed_issues":_port_speed_issues, "unresolved_local_collectors":_unresolved_local_collectors, "tray_routing":_tray_routing, "display":_display_record, "antialiasing":_aa_record, "focus":_focus.summary(), "ambience":_ambience.summary(), "reflections":_reflections.summary(), "field":_flow.summary() if _flow else {},"temperature_section":_temperature.summary() if _temperature else {}})
 
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
@@ -548,6 +552,7 @@ func _set_profile(value: String) -> void:
 	features.light_model_requested = _light_model_requested
 	features.port_speed_issues = _port_speed_issues.duplicate(true)
 	features.unresolved_local_collectors = _unresolved_local_collectors.duplicate(true)
+	features.tray_routing = _tray_routing.duplicate(true)
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
@@ -647,6 +652,9 @@ func _build_ui() -> void:
 	if not _unresolved_local_collectors.is_empty():
 		var collector_warning := Label.new(); collector_warning.text = "%d local cable ends remain unverified.\nCheck the breakout configuration." % _unresolved_local_collectors.size()
 		collector_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; collector_warning.add_theme_color_override("font_color",Color("ffbc70")); box.add_child(collector_warning)
+	if int(_tray_routing.get("fallbackPaths",0))>0:
+		var tray_warning:=Label.new();tray_warning.text="%d overhead routes use schematic paths.\nCheck the tray coverage."%int(_tray_routing.fallbackPaths)
+		tray_warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tray_warning.add_theme_color_override("font_color",Color("ffbc70"));box.add_child(tray_warning)
 	if manifest.review.get("referenceServer") is Dictionary:
 		var reference: Dictionary = manifest.review.referenceServer
 		var source := Label.new(); source.text = "%s · %d%s node · %.1f mm\n%d nodes per rack · %d GPUs per node\nCatalog planning preset" % [str(reference.cooling).capitalize(), int(reference.units), str(reference.unit), float(reference.nodeHeightM) * 1000.0, int(reference.nodesPerRack), int(reference.gpusPerNode)]; box.add_child(source)

@@ -2,6 +2,33 @@ extends RefCounted
 ## Renderer-neutral handoff validation, before any scene is accepted as current.
 const MAX_SCENE_BYTES: int = 1073741824
 
+static func read_tray_routing(nodes:Array)->Dictionary:
+	var halls:Dictionary={}
+	for node:Variant in nodes:
+		if not node is Dictionary or not node.get("extras",{}) is Dictionary:continue
+		var extras:Dictionary=node.get("extras",{})
+		if not extras.has("aidcTrayRouting"):continue
+		var record:Variant=extras.aidcTrayRouting
+		if not record is Dictionary or record.get("schema")!="aidc.tray-routing/1" or not record.get("hallId") is String or record.hallId.is_empty():return {"ok":false,"error":"Invalid tray routing identity"}
+		for key:String in ["paths","registeredPaths","fallbackPaths","sampledStrands","maximumSampledStrands"]:
+			var value:Variant=record.get(key)
+			if (not value is int and not value is float) or not is_finite(float(value)) or float(value)<0 or float(value)>2147483647 or float(value)!=floorf(float(value)):return {"ok":false,"error":"Invalid tray routing counts"}
+		if record.paths!=record.registeredPaths+record.fallbackPaths or record.maximumSampledStrands<1 or not record.get("failures") is Array or record.failures.size()!=record.fallbackPaths:return {"ok":false,"error":"Inconsistent tray routing counts"}
+		if record.get("physicalContinuity")!="cabinet-collectors-and-breakouts-unbound" or record.get("representation")!="sampled-jackets-not-installed-cable-count" or record.get("display") not in ["planning-lines","sampled-jackets"]:return {"ok":false,"error":"Unsupported tray routing representation"}
+		var seen:Dictionary={}
+		for failure:Variant in record.failures:
+			if not failure is Dictionary or not failure.get("runId") is String or failure.runId.is_empty() or failure.get("reason") not in ["no-start-tray","no-end-tray","disconnected-trays","above-ceiling","unresolved"] or seen.has(failure.runId):return {"ok":false,"error":"Invalid tray route failure"}
+			seen[failure.runId]=true
+		if halls.has(record.hallId) and halls[record.hallId]!=record:return {"ok":false,"error":"Conflicting tray routing records"}
+		halls[record.hallId]=record.duplicate(true)
+	var summary:Dictionary={"paths":0,"registeredPaths":0,"fallbackPaths":0,"sampledStrands":0,"failures":[]}
+	var ids:Array=halls.keys();ids.sort()
+	for id:String in ids:
+		var record:Dictionary=halls[id]
+		for key:String in ["paths","registeredPaths","fallbackPaths","sampledStrands"]:summary[key]+=int(record[key])
+		for failure:Dictionary in record.failures:summary.failures.append({"hallId":id,"runId":failure.runId,"reason":failure.reason})
+	return {"ok":true,"present":not halls.is_empty(),"summary":summary}
+
 static func read_port_speed_issues(nodes: Array) -> Dictionary:
 	var issues: Array = []; var seen: Dictionary = {}
 	for node: Variant in nodes:

@@ -96,6 +96,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ah | Metric jacket UVs and shared polymer PBR finish | Exact shape/colour conservation, current native pairs and air/liquid reference output | Surface pipeline verified; visual gain is subtle and mesh/asset fidelity remains open |
 | G2ai | Refined jacket silhouettes and native detail budgets | Nested 8/16 sections, actual native source/pixels and Normal/High/full primitive counts | Detail pipeline and LOD verified; frame time and broader image fidelity remain open |
 | G2aj | Shared reference harness planning and sidewall GPU managers | Air/DLC before/after fronts/rears; 156 reference and 390 project GPU cord surface checks | Reference routing and current GPU surface clearance verified; upstream binding/realism remain open |
+| G2ak | Registered tray backbones and ordinary-sized representative jackets | Actual app source conservation, same-camera native pairs and reusable route diagnostics | 51/56 representative corridors found; five schematic fallbacks and full physical continuity remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3977,3 +3978,57 @@ GPU surface clearance is established for the six current project racks and these
 every future catalog configuration. Unbound upper harnesses, support coverage, missing interfaces,
 unresolved branches/speed conflicts, finer asset/lighting realism, original-video comparison, moving
 performance, Mac/release and full G2/G6/G7 remain open. The full Godot objective remains active.
+
+## G2ak — registered tray backbones and sampled jackets (2026-11-17 KST)
+
+Representative overhead runs now follow the registered hall-local tray graph instead of choosing
+row/main elevations independently. `TrayRouteNetwork` splits 3D T/cross/collinear joints with a
+1 micrometre centreline tolerance, respects width and service carries, and joins different tiers
+only through explicit drops. Intakes use horizontal trays above the endpoint within a default
+1.25 m plan reach. Continuous lane normals and bounded mitres avoid a large offset at a nearly
+straight oblique joint. These are routing corridors, not certified fittings or installed capacity.
+
+The old seven enlarged surrogate strands are replaced by up to 32 detailed/eight ordinary web
+jackets with shared generic optical/copper diameters. Layout uses the detailed envelope in both
+quality modes; changing quality changes the samples/tessellation, not the route. Existing PBR and
+metric UVs are reused. The `aidc.tray-routing/1` source record and Godot state distinguish samples
+from installed count and explicitly retain unbound cabinet collectors and remote breakouts.
+For the current hall, 51 of 56 representative paths find registered corridors. Two disconnected
+routes and three missing start intakes retain their schematic geometry; the native HUD warns
+about all five. No invented tray or breakout removes those failures.
+
+The scope is deliberately narrower than a complete upper physical harness. An exploratory binding
+inventory finds 190 one-to-one logical rows and 1,514 same-hall inter-rack rows touching a shared
+cage; it does not bind those rows to end-to-end physical cords. Existing 45 unlocated endpoints,
+two local shared-cage collectors, 14 speed conflicts and the inconsistent core OOB speed constant
+remain. Tray fitting/metal clearance, mutual packing, support coverage and physical continuity
+are still open. Visible cut ends and generic service loops remain visual limitations.
+
+Thirty-three unique focused cases pass across tray-routing8, tray-cable-view3,
+pluggable-exterior4, rack-port-hardware6 and native-view12; eighteen Godot contract checks pass.
+Web typecheck/build pass. No numerical CFD, whole-harness clearance or full options matrix is
+repeated. Exact core comparisons retain all 3,479 actual project groups. The actual GLB audit
+changes only three representative overhead role meshes: 8,722 other instances, all 68 physical
+cabinet cable buckets, world transforms, diagnostics, materials and 102 image payloads are exact.
+This justifies reusing their prior evidence without claiming a new overhead clearance pass.
+
+The first actual app handoff generated/rendered a valid scene but the inspection connection
+failed when duplicated binary request bodies exceeded its pending-data limit. That run is
+preserved as failed under `_workspace/upper-harness-review/handoff/2026-11-16T21-32-40-926Z/`.
+Native scene/field uploads now send the existing 4 MiB chunks as binary Blobs. A loopback probe
+receives identical lengths/hashes while the inspector omits the Blob payload; no upload limits,
+bytes, quality or server protocol are reduced. The final actual Electron/Normal Godot handoff
+passes and closes at `handoff/2026-11-16T21-50-16-213Z/`, source SHA256
+`a53aa5e6ae35614f246be3a0728afa469d62b8ef4fe950cf380271ca073c762f`.
+
+Four unedited same-camera before/after PNGs show two upper-tray views in High/Forward+/Vulkan
+on Radeon 8060S at 2158x944. Camera/effect/display/AA/LOD settings match. Twenty native source
+files remain unchanged; the viewer and contract add the routing summary/warnings. The scene's
+instances/nodes/MultiMesh batches stay 8,725 / 1,565 / 501. Triangles grow from 18,467,482 to
+20,579,258 and GLB size from 490,264,956 to 551,824,444 bytes. Smaller individual jackets and
+registered backbone positioning are visible; most cables now sit below the side rail in these
+views. This does not establish overhead collision freedom or a room-wide photorealism gain.
+The larger source/load/buffer cost remains a tradeoff; stationary images do not measure FPS/VRAM.
+The existing seven Texture RID shutdown warnings remain. Original-video comparison, broader
+asset/lighting fidelity, moving performance, Mac/release and full G2/G6/G7 remain open. The full
+Godot objective remains active; Omniverse equivalence is not established.
