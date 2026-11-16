@@ -103,11 +103,13 @@ export const api = {
     try {
       for (let offset = 0; offset < scene.byteLength; offset += upload.chunkBytes) {
         check();
-        await request(`${path}?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: scene.slice(offset, offset + upload.chunkBytes) }, 30000);
+        // Blob chunks keep binary uploads out of the DevTools request-body
+        // event stream; inspecting large ArrayBuffer uploads duplicates the GLB.
+        await request(`${path}?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: new Blob([scene.slice(offset, offset + upload.chunkBytes)],{type:'application/octet-stream'}) }, 30000);
       }
       if (field) for (let offset = 0; offset < field.byteLength; offset += upload.chunkBytes) {
         check();
-        await request(`${path}/field?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: field.slice(offset, offset + upload.chunkBytes) }, 30000);
+        await request(`${path}/field?offset=${offset}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: new Blob([field.slice(offset, offset + upload.chunkBytes)],{type:'application/octet-stream'}) }, 30000);
       }
       check();
       const session = await request<import('@aidc/core').NativeViewSession>(`${path}/open`, { method: 'POST' }, 120000);
