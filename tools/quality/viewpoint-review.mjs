@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _electron as electron } from 'playwright';
 import * as THREE from 'three';
-import { analyzeProject, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
+import { analyzeProject, cableViewRows, createReferenceProject, findCatalogItem, inspectSceneGlb, rackCableGroups } from '../../packages/core/src/index.ts';
+import { physicalJacketKey, RACK_CABLE_GEOMETRY_MODEL } from '../../apps/web/src/viewer/physicalRackJackets.ts';
 
 const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},output:{type:'string',default:'_workspace/viewpoint-review'},'fixed-preview':{type:'boolean',default:false},reflections:{type:'boolean',default:false},fixtures:{type:'boolean',default:false}}});
 assert.ok(values.executable && values.engine,'Pass --executable for Electron and --engine for Godot');
@@ -100,8 +101,8 @@ try{
   assert.deepEqual([...dressed].sort(),[...gpuIds].sort());
   const cables=scene.gltf.nodes.filter(n=>n.extras?.aidcCableGeometry);
   const computeIds=project.equipment.filter(e=>['cpu-rack','storage-rack'].includes(findCatalogItem(e.catalogId)?.category)).map(e=>e.id);
-  const expectedLeads=new Map();
-  for(const group of rackCableGroups(project,analyzeProject(project),project.halls[0].id,{detail:true,limit:65536}).groups){
+  const analysis=analyzeProject(project),sourceGroups=rackCableGroups(project,analysis,project.halls[0].id,{detail:true,limit:65536}).groups,expectedLeads=new Map();
+  for(const group of sourceGroups){
     const set=expectedLeads.get(group.rackId)??new Set();
     set.add(JSON.stringify([group.socketPoint,group.points[0],group.fabricKey]));expectedLeads.set(group.rackId,set);
   }
@@ -112,7 +113,7 @@ try{
     assert.equal(spec.diameterBasis,'termination-jacket-radius');assert.equal(spec.upstreamRepresentation,'representative-tray-trunks;breakout-map-unverified');
     assert.equal(spec.role,node.extras.aidcCableRole);assert.ok(spec.leadCount>0);assert.ok(spec.jacketCount>0);
     assert.equal(spec.managerPacking,computeIds.includes(spec.rackId)?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights');assert.equal(spec.anchorPacking,'metric-face-bays+source-bands');assert.equal(spec.managerOverflows,0);
-    assert.equal(spec.geometryModel,'compact-host-service-cords/1');assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
+    assert.equal(spec.geometryModel,RACK_CABLE_GEOMETRY_MODEL);assert.equal(spec.serviceOverflows,0);assert.equal(spec.managerWidthM,.0145);
     assert.equal(spec.serviceArcCount,gpuIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.serviceFan,gpuIds.includes(spec.rackId)?'row-preserving-cubic':computeIds.includes(spec.rackId)?'capsule-reserved-fillets':'filleted-polyline+joined-local-cords');
     assert.equal(spec.plannedFanCount,computeIds.includes(spec.rackId)?spec.jacketCount:0);assert.equal(spec.fanReservationFailures,0);assert.ok(computeIds.includes(spec.rackId)?spec.maximumServiceColumns>=1&&spec.maximumServiceColumns<=2:spec.maximumServiceColumns===0);
     assert.equal(spec.cordCount+spec.localCordCount,spec.jacketCount);assert.ok(Number.isInteger(spec.unresolvedLocalConnectionCount)&&spec.unresolvedLocalConnectionCount>=0);
@@ -123,9 +124,18 @@ try{
   }
   assert.deepEqual([...actualLeads.keys()].sort(),[...expectedLeads.keys()].sort());
   for(const [id,keys] of expectedLeads)assert.equal(actualLeads.get(id),keys.size,`${id}: missing/duplicated physical port leads`);
-  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.localCordCount,0),5);
-  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.plannedFanCount,0),496);
-  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.unresolvedLocalConnectionCount,0),8);
+  // Connectivity expectations come from schedule edges and physical cage ownership,
+  // rather than totals tied to this fixture's current server/switch population.
+  const endpointAddress=(id,port)=>JSON.stringify([id,port]),byAddress=new Map(sourceGroups.map(g=>[endpointAddress(g.rackId,g.port),g])),uses=new Map();
+  const rows=cableViewRows(project,analysis).filter(r=>r.state==='active');
+  for(const row of rows)for(const end of [row.fromEndpoint,row.toEndpoint]){const group=byAddress.get(endpointAddress(end.equipmentId,end.port));if(group){const key=physicalJacketKey(group),set=uses.get(key)??new Set();set.add(row.connectionKey);uses.set(key,set);}}
+  const local=rows.filter(r=>r.fromEndpoint.equipmentId===r.toEndpoint.equipmentId),pairs=local.map(row=>[row.fromEndpoint,row.toEndpoint].map(e=>byAddress.get(endpointAddress(e.equipmentId,e.port))));
+  assert.ok(pairs.every(ends=>ends.every(Boolean)),'Unlocated same-rack endpoint');
+  const simple=pairs.filter(ends=>{const keys=ends.map(physicalJacketKey);return keys[0]!==keys[1]&&keys.every(k=>uses.get(k).size===1);});
+  const computeCages=new Set(sourceGroups.filter(g=>computeIds.includes(g.rackId)&&g.routing!=='local').map(physicalJacketKey));
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.localCordCount,0),simple.length);
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.plannedFanCount,0),computeCages.size);
+  assert.equal(cables.reduce((sum,n)=>sum+n.extras.aidcCableGeometry.unresolvedLocalConnectionCount,0),local.length-simple.length);
   for(const key of ['project','gpu-aisle','service-row','rack-front','rack-rear'])assert.ok(scene.review.views[key],key);
   assert.equal(native.rendered,true);assert.equal(native.renderer,'forward_plus');
   assert.equal(scene.reflections.hallId,project.halls[0].id);

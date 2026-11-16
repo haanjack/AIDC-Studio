@@ -51,6 +51,7 @@ The application provides a web editor and an Electron desktop shell with a separ
 - [Thermal solver](packages/thermal/README.md)
 - [Asset pipeline](tools/asset-pipeline/README.md)
 - [High-fidelity views and thermal experiments (Korean)](docs/guides/HIGH-FIDELITY.ko.md)
+- [Server replacement and scoped graphics checks (Korean)](docs/guides/GRAPHICS-VALIDATION.ko.md)
 - [Licence](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Trademarks](TRADEMARKS.md)
 
 ## Repository layout

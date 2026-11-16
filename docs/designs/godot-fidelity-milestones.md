@@ -3379,3 +3379,64 @@ still open.
 The renderer-cost investigation and native control implementation are verified. Full G2/G6/G7,
 photorealistic exterior precision, original-video comparison, network dressing, non-EIA/Mac/release
 and facility/motion performance remain open. The existing Texture RID shutdown warning persists.
+
+## G2z — managed switch exterior and reusable validation (2026-11-16)
+
+The user asked whether replacing servers would require repeating the current extensive review.
+Validation is now explicitly scoped in `docs/guides/GRAPHICS-VALIDATION.ko.md`, linked from README.
+Catalog/population changes use device/port checks and actual-project handoff; new chassis require an
+initial exterior review; common geometry/routing/solver changes require their respective regression
+cases. A visual asset change does not trigger the full six-case CFD suite by itself.
+
+The managed-copper front profile has independent access, dedicated uplink and management cages.
+The generic 48 x 1G + 4 x 10G class has 48 RJ45, four SFP and one separate management interface;
+the SN2201 planning entry has four QSFP28 uplinks at 100G. The optional dedicated-uplink speed is
+declared separately from access speed. Unknown speeds retain an unspecified pluggable form;
+undeclared uplinks are not invented. Positions remain original generic geometry, not OEM CAD.
+The front-panel sources are the [NVIDIA SN2000 hardware manual](https://docs.nvidia.com/nvidia-spectrum-sn2000-1u-switch-systems-hardware-user-manual.pdf)
+and [SN2201 port attributes](https://docs.nvidia.com/networking-ethernet-software/cumulus-linux-516/Layer-1-and-Switch-Ports/Interface-Configuration-and-Management/Switch-Port-Attributes/), not a
+verified manufacturer connector-position drawing. Exterior provenance accompanies the exported
+mesh, and panel labels distinguish uplink and management banks.
+
+Physical aggregation retains all local connection identities at a shared cage. Eleven simple
+same-rack reference connections can be joined; two remaining connections use separate logical
+lanes of a shared parent cage and explicitly report `shared-cage-breakout`. They are not duplicate
+address allocations and are not turned into false one-to-one cords. The original thirteen source
+rows and twenty-six endpoint addresses are preserved. Unknown endpoints decrease from 66 to 45;
+the remaining unresolved interfaces have not been fabricated. An overview bookkeeping defect
+where an earlier local fan suppressed the shared overhead fan count is also corrected.
+
+Reference-local and viewpoint checks now derive connection/cage/fan expectations from actual
+schedule edges and cage ownership instead of the old totals of five local cords, eight unresolved
+links and 496 compute fans. The dedicated SKU tests still verify declared port counts and physical
+front-panel clearances. Strict service/roof/fan/clearance gates retain their requirements.
+Thirty-two tests pass across OOB panel, server I/O, local cords, overview depth and port hardware;
+full typecheck/build pass. The headless native port-issue contract passes eleven checks, including
+legacy input, deduplication and invalid numeric/identity/entry rejection.
+
+The new `quality:project-handoff` command opens a supplied project copy in the actual Electron app,
+exports its real scene, starts Godot on the GPU, checks hash/mesh/PBR/output/diagnostic identity,
+retains images and verifies closed-session state. No fixed SKU or population count is required.
+It solves no CFD and explicitly records `routingAcceptance: not-established`. This separates
+transport verification from image quality and physical-routing acceptance.
+
+Routing acceptance remains open: the earlier private full-network diagnostic at
+`_workspace/managed-switch-review/routing-baseline.json` has 1,974 sampled cable contacts and five
+roof headroom failures after the newly visible uplink endpoints. Reordering and widening prototypes
+were rejected; they are not production code. The network schedule still requests 100G at fourteen
+declared 10G uplinks. Actual per-port conflicts are carried into the scene and displayed by Godot;
+the catalog is not silently upgraded to hide the mismatch. No new numerical CFD, full what-if,
+whole-network clearance or Omniverse-equivalence acceptance is claimed by this milestone.
+
+The final actual app handoff passes at
+`_workspace/managed-switch-review/qualified-handoff/2026-11-16T13-25-46-534Z/` with source SHA256
+`7d20aa2720e60ee8f504ef0495c0ff92986a807f28aeaf86e928c594b947773f`, 8,719 imported instances,
+three exported managed-switch prototype nodes, fourteen preserved speed conflicts and verified
+closed state. The same unchanged GLB passes one High/Forward+ close inspection on AMD Radeon
+8060S at 2158 x 944 in `close-high/`; source identity, actual pose, geometry preservation and
+nonempty image checks pass. Camera poses are separate from the source GLB. The normal app image
+and High close image were inspected. Dense network cable crossing/occlusion remains visible and
+has not been accepted as final visual fidelity. `completed-verification.json` records actual-byte
+hashes, native source and thirty-six planner-source fingerprints, preserving the earlier failed
+network diagnostic under its earlier-source scope. The existing Texture RID shutdown warning
+persists. This managed-port/handoff substage is verified; full G2/G6/G7 remain open.

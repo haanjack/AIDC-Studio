@@ -93,6 +93,7 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
         if(p.geometry.userData.aidcCoolantExterior)m.userData.aidcCoolantExterior=p.geometry.userData.aidcCoolantExterior;
         if(p.geometry.userData.aidcRackBlanking)m.userData.aidcRackBlanking=p.geometry.userData.aidcRackBlanking;
         if(p.geometry.userData.aidcHostExterior)m.userData.aidcHostExterior=p.geometry.userData.aidcHostExterior;
+        if(p.geometry.userData.aidcManagedSwitchExterior)m.userData.aidcManagedSwitchExterior=p.geometry.userData.aidcManagedSwitchExterior;
         if(p.geometry.userData.aidcRackMounting)m.userData.aidcRackMounting=p.geometry.userData.aidcRackMounting;
         meshParts.set(m, p);
         return m;

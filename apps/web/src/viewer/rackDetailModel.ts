@@ -25,6 +25,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
  const ventGeometries:THREE.BufferGeometry[]=[];
  const hostExteriors:{slotU:number;kind:string;units:number;widthM:number;heightM:number;profile:string;ports:ReturnType<typeof rackDevicePortPanel>['ports'];carrierFaces:number;powerServiceCovers:number}[]=[];
+ const managedSwitches:{slotU:number;catalogId?:string;centerM:number;frontM:number;widthM:number;heightM:number;ports:ReturnType<typeof rackDevicePortPanel>['ports']}[]=[];
  const label=(text:string,geometry:THREE.BufferGeometry)=>{const list=labelParts.get(text)??[];list.push(geometry);labelParts.set(text,list);};
  const add=(key:string,color:string,width:number,height:number,depth:number,x:number,y:number,z:number,metalness=.35)=>{
   const bucket=buckets.get(key)??{geometries:[],color,metalness};buckets.set(key,bucket);
@@ -76,6 +77,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add('body-'+device.kind,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2);
   for(const y of [-mh/2+wall/2,mh/2-wall/2])add('body-'+device.kind,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2);
   const hybrid=panel.chassis==='hybrid-gpu/1',compact=panel.chassis==='compact-host/1',regions=hybrid?hybridGpuRegions(device,panel.chassisCooling):undefined,host=compact?compactHostRegions(device):undefined;
+  if(panel.chassis==='managed-copper/1')managedSwitches.push({slotU:slot.uStart,catalogId:slot.catalogId,centerM:device.centerM,frontM:device.frontM,widthM:device.widthM,heightM:device.heightM,ports:panel.ports});
   if(host)hostExteriors.push({slotU:slot.uStart,kind:device.kind,units:slot.units,widthM:device.widthM,heightM:device.heightM,profile:panel.chassis!,ports:panel.ports,carrierFaces:host.bays.length,powerServiceCovers:host.powerBays.length});
   if(!hybrid&&!compact)add('body-'+device.kind,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2);
   const ventZones=serverVentZones(device,panel);
@@ -113,6 +115,10 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const height=Math.min(.008,mh*.10),width=Math.min(.17,device.widthM*.42),geometry=new THREE.PlaneGeometry(width,height);
    geometry.rotateY(Math.PI);geometry.translate(-device.widthM*.19,device.centerM+(hybrid?-device.heightM*.46:mh/2-height*.65),faceZ-.011);
    label(text,geometry);
+   if(panel.chassis==='managed-copper/1')for(const group of [panel.ports.filter(p=>p.name.startsWith('UP')),panel.ports.filter(p=>p.name==='mgmt0')]){
+    if(!group.length)continue;const left=Math.min(...group.map(p=>p.x-p.widthM/2)),right=Math.max(...group.map(p=>p.x+p.widthM/2)),caption=group[0].name==='mgmt0'?'MGMT':group[0].portGbps?`UP · ${group[0].portGbps}G`:'UPLINK';
+    const sign=new THREE.PlaneGeometry(right-left,.003);sign.rotateY(Math.PI);sign.translate((left+right)/2,device.centerM+mh/2-.003,faceZ-.008);label(caption,sign);
+   }
    if(hybrid)for(const [title,y,width] of [[panel.chassisCooling==='liquid'?'GPU TRAY · DLC':'GPU TRAY · AIR',regions!.gpuTray.z+regions!.gpuTray.heightM/2-.003,device.widthM*.42],['RoCE / IB',regions!.nicField.z+regions!.nicField.heightM/2+.006,device.widthM*.40],['CPU / HOST · 1U',regions!.hostTray.z+regions!.hostTray.heightM/2-.004,device.widthM*.40]] as const){
     const sign=new THREE.PlaneGeometry(width,.006);sign.rotateY(Math.PI);sign.translate(0,device.centerM+y,faceZ-.015);label(title,sign);
    }
@@ -158,6 +164,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   if(geometry)geometry.userData.component=key;
   if(geometry&&mounting.state&&(key==='frame'||key.startsWith('server-mount-')||key.startsWith('blanking-')))geometry.userData.aidcRackMounting={...mounting.state,component:key};
   if(geometry&&key.startsWith('body-')&&hostExteriors.some(d=>'body-'+d.kind===key))geometry.userData.aidcHostExterior={schema:'aidc.host-exterior/1',basis:'generic-host-exterior',devices:hostExteriors.filter(d=>'body-'+d.kind===key),scope:'Exterior carrier blanks and closed power-service covers; no added drive/PSU inventory, capacity or manufacturer CAD claim.'};
+  if(geometry&&key==='body-network'&&managedSwitches.length)geometry.userData.aidcManagedSwitchExterior={schema:'aidc.managed-switch-exterior/1',basis:'generic-managed-copper',devices:managedSwitches,scope:'Declared access/uplink counts and separate management interface; original generic port locations, not manufacturer CAD or a validated breakout map.'};
   if(geometry&&key.startsWith('blanking-'))geometry.userData.aidcRackBlanking={...rackBlanking,component:key};
   if(geometry&&detailed)metricSurfaceUV(geometry);
   if(geometry){

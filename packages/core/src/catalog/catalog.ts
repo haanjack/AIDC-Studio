@@ -236,7 +236,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     dims: { w: 0.44, d: 0.4, h: 0.044 }, weightKg: 7, clearance: { front: 0, rear: 0, sides: 0 },
     power: { nameplateKW: 0.1, typicalKW: 0.08, idleKW: 0.05, peakKW: 0.1, feeds: 2, voltageV: 230 },
     cooling: { liquidFraction: 0, airflowM3s: 0.02, liquidFlowLpm: 0, maxInletC: 40 },
-    switch: { fabric: 'ethernet-1g', ports: 48, portGbps: 1, rackUnits: 1, role: 'mgmt', uplinkPorts: 4 },
+    switch: { fabric: 'ethernet-1g', ports: 48, portGbps: 1, rackUnits: 1, role: 'mgmt', uplinkPorts: 4, uplinkPortGbps: 100 },
     cost: { capexUSD: 6_500, installHours: 2, leadTimeWeeks: 8 }, source: 'public-spec',
   },
 

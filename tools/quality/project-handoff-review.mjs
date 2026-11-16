@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {parseArgs} from 'node:util';
+import {_electron as electron} from 'playwright';
+import {inspectSceneGlb} from '../../packages/core/src/index.ts';
+
+const {values}=parseArgs({options:{executable:{type:'string'},engine:{type:'string'},project:{type:'string'},output:{type:'string',default:'_workspace/project-handoff-review'}}});
+assert.ok(values.executable&&values.engine&&values.project,'Pass --executable, --engine and --project');
+const output=resolve(values.output,new Date().toISOString().replace(/[:.]/g,'-')),data=resolve(output,'data/projects'),project=JSON.parse(await readFile(resolve(values.project),'utf8'));
+assert.match(project.id,/^[a-zA-Z0-9_-]+$/);await mkdir(data,{recursive:true});await writeFile(resolve(data,project.id+'.json'),JSON.stringify(project));
+const env={...process.env,AIDC_DESKTOP_USER_DATA:resolve(output,'user-data'),AIDC_DATA_DIR:data,AIDC_SEED:'0',AIDC_GODOT_BIN:resolve(values.engine)};delete env.ELECTRON_RUN_AS_NODE;
+let desktop,page;const errors=[];
+try{
+ desktop=await electron.launch({executablePath:resolve(values.executable),args:[resolve('tools/release/desktop-main.cjs')],cwd:resolve('.'),env,timeout:60000});
+ page=await desktop.firstWindow({timeout:60000});await page.waitForURL('http://127.0.0.1:*/**');const address=new URL(page.url()).origin;
+ await page.evaluate(()=>{localStorage.setItem('aidc:uiLocale','en');localStorage.setItem('aidc:graphics:v1',JSON.stringify({preset:'balanced',resolution:1,adaptive:false,detailed:false,ao:true,shadows:2048}));});await page.reload();
+ page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+ await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});await page.locator('[data-open-analysis]').click();
+ await page.waitForFunction(()=>!document.querySelector('[data-native-open]')?.disabled);await page.locator('[data-native-open]').click({timeout:90000});
+ console.log('[project handoff] Preparing the actual native view without solving CFD');
+ await page.waitForFunction(()=>document.querySelector('[data-native-error]')||['ready','error'].includes(document.querySelector('[data-native-view]')?.getAttribute('data-native-phase')),null,{timeout:180000});
+ assert.equal(await page.locator('[data-native-view]').getAttribute('data-native-phase'),'ready',await page.locator('[data-native-error]').count()?await page.locator('[data-native-error]').textContent():'Native startup failed');
+ const info=await page.request.get(`${address}/api/native-view`).then(r=>r.json());assert.equal(info.active.length,1);const session=info.active[0],directory=resolve(data,'.native-view',session.id);
+ const native=JSON.parse(await readFile(resolve(directory,'state.json'),'utf8')),source=resolve(directory,'scene.glb'),bytes=await readFile(source),scene=inspectSceneGlb(bytes);
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),session.sourceSha256);assert.equal(native.sourceSha256,session.sourceSha256);assert.equal(native.rendered,true);assert.ok(native.adapter);assert.equal(native.phase,'ready');
+ assert.equal(native.statistics.mesh_instances,scene.gltf.nodes.filter(n=>n.mesh!==undefined).length);assert.ok(native.statistics.normal_mapped_materials>0);assert.ok(native.statistics.roughness_mapped_materials>0);
+ const managedSwitches=scene.gltf.nodes.flatMap(n=>n.extras?.aidcManagedSwitchExterior?.devices??[]);
+ for(const device of managedSwitches){assert.ok(device.ports.length>0);assert.equal(new Set(device.ports.map(p=>p.name)).size,device.ports.length);assert.ok(device.ports.every(p=>p.basis==='generic'));}
+ const expectedIssues=new Map(),records=scene.gltf.nodes.map(n=>n.extras?.aidcCableGeometry).filter(Boolean);
+ for(const r of records)for(const issue of r.portSpeedIssues??[]){const value={rackId:r.rackId,...issue};expectedIssues.set(JSON.stringify([value.rackId,value.port,value.linkGbps,value.portGbps]),value);}
+ assert.deepEqual(native.port_speed_issues,[...expectedIssues.values()]);
+ const image=await readFile(resolve(directory,'initial.png'));assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[scene.review.output.width,scene.review.output.height]);
+ await writeFile(resolve(output,'native.png'),image);await page.screenshot({path:resolve(output,'desktop.png')});
+ await desktop.close();desktop=undefined;const closed=JSON.parse(await readFile(resolve(directory,'state.json'),'utf8'));assert.equal(closed.phase,'closed');assert.equal(closed.sourceSha256,session.sourceSha256);assert.deepEqual(errors,[]);
+ const sum=k=>records.reduce((total,r)=>total+(r[k]??0),0),report={passed:true,scope:'Actual project/native handoff only. No CFD solve, cable-clearance pass, image equivalence or performance acceptance is implied.',source,sourceSha256:session.sourceSha256,sourceProject:resolve(values.project),output,native,closed,errors,routingAcceptance:'not-established',routingDiagnostics:{roofOverflows:sum('roofOverflows'),serviceOverflows:sum('serviceOverflows'),unresolvedLocalConnections:sum('unresolvedLocalConnectionCount'),portSpeedIssues:[...expectedIssues.values()]}};
+ await writeFile(resolve(output,'project-handoff-review.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:true,source,sourceSha256:session.sourceSha256,instances:native.statistics.mesh_instances,diagnostics:report.routingDiagnostics,output}));
+}catch(error){await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});await writeFile(resolve(output,'failure.json'),JSON.stringify({error:String(error),errors},null,2));throw error;}
+finally{await desktop?.close();}

@@ -53,13 +53,13 @@ export const NIC_FORM_FACTOR_BLOCKS: CatalogItem[] = [
 
 const PLANNING = 'planning value from the pod / cluster architecture equipment tables';
 
-const sw = (o: { id: string; name: string; model: string; description: string; fabric: FabricTech; ports: number; gbps: number; ru: number; kw: number; kg: number; capex: number; role?: 'leaf' | 'spine' | 'any' | 'mgmt'; uplinkPorts?: number; verified: ('power' | 'rackUnits' | 'weight')[]; notes: string }) =>
+const sw = (o: { id: string; name: string; model: string; description: string; fabric: FabricTech; ports: number; gbps: number; ru: number; kw: number; kg: number; capex: number; role?: 'leaf' | 'spine' | 'any' | 'mgmt'; uplinkPorts?: number; uplinkPortGbps?: number; verified: ('power' | 'rackUnits' | 'weight')[]; notes: string }) =>
   block({
     id: o.id, category: 'switch', model: o.model, name: o.name, description: o.description,
     dims: { w: 0.44, d: o.ru >= 2 ? 0.66 : 0.6, h: round(o.ru * 0.04445, 3) }, weightKg: o.kg,
     power: { nameplateKW: o.kw, typicalKW: round(o.kw * 0.75, 2), idleKW: round(o.kw * 0.4, 2), peakKW: round(o.kw * 1.05, 2), feeds: 2, voltageV: 230 },
     cooling: { liquidFraction: 0, airflowM3s: round(o.kw * 0.07, 3), liquidFlowLpm: 0, maxInletC: 35 },
-    switch: { fabric: o.fabric, ports: o.ports, portGbps: o.gbps, rackUnits: o.ru, role: o.role ?? 'any', ...(o.uplinkPorts ? { uplinkPorts: o.uplinkPorts } : {}) },
+    switch: { fabric: o.fabric, ports: o.ports, portGbps: o.gbps, rackUnits: o.ru, role: o.role ?? 'any', ...(o.uplinkPorts ? { uplinkPorts: o.uplinkPorts } : {}), ...(o.uplinkPortGbps ? {uplinkPortGbps:o.uplinkPortGbps} : {}) },
     cost: { capexUSD: o.capex, installHours: o.ru >= 2 ? 4 : 3, leadTimeWeeks: 10 },
     source: 'estimate',
     standards: [std('eia-310@e', 'eia', 'rack', 'estimate'), std('sai@1.19.0', 'open-spec', 'network', 'unverified', { note: 'switch API; support per SKU not verified' })],
@@ -81,7 +81,7 @@ export const SWITCH_CLASS_BLOCKS: CatalogItem[] = [
   sw({ id: 'switch-eth-13t-32x400', model: '12.8T Ethernet, 32 × 400G', name: 'Ethernet switch class, 12.8T (32 × 400GbE)', description: '12.8 Tb/s Ethernet switch class, 32 × 400G, 1 OU.', fabric: 'roce-generic-400', ports: 32, gbps: 400, ru: 1, kw: 1.4, kg: 10, capex: 18_000, verified: ['power', 'rackUnits'], notes: 'Power and height are planning values from the pod architecture document; mass, typical/idle power, airflow and price are estimates.' }),
   sw({ id: 'switch-eth-102t-128x800', model: '102.4T Ethernet, 128 × 800G', name: 'Ethernet switch class, 102.4T (128 × 800GbE)', description: '102.4 Tb/s Ethernet switch class, 128 × 800G.', fabric: 'roce-generic-800', ports: 128, gbps: 800, ru: 4, kw: 5.0, kg: 45, capex: 140_000, verified: [], notes: 'All values are estimates (no open planning value for this class).' }),
   sw({ id: 'switch-eth-25g-48', model: '48 × 25G + 8 × 100G', name: 'Ethernet switch class, in-band management (48 × 25GbE + 8 × 100GbE)', description: 'In-band management leaf class: 48 × 25GbE access, 8 × 100GbE uplinks, 1 OU.', fabric: 'ethernet-100', ports: 48, gbps: 25, ru: 1, kw: 0.3, kg: 9, capex: 6_000, role: 'leaf', uplinkPorts: 8, verified: ['power'], notes: 'Power is a planning value from the pod architecture document; height, mass, airflow and price are estimates.' }),
-  sw({ id: 'switch-oob-1g-48', model: '48 × 1G + 4 × 10G', name: 'Ethernet switch class, out-of-band (48 × 1GbE + 4 × 10GbE)', description: 'Out-of-band management switch class: 48 × 1GbE, 4 × 10GbE uplinks, 1 OU.', fabric: 'ethernet-1g', ports: 48, gbps: 1, ru: 1, kw: 0.1, kg: 6, capex: 3_500, role: 'mgmt', uplinkPorts: 4, verified: ['power'], notes: 'Power is a planning value from the pod architecture document; height, mass, airflow and price are estimates.' }),
+  sw({ id: 'switch-oob-1g-48', model: '48 × 1G + 4 × 10G', name: 'Ethernet switch class, out-of-band (48 × 1GbE + 4 × 10GbE)', description: 'Out-of-band management switch class: 48 × 1GbE, 4 × 10GbE uplinks, 1 OU.', fabric: 'ethernet-1g', ports: 48, gbps: 1, ru: 1, kw: 0.1, kg: 6, capex: 3_500, role: 'mgmt', uplinkPorts: 4, uplinkPortGbps: 10, verified: ['power'], notes: 'Power is a planning value from the pod architecture document; height, mass, airflow and price are estimates.' }),
 ];
 
 export const SWITCH_TRAY_BLOCK: CatalogItem = block({

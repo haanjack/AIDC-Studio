@@ -2,6 +2,24 @@ extends RefCounted
 ## Renderer-neutral handoff validation, before any scene is accepted as current.
 const MAX_SCENE_BYTES: int = 1073741824
 
+static func read_port_speed_issues(nodes: Array) -> Dictionary:
+	var issues: Array = []; var seen: Dictionary = {}
+	for node: Variant in nodes:
+		if not node is Dictionary or not node.get("extras",{}) is Dictionary: continue
+		var physical: Variant = node.get("extras",{}).get("aidcCableGeometry",{})
+		if not physical is Dictionary: return {"ok":false,"error":"Invalid physical cable metadata"}
+		var entries: Variant = physical.get("portSpeedIssues",[])
+		if not entries is Array or entries.size()>65536: return {"ok":false,"error":"Invalid port speed issues"}
+		for issue: Variant in entries:
+			if not issue is Dictionary or not issue.get("port") is String or issue.port.is_empty() or not physical.get("rackId") is String or physical.rackId.is_empty(): return {"ok":false,"error":"Invalid port speed issue identity"}
+			for key: String in ["linkGbps","portGbps"]:
+				if not (issue.get(key) is int or issue.get(key) is float) or not is_finite(float(issue[key])) or float(issue[key])<=0: return {"ok":false,"error":"Invalid port speed value"}
+			if issue.linkGbps<=issue.portGbps: return {"ok":false,"error":"Port speed issue does not exceed its declared rate"}
+			var record: Dictionary = {"rackId":physical.rackId,"port":issue.port,"linkGbps":issue.linkGbps,"portGbps":issue.portGbps}
+			var signature: String = JSON.stringify(record)
+			if not seen.has(signature): seen[signature]=true; issues.append(record)
+	return {"ok":true,"issues":issues}
+
 static func vector(values: Array) -> Vector3:
 	return Vector3(float(values[0]), float(values[1]), float(values[2]))
 

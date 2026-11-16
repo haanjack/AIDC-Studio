@@ -6,7 +6,7 @@ import {applyHybridGpuPorts,HYBRID_GPU_CHASSIS,serverCoolingProfile} from './ser
 import {applyCompactHostPorts,COMPACT_HOST_CHASSIS} from './compactServerChassis.ts';
 export type PortForm='rj45'|'sfp'|'qsfp'|'osfp'|'pluggable';
 export type PortRole='scale-out'|'frontend'|'storage'|'oob'|'network';
-export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number}
+export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number;portGbps?:number}
 export type RackDevice=ReturnType<typeof rackDeviceLayout>['devices'][number];
 const prefix={ 'scale-out':'be',frontend:'fe',storage:'st',oob:'oob',network:'P'} as const;
 export function portAddressName(address:string){return address.replace(/^U\d+:/,'').replace(/^N\d+:/,'').replace(/\/\d+$/,'');}
@@ -16,6 +16,26 @@ function formFor(speed:number,text=''):PortForm{
  return speed<=1?'rj45':speed<=25?'sfp':speed<=400?'qsfp':'osfp';
 }
 export function portOpening(form:PortForm){return form==='rj45'?{widthM:.016,heightM:.014}:form==='sfp'?{widthM:.015,heightM:.011}:form==='osfp'?{widthM:.025,heightM:.015}:{widthM:.022,heightM:.014};}
+/** Original managed-copper front: declared access and dedicated uplink cages plus
+ * the schedule's distinct mgmt0 endpoint. Never borrow an access cage for management.
+ * This is a generic exterior, not a manufacturer port-location/clearance drawing.
+ */
+function managedCopperPorts(device:RackDevice,count:number,uplinks:number,uplinkForm:PortForm,uplinkGbps?:number){
+ const access={...portOpening('rj45'),widthM:.0145}; // Clears the 12 mm plug and both 1.2 mm cage walls.
+ const groups=[{prefix:'P',count,opening:access,form:'rj45' as PortForm,gap:.0008},{prefix:'UP',count:uplinks,opening:portOpening(uplinkForm),form:uplinkForm,gap:.002},{prefix:'mgmt',count:1,opening:portOpening('rj45'),form:'rj45' as PortForm,gap:0}].filter(g=>g.count>0);
+ const banks=groups.map(g=>{const rows=Math.min(g.count,2),columns=Math.ceil(g.count/rows);return{...g,rows,columns,width:columns*g.opening.widthM+(columns-1)*g.gap};});
+ const width=banks.reduce((sum,b)=>sum+b.width,0)+(banks.length-1)*.003;
+ if(width>device.widthM-.004||banks.some(b=>b.rows*b.opening.heightM+(b.rows-1)*.002>device.heightM-.008))return undefined;
+ const ports:DeviceFacePort[]=[];let left=-width/2;
+ for(const bank of banks){
+  for(let i=0;i<bank.count;i++){
+   const row=Math.floor(i/bank.columns),column=i%bank.columns;
+   ports.push({name:bank.prefix==='mgmt'?'mgmt0':`${bank.prefix}${i+1}`,role:'oob',form:bank.form,x:left+bank.opening.widthM/2+column*(bank.opening.widthM+bank.gap),z:(row-(bank.rows-1)/2)*(bank.opening.heightM+.002)-.002,...bank.opening,basis:'generic',cage:bank.prefix==='P'?`C${i+1}`:bank.prefix==='mgmt'?'mgmt':`UP${i+1}`,logicalLane:0,logicalLanes:1,portGbps:bank.prefix==='UP'?uplinkGbps:1});
+  }
+  left+=bank.width+.003;
+ }
+ return ports;
+}
 /** Original planning profile: separate NIC, host/front-end, storage-network and BMC bands.
  * OCP defines building blocks, not a single enclosure face; these coordinates are explicitly generic.
  */
@@ -23,6 +43,12 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
  const ports:DeviceFacePort[]=[],slot=device.slot,component=slot.catalogId?lookup(slot.catalogId):undefined;
  if(device.kind==='network'&&slot.ports){
   const form=formFor(component?.switch?.portGbps??100,component?.model),cols=['rj45','sfp'].includes(form)?24:16;
+  if(slot.fabricKey==='oob'&&form==='rj45'&&slot.ports<=48){
+   const count=component?.switch?.uplinkPorts??0,speed=component?.switch?.uplinkPortGbps;
+   const validSpeed=speed!==undefined&&Number.isFinite(speed)&&speed>0?speed:undefined;
+   const separate=Number.isSafeInteger(count)&&count>=0?managedCopperPorts(device,slot.ports,count,validSpeed!==undefined?formFor(validSpeed):'pluggable',validSpeed):undefined;
+   if(separate)return {profile:'switch-bank' as const,ports:separate,bands:[],chassis:'managed-copper/1' as const,chassisCooling:undefined};
+  }
   const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows,lanes=Math.max(1,Math.ceil(slot.ports/capacity)),cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
   for(let p=1;p<=slot.ports;p++){const cage=Math.floor((p-1)/lanes),pos=rackPortLayout(device.widthM,device.heightM,[],`P${cage+1}`,cages,cols);
    ports.push({name:`P${p}`,role:(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole,form,x:hasMgmt?pos.x*.90-device.widthM*.035:pos.x,z:pos.z-(device.heightM>=.07?.003:.002),...opening,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});

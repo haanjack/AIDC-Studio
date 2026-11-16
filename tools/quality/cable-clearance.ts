@@ -29,6 +29,8 @@ export const CABLE_PLANNER_SOURCES=[
  'packages/core/src/layout/compactServerChassis.ts',
  'packages/core/src/layout/rackContents.ts',
  'packages/core/src/catalog/catalog.ts',
+ 'packages/core/src/catalog/seeds/std-compute-network.ts',
+ 'packages/core/src/model/types.ts',
  'packages/core/src/catalog/seeds/std-classification.ts',
  'packages/core/src/engines/links.ts',
  'packages/core/src/layout/rackMounting.ts',

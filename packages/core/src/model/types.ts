@@ -144,6 +144,8 @@ export interface NetworkSwitchSpec {
   fabricPorts?: number;
   /** dedicated uplink ports beyond the access radix (management switches, e.g. SN2201 48 × 1G + 4 × 100G → 4) */
   uplinkPorts?: number;
+  /** Nominal speed of dedicated uplinks; access ports retain `portGbps`. Optional for legacy catalogs. */
+  uplinkPortGbps?: number;
 }
 
 /** Network adapter (category 'nic') — used by the node → rack composer and the BOM, never placed on the floor. */
