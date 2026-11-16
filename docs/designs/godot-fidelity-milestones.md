@@ -110,6 +110,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6f | Asset mipmaps and GPU sampling | Original pixels preserved, role-aware pyramids, native GPU pixel controls, same-source timing and solved-field video | See texture-sampling stage below |
 | G6g | Pause duplicate web preview during native viewing | Actual focus/frame/field/image controls, minimized-window observation and unfocused detailed export | See preview-handoff stage below |
 | G6h | Preserve colour ambient lighting in Compatibility probes | Actual backend pixel controls, same-scene probe ablation and visible native air-server rear | See probe-ambient stage below |
+| G6i | Bound decoded cable-plan candidate storage | Float64/pinning regressions, identical plan diagnostics, actual native source comparison and field refresh | See candidate-storage stage below; whole-app/GPU performance remains open |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -3131,3 +3132,75 @@ leads, 2,168 physical cords, five local joins and eight unresolved local peers. 
 still fails with 1,736 contacts and 66 unlocated active endpoints. The final process inventory finds
 zero review-owned app/runtime jobs. This closes the reviewed G2x implementation/field substage only;
 the broader fidelity, performance, mounting and wiring requirements above remain open.
+
+## G6i: bounded decoded service-fan candidates
+
+Dense service-fan searches retained complete vector/cell objects for every candidate. The planner
+now keeps small searches in their original representation and compacts searches exceeding 131,072
+sampled segments into Float64 coordinate arrays. It reconstructs at most 256 recent unpinned
+candidates, while active reservations and retained trial spaces pin their exact segment objects.
+Forks, removals and disposed trials release their pins explicitly. Radius, conservative capsule
+bounds, candidate ordering, repair policy and source sockets retain their existing values. This is
+a decoded-working-set bound, not a constant total-memory or whole-facility capacity guarantee.
+
+CPU/storage passage/fan implementations are extracted into shared modules with the existing wrappers
+and default policy preserved. Network racks still use their existing production routing. The shared
+fan helper accepts an internal sample-storage policy so opposite memory budgets can be checked
+against identical geometry. The provenance list now binds 34 geometry/source files, including both
+shared modules and the storage implementation. The geometry model remains
+`compact-host-service-cords/1`; no cable representation or engineering dimensions are changed.
+
+Five affected suites pass 42 tests, including nine candidate-storage tests. These check exact Float64
+reconstruction, full inflated radii and bounds, cache eviction, active/forked/retained-trial identity,
+removal without stale reservations, adaptive threshold transitions and malformed inputs. A complete
+60-cord CPU plan compares exactly with compaction forced on or off at a one-candidate decoded budget.
+Existing compute, selection, rotation/elevation, physical-jacket, local-cord and overview regressions
+pass. Full typecheck and production build pass. No production source changes occur after this build.
+
+Evidence is under `_workspace/candidate-memory-review/`. `memory-verification.json` binds the final
+instrumented diagnostic sources and raw records. Its cold processes compare candidate construction
+plus one greedy ordering; repair and weighted-search loops are deliberately disabled in both copies.
+The large network category substitution is an experimental workload, not enabled production routing.
+Against the `dccf38e` implementation, its 384-cord sampled RSS peak falls from 1,492,504,576 to
+869,711,872 bytes (41.7%). Elapsed time increases from 4.448 to 5.133 seconds. Its plan signature is
+exactly `97481c4853504334831a4b69082bd3ae22616b40851381d5db60527281dd113c`; all 258 failed candidate
+reservations remain failed in both versions. The 496-cord compute diagnostic retains signature
+`54dab412d90d4a1857ce7078ec24c92add82e6ce3d304b303108cea23faa311c` and zero failures. Its sampled RSS
+is about 229 MB in both versions and time is 217 versus 269 ms. This does not demonstrate a small-scene
+memory benefit or a speed improvement. RSS, heap and external peaks are separate maxima; they are not
+added together. These diagnostics establish neither app/GPU/FPS performance nor complete-harness fit.
+
+The actual app handoff and five native controls run at
+`qualified/2026-11-16T10-18-59-108Z/`. Actual GLB SHA256 is
+`bbabc75600c2a044d1414553006443a7e138e38bb218897ebfa3ba1bfaac8972` (413,840,244 bytes), with
+8,650 mesh instances, 613 source materials and 98 images. The initial aggregate review stops during
+High with its watchdog/exit assertion; its failure and logs are preserved. The log timestamps are
+about 541 seconds apart despite the 180-second watchdog. The exact delay cause is unproven.
+`recovery-review.json` retains the completed Normal/control evidence and verifies the six remaining
+captures individually against the same immutable source with a 420-second bound. High retry completes
+in 24.3 seconds and all seven captures pass across Normal, High and Compatibility on Radeon 8060S.
+High actually enables SDFGI/SSAO/SSIL/SSR; Compatibility uses OpenGL and its recorded fallbacks. The
+original aggregate run remains failed; it is not relabelled as a successful original execution.
+
+`semantic-source-comparison.json` compares the actual before/after exports. All 2,175 accessor/binary
+geometry views, 677 mesh records, 613 material records and node/transformation values are exact, apart
+from the project revision. All 98 textures resolve to identical encoded image payloads and samplers;
+the complete image multiset matches, and every binary view is accounted for. Raw binary chunks differ
+because asynchronous image packing changes their order. Actual whole-file hashes and revisions stay
+distinct; original artifacts are untouched. The recovered front image was inspected. This storage
+change preserves the existing view; it does not add new visual-detail or Omniverse-equivalence evidence.
+
+Network fan prototypes remain unaccepted. Private service/manager experiments find zero sampled
+contacts in 117- and 384-cage layouts, but denser mixed racks retain contacts. A skewed 404-cage trial
+still has 27 contacts after about 491 seconds; bounded forward checking exhausts five million checks
+without a solution. An arch alternative fails the independent inside-radius diagnostic. Incremental
+SAT/SMT trials also fail to establish a complete solution within practical resource budgets. Their
+solvers, candidate shapes and incomplete layouts are not enabled in the app, and no new runtime
+dependency is added. These are evidence of remaining routing work, not proof that physical routing is
+impossible. Background preparation and a suitable service-volume/routing design still need evaluation.
+
+The full production cable gate retains 1,736 network contacts, eight unresolved local peers and 66
+unlocated active endpoints; the strict compute and roof scopes still pass. The exact six-case native
+field refresh is pending at implementation commit time. Parent G2/G6/G7, full-facility performance,
+the initial capture delay, network routing, original-video comparison, non-EIA fit and Mac/release
+requirements remain open. The known seven-Texture RID shutdown warning persists.

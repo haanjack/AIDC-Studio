@@ -4,6 +4,9 @@ export {cableSegmentDistanceSquared} from '../../apps/web/src/viewer/cablePathCl
 export const CABLE_PLANNER_SOURCES=[
  'apps/web/src/viewer/rackComputePassages.ts',
  'apps/web/src/viewer/rackComputeFans.ts',
+ 'apps/web/src/viewer/rackServiceFans.ts',
+ 'apps/web/src/viewer/rackDensePassages.ts',
+ 'apps/web/src/viewer/fanSampleCache.ts',
  'apps/web/src/viewer/rackCableGeometry.ts',
  'apps/web/src/viewer/cableGeometry.ts',
  'apps/web/src/viewer/cablePathClearance.ts',
