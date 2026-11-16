@@ -5,7 +5,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import * as THREE from 'three';
-import {analyzeProject,rackCableGroups,inspectSceneGlb} from '../../packages/core/src/index.ts';
+import {analyzeProject,rackCableGroups,inspectSceneGlb,resolveCatalog} from '../../packages/core/src/index.ts';
 import {CABLE_PLANNER_SOURCES} from './cable-clearance.ts';
 import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '../../apps/web/src/viewer/physicalRackJackets.ts';
 import {physicalRackCords} from '../../apps/web/src/viewer/cableGeometry.ts';
@@ -29,8 +29,9 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>['aidc.patch-cable
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
  for(const s of physicalCableRecords)if(s.schema==='aidc.patch-cable-geometry/3'){assert.equal(s.cordCount+s.localCordCount,s.jacketCount);}
+ for(const s of physicalCableRecords)if(s.plannedFanCount!==undefined){assert.ok(Number.isInteger(s.fanReservationFailures)&&s.fanReservationFailures>=0&&s.fanReservationFailures<=s.plannedFanCount);assert.ok(s.maximumServiceColumns>=0&&s.maximumServiceColumns<=2);}
 }
 const data=groups.groups.filter(g=>g.fabricKey==='scale-out').sort((a,b)=>a.uStart-b.uStart),units=[...new Set(data.map(g=>g.uStart))];
 assert.ok(units.length>0);const unit=units[Math.floor(units.length/2)],node=data.filter(g=>g.uStart===unit);
@@ -55,6 +56,11 @@ if(physical){
   const j=cord.representative;if(!j.localCord||seen.has(j.group.rackId))continue;seen.add(j.group.rackId);
   const view=pose(`local-patch-${seen.size}`,cord.path.getPoint(.5),front(j.group).multiplyScalar(.55).addScaledVector(up,.08),cord.ends.map(e=>e.group.port).join(' / '));view.rackId=j.group.rackId;shots.push(view);
  }
+ const catalog=resolveCatalog(project),categories=new Set();for(const j of physical.values()){
+  const device=project.equipment.find(e=>e.id===j.group.rackId),category=device&&catalog.items.get(device.catalogId)?.category;
+  if(!['cpu-rack','storage-rack'].includes(category)||categories.has(category)||!j.fanFits)continue;categories.add(category);
+  const view=pose(`compute-service-${categories.size}`,v(j.points[0]),front(j.group).multiplyScalar(.65).addScaledVector(up,.12),j.group.port);view.rackId=j.group.rackId;shots.push(view);
+ }
 }
 let routingClearance;
 if(values['clearance-report']){
@@ -71,7 +77,7 @@ if(values['clearance-report']){
   const target=new THREE.Vector3().fromArray(witness.point),view=pose(`clearance-witness-${i+1}`,target,front(group).multiplyScalar(.38).addScaledVector(up,.06),`${witness.a.port} / ${witness.b.port}`);
   view.rackId=group.rackId;shots.push(view);
  }
- routingClearance={report:resolve(values['clearance-report']),reportSha256:hash(bytes),sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,penetratingJacketPairs:report.penetratingJacketPairs,roofBends:report.roofBends??null,gpuRacks:report.gpuRacks??null,geometrySourceFiles:report.geometrySourceFiles,scope:'Current planner diagnostics for this project/code. These are inspection targets, not an audit reconstructed from the supplied GLB mesh.'};
+ routingClearance={report:resolve(values['clearance-report']),reportSha256:hash(bytes),sampledSeparationPass:report.sampledSeparationPass,bendContinuityPass:report.bends.continuityPass,penetratingJacketPairs:report.penetratingJacketPairs,roofBends:report.roofBends??null,gpuRacks:report.gpuRacks??null,computeRacks:report.computeRacks??null,geometrySourceFiles:report.geometrySourceFiles,scope:'Current planner diagnostics for this project/code. These are inspection targets, not an audit reconstructed from the supplied GLB mesh.'};
 }
 await mkdir(output,{recursive:true});const posesPath=resolve(output,'poses.json');
 await writeFile(posesPath,JSON.stringify({sourceSha256,projectSha256:hash(projectBytes),shots},null,2));

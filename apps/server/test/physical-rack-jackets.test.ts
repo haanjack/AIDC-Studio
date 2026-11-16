@@ -80,7 +80,7 @@ it('retains the same packed path when a rack or individual connection is selecte
  const native=buildRackCableGeometry(project,analysis,project.halls[0].id,[],undefined,{physicalOverview:true,includePortHardware:false});
  const row=cableViewRows(project,analysis).find(r=>r.state==='active'&&r.fromEndpoint.equipmentId==='eq-du01-a-02'&&r.fabricKey==='scale-out')!;
  const selected=buildRackCableGeometry(project,analysis,project.halls[0].id,[],row.connectionKey,{includePortHardware:false});
- try{for(const g of selected.groups){const key=physicalJacketKey(g),actual=selected.jackets!.get(key)!,whole=native.jackets!.get(key)!;expect(actual.points).toEqual(whole.points);expect(actual.leadGuides).toEqual(whole.leadGuides);expect(actual.serviceArcHandleM).toBe(whole.serviceArcHandleM);expect(actual.roofRoute).toEqual(whole.roofRoute);}}
+ try{for(const g of selected.groups){const key=physicalJacketKey(g),actual=selected.jackets!.get(key)!,whole=native.jackets!.get(key)!;expect(actual.points).toEqual(whole.points);expect(actual.leadGuides).toEqual(whole.leadGuides);expect(actual.serviceArcHandleM).toBe(whole.serviceArcHandleM);expect(actual.fanWaypoints).toEqual(whole.fanWaypoints);expect(actual.fanFits).toBe(whole.fanFits);expect(actual.roofRoute).toEqual(whole.roofRoute);}}
  finally{for(const view of [native,selected])for(const bucket of view.buckets){bucket.tubes?.dispose();bucket.boots?.dispose();}}
 });
 

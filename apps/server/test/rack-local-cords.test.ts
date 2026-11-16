@@ -66,6 +66,6 @@ it('draws one complete local cord when its addressed connection is selected',()=
 
 it('reports unresolved logical connections even when their visible endpoints share another cage',()=>{
  const {analysis}=resolve(source),view=buildRackCableGeometry(source,analysis,source.halls[0].id,[],undefined,{physicalOverview:true,includePortHardware:false});
- try{expect(view.buckets.reduce((sum,b)=>sum+b.physical!.unresolvedLocalConnectionCount,0)).toBe(8);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.localCordCount,0)).toBe(5);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(2197);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.cordCount,0)).toBe(2192);}
+ try{expect(view.buckets.reduce((sum,b)=>sum+b.physical!.unresolvedLocalConnectionCount,0)).toBe(8);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.localCordCount,0)).toBe(5);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(2197);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.cordCount,0)).toBe(2192);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.plannedFanCount,0)).toBe(520);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.fanReservationFailures,0)).toBe(0);}
  finally{for(const b of view.buckets){b.tubes?.dispose();b.boots?.dispose();}}
 });

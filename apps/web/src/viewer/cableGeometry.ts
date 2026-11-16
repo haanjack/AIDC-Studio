@@ -37,10 +37,10 @@ export function cableCapsulePoints(curve:THREE.Curve<THREE.Vector3>,deviation=.0
  * Guides keep the lead clear of the chassis and corner post; legacy callers retain a relaxed cubic.
  * This is visual routing, not a bend-radius compliance solver.
  */
-export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[],serviceArcHandleM?:number):THREE.Curve<THREE.Vector3>{
+export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[],serviceArcHandleM?:number,fanWaypoints:THREE.Vector3[]=[]):THREE.Curve<THREE.Vector3>{
  if(guides&&guides.length>=4){
   const [outside,approach,inner,manager]=guides,vertical=new THREE.Vector3(0,1,0),direction=inner.clone().sub(approach).setY(0).normalize();
-  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=serviceArcHandleM?new THREE.CurvePath<THREE.Vector3>():filletedLead([points[0],points[1],outside,approach],.035);
+  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=serviceArcHandleM?new THREE.CurvePath<THREE.Vector3>():filletedLead([points[0],points[1],...fanWaypoints,outside,approach],.035);
   if(serviceArcHandleM){
    // Complete the arch outside the device face before returning in depth at
    // the inner side passage. A direct cubic to approach cut through the body.
@@ -129,11 +129,11 @@ function localCordPath(jacket:PhysicalRackJacket,half:boolean){
 export const physicalCordKey=(jacket:PhysicalRackJacket)=>jacket.localCord?'local-cord:'+jacket.localCord.id:jacket.key;
 export function physicalCordPath(jacket:PhysicalRackJacket){return jacket.localCord?localCordPath(jacket,false):physicalJacketPath(jacket);}
 export function physicalRackCords(jackets:Iterable<PhysicalRackJacket>){const cords=new Map<string,{key:string;representative:PhysicalRackJacket;ends:PhysicalRackJacket[];path:THREE.CurvePath<THREE.Vector3>}>();for(const j of jackets){const key=physicalCordKey(j),prior=cords.get(key);if(prior)prior.ends.push(j);else cords.set(key,{key,representative:j,ends:[j],path:physicalCordPath(j)});}return cords;}
-export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM);}
-export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM);}
-export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number):THREE.CurvePath<THREE.Vector3>{
+export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchLead(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v));}
+export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v));}
+export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number,fanWaypoints?:THREE.Vector3[]):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
- const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides,serviceArcHandleM));
+ const path=new THREE.CurvePath<THREE.Vector3>();path.add(rackPatchLead(points,guides,serviceArcHandleM,fanWaypoints));
  const rest=roof?rackRoofPath(roof):roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;

@@ -4,13 +4,15 @@ import {packRackServicePassages} from './rackServicePassages.ts';
 import {packRackRoofRoutes,type RackRoofRoute} from './rackRoofRouting.ts';
 import {physicalJacketPath} from './cableGeometry.ts';
 import {packRackLocalCords} from './rackLocalCords.ts';
+import {packRackComputePassages} from './rackComputePassages.ts';
+import {packRackComputeFans} from './rackComputeFans.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='joined-local-service-cords/1';
+export const RACK_CABLE_GEOMETRY_MODEL='reserved-compute-service-cords/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;localCord?:{id:string;controls:Point[];end:'a'|'b'};localCordFailure?:string;
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];end:'a'|'b'};localCordFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -23,8 +25,11 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   if(prior){if(group.port&&!prior.logicalAddresses.includes(group.port))prior.logicalAddresses.push(group.port);continue;}
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[]});
  }
- packRackServicePassages(project,jackets.values());
+ const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
+ packRackServicePassages(project,[...jackets.values()].filter(j=>!computeKeys.has(j.key)));
+ packRackComputePassages(project,compute);
  packRackLocalCords(project,jackets.values());
+ packRackComputeFans(project,compute);
  // Visible diagnostic fallback for an over-capacity roof. A successful reserved
  // route replaces this legacy tail below; failed tails retain their full metric
  // jackets and explicitly report roofFits=false.
@@ -66,6 +71,6 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
    endpoint.z=handoff;
   });
  }
- packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord])})));
+ packRackRoofRoutes(project,jackets.values(),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])})));
  return jackets;
 }

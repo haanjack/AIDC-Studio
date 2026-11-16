@@ -2801,3 +2801,77 @@ each CPU rack. Storage racks have no sampled contacts in that candidate. It took
 under concurrent desktop review and has no native acceptance or production changes. Restricting the
 search to tractable rack types and resolving its remaining contacts is a possible next milestone;
 the rejected dense-network planner is not reinstated by this experiment.
+
+## G2v: reserved CPU/storage service fans
+
+CPU and storage cabinets now reserve service fans against real circular jacket capsules. Their
+source port rows remain separate; one or two metric columns are chosen against the combined front/
+rear depth budget. A 65 mm service floor clears the existing base slab. Ordered heights, separate
+incoming passages and outer risers retain the original socket, jacket radius and logical addresses.
+Failed capacity or fan searches retain visible full jackets and explicit failure flags.
+
+The bounded search tries axial exits and filleted fan shapes against source stubs, local cords,
+quarter turns and manager stems. Paired repair and deterministic weighted moves escape conflicting
+assignments, retaining the best actual contact score. The optional oblique phase from the rejected
+prototype is excluded. Search runs in cabinet coordinates on a one-nanometre planning grid; actual
+source points and sockets are never rounded or replaced. Geometry-only cache records are isolated
+from consumers and shared across equivalent cabinet geometry, independently of external roof anchors.
+The generic sampled curvature guard remains distinct from unverified manufacturer bend limits.
+
+The 0.3 m elevation regression initially failed because the CPU cabinet was raised under an unchanged
+2.9 m tray, leaving insufficient roof headroom. It was not a numerical failure of the service fans.
+The suite now separately proves strict complete-path separation at four rotations with matching
+overhead allowance and preserves the headroom warning when the tray is not raised. No clearance
+tolerance or failed-path visibility requirement was relaxed. An additional dense synthetic fixture
+proves separated quarter-turn/S-bend/vertical manager passages with two columns; it does not claim
+complete incoming-fan clearance for that synthetic source grid.
+
+`reserved-compute-service-cords/1` identifies the new geometry. Schema 3 adds actual planned-fan,
+reservation-failure and maximum-column counts. Reference CPU/storage buckets have 520 planned fans
+and zero failures. GPU/network buckets retain their existing service method. Eleven affected suites
+passed 73 tests, followed by all nine compute regressions after three added selection/two-column
+checks: 76 tests in total. Full typecheck and production build pass; the final added tests also pass
+the server typecheck. These include metric body/blanking/base/post clearance, source immutability,
+cache isolation, capacity failures and unchanged paths on individual connection selection.
+
+`_workspace/compute-service-review/integrated.json` compares the production result with G2u commit
+`9e75e40`. All 1,677 non-compute producer records match, omitting only JavaScript undefined properties
+that are absent in serialized data. All 2,197 source groups/cage records retain sockets, radii and
+logical addresses; 520 compute routes intentionally change. Its approximately 7.6-second plan follows
+the baseline in the same process with shared roof caches; this is not a cold-start or G6 FPS result.
+
+The full audit now has 1,736 contact pairs, down from 2,240. All remaining pairs are in the four network
+racks: 475 in A-leaf, 137 in B-leaf, 581 in FEN and 543 in spine. All 520 complete CPU/storage jackets
+pass 1.5 mm curved-chord sampling with zero penetration tolerance, with a minimum sampled candidate
+gap of about 0.289 mm. All 390 GPU jackets and all 2,181 planned roof routes retain their strict passes.
+Service, manager, roof and fan overflow counts are zero. The eight unresolved logical OOB peers stay
+unresolved and the real complete-harness `--require-clear` exit remains 2.
+
+The real app/Godot handoff passes at
+`_workspace/compute-service-review/qualified/2026-11-16T02-19-39-060Z/viewpoint-review.json`.
+All seven Normal/High/Compatibility captures and five-view checks pass on Radeon 8060S. Source SHA256
+is `661497979e89f25a54db079deeded621e6253832976db786a1736c212a6d79df`, 369,281,304 bytes, 7,994 mesh
+instances, 12,483,222 reported triangles, 398 source materials and 100 images at 2158x944 pixels.
+`non-compute-mesh-preservation.json` verifies exact attribute/index bytes and composed world matrices
+for all 36 non-compute rack/role cable meshes against the actual G2u GLB.
+
+Ten same-source High close captures pass at
+`_workspace/compute-service-review/close/2026-11-16T02-27-17-453Z/review.json`. Both compute close
+images were inspected. `final-clearance.json` binds the exact project SHA256
+`9a133c2a55da643c13095fe095431ef394c62e3a9c0c330c9fb18228695e5a39` and sixteen geometry-source
+fingerprints. The close report retains the failing whole-harness status alongside the passing
+compute scope; its capture checks are not a complete physical routing certificate.
+
+`controlled/review.json` records two matched before/after poses at 1920x1080, High, full mesh detail.
+The original G2u output was 2158x943 and this source is 2158x944. Separate inspection copies change
+only `review.output`; every binary chunk and every other JSON value is verified unchanged. Original
+scenes and packets remain untouched, and each pose recipe carries its actual derived-scene hash.
+The two actual camera records and output sizes match. The CPU image pair was inspected. This is a
+controlled routing comparison, not evidence of original-video equivalence or manufacturer CAD fit.
+
+Network dressing, eight unresolved peers, collector-to-trunk connectivity and support fit remain
+required work under G2/G6/G7. CPU/storage port layouts and hardware surfaces still use generic planning
+profiles and need further asset detail. The read-only `oob-panel-audit.json` confirms all seven current
+OOB panels already have 48 distinct cages; their missing management/uplink models must not be confused
+with a cage-count issue. The existing seven-Texture RID shutdown warning and broader performance,
+Mac, release and original-video acceptance remain open.

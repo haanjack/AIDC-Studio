@@ -2,7 +2,8 @@ import * as T from 'three';
 import {cableCapsulePoints} from './cableGeometry.ts';
 import {cableSegmentDistanceSquared} from './cablePathClearance.ts';
 type CellKey=number|string;
-type Segment={owner:string;a:T.Vector3;b:T.Vector3;r:number;lo:T.Vector3;hi:T.Vector3;cells?:CellKey[]};
+export type CableReservationSegment={owner:string;a:T.Vector3;b:T.Vector3;r:number;lo:T.Vector3;hi:T.Vector3;cells?:CellKey[]};
+type Segment=CableReservationSegment;
 export class CableReservations{
  private bins=new Map<CellKey,Segment[]>();
  private keys(s:Segment){
