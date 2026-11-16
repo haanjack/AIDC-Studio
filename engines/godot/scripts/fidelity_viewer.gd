@@ -77,6 +77,8 @@ var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
 var _light_model_requested: String = "auto"
+var _light_model_options: OptionButton
+const LIGHT_MODELS = ["auto", "spot", "area"]
 var _active_light_model: String = ""
 var _light_specs: Array = []
 var _light_nodes: Array[Light3D] = []
@@ -174,7 +176,7 @@ func _ready() -> void:
 		_failure("Invalid GI mode or subdivision count"); return
 	if not is_finite(_light_gain) or _light_gain < 0.25 or _light_gain > 8.0:
 		_failure("Light gain must be between 0.25 and 8"); return
-	if _light_model_requested not in ["auto", "spot", "area"]:
+	if _light_model_requested not in LIGHT_MODELS:
 		_failure("Unknown light model"); return
 	if _aa_mode not in Antialiasing.MODES:
 		_failure("Invalid anti-aliasing mode"); return
@@ -485,11 +487,17 @@ func _build_lights(quality: String) -> void:
 		resolved.merge({"position": [position_.x,position_.y,position_.z],"direction": [aim.x, aim.y, aim.z], "right": [right.x,right.y,right.z], "up": [resolved_up.x,resolved_up.y,resolved_up.z], "bake_mode": light.light_bake_mode})
 		_resolved_lights.append(resolved)
 
+func _request_light_model(value: String) -> void:
+	if value not in LIGHT_MODELS or _gi_preparing or not _capture_path.is_empty(): return
+	_light_model_requested = value
+	await _set_profile(profile)
+
 func _set_profile(value: String) -> void:
 	if _gi_preparing: return
 	_gi_preparing = true
 	if _quality_options: _quality_options.disabled = true
 	if _gi_options: _gi_options.disabled = true
+	if _light_model_options: _light_model_options.disabled = true
 	profile = value
 	_build_lights(value)
 	var advanced: bool = RenderingServer.get_current_rendering_method() == "forward_plus"
@@ -544,6 +552,7 @@ func _set_profile(value: String) -> void:
 	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
 	_gi_preparing = false
 	if _quality_options: _quality_options.disabled = not _capture_path.is_empty()
+	if _light_model_options: _light_model_options.disabled = not _capture_path.is_empty()
 	if _gi_options: _gi_options.disabled = not advanced or not _capture_path.is_empty()
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
@@ -632,6 +641,14 @@ func _build_ui() -> void:
 	options.select(1 if profile == "high" else 0)
 	options.item_selected.connect(func(index: int): _set_profile("high" if index == 1 else "normal"))
 	box.add_child(options)
+	_light_model_options = OptionButton.new()
+	for label: String in ["Lighting · automatic", "Lighting · fast spots", "Lighting · area fixtures"]: _light_model_options.add_item(label)
+	_light_model_options.select(LIGHT_MODELS.find(_light_model_requested))
+	_light_model_options.disabled = not _capture_path.is_empty()
+	_light_model_options.set_item_disabled(2, RenderingServer.get_current_rendering_method() != "forward_plus" or not ClassDB.class_exists("AreaLight3D"))
+	_light_model_options.tooltip_text = "Automatic uses spots in Normal and area fixtures in High.\nSpots reduce GPU cost; area fixtures give broader source-shaped highlights.\nGI, reflections, geometry and 3D resolution keep their own settings.\nArea fixtures require Forward+. An unavailable requested mode falls back to spots."
+	_light_model_options.item_selected.connect(func(index: int): _request_light_model(LIGHT_MODELS[index]))
+	box.add_child(_light_model_options)
 	_tone_options = OptionButton.new()
 	for name_: String in ["Tone · automatic", "Tone · AgX", "Tone · ACES"]: _tone_options.add_item(name_)
 	_tone_options.select(["auto","agx","aces"].find(_tone_map)); _tone_options.disabled = not _capture_path.is_empty()

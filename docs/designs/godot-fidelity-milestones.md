@@ -112,6 +112,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6g | Pause duplicate web preview during native viewing | Actual focus/frame/field/image controls, minimized-window observation and unfocused detailed export | See preview-handoff stage below |
 | G6h | Preserve colour ambient lighting in Compatibility probes | Actual backend pixel controls, same-scene probe ablation and visible native air-server rear | See probe-ambient stage below |
 | G6i | Bound decoded cable-plan candidate storage | Float64/pinning regressions, identical plan diagnostics, actual native source comparison and field refresh | See candidate-storage stage below; whole-app/GPU performance remains open |
+| G6j | Independent native lighting choice | Same-source render-cost experiments, actual widget/cache/backend controls and field preservation | Native controls verified; integrated field refresh pending below |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -3290,3 +3291,58 @@ original-video comparison, non-EIA fit, Mac/release and full-facility performanc
 previous full-harness gate still records 1,736 network contacts, eight unresolved local peers and 66
 unlocated active endpoints; this stage makes no new wiring-clearance claim. The known Texture RID
 shutdown warning remains. No Omniverse-equivalence claim follows from these controlled material views.
+
+## G6j: measured rendering costs and independent lighting choice
+
+The actual G2y project source (`d05011b11e5ac1248ba095dfce551b1d26049f6e0aae349f5ada008c6e6cfaad`)
+is held fixed at the rack-front camera / 2158 x 944 pixels for the cost experiments under
+`_workspace/render-cost-review/`. The private stationary harness warms for at least four seconds /
+120 frames and records at least 120 samples / three seconds per variant. Reflections are refreshed
+after effect changes and settled before measurement. Image readback/PNG writing follows timing.
+The raw per-frame traces remain in each `ablation.json`; none of these are walking/FPS acceptance.
+
+`front-ablation/` completes two full-quality controls and six individual/combined ablations. The
+controls measure 112.3 and 111.2 ms viewport GPU means. SDFGI off measures 106.7 ms, SSIL off 108.6,
+SSR off 106.2 and SSAO off 104.7. Shadows off measures 76.7 ms and the four indirect/screen-space
+effects off together measure 89.4. These comparisons identify costs in this view, not additive or
+universal per-effect budgets. Disabling shadows is not adopted as a quality-neutral optimization.
+
+An exact-position depth/shadow-mesh prototype is also rejected for the default path. It fuses
+11,271,887 source vertices into 3,348,439 depth vertices over 665 meshes / 2,348 LOD levels, but adds
+8.3 seconds of preparation. In `exact-depth-ablation-v2/`, original / optimized / original GPU means
+are 104.37 / 104.79 / 106.10 ms: no useful gain is established. The first private attempt had an
+incorrect `grow_enabled` property name; its assertion stopped the coroutine, the two verified owned
+processes were stopped, and it produces no accepted benchmark. The corrected runtime property is
+`grow`. Neither the experimental mesh implementation nor its runtime/preparation cost enters the app.
+Godot documents the exact-position requirement for
+[ArrayMesh.shadow_mesh](https://docs.godotengine.org/en/stable/classes/class_arraymesh.html#class-arraymesh-property-shadow-mesh).
+
+`lighting-ablation/` compares area / spot / area lighting in the same process. GPU means are
+105.78 / 51.75 / 101.00 ms. Geometry, output, camera, cable colours, shadows and High SDFGI/SSAO/SSIL/SSR
+stay enabled. Source-sized highlights and shading change; this is an explicit quality/performance
+choice, not an equivalent-image speedup. The spot and returned-area images were inspected. This PC
+and stationary view do not establish full-facility or motion performance. The
+[AreaLight3D documentation](https://docs.godotengine.org/en/stable/classes/class_arealight3d.html)
+also describes its higher GPU cost; the actual measurements determine this implementation decision.
+
+The native panel now exposes the already supported `auto`, `spot` and `area` lighting choices.
+Automatic retains the existing Normal spot / High area defaults. A manual choice survives profile
+changes and leaves geometry, camera, GI request, reflection/detail/resolution/AA choices and numerical
+data intact. The tooltip explains the tradeoff. The area entry is unavailable outside Forward+;
+an explicit unsupported CLI request remains selected and reports its actual spot fallback. Existing
+resolved-light counts and fallback status expose the effective result. The selector locks during
+preparation and capture; invalid/busy/capture requests cannot alter the lighting state. This is a
+current-window override, not a new persisted project or global preference.
+
+`lighting-controls-review.mjs` runs the real widget signals and verifies the source byte hash,
+physical count, mode/profile matrix, palette/camera conservation, image pixels and all check results.
+In `controls/2026-11-16T11-57-26-811Z/`, Forward+ passes 79 checks and OpenGL Compatibility passes 75
+against the unchanged G2y liquid handoff. The Forward+ review actually bakes distinct spot/area
+VoxelGI caches and returning to spots hits the same checksum-verified resource. Unsupported area CLI
+intake, manual profile retention, capture locking and invalid/busy guards pass. The optional field
+path checks all six raw arrays plus particle identity/count; it is not exercised by this asset-only
+run. Fresh app/CFD/what-if and field-attached widget validation remain pending at this checkpoint.
+
+The renderer-cost investigation and native control implementation are verified. Full G2/G6/G7,
+photorealistic exterior precision, original-video comparison, network dressing, non-EIA/Mac/release
+and facility/motion performance remain open. The existing Texture RID shutdown warning persists.
