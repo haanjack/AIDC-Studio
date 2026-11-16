@@ -7,10 +7,12 @@ export interface NetworkServiceRoute {segments:Vec3[][];roles:NetworkServiceRole
 type Jacket=PhysicalRackJacket;
 type End={j:Jacket;x:number;d:number;z:number;lane:number;turn:number;rx:number;ry:number;endD:number};
 type Row={u:number;face:number;side:number;desired:number;height:number;radius:number;ends:End[]};
-const k=4/3*Math.tan(Math.PI/8);
+// Nested thick jackets need depth separation through the fan, in addition to
+// the lateral column gap. Endpoint spacing alone did not clear their arcs.
+const COLUMN_GAP_M=.0006,FAN_DEPTH_GAP_M=.00075,k=4/3*Math.tan(Math.PI/8);
 export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket>){
  const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),byRack=new Map<string,Jacket[]>();
- for(const j of jackets){const r=racks.get(j.group.rackId);if(!r||catalog.items.get(r.catalogId)?.category!=='network-rack'||j.group.routing==='local')continue;const list=byRack.get(r.id)??[];list.push(j);byRack.set(r.id,list);}
+ for(const j of jackets){const r=racks.get(j.group.rackId);if(!r||catalog.items.get(r.catalogId)?.category!=='network-rack'||j.group.routing==='local'&&j.localCordFailure!=='shared-cage-breakout')continue;const list=byRack.get(r.id)??[];list.push(j);byRack.set(r.id,list);}
  for(const[id,all]of byRack){
   const rack=racks.get(id)!,item=catalog.items.get(rack.catalogId)!,band=networkServiceBand(item);
   if(!band||all.some(j=>!j.group.deviceEnvelope||!Number.isFinite(j.group.deviceEnvelope.centerZ)||!Number.isFinite(j.group.deviceEnvelope.heightM)||j.group.deviceEnvelope.heightM<=0))continue;
@@ -23,15 +25,15 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    for(const j of ordered){let cluster=clusters.at(-1);if(!cluster||Math.abs(cluster[0].points[0].z-j.points[0].z)>.004){cluster=[];clusters.push(cluster);}cluster.push(j);}
    const deviceRows:Row[]=[];
    for(const cluster of clusters){let row:Row|undefined,used=0;
-    for(const j of cluster.sort((a,b)=>bin.side*(local(b.points[0]).x-local(a.points[0]).x))){const p=local(j.points[0]),diameter=2*j.radiusM,gap=row?.ends.length?.0006:0;
+    for(const j of cluster.sort((a,b)=>bin.side*(local(b.points[0]).x-local(a.points[0]).x))){const p=local(j.points[0]),diameter=2*j.radiusM,gap=row?.ends.length?COLUMN_GAP_M:0;
      if(!row||used+gap+diameter>width){row={u:bin.u,face:bin.face,side:bin.side,desired:cluster.reduce((sum,j)=>sum+j.points[0].z,0)/cluster.length,height:0,radius:0,ends:[]};deviceRows.push(row);used=0;}
-     const lane=minX+used+(row.ends.length?.0006:0)+j.radiusM,turn=Math.max(.014,5.6*j.radiusM);row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;
+     const lane=minX+used+(row.ends.length?COLUMN_GAP_M:0)+j.radiusM,turn=Math.max(.014,5.6*j.radiusM);row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;
     }
    }
    const diameters=deviceRows.map(row=>2*row.radius),maxRadius=Math.max(...deviceRows.map(row=>row.radius)),bounds={min:bin.centerZ-bin.heightM/2+maxRadius+.001,max:bin.centerZ+bin.heightM/2-maxRadius-.001};
    let heights:number[],heightFits=true;try{heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075,bounds);}catch{heightFits=false;heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075);}
    for(const[i,row]of deviceRows.entries()){row.height=heights[i];let previous:End|undefined;
-    for(const e of row.ends){const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z))),startD=e.d+axial,lower=e.rx>0?1.03*Math.sqrt(rmin*e.rx):Infinity,prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+.00075+Math.max(0,e.turn-previous.turn):0;e.endD=Math.max(startD+lower,prior);e.ry=e.endD-startD;
+    for(const e of row.ends){const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z))),startD=e.d+axial,lower=e.rx>0?1.03*Math.sqrt(rmin*e.rx):Infinity,prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+Math.max(FAN_DEPTH_GAP_M,previous.j.radiusM-.0025,e.j.radiusM-.0025)+Math.max(0,e.turn-previous.turn):0;e.endD=Math.max(startD+lower,prior);e.ry=e.endD-startD;
      e.j.serviceFits=heightFits&&e.rx>0&&e.ry<=e.rx*e.rx/rmin/1.03&&e.endD+e.j.radiusM<item.dims.d/2-.002&&e.lane+e.j.radiusM<=maxX+1e-9;e.j.managerFits&&=width>=2*e.j.radiusM;previous=e;
     }rows.push(row);
    }
@@ -47,6 +49,7 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
      add([[e.lane,targetD+r,z],[e.lane,targetD+r-k*r,z],[e.lane,targetD,z+r-k*r],[e.lane,targetD,z+r]],'manager-transition');
      add([[e.lane,targetD,z+r],[e.lane,targetD,z+r+.025]],'vertical-manager');
      segments[0][0]={...j.points[0]};
+     if(j.group.routing==='local')j.unresolvedLocalCollector=true;
      j.serviceRoute={segments,roles,profile:band.profile,bandWidthM:width,columns:row.ends.length};j.serviceFits&&=targetD-row.radius>.025&&e.endD-e.turn>=targetD+r+.001;j.points[3]=point(e.lane,targetD,z+r+.025);j.points[4].x=j.points[3].x;j.points[4].y=j.points[3].y;delete j.serviceArcHandleM;delete j.fanWaypoints;j.serviceColumns=row.ends.length;
     }
    }
@@ -56,19 +59,22 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
 }
 
 export function packSurfaceRoofRoutes(project:Project,jackets:Iterable<Jacket>){
- const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),byRack=new Map<string,Jacket[]>();
- for(const j of jackets)if(j.serviceRoute&&j.group.routing==='overhead'){const list=byRack.get(j.group.rackId)??[];list.push(j);byRack.set(j.group.rackId,list);}
+ const source=[...jackets],catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),byRack=new Map<string,Jacket[]>();
+ for(const j of source)if(j.serviceRoute&&(j.group.routing==='overhead'||j.unresolvedLocalCollector)){const list=byRack.get(j.group.rackId)??[];list.push(j);byRack.set(j.group.rackId,list);}
  for(const[id,all]of byRack){
-  const rack=racks.get(id)!,item=catalog.items.get(rack.catalogId)!,hall=project.halls.find(h=>h.id===rack.hallId),a=rack.rotationDeg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),local=(p:Vec3)=>({x:c*(p.x-rack.position.x)+s*(p.y-rack.position.y),d:-s*(p.x-rack.position.x)+c*(p.y-rack.position.y),z:p.z}),world=(x:number,d:number,z:number):Vec3=>({x:rack.position.x+c*x-s*d,y:rack.position.y+s*x+c*d,z}),maxRadius=Math.max(...all.map(j=>j.radiusM)),startZ=(rack.elevation??0)+item.dims.h+.012+maxRadius;
+  const rack=racks.get(id)!,item=catalog.items.get(rack.catalogId)!,hall=project.halls.find(h=>h.id===rack.hallId),grid=source.filter(j=>j.group.rackId===id&&j.serviceRoute),a=rack.rotationDeg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),local=(p:Vec3)=>({x:c*(p.x-rack.position.x)+s*(p.y-rack.position.y),d:-s*(p.x-rack.position.x)+c*(p.y-rack.position.y),z:p.z}),world=(x:number,d:number,z:number):Vec3=>({x:rack.position.x+c*x-s*d,y:rack.position.y+s*x+c*d,z}),maxRadius=Math.max(...grid.map(j=>j.radiusM)),startZ=(rack.elevation??0)+item.dims.h+.012+maxRadius;
   for(const side of [-1,1]){
    const members=all.filter(j=>Math.sign(local(j.points[3]).x)===side);if(!members.length)continue;
-   const xs=members.map(j=>Math.abs(local(j.points[3]).x)),center=(Math.min(...xs)+Math.max(...xs))/2,shift=center-.04,leg=.03,radiusSum=shift-leg,corner=(Math.min(...xs)+Math.max(...xs)-radiusSum)/2;
-   for(const j of members){const p=local(j.points[3]),x=p.x*side,ri=x-corner,ro=radiusSum-ri,d=p.d,z=startZ,top=z+radiusSum,endX=x-shift,targetZ=Math.max(top+.012,j.group.points.at(-1)!.z),segments:Vec3[][]=[],point=(x:number,z:number)=>world(x*side,d,z),line=(ax:number,az:number,bx:number,bz:number)=>segments.push([point(ax,az),point(bx,bz)]);
+   // Reserve the allocated side grid, including leads whose external route is
+   // unavailable. A hall-route change must not reshape an unbound local collector.
+   const xs=grid.filter(j=>Math.sign(local(j.points[3]).x)===side).map(j=>Math.abs(local(j.points[3]).x)),center=(Math.min(...xs)+Math.max(...xs))/2,shift=center-.04,leg=.03,radiusSum=shift-leg,corner=(Math.min(...xs)+Math.max(...xs)-radiusSum)/2;
+   for(const j of members){if(j.unresolvedLocalCollector)while(j.points.length<7)j.points.push({...j.points.at(-1)!});const p=local(j.points[3]),x=p.x*side,ri=x-corner,ro=radiusSum-ri,d=p.d,z=startZ,top=z+radiusSum,endX=x-shift,targetZ=Math.max(top+.012,j.group.points.at(-1)!.z),segments:Vec3[][]=[],point=(x:number,z:number)=>world(x*side,d,z),line=(ax:number,az:number,bx:number,bz:number)=>segments.push([point(ax,az),point(bx,bz)]);
     line(x,p.z,x,z);
     segments.push([point(x,z),point(x,z+k*ri),point(corner+k*ri,z+ri),point(corner,z+ri)]);
     line(corner,z+ri,corner-leg,z+ri);
     segments.push([point(corner-leg,z+ri),point(corner-leg-k*ro,z+ri),point(endX,top-k*ro),point(endX,top)]);
     line(endX,top,endX,targetZ);
+    segments[0][0]={...j.points[3]};
     const logical={...j.group.points.at(-1)!},end=point(endX,targetZ),fits=targetZ<=(hall?.trayHeight??Infinity)-.09&&Math.min(ri,ro)>12*j.radiusM;
     j.roofRoute={segments,layer:0,radiusM:Math.min(ri,ro),anchorOffsetM:Math.hypot(end.x-logical.x,end.y-logical.y),logicalAnchor:logical,handoff:'unbound-representative-route',fits,strategy:'concentric-side-grid'};j.roofFits=fits;j.roofFailure=fits?undefined:'headroom';j.points[4]=point(x,z);j.points[j.points.length-2]=point(endX,top);j.points[j.points.length-1]=end;
    }

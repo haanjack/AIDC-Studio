@@ -89,6 +89,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2aa | Component-level routing diagnosis | Actual curve-role attribution and selected-rack/full failed reports | `32f1f0c`; diagnostic acceptance only |
 | G2ab | Ordered network side grids and complementary roof bends | Strict grid/metal guards, actual app handoff, controlled High comparison and Compatibility capture | Reviewed grid verified; 85 whole-harness contacts and upstream continuity remain open |
 | G2ac | Reserved composite local patch cords | Actual project-wide local/metal guards, preserved context on selection, rotations/cache/failure checks and controlled native views | Reviewed local scope verified; 45 default/49 strict whole-harness contacts remain |
+| G2ad | Separate collectors for unresolved local branches | All located cabinet cords and actual network metal clear; source inventory conserved; real native warning and controlled views | Geometry scope verified; two shared-cage connections, missing interfaces and upstream continuity remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3596,3 +3597,65 @@ continuous upstream collection remain open. Dense parallel dressing still looks 
 needs practical support/asset/material work. The existing seven Texture RID shutdown warnings
 persist. Full G2/G6/G7, original-video equivalence, performance, Mac and release acceptance remain
 open; the active Godot objective has not been marked complete.
+
+## G2ad — separate collectors for unresolved local branches (2026-11-17 KST)
+
+The remaining contacts came from two unresolved local UP leads meeting at the same provisional
+manager point. Their common peer cage was already represented by an overhead lead; changing its
+representative was not the solution. Pair classification is now available before geometry packing.
+Supported network grids route those two source leads to separate, explicitly unbound cabinet
+collectors. The shared-cage connection failures and original logical endpoints remain unresolved.
+No physical breakout map or completed peer connection is invented.
+
+Both source leads keep their original 9 mm jacket diameter and exact source sockets. Their reviewed
+lengths increase from about 0.451/0.434 m to 0.829/0.787 m; removing or shortening a failed wire did
+not produce the clearance pass. Thicker jackets reserve additional fan depth, while thinner ones
+retain the former spacing to clear front frame members. Roof reservation uses the complete allocated
+side grid, so external-route availability no longer changes an unbound collector when a rack rotates.
+The first roof point exactly reuses the adjoining service endpoint.
+
+`_workspace/shared-cage-review/product-review.json` verifies all 2,183 located cabinet cords at
+1.5 mm curved sampling and zero penetration tolerance: zero sampled contacts and continuous bends.
+The 1,297 located cords in four populated network racks also clear actual body/rail/blanking/shell/
+roof-entry triangles with the conservative curve bound. Empty/unlocated interfaces are outside this
+metal qualification. All 2,194 source-cage inventory records retain addresses, sockets and radii;
+886 non-network jacket geometry records are exactly unchanged.
+
+The default 2 mm/0.2 mm CLI also reports zero sampled contacts, down from 45, with zero roof/service/
+manager overflow. `--require-clear` still exits 2: two logical shared-cage connections and 45 unlocated
+ends are unfinished. Fourteen requested-100G/declared-10G conflicts also remain explicit. Geometric
+clearance does not qualify continuous upstream trunks, supports, connector compatibility, cable-maker
+limits or a complete installed harness.
+
+Twenty-one scoped tests pass across network grids, joined local cords, the existing local builder
+and four new unresolved-collector cases. Coverage includes strict whole-cabinet-cord separation,
+actual metal, inventory/identity/thickness, distinct unbound endpoints, rotations/elevation and visible
+low-headroom failures. Full typecheck/build pass; the final roof-reservation correction is covered by
+the final sixteen-test grid/local/collector run, server typecheck and build. No numerical CFD or full
+graphics-option matrix was rerun for this visual-routing change.
+
+Exports include unresolved collector records with source port, connection keys, reason and unbound
+handoff. Godot validates identity, count, status and unique connection keys before import, preserves
+older files without these additive records and displays the pending-end warning. Twenty new native
+contract checks and eleven existing speed-issue checks pass. A claimed verified handoff or malformed
+record is rejected rather than hiding the warning.
+
+The actual Electron/Normal Godot handoff passes and closes at
+`handoff/2026-11-16T17-24-16-660Z/`, with source SHA256
+`ffccd324603523e08088c910e9eb7b7ce738fbc1158fd987d0802c683fd7c7fb`, 8,719 imported instances,
+1,286 network grid routes, eleven reserved joined local cords and two unresolved collectors.
+Metadata and ready-state records agree. The actual Normal image visibly shows two unverified cable
+ends alongside the fourteen speed conflicts. The same source passes two High/Forward+ captures on
+Radeon 8060S at 2158 x 944. The prior GLB is also rendered by the current native code at the identical
+upper-spine camera. All images were inspected; the close roof view still exposes unbound upstream
+ends. The existing Texture RID shutdown warning remains.
+
+One OpenGL Compatibility capture on the same current GLB also passes output/source/geometry and
+pending-end checks. It correctly uses ambient GI without SDFGI/SSAO/SSIL/SSR/glow. The image was
+inspected: shading is materially flatter and some jackets are more saturated than High. This is
+functional fallback evidence, not equivalent-fidelity acceptance or a complete options matrix.
+
+`comparison.html` uses untouched native PNGs. The source/hash/strict-failure evidence is retained in
+`completed-verification.json`. Practical supports, continuous upstream collection, missing interfaces,
+realistic asset/material precision and less uniform cable dressing still need work. Original-video
+equivalence, motion performance, Mac/release and full G2/G6/G7 remain open; the goal stays active.

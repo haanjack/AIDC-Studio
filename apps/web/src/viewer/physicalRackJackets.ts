@@ -3,18 +3,18 @@ import {cableLaneAssignment} from './cableLaneAssignment.ts';
 import {packRackServicePassages} from './rackServicePassages.ts';
 import {packRackRoofRoutes,type RackRoofRoute} from './rackRoofRouting.ts';
 import {physicalJacketPath} from './cableGeometry.ts';
-import {packRackLocalCords} from './rackLocalCords.ts';
+import {packRackLocalCords,classifyRackLocalCords} from './rackLocalCords.ts';
 import {packRackComputePassages} from './rackComputePassages.ts';
 import {packRackComputeFans} from './rackComputeFans.ts';
 import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute} from './rackNetworkRoutes.ts';
 import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='reserved-network-local-cords/1';
+export const RACK_CABLE_GEOMETRY_MODEL='unbound-local-collectors/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
+ radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];unresolvedLocalCollector?:true;serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
@@ -28,6 +28,7 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[],localConnectionKeys:group.localConnectionKey?[group.localConnectionKey]:[]});
  }
  const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
+ classifyRackLocalCords(jackets.values());
  packNetworkSurfaceRoutes(project,jackets.values());
  packRackServicePassages(project,[...jackets.values()].filter(j=>!computeKeys.has(j.key)&&!j.serviceRoute));
  packRackComputePassages(project,compute);

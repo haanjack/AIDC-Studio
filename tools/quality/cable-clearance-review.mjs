@@ -23,7 +23,7 @@ const traces=cords.map(cord=>{const j=cord.representative,rack=equipment.get(j.g
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex'),geometrySourceFiles={};
 for(const file of CABLE_PLANNER_SOURCES)geometrySourceFiles[file]=hash(await readFile(file));
 const roofFailures={};for(const j of jackets)if(j.roofFailure)roofFailures[j.roofFailure]=(roofFailures[j.roofFailure]??0)+1;
-const overhead=jackets.filter(j=>j.group.routing==='overhead'),roofKeys=new Set(overhead.map(j=>j.key));
+const overhead=jackets.filter(j=>j.group.routing==='overhead'||j.unresolvedLocalCollector),roofKeys=new Set(overhead.map(j=>j.key));
 const roofAudit=auditCableClearance(cords.map(({representative:j},i)=>{
  const route=j.roofRoute,firstBend=route?.segments.findIndex(points=>points.length===4);
  return {...traces[i],path:route?rackRoofPath({...route,segments:route.segments.slice(firstBend)}):traces[i].path,sectionRoles:route?undefined:traces[i].sectionRoles};
@@ -40,6 +40,7 @@ for(const g of groups)if(g.localConnectionKey){const id=JSON.stringify([g.rackId
 const report={...auditCableClearance(traces),geometryModel:RACK_CABLE_GEOMETRY_MODEL,bends:auditCableBends(traces),project:resolve(values.project),projectSha256:hash(bytes),geometrySourceFiles,logicalPaths:groups.length,sourceCageLeads:jackets.length,joinedLocalCords:cords.filter(c=>c.ends.length===2&&c.representative.localCord).length,unresolvedLocalEnds:jackets.filter(j=>(j.group.localConnectionKey||j.group.routing==='local')&&!j.localCord).map(j=>({rackId:j.group.rackId,port:j.group.port,connectionKey:j.group.localConnectionKey,failure:j.localCordFailure??'peer-port-unresolved'})),serviceOverflows:jackets.filter(j=>j.serviceFits===false).length,managerOverflows:jackets.filter(j=>!j.managerFits).length,roofOverflows:jackets.filter(j=>!j.roofFits).length,roofFailures,plannedRoofs,roofBends,gpuRacks,localCords};
 report.unresolvedLocalConnections=[...unresolved.values()];
 report.unknownEndpoints=unknownEndpoints;
+report.unresolvedLocalCollectors=jackets.filter(j=>j.unresolvedLocalCollector).map(j=>({rackId:j.group.rackId,port:j.group.port,reason:j.localCordFailure,handoff:j.roofRoute?.handoff,connectionKeys:j.localConnectionKeys}));
 report.localRouteFailures=cords.filter(c=>c.representative.localCord?.clearanceFits===false).length;
 const localContacts=Object.entries(report.bySectionPair).filter(([roles])=>roles.split(' / ').includes('local-patch')).reduce((sum,[,count])=>sum+count,0);
 report.localCordsAgainstAll={sampledSeparationPass:localContacts===0,penetratingJacketPairs:localContacts,curveStepM:report.curveStepM,toleranceM:report.toleranceM,scope:'Joined local cords versus all located cords in this report selection, at the full audit sampling/tolerance. This does not resolve missing/shared-cage ends or certify an upstream harness.'};

@@ -20,6 +20,31 @@ static func read_port_speed_issues(nodes: Array) -> Dictionary:
 			if not seen.has(signature): seen[signature]=true; issues.append(record)
 	return {"ok":true,"issues":issues}
 
+static func read_unresolved_local_collectors(nodes: Array) -> Dictionary:
+	var issues: Array = []; var seen: Dictionary = {}
+	for node: Variant in nodes:
+		if not node is Dictionary or not node.get("extras",{}) is Dictionary: continue
+		var physical: Variant = node.get("extras",{}).get("aidcCableGeometry",{})
+		if not physical is Dictionary: return {"ok":false,"error":"Invalid physical cable metadata"}
+		var entries: Variant = physical.get("unresolvedLocalCollectors",[])
+		if not entries is Array or entries.size()>65536: return {"ok":false,"error":"Invalid unresolved collectors"}
+		var count: Variant = physical.get("unresolvedLocalCollectorCount",entries.size())
+		if not (count is int or count is float) or not is_finite(float(count)) or float(count)!=float(entries.size()): return {"ok":false,"error":"Unresolved collector count differs"}
+		for issue: Variant in entries:
+			if not issue is Dictionary or not issue.get("port") is String or issue.port.is_empty() or not physical.get("rackId") is String or physical.rackId.is_empty(): return {"ok":false,"error":"Invalid unresolved collector identity"}
+			if issue.get("reason")!="shared-cage-breakout" or issue.get("handoff")!="unbound-representative-route": return {"ok":false,"error":"Unresolved collector claims a verified connection"}
+			var keys: Variant = issue.get("connectionKeys")
+			if not keys is Array or keys.is_empty() or keys.size()>256: return {"ok":false,"error":"Missing unresolved connection identity"}
+			var unique: Dictionary = {}
+			for key: Variant in keys:
+				if not key is String or key.is_empty() or key.length()>4096 or unique.has(key): return {"ok":false,"error":"Invalid unresolved connection identity"}
+				unique[key]=true
+			var ordered: Array = keys.duplicate(); ordered.sort()
+			var record: Dictionary = {"rackId":physical.rackId,"port":issue.port,"connectionKeys":ordered,"reason":issue.reason,"handoff":issue.handoff}
+			var signature: String = JSON.stringify(record)
+			if not seen.has(signature): seen[signature]=true; issues.append(record)
+	return {"ok":true,"issues":issues}
+
 static func vector(values: Array) -> Vector3:
 	return Vector3(float(values[0]), float(values[1]), float(values[2]))
 
