@@ -85,6 +85,19 @@ Godot 전달에는 정밀 원본을 사용한다. 데스크톱의 일반·High �
 줄이지만 정밀 원본의 파일 크기·로딩·기본 버퍼 메모리까지 줄여 주지는 않는다.
 삼각형 수 감소를 FPS 보장으로 해석하지 않는다.
 
+참조 통로의 배선·GPU 관리 레일을 바꾼 경우에는 다음 집중 검사를 사용한다.
+
+```powershell
+npx vitest run apps/server/test/reference-patching.test.ts apps/server/test/reference-aisle.test.ts
+```
+
+참조 통로도 실제 포트 좌표와 공통 `rackCableLeadSeed`·`physicalRackJackets`를 사용한다.
+서버마다 별도 곡선을 작성하지 않는다. 공랭·수랭의 케이블 간섭, 섀시·프레임·관리 레일·
+냉각수 설비 표면과의 간섭 및 곡선 접선 연결을 확인한다. 상부 집선은 실제 배선표로
+연결하지 않은 예시이므로 `aidcReferencePatching.unboundCollectors`를 보존한다.
+참조 예시의 통과를 신규 장비나 현재 프로젝트 전체의 통과로 확대하지 않는다. 공통 초기
+경로 함수를 수정할 때는 실제 프로젝트의 포트·초기 경로가 보존되는지도 대조한다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell

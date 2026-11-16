@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { findCatalogItem, rackDeviceLayout, rackDevicePortPanel, rackSlotMap } from '../../../packages/core/src/index.ts';
-import { referenceRackDressing,referencePortLead } from '../../web/src/viewer/assets/rackDressing.ts';
+import { referenceRackDressing } from '../../web/src/viewer/assets/rackDressing.ts';
+import {referenceRackCablePlan} from '../../web/src/viewer/assets/referenceRackCables.ts';
 import { referenceRows, REFERENCE_ROOM,REFERENCE_LIGHTING } from '../../web/src/viewer/assets/referenceAisle.ts';
 import { rackDetailModel } from '../../web/src/viewer/rackDetailModel.ts';
 import {referenceServerSpec} from '../../web/src/viewer/assets/referenceServers.ts';
@@ -51,15 +52,16 @@ it.each(['liquid','air'] as const)('dresses actual %s catalog sockets in both mo
   }
 });
 
-it('routes a short axial service loop into a side manager before rising, and carries rear BMC over the roof to the tray',()=>{
-  const item=findCatalogItem('ubb8-oam-dlc-hpr-5x')!,map=rackSlotMap(item,undefined,findCatalogItem),d=rackDeviceLayout(item,map,findCatalogItem).devices.find(d=>d.kind==='server')!;
-  for(const [i,p] of rackDevicePortPanel(item,d,findCatalogItem).ports.entries()){
-    const {path,socket,termination}=referencePortLead(item,d,p,i),first=path.curves[0],rear=p.face==='rear';
+it('uses shared cabinet packing with axial socket exits, internal returns and explicitly unbound collectors',()=>{
+  const item=findCatalogItem('ubb8-oam-dlc-hpr-5x')!,plan=referenceRackCablePlan(item,findCatalogItem);
+  expect(plan.record.managerOverflows+plan.record.serviceOverflows+plan.record.roofOverflows).toBe(0);
+  expect(plan.record.unboundCollectors).toBe(plan.leads.length);
+  for(const {path,socket,group,jacket,device:d,port:p} of plan.leads){
+    const {termination}=group,first=path.curves[0],rear=p.face==='rear';
     expect(first.getTangent(0).dot(new THREE.Vector3(0,0,rear?1:-1))).toBeCloseTo(1,6);
-    expect(first.getPoint(1).y).toBeLessThan(socket.z);
-    expect(Math.abs(first.getPoint(1).x)).toBeGreaterThan(d.widthM/2);
-    expect(first.getPoints(30).every(v=>v.y<socket.z+.001)).toBe(true);
-    expect(path.getPoint(1).z).toBeCloseTo(-item.dims.d/2-.18,6);
+    expect(jacket.leadGuides).toHaveLength(4);expect(jacket.roofRoute?.fits).toBe(true);
+    expect(Math.abs(jacket.points[3].x)+jacket.radiusM).toBeLessThan(item.dims.w/2);
+    expect(path.getPoint(1).y).toBeLessThan(plan.project.halls[0].trayHeight);
     expect(path.getPoint(0).distanceTo(new THREE.Vector3(socket.x,socket.z,-socket.y))).toBeCloseTo(termination.exitM,6);
     for(const v of path.getPoints(500)){
       const inside=Math.abs(v.x)<d.widthM/2&&v.y>d.baseM&&v.y<d.baseM+d.heightM&&v.z>-d.frontM&&v.z<-d.frontM+d.depthM;

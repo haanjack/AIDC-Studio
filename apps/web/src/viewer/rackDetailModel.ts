@@ -51,9 +51,12 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // Internal front/rear side managers; no management rail projects into the service aisle.
  // EIA network stems use the full reserved side grid. Fixed corner bars/fingers
  // cut through that grid; occupied runs get sidewall retention in the cable layer.
- if(!networkBand)for(const x of [-w/2+.0295,w/2-.0295])for(const z of [-d/2+.12,d/2-.12]){
+ // GPU returns use the inner gutter plane. Attach the backbone/tabs to the
+ // sidewall instead of reaching across that plane with 25 mm fingers.
+ const gpuManager=item.category==='gpu-rack',managerInset=gpuManager?.020:.0295;
+ if(!networkBand)for(const x of [-w/2+managerInset,w/2-managerInset])for(const z of [-d/2+.12,d/2-.12]){
   add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
-  for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',.025,.012,.055,x,y,z);
+  for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
  }
  for(const panel of rackBlanking.panels){
   const {widthM:bw,heightM:bh,centerM:y}=panel,z=-panel.frontM;

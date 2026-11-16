@@ -1,4 +1,4 @@
-import type {CableEndpoint,CablePlanRow,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
+import type {CableEndpoint,CablePlanRow,CatalogItem,EquipmentInstance,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
 import {resolveCatalog} from '../catalog/registry.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
@@ -60,6 +60,17 @@ export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:Cable
  const resolve=rackCableResolver(project,analysis);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
 }
 export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>;localConnectionKey?:string}
+/** Shared initial lead coordinates. Packing refines these seeds using all the
+ * cabinet's ports; the seed alone is not a clearance or connection certificate. */
+export function rackCableLeadSeed({rack,dims,socketPoint,portX,rotationDeg,exitM,sideSign,entryZ}:{rack:Pick<EquipmentInstance,'position'|'rotationDeg'>;dims:CatalogItem['dims'];socketPoint:Vec3;portX:number;rotationDeg:number;exitM:number;sideSign:number;entryZ:number}){
+ const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},front=frontVector(rotationDeg);
+ const port={x:socketPoint.x+front.x*exitM,y:socketPoint.y+front.y*exitM,z:socketPoint.z},out={x:port.x+front.x*.035,y:port.y+front.y*.035,z:port.z},sag={...out,z:out.z-.025};
+ const manager=(dims.w/2-.0295)*sideSign,gate=(dims.w/2-.039)*sideSign,faceCenter={x:socketPoint.x-right.x*portX,y:socketPoint.y-right.y*portX};
+ const outside={x:faceCenter.x+right.x*gate+front.x*(exitM+.035),y:faceCenter.y+right.y*gate+front.y*(exitM+.035),z:sag.z};
+ const behindPost={x:rack.position.x+right.x*gate+front.x*(dims.d/2-.12),y:rack.position.y+right.y*gate+front.y*(dims.d/2-.12),z:sag.z};
+ const side={x:rack.position.x+right.x*manager,y:rack.position.y+right.y*manager,z:sag.z},top={...side,z:entryZ};
+ return {port,out,sag,side,top,leadGuides:[outside,behindPost]};
+}
 /** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
 export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={}){
  const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
@@ -91,24 +102,20 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
  const channels=new Map<string,{rack:NonNullable<ReturnType<typeof resolve>['rack']>;width:number;depth:number;side:number;role:string;local:boolean;bins:{r2:number;fans:Set<string>;members:{group:RackCableGroup;points:Vec3[]}[]}[]}>();
  const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
   const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
-  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!,front=frontVector(portFace.rotationDeg);
+  const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!;
   const termination=cableTermination(portFace.bank,catalog.cables.get(row.cableTypeId)),socketPoint=portFace.point;
-  const port={x:socketPoint.x+front.x*termination.exitM,y:socketPoint.y+front.y*termination.exitM,z:socketPoint.z},out={x:port.x+front.x*.035,y:port.y+front.y*.035,z:port.z},sag={...out,z:out.z-.025};
   const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
   const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
   const peerX=peerPoint?(peerPoint.x-rack.position.x)*right.x+(peerPoint.y-rack.position.y)*right.y:portFace.bank.x;
-  const sideSign=(local?portFace.bank.x+peerX:portFace.bank.x)>=0?1:-1,manager=(item.dims.w/2-.0295)*sideSign,gate=(item.dims.w/2-.039)*sideSign;
-  const faceCenter={x:socketPoint.x-right.x*portFace.bank.x,y:socketPoint.y-right.y*portFace.bank.x};
-  const outside={x:faceCenter.x+right.x*gate+front.x*(termination.exitM+.035),y:faceCenter.y+right.y*gate+front.y*(termination.exitM+.035),z:sag.z};
-  const behindPost={x:rack.position.x+right.x*gate+front.x*(item.dims.d/2-.12),y:rack.position.y+right.y*gate+front.y*(item.dims.d/2-.12),z:sag.z};
-  const side={x:rack.position.x+right.x*manager,y:rack.position.y+right.y*manager,z:sag.z},top={...side,z:end.entry!.z};
+  const sideSign=(local?portFace.bank.x+peerX:portFace.bank.x)>=0?1:-1;
+  const {port,out,sag,side,top,leadGuides}=rackCableLeadSeed({rack,dims:item.dims,socketPoint,portX:portFace.bank.x,rotationDeg:portFace.rotationDeg,exitM:termination.exitM,sideSign,entryZ:end.entry!.z});
   const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
   // Both halves of a local patch meet in the same side manager; no trip through an overhead tray.
   // Opposite-face local patches join above the chassis, rather than crossing through its body.
   const oppositeFace=peer?.panel&&peer.device?(face(peer)?.bank.face==='rear')!==(portFace.bank.face==='rear'):false;
   const junction=peerPoint?{x:side.x,y:side.y,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.025}:undefined;
   const points=junction?[port,out,sag,side,...(oppositeFace?[top]:[]),junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
-  const group:RackCableGroup={rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides:[outside,behindPost],fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey}:{})};
+  const group:RackCableGroup={rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey}:{})};
   group.deviceEnvelope={centerZ:(rack.elevation??0)+end.device!.centerM,heightM:end.device!.heightM};
   if(portFace.bank.portGbps!==undefined){group.portGbps=portFace.bank.portGbps;group.linkGbps=row.speedGbps;}
   const role=row.fabricKey??row.fabric,key=JSON.stringify([rack.id,sideSign,role,local]);

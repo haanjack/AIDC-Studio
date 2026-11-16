@@ -95,6 +95,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ag | Continuous support-height intervals and flush feet | Actual straight-chain basis, pierced anchors, unchanged cable export and controlled native views | 25 bands fitted; one nominal plane and wider harness/fidelity acceptance remain open |
 | G2ah | Metric jacket UVs and shared polymer PBR finish | Exact shape/colour conservation, current native pairs and air/liquid reference output | Surface pipeline verified; visual gain is subtle and mesh/asset fidelity remains open |
 | G2ai | Refined jacket silhouettes and native detail budgets | Nested 8/16 sections, actual native source/pixels and Normal/High/full primitive counts | Detail pipeline and LOD verified; frame time and broader image fidelity remain open |
+| G2aj | Shared reference harness planning and sidewall GPU managers | Air/DLC before/after fronts/rears; 156 reference and 390 project GPU cord surface checks | Reference routing and current GPU surface clearance verified; upstream binding/realism remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3926,3 +3927,53 @@ covered by the focused cases; no fresh isolated reference-image comparison is cl
 Existing missing interfaces, unresolved branches/speed conflicts, support/GPU-manager questions,
 original-video comparison, motion performance, Mac/release and full G2/G6/G7 remain open.
 The full Godot objective stays active; finer cross sections do not establish Omniverse equivalence.
+
+## G2aj — shared reference routing and sidewall GPU managers (2026-11-17 KST)
+
+Reference patching no longer assigns depth lanes with port-index modulo rules or draws its own
+independent diagonal leads. `rackCableLeadSeed` is extracted from the existing core view builder,
+and `referenceRackCablePlan` feeds catalog sockets into the same `physicalRackJackets` service and
+roof packing used by project views. Both air/liquid stacks retain their node heights, cage counts,
+socket positions, terminations, role colours and sixteen-sided detail. Reference asset revision is 13.
+The reference tray and planning ceiling share a 2.70 m datum; cabinet collectors stop below it.
+`aidcReferencePatching` explicitly records that every upstream collector remains unbound. The
+generic optical/copper population is an illustration, not an installed schedule or breakout map.
+
+The initial shared-route probe exposed interference with the old GPU manager fingers in the air
+example. GPU backbones now sit against the inside sidewall, 9.5 mm farther outward, with 12 mm
+tabs instead of 25 mm fingers reaching across the inner return. Bars/tabs remain present and their
+count is unchanged. This is generic exterior hardware, not an OEM mounting/load specification.
+Network and other cabinet manager policies are unchanged; no jacket diameter/tolerance is reduced.
+
+Thirteen focused cases pass across reference construction, patching and port hardware. The two
+patching cases also pass after adding coolant surfaces to their future regression scope. Web
+typecheck/build pass. Exact pre/post core comparisons retain all 3,479 actual project groups in two
+halls. Current surface checks cover 390 located GPU cords in all six populated project GPU racks,
+plus 104 liquid and 52 air representative cords. Cabinet/body/mounting/blanking/manager contacts
+are zero. A separate coolant-surface check also finds zero electrical-cord contacts in those six
+project racks and the liquid reference; the air example has no coolant surfaces. Reference pair
+checks at 1.5 mm sampling/zero penetration tolerance and tangent-join checks pass. These scopes
+exclude connector mating, solid-volume containment, support loads, manufacturer bend limits and
+upstream continuity. Numerical CFD and the full rendering-options matrix were not repeated.
+
+Actual Electron/Normal Godot handoff passes and closes under `_workspace/reference-dressing-review/
+handoff/2026-11-16T20-40-34-689Z/`, source SHA256
+`670697048d601139ed97820f823de6b1f403bada691c0c7447468bc8872c9b18`.
+The actual-source audit changes only six GPU manager meshes; 8,719 other instances, all 68 physical
+cable buckets, diagnostics, materials and 102 image payloads remain exact. Source triangles/nodes/
+MultiMesh batches stay 18,467,482 / 1,565 / 501; GLB size stays 490,264,956 bytes.
+
+Fresh before/after reference sources both use the current sixteen-sided detail, isolating this step
+from G2ai. Each changes six manager and 24 jacket meshes; pluggable hardware, other assets, all 33
+image payloads and camera recipes remain exact. Four same-camera High/Forward+/Vulkan pairs on
+Radeon 8060S at 2010x930 show air/liquid fronts and rears. They and the current Normal app output
+were inspected. Front leads now return in coherent side shelves instead of diagonally fanning
+across adjacent tiers. Rear service loops remain generic and somewhat uniform. The larger path
+construction raises reference triangles from 5,192,696 to 5,559,608 (liquid) and from 7,472,456 to
+7,648,712 (air); this is not a motion-FPS comparison. Single-profile shutdown still reports seven
+Texture RIDs; the prior profile-transition/resource-cleanup question remains open.
+
+GPU surface clearance is established for the six current project racks and these examples, not
+every future catalog configuration. Unbound upper harnesses, support coverage, missing interfaces,
+unresolved branches/speed conflicts, finer asset/lighting realism, original-video comparison, moving
+performance, Mac/release and full G2/G6/G7 remain open. The full Godot objective remains active.

@@ -1,6 +1,7 @@
 import type { NativeReflectionVolumes } from '@aidc/core';
 
 export const REFERENCE_ROOM = { schema: 'aidc.reference-room/1', min: [-4.4, 0, -3.6], max: [4.4, 3.6, 3.6], eyeHeightM: 1.7, aisleClearWidthM: 1.5 };
+export const REFERENCE_TRAY_HEIGHT_M=2.70;
 export const REFERENCE_LIGHTING = {
   schema: 'aidc.lighting-rig/1', revision: 'aisle-crosslight/2', calibration: 'visual-reference-not-photometric',
   lights: [
