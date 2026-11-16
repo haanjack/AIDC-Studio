@@ -64,6 +64,11 @@ npx vitest run apps/server/test/pluggable-exterior.test.ts apps/server/test/rack
 케이블을 이동·축소하거나 지지대가 모두 설치된 것으로 표시하지 않는다. 이 검사는 제조사
 하중·설치 간격의 인증을 대신하지 않는다. 지지대만 바꾼 경우 CFD는 다시 풀지 않는다.
 
+지지 높이는 실제 연속 수직 구간과 간섭 없는 높이 범위를 계산해 선택한다. 서버마다
+높이 후보를 수동 작성하지 않는다. `nominalHeightM`는 목표 높이, `heightM`는 실제 선택한
+높이다. `free-plane-intervals/1` 기록과 미배치 진단을 함께 확인한다. 매립형 체결 머리와
+측벽 고정판도 케이블 간섭 검사에 포함하며, 제조사 체결 규격을 재현한 것으로 간주하지 않는다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell

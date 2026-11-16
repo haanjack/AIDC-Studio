@@ -92,6 +92,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ad | Separate collectors for unresolved local branches | All located cabinet cords and actual network metal clear; source inventory conserved; real native warning and controlled views | Geometry scope verified; two shared-cage connections, missing interfaces and upstream continuity remain open |
 | G2ae | Reusable pluggable exteriors and lit PBR materials | Mating/exit/template guards, actual app export conservation and controlled native close views | Reviewed connector scope verified; broader asset fidelity and harness acceptance remain open |
 | G2af | Occupancy-aware network cable retention | Actual manager-interference finding, full network cord/metal guards and controlled native views | Upper retention verified; intermediate support planes and full harness remain open |
+| G2ag | Continuous support-height intervals and flush feet | Actual straight-chain basis, pierced anchors, unchanged cable export and controlled native views | 25 bands fitted; one nominal plane and wider harness/fidelity acceptance remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3769,3 +3770,59 @@ Intermediate support placement needs actual candidate review and/or routing spac
 hardware. Full continuous upstream collection, missing interfaces, two unverified shared branches,
 fourteen speed conflicts, broader assets, original-video comparison, motion FPS, Mac/release and
 full G2/G6/G7 remain open. The active Godot objective is not complete.
+
+## G2ag — continuous retention-height intervals and flush feet (2026-11-17 KST)
+
+The previous support planner started at `points[3]`, a bookkeeping endpoint 25 mm into the actual
+straight vertical service segment. This omitted valid initial stem portions. It also tested only seven
+height offsets. A private 1 mm scan of the old stem definition still gives eight bands and eighteen
+rejections; correcting the stem definition gives fourteen with the old offsets and twenty-three with
+the fine scan. The physical cable curves are unchanged throughout these experiments.
+
+`sidewall-retention-bands/2` now reads the contiguous terminal vertical service chain, including
+equivalent split segments. It partitions the height window at stem-entry/exit events, subtracts
+conservative blocked intervals for band/foot/head footprints, and chooses the nearest free height.
+A 50 micrometre extra reserve covers conversion to float mesh positions. This is a local placement
+policy with a minimum spacing; it is not a global support optimization or manufacturer spacing rule.
+The exported record adds `nominalHeightM`, `terminal-vertical-chain` and `free-plane-intervals/1`.
+
+The generic anchor foot now has a real circular through opening and a flush conical fastener head.
+Its former protruding head occupied outer cable-column space. The revised original exterior fills
+the opening without projecting beyond the foot face into that column. No ISO/DIN, OEM fit, shank
+inventory, material-strength or rated mounting stack is claimed.
+
+The actual project now fits twenty-five bands instead of eight. Seventeen formerly rejected nominal
+positions are recovered; one remains explicit at eq-du01-b-net1, left/front, nominal height 1.86 m.
+That rejection is under the current window/spacing/hull policy, not proof that every other assembly
+is impossible. No jacket, source socket, radius, cable route or logical address is moved or hidden.
+
+Ten unique support cases pass across the focused runs. The new cases verify a narrow free interval
+missed by coarse sampling, invariance when a straight service segment is split, an actual ray through
+the foot opening and a flush visible head. The head assertion uses a 1 micrometre mesh tolerance,
+below the 50 micrometre layout reserve, to account for Float32 world positions. Existing cases retain
+actual cord/triangle checks, rotations/elevation, immutable data, blocked/malformed inputs and selected
+connection context. Web typecheck/build pass. Numerical CFD, the full render-options matrix and
+unchanged jacket-to-jacket checks were not repeated.
+
+`_workspace/support-planes-review/product-review.json` verifies all 1,297 located network cabinet
+cords against actual frame/shell/body/mounting/blanking and revised support triangles: zero contacts,
+with the conservative 25 micrometre cable-curve bound. The actual Electron/Normal Godot handoff
+passes and closes at `handoff/2026-11-16T19-06-04-707Z/`, source SHA256
+`9afa87a9c88f8ad6f7aa30a334932b463864bb7dda46612d134a23402ceb214d`.
+`export-review.json` compares actual prior/current GLBs: all 8,713 other source mesh instances retain
+their geometry, world transforms and instance metadata; all 68 cable buckets and diagnostics match.
+Only the twelve grouped support meshes and support metadata change. Source instances, native mesh
+nodes and MultiMesh batches remain 8,725 / 1,565 / 501. Weighted triangles increase from 15,169,622
+to 15,183,290 and GLB size increases by 1,312,824 bytes. These are not motion-FPS measurements.
+
+Four High/Forward+ captures on Radeon 8060S at 2158 x 944 compare the same old/new wider camera
+and a middle-foot macro inspection camera. The Normal image, close pair and current wider view
+were inspected. The new middle band/sidewall attachment is visible where the old source had none.
+The macro also exposes the still overly smooth, uniform jacket appearance; wider assets and
+upstream collection remain below the intended reference fidelity. No source geometry is hidden for
+these inspection captures. The existing seven Texture RID shutdown warnings remain.
+
+The remaining nominal support plane, former GPU manager clearance, continuous upstream harness,
+missing interfaces, two unresolved branches, fourteen speed conflicts, jacket/other asset realism,
+original-video comparison, motion performance, Mac/release and full G2/G6/G7 remain open. The full
+Godot objective stays active; twenty-five generic supports do not complete it.

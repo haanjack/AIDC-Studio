@@ -3,13 +3,36 @@ import * as T from 'three';
 import {createReferenceProject,analyzeProject,resolveCatalog,rackCableGroups,rackSlotMap,withCatalog,cableViewRows} from '../../../packages/core/src/index.ts';
 import {physicalRackJackets,type PhysicalRackJacket} from '../../web/src/viewer/physicalRackJackets.ts';
 import {physicalRackCords} from '../../web/src/viewer/cableGeometry.ts';
-import {planRackCableSupports,rackCableSupportGeometry} from '../../web/src/viewer/rackCableSupports.ts';
+import {planRackCableSupports,rackCableSupportGeometry,nearestRetentionHeight} from '../../web/src/viewer/rackCableSupports.ts';
 import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
 import {equipmentMatrix} from '../../web/src/viewer/coords.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {auditMountingClearance} from '../../../tools/quality/rack-mounting-clearance.ts';
 
 const project=createReferenceProject({pods:1,racksPerRow:1,calibrate:false}).project,analysis=analyzeProject(project),catalog=resolveCatalog(project),ids=project.equipment.filter(r=>catalog.items.get(r.catalogId)?.category==='network-rack').map(r=>r.id),groups=project.halls.flatMap(h=>rackCableGroups(project,analysis,h.id,{rackIds:ids,detail:true,limit:65536}).groups),jackets=[...physicalRackJackets(project,groups).values()];
+
+it('finds a narrow free height interval with a reserve and ignores obstacles outside the footprint',()=>{
+  const component={kind:'band' as const,center:[.2,0,0] as [number,number,number],size:[.001,.012,.04] as [number,number,number]},box=(lo:number,hi:number,x=.2)=>new T.Box3(new T.Vector3(x-.01,lo,-.03),new T.Vector3(x+.01,hi,.03));
+  const bounds=[box(.15,.20),box(.221,.4),box(-1,1,.5)],height=nearestRetentionHeight([component],bounds,{min:.19,max:.23},.20);
+  expect(height).not.toBeNull();expect(height!).toBeGreaterThan(.20605);expect(height!).toBeLessThan(.21495);
+  const placed=new T.Box3().setFromCenterAndSize(new T.Vector3(.2,height!,0),new T.Vector3(...component.size));expect(bounds.every(b=>!b.intersectsBox(placed))).toBe(true);
+  expect(nearestRetentionHeight([component],[box(0,1)],{min:.19,max:.23},.2)).toBeNull();
+  expect(nearestRetentionHeight([component],[box(0,1,.5)],{min:.19,max:.23},.2)).toBeCloseTo(.2,9);
+});
+
+it('keeps a continuous vertical chain invariant when a bookkeeping segment is split',()=>{
+  const source=structuredClone(jackets),before=planRackCableSupports(project,source);
+  for(const j of source)if(j.serviceRoute?.roles.at(-1)==='vertical-manager') {const route=j.serviceRoute,n=route.segments.length-1,[a,b]=route.segments[n],mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};route.segments.splice(n,1,[a,mid],[mid,b]);route.roles.splice(n,1,'vertical-manager','vertical-manager');}
+  const after=planRackCableSupports(project,source),round=(v:unknown)=>JSON.parse(JSON.stringify(v,(_k,x)=>typeof x==='number'?Number(x.toFixed(7)):x));expect(round(after)).toEqual(round(before));
+});
+
+it('pierces the sidewall foot and seats the visible fastener head flush in its opening',()=>{
+  const built=rackCableSupportGeometry(project,jackets),support=built.supports[0],rack=project.equipment.find(r=>r.id===support.rackId)!,matrix=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation??0),foot=support.components.find(c=>c.kind==='anchor')!,normal=new T.Vector3(support.side,0,0).transformDirection(matrix),center=new T.Vector3(...foot.center).applyMatrix4(matrix),ray=new T.Raycaster(center.clone().addScaledVector(normal,-.01),normal,0,.02),material=new T.MeshBasicMaterial({side:T.DoubleSide});
+  try{const mesh=(kind:string)=>{const m=new T.Mesh(built.parts.find(p=>p.rackId===rack.id&&p.kind===kind)!.geometry,material);m.updateMatrixWorld();return m;};expect(ray.intersectObject(mesh('anchor'))).toHaveLength(0);const hits=ray.intersectObject(mesh('fastener'));expect(hits.length).toBeGreaterThan(0);const local=hits[0].point.clone().applyMatrix4(matrix.clone().invert());
+    // World meshes use Float32 positions: 1 um is below the 50 um layout reserve.
+    expect(Math.abs(Math.abs(local.x)-(Math.abs(foot.center[0])-foot.size[0]/2))).toBeLessThan(.000001);
+  }finally{built.parts.forEach(p=>p.geometry.dispose());material.dispose();}
+});
 
 it('plans finite sidewall-attached bands without changing source jackets or project data',()=>{
   const before=JSON.stringify(jackets),input=JSON.stringify(project),plan=planRackCableSupports(project,jackets);
