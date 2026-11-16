@@ -75,6 +75,16 @@ npx vitest run apps/server/test/pluggable-exterior.test.ts apps/server/test/rack
 인덱스·변환·굵기·진단을 대조하고 기존 물리 검증을 재사용한다. 이 검사가 원형 단면의
 세분화 수준, 제조사 재질 또는 영상의 실사감을 보증하지는 않는다.
 
+단면 정밀도를 바꾼 경우에는 `apps/server/test/cable-detail.test.ts`와
+`apps/server/test/rack-port-hardware.test.ts`를 집중 검사한다. 일반 웹 형상은 8각,
+정밀 형상은 16각으로 생성하며 같은 중심선·반지름과 기존 꼭짓점·UV를 유지한다.
+Godot 전달에는 정밀 원본을 사용한다. 데스크톱의 일반·High 모드는 각각 2px·1px
+기준으로 LOD를 고르고, `Geometry detail · full`은 원본을 유지한다. 이는 기존
+[Godot의 화면 크기 기반 LOD](https://docs.godotengine.org/en/stable/tutorials/3d/mesh_lod.html)를
+사용하므로 모드를 바꿀 때 장면을 다시 내보낼 필요가 없다. LOD는 실제 그리는 도형 수를
+줄이지만 정밀 원본의 파일 크기·로딩·기본 버퍼 메모리까지 줄여 주지는 않는다.
+삼각형 수 감소를 FPS 보장으로 해석하지 않는다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell

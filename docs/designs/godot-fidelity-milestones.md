@@ -94,6 +94,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2af | Occupancy-aware network cable retention | Actual manager-interference finding, full network cord/metal guards and controlled native views | Upper retention verified; intermediate support planes and full harness remain open |
 | G2ag | Continuous support-height intervals and flush feet | Actual straight-chain basis, pierced anchors, unchanged cable export and controlled native views | 25 bands fitted; one nominal plane and wider harness/fidelity acceptance remain open |
 | G2ah | Metric jacket UVs and shared polymer PBR finish | Exact shape/colour conservation, current native pairs and air/liquid reference output | Surface pipeline verified; visual gain is subtle and mesh/asset fidelity remains open |
+| G2ai | Refined jacket silhouettes and native detail budgets | Nested 8/16 sections, actual native source/pixels and Normal/High/full primitive counts | Detail pipeline and LOD verified; frame time and broader image fidelity remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3881,3 +3882,47 @@ separate work. One nominal support plane, GPU manager clearance, upstream contin
 interfaces, two unresolved branches, fourteen speed conflicts, broader assets/lighting, original-video
 comparison, motion performance, Mac/release and full G2/G6/G7 remain open. The full Godot objective
 is still active; physically scaled textures alone do not establish photoreal or Omniverse equivalence.
+
+## G2ai — refined jacket cross sections and native detail budgets (2026-11-17 KST)
+
+The shared jacket generator now uses nested 8/16-sided cross sections for ordinary/detailed
+geometry. Existing centreline samples, nominal radii and old ring vertices/normals/UVs remain.
+The additional angular samples reduce circumferential chord sagitta to about one quarter at the
+same radius. This is geometric approximation error, not a measured improvement in image realism.
+Project jackets, representative tray strands and reference dressing use the common detail policy;
+the reference asset revision is 12. Godot snapshots retain the detailed source. Existing production
+Normal/High LOD thresholds of 2/1 pixels and the full-detail override work on that source without
+re-exporting. Ordinary web geometry retains its eight-sided budget.
+
+Twenty focused cases pass: detail2, surface7, rack-port-hardware6 and reference-aisle5. They cover
+nested attributes, unchanged circular bounds/path/supports, curved and transformed geometry,
+reduced silhouette chord error, integration and current reference construction. Web typecheck/build
+pass. No numerical CFD, full options matrix or whole-harness clearance solve was repeated. The
+prior clearance evidence uses the nominal centreline/radius, not the old eight-sided polygon, and
+those physical inputs remain unchanged. No new mechanical or full-harness acceptance is implied.
+
+Actual Electron/Normal Godot handoff passes/closes at `_workspace/cable-detail-review/handoff/
+2026-11-16T20-15-10-290Z/`, source SHA256
+`a03d989ed0a0cf1d6b6c7244db76c6d8cc9af473c6eb5bc895c6cf33c15d9359`.
+`export-review.json` proves all 8,725 source instances retain world transforms and routing metadata.
+Only 71 jacket/tray instances refine; 8,654 other geometries remain exact. Every old ring position,
+normal and UV is retained in the refined meshes; all material/image payloads remain exact. All 68
+physical bucket records and routing diagnostics match. Triangles increase from 15,183,290 to
+18,467,482, including representative tray strands; source size grows by 86,011,664 bytes. Nodes and
+MultiMesh batches stay 1,565/501. Larger source/loading/buffer memory is a real tradeoff.
+
+`native-review.json` checks unchanged native source hashes, reuses the exact prior High pixels and
+captures current High at the same wider/macro cameras on Radeon 8060S, Forward+/Vulkan, 2158x944.
+The stationary source camera also checks the existing production quality/detail controls. Three
+post-warmup visible-primitive counters agree per mode: Normal adaptive 7,547,158, High adaptive
+9,218,680, High full 18,466,048. These are renderer counters, not whole-source triangle counts,
+frame time, moving FPS or VRAM acceptance. The profile-transition inspection emits 14 Texture RID
+shutdown warnings; earlier single-profile inspections emitted seven. Resource cleanup remains open.
+
+The current Normal output, paired views and quality images were visually inspected. Angular
+approximation improves, but the room-wide change is small; uniform dressing, upper collection and
+broader asset/lighting fidelity remain stronger visual gaps. Air/liquid reference construction is
+covered by the focused cases; no fresh isolated reference-image comparison is claimed this step.
+Existing missing interfaces, unresolved branches/speed conflicts, support/GPU-manager questions,
+original-video comparison, motion performance, Mac/release and full G2/G6/G7 remain open.
+The full Godot objective stays active; finer cross sections do not establish Omniverse equivalence.

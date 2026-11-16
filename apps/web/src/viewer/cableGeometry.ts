@@ -100,6 +100,10 @@ export function cableSweep(path:THREE.Curve<THREE.Vector3>,straightStep=Infinity
  if(!segments)throw new RangeError('Cable sweep needs a nonzero path');
  return {curve:new Sweep(),segments};
 }
+/** Nested cross sections: detail halves the angular step without changing the
+ * centreline/radius. Native snapshots keep this base; Godot selects coarser LODs
+ * by screen error for ordinary/distant views instead of needing another export. */
+export function cableRadialSegments(detailed:boolean){return detailed?16:8;}
 export function cableTubeGeometry(path:THREE.Curve<THREE.Vector3>,radius:number,radialSegments=8){
  const sweep=cableSweep(path),geometry=new THREE.TubeGeometry(sweep.curve,sweep.segments,radius,radialSegments,false);
  return cableJacketUV(geometry,sweep.curve,sweep.segments,radialSegments,radius);

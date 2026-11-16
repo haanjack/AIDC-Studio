@@ -27,10 +27,15 @@ it('builds optical modules for the cable overview without a selected rack',()=>{
 
 it('keeps detailed routing tubes while avoiding duplicate module geometry in the cable layer',()=>{
   const wires=buildRackCableGeometry(project,analysis,rack.hallId,[rack.id],undefined,{includePortHardware:false});
+  const refined=buildRackCableGeometry(project,analysis,rack.hallId,[rack.id],undefined,{includePortHardware:false,detailed:true});
+  expect(refined.groups).toEqual(wires.groups);expect(refined.supports?.record).toEqual(wires.supports?.record);
+  expect([...refined.jackets!.values()].map(j=>[j.key,j.radiusM])).toEqual([...wires.jackets!.values()].map(j=>[j.key,j.radiusM]));
+  for(const bucket of wires.buckets)if(bucket.tubes)expect(refined.buckets.find(b=>b.id===bucket.id)!.tubes!.index!.count).toBe(bucket.tubes.index!.count*2);
   expect(wires.groups.some(g=>g.termination.attachment==='optic')).toBe(true);expect(wires.collars).toBeNull();expect(wires.optics).toBeNull();expect(wires.copper).toBeNull();expect(wires.contacts).toBeNull();expect(wires.sockets).toBeNull();
   expect(wires.connectorLines).toHaveLength(0);
   expect(wires.buckets.some(b=>b.tubes)).toBe(true);expect(wires.buckets.every(b=>!b.boots)).toBe(true);
   wires.buckets.forEach(b=>b.tubes?.dispose());wires.supports?.parts.forEach(p=>p.geometry.dispose());
+  refined.buckets.forEach(b=>b.tubes?.dispose());refined.supports?.parts.forEach(p=>p.geometry.dispose());
 });
 
 it('places shared module templates at the exact socket and orientation used by detailed plugs',()=>{

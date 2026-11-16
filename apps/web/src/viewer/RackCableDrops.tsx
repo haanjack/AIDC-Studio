@@ -6,13 +6,16 @@ import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from './portHardwareMaterial.ts';
 import {industrialMaterial,cableJacketMaterial} from './assets/surfaceMaps.ts';
 import {useT} from '../i18n/index.ts';
+import {useDetailedGraphics} from './GraphicsDetail.tsx';
+import {cableRadialSegments} from './cableGeometry.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
  * visible cage through the manager. Installed plugs live in RackPortHardware. */
 export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean}){
  const t=useT();
+ const detailed=useDetailedGraphics();
  const palette=useMemo(()=>cableAppearance(project,hall.id),[project.cableColorCodes,project.halls,hall.id]);
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview,detailed}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed]);
  const materials=useMemo(()=>new Map((Object.keys(palette) as CableVisualKind[]).map(kind=>[kind,{tube:cableJacketMaterial(palette[kind].color,!physicalOverview),boot:cableJacketMaterial(palette[kind].color)}])),[palette,physicalOverview]);
  useEffect(()=>()=>{for(const pair of materials.values()){pair.tube.dispose();pair.boot.dispose();}},[materials]);
  const hardwareMaterials=useMemo(()=>Object.fromEntries(Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>[kind,portHardwareMaterial(kind as PortHardwareKind,color)])),[]);
@@ -32,7 +35,7 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
   {data.buckets.map(b=><group key={b.id}>
    {b.lines.length>0&&<Line points={b.lines} segments lineWidth={1.35} color={palette[b.kind].color} toneMapped={false} raycast={()=>null}/>}
    {b.trunks.length>0&&<Line points={b.trunks} segments lineWidth={2.2} color={palette[b.kind].color} toneMapped={false} raycast={()=>null}/>}
-   {b.tubes&&<mesh name={b.rackId?`rack-patching-${b.rackId}-${b.kind}`:undefined} geometry={b.tubes} material={materials.get(b.kind)!.tube} raycast={()=>null} userData={{aidcCableRole:b.kind,...(b.physical?{aidcCableGeometry:b.physical}:{})}} castShadow={physicalOverview}/>}
+   {b.tubes&&<mesh name={b.rackId?`rack-patching-${b.rackId}-${b.kind}`:undefined} geometry={b.tubes} material={materials.get(b.kind)!.tube} raycast={()=>null} userData={{aidcCableRole:b.kind,aidcCableTessellation:{schema:'aidc.cable-tessellation/1',radialSegments:cableRadialSegments(detailed)},...(b.physical?{aidcCableGeometry:b.physical}:{})}} castShadow={physicalOverview}/>}
    {b.boots&&<mesh geometry={b.boots} material={materials.get(b.kind)!.boot} raycast={()=>null} userData={{aidcCableRole:b.kind}}/>}
   </group>)}
  </group>;

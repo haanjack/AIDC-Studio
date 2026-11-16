@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackCableGroups,type Project,type ProjectAnalysis} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
-import {physicalCordKey,physicalCordPath,rackPatchLead,roundedPath,cableTubeGeometry} from './cableGeometry.ts';
+import {physicalCordKey,physicalCordPath,rackPatchLead,roundedPath,cableTubeGeometry,cableRadialSegments} from './cableGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
 import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from './physicalRackJackets.ts';
 import {rackCableSupportGeometry} from './rackCableSupports.ts';
@@ -12,7 +12,7 @@ type Bucket = {id:string;kind:CableVisualKind;rackId?:string;lines:Point[];trunk
 /** Each visible cage retains its source/radius. A resolved local pair shares one
  * continuous cord; other jackets run to cabinet collectors. Tray trunks remain
  * representative, with no asserted physical breakout map. */
-export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,hallId:string,rackIds:string[],connectionKey?:string,options:{includePortHardware?:boolean;physicalOverview?:boolean}={}){
+export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,hallId:string,rackIds:string[],connectionKey?:string,options:{includePortHardware?:boolean;physicalOverview?:boolean;detailed?:boolean}={}){
  const detail=!!connectionKey||rackIds.length>0,physicalOverview=!!options.physicalOverview&&!detail;
  const view=rackCableGroups(project,analysis,hallId,{connectionKey,rackIds,detail:true,limit:detail?1024:65536});
  const packingView=detail&&view.groups.length?rackCableGroups(project,analysis,hallId,{rackIds:[...new Set(view.groups.map(g=>g.rackId))],detail:true,limit:65536}):view;
@@ -37,7 +37,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
    if(jacket.unresolvedLocalCollector)bucket.unresolvedLocalCollectors.push({port:jacket.group.port??jacket.group.label,connectionKeys:[...jacket.localConnectionKeys!],reason:'shared-cage-breakout',handoff:'unbound-representative-route'});
    if(jacket.serviceRoute){bucket.networkRoutes++;if(jacket.serviceFits===false)bucket.networkRouteFailures++;bucket.networkBandWidthM=Math.max(bucket.networkBandWidthM,jacket.serviceRoute.bandWidthM);}
    if(jacket.fanFits!==undefined){bucket.plannedFans++;if(!jacket.fanFits)bucket.fanFailures++;}bucket.maximumServiceColumns=Math.max(bucket.maximumServiceColumns,jacket.serviceColumns??0);
-   const cordKey=physicalCordKey(jacket);if(!drawnCords.has(cordKey)){drawnCords.add(cordKey);bucket.cords++;if(jacket.localCord){bucket.localCords++;if(jacket.localCord.routingProfile)bucket.reservedLocalCords++;if(jacket.localCord.clearanceFits===false)bucket.localRouteFailures++;}bucket.tubes.push(cableTubeGeometry(physicalCordPath(jacket),jacket.radiusM,8));}
+   const cordKey=physicalCordKey(jacket);if(!drawnCords.has(cordKey)){drawnCords.add(cordKey);bucket.cords++;if(jacket.localCord){bucket.localCords++;if(jacket.localCord.routingProfile)bucket.reservedLocalCords++;if(jacket.localCord.clearanceFits===false)bucket.localRouteFailures++;}bucket.tubes.push(cableTubeGeometry(physicalCordPath(jacket),jacket.radiusM,cableRadialSegments(!!options.detailed)));}
   }
   if(!detail){
    const fanKey=JSON.stringify([group.rackId,group.socketPoint,points[0].toArray(),kind]),newFan=!fans.has(fanKey);
