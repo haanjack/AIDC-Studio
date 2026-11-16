@@ -27,7 +27,7 @@ it('builds optical modules for the cable overview without a selected rack',()=>{
 
 it('keeps detailed routing tubes while avoiding duplicate module geometry in the cable layer',()=>{
   const wires=buildRackCableGeometry(project,analysis,rack.hallId,[rack.id],undefined,{includePortHardware:false});
-  expect(wires.groups.some(g=>g.termination.attachment==='optic')).toBe(true);expect(wires.collars).toBeNull();expect(wires.optics).toBeNull();expect(wires.copper).toBeNull();expect(wires.sockets).toBeNull();
+  expect(wires.groups.some(g=>g.termination.attachment==='optic')).toBe(true);expect(wires.collars).toBeNull();expect(wires.optics).toBeNull();expect(wires.copper).toBeNull();expect(wires.contacts).toBeNull();expect(wires.sockets).toBeNull();
   expect(wires.connectorLines).toHaveLength(0);
   expect(wires.buckets.some(b=>b.tubes)).toBe(true);expect(wires.buckets.every(b=>!b.boots)).toBe(true);
   wires.buckets.forEach(b=>b.tubes?.dispose());

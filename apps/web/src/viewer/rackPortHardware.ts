@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackCableGroups,type Project,type ProjectAnalysis,type RackCableGroup} from '@aidc/core';
-import {cablePlugGeometry} from './cablePlugGeometry.ts';
+import {cablePlugGeometry,PLUGGABLE_EXTERIOR_MODEL} from './cablePlugGeometry.ts';
+import {PORT_HARDWARE_COLORS} from './portHardwareMaterial.ts';
 import {CABLE_APPEARANCE,cableAppearance,cableVisualKind,type CablePalette} from './cableAppearance.ts';
 
 export interface PortHardwareBatch {
@@ -10,13 +11,14 @@ export interface PortHardwareBatch {
   color: string;
   matrices: Float32Array;
   count: number;
+  exterior: {schema:'aidc.pluggable-exterior/1';geometryModel:string;form:RackCableGroup['termination']['form'];attachment:RackCableGroup['termination']['attachment'];fibre:RackCableGroup['termination']['fibre'];basis:'generic'};
 }
 /** One shared connector mesh per physical form/material; no per-port geometry copies.
  * The active cable plan determines occupancy. Empty/unknown cages are never filled with invented optics.
  */
 export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: Project['network']['scaleOut']['fabric'],palette:CablePalette=CABLE_APPEARANCE) {
   const templates=new Map<string,ReturnType<typeof cablePlugGeometry>>();
-  const batches=new Map<string,{kind:PortHardwareBatch['kind'];parts:THREE.BufferGeometry[];color:string;matrices:number[]}>();
+  const batches=new Map<string,{kind:PortHardwareBatch['kind'];parts:THREE.BufferGeometry[];color:string;matrices:number[];exterior:PortHardwareBatch['exterior']}>();
   const occupied=new Set<string>(),matrix=new THREE.Matrix4();
   let opticalModules=0,unknown=0;
   for(const group of groups) {
@@ -32,9 +34,10 @@ export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: P
     matrix.setPosition(group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y);
     for(const kind of Object.keys(template) as PortHardwareBatch['kind'][]) {
       if(!template[kind].length)continue;
-      const color=kind==='metal'?'#c4cdd5':kind==='dark'?'#111820':kind==='optic'?'#4387b6':kind==='copper'?'#dce6eb':palette[cableVisualKind(group.fabric,group.fabricKey,scaleOutFabric)].color;
+      const color=kind==='boot'?palette[cableVisualKind(group.fabric,group.fabricKey,scaleOutFabric)].color:PORT_HARDWARE_COLORS[kind];
       const key=JSON.stringify([shapeKey,kind,color]);
-      const batch=batches.get(key)??{kind,parts:template[kind],color,matrices:[]};
+      const {form,attachment,fibre}=group.termination;
+      const batch=batches.get(key)??{kind,parts:template[kind],color,matrices:[],exterior:{schema:'aidc.pluggable-exterior/1',geometryModel:PLUGGABLE_EXTERIOR_MODEL,form,attachment,fibre,basis:'generic'}};
       batch.matrices.push(...matrix.elements);batches.set(key,batch);
     }
   }
@@ -43,7 +46,7 @@ export function portHardwareInstances(groups: RackCableGroup[],scaleOutFabric: P
   for(const batch of batches.values()) {
     if(!merged.has(batch.parts)){const geometry=mergeGeometries(batch.parts,false);if(geometry)merged.set(batch.parts,geometry);}
     const geometry=merged.get(batch.parts);if(!geometry)continue;
-    result.push({kind:batch.kind,geometry,color:batch.color,matrices:new Float32Array(batch.matrices),count:batch.matrices.length/16});
+    result.push({kind:batch.kind,geometry,color:batch.color,matrices:new Float32Array(batch.matrices),count:batch.matrices.length/16,exterior:batch.exterior});
   }
   for(const template of templates.values())for(const parts of Object.values(template))for(const geometry of parts)geometry.dispose();
   return {batches:result,opticalModules,unknown,endpoints:occupied.size-unknown};

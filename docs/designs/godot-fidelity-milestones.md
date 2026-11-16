@@ -90,6 +90,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ab | Ordered network side grids and complementary roof bends | Strict grid/metal guards, actual app handoff, controlled High comparison and Compatibility capture | Reviewed grid verified; 85 whole-harness contacts and upstream continuity remain open |
 | G2ac | Reserved composite local patch cords | Actual project-wide local/metal guards, preserved context on selection, rotations/cache/failure checks and controlled native views | Reviewed local scope verified; 45 default/49 strict whole-harness contacts remain |
 | G2ad | Separate collectors for unresolved local branches | All located cabinet cords and actual network metal clear; source inventory conserved; real native warning and controlled views | Geometry scope verified; two shared-cage connections, missing interfaces and upstream continuity remain open |
+| G2ae | Reusable pluggable exteriors and lit PBR materials | Mating/exit/template guards, actual app export conservation and controlled native close views | Reviewed connector scope verified; broader asset fidelity and harness acceptance remain open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3659,3 +3660,54 @@ functional fallback evidence, not equivalent-fidelity acceptance or a complete o
 `completed-verification.json`. Practical supports, continuous upstream collection, missing interfaces,
 realistic asset/material precision and less uniform cable dressing still need work. Original-video
 equivalence, motion performance, Mac/release and full G2/G6/G7 remain open; the goal stays active.
+
+## G2ae — reusable pluggable exteriors and lit materials (2026-11-17 KST)
+
+The shared original connector generator now bevels exposed shells and polymer housings, uses a
+chamfered open pull bail, and gives strain relief a smooth taper with three recessed moulding grooves.
+Boots retain the nominal taper envelope, jacket radius and axial exit. Existing socket coordinates,
+insertion depth, logical addresses and installed cage counts are unchanged. Eight RJ45 contacts have
+a separate metal finish. Unknown attachments remain empty instead of receiving inferred optics.
+`generic-pluggable/2` metadata identifies these generic assets in the exported hardware batches.
+
+The project, selected-lead renderer and reference aisle share opaque, lit PBR connector materials.
+Dark handles no longer use an unlit material; polymer and metal reuse existing physical-scale normal
+and roughness maps. Cable role colours remain configurable through the existing hall palette. These
+are original generic exteriors, not certified mechanical models or exact Dell/Supermicro parts.
+The [OSFP MSA specification](https://osfpmsa.org/assets/pdf/OSFP_Module_Specification_Rev5_1.pdf)
+and [NVIDIA's connector overview](https://docs.nvidia.com/networking/display/400g100gpam4ovdev/Transceivers-and-Fiber-Details-100G-PAM4)
+inform the distinction between external module/connector variants. They do not establish a fitted
+module SKU, finned/flat-top choice or breakout assembly for the current project.
+
+Twenty-seven scoped tests pass: twenty-two exterior/hardware/panel checks and five reference-aisle
+checks. They cover mating dimensions, boot exit/radius and finite data for six attachment/form
+variants; an actual ray passes through the bail opening and hits its edge; unknowns stay empty;
+PBR maps are shared; four rotations and one thousand ports retain template sharing. Air/DLC reference
+dressing still uses its actual catalog sockets. Full typecheck/build pass. No numerical CFD or full
+render-options matrix was repeated for this exterior-only change.
+
+The actual Electron/Normal Godot handoff passes and closes at
+`_workspace/pluggable-exterior-review/handoff/2026-11-16T18-09-49-076Z/`, source SHA256
+`cf95f4d1b9f312ffa4df90e9bb1d2f38694745cd8d7dd5f57522ed09ab651e7a`.
+`asset-audit.json` compares the prior and current real GLBs: all 2,137 non-connector meshes retain
+their exact geometry bytes, transforms and mesh metadata, including 68 physical-cable buckets,
+2,194 source jackets and 2,183 cabinet cords. Coverage and unresolved diagnostics are retained.
+The existing strict cable/metal evidence is reused for these unchanged jackets; this is not a new
+whole-harness clearance or CFD run. All 22 previously recorded native source hashes are unchanged.
+
+Six controlled High/Forward+ captures on Radeon 8060S compare the same before/after cameras at
+2158 x 944: an installed QSFP integrated lead, a rear host RJ45 and the wider service-spine view.
+The actual project contains no detachable optical modules; OSFP and detachable SFP/LC/MPO variants
+have unit coverage here, not installed-project image acceptance. The Normal output and close pairs
+were inspected: rounded housings/boots and the lit bail improve close detail. The wider view remains
+limited by generic assets, very uniform pipe-like cable dressing and unfinished upstream collection.
+This milestone does not establish photorealism or equivalence to the original videos.
+
+Source instances remain 8,719. Opaque polymer permits more native batching: rendered mesh nodes
+change from 1,986 to 1,559, with 490 to 501 MultiMesh batches. Weighted source triangles increase
+from 13,459,558 to 15,198,486 (about 13%); this is a geometry cost, not measured frame-time evidence.
+Source images/materials remain 100/625 and GLB size increases by 448,332 bytes. Existing texture
+shutdown warnings persist. Missing interfaces, two unverified branches, fourteen speed conflicts,
+upstream continuity/supports, original-video comparison, motion FPS, Mac/release and full G2/G6/G7
+remain open. The Godot goal remains active. Validation scoping is recorded in
+`docs/guides/GRAPHICS-VALIDATION.ko.md`; server changes do not require repeating every prior test.

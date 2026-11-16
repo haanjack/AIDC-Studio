@@ -23,7 +23,7 @@ export function referencePortLead(item:CatalogItem,device:RackDevice,port:Device
 /** Original reference dressing at the real generic panel sockets; not an installed cable schedule. */
 export function referenceRackDressing(item: CatalogItem, lookup: (id: string) => CatalogItem | undefined, detailed: boolean) {
   const layout = rackDeviceLayout(item, rackSlotMap(item, undefined, lookup), lookup);
-  const jackets = new Map<CableVisualKind, THREE.BufferGeometry[]>(), sleeves: THREE.BufferGeometry[] = [], dark:THREE.BufferGeometry[]=[],optic:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[];
+  const jackets = new Map<CableVisualKind, THREE.BufferGeometry[]>(), sleeves: THREE.BufferGeometry[] = [], dark:THREE.BufferGeometry[]=[],optic:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],contact:THREE.BufferGeometry[]=[];
   let ports = 0;
   for (const device of layout.devices.filter(d => d.kind === 'server')) {
     const cages = new Set<string>();
@@ -38,7 +38,7 @@ export function referenceRackDressing(item: CatalogItem, lookup: (id: string) =>
       const tube = cableTubeGeometry(path,radius,detailed ? 8 : 5);
       const plug=cablePlugGeometry({socketPoint:{x:socket.x,y:socket.y,z:socket.z},rotationDeg:socket.rotationDeg,termination});
       const list = jackets.get(role) ?? []; list.push(tube,...plug.boot); jackets.set(role, list);
-      sleeves.push(...plug.metal);dark.push(...plug.dark);optic.push(...plug.optic);copper.push(...plug.copper);
+      sleeves.push(...plug.metal);dark.push(...plug.dark);optic.push(...plug.optic);copper.push(...plug.copper);contact.push(...plug.contact);
       ports++;
     }
   }
@@ -49,5 +49,5 @@ export function referenceRackDressing(item: CatalogItem, lookup: (id: string) =>
     return result;
   };
   return { representation: 'generic-representative-port-patching', ports, jackets: [...jackets].map(([role, geometries]) => ({ role, geometry: merge(geometries)! })), sleeves: sleeves.length ? merge(sleeves) : null,
-    hardware:[{kind:'dark',parts:dark},{kind:'optic',parts:optic},{kind:'copper',parts:copper}].filter(p=>p.parts.length).map(p=>({kind:p.kind,geometry:merge(p.parts)}))};
+    hardware:[{kind:'dark',parts:dark},{kind:'optic',parts:optic},{kind:'copper',parts:copper},{kind:'contact',parts:contact}].filter(p=>p.parts.length).map(p=>({kind:p.kind,geometry:merge(p.parts)}))};
 }

@@ -84,7 +84,7 @@ it('matches the same hole layout at rotated racks and starts each cable beyond i
  const f=focus.groups.find(g=>g.rackId===rack.id)!;expect(f.socketPoint).toEqual(view.groups.find(g=>g.port===f.port)!.socketPoint);
 });
 
-it('distinguishes detachable optical modules, integrated AOC/DAC plugs and clear RJ45 plugs from the cable medium',()=>{
+it('distinguishes detachable optical modules, integrated AOC/DAC plugs and RJ45 plugs from the cable medium',()=>{
  const port=panel.ports.find(p=>p.role==='scale-out')!,base=viewGroup();
  const cable=(kind:CableType['kind'],name:string):CableType=>({id:kind,kind,name,gbps:400,maxReachM:100,minReachM:1,cableUSD:1,cableUSDPerM:1,transceiverUSD:1,transceiverW:1,latencyNsPerM:5,source:'estimate'});
  const variants=[cable('mmf','400G SR4 OM4 MPO-12'),cable('smf','100G duplex LC'),cable('aoc','Active optical cable'),cable('dac','Direct attached copper'),cable('cat6a','Cat6A')];

@@ -1,38 +1,71 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type {RackCableGroup} from '@aidc/core';
-/** Generic pluggable housings. Physical medium drives the shape, separately from role colors. */
-export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotationDeg'|'termination'>){
- const metal:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[],optic:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],boot:THREE.BufferGeometry[]=[];
- const origin=new THREE.Vector3(group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y),a=group.rotationDeg*Math.PI/180;
- const axis=new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),t=group.termination;
- const box=(out:THREE.BufferGeometry[],w:number,h:number,d:number,x:number,y:number,offset:number)=>{
-  const g=new THREE.BoxGeometry(w,h,d);g.translate(x,y,-offset);g.rotateY(a);g.translate(origin.x,origin.y,origin.z);out.push(g);
- };
- const taper=(start:number,end:number,r1:number,r2:number)=>{
-  const g=new THREE.CylinderGeometry(r2,r1,end-start,8,1),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
-  g.applyQuaternion(q);const center=origin.clone().addScaledVector(axis,(start+end)/2);g.translate(center.x,center.y,center.z);boot.push(g);
- };
- if(t.attachment==='rj45'){
-  box(copper,.012,.010,.021,0,0,.009);box(copper,.005,.002,.015,0,.006,.012);
-  for(let i=0;i<8;i++)box(metal,.0007,.0008,.008,(i-3.5)*.0011,-.003,-.003);
-  taper(.019,t.exitM,.006,t.radiusM);
- }else{
-  const w=t.form==='osfp'?.022:t.form==='sfp'?.0125:.019,h=t.form==='sfp'?.008:.011;
-  // Part of the metal transceiver or AOC/DAC plug is inserted in the cage, with a visible exposed nose.
-  box(metal,w,h,.056,0,0,0);
-  if(t.form==='osfp')for(let i=0;i<6;i++)box(metal,w*.85,.0015,.0015,0,h/2+.0008,.008+i*.003);
-  // Pull bail: four narrow bars around an open center, not a solid RJ-45-like block.
-  for(const x of [-w*.48,w*.48])box(dark,.0015,h*.8,.002,x,0,.029);
-  for(const y of [-h*.4,h*.4])box(dark,w,.0015,.002,0,y,.029);
-  if(t.attachment==='optic'){
-   if(t.fibre==='lc')for(const x of [-.0035,.0035])box(optic,.0055,.006,.016,x,0,.036);
-   else box(optic,.011,.007,.016,0,0,.036);
-   taper(.044,t.exitM,.005,t.radiusM);
-  }else{
-   // AOC has integrated optics and strain relief; DAC/AEC/ACC have an integrated copper plug.
-   taper(.028,t.exitM,t.attachment==='direct-copper'?.007:.0055,t.radiusM);
-   for(let i=0;i<3;i++)box(dark,w*.60,.0015,.002,0,-h*.48,.031+i*.006);
+import {metricSurfaceUV} from './assets/industrialGeometry.ts';
+
+export const PLUGGABLE_EXTERIOR_MODEL = 'generic-pluggable/2';
+
+/** Original generic exteriors, not manufacturer CAD. Socket, insertion depth and
+ * jacket exit are the existing panel/termination datums, in metres. No internal
+ * optics, extra sockets or inferred breakout branches are added here. */
+export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotationDeg'|'termination'>) {
+  const metal:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[],optic:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],contact:THREE.BufferGeometry[]=[],boot:THREE.BufferGeometry[]=[];
+  const parts={metal,dark,optic,copper,contact,boot},t=group.termination;
+  if(t.attachment==='unknown')return parts;
+  const origin=new THREE.Vector3(group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y),a=group.rotationDeg*Math.PI/180;
+  const place=(out:THREE.BufferGeometry[],source:THREE.BufferGeometry)=>{
+    // Consistent attributes/index format for templates and merged wire layers.
+    const g=source.index?source.toNonIndexed():source;
+    if(g!==source)source.dispose();
+    metricSurfaceUV(g);g.rotateY(a);g.translate(origin.x,origin.y,origin.z);out.push(g);
+  };
+  const box=(out:THREE.BufferGeometry[],w:number,h:number,d:number,x:number,y:number,offset:number,bevel=0)=>{
+    const g=bevel?new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w/4,h/4,d/4)):new THREE.BoxGeometry(w,h,d);
+    g.translate(x,y,-offset);place(out,g);
+  };
+  const strainRelief=(start:number,end:number,r1:number)=>{
+    const r2=t.radiusM;
+    // Recessed moulding grooves stay inside the previous taper envelope. The
+    // final cylindrical land meets the jacket at its exact radius and exit.
+    const stations=[0,.04,.12,.18,.24,.36,.42,.48,.60,.66,.72,.84,.94,1];
+    const profile=stations.map(u=>{
+      const q=THREE.MathUtils.clamp((u-.04)/.90,0,1),s=q*q*(3-2*q);
+      let r=Math.min(THREE.MathUtils.lerp(r1,r2,s),THREE.MathUtils.lerp(r1,r2,u));
+      if(u===.18||u===.42||u===.66)r-=Math.min(.0003,(r-r2)*.22);
+      return new THREE.Vector2(r,start+(end-start)*u);
+    });
+    const g=new THREE.LatheGeometry(profile,16);g.rotateX(-Math.PI/2);place(boot,g);
+  };
+  const pullBail=(w:number,h:number)=>{
+    const inset=.0001,x=Math.max(w/2,w*.48+.00075)-inset,y=h*.4+.00075-inset;
+    const contour=(path:THREE.Path,rx:number,ry:number,corner:number,reverse=false)=>{
+      const points=[[-rx+corner,-ry],[rx-corner,-ry],[rx,-ry+corner],[rx,ry-corner],[rx-corner,ry],[-rx+corner,ry],[-rx,ry-corner],[-rx,-ry+corner]];
+      if(reverse)points.reverse();
+      points.forEach(([px,py],i)=>i?path.lineTo(px,py):path.moveTo(px,py));path.closePath();
+    };
+    const shape=new THREE.Shape(),hole=new THREE.Path();
+    contour(shape,x,y,.0005);contour(hole,x-.0015,y-.0015,.0003,true);shape.holes.push(hole);
+    const g=new THREE.ExtrudeGeometry(shape,{depth:.0018,steps:1,curveSegments:1,bevelEnabled:true,bevelSize:inset,bevelThickness:inset,bevelSegments:1});
+    g.translate(0,0,-.0299);place(dark,g);
+  };
+  if(t.attachment==='rj45') {
+    box(copper,.012,.010,.021,0,0,.009,.0003);
+    box(copper,.005,.002,.015,0,.006,.012,.0002);
+    for(let i=0;i<8;i++)box(contact,.0007,.0008,.008,(i-3.5)*.0011,-.003,-.003);
+    strainRelief(.019,t.exitM,.006);
+  } else {
+    const w=t.form==='osfp'?.022:t.form==='sfp'?.0125:.019,h=t.form==='sfp'?.008:.011;
+    box(metal,w,h,.056,0,0,0,.00035);
+    if(t.form==='osfp')for(let i=0;i<6;i++)box(metal,w*.85,.0015,.0015,0,h/2+.0008,.008+i*.003);
+    pullBail(w,h);
+    if(t.attachment==='optic') {
+      if(t.fibre==='lc')for(const x of [-.0035,.0035])box(optic,.0055,.006,.016,x,0,.036,.00025);
+      else box(optic,.011,.007,.016,0,0,.036,.0003);
+      strainRelief(.044,t.exitM,.005);
+    } else {
+      strainRelief(.028,t.exitM,t.attachment==='direct-copper'?.007:.0055);
+      for(let i=0;i<3;i++)box(dark,w*.60,.0015,.002,0,-h*.48,.031+i*.006,.0002);
+    }
   }
- }
- return {metal,dark,optic,copper,boot};
+  return parts;
 }

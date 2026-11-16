@@ -12,6 +12,8 @@ import { referenceRackDressing } from './rackDressing.ts';
 import { REFERENCE_LIGHTING, REFERENCE_ROOM, referenceRows, referenceReflections } from './referenceAisle.ts';
 import {referenceServerSpec} from './referenceServers.ts';
 import {AisleLuminaires} from './AisleLuminaires.tsx';
+import {portHardwareMaterial,PORT_HARDWARE_COLORS} from '../portHardwareMaterial.ts';
+import {PLUGGABLE_EXTERIOR_MODEL} from '../cablePlugGeometry.ts';
 
 const palette = resolveCableColorCodes({ halls: [] });
 
@@ -42,8 +44,8 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
     tray: industrialMaterial('galvanized', '#a8b2b9', .7), fastener: industrialMaterial('brushed', '#aeb7bd', .8),
     support: industrialMaterial('powder', '#454e55', .3), floor: industrialMaterial('epoxy', '#8a9094', .02),
     wall: industrialMaterial('powder', '#b4b8ba', .0), ceiling: industrialMaterial('powder', '#9da4aa', .0),
-    sleeves: industrialMaterial('brushed', '#969fa8', .7),
-    dark:industrialMaterial('powder','#25363e',.05),optic:industrialMaterial('powder','#7e9f99',.05),copper:industrialMaterial('powder','#a6b5ba',.05),
+    sleeves:portHardwareMaterial('metal',PORT_HARDWARE_COLORS.metal),
+    dark:portHardwareMaterial('dark',PORT_HARDWARE_COLORS.dark),optic:portHardwareMaterial('optic',PORT_HARDWARE_COLORS.optic),copper:portHardwareMaterial('copper',PORT_HARDWARE_COLORS.copper),contact:portHardwareMaterial('contact',PORT_HARDWARE_COLORS.contact),
   }), []);
   const jacketMaterials = useMemo(() => Object.fromEntries(Object.entries(palette).map(([role, code]) => {
     const material = industrialMaterial('powder', code.color, .02); material.roughness = .78; material.normalScale.setScalar(.07); material.clearcoat = 0;
@@ -58,14 +60,14 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
   useEffect(() => () => [...basketCables, ...cables].forEach(g => g.dispose()), [basketCables, cables]);
   useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); })), [services]);
   useEffect(() => () => [...Object.values(materials), ...Object.values(jacketMaterials)].forEach(m => m.dispose()), [materials, jacketMaterials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 9, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING, aidcReflectionVolumes:referenceReflections(item.dims.d) }}>
+  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 10, pluggableExterior:PLUGGABLE_EXTERIOR_MODEL, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING, aidcReflectionVolumes:referenceReflections(item.dims.d) }}>
     {rows.map(row => <group key={row.id} name={`reference-row-${row.id}`} position={[0,0,row.z]} rotation={[0,row.rotation,0]}>
       {[-.74,0,.74].map((x, rack) => <group key={rack} name={`reference-rack-${row.id}${rack+1}`} position={[x,0,0]} dispose={null} userData={{aidcCollision:{size:[item.dims.w,item.dims.h,item.dims.d],center:[0,item.dims.h/2,0]}}}>
         {model.parts.map((p,i) => <mesh key={i} name={`rack-${row.id}${rack+1}-part-${i}`} geometry={p.geometry} material={p.material} userData={{...(p.geometry.userData.aidcCoolantExterior?{aidcCoolantExterior:p.geometry.userData.aidcCoolantExterior}:{}),...(p.geometry.userData.aidcRackBlanking?{aidcRackBlanking:p.geometry.userData.aidcRackBlanking}:{})}} castShadow={p.castShadow} receiveShadow />)}
         <group name="representative-port-patching" userData={{representation:dressing.representation,ports:dressing.ports}}>
           {dressing.jackets.map(p => <mesh key={p.role} geometry={p.geometry} material={jacketMaterials[p.role]} castShadow receiveShadow userData={{aidcCableRole:p.role}} />)}
           {dressing.sleeves && <mesh geometry={dressing.sleeves} material={materials.sleeves} castShadow />}
-          {dressing.hardware.map(p=><mesh key={p.kind} geometry={p.geometry} material={materials[p.kind as 'dark'|'optic'|'copper']} castShadow />)}
+          {dressing.hardware.map(p=><mesh key={p.kind} geometry={p.geometry} material={materials[p.kind as 'dark'|'optic'|'copper'|'contact']} castShadow />)}
         </group>
         <mesh position={[0,2.22,-item.dims.d/2-.022]} rotation={[0,Math.PI,0]}><planeGeometry args={[.24,.038]}/><meshBasicMaterial map={rackDeviceLabelTexture(`${row.id}-${String(rack+1).padStart(2,'0')} · REFERENCE`)} toneMapped={false}/></mesh>
       </group>)}

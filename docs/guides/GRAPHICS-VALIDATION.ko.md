@@ -45,6 +45,18 @@ npx vitest run apps/server/test/oob-switch-panel.test.ts apps/server/test/server
 새 외형의 최초 확인이나 렌더 옵션 변경에 사용한다. 신규 프로필의 영상 검토까지 전부
 자동화되었다고 보지는 않는다. 제조사 CAD가 없는 외형은 계속 일반화한 형상으로 표시한다.
 
+커넥터 외형·재질 생성기를 바꾼 경우에는 다음 집중 검사로 결합 치수, 케이블 출구와 굵기,
+열린 손잡이, 불명확한 매체의 빈 상태, 재질과 인스턴스 공유를 확인한다.
+
+```powershell
+npx vitest run apps/server/test/pluggable-exterior.test.ts apps/server/test/rack-port-hardware.test.ts apps/server/test/server-io-panel.test.ts
+```
+
+이 검사는 새 서버마다 외형을 다시 만드는 절차가 아니다. 기존 커넥터 프로필을 사용하면
+그대로 재사용한다. 실제 GLB의 변경되지 않은 배선·장치 형상과 진단을 대조하면, 순수한
+외장·재질 수정 때문에 기존 CFD나 전체 배선 검사까지 다시 수행할 필요가 없다. 배선
+알고리즘·치수·장착 위치가 달라졌다면 해당 범위의 검사로 돌아간다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell
