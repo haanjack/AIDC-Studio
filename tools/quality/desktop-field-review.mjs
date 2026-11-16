@@ -12,10 +12,10 @@ import {auditRackBlankingSource} from './rack-blanking-source-audit.mjs';
 import {auditCompactHostSource} from './compact-host-source-audit.mjs';
 import {auditRackMountingSource} from './rack-mounting-source-audit.mjs';
 
-const { values } = parseArgs({ options: { executable: { type: 'string' }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'},blanking:{type:'string',default:'as-designed'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
+const { values } = parseArgs({ options: { executable: { type: 'string' }, packaged: { type: 'boolean', default: false }, project: { type: 'string' }, 'baseline-only': { type: 'boolean', default: false },'preview-handoff':{type:'string'},blanking:{type:'string',default:'as-designed'}, output: { type: 'string', default: '_workspace/desktop-field-review' } } });
 assert.ok(['as-designed','on','off'].includes(values.blanking));
 assert.ok(!values['preview-handoff']||['observe','verify'].includes(values['preview-handoff']));
-assert.ok(values.executable, 'Pass --executable pointing to the official Electron development runtime');
+assert.ok(values.executable, 'Pass --executable for the Electron runtime or packaged AIDC Studio executable');
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 const data = resolve(output, 'data/projects'); await mkdir(data, { recursive: true });
 const sourceProject = values.project ? await readFile(resolve(values.project), 'utf8') : null;
@@ -24,6 +24,7 @@ project.id = 'desktop-field-review'; project.name = 'Desktop solved CFD and what
 await writeFile(resolve(data, `${project.id}.json`), JSON.stringify(project));
 const env = { ...process.env, AIDC_DESKTOP_USER_DATA: resolve(output, 'user-data'), AIDC_DATA_DIR: data, AIDC_SEED: '0' };
 delete env.ELECTRON_RUN_AS_NODE;
+if(values.packaged)delete env.AIDC_GODOT_BIN;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const rawHash = array => hash(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
 const arrays = result => [result.temperature, result.velocity, result.solid, result.blockedFaces.x, result.blockedFaces.y, result.blockedFaces.z];
@@ -90,9 +91,9 @@ async function assertStale() {
   assert.equal(state.field.paused, true); assert.equal(state.field_visible, false);
 }
 try {
-  desktop = await electron.launch({ executablePath: resolve(values.executable), args: [resolve('tools/release/desktop-main.cjs')], cwd: resolve('.'), env, timeout: 60000 });
+  desktop = await electron.launch({ executablePath: resolve(values.executable), args: values.packaged?[]:[resolve('tools/release/desktop-main.cjs')], cwd: resolve('.'), env, timeout: 60000 });
   const runtime = await desktop.evaluate(({ app }) => ({ packaged: app.isPackaged, electron: process.versions.electron }));
-  assert.equal(runtime.packaged, false);
+  assert.equal(runtime.packaged, values.packaged);
   page = await desktop.firstWindow({ timeout: 60000 });
   await page.waitForURL('http://127.0.0.1:*/**'); address = new URL(page.url()).origin;
   await page.evaluate(() => localStorage.setItem('aidc:uiLocale', 'en')); await page.reload();

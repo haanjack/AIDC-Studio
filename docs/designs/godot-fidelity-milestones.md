@@ -127,6 +127,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6i | Bound decoded cable-plan candidate storage | Float64/pinning regressions, identical plan diagnostics, actual native source comparison and field refresh | See candidate-storage stage below; whole-app/GPU performance remains open |
 | G6j | Independent native lighting choice | Same-source render-cost experiments, actual widget/cache/backend controls and field preservation | Reviewed controls and six-case refresh verified; facility/motion performance remains open |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
+| G7a | Current review materials and Windows portable build | Current worker/native baseline, five-case input reuse, Normal/High walks, encoded motion and standalone comparison | Materials verified; Windows executable launch blocked by Application Control; full goal remains open |
 
 ## Evidence log
 
@@ -4067,3 +4068,49 @@ curvature, full continuity/packing/supports and fitting accuracy remain limitati
 passing installation evidence. This milestone completes the bounded intake/landing change, not
 the complete physical harness. Review-build delivery now follows `GODOT-DELIVERY.ko.md`; the full
 objective and unverified original-video comparison remain active.
+
+## G7a — current review materials and blocked Windows portable launch (2026-11-17 KST)
+
+The bounded review build uses application commit `b4934e5`. Its Windows portable archive is
+259,609,183 bytes, SHA256 `3e616977104b549ae7babe226e7e0f8eff5156b1b2fddd48e38196668f9a8fc6`.
+All 74 packaged web files and 22 native source files match the checked implementation. The bundled
+Godot binary and notices match the recorded engine manifest. These are build-provenance checks,
+not packaged execution acceptance. This PC's Windows Application Control rejects the branded
+executable before startup; Code Integrity event3077 records the denial. No policy settings were
+changed and no renamed/unbranded packaged payload was used to evade the block. The signing or
+approved deployment path was requested from the user; portable execution remains unverified.
+
+The existing repository development workflow does run. A fresh current baseline is solved by the
+actual app worker, delivered to Godot, rendered with GPU compute particles and closed correctly:
+`_workspace/delivery-review/development-baseline/2026-11-16T22-47-59-188Z/`.
+The field-bearing source SHA256 is
+`2f960aba56030180109115aff34a82fdcf9de9dc178025235bfea62218146905`.
+Its six numerical array hashes match the earlier baseline exactly. The input digest changes from
+`39b4f21e...` to `d8643b3f...` because two captured catalog uplinkPortGbps properties were added;
+the change is preserved in the identity rather than hidden. All five current what-if prepared
+grids/masks/boundaries/heat sources/coolers/options equal the recorded cases, and thermal/worker/
+experiment code is unchanged since `a5dab84`. No five-case solve is repeated. Their historical
+numeric evidence is reused; current selection/transfer of every alternative is not claimed anew.
+
+Current Normal and High walks use that same scene/field, 4,000 live GPU particles, 1.7m capsule
+navigation and two routes on Radeon8060S at 2158x944. Mean/p95 wall frame intervals are
+18.22/25.30ms and 30.61/34.29ms in Normal, 73.59/92.05ms and 77.43/104.92ms in High.
+These include trace overhead; PNG checkpoint writes are excluded. Normal is the practical start
+on this PC. This evidence does not imply arbitrary-facility or other-GPU 60fps acceptance.
+
+An actual Normal Godot movie retains 241 lossless source frames, an 8.033s encoded MP4, fixed30fps
+simulation, camera/collision/field invariants and decoded-frame checks. The movie SHA256 is
+`62b3f204dfe1ceeb293c04b176b794dda909f1e394e7a49166c188a335ffcb24`.
+This offline output cadence is distinct from measured real-time performance. The decoded middle
+frame and the complete review-page preview were visually inspected.
+
+`_workspace/delivery-review/review.html` is a standalone review page with embedded media, eight
+view choices, current front/rear/aisle/upper views, reused air-reference views, Normal/High frames,
+the current movie, source attribution and explicit limits. Thirteen source PNGs are hash-recorded.
+All view choices/media load, video metadata, desktop/narrow overflow and page errors are checked.
+The project companion changes only root id/name to protect existing projects. The quick guide is
+`docs/guides/GODOT-REVIEW.ko.md`. The related NVIDIA clip supports a qualitative comparison only:
+different hardware/viewpoints/render settings and unverified original YouTube playback prevent an
+equivalence claim. Generic asset/material repetition, upper harness continuity/supports, declared
+routing/speed diagnostics, shutdown warnings and Mac execution remain limitations. This is review
+material delivery; full G2/G6/G7 and the original goal are not marked complete.
