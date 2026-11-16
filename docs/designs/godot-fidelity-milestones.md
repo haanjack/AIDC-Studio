@@ -80,6 +80,10 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2r | Reserved curved roof bends and cabinet collectors | Independent curved-capsule/frame guards, rotated/elevated variants, actual profile/close renders and field refresh | Roof bend separation verified; service/stem contacts and upstream harness remain open |
 | G2s | Physical rack blanking and revised air-server rears | Actual empty-unit/installation-state audits, both cooling-profile matrices and full app/CFD refresh | Verified for reviewed layouts; broader harness/reference acceptance remains open |
 | G2t | Isolated GPU service leads and cooling-fixture clearance | Bounded service heights, actual coolant-triangle guards, strict GPU separation and six-case native refresh | Reviewed geometry/profiles/field handoff verified; broader harness acceptance remains open |
+| G2u | Continuous addressed local patch cords | Actual end-to-end cord joins, preserved unresolved peers, native inspection and six-case refresh | Five reviewed joins verified; unresolved peers remain open |
+| G2v | Reserved CPU/storage service fans | Strict compute-cord separation, native close views and six-case refresh | Reviewed compute scope verified; broader harness acceptance remains open |
+| G2w | Compact host exteriors and node allocation | CPU/storage front/rear hardware, catalog/address conservation and six-case refresh | Reviewed exteriors and field handoff verified; manufacturer equivalence remains open |
+| G2x | Nominal 19-inch mounting interfaces | Actual punched rails/blank slots, mounting states and cord-to-metal checks | See mounting stage below; broader fit/performance/harness acceptance remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3057,7 +3061,8 @@ across Normal, High and Compatibility plus five view controls at
 `qualified/2026-11-16T04-56-33-684Z/viewpoint-review.json`. Project SHA256 is
 `e4cd5512d9540228081be5276f553c7528b6a79356af68655e26aca6504d0b06`; actual GLB SHA256 is
 `ba608f064099f12c2ed6eb2a3429606dbdb3efe1ac9a7b0b382b21de682b2018` (413,840,244 bytes).
-The source audit binds these bytes and 31 geometry-source fingerprints. All twenty EIA rack bindings
+The source audit binds these bytes; separate clearance reports bind 31 geometry-source fingerprints.
+All twenty EIA rack bindings
 and 201 occupied device mounting states fit this nominal interface. Eight unique actual rail meshes
 pass 4,176 opening and 4,176 solid-web probes, including instance transforms. The physical blanking
 audit passes 571 panels across 26 racks, checking actual widths, opaque centres and mounting slots.
@@ -3094,6 +3099,35 @@ or a before/after speed comparison. High SDFGI is currently too costly on this d
 Repetitive metal microdetail, dark inspection areas and the seven-Texture RID shutdown warning also
 remain visible limitations. No Omniverse, original-video or manufacturer equivalence is established.
 
-The exact six-case app/worker/native field refresh is pending for this source at implementation
-commit time. Parent G2/G6/G7, network routing, unlocated auxiliary/I/O models, non-EIA mounting,
+The exact six-case app/worker/native field refresh is accepted below for this source. Parent
+G2/G6/G7, network routing, unlocated auxiliary/I/O models, non-EIA mounting,
 full-facility performance, Mac/release and original-video access/comparison remain open.
+
+The completed refresh passes at
+`_workspace/rack-mounting-review/desktop/2026-11-16T05-27-22-906Z/desktop-field-review.json`.
+All six current, baseline, load, supply, containment-removal and cooling-loss cases pass all eighteen
+preview/lifecycle checks, lossless six-array intake, stale hiding and verified shutdown. Minimized
+before/after and restored-export queues are zero; ready/stale diagnostic GPU readbacks are zero.
+All six actual lifecycle files reach `closed`. Every case passes the actual mounting audit for
+twenty EIA racks / 201 devices with zero declared failures, the host audit for fourteen racks / 168
+devices, and the physical blanking audit for 571 panels. Containment removal has 8,645 mesh instances
+and zero containment geometry; the other cases have 8,650 instances.
+
+`numeric-preservation.json` proves exact equality of all six raw numerical arrays in all six cases
+against G2w. The full normal-input diff contains only the two project timestamps, from
+`2026-11-16T03:33:28.515Z` to `2026-11-16T04:56:33.687Z`. No input field is omitted, normalized or
+relabelled. The actual source/input/field/case identities remain distinct. Unchanged arrays concern
+the existing rack-envelope solver; they do not establish resolved server ventilation or individual
+blanking-gap physics. Current scene SHA256 is
+`4e1b3ead1b5261d156249a7f19850f71be90ce47e5e40d74d5fa1c2335f78937`, input SHA256
+`0cf271ccc47a6454dfb9bd89a56ea7c9a873647ae9c5e383e66c60f5ece95b35`, and field SHA256
+`22db911d811b1b13c9a9360dab07af123e01a439cff6998ea9ae2f101edb2a86`.
+
+`completed-verification.json` independently checks all six actual GLB byte hashes, closed session
+identities, eighteen checks per case, zero queues/readbacks and all 31 geometry plus four mounting
+audit/library fingerprints after implementation commit `9de36d1`. Actual case GLBs retain schema 3,
+`compact-host-service-cords/1`, 496 planned compute fans with zero failures, 390 GPU arches, 2,173 cage
+leads, 2,168 physical cords, five local joins and eight unresolved local peers. The full harness gate
+still fails with 1,736 contacts and 66 unlocated active endpoints. The final process inventory finds
+zero review-owned app/runtime jobs. This closes the reviewed G2x implementation/field substage only;
+the broader fidelity, performance, mounting and wiring requirements above remain open.
