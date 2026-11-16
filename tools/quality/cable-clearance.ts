@@ -40,7 +40,9 @@ export const CABLE_PLANNER_SOURCES=[
  'apps/web/src/viewer/rackBlanking.ts',
 ] as const;
 
-export interface CableTrace {key:string;rackId:string;radiusM:number;path:T.Curve<T.Vector3>;port?:string;attachment?:string;roofMinY?:number}
+export const CABLE_SECTION_ROLES=['service-fan','side-return','manager-transition','vertical-manager','roof-collector','local-patch','legacy-tail','unclassified'] as const;
+export type CableSectionRole=typeof CABLE_SECTION_ROLES[number];
+export interface CableTrace {key:string;rackId:string;radiusM:number;path:T.Curve<T.Vector3>;port?:string;attachment?:string;roofMinY?:number;sectionRoles?:readonly CableSectionRole[]}
 type Segment={a:T.Vector3;b:T.Vector3;lo:T.Vector3;hi:T.Vector3;owner:number;section:number};
 const flatten=(c:T.Curve<T.Vector3>):T.Curve<T.Vector3>[]=>c instanceof T.CurvePath?c.curves.flatMap(flatten):[c];
 function curvatureRadius(curve:T.Curve<T.Vector3>,t:number){
@@ -86,6 +88,7 @@ export function auditCableClearance(traces:readonly CableTrace[],options:{curveS
  if(new Set(traces.map(t=>t.key)).size!==traces.length)throw new Error('Audit traces must identify distinct physical jackets');
  if(traces.some(t=>!Number.isFinite(t.radiusM)||t.radiusM<=0))throw new RangeError('Invalid jacket radius');
  if(traces.some(t=>!Number.isFinite(t.path.getLength())||t.path.getLength()<=1e-9))throw new Error('Unmeasurable cable path');
+ if(traces.some(t=>t.sectionRoles&&(t.sectionRoles.length!==flatten(t.path).length||t.sectionRoles.some(role=>!CABLE_SECTION_ROLES.includes(role)))))throw new Error('Cable section roles must match every curve component');
  const cell=traces.reduce((value,t)=>Math.max(value,t.radiusM*2),.025),grid=new Map<string,number[]>(),segments:Segment[]=[];
  type Contact={a:number;b:number;gapM:number;point:[number,number,number];sectionA:number;sectionB:number;zone:'roof'|'service-or-manager'};
  const contacts=new Map<string,Contact>();let testedPairs=0,minGapM:number|null=null;
@@ -111,10 +114,11 @@ export function auditCableClearance(traces:readonly CableTrace[],options:{curveS
    const index=segments.push({a,b,lo,hi,owner,section})-1;for(const key of keys){const bucket=grid.get(key)??[];bucket.push(index);grid.set(key,bucket);}
   }
  }
- const sorted=[...contacts.values()].sort((a,b)=>a.gapM-b.gapM||a.a-b.a||a.b-b.b),byRack:Record<string,number>={},byZone={roof:0,'service-or-manager':0};
- for(const contact of sorted){const id=traces[contact.a].rackId;byRack[id]=(byRack[id]??0)+1;byZone[contact.zone]++;}
+ const sorted=[...contacts.values()].sort((a,b)=>a.gapM-b.gapM||a.a-b.a||a.b-b.b),byRack:Record<string,number>={},byZone={roof:0,'service-or-manager':0},bySectionPair:Record<string,number>={};
+ const sectionRole=(owner:number,section:number)=>traces[owner].sectionRoles?.[section]??'unclassified';
+ for(const contact of sorted){const id=traces[contact.a].rackId;byRack[id]=(byRack[id]??0)+1;byZone[contact.zone]++;const pair=[sectionRole(contact.a,contact.sectionA),sectionRole(contact.b,contact.sectionB)].sort().join(' / ');bySectionPair[pair]=(bySectionPair[pair]??0)+1;}
  const identify=(i:number)=>({key:traces[i].key,rackId:traces[i].rackId,port:traces[i].port,radiusM:traces[i].radiusM});
- const witness=(c:Contact)=>({...c,a:identify(c.a),b:identify(c.b)}),perRack=new Map<string,Contact>();
+ const witness=(c:Contact)=>({...c,a:identify(c.a),b:identify(c.b),sectionRoleA:sectionRole(c.a,c.sectionA),sectionRoleB:sectionRole(c.b,c.sectionB)}),perRack=new Map<string,Contact>();
  for(const c of sorted)if(!perRack.has(traces[c.a].rackId))perRack.set(traces[c.a].rackId,c);
- return {schema:'aidc.cable-clearance/1',representation:'sampled-centreline-capsules',coordinates:'scene-Y-up',sampledSeparationPass:traces.length>0&&contacts.size===0,jackets:traces.length,segments:segments.length,testedSegmentPairs:testedPairs,curveStepM,straightStepM,toleranceM,minCandidateGapM:minGapM,penetratingJacketPairs:contacts.size,byRack,byZone,witnesses:sorted.slice(0,witnessLimit).map(witness),rackWitnesses:[...perRack.values()].map(witness),scope:'Distinct jackets within each rack. Sampled curves and circular capsule envelopes; not continuous curve or mesh intersection proof. Excludes self-intersections, different racks, parent tray trunks, equipment/supports and manufacturer bend limits.'};
+ return {schema:'aidc.cable-clearance/1',representation:'sampled-centreline-capsules',coordinates:'scene-Y-up',sampledSeparationPass:traces.length>0&&contacts.size===0,jackets:traces.length,segments:segments.length,testedSegmentPairs:testedPairs,curveStepM,straightStepM,toleranceM,minCandidateGapM:minGapM,penetratingJacketPairs:contacts.size,byRack,byZone,bySectionPair,sectionPairBasis:'Worst sampled penetration per distinct physical pair; other contacts of the same pair may involve other sections.',witnesses:sorted.slice(0,witnessLimit).map(witness),rackWitnesses:[...perRack.values()].map(witness),scope:'Distinct jackets within each rack. Sampled curves and circular capsule envelopes; not continuous curve or mesh intersection proof. Excludes self-intersections, different racks, parent tray trunks, equipment/supports and manufacturer bend limits.'};
 }

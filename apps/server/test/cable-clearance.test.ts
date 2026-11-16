@@ -64,3 +64,15 @@ it('rejects invalid or empty geometry instead of reporting a successful empty au
  expect(()=>auditCableClearance([a],{curveStepM:0})).toThrow(/resolution/);
  expect(()=>auditCableClearance([a],{witnessLimit:-1})).toThrow(/resolution/);
 });
+
+it('attributes the worst physical-pair contact to actual curve sections without changing geometry metrics',()=>{
+ const path=new T.CurvePath<T.Vector3>();path.add(new T.LineCurve3(v(-1,-1),v(0,-1)));path.add(new T.LineCurve3(v(0,-1),v(0,1)));
+ const a={...line('a',v(0),v(1)),path},b=line('b',v(-.1,0),v(.1,0)),plain=auditCableClearance([a,b]),tagged=auditCableClearance([{...a,sectionRoles:['service-fan','side-return']},{...b,sectionRoles:['manager-transition']}]);
+ expect(tagged.penetratingJacketPairs).toBe(plain.penetratingJacketPairs);expect(tagged.minCandidateGapM).toBe(plain.minCandidateGapM);expect(tagged.segments).toBe(plain.segments);expect(tagged.testedSegmentPairs).toBe(plain.testedSegmentPairs);
+ expect(tagged.bySectionPair).toEqual({'manager-transition / side-return':1});expect(plain.bySectionPair).toEqual({'unclassified / unclassified':1});
+ expect(tagged.witnesses[0].point).toEqual(plain.witnesses[0].point);expect(tagged.witnesses[0].gapM).toBe(plain.witnesses[0].gapM);
+ expect(new Set([tagged.witnesses[0].sectionRoleA,tagged.witnesses[0].sectionRoleB])).toEqual(new Set(['side-return','manager-transition']));
+ const reversed=auditCableClearance([{...b,sectionRoles:['manager-transition']},{...a,sectionRoles:['service-fan','side-return']}]);expect(reversed.bySectionPair).toEqual(tagged.bySectionPair);
+ expect(()=>auditCableClearance([{...a,sectionRoles:['service-fan']}])).toThrow(/section roles/);
+ expect(()=>auditCableClearance([{...b,sectionRoles:['invalid' as never]}])).toThrow(/section roles/);
+});

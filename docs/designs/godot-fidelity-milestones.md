@@ -3440,3 +3440,39 @@ has not been accepted as final visual fidelity. `completed-verification.json` re
 hashes, native source and thirty-six planner-source fingerprints, preserving the earlier failed
 network diagnostic under its earlier-source scope. The existing Texture RID shutdown warning
 persists. This managed-port/handoff substage is verified; full G2/G6/G7 remain open.
+
+## G2aa — component-level routing diagnosis (2026-11-16)
+
+The current f1e8fa2 scene still has a failed physical-routing gate. The new diagnostic labels actual
+constructed curve components as service fan, side return, manager transition, vertical manager,
+roof collector, local patch or legacy tail. No height heuristic supplies these roles. The straight
+side-return leg and upward bend are distinguished from the preceding fan; that fan still includes
+its entry transition. Unlabelled inputs remain explicitly unclassified. Each physical pair is counted
+once at its deepest sampled penetration; role totals do not claim to enumerate every contact of
+that pair. Geometry, radii, chord sampling and penetration tolerance are unchanged.
+
+`quality:cables --rack <id>` provides a selected-rack diagnostic. Repeated IDs are deduplicated;
+unrecognised IDs are rejected. The report records its selection and separate audit-source hashes.
+The full-project command remains available and uses the same strict failure conditions. A subset
+report never establishes whole-project routing acceptance. Seventeen tests across clearance and
+section attribution pass, as does server typecheck. Tests cover actual builder-curve classification,
+reversed pair order, unchanged geometric metrics, legacy/local scope and invalid role maps.
+
+`_workspace/network-dressing-review/current-classified.json` records 1,974 penetrating pairs in the
+unchanged project: 1,779 service-fan pairs, 59 fan/side-return pairs, 57 local/fan pairs and other
+transition/legacy-tail contacts. Its height-based zone totals are 1,940 service/manager and 34 roof;
+the earlier private baseline omitted roof thresholds and therefore did not establish this zone
+classification. Five roof headroom failures remain. Both the full and selected-B-rack strict commands
+return exit code 2 after writing their failed reports. The B rack has 146 contacts in 117 physical
+cords; duplicate selection yields one rack ID. No failure is converted into a passed routing gate.
+
+Private network experiments under `_workspace/network-dressing-review/` are not production code.
+Independent fan reservations, extra columns, greater side depth, lower slack and skew repairs did
+not establish a complete practical solution. A new source-row surface/grid and complementary
+concentric roof prototype reduces the four network racks to 85 sampled contacts at about 2.6 s,
+with no service-fan pairs, no roof failures, and continuous tangents. Remaining contacts include local
+patches and the two unsupported shared-cage branches. Its body/post/roof-opening and real native
+appearance have not yet been qualified. Obstacle-aware local-patch variants currently fail some
+connections and are also unaccepted. These records determine the next geometry work, not final
+asset fidelity or whole-harness acceptance. No CFD, native-frame or video-equivalence refresh is
+implied by this diagnostic change.

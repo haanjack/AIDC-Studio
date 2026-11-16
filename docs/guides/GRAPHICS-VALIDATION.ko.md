@@ -44,3 +44,19 @@ npx vitest run apps/server/test/oob-switch-panel.test.ts apps/server/test/server
 기존 `quality:godot`은 이미 생성한 handoff를 대상으로 일반·고성능·호환 모드 등을 검사한다.
 새 외형의 최초 확인이나 렌더 옵션 변경에 사용한다. 신규 프로필의 영상 검토까지 전부
 자동화되었다고 보지는 않는다. 제조사 CAD가 없는 외형은 계속 일반화한 형상으로 표시한다.
+
+## 문제가 생긴 랙만 검사하기
+
+```powershell
+npm run quality:cables -- --project <project.json> --rack <랙ID> --output <보고서.json> --require-clear
+```
+
+`--rack`은 여러 번 지정할 수 있다. 생략하면 프로젝트 전체를 검사한다. 보고서의
+`selection`에 실제 검사 범위를 저장하므로, 특정 랙의 통과를 전체 프로젝트의 통과로
+해석하지 않는다. 간섭이나 미연결이 남으면 보고서를 기록한 뒤 종료 코드 2를 반환한다.
+
+`bySectionPair`와 각 witness의 `sectionRoleA/B`는 실제 곡선 구성 요소를 따라 전면 팬아웃,
+측면 복귀, 수직 전환, 수직 매니저, 상부 집선, 로컬 패치, 이전 방식의 꼬리 구간을 구분한다.
+높이만 보고 구간을 추측하지 않는다. 한 물리 케이블 쌍에서 가장 깊은 접촉 한 곳을 집계하며,
+동일 쌍이 여러 구간에서 접촉하면 다른 접촉이 있을 수도 있다. 역할 표시는 기존 접촉 판정의
+굵기·거리·허용 오차를 바꾸지 않는다. 과거 형식 등 역할 정보가 없으면 `unclassified`로 남긴다.
