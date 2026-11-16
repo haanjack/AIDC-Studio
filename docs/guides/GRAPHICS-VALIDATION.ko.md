@@ -69,6 +69,12 @@ npx vitest run apps/server/test/pluggable-exterior.test.ts apps/server/test/rack
 높이다. `free-plane-intervals/1` 기록과 미배치 진단을 함께 확인한다. 매립형 체결 머리와
 측벽 고정판도 케이블 간섭 검사에 포함하며, 제조사 체결 규격을 재현한 것으로 간주하지 않는다.
 
+케이블 표면의 집중 검사는 `npx vitest run apps/server/test/cable-surface.test.ts`로 실행한다.
+튜브의 길이 방향은 실제 거리, 둘레는 이음매가 맞는 정수 반복으로 매핑한다. 공통 재질은
+색상별로 같은 두 질감 맵을 공유한다. UV·재질만 바꾼 경우 실제 내보내기 전후의 위치·법선·
+인덱스·변환·굵기·진단을 대조하고 기존 물리 검증을 재사용한다. 이 검사가 원형 단면의
+세분화 수준, 제조사 재질 또는 영상의 실사감을 보증하지는 않는다.
+
 ## 문제가 생긴 랙만 검사하기
 
 ```powershell

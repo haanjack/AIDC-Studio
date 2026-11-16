@@ -93,6 +93,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ae | Reusable pluggable exteriors and lit PBR materials | Mating/exit/template guards, actual app export conservation and controlled native close views | Reviewed connector scope verified; broader asset fidelity and harness acceptance remain open |
 | G2af | Occupancy-aware network cable retention | Actual manager-interference finding, full network cord/metal guards and controlled native views | Upper retention verified; intermediate support planes and full harness remain open |
 | G2ag | Continuous support-height intervals and flush feet | Actual straight-chain basis, pierced anchors, unchanged cable export and controlled native views | 25 bands fitted; one nominal plane and wider harness/fidelity acceptance remain open |
+| G2ah | Metric jacket UVs and shared polymer PBR finish | Exact shape/colour conservation, current native pairs and air/liquid reference output | Surface pipeline verified; visual gain is subtle and mesh/asset fidelity remains open |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -3826,3 +3827,57 @@ The remaining nominal support plane, former GPU manager clearance, continuous up
 missing interfaces, two unresolved branches, fourteen speed conflicts, jacket/other asset realism,
 original-video comparison, motion performance, Mac/release and full G2/G6/G7 remain open. The full
 Godot objective stays active; twenty-five generic supports do not complete it.
+
+## G2ah — metric jacket UVs and shared polymer finish (2026-11-17 KST)
+
+Physical jackets previously used a plain constant-roughness material and normalized tube UVs, so a
+texture would stretch over a whole cable regardless of length. `generic-jacket-micrograin/1` adds an
+original shallow polymer finish with periodic roughness and normal maps. An 8 mm nominal tile uses
+short irregular marks rather than coherent decorative stripe bands. It is a generic generated finish,
+not a manufacturer surface scan, material specification or displaced geometry.
+
+Tube UVs now follow measured centreline chords axially and whole texture periods circumferentially.
+The seam therefore repeats consistently; circumference scale is quantized to the nearest whole wrap.
+Moulded boots use local metric planar UVs. Project jackets, boots, representative tray bundles and
+the reference aisle share the two cached maps. Hall role colours remain the material base colours;
+physical output is opaque and non-emissive. Existing selection emphasis remains separate. Light-line
+output keeps its existing representation. The reference-aisle asset revision is 11.
+
+Nineteen focused cases pass across the new surface, existing brushed finish, pluggable exteriors and
+air/liquid reference tests. The optimized seven surface cases also pass separately. Coverage includes
+exact position/normal/index conservation, physical axial scale, whole seam wraps, curved sampling,
+rigid transforms, local boot UVs, shared role-independent maps, packed ORM/shallow normal conventions,
+repeat seams and strength at both 512/1024 resolutions. Web typecheck/build pass. No numerical CFD,
+whole-harness clearance or full rendering-options matrix was repeated for this surface-only change.
+
+The actual Electron/Normal Godot handoff passes and closes at
+`_workspace/jacket-surface-review/handoff/2026-11-16T19-39-52-885Z/`, source SHA256
+`0b34d36c76bc9d68e27ea9dd57163843ee8ea123673629cf1a173ec2d8c69ae7`.
+`export-review.json` proves that all 8,725 source mesh instances retain exact position/normal/index
+payloads, world transforms, per-instance metadata and base colours. UV changes occur only in 2,265
+jacket/boot instances with the new surface metadata. Seventeen materials use the shared finish;
+every unrelated material binding resolves identically. All 100 existing image payloads remain exact
+and two shared images are added. All 68 physical-cable records and routing diagnostics match.
+The prior physical clearance evidence is reused for these unchanged shapes, not silently refreshed.
+
+Native instances/nodes/MultiMesh batches/weighted triangles remain 8,725 / 1,565 / 501 / 15,183,290.
+Normal/roughness-mapped materials increase from 489 to 496. GLB size increases by 5,210,720 bytes.
+These counts do not establish frame time or VRAM acceptance. Same-source prior High pixels are
+reused without editing after confirming unchanged native source hashes. Two current High/Forward+
+captures on Radeon 8060S at 2158 x 944 use the identical macro and wider cameras. Camera/display,
+AA, LOD, tone, lighting/GI requests and effects settings match. The Normal output and paired views
+were inspected. Under the existing light, visible surface changes are subtle; the still eight-sided
+cross sections and uniform cable arrangement remain visible limitations.
+
+Current presentation exports also pass for both air and liquid six-rack reference aisles. Two native
+High views per profile, at 2010 x 930, show the aisle and server exterior and were inspected. These
+are current reference-output checks, not isolated before/after reference comparisons or exact OEM
+asset acceptance. The representative reference dressing still uses its own simpler routing and
+needs improvement. The existing Texture RID shutdown warnings persist.
+
+The source geometry contains 2,273,392 physical-jacket triangles at the current radial sampling.
+Improving silhouettes and matching a higher detail budget to native LOD/quality settings remains
+separate work. One nominal support plane, GPU manager clearance, upstream continuity, missing
+interfaces, two unresolved branches, fourteen speed conflicts, broader assets/lighting, original-video
+comparison, motion performance, Mac/release and full G2/G6/G7 remain open. The full Godot objective
+is still active; physically scaled textures alone do not establish photoreal or Omniverse equivalence.

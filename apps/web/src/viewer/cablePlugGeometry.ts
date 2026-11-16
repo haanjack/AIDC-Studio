@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type {RackCableGroup} from '@aidc/core';
 import {metricSurfaceUV} from './assets/industrialGeometry.ts';
+import {CABLE_JACKET_TILE_M} from './cableSurfaceUV.ts';
 
 export const PLUGGABLE_EXTERIOR_MODEL = 'generic-pluggable/2';
 
@@ -17,7 +18,7 @@ export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotat
     // Consistent attributes/index format for templates and merged wire layers.
     const g=source.index?source.toNonIndexed():source;
     if(g!==source)source.dispose();
-    metricSurfaceUV(g);g.rotateY(a);g.translate(origin.x,origin.y,origin.z);out.push(g);
+    metricSurfaceUV(g,out===boot?CABLE_JACKET_TILE_M:.12);g.rotateY(a);g.translate(origin.x,origin.y,origin.z);out.push(g);
   };
   const box=(out:THREE.BufferGeometry[],w:number,h:number,d:number,x:number,y:number,offset:number,bevel=0)=>{
     const g=bevel?new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w/4,h/4,d/4)):new THREE.BoxGeometry(w,h,d);

@@ -59,11 +59,11 @@ it('leaves unknown attachments empty and distinguishes the eight RJ45 contacts',
 
 it('uses portable lit opaque materials with shared micro-surface maps and role colours',()=>{
   const materials=Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>portHardwareMaterial(kind as keyof typeof PORT_HARDWARE_COLORS,color));
-  const boot=portHardwareMaterial('boot','#31a278');materials.push(boot);
+  const boot=portHardwareMaterial('boot','#31a278'),otherBoot=portHardwareMaterial('boot','#ffffff');materials.push(boot,otherBoot);
   try {
     for(const m of materials){expect(m.isMeshStandardMaterial).toBe(true);expect(m.opacity).toBe(1);expect(m.transparent).toBe(false);expect(m.normalMap).toBeTruthy();expect(m.roughnessMap).toBeTruthy();expect(m.emissive.getHex()).toBe(0);}
     expect(boot.color.getHexString()).toBe('31a278');
-    expect(materials[1].normalMap).toBe(boot.normalMap);
+    expect(materials[1].normalMap).not.toBe(boot.normalMap);expect(otherBoot.normalMap).toBe(boot.normalMap);
     expect(materials[0].metalness).toBeGreaterThan(.5);expect(materials[1].metalness).toBe(0);
   }finally{materials.forEach(m=>m.dispose());}
 });

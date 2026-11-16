@@ -12,6 +12,7 @@ import {roundedPath} from './cableGeometry.ts';
 import {Line} from '@react-three/drei';
 import {CABLE_APPEARANCE,cableVisualKind,type CablePalette,type CableVisualKind} from './cableAppearance.ts';
 import { jacketBundleGeometry } from './assets/industrialGeometry.ts';
+import {cableJacketMaterial} from './assets/surfaceMaps.ts';
 
 
 /**
@@ -35,32 +36,30 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
         const points=path.getPoints(steps),vertices:number[]=[];
         for(let i=1;i<points.length;i++)vertices.push(...points[i-1].toArray(),...points[i].toArray());
         g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      }else{g=jacketBundleGeometry(path,highlight?Math.max(.006,Math.min(.012,c.radius)):c.radius,detailed);g.deleteAttribute('uv');}
+      }else{g=jacketBundleGeometry(path,highlight?Math.max(.006,Math.min(.012,c.radius)):c.radius,detailed);}
 
       const run=runs.find(r=>r.id===c.runId),kind = cableVisualKind(c.fabric,run?.fabricKey,scaleOutFabric);
       const arr = byRole.get(kind) ?? [];
       arr.push(g);
       byRole.set(kind, arr);
     }
-    const out: { color: string; kind:CableVisualKind; geometry: THREE.BufferGeometry }[] = [];
+    const out: { color: string; kind:CableVisualKind; geometry: THREE.BufferGeometry;material?:THREE.MeshStandardMaterial }[] = [];
     for (const [kind, geoms] of byRole) {
       const merged = mergeGeometries(geoms, false);
       geoms.forEach((g) => g.dispose());
-      if (merged) out.push({ color:palette[kind].color, kind, geometry: merged });
+      if (merged) out.push({ color:palette[kind].color, kind, geometry: merged,material:lineMode?undefined:cableJacketMaterial(palette[kind].color) });
     }
     return out;
   }, [hall, items, runs, trays, allEquipment, sleeves, containments,highlight,lineMode,scaleOutFabric,detailed,palette]);
 
-  useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
+  useEffect(() => () => meshes.forEach((m) => {m.geometry.dispose();m.material?.dispose();}), [meshes]);
 
   return (
     <group>
       {endLabels.map((label,i)=>{const e=items.find(e=>e.id===label.id);if(!e)return null;const height=findCatalogItem(e.catalogId)?.dims.h??2;return <Html key={label.id+i} position={[e.position.x,(e.elevation??0)+height+.3,-e.position.y]} center zIndexRange={[18,0]} style={{pointerEvents:'auto'}}><div title={label.text} aria-label={label.text} style={{background:'#101820',color:'#fff',border:`1px solid ${meshes[0]?.color??'#c8d1db'}`,padding:'5px 8px',borderRadius:3,fontSize:12,maxWidth:280,overflowWrap:'anywhere'}}>{label.text.split(' · ')[0]}</div></Html>;})}
 
       {meshes.map((m) => (
-        lineMode?<Line key={m.kind} userData={{aidcCableRole:m.kind}} points={Array.from({length:m.geometry.attributes.position.count},(_,i)=>[m.geometry.attributes.position.getX(i),m.geometry.attributes.position.getY(i),m.geometry.attributes.position.getZ(i)] as [number,number,number])} segments lineWidth={2.2} color={m.color} toneMapped={false} raycast={()=>null}/>:<mesh key={m.kind} geometry={m.geometry} raycast={() => null} userData={{aidcCableRole:m.kind}}>
-          <meshStandardMaterial color={m.color} roughness={.68} metalness={0} />
-        </mesh>
+        lineMode?<Line key={m.kind} userData={{aidcCableRole:m.kind}} points={Array.from({length:m.geometry.attributes.position.count},(_,i)=>[m.geometry.attributes.position.getX(i),m.geometry.attributes.position.getY(i),m.geometry.attributes.position.getZ(i)] as [number,number,number])} segments lineWidth={2.2} color={m.color} toneMapped={false} raycast={()=>null}/>:<mesh key={m.kind} geometry={m.geometry} material={m.material} raycast={() => null} userData={{aidcCableRole:m.kind}}/>
       ))}
     </group>
   );

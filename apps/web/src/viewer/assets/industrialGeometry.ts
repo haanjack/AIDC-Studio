@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {cableSweep} from '../cableGeometry.ts';
+import {cableJacketUV} from '../cableSurfaceUV.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -99,7 +100,7 @@ export function verticalCableLadderGeometry({width,height,depth}:{width:number;h
  */
 export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: number, detailed = true) {
   const sweep=cableSweep(path,.08),steps=sweep.segments;path=sweep.curve;
-  if (!detailed || radius < .006) return new THREE.TubeGeometry(path, steps, Math.max(.002, radius), 8, false);
+  if (!detailed || radius < .006) {const r=Math.max(.002,radius);return cableJacketUV(new THREE.TubeGeometry(path,steps,r,8,false),path,steps,8,r);}
   const geometries: THREE.BufferGeometry[] = [];
   const frames = path.computeFrenetFrames(steps, false);
   for (let strand = 0; strand < 7; strand++) {
@@ -116,7 +117,8 @@ export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: n
       override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}
       override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}
     }
-    geometries.push(new THREE.TubeGeometry(new Strand(), steps, radius * .28, 8, false));
+    const strandPath=new Strand(),r=radius*.28;
+    geometries.push(cableJacketUV(new THREE.TubeGeometry(strandPath,steps,r,8,false),strandPath,steps,8,r));
   }
   const merged = mergeGeometries(geometries, false)!;
   geometries.forEach(g => g.dispose());

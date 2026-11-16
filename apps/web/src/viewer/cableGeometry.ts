@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {cableJacketUV} from './cableSurfaceUV.ts';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
 import {rackRoofPath,metricCablePath,type RackRoofRoute} from './rackRoofRouting.ts';
 import type {Vec3} from '@aidc/core';
@@ -100,7 +101,8 @@ export function cableSweep(path:THREE.Curve<THREE.Vector3>,straightStep=Infinity
  return {curve:new Sweep(),segments};
 }
 export function cableTubeGeometry(path:THREE.Curve<THREE.Vector3>,radius:number,radialSegments=8){
- const sweep=cableSweep(path);return new THREE.TubeGeometry(sweep.curve,sweep.segments,radius,radialSegments,false);
+ const sweep=cableSweep(path),geometry=new THREE.TubeGeometry(sweep.curve,sweep.segments,radius,radialSegments,false);
+ return cableJacketUV(geometry,sweep.curve,sweep.segments,radialSegments,radius);
 }
 /** Circular fillets with tangent continuity. Endpoint legs have only one corner,
  * so they can use more of their length than an edge shared by two corners. */

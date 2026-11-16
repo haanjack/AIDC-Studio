@@ -1,11 +1,10 @@
 import {useMemo,useEffect} from 'react';
 import {Line,Html} from '@react-three/drei';
-import * as THREE from 'three';
 import {type Project,type ProjectAnalysis,type Hall} from '@aidc/core';
 import {cableAppearance,cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from './portHardwareMaterial.ts';
-import {industrialMaterial} from './assets/surfaceMaps.ts';
+import {industrialMaterial,cableJacketMaterial} from './assets/surfaceMaps.ts';
 import {useT} from '../i18n/index.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
@@ -14,7 +13,7 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
  const t=useT();
  const palette=useMemo(()=>cableAppearance(project,hall.id),[project.cableColorCodes,project.halls,hall.id]);
  const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview]);
- const materials=useMemo(()=>new Map((Object.keys(palette) as CableVisualKind[]).map(kind=>[kind,{tube:new THREE.MeshStandardMaterial({color:palette[kind].color,roughness:.56,metalness:.05,emissive:physicalOverview?'#000000':palette[kind].color,emissiveIntensity:physicalOverview?0:.08}),boot:new THREE.MeshStandardMaterial({color:palette[kind].color,roughness:.35,metalness:.15})}])),[palette,physicalOverview]);
+ const materials=useMemo(()=>new Map((Object.keys(palette) as CableVisualKind[]).map(kind=>[kind,{tube:cableJacketMaterial(palette[kind].color,!physicalOverview),boot:cableJacketMaterial(palette[kind].color)}])),[palette,physicalOverview]);
  useEffect(()=>()=>{for(const pair of materials.values()){pair.tube.dispose();pair.boot.dispose();}},[materials]);
  const hardwareMaterials=useMemo(()=>Object.fromEntries(Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>[kind,portHardwareMaterial(kind as PortHardwareKind,color)])),[]);
  const supportMaterials=useMemo(()=>({band:industrialMaterial('powder','#263238',0),anchor:industrialMaterial('powder','#3b474e',.15),fastener:industrialMaterial('brushed','#8c989f',.75)}),[]);

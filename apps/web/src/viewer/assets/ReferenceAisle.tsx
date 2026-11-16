@@ -5,7 +5,7 @@ import { rackDetailModel } from '../rackDetailModel.ts';
 import { rackDeviceLabelTexture } from '../textures.ts';
 import { roundedPath } from '../cableGeometry.ts';
 import { jacketBundleGeometry, ladderTrayGeometry, metricSurfaceUV } from './industrialGeometry.ts';
-import { industrialMaterial } from './surfaceMaps.ts';
+import { industrialMaterial,cableJacketMaterial } from './surfaceMaps.ts';
 import { wireBasketGeometry } from './wireBasket.ts';
 import { serviceEquipmentModel, type ServiceAssetKind } from './serviceEquipment.ts';
 import { referenceRackDressing } from './rackDressing.ts';
@@ -48,7 +48,7 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
     dark:portHardwareMaterial('dark',PORT_HARDWARE_COLORS.dark),optic:portHardwareMaterial('optic',PORT_HARDWARE_COLORS.optic),copper:portHardwareMaterial('copper',PORT_HARDWARE_COLORS.copper),contact:portHardwareMaterial('contact',PORT_HARDWARE_COLORS.contact),
   }), []);
   const jacketMaterials = useMemo(() => Object.fromEntries(Object.entries(palette).map(([role, code]) => {
-    const material = industrialMaterial('powder', code.color, .02); material.roughness = .78; material.normalScale.setScalar(.07); material.clearcoat = 0;
+    const material = cableJacketMaterial(code.color);
     return [role, material];
   })), []);
   useEffect(() => () => {
@@ -60,7 +60,7 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
   useEffect(() => () => [...basketCables, ...cables].forEach(g => g.dispose()), [basketCables, cables]);
   useEffect(() => () => services.forEach(asset => asset.model.parts.forEach(p => { p.geometry.dispose(); (Array.isArray(p.material) ? p.material : [p.material]).forEach(m => m.dispose()); })), [services]);
   useEffect(() => () => [...Object.values(materials), ...Object.values(jacketMaterials)].forEach(m => m.dispose()), [materials, jacketMaterials]);
-  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 10, pluggableExterior:PLUGGABLE_EXTERIOR_MODEL, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING, aidcReflectionVolumes:referenceReflections(item.dims.d) }}>
+  return <group name="AIDC-reference-aisle" userData={{ units: 'm', assetRevision: 11, pluggableExterior:PLUGGABLE_EXTERIOR_MODEL, serverChassis:'hybrid-gpu/1',referenceServer:reference.summary, serverLayers:{gpu:'upper-tray',network:'middle-adapter-bay',host:'bottom-approximately-1U'}, representation: 'generic-visual-reference', cableCount: 'representative', aidcCableColors: { hallId: null, codes: palette }, aidcRoom: REFERENCE_ROOM, aidcLighting: REFERENCE_LIGHTING, aidcReflectionVolumes:referenceReflections(item.dims.d) }}>
     {rows.map(row => <group key={row.id} name={`reference-row-${row.id}`} position={[0,0,row.z]} rotation={[0,row.rotation,0]}>
       {[-.74,0,.74].map((x, rack) => <group key={rack} name={`reference-rack-${row.id}${rack+1}`} position={[x,0,0]} dispose={null} userData={{aidcCollision:{size:[item.dims.w,item.dims.h,item.dims.d],center:[0,item.dims.h/2,0]}}}>
         {model.parts.map((p,i) => <mesh key={i} name={`rack-${row.id}${rack+1}-part-${i}`} geometry={p.geometry} material={p.material} userData={{...(p.geometry.userData.aidcCoolantExterior?{aidcCoolantExterior:p.geometry.userData.aidcCoolantExterior}:{}),...(p.geometry.userData.aidcRackBlanking?{aidcRackBlanking:p.geometry.userData.aidcRackBlanking}:{})}} castShadow={p.castShadow} receiveShadow />)}
