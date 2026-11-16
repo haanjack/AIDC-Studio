@@ -21,7 +21,7 @@ export function FrameGate3D() {
   const getState = useThree((s) => s.get);
   useEffect(() => {
     const w = window as unknown as { __aidcFrameGate?: unknown };
-    const hook = { frameloop: () => getState().frameloop, gesture: () => gesture2D.active };
+    const hook = { frameloop: () => getState().frameloop, queuedFrames: () => getState().internal.frames, gesture: () => gesture2D.active };
     w.__aidcFrameGate = hook;
     return () => {
       if (w.__aidcFrameGate === hook) w.__aidcFrameGate = undefined;

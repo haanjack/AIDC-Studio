@@ -15,7 +15,7 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
  const snapshot=()=>page.evaluate(async()=>{
   const s=window.__viewerStatus,canvas=document.querySelector('.v3d-pane canvas');
   const url=canvas.toDataURL('image/png'),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url))),n=>n.toString(16).padStart(2,'0')).join('');
-  return {frames:s.frames,flowElapsed:s.flowElapsed,flowCount:s.flowCount,pending:s.glbPending,glError:s.glError,suspended:s.suspended??false,reason:s.suspendReason??'',frameloop:window.__aidcFrameGate?.frameloop(),focused:document.hasFocus(),visibility:document.visibilityState,camera:window.__aidcApp.getState().viewerApi.getCameraPose(),imageSha256:hash,imagePixels:[canvas.width,canvas.height],now:performance.now()};
+  return {frames:s.frames,flowElapsed:s.flowElapsed,flowCount:s.flowCount,pending:s.glbPending,glError:s.glError,suspended:s.suspended??false,reason:s.suspendReason??'',frameloop:window.__aidcFrameGate?.frameloop(),queuedFrames:window.__aidcFrameGate?.queuedFrames(),focused:document.hasFocus(),visibility:document.visibilityState,camera:window.__aidcApp.getState().viewerApi.getCameraPose(),imageSha256:hash,imagePixels:[canvas.width,canvas.height],now:performance.now()};
  });
  const focus=async value=>{
   await desktop.evaluate(async({BrowserWindow},{value,id})=>{
@@ -49,7 +49,10 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
   await writeFile(resolve(output,'preview-minimized.json'),JSON.stringify(await snapshot(),null,2));
   // This Electron automation runtime reports document.visibilityState='visible' even
   // after a real minimize/hide. Check the owned window and actual render loop separately.
-  await page.waitForFunction(()=>window.__viewerStatus.suspended,null,{polling:100,timeout:10000});
+  // R3F's loop can still drain an already queued frame after frameloop changes
+  // to 'never'. Its React status flag alone precedes the final preserved frame.
+  // Begin the strict frozen-interval check only after the actual queue is empty.
+  await page.waitForFunction(()=>window.__viewerStatus.suspended&&window.__aidcFrameGate.frameloop()==='never'&&window.__aidcFrameGate.queuedFrames()===0,null,{polling:100,timeout:10000});
   const windowState=await desktop.evaluate(({BrowserWindow},id)=>{const w=BrowserWindow.fromId(id);return {minimized:w.isMinimized(),visible:w.isVisible()};},mainWindowId);
   const before=await snapshot();await page.waitForTimeout(1200);const after=await snapshot();minimized={window:windowState,before,after};
   await focus(true);await page.waitForFunction(()=>window.__aidcFrameGate.frameloop()==='always');
@@ -66,7 +69,7 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
     return {byteLength:bytes.byteLength,sha256,sourceByteIdentical:sha256===source.sha256,meshes:json.meshes.length,materials:json.materials.length,images:json.images.length,detailed:review?.quality.detailed,renderedUnfocused:observations.some(s=>!s.focused&&!s.suspended&&s.frameloop==='always'&&s.frames>initial),observations:observations.length};
    }finally{clearInterval(timer);}
   },{analysis,source});
-  await page.waitForFunction(()=>window.__viewerStatus.suspended&&window.__viewerStatus.glbPending===0);
+  await page.waitForFunction(()=>window.__viewerStatus.suspended&&window.__viewerStatus.glbPending===0&&window.__aidcFrameGate.queuedFrames()===0);
   reexport.restored=await snapshot();
  }
  // state.json is a lifecycle acknowledgement, not continuously refreshed telemetry.
@@ -86,10 +89,10 @@ export async function inspectPreviewHandoff({desktop,page,output,mode,processId,
   const background=samples[1];checks.background_stopped=background.frames===0&&background.before.frameloop==='never'&&background.after.frameloop==='never';
   checks.background_flow_stopped=background.flowAdvance===0;checks.frozen_image=background.before.imageSha256===background.after.imageSha256;
   checks.suspended_status=background.after.suspended&&['native','hidden'].includes(background.after.reason);checks.camera_preserved=JSON.stringify(background.before.camera)===JSON.stringify(background.after.camera);
-  checks.minimized_stopped=minimized.window.minimized&&!minimized.window.visible&&minimized.before.frames===minimized.after.frames&&minimized.before.flowElapsed===minimized.after.flowElapsed&&minimized.after.frameloop==='never';
+  checks.minimized_stopped=minimized.window.minimized&&!minimized.window.visible&&minimized.before.queuedFrames===0&&minimized.after.queuedFrames===0&&minimized.before.frames===minimized.after.frames&&minimized.before.flowElapsed===minimized.after.flowElapsed&&minimized.after.frameloop==='never';
   checks.minimized_image_preserved=minimized.before.imageSha256===minimized.after.imageSha256;
   checks.background_export=reexport.renderedUnfocused&&reexport.detailed&&reexport.meshes===source.meshes&&reexport.materials===source.materials&&reexport.images===source.images;
-  checks.export_restored=reexport.restored.frameloop==='never'&&reexport.restored.reason==='native'&&reexport.restored.glError===0&&JSON.stringify(reexport.restored.camera)===JSON.stringify(background.after.camera);
+  checks.export_restored=reexport.restored.frameloop==='never'&&reexport.restored.queuedFrames===0&&reexport.restored.reason==='native'&&reexport.restored.glError===0&&JSON.stringify(reexport.restored.camera)===JSON.stringify(background.after.camera);
   checks.stale_preview_resumed=stalePreview.frameloop==='always'&&!stalePreview.suspended&&!stalePreview.focused;
  }
  const report={passed:Object.values(checks).every(Boolean),mode,checks,mainWindowId,pageUrl:page.url(),samples,firstResume,minimized,reexport,stalePreview,nativeField:{before:nativeBefore.field,after:nativeAfter.field,scope:'Ready acknowledgement to actual stale acknowledgement; no continuous telemetry or per-interval GPU timing.'},fieldHashes:beforeFields,focusTarget:'Owned blank Electron window; native process remains live. No OS Alt-Tab simulation.',visibilityScope:'Real window minimization is verified separately. This automation runtime keeps document.visibilityState visible; the hidden-document branch is not observed here.'};

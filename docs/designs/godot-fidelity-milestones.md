@@ -2750,3 +2750,19 @@ explicitly retains `sampledSeparationPass:false`. `final-clearance.json` binds t
 SHA256 `bb3214053817178b7a4076f0c58417c054ade8526014c83843f0e55ca6ff9c74` and all fourteen geometry
 source fingerprints, including the renderer's cord/count logic. Its local-to-local test covers five
 cords only; the complete 2,240-contact gate and eight unresolved logical connections stay failed.
+
+The preserved G2t source was also rendered at the two new local-patch poses. Both actual camera
+records match exactly in `_workspace/local-cord-review/before/high/cable-inspection.json` and the
+final close report above. `pose-comparison.json` retains each scene's actual hash; the old source
+remains `026400366a30d8267a162892f10cf91ed89736042ada37ed1f6de8a0be28ef38`. The first image pair and
+the second current close image were inspected. Continuous local connections improve their topology;
+the surrounding dense network crossings still require work.
+
+The first six-case field refresh at `desktop/2026-11-15T23-39-49-423Z/` is not final acceptance. Its
+current case passed, but baseline minimization captured one last queued preview frame after React's
+suspended flag was set: frames 7,416 to 7,417 and a changed drawing buffer, with the loop already
+reporting `never`. The installed R3F loop also drains existing `internal.frames` in that mode. The
+QA hook now exposes that queue, and the review waits for zero queued frames before its strict
+minimized and restored-export intervals. The unchanged frame/time/pixel requirements remain; the
+checks additionally require an empty queue. This changes diagnostic readiness, not the render
+policy or simulated fields. The six related native-view UI tests, full typecheck and build pass.
