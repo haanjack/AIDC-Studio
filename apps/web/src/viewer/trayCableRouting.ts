@@ -13,6 +13,7 @@ export function trayCableRoutePaths(...args:Parameters<typeof rackCableRoutePath
   const paths=legacy.paths.map(path=>{
     const run=byRun.get(path.runId),profile=cableJacketProfile(run?findCableType(run.cableTypeId):undefined),envelopeM=trayBundleEnvelope(profile.radiusM,path.count);
     const result=network.route(path.points[0],path.points.at(-1)!,{fabricKey:run?.fabricKey,radiusM:envelopeM,centerAboveDeckM:envelopeM+.009,ceilingM:hall.clearHeight,laneFraction:laneFor(path.runId)});
+    if(result.route&&trayCurveAboveCeiling(trayRunCurve(result.route.points,result.route,envelopeM),envelopeM,hall.clearHeight)){result.route=undefined;result.failure='above-ceiling';}
     if(!result.route)failures.push({runId:path.runId,reason:result.failure??'unresolved'});
     return {...path,jacketRadiusM:profile.radiusM,envelopeM,registered:result.route,...(result.route?{points:result.route.points}:{})};
   });
@@ -20,18 +21,35 @@ export function trayCableRoutePaths(...args:Parameters<typeof rackCableRoutePath
   return {...legacy,paths,record};
 }
 
-/** Long intake curves replace tiny right-angle jogs at a projected attachment.
- * The backbone follows registered decks; this does not certify tray fittings. */
-export function trayRunCurve(points:readonly {x:number;y:number;z:number}[],registered?:RegisteredTrayRoute){
+/** Conservative control-hull height, including the outer sampled jacket. */
+export function trayCurveAboveCeiling(path:T.CurvePath<T.Vector3>,envelopeM:number,ceilingM:number){return path.curves.some(curve=>{
+ const controls=curve instanceof T.CubicBezierCurve3?[curve.v0,curve.v1,curve.v2,curve.v3]:curve instanceof T.QuadraticBezierCurve3?[curve.v0,curve.v1,curve.v2]:curve instanceof T.LineCurve3?[curve.v1,curve.v2]:curve.getPoints(64);
+ return controls.some(point=>point.y+envelopeM>ceilingM);
+});}
+
+/** Waterfall intakes rise above a side rail before crossing, then settle onto
+ * the deck. A vertical prefix/suffix is absorbed into the intake rather than
+ * descending to its foot and reversing. No fitting/whole-harness certificate. */
+export function trayRunCurve(points:readonly {x:number;y:number;z:number}[],registered?:RegisteredTrayRoute,envelopeM=.003){
   const v=(p:{x:number;y:number;z:number})=>new T.Vector3(p.x,p.z,-p.y);
   if(!registered||points.length<4)return roundedPath(points.map(v),.10);
-  const middle=registered.centres.map(v),start=v(points[0]),end=v(points.at(-1)!);
-  if(middle.length<2)return roundedPath(points.map(v),.10);
-  const first=middle[1].clone().sub(middle[0]).normalize(),last=middle.at(-1)!.clone().sub(middle.at(-2)!).normalize(),entryStep=Math.min(.12,middle[1].distanceTo(middle[0])*.25),exitStep=Math.min(.12,middle.at(-1)!.distanceTo(middle.at(-2)!)*.25);
+  const middle=registered.centres.map(v),decks=registered.backbone.map(p=>p.z),start=v(points[0]),end=v(points.at(-1)!);
+  const vertical=(a:T.Vector3,b:T.Vector3)=>Math.hypot(a.x-b.x,a.z-b.z)<.000001;
+  while(middle.length>1&&vertical(middle[0],middle[1])){middle.shift();decks.shift();}
+  while(middle.length>1&&vertical(middle.at(-1)!,middle.at(-2)!)){middle.pop();decks.pop();}
+  if(middle.length<2||middle.slice(1).reduce((length,p,i)=>length+p.distanceTo(middle[i]),0)<.20){
+    const height=Math.max(start.y,end.y,...decks.map(deck=>deck+.09+.10+2*envelopeM+.005));
+    return roundedPath([start,new T.Vector3(start.x,height,start.z),new T.Vector3(end.x,height,end.z),end],.10);
+  }
+  const bend=.10,rawEntry=middle[0].clone(),rawExit=middle.at(-1)!.clone(),entryY=Math.max(start.y,decks[0]+.09+bend+2*envelopeM+.005),exitY=Math.max(end.y,decks.at(-1)!+.09+bend+2*envelopeM+.005);
+  const outside=(point:T.Vector3,anchor:{x:number;y:number})=>Math.hypot(point.x-anchor.x,-point.z-anchor.y)>registered.minimumWidthM/2-envelopeM-.015;
+  const first=middle[1].clone().sub(rawEntry).normalize(),last=rawExit.clone().sub(middle.at(-2)!).normalize(),entryStep=Math.min(.12,middle[1].distanceTo(rawEntry)*.25),exitStep=Math.min(.12,rawExit.distanceTo(middle.at(-2)!)*.25);
   middle[0].addScaledVector(first,entryStep);middle[middle.length-1].addScaledVector(last,-exitStep);
-  const path=new T.CurvePath<T.Vector3>(),up=new T.Vector3(0,1,0),entry=middle[0],exit=middle.at(-1)!;
-  path.add(new T.CubicBezierCurve3(start,start.clone().addScaledVector(up,Math.max(.02,(entry.y-start.y)*.55)),entry.clone().addScaledVector(first,-entryStep),entry));
-  path.curves.push(...roundedPath(middle,.10).curves);
-  path.add(new T.CubicBezierCurve3(exit,exit.clone().addScaledVector(last,exitStep),end.clone().addScaledVector(up,Math.max(.02,(exit.y-end.y)*.55)),end));
+  const entry=middle[0],exit=middle.at(-1)!,path=new T.CurvePath<T.Vector3>(),up=new T.Vector3(0,1,0);
+  if(outside(start,registered.backbone[0]))path.curves.push(...roundedPath([start,new T.Vector3(start.x,entryY,start.z),new T.Vector3(rawEntry.x,entryY,rawEntry.z),rawEntry,entry],bend).curves);
+  else path.add(new T.CubicBezierCurve3(start,start.clone().addScaledVector(up,Math.max(.02,(entry.y-start.y)*.55)),entry.clone().addScaledVector(first,-entryStep),entry));
+  path.curves.push(...roundedPath(middle,bend).curves);
+  if(outside(end,registered.backbone.at(-1)!))path.curves.push(...roundedPath([exit,rawExit,new T.Vector3(rawExit.x,exitY,rawExit.z),new T.Vector3(end.x,exitY,end.z),end],bend).curves);
+  else path.add(new T.CubicBezierCurve3(exit,exit.clone().addScaledVector(last,exitStep),end.clone().addScaledVector(up,Math.max(.02,(exit.y-end.y)*.55)),end));
   return path;
 }

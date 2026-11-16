@@ -97,6 +97,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G2ai | Refined jacket silhouettes and native detail budgets | Nested 8/16 sections, actual native source/pixels and Normal/High/full primitive counts | Detail pipeline and LOD verified; frame time and broader image fidelity remain open |
 | G2aj | Shared reference harness planning and sidewall GPU managers | Air/DLC before/after fronts/rears; 156 reference and 390 project GPU cord surface checks | Reference routing and current GPU surface clearance verified; upstream binding/realism remain open |
 | G2ak | Registered tray backbones and ordinary-sized representative jackets | Actual app source conservation, same-camera native pairs and reusable route diagnostics | 51/56 representative corridors found; five schematic fallbacks and full physical continuity remain open |
+| G2al | Tray intakes, signed riser facing and landing openings | Nine focused cases, actual app handoff and five native High views | Bounded exterior correction reviewed; installed upper-harness clearance remains unestablished |
 | G3 | Walkthrough, surfaces, LEDs, labels and sound | Actual controls/collision/inspection evidence; owned/generated assets | Pending |
 | G3a | Native inspection and level-floor collision walkthrough | Native input/physics matrices for reference and actual project, exact camera restoration and geometry audit | Verified in this milestone commit |
 | G3b | Height budget and common finished-floor datum | Actual desktop structural/clear-height examples, 3 m native CFD, underfloor/grid notes and unchanged equipment | See height stage below |
@@ -4032,3 +4033,37 @@ The larger source/load/buffer cost remains a tradeoff; stationary images do not 
 The existing seven Texture RID shutdown warnings remain. Original-video comparison, broader
 asset/lighting fidelity, moving performance, Mac/release and full G2/G6/G7 remain open. The full
 Godot objective remains active; Omniverse equivalence is not established.
+
+## G2al — tray intakes, riser facing and landing openings (2026-11-17 KST)
+
+The one-to-one upper-binding investigation identified 190 logical pairs with registered graph
+routes, but a direct candidate hit tray/drop metal on 189 of them. This is evidence against treating
+a graph path as an installed cable. The multi-cable binding prototype remains private and unshipped.
+No breakout is invented. Current representative trunks retain their explicit unbound scope.
+
+External intakes now rise above a side rail before entering; interior intakes retain tangent-
+continuous cubics. Short/shared attachments avoid a descend/reverse hairpin. The ceiling check
+includes the Bezier control hull and sample envelope, not just the graph centreline. A registered
+vertical ladder faces its signed lowest horizontal approach instead of a global-axis assumption.
+At registered riser landings, rungs within 0.16 m either side are omitted while side channels and
+planning envelopes remain. These are generic openings, not an engineered fitting/load approval.
+
+Nine focused cases pass, including four signed directions with actual surface/bounds checks.
+Web typecheck/build pass. Actual project delivery passes and closes under
+`_workspace/upper-continuity-review/handoff/2026-11-16T22-30-29-635Z/`, source SHA256
+`341109b9abc071d24f91dac781bc9a1c9cfaee7b8e33d209cf6a09f7fa40e15f`.
+Five High Forward+/Vulkan images at 2158x944 were inspected: two prior matched upper-tray poses
+and the actual 1.7 m GPU aisle, rack front and rear. All 22 native source hashes and prior rendering
+controls match. The larger visible entry loops are still generic/unretained; no room-wide realism
+or moving-performance acceptance is claimed.
+
+Actual-source conservation changes four meshes: infrastructure-tray and three representative role
+meshes. The other 8,721 instances, all 68 physical cabinet buckets, supports, body/ports, world
+transforms, materials/images and existing diagnostics are exact. Source triangles are 19,953,866;
+instances/nodes/MultiMesh batches remain 8,725 / 1,565 / 501. No numerical CFD or whole-harness
+clearance rerun is implied. A conservative bundle-envelope audit still reports contact on 43 of
+51 registered representative paths, versus 49 before; five schematic fallbacks remain. Tight local
+curvature, full continuity/packing/supports and fitting accuracy remain limitations rather than
+passing installation evidence. This milestone completes the bounded intake/landing change, not
+the complete physical harness. Review-build delivery now follows `GODOT-DELIVERY.ko.md`; the full
+objective and unverified original-video comparison remain active.

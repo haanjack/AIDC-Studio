@@ -26,7 +26,7 @@ export function CableRuns({ hall, items, runs, trays, allEquipment, sleeves, con
     const byRole = new Map<CableVisualKind, THREE.BufferGeometry[]>();
     let sampledStrands=0;
     for (const c of geo.paths) {
-      const path = trayRunCurve(c.points,c.registered);
+      const path = trayRunCurve(c.points,c.registered,c.envelopeM);
       const len = path.getLength();
       if (len < 0.05) continue;
       const steps=Math.min(260,Math.max(8,Math.ceil(len/.3)+c.points.length*2));

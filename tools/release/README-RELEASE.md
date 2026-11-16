@@ -23,8 +23,10 @@ automatic server restart inside the app (the window reloads). Existing projects 
 Project editing uses the desktop app's Electron window. High-fidelity 3D uses a separate native Godot
 window, opened from **3D analysis → Godot**. This renderer runs directly on the GPU and has Normal,
 High, internal 3D resolution and Compatibility controls. This does not establish reference-video
-quality parity. The current native bridge transfers project geometry/materials; native CFD/what-if
-field playback is still pending.
+quality parity. The native bridge transfers project geometry/materials and solved CFD/what-if
+fields with case/input identity. Particle playback has pause, speed and density controls; numerical
+fields and presentation colours remain separate. Unlocated ports, unresolved breakouts and schematic
+upper cable routes are diagnostics, and the current exterior assets are generic planning models.
 
 To include the engine in a desktop distribution, set `AIDC_GODOT_BUNDLE_WIN` or
 `AIDC_GODOT_BUNDLE_LINUX` to the corresponding Godot binary before running the release builder.

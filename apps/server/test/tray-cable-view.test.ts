@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import * as T from 'three';
 import {TrayRouteNetwork,type CableTray} from '../../../packages/core/src/index.ts';
-import {trayBundleEnvelope,trayRunCurve} from '../../web/src/viewer/trayCableRouting.ts';
+import {trayBundleEnvelope,trayRunCurve,trayCurveAboveCeiling} from '../../web/src/viewer/trayCableRouting.ts';
 import {trayJacketSampleGeometry} from '../../web/src/viewer/assets/industrialGeometry.ts';
 import {auditCableBends} from '../../../tools/quality/cable-clearance.ts';
 
@@ -30,4 +30,17 @@ it('uses tangent-continuous intake curves between the unbound endpoints and regi
 it('rejects invalid jacket sizes and population instead of emitting corrupt geometry',()=>{
   const path=new T.LineCurve3(new T.Vector3(),new T.Vector3(1,0,0));
   expect(()=>trayJacketSampleGeometry(path,NaN,4)).toThrow(RangeError);expect(()=>trayBundleEnvelope(.003,0)).toThrow(RangeError);
+});
+
+it('raises an outside intake above the side rail before crossing into the tray',()=>{
+  const trays:CableTray[]=[{id:'row',hallId:'h',kind:'row',widthM:.3,points:[{x:0,y:0,z:2.8},{x:4,y:0,z:2.8}]}],route=new TrayRouteNetwork(trays).route({x:.5,y:.45,z:2.3},{x:3.5,y:-.45,z:2.3}).route!,curve=trayRunCurve(route.points,route,.003);
+  const crossings=Array.from({length:4001},(_,i)=>curve.getPoint(i/4000)).filter(p=>Math.abs(p.z)>.14&&Math.abs(p.z)<.162);
+  expect(crossings.length).toBeGreaterThan(0);expect(Math.min(...crossings.map(p=>p.y))).toBeGreaterThan(2.89+.003);
+  expect(trayCurveAboveCeiling(curve,.003,3.2)).toBe(false);expect(trayCurveAboveCeiling(curve,.003,2.95)).toBe(true);
+});
+
+it('does not descend to a shared attachment and reverse through a zero-radius hairpin',()=>{
+  const trays:CableTray[]=[{id:'row',hallId:'h',kind:'row',widthM:.3,points:[{x:0,y:0,z:2.8},{x:4,y:0,z:2.8}]}],route=new TrayRouteNetwork(trays).route({x:1,y:.2,z:2.3},{x:1,y:-.2,z:2.3}).route!,curve=trayRunCurve(route.points,route),bends=auditCableBends([{key:'shared',rackId:'h',radiusM:.003,path:curve}]);
+  expect(bends.continuityPass).toBe(true);expect(bends.minimum!.insideRadiusM).toBeGreaterThan(.02);
+  expect(curve.getTangent(0).y).toBeCloseTo(1,6);expect(curve.getTangent(1).y).toBeCloseTo(-1,6);
 });

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Local coordinates: length on X, height on Y, width on Z. Tray base at Y=0.
  */
 export interface IndustrialPart { material: 'tray' | 'fastener' | 'support'; geometry: THREE.BufferGeometry }
-export interface TrayDimensions { length: number; width: number; height: number }
+export interface TrayDimensions { length: number; width: number; height: number; rungOpenings?:readonly [number,number][] }
 
 /** Portable planar UVs at a fixed physical scale rather than stretching one texture over every part. */
 export function metricSurfaceUV(geometry: THREE.BufferGeometry, repeatM = .12) {
@@ -27,7 +27,7 @@ export function bevelBox(w: number, h: number, d: number, radius = .0015) {
   return new RoundedBoxGeometry(w, h, d, 1, Math.min(radius, w / 4, h / 4, d / 4));
 }
 
-export function ladderTrayGeometry({ length, width, height }: TrayDimensions, detailed = true): IndustrialPart[] {
+export function ladderTrayGeometry({ length, width, height, rungOpenings=[] }: TrayDimensions, detailed = true): IndustrialPart[] {
   if (![length, width, height].every(v => Number.isFinite(v) && v > 0)) return [];
   const buckets: Record<IndustrialPart['material'], THREE.BufferGeometry[]> = { tray: [], fastener: [], support: [] };
   const box = (key: IndustrialPart['material'], w: number, h: number, d: number, x: number, y: number, z: number) => {
@@ -46,6 +46,9 @@ export function ladderTrayGeometry({ length, width, height }: TrayDimensions, de
   const rungCount = Math.max(2, Math.ceil(length / .25) + 1);
   for (let i = 0; i < rungCount; i++) {
     const x = -length / 2 + Math.min(.018, length / 4) + i * Math.max(0, length - .036) / (rungCount - 1);
+    // A riser landing needs an open floor for the waterfall bend, rather than
+    // terminating the cable through a rung. Side channels remain continuous.
+    if(rungOpenings.some(([lo,hi])=>x+.0125>=lo&&x-.0125<=hi))continue;
     box('tray', Math.min(.025, length / 4), rung, width - rail * 2, x, rung / 2, 0);
   }
   if (detailed) {

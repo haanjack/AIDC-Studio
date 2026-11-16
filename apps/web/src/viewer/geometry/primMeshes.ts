@@ -90,15 +90,24 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
   const out: MeshPart[] = [];
   const rowAxes=new Map<string,'x'|'y'>();
   for(const p of byEmitter(prims,'tray')){const axis=barAxis(p);if(p.rowId&&axis&&!rowAxes.has(p.rowId))rowAxes.set(p.rowId,axis);}
+  // A registered riser shares its refId with the approach segments of its
+  // polyline. Face the ladder opening toward the lowest horizontal approach;
+  // hall-generated per-rack ladders retain their existing row convention.
+  const approaches=new Map<string,Prim[]>();
+  for(const p of byEmitter(prims,'tray'))if(barAxis(p)&&p.refId&&p.meta?.kind==='drop'){const list=approaches.get(p.refId)??[];list.push(p);approaches.set(p.refId,list);}
+  const registeredRisers=byEmitter(prims,'drop').filter(p=>p.meta?.kind==='drop'&&p.refId);
   for (const p of byEmitter(prims, 'tray', 'drop')) {
     if (p.emitter === 'drop') {
       const box=primAabb(p),height=box.max.z-box.min.z;
       if(p.shape==='bar'&&Math.abs(p.b.x-p.a.x)<EPS&&Math.abs(p.b.y-p.a.y)<EPS&&height>EPS){
         // A solid proxy hid the cable riser inside this volume, making the roof
         // branches look severed. Retain its exact envelope with an open ladder.
-        const acrossY=rowAxes.get(p.rowId??'')==='y',width=acrossY?box.max.y-box.min.y:box.max.x-box.min.x,depth=acrossY?box.max.x-box.min.x:box.max.y-box.min.y;
+        const approach=p.meta?.kind==='drop'&&p.refId?approaches.get(p.refId)?.filter(q=>[q.a,q.b].some(e=>Math.hypot(e.x-p.a.x,e.y-p.a.y)<EPS)).sort((a,b)=>a.a.z-b.a.z)[0]:undefined;
+        const far=approach?[approach.a,approach.b].sort((a,b)=>Math.hypot(b.x-p.a.x,b.y-p.a.y)-Math.hypot(a.x-p.a.x,a.y-p.a.y))[0]:undefined;
+        const acrossY=approach?barAxis(approach)==='x':rowAxes.get(p.rowId??'')==='y',width=acrossY?box.max.y-box.min.y:box.max.x-box.min.x,depth=acrossY?box.max.x-box.min.x:box.max.y-box.min.y;
+        const angle=far?Math.atan2(p.a.x-far.x,-(p.a.y-far.y)):acrossY?Math.PI/2:0;
         for(const part of verticalCableLadderGeometry({width,height,depth},!!o.detailed)){
-          if(acrossY)part.geometry.rotateY(Math.PI/2);
+          if(angle)part.geometry.rotateY(angle);
           part.geometry.translate((box.min.x+box.max.x)/2,box.min.z,-(box.min.y+box.max.y)/2);
           out.push({mat:'tray',g:part.geometry,primId:p.id});
         }
@@ -116,7 +125,12 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
     const hw = p.halfW;
     const z0 = p.a.z - p.halfH;
     const z1 = p.a.z + p.halfH;
-    const ladder = ladderTrayGeometry({ length: a1 - a0, width: 2 * hw, height: z1 - z0 }, !!o.detailed);
+    const deck=typeof p.meta?.deckZ==='number'?p.meta.deckZ:NaN;
+    const rungOpenings:[number,number][]=registeredRisers.filter(d=>Math.min(Math.abs(d.a.z-deck),Math.abs(d.b.z-deck))<EPS&&Math.abs((axis==='x'?d.a.y:d.a.x)-c)<EPS).flatMap(d=>{
+      const at=axis==='x'?d.a.x:d.a.y;if(at<a0-EPS||at>a1+EPS)return[];
+      const center=at-(a0+a1)/2;return[[center-.16,center+.16] as [number,number]];
+    });
+    const ladder = ladderTrayGeometry({ length: a1 - a0, width: 2 * hw, height: z1 - z0,rungOpenings }, !!o.detailed);
     for (const part of ladder) {
       if (axis === 'y') part.geometry.rotateY(-Math.PI / 2);
       part.geometry.translate(axis === 'x' ? (a0 + a1) / 2 : c, z0, -(axis === 'x' ? c : (a0 + a1) / 2));
