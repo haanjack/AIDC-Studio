@@ -112,7 +112,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 | G6g | Pause duplicate web preview during native viewing | Actual focus/frame/field/image controls, minimized-window observation and unfocused detailed export | See preview-handoff stage below |
 | G6h | Preserve colour ambient lighting in Compatibility probes | Actual backend pixel controls, same-scene probe ablation and visible native air-server rear | See probe-ambient stage below |
 | G6i | Bound decoded cable-plan candidate storage | Float64/pinning regressions, identical plan diagnostics, actual native source comparison and field refresh | See candidate-storage stage below; whole-app/GPU performance remains open |
-| G6j | Independent native lighting choice | Same-source render-cost experiments, actual widget/cache/backend controls and field preservation | Native controls verified; integrated field refresh pending below |
+| G6j | Independent native lighting choice | Same-source render-cost experiments, actual widget/cache/backend controls and field preservation | Reviewed controls and six-case refresh verified; facility/motion performance remains open |
 | G7 | Integrated acceptance and delivery | Current runtime artifacts, regression checks, guides and milestone commits | Pending |
 
 ## Evidence log
@@ -3335,13 +3335,46 @@ preparation and capture; invalid/busy/capture requests cannot alter the lighting
 current-window override, not a new persisted project or global preference.
 
 `lighting-controls-review.mjs` runs the real widget signals and verifies the source byte hash,
-physical count, mode/profile matrix, palette/camera conservation, image pixels and all check results.
+physical count, mode/profile matrix, palette/camera conservation, output dimensions and all check results.
 In `controls/2026-11-16T11-57-26-811Z/`, Forward+ passes 79 checks and OpenGL Compatibility passes 75
 against the unchanged G2y liquid handoff. The Forward+ review actually bakes distinct spot/area
 VoxelGI caches and returning to spots hits the same checksum-verified resource. Unsupported area CLI
 intake, manual profile retention, capture locking and invalid/busy guards pass. The optional field
 path checks all six raw arrays plus particle identity/count; it is not exercised by this asset-only
 run. Fresh app/CFD/what-if and field-attached widget validation remain pending at this checkpoint.
+
+The integrated refresh is subsequently verified after implementation commit `a5dab84`. All six current,
+baseline, load, supply, containment-removal and cooling-loss cases pass in
+`desktop/2026-11-16T12-02-07-940Z/`. Each passes eighteen preview/lifecycle checks, zero minimized/
+restored-export queues, zero ready/stale diagnostic GPU readbacks and actual closed-session identity.
+Each retains 571 physical blanking panels, twenty mounted racks / 201 devices, and fourteen host racks /
+168 devices. Containment removal has 8,645 mesh instances and zero containment geometry; the others
+have 8,650. The current source SHA256 is
+`ff634c98ad36fc61aaeb321a050587ad5db9881034a9a93b7c3b0e87191b596c`, input SHA256
+`39b4f21e440d25a4cb02f7ee4cd5d51141719815f10f4ea7b22c370b044c5f3c`, and field SHA256
+`9e1fb79e73f28c36cb749b58695a42345d236116feea432740a174af9bb7d701`.
+
+`numeric-preservation.json` independently verifies actual source/field bytes, decodes both old/new
+fields and matches all thirty-six raw numerical-array hashes across the six cases against G6i. The
+entire normal-input diff contains only the two project timestamps, from `2026-11-16T10:18:59.112Z` to
+`2026-11-16T11:22:52.045Z`. No input value or actual identity is omitted, normalized or relabelled.
+This preserves the existing rack-envelope CFD model; per-server ventilation physics remain unproven.
+
+The fresh current scene/field pair then passes the same widget matrix in
+`field-controls/2026-11-16T12-19-01-502Z/`: seventy-four Forward+ and seventy-five Compatibility checks.
+All six CPU field arrays and particle object/count survive the actual lighting/profile switches on
+both backends. Voxel caching is not rebaked in this field run; its two actual reference-asset cache
+resources are separately checksum-verified. `completed-verification.json` checks all six closed
+identities/queues/actual GLBs, thirty-four unchanged planner fingerprints, current implementation
+fingerprints, four widget reports and the two actual VoxelGI resources. It preserves the previous
+failed 1,736-contact routing gate as previous evidence, not a new clearance claim.
+
+The local `comparison.html` presents unedited area / spot / returned-area render images and recorded
+GPU means. Its three switches, 2158 x 944 decoded image dimensions and lack of errors/external
+requests pass in actual Chrome at `comparison-review.json`; the final page and fresh native field
+screen were inspected. The process inventory finds zero review-owned app/native jobs and retains the
+user's preview. G6j's control and field substage is accepted; full rendering/performance acceptance is
+still open.
 
 The renderer-cost investigation and native control implementation are verified. Full G2/G6/G7,
 photorealistic exterior precision, original-video comparison, network dressing, non-EIA/Mac/release
