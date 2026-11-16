@@ -73,5 +73,6 @@ it('retains the cabinet support context when one connection is selected',()=>{
 });
 
 it('removes fixed network fingers without changing unrelated GPU cabinet management',()=>{
+  if(!analysis.network.rackLoads)throw new Error('Reference analysis is missing rack loads');
   for(const category of ['network-rack','gpu-rack']){const rack=project.equipment.find(r=>catalog.items.get(r.catalogId)?.category===category)!,item=catalog.items.get(rack.catalogId)!,load=analysis.network.rackLoads.find(l=>l.rackId===rack.id),map=rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}),model=withCatalog(catalog,()=>rackDetailModel(item,map,id=>catalog.items.get(id),true));try{expect(model.parts.some(p=>p.geometry.userData.component==='manager')).toBe(category==='gpu-rack');}finally{model.parts.forEach(p=>{p.geometry.dispose();(Array.isArray(p.material)?p.material:[p.material]).forEach(m=>m.dispose());});}}
 });

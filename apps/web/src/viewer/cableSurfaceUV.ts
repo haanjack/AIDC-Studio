@@ -7,7 +7,7 @@ export const CABLE_JACKET_SURFACE_MODEL='generic-jacket-micrograin/1';
  * texture periods around it. Whole wraps keep the two seam vertices consistent.
  * Circumferential grain scale is quantized to the nearest whole wrap, not an OEM
  * surface measurement. Positions, normals, indices and jacket radius are untouched. */
-export function cableJacketUV(geometry:T.BufferGeometry,path:T.Curve<T.Vector3>,segments:number,radialSegments:number,radius:number) {
+export function cableJacketUV<G extends T.BufferGeometry>(geometry:G,path:T.Curve<T.Vector3>,segments:number,radialSegments:number,radius:number):G {
   const uv=geometry.getAttribute('uv'),wraps=Math.max(1,Math.round(2*Math.PI*radius/CABLE_JACKET_TILE_M));
   const current=new T.Vector3(),previous=new T.Vector3();let length=0;
   for(let i=0;i<=segments;i++) {
