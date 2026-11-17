@@ -46,12 +46,41 @@ it('gives only air drawers four vented rear riser covers with matching body aper
   expect(c.z-c.heightM/2).toBeGreaterThan(regions.nicField.z-regions.nicField.heightM/2);expect(c.z+c.heightM/2).toBeLessThan(regions.nicField.z+regions.nicField.heightM/2);
   ray.set(new THREE.Vector3(c.x,device.centerM+c.z,rear+.02),new THREE.Vector3(0,0,-1));ray.far=.025;expect(ray.intersectObjects(bodies)).toHaveLength(0);
   const cover=mesh(parts.filter(p=>p.kind==='rear-riser-service-cover')[i].geometry);
-  for(const side of [-1,1])for(let row=0;row<6;row++){ray.set(new THREE.Vector3(c.x+side*c.widthM*.19,c.z+(row-2.5)*.006,.03),new THREE.Vector3(0,0,-1));ray.far=.029;expect(ray.intersectObject(cover)).toHaveLength(0);}
+  for(const side of [-1,1])for(let row=0;row<6;row++){ray.set(new THREE.Vector3(c.x+side*c.widthM*.19,c.z+(row-2.5)*.006,.03),new THREE.Vector3(0,0,-1));ray.far=.050;expect(ray.intersectObject(cover)).toHaveLength(0);}
   ray.set(new THREE.Vector3(c.x,c.z,.03),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(cover).length).toBeGreaterThan(0);
  }
  const liquid=referenceServerSpec('liquid'),liquidPanel=rackDevicePortPanel(liquid.item,liquid.device,findCatalogItem),liquidParts=rearServerService(liquid.device,liquidPanel,'liquid',true);
  expect(hybridGpuRegions(liquid.device,'liquid').rearAccessOpenings).toEqual([]);expect(liquidParts.some(p=>/rear-riser|rear-fan-carrier|rear-fan-guard-seat/.test(p.kind))).toBe(false);
  for(const p of [...parts,...liquidParts])p.geometry.dispose();for(const p of model.parts){p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}
+});
+
+it('recesses sealed DLC GPU cassettes through the body while keeping auxiliary airflow in the NIC tier',()=>{
+ const {device,item,map}=referenceServerSpec('liquid'),r=hybridGpuRegions(device,'liquid'),panel=rackDevicePortPanel(item,device,findCatalogItem),parts=rearServerService(device,panel,'liquid',true),model=rackDetailModel(item,map,findCatalogItem,true),ray=new THREE.Raycaster();
+ const bodies=model.parts.filter(p=>p.geometry.userData.component==='body-server').map(p=>mesh(p.geometry)),rear=-device.frontM+device.depthM;
+ const covers=parts.filter(p=>p.kind==='rear-gpu-service-cover');expect(covers).toHaveLength(2);expect(r.rearServiceOpenings).toHaveLength(3);
+ for(const [i,c] of r.rearGpuCovers.entries()){
+  ray.set(new THREE.Vector3(c.x,device.centerM+c.z,rear+.020),new THREE.Vector3(0,0,-1));ray.far=.025;expect(ray.intersectObjects(bodies)).toHaveLength(0);
+  ray.set(new THREE.Vector3(c.x,c.z,.030),new THREE.Vector3(0,0,-1));ray.far=.05;const hits=ray.intersectObject(mesh(covers[i].geometry));expect(hits.length).toBeGreaterThan(0);expect(hits[0].distance).toBeCloseTo(.034,6);
+ }
+ expect(parts.some(p=>p.kind==='rear-fan-cassette-face')).toBe(false);
+ const aux=r.rearAuxCover!;expect(aux.z-aux.heightM/2).toBeGreaterThan(r.nicField.z-r.nicField.heightM/2);expect(aux.z+aux.heightM/2).toBeLessThan(r.nicField.z+r.nicField.heightM/2);
+ for(const f of r.rearFans)expect(f.z).toBe(r.nicField.z);
+ const vent=mesh(parts.find(p=>p.kind==='rear-aux-vent-panel')!.geometry),columns=Math.floor((aux.widthM-.020)/.0065),x=aux.x-((columns-1)/2)*.0065;
+ ray.set(new THREE.Vector3(x,device.centerM+aux.z,rear+.02),new THREE.Vector3(0,0,-1));ray.far=.025;expect(ray.intersectObjects(bodies)).toHaveLength(0);
+ ray.set(new THREE.Vector3(x,aux.z,.03),new THREE.Vector3(0,0,-1));ray.far=.035;expect(ray.intersectObject(vent)).toHaveLength(0);
+ ray.set(new THREE.Vector3(x+.00325,aux.z,.03),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(vent).length).toBeGreaterThan(0);
+ for(const p of parts)p.geometry.dispose();for(const p of model.parts){p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}
+});
+
+it('gives air drawers six open fan cassettes with wire guards and no sealed DLC GPU covers',()=>{
+ const {device,item}=referenceServerSpec('air'),r=hybridGpuRegions(device,'air'),panel=rackDevicePortPanel(item,device,findCatalogItem),parts=rearServerService(device,panel,'air',true),faces=parts.filter(p=>p.kind==='rear-fan-cassette-face'),ray=new THREE.Raycaster();ray.far=.05;
+ expect(r.rearGpuCovers).toEqual([]);expect(r.rearAuxCover).toBeNull();expect(r.rearServiceOpenings).toEqual([]);expect(faces).toHaveLength(6);expect(parts.filter(p=>p.kind==='rear-fan-wire-guard')).toHaveLength(24);
+ expect(parts.some(p=>p.kind==='rear-gpu-service-cover'||p.kind==='rear-aux-vent-panel')).toBe(false);
+ for(const [i,f] of r.rearFans.entries()){
+  const face=mesh(faces[i].geometry);ray.set(new THREE.Vector3(f.x,f.z,.04),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(face)).toHaveLength(0);
+  ray.set(new THREE.Vector3(f.x+f.widthM*.44,f.z,.04),new THREE.Vector3(0,0,-1));expect(ray.intersectObject(face).length).toBeGreaterThan(0);
+ }
+ for(const p of parts)p.geometry.dispose();
 });
 
 it('makes two single USB mouths and a recessed HD15 female face with real contact bores',()=>{

@@ -93,7 +93,10 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const face=rackFrontPanelGeometry(faceWidth,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:compact?host!.bays:frontPorts),...ventZones]);face.translate(0,device.centerM,faceZ-.002);
   const faceBucket=buckets.get('body-'+device.kind)!;faceBucket.geometries.push(face);
   if(hybrid){
-   const rear=rackFrontPanelGeometry(bodyWidth,mh,[...panel.ports.filter(p=>p.face==='rear'),...regions!.rearFans,...regions!.rearIoOpenings,...regions!.rearAccessOpenings].map(p=>({...p,x:-p.x})));
+   // Recessed/perforated cassettes need an open body behind them. Nested fan
+   // holes inside a larger service aperture would produce overlapping polygons.
+   const fanHoles=regions!.rearFans.filter(f=>!regions!.rearServiceOpenings.some(p=>Math.abs(f.x-p.x)+f.widthM/2<=p.widthM/2&&Math.abs(f.z-p.z)+f.heightM/2<=p.heightM/2));
+   const rear=rackFrontPanelGeometry(bodyWidth,mh,[...panel.ports.filter(p=>p.face==='rear'),...fanHoles,...regions!.rearIoOpenings,...regions!.rearAccessOpenings,...regions!.rearServiceOpenings].map(p=>({...p,x:-p.x})));
    rear.rotateY(Math.PI);rear.translate(0,device.centerM,faceZ+device.depthM+.002);faceBucket.geometries.push(rear);
   }
   if(compact){
@@ -106,7 +109,9 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    grille.rotateY(Math.PI);grille.translate(vent.x,device.centerM+vent.z,faceZ-.0025);ventGeometries.push(grille);
    add('vent-backing','#0c141a',vent.widthM,vent.heightM,.002,vent.x,device.centerM+vent.z,faceZ+.009,.05);
   }
-  if(hybrid)for(const fan of regions!.rearFans){
+  // Air fan cassettes use physical wire guards in rearServerService. The small
+  // DLC assist fans retain perforated guards; no air GPU fan wall is added.
+  if(hybrid&&panel.chassisCooling==='liquid')for(const fan of regions!.rearFans){
    const grille=detailed?perforatedPanel(fan.widthM,fan.heightM):new THREE.PlaneGeometry(fan.widthM,fan.heightM),uv=grille.getAttribute('uv');
    if(!detailed)for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*fan.widthM/.0045,uv.getY(i)*fan.heightM/.0045);
    grille.translate(fan.x,device.centerM+fan.z,faceZ+device.depthM+.020);ventGeometries.push(grille);

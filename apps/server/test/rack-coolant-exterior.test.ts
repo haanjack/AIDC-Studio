@@ -18,6 +18,11 @@ it.each(['liquid','air'] as const)('adds external service hardware only to suppo
   if(cooling==='air')expect(hybridGpuCoolantPorts(devices.find(d=>d.kind==='server')!,'air')).toEqual([]);
 });
 
+it('does not attach DLC hoses to an air drawer when its rack uses a rear-door liquid loop',()=>{
+ const {item,map}=referenceServerSpec('air'),rack={...item,cooling:{...item.cooling!,liquidFraction:.95}},devices=rackDeviceLayout(rack,map,findCatalogItem).devices;
+ expect(rackCoolantExterior(rack,devices,findCatalogItem)).toMatchObject({manifolds:[],hoses:[]});
+});
+
 it('mates both ends axially at the common coupling coordinates, preserving GPU/NIC/host separation and manager clearance',()=>{
   const {item,map}=referenceServerSpec('liquid'),devices=rackDeviceLayout(item,map,findCatalogItem).devices;
   const exterior=rackCoolantExterior(item,devices,findCatalogItem);

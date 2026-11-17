@@ -4114,3 +4114,44 @@ different hardware/viewpoints/render settings and unverified original YouTube pl
 equivalence claim. Generic asset/material repetition, upper harness continuity/supports, declared
 routing/speed diagnostics, shutdown warnings and Mac execution remain limitations. This is review
 material delivery; full G2/G6/G7 and the original goal are not marked complete.
+
+## G2am — formed rear cassettes and cooling-family separation (2026-11-17 KST)
+
+The user selected one additional large visual improvement and asked whether air/DLC
+features were mixed. The bounded item is the server rear exterior. DLC gets two sealed,
+recessed GPU covers with formed returns and a localized auxiliary vent strip around its
+existing two small fans. Air gets six individual fan cassettes with open circular mouths
+and physical wire guards, plus four recessed vented riser covers. No server interior,
+new port/PSU inventory, moved GPU/NIC/host tier, or changed cooling capacity is inferred.
+Matching body apertures make the recess/vents real; nested fan holes are excluded.
+Reference asset revision is 14. Reference 4U DLC / 10U air heights are catalog examples,
+not universal rules. The actual six GPU racks retain 30 DLC nodes at 6OU / 0.288 m,
+with two existing coolant hoses each. Air GPU templates have no coolant QDs/hoses;
+a rear-door liquid recovery ratio cannot override explicit air accelerator cooling.
+
+Four focused files / 33 tests PASS, selected UV/manager tests 3 PASS (14 not selected),
+full typecheck and web build PASS. The UV helper now preserves its concrete geometry
+type; one optional test fixture field has an explicit presence guard. No runtime cable
+geometry is changed by those type fixes. Actual current app Normal handoff PASS with
+source `01a2556b33809ddb03540754b91fa68dcf823682be300ba4d64cff69bd11f0f7`;
+no CFD solve. Two matched before/after reference High rear renders and one matched
+current-project High rear render PASS on Radeon 8060S / Forward+ / Vulkan. All 22
+native renderer source hashes and matched camera/effect controls are retained.
+
+`_workspace/rear-panel-review/export-audit.json` verifies 8,683 exact existing instances;
+30 changed / 54 added / 12 removed are confined to GPU rear parts/body apertures.
+Front ports/relief, body away from rear, all 68 physical cable buckets, support/tray
+geometry, room/lights, 102 source images and routing diagnostics are unchanged.
+Triangles 19,953,866 → 20,063,066 (+0.55%); GLB 533,520,792 → 535,285,600 bytes.
+Current reference source hashes: DLC `bd4632234b79d4745ea9e4d803c737d2a92253f6210392509709b78d00012af0`,
+air `cfad65ea542bc5a7089e11c493b29f6487446e1cce9d6097a03eafeb070d6840`.
+The new standalone comparison and Korean scope guide are linked in
+`docs/guides/GODOT-REAR-REVIEW.ko.md`. Older delivery gallery/video/ZIP remain frozen;
+they do not contain this follow-up. This completes the one requested visual item,
+not Omniverse equivalence, a new FPS/CFD result, installation clearance, signed Windows
+package execution, original two-video playback comparison, or Mac validation.
+
+Separately, the pre-follow-up scene `341109b9...` passed an actual OpenGL Compatibility
+snapshot with requested High reported as a fallback, unchanged geometry and reduced
+ambient/SSAO-off/SSIL-off/SSR-off effects. This is fallback availability evidence, not
+Forward+ quality equivalence. See `_workspace/acceptance-review/compatibility/review.json`.

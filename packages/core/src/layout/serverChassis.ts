@@ -36,6 +36,11 @@ export function hybridGpuRegions(device:Pick<RackDevice,'widthM'|'heightM'>,cool
   const nicBottom=-h/2+hostHeight+.008,nicTop=gpuBottom-.014,nic={x:0,z:(nicTop+nicBottom)/2,widthM:w*.65,heightM:nicTop-nicBottom};
   const airFanSize=Math.min(w*.248,gpuHeight*.40);
   const rearAccessCovers=cooling==='air'?Array.from({length:4},(_,i)=>({x:(i-1.5)*w*.202,z:nic.z,widthM:w*.174,heightM:nic.heightM*.84})):[];
+  // Sealed GPU service cassettes belong to DLC; only the auxiliary NIC/host
+  // volume is ventilated. These are exterior templates, not manufacturer CAD.
+  const rearGpuCovers=cooling==='liquid'?[-1,1].map(side=>({x:side*w*.19,z:(gpuTop+gpuBottom)/2,widthM:w*.36,heightM:gpuHeight*.82})):[];
+  const rearAuxCover=cooling==='liquid'?{x:0,z:nic.z,widthM:w*.84,heightM:nic.heightM*.96}:null;
+  const rearServiceOpenings=[...rearGpuCovers,...(rearAuxCover?[rearAuxCover]:[])].map(p=>({...p,widthM:p.widthM-.002,heightM:p.heightM-.002}));
   return {
     gpuTray:{x:0,z:(gpuTop+gpuBottom)/2,widthM:w*.84,heightM:gpuHeight},
     gpuVents:cooling==='air'?[-.30,-.10,.10,.30].map(x=>({x:x*w,z:(gpuTop+gpuBottom)/2,widthM:w*.17,heightM:gpuHeight*.70})):[],
@@ -48,6 +53,7 @@ export function hybridGpuRegions(device:Pick<RackDevice,'widthM'|'heightM'>,cool
     // Vented covers for the paired adapter/riser groups; no added ports or PSUs.
     rearAccessCovers,
     rearAccessOpenings:rearAccessCovers.map(p=>({...p,widthM:p.widthM-.006,heightM:p.heightM-.006})),
+    rearGpuCovers,rearAuxCover,rearServiceOpenings,
     // Fixed visual service connectors have no network addresses or capacity.
     // Their openings are shared by the rear sheet metal and connector geometry.
     rearIoOpenings:[
