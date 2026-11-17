@@ -5,6 +5,7 @@ import { instanceRect } from '../model/geometry.ts';
 import type { CableRun, CableType, EquipmentInstance, PlacementCandidate, PlacementReport, Project, SpinePlacement } from '../model/types.ts';
 import { buildContext, cableUnitUSD, type Ctx } from './context.ts';
 import { analyzeNetworkCtx, isOptical, mediumOf, type NetworkResult, normalizeSpinePlacement, wattsPerEnd } from './network.ts';
+import {planningCableDiameterMm} from '../model/cablePlanning.ts';
 
 /**
  * Spine / core placement comparator (stream S2, PROPOSAL-v2 §3.2, docs/research/spine-placement.md §5–§6).
@@ -46,10 +47,8 @@ const ALL: SpinePlacement[] = ['central-end', 'central-center', 'distributed', '
 const SEPARATE_ROOM_OFFSET_M = 3;
 
 const cableAreaMm2 = (t: CableType): number => {
-  if (isOptical(t)) return Math.PI * 1.5 * 1.5;
-  if (t.kind === 'dac') return Math.PI * 4.715 * 4.715;
-  if (t.kind === 'cat6a') return Math.PI * 3.1 * 3.1;
-  return Math.PI * 3.25 * 3.25;
+  const diameter=planningCableDiameterMm(t)??6.5;
+  return Math.PI*(diameter/2)**2;
 };
 
 type Relayout = (project: Project, hallId: string, placement: SpinePlacement, ro?: { trays?: boolean }) => unknown;

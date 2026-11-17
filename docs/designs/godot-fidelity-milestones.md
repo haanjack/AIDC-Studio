@@ -4259,3 +4259,39 @@ CSV row counts 1762/17/12/76 and filter counts 14/45/1516/19 PASS. Search, pagin
 links, desktop/narrow layout PASS. No new CFD solve, FPS, physical harness/clearance,
 as-built inventory or signed-package execution acceptance. Prior galleries/ZIP stay
 frozen older evidence. See GODOT-CONNECTIVITY.ko.md for results and remaining gaps.
+
+## G2aq — preliminary harness and tray capacity calculation (2026-11-17 KST)
+
+User clarifies that harness quantities and tray occupancy must be available early in
+design. Add an explicit preliminary calculation rather than leaving all quantities
+unknown until as-built data exists. Preserve the installed-verification distinction.
+Optional project cablePlanning stores editable assumptions. Shared reference diameter
+defaults (optical3mm, DAC9.43mm, Cat6A6.2mm, active copper6.5mm assumption) retain the
+existing placement comparator formula. Defaults: internal tray depth50mm, total wall
+allowance10mm, target fill50%, growth25%, spare stock10%. These are planning inputs,
+not measured sections, universally applicable limits, selected SKUs or renderer radii.
+
+Group proposed fanouts only from explicit schedule /lane addresses and declared
+port/link rate ratio (or labelled lane-count assumption). Generic cage overlap does
+not group assemblies. Ambiguous/mixed/double-ended cases stay per-leg allowances.
+Track used/unused fanout legs and round spares per type/kind/fanout family. Assume
+fanout splits inside the rack: overhead carries one branch jacket per routed leg.
+
+Registered routes retain original stored-segment fractional coverage as metadata;
+no path coordinates/mesh changes. Merge each leg's overlapping intervals and sweep
+segment events for the maximum simultaneous cable area; do not add all visitors to
+a whole polyline. Sum pi*d^2/4, divide by usable internal section, apply growth once,
+and keep spare stock separate. Report required internal/nominal width, planning width
+step, over-target/over100% values, and all-unassigned-legs-on-this-tray stress case.
+Exclude local/unassigned legs from assigned tray loads and expose their counts.
+
+Current unchanged project:1762 legs ->1404 point-to-point +90 proposed fanouts =1494
+assemblies,151 spares,1645 preliminary order units.1730 routed,13 local,19 unassigned.
+Four trays exceed target with default assumptions; services-a maximum current82.412%
+and growth-adjusted103.015%, required nominal608mm / proposed planning step750mm.
+The DAC fanout has4 planned legs with2 used. Products/breakout fit, inventory, tray
+load ratings and code/vendor acceptance remain unverified. Source SHA remains3b1eaf7….
+
+26 focused analytical/routing/audit tests PASS, full typecheck PASS. User controls,
+report presentation and saved-setting/app checks are the next milestone. No new
+CFD/FPS/GPU rendering matrix is needed for this numerical planning change.

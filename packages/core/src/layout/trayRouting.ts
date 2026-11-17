@@ -6,13 +6,15 @@ const dot=(a:Vec3,b:Vec3)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const distance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const lerp=(a:Vec3,b:Vec3,t:number):Vec3=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
 const clamp=(t:number)=>Math.max(0,Math.min(1,t));
-type Segment={id:string;tray:CableTray;a:Vec3;b:Vec3;length:number;cuts:number[];nodes:number[]};
+type Segment={id:string;index:number;tray:CableTray;a:Vec3;b:Vec3;length:number;cuts:number[];nodes:number[]};
 type Edge={to:number;length:number;segment:Segment};
 type Attachment={segment:Segment;t:number;point:Vec3;cost:number};
 export type TrayRouteFailure='no-start-tray'|'no-end-tray'|'disconnected-trays'|'above-ceiling';
 export interface RegisteredTrayRoute {
   points:Vec3[];backbone:Vec3[];centres:Vec3[];trayIds:string[];minimumWidthM:number;intakeDistancesM:[number,number];
   basis:'registered-centrelines/1';junctionToleranceM:number;laneFraction:number;
+  /** Fractions of original stored tray segments traversed by the routing graph. */
+  sections?: {trayId:string;segmentIndex:number;from:number;to:number}[];
 }
 
 /** Only coincident 3D centreline joints connect. A planar crossing at another
@@ -27,7 +29,7 @@ export class TrayRouteNetwork {
     if(new Set(trays.map(t=>t.hallId)).size>1)throw new RangeError('A tray network must use one hall coordinate system');
     for(const tray of [...trays].sort((a,b)=>a.id.localeCompare(b.id))){
       if(!Number.isFinite(tray.widthM)||tray.widthM<=0||tray.points.some(p=>![p.x,p.y,p.z].every(Number.isFinite))){this.invalidTrayIds.push(tray.id);continue;}
-      for(let i=1;i<tray.points.length;i++){const a=tray.points[i-1],b=tray.points[i],length=distance(a,b);if(length>EPS)this.segments.push({id:`${tray.id}/${i}`,tray,a,b,length,cuts:[0,1],nodes:[]});}
+      for(let i=1;i<tray.points.length;i++){const a=tray.points[i-1],b=tray.points[i],length=distance(a,b);if(length>EPS)this.segments.push({id:`${tray.id}/${i}`,index:i-1,tray,a,b,length,cuts:[0,1],nodes:[]});}
     }
     const joins:{a:Segment;ta:number;b:Segment;tb:number}[]=[];
     const cut=(s:Segment,t:number)=>{const old=s.cuts.find(v=>Math.abs(v-t)*s.length<=EPS);if(old!==undefined)return old;s.cuts.push(t);return t;};
@@ -65,12 +67,13 @@ export class TrayRouteNetwork {
     const costs=points.map(()=>Infinity),previous=points.map(()=>-1),via:({segment?:Segment;attachment?:Attachment}|undefined)[]=points.map(()=>undefined),visited=new Set<number>();costs[start]=0;
     for(;;){let current=-1;for(let i=0;i<costs.length;i++)if(!visited.has(i)&&(current<0||costs[i]<costs[current]))current=i;if(current<0||!Number.isFinite(costs[current]))return{failure:'disconnected-trays'};if(current===end)break;visited.add(current);for(const edge of edges[current])if(!visited.has(edge.to)&&costs[current]+edge.length<costs[edge.to]-1e-9){costs[edge.to]=costs[current]+edge.length;previous[edge.to]=current;via[edge.to]=edge;}}
     const chain:number[]=[];for(let p=end;p!==start;p=previous[p])chain.unshift(p);chain.unshift(start);
-    const first=via[chain[1]]!.attachment!,last=via[end]!.attachment!,backbone:Vec3[]=[],widths:number[]=[],ids:string[]=[];
+    const first=via[chain[1]]!.attachment!,last=via[end]!.attachment!,backbone:Vec3[]=[],widths:number[]=[],ids:string[]=[],sections:NonNullable<RegisteredTrayRoute['sections']>=[];
     for(let i=1;i<chain.length-1;i++){
       const p=points[chain[i]],incoming=via[chain[i]]?.segment,outgoing=via[chain[i+1]]?.segment;
       const width=Math.min(incoming?.tray.widthM??Infinity,outgoing?.tray.widthM??Infinity);
       if(!backbone.length||distance(backbone.at(-1)!,p)>EPS){backbone.push({...p});widths.push(width);}else widths[widths.length-1]=Math.min(widths.at(-1)!,width);
       if(outgoing&&!ids.includes(outgoing.tray.id))ids.push(outgoing.tray.id);
+      if(outgoing){const direction=sub(outgoing.b,outgoing.a),den=outgoing.length**2,ta=clamp(dot(sub(p,outgoing.a),direction)/den),tb=clamp(dot(sub(points[chain[i+1]],outgoing.a),direction)/den);if(Math.abs(ta-tb)*outgoing.length>EPS)sections.push({trayId:outgoing.tray.id,segmentIndex:outgoing.index,from:Math.min(ta,tb),to:Math.max(ta,tb)});}
     }
     const horizontal=(a:Vec3,b:Vec3)=>{const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return len<EPS?null:{x:-dy/len,y:dx/len};};
     const normals=backbone.slice(1).map((p,i)=>horizontal(backbone[i],p));
@@ -80,6 +83,6 @@ export class TrayRouteNetwork {
     const offset=backbone.map((p,i)=>{const a=around(i-1,-1),b=around(i,1),one=a??b??{x:1,y:0},two=b??a??one,x=one.x+two.x,y=one.y+two.y,d=Math.max(1e-9,x*one.x+y*one.y),scale=Math.min(1/d,2/Math.max(1e-9,Math.hypot(x,y))),room=Math.max(0,widths[i]/2-radius-.015),m=room*lane;return{x:p.x+x*scale*m,y:p.y+y*scale*m,z:p.z+above};});
     const pointsOut:Vec3[]=[];for(const p of [from,{x:from.x,y:from.y,z:offset[0].z},...offset,{x:to.x,y:to.y,z:offset.at(-1)!.z},to])if(!pointsOut.length||distance(pointsOut.at(-1)!,p)>EPS)pointsOut.push({...p});
     const ceiling=options.ceilingM;if(ceiling!==undefined&&pointsOut.some(p=>p.z+radius>ceiling))return{failure:'above-ceiling'};
-    return{route:{points:pointsOut,backbone:backbone.map(p=>({...p})),centres:offset.map(p=>({...p})),trayIds:ids,minimumWidthM:Math.min(...widths),intakeDistancesM:[first.cost,last.cost],basis:'registered-centrelines/1',junctionToleranceM:EPS,laneFraction:lane}};
+    return{route:{points:pointsOut,backbone:backbone.map(p=>({...p})),centres:offset.map(p=>({...p})),trayIds:ids,sections,minimumWidthM:Math.min(...widths),intakeDistancesM:[first.cost,last.cost],basis:'registered-centrelines/1',junctionToleranceM:EPS,laneFraction:lane}};
   }
 }

@@ -1,5 +1,5 @@
 import {
-  cableEndpointKey, cableViewRows, rackCableGroups, rackSlotMap, rackDeviceLayout,
+  cableEndpointKey, cableViewRows, estimateCableInstallation, rackCableGroups, rackSlotMap, rackDeviceLayout,
   rackCoolantExterior, resolveCatalog, withCatalog,
   type CableEndpoint, type HallPrims, type Project, type ProjectAnalysis, type Vec3,
 } from '@aidc/core';
@@ -141,6 +141,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
         unboundManifolds: coolant.length, powerPaths: powerPaths.length,
         powerByKind: counts(powerPaths, path => path.kind), projectReconciled: reconciliation.every(type => type.consistent)},
       reconciliation, links, sharedCages, trays, coolant, powerPaths,
+      preliminary: estimateCableInstallation(project,analysis,hallId,geometry.paths),
       limits: {countUnit: 'point-to-point-schedule-leg', hallScope: 'incident-links-counted-once',
         installedCount: 'unverified', breakoutHarnesses: 'unverified',
         trayFill: 'requires-verified-jacket-diameters-routing-and-tray-internal-section',
