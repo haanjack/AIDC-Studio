@@ -17,6 +17,7 @@ const Focus = preload("res://scripts/fidelity_focus.gd")
 const Ambience = preload("res://scripts/fidelity_ambience.gd")
 const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
 const Textures = preload("res://scripts/fidelity_textures.gd")
+const Infrastructure = preload("res://scripts/fidelity_infrastructure.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -553,6 +554,7 @@ func _set_profile(value: String) -> void:
 	features.port_speed_issues = _port_speed_issues.duplicate(true)
 	features.unresolved_local_collectors = _unresolved_local_collectors.duplicate(true)
 	features.tray_routing = _tray_routing.duplicate(true)
+	features.infrastructure = Infrastructure.summary(manifest.get("infrastructure",{}))
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
@@ -646,6 +648,7 @@ func _build_ui() -> void:
 	resize_panel.call(); get_viewport().size_changed.connect(resize_panel)
 	var box := VBoxContainer.new(); box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
+	Infrastructure.add_controls(box,manifest.get("infrastructure",{}))
 	if not _port_speed_issues.is_empty():
 		var port_warning := Label.new(); port_warning.text = "%d links exceed their declared port speed.\nCheck the network design." % _port_speed_issues.size()
 		port_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; port_warning.add_theme_color_override("font_color",Color("ffbc70")); box.add_child(port_warning)

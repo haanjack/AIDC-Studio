@@ -4155,3 +4155,26 @@ Separately, the pre-follow-up scene `341109b9...` passed an actual OpenGL Compat
 snapshot with requested High reported as a fallback, unchanged geometry and reduced
 ambient/SSAO-off/SSIL-off/SSR-off effects. This is fallback availability evidence, not
 Forward+ quality equivalence. See `_workspace/acceptance-review/compatibility/review.json`.
+
+## G2an — retain overhead planning information in the native view (2026-11-17 KST)
+
+User accepts the reference lighting/floor differences, requests an information audit of
+upper piping/trays, and requests optional room appearance settings with existing defaults.
+Both original YouTube pages now opened/played/searched through normal Edge UI without
+MP4 download. Representative scenes were inspected, not continuous frame-accurate full
+playback; immediate post-seek screenshots can lag the displayed time. No parity claim.
+The earlier blanket original-video access limitation is no longer applicable to this route.
+
+Audit found the source already contains17tray polylines,26TCS pipe runs with supply/return,
+CDU/loop IDs and estimated DN/design flow,24fittings,and12A/Bbusways. Merged GLB meshes
+lost those individual planning records. Add optional aidc.infrastructure-review/1 plus
+strict native validation and a read-only Infrastructure details picker. Geometry and
+planning inputs are unchanged; this is not installed connectivity. Current12rack-manifold
+upstream ends and5schematic cable paths remain unverified. See GODOT-INFRASTRUCTURE.ko.md.
+
+Two focused TS tests,9headless contract checks,full typecheck/build PASS. Actual repository
+Electron -> Normal Godot handoff PASS, source7c5f977fbea90f0ef1a8d73a699e16ff4f239acaf372a6482e2538bd85ea3173,
+_workspace/infrastructure-review/handoff/2026-11-17T00-43-20-626Z/. Export audit PASS:
+all8767instances,630materials,102images,world transforms,mesh buffers and routing diagnostics
+are exact vsG2am. Only77464bytes of read-only planning metadata added (535363064bytes).
+No CFD solve, mechanical redesign or room-style change. Appearance controls remain next.

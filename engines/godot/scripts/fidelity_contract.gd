@@ -1,6 +1,7 @@
 extends RefCounted
 ## Renderer-neutral handoff validation, before any scene is accepted as current.
 const MAX_SCENE_BYTES: int = 1073741824
+const Infrastructure=preload("res://scripts/fidelity_infrastructure.gd")
 
 static func read_tray_routing(nodes:Array)->Dictionary:
 	var halls:Dictionary={}
@@ -279,4 +280,7 @@ static func read_handoff(path: String) -> Dictionary:
 	manifest.reflections = reflections
 	manifest.analysis = analysis
 	manifest.room = room; manifest.lighting = lighting
+	var infrastructure:Dictionary=Infrastructure.read(gltf.get("nodes",[]),str(embedded_review.get("project",{}).get("hallId","")))
+	if not infrastructure.ok:return infrastructure
+	manifest.infrastructure=infrastructure.record
 	return {"ok": true, "manifest": manifest, "scene_path": scene_path, "scene_bytes": bytes, "gltf": gltf, "cable_colors": palette}

@@ -10,6 +10,7 @@ import type { Hall, HallPrims, Prim } from '@aidc/core';
 import { buswayParts, disposeParts, mergeParts, partsByMat, pipeParts, trayParts } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
+import {infrastructureReview} from './infrastructureReview.ts';
 
 export { CableRuns } from './CableRuns.tsx';
 
@@ -19,6 +20,7 @@ const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapo
 export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; prims: HallPrims | null; rods?: boolean }) {
   const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
+  const review=useMemo(()=>infrastructureReview(prims),[prims]);
   const geo = useMemo(() => {
     const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];
     const out: Record<string, THREE.BufferGeometry | null> = {};
@@ -44,7 +46,7 @@ export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; pri
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
   return (
-    <group>
+    <group userData={{aidcInfrastructure:review}}>
       {Object.entries(geo).map(([k, g]) => (g && mats[k] ? <mesh key={k} name={`infrastructure-${k}`} geometry={g} material={mats[k]} castShadow={detailed} receiveShadow raycast={() => null} /> : null))}
     </group>
   );
