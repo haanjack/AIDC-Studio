@@ -66,6 +66,8 @@ export const CABLE_BUNDLE_BUDGET_PER_HALL = 4000;
 
 export interface CablePath {
   runId: string;
+  /** Every logical run represented by this homogeneous routing bundle. */
+  sourceRunIds?: string[];
   fabric: string;
   count: number;
   radius: number;
@@ -219,15 +221,18 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
   const rowA1 = axisRows.length ? Math.max(...axisRows.map((r) => r.a1)) : L;
 
   // aggregate identical bundles of this hall, keep the heaviest per hall when over budget
-  const agg = new Map<string, CableRun>();
+  const agg = new Map<string, CableRun & {sourceRunIds: string[]}>();
   for (const run of runs) {
     const fa = allById.get(run.fromId)?.hallId;
     const fb = allById.get(run.toId)?.hallId;
     if (fa !== hall.id && fb !== hall.id) continue;
-    const key = `${run.fromId}|${run.toId}|${run.fabric}`;
+    // Display labels can be identical across front-end and storage networks.
+    // Only merge runs with the same service, medium, speed and routing tier.
+    const key = JSON.stringify([run.fromId, run.toId, run.fabric, run.fabricKey ?? null,
+      run.cableTypeId, run.speedGbps ?? null, run.tier ?? null, run.clusterId ?? null]);
     const prev = agg.get(key);
-    if (prev) prev.count += run.count;
-    else agg.set(key, { ...run });
+    if (prev) { prev.count += run.count; if (!prev.sourceRunIds.includes(run.id)) prev.sourceRunIds.push(run.id); }
+    else agg.set(key, { ...run, sourceRunIds: [run.id] });
   }
   let list = [...agg.values()];
   const bundles = list.length;
@@ -257,7 +262,7 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
     const margin = DODGE_MARGIN_M + ((h >>> 11) % 4) * 0.015;
     const push = (raw: Vec3[]) => {
       const points = blockers.length ? dodgeBlockers(raw, blockers, avoid, radius, margin, hall) : raw;
-      paths.push({ runId: run.id, fabric: run.fabric, count: run.count, radius, points: points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 1e-6), tier: run.tier });
+      paths.push({ runId: run.id, sourceRunIds: [...run.sourceRunIds], fabric: run.fabric, count: run.count, radius, points: points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 1e-6), tier: run.tier });
     };
 
     if (!a || !b) {

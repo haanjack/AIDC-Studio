@@ -4217,3 +4217,45 @@ The standalone gallery embeds six unchanged native PNGs. Three view selectors,
 image zoom, both guide links and desktop/narrow layouts passed a local static check.
 Current stored tray tier/carries are absent; displayed planning defaults do not
 establish the site's installed tray separation policy.
+
+## G2ap — audit design connections and retain distinct routing identities (2026-11-17 KST)
+
+User requests verification of connection/cable information and explicitly chooses the
+current design project rather than a separate as-built equipment/cable schedule.
+Add a reusable read-only connectivity review and CLI (`quality:connectivity`) producing
+searchable HTML, full JSON and link/tray/coolant/power CSVs. Reconcile point-to-point
+schedule legs against bundle quantities, aggregate type totals and BOM. The frozen
+project file SHA remains 3b1eaf777495085d02f04a2e506c595e6cf80e6181d85432518f2c26bddcecb4.
+
+Confirmed 1762 active schedule legs (scale-out 752, front-end 370, storage 380, OOB 260),
+all four quantity sources agree by cable type. Registered tray routing covers 1730
+legs; rack-local 13; schematic 19 belonging to 5 backbone routes. These are design
+connection quantities, not installed jacket or breakout-harness procurement counts.
+Per-tray membership counts once per link/tray; do not sum tray counts into a total.
+Physical cable count/fill stay unknown. Confirmed 60 generic server hoses and 76 power
+paths (12 busway, 12 feeder, 52 tapoff); power paths are not PSU-cord quantities.
+
+Found and fixed an identity defect: geometry aggregated by equipment pair and display
+fabric label, collapsing storage into identically named front-end runs. Separate by
+service/type/speed/tier/cluster, retain all source run IDs for homogeneous merged
+bundles, and join rack leads by those IDs. All 380 storage legs now retain routing
+identity. Backbone geometry separates from 56 to 72 paths (67 registered, 5 schematic).
+Project topology, cable schedule/BOM quantities, room defaults and CFD inputs unchanged.
+
+Still exposed: 14 links at 100Gbps on declared 10Gbps UP ports; 45 unmapped management
+endpoints on 19 equipment instances; 1019 shared generic cage positions affect 1516
+links with no verified breakout map. This broader cage count is separate from the
+two unbound local collector diagnostics. All 12 coolant manifold ends have one
+candidate identified by equipment/fitting/run references, but a 0.752–0.826m geometric
+gap remains. Nearest-pipe/name matching does not bind them; no fake connectors,
+ratings, diameters, fill percentages or actual-installed claims are added.
+
+Validation: 25 focused + 42 additional geometry/rack-cable regression tests PASS;
+full typecheck/build PASS. Current Electron -> Normal Godot handoff PASS/closed,
+scene a65676fe0b7ece196a2de198c972f320ca8bb893eee269033fc8dc9eabf36484,
+_workspace/connectivity-review/handoff/2026-11-17T02-28-40-415Z/.
+Read-only report checks retain all 1762 IDs/endpoints/speeds/lengths vs the baseline;
+CSV row counts 1762/17/12/76 and filter counts 14/45/1516/19 PASS. Search, pagination,
+links, desktop/narrow layout PASS. No new CFD solve, FPS, physical harness/clearance,
+as-built inventory or signed-package execution acceptance. Prior galleries/ZIP stay
+frozen older evidence. See GODOT-CONNECTIVITY.ko.md for results and remaining gaps.

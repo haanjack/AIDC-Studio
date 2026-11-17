@@ -76,13 +76,13 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
  const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
  const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');
  const rows=activeRows.filter(row=>(!options.connectionKey||row.connectionKey===options.connectionKey)&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId&&(!selected.size||options.connectionKey||selected.has(e.equipmentId))));
- const hall=project.halls.find(h=>h.id===hallId),routeKey=(a:string,b:string,fabric:string)=>JSON.stringify([a,b,fabric]),anchors=new Map<string,Map<string,Vec3>>();
+ const hall=project.halls.find(h=>h.id===hallId),anchors=new Map<string,Map<string,Vec3>>();
  if(hall&&!options.portsOnly){
   const runs=options.connectionKey?rows.map(row=>({id:row.runId??row.connectionKey,fromId:row.fromEndpoint.equipmentId,toId:row.toEndpoint.equipmentId,fabric:row.fabric,fabricKey:row.fabricKey,cableTypeId:row.cableTypeId,count:1,lengthM:row.lengthM,speedGbps:row.speedGbps,tier:row.tier})):analysis.network.cableRuns;
   const runById=new Map(runs.map(r=>[r.id,r])),geometry=rackCableRoutePaths(hall,project.equipment,runs.filter(r=>r.fromId!==r.toId),project.trays,{allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments});
   for(const path of geometry.paths){const run=runById.get(path.runId);if(!run)continue;const localFrom=equipment.get(run.fromId)?.hallId===hallId,localTo=equipment.get(run.toId)?.hallId===hallId;
-   if(localFrom&&localTo){anchors.set(routeKey(run.fromId,run.toId,run.fabric),new Map([[run.fromId,path.points[0]],[run.toId,path.points.at(-1)!]]));}
-   else anchors.set(routeKey(run.fromId,run.toId,run.fabric),new Map([[localFrom?run.fromId:run.toId,path.points[0]]]));
+   const points=localFrom&&localTo?new Map([[run.fromId,path.points[0]],[run.toId,path.points.at(-1)!]]):new Map([[localFrom?run.fromId:run.toId,path.points[0]]]);
+   for(const id of path.sourceRunIds??[run.id])anchors.set(id,points);
   }
  }
  for(const row of rows)for(const [index,endpoint] of [row.fromEndpoint,row.toEndpoint].entries()){
@@ -109,7 +109,14 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   const peerX=peerPoint?(peerPoint.x-rack.position.x)*right.x+(peerPoint.y-rack.position.y)*right.y:portFace.bank.x;
   const sideSign=(local?portFace.bank.x+peerX:portFace.bank.x)>=0?1:-1;
   const {port,out,sag,side,top,leadGuides}=rackCableLeadSeed({rack,dims:item.dims,socketPoint,portX:portFace.bank.x,rotationDeg:portFace.rotationDeg,exitM:termination.exitM,sideSign,entryZ:end.entry!.z});
-  const anchor=anchors.get(routeKey(row.fromEndpoint.equipmentId,row.toEndpoint.equipmentId,row.fabric))?.get(rack.id);
+  let routeAnchors=anchors.get(row.runId??row.connectionKey);
+  // Older effective rows may omit runId. Accept a structural match only when
+  // every candidate belongs to the same homogeneous path, never by label alone.
+  if(!routeAnchors&&!row.runId){
+   const candidates=analysis.network.cableRuns.filter(r=>r.fromId===row.fromEndpoint.equipmentId&&r.toId===row.toEndpoint.equipmentId&&r.fabric===row.fabric&&r.fabricKey===row.fabricKey&&r.cableTypeId===row.cableTypeId&&r.speedGbps===row.speedGbps&&r.tier===row.tier).map(r=>anchors.get(r.id));
+   if(candidates[0]&&candidates.every(v=>v===candidates[0]))routeAnchors=candidates[0];
+  }
+  const anchor=routeAnchors?.get(rack.id);
   // Both halves of a local patch meet in the same side manager; no trip through an overhead tray.
   // Opposite-face local patches join above the chassis, rather than crossing through its body.
   const oppositeFace=peer?.panel&&peer.device?(face(peer)?.bank.face==='rear')!==(portFace.bank.face==='rear'):false;
