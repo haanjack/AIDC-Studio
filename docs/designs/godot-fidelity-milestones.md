@@ -4295,3 +4295,33 @@ load ratings and code/vendor acceptance remain unverified. Source SHA remains3b1
 26 focused analytical/routing/audit tests PASS, full typecheck PASS. User controls,
 report presentation and saved-setting/app checks are the next milestone. No new
 CFD/FPS/GPU rendering matrix is needed for this numerical planning change.
+
+## G2ar — editable planning controls and review deliverables (2026-11-17 KST)
+
+Expose the preliminary estimator in Network -> Cable schedule in the actual desktop
+app. Show assembly/fanout/spare/order counts, route coverage, peak tray occupancy,
+growth-adjusted occupancy, target and required/planning width. Editable project
+defaults: internal depth, total wall allowance, target fill, growth, stock spare
+rate and diameter per used cable type. Per-tray inside width/depth override them.
+Preview does not modify the project; Save is one undoable update. JSON persistence,
+reload and project-default reset work. Invalid entries remain correctable and block
+saving; read-only collaboration/preview disables editing. Unknown diameters and
+invalid sections remain explicit incomplete results. No nominal geometry change.
+
+Extend quality:connectivity with assumptions-file input and planning-assumptions.json,
+harness-families.csv, harness-assemblies.csv, tray-sizing.csv plus human-readable
+preliminary tables. Preserve all earlier audit records exactly outside the new
+preliminary section. Source/assumption overwrite paths are rejected. Diagrams and
+physics are not modified by scenario assumptions. References are primary NVIDIA
+planning guidance and a Belden Cat6A example, not a selected vendor part or compliance
+certification. See docs/guides/CABLE-SIZING.ko.md.
+
+Final 29 tests across numerical sizing, interval routing, connectivity and UI PASS;
+full typecheck/build PASS (logs and exit records under _workspace/cable-sizing-review).
+Report/CSV checks PASS: 1494 assemblies, 151 spares, 1645 candidates incl. spares,
+4 over-target trays. CLI depth100 scenario halves all fills and keeps quantities;
+invalid assumptions rejected. Desktop actual Electron save/reload/reset PASS with
+original equipment/trays/network/power/cooling and original source file unchanged.
+Default and saved controls visually inspected; headers and responsive field layout
+corrected before final verification. No new GPU/CFD/FPS matrix, signed release or
+installed-inventory claim. Older ZIP/galleries/audit artifacts remain frozen.

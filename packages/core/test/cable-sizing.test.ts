@@ -84,6 +84,8 @@ it('validates saved assumptions and never converts renderer radii into product d
   expect(resolveCablePlanning({trayDepthMm:NaN}).trayDepthMm).toBe(50);
   const f=fixture(),plan=f.run([f.row('a')]);expect(plan.diameterProfiles[0].diameterMm).toBe(3);
   expect(planningCableDiameterMm({kind:'power'} as never)).toBeNull();
+  const missing=f.run([{...f.row('unknown'),cableTypeId:'not-in-catalog'}],[f.route('unknown',0,1)]);
+  expect(missing.summary.unknownDiameterLegs).toBe(1);expect(missing.trayLoads[0].status).toBe('incomplete-diameter');
 });
 
 it('records exact fractions of stored tray segments without changing the path when its direction is reversed',()=>{

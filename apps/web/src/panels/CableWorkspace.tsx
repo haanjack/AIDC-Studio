@@ -1,4 +1,5 @@
 import { CableRoutePreview } from './CableRoutePreview.tsx';
+import {CableSizingPanel} from './CableSizingPanel.tsx';
 import { useMemo, useRef, useState } from 'react';
 import { cableConnectionView, isOpticalCable, exportPhysicalTopology, buildCableSchedule, buildGeneratedCableSchedule, buildSwitchUnits, cableEditFromRow, cableEndpointKey, cablePortInventory, cableScheduleCsv, cableScheduleHtml,
   cableTypes, resolveCablePlan, summarizeCableSchedule, type CableEdit, type CablePlanRow } from '@aidc/core';
@@ -75,6 +76,7 @@ export function CableWorkspace() {
       <Stat label={t('cabling.conflict')} value={num(plan.rows.filter(r=>r.state==='conflict').length)} />
       <Stat label={t('cabling.disabled')} value={num(plan.rows.filter(r=>r.state==='disabled').length)} /></div>
     {plan.topologyChanged && <p className="hint">{t('cabling.topologyEstimate')}</p>}
+    <CableSizingPanel project={project} analysis={analysis}/>
     <div className="row wrap" data-ro-allow><button className="btn primary" onClick={()=>{setFabric('scale-out');setOptical(true);setState('active');setSource('all');setQuery('');reset();const row=plan.rows.find(r=>r.state==='active'&&r.fabricKey==='scale-out'&&isOpticalCable(project,r.cableTypeId));if(row)select(row);else useCableFocus.getState().focus(project.id,'');}}>{t('cabling.optical.preset')}</button><label className="check-row"><input type="checkbox" checked={optical} onChange={e=>{setOptical(e.target.checked);reset();}}/>{t('cabling.optical.only')}</label></div>
     {selected?.state==='active'&&<CableRoutePreview project={project} analysis={analysis} row={selected} onShowPath={()=>showPath(selected)}/>}
     <div className="cable-filters" data-ro-allow>
