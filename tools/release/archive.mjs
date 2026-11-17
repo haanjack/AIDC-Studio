@@ -128,7 +128,7 @@ export function makeZip(dir, outFile, prefix = '') {
     ]);
     out.push(local);
     // external attrs: POSIX mode <<16 (+ MS-DOS directory bit), so permissions survive on POSIX hosts
-    entries.push({ name: nameBuf, crc, comp: stored, raw: isDir ? 0 : data.length, time, date, offset,
+    entries.push({ name: nameBuf, crc, comp: stored, raw: isDir ? 0 : data.length, method: isDir ? 0 : 8, time, date, offset,
       mode: (isDir ? 0o755 : mode) << 16 | (isDir ? 0x10 : 0) });
     offset += local.length;
   };
@@ -151,7 +151,7 @@ export function makeZip(dir, outFile, prefix = '') {
   const cd = [];
   for (const en of entries) {
     cd.push(Buffer.concat([
-      u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(en.raw ? 8 : 0), u16(en.time), u16(en.date), u32(en.crc),
+      u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(en.method), u16(en.time), u16(en.date), u32(en.crc),
       u32(en.comp.length), u32(en.raw), u16(en.name.length), u16(0), u16(0), u16(0), u16(0), u32(en.mode), u32(en.offset), en.name,
     ]));
   }
