@@ -10,6 +10,11 @@ HTML에 이미지와 영상이 포함돼 있어 파일 하나로 열 수 있다.
 [서버 후면 추가 검토](GODOT-REAR-REVIEW.ko.md)에서 확인한다. 아래 이동 측정·영상·ZIP은
 그 보완 전의 검토본으로 보존한다.
 
+추가로 [상부 설비 정보 조회](GODOT-INFRASTRUCTURE.ko.md)와
+[실내 조명·바닥 표현 옵션](GODOT-ROOM-OPTIONS.ko.md)을 구현했다. 두 원본 영상은 Edge에서
+대표 장면을 확인했다. MP4 없이도 원본 비교가 가능하며, 아래의 전체 재생 미확인 표시는
+이전 검토본의 범위로 읽는다.
+
 ## 실행 파일의 현재 상태
 
 [Windows 포터블 ZIP](../../dist-release/aidc-studio-0.1.2-desktop-win64-portable.zip)은 생성됐다.

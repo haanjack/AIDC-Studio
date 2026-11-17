@@ -1,4 +1,5 @@
 extends RefCounted
+const Appearance=preload("res://scripts/fidelity_appearance.gd")
 ## Spatially bounded batches; preserve transforms and source identity for each repeated part.
 
 static func apply(root: Node3D, cell_size_m: float = 2.0) -> Dictionary:
@@ -8,6 +9,8 @@ static func apply(root: Node3D, cell_size_m: float = 2.0) -> Dictionary:
 	for candidate: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var node := candidate as MeshInstance3D
 		before += 1
+		# Floor style overrides must remain isolated from materials on equipment.
+		if Appearance.is_floor(node):continue
 		if not node.mesh or node.skin or not node.visible or node.get_child_count() > 0: continue
 		var eligible: bool = true
 		for surface in range(node.mesh.get_surface_count()):

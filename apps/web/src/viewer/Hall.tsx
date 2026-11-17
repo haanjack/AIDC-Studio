@@ -270,7 +270,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
         <planeGeometry args={[W * 4 + 60, D * 4 + 60, 16, 16]} />
         <meshStandardMaterial color="#15181c" roughness={0.95} />
       </mesh>
-      {floors.map((floor,i)=><mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[floor.cx, floor.z, -floor.cy]} receiveShadow material={floorMat} raycast={() => null}>
+      {floors.map((floor,i)=><mesh key={i} name={`hall-floor-${i}`} userData={{aidcSurface:'floor'}} rotation={[-Math.PI / 2, 0, 0]} position={[floor.cx, floor.z, -floor.cy]} receiveShadow material={floorMat} raycast={() => null}>
         <planeGeometry args={[floor.w, floor.d]} />
       </mesh>)}
       {shell.walls.map((w, i) => (

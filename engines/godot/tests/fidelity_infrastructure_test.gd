@@ -12,5 +12,5 @@ func _initialize()->void:
 	bad=record.duplicate(true);bad.items[0].a.z=NAN;checks.nan=not Infrastructure.valid(bad)
 	var info:Dictionary=Infrastructure.summary(record);checks.counts=int(info.pipe_runs)==record.pipeRuns.size() and int(info.segments.pipe)==record.items.filter(func(i:Dictionary)->bool:return i.kind=="pipe").size()
 	var pipe:Dictionary=record.items.filter(func(i:Dictionary)->bool:return i.kind=="pipe")[0]
-	var description:String=Infrastructure.describe(record,pipe);checks.pipe_details=description.contains("dnMM") and description.contains("flowLpm") and description.contains("CDU:") and description.contains("estimates")
+	var description:String=Infrastructure.describe(record,pipe);checks.pipe_details=description.contains("Design size: DN") and description.contains("L/min") and description.contains("CDU:") and description.contains("estimates")
 	var passed:bool=checks.values().all(func(v:bool)->bool:return v);print(JSON.stringify({"passed":passed,"checks":checks,"summary":info}));quit(0 if passed else 1)

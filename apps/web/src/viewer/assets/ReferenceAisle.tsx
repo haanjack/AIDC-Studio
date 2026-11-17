@@ -83,7 +83,7 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
     {services.map(asset => <group key={asset.kind} name={`reference-${asset.kind}`} position={asset.position} rotation={[0,asset.rotation,0]} dispose={null} userData={{representation:'generic-service-equipment',nominalDimensions:asset.dims,aidcCollision:{size:[asset.dims.w,asset.dims.h,asset.dims.d],center:[0,asset.dims.h/2,0]}}}>
       {asset.model.parts.map((p,i) => <mesh key={i} name={`${asset.kind}-${p.geometry.userData.component}`} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
     </group>)}
-    <mesh name="epoxy-floor" position={[0,-.04,0]} material={materials.floor} receiveShadow castShadow><boxGeometry args={[8.8,.08,7.2]} onUpdate={g=>metricSurfaceUV(g,.6)}/></mesh>
+    <mesh name="epoxy-floor" userData={{aidcSurface:'floor'}} position={[0,-.04,0]} material={materials.floor} receiveShadow castShadow><boxGeometry args={[8.8,.08,7.2]} onUpdate={g=>metricSurfaceUV(g,.6)}/></mesh>
     {Array.from({length:15},(_,i)=><mesh key={`joint-x-${i}`} position={[-4.2+i*.6,.0007,0]}><boxGeometry args={[.002,.001,7.2]}/><meshStandardMaterial color="#566066" roughness={.9}/></mesh>)}
     {Array.from({length:12},(_,i)=><mesh key={`joint-z-${i}`} position={[0,.0007,-3.3+i*.6]}><boxGeometry args={[8.8,.001,.002]}/><meshStandardMaterial color="#566066" roughness={.9}/></mesh>)}
     {[-.72,.72].map(z=><mesh key={z} position={[0,.001,z]}><boxGeometry args={[6.5,.002,.025]}/><meshStandardMaterial color="#d2b24c" roughness={.65}/></mesh>)}

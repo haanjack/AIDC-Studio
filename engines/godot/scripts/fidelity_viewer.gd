@@ -18,6 +18,7 @@ const Ambience = preload("res://scripts/fidelity_ambience.gd")
 const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
 const Textures = preload("res://scripts/fidelity_textures.gd")
 const Infrastructure = preload("res://scripts/fidelity_infrastructure.gd")
+const Appearance = preload("res://scripts/fidelity_appearance.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -77,6 +78,10 @@ var _ambience_volume_control: HSlider
 var _quality_options: OptionButton
 var _gi_options: OptionButton
 var _light_gain: float = 1.0
+var _light_gain_explicit:bool=false
+var _appearance:RefCounted
+var _appearance_directory:String="user://room-appearance"
+var _light_signature:String=""
 var _light_model_requested: String = "auto"
 var _light_model_options: OptionButton
 const LIGHT_MODELS = ["auto", "spot", "area"]
@@ -134,7 +139,8 @@ func _ready() -> void:
 		elif argument.begins_with("--gi="): _gi_requested = argument.trim_prefix("--gi=")
 		elif argument.begins_with("--gi-subdivisions="): _gi_subdivisions = argument.trim_prefix("--gi-subdivisions=").to_int()
 		elif argument.begins_with("--gi-cache="): _gi_cache_directory = argument.trim_prefix("--gi-cache=")
-		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float()
+		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float(); _light_gain_explicit=true
+		elif argument.begins_with("--appearance-settings="): _appearance_directory=argument.trim_prefix("--appearance-settings=")
 		elif argument.begins_with("--light-model="): _light_model_requested = argument.trim_prefix("--light-model=")
 		elif argument.begins_with("--render-scale="): _render_scale = argument.trim_prefix("--render-scale=").to_float()
 		elif argument.begins_with("--anti-aliasing="): _aa_mode = argument.trim_prefix("--anti-aliasing=")
@@ -277,6 +283,9 @@ func _ready() -> void:
 	_apply_camera(initial_pose)
 	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
 	add_child(world)
+	_appearance=Appearance.new();_appearance.configure(imported,manifest.review,_appearance_directory,_capture_path.is_empty())
+	if _light_gain_explicit:_appearance.settings.light_gain=_light_gain
+	_light_gain=float(_appearance.settings.light_gain)
 	_lighting()
 	var batching: Dictionary = Batching.apply(imported,_batch_cell_m)
 	statistics.merge(_inspect(imported), true); statistics.batching = batching
@@ -358,6 +367,8 @@ func _bridge_ready() -> void:
 func _bridge_state(phase: String, extra: Dictionary = {}) -> void:
 	if _bridge_state_path.is_empty() or _bridge_session.is_empty(): return
 	var value := {"schema": "aidc.native-state/1", "sessionId": _bridge_session, "sourceSha256": manifest.get("scene", {}).get("sha256", ""), "phase": phase}
+	if _appearance:value.room_appearance=_appearance.summary()
+	if manifest.has("infrastructure"):value.infrastructure=Infrastructure.summary(manifest.infrastructure)
 	value.merge(extra, true)
 	var temp: String = _bridge_state_path + ".tmp"
 	_write_json(temp, value)
@@ -467,16 +478,19 @@ func _lighting() -> void:
 func _build_lights(quality: String) -> void:
 	var available: bool = RenderingServer.get_current_rendering_method() == "forward_plus" and ClassDB.class_exists("AreaLight3D")
 	var model: String = "area" if available and (_light_model_requested == "area" or (_light_model_requested == "auto" and quality == "high")) else "spot"
-	if model == _active_light_model: return
+	var signature:String=JSON.stringify([model,_light_gain,_appearance.settings.light_color])
+	if signature==_light_signature:return
+	_light_signature=signature
 	for light: Light3D in _light_nodes: light.free()
 	_light_nodes.clear(); _resolved_lights.clear(); _active_light_model = model
 	for spec: Dictionary in _light_specs:
 		var area: bool = model == "area" and spec.has("widthM") and spec.has("depthM")
 		var light: Light3D = ClassDB.instantiate("AreaLight3D") if area else SpotLight3D.new()
 		light.position = Contract.vector(spec.position); light.rotation_degrees.x = -90.0
-		light.light_color = Color(spec.color); light.light_energy = float(spec.get("areaEnergy",spec.energy) if area else spec.energy) * _light_gain
+		var color_:String=_appearance.light_color(str(spec.color))
+		light.light_color = Color(color_); light.light_energy = float(spec.get("areaEnergy",spec.energy) if area else spec.energy) * _light_gain
 		light.shadow_enabled = true
-		var resolved := {"type": "area" if area else "spot", "position": spec.position, "color": spec.color, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": spec.rangeM, "shadow": true}
+		var resolved := {"type": "area" if area else "spot", "position": spec.position, "color": color_, "energy": light.light_energy, "indirect_energy": light.light_indirect_energy, "range": spec.rangeM, "shadow": true}
 		if area:
 			light.set("area_size", Vector2(float(spec.widthM), float(spec.depthM)))
 			light.set("area_range", float(spec.rangeM)); light.set("area_attenuation", 1.0)
@@ -505,9 +519,18 @@ func _request_light_model(value: String) -> void:
 	_light_model_requested = value
 	await _set_profile(profile)
 
+func _request_room_appearance(value:Dictionary)->void:
+	if _gi_preparing or not _capture_path.is_empty() or not _appearance.set_settings(value):return
+	_light_gain=float(_appearance.settings.light_gain)
+	await _set_profile(profile)
+	var saved:bool=_appearance.save();_appearance.sync_ui()
+	if not saved and not _appearance.controls.is_empty():_appearance.controls.status.text="Style applied, but could not save it."
+	features.room_appearance=_appearance.summary()
+
 func _set_profile(value: String) -> void:
 	if _gi_preparing: return
 	_gi_preparing = true
+	if _appearance:_appearance.set_locked(true)
 	if _quality_options: _quality_options.disabled = true
 	if _gi_options: _gi_options.disabled = true
 	if _light_model_options: _light_model_options.disabled = true
@@ -535,6 +558,7 @@ func _set_profile(value: String) -> void:
 	environment.sdfgi_min_cell_size = 0.15
 	var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
 	input.asset_texture_signature=_texture_record.signature
+	if _appearance and not _appearance.gi_signature().is_empty():input.room_surface_override=_appearance.gi_signature()
 	if effective == "voxel" and (not _voxel or _gi_record.get("key") != GI.cache_key(input)):
 		if _voxel: _voxel.free(); _voxel = null
 		if status_label: status_label.text = "Preparing static VoxelGI…"
@@ -555,6 +579,7 @@ func _set_profile(value: String) -> void:
 	features.unresolved_local_collectors = _unresolved_local_collectors.duplicate(true)
 	features.tray_routing = _tray_routing.duplicate(true)
 	features.infrastructure = Infrastructure.summary(manifest.get("infrastructure",{}))
+	features.room_appearance=_appearance.summary()
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
@@ -568,6 +593,7 @@ func _set_profile(value: String) -> void:
 	await RenderingServer.frame_post_draw
 	_reflection.update_mode = ReflectionProbe.UPDATE_ONCE
 	_gi_preparing = false
+	if _appearance:_appearance.set_locked(not _capture_path.is_empty())
 	if _quality_options: _quality_options.disabled = not _capture_path.is_empty()
 	if _light_model_options: _light_model_options.disabled = not _capture_path.is_empty()
 	if _gi_options: _gi_options.disabled = not advanced or not _capture_path.is_empty()
@@ -676,6 +702,7 @@ func _build_ui() -> void:
 	_light_model_options.tooltip_text = "Automatic uses spots in Normal and area fixtures in High.\nSpots reduce GPU cost; area fixtures give broader source-shaped highlights.\nGI, reflections, geometry and 3D resolution keep their own settings.\nArea fixtures require Forward+. An unavailable requested mode falls back to spots."
 	_light_model_options.item_selected.connect(func(index: int): _request_light_model(LIGHT_MODELS[index]))
 	box.add_child(_light_model_options)
+	_appearance.add_controls(box,_request_room_appearance)
 	_tone_options = OptionButton.new()
 	for name_: String in ["Tone · automatic", "Tone · AgX", "Tone · ACES"]: _tone_options.add_item(name_)
 	_tone_options.select(["auto","agx","aces"].find(_tone_map)); _tone_options.disabled = not _capture_path.is_empty()
@@ -914,6 +941,7 @@ func _capture() -> void:
 		"features": features, "statistics": statistics, "output": _capture_path,
 		"gi_cache": _gi_record if features.voxelgi else {}, "resolved_lights": _resolved_lights,
 		"light_gain": _light_gain,
+		"room_appearance":_appearance.summary(),
 		"navigation": {"mode": "walk" if _navigation.walking else "inspection", "eye_height_m": _navigation.EYE_HEIGHT, "declared_envelopes": _navigation.envelope_count, "unavailable_reason": _navigation.reason},
 		"cable_color_codes": cable_colors,
 		"cable_materials": cable_materials,

@@ -4165,16 +4165,55 @@ MP4 download. Representative scenes were inspected, not continuous frame-accurat
 playback; immediate post-seek screenshots can lag the displayed time. No parity claim.
 The earlier blanket original-video access limitation is no longer applicable to this route.
 
-Audit found the source already contains17tray polylines,26TCS pipe runs with supply/return,
-CDU/loop IDs and estimated DN/design flow,24fittings,and12A/Bbusways. Merged GLB meshes
+Audit found the source already contains 17 tray polylines, 26 TCS pipe runs with supply/return,
+CDU/loop IDs and estimated DN/design flow, 24 fittings, and 12 A/B busways. Merged GLB meshes
 lost those individual planning records. Add optional aidc.infrastructure-review/1 plus
 strict native validation and a read-only Infrastructure details picker. Geometry and
-planning inputs are unchanged; this is not installed connectivity. Current12rack-manifold
-upstream ends and5schematic cable paths remain unverified. See GODOT-INFRASTRUCTURE.ko.md.
+planning inputs are unchanged; this is not installed connectivity. Current 12 rack-manifold
+upstream ends and 5 schematic cable paths remain unverified. See GODOT-INFRASTRUCTURE.ko.md.
 
-Two focused TS tests,9headless contract checks,full typecheck/build PASS. Actual repository
-Electron -> Normal Godot handoff PASS, source7c5f977fbea90f0ef1a8d73a699e16ff4f239acaf372a6482e2538bd85ea3173,
+Two focused TS tests, 9 headless contract checks, full typecheck/build PASS. Actual repository
+Electron -> Normal Godot handoff PASS, source 7c5f977fbea90f0ef1a8d73a699e16ff4f239acaf372a6482e2538bd85ea3173,
 _workspace/infrastructure-review/handoff/2026-11-17T00-43-20-626Z/. Export audit PASS:
-all8767instances,630materials,102images,world transforms,mesh buffers and routing diagnostics
-are exact vsG2am. Only77464bytes of read-only planning metadata added (535363064bytes).
+all 8767 instances, 630 materials, 102 images, world transforms, mesh buffers and routing diagnostics
+are exact vs G2am. Only 77464 bytes of read-only planning metadata added (535363064 bytes).
 No CFD solve, mechanical redesign or room-style change. Appearance controls remain next.
+
+## G2ao — optional room style with unchanged source defaults (2026-11-17 KST)
+
+Add Room appearance: light gain 0.25–8 (default 1), original/warm/neutral/cool light
+colour, original/matte/satin/glossy floor and optional floor tint. Apply is explicit;
+Reset restores source defaults. Per-project/hall local settings are validated and
+atomically saved; invalid settings fall back without parse errors. CLI capture
+ignores personal saved style, while explicit light-gain still takes precedence.
+Floor surface overrides clone only floor materials, retain texture maps, preserve
+source materials and restore original overrides exactly. Tagged floor nodes keep
+their identity through batching. Light settings rebuild resolved lights, update GI
+keys; a custom floor signature prevents stale VoxelGI reuse. Probes refresh through
+the existing quality path. Scene defaults and engineering/CFD inputs are unchanged.
+Information labels now include units and design-estimate status. Further audit:
+the current stored tray cableCount is row memberIds.length, not installed cable
+count; no fillRatio is defined. Do not present it as actual cable population/fill.
+
+Actual current app Normal handoff PASS, source c81a298ae2f83a9db98904a8bc337e10117db8dde5ac56ed7c183c2827fae184,
+_workspace/room-options-review/handoff/2026-11-17T00-56-27-512Z/. Export audit PASS:
+only one semantic floor name/tag (+56 bytes); all 8767 mesh buffers, 630 materials,
+102 images, world transforms, infrastructure metadata and routing diagnostics exact.
+Native default summary has lightGain 1/original colours+finish and floor_override false.
+Full typecheck/build PASS. Appearance unit 18 checks PASS; batching identity/world
+transforms PASS on actual Vulkan (dummy renderer not accepted). Actual current
+project controls 20 checks PASS each Forward+ and OpenGL Compatibility, then final
+Forward+ 20 checks PASS after human-readable information labels. Apply, persistence,
+profile retention, reset, isolated material changes, geometry/camera/palette and
+information picker verified. No CFD field attached/solved and no new FPS claim.
+Images are real Godot snapshots, not image edits. Source dimensions/cameras remain.
+Guide GODOT-ROOM-OPTIONS.ko.md and standalone room-options-review/review.html link
+results. Original two YouTube pages are accessible through approved normal browser
+UI and representative scenes inspected; full frame-accurate playback and equivalence
+are not claimed. Windows Application Control signing block and Mac verification
+remain unresolved; older ZIP/gallery/video are preserved, not relabeled as new code.
+
+The standalone gallery embeds six unchanged native PNGs. Three view selectors,
+image zoom, both guide links and desktop/narrow layouts passed a local static check.
+Current stored tray tier/carries are absent; displayed planning defaults do not
+establish the site's installed tray separation policy.

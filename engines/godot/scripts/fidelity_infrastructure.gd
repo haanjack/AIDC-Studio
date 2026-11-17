@@ -76,11 +76,20 @@ static func summary(record:Dictionary)->Dictionary:
 
 static func describe(record:Dictionary,item:Dictionary)->String:
 	var text:String="%s\n%s · %s"%[item.id,str(item.kind).capitalize(),item.system]
-	for key:String in ["tag","sourceId","tier","rowId","podId"]:
-		if item.has(key):text+="\n%s: %s"%[key,item[key]]
+	var names:Dictionary={"tag":"Tag","sourceId":"Source element","tier":"Planning tier","rowId":"Row","podId":"Pod"}
+	for key:String in names:
+		if item.has(key):text+="\n%s: %s"%[names[key],item[key]]
+	text+="\nPlan endpoints (m): (%.3f, %.3f) → (%.3f, %.3f)"%[float(item.a.x),float(item.a.y),float(item.b.x),float(item.b.y)]
 	text+="\nCentreline height %.3f–%.3f m above FFL"%[minf(float(item.a.z),float(item.b.z)),maxf(float(item.a.z),float(item.b.z))]
 	text+="\nEnvelope %.3f × %.3f × %.3f m"%[float(item.envelope.max.x)-float(item.envelope.min.x),float(item.envelope.max.y)-float(item.envelope.min.y),float(item.envelope.max.z)-float(item.envelope.min.z)]
-	for key:String in item.meta:text+="\n%s: %s"%[key,str(item.meta[key])]
+	var meta:Dictionary=item.meta
+	if _number(meta.get("dnMM")):text+="\nDesign size: DN %.0f mm (estimate)"%float(meta.dnMM)
+	if _number(meta.get("flowLpm")):text+="\nDesign flow: %.1f L/min (estimate)"%float(meta.flowLpm)
+	if _number(meta.get("odM")):text+="\nModelled outside diameter: %.3f m"%float(meta.odM)
+	if _number(meta.get("ampacityA")):text+="\nPlanned ampacity: %.0f A (estimate)"%float(meta.ampacityA)
+	var labels:Dictionary={"kind":"Function","part":"Section","runId":"Pipe run","source":"Basis","loopId":"Loop","side":"Power path"}
+	for key:String in labels:
+		if meta.has(key):text+="\n%s: %s"%[labels[key],str(meta[key]).replace("-"," ") if key=="kind" else str(meta[key])]
 	var run_id:String=str(item.meta.get("runId",""))
 	for run:Dictionary in record.pipeRuns:
 		if run.id!=run_id:continue
