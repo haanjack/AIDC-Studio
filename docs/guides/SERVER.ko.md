@@ -1,0 +1,74 @@
+# 서버 실행과 원격 접속
+
+Node.js 24를 사용하고, 처음 한 번 프로젝트 루트에서 `npm ci`를 실행합니다.
+
+## 빌드한 웹 앱과 API를 함께 실행
+
+```sh
+npm run build
+npm run server
+```
+
+기본 주소는 `http://localhost:8787`입니다. 서버는 `127.0.0.1`에 바인딩하므로 이 컴퓨터에서만 접속할 수 있습니다. 종료는 실행 터미널에서 Ctrl+C입니다.
+
+다른 컴퓨터에서 접속하게 하려면 실행 중인 서버를 종료한 뒤 다음 명령으로 실행합니다.
+
+```sh
+npm run server:remote
+```
+
+`0.0.0.0:8787`에서 요청을 받고, 접속할 때는 `http://<서버-IP>:8787`을 사용합니다. 예를 들어 서버 IP가 `192.168.50.75`이면 주소는 `http://192.168.50.75:8787`입니다. `0.0.0.0`은 브라우저 접속 주소가 아닙니다.
+
+포트나 바인딩 주소를 지정할 수도 있습니다.
+
+```sh
+npm run server:remote -- --port 9000
+npm run server -- --host 192.168.50.75 --port 9000
+npm run server -- --help
+```
+
+실행 인자는 환경변수 `HOST`, `PORT`보다 우선합니다. `--remote`는 `HOST` 대신 `0.0.0.0`을 사용하고, `--host`를 함께 지정하면 해당 주소가 우선합니다.
+
+## 수정하면서 개발
+
+두 터미널에서 각각 실행합니다.
+
+```sh
+# 터미널 1: API 서버
+npm run server
+
+# 터미널 2: 웹 개발 서버
+npm run dev
+```
+
+브라우저 주소는 `http://localhost:5173`입니다. 웹 개발 서버가 `/api` 요청을 이 컴퓨터의 API 서버로 전달합니다.
+
+다른 컴퓨터에서도 개발 화면을 확인하려면 터미널 2에서 `npm run dev:remote`를 실행하고 `http://<서버-IP>:5173`에 접속합니다. API 서버는 기본 localhost 모드로 두어도 됩니다.
+
+## 리눅스 서버 배포본
+
+압축을 푼 `aidc-studio` 폴더에서 실행합니다. 빌드와 npm 설치는 필요 없고 Node.js 24가 필요합니다.
+
+```sh
+sh start.sh                         # localhost만 허용
+sh start.sh --remote                # 다른 컴퓨터 접속 허용
+sh start.sh --remote --port 9000
+```
+
+`install.sh`로 설치했다면 `aidc-studio` 또는 `aidc-studio --remote`를 사용합니다.
+
+## Docker Compose
+
+```sh
+docker compose up --build -d         # 호스트의 localhost에만 포트 공개
+AIDC_BIND_HOST=0.0.0.0 docker compose up --build -d  # Linux 셸: 원격 접속 허용
+docker compose down                 # 종료
+```
+
+컨테이너 내부의 서버는 `0.0.0.0`을 유지하며, 호스트에 공개하는 주소를 `AIDC_BIND_HOST`로 선택합니다.
+
+## 인터넷에서 접속
+
+remote 명령은 서버의 네트워크 접속을 허용합니다. 인터넷에서 접속하려면 공인 주소가 있는 서버 또는 공유기 포트 전달·방화벽·리버스 프록시 설정이 별도로 필요합니다. 이 명령만으로 공개 URL이나 HTTPS가 생성되지는 않습니다.
+
+기존의 공유 암호 기능은 `AIDC_SHARED_SECRET` 환경변수로 설정할 수 있습니다. 여러 사람이 같은 서버에 접속하면 서버에 저장된 프로젝트를 함께 사용합니다.

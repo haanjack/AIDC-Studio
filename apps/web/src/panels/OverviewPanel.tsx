@@ -66,10 +66,10 @@ export function OverviewPanel() {
             <button className="btn sm" onClick={() => document.getElementById('overview-design-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('overview.task.issues', { n: s.errors + s.warnings })}</button>
           </div>
         </div>
+      </div>
       <PlanningContext />
       <CapacityCandidates />
       <RackReadiness />
-      </div>
 
       <div className="grid-3" style={{ marginTop: 10 }}>
         <Stat label={t('overview.stat.itLoad')} value={`${fmt2(s.itMW)} MW`} delta={t('overview.stat.facility', { v: fmt2(s.facilityMW) })} />

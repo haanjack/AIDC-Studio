@@ -9,5 +9,5 @@ set "AIDC_DATA_DIR=%CD%\data\projects"
 set "AIDC_PUBLIC_ASSETS=%CD%\apps\web\dist\assets"
 set "AIDC_OPEN=1"
 if not defined PORT set "PORT=8787"
-node apps\server\src\main.ts
+node apps\server\src\main.ts %*
 if errorlevel 1 pause
