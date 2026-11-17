@@ -85,10 +85,25 @@ Ctrl+C in the terminal stops the server. Live data goes to
 
 ## Configuration (environment variables)
 
+The server listens on localhost by default. For access from another computer:
+
+```sh
+sh start.sh                              # http://localhost:8787
+sh start.sh --remote                     # http://<server-IP>:8787
+sh start.sh --remote --port 9000          # http://<server-IP>:9000
+sh start.sh --host 192.168.50.75          # bind a specific local interface
+# After install.sh, the installed command accepts the same options:
+aidc-studio --remote
+```
+
+Windows portable: `start.bat --remote`. CLI `--host` / `--port` override `HOST` / `PORT`;
+`--remote` overrides `HOST`, and an explicit `--host` overrides `--remote`.
+Remote mode enables network listening; a public internet URL and HTTPS require separate routing/hosting configuration.
+
 | variable | default | meaning |
 |---|---|---|
 | `PORT` | `8787` | HTTP port |
-| `HOST` | `0.0.0.0` | bind address |
+| `HOST` | `127.0.0.1` | bind address; `--remote` selects `0.0.0.0` |
 | `AIDC_DATA_DIR` | see below | project store (versions / locks / trash / catalog live in sibling folders) — beats the stored setting |
 
 Project folder precedence: the `AIDC_DATA_DIR` environment variable (Docker, `install.sh` system installs)

@@ -16,9 +16,11 @@ export default defineConfig({
   optimizeDeps: { exclude: ['@aidc/core', '@aidc/thermal'] },
   worker: { format: 'es' },
   server: {
+    host: '127.0.0.1',
     port: 5173,
     proxy: { '/api': { target: API, changeOrigin: true } },
   },
+  preview: { host: '127.0.0.1' },
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 4000,

@@ -8,4 +8,4 @@ export AIDC_PUBLIC_ASSETS="$PWD/apps/web/dist/assets"
 export AIDC_OPEN=1
 : "${PORT:=8787}"
 export PORT
-exec node apps/server/src/main.ts
+exec node apps/server/src/main.ts "$@"

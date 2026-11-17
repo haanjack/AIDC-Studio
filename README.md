@@ -141,6 +141,21 @@ npm run build
 npm run server          # -> http://localhost:8787
 ```
 
+Servers bind to `127.0.0.1` by default. To allow other computers to connect:
+
+```bash
+npm run server:remote                     # built web + API -> http://<server-IP>:8787
+npm run server:remote -- --port 9000       # custom port
+# For frontend development: keep `npm run server` running in another terminal.
+npm run dev:remote                        # web + /api proxy -> http://<server-IP>:5173
+```
+
+Use `npm run server -- --help` for options. `--host` / `--port` override `HOST` / `PORT`;
+`--remote` selects `0.0.0.0`, and an explicit `--host` takes precedence over it.
+Remote mode enables network listening; internet access also requires a reachable server and router/firewall
+or reverse-proxy configuration. It does not create a public URL or HTTPS endpoint.
+한국어 실행 안내: [서버 실행과 원격 접속](docs/guides/SERVER.ko.md).
+
 Optional asset regeneration:
 
 ```bash
@@ -153,6 +168,8 @@ Docker uses a two-stage build and installs only production server dependencies i
 
 ```bash
 docker compose up --build   # -> http://localhost:8787
+# Allow connections to the host's network interfaces (Linux/macOS shell)
+AIDC_BIND_HOST=0.0.0.0 docker compose up --build -d
 ```
 
 Native release packages (no Docker on the target host) are built with `npm run release`:
