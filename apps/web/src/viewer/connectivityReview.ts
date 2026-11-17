@@ -98,7 +98,8 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
         physicalCableCount: null, fillRatio: null};
     });
     const coolant: {
-      equipmentId: string; circuit: 'supply' | 'return'; upstream: 'unbound'; manifoldTop: Vec3;
+      equipmentId: string; circuit: 'supply' | 'return'; upstream: 'unbound'|'planned'; manifoldTop: Vec3;
+      connectionId: string|null; plannedLengthM: number|null;
       candidates: {runId: string; branchEnd: Vec3; gapM: number; cduIds: string[]}[];
     }[] = [];
     let serverHoses = 0;
@@ -121,7 +122,11 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
           const branchEnd = run.points.at(-1)!;
           return {runId: run.id, branchEnd: {...branchEnd}, gapM: distance(top, branchEnd), cduIds: [...run.cduIds]};
         });
-        coolant.push({equipmentId: rack.id, circuit: manifold.circuit, upstream: manifold.upstream, manifoldTop: top, candidates});
+        const connections=(prims?.pipes?.rackConnections??[]).filter(c=>c.equipmentId===rack.id&&c.circuit===manifold.circuit&&c.status==='planned'&&
+          c.points.length>=2&&candidates.length===1&&c.branchRunId===candidates[0].runId&&distance(c.points[0],candidates[0].branchEnd)<1e-6&&distance(c.points.at(-1)!,top)<1e-6);
+        const connection=connections.length===1?connections[0]:undefined;
+        coolant.push({equipmentId: rack.id, circuit: manifold.circuit, upstream:connection?'planned':manifold.upstream, manifoldTop: top, candidates,
+          connectionId:connection?.id??null,plannedLengthM:connection?connection.points.slice(1).reduce((n,p,i)=>n+distance(p,connection.points[i]),0):null});
       }
     }
     const powerPaths = (analysis.power.paths ?? []).filter(path => path.hallId === hallId).map(path => ({
@@ -138,7 +143,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
         uniqueCableIds: new Set(activeLinks.map(link => link.id)).size,
         uniqueConnections: new Set(activeLinks.map(link => link.connectionKey)).size,
         unmappedEndpoints: ends.unknown, sharedCages: sharedCages.length, serverHoses,
-        unboundManifolds: coolant.length, powerPaths: powerPaths.length,
+        unboundManifolds: coolant.filter(c=>c.upstream==='unbound').length, plannedManifolds:coolant.filter(c=>c.upstream==='planned').length, powerPaths: powerPaths.length,
         powerByKind: counts(powerPaths, path => path.kind), projectReconciled: reconciliation.every(type => type.consistent)},
       reconciliation, links, sharedCages, trays, coolant, powerPaths,
       preliminary: estimateCableInstallation(project,analysis,hallId,geometry.paths),

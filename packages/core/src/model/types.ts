@@ -1936,6 +1936,20 @@ export interface PipeNetwork {
   hallId: Id;
   runs: PipeRun[];
   fittings: PipeFitting[];
+  /** Proposed rack-local handoffs, separate from hydraulic runs and installed connectivity. */
+  rackConnections?: RackCoolantConnection[];
+}
+
+export interface RackCoolantConnection {
+  id: string;
+  equipmentId: Id;
+  circuit: 'supply' | 'return';
+  branchRunId: string;
+  status: 'planned';
+  basis: 'equipment-reference-and-circuit';
+  clearance: 'not-verified';
+  radiusM: number;
+  points: Vec3[];
 }
 
 export interface GlossaryTerm {

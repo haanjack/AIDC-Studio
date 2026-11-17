@@ -14,6 +14,7 @@ export function infrastructureReview(prims:HallPrims|null){
    ...(p.rowId?{rowId:p.rowId}:{}),...(p.podId?{podId:p.podId}:{}),
    a:{...p.a},b:{...p.b},envelope:primAabb(p),meta:{...p.meta}})),
   pipeRuns:structuredClone(prims.pipes?.runs??[]),fittings:structuredClone(prims.pipes?.fittings??[]),
+  rackConnections:structuredClone(prims.pipes?.rackConnections??[]),
   limits:{pipeSizing:'planning-estimate',rackManifoldHandoff:'not-verified',cablePopulation:'representative-samples',supportRatings:'not-verified'},
  };
 }

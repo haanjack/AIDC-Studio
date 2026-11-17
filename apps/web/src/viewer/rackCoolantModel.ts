@@ -12,14 +12,14 @@ export function coolantHoseCurve(hose:Exterior['hoses'][number]) {
   return new THREE.CubicBezierCurve3(a,b,c,d);
 }
 
-/** Original exposed service plumbing. Closed upstream caps indicate that this local dressing is unbound. */
+/** Rack-local plumbing. An open upper collar allows the separately planned hall handoff. */
 export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],lookup:(id:string)=>CatalogItem|undefined,detailed:boolean):ModelPart[] {
   const exterior=rackCoolantExterior(item,devices,lookup);
   if(!exterior.hoses.length)return [];
   const buckets=new Map<string,THREE.BufferGeometry[]>();
   const add=(kind:string,g:THREE.BufferGeometry)=>{const list=buckets.get(kind)??[];list.push(g);buckets.set(kind,list);};
-  const cylinder=(kind:string,radius:number,length:number,p:Vec3,n:Vec3,segments=16)=>{
-    const g=new THREE.CylinderGeometry(radius,radius,length,detailed?segments:Math.min(8,segments));
+  const cylinder=(kind:string,radius:number,length:number,p:Vec3,n:Vec3,segments=16,open=false)=>{
+    const g=new THREE.CylinderGeometry(radius,radius,length,detailed?segments:Math.min(8,segments),1,open);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),three(n).normalize()));g.translate(...three(p).toArray());add(kind,g);
   };
   const offset=(p:Vec3,n:Vec3,d:number):Vec3=>({x:p.x+n.x*d,y:p.y+n.y*d,z:p.z+n.z*d});
@@ -38,7 +38,7 @@ export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],
     const {x,y,bottomM,topM,radiusM}=manifold;
     cylinder('metal',radiusM,topM-bottomM,{x,y,z:(topM+bottomM)/2},{x:0,y:0,z:1},20);
     for(const z of [bottomM,topM]){
-      cylinder('metal',radiusM+.002,.010,{x,y,z},{x:0,y:0,z:1},6);
+      cylinder('metal',radiusM+.002,.010,{x,y,z},{x:0,y:0,z:1},6,z===topM);
       ring(manifold.circuit,radiusM+.0005,.0013,{x,y,z:z+(z===bottomM?.008:-.008)},{x:0,y:0,z:1});
     }
     for(const t of [.12,.5,.88]){

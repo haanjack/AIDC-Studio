@@ -45,6 +45,7 @@ it('keeps a manifold unbound even when an unreferenced pipe terminates exactly a
   const original=connectivityReview(project,analysis,hallId,prims),manifold=original.coolant.find(m=>m.candidates.length>0);
   expect(manifold).toBeDefined();
   const changed=structuredClone(prims),candidate=changed.pipes!.runs.find(r=>r.id===manifold!.candidates[0].runId)!;
+  delete changed.pipes!.rackConnections;
   changed.pipes!.runs.push({...structuredClone(candidate),id:'unrelated-pipe-at-the-same-point',points:[{...manifold!.manifoldTop,z:manifold!.manifoldTop.z+.5},{...manifold!.manifoldTop}]});
   const reviewed=connectivityReview(project,analysis,hallId,changed).coolant.find(m=>m.equipmentId===manifold!.equipmentId&&m.circuit===manifold!.circuit)!;
   expect(reviewed.upstream).toBe('unbound');expect(reviewed.candidates).toEqual(manifold!.candidates);

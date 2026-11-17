@@ -50,6 +50,7 @@ export * from './layout/rackPortPanel.ts';
 export * from './layout/serverChassis.ts';
 export * from './layout/compactServerChassis.ts';
 export * from './layout/rackCoolantExterior.ts';
+export * from './layout/rackCoolantConnections.ts';
 // halls lifecycle (add / rename / duplicate / remove) + IP allocation map
 export * from './layout/halls.ts';
 export * from './engines/ipmap.ts';
