@@ -4,6 +4,7 @@ import {
   type CableEndpoint, type HallPrims, type Project, type ProjectAnalysis, type Vec3,
 } from '@aidc/core';
 import {trayCableRoutePaths} from './trayCableRouting.ts';
+import {infrastructureReview} from './infrastructureReview.ts';
 
 const sum = <T,>(items: readonly T[], value: (item: T) => number) => items.reduce((total, item) => total + value(item), 0);
 const counts = <T,>(items: readonly T[], key: (item: T) => string) => {
@@ -112,8 +113,8 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
       serverHoses += exterior.hoses.length;
       const angle = rack.rotationDeg * Math.PI/180;
       for (const manifold of exterior.manifolds) {
-        const top = {x: rack.position.x+Math.cos(angle)*manifold.x-Math.sin(angle)*manifold.y,
-          y: rack.position.y+Math.sin(angle)*manifold.x+Math.cos(angle)*manifold.y,
+        const top = {x: rack.position.x+Math.cos(angle)*manifold.topX-Math.sin(angle)*manifold.y,
+          y: rack.position.y+Math.sin(angle)*manifold.topX+Math.cos(angle)*manifold.y,
           z: (rack.elevation ?? 0)+manifold.topM};
         const system = manifold.circuit === 'supply' ? 'tcs-supply' : 'tcs-return';
         // Equipment references on fittings identify candidates; tags and nearest pipes do not bind them.
@@ -134,6 +135,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
       buswayId: path.buswayId ?? null, equipmentIds: [...(path.equipmentIds ?? [])], lengthM: path.lengthM,
       basis: 'derived-power-path-not-psu-cord' as const,
     }));
+    const maintenance=infrastructureReview(prims??null,project)?.items.filter(i=>i.kind==='service')??[];
     return {schema: 'aidc.connectivity-review/1' as const, projectId: project.id, hallId,
       basis: 'design-schedule-not-installed-inventory' as const, units: 'm' as const, axes: 'hall-z-up' as const,
       summary: {scheduledLinks: active.length, inactiveRows: rows.length-active.length,
@@ -145,7 +147,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
         unmappedEndpoints: ends.unknown, sharedCages: sharedCages.length, serverHoses,
         unboundManifolds: coolant.filter(c=>c.upstream==='unbound').length, plannedManifolds:coolant.filter(c=>c.upstream==='planned').length, powerPaths: powerPaths.length,
         powerByKind: counts(powerPaths, path => path.kind), projectReconciled: reconciliation.every(type => type.consistent)},
-      reconciliation, links, sharedCages, trays, coolant, powerPaths,
+      reconciliation, links, sharedCages, trays, coolant, powerPaths,maintenance,
       preliminary: estimateCableInstallation(project,analysis,hallId,geometry.paths),
       limits: {countUnit: 'point-to-point-schedule-leg', hallScope: 'incident-links-counted-once',
         installedCount: 'unverified', breakoutHarnesses: 'unverified',

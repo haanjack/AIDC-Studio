@@ -22,3 +22,18 @@ it('retains exact planning roles, extents, pipe sizing and loop/CDU identifiers 
 it('omits unavailable records instead of manufacturing an installed network',()=>{
  expect(infrastructureReview(null)).toBeUndefined();
 });
+
+it('transfers catalog service volumes and identifies footprint obstructions without editing the project',()=>{
+ const {project}=createReferenceProject({pods:1,racksPerRow:1,calibrate:false}),hallId=project.halls[0].id;
+ const catalog=resolveCatalog(project),rack=project.equipment.find(e=>catalog.items.get(e.catalogId)?.category==='gpu-rack')!;
+ const prims=withCatalog(catalog,()=>buildHallPrims(project,analyzeProject(project),{hallId,detail:'pod'}));
+ const before=JSON.stringify(project),record=infrastructureReview(prims,project)!;
+ const rear=record.items.find(i=>i.kind==='service'&&i.sourceId===rack.id&&i.meta.kind==='rear')!;
+ expect(rear).toBeDefined();expect(rear.envelope.max.z).toBeGreaterThan(rear.envelope.min.z);
+ expect(rear.meta.source).toBe('catalog-planning-clearance');
+ const changed=structuredClone(project);
+ changed.equipment.push({...structuredClone(rack),id:'service-blocker',position:{x:(rear.a.x+rear.b.x)/2,y:(rear.a.y+rear.b.y)/2}});
+ const obstructed=infrastructureReview(prims,changed)!.items.find(i=>i.id===rear.id)!;
+ expect(obstructed.meta.status).toBe('obstructed');expect(obstructed.meta.blockedBy).toContain('service-blocker');
+ expect(JSON.stringify(project)).toBe(before);
+});

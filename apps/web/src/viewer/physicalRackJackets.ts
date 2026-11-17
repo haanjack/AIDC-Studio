@@ -1,7 +1,7 @@
-import {resolveCatalog,type Project,type RackCableGroup} from '@aidc/core';
+import {resolveCatalog,withCatalog,buildHallPipes,rowGroupsFromEquipment,planRackCoolantNetwork,type Project,type RackCableGroup} from '@aidc/core';
 import {cableLaneAssignment} from './cableLaneAssignment.ts';
 import {packRackServicePassages} from './rackServicePassages.ts';
-import {packRackRoofRoutes,type RackRoofRoute} from './rackRoofRouting.ts';
+import {packRackRoofRoutes,metricCablePath,type RackRoofRoute} from './rackRoofRouting.ts';
 import {physicalJacketPath} from './cableGeometry.ts';
 import {packRackLocalCords,classifyRackLocalCords} from './rackLocalCords.ts';
 import {packRackComputePassages} from './rackComputePassages.ts';
@@ -76,7 +76,12 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
   });
  }
  packSurfaceRoofRoutes(project,jackets.values());
- packRackRoofRoutes(project,[...jackets.values()].filter(j=>!j.serviceRoute),[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])})));
+ const coolant=withCatalog(catalog,()=>project.halls.flatMap(hall=>{
+  if(![...jackets.values()].some(j=>racks.get(j.group.rackId)?.hallId===hall.id&&catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category==='gpu-rack'))return [];
+  const network=planRackCoolantNetwork(project,undefined,buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment)));
+  return (network.rackConnections??[]).map(c=>({rackId:c.equipmentId,radiusM:c.radiusM+.003,path:metricCablePath(c.points.slice(1).map((p,i)=>[c.points[i],p])),signature:JSON.stringify(c)}));
+ }));
+ packRackRoofRoutes(project,[...jackets.values()].filter(j=>!j.serviceRoute),[...coolant,...[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])}))]);
  packNetworkLocalCords(project,jackets.values());
  return jackets;
 }

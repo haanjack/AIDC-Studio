@@ -17,7 +17,7 @@ import { networkRoleSystem, type SystemId } from '../drawings/palette.ts';
 import { blockingKeepouts, clipPolyline, rowGroupsFromEquipment, RACK_CATEGORIES_FOR_ROWS } from '../layout/rows.ts';
 import { buildPowerPlane, resolveBusways } from '../engines/powerPaths.ts';
 import { buildHallPipes } from '../layout/pipes.ts';
-import { rackCoolantConnections } from '../layout/rackCoolantConnections.ts';
+import { planRackCoolantNetwork } from '../layout/rackCoolantConnections.ts';
 import { hallDatums } from './datums.ts';
 import type { LayerId } from './layers.ts';
 import { emptyHallPrims, GridIndex, primsHash, type HallPrims, type Prim } from './prims.ts';
@@ -430,10 +430,9 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
   }
 
   // ── pipes: layout/pipes.ts derived network (G2; integration r4 — the viewer, plans, sections and 411 read this one derivation) ──
-  const pipes = buildHallPipes(project, hall, rows);
-  pipes.rackConnections = rackCoolantConnections(project, analysis, pipes);
+  const pipes = planRackCoolantNetwork(project, analysis, buildHallPipes(project, hall, rows));
   prims.push(...pipePrimsFromNetwork(pod ? pipes : { ...pipes, runs: pipes.runs.filter((r) => r.kind !== 'branch'), fittings: [] }));
-  if(pod)for(const connection of pipes.rackConnections)for(let i=1;i<connection.points.length;i++){
+  if(pod)for(const connection of pipes.rackConnections??[])for(let i=1;i<connection.points.length;i++){
     prims.push({id:`${connection.id}/s${i}`,emitter:'pipe',cls:'IN-overhead',shape:'tube',
       a:{...connection.points[i-1]},b:{...connection.points[i]},halfW:connection.radiusM,halfH:connection.radiusM,
       layer:'pipes',refId:connection.id,system:connection.circuit==='supply'?'cdu-supply':'cdu-return',

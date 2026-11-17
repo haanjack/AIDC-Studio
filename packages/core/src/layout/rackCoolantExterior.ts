@@ -15,12 +15,14 @@ export function rackCoolantExterior(item:CatalogItem,devices:readonly RackDevice
   // Keep the vertical pipe ahead of the internal manager hooks. Side-facing
   // branches let the hose stay in the service volume instead of looping outside.
   const servicePlane=servers.length?Math.max(Math.max(...servers.map(device=>device.frontM))+.080,item.dims.d/2-.0775):0;
-  const manifolds=servers.length?(['supply','return'] as const).map((circuit,i)=>({
-    circuit,side:i===0?-1:1,x:(i===0?-1:1)*(item.dims.w/2-.019),y:servicePlane,
+  const manifolds=servers.length?(['supply','return'] as const).map((circuit,i)=>{
+    const topM=Math.min(item.dims.h-.008,Math.max(item.dims.h-.075,Math.max(...heights)+.020));
+    const neckStartM=Math.max(topM-.09,Math.max(...heights)+.015),offsetFits=topM-neckStartM>=.025;
+    return {circuit,side:i===0?-1:1,x:(i===0?-1:1)*(item.dims.w/2-.019),topX:(i===0?-1:1)*(item.dims.w/2-(offsetFits?.0295:.019)),neckStartM:offsetFits?neckStartM:topM,y:servicePlane,
     bottomM:Math.max(.012,Math.min(.07,Math.min(...heights)-.020)),
-    topM:Math.min(item.dims.h-.008,Math.max(item.dims.h-.075,Math.max(...heights)+.020)),
+    topM,
     radiusM:COOLANT_EXTERIOR.manifoldRadiusM,upstream:'unbound' as const,
-  })):[];
+  };}):[];
   const hoses=servers.flatMap(device=>hybridGpuCoolantPorts(device).map(port=>{
     const manifold=manifolds.find(m=>m.circuit===port.circuit)!;
     const server=rackCoolantSocket(device,port),serverNormal={x:0,y:1,z:0};

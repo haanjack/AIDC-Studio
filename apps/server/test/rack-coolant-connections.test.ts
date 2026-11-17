@@ -1,5 +1,5 @@
 import {beforeAll,expect,it} from 'vitest';
-import {analyzeProject,buildHallPrims,createReferenceProject,rackCoolantConnections,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
+import {analyzeProject,buildHallPrims,buildHallPipes,rowGroupsFromEquipment,planRackCoolantNetwork,createReferenceProject,rackCoolantConnections,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
 import {connectivityReview} from '../../web/src/viewer/connectivityReview.ts';
 import {infrastructureReview} from '../../web/src/viewer/infrastructureReview.ts';
 let project:Project,analysis:ProjectAnalysis;
@@ -20,6 +20,9 @@ it('joins referenced supply/return endpoints exactly and preserves hydraulic run
     expect(c.points.at(-1)).toEqual(inspected.manifoldTop);
     expect(inspected.upstream).toBe('planned');expect(inspected.plannedLengthM).toBeGreaterThan(inspected.candidates[0].gapM);
     expect(prims.prims.filter(p=>p.refId===c.id)).toHaveLength(c.points.length-1);
+    const landing=c.points.at(-2)!;
+    expect(landing.x).toBe(c.points.at(-1)!.x);expect(landing.y).toBe(c.points.at(-1)!.y);
+    expect(landing.z).toBeGreaterThan(c.points.at(-1)!.z);
     expect(c.points.every(p=>Object.values(p).every(Number.isFinite))).toBe(true);
   }
   expect(infrastructureReview(prims)?.rackConnections).toEqual(net.rackConnections);
@@ -49,4 +52,19 @@ it('keeps obstructed handoffs unresolved instead of drawing through a shaft',()=
   const connection=net.rackConnections![0],point=connection.points[16],changed=structuredClone(project);
   changed.halls[0].keepouts.push({id:'connection-shaft',kind:'shaft',rect:{x:point.x-.03,y:point.y-.03,w:.06,d:.06}});
   expect(rackCoolantConnections(changed,analysis,net).find(c=>c.id===connection.id)).toBeUndefined();
+});
+
+it('separates inlet geometry while retaining every hydraulic identity, size, flow and fitting elevation',()=>{
+ const hall=project.halls[0],network=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment)),before=JSON.stringify(network);
+ const planned=planRackCoolantNetwork(project,analysis,network);
+ expect(JSON.stringify(network)).toBe(before);
+ expect(planned.runs.map(({points,...r})=>r)).toEqual(network.runs.map(({points,...r})=>r));
+ expect(planned.fittings.map(({at,...f})=>f)).toEqual(network.fittings.map(({at,...f})=>f));
+ for(const [i,f]of planned.fittings.entries()){
+  expect(f.at.z).toBe(network.fittings[i].at.z);
+  const run=planned.runs.find(r=>r.id===f.runId);
+  if(run?.kind!=='branch')continue;
+  const a=run.points[0],b=run.points.at(-1)!,t=(f.at.z-a.z)/(b.z-a.z);
+  expect(f.at.x).toBeCloseTo(a.x+(b.x-a.x)*t,7);expect(f.at.y).toBeCloseTo(a.y+(b.y-a.y)*t,7);
+ }
 });

@@ -24,16 +24,30 @@ export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|
       if(candidates.length!==1)continue;
       const branch=candidates[0],start=branch.points.at(-1);
       if(!start||branch.points.length<2)continue;
-      const end:Vec3={x:rack.position.x+Math.cos(angle)*manifold.x-Math.sin(angle)*manifold.y,
-        y:rack.position.y+Math.sin(angle)*manifold.x+Math.cos(angle)*manifold.y,z:(rack.elevation??0)+manifold.topM};
+      const end:Vec3={x:rack.position.x+Math.cos(angle)*manifold.topX-Math.sin(angle)*manifold.y,
+        y:rack.position.y+Math.sin(angle)*manifold.topX+Math.cos(angle)*manifold.y,z:(rack.elevation??0)+manifold.topM};
       const prior=branch.points.at(-2)!,length=Math.hypot(start.x-prior.x,start.y-prior.y,start.z-prior.z);
       if(!Number.isFinite(length)||length<1e-6||![start.x,start.y,start.z,end.x,end.y,end.z].every(Number.isFinite))continue;
-      const a={...start},b={x:start.x+(start.x-prior.x)/length*.04,y:start.y+(start.y-prior.y)/length*.04,z:start.z+(start.z-prior.z)/length*.04};
-      const c={...end,z:Math.max(start.z,end.z)+.16},d=end;
-      const points=Array.from({length:33},(_,i)=>{const t=i/32,u=1-t;return {
-        x:u**3*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t**3*d.x,
-        y:u**3*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t**3*d.y,
-        z:u**3*a.z+3*u*u*t*b.z+3*u*t*t*c.z+t**3*d.z};});
+      // Complete the horizontal move above the roof before entering its open side gutter.
+      const landing={...end,z:Math.max((rack.elevation??0)+item.dims.h+(manifold.circuit==='supply'?.015:.17),end.z+.06)};
+      // Cross the roof on its centre, then turn across the front service strip.
+      // A diagonal would cut through the network side risers.
+      const middle={x:end.x-Math.cos(angle)*manifold.topX,y:end.y-Math.sin(angle)*manifold.topX,z:landing.z};
+      const offset=(start.x-rack.position.x)*Math.cos(angle)+(start.y-rack.position.y)*Math.sin(angle);
+      const detour=manifold.circuit==='return'?.18:0;
+      const behind={x:start.x-Math.sin(angle)*detour,y:start.y+Math.cos(angle)*detour,z:landing.z};
+      const back={x:behind.x-Math.cos(angle)*offset,y:behind.y-Math.sin(angle)*offset,z:landing.z};
+      const vertices=[{...start},{...start,z:landing.z},...(detour?[behind]:[]),back,middle,landing,{...end}];
+      const distance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+      const mix=(a:Vec3,b:Vec3,t:number):Vec3=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
+      const points:Vec3[]=[{...start}];
+      for(let i=1;i<vertices.length-1;i++){
+        const p=vertices[i],before=vertices[i-1],after=vertices[i+1],cut=Math.min(.025,distance(p,before)/3,distance(p,after)/3);
+        if(cut<1e-8)continue;
+        const a=mix(p,before,cut/distance(p,before)),b=mix(p,after,cut/distance(p,after));points.push(a);
+        for(let j=1;j<=12;j++){const t=j/12;points.push(mix(mix(a,p,t),mix(p,b,t),t));}
+      }
+      points.push({...end});
       if(points.some(p=>p.x<.012||p.x>hall.width-.012||p.y<.012||p.y>hall.depth-.012))continue;
       // Slab test on each sampled tube segment, including its radius and a 20 mm planning margin.
       const blocked=blockingKeepouts(hall.keepouts??[],.032).some(rect=>points.slice(1).some((q,i)=>{
@@ -51,4 +65,27 @@ export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|
     }
   }
   return result;
+}
+
+/** Separate the two rack inlets before the last handoff; hydraulic sizes/flow stay unchanged.
+ * Existing branch fittings follow the shifted branch at their original elevation. */
+export function planRackCoolantNetwork(project:Project,analysis:ProjectAnalysis|null|undefined,network:PipeNetwork):PipeNetwork {
+  const selected=rackCoolantConnections(project,analysis,network),offsets=new Map<string,{x:number;y:number;start:Vec3;end:Vec3}>();
+  for(const connection of selected){
+    const rack=project.equipment.find(e=>e.id===connection.equipmentId)!,angle=rack.rotationDeg*Math.PI/180;
+    const branch=network.runs.find(r=>r.id===connection.branchRunId)!,start=branch.points[0],end=branch.points.at(-1)!;
+    const sign=connection.circuit==='supply'?-1:1;
+    offsets.set(branch.id,{x:Math.cos(angle)*sign*.045,y:Math.sin(angle)*sign*.045,start,end});
+  }
+  const runs=network.runs.map(run=>{
+    const offset=offsets.get(run.id);if(!offset)return run;
+    return {...run,points:run.points.map((p,i)=>i===run.points.length-1?{...p,x:p.x+offset.x,y:p.y+offset.y}:{...p})};
+  });
+  const fittings=network.fittings.map(f=>{
+    const offset=f.runId?offsets.get(f.runId):undefined;if(!offset)return f;
+    const dz=offset.end.z-offset.start.z,t=dz?Math.max(0,Math.min(1,(f.at.z-offset.start.z)/dz)):1;
+    return {...f,at:{...f.at,x:f.at.x+offset.x*t,y:f.at.y+offset.y*t}};
+  });
+  const planned={...network,runs,fittings};
+  return {...planned,rackConnections:rackCoolantConnections(project,analysis,planned)};
 }

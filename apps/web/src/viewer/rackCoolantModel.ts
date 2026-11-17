@@ -35,11 +35,17 @@ export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],
     for(const d of [.027,.031,.035,.039])ring('boot',.0072,.00065,offset(p,n,d),n);
   };
   for(const manifold of exterior.manifolds){
-    const {x,y,bottomM,topM,radiusM}=manifold;
-    cylinder('metal',radiusM,topM-bottomM,{x,y,z:(topM+bottomM)/2},{x:0,y:0,z:1},20);
+    const {x,topX,y,bottomM,topM,radiusM}=manifold,neckM=Math.max(bottomM,manifold.neckStartM);
+    cylinder('metal',radiusM,neckM-bottomM,{x,y,z:(neckM+bottomM)/2},{x:0,y:0,z:1},20);
+    if(topM-neckM>1e-6){
+      const handle=Math.min(.03,(topM-neckM)/3);
+      const neck=new THREE.CubicBezierCurve3(three({x,y,z:neckM}),three({x,y,z:neckM+handle}),three({x:topX,y,z:topM-handle}),three({x:topX,y,z:topM}));
+      add('metal',new THREE.TubeGeometry(neck,24,radiusM,detailed?20:8,false));
+    }
     for(const z of [bottomM,topM]){
-      cylinder('metal',radiusM+.002,.010,{x,y,z},{x:0,y:0,z:1},6,z===topM);
-      ring(manifold.circuit,radiusM+.0005,.0013,{x,y,z:z+(z===bottomM?.008:-.008)},{x:0,y:0,z:1});
+      const capX=z===topM?topX:x;
+      cylinder('metal',radiusM+.002,.010,{x:capX,y,z},{x:0,y:0,z:1},6,z===topM);
+      ring(manifold.circuit,radiusM+.0005,.0013,{x:capX,y,z:z+(z===bottomM?.008:-.008)},{x:0,y:0,z:1});
     }
     for(const t of [.12,.5,.88]){
       const z=bottomM+(topM-bottomM)*t;

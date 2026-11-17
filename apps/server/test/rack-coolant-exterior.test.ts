@@ -77,6 +77,8 @@ it('extends each manifold to cover a GPU drawer installed at the very top of the
   for(const hose of exterior.hoses){
     const manifold=exterior.manifolds.find(m=>m.circuit===hose.circuit)!;
     expect(manifold.topM).toBeGreaterThan(hose.tap.z);expect(manifold.topM+.005).toBeLessThan(item.dims.h);
+    // A topmost populated drawer leaves no neck space; retain its straight manifold/tap interface.
+    expect(manifold.topX).toBe(manifold.x);expect(manifold.neckStartM).toBe(manifold.topM);
   }
 });
 

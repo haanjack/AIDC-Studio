@@ -6,7 +6,7 @@ import { useDetailedGraphics } from './GraphicsDetail.tsx';
 // viewer-side row detection and fallback derivation are gone (G1).
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { Hall, HallPrims, Prim } from '@aidc/core';
+import type { Hall, HallPrims, Prim,Project } from '@aidc/core';
 import { buswayParts, disposeParts, mergeParts, partsByMat, pipeParts, trayParts } from './geometry/primMeshes.ts';
 import { usePrimSubset } from './geometry/usePrims.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
@@ -17,10 +17,10 @@ export { CableRuns } from './CableRuns.tsx';
 const OVERHEAD = new Set<Prim['emitter']>(['tray', 'drop', 'busway', 'tapoff', 'pipe', 'fitting']);
 const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapoff' && p.shape !== 'box');
 
-export function Trays({ hall, prims, rods: showRods = false }: { hall: Hall; prims: HallPrims | null; rods?: boolean }) {
+export function Trays({ hall, prims, project, rods: showRods = false }: { hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean }) {
   const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
-  const review=useMemo(()=>infrastructureReview(prims),[prims]);
+  const review=useMemo(()=>infrastructureReview(prims,project),[prims,project]);
   const geo = useMemo(() => {
     const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];
     const out: Record<string, THREE.BufferGeometry | null> = {};

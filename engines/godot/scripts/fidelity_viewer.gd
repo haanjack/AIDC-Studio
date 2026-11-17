@@ -664,6 +664,33 @@ func _apply_focus() -> void:
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
 
+var _infrastructure_outline: MeshInstance3D
+func _locate_infrastructure(item:Dictionary)->void:
+	if is_instance_valid(_infrastructure_outline):
+		_infrastructure_outline.queue_free();_infrastructure_outline=null
+	if item.is_empty():return
+	var lo:Dictionary=item.envelope.min;var hi:Dictionary=item.envelope.max
+	var low:=Vector3(float(lo.x),float(lo.z),-float(hi.y));var high:=Vector3(float(hi.x),float(hi.z),-float(lo.y))
+	var corners:Array[Vector3]=[]
+	for x:int in 2:
+		for y:int in 2:
+			for z:int in 2:corners.append(Vector3(high.x if x else low.x,high.y if y else low.y,high.z if z else low.z))
+	var mesh:=ImmediateMesh.new();var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color=Color("ffbc70") if item.meta.get("status")=="obstructed" else Color("64ded8");material.no_depth_test=true
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
+	for i:int in 8:
+		for bit:int in [1,2,4]:
+			if (i&bit)==0:mesh.surface_add_vertex(corners[i]);mesh.surface_add_vertex(corners[i|bit])
+	mesh.surface_end();_infrastructure_outline=MeshInstance3D.new();_infrastructure_outline.mesh=mesh;_infrastructure_outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(_infrastructure_outline)
+	var center:Vector3=(low+high)/2;var direction:Vector3=(camera.global_position-center).normalized()
+	if direction.length_squared()<.1:direction=Vector3(1,.6,1).normalized()
+	# Inspect overhead services from above the cabinet instead of behind its front fascia.
+	if item.kind in ["pipe","tray","busway","drop","fitting"] and center.y>1.5:
+		direction.y=maxf(.55,absf(direction.y));direction=direction.normalized()
+	if _navigation:_navigation.set_walk(false)
+	var distance:float=maxf(1.2,(high-low).length()*.5/sin(deg_to_rad(25.0))*1.15)
+	_apply_camera({"position":[center.x+direction.x*distance,center.y+direction.y*distance,center.z+direction.z*distance],"target":[center.x,center.y,center.z],"up":[0,1,0],"verticalFovDeg":50,"nearM":.02,"farM":3000})
+
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
 	var panel := PanelContainer.new(); panel.position = Vector2(14, 14); ui.add_child(panel)
@@ -674,7 +701,7 @@ func _build_ui() -> void:
 	resize_panel.call(); get_viewport().size_changed.connect(resize_panel)
 	var box := VBoxContainer.new(); box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
-	Infrastructure.add_controls(box,manifest.get("infrastructure",{}))
+	Infrastructure.add_controls(box,manifest.get("infrastructure",{}),_locate_infrastructure if _capture_path.is_empty() else Callable())
 	if not _port_speed_issues.is_empty():
 		var port_warning := Label.new(); port_warning.text = "%d links exceed their declared port speed.\nCheck the network design." % _port_speed_issues.size()
 		port_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; port_warning.add_theme_color_override("font_color",Color("ffbc70")); box.add_child(port_warning)
