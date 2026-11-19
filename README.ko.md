@@ -4,9 +4,9 @@
 
 [English](README.md) · [0.1.3 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3) · [0.1.3 변경 사항](docs/guides/RELEASE-0.1.3.ko.md) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![MI355X 상면의 2D 도면과 3D 화면에 같은 랙이 선택된 모습](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4)
+[![MI355X 상면의 2D 도면과 3D 화면에 같은 랙이 선택된 모습](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4)
 
-[DeepSeek 설계 과정 영상 보기 (영문 MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4) · DGX B300, GB300 NVL72, MI355X, Helios 랙을 비교합니다. MI355X 512 GPU 상면을 배치한 뒤 DeepSeek-R1 추론 성능을 추정하고, 워크로드에 따른 전력·열수지와 0.2 m 격자의 공기 온도 분포를 살펴봅니다. [짧은 냉각 해석 영상](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
+[DeepSeek 설계 과정 영상 보기 (영문 캡션, MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4) · DGX B300, GB300 NVL72, MI355X, Helios 랙의 전면을 비교합니다. MI355X 512 GPU 상면을 배치한 뒤 DeepSeek-R1 추론 성능을 추정하고, 워크로드에 따른 전력·열수지와 0.2 m 격자의 공기 온도 분포를 살펴봅니다. [짧은 냉각 해석 영상](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
 
 | 공기 온도 분포 (CFD-lite 0.2 m 격자) | 수랭 배관망 유량 |
 | --- | --- |
