@@ -4,11 +4,11 @@
 
 [한국어](README.ko.md) · [Download v0.1.3](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3) · [What’s new](docs/guides/RELEASE-0.1.3.md) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![AIDC Studio showing the MI355X data hall in a split 2D and 3D workspace, with the same rack selected in both views](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
+[![AIDC Studio showing the MI355X data hall in a split 2D and 3D workspace, with the same rack selected in both views](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4)
 
-[Watch the English demo (MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4) · In the 512-GPU MI355X sample, inspect a rack in 2D and 3D, run both cooling studies and view the results in the hall model. The recording is silent.
+[Watch the DeepSeek design workflow (MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4) · Compare DGX B300, GB300 NVL72, MI355X and Helios racks. Then lay out a 512-GPU MI355X hall, estimate DeepSeek-R1 inference performance, use the workload to calculate power and heat balance, and run a 0.2 m CFD-lite study. [Short cooling demo](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
 
-| Air temperature (CFD-lite) | Liquid cooling hydraulics |
+| Air temperature (0.2 m CFD-lite grid) | Liquid cooling hydraulics |
 | --- | --- |
 | [![An air temperature slice through the MI355X hall, with the hottest region between the rack rows](docs/images/product-cfd.jpg)](docs/images/product-cfd.jpg) | [![The MI355X rack and CDU piping coloured by calculated coolant flow rate](docs/images/product-liquid-hydraulics.jpg)](docs/images/product-liquid-hydraulics.jpg) |
 

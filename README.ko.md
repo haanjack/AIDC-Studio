@@ -4,11 +4,11 @@
 
 [English](README.md) · [0.1.3 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3) · [0.1.3 변경 사항](docs/guides/RELEASE-0.1.3.ko.md) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![MI355X 상면의 2D 도면과 3D 화면에 같은 랙이 선택된 모습](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
+[![MI355X 상면의 2D 도면과 3D 화면에 같은 랙이 선택된 모습](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4)
 
-[영문 UI 조작 영상 보기 (MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4) · MI355X 512 GPU 예제에서 2D와 3D로 랙을 살펴보고, 공기와 수랭 해석을 실행해 결과를 3D 화면에서 확인합니다. 소리 없이 화면 조작만 담았습니다.
+[DeepSeek 설계 과정 영상 보기 (영문 MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow.mp4) · DGX B300, GB300 NVL72, MI355X, Helios 랙을 비교합니다. MI355X 512 GPU 상면을 배치한 뒤 DeepSeek-R1 추론 성능을 추정하고, 워크로드에 따른 전력·열수지와 0.2 m 격자의 공기 온도 분포를 살펴봅니다. [짧은 냉각 해석 영상](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
 
-| 공기 온도 분포 (CFD-lite) | 수랭 배관망 유량 |
+| 공기 온도 분포 (CFD-lite 0.2 m 격자) | 수랭 배관망 유량 |
 | --- | --- |
 | [![MI355X 상면에서 두 랙 열 사이의 온도가 높게 표시된 공기 온도 단면](docs/images/product-cfd.jpg)](docs/images/product-cfd.jpg) | [![계산된 냉각수 유량에 따라 색을 입힌 MI355X 랙과 CDU 배관](docs/images/product-liquid-hydraulics.jpg)](docs/images/product-liquid-hydraulics.jpg) |
 
