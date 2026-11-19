@@ -51,8 +51,8 @@ export function ProjectTopbar() {
   const projectAdmin = useApp((s) => s.projectAdmin);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
   const trashCount = useApp((s) => s.trash.length);
-  const projectId = useApp((s) => s.project.id);
-  const projectName = useApp((s) => s.project.name);
+  const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
+  const projectName = useApp((s) => s.projectLoading?.name ?? s.project.name);
   const openDialog = useProjectDialog((s) => s.open);
   const tooltip = useTooltip();
 
@@ -97,6 +97,7 @@ export function ProjectTopbar() {
           e.currentTarget.value = projectId;
           const action = projectMenuAction(v);
           if (action) {
+            if (useApp.getState().projectLoading) void useApp.getState().openProject(useApp.getState().project.id);
             if (action === 'trash') void useApp.getState().refreshTrash();
             openDialog({ kind: action });
             return;
@@ -169,7 +170,7 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
   return <p className="hint project-name-error" role="alert" style={{ margin: 0 }}>{t('project.toast.failed', { msg: result.message })}</p>;
 }
 
-type StartingPoint = 'empty' | 'example' | 'copy';
+type StartingPoint = 'empty' | 'example';
 
 function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
   const { t, num } = useI18n();
@@ -181,8 +182,9 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
   const defaultFor = (s: StartingPoint, id: GpuExampleId, count: number) => {
-    if (s === 'copy') return copyProjectName(current.name, taken, t('project.saveAs.copyWord'));
-    const name = s === 'empty' ? t('project.new.defaultEmpty') : t('project.new.defaultGpuExample', { model: findGpuExample(id)!.name, gpus: num(count) });
+    const supplyKW = gpuExampleSizing(id, count).supplyKW;
+    const e=findGpuExample(id)!;
+    const name = s === 'empty' ? t('project.new.defaultEmpty') : t(e.accelerator?'project.new.defaultOtherExample':'project.new.defaultGpuExample', { model: `${e.name}${supplyKW ? ` · ${supplyKW / 1000}MW` : ''}`, gpus: num(count) });
     return uniqueProjectName(name, taken);
   };
   const defaultHallFor = (s: StartingPoint) => t(s === 'empty' ? 'project.new.defaultHall' : 'project.new.defaultExampleHall');
@@ -197,7 +199,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const [edited, setEdited] = useState(false);
   const [hallName, setHallName] = useState(() => defaultHallFor(initialStart));
   const [hallEdited, setHallEdited] = useState(false);
-  const hallNameInvalid = start !== 'copy' && (!hallName.trim() || hallName.trim().length > 160);
+  const hallNameInvalid = !hallName.trim() || hallName.trim().length > 160;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Extract<ProjectActionResult, { ok: false }> | null>(null);
   const localErr = projectNameError(name, others);
@@ -229,7 +231,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
     const r = await newProject({
       name, template,
       ...(start === 'example' ? { gpuExampleId, gpuCount } : {}),
-      ...(start !== 'copy' ? { hallName: hallName.trim() } : {}),
+      hallName: hallName.trim(),
       ...(start === 'empty' ? { preset } : {}),
     });
     setBusy(false);
@@ -239,18 +241,17 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
     { id: 'empty', label: t('project.new.tplEmpty'), hint: t('project.new.tplEmptyHint') },
     { id: 'example', label: t('project.new.tplReference'), hint: t('project.new.tplReferenceHint') },
-    { id: 'copy', label: t('project.new.tplCopy'), hint: t('project.new.tplCopyHint', { name: current.name }) },
   ];
   return (
     <form ref={ref} className="modal project-modal" role="dialog" aria-modal="true" aria-labelledby="project-new-title" data-project-dialog="new" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <h2 id="project-new-title">{t('project.new.title')}</h2>
       <NameInput id="project-new-name" value={name} onChange={(v) => { setName(v); setEdited(true); setFailed(null); }} error={err} showEmpty={edited}
         suggestion={failed?.suggestion ?? uniqueProjectName(name, taken)} onSuggestion={(v) => { setName(v); setEdited(true); setFailed(null); }} />
-      {start !== 'copy' && <div className="field">
+      <div className="field">
         <label htmlFor="project-new-hall-name">{t('project.new.hallName')}</label>
         <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
         {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
-      </div>}
+      </div>
       <fieldset className="project-start" data-project-start disabled={busy}>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
@@ -266,19 +267,24 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
           <div className="field" data-project-example>
             <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
             <select id="project-new-example" value={gpuExampleId} disabled={busy} onChange={(event) => pickExample(event.target.value as GpuExampleId)}>
-              {GPU_EXAMPLES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {(['architecture','equipment-spec','other'] as const).map(group=><optgroup key={group} label={t(`project.new.exampleGroup.${group}`)}>
+                {GPU_EXAMPLES.filter(item=>(item.accelerator??item.referenceKind??'architecture')===group).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+              </optgroup>)}
             </select>
           </div>
           <div className="field" data-project-gpu-count>
-            <label htmlFor="project-new-gpu-count">{t('project.new.gpuCount')}</label>
+            <label htmlFor="project-new-gpu-count">{t(example.accelerator?'project.new.acceleratorCount':'project.new.gpuCount')}</label>
             <select id="project-new-gpu-count" value={gpuCount} disabled={busy} onChange={(event) => pickGpuCount(Number(event.target.value))}>
               {example.sizes.map((count) => {
                 const size = gpuExampleSizing(example.id, count);
-                return <option key={count} value={count}>{num(count)} GPU{size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}</option>;
+                return <option key={count} value={count}>{size.supplyKW ? t('project.new.capacitySize',{mw:size.supplyKW/1000,racks:num(size.racks),gpus:num(count)}) : `${num(count)} ${example.accelerator?t('project.new.acceleratorUnit'):'GPU'}${size.clusterScale ? ` · Arista ${size.clusterScale.extension?t('project.new.extensionLimit'):`Fig. ${size.clusterScale.figure}`} · ${size.clusterScale.planes}×${800/size.clusterScale.planesPerNic}G` : ''}${size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}`}</option>;
               })}
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
+          {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
+          {sizing.supplyKW&&<p className="hint" data-project-supply-hint>{t('project.new.supplyHint',{mw:sizing.supplyKW/1000})}</p>}
+          {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t('project.new.heliosClusterHint')}</p>}
           <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
           <p className="hint">{t('project.new.gpuExampleHint')}</p>
         </div>
@@ -595,6 +601,14 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
 }
 
 // ─────────── Site panel: project identity ───────────
+
+export function ProjectSaveCopyButton(){
+  const {t}=useI18n();
+  const available=useApp(s=>!s.atHome&&s.serverOnline&&s.projectAdmin&&!s.projectLoading);
+  const open=useProjectDialog(s=>s.open);
+  return available?<button className="btn ghost sm" data-save-copy aria-label={t('project.section.saveAs')} title={t('project.section.saveAs')}
+    onClick={()=>open({kind:'saveAs'})}><Icon name="copy" size={15}/></button>:null;
+}
 
 /** Project name (rename, autosaved, unique) · client · description · 'Save as new project…'. */
 export function ProjectIdentitySection() {

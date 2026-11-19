@@ -51,10 +51,12 @@ describe('3D graphics preferences', () => {
 
   it('opens settings inside the native analysis dialog top layer', () => {
     const host = document.createElement('dialog');
-    host.setAttribute('data-analysis-window', ''); host.setAttribute('open', ''); document.body.append(host);
+    host.setAttribute('data-analysis-window', ''); host.setAttribute('open', '');
+    const workspace = document.createElement('div');
+    workspace.setAttribute('data-analysis-workspace', ''); host.append(workspace); document.body.append(host);
     useSettings.setState({ tab: 'graphics' });
     const view = render(<SettingsDialog />);
-    expect(host.querySelector('[data-graphics-settings]')).not.toBeNull();
+    expect(host.querySelector('[data-analysis-workspace] [data-graphics-settings]')).not.toBeNull();
     view.unmount(); host.remove();
   });
 });

@@ -1,5 +1,7 @@
 // I18N sweep A — site panel (English).
 const site: Record<string, string> = {
+  'site.hall.facilitySupply': 'Planned facility supply capacity',
+  'site.hall.facilitySupplyHint': 'Total supply limit including cooling and electrical losses, compared with estimated consumption. Zero leaves the limit unspecified.',
   'site.height.title': 'Height budget and vertical section',
   'site.height.datum': 'Finished floor (FFL) is 0 m. Equipment heights and service elevations use this same datum.',
   'site.height.diagram': 'Hall vertical height budget',

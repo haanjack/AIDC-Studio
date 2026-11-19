@@ -2,14 +2,14 @@ import {findCatalogItem,rackSlotMap,type CatalogItem,type EquipmentInstance,type
 export interface EquipmentModelGroup {key:string;item:CatalogItem;instances:EquipmentInstance[];rackMap?:RackSlotMap;detail:boolean;blanking:boolean}
 const analysisMaps=new WeakMap<ProjectAnalysis,Map<string,{item:CatalogItem;map:RackSlotMap}>>(),defaultMaps=new WeakMap<CatalogItem,RackSlotMap>();
 /** Equipment determines its model. Cable overlays, focus and selection never replace the chassis. */
-export function equipmentModelGroups(items:EquipmentInstance[],analysis:ProjectAnalysis|null|undefined,blankingOverride?:boolean){
- const loads=new Map(analysis?.network.rackLoads?.map(l=>[l.rackId,l])),groups=new Map<string,EquipmentModelGroup>();
- const maps=analysis?(analysisMaps.get(analysis)??new Map<string,{item:CatalogItem;map:RackSlotMap}>()):undefined;
+export function equipmentModelGroups(items:EquipmentInstance[],analysis:ProjectAnalysis|null|undefined,blankingOverride?:boolean,compact=false){
+ const loads=new Map(compact?undefined:analysis?.network.rackLoads?.map(l=>[l.rackId,l])),groups=new Map<string,EquipmentModelGroup>();
+ const maps=analysis&&!compact?(analysisMaps.get(analysis)??new Map<string,{item:CatalogItem;map:RackSlotMap}>()):undefined;
  if(analysis&&maps)analysisMaps.set(analysis,maps);
  for(const e of items){
   const item=findCatalogItem(e.catalogId);if(!item||item.category==='switch')continue;
   const load=loads.get(e.id);let rackMap:RackSlotMap|undefined;
-  if(item.category.endsWith('-rack')){
+  if(!compact&&item.category.endsWith('-rack')){
    const cached=maps?.get(e.id);rackMap=cached?.item===item?cached.map:!analysis?defaultMaps.get(item):undefined;
    if(!rackMap){rackMap=rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity});if(maps)maps.set(e.id,{item,map:rackMap});else defaultMaps.set(item,rackMap);}
   }

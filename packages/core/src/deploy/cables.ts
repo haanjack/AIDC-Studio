@@ -1,8 +1,8 @@
 // Cable schedule formatting (stream T7; rows come from T2's buildCableSchedule) — CSV, printable HTML and the
 // Cumulus PTM topology.dot used for LLDP cabling verification.
 import { cableTypes } from '../catalog/catalog.ts';
-import type { CableScheduleRow, Locale, Project } from '../model/types.ts';
-import { csvFile } from './csv.ts';
+import type { CableRun, CableScheduleRow, Locale, Project } from '../model/types.ts';
+import { csvFile, csvFileChunks } from './csv.ts';
 import { escapeHtml, htmlPage, htmlTable } from './html.ts';
 import { netStrings } from './netStrings.ts';
 import { splitEndpoint, type PlanDevice } from './devices.ts';
@@ -37,31 +37,72 @@ export interface CableScheduleRecord {
  * sequence number").
  */
 export function cableScheduleRecords(rows: CableScheduleRow[]): CableScheduleRecord[] {
+  return [...iterableScheduleRecords(rows)];
+}
+
+function iterableScheduleRecords(rows: Iterable<CableScheduleRow>): Iterable<CableScheduleRecord> {
   const types = new Map(cableTypes().map((t) => [t.id, t]));
-  const bsn = new Map<string, number>();
-  return rows.map((row) => {
-    const x = row as RowExtra;
-    const key = `${row.fabric}|${row.fromRack}|${row.toRack}|${row.cableTypeId}`;
-    if (!bsn.has(key)) bsn.set(key, bsn.size + 1);
-    const t = types.get(row.cableTypeId);
-    const reachM = t?.maxReachM;
-    const reachUtil = reachM && reachM > 0 ? row.lengthM / reachM : undefined;
-    return {
-      row, bsn: typeof x.bsn === 'number' ? x.bsn : bsn.get(key)!, tier: x.tier, speedGbps: x.speedGbps ?? (t?.gbps || undefined), typeName: t?.name ?? row.cableTypeId,
-      medium: t?.medium ?? t?.kind ?? '', reachM, reachUtil, check: reachUtil === undefined ? 'unknown-type' : reachUtil >= REACH_LIMIT ? 'over-90pct' : 'ok',
-    };
-  });
+  return (function* () {
+    const bsn = new Map<string, number>();
+    for (const row of rows) {
+      const x = row as RowExtra;
+      const key = `${row.fabric}|${row.fromRack}|${row.toRack}|${row.cableTypeId}`;
+      if (!bsn.has(key)) bsn.set(key, bsn.size + 1);
+      const t = types.get(row.cableTypeId);
+      const reachM = t?.maxReachM;
+      const reachUtil = reachM && reachM > 0 ? row.lengthM / reachM : undefined;
+      yield {
+        row, bsn: typeof x.bsn === 'number' ? x.bsn : bsn.get(key)!, tier: x.tier, speedGbps: x.speedGbps ?? (t?.gbps || undefined), typeName: t?.name ?? row.cableTypeId,
+        medium: t?.medium ?? t?.kind ?? '', reachM, reachUtil, check: reachUtil === undefined ? 'unknown-type' : reachUtil >= REACH_LIMIT ? 'over-90pct' : 'ok',
+      };
+    }
+  })();
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+/** Inventory by routed bundle. The sum of count is the full physical cable count. */
+export function cableRunsCsv(project: Project, runs: readonly CableRun[]): string {
+  const tags = new Map(project.equipment.map(e => [e.id, e.tag]));
+  return csvFile(runs.map(run => ({
+    run_id: run.id, cluster: run.clusterId, fabric: run.fabric, tier: run.tier, plane: run.plane,
+    a_equipment_id: run.fromId, a_tag: tags.get(run.fromId), a_port: run.explicitPorts?.from,
+    b_equipment_id: run.toId, b_tag: tags.get(run.toId), b_port: run.explicitPorts?.to,
+    cable_type: run.cableTypeId, speed_gbps: run.speedGbps, length_m: run.lengthM,
+    count: run.count, total_length_m: r1(run.count * run.lengthM), rail_counts: run.railCounts,
+  })), ['run_id','cluster','fabric','tier','plane','a_equipment_id','a_tag','a_port','b_equipment_id','b_tag','b_port','cable_type','speed_gbps','length_m','count','total_length_m','rail_counts']);
+}
+
+export function cableRunsHtml(project: Project, runs: readonly CableRun[], locale: Locale): string {
+  const S = netStrings(locale);
+  const totals = new Map<string, { runs: number; cables: number; length: number }>();
+  for (const run of runs) {
+    const summary = totals.get(run.fabric) ?? { runs: 0, cables: 0, length: 0 };
+    summary.runs++;
+    summary.cables += run.count;
+    summary.length += run.count * run.lengthM;
+    totals.set(run.fabric, summary);
+  }
+  const body = `<p>${escapeHtml(S.largeCableNote)}</p><p><code>cable-runs.csv</code></p>` +
+    htmlTable([S.cableCols.fabric, S.runCount, S.cableCount, S.totalLengthM],
+      [...totals].map(([fabric, row]) => [fabric, row.runs, row.cables, r1(row.length)]), { numericCols: [1, 2, 3] });
+  return htmlPage(S.cableTitle(project.name), body, locale);
+}
+
 export function cableScheduleCsv(rows: CableScheduleRow[]): string {
-  return csvFile(cableScheduleRecords(rows).map((r) => ({
-    cable_id: r.row.cableId, bsn: r.bsn, fabric: r.row.fabric, tier: r.tier, wave: r.row.wave, a_rack: r.row.fromRack, a_u: r.row.fromU, a_port: r.row.fromPort,
-    b_rack: r.row.toRack, b_u: r.row.toU, b_port: r.row.toPort, cable_type: r.row.cableTypeId, cable_type_name: r.typeName, medium: r.medium, speed_gbps: r.speedGbps,
-    length_m: r1(r.row.lengthM), reach_m: r.reachM, reach_util_pct: r.reachUtil === undefined ? undefined : Math.round(r.reachUtil * 100), reach_check: r.check,
-    label_a: r.row.labelA, label_b: r.row.labelB,
-  })), [...CABLE_SCHEDULE_COLUMNS]);
+  return [...cableScheduleCsvChunks(rows)].join('');
+}
+
+export function cableScheduleCsvChunks(rows: Iterable<CableScheduleRow>): Iterable<string> {
+  const records = iterableScheduleRecords(rows);
+  return csvFileChunks((function* () {
+    for (const r of records) yield {
+      cable_id: r.row.cableId, bsn: r.bsn, fabric: r.row.fabric, tier: r.tier, wave: r.row.wave, a_rack: r.row.fromRack, a_u: r.row.fromU, a_port: r.row.fromPort,
+      b_rack: r.row.toRack, b_u: r.row.toU, b_port: r.row.toPort, cable_type: r.row.cableTypeId, cable_type_name: r.typeName, medium: r.medium, speed_gbps: r.speedGbps,
+      length_m: r1(r.row.lengthM), reach_m: r.reachM, reach_util_pct: r.reachUtil === undefined ? undefined : Math.round(r.reachUtil * 100), reach_check: r.check,
+      label_a: r.row.labelA, label_b: r.row.labelB,
+    };
+  })(), CABLE_SCHEDULE_COLUMNS);
 }
 
 /** Printable schedule, one section per fabric. Label text lives in the CSV (identical content, printed by the label tool). */

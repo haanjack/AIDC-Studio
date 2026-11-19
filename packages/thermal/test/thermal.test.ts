@@ -29,7 +29,7 @@ describe('thermal case builder', () => {
     expect(c.coolers.every((q) => !q.virtual && q.sinkCells.length > 0)).toBe(true);
     expect(c.ceilingK).toBeGreaterThan(0);
     expect(c.componentCount).toBe(1);
-    expect(c.warnings).toEqual([]);
+    expect(c.warnings).toEqual([expect.stringContaining('Vertical grid top 8.4 m approximates the declared 8.38 m')]);
   });
 
   it('uses virtual boundary cooling when the region contains no CRAH', () => {

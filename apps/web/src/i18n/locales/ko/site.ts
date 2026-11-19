@@ -1,5 +1,7 @@
 // I18N sweep A — 사이트 패널 (한국어).
 const site: Record<string, string> = {
+  'site.hall.facilitySupply': '계획 시설 공급 용량',
+  'site.hall.facilitySupplyHint': '냉각·전력 손실을 포함한 총 공급 한도입니다. 예상 소비전력과 비교하며, 0이면 한도를 지정하지 않습니다.',
   'site.height.title': '높이 예산과 수직 단면',
   'site.height.datum': '완성 바닥면(FFL)을 0m로 사용합니다. 장치 높이와 설비 설치 높이도 같은 기준입니다.',
   'site.height.diagram': '상면의 수직 높이 구성',

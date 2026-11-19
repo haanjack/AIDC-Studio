@@ -123,7 +123,7 @@ export function utilityTargets(project: Project, analysis: ProjectAnalysis): { r
   return { requiredMVA: req, feeds: Object.fromEntries(feeds.map((f) => [f.id, f.mva])) };
 }
 
-const hasGeneratedLayout = (project: Project, hallId: string) => !!project.halls.find((h) => h.id === hallId)?.layoutPolicy;
+const hasGeneratedLayout = (project: Project, hallId: string) => project.halls.some(h=>h.id===hallId&&!!h.layoutPolicy&&!h.mixedScalableUnitLayout);
 const hasComputeRows = (project: Project, hallId: string) => project.equipment.some((e) => e.hallId === hallId && !!e.rowId && findCatalogItem(e.catalogId)?.category === 'gpu-rack');
 
 /** Deterministic remedy of one issue, or undefined (see `noRemedyReason`). */
@@ -431,7 +431,7 @@ export function remediesFor(project: Project, analysis: ProjectAnalysis): IssueR
 export function regenerateHall(project: Project, hallId: string): Project {
   const d = structuredClone(project);
   const hall = d.halls.find((h) => h.id === hallId);
-  if (!hall?.layoutPolicy) return project;
+  if (!hall?.layoutPolicy || hall.mixedScalableUnitLayout) return project;
   const o = layoutOptionsFromProject(d, hall);
   const cal = calibrateLayout(d, hall, o, { keepPods: true, rounds: 2, isolate: true, quick: true });
   const layout = growHallToFit(hall, cal.opts);

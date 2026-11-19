@@ -8,6 +8,7 @@ import { usePowerScenarioResult } from '../panels/PowerPanel.tsx';
 import { t as tNow } from '../i18n/index.ts';
 import { Splitter } from '../ui/Splitter.tsx';
 import { View2DPane } from '../view2d/View2DPane.tsx';
+import { equipmentMovePositions } from '../view2d/moveEquipment.ts';
 import { hoverViewportKeyAction, viewportKeyAction, type ViewportKeyAction } from '../view2d/keyscope.ts';
 import { selectViewportMode } from './selectMode.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
@@ -109,8 +110,19 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
           onSelect={selectResource}
           onFocusEquipment={focusResource}
           editMode={editMode && !readOnly && !previewProject && !experiment}
-          onMoveEquipment={(moves) => s.update((d) => { for (const move of moves) { const e = d.equipment.find((x) => x.id === move.id); if (e) e.position = move.position; } })}
-          cameraPreset={previewProject ? 'overview' : cameraPreset}
+          onMoveEquipment={(moves) => {
+            const current = useApp.getState();
+            if (readOnly || experiment || !current.editMode || current.previewProject || current.project !== project || current.hallId !== hallId) return;
+            const positions = equipmentMovePositions(current.project, moves);
+            if (!positions) { current.notify(tNow('workflow.layout.invalidMove'), 'error'); return; }
+            current.update(draft => {
+              for (const equipment of draft.equipment) {
+                const position = positions.get(equipment.id);
+                if (position) equipment.position = position;
+              }
+            });
+          }}
+          cameraPreset={cameraPreset}
           persistCamera={!previewProject}
           cameraNonce={cameraNonce}
           cameraMode={previewProject ? 'orbit' : s.cameraMode}
@@ -123,7 +135,7 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
   );
 }
 
-export function ViewportPanes({ analysis = false, ...props }: ViewportPanesProps & { analysis?: boolean }) {
+export function ViewportPanes({ analysis = false, children, ...props }: ViewportPanesProps & { analysis?: boolean; children?: ReactNode }) {
   const v = useApp((s) => s.view2d);
   const rootRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 1000, h: 800 });
@@ -172,30 +184,31 @@ export function ViewportPanes({ analysis = false, ...props }: ViewportPanesProps
   const split = analysis && v.split;
   const vertical = v.splitAxis === 'v' || (v.splitAxis === 'auto' && size.w < size.h * 1.2);
   const total = vertical ? size.h : size.w;
-  const first = Math.round(total * v.splitRatio);
+  const planSize = Math.round(total * (1 - v.splitRatio));
 
   return (
     <div ref={rootRef} className="viewport-panes" onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }} data-mode={analysis && !split ? '3d' : v.mode} data-split={split ? (vertical ? 'v' : 'h') : undefined} style={{ flexDirection: vertical ? 'column' : 'row' }}>
-      {analysis && (
-        <div className="viewport-pane" style={split ? { flex: `0 0 ${first}px` } : { flex: 1 }}>
-          <View3DPane {...props} />
+      {(!analysis || split) && (
+        <div className="viewport-pane" style={split ? { flex: `0 0 ${planSize}px` } : { flex: 1 }}>
+          <View2DPane showToolbar={split} />
         </div>
       )}
       {split && (
         <Splitter
           orientation={vertical ? 'horizontal' : 'vertical'}
-          value={first}
+          value={planSize}
           min={total * 0.2}
           max={total * 0.8}
           defaultValue={total * 0.5}
-          onChange={(px) => v.set({ splitRatio: Math.min(0.8, Math.max(0.2, px / Math.max(1, total))) })}
+          onChange={(px) => v.set({ splitRatio: Math.min(0.8, Math.max(0.2, 1 - px / Math.max(1, total))) })}
           ariaLabel={tNow('view2d.splitter')}
           className="viewport-splitter"
         />
       )}
-      {(!analysis || split) && (
+      {analysis && (
         <div className="viewport-pane" style={{ flex: 1 }}>
-          <View2DPane showToolbar={split} />
+          <View3DPane {...props} />
+          {children}
         </div>
       )}
     </div>

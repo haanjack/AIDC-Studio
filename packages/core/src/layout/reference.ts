@@ -27,6 +27,7 @@ export const NEUTRAL_REFERENCE_ID = 'ref-neutral-hall';
 
 /** Fabric switch classes of the neutral reference (generic merchant-silicon classes; NW-04). */
 const NEUTRAL_FABRICS: Required<FabricOptions> = {
+  scaleOut: { planes: 1 },
   frontend: { enabled: true, switchCatalogId: 'generic-roce-400', oversubscription: 2 },
   storage: { enabled: true, switchCatalogId: 'generic-roce-400', oversubscription: 1 },
   oob: { enabled: true, switchCatalogId: 'switch-oob-1g-48' },

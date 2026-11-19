@@ -8,6 +8,7 @@ import {fmtInt,fmtPower} from '../app/format.ts';
 export function PlanningContext({compact=false}:{compact?:boolean}) {
   const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),update=useApp(s=>s.update),setPage=useApp(s=>s.setPage),t=useT();
   const mode=planningMode(project),readiness=useMemo(()=>analysis?analyzeReadiness(project,analysis):null,[project,analysis]);
+  const supplyKW=project.halls.length&&project.halls.every(h=>(h.facilityPowerBudgetKW??0)>0)?project.halls.reduce((sum,h)=>sum+h.facilityPowerBudgetKW!,0):undefined;
   const patch=(values:Partial<PlanningSettings>)=>update(d=>{d.planning={mode:planningMode(d),...d.planning,...values};});
   return <section className="planning-context" data-planning-context>
     <div className="planning-context-heading"><SelectField label={t('planning.purpose')} value={mode} options={['reference','delivery'].map(value=>({value,label:t(`planning.mode.${value}`)}))} onChange={mode=>patch({mode:mode as PlanningSettings['mode'],...(mode==='delivery'&&!project.planning?.asOf?{asOf:analysis?.schedule.readyForServiceDate??project.schedule.projectStart}:{})})}/>
@@ -19,6 +20,7 @@ export function PlanningContext({compact=false}:{compact?:boolean}) {
     </div>}
     {readiness&&analysis&&<div className="planning-stats">
       <Stat label={t('planning.planned')} value={fmtInt(readiness.plannedGPUs)}/>
+      {supplyKW!==undefined&&<Stat label={t('planning.plannedSupply')} value={fmtPower(supplyKW)} delta={t('planning.supplyHeadroom',{power:fmtPower(supplyKW-analysis.power.facilityKW)})}/>}
       <Stat label={t('planning.required')} value={`${readiness.requiredMVA.toFixed(2)} MVA`} delta={fmtPower(analysis.power.facilityKW)}/>
       {mode==='delivery'&&<><Stat label={t('planning.confirmed')} value={fmtPower(readiness.supply.facilityLimitKW)} delta={`${readiness.supply.availableMVA.toFixed(2)} MVA`}/>
         <Stat label={t('planning.serviceable')} value={fmtInt(readiness.serviceableGPUs??0)} delta={t('planning.admissionCount',{n:fmtInt(readiness.admittedGPUs??0),installed:fmtInt(readiness.installedGPUs)})}/></>}

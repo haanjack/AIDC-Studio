@@ -17,7 +17,7 @@ describe('modular service equipment', () => {
       triangles += (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3;
       expect(Array.from(part.geometry.attributes.position.array).every(Number.isFinite)).toBe(true);
     }
-    expect(bounds.min.y).toBeCloseTo(0, 5); expect(bounds.max.y).toBeCloseTo(dims.h, 5);
+    expect(bounds.min.y).toBeCloseTo(0, 5); expect(bounds.max.y).toBeCloseTo(dims.h+(kind==='cdu'?.094:0), 5); // roof sockets + FWS caps protrude above the cabinet
     expect(bounds.getSize(new THREE.Vector3()).x).toBeCloseTo(dims.w, 5);
     expect(triangles).toBeLessThan(80_000);
     for (const part of model.parts) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); }

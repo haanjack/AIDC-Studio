@@ -74,7 +74,7 @@ describe('in-row coolers: return from the hot aisle, supply into the cold aisle'
       expect(q.supply.sign).toBe(-q.returnFaces!.sign as 1 | -1);
       expect(q.sinkCells.length).toBe(0);
     }
-    expect(c.warnings).toEqual([]);
+      expect(c.warnings).toEqual([expect.stringContaining('Vertical grid top 8.4 m approximates the declared 8.38 m')]);
   });
 
   it('removes the rack heat with a closed energy balance (< 2 %) and keeps intakes cool', () => {
@@ -126,7 +126,7 @@ describe('liquid-to-air sidecars: rack liquid heat rejected to room air', () => 
     expect(cab.airKW).toBeCloseTo(liquidPerRack * 1.035, 6);
     const added = c1.racks.reduce((s, r) => s + r.airKW, 0) - c0.racks.reduce((s, r) => s + r.airKW, 0);
     expect(added).toBeCloseTo(3 * liquidPerRack * 1.035, 6);
-    expect(c1.warnings).toEqual([]);
+      expect(c1.warnings).toEqual([expect.stringContaining('Vertical grid top 8.4 m approximates the declared 8.38 m')]);
   });
 
   it('room air heat grows by the relocated heat and the balance stays closed (< 2 %)', () => {

@@ -1,10 +1,12 @@
+import { findCatalogItem } from '../catalog/catalog.ts';
 import type { OperationsResult } from './simulation.ts';
 import type { OneLineNode, Project, ProjectAnalysis } from '../model/types.ts';
+import { facilityConnections } from '../facility/connections.ts';
 import { facilityEquipmentAssets } from '../facility/equipment.ts';
 import { projectSpaces } from '../facility/spaces.ts';
 import { facilityPlacementReview } from '../facility/placements.ts';
 export interface OperationsAsset { id:string; name:string; kind:string; refId?:string; spaceId?:string; category?:string; placementId?:string; catalogId?:string }
-export interface AssetRelationship { id:string; from:string; to:string; kind:'contains'|'cabled-to'|'feeds'; count?:number }
+export interface AssetRelationship { id:string; from:string; to:string; kind:'contains'|'cabled-to'|'feeds'|'represents'|'cools'; count?:number }
 export interface OperationsInventory { schema:'aidc.assets/1'; assets:OperationsAsset[]; relationships:AssetRelationship[] }
 export const powerNodeAsset=(node:OneLineNode):OperationsAsset=>({id:'power:'+node.id,name:node.label,kind:'power-element',category:node.kind,refId:node.id});
 export function operationsInventory(p:Project,a:ProjectAnalysis):OperationsInventory {
@@ -26,6 +28,21 @@ export function operationsInventory(p:Project,a:ProjectAnalysis):OperationsInven
   const asset=assets.find(a=>a.id===placement.assetId)!;asset.spaceId=placement.spaceId;asset.placementId=placement.id;
   const i=relationships.findIndex(r=>r.kind==='contains'&&r.to===asset.id);if(i>=0)relationships.splice(i,1);
   const parent='space:'+placement.spaceId;relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});
+ }
+ for(const {connection} of facilityConnections(p,a.power.oneLine.nodes)){
+  if(!connection||!assets.find(asset=>asset.id===connection.assetId)?.placementId)continue;
+  if(connection.kind==='power'){
+   relationships.push({id:'bound:'+connection.assetId,from:connection.assetId,to:'power:'+connection.nodeId,kind:'represents'});
+   continue;
+  }
+  const categories=connection.kind==='fws'?['cdu']:connection.kind==='chw'?['crah','fan-wall']:[];
+  if(categories.length){
+   for(const equipment of p.equipment.filter(e=>categories.includes(findCatalogItem(e.catalogId)?.category??''))){
+    relationships.push({id:'water:'+connection.assetId+':'+equipment.id,from:connection.assetId,to:'equipment:'+equipment.id,kind:'cools'});
+   }
+  }else for(const plant of facilityConnections(p,[]).filter(entry=>entry.connection?.kind==='chw')){
+   relationships.push({id:'condenser:'+connection.assetId+':'+plant.assetId,from:connection.assetId,to:plant.assetId,kind:'cools'});
+  }
  }
  return inventory;
 }

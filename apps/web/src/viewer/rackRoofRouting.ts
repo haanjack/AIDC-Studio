@@ -4,7 +4,7 @@ import type {PhysicalRackJacket} from './physicalRackJackets.ts';
 import {cableSegmentDistanceSquared} from './cablePathClearance.ts';
 
 export interface RackRoofRoute {segments:Vec3[][];layer:number;radiusM:number;anchorOffsetM:number;logicalAnchor:Vec3;handoff:'unbound-representative-route';fits:boolean;strategy?:string}
-type FixedTrace={rackId:string;radiusM:number;path:T.Curve<T.Vector3>;signature:string};
+type FixedTrace={rackId:string;radiusM:number;path:T.Curve<T.Vector3>;signature:string;coolant?:boolean};
 type CachedRoof={key:string;roofRoute?:RackRoofRoute;roofFits:boolean;roofFailure?:string;height:number;before:Vec3;end:Vec3};
 // Geometry-only, bounded process-local cache. Both storage and retrieval clone
 // the plain records: a selected view cannot mutate a later native export.
@@ -89,7 +89,13 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
   // belongs to the row and does not turn with a rotated cabinet. Preserve its
   // route-group spacing along a collector bay on its service face, bounded by the roof;
   // do not present this independent dressing as a connected upstream harness.
-  const collectorAnchor=(j:PhysicalRackJacket):Vec3=>{const p=j.group.points.at(-1)!,face=Math.cos((j.group.rotationDeg-rack.rotationDeg)*Math.PI/180)>=0?1:-1;return {x:0,y:face*snap(Math.min(item.dims.d/2-.11,Math.hypot(p.x-rack.position.x,p.y-rack.position.y))),z:p.z};};
+  // With coolant handoffs, keep each collector on the same face as its manager lane.
+  const hasCoolant=rackFixed.some(trace=>trace.coolant);
+  const collectorAnchor=(j:PhysicalRackJacket):Vec3=>{
+   const p=j.group.points.at(-1)!;
+   const face=hasCoolant?Math.sign(local(j.points[3]).y)||1:Math.cos((j.group.rotationDeg-rack.rotationDeg)*Math.PI/180)>=0?1:-1;
+   return {x:0,y:face*snap(Math.min(item.dims.d/2-.11,Math.hypot(p.x-rack.position.x,p.y-rack.position.y))),z:p.z};
+  };
   const compare=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
   // The intake can begin in the open side gutter below the top of the frame.
   // Reserve 2 mm above the central roof plate when the jacket first reaches it.
@@ -170,7 +176,9 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
     const {slot,height,layer}=p,segments=p.pieces.map(points=>points.map(world)),endpoint=segments.at(-1)!.at(-1)!;
     const logicalAnchor=slot.j.group.points.at(-1)!;
     slot.j.roofRoute={segments,layer,radiusM:p.minRadius,anchorOffsetM:Math.hypot(endpoint.x-logicalAnchor.x,endpoint.y-logicalAnchor.y),logicalAnchor:{...logicalAnchor},handoff:'unbound-representative-route',fits:true,strategy:best.strategy};
-    slot.j.points[4].z=height;slot.j.points[slot.j.points.length-2]={x:endpoint.x,y:endpoint.y,z:height};slot.j.points[slot.j.points.length-1]={...endpoint};slot.j.roofFits=true;delete slot.j.roofFailure;
+    // The cabinet's manager datum rotates with the rack. The bend height is stored in the routed segments.
+    slot.j.points[4].z=slot.j.group.points[4].z;
+    slot.j.points[slot.j.points.length-2]={x:endpoint.x,y:endpoint.y,z:height};slot.j.points[slot.j.points.length-1]={...endpoint};slot.j.roofFits=true;delete slot.j.roofFailure;
    }
   }
   roofCache.set(cacheKey,structuredClone(all.map(j=>({key:j.key,roofRoute:j.roofRoute,roofFits:j.roofFits,roofFailure:j.roofFailure,height:j.points[4].z,before:j.points.at(-2)!,end:j.points.at(-1)!}))));

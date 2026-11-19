@@ -24,18 +24,18 @@ import type { CameraPose } from '../viewer/types.ts';
 
 export type NavigationMode = 'detailed' | 'compact';
 
-export type PageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
+export type PageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'simulation' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
 /** Application chrome theme. Drawing sheets and the 2D renderer keep their own paper/dark controls. */
 export type AppTheme = 'dark' | 'light';
 /** Single CameraPreset declaration lives in viewer/types.ts (S4); re-exported here for existing importers. */
 export type { CameraPreset, CameraMode } from '../viewer/index.ts';
 
 export const DEFAULT_VIEW_OVERLAYS: ViewerOverlays = {
-  containment: true,
+  containment: false,
   ceiling: false,
   labels: true,
   cables: false,
-  trays: true,
+  trays: false,
   thermal: { mode: 'off', axis: 'z', position: 1.2, opacity: 0.85, rangeC: [20, 45] },
   airflow: false,
   heatmapFloor: false,
@@ -73,6 +73,9 @@ interface HallWorkspace {
 export type AnalysisFocus = { equipmentId: string; view?: 'front' } | { pose: Partial<CameraPose> };
 
 export interface AppState {
+  bootStatus:'loading'|'ready';
+  projectLoading:{id:string;name:string}|null;
+  analysisPending:boolean;
   project: Project;
   past: Project[];
   future: Project[];
@@ -107,7 +110,7 @@ export interface AppState {
   init(): Promise<void>;
   refreshProjects(): Promise<void>;
   /** `skipSave`: do not flush the current project first (it was deleted) */
-  openProject(id: string, opts?: { skipSave?: boolean }): Promise<void>;
+  openProject(id: string, opts?: { skipSave?: boolean; name?:string }): Promise<void>;
   // ── v2-2 project management (apps/web/src/ui/ProjectMenu.tsx) ──
   /** the server supports recoverable deletes + name rules (health feature 'project-trash'); false offline / on an older server */
   projectAdmin: boolean;
@@ -121,7 +124,8 @@ export interface AppState {
   /** backlog T3 (8): permanently delete every trash entry, or entries deleted more than `olderThanDays` days ago */
   purgeTrash(olderThanDays?: number): Promise<{ ok: true; removed: number } | { ok: false; message: string }>;
   /** create from a template (or a copy of the current project) and open it */
-  newProject(opts: { name: string; template: ProjectTemplateId | 'copy'; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; hallName?: string }): Promise<ProjectActionResult>;
+  newProject(opts: { name: string; template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; hallName?: string }): Promise<ProjectActionResult>;
+  recentProjectIds: string[];
   /** copy the CURRENT in-memory project with these overrides into a new project and open it; the original is not changed */
   saveAsNewProject(opts: { name: string; client?: string; description?: string; siteName?: string; siteLocation?: string }): Promise<ProjectActionResult>;
   /** move a project to the server trash; when it is the open project, open the most recently saved remaining one */
@@ -196,8 +200,8 @@ export interface AppState {
   pendingArchitectureRackId: string | null;
   setPendingArchitectureRackId(id: string | null): void;
   /** Compute platform & design units asks Layout to open with one coherent template/platform/unit selection. */
-  pendingGeneratorSetup: { templateId: string; platformId: string; pods: number } | null;
-  setPendingGeneratorSetup(setup: { templateId: string; platformId: string; pods: number } | null): void;
+  pendingGeneratorSetup: { templateId: string; platformId: string; pods: number; template?:import('@aidc/core').PodTemplate; services?:import('@aidc/core').ServicesRow; scaleOutTopology?:Project['network']['scaleOut']['topology'] } | null;
+  setPendingGeneratorSetup(setup: AppState['pendingGeneratorSetup']): void;
   /** T5 → T1: catalog save card asks 배치 > 장비 추가 to preselect this catalog id (LayoutPanel consumes and clears it) */
   pendingAddCatalogId: string | null;
   setPendingAddCatalogId(id: string | null): void;
@@ -259,6 +263,16 @@ const THEME_KEY = 'aidc:theme';
 const NAVIGATION_MODE_KEY = 'aidc:navigationMode';
 const UI_LOCALE_KEY = 'aidc:uiLocale';
 const LAST_ID_KEY = 'aidc:lastProjectId';
+const RECENT_IDS_KEY = 'aidc:recentProjectIds';
+const readRecentProjectIds=()=>safeLocal(()=>{
+  const ids:unknown=JSON.parse(localStorage.getItem(RECENT_IDS_KEY)??'[]');
+  return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string').slice(0,8):[];
+},[] as string[]);
+const recordRecentProject=(id:string,previous:string[])=>{
+  const ids=[id,...previous.filter(other=>other!==id)].slice(0,8);
+  safeLocal(()=>localStorage.setItem(RECENT_IDS_KEY,JSON.stringify(ids)),undefined);
+  return ids;
+};
 const HISTORY_LIMIT = 60;
 
 // backlog T3 (7): the removed hall's thermal result / scenarios belong to the undo snapshot — store/hallThermalUndo.ts
@@ -275,6 +289,10 @@ function scheduleSave(get: () => AppState) {
 }
 let worker: Worker | null = null;
 let initStarted = false;
+let projectOpenRevision=0;
+let projectOpenAbort:AbortController|undefined;
+let analysisRevision=0;
+let analysisWorker:Worker|null=null;
 
 // ─────────── v2-2 project management ───────────
 export type ProjectActionResult = { ok: true; id?: string } | { ok: false; code?: string; message: string; suggestion?: string; holder?: string };
@@ -325,6 +343,7 @@ const initial = createReferenceProject().project;
 activateCatalog(initial);
 
 export const useApp = create<AppState>((set, get) => ({
+  bootStatus:'loading',projectLoading:null,analysisPending:false,
   project: initial,
   past: [],
   future: [],
@@ -363,6 +382,7 @@ export const useApp = create<AppState>((set, get) => ({
   previewProject: null,
   previewAnalysis: null,
   projects: [],
+  recentProjectIds: readRecentProjectIds(),
   projectAdmin: false,
   dataDirSettings: false,
   atHome: false,
@@ -376,7 +396,7 @@ export const useApp = create<AppState>((set, get) => ({
       set({ projects: list });
       // v2-2: the open project vanished from the server list → another client deleted it
       const cur = get().project.id;
-      if (get().projectAdmin && !projectOpBusy && prev.some((p) => p.id === cur) && !list.some((p) => p.id === cur)) void get().handleProjectGone(cur);
+      if (get().projectAdmin && !projectOpBusy && !get().projectLoading && prev.some((p) => p.id === cur) && !list.some((p) => p.id === cur)) void get().handleProjectGone(cur);
     } catch {
       /* keep the previous list */
     }
@@ -384,26 +404,33 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async openProject(id, opts) {
+    const revision=++projectOpenRevision;
+    projectOpenAbort?.abort();projectOpenAbort=new AbortController();
     if (id === get().project.id) {
-      set({ atHome: false });
+      set({ atHome: false,projectLoading:null,recentProjectIds:recordRecentProject(id,get().recentProjectIds) });
       return;
     }
+    set({projectLoading:{id,name:opts?.name??get().projects.find(p=>p.id===id)?.name??id},analysis3dOpen:false});
     try {
-      const p = await api.getProject(id);
+      const p = await api.getProject(id,projectOpenAbort.signal);
+      if(revision!==projectOpenRevision)return;
       // v2-2: flush only real edits (a clean read-only project would otherwise PUT → 423 → conflict copy); never a deleted project
       if (!opts?.skipSave && get().dirty) await get().save();
+      if(revision!==projectOpenRevision)return;
+      if (!opts?.skipSave && get().dirty) throw new Error(tUi('shell.loading.saveRequired'));
       get().replaceProject(p);
       void get().refreshProjects();
     } catch (e) {
+      if(revision!==projectOpenRevision)return;
       get().notify(tUi('shell.toast.openFailed', { msg: (e as Error).message }), 'error');
+    } finally {
+      if(revision===projectOpenRevision)set({projectLoading:null});
     }
   },
 
   async init() {
     if (initStarted) return; // StrictMode double-invokes effects in dev
     initStarted = true;
-    // analyze the local project right away so the UI never waits on the network
-    get().runAnalysis();
     const online = await api.health();
     set({ serverOnline: online });
     if (online) {
@@ -430,9 +457,13 @@ export const useApp = create<AppState>((set, get) => ({
     }
     if (project) get().replaceProject(project);
     else get().runAnalysis();
+    set({bootStatus:'ready'});
   },
 
   replaceProject(loaded) {
+    ++projectOpenRevision;projectOpenAbort?.abort();
+    ++analysisRevision;analysisWorker?.terminate();analysisWorker=null;
+    clearTimeout(analysisTimer);clearTimeout(saveTimer);
     resetHallViewCache();
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
@@ -443,6 +474,8 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(p);
     set({
       project: p,
+      recentProjectIds:recordRecentProject(p.id,get().recentProjectIds),
+      projectLoading:null,analysis:null,analysisPending:false,analysisError:null,
       hallWorkspaces: {},
       analysis3dOpen: false,
       analysisFocus: null,
@@ -477,6 +510,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   update(mutator, opts) {
+    if(get().projectLoading)return false;
     if(get().previewProject){get().notify(tUi('layout.review.previewReadOnly'),'info');return false;}
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return false; // T8: read-only while someone else holds the edit lock
     const prev = get().project;
@@ -496,6 +530,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   undo() {
+    if(get().projectLoading)return;
     const { past, project, future } = get();
     if (!past.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
@@ -508,6 +543,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   redo() {
+    if(get().projectLoading)return;
     const { past, project, future } = get();
     if (!future.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
@@ -520,10 +556,29 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   runAnalysis() {
+    const project=get().project,revision=++analysisRevision;
+    analysisWorker?.terminate();analysisWorker=null;
+    if(typeof Worker!=='undefined'&&project.equipment.length>200) {
+      set({analysis:null,analysisPending:true,analysisError:null});
+      try {
+        const task=new Worker(new URL('../workers/analysis.worker.ts',import.meta.url),{type:'module'});
+        analysisWorker=task;
+        const current=()=>revision===analysisRevision&&get().project===project;
+        task.onmessage=event=>{
+          const result=event.data;
+          if(!current()||result.projectId!==project.id||result.revision!==revision)return;
+          task.terminate();analysisWorker=null;
+          set({analysis:result.analysis??null,analysisError:result.error??null,analysisMs:result.elapsedMs??0,analysisPending:false});
+        };
+        task.onerror=event=>{if(current()){task.terminate();analysisWorker=null;set({analysisError:event.message,analysisPending:false});}};
+        task.postMessage({project,library:libraryCache,revision});
+      } catch(error) {analysisWorker?.terminate();analysisWorker=null;set({analysisError:String(error),analysisPending:false});}
+      return;
+    }
     const t0 = performance.now();
     try {
       const analysis = analyzeProject(get().project);
-      set({ analysis, analysisError: null, analysisMs: performance.now() - t0 });
+      set({ analysis, analysisError: null, analysisMs: performance.now() - t0,analysisPending:false });
     } catch (e) {
       set({ analysisError: (e as Error).message, analysisMs: performance.now() - t0 });
     }
@@ -553,7 +608,7 @@ export const useApp = create<AppState>((set, get) => ({
         return;
       }
     }
-    set({ dirty: false, savedAt: new Date().toISOString() });
+    if (get().project === p) set({ dirty: false, savedAt: new Date().toISOString() });
   },
 
   setPage(page) {
@@ -732,6 +787,7 @@ export const useApp = create<AppState>((set, get) => ({
   setTheme(theme) {
     safeLocal(() => localStorage.setItem(THEME_KEY, theme), undefined);
     set({ theme });
+    get().view2d.set({theme:theme==='dark'?'dark':'paper'});
   },
   navigationMode: safeLocal(() => localStorage.getItem(NAVIGATION_MODE_KEY) === 'compact' ? 'compact' : 'detailed', 'detailed' as NavigationMode),
   setNavigationMode(navigationMode) {
@@ -954,7 +1010,6 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
   async newProject({ name, template, gpuExampleId, gpuCount, preset, hallName }) {
-    if (template === 'copy') return get().saveAsNewProject({ name });
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
     projectOpBusy = true;
@@ -966,7 +1021,7 @@ export const useApp = create<AppState>((set, get) => ({
         ...(template === 'empty' && preset ? { preset } : {}),
       });
       set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
-      await get().openProject(created.id);
+      await get().openProject(created.id,{name:created.name});
       await get().refreshProjects();
       get().notify(tUi('project.toast.created', { name: created.name }), 'ok');
       return { ok: true, id: created.id };
@@ -990,9 +1045,10 @@ export const useApp = create<AppState>((set, get) => ({
       if (o.siteLocation !== undefined) body.site.location = o.siteLocation;
       const created = await api.createProject(body);
       set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
-      await get().openProject(created.id);
+      await get().openProject(created.id,{name:created.name});
       await get().refreshProjects();
-      get().notify(tUi('project.toast.created', { name: created.name }), 'ok');
+      const opened=get().project.id===created.id;
+      get().notify(tUi(opened?'project.toast.copyOpened':'project.toast.copySaved',{name:created.name}),opened?'ok':'info');
       return { ok: true, id: created.id };
     } catch (e) {
       return projectActionError(e);

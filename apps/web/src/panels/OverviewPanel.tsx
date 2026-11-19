@@ -1,4 +1,6 @@
+import {DataCenterOverview} from './DataCenterOverview.tsx';
 import { useApp } from '../store/appStore.ts';
+import {summarizeStorage} from '@aidc/core';
 import { fmt2, fmtDate, fmtDuration, fmtInt, fmtMoney, fmtPower, fmtPct } from '../app/format.ts';
 import { itemOf } from '../app/derived.ts';
 import { Meter, Section, Stat, StatusLabel } from '../ui/controls.tsx';
@@ -21,6 +23,7 @@ export function OverviewPanel() {
   const setPage = useApp((s) => s.setPage);
   const t = useT();
   const uiLocale = useApp((s) => s.uiLocale);
+  const storage=summarizeStorage(project);
 
   const counts = new Map<string, number>();
   project.equipment.forEach((e) => {
@@ -48,6 +51,8 @@ export function OverviewPanel() {
 
   return (
     <div>
+      <DataCenterOverview/>
+      <details className="dc-technical-details"><summary>{t('overview.task.information',{n:analysis.issues.length})}</summary>
       <DataChangeNotice />
       <div className="card overview-review" data-task-primary="overview">
         <div>
@@ -68,6 +73,17 @@ export function OverviewPanel() {
         </div>
       </div>
       <PlanningContext />
+      {storage.racks>0&&<section data-storage-summary>
+        <Section title={t('overview.storage.title')}>
+          <div className="grid-3">
+            <Stat label={t('overview.storage.racks')} value={fmtInt(storage.racks)} delta={t('overview.storage.raw',{tb:fmtInt(storage.rawTB)})}/>
+            <Stat label={t('overview.storage.usable')} value={`${fmtInt(storage.usableTB)} TB`}/>
+            <Stat label={t('overview.storage.throughput')} value={`${fmtInt(storage.declaredThroughputGBps)} GB/s`}/>
+          </div>
+          <p className="hint">{t('overview.storage.scope')}</p>
+          {storage.gpuStoragePorts===0&&<p className="hint">{t('overview.storage.frontend')}</p>}
+        </Section>
+      </section>}
       <CapacityCandidates />
       <RackReadiness />
 
@@ -152,6 +168,7 @@ export function OverviewPanel() {
           <div className="caption">{t('overview.config.caption', { switches: fmtInt(analysis.network.fabrics[0]?.totalSwitches), cables: fmtInt(analysis.network.cablesByType.reduce((a, c) => a + c.count, 0)), cdus: analysis.cooling.cdus.units, crahs: analysis.cooling.crahs.units })}</div>
         </div>
       </Section>
+      </details>
     </div>
   );
 }

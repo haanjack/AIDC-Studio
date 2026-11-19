@@ -28,6 +28,13 @@ export interface FabricCounts {
   feasible: boolean;
 }
 
+/** Invalid inputs remain single-plane until the design validator reports them. */
+export function physicalPlaneCount(value: number | undefined): number {
+  return value !== undefined && Number.isInteger(value) && value >= 1 && value <= 8 ? value : 1;
+}
+
+export const nicPlaneCount = (value: number | undefined): number => value === 2 || value === 4 ? value : 1;
+
 export interface FabricCountOpts {
   /** endpoint ports per pod (before breakout) */
   portsPerPod: number;
@@ -36,6 +43,7 @@ export interface FabricCountOpts {
   rails: number;
   /** switch radix (ports per switch at the switch port speed) */
   k: number;
+  spineK?: number;
   oversubscription: number;
   /** switch ports consumed per endpoint port (2 for 800G NIC on 400G switch, 0.5 for 400G NIC on 800G switch). Default 1. */
   breakout?: number;
@@ -62,24 +70,24 @@ export function leavesForPorts(switchPorts: number, downPerLeaf: number, rails =
 }
 
 /** Spine / core counts for L leaves with u uplinks each on radix k. */
-export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto' | 1 | 2 | 3, extraSpinePorts = 0): Pick<FabricCounts, 'spines' | 'cores' | 'tiers' | 'feasible'> {
+export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto' | 1 | 2 | 3, extraSpinePorts = 0, spineK = k): Pick<FabricCounts, 'spines' | 'cores' | 'tiers' | 'feasible'> {
   let t: 1 | 2 | 3;
   let feasible = true;
   if (tiers === 1 || L <= 1) t = 1;
-  else if (tiers === 'auto') t = L <= k ? 2 : 3;
+  else if (tiers === 'auto') t = L <= spineK ? 2 : 3;
   else {
     t = tiers;
-    if (t === 2 && L > k) feasible = false;
+    if (t === 2 && L > spineK) feasible = false;
   }
   let spines = 0;
   let cores = 0;
-  const P = Math.floor(k / 2);
-  if (t === 2) spines = Math.ceil((L * upPerLeaf + extraSpinePorts) / k - 1e-9);
+  const P = Math.floor(spineK / 2);
+  if (t === 2) spines = Math.ceil((L * upPerLeaf + extraSpinePorts) / spineK - 1e-9);
   if (t === 3) {
     const netPods = Math.ceil(L / P);
     spines = netPods * upPerLeaf;
-    cores = Math.ceil((spines * P + extraSpinePorts) / k - 1e-9);
-    if (netPods > k) feasible = false;
+    cores = Math.ceil((spines * P + extraSpinePorts) / spineK - 1e-9);
+    if (netPods > spineK) feasible = false;
   }
   return { spines, cores, tiers: t, feasible };
 }
@@ -88,11 +96,11 @@ export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto
  * General sizing from per-pod switch-port counts (already multiplied by breakout).
  * Used by engines/network.ts where pods carry different endpoint counts.
  */
-export function sizeFabricFromPodPorts(o: { switchPortsByPod: readonly number[]; rails: number; k: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
+export function sizeFabricFromPodPorts(o: { switchPortsByPod: readonly number[]; rails: number; k: number; spineK?: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
   const { downPerLeaf, upPerLeaf } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
   const leavesByPod = o.switchPortsByPod.map((ports) => leavesForPorts(ports, downPerLeaf, o.rails));
   const leaves = leavesByPod.reduce((s, v) => s + v, 0);
-  const upper = upperTiers(leaves, upPerLeaf, o.k, o.mgmt ? 1 : (o.tiers ?? 'auto'), o.extraSpinePorts ?? 0);
+  const upper = upperTiers(leaves, upPerLeaf, o.k, o.mgmt ? 1 : (o.tiers ?? 'auto'), o.extraSpinePorts ?? 0, o.spineK);
   const uniform = leavesByPod.length > 0 && leavesByPod.every((v) => v === leavesByPod[0]);
   return { downPerLeaf, upPerLeaf, leavesPerPod: uniform ? leavesByPod[0] : 0, leaves, leavesByPod, ...upper };
 }
@@ -105,6 +113,7 @@ export function sizeFabricFromCounts(o: FabricCountOpts): FabricCounts {
     switchPortsByPod: Array.from({ length: Math.max(0, Math.floor(o.pods)) }, () => perPod),
     rails: o.rails,
     k: o.k,
+    spineK: o.spineK,
     oversubscription: o.oversubscription,
     extraSpinePorts: o.extraSpinePorts,
     tiers: o.tiers,
@@ -138,6 +147,7 @@ export interface L2L3Input {
   /** leaf switches in the fabric */
   switches: number;
   k: number;
+  spineK?: number;
   multiTenant?: boolean;
   planes?: number;
 }
@@ -160,8 +170,8 @@ export function l2l3Verdict(i: L2L3Input): { recommendation: 'l2' | 'l3'; reason
     rec = 'l3';
     notes.push(`${i.switches} leaves — route with eBGP + ECMP (RFC 7938; unnumbered links per RFC 5549); MAC/ARP tables and the broadcast domain no longer scale`);
   }
-  const cap2 = radixCapacity(i.k, 2, i.planes ?? 1);
-  if (i.endpoints > cap2) notes.push(`${i.endpoints} endpoints exceed the 2-tier radix limit k²/2 = ${cap2} — use 3 tiers or ${Math.ceil(i.endpoints / cap2)} planes`);
+  const cap2 = Math.floor(i.k * (i.spineK??i.k) / 2 * (i.planes??1));
+  if (i.endpoints > cap2) notes.push(`${i.endpoints} endpoints exceed the 2-tier radix limit ${i.spineK&&i.spineK!==i.k?'k_leaf × k_spine / 2':'k²/2'} = ${cap2} — use 3 tiers or ${Math.ceil(i.endpoints / cap2)} planes`);
   if (i.multiTenant) {
     rec = 'l3';
     notes.push('multi-tenant — EVPN-VXLAN overlay on the L3 underlay for tenant isolation');

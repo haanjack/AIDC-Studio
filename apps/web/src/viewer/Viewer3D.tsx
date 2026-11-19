@@ -29,6 +29,8 @@ import { PlainRender, PostFX } from './PostFX.tsx';
 import { viewerStatus } from './status.ts';
 import { FloorHeatmap, ThermalSlice, ThermalVolume } from './Thermal.tsx';
 import { Trays } from './Trays.tsx';
+import {HydraulicOverlay,HydraulicLegend} from './HydraulicOverlay.tsx';
+import {useHydraulics} from '../app/hydraulics.ts';
 import { CableRuns } from './CableRuns.tsx';
 import { PowerPathOverlay } from './PowerPath.tsx';
 import { Penetrations } from './Penetrations.tsx';
@@ -335,11 +337,16 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const { project, hallId, analysis, field, fieldAnchor, airReturnMode, overlays, colorMode, rackValues, rackValueRange, selection, onSelect, editMode, onMoveEquipment, cameraPreset, cameraNonce, cameraMode, showStats, onReady } = props;
   const t = useT();
   const playback = useFlowPlayback(s => s.options);
+  const hydraulicStudy=useHydraulics();
+  const hydraulicResult=hydraulicStudy.overlay&&hydraulicStudy.status==='done'&&hydraulicStudy.source===project&&hydraulicStudy.sourceHallId===hallId?hydraulicStudy.result:null;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
+  const [preparingNative, setPreparingNative] = useState(false);
+  const [fullDetail,setFullDetail]=useState(false);
   const palette = useMemo(() => cableAppearance(project, hall?.id), [project.cableColorCodes, project.halls, hall?.id]);
   const items = useMemo(() => project.equipment.filter((e) => e.hallId === hall?.id), [project.equipment, hall?.id]);
+  const largeHall=items.length>=1000,compact=largeHall&&!fullDetail&&!preparingNative;
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
-  const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: 'pod' }) : null), [project, analysis, hall?.id]);
+  const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: compact?'hall':'pod' }) : null), [project, analysis, hall?.id,compact]);
   const focusedRow = useMemo(() => props.focusedCableKey&&analysis ? cableViewRows(project,analysis).find(r => r.state==='active'&&r.connectionKey === props.focusedCableKey) : undefined, [props.focusedCableKey, project, analysis]);
   const needsRaster = !!field && !field.solid;
 
@@ -379,7 +386,6 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
 
   const rig = useRef<RigHandle | null>(null);
   const exportRoot = useRef<THREE.Group>(null);
-  const [preparingNative, setPreparingNative] = useState(false);
   const [nativeContainment, setNativeContainment] = useState(true);
   const [nativeBlanking,setNativeBlanking]=useState<boolean|undefined>(undefined);
   const [nativePreview, setNativePreview] = useState('');
@@ -398,14 +404,14 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   useEffect(() => () => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.reject(new Error('The viewer was closed.')); nativePreparation.current = null; }, []);
   const [rackCableSummary,setRackCableSummary]=useState<RackCableSummary>({groups:0,unknown:0,omitted:0});
   const graphics = useGraphics(s => s.options);
-  const maxDpr = graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
+  const maxDpr = compact?1:graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
   const minDpr = Math.max(.5, maxDpr * .6);
   const [dpr, setDpr] = useState(maxDpr);
   useEffect(() => setDpr(maxDpr), [maxDpr, graphics]);
   const flags = (typeof window !== 'undefined' && window.__AIDC_VIEWER_FLAGS) || {};
   // 0 = full post-processing, 1 = without AO, 2 = plain render (automatic fallback on black frames)
   const [fxLevel, setFxLevel] = useState(() => (flags.postfx === false ? 2 : flags.ao === false ? 1 : 0));
-  viewerStatus.fxLevel = fxLevel;
+  viewerStatus.fxLevel = compact?2:fxLevel;
   viewerStatus.dpr = dpr;
   viewerStatus.quality = graphics.preset;
   // r4 QA view2d: pause the 3D render loop while the 2D pane in Split is being panned / zoomed (view2d/FrameGate3D.tsx)
@@ -424,7 +430,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const tooltip = (e: EquipmentInstance, item: CatalogItem) =>
     equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r) });
 
-  const runs = useMemo(()=>analysis?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):[],[project,analysis,props.focusedCableKey,preparingNative]);
+  const runs = useMemo(()=>analysis&&(overlays.cables||preparingNative)?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):[],[project,analysis,props.focusedCableKey,preparingNative,overlays.cables]);
 
   if (!hall) return <div style={{ color: '#ccc', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
   const thermalOn = !!prepared && overlays.thermal.mode !== 'off';
@@ -436,7 +442,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
       <Canvas
         events={viewerPointerEvents}
         frameloop={suspended?'never':'always'}
-        shadows={{ enabled: graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
+        shadows={{ enabled: !compact&&graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
         dpr={dpr}
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: false }}
         camera={{ fov: 45, near: 0.05, far: 3000, position: [-10, 30, 10] }}
@@ -444,16 +450,17 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           if (e.button === 0) onSelect(null, false);
         }}
       >
-        {graphics.adaptive && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
+        {graphics.adaptive && !compact && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
-          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
+          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
-          {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} /></group>}
+          {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
+          {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
           {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!preparingNative && !focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
           {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?undefined:selection}/>}
@@ -476,9 +483,9 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {prepared && (overlays.thermal.mode === 'volume' || overlays.thermal.mode === 'both') && <ThermalVolume field={prepared} rangeC={overlays.thermal.rangeC} opacity={overlays.thermal.opacity} clip={clip} version={fieldVersion} />}
         {prepared && overlays.heatmapFloor && <FloorHeatmap field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
         {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} count={playback.count} speed={playback.speed} paused={playback.paused} />}
-        {overlays.labels && <Labels hall={hall} items={items} />}
+        {overlays.labels && <Labels hall={hall} items={items} selection={props.selection} />}
         <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} />
-        {fxLevel < 2 ? (
+        {!compact&&fxLevel < 2 ? (
           <PostFX ao={graphics.ao && fxLevel === 0} detailed={graphics.detailed} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes ?? !graphics.detailed} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
         ) : (
           <PlainRender />
@@ -486,10 +493,12 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} prepareNative={prepareNative} finishNative={finishNative} />
         {showStats && <Stats />}
       </Canvas>
+      {largeHall&&!preparingNative&&<button className="btn sm" style={{position:'absolute',top:12,right:12}} onClick={()=>setFullDetail(v=>!v)}>{t(compact?'shell.analysis.fullDetail':'shell.analysis.compact')}</button>}
       {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
       {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{palette[role].meaning || t(palette[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
       {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
+      {hydraulicResult&&!preparingNative&&<HydraulicLegend result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
     </div>
   );
 }

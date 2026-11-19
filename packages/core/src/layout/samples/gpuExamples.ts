@@ -1,15 +1,37 @@
 import { findCatalogItem } from '../../catalog/catalog.ts';
+import {resolveCatalog,withCatalog} from '../../catalog/registry.ts';
 import { createEmptyProject } from '../../collab/projects.ts';
 import type { Project } from '../../model/types.ts';
+import {DEFAULT_STORAGE_REQUIREMENTS,sizeStorage} from '../../engines/storage.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
 import { findModelPreset, presetModelFields } from '../../workload/presets.ts';
 import { autoSizeHall } from '../autosize.ts';
 import { findLayoutTemplate } from '../templates/index.ts';
+import { MI355X_DLC_DEFAULT_RACK } from './platforms.ts';
+import { additionalGpuExamples, AMD_CLUSTER_EXAMPLES, DRIVENETS_CLUSTER_EXAMPLES, GALAXY_TORUS_EXAMPLE, NVIDIA_CLUSTER_EXAMPLES } from './acceleratorExamples.ts';
+import { applyGalaxyTorus } from './galaxyTorus.ts';
+import { saveScalableUnit, scalableUnitDraft, tagScalableUnits } from '../../planning/scalableUnits.ts';
+import { DGX_B300_PUBLIC_ONE_SU, gb300ReferenceBom } from '../../planning/vendorSuBom.ts';
 
-export type GpuExampleId = 'gb300-nvl72' | 'dgx-b300' | 'mi355x';
+export type GpuExampleId =
+  | 'gb300-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x'
+  | 'dgx-h100-superpod' | 'dgx-h200-superpod' | 'dgx-b200-superpod' | 'dgx-b300-spectrum' | 'gb200-superpod' | 'gb300-superpod'
+  | 'vr-nvl72-xdr' | 'vr-nvl72-spectrum' | 'rubin-nvl8-superpod'
+  | 'mi300x' | 'mi325x' | 'mi350x' | 'mi355x-ese' | 'mi355x-fse'
+  | 'hgx-h100-air-4x' | 'hgx-h200-air-4x' | 'hgx-b200-air-4x' | 'hgx-b300-air-4x'
+  | 'tenstorrent-galaxy-torus';
 
-interface GpuExample {
+/** Public AMD–Arista whitepaper, pp. 8–9. The last row is its stated extension, not a separately drawn BOM. */
+export const HELIOS_CLUSTER_SCALES = [
+  {gpus:6912,podRacks:3,planes:2,planesPerNic:1,leafSwitchId:'broadcom-th6-128x800',spineSwitchId:undefined,figure:'10',extension:false},
+  {gpus:31104,podRacks:3,planes:2,planesPerNic:1,leafSwitchId:'broadcom-th6-128x800',spineSwitchId:'arista-7816lr4-576x800',figure:'11',extension:false},
+  {gpus:1008,podRacks:14,planes:8,planesPerNic:4,leafSwitchId:'generic-th6-512x200',spineSwitchId:undefined,figure:'12',extension:false},
+  {gpus:129024,podRacks:14,planes:8,planesPerNic:4,leafSwitchId:'generic-th6-512x200',spineSwitchId:undefined,figure:'12',extension:false},
+  {gpus:580608,podRacks:14,planes:8,planesPerNic:4,leafSwitchId:'generic-th6-512x200',spineSwitchId:'generic-ai-spine-2304x200',figure:'12',extension:true},
+] as const;
+
+export interface GpuExample {
   id: GpuExampleId;
   name: string;
   nodeKind: 'tray' | 'server';
@@ -22,6 +44,11 @@ interface GpuExample {
   sizes: readonly number[];
   /** Number of GPUs per scalable unit, only where that term is defined by this reference. */
   scalableUnitGpus?: number;
+  networkRacksPerPod?: number;
+  planes?: number;
+  accelerator?: 'other';
+  referenceKind?: 'architecture' | 'equipment-spec';
+  supplyKWByGpuCount?: Readonly<Record<number, number>>;
   reference: { title: string; url: string; checkedAt: string };
 }
 
@@ -53,8 +80,9 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     templateId: 'std-eia-air-du',
     preset: 'eia-air',
     scaleOutSwitchId: 'nvidia-q3400',
-    sizes: [8, 32, 576, 1152, 2304],
+    sizes: [8, 32, 576, 1152, 2304, 4608],
     scalableUnitGpus: 576,
+    planes: 1,
     reference: {
       title: 'NVIDIA DGX B300 SuperPOD — Quantum-X800 and AC Power',
       url: 'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html',
@@ -66,18 +94,42 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     name: 'AMD Instinct MI355X',
     nodeKind: 'server',
     gpusPerNode: 8,
-    rackCatalogId: 'amd-mi355x-dlc-4x',
+    rackCatalogId: MI355X_DLC_DEFAULT_RACK,
     singleNodeRackCatalogId: 'amd-mi355x-dlc-1x',
     templateId: 'std-eia-liquid-uqd-du',
     preset: 'eia-liquid-uqd',
     scaleOutSwitchId: 'generic-roce-400',
-    sizes: [8, 128, 256, 512, 1024, 2048],
+    sizes: [8, 128, 256, 512, 1024, 2048, 4096, 8192],
     reference: {
       title: 'AMD Instinct MI3XX Reference Design — Network Design Examples',
       url: 'https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples',
-      checkedAt: '2026-11-11',
+      checkedAt: '2026-11-18',
     },
   },
+  {
+    id: 'helios-mi455x',
+    name: 'AMD Helios MI455X',
+    nodeKind: 'tray',
+    gpusPerNode: 4,
+    rackCatalogId: 'amd-helios-mi455x-2nic',
+    templateId: 'wide-rackscale-liquid-du',
+    preset: 'orw-liquid-sidecar',
+    scaleOutSwitchId: 'broadcom-th6-128x800',
+    sizes: [72, 216, 864, 1008, 3456, 6912, 31104, 129024],
+    networkRacksPerPod: 3,
+    planes: 2,
+    supplyKWByGpuCount: { 864: 5000, 3456: 20000 },
+    reference: {
+      title: 'AMD–Arista Helios cluster references (Figures 10–12)',
+      url: 'https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content',
+      checkedAt: '2026-11-18',
+    },
+  },
+  ...NVIDIA_CLUSTER_EXAMPLES,
+  ...AMD_CLUSTER_EXAMPLES,
+  ...DRIVENETS_CLUSTER_EXAMPLES,
+  ...additionalGpuExamples(),
+  GALAXY_TORUS_EXAMPLE,
 ];
 
 export function findGpuExample(id: unknown) {
@@ -91,11 +143,14 @@ export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
     ? example.singleNodeRackCatalogId : example.rackCatalogId;
   const rack = findCatalogItem(catalogId);
   if (!rack?.compute?.gpus) throw new Error('GPU example rack is unavailable');
+  const racks=gpuCount/rack.compute.gpus;
   return {
     catalogId,
     nodes: gpuCount / example.gpusPerNode,
-    racks: gpuCount / rack.compute.gpus,
-    scalableUnits: example.scalableUnitGpus && gpuCount >= example.scalableUnitGpus ? gpuCount / example.scalableUnitGpus : undefined,
+    racks,
+    supplyKW: example.supplyKWByGpuCount?.[gpuCount],
+    clusterScale: id==='helios-mi455x' ? HELIOS_CLUSTER_SCALES.find(scale=>scale.gpus===gpuCount) : undefined,
+    scalableUnits: example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
   };
 }
 
@@ -103,9 +158,14 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const example = findGpuExample(id);
   if (!example) throw new RangeError('Unknown GPU example');
   const sizing = gpuExampleSizing(id, gpuCount);
+  const cluster = sizing.clusterScale;
+  const scaleOutSwitchId=cluster?.leafSwitchId??example.scaleOutSwitchId;
+  const planes=cluster?.planes??example.planes;
+  const podRacks=cluster?.podRacks??example.networkRacksPerPod;
   const project = createEmptyProject({ preset: example.preset });
-  project.name = `${example.name} · ${gpuCount} GPU`;
-  project.description = `GPU quantity based on ${example.reference.title}. Equipment placement and infrastructure use editable simulation assumptions.`;
+  const acceleratorName = example.accelerator ? 'accelerators' : 'GPU';
+  project.name = `${example.name} · ${sizing.supplyKW ? `${sizing.supplyKW / 1000}MW · ` : ''}${gpuCount} ${acceleratorName}`;
+  project.description = `${example.referenceKind==='equipment-spec'?'Planning configuration from public equipment specifications':'Configuration based on '+example.reference.title}. Facility and workload inputs are editable.`;
   project.planning = { mode: 'reference' };
   project.growth = 'single-build';
   const hall = project.halls[0];
@@ -114,56 +174,110 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   hall.itPowerBudgetKW = 0;
   hall.liquidCoolingBudgetKW = 0;
   hall.airCoolingBudgetKW = 0;
-  const scaleOutSwitch = findCatalogItem(example.scaleOutSwitchId)!;
+  const scaleOutSwitch = findCatalogItem(scaleOutSwitchId)!;
   project.network.scaleOut = {
     ...project.network.scaleOut,
     switchCatalogId: scaleOutSwitch.id,
     fabric: scaleOutSwitch.switch!.fabric,
     spinePlacement: 'central-end',
     separateRoom: false,
+    ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
+    ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
   };
-  const model = findModelPreset('llama3.1-70b')!;
+  if (planes) project.network.addressing = { ...project.network.addressing, planes };
+  if (id==='helios-mi455x'&&gpuCount>=31104) project.cableExtensions=[
+    {id:'helios-smf-100-fr',kind:'smf',name:'100G SMF optical link (2 km, estimate)',gbps:100,minReachM:1,maxReachM:2000,cableUSD:60,cableUSDPerM:1.2,transceiverUSD:600,transceiverW:4.5,latencyNsPerM:4.9,source:'estimate'},
+    {id:'helios-smf-200-fr',kind:'smf',name:'200G logical SMF channel (2 km, estimate)',gbps:200,minReachM:1,maxReachM:2000,cableUSD:80,cableUSDPerM:1.5,transceiverUSD:800,transceiverW:6,latencyNsPerM:4.9,source:'estimate'},
+    {id:'helios-oob-fiber-extension',kind:'smf',name:'1G OOB fiber extension with media converters (2 km, estimate)',gbps:1,minReachM:1,maxReachM:2000,cableUSD:100,cableUSDPerM:1.2,transceiverUSD:300,transceiverW:5,latencyNsPerM:4.9,source:'estimate'},
+  ];
+  const rack=findCatalogItem(sizing.catalogId)!;
+  const storageRequirements={...DEFAULT_STORAGE_REQUIREMENTS,datasetTB:100,replicas:2,concurrentJobs:Math.ceil(gpuCount/576),readGBpsPerJob:4};
+  const storageFabric=(rack.compute?.storagePorts??0)>0?'storage':'frontend';
+  const storageRacks=sizeStorage(storageRequirements,undefined,storageFabric)!.racks;
+  const model = findModelPreset(example.accelerator?'llama3.1-8b':'llama3.1-70b')!;
+  const modelFields={...presetModelFields(model),seqLen:4096};
   project.workloads = [{
     id: 'wl-reference-inference',
-    name: 'Llama 3.1 70B inference',
+    name: example.accelerator ? `${modelFields.name} inference` : 'Llama 3.1 70B inference',
     presetId: model.id,
     kind: 'llm-inference',
     gpuShare: 1,
     durationDays: 30,
-    model: { ...presetModelFields(model), seqLen: 2048 },
+    model: modelFields,
     inference: {
       requestsPerSec: 1, inputTokens: 2048, outputTokens: 256, ttftSloMs: 2000, tpotSloMs: 50,
       weightPrecision: 'bf16', kvPrecision: 'fp16', disaggregated: false,
-      parallelism: { tp: 8, pp: 1, ep: 1, cp: 1, expertMapping: 'shared' },
+      parallelism: { tp: example.accelerator?1:8, pp: 1, ep: 1, cp: 1, expertMapping: 'shared' },
     },
   }];
   const template = findLayoutTemplate(example.templateId)!;
-  const rowsPerPod = sizing.racks === 1 ? 1 : 2;
-  const racksPerRow = [12, 9, 8, 6, 4, 3, 2, 1].find((n) => sizing.racks % (rowsPerPod * n) === 0)!;
-  const result = autoSizeHall(project, hall.id, {
+  const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;
+  const singleNetworkPod=!!podRacks&&sizing.racks===podRacks&&podRacks>1;
+  const rowsPerPod = sizing.racks===1 || (podRacks&&!singleNetworkPod) ? 1 : 2;
+  const racksPerRow = racksPerSU ? Math.ceil(racksPerSU/rowsPerPod) : id==='mi355x-fse'?Math.min(8,sizing.racks/2):podRacks ? Math.ceil(Math.min(sizing.racks, podRacks)/rowsPerPod)
+    : [12, 9, 8, 6, 4, 3, 2, 1].find((n) => sizing.racks % (rowsPerPod * n) === 0)!;
+  const result = withCatalog(resolveCatalog(project),()=>autoSizeHall(project, hall.id, {
     templateId: template.id,
     template: {
       ...template.pod,
       gpuRackCatalogId: sizing.catalogId,
-      scaleOutSwitchCatalogId: example.scaleOutSwitchId,
+      scaleOutSwitchCatalogId: scaleOutSwitchId,
       racksPerRow,
       rowsPerPod,
+      ...(rowsPerPod===2&&(racksPerSU??(singleNetworkPod?sizing.racks:0))%2?{shortSecondRow:true}:{}),
     },
-    pods: sizing.racks / (rowsPerPod * racksPerRow),
-    services: { spineRacks: 'auto', storageRacks: 1, cpuRacks: 1, mgmtRacks: 1 },
+    pods: sizing.scalableUnits ?? (singleNetworkPod?1:sizing.racks / (rowsPerPod * racksPerRow)),
+    services: { spineRacks: 'auto', storageRacks, cpuRacks: 1, mgmtRacks: 1 },
     crahCatalogId: 'crah-generic-400',
+    facilityAirAllowanceKW:sizing.racks>=96?sizing.racks*(rack.power?.nameplateKW??0)*.07:0,
     marginM: 1, podsPerWave: 2,
     autoSize: true, rightSize: true, budgets: 'fit',
-    crahStrategy: 'perimeter', crahWalls: 'auto', servicesZone: 'auto',
+    crahStrategy: 'perimeter', crahWalls: 'auto', servicesZone: 'row-ends', reserveServicePositions: false,
     grid: { auto: true, orientation: 'x', columns: 1 },
-  });
+  }));
   if (!result.ok || result.analysis.summary.gpus !== gpuCount) throw new Error('GPU example generation did not preserve the selected quantity');
+  if(id==='tenstorrent-galaxy-torus')applyGalaxyTorus(project,example.reference.url);
+  if((rack.cooling?.liquidFraction??0)>0){
+    const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
+    const standby=sizing.racks===1?cdus.slice(1).map(e=>e.id):[];
+    if(standby.length)project.cooling.tcsReserveCdusPerLoop=standby.length;
+    const pumpSpeedPct=id==='helios-mi455x'?(cluster?.planes===8?55:34)
+      :id.startsWith('mi355x')?(sizing.racks===1?40:46)
+      :id==='gb300-nvl72'&&gpuCount===144?62
+      :id==='vr-nvl72-xdr'&&(gpuCount===2304||gpuCount===10368)?58
+      :sizing.racks===1?65:60;
+    if(id==='mi355x-ese'||id==='mi355x-fse'||id==='mi355x'&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;
+    project.cooling.hydraulics={...project.cooling.hydraulics,pumpSpeedPct,...(standby.length?{offlineCduIds:standby}:{})};
+    project.notes.push({id:'reference-hydraulic-basis',section:'cooling',title:'Sample CDU operating point',
+      body:`The water-network study uses a ${pumpSpeedPct}% pump speed planning setpoint.${standby.length?' One CDU runs on the single-rack loop and the additional CDU is reserved for standby.':''} Flow, velocity and heat removal are evaluated against the installed rack profile.`});
+  }
   project.standards = inferProfile(project);
-  project.notes = [{
+  if(racksPerSU){
+    const plan=scalableUnitDraft(project,hall.id);
+    const vendorBom=id==='dgx-b300'?DGX_B300_PUBLIC_ONE_SU:id==='gb300-superpod'?gb300ReferenceBom(sizing.scalableUnits!):undefined;
+    saveScalableUnit(project,{...plan,name:example.name,count:sizing.scalableUnits!,computeRacks:racksPerSU,
+      ...(vendorBom?{vendorBom}:{})});
+    tagScalableUnits(project,hall.id);
+  }
+  // autoSizeHall replaces hall objects when applying its result.
+  project.halls[0].facilityPowerBudgetKW = sizing.supplyKW;
+  project.halls[0].storageRequirements=storageRequirements;
+  project.notes.unshift({
     id: 'gpu-example-basis',
     section: 'overview',
-    title: 'GPU reference and simulation assumptions',
-    body: `${example.name}: ${gpuCount} GPUs, ${sizing.nodes} ${example.nodeKind}s, ${sizing.racks} compute racks. GPU quantity reference: ${example.reference.title} (${example.reference.url}), checked ${example.reference.checkedAt}. Rack occupancy, aisles, services, cooling equipment and workload request rate are editable simulation inputs. This generated floor layout uses the simulator's network and infrastructure models.`,
-  }];
+    title: 'Accelerator configuration and simulation assumptions',
+    body: `${example.name}: ${gpuCount} ${acceleratorName}, ${sizing.nodes} ${example.nodeKind}s, ${sizing.racks} compute racks. ${example.reference.title} (${example.reference.url}), checked ${example.reference.checkedAt}. ${racksPerSU?`Each modelled SU uses ${racksPerSU} compute racks. `:''}Rack placement, services, cooling and workloads are editable. Fabric uses AIDC Studio's port-sizing and routing model. The model does not include every OEM SKU, optic or software feature. DGX H100/B200 capacities omit reserved fabric-management slots when present in a vendor build.`,
+  });
+  if (id==='helios-mi455x') project.notes.push({
+    id: 'helios-planning-basis', section: 'overview', title: 'Helios power capacity and network assumptions',
+    body: `${sizing.supplyKW ? `Planned facility supply: ${sizing.supplyKW / 1000} MW for ${sizing.racks} compute racks; this is a capacity limit, not measured consumption. 20 MW scales the requested 5 MW / 12-rack planning unit fourfold. ` : ''}Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs), distinct from the 12-rack power planning unit. ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
+  });
+  if(example.accelerator)project.notes.push({
+    id:'accelerator-io-basis',section:'network',title:'Accelerator I/O and performance basis',
+    body:'The Rev C 8×16 torus uses the 48 direct ports pairs from the published cable table. Cable lengths are planned for this hall. Network metrics describe external links between Galaxy servers; internal ASIC hops and TT-Fabric firmware are outside the model. Independent inference replicas are analytical sizing runs.',
+  });
+  project.notes.push({id:'gpu-example-storage-basis',section:'overview',title:'Storage provisioning scope',body:`Planning assumption: a 100 TB dataset, two copies, and 4 GB/s of read traffic for each group of up to 576 accelerators. ${storageRacks} all-flash racks are placed from these inputs, including their power, cooling, costs and ports. The ${storageFabric} fabric carries the planned storage traffic. Adjust the demand for actual datasets, checkpoint traffic and jobs.`});
+  if(sizing.racks>=96)project.notes.push({id:'reference-facility-air',section:'cooling',title:'Air-side facility allowance',body:'The auto layout adds 7% of compute nameplate input to the air-side cooling allowance for electrical conversion, pumps and auxiliary loads. The energy study calculates those loads from the selected operating scenario.'});
+  if(project.cableExtensions)project.notes.push({id:'helios-long-reach',section:'network',title:'Large-cluster optical planning assumptions',body:'This floor study adds project-local 100G/200G SMF links with 2km reach and 1G fiber extensions including media converters for long OOB runs. Cable/optics and converter power/cost are estimates; copper patch leads and converter enclosure placement are not individually drawn. Select actual transceivers, fanout assemblies and local management switches before deployment. Logical 200G channels do not constitute a validated optic BOM.'});
   return project;
 }

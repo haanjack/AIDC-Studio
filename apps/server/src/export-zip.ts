@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { Readable } from 'node:stream';
 import JSZip from 'jszip';
-import { allowedModelFiles, buildExportFiles, referencedModels, slugify, withCatalog, type AssetManifest, type CatalogIndex, type ExportFormat, type Project, type ProjectAnalysis } from '../../../packages/core/src/index.ts';
+import { allowedModelFiles, buildExportFiles, cableScheduleCsvChunks, iterateCableSchedule, referencedModels, slugify, usesCableRunExport, withCatalog, type AssetManifest, type CatalogIndex, type ExportFormat, type Project, type ProjectAnalysis } from '../../../packages/core/src/index.ts';
 
 export interface ZipConfig {
   templatesRoot: string; // repo engines/ directory
@@ -39,12 +40,13 @@ async function readManifest(path: string): Promise<AssetManifest | null> {
  * asset manifest as a redistributable generated model (`generated: true` + `license`) and present on disk. Any other file in
  * `models/` is never packaged; the exported scene falls back to catalog boxes for those items.
  */
-export async function exportableModels(project: Project, modelsDir: string, manifestPath = join(modelsDir, '..', 'manifest.json')): Promise<string[]> {
+export async function exportableModels(project: Project, modelsDir: string, manifestPath = join(modelsDir, '..', 'manifest.json'), catalog?: CatalogIndex): Promise<string[]> {
   if (!existsSync(modelsDir)) return [];
   const allowed = allowedModelFiles(await readManifest(manifestPath), { lod1: false });
   if (allowed.size === 0) return [];
   const present = new Set((await readdir(modelsDir)).filter((n) => n.toLowerCase().endsWith('.glb')));
-  return referencedModels(project).filter((m) => allowed.has(m) && present.has(m));
+  const references = catalog ? withCatalog(catalog, () => referencedModels(project)) : referencedModels(project);
+  return references.filter((m) => allowed.has(m) && present.has(m));
 }
 
 async function addModels(zip: JSZip, dest: string, models: string[], modelsDir: string): Promise<void> {
@@ -54,10 +56,10 @@ async function addModels(zip: JSZip, dest: string, models: string[], modelsDir: 
 /** Build a downloadable zip for an export format, merging engine templates and the allowlisted generated GLB models. */
 export async function buildExportZip(project: Project, analysis: ProjectAnalysis | null, format: ExportFormat, cfg: ZipConfig): Promise<{ buffer: Buffer; filename: string }> {
   const zip = new JSZip();
-  const pick = () => exportableModels(project, cfg.modelsDir, cfg.manifestPath);
-  const models = await (cfg.catalog ? withCatalog(cfg.catalog, pick) : pick());
+  const models = await exportableModels(project, cfg.modelsDir, cfg.manifestPath, cfg.catalog);
+  const portScheduleStreamed = !!analysis && (format === 'deploy' || format === 'all') && usesCableRunExport(analysis);
   // file generation is synchronous → run it under the project's effective catalog (v2 registry) when one is given
-  const gen = () => buildExportFiles(project, analysis, format, { availableModels: models });
+  const gen = () => buildExportFiles(project, analysis, format, { availableModels: models, portScheduleStreamed });
   const files = cfg.catalog ? withCatalog(cfg.catalog, gen) : gen();
   const root = `aidc-${format}`;
 
@@ -67,6 +69,13 @@ export async function buildExportZip(project: Project, analysis: ProjectAnalysis
   if (wantsUnreal) await addTree(zip, join(cfg.templatesRoot, 'unreal'), format === 'all' ? `${root}/unreal` : root);
 
   for (const [name, content] of Object.entries(files)) zip.file(`${root}/${name}`, content);
+  if (portScheduleStreamed) {
+    const schedule = () => cableScheduleCsvChunks(iterateCableSchedule(project, analysis!));
+    const chunks = cfg.catalog ? withCatalog(cfg.catalog, schedule) : schedule();
+    const input = Readable.from((function* () { for (const chunk of chunks) yield Buffer.from(chunk, 'utf8'); })(), { objectMode: false });
+    const folder = format === 'all' ? `${root}/deploy` : root;
+    zip.file(`${folder}/cable-schedule.csv`, input, { compressionOptions: { level: 3 } });
+  }
 
   if (format === 'godot' || format === 'unreal') await addModels(zip, root, models, cfg.modelsDir);
   if (format === 'all') {
@@ -74,7 +83,7 @@ export async function buildExportZip(project: Project, analysis: ProjectAnalysis
     await addModels(zip, `${root}/unreal`, models, cfg.modelsDir);
   }
 
-  const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  const buffer = await zip.generateAsync({ type: 'nodebuffer', streamFiles: portScheduleStreamed, compression: 'DEFLATE', compressionOptions: { level: 6 } });
   const stamp = new Date().toISOString().slice(0, 10);
   return { buffer, filename: `${slugify(project.name)}-${format}-${stamp}.zip` };
 }

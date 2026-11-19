@@ -1,5 +1,5 @@
 import { getCatalogItem } from '../catalog/catalog.ts';
-import { breakoutFactor, railsForDomain, sizeFabricFromCounts } from '../engines/radix.ts';
+import { breakoutFactor, nicPlaneCount, physicalPlaneCount, railsForDomain, sizeFabricFromCounts } from '../engines/radix.ts';
 import type { CatalogItem } from '../model/types.ts';
 
 /**
@@ -20,29 +20,33 @@ export function switchesPerNetworkRack(sw: CatalogItem, rack: CatalogItem = getC
  * Same math as the network engine (engines/radix.ts): optional `gpuRack` adds rail rounding and breakout so the
  * generator reserves the racks the engine will actually fill (identical to v0.1 for the GB300 + Q3400 reference).
  */
-export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem): { leaves: number; downPerLeaf: number; upPerLeaf: number } {
+export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1): { leaves: number; downPerLeaf: number; upPerLeaf: number } {
+  const planes = physicalPlaneCount(planeCount);
+  const b = nicPlaneCount(planesPerNic);
   const k = sw.switch?.ports ?? 64;
   const c = gpuRack?.compute;
   const rails = c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1;
-  const breakout = c ? breakoutFactor(c.scaleOutPortGbps, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
-  const r = sizeFabricFromCounts({ portsPerPod: endpoints, pods: 1, rails, k, oversubscription, breakout });
-  return { leaves: r.leaves, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf };
+  const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
+  const r = sizeFabricFromCounts({ portsPerPod: endpoints * b / planes, pods: 1, rails: Math.max(1, Math.floor(rails * b / planes)), k, oversubscription, breakout });
+  return { leaves: r.leaves * planes, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf };
 }
 
 /** Spine + core switches for `pods` pods of `endpointsPerPod` endpoint ports (auto tiers; engines/radix.ts). */
-export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
+export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
+  const planes = physicalPlaneCount(planeCount);
+  const b = nicPlaneCount(planesPerNic), spineK = spineSw.switch?.ports ?? sw.switch?.ports ?? 64;
   const k = sw.switch?.ports ?? 64;
   const c = gpuRack?.compute;
-  const rails = c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1;
-  const breakout = c ? breakoutFactor(c.scaleOutPortGbps, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
-  let r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod, pods, rails, k, oversubscription, breakout });
+  const rails = Math.max(1, Math.floor((c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1) * b / planes));
+  const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
+  let r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout });
   if (joined && r.tiers >= 2) {
     // joined cluster (DECISIONS-v2-2 F2): the hall's top tier keeps one uplink per downlink toward the inter-hall super-spines (1:1),
     // the same reserve engines/network.ts analyzeScope passes as radix extraSpinePorts (2-tier: L·u, 3-tier: spines·⌊k/2⌋)
     const reserve = r.tiers === 3 ? r.spines * Math.floor(k / 2) : r.leaves * r.upPerLeaf;
-    r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod, pods, rails, k, oversubscription, breakout, extraSpinePorts: reserve, tiers: r.tiers as 2 | 3 });
+    r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout, extraSpinePorts: reserve, tiers: r.tiers as 2 | 3 });
   }
-  return { spines: r.spines, cores: r.cores, tiers: r.tiers, leaves: r.leaves };
+  return { spines: r.spines * planes, cores: r.cores * planes, tiers: r.tiers, leaves: r.leaves * planes };
 }
 
 /** Air-side heat (kW) a catalog item rejects into the room at nameplate. */

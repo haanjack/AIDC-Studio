@@ -4,6 +4,7 @@ import type { EquipmentModel } from '../models.ts';
 import { bevelBox, metricSurfaceUV } from './industrialGeometry.ts';
 import { industrialMaterial } from './surfaceMaps.ts';
 import { perforatedPanel } from './perforatedPanel.ts';
+import {cduLocalPorts} from '@aidc/core';
 
 export type ServiceAssetKind = 'cdu' | 'crah' | 'ups';
 export function serviceAssetKind(category: string): ServiceAssetKind | null {
@@ -99,6 +100,12 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
   }
   box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
   box('control-glass', '#101b23', w * .20, h * .055, .002, -w * .18, h * .85, front - .021, .05);
+  if(kind==='cdu')for(const port of cduLocalPorts(dims)){
+    const key=port.circuit==='fws'?'fws-ports':port.id,color=port.circuit==='fws'?'#7d8993':port.direction==='supply'?'#216dcc':'#c52f32',height=port.tip.z-port.base.z;
+    tube(key,color,port.radiusM,height,[port.base.x,port.base.z+height/2,-port.base.y]);
+    tube(key,color,port.radiusM*1.25,.016,[port.tip.x,port.tip.z-.008,-port.tip.y]);
+    if(port.capped)tube(key,color,port.radiusM*1.3,.014,[port.tip.x,port.tip.z+.007,-port.tip.y]);
+  }
   if (detailed) for (const x of [-w / 2 + .04, w / 2 - .04]) for (const y of [.09, h - .04]) tube('fastener', '#566874', .003, .004, [x, y, front - .008], true, 6);
 
   const parts = [...buckets.entries()].map(([key, bucket]) => {

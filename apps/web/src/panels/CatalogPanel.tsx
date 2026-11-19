@@ -1,3 +1,4 @@
+import {useCatalogNav} from '../app/catalogNav.ts';
 import {useRackComposerRequest} from '../app/rackComposerNav.ts';
 import {rackConfigurationSeed,validateCustomRackFrame,applyRackConfiguration,type RackModel} from '@aidc/core';
 import { announcedSpec } from '@aidc/core';
@@ -17,6 +18,8 @@ import { Icon } from '../ui/icons.tsx';
 import { RackBlueprint, type RackBlueprintEntry } from '../ui/RackBlueprint.tsx';
 // stream E (P5, proposal §6.1–6.2): standards filters, text-only chips, standards table and parameter provenance
 import { FACET_LABEL_KIND, STANDARDS_FACETS, draftHidden, facetValues, matchesStandardsFilter, type StandardsFacet, type StandardsFilter } from '../app/standardsUi.ts';
+
+const identityKey=(item:CatalogItem)=>item.notes?.includes('AIDC Studio planning archetype')?'workflow.catalog.archetype':item.links?.some(l=>/^https?:/.test(l.url))?'workflow.catalog.linked':'workflow.catalog.unverified';
 
 /**
  * Catalog panel (stream S3, proposal §3.7; T5 2차: images, rack blueprint composer, save guidance, i18n 'catalog').
@@ -171,6 +174,8 @@ export function CatalogPanel() {
   useEffect(()=>{if(composerRequest.projectId===project.id&&composerRequest.nonce){setTab('composer');setTarget('project');setComposerSeedId(composerRequest.catalogId);}},[composerRequest.nonce,project.id]);
   const [target, setTarget] = useState<Target>('project');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const requestedItem=useCatalogNav(s=>s.itemId);
+  useEffect(()=>{if(requestedItem){setTab('items');setSelectedId(requestedItem);useCatalogNav.getState().choose(null);}},[requestedItem]);
   const [draft, setDraft] = useState<CatalogItem | null>(null);
   const [cableDraft, setCableDraft] = useState<string | null>(null);
   const [originFilter, setOriginFilter] = useState<Origin | 'all'>('all');
@@ -489,7 +494,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
               { key: 'name', header: t('catalog.col.model'), render: (c) => <span title={c.id}>{c.name}</span>, sortValue: (c) => c.name },
               { key: 'kw', header: 'kW', num: true, render: (c) => (c.power ? c.power.nameplateKW.toFixed(1) : '—'), sortValue: (c) => c.power?.nameplateKW ?? 0 },
               { key: 'gpus', header: 'GPU', num: true, render: (c) => (c.compute?.gpus ? fmtInt(c.compute.gpus) : '—'), sortValue: (c) => c.compute?.gpus ?? 0 },
-              { key: 'src', header: t('catalog.col.source'), render: (c) => <SourceBadge source={c.source} /> },
+              { key: 'src', header: t('catalog.col.source'), render: (c) => <><SourceBadge source={c.source} /><small className="catalog-identity">{t(identityKey(c))}</small></> },
               { key: 'std', header: t('standards.ui.cat.col'), render: (c) => <StdChips item={c} compact /> },
               { key: 'origin', header: t('catalog.col.origin'), render: (c) => <span className="badge">{originLabel(t, c.origin ?? 'builtin')}</span>, sortValue: (c) => c.origin ?? 'builtin' },
             ]}
@@ -654,6 +659,8 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
           {!PLACEABLE.includes(item.category) && <span className="badge" title={t('catalog.detail.notPlaceableTooltip')}>{t('catalog.detail.notPlaceable')}</span>}
         </div>
         <div className="muted mono" style={{ fontSize: 11.5, marginBottom: 8 }}>{item.id} · {item.vendor} · {item.model}{used ? ` · ${t('catalog.detail.placedCount', { n: used })}` : ''}</div>
+        <p className="catalog-identity"><strong>{t(identityKey(item))}</strong></p>
+        <p className="catalog-provenance-notice" data-catalog-provenance>{t('workflow.catalog.provenance')}</p>
         <ItemImage item={item} size="lg" />
         <p className="secondary" style={{ margin: '8px 0' }}>{item.description}</p>
         {announcedSpec(item).fields.length > 0 && <p className="small muted" style={{ margin: '0 0 8px' }} data-announced-fields>{t('catalog.detail.announcedFields', { fields: announcedSpec(item).fields.join('; ') })}</p>}

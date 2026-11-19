@@ -39,7 +39,7 @@ const catalog: Record<string, string> = {
   'catalog.cat.column': '기둥',
   'catalog.cat.other': '기타',
   'catalog.source.user': '사용자 정의',
-  'catalog.source.estimate': '추정치',
+  'catalog.source.estimate': '계획 추정 포함',
   'catalog.source.announced': '발표 사양',
   'catalog.source.public-spec': '공개 사양',
   'catalog.source.vendor-datasheet': '데이터시트',

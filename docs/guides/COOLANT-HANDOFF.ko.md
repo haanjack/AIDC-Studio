@@ -28,11 +28,11 @@
 원본 프로젝트와 해석 입력을 보존했다. 기존 배관 검사와 연결·정보 전달·회전·높이·중복 후보
 거부·샤프트 차단 검사가 통과했다. 타입 검사와 웹 빌드를 통과했고 실제 개발 Electron →
 Godot Normal 전달·렌더링·정상 종료를 확인했다. 이어 정비 공간·정보 조회·실제 이동 측정과
-연속 영상 검토도 수행했다. [전체 후속 점검](VIDEO-FOLLOWUP.ko.md)에 결과와 한계를 정리했다.
+연속 영상 검토도 수행했다. [전체 후속 점검](../archive/VIDEO-FOLLOWUP.ko.md)에 결과와 한계를 정리했다.
 
 - [연결·정비 공간 보고서와 CSV](../../_workspace/video-followup/current/review.html)
 - [모델 간섭 검사](../../_workspace/video-followup/clearance/review.json)
 - [실제 Godot 상부 연결 선택 화면](../../_workspace/video-followup/controls-final/selected-handoff.png)
 
 기존 [연결 점검](GODOT-CONNECTIVITY.ko.md)의 12곳 미연결 기록은 개선 전 상태다.
-배포판의 포함 범위와 실행 제한은 [배포 기록](RELEASE-2026-11-17.ko.md)을 따른다.
+배포판의 포함 범위와 실행 제한은 [배포 기록](../archive/RELEASE-2026-11-17.ko.md)을 따른다.

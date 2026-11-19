@@ -1,3 +1,7 @@
+import {instanceRect,type Project} from '@aidc/core';
+import {equipmentMovePosition} from './moveEquipment.ts';
+import {useReadOnly} from '../ui/Collab.tsx';
+import {worldToScreen} from './viewXform.ts';
 // r4 stream C (spec §3.2–§3.4): the in-app 2D view pane — Plan · Section · Elevation of the current hall.
 // Canvas2D renderer fed by the drawlist worker; layers, LOD bands, label culling, hover tooltips (viewer tooltip builder), selection
 // synced with the store / inspector (non-equipment objects select locally with "Highlight in 3D"), cut tool with snapping, measure
@@ -50,6 +54,7 @@ function targetValid(tg: ElevationTarget | null, rows: { id: string }[], contain
 export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const t = useT();
   const s = useApp();
+  const readOnly=useReadOnly();
   const project = s.previewProject ?? s.project;
   const { hallId, selection } = s;
   const analysis=s.previewProject?s.previewAnalysis:s.analysis;
@@ -95,7 +100,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   frameKeyRef.current = frameKey;
 
   // interaction state (refs: never re-render on pointer moves)
-  const ptr = useRef<{ id: number; sx: number; sy: number; mode: 'pan' | 'marquee' | 'cut' | 'click'; moved: boolean; view0: View2DFrame; button: number } | null>(null);
+  const ptr = useRef<{ id: number; sx: number; sy: number; mode: 'pan' | 'marquee' | 'cut' | 'click' | 'move'; moved: boolean; view0: View2DFrame; button: number } | null>(null);
   const hovered = useRef<number | null>(null);
   const marquee = useRef<OverlayState['marquee']>(null);
   const cutPreview = useRef<DragCut | null>(null);
@@ -103,6 +108,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const measureCursor = useRef<Pt2 | null>(null);
   const spaceHeld = useRef(false);
   const camera = useRef<OverlayState['camera']>(null);
+  const moving=useRef<{id:string;x:number;y:number;source:Project}|null>(null);
+  const [moveDraft,setMoveDraft]=useState<{x:number;y:number;w:number;h:number;tag:string}|null>(null);
   const [measure, setMeasure] = useState<{ pts: Pt2[]; active: boolean }>({ pts: [], active: false });
   const measureRef = useRef(measure);
   measureRef.current = measure;
@@ -458,7 +465,9 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     if (e.button === 2) return;
     const [sx, sy] = local(e);
     const tool = v.tool;
-    const mode = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
+    let mode:NonNullable<typeof ptr.current>['mode'] = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
+    const hit=r.pick(sx,sy),prim=hit===null?undefined:r.primOf(hit),equipment=prim?.refId?eqById.get(prim.refId):undefined;
+    if(mode==='click'&&space==='plan'&&s.editMode&&!readOnly&&!s.previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:s.project};s.select(equipment.id);}
     ptr.current = { id: e.pointerId, sx, sy, mode, moved: false, view0: r.view, button: e.button };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -483,7 +492,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         if (p.mode === 'click' && v.tool === 'select') p.mode = 'marquee';
       }
       if (!p.moved) return;
-      if (p.mode === 'pan') setView(panBy(p.view0, dx, dy), 'gesture');
+      if(p.mode==='move'&&moving.current){const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),m=moving.current,step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,x=m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),y=m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]),equipment=eqById.get(m.id)!,item=findCatalogItem(equipment.catalogId)!,rect=instanceRect({...equipment,position:{...equipment.position,x,y}},item);const [left,top]=worldToScreen(r.view,r.w,r.h,rect.x,rect.y+rect.d);setMoveDraft({x:left,y:top,w:rect.w*r.view.ppm,h:rect.d*r.view.ppm,tag:`${x.toFixed(2)}, ${y.toFixed(2)} m`});}
+      else if (p.mode === 'pan') setView(panBy(p.view0, dx, dy), 'gesture');
       else if (p.mode === 'marquee') {
         marquee.current = { x0: p.sx, y0: p.sy, x1: sx, y1: sy };
         requestDraw('overlay');
@@ -522,6 +532,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     ptr.current = null;
     const [sx, sy] = local(e);
     const st = useApp.getState();
+    if(p.mode==='move'){const m=moving.current;moving.current=null;setMoveDraft(null);if(!m||!p.moved||!st.editMode||st.project!==m.source||readOnly||st.previewProject)return;const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,equipment=st.project.equipment.find(e=>e.id===m.id)!,item=findCatalogItem(equipment.catalogId)!,position=equipmentMovePosition(st.project,m.id,m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]));if(!position){st.notify(t('workflow.layout.invalidMove'),'error');return;}st.update(d=>{d.equipment.find(e=>e.id===m.id)!.position=position;});return;}
     if (p.mode === 'pan') {
       requestDraw('gesture');
       return;
@@ -822,7 +833,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => { ptr.current = null; marquee.current = null; cutPreview.current = null; requestDraw('overlay'); }}
+        onPointerCancel={() => { moving.current=null;setMoveDraft(null);ptr.current = null; marquee.current = null; cutPreview.current = null; requestDraw('overlay'); }}
         onPointerLeave={() => { if (!ptr.current) { hovered.current = null; setTip(null); clearTimeout(tipTimer.current); requestDraw('overlay'); } }}
         onPointerEnter={() => {
           const a = document.activeElement;
@@ -834,6 +845,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         onKeyUp={onKeyUp}
         aria-label={t(`view2d.mode.${space}`)}
       >
+        {moveDraft&&<div data-equipment-move-preview style={{position:'absolute',pointerEvents:'none',left:moveDraft.x,top:moveDraft.y,width:moveDraft.w,height:moveDraft.h,border:'2px dashed var(--accent)',background:'var(--accent-soft)',zIndex:3,color:'var(--text-primary)'}}>{moveDraft.tag}</div>}
         <canvas ref={baseRef} className="v2d-base" />
         <canvas ref={overRef} className="v2d-overlay" />
       </div>

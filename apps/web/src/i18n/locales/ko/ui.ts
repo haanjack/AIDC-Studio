@@ -19,7 +19,7 @@ const ui: Record<string, string> = {
   'ui.source.open-standard': '공개 표준',
   'ui.source.vendor-datasheet': '데이터시트',
   'ui.source.public-spec': '공개 사양',
-  'ui.source.estimate': '추정치',
+  'ui.source.estimate': '계획 추정 포함',
   'ui.source.announced': '발표 사양',
   'ui.source.user': '사용자 정의',
   'ui.chart.showChart': '차트',

@@ -1,5 +1,12 @@
 // I18N sweep A — 개요 패널 (한국어).
 const overview: Record<string, string> = {
+  'overview.storage.title':'스토리지 계획',
+  'overview.storage.racks':'배치한 스토리지 랙',
+  'overview.storage.raw':'원시 용량 {tb} TB',
+  'overview.storage.usable':'가용 용량 합계',
+  'overview.storage.throughput':'카탈로그 처리량 합계',
+  'overview.storage.scope':'상면·전력·냉각·비용·네트워크는 반영합니다. 데이터셋·체크포인트 요구 용량에 맞춰 자동 산정하지 않으며, 학습·추론 시간에 스토리지 I/O는 반영하지 않습니다. 위 수치는 카탈로그 합계입니다.',
+  'overview.storage.frontend':'GPU에 전용 스토리지 NIC가 없는 구성입니다. 스토리지 접근은 프런트엔드 네트워크를 공유하는 가정입니다.',
   'overview.task.information': '참고 사항 {n}건 보기',
   "overview.task.review": "프로젝트 전체 용량을 살펴보고 배치나 작업 조건을 조정하세요.",
   "overview.task.layout": "장비 배치 조정",

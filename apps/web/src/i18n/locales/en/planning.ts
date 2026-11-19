@@ -1,4 +1,6 @@
 const planning: Record<string,string> = {
+  "planning.plannedSupply": "Planned supply capacity",
+  "planning.supplyHeadroom": "Headroom over estimated consumption: {power}",
   "planning.purpose": "Design purpose",
   "planning.mode.reference": "Reference design",
   "planning.mode.delivery": "Delivery planning",

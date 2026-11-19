@@ -39,7 +39,7 @@ const catalog: Record<string, string> = {
   'catalog.cat.column': 'Column',
   'catalog.cat.other': 'Other',
   'catalog.source.user': 'User-defined',
-  'catalog.source.estimate': 'Estimate',
+  'catalog.source.estimate': 'Planning estimate',
   'catalog.source.announced': 'Announced',
   'catalog.source.public-spec': 'Public spec',
   'catalog.source.vendor-datasheet': 'Datasheet',

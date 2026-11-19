@@ -3,7 +3,7 @@ import { SpaceWorkspace } from './SpaceWorkspace.tsx';
 import { HallHeightPanel } from './HallHeightPanel.tsx';
 import { FacilityAssetsWorkspace } from './FacilityAssetsWorkspace.tsx';
 import { regionArea } from '@aidc/core';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { GrowthPattern, Hall, Keepout, PowerProfile, Site, UtilityFeed } from '@aidc/core';
 import { projectGrowth, useApp } from '../store/appStore.ts';
 import { fmt2, fmtDate, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
@@ -19,9 +19,12 @@ import { ProjectIdentitySection } from '../ui/ProjectMenu.tsx';
 import { ProjectStandardsSection } from '../ui/StandardsProfile.tsx';
 import {PlanningContext} from '../planning/PlanningContext.tsx';
 
+const SiteSceneEditor=lazy(()=>import('./SiteSceneEditor.tsx').then(m=>({default:m.SiteSceneEditor})));
+
 export function SitePanel() {
-  const t=useT(),[tab,setTab]=useState('settings');
-  return <PanelTabs label={t('facility.tabs')} value={tab} options={['settings','spaces','assets'].map(k=>({value:k,label:t(`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
+  const t=useT(),[tab,setTab]=useState('spaces');
+  useEffect(()=>{useApp.getState().setPanelWide(true);},[]);
+  return <PanelTabs label={t('facility.tabs')} value={tab} options={['settings','spaces','assets','scene'].map(k=>({value:k,label:t(k==='scene'?'workflow.integration.site.title':`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='scene'?<Suspense fallback={null}><SiteSceneEditor/></Suspense>:tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
 }
 function SiteSettings() {
   const project = useApp((s) => s.project);
@@ -79,6 +82,7 @@ function SiteSettings() {
             <div>
               <NumberField label={<Term id="floor-load">{t('site.hall.floorLoad')}</Term>} unit="kg/m²" step={50} value={hall.floorLoadingKgPerM2} onChange={(v) => setHallField('floorLoadingKgPerM2', v)} />
               <NumberField label={<Term id="it-power-budget">{t('site.hall.itBudget')}</Term>} unit="kW" step={100} value={hall.itPowerBudgetKW} onChange={(v) => setHallField('itPowerBudgetKW', v)} hint={t('site.hall.itBudgetHint')} />
+              <NumberField label={t('site.hall.facilitySupply')} unit="kW" min={0} step={1000} value={hall.facilityPowerBudgetKW??0} onChange={v=>setHallField('facilityPowerBudgetKW',v>0?v:undefined)} hint={t('site.hall.facilitySupplyHint')} />
               <NumberField label={<Term id="cooling-budget">{t('site.hall.liquidBudget')}</Term>} unit="kW" step={100} value={hall.liquidCoolingBudgetKW} onChange={(v) => setHallField('liquidCoolingBudgetKW', v)} />
               <NumberField label={t('site.hall.airBudget')} unit="kW" step={100} value={hall.airCoolingBudgetKW} onChange={(v) => setHallField('airCoolingBudgetKW', v)} />
               <NumberField label={<Term id="tray">{t('site.hall.trayHeight')}</Term>} unit="m" step={0.1} value={hall.trayHeight} onChange={(v) => setHallField('trayHeight', v)} />

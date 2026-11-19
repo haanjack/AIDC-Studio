@@ -11,5 +11,5 @@ it('frames the rack straight from its rotated front and honors rack elevation',(
 });
 it('fits a wide rack in a narrow view and bounds panel resizing while reserving scene space',()=>{
  const e={rotationDeg:0,position:{x:0,y:0}} as EquipmentInstance,dims={w:1.2,h:2,d:1.4},wide=rackFrontView(e,dims,2),narrow=rackFrontView(e,dims,.15);expect(narrow.position.y).toBeGreaterThan(wide.position.y);
- expect(inspectorWidth(900,1000)).toBe(800);expect(inspectorWidth(100,1400)).toBe(420);expect(inspectorWidth(2000,1800)).toBe(960);expect(inspectorWidth(NaN,1200)).toBe(560);
+ expect(inspectorWidth(900,1000)).toBe(400);expect(inspectorWidth(100,1400)).toBe(280);expect(inspectorWidth(2000,1800)).toBe(640);expect(inspectorWidth(NaN,1200)).toBe(360);
 });

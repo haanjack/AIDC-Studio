@@ -55,6 +55,15 @@ describe('POST /api/projects starting points', () => {
     expect(analyzeProject(saved.json() as Project).summary.gpus).toBe(32);
   });
 
+  it('creates and reloads the 8K AMD sample with its complete GPU count', async () => {
+    const response = await create({ template: 'gpu-example', gpuExampleId: 'mi355x', gpuCount: 8192 });
+    expect(response.statusCode).toBe(201);
+    const project = response.json() as Project;
+    const saved = await app.inject({method: 'GET', url: `/api/projects/${project.id}`});
+    expect(saved.statusCode).toBe(200);
+    expect(analyzeProject(saved.json() as Project).summary).toMatchObject({gpus: 8192, gpuRacks: 128, errors: 0});
+  });
+
   it('rejects missing, invalid and cross-model GPU quantities before saving', async () => {
     const unknown = await create({ template: 'gpu-example', gpuExampleId: 'unknown', gpuCount: 8 });
     expect(unknown.statusCode).toBe(400);
@@ -64,6 +73,19 @@ describe('POST /api/projects starting points', () => {
       expect(res.statusCode).toBe(400);
       expect(res.json().code).toBe('invalid-gpu-count');
     }
+  });
+
+  it.each([[864,5000,12],[3456,20000,48]])('persists Helios %i GPUs with a separate facility supply limit', async (gpuCount, supplyKW, racks) => {
+    const response = await create({template:'gpu-example', gpuExampleId:'helios-mi455x', gpuCount});
+    expect(response.statusCode).toBe(201);
+    const saved = await app.inject({method:'GET', url:`/api/projects/${response.json().id}`});
+    const project = saved.json() as Project;
+    expect(project.halls[0].facilityPowerBudgetKW).toBe(supplyKW);
+    expect(project.network.scaleOut.planes).toBe(2);
+    const analysis = analyzeProject(project);
+    expect(analysis.summary).toMatchObject({gpus:gpuCount, gpuRacks:racks, errors:0});
+    expect(analysis.power.facilityKW).toBeLessThan(supplyKW);
+    expect(analysis.network.fabrics.filter(f=>f.plane).map(f=>f.plane)).toEqual([1,2]);
   });
 
   it('empty + preset: the preset profile and its standard template; default preset orv3-hpr-liquid; unknown presets are refused', async () => {

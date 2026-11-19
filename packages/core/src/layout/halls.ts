@@ -106,12 +106,18 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
   const id = nextHallId(project, name);
   const hall: Hall = { ...structuredClone(src), id, name, origin: nextHallOrigin(project) };
   const out: Project = { ...project, halls: [...project.halls, hall] };
+  const sourceUnits=project.scalableUnits?.filter(s=>s.hallId===hallId)??[];
+  const unitIds=new Map(sourceUnits.map((unit,i)=>[unit.id,i===0?`su-${id}`:`su-${id}-${i+1}`]));
+  if(sourceUnits.length)out.scalableUnits=[...(project.scalableUnits??[]),...sourceUnits.map(unit=>({...structuredClone(unit),id:unitIds.get(unit.id)!,hallId:id}))];
   const sourceSpace=project.facilitySpaces?.find(s=>s.hallId===hallId);
   if(sourceSpace)out.facilitySpaces=[...project.facilitySpaces!,{...structuredClone(sourceSpace),id:`${sourceSpace.id}-${id}`,hallId:id,name,origin:hall.origin}];
   if (!opts.withLayout) {
+    delete hall.mixedScalableUnitLayout;
+    delete hall.installedSuFabrics;
     hall.keepouts = structuredClone(src.keepouts);
     return { project: out, hallId: id };
   }
+  if(hall.installedSuFabrics)hall.installedSuFabrics=hall.installedSuFabrics.map(group=>({...group,id:unitIds.get(group.id)??`${group.id}-${id}`}));
   const takenEq = new Set(project.equipment.map((e) => e.id));
   const eqMap = new Map<Id, Id>();
   const podMap = new Map<Id, Id>();
@@ -128,6 +134,8 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
     const c = structuredClone(e);
     c.id = nid;
     c.hallId = id;
+    if(typeof c.meta?.suDefinitionId==='string'&&unitIds.has(c.meta.suDefinitionId))c.meta.suDefinitionId=unitIds.get(c.meta.suDefinitionId)!;
+    if(typeof c.meta?.suFabricId==='string')c.meta.suFabricId=unitIds.get(c.meta.suFabricId)??`${c.meta.suFabricId}-${id}`;
     if (c.podId) c.podId = suffix(podMap, c.podId);
     if (c.rowId) c.rowId = suffix(rowMap, c.rowId);
     return c;
@@ -242,6 +250,7 @@ export function removeHall(project: Project, hallId: Id): Project {
     },
   };
   if (project.facilitySpaces) out.facilitySpaces=project.facilitySpaces.filter(s=>s.hallId!==hallId);
+  if(project.scalableUnits)out.scalableUnits=project.scalableUnits.filter(s=>s.hallId!==hallId);
   if (project.trays) out.trays = keep(project.trays);
   if (project.busways) out.busways = keep(project.busways);
   if (project.reservations) out.reservations = keep(project.reservations).map((r) => (r.waveId && removedWaves.has(r.waveId) ? { ...r, waveId: undefined } : r));

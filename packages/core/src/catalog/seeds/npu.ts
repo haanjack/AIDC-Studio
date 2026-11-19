@@ -180,6 +180,11 @@ const NPU_RACKS: CatalogItem[] = [
   npuRack('tenstorrent-galaxy-blackhole', 'tenstorrent-galaxy-4x', 'Tenstorrent Galaxy Rack (4 × 6U, 48 kW)', '#3b3a24', 4),
 ];
 
+const galaxyTorusRack=npuRack('tenstorrent-galaxy-blackhole','tenstorrent-galaxy-2x','Tenstorrent Galaxy Rack (2 × 6U, 24 kW)','#3b3a24',2);
+Object.assign(galaxyTorusRack.compute!,{scaleOutPortsPerGpu:0,scaleOutPortGbps:0,railsPerNode:0,frontendPorts:4,frontendPortGbps:200});
+galaxyTorusRack.notes+=' Host I/O uses two 200GbE ports per system. Compute ports follow the project’s direct Rev C torus cabling.';
+NPU_RACKS.push(galaxyTorusRack);
+
 /** Whole-rack products (no node → rack composition). */
 const NPU_FULL_RACKS: CatalogItem[] = [
   {

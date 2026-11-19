@@ -10,7 +10,7 @@
 // Implemented by T1 (v2 2차). Band geometry lives in layout/generate.ts (build → layBand / placeSupport).
 import type { GrowthPattern, Project, Rect, ServicesZoneMode } from '../model/types.ts';
 
-export const SERVICES_ZONE_MODES: ServicesZoneMode[] = ['end-band', 'center-band', 'support-hac', 'separate-room'];
+export const SERVICES_ZONE_MODES: ServicesZoneMode[] = ['row-ends', 'end-band', 'center-band', 'support-hac', 'separate-room'];
 
 /** Default services zone for a growth pattern (phased → end band, single-build → centre band). */
 export function defaultServicesZone(growth: GrowthPattern | undefined): ServicesZoneMode {

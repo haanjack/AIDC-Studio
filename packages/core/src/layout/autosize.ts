@@ -25,8 +25,10 @@ export interface AutoSizeRequest {
   templateId: string;
   template: PodTemplate;
   pods: number;
+  scaleOutTopology?: Project['network']['scaleOut']['topology'];
   services?: ServicesRow;
   crahCatalogId: string;
+  facilityAirAllowanceKW?: number;
   marginM: number;
   podsPerWave: number;
   waveStart?: number;
@@ -36,6 +38,8 @@ export interface AutoSizeRequest {
   rightSize?: boolean;
   crahStrategy: LayoutPolicy['crahStrategy'];
   servicesZone: ServicesZoneMode | 'auto';
+  /** Keep unused service-row slots for future expansion; undefined preserves legacy full-row reserves. */
+  reserveServicePositions?: boolean;
   /** auto = orientation + pod columns from chooseLayoutGrid (orientation / columns are the fallback) */
   grid: { auto: boolean; orientation: 'x' | 'y'; columns: number };
   /** 'auto' = the row-end walls of the chosen orientation */
@@ -91,12 +95,14 @@ export function autoSizeBaseOptions(project: Project, hall: Project['halls'][num
     services: req.services,
     crahCatalogId: req.crahCatalogId,
     crahRedundancy: project.cooling.crahRedundancy,
+    facilityAirAllowanceKW: req.facilityAirAllowanceKW,
     marginM: req.marginM,
     podsPerWave: req.podsPerWave,
     crahStrategy: req.crahStrategy,
-    spinePlacement: normalizePlacement(project.network.scaleOut.spinePlacement),
+    spinePlacement: zoneOf(project,req)==='row-ends'?'distributed':normalizePlacement(project.network.scaleOut.spinePlacement),
     templateId: req.templateId,
     servicesZone: zoneOf(project, req),
+    reserveServicePositions: req.reserveServicePositions,
   });
 }
 
@@ -290,6 +296,7 @@ export function hallUnreachableRuns(project: Project, a: ProjectAnalysis, hallId
  * hall moves. Report correction 'room-gap'. Other conflicts keep their 'shift-hall' remedy.
  */
 export function autoSizeHall(d: Project, hallId: string, req: AutoSizeRequest): AutoSizeResult {
+  if(req.scaleOutTopology)d.network.scaleOut.topology=req.scaleOutTopology;
   const r = autoSizeHallGrid(d, hallId, req);
   if (!r.ok) return r;
   // QA backlog geometry: one shift per conflicting neighbour (a hall can meet a room on one side and a grown hall on the other)
@@ -359,6 +366,9 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     trimHallToLayout(hall, cur, req.rightSize ? minEnvelope.width : W0, req.rightSize ? minEnvelope.depth : D0);
     reflowKeepouts(hall, anchors, W0, D0);
     layout = generateHallLayout({ ...cur, hall });
+    // An inward CRAH line can leave fewer slots than the wall layout used for sizing.
+    // Keep the wall arrangement when its alternative would extend beyond the envelope.
+    if (!fits(layout,hall)) layout = growHallToFit(hall,cur);
   }
   const egress = (hall.layoutPolicy?.corridors ?? cur.corridors ?? CORRIDOR_DEFAULTS).egressM;
   let lost = 0;
@@ -369,6 +379,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     if (req.servicesZone === 'auto') delete pol.servicesZone;
     else pol.servicesZone = req.servicesZone;
     pol.autoOrientation = req.grid.auto;
+    if(cur.servicesZone==='row-ends'){d.network.scaleOut.spinePlacement='distributed';d.network.scaleOut.separateRoom=false;}
     d.cooling.cduCatalogId = cur.template.cduCatalogId;
     d.cooling.crahCatalogId = cur.crahCatalogId;
     d.network.scaleOut.switchCatalogId = sw.switchCatalogId;

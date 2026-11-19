@@ -51,6 +51,7 @@ const STRINGS = {
   liquid: { en: 'TCS supply / return', ko: 'TCS 공급 / 환수' },
   frontTick: { en: 'Rack front (service side)', ko: '랙 전면 (서비스 측)' },
   servicesZone: { en: 'Services zone', ko: '서비스 구역' },
+  zoneRowEnds: { en: 'integrated row ends', ko: '기존 랙 열 끝에 통합' },
   zoneEndBand: { en: 'end band', ko: '끝 띠' },
   zoneCenterBand: { en: 'centre band', ko: '중앙 띠' },
   zoneSupportHac: { en: 'support HAC per design unit', ko: '설계 단위별 서포트 HAC' },

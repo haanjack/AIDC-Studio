@@ -11,6 +11,7 @@ export function HomeScreen() {
   const { t, date } = useI18n();
   const projects = useApp((s) => s.projects);
   const online = useApp((s) => s.serverOnline);
+  const recentIds = useApp((s) => s.recentProjectIds);
   const openProject = useApp((s) => s.openProject);
   const importProjectFile = useApp((s) => s.importProjectFile);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
@@ -18,12 +19,15 @@ export function HomeScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const when = (iso?: string) => (iso ? date(iso) : '');
-  const recent = [...projects].sort((a, b) => (b.savedAt ?? b.updatedAt ?? '').localeCompare(a.savedAt ?? a.updatedAt ?? '')).slice(0, 8);
+  const openOrder = new Map(recentIds.map((id,index)=>[id,index]));
+  const recent = [...projects].sort((a,b)=>
+    (openOrder.get(a.id)??recentIds.length)-(openOrder.get(b.id)??recentIds.length) ||
+    (b.savedAt??b.updatedAt??'').localeCompare(a.savedAt??a.updatedAt??'')
+  ).slice(0,8);
 
-  const cards: { start: 'empty' | 'example' | 'copy'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
+  const cards: { start: 'empty' | 'example'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
     { start: 'empty', icon: 'plus', label: t('shell.home.card.empty'), hint: t('shell.home.card.emptyHint') },
     { start: 'example', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
-    { start: 'copy', icon: 'copy', label: t('shell.home.card.copy'), hint: t('shell.home.card.copyHint') },
   ];
 
   return (
@@ -36,6 +40,26 @@ export function HomeScreen() {
             <p className="home-tagline">{t('shell.home.tagline')}</p>
           </div>
         </div>
+
+        <section aria-labelledby="home-recent">
+          <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
+          {!online ? (
+            <p className="home-empty" role="status">{t('shell.home.recentOffline')}</p>
+          ) : recent.length === 0 ? (
+            <p className="home-empty">{t('shell.home.recentEmpty')}</p>
+          ) : (
+            <div className="home-recent">
+              {recent.map((p) => (
+                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} onClick={() => void openProject(p.id)}>
+                  <Icon name="docs" size={20} className="home-project-icon" />
+                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
+                  <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
+                  <Icon name="chevron" size={16} className="home-card-arrow" />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
         <section aria-labelledby="home-start">
           <div className="home-section-head">
@@ -51,26 +75,6 @@ export function HomeScreen() {
               </button>
             ))}
           </div>
-        </section>
-
-        <section aria-labelledby="home-recent">
-          <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
-          {!online ? (
-            <p className="home-empty" role="status">{t('shell.home.recentOffline')}</p>
-          ) : recent.length === 0 ? (
-            <p className="home-empty">{t('shell.home.recentEmpty')}</p>
-          ) : (
-            <div className="home-recent">
-              {recent.map((p) => (
-                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} onClick={() => void openProject(p.id)}>
-                  <Icon name="docs" size={20} className="home-project-icon" />
-                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {t('project.unit.gpus', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
-                  <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
-                  <Icon name="chevron" size={16} className="home-card-arrow" />
-                </button>
-              ))}
-            </div>
-          )}
         </section>
 
         <footer className="home-links">

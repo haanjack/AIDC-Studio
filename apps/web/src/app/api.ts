@@ -34,6 +34,9 @@ export type ExportFormat = 'usd' | 'godot' | 'unreal' | 'json' | 'docs' | 'drawi
 
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 15000, retried = false): Promise<T> {
   const ctrl = new AbortController();
+  const abort=()=>ctrl.abort();
+  init.signal?.addEventListener('abort',abort,{once:true});
+  if(init.signal?.aborted)ctrl.abort();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const sentSecret = session.secret;
@@ -72,6 +75,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 1500
     return (ct.includes('application/json') ? await res.json() : await res.blob()) as T;
   } finally {
     clearTimeout(timer);
+    init.signal?.removeEventListener('abort',abort);
   }
 }
 
@@ -143,9 +147,9 @@ export const api = {
   },
   listProjects: () => request<ProjectListItem[]>('/api/projects'),
   // T8: remember the server revision of every project read/written (If-Match on the next save); saves carry the lock token
-  getProject: (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`).then((p) => (recordRev(p), p)),
+  getProject: (id: string, signal?:AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`,{signal}).then((p) => (recordRev(p), p)),
   createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
-    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }).then((p) => (recordRev(p), p)),
+    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000).then((p) => (recordRev(p), p)),
   async saveProject(p: Project) {
     await session.lockAcquisitions[p.id];
     const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) });

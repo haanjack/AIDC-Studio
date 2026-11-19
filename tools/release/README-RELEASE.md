@@ -1,22 +1,17 @@
 # AIDC Studio — native release package
 
-Self-contained web app + API server: the web bundle is prebuilt, the server is precompiled JavaScript and the
-production dependencies are bundled. Only [Node.js 24](https://nodejs.org) is required on the target host — no
-npm install, no build tools, no Docker. Same layout as the official container image.
+Each archive contains the built web app, compiled server and production dependencies. The server edition
+runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime. [Downloads and checksums](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3)
 
 ## Windows / Linux — desktop edition (recommended)
 
-`aidc-studio-<version>-desktop-win64-setup.exe` (or `-desktop-win64-portable.zip` / `-desktop-linux64.tar.gz`)
-is a **fully standalone Electron app**: the Chromium runtime and Node 24 ship inside, so *nothing* — not even
-Node.js — has to be installed. One window, no browser UI, server log in `%APPDATA%\AIDC Studio\server.log`
-(Linux: `~/.config/AIDC Studio/server.log`). Projects go to the OS data folder — `%APPDATA%\AIDC Studio\data\projects`
-on Windows, `~/.local/share/AIDC Studio/data/projects` on Linux (XDG; earlier builds' `~/.config` data is moved
-there automatically on first launch) — and survive reinstalls. On Linux, extract
-and run `aidc-studio-desktop/aidc-studio` (execute bits are already set in the archive).
+Open the Windows setup executable or extract the Windows portable ZIP or Linux tarball. On Linux, run
+`aidc-studio-desktop/aidc-studio`. Electron opens a single app window and starts the server on loopback.
+The server log and projects are stored in Electron’s user-data folder, typically `%APPDATA%\AIDC Studio`
+on Windows and `~/.config/AIDC Studio` on Linux. The projects are under `data/projects` in that folder.
 
-**Project folder**: *AIDC Studio → Change Project Folder…* (app menu) opens a native folder picker — or use
-*Storage…* in the project dropdown. The choice is stored in `data/settings/data-dir.json` and applied by an
-automatic server restart inside the app (the window reloads). Existing projects are not moved.
+To use a different project folder, set `AIDC_DATA_DIR` before launching the app. Keep your existing
+projects in their current folder or copy them to the new location.
 
 ## Native Godot graphics
 
@@ -118,7 +113,7 @@ applied on the next server start — the desktop edition restarts automatically)
 
 Data location defaults — one rule: portable packages keep data inside the folder, installed apps use the OS
 data folder. Portable server .zip / .tar.gz → `<package>/data/projects`; Linux install.sh → `~/.local/share/aidc-studio/projects`;
-desktop edition → `%APPDATA%\AIDC Studio\data\projects` (Windows) / `~/.local/share/AIDC Studio/data/projects` (Linux, XDG).
+desktop edition → `data/projects` in Electron’s user-data folder.
 
 ## What is inside
 

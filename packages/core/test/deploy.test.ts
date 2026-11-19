@@ -10,6 +10,20 @@ const project = createNvidiaReferenceProject().project;
 const a: ProjectAnalysis = analyzeProject(project);
 const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
 
+it('exports a large topology by routed bundle with the full quantity and explicit scope', () => {
+  const [run] = a.network.cableRuns;
+  const count = 2_206_632;
+  const large = {...a, network:{...a.network, cablePlan:undefined, cableRuns:[{...run,count}]}};
+  const files = buildExportFiles(project,large,'deploy');
+  const [columns,row] = parseCsv(String(files['cable-runs.csv']));
+  expect(row[columns.indexOf('run_id')]).toBe(run.id);
+  expect(Number(row[columns.indexOf('count')])).toBe(count);
+  expect(files['README.html']).toContain('every routed bundle');
+  expect(files['ip-plan.csv']).toContain('loopbacks');
+  expect(Object.keys(files)).not.toContain('topology.dot');
+  expect(Object.keys(files).some(path=>path.startsWith('nos/')||path.startsWith('tests/'))).toBe(false);
+});
+
 describe('deployment bundle — BOM by wave', () => {
   const bom = buildWaveBom(project, a, 'en');
   const byItem = (group: string) => {

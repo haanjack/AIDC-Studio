@@ -226,6 +226,8 @@ export function chooseLayoutGrid(opts: HallLayoutOptions, cfg: GridChoiceOptions
   const auto = cfg.mode === 'auto-size';
   const candidates: GridCandidate[] = [];
   for (let C = 1; C <= maxC; C++) {
+    // A contained single-row network pod must have an opposing physical row in every column.
+    if((opts.template.rowsPerPod??2)===1&&opts.template.containment!=='none'&&N>1&&N%2===0&&N%(2*C)!==0)continue;
     const grown = new Map<string, { L: HallLayout; w: number; d: number } | null>();
     for (const orientation of ['x', 'y'] as const) {
       // auto-size: the candidate's hall is what growHallToFit makes of the current hall in this orientation (x frame start W0 × D0 / D0 × W0)

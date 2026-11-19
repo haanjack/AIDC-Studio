@@ -45,6 +45,10 @@ const amdNode = (tdpW: number, cooling: 'air' | 'liquid'): Classification => {
 const hgx = (classNote = 'proprietary modules on a UBB-class 8-GPU baseboard'): Classification => ({
   standards: [std('gpu-mgmt-interfaces@1.1', 'open-platform-host', 'host', 'unverified', { note: classNote, classId: 'node-ubb8-sxm' })],
 });
+const rubinRack:Classification={
+  standards:[prop('rack','proprietary Vera Rubin rack-scale system','rackscale-liquid-72')],
+  formFactor:{rack:'orv3-mgx',unitPitchMm:44.45},
+};
 
 const vendorCdu = (classId: string, cdu: ItemCdu, note: string): Classification => ({ standards: [prop('liquid', note, classId)], cdu });
 
@@ -71,6 +75,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
     formFactor: { rack: 'orv3-mgx', unitPitchMm: 44.45 },
   },
   'nvidia-vr-nvl72': { standards: [prop('rack', 'proprietary rack-scale system; the vendor announced a contribution of its next rack and tray designs (2025-10), no contributed documents seen', 'rackscale-liquid-72')], formFactor: { rack: 'orv3-mgx', unitPitchMm: 44.45 } },
+  'nvidia-vr-nvl72-dual-800': rubinRack,
   'amd-helios-mi455x': {
     standards: [
       std('orw-base@1.0.0', 'open-spec', 'rack', 'unverified', { note: '"aligned with" the wide-rack standard per the vendor press release', classId: 'rackscale-liquid-72', evidence: HELIOS_PR }),
@@ -133,6 +138,9 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'arista-7060x6-64pe': { standards: [eiaRack, sai('switch-eth-51t-64x800')] },
   'arista-7700r4c-38pe': { standards: [eiaRack, sai()] },
   'arista-7720r4-128pe': { standards: [eiaRack, sai()] },
+  'arista-7816lr4-576x800': { standards: [eiaRack,prop('network','800G Ethernet modular spine; public port and chassis specifications')] },
+  'generic-ai-spine-2304x200': { standards: [eiaRack,sai()] },
+  'generic-th6-512x200': { standards: [eiaRack,sai()] },
   'cisco-n9364e-sg2': { standards: [eiaRack, sai()] },
   'juniper-qfx5240-64od': { standards: [eiaRack, sai()] },
   'drivenets-2500s': { standards: [eiaRack, prop('network', 'scheduled / vendor fabric operating system')] },
@@ -166,7 +174,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
  */
 export function applyStandardsClassification(items: CatalogItem[]): CatalogItem[] {
   return items.map((it) => {
-    const c = VENDOR_CLASSIFICATION[it.id];
+    const c = VENDOR_CLASSIFICATION[it.id === 'amd-helios-mi455x-2nic' ? 'amd-helios-mi455x' : it.id];
     if (!c) return it;
     const standards: ItemStandard[] = [...(it.standards ?? [])];
     for (const s of c.standards ?? []) if (!standards.some((x) => x.standardId === s.standardId && x.scope === s.scope)) standards.push(s);

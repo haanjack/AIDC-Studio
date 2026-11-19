@@ -7,7 +7,7 @@
 //   sleeves     analysis.power.penetrations + analysis.network.penetrations (else the plane's feeder / partition sleeves)
 //   pipes       layout/pipes.ts buildHallPipes → pipePrimsFromNetwork (integration r4): one derivation for the 3D viewer, plans,
 //               sections and the 411 iso (HallPrims.pipes carries the full network). Keepout-aware, sized per DN (estimate) (G2).
-//               'hall' detail: risers, CDU links, distribution + row headers; 'pod' adds the per-rack branches and every fitting.
+//               'hall' detail: risers, CDU links, distribution + row headers; 'pod' adds the per-rack branches and attached fittings.
 //   shell       scene/shell.ts (walls, slab, ceiling, columns, doors, partitions, containment, lights, floor marks)
 // Detail 'hall' = model-level prims; 'pod' adds per-rack sub-elements: tap-off boxes, tap-off drop bars and rack cable drops (G5 / G6).
 import { findCatalogItem } from '../catalog/catalog.ts';
@@ -177,11 +177,19 @@ export function fallbackTrays(hall: Hall, rows: readonly RowGroup[]): { id: stri
   return out;
 }
 
-/** Prims of a derived pipe network (layout/pipes.ts buildPipes): one tube per run segment (r = DN / 2 + 5 mm), one point per fitting. */
+/** Prims of a derived pipe network: one tube per segment and one point per attached fitting.
+ * Keep unresolved fittings in the network record, without drawing them floating in space. */
 export function pipePrimsFromNetwork(net: PipeNetwork): Prim[] {
   const out: Prim[] = [];
-  const systemOfRun = new Map(net.runs.map((r) => [r.id, r.system]));
+  const runsById = new Map<string, PipeNetwork['runs']>();
   for (const run of net.runs) {
+    // Clipping around a column can split a run into #1, #2, ... while its
+    // fittings still reference the original run. Only retained segments count.
+    for (const id of new Set([run.id, run.id.replace(/#\d+$/, '')])) {
+      const matches = runsById.get(id) ?? [];
+      matches.push(run);
+      runsById.set(id, matches);
+    }
     const r = Math.max(0.02, run.dnMM / 2000 + 0.005);
     for (let i = 0; i < run.points.length - 1; i++) {
       const a = run.points[i];
@@ -215,7 +223,15 @@ export function pipePrimsFromNetwork(net: PipeNetwork): Prim[] {
     }
   }
   for (const f of net.fittings) {
-    const sys = f.runId ? systemOfRun.get(f.runId) : undefined;
+    const attached = f.runId ? runsById.get(f.runId)?.find(run => run.points.slice(1).some((b, i) => {
+      const a = run.points[i], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const lengthSquared = dx * dx + dy * dy + dz * dz;
+      if (lengthSquared < 1e-12) return false;
+      const t = Math.max(0, Math.min(1, ((f.at.x - a.x) * dx + (f.at.y - a.y) * dy + (f.at.z - a.z) * dz) / lengthSquared));
+      return Math.hypot(f.at.x - a.x - t * dx, f.at.y - a.y - t * dy, f.at.z - a.z - t * dz) <= 0.001;
+    })) : undefined;
+    if (!attached) continue;
+    const sys = attached.system;
     out.push({ id: `fitting:${f.id}`, emitter: 'fitting', cls: 'IN-overhead', shape: 'point', a: V(f.at.x, f.at.y, f.at.z), b: V(f.at.x, f.at.y, f.at.z), halfW: 0.06, halfH: 0.06, layer: 'pipe-fittings', system: sys === 'tcs-return' ? 'cdu-return' : 'cdu-supply', ...(f.equipmentId ? { refId: f.equipmentId } : {}), meta: { kind: f.kind, ...(f.runId ? { runId: f.runId } : {}), source: 'estimate' } });
   }
   return out;

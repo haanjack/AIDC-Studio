@@ -16,7 +16,7 @@ export const LOCK_POLL_MS = 15_000;
 /** Autosave coalescing window shown in the versions drawer (server: AUTOSAVE_COALESCE_MS). */
 export const AUTOSAVE_COALESCE_MIN = 10;
 
-export const PAGE_IDS: PageId[] = ['overview', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
+export const PAGE_IDS: PageId[] = ['overview', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'simulation', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 // ─────────── HTTP helpers (status-aware, never throw on 4xx) ───────────
@@ -296,24 +296,18 @@ if (initialLink.projectId) {
 
 function applyDeepLinkAfterInit() {
   if (!initialLink.projectId && !initialLink.page) return;
-  const started = Date.now();
-  let opened = false;
-  const tick = () => {
+  let applied = false;
+  const apply = () => {
     const s = useApp.getState();
-    const want = initialLink.projectId;
-    if (want && s.project.id !== want && s.serverOnline && !opened && s.projects.some((p) => p.id === want)) {
-      opened = true;
-      void s.openProject(want);
-    }
-    if (!want || s.project.id === want) {
-      if (initialLink.page && s.page !== initialLink.page) s.setPage(initialLink.page);
-      if (initialLink.hall && s.project.halls.some((h) => h.id === initialLink.hall)) s.setHall(initialLink.hall);
-      return;
-    }
-    if (Date.now() - started < 10_000) setTimeout(tick, 250);
+    if(applied || s.bootStatus !== 'ready') return;
+    applied = true;
+    if (initialLink.page==='power'&&new URLSearchParams(window.location.search).get('powerTab')==='energy'){s.setPage('simulation');void import('./simulationNav.ts').then(m=>m.openSimulation('energy'));}
     else if (initialLink.page) s.setPage(initialLink.page);
+    if (initialLink.hall && s.project.halls.some(h => h.id === initialLink.hall)) s.setHall(initialLink.hall);
   };
-  setTimeout(tick, 300);
+  const unsubscribe = useApp.subscribe(() => {apply(); if(applied) unsubscribe();});
+  apply();
+  if(applied) unsubscribe();
 }
 
 // ─────────── lifecycle ───────────

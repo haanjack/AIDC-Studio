@@ -22,7 +22,7 @@ export function CableRoutePreview({project,analysis,row,onShowPath}:{project:Pro
    {route.segments.map((s,i)=><polyline key={i} points={pts(s.points)} fill="none" stroke="var(--good)" strokeWidth={3/scale} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.kind==='site'?`${6/scale} ${3/scale}`:undefined}/>)}
    {route.endpoints.map(({e,hall},i)=>{if(!e||!hall)return null;const item=findCatalogItem(e.catalogId),q=at({x:e.position.x+hall.origin.x,y:e.position.y+hall.origin.y,z:(e.elevation??0)+(item?.dims.h??2)});return <g key={i}><circle cx={q.x} cy={q.y} r={7/scale} fill="var(--accent)"/><text x={q.x} y={q.y} textAnchor="middle" dominantBaseline="central" fontSize={10/scale} fill="#fff">{i?'B':'A'}</text></g>;})}
   </svg>
-  <div className="cable-route-ends">{route.endpoints.map(({endpoint,e,hall},i)=><div key={i}><strong>{i?'B':'A'} · {e?.tag??endpoint.equipmentId}</strong><span>{hall?.name??'—'}</span><code>{endpoint.port}</code></div>)}</div>
+  <div className="cable-route-ends">{route.endpoints.map(({endpoint,e,hall},i)=><div key={i}><strong>{i?'B':'A'} · {e?.tag??endpoint.equipmentId}</strong><span>{hall?.name??'—'} · {e?.meta?.suInstance?`SU ${e.meta.suInstance}`:t('workflow.layout.unassigned')} · {e?.networkRole??row.tier}</span><code>{endpoint.port}</code></div>)}</div>
   {route.skipped.length>0&&<p role="status" className="hint">{t('cabling.optical.incomplete')} ({route.skipped.join(', ')})</p>}
   <RackCableDetail key={row.connectionKey} project={project} analysis={analysis} row={row}/>
   <p className="hint">{t('cabling.optical.scope')}</p>

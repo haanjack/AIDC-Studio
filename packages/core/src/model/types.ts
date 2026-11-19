@@ -330,12 +330,16 @@ export interface CablePlanningOptions {
 }
 
 export interface Project {
+  scalableUnits?: import('../planning/scalableUnits.ts').ScalableUnitPlan[];
   /** Display convention only; halls may override individual cable roles. */
   cableColorCodes?: CableColorCodes;
   planning?: PlanningSettings;
   facilitySpaces?: FacilitySpace[];
   facilityPlacements?: FacilityPlacement[];
   facilityEquipment?: FacilityEquipment[];
+  /** Optional explicit A/B assignment for standalone facility assets. */
+  facilityPowerBindings?: Record<string,string>;
+  facilityThermalBindings?: Record<string,Partial<Record<'fws'|'chw',string>>>;
   monitoringRules?: MonitoringRule[];
   operationsScenarios?: (OperationsScenario & {id:string})[];
   schemaVersion: 1;
@@ -414,6 +418,7 @@ export interface DesignNote { id: Id; section: DocSection; title: string; body: 
 export type DocSection = 'overview' | 'site' | 'space' | 'power' | 'cooling' | 'network' | 'workload' | 'cost' | 'schedule' | 'risk';
 
 export interface Site {
+  plot?: {x:number;y:number;widthM:number;depthM:number};
   name: string;
   location: string;
   /** backlog T1a (DECISIONS-v2-2 §H): target topology tier of the design (Uptime-style I–IV). Undefined = not stated (treated as below IV).
@@ -453,6 +458,9 @@ export interface UtilityFeed {
 
 /** A white-space (상면) area. */
 export interface Hall {
+  mixedScalableUnitLayout?: true;
+  installedSuFabrics?: {id:string;name:string;scaleOut:ScaleOutNetwork}[];
+  storageRequirements?: import('../engines/storage.ts').StorageRequirements;
   /** Display convention over project defaults; does not alter the cable plan. */
   cableColorCodes?: CableColorCodes;
   id: Id;
@@ -468,6 +476,8 @@ export interface Hall {
   tileSize: number; // planning grid (0.6 m typical)
   /** IT power allocated to this hall from site utility (kW) — the "공급 가능한 수전" for the space. */
   itPowerBudgetKW: number;
+  /** Planned total electrical supply capacity of this hall/power pod, including facility overhead; not its consumption. */
+  facilityPowerBudgetKW?: number;
   /** Facility water available for liquid cooling (kW thermal). */
   liquidCoolingBudgetKW: number;
   airCoolingBudgetKW: number;
@@ -495,7 +505,7 @@ export interface Hall {
 // ───────────────────────────── v2 layout objects ─────────────────────────────
 
 /** Where hall-shared services (T2 tier: storage, CPU, mgmt, network core) live (DECISIONS-v2-2 F3b). */
-export type ServicesZoneMode = 'end-band' | 'center-band' | 'support-hac' | 'separate-room';
+export type ServicesZoneMode = 'end-band' | 'center-band' | 'support-hac' | 'separate-room' | 'row-ends';
 
 /** Cooling-equipment placement options (DECISIONS-v2-2 F8; r2-layout.md CDU/CRAH rules). */
 export interface CoolingPlacementOptions {
@@ -542,6 +552,8 @@ export interface ServicesZoneRecord {
 }
 
 export interface LayoutPolicy {
+  /** Intended aisle containment, retained even when a single physical row has no partner yet. */
+  containment?: Containment['kind'] | 'none';
   /** layout template id (e.g. 'std-orw-liquid-sidecar-du', 'nvidia-facilities-su', 'rcu-row', 'custom') */
   templateId: string;
   /** axis along which rack rows run */
@@ -559,6 +571,8 @@ export interface LayoutPolicy {
   // ── v2 2차 (T1) ──
   /** services zone mode; absent = default from project.growth (phased → 'end-band', single-build → 'center-band') */
   servicesZone?: ServicesZoneMode;
+  /** Keep unused service-row slots for future expansion; undefined preserves legacy full-row reserves. */
+  reserveServicePositions?: boolean;
   /** auto-size mode picks orientation + columns (min area, then aspect ≤ targetAspect); fixed halls run rows along the long side */
   autoOrientation?: boolean;
   /** hall aspect-ratio constraint for auto-size (default 2.0) */
@@ -686,6 +700,8 @@ export interface Containment {
 export type Redundancy = 'N' | 'N+1' | 'N+2' | '2N' | '2N+1' | 'DR' | 'block-redundant';
 
 export interface PowerDesign {
+  /** Separate, hourly quasi-steady consumption / heat-balance study; does not resize installed equipment. */
+  energyStudy?: Partial<import('../energy/types.ts').EnergySettings>;
   distributionVoltageV: 415 | 480 | 400 | 380;
   distribution: 'busway' | 'rpp' | 'hybrid';
   upsRedundancy: Redundancy;
@@ -720,6 +736,8 @@ export interface PowerDesign {
 // ───────────────────────────── Cooling ─────────────────────────────
 
 export interface CoolingDesign {
+  /** Optional inputs for the separate, steady-state TCS hydraulic study. */
+  hydraulics?: import('../hydraulics/types.ts').HydraulicSettings;
   /** facility water system (FWS) supply/return °C */
   fwsSupplyC: number;
   fwsReturnC: number;
@@ -727,6 +745,10 @@ export interface CoolingDesign {
   tcsSupplyC: number;
   /** stream C (P3): TCS design temperature rise across the racks, K (CL-01 flow per kW, CL-04/06/08). Absent = 10 K. */
   tcsDeltaTK?: number;
+  /** Target velocity used to size TCS pipes before calculating their operating point (m/s). */
+  tcsDesignVelocityMs?: number;
+  /** Reserve units whose risers are sized to take over a TCS loop's duty flow. */
+  tcsReserveCdusPerLoop?: number;
   /** supply air to cold aisle °C */
   supplyAirC: number;
   cduCatalogId: string;
@@ -829,6 +851,12 @@ export interface EtaCalibration {
 }
 
 export interface ScaleOutNetwork {
+  /** Independent switch fabrics; each GPU needs a dedicated NIC channel per plane. Default 1. */
+  planes?: number;
+  /** Independent planes carried by each physical NIC (1, 2 or 4); aggregate NIC bandwidth is unchanged. */
+  planesPerNic?: number;
+  /** Optional larger-radix spine, using the same logical link speed as the leaves. */
+  spineSwitchCatalogId?: string;
   fabric: FabricTech;
   topology: FabricTopology;
   /** 'auto' picks the minimum tiers that satisfy the endpoint count */
@@ -905,6 +933,8 @@ export interface CablePlan { rows: CablePlanRow[]; baseline: CableScheduleRow[];
 export interface NetworkDesign {
   /** Optional expert changes survive layout regeneration; missing endpoints become visible conflicts. */
   cableEdits?: CableEdit[];
+  /** Named point-to-point accelerator ports for a documented, switchless fabric in one hall. */
+  directCompute?: { hallId: Id; name: string; reference: string; links: { from: CableEndpoint; to: CableEndpoint; gbps: number }[] };
   scaleOut: ScaleOutNetwork;
   frontend: AuxNetwork;
   storage: AuxNetwork;
@@ -1399,6 +1429,10 @@ export interface NetworkTier {
 }
 
 export interface FabricAnalysis {
+  /** The fabric is built from peer accelerator ports rather than placed Ethernet/IB switches. */
+  direct?: boolean;
+  /** One-based independent scale-out plane (absent for legacy single-plane fabrics). */
+  plane?: number;
   name: string; // "Scale-out (IB XDR)"
   fabric: FabricTech;
   endpoints: number;
@@ -1432,10 +1466,12 @@ export interface NetworkRackLoad {
   kw: number;
   kwCapacity: number;
   /** v2 2차 (T2): fabricKey = scale-out | frontend | storage | oob (labels can repeat); interHall = super-spine of a joined cluster */
-  switches: { fabric: string; role: 'leaf' | 'spine' | 'core'; catalogId: string; count: number; podId?: Id; fabricKey?: string; interHall?: boolean; clusterId?: Id }[];
+  switches: { fabric: string; role: 'leaf' | 'spine' | 'core'; catalogId: string; count: number; podId?: Id; fabricKey?: string; interHall?: boolean; clusterId?: Id; plane?: number }[];
 }
 
 export interface CableRun {
+  /** One-based independent scale-out plane. */
+  plane?: number;
   id: string;
   fabric: string;
   fromId: Id; // equipment instance
@@ -1445,12 +1481,14 @@ export interface CableRun {
   count: number; // parallel identical cables in this bundle
   speedGbps?: number;
   /** v2 2차 (T2): 'inter-hall' = SMF trunk from a hall's top tier to the super-spines of a joined cluster */
-  tier?: 'endpoint-leaf' | 'leaf-spine' | 'spine-core' | 'uplink' | 'inter-hall';
+  tier?: 'endpoint-leaf' | 'leaf-spine' | 'spine-core' | 'uplink' | 'inter-hall' | 'direct';
   /** v2 2차 (T2) */
   fabricKey?: string;
   clusterId?: Id;
   /** fix v2 2차: rail-aligned endpoint → leaf bundles — cables per rail (index = rail); Σ = count */
   railCounts?: number[];
+  /** Peer ports for a direct accelerator cable; no switch port allocator is involved. */
+  explicitPorts?: { from: string; to: string };
 }
 
 /** v2 2차 (T2): one cluster's network scope (engines/cluster.ts + network.ts). */
@@ -1903,6 +1941,8 @@ export interface KeepoutDoor {
 
 /** Derived liquid-cooling pipe run (layout/pipes.ts buildPipes, P1; never stored). Sizes are estimates. */
 export interface PipeRun {
+  /** Owning equipment: rack for a branch, CDU for a riser/drop; never inferred from display tags. */
+  equipmentId?: Id;
   id: string;
   hallId: Id;
   system: 'tcs-supply' | 'tcs-return';
@@ -2045,6 +2085,9 @@ export interface WorkloadAnalysis {
   gpusRequired?: number;
   // energy
   avgPowerKW: number;
+  /** Compute rack input alone, with the workload network share removed. */
+  computePowerKW?: number;
+  computeRackCatalogId?: string;
   peakPowerKW: number;
   energyMWh: number;
   energyCostUSD: number;
@@ -2091,6 +2134,8 @@ export interface ProjectAnalysis {
 
 /** One port-to-port cable in the cable schedule (TIA-606-shaped labels, both ends). */
 export interface CableScheduleRow {
+  /** One-based independent scale-out plane, matching its physical switch devices. */
+  plane?: number;
   /** Stable identity metadata; displayed cable numbering is deliberately separate. */
   connectionKey?: string;
   fromEndpoint?: CableEndpoint;
@@ -2112,7 +2157,7 @@ export interface CableScheduleRow {
   // ── T2 detail (engines/links.ts) ──
   /** Bundling Sequence Number (NVIDIA DU-10438 §5.2.3): index of the (source rack, destination rack, cable type, length) bundle */
   bsn?: number;
-  tier?: 'endpoint-leaf' | 'leaf-spine' | 'spine-core' | 'uplink' | 'inter-hall';
+  tier?: CableRun['tier'];
   /** scale-out | frontend | storage | oob */
   fabricKey?: string;
   speedGbps?: number;

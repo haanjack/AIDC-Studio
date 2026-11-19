@@ -20,12 +20,14 @@
 //         cable type / length and the BSN; identical text at both ends, near end first).
 import { rackSlotMap, rackTotalU, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
+import { nicPlaneCount, physicalPlaneCount } from './radix.ts';
 import type { CableRun, CableScheduleRow, CatalogItem, EquipmentInstance, FabricAnalysis, NetworkRackLoad, Project, ProjectAnalysis } from '../model/types.ts';
 
 export type FabricKey = 'scale-out' | 'frontend' | 'storage' | 'oob';
 
 /** A physical switch at a U position inside a rack (derived from rackLoads). */
 export interface SwitchUnit {
+  plane?: number;
   id: string;
   rackId: string;
   rackTag: string;
@@ -53,7 +55,7 @@ export interface SwitchUnit {
 
 const PREFIX_KEY: Record<string, FabricKey> = { 'Scale-out': 'scale-out', 'Front-end': 'frontend', Storage: 'storage', OOB: 'oob' };
 const RUN_KEY = /^cr-(scale-out|frontend|storage|oob)-/;
-const TIER_ORDER: Record<string, number> = { 'endpoint-leaf': 0, 'leaf-spine': 1, 'spine-core': 2, uplink: 3, 'inter-hall': 4 };
+const TIER_ORDER: Record<string, number> = { 'endpoint-leaf': 0, 'leaf-spine': 1, 'spine-core': 2, uplink: 3, 'inter-hall': 4, direct: 0 };
 
 export const fabricKeyOfRun = (r: CableRun): FabricKey => ((r as CableRun & { fabricKey?: FabricKey }).fabricKey ?? (RUN_KEY.exec(r.id)?.[1] as FabricKey | undefined) ?? 'scale-out');
 
@@ -137,6 +139,7 @@ export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): S
           uplinks,
           podId: sw.podId,
           clusterId: ext.clusterId,
+          ...(sw.plane ? { plane: sw.plane } : {}),
           index,
           ...(railsOf ? { rails: railsOf } : {}),
         });
@@ -178,12 +181,23 @@ const portCap = (u: SwitchUnit, side: 'down' | 'up') => (side === 'down' ? u.dow
 
 /** Build the per-cable schedule; rows are sorted by (net, hall, source rack, source U, source port). */
 export function buildCableSchedule(project: Project, analysis: ProjectAnalysis): CableScheduleRow[] {
-  if (analysis.network.cablePlan) return analysis.network.cablePlan.rows.filter((r) => r.state === 'active');
-  return buildGeneratedCableSchedule(project, analysis);
+  return [...iterateCableSchedule(project, analysis)];
+}
+
+/** Allocate ports before returning an iterable so iteration itself does not depend on the active catalog. */
+export function iterateCableSchedule(project: Project, analysis: ProjectAnalysis): Iterable<CableScheduleRow> {
+  const plan = analysis.network.cablePlan;
+  return plan ? (function* () {
+    for (const row of plan.rows) if (row.state === 'active') yield row;
+  })() : generatedCableRows(project, analysis);
 }
 
 /** The automatic baseline is kept separate so expert changes never get applied twice. */
 export function buildGeneratedCableSchedule(project: Project, analysis: ProjectAnalysis): CableScheduleRow[] {
+  return [...generatedCableRows(project, analysis)];
+}
+
+function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterable<CableScheduleRow> {
   const eq = new Map(project.equipment.map((e) => [e.id, e]));
   const units = buildSwitchUnits(project, analysis);
   const unitsByRack = new Map<string, SwitchUnit[]>();
@@ -204,12 +218,13 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
   // lanes (integration v2 2차: FE spines carried FE leaf uplinks on P17… and OOB 4 × 100G uplink lanes on the same P17/1…)
   const openPort = new Map<string, { port: number; lanes: number; next: number }>();
   const cableName = new Map(cableTypes().map((t) => [t.id, t]));
-  const isIb = project.network.scaleOut.fabric.startsWith('ib-');
+  const scaleOuts=new Map(project.halls.flatMap(h=>(h.installedSuFabrics??[]).map(group=>[group.id,group.scaleOut] as const)));
+  const scaleOutFor=(rack:EquipmentInstance)=>scaleOuts.get(String(rack.meta?.suFabricId??''))??project.network.scaleOut;
 
-  const pick = (rackId: string, key: FabricKey, roles: ('leaf' | 'spine' | 'core')[], interHall?: boolean) => {
+  const pick = (rackId: string, key: FabricKey, roles: ('leaf' | 'spine' | 'core')[], interHall?: boolean, plane?: number) => {
     const list = unitsByRack.get(rackId) ?? [];
     for (const role of roles) {
-      const hit = list.filter((u) => u.fabricKey === key && u.role === role && (interHall === undefined || u.interHall === interHall));
+      const hit = list.filter((u) => u.fabricKey === key && u.role === role && u.plane === plane && (interHall === undefined || u.interHall === interHall));
       if (hit.length) return hit;
     }
     return [];
@@ -316,9 +331,21 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
   };
 
   const nicCursors = new Map<string, number>();
-  const takeNic = (rack: EquipmentInstance, key: FabricKey, linkGbps: number): { u?: number; port: string } => {
+  const planeSlots = new Map<string, number[]>();
+  const slotsForPlane = (L: NicLayout, plane: number, rack:EquipmentInstance): number[] => {
+    const so=scaleOutFor(rack),b=nicPlaneCount(so.planesPerNic),groups=physicalPlaneCount(so.planes)/b;
+    const key=`${L.nodes}|${L.perNode}|${L.lanes}|${plane}|${b}|${groups}`;
+    const cached=planeSlots.get(key); if(cached)return cached;
+    const group = Math.floor((plane - 1) / b), subplane = (plane - 1) % b;
+    const slots=Array.from({length:L.nodes*L.perNode},(_,k)=>k).filter(k=>{
+      const nic=Math.floor((k%L.perNode)/L.lanes), lane=k%L.lanes;
+      return nic%groups===group && Math.floor(lane/(L.lanes/b))===subplane;
+    });
+    planeSlots.set(key,slots);return slots;
+  };
+  const takeNic = (rack: EquipmentInstance, key: FabricKey, linkGbps: number, plane?: number): { u?: number; port: string } => {
     const item = findCatalogItem(rack.catalogId);
-    const ck = `${rack.id}|${key}`;
+    const ck = `${rack.id}|${key}|${plane ?? ''}`;
     const k = nicCursors.get(ck) ?? 0;
     nicCursors.set(ck, k + 1);
     const L = nicLayout(item, key, linkGbps);
@@ -328,25 +355,30 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
       if (key === 'oob' && k < sws.length) return { u: sws[k].u, port: `U${sws[k].u}:mgmt0` };
       return { port: `MGMT${k + 1 - (key === 'oob' ? sws.length : 0)}` };
     }
-    const n = nicAt(rack, item, key, L, k);
+    const index = plane ? slotsForPlane(L,plane,rack)[k] ?? L.nodes*L.perNode+k : k;
+    const n = nicAt(rack, item, key, L, index);
     return { u: n.u, port: n.port };
   };
 
   // rail-aligned NICs (fix v2 2차, QA B2): per endpoint rack, NIC slots queued by rail (NIC index mod rails)
   const railQueues = new Map<string, { q: number[][]; next: number[]; extra: number; L: NicLayout; item: CatalogItem }>();
-  const takeRailed = (rack: EquipmentInstance, toRackId: string, gbps: number, wantRail?: number): [{ u?: number; port: string }, { u?: number; port: string }] | undefined => {
-    const leaves = pick(toRackId, 'scale-out', ['leaf']);
+  const takeRailed = (rack: EquipmentInstance, toRackId: string, gbps: number, wantRail?: number, plane?: number): [{ u?: number; port: string }, { u?: number; port: string }] | undefined => {
+    const leaves = pick(toRackId, 'scale-out', ['leaf'], undefined, plane);
     const R = leaves.find((u) => u.rails)?.rails;
     if (!R) return undefined;
     const item = findCatalogItem(rack.catalogId);
     const L = nicLayout(item, 'scale-out', gbps);
     if (!L || !item) return undefined;
-    let st = railQueues.get(rack.id);
+    const so=scaleOutFor(rack),queueKey = `${rack.id}|${plane ?? ''}`, groups = plane ? physicalPlaneCount(so.planes)/nicPlaneCount(so.planesPerNic) : 1;
+    let st = railQueues.get(queueKey);
     if (!st) {
       const q = Array.from({ length: R }, () => [] as number[]);
-      for (let k = 0; k < L.nodes * L.perNode; k++) q[Math.floor((k % L.perNode) / L.lanes) % R].push(k);
+      for (const k of plane ? slotsForPlane(L,plane,rack) : Array.from({length:L.nodes*L.perNode},(_,k)=>k)) {
+        const nic = Math.floor((k % L.perNode) / L.lanes);
+        q[Math.floor(nic / groups) % R].push(k);
+      }
       st = { q, next: new Array<number>(R).fill(0), extra: L.nodes * L.perNode, L, item };
-      railQueues.set(rack.id, st);
+      railQueues.set(queueKey, st);
     }
     const podLeaves = leaves.filter((u) => u.podId === rack.podId);
     const cands = (podLeaves.length ? podLeaves : leaves).filter((u) => u.rail !== undefined && hasRoom(u, 'down', gbps));
@@ -386,12 +418,22 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
     );
   });
 
-  interface Draft extends CableScheduleRow {
-    net: string;
-    hallCode: string;
-    sortKey: [string, number, string];
-  }
-  const drafts: Draft[] = [];
+  // Preserve all port assignments in a compact table. Full endpoint objects and labels are made only when a row is read.
+  const columns = 5;
+  const draft = new Int32Array(runs.reduce((n, r) => n + Math.max(0, Math.ceil(r.count)), 0) * columns);
+  const ports: { name: string; sortKey: string }[] = [];
+  const portIds = new Map<string, number>();
+  const portId = (name: string) => {
+    const existing = portIds.get(name);
+    if (existing !== undefined) return existing;
+    const id = ports.length;
+    ports.push({ name, sortKey: name.replace(/\d+/g, (digits) => digits.padStart(5, '0')) });
+    portIds.set(name, id);
+    return id;
+  };
+  const groups = new Map<string, { net: string; hall: string; offsets: number[] }>();
+  const runData: { run: CableRun; from: EquipmentInstance; to: EquipmentInstance; fromRack: string; toRack: string; key: FabricKey; tier: NonNullable<CableRun['tier']>; media: string; bundleKey: string }[] = [];
+  let offset = 0;
   // round-robin offset of the lower unit per (lower rack, fabric, tier) — continues across the bundles of one rack
   const lowerOffset = new Map<string, number>();
   for (const r of runs) {
@@ -400,35 +442,52 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
     const key = fabricKeyOfRun(r);
     const tier = r.tier ?? 'endpoint-leaf';
     const gbps = r.speedGbps ?? 0;
-    const net = tier === 'inter-hall' ? 'SS' : key === 'scale-out' ? (isIb ? 'IB' : 'BE') : key === 'frontend' ? 'FE' : key === 'storage' ? 'ST' : 'OOB';
+    const net = tier === 'inter-hall' ? 'SS' : key === 'scale-out' ? (scaleOutFor(from).fabric.startsWith('ib-') ? 'IB' : 'BE') : key === 'frontend' ? 'FE' : key === 'storage' ? 'ST' : 'OOB';
+    const hall = hallCode(project, from.hallId);
+    const fromRack = `${hall}.${from.tag}`;
+    const toRack = `${hallCode(project, to.hallId)}.${to.tag}`;
+    const groupKey = `${net}|${hall}`;
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = { net, hall, offsets: [] };
+      groups.set(groupKey, group);
+    }
+    const runIndex = runData.length;
+    runData.push({ run: r, from, to, fromRack, toRack, key, tier,
+      media: `${cableName.get(r.cableTypeId)?.name ?? r.cableTypeId} ${r.lengthM} m`,
+      bundleKey: `${fromRack}|${toRack}|${r.cableTypeId}|${r.lengthM}` });
     let lower: SwitchUnit[] = [];
     let upper: SwitchUnit[] = [];
     if (tier === 'leaf-spine') {
-      lower = pick(from.id, key, ['leaf']);
-      upper = pick(to.id, key, ['spine']);
+      lower = pick(from.id, key, ['leaf'], undefined, r.plane);
+      upper = pick(to.id, key, ['spine'], undefined, r.plane);
     } else if (tier === 'spine-core') {
-      lower = pick(from.id, key, ['spine']);
-      upper = pick(to.id, key, ['core'], false);
+      lower = pick(from.id, key, ['spine'], undefined, r.plane);
+      upper = pick(to.id, key, ['core'], false, r.plane);
     } else if (tier === 'uplink') {
-      lower = pick(from.id, key, ['leaf']);
+      lower = pick(from.id, key, ['leaf'], undefined, r.plane);
       upper = pick(to.id, 'frontend', ['spine', 'leaf']);
     } else if (tier === 'inter-hall') {
       // inter-hall trunk: hall top tier (core when the hall fabric is 3-tier, else spine) → super-spine in the zone hall
-      const cores = pick(from.id, key, ['core'], false);
-      lower = cores.length ? cores : pick(from.id, key, ['spine']);
-      upper = pick(to.id, key, ['core'], true);
+      const cores = pick(from.id, key, ['core'], false, r.plane);
+      lower = cores.length ? cores : pick(from.id, key, ['spine'], undefined, r.plane);
+      upper = pick(to.id, key, ['core'], true, r.plane);
     }
-    const ok = `${from.id}|${key}|${tier}`;
+    const ok = `${from.id}|${key}|${r.plane ?? ''}|${tier}`;
     const railSeq = r.railCounts?.flatMap((c, rail) => new Array<number>(c).fill(rail));
     for (let i = 0; i < r.count; i++) {
       let a: { u?: number; port: string };
       let b: { u?: number; port: string };
-      if (tier === 'endpoint-leaf') {
-        const railed = key === 'scale-out' ? takeRailed(from, to.id, gbps, railSeq?.[i]) : undefined;
+      if (r.explicitPorts) {
+        const endpoint=(port:string)=>({port,u:Number(/^U(\d+):/.exec(port)?.[1])||undefined});
+        a=endpoint(r.explicitPorts.from);
+        b=endpoint(r.explicitPorts.to);
+      } else if (tier === 'endpoint-leaf') {
+        const railed = key === 'scale-out' ? takeRailed(from, to.id, gbps, railSeq?.[i], r.plane) : undefined;
         if (railed) [a, b] = railed;
         else {
-          a = takeNic(from, key, gbps);
-          const leaves = pick(to.id, key, ['leaf']);
+          a = takeNic(from, key, gbps, r.plane);
+          const leaves = pick(to.id, key, ['leaf'], undefined, r.plane);
           const pod = leaves.filter((u) => u.podId !== undefined && u.podId === from.podId);
           const leaf = (pod.length ? pod : leaves).find((u) => hasRoom(u, 'down', gbps)) ?? leaves.find((u) => hasRoom(u, 'down', gbps));
           b = end(leaf, leaf ? takeOn(leaf, 'down', gbps) : '?');
@@ -438,72 +497,53 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
         lowerOffset.set(ok, j + 1);
         [a, b] = stripe(lower, upper, gbps, j);
       }
-      const hc = hallCode(project, from.hallId);
-      const tc = hallCode(project, to.hallId);
-      const fromRack = `${hc}.${from.tag}`;
-      const toRack = `${tc}.${to.tag}`;
-      const fromPort = `${fromRack}${a.u !== undefined && !a.port.startsWith('U') ? `-U${a.u}` : ''}:${a.port}`.replace(':U', '-U');
-      const toPort = `${toRack}${b.u !== undefined && !b.port.startsWith('U') ? `-U${b.u}` : ''}:${b.port}`.replace(':U', '-U');
-      drafts.push({
-        cableId: '',
-        connectionKey: JSON.stringify([key, from.id, a.u, a.port, to.id, b.u, b.port]),
-        fromEndpoint: { equipmentId: from.id, port: a.port.startsWith('U') ? a.port : `${a.u !== undefined ? `U${a.u}:` : ''}${a.port}` },
-        toEndpoint: { equipmentId: to.id, port: b.port.startsWith('U') ? b.port : `${b.u !== undefined ? `U${b.u}:` : ''}${b.port}` },
-        fabric: r.fabric,
-        fromRack,
-        ...(a.u !== undefined ? { fromU: a.u } : {}),
-        fromPort,
-        toRack,
-        ...(b.u !== undefined ? { toU: b.u } : {}),
-        toPort,
-        cableTypeId: r.cableTypeId,
-        lengthM: r.lengthM,
-        labelA: '',
-        labelB: '',
-        ...(from.waveId ?? to.waveId ? { wave: from.waveId ?? to.waveId } : {}),
-        tier,
-        fabricKey: key,
-        ...(r.speedGbps ? { speedGbps: r.speedGbps } : {}),
-        fromHallId: from.hallId,
-        toHallId: to.hallId,
-        runId: r.id,
-        net,
-        hallCode: hc,
-        sortKey: [from.tag, a.u ?? 0, a.port],
-      });
+      group.offsets.push(offset);
+      draft[offset++] = runIndex;
+      draft[offset++] = a.u ?? 0;
+      draft[offset++] = portId(a.port);
+      draft[offset++] = b.u ?? 0;
+      draft[offset++] = portId(b.port);
     }
   }
 
   // cable ids per (net, hall) in (source rack, source U, source port) order; BSN per bundle in the same order
-  const portNum = (p: string) => p.replace(/\d+/g, (d) => d.padStart(5, '0'));
-  drafts.sort((x, y) => x.net.localeCompare(y.net) || x.hallCode.localeCompare(y.hallCode) || x.sortKey[0].localeCompare(y.sortKey[0]) || y.sortKey[1] - x.sortKey[1] || portNum(x.sortKey[2]).localeCompare(portNum(y.sortKey[2])) || x.toPort.localeCompare(y.toPort));
-  const seq = new Map<string, number>();
-  const bsnOf = new Map<string, number>();
-  let bsnNext = 0;
-  const rows: CableScheduleRow[] = drafts.map((d) => {
-    const sk = `${d.net}|${d.hallCode}`;
-    const n = (seq.get(sk) ?? 0) + 1;
-    seq.set(sk, n);
-    const bk = `${d.fromRack}|${d.toRack}|${d.cableTypeId}|${d.lengthM}`;
-    if (!bsnOf.has(bk)) bsnOf.set(bk, ++bsnNext);
-    const bsn = bsnOf.get(bk)!;
-    const cableId = `${d.net}-${d.hallCode}-${String(n).padStart(6, '0')}`;
-    const t = cableName.get(d.cableTypeId);
-    const media = `${t?.name ?? d.cableTypeId} ${d.lengthM} m`;
-    const bsnTxt = `BSN ${String(bsn).padStart(4, '0')}`;
-    const { net: _n, hallCode: _h, sortKey: _s, ...row } = d;
-    void _n;
-    void _h;
-    void _s;
-    return {
-      ...row,
-      cableId,
-      bsn,
-      labelA: `${cableId} ${bsnTxt} | THIS ${d.fromPort} | FAR ${d.toPort} | ${media}`,
-      labelB: `${cableId} ${bsnTxt} | THIS ${d.toPort} | FAR ${d.fromPort} | ${media}`,
-    };
-  });
-  return rows;
+  const portLabel = (rack: string, u: number, port: string) =>
+    `${rack}${u && !port.startsWith('U') ? `-U${u}` : ''}:${port}`.replace(':U', '-U');
+  const endpointPort = (u: number, port: string) => port.startsWith('U') || !u ? port : `U${u}:${port}`;
+  const toLabel = (i: number) => portLabel(runData[draft[i]].toRack, draft[i + 3], ports[draft[i + 4]].name);
+  const orderedGroups = [...groups.values()].sort((a, b) => a.net.localeCompare(b.net) || a.hall.localeCompare(b.hall));
+  return (function* (): Generator<CableScheduleRow> {
+    const bsnOf = new Map<string, number>();
+    for (const { net, hall, offsets } of orderedGroups) {
+      offsets.sort((a, b) => runData[draft[a]].from.tag.localeCompare(runData[draft[b]].from.tag) ||
+        draft[b + 1] - draft[a + 1] || ports[draft[a + 2]].sortKey.localeCompare(ports[draft[b + 2]].sortKey) ||
+        toLabel(a).localeCompare(toLabel(b)));
+      for (const [index, i] of offsets.entries()) {
+        const { run, from, to, fromRack, toRack, key, tier, media, bundleKey } = runData[draft[i]];
+        const au = draft[i+1], ap = ports[draft[i+2]].name, bu = draft[i+3], bp = ports[draft[i+4]].name;
+        const fromPort = portLabel(fromRack, au, ap), toPort = portLabel(toRack, bu, bp);
+        if (!bsnOf.has(bundleKey)) bsnOf.set(bundleKey, bsnOf.size + 1);
+        const bsn = bsnOf.get(bundleKey)!;
+        const cableId = `${net}-${hall}-${String(index + 1).padStart(6, '0')}`;
+        const bsnTxt = `BSN ${String(bsn).padStart(4, '0')}`;
+        yield {
+          cableId, bsn, fabric: run.fabric, tier, fabricKey: key,
+          connectionKey: JSON.stringify([key, from.id, au || undefined, ap, to.id, bu || undefined, bp]),
+          fromEndpoint: { equipmentId: from.id, port: endpointPort(au, ap) },
+          toEndpoint: { equipmentId: to.id, port: endpointPort(bu, bp) },
+          fromRack, ...(au ? { fromU: au } : {}), fromPort,
+          toRack, ...(bu ? { toU: bu } : {}), toPort,
+          cableTypeId: run.cableTypeId, lengthM: run.lengthM,
+          labelA: `${cableId} ${bsnTxt} | THIS ${fromPort} | FAR ${toPort} | ${media}`,
+          labelB: `${cableId} ${bsnTxt} | THIS ${toPort} | FAR ${fromPort} | ${media}`,
+          ...(from.waveId ?? to.waveId ? { wave: from.waveId ?? to.waveId } : {}),
+          ...(run.plane ? { plane: run.plane } : {}),
+          ...(run.speedGbps ? { speedGbps: run.speedGbps } : {}),
+          fromHallId: from.hallId, toHallId: to.hallId, runId: run.id,
+        };
+      }
+    }
+  })();
 }
 
 export interface CableScheduleSummary {

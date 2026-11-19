@@ -33,7 +33,7 @@ export function CableWorkspace() {
     && (!q || [r.cableId,r.fromPort,r.toPort,r.fabric,r.tier,r.wave,types.get(r.cableTypeId),r.cableTypeId,r.editId?notes.get(r.editId):'',...r.problems].join(' ').toLowerCase().includes(q)));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), current = Math.min(page, pages - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const selected = focus.projectId === project.id ? plan.rows.find(r => r.connectionKey === focus.key) : undefined;
+  const selected = focus.projectId === project.id ? visible.find(r => r.connectionKey === focus.key) : undefined;
   const active = buildCableSchedule(project, analysis), summary = summarizeCableSchedule(active, units);
   const select = (r: CablePlanRow) => useCableFocus.getState().focus(project.id, r.connectionKey);
   const reset = () => setPage(0);
@@ -76,9 +76,8 @@ export function CableWorkspace() {
       <Stat label={t('cabling.conflict')} value={num(plan.rows.filter(r=>r.state==='conflict').length)} />
       <Stat label={t('cabling.disabled')} value={num(plan.rows.filter(r=>r.state==='disabled').length)} /></div>
     {plan.topologyChanged && <p className="hint">{t('cabling.topologyEstimate')}</p>}
-    <CableSizingPanel project={project} analysis={analysis}/>
+    <details className="cable-cost-output"><summary>{t('workflow.reports.installation')}</summary><CableSizingPanel project={project} analysis={analysis}/></details>
     <div className="row wrap" data-ro-allow><button className="btn primary" onClick={()=>{setFabric('scale-out');setOptical(true);setState('active');setSource('all');setQuery('');reset();const row=plan.rows.find(r=>r.state==='active'&&r.fabricKey==='scale-out'&&isOpticalCable(project,r.cableTypeId));if(row)select(row);else useCableFocus.getState().focus(project.id,'');}}>{t('cabling.optical.preset')}</button><label className="check-row"><input type="checkbox" checked={optical} onChange={e=>{setOptical(e.target.checked);reset();}}/>{t('cabling.optical.only')}</label></div>
-    {selected?.state==='active'&&<CableRoutePreview project={project} analysis={analysis} row={selected} onShowPath={()=>showPath(selected)}/>}
     <div className="cable-filters" data-ro-allow>
       <label>{t('network.sch.search')}<input type="search" value={query} data-testid="schedule-search" placeholder={t('cabling.searchHint')} onChange={e=>{setQuery(e.target.value);reset();}} /></label>
       <label>{t('cabling.fabric')}<select value={fabric} onChange={e=>{setFabric(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['scale-out','frontend','storage','oob'].map(k=><option key={k} value={k}>{k}</option>)}</select></label>
@@ -90,7 +89,10 @@ export function CableWorkspace() {
       <button className="btn sm" disabled={!current} onClick={()=>setPage(current-1)}>{t('cabling.prev')}</button><span>{current+1} / {num(pages)}</span>
       <button className="btn sm" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>{t('cabling.next')}</button>
       <button className="btn sm" disabled={current+1>=pages} aria-label={t('cabling.last')} onClick={()=>setPage(pages-1)}>»</button></div></div>
-    <div className="cable-table"><DataTable columns={[
+    <label className="cable-quick-selection" data-ro-allow>{t('workflow.reports.selected')}<select data-cable-quick-select value={visible.some(r=>r.connectionKey===selected?.connectionKey)?selected!.connectionKey:''} onChange={e=>{const row=visible.find(r=>r.connectionKey===e.target.value);if(row)select(row);}}><option value="">—</option>{visible.map(r=><option key={r.connectionKey} value={r.connectionKey}>{r.cableId} · {r.fromRack} → {r.toRack}</option>)}</select></label>
+    <p className="hint">{t('workflow.reports.physical')}</p>
+    {selected?.state==='active'&&<CableRoutePreview project={project} analysis={analysis} row={selected} onShowPath={()=>showPath(selected)}/>}
+    <div className="cable-list-and-detail"><div className="cable-table"><DataTable columns={[
       {key:'id',header:t('network.sch.col.id'),width:170,render:(r:CablePlanRow)=><button data-ro-allow className="cable-select" aria-pressed={selected?.connectionKey===r.connectionKey} onClick={()=>select(r)}>{r.cableId}</button>},
       {key:'from',header:t('network.sch.col.from'),width:240,render:(r)=><span className="cable-end"><strong>{r.fromRack}</strong><code>{r.fromEndpoint.port}</code></span>},
       {key:'to',header:t('network.sch.col.to'),width:240,render:r=><span className="cable-end"><strong>{r.toRack}</strong><code>{r.toEndpoint.port}</code></span>},
@@ -109,6 +111,7 @@ export function CableWorkspace() {
       {selected.editId&&notes.get(selected.editId)&&<p><strong>{t('cabling.notes')}: </strong>{notes.get(selected.editId)}</p>}
       <p className="hint">{t('cabling.retention')}</p>
     </section>}
+    </div>
     {edit && <CableEditor key={edit.id} initial={edit} baseline={baseline} units={units} onClose={()=>setEdit(null)} />}
   </div>;
 }

@@ -163,6 +163,16 @@ export function CameraRig({
       hallCameraViews.set(viewKey, { position: camera.position.toArray(), target: target.toArray() });
     };
   }, [viewKey, camera, persistView]);
+  const previousWidth=useRef(size.width);
+  useLayoutEffect(()=>{
+    const width=previousWidth.current;previousWidth.current=size.width;
+    const orbit=controls.current;
+    if(mode!=='orbit'||!orbit||!width||!size.width||width===size.width)return;
+    // Opening or resizing the inspector keeps the scene framed within the remaining canvas.
+    anim.current=null;
+    camera.position.sub(orbit.target).multiplyScalar(width/size.width).add(orbit.target);
+    orbit.update();
+  },[size.width,camera,mode]);
   const originalNear=useRef(camera.near),frontNear=useRef<number|null>(null);
   const restoreClipping=()=>{frontNear.current=null;if(controls.current)controls.current.maxPolarAngle=Math.PI*.495;if(camera.near!==originalNear.current){camera.near=originalNear.current;camera.updateProjectionMatrix();}};
   useEffect(()=>()=>{camera.near=originalNear.current;camera.updateProjectionMatrix();},[camera]);

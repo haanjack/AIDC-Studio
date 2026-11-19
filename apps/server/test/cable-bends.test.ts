@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
 import {analyzeProject,createReferenceProject,findCatalogItem,rackCableGroups,rackSlotMap,rackDeviceLayout} from '../../../packages/core/src/index.ts';
-import {cableTubeGeometry,rackPatchPath,roundedPath} from '../../web/src/viewer/cableGeometry.ts';
+import {cableRadialSegments,cableTubeGeometry,rackPatchPath,roundedPath} from '../../web/src/viewer/cableGeometry.ts';
 import {jacketBundleGeometry} from '../../web/src/viewer/assets/industrialGeometry.ts';
 
 const three=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);
@@ -66,14 +66,15 @@ it('retains round, non-folded strand sweeps through a short roof entry and a cha
  for(const fixture of fixtures){
   const path=roundedPath(fixture.map(p=>new THREE.Vector3(...p)),.14),geometry=jacketBundleGeometry(path,radius,true),position=geometry.attributes.position;
   try{
-   const verticesPerStrand=position.count/7,rings=verticesPerStrand/9;
+   const radialSegments=cableRadialSegments(true),ringSize=radialSegments+1;
+   const verticesPerStrand=position.count/7,rings=verticesPerStrand/ringSize;
    expect(Number.isInteger(rings)).toBe(true);let minRadius=Infinity,maxRoundnessError=0;
    for(let strand=0;strand<7;strand++){
     const centers:THREE.Vector3[]=[];
     for(let ring=0;ring<rings;ring++){
-     const offset=strand*verticesPerStrand+ring*9,center=new THREE.Vector3();
-     for(let j=0;j<8;j++)center.add(new THREE.Vector3().fromBufferAttribute(position,offset+j));center.multiplyScalar(1/8);centers.push(center);
-     for(let j=0;j<8;j++)maxRoundnessError=Math.max(maxRoundnessError,Math.abs(new THREE.Vector3().fromBufferAttribute(position,offset+j).distanceTo(center)-strandRadius));
+     const offset=strand*verticesPerStrand+ring*ringSize,center=new THREE.Vector3();
+     for(let j=0;j<radialSegments;j++)center.add(new THREE.Vector3().fromBufferAttribute(position,offset+j));center.multiplyScalar(1/radialSegments);centers.push(center);
+     for(let j=0;j<radialSegments;j++)maxRoundnessError=Math.max(maxRoundnessError,Math.abs(new THREE.Vector3().fromBufferAttribute(position,offset+j).distanceTo(center)-strandRadius));
     }
     for(let i=1;i<centers.length-1;i++){
      const a=centers[i-1],b=centers[i],c=centers[i+1],cross=b.clone().sub(a).cross(c.clone().sub(a)).length();

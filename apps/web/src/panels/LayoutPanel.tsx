@@ -1,3 +1,6 @@
+import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
+import {StorageSizing} from './StorageSizing.tsx';
+import {tagScalableUnits} from '@aidc/core';
 import {LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +35,7 @@ type HallSizingMode = 'fixed' | 'grow' | 'right-size';
 type Tr = (key: string, params?: TParams) => string;
 
 interface GenForm {
+  scaleOutTopology?: Project['network']['scaleOut']['topology'];
   templateId: string;
   template: PodTemplate;
   pods: number;
@@ -47,6 +51,7 @@ interface GenForm {
   /** autosize v2 2차: raise the hall IT / liquid / air budgets (and utility feeds) to the generated design; off = budgets are binding */
   fitBudgets: boolean;
   services: boolean;
+  reserveServicePositions: boolean;
   orientation: 'x' | 'y';
   columns: number;
   /** orientation + pod columns chosen by chooseLayoutGrid until the user sets either */
@@ -92,13 +97,14 @@ function initialForm(project: Project, hallId: string): GenForm {
     hallSizing: 'right-size',
     fitBudgets: project.planning?.mode !== 'delivery',
     services: hasServices || !!o.services,
+    reserveServicePositions: o.reserveServicePositions ?? (project.growth !== 'single-build'),
     orientation,
     columns: o.columns ?? 1,
     autoGrid: hall.layoutPolicy?.autoOrientation ?? (hall.layoutPolicy?.grid?.columns ?? 1) <= 1,
     crahStrategy: o.crahStrategy ?? 'perimeter',
     crahWalls: walls,
     autoWalls: [...walls].sort().join('') === [...rowEndWalls(orientation)].sort().join(''),
-    servicesZone: hall.layoutPolicy?.servicesZone ?? 'auto',
+    servicesZone: hall.layoutPolicy?.servicesZone ?? 'row-ends',
     objective: hall.layoutPolicy?.objective ?? 'max-gpus',
     allTemplates: false,
     allPlatforms: false,
@@ -116,6 +122,7 @@ const zoneOf = (project: Project, f: GenForm): ServicesZoneMode => (f.servicesZo
 function requestOf(f: GenForm): AutoSizeRequest {
   return {
     templateId: f.templateId,
+    scaleOutTopology:f.scaleOutTopology,
     template: f.template,
     pods: f.pods,
     services: f.services ? { spineRacks: 'auto', storageRacks: f.storageRacks, cpuRacks: f.cpuRacks, mgmtRacks: f.mgmtRacks } : undefined,
@@ -127,6 +134,7 @@ function requestOf(f: GenForm): AutoSizeRequest {
     rightSize: f.hallSizing === 'right-size',
     crahStrategy: f.crahStrategy,
     servicesZone: f.servicesZone,
+    reserveServicePositions: f.reserveServicePositions,
     grid: { auto: f.autoGrid, orientation: f.orientation, columns: f.columns },
     crahWalls: f.autoWalls ? 'auto' : f.crahWalls,
     budgets: f.fitBudgets ? 'fit' : 'hold',
@@ -205,6 +213,7 @@ export function LayoutPanel() {
   const [mode, setMode] = useState<Mode>('grow');
   const [form, setForm] = useState<GenForm>(() => initialForm(project, hall.id));
   const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport; issues: Extract<AutoSizeResult, { ok: true }>['issues'] } | null>(null);
+  const [generationError,setGenerationError]=useState<string|null>(null);
   const formKey=project.id+':'+hall.id;
   const [formHall, setFormHall] = useState(formKey);
   if (formHall !== formKey) {
@@ -213,12 +222,13 @@ export function LayoutPanel() {
   }
   const reviewSignature=JSON.stringify([hall.id,mode,form]);
   const reviewSignatureRef=useRef(reviewSignature);reviewSignatureRef.current=reviewSignature;
+  useEffect(()=>{setGenReport(null);setGenerationError(null);},[reviewSignature]);
   useEffect(()=>{setProposal(p=>p&&(p.signature!==reviewSignature||p.source!==project)?null:p);setPreviewProject(null);},[reviewSignature,project,setPreviewProject]);
   useEffect(()=>{setWorkspaceTab('review');useApp.getState().setPanelWide(true);},[formKey]);
   const navigate=(tab:string)=>{if(tab!=='review')setPreviewProject(null);setWorkspaceTab(tab);useApp.getState().setPanelWide(tab==='review'||tab==='configure');};
   const editSection=(section:LayoutReviewSection)=>{
     navigate('configure');
-    requestAnimationFrame(()=>{const el=document.querySelector<HTMLElement>(`[data-layout-anchor="${section}"]`);el?.scrollIntoView({block:'start'});(el?.querySelector<HTMLElement>('input,select,button')??el?.nextElementSibling?.querySelector<HTMLElement>('input,select,button'))?.focus({preventScroll:true});});
+    requestAnimationFrame(()=>{const el=document.querySelector<HTMLElement>(`[data-layout-anchor="${section}"]`);const details=el?.closest('details');if(details)details.open=true;el?.scrollIntoView({block:'start'});(el?.querySelector<HTMLElement>('input,select,button')??el?.nextElementSibling?.querySelector<HTMLElement>('input,select,button'))?.focus({preventScroll:true});});
   };
   const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
@@ -291,7 +301,7 @@ export function LayoutPanel() {
   const setT = (patch: Partial<PodTemplate>) => setForm((f) => ({ ...f, template: { ...f.template, ...patch } }));
   const setContainment = (containment: PodTemplate['containment']) => setForm((f) => ({
     ...f,
-    template: { ...f.template, containment, ...(containment !== 'none' && (f.template.rowsPerPod ?? 2) === 1 ? { rowsPerPod: 2 as const } : {}) },
+    template: { ...f.template, containment },
   }));
   /** accelerator slot: '' = off; racks per DU default from the slot rule */
   const setAcc = (slot: ComputeSlot, catalogId: string, racks?: number) =>
@@ -395,16 +405,18 @@ export function LayoutPanel() {
       setForm((f) => ({
         ...f,
         templateId: tpl.id,
+        scaleOutTopology:pendingSetup.scaleOutTopology,
         pods: Math.max(1, pendingSetup.pods),
         template: {
-          ...tpl.pod,
+          ...(pendingSetup.template??tpl.pod),
           gpuRackCatalogId: rack.id,
-          cduCatalogId: f.template.cduCatalogId,
+          cduCatalogId: pendingSetup.template?.cduCatalogId??f.template.cduCatalogId,
           cduRedundancy: f.template.cduRedundancy,
           oversubscription: f.template.oversubscription,
         },
         crahStrategy: tpl.defaults.crahStrategy,
-        servicesZone: tpl.defaults.servicesZone ?? f.servicesZone,
+        servicesZone: 'row-ends',
+        ...(pendingSetup.services?{services:true,storageRacks:pendingSetup.services.storageRacks,cpuRacks:pendingSetup.services.cpuRacks,mgmtRacks:pendingSetup.services.mgmtRacks}:{}),
       }));
       if (sizingSuggestion) appliedSuggestion.current = sizingSuggestion.createdAt;
     }
@@ -418,6 +430,7 @@ export function LayoutPanel() {
       notify(t('layout.toast.noFit', { hall: h.name, w: fmt1(h.width), d: fmt1(h.depth), rw: fmt1(r.required.width), rd: fmt1(r.required.depth), parts }), 'error');
       return false;
     }
+    tagScalableUnits(probe,h.id);
     if (!update((d) => replaceProject(d, probe))) return false; // fix v2 2차: read-only — beforeEdit already showed its toast
     setSelection([]);
     setPreviewProject(null);
@@ -429,26 +442,35 @@ export function LayoutPanel() {
     genStop.current?.();
     notify(t('layout.gen.cancelled'), 'info');
   };
-  const stageGenerated=(r:AutoSizeResult,probe:Project,h:{id:string;name:string;width:number;depth:number},pods:number)=>{
+  const stageGenerated=(r:AutoSizeResult,probe:Project,h:{id:string;name:string;width:number;depth:number},pods:number,action:'apply'|'preview')=>{
     if(!r.ok){finishGenerate(r,probe,h,pods);return;}
+    if(r.analysis.issues.some(i=>i.severity==='error'&&i.id.startsWith('layout-aisle-')&&i.refs?.includes(hall.id)||form.template.containment!=='none'&&i.id===`layout-aisle-unpaired-${hall.id}`)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');setProposal({project:probe,source:project,signature:reviewSignature,analysis:r.analysis,result:r});setWorkspaceTab('review');return;}
+    if(action==='apply'){if(finishGenerate(r,probe,h,pods))navigate('equipment');return;}
     setProposal({project:probe,source:project,signature:reviewSignature,analysis:r.analysis,result:r});
     setWorkspaceTab('review');useApp.getState().setPanelWide(true);
   };
   const proposalCurrent=proposal?.source===project&&proposal?.signature===reviewSignature;
   const applyProposal=()=>{
     if(!proposal||!proposalCurrent||proposal.source!==useApp.getState().project||proposal.signature!==reviewSignatureRef.current){notify(t('layout.review.stale'),'error');return;}
+    if(proposal.analysis.issues.some(i=>i.severity==='error'&&i.id.startsWith('layout-aisle-')&&i.refs?.includes(hall.id)||form.template.containment!=='none'&&i.id===`layout-aisle-unpaired-${hall.id}`)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');return;}
     setPreviewProject(null);
     const applied=proposal.result?finishGenerate(proposal.result,proposal.project,hall,form.pods):update(d=>replaceProject(d,proposal.project));
     if(!applied){useApp.getState().setPanelWide(true);return;}
     setProposal(null);setPreviewProject(null);navigate('equipment');
   };
-  const generate = () => {
+  const generate = (action:'apply'|'preview'='apply') => {
+    if ((project.scalableUnits?.filter(unit=>unit.hallId===hall.id).length??0)>1) {
+      setPage('architecture');
+      notify(t('workflow.integration.su.useMixed'),'info');
+      return;
+    }
+    setGenerationError(null);
     // autosize v2 2차: one engine-verified generation on a copy, then the copy becomes the project (one undo step)
     const probe = structuredClone(project);
     const req = requestOf(form);
     const h = { id: hall.id, name: hall.name, width: hall.width, depth: hall.depth };
     const pods = form.pods;
-    if (typeof Worker === 'undefined') { stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods); return; }
+    if (typeof Worker === 'undefined') { stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods,action); return; }
     genStop.current?.();
     const started = project;
     const w = new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
@@ -470,13 +492,14 @@ export function LayoutPanel() {
       if (m.type === 'error') { notify(t('layout.gen.failed', { msg: m.message }), 'error'); return; }
       // the result replaces the whole project: never apply it over edits made while the worker ran
       if (useApp.getState().project !== started || reviewSignatureRef.current !== reviewSignature) { notify(t('layout.gen.stale', { hall: h.name }), 'error'); return; }
-      stageGenerated(m.result, m.project, h, pods);
+      stageGenerated(m.result, m.project, h, pods,action);
     };
     w.onerror = (e) => { if (genJob.current !== id) return; stop(); notify(t('layout.gen.failed', { msg: e.message }), 'error'); };
     w.postMessage({ type: 'run', id, project: probe, hallId: hall.id, req, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies LayoutWorkerRequest);
   };
 
   const runFit = () => {
+    if(hall.mixedScalableUnitLayout){setPage('architecture');notify(t('workflow.integration.su.useMixed'),'info');return;}
     fitOrigin.current={project,signature:reviewSignature};
     if (!worker.current) worker.current = new Worker(new URL('../workers/fit.worker.ts', import.meta.url), { type: 'module' });
     const id = ++jobId.current;
@@ -489,7 +512,7 @@ export function LayoutPanel() {
       else setFit((s) => ({ ...s, status: 'error', error: m.message }));
     };
     w.onerror = (e) => setFit((s) => ({ ...s, status: 'error', error: e.message }));
-    const policy: LayoutPolicy = { templateId: form.templateId, orientation: form.orientation, corridors: hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
+    const policy: LayoutPolicy = { reserveServicePositions: form.reserveServicePositions, templateId: form.templateId, orientation: form.orientation, corridors: hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
     const opts: Omit<FitOptions, 'onProgress'> = {
       policy,
       top: 3,
@@ -569,18 +592,16 @@ export function LayoutPanel() {
   return (
     <div className="layout-workspace">
       <style>{LAYOUT_REVIEW_CSS}</style>
-      <PanelTabs label={t('layout.review.navigation')} value={workspaceTab} options={['review','configure','equipment','infrastructure'].map(value=>({value,label:t(`layout.review.tab.${value}`)}))} onChange={navigate}>
-      <div className="layout-workspace-nav">
-        {workspaceTab==='configure'&&<nav className="layout-section-nav" aria-label={t('layout.review.sections')}>{(['compute','capacity','geometry','cooling','network','budget'] as const).map(id=><button className="btn ghost sm" key={id} onClick={()=>editSection(id)}>{t(`layout.review.section.${id}`)}</button>)}{workspaceTab==='configure'&&<button className="btn sm" onClick={()=>navigate('review')}>{t('layout.review.back')}</button>}</nav>}
-      </div>
+      <PanelTabs headerClassName="layout-workspace-header" header={<div className="layout-workspace-nav">{workspaceTab==='configure'&&<nav className="layout-section-nav" aria-label={t('layout.review.sections')}>{(['compute','capacity','geometry','cooling','network','budget'] as const).map(id=><button className="btn ghost sm" key={id} onClick={()=>editSection(id)}>{t(`layout.review.section.${id}`)}</button>)}<button className="btn sm" onClick={()=>navigate('review')}>{t('layout.review.back')}</button></nav>}</div>} label={t('layout.review.navigation')} value={workspaceTab} options={['review','configure','equipment','infrastructure'].map(value=>({value,label:t(`layout.review.tab.${value}`)}))} onChange={navigate}>
+      {generationError&&<p role="alert" className="energy-alert" data-layout-error>{generationError}</p>}
       {workspaceTab==='review'&&<LayoutReview hall={hall} rows={[
-        {id:'compute',label:t('layout.review.section.compute'),value:findCatalogItem(form.template.gpuRackCatalogId)?.name??form.template.gpuRackCatalogId,detail:tplInfo?.name??form.templateId},
+        {id:'compute',label:t('layout.review.section.compute'),value:findCatalogItem(form.template.gpuRackCatalogId)?.name??form.template.gpuRackCatalogId,detail:t('layout.review.rowGeometry',{rows:form.template.rowsPerPod??2,racks:form.template.racksPerRow})},
         {id:'capacity',label:t('layout.review.section.capacity'),value:mode==='fit'&&!proposalCurrent?t(form.limitPods?'layout.review.fitLimited':'layout.review.fitOpen',{pods:form.pods}):t('layout.review.capacity',{pods:form.pods,racks:sizing?.racks??0}),detail:t('layout.review.services',{storage:form.services?form.storageRacks:0,cpu:form.services?form.cpuRacks:0,mgmt:form.services?form.mgmtRacks:0})},
         {id:'geometry',label:t('layout.review.section.geometry'),value:`${hall.width} × ${hall.depth} m → ${reviewEnvelope?`${fmt1(reviewEnvelope.width)} × ${fmt1(reviewEnvelope.depth)} m`:'—'}`,detail:t(proposedHall?'layout.review.checkedEnvelope':mode==='fit'?'layout.review.fitEnvelope':'layout.review.estimatedEnvelope')},
-        {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:findCatalogItem(form.template.cduCatalogId)?.name},
-        {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${placementLabel(spineNow)} · ${form.template.oversubscription}:1`},
-        {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`IT ${fmtPower(hall.itPowerBudgetKW)} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
-      ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
+        {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:sizing?.cdus?findCatalogItem(form.template.cduCatalogId)?.name:t('layout.review.noCdu')},
+        {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1`},
+        {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`${t('layout.review.itCapacity',{power:fmtPower(hall.itPowerBudgetKW)})} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
+      ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onPrepare={()=>mode==='grow'?generate('preview'):navigate('configure')} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
       <div hidden={workspaceTab!=='configure'}>
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
         <div className="card" data-task-primary="layout">
@@ -690,17 +711,17 @@ export function LayoutPanel() {
                 </details>
               </div>
               <div data-layout-anchor="capacity"/>
-              {mode === 'grow' && <NumberField label={<Term id="du">{t('layout.field.pods')}</Term>} value={form.pods} min={1} max={400} onChange={(v) => setForm({ ...form, pods: Math.round(v) })} />}
+              {mode === 'grow' && <NumberField commitOnInput label={t('layout.field.pods')} value={form.pods} min={1} max={400} onChange={(v) => setForm(f=>({ ...f, pods: Math.round(v) }))} />}
               {mode === 'fit' && (
                 <div className="field"><label>{t('layout.field.podCap')}</label><div className="row"><Toggle label={form.limitPods ? t('layout.field.podCapOn', { n: form.pods }) : t('layout.field.podCapOff')} checked={form.limitPods} onChange={(v) => setForm({ ...form, limitPods: v })} />{form.limitPods && <input type="number" min={1} value={form.pods} style={{ width: 70 }} onChange={(e) => setForm({ ...form, pods: Math.max(1, Math.round(Number(e.target.value))) })} />}</div></div>
               )}
-              <NumberField label={t('layout.field.racksPerRow')} value={form.template.racksPerRow} min={1} step={1} onChange={(v) => setT({ racksPerRow: Math.max(1, Math.round(v)) })} hint={tplInfo ? t('layout.field.racksPerRowHint', { n: tplInfo.pod.maxRacksPerRow ?? 40 }) : undefined} />
+              <NumberField commitOnInput label={t('layout.field.racksPerRow')} value={form.template.racksPerRow} min={1} step={1} onChange={(v) => setT({ racksPerRow: Math.max(1, Math.round(v)) })} hint={tplInfo ? t('layout.field.racksPerRowHint', { n: tplInfo.pod.maxRacksPerRow ?? 40 }) : undefined} />
               <NumberField label={t('layout.field.innerAisle')} unit="m" step={0.01} value={form.template.innerAisleM} onChange={(v) => setT({ innerAisleM: v })} />
               <NumberField label={t('layout.field.outerAisle')} unit="m" step={0.01} value={form.template.outerAisleM} onChange={(v) => setT({ outerAisleM: v })} />
               <SelectField label={<Term id="hac">{t('layout.field.containment')}</Term>} value={form.template.containment} options={(['hot-aisle', 'cold-aisle', 'none'] as const).map((v) => ({ value: v, label: t(`layout.containment.${v}`) }))} onChange={setContainment} hint={t('layout.field.containmentHint')} />
               {form.templateId === 'custom' && (
                 <>
-                  <SelectField label={t('layout.field.rowsPerPod')} value={String(form.template.rowsPerPod ?? 2)} options={[{ value: '2', label: t('layout.rowsPerPod.2') }, { value: '1', label: t('layout.rowsPerPod.1') }]} onChange={(v) => setForm((f) => ({ ...f, template: { ...f.template, rowsPerPod: v === '1' ? 1 : 2, ...(v === '1' ? { containment: 'none' as const } : {}) } }))} />
+                  <SelectField label={t('layout.field.rowsPerPod')} value={String(form.template.rowsPerPod ?? 2)} options={[{ value: '2', label: t('layout.rowsPerPod.2') }, { value: '1', label: t('layout.rowsPerPod.1') }]} onChange={(v) => setForm((f) => ({ ...f, template: { ...f.template, rowsPerPod: v === '1' ? 1 : 2 } }))} />
                   <SelectField label={t('layout.field.networkPlacement')} value={form.template.networkPlacement ?? 'row-end'} options={(['row-end', 'row-center'] as const).map((v) => ({ value: v, label: t(`layout.networkPlacement.${v}`) }))} onChange={(v) => setT({ networkPlacement: v })} />
                   <SelectField label={t('layout.field.cduPlacement')} value={form.template.cduPlacement ?? 'row-start'} options={(['row-start', 'row-ends', 'ends+center'] as const).map((v) => ({ value: v, label: t(`layout.cduPlacement.${v}`) }))} onChange={(v) => setT({ cduPlacement: v })} />
                 </>
@@ -753,6 +774,7 @@ export function LayoutPanel() {
           </div>
           <div data-layout-anchor="budget"/>
           <div className="row wrap" style={{ marginTop: 8, gap: 14 }}>
+            <Toggle label={t('layout.reserve.services')} checked={form.reserveServicePositions} onChange={v=>setForm({...form,reserveServicePositions:v})}/>
             <Toggle label={t('layout.toggle.services')} checked={form.services} onChange={(v) => setForm({ ...form, services: v })} />
             {mode === 'grow' && (
               <div className="field" style={{ minWidth: 280, margin: 0 }} data-hall-sizing>
@@ -771,11 +793,11 @@ export function LayoutPanel() {
             {mode === 'fit' && <Toggle label={t('layout.toggle.allPlacements')} checked={form.allPlacements} onChange={(v) => setForm({ ...form, allPlacements: v })} />}
           </div>
           {form.services && (
-            <div className="grid-3" style={{ marginTop: 6 }}>
+            <><div className="grid-3" style={{ marginTop: 6 }}>
               <NumberField label={t('layout.services.storage')} value={form.storageRacks} min={0} onChange={(v) => setForm({ ...form, storageRacks: Math.round(v) })} />
               <NumberField label={t('layout.services.cpu')} value={form.cpuRacks} min={0} onChange={(v) => setForm({ ...form, cpuRacks: Math.round(v) })} />
               <NumberField label={t('layout.services.mgmt')} value={form.mgmtRacks} min={0} onChange={(v) => setForm({ ...form, mgmtRacks: Math.round(v) })} />
-            </div>
+            </div><StorageSizing key={formKey} hall={hall} template={form.template} onUse={storageRacks=>setForm(f=>({...f,storageRacks}))}/></>
           )}
           {tplInfo && <p className="hint" style={{ marginTop: 8 }}><SourceBadge source={tplInfo.source} /> {tplInfo.description}</p>}
           {sizing && (
@@ -811,7 +833,7 @@ export function LayoutPanel() {
                     <button className="btn sm" onClick={cancelGenerate} data-generate-cancel>{t('layout.gen.cancel')}</button>
                   </span>
                 ) : (
-                  <button className="btn primary" onClick={generate} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
+                  <button className="btn primary" onClick={()=>generate()} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
                 )}
                 <span className="hint">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
               </div>
@@ -869,8 +891,9 @@ export function LayoutPanel() {
 
       </div>
       <div hidden={workspaceTab!=='equipment'}>
+      <LayoutEquipmentTree/>
       <div id="layout-add-equipment" data-layout-add />
-      <Section title={t('layout.add.title')}>
+      <Section title={`${t('layout.add.title')} · ${hall.name}`}>
         <div className="row">
           <div className="grow"><Select value={addId} options={catalogItems().filter((c) => PLACEABLE.includes(c.category)).map((c) => ({ value: c.id, label: `${t(`layout.cat.${c.category}`)} · ${c.name}` }))} onChange={setAddId} /></div>
           <button className="btn" onClick={() => {
@@ -882,6 +905,7 @@ export function LayoutPanel() {
             const tag = `${item.model.replace(/\s+/g, '').slice(0, 8).toUpperCase()}-${eq.filter((e) => e.catalogId === item.id).length + 1}`;
             update((d) => { d.equipment.push({ id, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); });
             select(id);
+            useApp.getState().setPanelWide(false);useApp.getState().view2d.open({mode:'plan',hallId:hall.id});
             setEditMode(true);
           }}><Icon name="plus" size={14} />{t('layout.add.button')}</button>
         </div>
@@ -927,7 +951,7 @@ export function LayoutPanel() {
                   <p className="hint">{t('layout.sel.liquid', { pct: Math.round(singleItem.cooling.liquidFraction * 100), flow: singleItem.cooling.airflowM3s.toFixed(2), lpm: singleItem.cooling.liquidFlowLpm ?? 0 })}</p>
                 )}
                 {singleItem.compute && singleItem.compute.gpus > 0 && (
-                  <p className="hint">{t('layout.sel.gpu', { n: singleItem.compute.gpus, model: singleItem.compute.gpuModel, domain: singleItem.compute.scaleUp.domainSize, ports: singleItem.compute.scaleOutPortsPerGpu, gbps: singleItem.compute.scaleOutPortGbps })}</p>
+                  <p className="hint">{t('layout.sel.gpu', { n: singleItem.compute.gpus, model: singleItem.compute.gpuModel, fabric: singleItem.compute.scaleUp.family ?? ({nvlink:'NVLink',ualink:'UALink',pcie:'PCIe'} as Record<string,string>)[singleItem.compute.scaleUp.kind] ?? singleItem.compute.scaleUp.kind, domain: singleItem.compute.scaleUp.domainSize, ports: singleItem.compute.scaleOutPortsPerGpu, gbps: singleItem.compute.scaleOutPortGbps })}</p>
                 )}
                 {singleItem.notes && <p className="hint">{singleItem.notes}</p>}
               </>
@@ -962,7 +986,7 @@ export function LayoutPanel() {
         </Section></div>
       )}
 
-      <Section title={t('layout.list.title', { n: eq.length })}>
+      <details className="layout-flat-inventory"><summary>{t('layout.list.title',{n:eq.length})}</summary><Section title={t('layout.list.title', { n: eq.length })}>
         <div className="row" style={{ marginBottom: 6 }}>
           <div style={{ width: 170 }}>
             <Select value={filter} options={[{ value: 'all', label: t('layout.list.allKinds') }, ...cats.map((c) => ({ value: c, label: t(`layout.cat.${c}`) }))]} onChange={setFilter} />
@@ -983,7 +1007,7 @@ export function LayoutPanel() {
           onRowClick={(e, ev) => select(e.id, ev.ctrlKey || ev.metaKey || ev.shiftKey)}
           maxHeight={360}
         />
-      </Section>
+      </Section></details>
 
       </div>
       <div hidden={workspaceTab!=='infrastructure'}>

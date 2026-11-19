@@ -1,10 +1,10 @@
 // View controls for the 2D workspace and the explicitly opened 3D analysis window.
+import {LAYER_PRESETS,activeLayerPreset,type LayerPreset} from '../viewer/layerPresets.ts';
 import { WalkTools } from './WalkTools.tsx';
-import { useEffect, useRef, useState } from 'react';
 import { useApp, type CameraPreset } from '../store/appStore.ts';
 import type { ColorMode } from '../viewer/index.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Select, Seg } from '../ui/controls.tsx';
+import { Select } from '../ui/controls.tsx';
 import { PowerOverlayButton } from '../panels/PowerPanel.tsx';
 import { useT } from '../i18n/index.ts';
 import { shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
@@ -22,41 +22,27 @@ const COLOR_MODES: { value: ColorMode; label: string }[] = [
   { value: 'inlet-temp', label: 'shell.color.inletTemp' }, { value: 'wave', label: 'shell.color.wave' }, { value: 'network-role', label: 'shell.color.networkRole' },
 ];
 
-export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
+export function ViewportToolbar({ analysis = false, layersOpen = false, onLayersToggle }: { analysis?: boolean; layersOpen?: boolean; onLayersToggle?: () => void }) {
   const s = useApp();
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
   const { overlays, colorMode, editMode, cameraPreset } = s;
   const v = s.view2d;
-  const split = analysis && v.split;
-  const splitLabel = t(analysis ? 'shell.analysis.split' : 'shell.analysis.splitOpen');
-  // resolved Split axis, same rule as ViewportPanes (auto = stacked when W < 1.2 H). QA r4 view2d: in an auto-stacked Split the
-  // toolbar was still clipped to the 3D share of the width and wrapped into five rows over the 3D pane.
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [stacked, setStacked] = useState(false);
-  useEffect(() => {
-    const host = rootRef.current?.parentElement;
-    if (!host) return;
-    const update = () => setStacked(host.clientWidth < host.clientHeight * 1.2);
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(host);
-    return () => ro.disconnect();
-  }, []);
-  const vertical = v.splitAxis === 'v' || (v.splitAxis === 'auto' && stacked);
+  const splitLabel = t('shell.analysis.splitOpen');
+  const focusId = !s.previewProject && s.selection.length === 1 ? s.selection[0] : undefined;
 
   const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string) => (
     <button data-overlay={key} aria-pressed={!!overlays[key]} className={`btn sm ${overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
   );
 
   return (
-    <div ref={rootRef} className="viewport-toolbar" data-mode={analysis ? '3d' : v.mode} style={split && !vertical ? { right: `calc(${(1 - v.splitRatio) * 100}% + 10px)` } : undefined}>
+    <div className="viewport-toolbar" data-mode={analysis ? '3d' : v.mode}>
       {!analysis && <View2DModePicker />}
-      <button className={`btn sm ${split ? 'active' : ''}`} data-viewport-split aria-pressed={split} onClick={() => v.toggleSplit()} title={`${splitLabel} (${shortcutLabel('viewport.split', bindings)})`}>⧉ {splitLabel}</button>
+      {!analysis && <button className="btn sm" data-viewport-split aria-pressed={false} onClick={() => v.toggleSplit()} title={`${splitLabel} (${shortcutLabel('viewport.split', bindings)})`}>⧉ {splitLabel}</button>}
       {analysis && (
         <>
-          <Seg value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} />
+          <label className="row" style={{gap:6}}><Icon name="camera" size={14}/><Select ariaLabel={t('shell.view.camera')} value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} /></label>
           <button
             disabled={!!s.previewProject}
             className={`btn sm ${s.cameraMode === 'fly' ? 'active' : ''}`}
@@ -67,9 +53,12 @@ export function ViewportToolbar({ analysis = false }: { analysis?: boolean }) {
             {s.cameraMode === 'fly' ? t('shell.viewport.flying') : t('shell.viewport.fly')}
           </button>
           {!s.previewProject && s.cameraMode === 'fly' && <WalkTools />}
-          <div className="glass" style={{ padding: 0, width: 130 }}><Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
+          <div className="glass" style={{ padding: 0, width: 130 }}><Select ariaLabel={t('shell.view.color')} value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
+          <label className="row" style={{gap:6}}><Select ariaLabel={t('shell.view.preset')} value={activeLayerPreset(overlays)} options={[...Object.keys(LAYER_PRESETS).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
+          <button className={`btn sm ${layersOpen?'active':''}`} data-layers-toggle aria-expanded={layersOpen} aria-controls="analysis-layers" onClick={onLayersToggle}>{t('shell.view.layers')}</button>
+          {focusId && <button className="btn sm" data-analysis-focus disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId)}>{t('shell.analysis.focus')}</button>}
           <button className="btn sm" data-graphics-open onClick={() => useSettings.getState().show('graphics')}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
-          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+          <div id="analysis-layers" className="layer-controls" hidden={!layersOpen}>
             {overlayBtn('containment', t('shell.overlay.containment'))}
             {overlayBtn('ceiling', t('shell.overlay.ceiling'))}
             {overlayBtn('trays', t('shell.overlay.trays'))}

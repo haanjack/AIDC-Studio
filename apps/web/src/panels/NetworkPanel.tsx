@@ -1,3 +1,4 @@
+import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {NetworkStudy} from './NetworkStudy.tsx';
 import { CableWorkspace } from './CableWorkspace.tsx';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -58,9 +59,10 @@ const codeBlock: React.CSSProperties = { fontFamily: 'ui-monospace, SFMono-Regul
 const today = () => new Date().toISOString().slice(0, 10);
 const gib = (b: number) => (b >= 2 ** 30 ? `${+(b / 2 ** 30).toFixed(2)} GiB` : `${+(b / 2 ** 20).toFixed(0)} MiB`);
 
-export function NetworkPanel() {
+export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simulation'|'report'}={}) {
   const t = useT();
   const project = useApp((s) => s.project);
+  const hallId = useApp((s) => s.hallId);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
   const overlays = useApp((s) => s.overlays);
@@ -68,7 +70,9 @@ export function NetworkPanel() {
   const net = project.network;
   const so = net.scaleOut;
   // tab lives in app/networkNav.ts so the Overview shortcut can open Network › IP map
-  const tab = useNetworkNav((s) => s.tab);
+  const requestedTab=useNetworkNav(s=>s.tab);
+  const allowed:Tab[]=mode==='configuration'?['fabric','clusters','ip']:mode==='simulation'?['design','traffic','placement']:['schedule'];
+  const tab=allowed.includes(requestedTab)?requestedTab:allowed[0];
   const setTab = useNetworkNav((s) => s.setTab);
   const [compareSet, setCompareSet] = useState<FabricTech[]>(['ib-xdr-800', 'ib-ndr-400', 'spectrumx-800', 'roce-generic-400']);
   const [fill, setFill] = useState<0.5 | 0.4>(0.5);
@@ -138,20 +142,17 @@ export function NetworkPanel() {
   const growthNote = growth === 'phased' ? t('network.fabric.growthPhased') : t('network.fabric.growthSingle');
 
   return (
-    <div>
+    <PanelTabs label={t('network.tab.fabric')} value={tab} options={TABS.filter(x=>allowed.includes(x.value))} onChange={v=>{setTab(v as Tab);useApp.getState().setPanelWide(true);}}><div>
       <style>{NET_PANEL_CSS}{`.network-workspace-nav{position:sticky;top:0;z-index:25;background:var(--surface-1,#101418);padding-bottom:8px}[data-network-study]>.tabs{position:sticky;top:48px;z-index:24;background:var(--surface-1,#101418)}[data-network-path-result]{scroll-margin-top:110px}`}</style>
-      <div className="row wrap network-workspace-nav" style={{ marginBottom: 10, gap: 8 }}>
-        <div style={{ flex: '1 1 100%', minWidth: 0 }} data-network-tabs><Seg wrap value={tab} options={TABS} onChange={(v) => { setTab(v); if (v === 'schedule') useApp.getState().setPanelWide(true); }} /></div>
-        <span className="grow" />
-        {tab!=='design'&&traffic && <span className="pill"><span className="dot" />{t('network.pill.commEff', { v: fmtPct(traffic.commEfficiencyEffective) })}</span>}
-        {tab!=='design'&&placement?.recommended && <span className={`pill ${placement.recommended === spineNow ? 'good' : 'warn'}`}><span className="dot" />{t('network.pill.recommendedSpine', { v: t(`network.spinePlacement.${placement.recommended}`) })}</span>}
-      </div>
-
       <p className="task-help" data-network-task={tab}>{t(`network.task.${tab}`)}</p>
       <NetworkStudy active={tab==='design'}/>
       {tab === 'fabric' && (
         <>
           <Section title={t('network.fabric.scaleOut')}>
+            {net.directCompute?.hallId===hallId?<p data-direct-compute>
+              <a href={net.directCompute.reference} target="_blank" rel="noreferrer">{net.directCompute.name}</a>
+              {' · '}{t('network.study.directLinks',{n:net.directCompute.links.length})}
+            </p>:<>
             <div className="fields-2">
               <div>
                 <SelectField label={t('network.fabric.fabric')} value={so.fabric} options={SCALE_OUT_FABRICS.map((f) => ({ value: f, label: t(`network.fabricName.${f}`) }))} onChange={(v) => setSO({ fabric: v, switchCatalogId: FABRIC_SWITCH[v], loadBalancing: undefined })} />
@@ -161,6 +162,9 @@ export function NetworkPanel() {
               </div>
               <div>
                 <SelectField label={<Term id="tiers">{t('network.fabric.tiers')}</Term>} value={String(so.tiers)} options={[{ value: 'auto', label: t('network.common.auto') }, { value: '2', label: '2-tier' }, { value: '3', label: '3-tier' }]} onChange={(v) => setSO({ tiers: v === 'auto' ? 'auto' : (Number(v) as 2 | 3) })} />
+                <SelectField label={t('network.fabric.physicalPlanes')} value={String(so.planes??1)} options={[1,2,4,8].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planes:Number(v)})} hint={t('network.fabric.physicalPlanesHint')} />
+                <SelectField label={t('network.fabric.planesPerNic')} value={String(so.planesPerNic??1)} options={[1,2,4].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planesPerNic:Number(v)})} hint={t('network.fabric.planesPerNicHint')} />
+                <SelectField label={t('network.fabric.spineSwitch')} value={so.spineSwitchCatalogId??''} options={[{value:'',label:t('network.fabric.sameAsLeaf')},...switchOptionsFor(so.fabric).filter(o=>findCatalogItem(o.value)?.switch?.portGbps===findCatalogItem(so.switchCatalogId)?.switch?.portGbps)]} onChange={v=>setSO({spineSwitchCatalogId:v||undefined})} />
                 <NumberField label={<Term id="oversubscription">{t('network.fabric.oversub')}</Term>} unit=": 1" step={0.5} min={1} value={so.oversubscription} onChange={(v) => setSO({ oversubscription: v })} hint={traffic ? t('network.fabric.oversubHint', { n: traffic.minOversubscription }) : undefined} />
                 <SelectField label={t('network.fabric.leafPlacement')} value={normalizeLeafPlacement(so.leafPlacement)} options={[{ value: 'end-of-row', label: 'End-of-row' }, { value: 'mid-row', label: 'Mid-row' }, { value: 'tor', label: t('network.fabric.leafTor') }]} onChange={(v) => setSO({ leafPlacement: v })} />
                 <SelectField label={<Term id="spine-placement">{t('network.fabric.spinePlacement')}</Term>} value={spineNow} options={PLACEMENTS.map((p) => ({ value: p, label: t(`network.spinePlacement.${p}`) }))} onChange={(v) => setSO({ spinePlacement: v, separateRoom: v === 'separate-room' })} hint={growthNote} />
@@ -168,6 +172,7 @@ export function NetworkPanel() {
             </div>
             <p className="hint" style={{ marginTop: 4 }}>{t('network.fabric.growthHint', { note: growthNote })}</p>
             <p className="caption" style={{ margin: '3px 0 0' }}>{t(so.fabric.startsWith('ib-') ? 'network.fabric.switchCompatibilityIb' : 'network.fabric.switchCompatibilityEthernet')}</p>
+            </>}
           </Section>
 
           <Section title={t('network.aux.title')}>
@@ -538,7 +543,7 @@ export function NetworkPanel() {
 
       {tab === 'schedule' && <CableWorkspace />}
       {tab === 'ip' && <IpTab />}
-    </div>
+    </div></PanelTabs>
   );
 }
 

@@ -26,7 +26,7 @@ const assetLab: Record<string, string> = {
   'assetLab.compare': 'Compare with reference video',
   'assetLab.reference': 'Reference video',
   'assetLab.reference1': 'AI factory digital twins',
-  'assetLab.reference2': 'Omniverse DSX',
+  'assetLab.reference2': 'Omniverse facility design',
   'assetLab.referenceTime': 'Requested start (seconds)',
   'assetLab.reviewNotes': 'Observed differences / review notes',
   'assetLab.openVideo': 'Open on YouTube',

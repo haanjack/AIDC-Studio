@@ -19,7 +19,7 @@ const ui: Record<string, string> = {
   'ui.source.open-standard': 'Open standard',
   'ui.source.vendor-datasheet': 'Datasheet',
   'ui.source.public-spec': 'Public spec',
-  'ui.source.estimate': 'Estimate',
+  'ui.source.estimate': 'Planning estimate',
   'ui.source.announced': 'Announced',
   'ui.source.user': 'User-defined',
   'ui.chart.showChart': 'Chart',

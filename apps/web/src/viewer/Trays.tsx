@@ -17,18 +17,18 @@ export { CableRuns } from './CableRuns.tsx';
 const OVERHEAD = new Set<Prim['emitter']>(['tray', 'drop', 'busway', 'tapoff', 'pipe', 'fitting']);
 const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapoff' && p.shape !== 'box');
 
-export function Trays({ hall, prims, project, rods: showRods = false }: { hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean }) {
+export function Trays({ hall, prims, project, rods: showRods = false,hidePipes=false }: { hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean;hidePipes?:boolean }) {
   const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
   const review=useMemo(()=>infrastructureReview(prims,project),[prims,project]);
   const geo = useMemo(() => {
-    const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(sub.prims)];
+    const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...(hidePipes?[]:pipeParts(sub.prims))];
     const out: Record<string, THREE.BufferGeometry | null> = {};
     for (const [mat, list] of partsByMat(parts)) out[mat] = mergeParts(list);
     disposeParts(parts);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sub.key, showRods, hall.clearHeight, detailed]);
+  }, [sub.key, showRods, hall.clearHeight, detailed,hidePipes]);
 
   const mats = useMemo<Record<string, THREE.Material>>(
     () => ({

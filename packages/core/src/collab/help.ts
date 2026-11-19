@@ -3,7 +3,7 @@
 // answers on the same text. Pure data — no numbers here feed the engines.
 import type { Locale } from '../model/types.ts';
 
-export type HelpPageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
+export type HelpPageId = 'overview' | 'simulation' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
 
 type L = Record<Locale, string>;
 export interface PageHelpDoc {
@@ -14,11 +14,44 @@ export interface PageHelpDoc {
   tips?: L[];
 }
 
-export const HELP_PAGE_IDS: HelpPageId[] = ['overview', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
+export const HELP_PAGE_IDS: HelpPageId[] = ['overview', 'simulation', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
 
 const l = (en: string, ko: string): L => ({ en, ko });
 
 export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
+  "simulation": {
+    "title": {
+      "en": "Simulations",
+      "ko": "시뮬레이션"
+    },
+    "computes": {
+      "en": "Inspect workload performance, calibration, network studies, air and water cooling, energy / heat balance, and power failure studies for the installed design. Edit its configuration in the configuration menus.",
+      "ko": "설치된 설계의 워크로드 성능·보정, 망 성능, 공기·수랭, 소비전력·열수지, 전력 장애를 검토합니다. 설계 구성 변경은 각 구성 메뉴에서 합니다."
+    },
+    "inputs": [
+      {
+        "en": "Selected workload or study scenario",
+        "ko": "선택한 워크로드 또는 해석 시나리오"
+      },
+      {
+        "en": "Independent operating load, weather, pump and failure assumptions",
+        "ko": "별도의 운전 부하·외기·펌프·장애 가정"
+      }
+    ],
+    "terms": [
+      "pue",
+      "mfu",
+      "cfd-lite",
+      "n-1-feed"
+    ],
+    "tips": [
+      {
+        "en": "Workloads, meter readings and solar radiation do not automatically drive the energy scenario.",
+        "ko": "에너지 시나리오에서 작업별 시작 시각과 계획 전력을 연결할 수 있습니다. 계측값은 별도 데이터입니다."
+      }
+    ]
+  },
+
   overview: {
     title: l('Project overview', '프로젝트 개요'),
     computes: l(
@@ -28,23 +61,47 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
     inputs: [l('Site utility feeders and hall IT power budget', '사이트 수전 피더와 홀 IT 전력 예산'), l('Placed equipment (racks, CDUs, switches)', '배치된 장비(랙·CDU·스위치)'), l('Workload blueprints', '워크로드 블루프린트')],
     terms: ['pue', 'capex-opex', 'rfs', 'n-1-feed', 'white-space', 'mfu', 'goodput', 'ttft', 'tpot'],
   },
-  architecture: {
-    title: l('Compute platform & design units', '컴퓨트 플랫폼 · 설계 단위'),
-    computes: l(
-      'Defines the compute design before floor planning: a catalog platform, its native scale-up domain, any cited reference-architecture unit, a vendor-neutral physical-interface template, hall-DU quantity and the initial scale-out topology. Compatible templates are checked from declared rack form, power, cooling and liquid-connector data.',
-      '상면을 그리기 전에 컴퓨트 설계를 정의합니다. 카탈로그 플랫폼, 기본 scale-up 도메인, 인용 가능한 레퍼런스 아키텍처 단위, vendor 중립 물리 인터페이스 템플릿, 홀 DU 수량과 초기 scale-out 토폴로지를 구분합니다. 선언된 랙 폼·전력·냉각·액체 커넥터 데이터로 호환성을 확인합니다.',
-    ),
-    inputs: [
-      l('Compute platform (NVIDIA, AMD, NPU or generic catalog rack)', '컴퓨트 플랫폼(NVIDIA·AMD·NPU·범용 카탈로그 랙)'),
-      l('Physical template (rack envelope, row shape, containment and service interfaces)', '물리 템플릿(랙 외형, 열 구성, 컨테인먼트, 서비스 인터페이스)'),
-      l('Repeat-unit count and initial scale-out topology', '반복 단위 수와 초기 스케일아웃 토폴로지'),
+  "architecture": {
+    "title": {
+      "en": "Compute / scalable unit configuration",
+      "ko": "컴퓨트·확장 세트(SU) 구성"
+    },
+    "computes": {
+      "en": "Choose a server and rack, preview its composition, then define a user expansion set containing compute, CPU, storage, management, network and CDU choices. Save the definition separately from installing equipment.",
+      "ko": "서버와 랙 구성도를 확인한 뒤 컴퓨트·CPU·스토리지·관리 랙·네트워크·CDU를 함께 확장할 사용자 SU를 정의합니다. 정의 저장과 실제 장비 설치는 별도입니다."
+    },
+    "inputs": [
+      {
+        "en": "Compute racks per SU and number of SUs",
+        "ko": "SU당 컴퓨트 랙 수와 SU 수"
+      },
+      {
+        "en": "Service racks per SU and shared hall quantities; CDU model and count policy",
+        "ko": "서비스 랙의 SU당·홀 공용 수량, CDU 모델·수량 기준"
+      },
+      {
+        "en": "Compatible layout template and project-wide scale-out switch / topology",
+        "ko": "호환 배치 기준과 프로젝트 공통 scale-out 스위치·토폴로지"
+      }
     ],
-    terms: ['su', 'du', 'orv3', 'hac', 'rail-optimized', 'rack-plan', 'spec-source'],
-    tips: [
-      l('A catalog item is an asset/specification; a template is the placement and facility-interface rule that consumes it.', '카탈로그 항목은 자산·사양이고, 템플릿은 그 자산을 사용하는 배치·시설 인터페이스 규칙입니다.'),
-      l('Vendor reference rows are clearly marked as estimates; the standard interface templates are the default path.', '벤더 레퍼런스 열은 추정으로 명시되며, 표준 인터페이스 템플릿이 기본 경로입니다.'),
-      l('Never infer an SU from the scale-up domain size; an SU applies only when a cited reference architecture defines it.', 'Scale-up 도메인 크기로 SU를 추정하지 않습니다. SU는 인용한 레퍼런스 아키텍처가 정의한 경우에만 적용합니다.'),
+    "terms": [
+      "su",
+      "orv3",
+      "hac",
+      "rail-optimized",
+      "rack-plan",
+      "spec-source"
     ],
+    "tips": [
+      {
+        "en": "A user-defined SU is not a vendor-validated architecture. The internal row layout groups retain separate boundaries.",
+        "ko": "사용자 SU는 제조사 검증 구성을 뜻하지 않습니다. 내부 랙 열 배치 그룹과 경계를 구분합니다."
+      },
+      {
+        "en": "Save SU, hand it to Equipment layout, then apply the placement. Existing installations remain until Apply.",
+        "ko": "SU를 저장하고 장비 배치로 전달한 뒤 배치 설정을 적용합니다. 적용 전에는 기존 설치 장비를 유지합니다."
+      }
+    ]
   },
   site: {
     title: l('Site · utility · white space', '사이트 · 수전 · 상면'),
@@ -175,3 +232,23 @@ export function pageHelpText(page: HelpPageId, locale: Locale): string {
   if (h.tips?.length) parts.push(h.tips.map((x) => `- ${x[locale]}`).join('\n'));
   return parts.join('\n');
 }
+
+// Workflow scope is shared by the help drawer and assistant retrieval.
+PAGE_HELP_DOCS.overview.computes.en = "Overview separates defined SUs, installed equipment, facilities and study entry points. What-if starts here. " + PAGE_HELP_DOCS.overview.computes.en;
+PAGE_HELP_DOCS.overview.computes.ko = "개요에서 SU 정의·설치 장비·시설 조건·시뮬레이션 이동을 구분하며 What-if를 시작합니다. " + PAGE_HELP_DOCS.overview.computes.ko;
+PAGE_HELP_DOCS.site.computes.en = "Plan plot boundaries, halls and support rooms in shared coordinates; save drafts explicitly. Placed facility assets can represent power design nodes or provide capacity for the energy study. " + PAGE_HELP_DOCS.site.computes.en;
+PAGE_HELP_DOCS.site.computes.ko = "계획 부지 경계, 홀, 주변 공간을 같은 좌표에 배치하고 임시 공간을 저장합니다. 시설 자산을 전력 설계 노드에 대응시키고 연결된 실외 냉각 장비의 용량을 운전 해석에 사용합니다. " + PAGE_HELP_DOCS.site.computes.ko;
+PAGE_HELP_DOCS.layout.computes.en = "Apply the saved SU definition, inspect unit / row membership and adjust positions in editable 2D. " + PAGE_HELP_DOCS.layout.computes.en;
+PAGE_HELP_DOCS.layout.computes.ko = "저장한 SU 정의를 실제 배치에 적용하고 SU·열 구조를 확인하며 2D 편집으로 위치를 조정합니다. " + PAGE_HELP_DOCS.layout.computes.ko;
+PAGE_HELP_DOCS.power.computes.en = "This page defines capacity and the electrical design. Failure / N-1 and time-based operation studies are in Simulation. " + PAGE_HELP_DOCS.power.computes.en;
+PAGE_HELP_DOCS.power.computes.ko = "이 화면은 용량·전력 설계를 구성합니다. 장애·N-1과 시간축 운영 해석은 시뮬레이션에서 실행합니다. " + PAGE_HELP_DOCS.power.computes.ko;
+PAGE_HELP_DOCS.network.computes.en = "This page configures fabrics, clusters and addresses. Performance studies are in Simulation; cable outputs are under Reports. Logical SU / rail paths differ from one physical cable route. " + PAGE_HELP_DOCS.network.computes.en;
+PAGE_HELP_DOCS.network.computes.ko = "패브릭·클러스터·주소를 구성합니다. 성능 해석은 시뮬레이션, 케이블 명세는 산출물에 있습니다. SU·레일의 논리 경로와 케이블 한 가닥의 물리 경로를 구분합니다. " + PAGE_HELP_DOCS.network.computes.ko;
+PAGE_HELP_DOCS.cooling.computes.en = "This page configures cooling equipment and airflow design. Hydraulic, CFD and heat-balance studies are in Simulation. " + PAGE_HELP_DOCS.cooling.computes.en;
+PAGE_HELP_DOCS.cooling.computes.ko = "냉각 장비와 기류 설계를 구성합니다. 배관망·CFD·열수지 해석은 시뮬레이션에 있습니다. " + PAGE_HELP_DOCS.cooling.computes.ko;
+PAGE_HELP_DOCS.workload.computes.en = "Choose jobs and edit parameters here. Results and calibration are in Simulation; the selected job is retained. " + PAGE_HELP_DOCS.workload.computes.en;
+PAGE_HELP_DOCS.workload.computes.ko = "작업 선택과 조건을 입력합니다. 결과·보정은 시뮬레이션에서 확인하며 선택한 작업을 유지합니다. " + PAGE_HELP_DOCS.workload.computes.ko;
+PAGE_HELP_DOCS.cost.computes.en = "Cost and cable outputs share this workspace; choose a cable above its physical route preview. " + PAGE_HELP_DOCS.cost.computes.en;
+PAGE_HELP_DOCS.cost.computes.ko = "비용과 케이블 산출물을 확인합니다. 물리 경로 그림 위에서 케이블을 선택합니다. " + PAGE_HELP_DOCS.cost.computes.ko;
+PAGE_HELP_DOCS.catalog.computes.en = "Explicit planning archetypes are not vendor sales models. A reference link does not verify every power, flow or price value. " + PAGE_HELP_DOCS.catalog.computes.en;
+PAGE_HELP_DOCS.catalog.computes.ko = "명시적인 계획용 조합은 제조사 판매 모델이 아닙니다. 참고 링크가 있어도 전력·유량·가격이 모두 검증된 값은 아닙니다. " + PAGE_HELP_DOCS.catalog.computes.ko;

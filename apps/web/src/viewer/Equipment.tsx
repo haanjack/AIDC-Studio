@@ -20,6 +20,7 @@ export interface HoverInfo {
 }
 
 interface GroupProps {
+  compact?:boolean;
   blanking:boolean;
   palette?: CablePalette;
   item: CatalogItem;
@@ -42,10 +43,17 @@ const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][numbe
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette }: GroupProps) {
+function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette,compact }: GroupProps) {
   const detailed = useDetailedGraphics();
-  const serviceKind = detailed ? serviceAssetKind(item.category) : null;
-  const fallback=useMemo(()=>detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,true):proceduralModel(item,rackMap),[item,rackMap,detail,detailed,serviceKind,palette,blanking]);
+  const serviceKind = detailed||item.category==='cdu' ? serviceAssetKind(item.category) : null;
+  const fallback=useMemo<EquipmentModel>(()=>{
+    if(compact){
+      const {w,d,h}=item.dims,geometry=new THREE.BoxGeometry(w,h,d).translate(0,h/2,0);
+      const material=new THREE.MeshStandardMaterial({color:item.asset?.color??'#738496',roughness:.85});
+      return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
+    }
+    return detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,detailed):proceduralModel(item,rackMap);
+  },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
@@ -56,7 +64,7 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
   const preferLod1 = !detailed && instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
     let alive = true;
-    const url = detail||serviceKind?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
+    const url = compact||detail||serviceKind?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
     if (!url) {
       // no GLB for this item (or it was removed): keep / restore the procedural model
       setModel(fallback);
@@ -80,7 +88,7 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, preferLod1,detail,fallback,serviceKind]);
+  }, [item.id, preferLod1,detail,fallback,serviceKind,compact]);
   useEffect(()=>()=>{for(const p of fallback.parts){p.geometry.dispose();if(detail||fallback.ownsMaterials)for(const material of Array.isArray(p.material)?p.material:[p.material])material.dispose();}},[fallback,detail]);
 
   const count = instances.length;
@@ -252,6 +260,7 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
 }
 
 export interface EquipmentLayerProps {
+  compact?:boolean;
   blankingOverride?:boolean;
   palette?: CablePalette;
   hall: Hall;
@@ -266,9 +275,9 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette,blankingOverride }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette,blankingOverride,compact }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
-  const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride),[items,analysis,blankingOverride]);
+  const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride,compact),[items,analysis,blankingOverride,compact]);
   const byId = useMemo(() => new Map(items.map((e) => [e.id, e])), [items]);
 
   const [hover, setHover] = useState<string | null>(null);
@@ -373,7 +382,7 @@ export function EquipmentLayer({ hall, items, analysis, colors, selection, editM
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}

@@ -1,3 +1,4 @@
+import {FacilityVolumePlan} from './FacilityVolumePlan.tsx';
 import { useMemo, useRef, useState } from 'react';
 import { applySpaceBundle, closeSpaceSketch, exportSpaceBundle, importSpaceDxf, projectSpaces, regionArea, saveProjectSpace, snapSpacePoint, spaceOverlapIds, SPACE_KINDS, validateRegion, validateSpaceBundle,
   type FacilitySpace, type FacilitySpaceKind, type Project, type SpaceBundle, type Vec2 } from '@aidc/core';
@@ -20,21 +21,23 @@ function SpaceEditor({ project }: { project: Project }) {
   const [selected, setSelected] = useState(spaces[0]?.id ?? ''), [draft, setDraft] = useState<FacilitySpace | null>(null), [drawing, setDrawing] = useState(false), [detailView, setDetailView] = useState(false);
   const [placing, setPlacing] = useState<FacilitySpaceKind | null>(null), [cursor, setCursor] = useState<Vec2 | null>(null), [snap, setSnap] = useState(.5);
   const [size, setSize] = useState({ width: 12, depth: 8, clearHeight: 4 });
+  const [volume,setVolume]=useState(false),[notice,setNotice]=useState('');
   const [incoming, setIncoming] = useState<SpaceBundle | null>(null), [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const beforeDraw=useRef<FacilitySpace|null>(null);
   const current = spaces.find(s => s.id === selected) ?? spaces[0], room = draft ?? current;
   const displayed = spaces.map(s => draft && s.id === draft.id ? draft : s);
   if (draft && !spaces.some(s => s.id === draft.id)) displayed.push(draft);
-  const patch = (v: Partial<FacilitySpace>) => { if (room) setDraft({ ...room, ...v }); setError(''); };
+  const patch = (v: Partial<FacilitySpace>) => { setNotice('');if (room) setDraft({ ...room, ...v }); setError(''); };
   const resetTool = () => { setDrawing(false); setPlacing(null); setCursor(null); };
   const cancelDrawing=()=>{setDraft(beforeDraw.current);resetTool();setError('');};
   const choose = (id: string) => { if (draft) return; setSelected(id); resetTool(); setError(''); };
   const regionErrors = room ? validateRegion(room) : [], overlaps = room && !drawing ? spaceOverlapIds(room, spaces) : [];
-  const valid = !!room && !regionErrors.length && !overlaps.length && !!room.name.trim() && room.clearHeight > 0 && room.clearHeight<=100 && Number.isFinite(room.clearHeight) && [room.origin.x, room.origin.y].every(Number.isFinite);
+  const plot=project.site.plot,outside=!!room&&!!plot&&(room.origin.x<plot.x||room.origin.y<plot.y||room.origin.x+room.width>plot.x+plot.widthM||room.origin.y+room.depth>plot.y+plot.depthM);
+  const valid = !!room && !outside && !regionErrors.length && !overlaps.length && !!room.name.trim() && room.clearHeight > 0 && room.clearHeight<=100 && Number.isFinite(room.clearHeight) && [room.origin.x, room.origin.y].every(Number.isFinite);
   const save = () => {
     if (!draft || !valid || readOnly) return;
-    try { saveProjectSpace(structuredClone(project), draft); if(!update(p => saveProjectSpace(p, draft)))return; setSelected(draft.id); setDraft(null); resetTool(); }
+    try { saveProjectSpace(structuredClone(project), draft); if(!update(p => saveProjectSpace(p, draft)))return; setSelected(draft.id); setDraft(null); resetTool(); setNotice(t('workflow.space.saved')); }
     catch { setError(t('facility.invalid')); }
   };
   const newSpace = (kind: FacilitySpaceKind, origin: Vec2): FacilitySpace => ({ id: crypto.randomUUID(), name: `${t(`facility.kind.${kind}`)} ${spaces.filter(s => s.kind === kind).length + 1}`, kind, building: room?.building ?? 'Building 1', level: room?.level ?? 'L1', origin, ...size });
@@ -43,11 +46,12 @@ function SpaceEditor({ project }: { project: Project }) {
   const startPlace = (kind: FacilitySpaceKind) => {
     if (readOnly || draft) return;
     const floor=spaces.filter(s=>s.building===room?.building&&s.level===room?.level);
-    resetTool();setCursor({x:Math.max(0,...floor.map(s=>s.origin.x+s.width))+2,y:Math.min(0,...floor.map(s=>s.origin.y))});setPlacing(kind);setDetailView(false);setError('');
+    setNotice('');resetTool();setCursor({x:Math.max(0,...floor.map(s=>s.origin.x+s.width))+2,y:Math.min(0,...floor.map(s=>s.origin.y))});setPlacing(kind);setDetailView(false);setError('');
   };
   const placeAt = (kind: string, point: Vec2) => {
     if (readOnly || draft || !SPACE_KINDS.includes(kind as FacilitySpaceKind)) return;
     const next = newSpace(kind as FacilitySpaceKind, siteSnap(point));
+    const plot=project.site.plot;if(plot&&(next.origin.x<plot.x||next.origin.y<plot.y||next.origin.x+next.width>plot.x+plot.widthM||next.origin.y+next.depth>plot.y+plot.depthM)){setError(t('workflow.space.outside'));return;}
     if (spaceOverlapIds(next, spaces).length) { setError(t('facility.overlap')); return; }
     setDraft(next); setSelected(next.id); resetTool(); setError('');
   };
@@ -78,6 +82,8 @@ function SpaceEditor({ project }: { project: Project }) {
       <button className="btn" disabled={readOnly || !!draft || !!placing} onClick={() => file.current?.click()}>{t('facility.import')}</button>
       <input ref={file} type="file" hidden accept=".json,.dxf" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { if (f.size > 5_000_000) throw new Error(); const text = await f.text(); setIncoming(f.name.toLowerCase().endsWith('.dxf') ? importSpaceDxf(text) : validateSpaceBundle(JSON.parse(text))); setError(''); } catch { setError(t('facility.importError')); } }} />
     </div></div>
+    <p className="task-help">{t('workflow.space.scope')}</p><div className="row wrap" data-ro-allow><button className="btn" disabled={!!draft||!!placing} onClick={()=>setVolume(v=>!v)}>{t('workflow.space.volume')}</button>{notice&&<span role="status">{notice}</span>}</div>
+    <section className="site-plot-settings"><h3>{t('workflow.space.boundary')}</h3>{project.site.plot?<div className="fields-2"><NumberField label={t('workflow.space.width')} unit="m" min={1} max={10000} value={project.site.plot.widthM} onChange={widthM=>update(p=>{p.site.plot!.widthM=widthM;})}/><NumberField label={t('workflow.space.depth')} unit="m" min={1} max={10000} value={project.site.plot.depthM} onChange={depthM=>update(p=>{p.site.plot!.depthM=depthM;})}/></div>:<button className="btn" onClick={()=>update(p=>{const x=Math.min(0,...spaces.map(s=>s.origin.x))-10,y=Math.min(0,...spaces.map(s=>s.origin.y))-10;p.site.plot={x,y,widthM:Math.max(40,...spaces.map(s=>s.origin.x+s.width))-x+20,depthM:Math.max(30,...spaces.map(s=>s.origin.y+s.depth))-y+20};})}>{t('workflow.space.startPlot')}</button>}<p className="hint">{t('workflow.space.plotHint')}</p></section>
     <section className="spatial-toolbox" aria-label={t('facility.addSpace')}>
       <div className="toolbox-heading"><h3>{t('facility.addSpace')}</h3><p className="hint">{t('facility.paletteHint')}</p></div>
       <div className="spatial-palette">{SPACE_KINDS.map(kind => <button key={kind} className={`spatial-tool ${placing === kind ? 'active' : ''}`} disabled={readOnly || !!draft || !!incoming} aria-pressed={placing === kind} draggable={!readOnly && !draft && !incoming} onClick={() => startPlace(kind)} onDragStart={e => { e.dataTransfer.setData('application/x-aidc-space', kind); e.dataTransfer.effectAllowed = 'copy'; startPlace(kind); }} onDragEnd={() => { setPlacing(null); setCursor(null); }}><Icon name={spaceIcons[kind]} size={20} /><span>{t(`facility.kind.${kind}`)}</span></button>)}</div>
@@ -93,8 +99,8 @@ function SpaceEditor({ project }: { project: Project }) {
       {spaces.map(s => <button key={s.id} className={`space-list-item ${s.id === room?.id ? 'active' : ''}`} disabled={!!draft || !!placing} onClick={() => choose(s.id)}><strong>{s.name}</strong><span>{s.building} / {s.level} · {t(`facility.kind.${s.kind}`)}</span><span>{num(regionArea(s), 1)} m²</span></button>)}
     </aside><div className="space-main">
       <div className="space-canvas-bar"><div className="row"><span>{room?.building} / {room?.level}</span><button className="btn sm" data-ro-allow disabled={!!placing} aria-pressed={detailView} onClick={() => setDetailView(v => !v)}>{t(detailView ? 'facility.zoomAll' : 'facility.zoomSelected')}</button></div><span className="secondary">{t(drawing ? 'facility.drawingHint' : placing ? 'facility.placingHint' : 'facility.canvasHint')}</span></div>
-      {(placing || draft || drawing) && <div className="spatial-tool-status" role="status"><span>{placing ? `${t(`facility.kind.${placing}`)} · ${size.width} × ${size.depth} m` : `${room?.name} · ${t('facility.unsaved')}`}</span><div className="row wrap"><button className="btn sm" onClick={() => {if(drawing)cancelDrawing();else{setDraft(null);resetTool();setError('');}}}>{t(drawing?'facility.cancelDrawing':'facility.cancel')}</button>{drawing ? <button className="btn primary sm" disabled={(room?.outline?.length ?? 0) < 3 || readOnly} onClick={finishDrawing}>{t('facility.finishDrawing')}</button> : draft && <button className="btn primary sm" disabled={!valid || readOnly} onClick={save}>{t('facility.save')}</button>}</div></div>}
-      <SpacePlan spaces={displayed} selected={room?.id ?? ''} focus={detailView} label={t('facility.canvas')} drawing={drawing} placing={!!placing} placementPadding={Math.max(20,size.width,size.depth)} snap={snap} ghost={cursor ? ghost : null} ghostInvalid={!!ghost && !!spaceOverlapIds(ghost, spaces).length} cursor={guide && room ? { x: guide.x + room.origin.x, y: guide.y + room.origin.y } : cursor} onCursor={setCursor} onPoint={drawPoint} onSelect={choose} onDrop={!readOnly && !draft && !incoming ? placeAt : undefined} onKeyDown={e => {
+      {(placing || draft || drawing) && <div className="spatial-tool-status" role="status"><span>{placing ? `${t(`facility.kind.${placing}`)} · ${size.width} × ${size.depth} m` : `${room?.name} · ${t('workflow.space.draft')}`}</span><div className="row wrap">{placing&&cursor&&<button className="btn primary sm" onClick={()=>placeAt(placing,cursor)}>{t('workflow.space.placeDraft')}</button>}<button className="btn sm" onClick={() => {if(drawing)cancelDrawing();else{setDraft(null);resetTool();setError('');}}}>{t(drawing?'facility.cancelDrawing':'facility.cancel')}</button>{drawing ? <button className="btn primary sm" disabled={(room?.outline?.length ?? 0) < 3 || readOnly} onClick={finishDrawing}>{t('facility.finishDrawing')}</button> : draft && <button className="btn primary sm" disabled={!valid || readOnly} onClick={save}>{t('facility.save')}</button>}</div></div>}
+      {volume&&!draft&&!placing?<FacilityVolumePlan project={project} spaceId={room?.id??''} focus={false} selectedAsset="" glyphs={[]} onSelect={()=>{}}/>:<SpacePlan plot={project.site.plot} spaces={displayed} selected={room?.id ?? ''} focus={detailView} label={t('facility.canvas')} drawing={drawing} placing={!!placing} placementPadding={Math.max(20,size.width,size.depth)} snap={snap} ghost={cursor ? ghost : null} ghostInvalid={!!ghost && !!spaceOverlapIds(ghost, spaces).length} cursor={guide && room ? { x: guide.x + room.origin.x, y: guide.y + room.origin.y } : cursor} onCursor={setCursor} onPoint={drawPoint} onSelect={choose} onDrop={!readOnly && !draft && !incoming ? placeAt : undefined} onKeyDown={e => {
         if (readOnly) return;
         if (e.key === 'Escape') { e.preventDefault(); if (placing) resetTool(); else if (drawing) cancelDrawing(); }
         if(placing&&cursor){
@@ -106,7 +112,7 @@ function SpaceEditor({ project }: { project: Project }) {
         if (!drawing) return;
         if (e.key === 'Backspace') { e.preventDefault(); patch({ outline: room.outline?.slice(0, -1) }); }
         if (e.key === 'Enter') { e.preventDefault(); finishDrawing(); }
-      }} />
+      }} />}
       <p className="hint">{t('facility.scope')}</p>
       {room && <fieldset className="space-editor" disabled={readOnly || !!placing}>
         <div className="cable-heading"><h3>{t('facility.properties')}</h3><span>{num(regionArea(room), 1)} m²{draft ? ` · ${t('facility.unsaved')}` : ''}</span></div>
@@ -117,6 +123,7 @@ function SpaceEditor({ project }: { project: Project }) {
         <div className="row wrap space-presets"><span>{t('facility.shape')}</span>{['rectangle', 'l', 't', 'courtyard'].map(k => <button type="button" className="btn sm" key={k} onClick={() => preset(k)}>{t(`facility.preset.${k}`)}</button>)}<button type="button" className={`btn sm ${drawing ? 'active' : ''}`} onClick={() => { if (drawing) finishDrawing(); else { beforeDraw.current=draft?structuredClone(draft):null;patch({ outline: [], holes: undefined }); setDrawing(true); setCursor(null); setDetailView(true); } }}>{t(drawing ? 'facility.finishDrawing' : 'facility.draw')}</button></div>
         {room.outline && room.outline.length > 0 && <details className="space-vertices"><summary>{t('facility.vertices')} ({room.outline.length})</summary><div className="space-vertex-grid">{room.outline.map((p, i) => <div className="row" key={i}><span>{i + 1}</span>{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()}<input aria-label={`${t('facility.vertex')} ${i + 1} ${axis.toUpperCase()}`} type="number" step=".1" value={p[axis]} onChange={e => patch({ outline: room.outline!.map((v, j) => j === i ? { ...v, [axis]: Number(e.target.value) } : v) })} /></label>)}</div>)}</div></details>}
         {!drawing && regionErrors.length > 0 && <p className="error" role="alert">{t('facility.geometryError')} ({regionErrors.join(', ')})</p>}
+        {outside&&<p className="error" role="alert">{t('workflow.space.outside')}</p>}
         {!!overlaps.length && <p className="error" role="alert">{t('facility.overlap')} {overlaps.map(id => spaces.find(s => s.id === id)?.name).join(', ')}</p>}
         <p className="hint">{room.hallId || room.kind === 'data-hall' ? t('facility.linkedHint') : t('facility.supportHint')}</p>
         <div className="row wrap">{!room.hallId && spaces.some(s => s.id === room.id) && <button className="btn danger" disabled={!!draft} onClick={() => { update(p => { p.facilitySpaces = p.facilitySpaces?.filter(s => s.id !== room.id); }); setSelected(spaces[0].id); resetTool(); }}>{t('facility.delete')}</button>}<span className="grow" /><button className="btn" disabled={!draft} onClick={() => { setDraft(null); resetTool(); setError(''); }}>{t('facility.cancel')}</button><button className="btn primary" disabled={!draft || !valid || drawing} onClick={save}>{t('facility.save')}</button></div>

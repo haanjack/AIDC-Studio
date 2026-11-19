@@ -8,8 +8,8 @@ import { projectSpaces } from './spaces.ts';
 
 export interface FacilityViewObject { id:string;spaceId:string;name:string;rect:Rect;height:number;elevation:number;kind:'hall'|'catalog'|'envelope';invalid:boolean }
 /** Geometry-only view. It never creates engineering equipment or changes design totals. XY are site coordinates, Z is height. */
-export function buildFacilityView(project:Project,spaceId:string,focus:boolean) {
-  const all=projectSpaces(project),room=all.find(s=>s.id===spaceId),spaces=all.filter(s=>room&&s.building===room.building&&s.level===room.level&&(!focus||s.id===spaceId)&&[s.origin.x,s.origin.y,s.clearHeight].every(Number.isFinite)&&s.clearHeight>0&&!validateRegion(s).length);
+export function buildFacilityView(project:Project,spaceId:string,focus:boolean,wholeSite=false) {
+  const all=projectSpaces(project),room=all.find(s=>s.id===spaceId),spaces=all.filter(s=>(wholeSite||room&&s.building===room.building&&s.level===room.level&&(!focus||s.id===spaceId))&&[s.origin.x,s.origin.y,s.clearHeight].every(Number.isFinite)&&s.clearHeight>0&&!validateRegion(s).length);
   const catalog=resolveCatalog(project),objects:FacilityViewObject[]=[],seen=new Set<string>();let skipped=0;
   const add=(o:FacilityViewObject)=>{
     if(seen.has(o.id)||![...Object.values(o.rect),o.height,o.elevation].every(Number.isFinite)||o.rect.w<=0||o.rect.d<=0||o.height<=0){skipped++;return;}

@@ -1,5 +1,12 @@
 // Network panel — Korean UI strings (stream T2). Keys prefixed 'network.'.
 const ko: Record<string, string> = {
+  'network.fabric.physicalPlanes': '독립 네트워크 평면 수',
+  'network.fabric.physicalPlanesHint': '평면마다 전용 NIC 채널·스위치·케이블을 배정합니다. NIC 채널 수가 평면 수로 나누어져야 합니다.',
+  'network.fabric.planesPerNic':'NIC당 분할 평면 수',
+  'network.fabric.planesPerNicHint':'800G NIC를 4개로 나누면 평면당 200G입니다. 분할 채널은 같은 물리 NIC의 장애 영향을 공유합니다.',
+  'network.fabric.spineSwitch':'Spine 스위치',
+  'network.fabric.sameAsLeaf':'Leaf와 같은 모델',
+  "network.study.directLinks": "스위치 없는 직결 링크 {n}개",
   "network.task.fabric": "컴퓨트·스토리지·관리용 연결망과 스위치를 정합니다. 계산 결과에서 링크 수, 필요 대역폭과 케이블 수량을 확인하세요.",
   "network.task.clusters": "함께 통신할 홀과 장비를 클러스터로 묶습니다. 홀을 묶거나 나누면 홀 사이 연결과 통신 비용이 달라집니다.",
   "network.task.placement": "네트워크 장비의 위치와 경로를 비교합니다. 선택한 홀의 배치와 프로젝트 전체 연결을 함께 검토하세요.",

@@ -164,14 +164,14 @@ describe('slot eligibility by declared standards (§4.2, §8.3 matrix)', () => {
     expect(h.notes.filter((n) => n.rule === 'envelope').map((n) => n.en).join(' ')).toMatch(/1000 W/);
   });
 
-  it('rack classes come from declared data; three NPU seeds differ from the legacy name rules on purpose', () => {
+  it('rack classes use the declared system form factor beyond the legacy name rules', () => {
     const diffs: string[] = [];
     for (const it of catalogItems()) {
       if (it.category !== 'gpu-rack') continue;
       if (rackClassOf(it) !== neutralRackClass(platformRackClass(it))) diffs.push(`${it.id}:${rackClassOf(it)}`);
     }
     // 8 OAM modules per node → 8-module node class; wafer-scale and 2-module systems → appliance (the legacy rules said PCIe node)
-    expect(diffs.sort()).toEqual(['cerebras-cs3-2x:accelerator-appliance', 'intel-gaudi3-air-4x:accel-node-8x', 'sambanova-sn40l-16:accelerator-appliance']);
+    expect(diffs.sort()).toEqual(['cerebras-cs3-2x:accelerator-appliance', 'intel-gaudi3-air-4x:accel-node-8x', 'nvidia-rubin-nvl8-8x:accelerator-appliance', 'sambanova-sn40l-16:accelerator-appliance']);
   });
 
   it('candidates: registered + eligible first, then eligible, then ineligible with reasons; drafts-toggle items drop out', () => {

@@ -54,7 +54,7 @@ export default {
   "facility.title": "Space design",
   "facility.subtitle": "Design halls and support rooms on a shared site plan. Coordinates and dimensions are in metres.",
   "facility.tabs": "Site views",
-  "facility.tab.settings": "Site settings",
+  "facility.tab.settings": "Hall and building conditions",
   "facility.tab.spaces": "Space design",
   "facility.tab.assets": "Facility assets",
   "facility.export": "Export spaces JSON",

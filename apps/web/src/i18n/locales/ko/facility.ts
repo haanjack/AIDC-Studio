@@ -54,7 +54,7 @@ export default {
   "facility.title": "공간 설계",
   "facility.subtitle": "데이터 홀과 보조 공간을 하나의 배치도에서 설계합니다. 좌표와 치수의 단위는 m입니다.",
   "facility.tabs": "부지 화면",
-  "facility.tab.settings": "부지 설정",
+  "facility.tab.settings": "상면·건물 조건",
   "facility.tab.spaces": "공간 설계",
   "facility.tab.assets": "시설 자산",
   "facility.export": "공간 JSON 내보내기",

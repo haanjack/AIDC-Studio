@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addFacilityEquipment, proposeFacilityEquipment, assessObservation, canPlaceFacilityAsset, createSyntheticObservations, facilityPlacementProblems, facilityPlacementReview, findCatalogItem, instanceRect, OBSERVATION_UNITS, operationsInventory, placementFootprint, projectSpaces, saveFacilityPlacement, validateObservations,
+import { facilityConnections, addFacilityEquipment, proposeFacilityEquipment, assessObservation, canPlaceFacilityAsset, createSyntheticObservations, facilityPlacementProblems, facilityPlacementReview, findCatalogItem, instanceRect, OBSERVATION_UNITS, operationsInventory, placementFootprint, projectSpaces, saveFacilityPlacement, validateObservations,
   type FacilityEquipmentRequest, type FacilityPlacement, type InfrastructureObservation, type ObservationMetric, type OperationsInventory, type Project, type ProjectAnalysis, type StoredObservation } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
 import { useI18n } from '../i18n/index.ts';
-import { NumberField } from '../ui/controls.tsx';
+import { NumberField, SelectField } from '../ui/controls.tsx';
 import { api, downloadText } from '../app/api.ts';
 import { FacilityAssetPlan, type FacilityPlanGlyph, type PlanState, type FacilityPlanTarget } from './FacilityAssetPlan.tsx';
 import { FacilityEquipmentToolbox } from './FacilityEquipmentToolbox.tsx';
@@ -20,6 +20,7 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
   const { t, num, date } = useI18n(), update = useApp(s => s.update), online = useApp(s => s.serverOnline), readOnly = useReadOnly();
   const spaces = useMemo(() => projectSpaces(project), [project]), inventory = useMemo(() => operationsInventory(project, analysis), [project, analysis]);
   const assets = inventory.assets.filter(a => canPlaceFacilityAsset(a) || a.id.startsWith('equipment:'));
+  const links=useMemo(()=>facilityConnections(project,analysis.power.oneLine.nodes),[project,analysis]);
   const first = project.facilityPlacements?.find(p => inventory.assets.some(a => a.id === p.assetId && a.category === 'ups'))?.assetId ?? assets[0]?.id ?? '';
   const [selectedId, setSelectedId] = useState(first), [roomId, setRoomId] = useState(inventory.assets.find(a => a.id === first)?.spaceId ?? spaces.find(s => !s.hallId)?.id ?? spaces[0]?.id ?? '');
   const [draft, setDraft] = useState<FacilityPlacement | null>(null), [locating, setLocating] = useState(false), [focus, setFocus] = useState(true), [query, setQuery] = useState(''), [filter, setFilter] = useState('room');
@@ -78,7 +79,20 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
   const eligibleRooms = spaces.filter(s => !s.hallId), unassignedCount = assets.filter(a => canPlaceFacilityAsset(a) && !a.placementId).length;
   const unknownCount = selectedObservations.filter(o => !inventory.assets.some(a => a.id === o.assetId)).length;
   return <div className={`facility-assets-workspace is-${mode}`} data-facility-assets>
-    <FacilityServicePlanning/>
+    <p className="task-help">{t('workflow.space.assetsScope')}</p><FacilityServicePlanning/>
+    {!!links.length&&<details className="card" data-facility-connections>
+     <summary>{t('workflow.integration.facility.connections')} · {links.filter(link=>link.connection).length}/{links.length}</summary>
+     <p className="hint">{t('workflow.integration.facility.hint')}</p>
+     <ul>{links.map(link=>{
+      const asset=project.facilityEquipment?.find(item=>'facility:'+item.id===link.assetId);
+      const connection=link.connection;
+      return <li key={link.assetId}>
+       <strong>{asset?.name??link.assetId}</strong>{' · '}
+       {connection?(connection.kind==='power'?link.powerTargets.find(n=>n.id===connection.nodeId)?.label:t('workflow.integration.facility.'+connection.kind)):t('workflow.integration.facility.'+(link.reason??'review'))}
+       {link.powerTargets.length>1&&<SelectField label={t('workflow.integration.facility.powerTarget')} value={project.facilityPowerBindings?.[link.assetId]??(connection?.kind==='power'?connection.nodeId:'')} options={[{value:'',label:t('workflow.integration.facility.review')},...link.powerTargets.map(node=>({value:node.id,label:node.label}))]} onChange={value=>update(p=>{p.facilityPowerBindings={...p.facilityPowerBindings};if(value)p.facilityPowerBindings[link.assetId]=value;else delete p.facilityPowerBindings[link.assetId];})}/>}
+      </li>;
+     })}</ul>
+    </details>}
     <div className="cable-heading"><div><h2>{t('monitor.title')}</h2><p className="hint">{t('monitor.subtitle')}</p></div><div className="row wrap" data-ro-allow>
       <button className="btn" onClick={() => downloadText(JSON.stringify({ schema: 'aidc.facility/1', inventory, spaces, equipment:project.facilityEquipment??[], placements: project.facilityPlacements ?? [], monitoringRules: project.monitoringRules ?? [], observations: [] }, null, 2), 'facility-assets.json', 'application/json')}>{t('monitor.exportAssets')}</button>
       {mode==='observations'&&<><button className="btn" disabled={!online || busy} onClick={() => file.current?.click()}>{t('operations.importObservations')}</button>
@@ -140,7 +154,7 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
             </fieldset>}
           </section> : <p className="hint">{t(asset.id.startsWith('equipment:') ? 'monitor.hallLocationHint' : 'monitor.logicalNodeHint')}</p>}
           <AssetConnections inventory={inventory} assetId={asset.id} onChoose={chooseAsset} />
-          {asset.kind==='facility-equipment'&&<button className="btn danger sm" disabled={readOnly||!!draft||!!equipmentRequest} onClick={()=>{update(p=>{p.facilityEquipment=p.facilityEquipment?.filter(e=>'facility:'+e.id!==asset.id);p.facilityPlacements=p.facilityPlacements?.filter(e=>e.assetId!==asset.id);p.monitoringRules=p.monitoringRules?.filter(r=>r.assetId!==asset.id);});setSelectedId('');}}>{t('facility.equipment.remove')}</button>}
+          {asset.kind==='facility-equipment'&&<button className="btn danger sm" disabled={readOnly||!!draft||!!equipmentRequest} onClick={()=>{update(p=>{p.facilityEquipment=p.facilityEquipment?.filter(e=>'facility:'+e.id!==asset.id);p.facilityPlacements=p.facilityPlacements?.filter(e=>e.assetId!==asset.id);p.monitoringRules=p.monitoringRules?.filter(r=>r.assetId!==asset.id);if(p.facilityPowerBindings)delete p.facilityPowerBindings[asset.id];});setSelectedId('');}}>{t('facility.equipment.remove')}</button>}
           {mode==='observations'&&<ObservationInspector key={asset.id + metric} asset={asset} inventory={inventory} metric={metric} observation={read(asset.id)} dataKind={dataKind} now={now} refreshKey={refreshKey} />}
         </>}
       </aside>

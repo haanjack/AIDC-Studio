@@ -64,7 +64,7 @@ describe('layout templates', () => {
     expect(computeRows).toEqual([8, 8]);
     expect(layout.zone?.mode).toBe('support-hac');
     expect(layout.containments.some((c) => c.podId === 'pod-01' && c.kind === 'hot-aisle')).toBe(true);
-    expect(layout.containments.some((c) => c.podId === 'pod-services' && c.kind === 'hot-aisle')).toBe(true);
+    expect(layout.containments.some((c) => c.podId === 'pod-services-01' && c.kind === 'hot-aisle')).toBe(true);
   });
 
   it('a single-row custom unit cannot silently claim aisle containment', () => {

@@ -17,23 +17,30 @@ export function Section({ title, actions, children }: { title: ReactNode; action
   );
 }
 
-/** `hint`: a string becomes the tooltip (title); any other node is rendered as a visible hint line under the control. */
+/** Hints remain visible and are associated with the labelled control. */
 export function Field({ label, children, hint, controlId }: { label: ReactNode; children: ReactNode; hint?: ReactNode; controlId?: string }) {
-  const tip = typeof hint === 'string' ? hint : undefined;
+  const id = useId();
+  const descriptionId = `${controlId ?? id}-hint`;
+  useEffect(() => {
+    if (!controlId) return;
+    const control = document.getElementById(controlId);
+    if (hint != null) control?.setAttribute('aria-describedby', descriptionId);
+    else control?.removeAttribute('aria-describedby');
+  }, [controlId, descriptionId, hint]);
   return (
-    <div className="field" title={tip}>
+    <div className="field">
       <label htmlFor={controlId}>{label}</label>
       <div>{children}</div>
-      {hint !== undefined && tip === undefined && hint !== null && <div className="hint" style={{ marginTop: 3 }}>{hint}</div>}
+      {hint != null && <div id={descriptionId} className="hint" style={{ marginTop: 3 }}>{hint}</div>}
     </div>
   );
 }
 
 /** Commits on blur / Enter so typing doesn't flood undo history and re-analysis. */
 export function NumberField({
-  label, value, onChange, step = 1, min, max, unit, digits, hint, disabled,
+  label, value, onChange, step = 1, min, max, unit, digits, hint, disabled, commitOnInput=false,
 }: {
-  label: ReactNode; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; disabled?: boolean;
+  label: ReactNode; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; disabled?: boolean; commitOnInput?: boolean;
 }) {
   const controlId=useId();
   const shown = digits != null ? Number(value.toFixed(digits)) : value;
@@ -52,7 +59,7 @@ export function NumberField({
       <div className="with-unit">
         <input
           id={controlId} type="number" value={text} step={step} min={min} max={max} disabled={disabled}
-          onChange={(e) => setText(e.target.value)} onBlur={commit}
+          onChange={(e) => {const raw=e.target.value;setText(raw);const n=Number(raw);if(commitOnInput&&raw.trim()!==''&&Number.isFinite(n)&&(min===undefined||n>=min)&&(max===undefined||n<=max)&&n!==value)onChange(n);}} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
         {unit && <span className="unit">{unit}</span>}
@@ -82,13 +89,14 @@ export function SelectField<T extends string | number>({ label, value, options, 
   return (
     <Field label={label} hint={hint} controlId={controlId}>
       <Select id={controlId} value={value} options={options} onChange={onChange} />
+      {(options.find(o=>o.value===value)?.label.length??0)>35 && <div className="selected-option">{options.find(o=>o.value===value)?.label}</div>}
     </Field>
   );
 }
 
-export function Select<T extends string | number>({ value, options, onChange, id }: { id?: string; value: T; options: Option<T>[]; onChange: (v: T) => void }) {
+export function Select<T extends string | number>({ value, options, onChange, id, ariaLabel }: { id?: string; ariaLabel?:string; value: T; options: Option<T>[]; onChange: (v: T) => void }) {
   return (
-    <select id={id}
+    <select id={id} aria-label={ariaLabel}
       value={String(value)}
       onChange={(e) => {
         const o = options.find((x) => String(x.value) === e.target.value);

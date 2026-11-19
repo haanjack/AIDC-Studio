@@ -1,5 +1,7 @@
 const planning: Record<string,string> = {
   "planning.purpose": "설계 목적",
+  "planning.plannedSupply": "계획 공급 용량",
+  "planning.supplyHeadroom": "예상 소비전력 대비 여유 {power}",
   "planning.mode.reference": "Reference design",
   "planning.mode.delivery": "실제 구축 계획",
   "planning.hint.reference": "수전 계약이나 일정 없이 클러스터를 설계합니다. 전력·설비는 필요한 규모로 산정합니다.",

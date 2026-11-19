@@ -1,5 +1,12 @@
 // Network panel — English UI strings (stream T2). Keys prefixed 'network.'.
 const en: Record<string, string> = {
+  'network.fabric.physicalPlanes': 'Independent physical planes',
+  'network.fabric.physicalPlanesHint': 'Each plane has dedicated NIC channels, switches and cables. GPU NIC channels must divide evenly across planes.',
+  'network.fabric.planesPerNic':'Planes per physical NIC',
+  'network.fabric.planesPerNicHint':'Four planes per 800G NIC provide 200G per plane. Breakout channels share the physical adapter failure domain.',
+  'network.fabric.spineSwitch':'Spine switch',
+  'network.fabric.sameAsLeaf':'Same model as leaf',
+  "network.study.directLinks": "{n} switchless peer links",
   "network.task.fabric": "Choose compute, storage and management networks and their switches. Inspect link counts, bandwidth and cable quantities in the results.",
   "network.task.clusters": "Group halls and equipment that communicate as one cluster. Joining or splitting halls changes inter-hall connectivity and communication costs.",
   "network.task.placement": "Compare network equipment locations and routing. Review the selected hall’s placement alongside project-wide connections.",

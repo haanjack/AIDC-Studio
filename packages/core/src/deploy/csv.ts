@@ -25,9 +25,20 @@ export const CSV_BOM = '﻿';
 
 /** CSV file content for download / zip: BOM + CRLF line ends + fixed column order. */
 export function csvFile(rows: Record<string, unknown>[], columns: string[]): string {
-  const lines = [columns.map(cell).join(',')];
-  for (const r of rows) lines.push(columns.map((c) => cell(r[c])).join(','));
-  return CSV_BOM + lines.join('\r\n') + '\r\n';
+  return [...csvFileChunks(rows, columns)].join('');
+}
+
+/** Emit complete CRLF records in bounded chunks so large files can be written without flattening them. */
+export function* csvFileChunks(rows: Iterable<Record<string, unknown>>, columns: readonly string[]): Generator<string> {
+  let chunk = CSV_BOM + columns.map(cell).join(',') + '\r\n';
+  for (const row of rows) {
+    chunk += columns.map(column => cell(row[column])).join(',') + '\r\n';
+    if (chunk.length >= 64 * 1024) {
+      yield chunk;
+      chunk = '';
+    }
+  }
+  if (chunk) yield chunk;
 }
 
 /** Existing `\n`-terminated CSV text → file content (BOM + CRLF record separators; quoted line breaks untouched). */

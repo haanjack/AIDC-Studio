@@ -26,7 +26,7 @@ const assetLab: Record<string, string> = {
   'assetLab.compare': '기준 영상과 비교',
   'assetLab.reference': '기준 영상',
   'assetLab.reference1': 'AI 팩토리 디지털 트윈',
-  'assetLab.reference2': 'Omniverse DSX',
+  'assetLab.reference2': 'Omniverse 시설 설계',
   'assetLab.referenceTime': '요청 시작 위치 (초)',
   'assetLab.reviewNotes': '관찰한 차이 / 검토 메모',
   'assetLab.openVideo': 'YouTube에서 열기',

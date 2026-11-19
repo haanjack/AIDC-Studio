@@ -819,7 +819,7 @@ const hallLevel = (review: IpReview, e: IpReviewEntry, prefix: string): Level =>
   return { id: `${prefix}h:${e.hallId ?? '-'}`, kind: 'hall', label: h?.name ?? e.hallId ?? '—', order: h?.index ?? 999, extra: { hallId: e.hallId } };
 };
 const shortDevice = (d: string) => d.replace(/^H\d+\./, '');
-const TIER_ORDER: Record<string, number> = { 'endpoint-leaf': 0, 'leaf-spine': 1, 'spine-core': 2, uplink: 3, 'inter-hall': 4 };
+const TIER_ORDER: Record<string, number> = { 'endpoint-leaf': 0, 'leaf-spine': 1, 'spine-core': 2, uplink: 3, 'inter-hall': 4, direct: 0 };
 export const IP_REVIEW_NETS: IpReviewNet[] = ['backend', 'frontend', 'storage', 'inband', 'oob'];
 
 const deviceExtra = (review: IpReview, device: string, deviceType: IpReviewDeviceType): Partial<IpReviewGroup> => {

@@ -5,7 +5,7 @@ import { exportLayoutJson } from './layout.ts';
 import { exportUsda } from './usd.ts';
 import { generateDrawings, openDrawingSet, rackElevationFileName, type DrawingSheetKey } from '../drawings/index.ts';
 import { buildCableSchedule } from '../engines/links.ts';
-import { buildDeployBundle, networkDeliverableData } from '../deploy/index.ts';
+import { buildDeployBundle, networkDeliverableData, usesCableRunExport } from '../deploy/index.ts';
 import { escapeHtml, htmlPage } from '../deploy/html.ts';
 import { NOS_TARGETS, generateNosConfigs } from '../deploy/nos/index.ts';
 import { generateTestPlan } from '../deploy/tests/index.ts';
@@ -19,6 +19,8 @@ export interface ExportFileOptions {
   hallId?: string;
   /** GLB files that the packager will ship (enables model instancing in Godot scenes) */
   availableModels?: string[];
+  /** Server ZIP generation writes the large project's detailed cable CSV as a stream. */
+  portScheduleStreamed?: boolean;
 }
 
 /** GLB model files referenced by the project's equipment. */
@@ -70,18 +72,18 @@ or another USD-capable application.
  */
 export const DEPLOY_DRAWING_SHEETS: readonly DrawingSheetKey[] = ['index', 'site', 'plan-upgrade', 'services-plan', 'enlarged-plan', 'section', 'elevation', 'mep-iso', 'row-schematic', 'one-line'];
 
-export function deployExportFiles(project: Project, analysis: ProjectAnalysis | null): ExportFileMap {
+export function deployExportFiles(project: Project, analysis: ProjectAnalysis | null, portScheduleStreamed?: boolean): ExportFileMap {
   const locale = project.locale ?? 'en';
   const files: ExportFileMap = {};
   const data = networkDeliverableData(project, analysis);
-  for (const f of buildDeployBundle(project, analysis, { locale, ...data })) files[f.path] = f.content;
+  for (const f of buildDeployBundle(project, analysis, { locale, ...data, portScheduleStreamed })) files[f.path] = f.content;
   // r4 drawing sheets (001 · 002 · 101 upgrade · 111 · 121 · 301/302 · 311 · 411 · 601 · 611), text in project.locale
   const drawings = openDrawingSet(project, analysis, { locale, sheets: [...DEPLOY_DRAWING_SHEETS] });
   for (const m of drawings.sheets) {
     const sheet = drawings.build(m.id);
     files[`drawings/${rackElevationFileName(sheet)}`] = sheet.svg;
   }
-  if (analysis) {
+  if (analysis && !data.cableRuns) {
     for (const target of NOS_TARGETS) {
       for (const f of generateNosConfigs(project, analysis, data.ipPlan, target, { cableSchedule: data.cableSchedule })) files[`nos/${target}/${f.path}`] = f.content;
     }
@@ -118,12 +120,12 @@ export function buildExportFiles(project: Project, analysis: ProjectAnalysis | n
       // S5: printable A1 SVG sheets (plans 1xx · rack elevations 2xx · systems iso 4xx); text follows project.locale
       const files: ExportFileMap = {};
       // finish v2 2차 (QA rack-elevations M4): the cable schedule marks cabled switch ports (without it every port glyph was drawn hollow)
-      const cableSchedule = analysis ? buildCableSchedule(project, analysis) : undefined;
+      const cableSchedule = analysis && !usesCableRunExport(analysis) ? buildCableSchedule(project, analysis) : undefined;
       for (const sheet of generateDrawings(project, analysis, { hallId: opts.hallId, rackRows: 'all', cableSchedule })) files[rackElevationFileName(sheet)] = sheet.svg; // D2: per-DU rack row sheets under 200-rack-elevations/<DU>/
       return files;
     }
     case 'deploy':
-      return deployExportFiles(project, analysis);
+      return deployExportFiles(project, analysis, opts.portScheduleStreamed);
     case 'all': {
       const out: ExportFileMap = {};
       for (const f of ['usd', 'godot', 'unreal', 'json', 'docs', 'deploy', 'drawings'] as const) {

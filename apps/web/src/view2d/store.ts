@@ -79,7 +79,7 @@ export const DEFAULT_VIEW2D: View2DState = {
   split: false,
   splitRatio: 0.5,
   splitAxis: 'auto',
-  theme: 'paper',
+  theme: 'dark',
   units: 'metric',
   layers: LAYERS.filter((l) => l.defaultOn).map((l) => l.id),
   layersOpen: false,

@@ -28,7 +28,7 @@ import type {
 import { resolveClusters, zoneHallOf } from './cluster.ts';
 import { buildContext, cableUnitUSD, clamp, type Ctx, distribute, FACILITY_ENDPOINT_CATEGORIES, itemPriceUSD, type Placed, podKey, siteXY } from './context.ts';
 import { ETA_HOST_SOURCE, etaSourceFor, NOMINAL_RANK_ETA, specSourceOfEta } from './eta.ts';
-import { railsForDomain, sizeFabricFromPodPorts } from './radix.ts';
+import { nicPlaneCount, physicalPlaneCount, railsForDomain, sizeFabricFromPodPorts } from './radix.ts';
 
 /**
  * Network fabrics, switch placement and structured cabling.
@@ -375,6 +375,7 @@ interface EndpointLinks {
 }
 
 export interface FabricPlan {
+  plane?: number;
   key: FabricKey;
   fabric: FabricTech;
   label: string;
@@ -417,7 +418,8 @@ function endpointLinks(rack: Placed, ports: number, gbps: number, swGbps: number
   return { rack, links: ports, gbps, switchPorts: (ports * gbps) / swGbps };
 }
 
-function collectEndpoints(ctx: Ctx, key: Exclude<FabricKey, 'oob'>, swGbps: number): Map<string, EndpointLinks[]> {
+function collectEndpoints(ctx: Ctx, key: Exclude<FabricKey, 'oob'>, swGbps: number, planes = 1): Map<string, EndpointLinks[]> {
+  const breakout = nicPlaneCount(ctx.project.network.scaleOut.planesPerNic);
   const m = new Map<string, EndpointLinks[]>();
   for (const p of ctx.placed) {
     const c = p.item.compute;
@@ -425,8 +427,8 @@ function collectEndpoints(ctx: Ctx, key: Exclude<FabricKey, 'oob'>, swGbps: numb
     let ports = 0;
     let gbps = 0;
     if (key === 'scale-out' && p.item.category === 'gpu-rack') {
-      ports = c.gpus * c.scaleOutPortsPerGpu;
-      gbps = c.scaleOutPortGbps;
+      ports = c.gpus * Math.floor(c.scaleOutPortsPerGpu * breakout / planes);
+      gbps = c.scaleOutPortGbps / breakout;
     } else if (key === 'frontend') {
       ports = c.frontendPorts;
       gbps = c.frontendPortGbps;
@@ -528,7 +530,12 @@ export function sizeFabric(o: SizeOpts): FabricPlan {
     return { ...base, leavesByPod, downPerLeaf: perNcp, upPerLeaf: fabricPorts, leaves, spines: leaves > 1 ? ncf : 0, cores: 0, tiers: leaves > 1 ? 2 : 1, feasible, extrapolated: !ddc.withinRA };
   }
   // shared radix math (engines/radix.ts) — the layout generator uses the same functions
-  const r = sizeFabricFromPodPorts({ switchPortsByPod: podPorts, rails: o.rails, k, oversubscription: os, extraSpinePorts: extra, tiers: o.tiers, mgmt });
+  const r = sizeFabricFromPodPorts({ switchPortsByPod: podPorts, rails: o.rails, k, spineK: o.spineSw?.switch?.ports, oversubscription: os, extraSpinePorts: extra, tiers: o.tiers, mgmt });
+  // A compact, single-leaf frontend may fill its endpoint lanes. OOB uplinks still need an
+  // aggregation target; merging service racks into the compute pod must not drop those links.
+  if(!mgmt&&r.leaves===1&&extra>r.downPerLeaf-podPorts.reduce((a,b)=>a+b,0)+1e-9){
+    r.tiers=2;r.spines=Math.ceil((r.upPerLeaf+extra)/(o.spineSw?.switch?.ports??k));
+  }
   const leavesByPod = new Map<string, number>();
   podKeys.forEach((pod, i) => leavesByPod.set(pod, r.leavesByPod[i]));
   const { downPerLeaf: d, upPerLeaf: u, leaves: L, spines, cores, tiers, feasible } = r;
@@ -541,14 +548,15 @@ function fabricAnalysis(plan: FabricPlan, name: string): FabricAnalysis {
   const k = plan.sw.switch?.ports ?? 64;
   const P = Math.floor(k / 2);
   const ssw = spineSwOf(plan);
+  const sk = ssw.switch?.ports ?? k, sp = Math.floor(sk/2);
   const tiers: NetworkTier[] = [];
   if (plan.kind === 'ddc') {
     if (plan.leaves > 0) tiers.push({ name: 'NCP (leaf)', switches: plan.leaves, portsPerSwitch: k, downlinks: plan.downPerLeaf, uplinks: plan.upPerLeaf });
     if (plan.tiers >= 2) tiers.push({ name: 'NCF (fabric)', switches: plan.spines, portsPerSwitch: ssw.switch?.ports ?? NCF_PORTS, downlinks: ssw.switch?.ports ?? NCF_PORTS, uplinks: 0 });
   } else {
     if (plan.leaves > 0) tiers.push({ name: plan.key === 'oob' ? 'OOB Leaf' : 'Leaf', switches: plan.leaves, portsPerSwitch: k, downlinks: plan.downPerLeaf, uplinks: plan.upPerLeaf });
-    if (plan.tiers >= 2) tiers.push({ name: 'Spine', switches: plan.spines, portsPerSwitch: k, downlinks: plan.tiers === 2 ? k : P, uplinks: plan.tiers === 2 ? 0 : P });
-    if (plan.tiers === 3) tiers.push({ name: 'Core', switches: plan.cores, portsPerSwitch: k, downlinks: k, uplinks: 0 });
+    if (plan.tiers >= 2) tiers.push({ name: 'Spine', switches: plan.spines, portsPerSwitch: sk, downlinks: plan.tiers === 2 ? sk : sp, uplinks: plan.tiers === 2 ? 0 : sp });
+    if (plan.tiers === 3) tiers.push({ name: 'Core', switches: plan.cores, portsPerSwitch: sk, downlinks: sk, uplinks: 0 });
   }
   const total = plan.leaves + plan.spines + plan.cores;
   const upper = plan.spines + plan.cores;
@@ -576,6 +584,7 @@ function fabricAnalysis(plan: FabricPlan, name: string): FabricAnalysis {
 // ───────────── switch placement ─────────────
 
 interface Entry {
+  plane?: number;
   fabric: FabricKey;
   role: Role;
   pod?: string;
@@ -602,7 +611,7 @@ function hostFit(h: Host, sw: CatalogItem, want: number): number {
   return Math.max(0, Math.min(want, byRu, byKw));
 }
 
-function placeInto(hosts: readonly Host[], fabric: FabricKey, role: Role, pod: string | undefined, sw: CatalogItem, count: number): number {
+function placeInto(hosts: readonly Host[], fabric: FabricKey, role: Role, pod: string | undefined, sw: CatalogItem, count: number, plane?: number): number {
   let left = count;
   for (const h of hosts) {
     if (left <= 0) break;
@@ -610,9 +619,9 @@ function placeInto(hosts: readonly Host[], fabric: FabricKey, role: Role, pod: s
     if (n <= 0) continue;
     h.ru += n * (sw.switch?.rackUnits ?? 1);
     h.kw += n * (sw.power?.nameplateKW ?? 0);
-    const existing = h.entries.find((e) => e.fabric === fabric && e.role === role && e.pod === pod && e.sw.id === sw.id);
+    const existing = h.entries.find((e) => e.fabric === fabric && e.role === role && e.pod === pod && e.sw.id === sw.id && e.plane === plane);
     if (existing) existing.count += n;
-    else h.entries.push({ fabric, role, pod, sw, count: n });
+    else h.entries.push({ fabric, role, pod, sw, count: n, ...(plane ? { plane } : {}) });
     left -= n;
   }
   return left;
@@ -640,6 +649,8 @@ interface TrayGraph {
   parents: Map<number, { a: number; b: number; la: number; lb: number }>;
   /** per-source shortest distances (binary-heap Dijkstra once per source node; indexed by node) */
   dist: Map<number, Float64Array>;
+  attachments: Map<string, {node:number;offset:number;z:number}|null>;
+  segmentCells: Map<string, number[]>;
 }
 
 /** Minimal binary min-heap keyed by distance (node, key pairs). */
@@ -688,6 +699,9 @@ class MinHeap {
 }
 
 const trayGraphCache = new WeakMap<object, TrayGraph>();
+const TRAY_CELL_M = 12;
+const trayCellKey = (hallId:string,x:number,y:number) => `${hallId}|${x}|${y}`;
+const nearbySegments = (g:TrayGraph,hallId:string,p:Vec2) => g.segmentCells.get(trayCellKey(hallId,Math.floor(p.x/TRAY_CELL_M),Math.floor(p.y/TRAY_CELL_M)))??[];
 
 function addEdge(g: TrayGraph, a: number, b: number, len: number) {
   if (a === b) return;
@@ -717,7 +731,7 @@ function closestOnSegment(p: Vec2, a: { x: number; y: number; z: number }, b: { 
 function buildTrayGraph(trays: readonly CableTray[]): TrayGraph {
   const cached = trayGraphCache.get(trays);
   if (cached) return cached;
-  const g: TrayGraph = { pts: [], adj: new Map(), segs: [], cache: new Map(), parents: new Map(), dist: new Map() };
+  const g: TrayGraph = { pts: [], adj: new Map(), segs: [], cache: new Map(), parents: new Map(), dist: new Map(), attachments:new Map(), segmentCells:new Map() };
   const ends: { idx: number; hallId: string }[] = [];
   for (const t of trays) {
     let prev = -1;
@@ -734,10 +748,20 @@ function buildTrayGraph(trays: readonly CableTray[]): TrayGraph {
   }
   // junctions: every polyline end that lies on (or near) another tray segment gets connected to it
   const segCount = g.segs.length;
+  // Exact candidate lookup: all segments within ATTACH_M are indexed; original order preserves nearest-segment ties.
+  for(let i=0;i<segCount;i++) {
+    const s=g.segs[i],a=g.pts[s.a],b=g.pts[s.b];
+    if(![a.x,a.y,b.x,b.y].every(Number.isFinite))continue;
+    for(let x=Math.floor((Math.min(a.x,b.x)-ATTACH_M)/TRAY_CELL_M);x<=Math.floor((Math.max(a.x,b.x)+ATTACH_M)/TRAY_CELL_M);x++)
+      for(let y=Math.floor((Math.min(a.y,b.y)-ATTACH_M)/TRAY_CELL_M);y<=Math.floor((Math.max(a.y,b.y)+ATTACH_M)/TRAY_CELL_M);y++) {
+        const key=trayCellKey(s.hallId,x,y),cell=g.segmentCells.get(key);
+        if(cell)cell.push(i);else g.segmentCells.set(key,[i]);
+      }
+  }
   for (const e of ends) {
     const p = g.pts[e.idx];
     let best: { s: number; q: { x: number; y: number; z: number; d: number } } | null = null;
-    for (let s = 0; s < segCount; s++) {
+    for (const s of nearbySegments(g,e.hallId,p)) {
       const seg = g.segs[s];
       if (seg.hallId !== e.hallId || seg.a === e.idx || seg.b === e.idx) continue;
       const q = closestOnSegment(p, g.pts[seg.a], g.pts[seg.b]);
@@ -756,14 +780,16 @@ function buildTrayGraph(trays: readonly CableTray[]): TrayGraph {
 
 /** Attach a rack to the tray graph: nearest segment (same hall) within ATTACH_M; returns node index, horizontal offset and tray z. */
 function attach(g: TrayGraph, hallId: string, p: Vec2): { node: number; offset: number; z: number } | null {
+  const rackKey=`${hallId}|${p.x}|${p.y}`;
+  if(g.attachments.has(rackKey))return g.attachments.get(rackKey)!;
   let best: { s: number; q: { x: number; y: number; z: number; d: number } } | null = null;
-  for (let s = 0; s < g.segs.length; s++) {
+  for (const s of nearbySegments(g,hallId,p)) {
     const seg = g.segs[s];
     if (seg.hallId !== hallId) continue;
     const q = closestOnSegment(p, g.pts[seg.a], g.pts[seg.b]);
     if (q.d <= ATTACH_M && (!best || q.d < best.q.d)) best = { s, q };
   }
-  if (!best) return null;
+  if (!best) {g.attachments.set(rackKey,null);return null;}
   const key = `att|${hallId}|${best.q.x.toFixed(3)}|${best.q.y.toFixed(3)}`;
   let node = g.cache.get(key);
   if (node === undefined) {
@@ -776,7 +802,8 @@ function attach(g: TrayGraph, hallId: string, p: Vec2): { node: number; offset: 
     g.parents.set(node, { a: seg.a, b: seg.b, la, lb });
     g.cache.set(key, node);
   }
-  return { node, offset: best.q.d, z: best.q.z };
+  const result={ node, offset: best.q.d, z: best.q.z };
+  g.attachments.set(rackKey,result);return result;
 }
 
 /** Full single-source Dijkstra (binary heap) over the nodes present now; cached per source. */
@@ -894,7 +921,7 @@ export const wattsPerEnd = (t: CableType) => t.wattsPerEnd ?? t.transceiverW;
 export function chooseCable(project: Project, gbps: number, lengthM: number): { type: CableType; ok: boolean; unitUSD: number } {
   const cab = project.network.cabling;
   const types = cableTypes();
-  const speedOk = types.filter((t) => t.kind !== 'power' && (gbps <= 1 ? t.kind === 'cat6a' : t.kind !== 'cat6a' && t.gbps >= gbps));
+  const speedOk = types.filter((t) => t.kind !== 'power' && (gbps <= 1 ? t.kind === 'cat6a' || t.kind === 'smf' && t.gbps === 1 : t.kind !== 'cat6a' && t.gbps >= gbps));
   const cls = speedOk.length ? Math.min(...speedOk.map((t) => t.gbps)) : 0;
   const pool = speedOk.filter((t) => t.gbps === cls);
   const allowed = pool.filter((t) => {
@@ -945,6 +972,8 @@ export interface NetworkResult {
 }
 
 interface ScopeOpts {
+  skipScaleOut?: boolean;
+  reservedRackLoads?: ReadonlyMap<string, NetworkRackLoad>;
   /** cable-run id counter shared across scopes (ids stay unique when scopes are merged) */
   seq?: { n: number };
   /** appended to the scale-out label (joined cluster name, or the hall name when several scopes exist) */
@@ -965,8 +994,10 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const { project } = ctx;
   const net = project.network;
   const so = net.scaleOut;
+  const direct = !scope.skipScaleOut && net.directCompute && ctx.placed.some(({e})=>e.hallId===net.directCompute!.hallId) ? net.directCompute : undefined;
   const notes: string[] = [];
-  const rails = so.topology === 'rail-optimized' ? railsFor(ctx.gpuRack) : 1;
+  const planes = physicalPlaneCount(so.planes);
+  const rails = so.topology === 'rail-optimized' ? Math.max(1, Math.floor(railsFor(ctx.gpuRack) * nicPlaneCount(so.planesPerNic) / planes)) : 1;
   const tagPlan = (p: FabricPlan | undefined, suffix: string | undefined) => {
     if (!p) return;
     if (suffix) p.label = `${p.label}${suffix}`;
@@ -980,7 +1011,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const resolveSwitch = (id: string, fabric: FabricTech): CatalogItem => resolveSwitchItem(id, fabric);
 
   const soSw = resolveSwitch(so.switchCatalogId, so.fabric);
-  const soSpineId = FABRIC_SPINE_SWITCH[so.fabric];
+  const soSpineId = so.spineSwitchCatalogId ?? FABRIC_SPINE_SWITCH[so.fabric];
   const soSpineSw = soSpineId ? resolveSwitch(soSpineId, so.fabric) : undefined;
   const soOpts: SizeOpts = {
     key: 'scale-out',
@@ -990,19 +1021,25 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     oversubscription: so.oversubscription,
     tiers: so.tiers,
     topology: so.topology,
-    endpointsByPod: collectEndpoints(ctx, 'scale-out', soSw.switch?.portGbps ?? 800),
+    endpointsByPod: direct||scope.skipScaleOut ? new Map() : collectEndpoints(ctx, 'scale-out', soSw.switch?.portGbps ?? 800, planes),
     rails,
   };
-  let soPlan = sizeFabric(soOpts);
-  if (scope.joinUplinks && soPlan.kind === 'clos' && soPlan.tiers >= 2) {
-    // joined cluster (F2): the hall's top tier keeps one uplink per downlink toward the super-spines (1:1) — radix.ts extraSpinePorts
-    const k = soSw.switch?.ports ?? 64;
-    const reserve = soPlan.tiers === 3 ? soPlan.spines * Math.floor(k / 2) : soPlan.leaves * soPlan.upPerLeaf;
-    soPlan = sizeFabric({ ...soOpts, tiers: soPlan.tiers as 2 | 3, extraSpinePorts: reserve });
-    soPlan.notes.push(`Joined cluster: ${soPlan.tiers === 3 ? 'cores' : 'spines'} reserve ${Math.floor(k / 2)} of ${k} ports as uplinks to the inter-hall super-spines (${reserve} extra ports).`);
-  }
-  tagPlan(soPlan, scope.soSuffix);
-  notes.push(...soPlan.notes);
+  const soPlans = Array.from({ length: planes }, (_, index) => {
+    let plan = sizeFabric(soOpts);
+    if (scope.joinUplinks && plan.kind === 'clos' && plan.tiers >= 2 && planes === 1) {
+      // Joined hall top tier reserves uplinks toward the super-spines.
+      const k = soSw.switch?.ports ?? 64;
+      const reserve = plan.tiers === 3 ? plan.spines * Math.floor(k / 2) : plan.leaves * plan.upPerLeaf;
+      plan = sizeFabric({ ...soOpts, tiers: plan.tiers as 2 | 3, extraSpinePorts: reserve });
+      plan.notes.push(`Joined cluster: ${plan.tiers === 3 ? 'cores' : 'spines'} reserve ${Math.floor(k / 2)} of ${k} ports as uplinks to the inter-hall super-spines (${reserve} extra ports).`);
+    }
+    if (planes > 1) { plan.plane = index + 1; plan.label += ` · Plane ${index + 1}/${planes}`; }
+    tagPlan(plan, scope.soSuffix);
+    notes.push(...plan.notes);
+    return plan;
+  });
+  const soPlan = soPlans[0];
+  if (planes > 1) notes.push(`${planes} independent physical scale-out planes; NIC channels, switch devices and cables are allocated per plane. ${nicPlaneCount(so.planesPerNic)>1?'Breakout channels share physical NICs. ':''}Shared NIC/rack/power failures and MRC performance are not simulated.`);
 
   const stSw = resolveSwitch(net.storage.switchCatalogId, net.storage.fabric);
   const stPlan = net.storage.enabled
@@ -1028,7 +1065,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   }
   // front-end spines also aggregate the OOB leaves' 100G uplinks (estimate before placement)
   const fePre = sizeFabric({ key: 'frontend', fabric: net.frontend.fabric, sw: feSw, oversubscription: net.frontend.oversubscription, tiers: 'auto', topology: 'leaf-spine', endpointsByPod: feEndpoints, rails: 1, kind: 'clos' });
-  const switchesEst = soPlan.leaves + soPlan.spines + soPlan.cores + fePre.leaves + fePre.spines + (stPlan ? stPlan.leaves + stPlan.spines : 0);
+  const switchesEst = soPlans.reduce((sum, p) => sum + p.leaves + p.spines + p.cores, 0) + fePre.leaves + fePre.spines + (stPlan ? stPlan.leaves + stPlan.spines : 0);
   const extraSwitchesEst = [...(scope.oobExtraSwitches?.values() ?? [])].reduce((s, n) => s + n, 0);
   const oobEndpointsEst = [...oobBase.values()].flat().reduce((s, e) => s + e.links, 0) + switchesEst + extraSwitchesEst;
   const oobLeavesEst = net.oob.enabled ? Math.ceil(oobEndpointsEst / (oobSw.switch?.ports ?? 48)) : 0;
@@ -1066,7 +1103,10 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   // racks reserved for an inter-hall core (T1 layout, networkRole 'inter-hall-core') only host the joined cluster's super-spines
   const hosts: Host[] = ctx.placed
     .filter((p) => p.item.category === 'network-rack' && p.e.networkRole !== 'inter-hall-core')
-    .map((rack) => ({ rack, ru: 0, kw: 0, ruCap: rack.item.rackUnits ?? 42, kwCap: RACK_KW_CAPACITY, entries: [] }));
+    .map((rack) => {
+      const reserved=scope.reservedRackLoads?.get(rack.e.id);
+      return {rack,ru:reserved?.ru??0,kw:reserved?.kw??0,ruCap:rack.item.rackUnits??42,kwCap:RACK_KW_CAPACITY,entries:[]};
+    });
   if (torMode) {
     for (const p of ctx.placed) {
       if (p.item.category !== 'gpu-rack' || !isHgxType(p.item)) continue;
@@ -1145,7 +1185,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const place = (plan: FabricPlan, role: Role, pod: string | undefined, count: number, candidates: Host[]) => {
     if (count <= 0) return;
     const sw = role === 'leaf' ? plan.sw : spineSwOf(plan);
-    const left = placeInto(candidates, plan.key, role, pod, sw, count);
+    const left = placeInto(candidates, plan.key, role, pod, sw, count, plan.plane);
     if (left > 0) unplaced.push({ fabric: plan.label, role, catalogId: sw.id, count: left, podId: pod });
   };
 
@@ -1153,12 +1193,12 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const hasDedicatedRacks = (pod: string) => podHosts(pod, ['scale-out-leaf', 'frontend', 'mixed', 'storage', 'oob']).length > 0;
 
   // (a) scale-out leaves in their pods
-  for (const [pod, n] of soPlan.leavesByPod) place(soPlan, 'leaf', pod, n, leafCandidates(soPlan, pod));
+  for (const plan of soPlans) for (const [pod, n] of plan.leavesByPod) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
   // (b) aux leaves in pods with dedicated network racks
   for (const plan of auxPlans) for (const [pod, n] of plan.leavesByPod) if (hasDedicatedRacks(pod)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
   // (c) spines / cores per placement policy, biggest switches first
   const central: { plan: FabricPlan; role: Role; count: number }[] = [];
-  for (const plan of [soPlan, ...auxPlans]) {
+  for (const plan of [...soPlans, ...auxPlans]) {
     if (plan.spines > 0) central.push({ plan, role: 'spine', count: plan.spines });
     if (plan.cores > 0) central.push({ plan, role: 'core', count: plan.cores });
   }
@@ -1216,7 +1256,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     }
   }
 
-  const plans = [soPlan, fePlan, stPlan, oobPlan].filter((p): p is FabricPlan => !!p && p.links > 0);
+  const plans = [...soPlans, fePlan, stPlan, oobPlan].filter((p): p is FabricPlan => !!p && p.links > 0);
 
   // ── cabling ──
   const runs = new Map<string, CableRun>();
@@ -1230,17 +1270,17 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     const len = cableLengthM(project, from, to);
     const choice = chooseCable(project, gbps, len);
     if (!choice.ok) unreachable.push(`${from.e.tag}→${to.e.tag} ${len} m @${gbps}G`);
-    const key = `${plan.key}|${tier}|${from.e.id}|${to.e.id}|${choice.type.id}`;
+    const key = `${plan.key}|${plan.plane ?? ''}|${tier}|${from.e.id}|${to.e.id}|${choice.type.id}`;
     const r = runs.get(key);
     if (r) {
       r.count += count;
       if (railCounts && r.railCounts) railCounts.forEach((v, i) => (r.railCounts![i] = (r.railCounts![i] ?? 0) + v));
-    } else runs.set(key, { id: `cr-${plan.key}-${++seq.n}`, fabric: plan.label, fromId: from.e.id, toId: to.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: gbps, tier, fabricKey: plan.key, ...(scope.clusterId ? { clusterId: scope.clusterId } : {}), ...(railCounts ? { railCounts: [...railCounts] } : {}) });
+    } else runs.set(key, { id: `cr-${plan.key}-${++seq.n}`, fabric: plan.label, fromId: from.e.id, toId: to.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: gbps, tier, fabricKey: plan.key, ...(plan.plane ? { plane: plan.plane } : {}), ...(scope.clusterId ? { clusterId: scope.clusterId } : {}), ...(railCounts ? { railCounts: [...railCounts] } : {}) });
   };
 
   const hostsWith = (plan: FabricPlan, role: Role, pod?: string) =>
     hosts
-      .map((h) => ({ h, n: h.entries.filter((e) => e.fabric === plan.key && e.role === role && (pod === undefined || e.pod === pod)).reduce((s, e) => s + e.count, 0) }))
+      .map((h) => ({ h, n: h.entries.filter((e) => e.fabric === plan.key && e.plane === plan.plane && e.role === role && (pod === undefined || e.pod === pod)).reduce((s, e) => s + e.count, 0) }))
       .filter((x) => x.n > 0);
 
   // OOB leaf capacity shared across pods: facility endpoints without a pod (CRAHs, CDUs on the walls) take the nearest OOB leaf of the
@@ -1352,7 +1392,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       }
       if (plan.tiers === 3) {
         const coreHosts = hostsWith(plan, 'core');
-        const P = Math.floor((plan.sw.switch?.ports ?? 64) / 2);
+        const P = Math.floor((spineSwOf(plan).switch?.ports ?? 64) / 2);
         const coreK = spineSwOf(plan).switch?.ports ?? 64;
         const coreDown = scope.joinUplinks ? coreK - Math.floor(coreK / 2) : coreK;
         const totalSpineUp = spineHosts.reduce((s, sh) => s + sh.n * P, 0);
@@ -1426,11 +1466,42 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     }
   }
 
+  let directFabric:FabricAnalysis|undefined;
+  if(direct){
+    const byId=new Map(ctx.placed.map(p=>[p.e.id,p])),used=new Set<string>();
+    const hostFor=(e:{equipmentId:string;port:string})=>e.equipmentId+'|'+e.port.split(':')[0];
+    const links:{from:string;to:string;gbps:number}[]=[];
+    for(const link of direct.links){
+      const from=byId.get(link.from.equipmentId),to=byId.get(link.to.equipmentId);
+      const a=JSON.stringify(link.from),b=JSON.stringify(link.to);
+      if(!from||!to||from.e.hallId!==direct.hallId||to.e.hallId!==direct.hallId||from.item.category!=='gpu-rack'||to.item.category!=='gpu-rack'
+        ||!Number.isFinite(link.gbps)||link.gbps<=0||hostFor(link.from)===hostFor(link.to)||used.has(a)||used.has(b)){
+        unconnected++;continue;
+      }
+      used.add(a);used.add(b);
+      const lengthM=from===to?1:cableLengthM(project,from,to),choice=chooseCable(project,link.gbps,lengthM);
+      const id=`cr-scale-out-direct-${++seq.n}`;
+      if(!choice.ok)unreachable.push(`${from.e.tag}→${to.e.tag} ${lengthM} m @${link.gbps}G`);
+      runs.set(id,{id,fabric:direct.name,fromId:from.e.id,toId:to.e.id,count:1,speedGbps:link.gbps,lengthM,cableTypeId:choice.type.id,
+        tier:'direct',fabricKey:'scale-out',explicitPorts:{from:link.from.port,to:link.to.port}});
+      links.push({from:hostFor(link.from),to:hostFor(link.to),gbps:link.gbps});
+    }
+    const hosts=[...new Set(links.flatMap(l=>[l.from,l.to]))];
+    // Four hosts have three distinct two-versus-two cuts.
+    const bisectionGbps=hosts.length===4?Math.min(...hosts.slice(1).map(other=>{
+      const half=new Set([hosts[0],other]);
+      return links.reduce((sum,l)=>sum+(half.has(l.from)!==half.has(l.to)?l.gbps:0),0);
+    })):0;
+    directFabric={name:'Scale-out · '+direct.name,fabric:so.fabric,direct:true,endpoints:hosts.length,tiers:[],switchCatalogId:'',totalSwitches:0,
+      bisectionGbps,oversubscription:1,maxHops:hosts.length===4?2:0,powerKW:0,racksNeeded:0,
+      linkGbps:links.length?Math.min(...links.map(l=>l.gbps)):0,links:links.length,feasible:unconnected===0&&bisectionGbps>0};
+  }
   const cableRuns = [...runs.values()];
   const agg = aggregateCables(project, cableRuns);
 
   const railAligned = soPlan.topology === 'rail-optimized' && rails > 1 && !torMode;
-  const fabrics = plans.map((p) => ({ ...fabricAnalysis(p, `${fabricPrefix(p.key)} · ${p.label}`), ...(p.clusterId ? { clusterId: p.clusterId } : {}), ...(p === soPlan && railAligned ? { rails } : {}) }));
+  const fabrics = plans.map((p) => ({ ...fabricAnalysis(p, `${fabricPrefix(p.key)} · ${p.label}`), ...(p.plane ? { plane: p.plane } : {}), ...(p.clusterId ? { clusterId: p.clusterId } : {}), ...(p.key === 'scale-out' && railAligned ? { rails } : {}) }));
+  if(directFabric)fabrics.unshift(directFabric);
   const switchUSD = plans.reduce((s, p) => s + p.leaves * itemPriceUSD(project, p.sw) + (p.spines + p.cores) * itemPriceUSD(project, spineSwOf(p)), 0);
   const switchKW = fabrics.reduce((s, f) => s + f.powerKW, 0);
   const nicGbps = (ctx.gpuRack?.compute?.scaleOutPortGbps ?? 0) * (ctx.gpuRack?.compute?.scaleOutPortsPerGpu ?? 1);
@@ -1444,7 +1515,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       ruCapacity: h.ruCap,
       kw: h.kw,
       kwCapacity: h.kwCap,
-      switches: h.entries.map((e) => ({ fabric: plans.find((p) => p.key === e.fabric)?.label ?? e.fabric, role: e.role, catalogId: e.sw.id, count: e.count, podId: e.pod, fabricKey: e.fabric, ...(scope.clusterId ? { clusterId: scope.clusterId } : {}) })),
+      switches: h.entries.map((e) => ({ fabric: plans.find((p) => p.key === e.fabric && p.plane === e.plane)?.label ?? e.fabric, role: e.role, catalogId: e.sw.id, count: e.count, podId: e.pod, fabricKey: e.fabric, ...(e.plane ? { plane: e.plane } : {}), ...(scope.clusterId ? { clusterId: scope.clusterId } : {}) })),
     }));
 
   return {
@@ -1457,7 +1528,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       cableRuns,
       cablesByType: agg.byType,
       transceiverKW: agg.transceiverW / 1000,
-      commEfficiency: soPlan.links > 0 ? commEfficiency(soPlan, nicGbps, lanes) : 1,
+      commEfficiency: soPlan.links > 0 ? commEfficiency(soPlan, nicGbps / planes, lanes) : 1,
       costUSD: switchUSD + agg.cablingUSD,
       rackLoads,
       unplacedSwitches: unplaced,
@@ -1517,9 +1588,9 @@ function aggregateCables(project: Project, cableRuns: readonly CableRun[]) {
 }
 
 /** Sub-context of the halls in `hallIds` (placed items reused — no catalog lookups). */
-function scopeContext(ctx: Ctx, hallIds: readonly string[]): Ctx {
+function scopeContext(ctx: Ctx, hallIds: readonly string[], fabricId?:string): Ctx {
   const set = new Set(hallIds);
-  const placed = ctx.placed.filter((p) => set.has(p.e.hallId));
+  const placed = ctx.placed.filter((p) => set.has(p.e.hallId)&&(!fabricId||p.e.meta?.suFabricId===fabricId));
   const byHall = new Map<string, Placed[]>();
   const byPod = new Map<string, Placed[]>();
   const gpuByModel = new Map<string, { item: CatalogItem; gpus: number }>();
@@ -1549,6 +1620,44 @@ function scopeContext(ctx: Ctx, hallIds: readonly string[]): Ctx {
     }
   }
   return { ...ctx, placed, unknown: [], byHall, byPod, gpus, gpuRack: gpuRack ?? ctx.gpuRack };
+}
+
+/** Isolate each compute backend while keeping one hall-wide services fabric. */
+function analyzeSingleHall(ctx:Ctx,scope:ScopeOpts):NetworkResult {
+ const {project}=ctx;
+ const hallId=ctx.byHall.size===1?[...ctx.byHall.keys()][0]:undefined;
+ const ids=new Set(ctx.placed.flatMap(p=>typeof p.e.meta?.suFabricId==='string'?[p.e.meta.suFabricId]:[]));
+ const groups=hallId?ctx.halls.get(hallId)?.installedSuFabrics:undefined;
+ if(!hallId||ids.size<2||!groups?.length)return analyzeScope(ctx,scope);
+ const net=project.network;
+ const reserved=new Map<string,NetworkRackLoad>();
+ const oob=new Map<string,number>();
+ const backends=groups.filter(group=>ids.has(group.id)).map(group=>{
+  const sub=scopeContext(ctx,[hallId],group.id);
+  const network={...net,scaleOut:group.scaleOut,storage:{...net.storage,enabled:false},frontend:{...net.frontend,enabled:false},oob:{...net.oob,enabled:false}};
+  const result=analyzeScope({...sub,project:{...project,network}},{...scope,soSuffix:` · ${group.name} (${group.id})`});
+  for(const rack of result.analysis.rackLoads??[]){
+   reserved.set(rack.rackId,rack);
+   const count=rack.switches.reduce((n,s)=>n+s.count,0);
+   if(count)oob.set(rack.rackId,count);
+  }
+  return result;
+ });
+ if(backends.length!==ids.size)return analyzeScope(ctx,scope);
+ const shared=analyzeScope(ctx,{...scope,skipScaleOut:true,reservedRackLoads:reserved,oobExtraSwitches:oob});
+ const parts=[...backends,shared];
+ const cableRuns=parts.flatMap(p=>p.analysis.cableRuns);
+ const rackLoads=new Map(reserved);
+ for(const rack of shared.analysis.rackLoads??[]){
+  rackLoads.set(rack.rackId,{...rack,switches:[...(reserved.get(rack.rackId)?.switches??[]),...rack.switches]});
+ }
+ const primary=backends.reduce((best,candidate)=>(candidate.plans[0]?.clusterGpus??0)>(best.plans[0]?.clusterGpus??0)?candidate:best);
+ return {...primary,plans:parts.flatMap(p=>p.plans),switchKW:parts.reduce((n,p)=>n+p.switchKW,0),notes:[...new Set(parts.flatMap(p=>p.notes))],analysis:{
+  ...primary.analysis,fabrics:parts.flatMap(p=>p.analysis.fabrics),cableRuns,cablesByType:aggregateCables(project,cableRuns).byType,
+  rackLoads:[...rackLoads.values()],unplacedSwitches:parts.flatMap(p=>p.analysis.unplacedSwitches??[]),unreachableRuns:parts.flatMap(p=>p.analysis.unreachableRuns??[]),
+  unconnectedLinks:parts.reduce((n,p)=>n+(p.analysis.unconnectedLinks??0),0),transceiverKW:parts.reduce((n,p)=>n+p.analysis.transceiverKW,0),
+  costUSD:parts.reduce((n,p)=>n+p.analysis.costUSD,0),oobUplinksUnterminated:shared.analysis.oobUplinksUnterminated,
+ }};
 }
 
 function clusterSummary(c: ClusterDef, gpus: number, fabrics: readonly FabricAnalysis[], runs: readonly CableRun[], interHall?: ClusterNetworkSummary['interHall']): ClusterNetworkSummary {
@@ -1586,24 +1695,27 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
 
   if (clusters.length <= 1 && (clusters[0]?.hallIds.length ?? 0) <= 1) {
     const c = clusters[0];
-    const r = analyzeScope(ctx, c ? { seq, clusterId: c.id, clusterName: c.name } : { seq });
+    const r = analyzeSingleHall(ctx, c ? { seq, clusterId: c.id, clusterName: c.name } : { seq });
     r.analysis.clusters = c ? [clusterSummary(c, ctx.gpus, r.analysis.fabrics, r.analysis.cableRuns)] : [];
     return r;
   }
 
   const so = project.network.scaleOut;
   const isDdc = so.fabric === 'drivenets-fse';
+  const hallLocalOnly = isDdc || physicalPlaneCount(so.planes) > 1;
   const hallName = (id: string) => ctx.halls.get(id)?.name ?? id;
   const extraNotes: string[] = [];
   const parts: { cluster: ClusterDef; hallId: string; sub: Ctx; r: NetworkResult; opts: ScopeOpts }[] = [];
   for (const c of clusters) {
     const joined = c.hallIds.length > 1;
+    const mixed=c.hallIds.some(id=>ctx.byHall.get(id)?.some(p=>p.e.meta?.suFabricId));
     if (joined && isDdc) extraNotes.push(`Cluster '${c.name}': a DriveNets FSE cannot be joined across halls (the RA defines no inter-FSE tier) — each hall is sized as its own FSE and no inter-hall trunks are created.`);
-    const join = joined && !isDdc;
+    const join = joined && !hallLocalOnly&&!mixed;
+    if(joined&&mixed)extraNotes.push(`Cluster '${c.name}': independent SU fabrics remain local to their hall. No inter-hall compute uplinks were generated.`);
     for (const hallId of c.hallIds) {
       const sub = scopeContext(ctx, [hallId]);
       const opts: ScopeOpts = { seq, clusterId: c.id, clusterName: c.name, soSuffix: ` · ${join ? c.name : hallName(hallId)}`, auxSuffix: ` · ${hallName(hallId)}`, joinUplinks: join };
-      const r = analyzeScope(sub, opts);
+      const r = analyzeSingleHall(sub, opts);
       parts.push({ cluster: c, hallId, sub, r, opts });
     }
   }
@@ -1619,8 +1731,9 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
   const mergedFabrics = new Map<string, FabricAnalysis>();
   const interHall = new Map<string, NonNullable<ClusterNetworkSummary['interHall']>>();
   for (const c of clusters) {
-    if (c.hallIds.length < 2 || isDdc) continue;
+    if (c.hallIds.length < 2 || hallLocalOnly) continue;
     const cp = parts.filter((p) => p.cluster.id === c.id);
+    if(!cp.some(p=>p.opts.joinUplinks))continue;
     const withSo = cp.map((p) => ({ p, plan: p.r.plans.find((x) => x.key === 'scale-out') })).filter((x): x is { p: (typeof cp)[number]; plan: FabricPlan } => !!x.plan && x.plan.tiers >= 2);
     if (withSo.length < 2) continue;
     const def = defs.find((d) => d.id === c.id) ?? c;

@@ -20,7 +20,7 @@ export function PanelCollapseButton() {
         <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
         <line x1="6" y1="2.5" x2="6" y2="13.5" />
         <polyline points="4.2,6.5 2.8,8 4.2,9.5" />
-      </svg>
+      </svg><span>{t('workflow.panel.collapse')}</span>
     </button>
   );
 }

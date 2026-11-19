@@ -177,13 +177,22 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const racksPerRow = byRow.size ? Math.max(...byRow.values()) : base.racksPerRow;
   const sameTemplate = overrides.templateId === undefined || overrides.templateId === policy?.templateId;
   const observedRowsPerPod = byRow.size / podCount;
+  const sizesByPod = new Map<string, number>();
+  for(const e of eq)if(e.podId&&e.rowId&&byRow.has(e.rowId)&&findCatalogItem(e.catalogId)?.category==='gpu-rack'&&typeof e.meta?.computeSlot!=='string'){
+    sizesByPod.set(e.podId,(sizesByPod.get(e.podId)??0)+1);
+  }
+  const shortSecondRow=!!sameTemplate&&racksPerRow>1&&observedRowsPerPod===2&&sizesByPod.size===podCount
+    &&[...sizesByPod.values()].every(n=>n===2*racksPerRow-1);
   const cont = project.containments.find((c) => c.hallId === hall.id);
+  const facilityContainment=hall.facility?.containment;
+  const singleRowContainment=facilityContainment==='hot-aisle'||facilityContainment==='cold-aisle'||facilityContainment==='none'?facilityContainment:base.containment;
   const template: PodTemplate = {
     ...base,
     ...(sameTemplate && (observedRowsPerPod === 1 || observedRowsPerPod === 2) ? { rowsPerPod: observedRowsPerPod } : {}),
     gpuRackCatalogId: gpu?.catalogId ?? base.gpuRackCatalogId,
     racksPerRow,
-    containment: cont?.kind ?? (byRow.size ? 'none' : base.containment),
+    ...(shortSecondRow?{shortSecondRow}:{}),
+    containment: policy?.containment ?? cont?.kind ?? (observedRowsPerPod===1&&base.containment!=='none'?singleRowContainment:byRow.size?'none':base.containment),
     cduCatalogId: findCatalogItem(project.cooling.cduCatalogId) ? project.cooling.cduCatalogId : base.cduCatalogId,
     cduRedundancy: project.cooling.cduRedundancy,
     scaleOutSwitchCatalogId: findCatalogItem(project.network.scaleOut.switchCatalogId) ? project.network.scaleOut.switchCatalogId : base.scaleOutSwitchCatalogId,
@@ -192,7 +201,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
     ...(overrides.template ?? {}),
   };
   const pods = new Set(eq.filter((e) => isComputePod(e.podId)).map((e) => e.podId)).size;
-  const svc = eq.filter((e) => e.podId?.startsWith('pod-services') || e.podId?.startsWith('pod-network-core'));
+  const svc = eq.filter((e) => e.meta?.sharedService===true || e.podId?.startsWith('pod-services') || e.podId?.startsWith('pod-network-core'));
   const count = (cat: string) => svc.filter((e) => findCatalogItem(e.catalogId)?.category === cat).length;
   const hasCentral = svc.length > 0;
   // fix v2 2차 (QA): pods per wave from the waves holding THIS hall's pods (the largest project-wide wave merged both halls' phases)
@@ -200,6 +209,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const wavePods = project.schedule.waves.map((w) => w.podIds.filter((p) => isComputePod(p) && hallPods.has(p)).length).filter((n) => n > 0);
   const n = project.network;
   const fabrics: FabricOptions = {
+    scaleOut: { planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId },
     frontend: { enabled: n.frontend.enabled, switchCatalogId: n.frontend.switchCatalogId, oversubscription: n.frontend.oversubscription },
     storage: { enabled: n.storage.enabled, switchCatalogId: n.storage.switchCatalogId, oversubscription: n.storage.oversubscription },
     oob: { enabled: n.oob.enabled, switchCatalogId: n.oob.switchCatalogId },
@@ -226,6 +236,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
     fabrics,
     templateId: policy?.templateId ?? DEFAULT_TEMPLATE_ID,
     servicesZone: servicesZoneMode(project, hall.id),
+    reserveServicePositions: policy?.reserveServicePositions,
     joinedCluster: isJoinedHall(project, hall.id),
     ...rest,
   };
@@ -324,6 +335,7 @@ export interface ApplyOptions {
 export function policyFromLayout(opts: HallLayoutOptions, layout: HallLayout): LayoutPolicy {
   return {
     templateId: opts.templateId ?? DEFAULT_TEMPLATE_ID,
+    containment: opts.template.containment,
     orientation: opts.orientation ?? 'x',
     grid: { columns: layout.grid.columns, rows: layout.grid.rows },
     corridors: opts.corridors ?? CORRIDOR_DEFAULTS,
@@ -332,6 +344,7 @@ export function policyFromLayout(opts: HallLayoutOptions, layout: HallLayout): L
     objective: 'max-gpus',
     separateNetworkRoom: (opts.spinePlacement ?? 'central-end') === 'separate-room',
     ...(opts.servicesZone ? { servicesZone: opts.servicesZone } : {}),
+    ...(opts.reserveServicePositions !== undefined ? { reserveServicePositions: opts.reserveServicePositions } : {}),
   };
 }
 
@@ -438,6 +451,8 @@ export function applyHallLayout(d: Project, hallId: string, layout: HallLayout, 
   if (zones.length) d.servicesZones = zones;
   else delete d.servicesZones;
   hall.layoutPolicy = apply.policy ?? policyFromLayout(opts, layout);
+  delete hall.mixedScalableUnitLayout;
+  delete hall.installedSuFabrics;
   // rebuild waves from pods (keep names / target dates of surviving waves)
   const podWave = new Map<string, string>();
   d.equipment.forEach((e) => {
@@ -467,7 +482,7 @@ export interface RelayoutOptions {
  */
 export function relayoutForPlacement(project: Project, hallId: string, placement: SpinePlacement, ro: RelayoutOptions = {}): Project {
   const hall = project.halls.find((h) => h.id === hallId);
-  if (!hall) return project;
+  if (!hall || hall.mixedScalableUnitLayout) return project;
   const copy = structuredClone(project);
   const hallCopy = copy.halls.find((h) => h.id === hallId)!;
   const opts = layoutOptionsFromProject(copy, hallCopy, { spinePlacement: placement });
@@ -756,12 +771,13 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       ...base,
       template,
       services: opts.services ?? base.services,
+      reserveServicePositions: policy.reserveServicePositions ?? base.reserveServicePositions,
       crahCatalogId: opts.crahCatalogId ?? base.crahCatalogId,
       crahRedundancy: opts.crahRedundancy ?? base.crahRedundancy,
       marginM: opts.marginM ?? base.marginM,
       podsPerWave: opts.podsPerWave ?? base.podsPerWave,
       orientation: combo.orientation,
-      spinePlacement: combo.spine,
+      spinePlacement: policy.servicesZone==='row-ends'?'distributed':combo.spine,
       corridors,
       crahStrategy: combo.strategy,
       crahWalls: policy.crahWalls as Wall[] | undefined,
@@ -782,11 +798,13 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       const probe = generateHallLayout({ ...gen, pods: columns, columns, probe: true });
       if (!fits(probe, hall)) break;
       const spacePods = maxPodsFor(gen, hall, columns, Number.isFinite(capUser) ? Math.max(capUser, columns) : 400);
-      const wanted = Math.max(0, Math.min(spacePods, capUser));
+      const capacity = Math.max(0, Math.min(spacePods, capUser));
+      const pairedRows=(template.rowsPerPod??2)===1&&template.containment!=='none';
+      const wanted=pairedRows?Math.floor(capacity/(2*columns))*(2*columns):capacity;
       if (wanted <= 0) continue;
       const cal = calibrateLayout(project, hall, { ...gen, pods: wanted, columns }, { rounds: 3, isolate: true });
       const pods = cal.pods;
-      if (pods <= 0) continue;
+      if (pods <= 0 || (pairedRows && pods%(2*columns)!==0)) continue;
       const limitedBy: FitCandidate['limitedBy'] = cal.limitedBy !== 'none' ? cal.limitedBy : pods >= spacePods ? 'space' : 'none';
       const layout = cal.layout;
       const lost = notchKeepouts(layout, hall, corridors.egressM);
@@ -799,8 +817,8 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       const cableM = (a?.network.cablesByType ?? []).reduce((s, c) => s + c.totalLengthM, 0);
       const cand: FitCandidate = {
         id: `${tpl.id}|${combo.orientation}|${columns}x${layout.grid.rows}|${combo.spine}|${combo.strategy}|${combo.platform}`,
-        policy: { templateId: tpl.id, orientation: combo.orientation, grid: { columns, rows: layout.grid.rows }, corridors, crahStrategy: combo.strategy, crahWalls: layout.crah.walls, objective: policy.objective, separateNetworkRoom: combo.spine === 'separate-room' },
-        spinePlacement: combo.spine,
+        policy: { containment:template.containment, servicesZone:policy.servicesZone, reserveServicePositions: policy.reserveServicePositions, templateId: tpl.id, orientation: combo.orientation, grid: { columns, rows: layout.grid.rows }, corridors, crahStrategy: combo.strategy, crahWalls: layout.crah.walls, objective: policy.objective, separateNetworkRoom: combo.spine === 'separate-room' },
+        spinePlacement: policy.servicesZone==='row-ends'?'distributed':combo.spine,
         layout,
         gpus,
         itKW: round6((a?.summary.itMW ?? 0) * 1000),

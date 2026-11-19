@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createNvidiaReferenceProject, findCatalogItem, referencedModels, type Project } from '../../../packages/core/src/index.ts';
+import { createNvidiaReferenceProject, findCatalogItem, referencedModels, resolveCatalog, type Project } from '../../../packages/core/src/index.ts';
 import { buildExportZip, exportableModels } from '../src/export-zip.ts';
 
 const HELIOS_ID = 'amd-helios-mi455x';
@@ -66,6 +66,25 @@ describe('export zip model allowlist (N1a)', () => {
     const other = join(dir, 'models-empty');
     mkdirSync(other, { recursive: true });
     expect(await exportableModels(project, other, join(assets, 'manifest.json'))).toEqual([]);
+  });
+
+  it('resolves a library model from the correct catalog across concurrent exports', async () => {
+    const custom = structuredClone(project);
+    const rack = custom.equipment.find(e => e.catalogId === HELIOS_ID)!;
+    const libraryId = 'test-library-helios';
+    rack.catalogId = libraryId;
+    const model = findCatalogItem(HELIOS_ID)!;
+    const files = ['library-first.glb', 'library-second.glb'];
+    const manifestPath = join(dir, 'library-manifest.json');
+    for (const file of files) writeFileSync(join(models, file), file);
+    writeFileSync(manifestPath, JSON.stringify({models: files.map(file=>({file,generated:true,license:'MIT'}))}));
+    const results = await Promise.all(files.map(async file => {
+      const catalog = resolveCatalog(custom, {items:[{...model,id:libraryId,asset:{...model.asset!,glb:file}}],cables:[]});
+      const {buffer} = await buildExportZip(custom,null,'unreal',{templatesRoot:templates,modelsDir:models,manifestPath,catalog});
+      const zip = await JSZip.loadAsync(buffer);
+      return Object.keys(zip.files).filter(path=>path.endsWith('.glb'));
+    }));
+    expect(results).toEqual(files.map(file=>[`aidc-unreal/models/${file}`]));
   });
 
   for (const format of ['godot', 'unreal', 'all'] as const) {

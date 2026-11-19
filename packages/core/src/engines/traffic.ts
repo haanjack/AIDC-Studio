@@ -3,7 +3,7 @@ import type { ComputeSpec, EvidenceSourceType, LoadBalancing, NetworkTrafficTime
 import { buildContext, clamp, type Ctx } from './context.ts';
 import { ETA_HOST_SOURCE } from './eta.ts';
 import { analyzeNetworkCtx, etaFor, type NetworkResult } from './network.ts';
-import { l2l3Verdict } from './radix.ts';
+import { l2l3Verdict, nicPlaneCount, physicalPlaneCount } from './radix.ts';
 import { inferenceExpertCollectiveGpus, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
 import { TRAINING_ZERO_STAGE_DEFAULT, trainingRecomputeFlopFactor } from '../workload/training.ts';
 
@@ -85,6 +85,7 @@ export interface TrafficFabric {
   tiers: 1 | 2 | 3;
   /** switch radix (ports per switch) */
   k: number;
+  spineK?: number;
   /** leaf downlink:uplink oversubscription (N:1) */
   oversubscription: number;
   /** GPUs served by one leaf group (rail-optimized pod / SU); one rack's GPUs for ToR leaf-spine designs */
@@ -631,7 +632,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   const commEff = clamp(lbEff * congestion * (fabric.speedFactor ?? 1) * hopF, 0.05, 1);
 
   // ── L2/L3 ──
-  const l2l3 = l2l3Verdict({ endpoints: gpus, switches: fabric.leaves, k: fabric.k, multiTenant: fabric.multiTenant, planes: fabric.planes });
+  const l2l3 = l2l3Verdict({ endpoints: gpus, switches: fabric.leaves, k: fabric.k, spineK:fabric.spineK, multiTenant: fabric.multiTenant, planes: fabric.planes });
 
   // ── inference block (KV bytes/token, P/D transfer, EP decode ceiling) ──
   let inference: TrafficReport['inference'];
@@ -815,8 +816,9 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   const notes: string[] = [];
   if (plan.clusterGpus !== undefined && plan.clusterGpus < ctx.gpus) notes.push(`${jobLabel} sized inside cluster '${plan.clusterName ?? plan.clusterId}' (${plan.clusterGpus} of ${ctx.gpus} GPUs) — ${jobLabel === 'Training job' ? 'collectives' : 'traffic'} never cross clusters.`);
   const portsPerGpu = Math.max(1, c.scaleOutPortsPerGpu);
+  const portsPerPlane = portsPerGpu * nicPlaneCount(so.planesPerNic) / physicalPlaneCount(so.planes);
   const switchPortGbps = plan.sw.switch?.portGbps ?? c.scaleOutPortGbps;
-  const lanes = Math.max(1, Math.round(c.scaleOutPortGbps / switchPortGbps));
+  const lanes = Math.max(1, Math.round(c.scaleOutPortGbps / nicPlaneCount(so.planesPerNic) / switchPortGbps));
   // GPUs per leaf domain = average GPUs of the pods that carry scale-out endpoints
   let podGpus = 0;
   let pods = 0;
@@ -827,11 +829,11 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   }
   const gpusPerLeafDomain = pods > 0 ? podGpus / pods : clusterGpus;
   const k = plan.sw.switch?.ports ?? 64;
-  const gpusPerSpineDomain = plan.gpusPerSpineDomain ?? (plan.tiers >= 3 && plan.kind !== 'ddc' ? Math.max(gpusPerLeafDomain, (Math.floor(k / 2) * plan.downPerLeaf) / (portsPerGpu * lanes)) : clusterGpus);
+  const gpusPerSpineDomain = plan.gpusPerSpineDomain ?? (plan.tiers >= 3 && plan.kind !== 'ddc' ? Math.max(gpusPerLeafDomain, (Math.floor(k / 2) * plan.downPerLeaf) / (portsPerPlane * lanes)) : clusterGpus);
   const isIb = so.fabric.startsWith('ib-');
   const eta = etaFor(so);
   const nicGbps = c.scaleOutPortGbps * portsPerGpu;
-  const speedFactor = nicGbps > 0 ? Math.min(1, (plan.linkGbps * lanes) / c.scaleOutPortGbps) : 1;
+  const speedFactor = nicGbps > 0 ? Math.min(1, (plan.linkGbps * lanes * nicPlaneCount(so.planesPerNic)) / c.scaleOutPortGbps) : 1;
   return {
     gpus,
     plan,
@@ -858,6 +860,7 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
       kind: plan.kind,
       tiers: plan.tiers,
       k,
+      ...(plan.spineSw ? {spineK:plan.spineSw.switch?.ports} : {}),
       oversubscription: plan.oversubscription,
       gpusPerLeafDomain,
       gpusPerSpineDomain,
@@ -1037,7 +1040,7 @@ export function computeInferenceTraffic(spec: InferenceTrafficSpec): TrafficRepo
   }
   const lbEff = idealS > 0 ? idealS / actualS : 1;
   const commEfficiencyEffective = clamp(lbEff * congestion * (fabric.speedFactor ?? 1) * (hasCore ? 0.98 : 1), 0.05, 1);
-  const l2l3 = l2l3Verdict({ endpoints: allocatedGpus, switches: fabric.leaves, k: fabric.k, multiTenant: fabric.multiTenant, planes: fabric.planes });
+  const l2l3 = l2l3Verdict({ endpoints: allocatedGpus, switches: fabric.leaves, k: fabric.k, spineK:fabric.spineK, multiTenant: fabric.multiTenant, planes: fabric.planes });
   const iEpInDomain = inferenceExpertCollectiveGpus(decode) <= U;
   const a2aBw = iEpInDomain ? suCap : nicCap;
   const epDecodeTokPerSPerUser = moe && decode.ep > 1 ? a2aBw / (Math.max(1, moeLayerCount(L, moe)) * 2 * kTop * h * 3 * ((decode.ep - 1) / decode.ep)) : Number.POSITIVE_INFINITY;

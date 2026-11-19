@@ -79,7 +79,7 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
  const coolant=withCatalog(catalog,()=>project.halls.flatMap(hall=>{
   if(![...jackets.values()].some(j=>racks.get(j.group.rackId)?.hallId===hall.id&&catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category==='gpu-rack'))return [];
   const network=planRackCoolantNetwork(project,undefined,buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment)));
-  return (network.rackConnections??[]).map(c=>({rackId:c.equipmentId,radiusM:c.radiusM+.003,path:metricCablePath(c.points.slice(1).map((p,i)=>[c.points[i],p])),signature:JSON.stringify(c)}));
+  return (network.rackConnections??[]).map(c=>({rackId:c.equipmentId,radiusM:c.radiusM+.003,path:metricCablePath(c.points.slice(1).map((p,i)=>[c.points[i],p])),signature:JSON.stringify(c),coolant:true}));
  }));
  packRackRoofRoutes(project,[...jackets.values()].filter(j=>!j.serviceRoute),[...coolant,...[...jackets.values()].filter(j=>j.group.routing!=='overhead').map(j=>({rackId:j.group.rackId,radiusM:j.radiusM,path:physicalJacketPath(j),signature:JSON.stringify([j.points,j.leadGuides,j.serviceArcHandleM,j.localCord,j.fanWaypoints])}))]);
  packNetworkLocalCords(project,jackets.values());

@@ -5,22 +5,51 @@ import {rackDeviceLayout} from './rackDevices.ts';
 import {rackCoolantExterior} from './rackCoolantExterior.ts';
 import {blockingKeepouts} from './rows.ts';
 
+type Manifolds=ReturnType<typeof rackCoolantExterior>['manifolds'];
+
 /** Proposed exterior hoses only: no extra hydraulic flow, DN, load or procurement quantity.
  * A unique explicit equipment reference is required; proximity never establishes a connection. */
 export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|null|undefined,net:PipeNetwork):RackCoolantConnection[] {
+  return collectRackCoolantConnections(project,analysis,net,new Map());
+}
+
+function collectRackCoolantConnections(project:Project,analysis:ProjectAnalysis|null|undefined,net:PipeNetwork,manifoldsByLayout:Map<string,Manifolds>):RackCoolantConnection[] {
   const result:RackCoolantConnection[]=[];
   const hall=project.halls.find(h=>h.id===net.hallId);
   if(!hall)return result;
+  const keepouts=blockingKeepouts(hall.keepouts??[],.032);
+  const loads=new Map(analysis?.network.rackLoads?.map(load=>[load.rackId,load]));
+  const refsByRack=new Map<string,Set<string>>();
+  for(const f of net.fittings){
+    if(!f.equipmentId||!f.runId)continue;
+    const refs=refsByRack.get(f.equipmentId)??new Set<string>();
+    refs.add(f.runId);
+    refsByRack.set(f.equipmentId,refs);
+  }
+  const branchesById=new Map<string,PipeNetwork['runs']>();
+  for(const run of net.runs){
+    if(run.hallId!==net.hallId||run.kind!=='branch')continue;
+    const branches=branchesById.get(run.id)??[];
+    branches.push(run);
+    branchesById.set(run.id,branches);
+  }
   for(const rack of project.equipment.filter(e=>e.hallId===net.hallId).sort((a,b)=>a.id.localeCompare(b.id))){
+    const refs=refsByRack.get(rack.id);
+    if(!refs)continue;
     const item=findCatalogItem(rack.catalogId);
     if(!item?.category.endsWith('-rack'))continue;
-    const load=analysis?.network.rackLoads?.find(l=>l.rackId===rack.id);
-    const map=rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity});
-    const exterior=rackCoolantExterior(item,rackDeviceLayout(item,map,findCatalogItem).devices,findCatalogItem);
-    const refs=new Set(net.fittings.filter(f=>f.equipmentId===rack.id).map(f=>f.runId));
+    const branches=[...refs].flatMap(id=>branchesById.get(id)??[]);
+    if(!branches.length)continue;
+    const load=loads.get(rack.id),layoutKey=JSON.stringify([item.id,load?.ruCapacity,load?.switches]);
+    let manifolds=manifoldsByLayout.get(layoutKey);
+    if(!manifolds){
+      const map=rackSlotMap(item,load?.switches,findCatalogItem,{ruCapacity:load?.ruCapacity});
+      manifolds=rackCoolantExterior(item,rackDeviceLayout(item,map,findCatalogItem).devices,findCatalogItem).manifolds;
+      manifoldsByLayout.set(layoutKey,manifolds);
+    }
     const angle=rack.rotationDeg*Math.PI/180;
-    for(const manifold of exterior.manifolds){
-      const candidates=net.runs.filter(r=>r.hallId===net.hallId&&r.kind==='branch'&&r.system===`tcs-${manifold.circuit}`&&refs.has(r.id));
+    for(const manifold of manifolds){
+      const candidates=branches.filter(r=>r.system===`tcs-${manifold.circuit}`);
       if(candidates.length!==1)continue;
       const branch=candidates[0],start=branch.points.at(-1);
       if(!start||branch.points.length<2)continue;
@@ -37,7 +66,9 @@ export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|
       const detour=manifold.circuit==='return'?.18:0;
       const behind={x:start.x-Math.sin(angle)*detour,y:start.y+Math.cos(angle)*detour,z:landing.z};
       const back={x:behind.x-Math.cos(angle)*offset,y:behind.y-Math.sin(angle)*offset,z:landing.z};
-      const vertices=[{...start},{...start,z:landing.z},...(detour?[behind]:[]),back,middle,landing,{...end}];
+      // Move the return hose to the front service strip before raising it.
+      // A riser at the branch end would occupy the cable collector's height range.
+      const vertices=[{...start},...(detour?[{...behind,z:start.z},behind]:[{...start,z:landing.z}]),back,middle,landing,{...end}];
       const distance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
       const mix=(a:Vec3,b:Vec3,t:number):Vec3=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
       const points:Vec3[]=[{...start}];
@@ -50,7 +81,7 @@ export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|
       points.push({...end});
       if(points.some(p=>p.x<.012||p.x>hall.width-.012||p.y<.012||p.y>hall.depth-.012))continue;
       // Slab test on each sampled tube segment, including its radius and a 20 mm planning margin.
-      const blocked=blockingKeepouts(hall.keepouts??[],.032).some(rect=>points.slice(1).some((q,i)=>{
+      const blocked=keepouts.some(rect=>points.slice(1).some((q,i)=>{
         const p=points[i];let lo=0,hi=1;
         for(const [axis,min,max] of [['x',rect.x,rect.x+rect.w],['y',rect.y,rect.y+rect.d]] as const){
           const delta=q[axis]-p[axis];
@@ -70,10 +101,14 @@ export function rackCoolantConnections(project:Project,analysis:ProjectAnalysis|
 /** Separate the two rack inlets before the last handoff; hydraulic sizes/flow stay unchanged.
  * Existing branch fittings follow the shifted branch at their original elevation. */
 export function planRackCoolantNetwork(project:Project,analysis:ProjectAnalysis|null|undefined,network:PipeNetwork):PipeNetwork {
-  const selected=rackCoolantConnections(project,analysis,network),offsets=new Map<string,{x:number;y:number;start:Vec3;end:Vec3}>();
+  const manifoldsByLayout=new Map<string,Manifolds>();
+  const selected=collectRackCoolantConnections(project,analysis,network,manifoldsByLayout);
+  const offsets=new Map<string,{x:number;y:number;start:Vec3;end:Vec3}>();
+  const racks=new Map(project.equipment.map(rack=>[rack.id,rack]));
+  const branches=new Map(network.runs.map(branch=>[branch.id,branch]));
   for(const connection of selected){
-    const rack=project.equipment.find(e=>e.id===connection.equipmentId)!,angle=rack.rotationDeg*Math.PI/180;
-    const branch=network.runs.find(r=>r.id===connection.branchRunId)!,start=branch.points[0],end=branch.points.at(-1)!;
+    const rack=racks.get(connection.equipmentId)!,angle=rack.rotationDeg*Math.PI/180;
+    const branch=branches.get(connection.branchRunId)!,start=branch.points[0],end=branch.points.at(-1)!;
     const sign=connection.circuit==='supply'?-1:1;
     offsets.set(branch.id,{x:Math.cos(angle)*sign*.045,y:Math.sin(angle)*sign*.045,start,end});
   }
@@ -87,5 +122,5 @@ export function planRackCoolantNetwork(project:Project,analysis:ProjectAnalysis|
     return {...f,at:{...f.at,x:f.at.x+offset.x*t,y:f.at.y+offset.y*t}};
   });
   const planned={...network,runs,fittings};
-  return {...planned,rackConnections:rackCoolantConnections(project,analysis,planned)};
+  return {...planned,rackConnections:collectRackCoolantConnections(project,analysis,planned,manifoldsByLayout)};
 }

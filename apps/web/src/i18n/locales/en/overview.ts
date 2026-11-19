@@ -1,5 +1,12 @@
 // I18N sweep A — overview panel (English).
 const overview: Record<string, string> = {
+  'overview.storage.title':'Storage planning',
+  'overview.storage.racks':'Placed storage racks',
+  'overview.storage.raw':'Raw capacity {tb} TB',
+  'overview.storage.usable':'Total usable capacity',
+  'overview.storage.throughput':'Sum of catalog throughput',
+  'overview.storage.scope':'Placement, power, cooling, cost and network are included. Storage is not automatically sized for dataset/checkpoint needs; workload timing does not model storage I/O. Values above are catalog totals.',
+  'overview.storage.frontend':'GPU racks have no dedicated storage NICs in this configuration. Storage access assumes the shared frontend network.',
   'overview.task.information': 'View {n} informational findings',
   "overview.task.review": "Review project capacity, then adjust equipment placement or workload conditions.",
   "overview.task.layout": "Adjust placement",

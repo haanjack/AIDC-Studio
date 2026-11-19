@@ -1,0 +1,37 @@
+import {create} from 'zustand';
+import type {HydraulicResult,Project} from '@aidc/core';
+import {libraryCache,useApp} from '../store/appStore.ts';
+export type HydraulicColorMode='flow'|'pressure'|'temperature';
+interface HydraulicStudyState {
+ status:'idle'|'running'|'done'|'stale'|'error';result:HydraulicResult|null;error:string|null;elapsedMs:number;
+ source:Project|null;sourceHallId:string;sourceLibrary:number;overlay:boolean;colorMode:HydraulicColorMode;
+ origin:{hour:number;loadPct:number;outdoorC:number}|null;
+ focusRunId?:string;
+ run():void;cancel():void;show(mode?:HydraulicColorMode,focusRunId?:string):void;hide():void;
+ adopt(result:HydraulicResult,origin:{hour:number;loadPct:number;outdoorC:number}):void;
+}
+let task:Worker|null=null,revision=0;
+export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
+ status:'idle',result:null,error:null,elapsedMs:0,source:null,sourceHallId:'',sourceLibrary:0,overlay:false,colorMode:'temperature',origin:null,
+ run(){
+  task?.terminate();const job=++revision,{project,hallId,libraryVersion}=useApp.getState();
+  set({status:'running',result:null,error:null,overlay:false,source:project,sourceHallId:hallId,sourceLibrary:libraryVersion,origin:null});
+  try{
+   const worker=new Worker(new URL('../workers/hydraulics.worker.ts',import.meta.url),{type:'module'});task=worker;
+   const current=()=>job===revision&&useApp.getState().project===project&&useApp.getState().hallId===hallId&&useApp.getState().libraryVersion===libraryVersion;
+   worker.onmessage=event=>{if(!current())return;worker.terminate();task=null;set(event.data.error?{status:'error',error:event.data.error}:{status:'done',result:event.data.result,elapsedMs:event.data.elapsedMs});};
+   worker.onerror=event=>{if(current()){worker.terminate();task=null;set({status:'error',error:event.message});}};
+   worker.postMessage({project,hallId,settings:project.cooling.hydraulics??{},library:libraryCache});
+  }catch(error){task?.terminate();task=null;set({status:'error',error:String(error)});}
+ },
+ cancel(){++revision;task?.terminate();task=null;set({status:'idle',result:null,overlay:false,error:null});},
+ show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||s.source!==app.project||s.sourceHallId!==app.hallId)return;set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays({trays:false,containment:false,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}});app.openAnalysis3D();},
+ hide(){set({overlay:false});},
+ adopt(result,origin){++revision;task?.terminate();task=null;const app=useApp.getState();set({status:'done',result,origin,source:app.project,sourceHallId:result.hallId,sourceLibrary:app.libraryVersion,error:null});get().show();},
+}));
+useApp.subscribe(state=>{
+ const study=useHydraulics.getState();
+ if(study.source&&(state.project!==study.source||state.hallId!==study.sourceHallId||state.libraryVersion!==study.sourceLibrary)&&['running','done'].includes(study.status)){
+  ++revision;task?.terminate();task=null;useHydraulics.setState({status:'stale',overlay:false});
+ }
+});

@@ -53,7 +53,7 @@ describe('support HAC is never generated empty', () => {
     expect(l.requiredDepth).toBeCloseTo(withoutZone.requiredDepth, 6);
   });
 
-  it('fewer services racks than units → only the units that got racks are contained', () => {
+  it('places a single service rack at a compute row end without reserving a support aisle', () => {
     const { opts } = base(4, {
       columns: 1,
       servicesZone: 'support-hac',
@@ -62,12 +62,10 @@ describe('support HAC is never generated empty', () => {
     });
     const l = generateHallLayout(opts);
 
-    const racksIn = (podId: string) => l.equipment.filter((e) => e.podId === podId).length;
-    for (const c of supportContainments(l)) expect(racksIn(c.podId!), c.id).toBeGreaterThan(0);
-    // the mode still applies — this is not the all-empty fallback
-    expect(l.zone?.mode).toBe('support-hac');
-    expect(supportContainments(l).length).toBeGreaterThan(0);
-    expect(supportContainments(l).length).toBeLessThan(4);
+    expect(l.zone?.mode).toBe('row-ends');
+    expect(supportContainments(l)).toEqual([]);
+    const storage=l.equipment.find(e=>e.catalogId==='storage-rack-afa')!;
+    expect(l.rows.some(row=>row.kind==='compute'&&row.memberIds.includes(storage.id))).toBe(true);
   });
 
   it('services racks present → every unit still gets its support HAC (unchanged behaviour)', () => {

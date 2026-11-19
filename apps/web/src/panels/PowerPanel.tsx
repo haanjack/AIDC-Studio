@@ -1,5 +1,3 @@
-import { PanelTabs } from '../ui/PanelTabs.tsx';
-import { OperationsWorkspace } from './OperationsWorkspace.tsx';
 import {PlanningContext} from '../planning/PlanningContext.tsx';
 // stream E (P5, proposal §6.1): rack / rack-power standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
@@ -98,20 +96,23 @@ const NORMAL: PowerScenario = { kind: 'normal' };
 // ───────────────────────── panel ─────────────────────────
 
 export function PowerPanel() {
- const tr=useT(),[tab,setTab]=useState('design');
- const projectId=useApp(s=>s.project.id);
- return <PanelTabs label={tr('operations.tabs')} value={tab} options={['design','operations'].map(k=>({value:k,label:tr(`operations.tab.${k}`)}))} onChange={k=>{setTab(k);if(k==='operations')useApp.getState().setPanelWide(true);}}>{tab==='operations'?<OperationsWorkspace key={projectId}/>:<PowerDesignPanel/>}</PanelTabs>;
+ return <PowerDesignPanel/>;
+}
+export function PowerSimulationPanel(){
+ const tr=useT(),{project,analysis,powerScenario}=useApp(),scenario=powerScenario??NORMAL;
+ const result=useMemo(()=>analysis?cachedPowerScenario(project,analysis,scenario):null,[project,analysis,scenario]);
+ if(!analysis||!result)return null;
+ return <div className="grid-auto" data-power-simulation><PowerPlaneCard project={project} analysis={analysis} scenario={scenario} result={result} tr={tr}/><MaxQCard project={project} maxq={analysis.power.maxq} tr={tr}/><OneLineCard analysis={analysis} result={result} tr={tr}/></div>;
 }
 function PowerDesignPanel() {
   const tr = useT();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
-  const stored = useApp((s) => s.powerScenario);
   const pw = project.power;
   const set = <K extends keyof PowerDesign>(k: K, v: PowerDesign[K]) => update((d) => { d.power[k] = v; });
   const a = analysis?.power;
-  const scenario = stored ?? NORMAL;
+  const scenario = NORMAL;
   const result = useMemo(() => (analysis ? cachedPowerScenario(project, analysis, scenario) : null), [project, analysis, scenario]);
   const redundancy = useMemo(
     () => REDUNDANCY_OPTIONS.map((o) => ({ value: o.value, label: o.value === 'DR' ? tr('power.redundancy.DR') : o.value === 'block-redundant' ? tr('power.redundancy.block') : o.value })),
@@ -150,8 +151,6 @@ function PowerDesignPanel() {
         <Empty>{tr('power.empty')}</Empty>
       ) : (
         <>
-          <PowerPlaneCard project={project} analysis={analysis} scenario={scenario} result={result} tr={tr} />
-          <MaxQCard project={project} maxq={a.maxq} tr={tr} />
 
           <div className="card">
             <h3>{tr('power.load.title')}</h3>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DOC_CHAPTERS, NOS_TARGETS, NOS_TARGET_LABEL, docStrings,
-  renderDesignDocumentHtml,
+  renderDesignDocumentHtml, usesCableRunExport,
   type DesignNote, type DocSection, type ExportFormat as CoreExportFormat, type Locale, type NosTarget, type Project, type ProjectAnalysis,
 } from '@aidc/core';
 import { libraryCache, projectLocale, useApp } from '../store/appStore.ts';
@@ -41,6 +41,7 @@ export function DocsPanel() {
   const locale = projectLocale(project);
   const S = docStrings(locale);
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
+  const cableRunExport = usesCableRunExport(analysis);
 
   const html = useMemo(() => {
     if (!analysis) return '';
@@ -146,7 +147,7 @@ export function DocsPanel() {
     { key: 'bom', label: <Term id="bom">{t('docs.deploy.bom')}</Term>, csv: 'bom-by-wave.csv', html: 'bom-by-wave.html' },
     { key: 'rack', label: <Term id="rack-plan">{t('docs.deploy.rack')}</Term>, csv: 'rack-plan.csv', html: 'rack-plan.html' },
     { key: 'rack-elev', label: t('docs.deploy.rackElev'), csv: 'rack-summary.csv', html: 'rack-elevations.html', other: 'rack-contents.csv' },
-    { key: 'cables', label: t('docs.deploy.cables'), csv: 'cable-schedule.csv', html: 'cable-schedule.html', other: 'topology.dot' },
+    { key: 'cables', label: t(cableRunExport ? 'docs.deploy.cableRuns' : 'docs.deploy.cables'), csv: cableRunExport ? 'cable-runs.csv' : 'cable-schedule.csv', html: 'cable-schedule.html', other: cableRunExport ? undefined : 'topology.dot' },
     { key: 'ip', label: t('docs.deploy.ip'), csv: 'ip-plan.csv', html: 'ip-plan.html' },
     { key: 'inventory', label: t('docs.deploy.inventory'), csv: 'switch-inventory.csv' },
   ];
@@ -198,7 +199,7 @@ export function DocsPanel() {
             </div>
           ))}
           <p className="hint" style={{ marginBottom: 0 }}>
-            {analysis ? t('docs.deploy.summary', { racks: analysis.summary.racks, waves: project.schedule.waves.length }) : t('docs.design.waiting')} · {t('docs.deploy.labelNote')}
+            {analysis ? t('docs.deploy.summary', { racks: analysis.summary.racks, waves: project.schedule.waves.length }) : t('docs.design.waiting')} · {t(cableRunExport ? 'docs.deploy.cableRunsNote' : 'docs.deploy.labelNote')}
           </p>
           <p className="hint" style={{ marginBottom: 0 }} data-rack-elev-note>{t('docs.deploy.rackElevNote')}</p>
         </div>
@@ -209,15 +210,17 @@ export function DocsPanel() {
           <div className="row" style={{ gap: 6 }}>
             <span className="hint">{t('docs.nos.target')}</span>
             <div className="grow"><Select value={nosTarget} options={NOS_TARGETS.map((x) => ({ value: x, label: NOS_TARGET_LABEL[x] }))} onChange={(v) => setNosTarget(v)} /></div>
-            <button className="btn sm primary" disabled={disabled} onClick={() => void downloadNos()}><Icon name="download" size={13} />{busy === 'nos' ? t('docs.deploy.building') : t('docs.nos.zip')}</button>
+            <button className="btn sm primary" disabled={disabled || cableRunExport} onClick={() => void downloadNos()}><Icon name="download" size={13} />{busy === 'nos' ? t('docs.deploy.building') : t('docs.nos.zip')}</button>
           </div>
           {isIb && nosTarget !== 'ib-ufm' && <p className="hint" style={{ marginBottom: 0 }}>{t('docs.nos.ibNote')}</p>}
+          {cableRunExport && <p className="hint">{t('docs.deploy.portFilesUnavailable')}</p>}
         </div>
 
         <div className="card" data-docs-tests data-ro-allow>
           <h3>{t('docs.tests.title')}</h3>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.tests.desc')}</p>
-          <button className="btn sm primary" disabled={disabled} onClick={() => void downloadTests()}><Icon name="download" size={13} />{busy === 'tests' ? t('docs.deploy.building') : t('docs.tests.zip')}</button>
+          <button className="btn sm primary" disabled={disabled || cableRunExport} onClick={() => void downloadTests()}><Icon name="download" size={13} />{busy === 'tests' ? t('docs.deploy.building') : t('docs.tests.zip')}</button>
+          {cableRunExport && <p className="hint">{t('docs.deploy.portFilesUnavailable')}</p>}
           {lastResult && <p className="hint" style={{ marginBottom: 0 }} data-docs-last-result>{lastResult}</p>}
         </div>
 
@@ -227,7 +230,11 @@ export function DocsPanel() {
             <div key={f} className="row" style={{ padding: '5px 0', borderBottom: '1px solid var(--border)' }}>
               <div className="grow">
                 <div>{t(`docs.export.${f}`)}</div>
-                <div className="hint">{t(`docs.export.${f}Desc`)}</div>
+                <div className="hint">
+                  {cableRunExport && f === 'deploy'
+                    ? t(serverOnline ? 'docs.export.largeDeployDesc' : 'docs.export.largeDeployOfflineDesc')
+                    : t(`docs.export.${f}Desc`)}
+                </div>
               </div>
               <button className="btn sm" disabled={busy != null} onClick={() => void exportBundle(f)}>
                 <Icon name="download" size={13} />{busy === `export:${f}` ? t('docs.all.building') : 'ZIP'}

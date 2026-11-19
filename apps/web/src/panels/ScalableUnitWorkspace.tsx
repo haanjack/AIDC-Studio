@@ -1,0 +1,91 @@
+import {SuVendorBom} from './SuVendorBom.tsx';
+import {MixedScalableUnitLayout} from './MixedScalableUnitLayout.tsx';
+import {openCatalogItem} from '../app/catalogNav.ts';
+import {useEffect,useState} from 'react';
+import {MI355X_DLC_DEFAULT_RACK,NODE_SPECS,catalogItems,findCatalogItem,LAYOUT_TEMPLATES,platformEligibility,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,type ScalableUnitPlan} from '@aidc/core';
+import {useApp} from '../store/appStore.ts';
+import {useI18n} from '../i18n/index.ts';
+import {NumberField,SelectField,TextField,Stat} from '../ui/controls.tsx';
+import {RackBlueprint} from '../ui/RackBlueprint.tsx';
+
+export function ScalableUnitWorkspace(){
+ const {project,hallId,update,setPage,setPendingGeneratorSetup,libraryVersion}=useApp(),{t,num}=useI18n();void libraryVersion;
+ useEffect(()=>{useApp.getState().setPanelWide(true);},[]);
+ const plans=project.scalableUnits?.filter(unit=>unit.hallId===hallId)??[];
+ const [plan,setPlan]=useState(()=>scalableUnitDraft(project,hallId)),[saved,setSaved]=useState(false),[filter,setFilter]=useState('');
+ useEffect(()=>{setPlan(scalableUnitDraft(project,hallId));setSaved(false);setFilter('');},[project.id,hallId]);
+ const patch=(p:Partial<ScalableUnitPlan>)=>{setPlan(s=>({...s,...p}));setSaved(false);};
+ const racks=catalogItems().filter(i=>i.category==='gpu-rack'&&i.meta?.placeable!==false),platform=findCatalogItem(plan.platformId),nodes=NODE_SPECS.filter(n=>racks.some(r=>r.meta?.node===n.id)),families=[...new Set(racks.filter(r=>!r.meta?.node).map(i=>i.compute?.gpuModel??i.name))].sort();
+ const racksForFilter = (value: string) => racks.filter(item => !value || (value.startsWith('node:')
+  ? item.meta?.node === value.slice(5)
+  : !item.meta?.node && (item.compute?.gpuModel ?? item.name) === value.slice(4)));
+ const available=racksForFilter(filter),templates=LAYOUT_TEMPLATES.filter(x=>x.id==='custom'||platformEligibility(x.id,'primary',plan.platformId)?.eligible);
+ let layout:ReturnType<typeof scalableUnitLayout>|null=null,error='';try{layout=scalableUnitLayout(project,plan);}catch(e){error=t(`workflow.su.error.${String((e as Error).message)}`);}
+ const selectPlatform=(id:string)=>{const eligible=LAYOUT_TEMPLATES.filter(x=>x.id==='custom'||platformEligibility(x.id,'primary',id)?.eligible);const template=eligible.find(x=>x.id===plan.templateId)??eligible.find(x=>x.group==='standard')??eligible[0];patch({platformId:id,templateId:template.id});};
+ const selectServer = (value: string) => {
+  setFilter(value);
+  if (!value) return;
+  const options = racksForFilter(value);
+  const next = options.find(item => item.id === MI355X_DLC_DEFAULT_RACK) ?? options[0];
+  if (next) selectPlatform(next.id);
+ };
+ const choosePlan=(next:ScalableUnitPlan)=>{
+  setPlan(structuredClone(next));
+  setFilter('');
+  setSaved(false);
+ };
+ const duplicatePlan=()=>{
+  const sequence=plans.length+1;
+  choosePlan({...plan,id:`su-${hallId}-${crypto.randomUUID()}`,name:`SU ${sequence}`,count:1,services:{
+   storage:{...plan.services.storage,shared:0},
+   cpu:{...plan.services.cpu,shared:0},
+   management:{...plan.services.management,shared:0},
+  }});
+ };
+ const duplicateName=plans.some(other=>other.id!==plan.id&&other.name.trim()===plan.name.trim());
+ const draftAdded=plans.length>0&&!plans.some(other=>other.id===plan.id);
+ const mixed=plans.length>1||draftAdded;
+ const persist=(handoff:boolean)=>{if(!layout||duplicateName||!plan.name.trim())return;if(!update(p=>saveScalableUnit(p,plan)))return;setSaved(true);if(handoff){setPendingGeneratorSetup({templateId:plan.templateId,platformId:plan.platformId,pods:layout.pods,template:layout.template,services:layout.services,scaleOutTopology:layout.scaleOutTopology});setPage('layout');}};
+ const categoryOptions=(category:string)=>catalogItems().filter(i=>i.category===category).map(i=>({value:i.id,label:i.name}));
+ const pending=useApp(s=>s.pendingArchitectureRackId);
+ useEffect(()=>{if(pending){selectPlatform(pending);useApp.getState().setPendingArchitectureRackId(null);}},[pending]);
+ const installed=project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category==='gpu-rack');
+ return <div className="su-workspace" data-su-workspace>
+  <h2>{t('workflow.su.title')}</h2><p className="task-help">{t('workflow.su.intro')}</p>
+  <p className="hint">{t('workflow.su.current',{racks:installed.length,gpus:installed.reduce((n,e)=>n+(findCatalogItem(e.catalogId)?.compute?.gpus??0),0)})}</p>
+  <div className="row wrap" data-su-type-list style={{margin:'12px 0'}}>
+   {plans.map(unit=><button className={`btn sm ${unit.id===plan.id?'active':''}`} data-ro-allow aria-pressed={unit.id===plan.id} key={unit.id} onClick={()=>choosePlan(unit)}>{unit.name}</button>)}
+   {!!plans.length&&<button className="btn sm" onClick={duplicatePlan}>{t('workflow.integration.su.addType')}</button>}
+   {plans.length>1&&plans.some(other=>other.id===plan.id)&&<button className="btn sm" onClick={()=>{if(update(p=>{p.scalableUnits=p.scalableUnits?.filter(unit=>unit.id!==plan.id);}))choosePlan(plans.find(other=>other.id!==plan.id)!);}}>{t('workflow.integration.su.remove')}</button>}
+  </div>
+  {plans.length>1&&<MixedScalableUnitLayout hallId={hallId}/>}
+  <div className="su-main"><div>
+   <h3>{t('workflow.su.server')}</h3>
+   <SelectField label={t('workflow.su.family')} value={filter} options={[{value:'',label:t('workflow.all')},...nodes.map(n=>({value:`node:${n.id}`,label:n.name})),...families.map(x=>({value:`gpu:${x}`,label:x}))]} onChange={selectServer}/>
+   <SelectField label={t('workflow.su.rack')} value={plan.platformId} options={available.map(i=>({value:i.id,label:i.name}))} onChange={selectPlatform}/>
+   <SelectField label={t('workflow.su.interface')} value={plan.templateId} options={templates.map(x=>({value:x.id,label:x.name}))} onChange={templateId=>patch({templateId})}/>
+   {platform&&<div className="su-server-spec"><strong>{platform.name}</strong><p>{t('workflow.su.rackSummary',{nodes:platform.compute?.nodesPerRack??'—',perNode:platform.compute?.gpusPerNode??'—',gpus:platform.compute?.gpus??0,power:platform.power?.nameplateKW??0})}</p><p className="hint">{t('workflow.su.previewBasis')}</p><div className="row wrap"><button className="btn sm" data-ro-allow onClick={()=>openCatalogItem(platform.id)}>{t('workflow.su.catalog')}</button></div></div>}
+   <h3>{t('workflow.su.unit')}</h3><TextField label={t('workflow.su.name')} value={plan.name} onChange={name=>patch({name})}/>
+   <NumberField commitOnInput label={t('workflow.su.racks')} min={1} max={4000} value={plan.computeRacks} onChange={computeRacks=>patch({computeRacks:Math.round(computeRacks)})}/>
+   {typeof platform?.meta?.node === 'string' && !!platform.compute?.nodesPerRack && <p data-su-server-count>
+    {t('workflow.su.serversPerUnit', {
+     racks: num(plan.computeRacks, 0), serversPerRack: num(platform.compute.nodesPerRack, 0),
+     servers: num(plan.computeRacks * platform.compute.nodesPerRack, 0), gpus: num(plan.computeRacks * platform.compute.gpus, 0),
+    })}
+   </p>}
+   <NumberField commitOnInput label={t('workflow.su.count')} min={1} max={400} value={plan.count} onChange={count=>patch({count:Math.round(count)})}/>
+   <p className="hint">{t('workflow.su.userBasis')}</p>
+   <h3>{t('workflow.su.components')}</h3><p className="hint">{t('workflow.su.sharedHint')}</p>
+   {(['storage','cpu','management'] as const).map(role=><fieldset className="su-service" key={role}><legend>{t(`workflow.su.${role}`)}</legend><SelectField label={t('workflow.su.model')} value={plan.services[role].catalogId} options={categoryOptions({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role])} onChange={catalogId=>patch({services:{...plan.services,[role]:{...plan.services[role],catalogId}}})}/><div className="fields-2"><NumberField label={t('workflow.su.perUnit')} min={0} max={100} value={plan.services[role].perUnit} onChange={perUnit=>patch({services:{...plan.services,[role]:{...plan.services[role],perUnit:Math.round(perUnit)}}})}/><NumberField label={t('workflow.su.shared')} min={0} max={100} value={plan.services[role].shared} onChange={shared=>patch({services:{...plan.services,[role]:{...plan.services[role],shared:Math.round(shared)}}})}/></div></fieldset>)}
+   <SelectField label={t('workflow.su.switch')} value={plan.network.switchCatalogId} options={categoryOptions('switch')} onChange={switchCatalogId=>patch({network:{...plan.network,switchCatalogId}})}/>
+   <SelectField label={t('workflow.su.topology')} value={plan.network.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={topology=>patch({network:{...plan.network,topology:topology as ScalableUnitPlan['network']['topology']}})}/>
+   <SelectField label="CDU" value={plan.cooling.catalogId} options={categoryOptions('cdu')} onChange={catalogId=>patch({cooling:{...plan.cooling,catalogId}})}/>
+   <SelectField label={t('workflow.su.cduCount')} value={plan.cooling.unitsPerSU==='auto'?'auto':'manual'} options={[{value:'auto',label:t('workflow.auto')},{value:'manual',label:t('workflow.manual')}]} onChange={v=>patch({cooling:{...plan.cooling,unitsPerSU:v==='auto'?'auto':layout?.cdusPerUnit??0}})}/>
+   {plan.cooling.unitsPerSU!=='auto'&&<NumberField label={t('workflow.su.cdus')} min={0} max={100} value={plan.cooling.unitsPerSU} onChange={n=>patch({cooling:{...plan.cooling,unitsPerSU:Math.round(n)}})}/>}
+  </div><aside className="su-preview" data-su-preview>{platform&&<RackBlueprint item={platform}/>}</aside></div>
+  {(error||duplicateName)&&<p role="alert">{error||t('workflow.integration.su.duplicate')}</p>}
+  {layout&&platform&&<section className="su-total"><h3>{t('workflow.su.total')}</h3><div className="grid-4"><Stat label={t('workflow.su.computeTotal')} value={num(plan.count*plan.computeRacks,0)} delta={`${num(plan.count*plan.computeRacks*(platform.compute?.gpus??0),0)} GPU`}/><Stat label={t('workflow.su.storage')} value={layout.services.storageRacks}/><Stat label={t('workflow.su.cpu')} value={layout.services.cpuRacks}/><Stat label="CDU" value={layout.cdusPerUnit*plan.count} delta={t('workflow.su.cduEstimate')}/></div><p className="hint">{t('workflow.su.networkScope',{racks:layout.networkRacksPerUnit*plan.count})}</p></section>}
+  <SuVendorBom platformId={plan.platformId} key={plan.id} value={plan.vendorBom} onChange={vendorBom=>{setPlan(current=>current.id===plan.id?{...current,vendorBom}:current);setSaved(false);}}/>
+  <div className="workflow-actions"><button className="btn" data-su-save disabled={!layout||duplicateName||!plan.name.trim()} onClick={()=>persist(false)}>{t('workflow.su.save')}</button>{!mixed&&<button className="btn primary" data-su-layout disabled={!layout||!plan.name.trim()} onClick={()=>persist(true)}>{t('workflow.su.layout')}</button>}{saved&&<span role="status">{t('workflow.su.saved')}</span>}<span className="hint">{t('workflow.su.saveHint')}</span></div>
+ </div>;
+}

@@ -1,6 +1,9 @@
+import {useWorkloadNav} from '../app/workloadNav.ts';
+import {openSimulation} from '../app/simulationNav.ts';
+import {PanelTabs} from '../ui/PanelTabs.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  acceleratorPeakSource, analyzeInferenceWorkloadPareto, applyModelPreset, BENCHMARKS, calibrateFromBenchmark, calibrationRecord, catalogItems, REF_POD_TEMPLATE, effectiveShare, fitInferenceXRegression, INFERENCEX_MODELS,
+  layoutOptionsFromProject,acceleratorPeakSource, analyzeInferenceWorkloadPareto, applyModelPreset, BENCHMARKS, calibrateFromBenchmark, calibrationRecord, catalogItems, REF_POD_TEMPLATE, effectiveShare, fitInferenceXRegression, INFERENCEX_MODELS,
   fillRemainder, findBenchmark, findCatalogItem, findModelPreset, INFERENCE_HBM_UTILIZATION, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, MFU_DEFAULT, MODEL_PRESETS, NODE_SPECS, normalizeShares, peakFlopsFor, podSizing, predictInferenceXPerformance, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks,
   applyWorkloadPatch, paretoPointPatch, presetModifiedFields, scaleWarning, shareState, takeShareDetailed, workloadPatchChanges,
   analyzeTrainingWorkloadTopologies, trainingCandidatePatch, type TrainingTopologyCandidate, type TrainingTopologyReport, type TrainingMemoryEstimate, trainingRecomputeFlopFactor,
@@ -17,8 +20,6 @@ import { DataTable, Empty, Field, NumberField, Section, Seg, SelectField, Source
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 
-/** Racks per neutral planning DU (2 rows × 12); vendor SU boundaries are selected later with a cited architecture. */
-const RACKS_PER_POD = REF_POD_TEMPLATE.racksPerRow * 2;
 /** Network + services share of IT power on top of the GPU racks (estimate). */
 const NETWORK_SHARE = 0.08;
 /** Perimeter CRAH zone on both row ends (CRAH depth + service clearance + aisle, DU generator) and margins (estimate). */
@@ -378,7 +379,8 @@ function TrainingTopologyCard({ report, t, onApply }: { report: TrainingTopology
   );
 }
 
-export function WorkloadPanel() {
+export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'simulation'|'planning'}={}) {
+  const [section,setSection]=useState(mode==='configuration'?'jobs':mode==='planning'?'sizing':'results');
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
@@ -387,7 +389,8 @@ export function WorkloadPanel() {
   const setSizingSuggestion = useApp((s) => s.setSizingSuggestion);
   const setPage = useApp((s) => s.setPage);
   const { t, locale } = useI18n();
-  const [selId, setSelId] = useState(project.workloads[0]?.id ?? '');
+  const selId=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:project.workloads[0]?.id??'');
+  const setSelId=(id:string)=>useWorkloadNav.getState().choose(project.id,id);
   const [tpl, setTpl] = useState(WORKLOAD_TEMPLATES[0].key);
   const [advOpen, setAdvOpen] = useState(false);
   const [shareWant, setShareWant] = useState(0.5);
@@ -424,6 +427,8 @@ export function WorkloadPanel() {
   const placedGpuRack = placedGpuPlatform ? findCatalogItem(placedGpuPlatform.id) : undefined;
   const gpuRackId = placedGpuPlatform?.id ?? REF_POD_TEMPLATE.gpuRackCatalogId;
   const gpuRack = findCatalogItem(gpuRackId);
+  const planningTemplate=useMemo(()=>{const hall=project.halls.find(h=>project.equipment.some(e=>e.hallId===h.id&&e.catalogId===gpuRackId))??project.halls[0];return {...layoutOptionsFromProject(project,hall).template,gpuRackCatalogId:gpuRackId};},[project,gpuRackId]);
+  const racksPerGroup=planningTemplate.racksPerRow*(planningTemplate.rowsPerPod??2);
   const [targetKind, setTargetKind] = useState<TargetKind>('train-days');
   const [targetDays, setTargetDays] = useState(90);
   const [targetTps, setTargetTps] = useState(1_000_000);
@@ -456,18 +461,18 @@ export function WorkloadPanel() {
         : t('workload.size.noteTps', { tps: fmtInt(targetTps), mfu: fmtPct(mfu), tpp });
     } else return null;
     const racks = Math.ceil(gpus / c.gpus);
-    const pods = Math.ceil(racks / RACKS_PER_POD);
+    const pods = Math.ceil(racks / racksPerGroup);
     const itMW = (racks * (gpuRack.power?.nameplateKW ?? 0) * (1 + NETWORK_SHARE)) / 1000;
     let areaM2 = 0;
     try {
-      const s = podSizing({ ...REF_POD_TEMPLATE, gpuRackCatalogId: gpuRack.id });
+      const s = podSizing(planningTemplate);
       const width = s.rowLength + 2 * CRAH_ZONE_M + 2 * MARGIN_M;
-      areaM2 = width * (pods * (s.podDepth + REF_POD_TEMPLATE.outerAisleM) + SERVICES_ROW_M + 2 * MARGIN_M);
+      areaM2 = width * (pods * (s.podDepth + planningTemplate.outerAisleM) + SERVICES_ROW_M + 2 * MARGIN_M);
     } catch {
-      areaM2 = pods * 24 * 0.72 * 5;
+      areaM2 = pods * racksPerGroup * 0.72 * 5;
     }
     return { gpus, racks, pods, itMW, areaM2, note, peak };
-  }, [wl, wa, gpuRack, precision, mfu, targetKind, targetDays, targetTps, t]);
+  }, [wl, wa, gpuRack, precision, mfu, targetKind, targetDays, targetTps, planningTemplate,racksPerGroup,t]);
 
   const storeSuggestion = () => {
     if (!wl || !sizing || !gpuRack) return;
@@ -478,7 +483,7 @@ export function WorkloadPanel() {
       gpus: sizing.gpus,
       racks: sizing.racks,
       pods: sizing.pods,
-      racksPerPod: RACKS_PER_POD,
+      racksPerPod: racksPerGroup,
       itMW: sizing.itMW,
       areaM2: sizing.areaM2,
       target: targetKind === 'train-days' ? { kind: 'train-days', days: targetDays } : { kind: 'tokens-per-s', tokensPerS: targetTps },
@@ -553,7 +558,8 @@ export function WorkloadPanel() {
     'moe.moeLayerInterval': 'moeLayerInterval', mla: 'mlaLatent',
   };
   const editStructure = () => {
-    setAdvOpen(true);
+    if(mode!=='configuration'){useApp.getState().setPage('workload');return;}
+    setSection('parameters');setAdvOpen(true);
     requestAnimationFrame(() => document.getElementById('workload-model-structure')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const setInferenceServingMode = (mode: 'aggregated' | 'disaggregated') => setW((w) => {
@@ -617,14 +623,12 @@ export function WorkloadPanel() {
   };
 
   return (
-    <div className="grid-auto">
-      <div style={{ gridColumn: '1 / -1' }}>
-        <nav className="row wrap workload-jumps" aria-label={t('workload.flow.aria')}>
-          {['jobs', 'parameters', 'results', 'calibration'].map((section) => (
-            <button key={section} className="btn sm" disabled={section !== 'jobs' && !wl} onClick={() => document.getElementById(`workload-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t(`workload.flow.${section}`)}</button>
-          ))}
-        </nav>
-      </div>
+    <div className="workload-workspace" data-workload-view={section}>
+      <PanelTabs headerClassName="workspace-sticky-header" label={t('workload.flow.aria')} value={section} options={(mode==='configuration'?['jobs','parameters']:mode==='planning'?['sizing']:['results','calibration']).map(value=>({value,label:value==='sizing'?t('workload.size.title'):t(`workload.flow.${value}`)}))} onChange={setSection}>
+      {mode!=='configuration'&&<SelectField label={t('workflow.workload.selected')} value={wl?.id??''} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>}
+      <p className="hint">{t('workflow.workload.scope')}</p>
+      <div className="row wrap" data-ro-allow><button className="btn sm" data-ro-allow onClick={()=>mode==='configuration'?openSimulation('workload'):setPage('workload')}>{t(mode==='configuration'?'workflow.overview.simulate':'workflow.overview.configuration')}</button></div>
+      <div className="grid-auto">
       {/* ── C. blueprint list + share meter ── */}
       <div id="workload-jobs" className="card" style={{ gridColumn: '1 / -1' }}>
         <h3>{t('workload.list.title')}</h3>
@@ -649,7 +653,7 @@ export function WorkloadPanel() {
           rows={project.workloads}
           rowKey={(w) => w.id}
           selectedKeys={wl ? [wl.id] : []}
-          onRowClick={(w) => setSelId(w.id)}
+          onRowClick={(w) => {setSelId(w.id);setSection('parameters');}}
         />
         <div style={{ marginTop: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -988,14 +992,14 @@ export function WorkloadPanel() {
       )}
 
       {/* ── F. simulation result ── */}
-      {wa && wl && (
+      {section==='results' && wa && wl && (
         <div id="workload-results" className="card" style={{ gridColumn: '1 / -1' }}>
           <h3 className="row wrap" style={{ gap: 8 }}>
             {t('workload.res.title', { name: wl.name })}
             {inf && <>
               <span className="grow" />
               <button className="btn primary sm" disabled={paretoLoading} onClick={runPareto}><Icon name="workload" size={13} />{t(paretoLoading ? 'workload.pareto.running' : 'workload.pareto.run')}</button>
-              <button className="btn sm" onClick={() => document.getElementById('inferencex-calibration')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workload.res.openInferenceX')}</button>
+              <button className="btn sm" onClick={() => setSection('calibration')}>{t('workload.res.openInferenceX')}</button>
             </>}
             {tr && wl.kind !== 'llm-inference' && <>
               <span className="grow" />
@@ -1118,13 +1122,13 @@ export function WorkloadPanel() {
       )}
 
       {/* ── D. benchmark calibration ── */}
-      {wl && gpuRack && (wl.kind !== 'hpc-simulation') && (
+      {section==='calibration' && wl && gpuRack && (wl.kind !== 'hpc-simulation') && (
         <div id="workload-calibration" style={{ gridColumn: '1 / -1' }}><CalibrationCard key={wl.id} wl={wl} wa={wa} gpuRack={gpuRack} setW={setW} t={t} locale={locale} notify={notify} /></div>
       )}
 
       {/* ── E. optional reverse-sizing what-if ── */}
-      {wl && (
-        <div className="card wl-form" style={{ gridColumn: '1 / -1' }}>
+      {section==='sizing' && wl && (
+        <div id="workload-sizing" className="card wl-form" style={{ gridColumn: '1 / -1' }}>
           <h3>{t('workload.size.title')}</h3>
           <div className="fields-2">
             <div>
@@ -1142,7 +1146,7 @@ export function WorkloadPanel() {
                 <>
                   <div className="grid-2">
                     <Stat label={t('workload.size.gpus')} value={fmtInt(sizing.gpus)} delta={t('workload.size.gpusDelta', { racks: fmtInt(sizing.racks), gpus: gpuRack?.compute?.gpus ?? 0 })} />
-                    <Stat label={t('workload.size.pods')} value={fmtInt(sizing.pods)} delta={t('workload.size.podsDelta', { n: RACKS_PER_POD })} />
+                    <Stat label={t('workload.size.pods')} value={fmtInt(sizing.pods)} delta={t('workload.size.podsDelta', { n: racksPerGroup })} />
                     <Stat label={t('workload.size.it')} value={`${fmt2(sizing.itMW)} MW`} delta={t('workload.size.itDelta', { pct: fmtPct(NETWORK_SHARE) })} />
                     <Stat label={t('workload.size.area')} value={`${fmtInt(sizing.areaM2)} m²`} delta={t('workload.size.areaDelta')} />
                   </div>
@@ -1162,7 +1166,7 @@ export function WorkloadPanel() {
       )}
 
 
-    </div>
+    </div></PanelTabs></div>
   );
 }
 

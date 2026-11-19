@@ -32,12 +32,12 @@
 
 ## 검토 자료
 
-- [연결·수량·정비 공간 보고서](../../_workspace/video-followup/current/review.html)
-- [배관·케이블·지붕 간섭 검사](../../_workspace/video-followup/clearance/review.json)
-- [선택한 상부 연결](../../_workspace/video-followup/controls-final/selected-handoff.png)
-- [선택한 정비 공간](../../_workspace/video-followup/controls-final/service-zone.png)
-- [실제 이동 측정](../../_workspace/video-followup/walk/2026-11-17T08-58-28-456Z/review.html)
-- [연속 영상과 원본 프레임 검증](../../_workspace/video-followup/motion/2026-11-17T10-05-10-311Z/review.html)
+- 연결·수량·정비 공간 보고서 · `_workspace/video-followup/current/review.html`
+- 배관·케이블·지붕 간섭 검사 · `_workspace/video-followup/clearance/review.json`
+- 선택한 상부 연결 · `_workspace/video-followup/controls-final/selected-handoff.png`
+- 선택한 정비 공간 · `_workspace/video-followup/controls-final/service-zone.png`
+- 실제 이동 측정 · `_workspace/video-followup/walk/2026-11-17T08-58-28-456Z/review.html`
+- 연속 영상과 원본 프레임 검증 · `_workspace/video-followup/motion/2026-11-17T10-05-10-311Z/review.html`
 
 ## 남는 한계
 

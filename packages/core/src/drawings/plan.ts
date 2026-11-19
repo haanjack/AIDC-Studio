@@ -251,7 +251,7 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
   // ── services zone (T1, DECISIONS-v2-2 F3b): zone boundary with its mode label, reserve / expansion positions, room partition
   const zone = project.servicesZones?.find((z) => z.hallId === hall.id);
   const reservations = (project.reservations ?? []).filter((r) => r.hallId === hall.id && r.rect.w > 0 && r.rect.d > 0);
-  const ZONE_MODE_KEY = { 'end-band': 'zoneEndBand', 'center-band': 'zoneCenterBand', 'support-hac': 'zoneSupportHac', 'separate-room': 'zoneSeparateRoom' } as const;
+  const ZONE_MODE_KEY = { 'row-ends': 'zoneRowEnds', 'end-band': 'zoneEndBand', 'center-band': 'zoneCenterBand', 'support-hac': 'zoneSupportHac', 'separate-room': 'zoneSeparateRoom' } as const;
   if (zone?.rect && zone.rect.w > 0 && zone.rect.d > 0) {
     const r = R(zone.rect);
     out.push(rect(r.x - 1.4, r.y - 1.4, r.w + 2.8, r.h + 2.8, { fill: 'none', stroke: INK, sw: 0.4, dash: '4 1 0.8 1' }));

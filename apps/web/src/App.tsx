@@ -9,8 +9,9 @@ import { PowerPanel } from './panels/PowerPanel.tsx';
 import { CoolingPanel } from './panels/CoolingPanel.tsx';
 import { NetworkPanel } from './panels/NetworkPanel.tsx';
 import { WorkloadPanel } from './panels/WorkloadPanel.tsx';
-import { ArchitecturePanel } from './panels/ArchitecturePanel.tsx';
-import { CostPanel } from './panels/CostPanel.tsx';
+import {ScalableUnitWorkspace} from './panels/ScalableUnitWorkspace.tsx';
+import {SimulationWorkspace} from './panels/SimulationWorkspace.tsx';
+import {ReportsWorkspace} from './panels/ReportsWorkspace.tsx';
 import { SchedulePanel } from './panels/SchedulePanel.tsx';
 import { DocsPanel } from './panels/DocsPanel.tsx';
 import { CatalogPanel } from './panels/CatalogPanel.tsx';
@@ -27,7 +28,7 @@ import { useT } from './i18n/index.ts';
 import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
-import { ProjectDialogs, ProjectTopbar } from './ui/ProjectMenu.tsx';
+import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar } from './ui/ProjectMenu.tsx';
 import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
@@ -40,15 +41,15 @@ type PageBodyMode = 'scroll' | 'fill';
 // label/title/sub are i18n keys (apps/web/src/i18n/locales/*/shell.ts)
 const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: string; bodyMode: PageBodyMode; render: () => ReactNode }[] = (
   [
-    ['overview', () => <OverviewPanel />], ['architecture', () => <ArchitecturePanel />], ['site', () => <SitePanel />],
+    ['overview', () => <OverviewPanel />], ['architecture', () => <ScalableUnitWorkspace />], ['site', () => <SitePanel />],
     ['layout', () => <LayoutPanel />], ['workload', () => <WorkloadPanel />], ['power', () => <PowerPanel />], ['network', () => <NetworkPanel />], ['cooling', () => <CoolingPanel />],
-    ['cost', () => <CostPanel />], ['schedule', () => <SchedulePanel />], ['drawings', () => <DrawingsPanel />], ['docs', () => <DocsPanel />],
+    ['simulation', () => <SimulationWorkspace />], ['cost', () => <ReportsWorkspace />], ['schedule', () => <SchedulePanel />], ['drawings', () => <DrawingsPanel />], ['docs', () => <DocsPanel />],
     ['catalog', () => <CatalogPanel />],
   ] as [PageId, () => ReactNode][]
-).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: id as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
+).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: (id==='simulation'?'workload':id) as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
 
 const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
-const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'design', cost: 'results', catalog: 'library' };
+const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'overview', architecture: 'configuration', simulation: 'simulation', cost: 'results', catalog: 'library' };
 const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed' };
 
 // Remember panel width and 2D visibility per page.
@@ -112,6 +113,8 @@ export function App() {
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0];
   const activeHallIndex = Math.max(0, project.halls.findIndex((hall) => hall.id === hallId));
 
+  useEffect(()=>{s.view2d.set({theme:theme==='dark'?'dark':'paper'});},[theme]);
+
   useEffect(() => {
     void s.init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,6 +124,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (shortcutBlocked(e) || useSettings.getState().open) return;
       const st = useApp.getState();
+      if (st.bootStatus !== 'ready' || st.projectLoading) return;
       const deviceFocus = useRackDeviceFocus.getState();
       const internalSelection = !!deviceFocus.key && deviceFocus.projectId === st.project.id
         && st.selection.length === 1 && st.selection[0] === deviceFocus.rackId;
@@ -190,7 +194,9 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const summary = analysis?.summary;
+  const summary = s.projectLoading ? undefined : analysis?.summary;
+
+  if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
   return (
     <div className="app" data-navigation={s.navigationMode} style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
@@ -204,22 +210,25 @@ export function App() {
         <button className="btn ghost sm" title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
         <button className="btn ghost sm" title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
+        {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
         {summary && (
           <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} style={{ cursor: 'pointer' }} onClick={() => s.setPage('overview')} title={t('shell.topbar.analysisMs', { ms: s.analysisMs.toFixed(0) })}>
             <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
           </button>
         )}
-        {s.analysisError && <span className="pill bad" title={s.analysisError}><span className="dot" />{t('shell.topbar.engineWaiting')}</span>}
+        {s.analysisError && <button className="pill bad" title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
         {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} />{summary.gpus.toLocaleString()} GPU · {summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
         <span className={`pill ${s.serverOnline ? 'good' : 'warn'}`} title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{s.dirty ? t('shell.topbar.savePending') : s.savedAt ? t('shell.topbar.saved') : s.serverOnline ? t('shell.topbar.server') : t('shell.topbar.local')}
         </span>
         <CollabTopbar />
         <button className="btn sm" onClick={() => void s.save()} title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
+        <ProjectSaveCopyButton />
         <AssistantButton />
         <HelpButton />
       </header>
 
+      {s.projectLoading && <div className="project-loading" role="status" data-project-loading><strong>{t('shell.loading.project', {name:s.projectLoading.name})}</strong><span>{t('shell.loading.wait')}</span></div>}
       {s.atHome ? <HomeScreen /> : (
       <div className={`main ${panelWide && !s.panelCollapsed ? 'wide' : ''} ${s.panelCollapsed ? 'collapsed' : ''}`}>
         <PanelCollapseHandle />
@@ -288,7 +297,7 @@ export function App() {
       <SettingsDialog />
       {analysis3dOpen && <AnalysisWindow />}
 
-      {toast && (
+      {toast && !analysis3dOpen && (
         <div className={`toast ${toast.kind}`} role="status">
           <Icon name={toast.kind === 'error' ? 'error' : toast.kind === 'ok' ? 'check' : 'info'} />
           {toast.text}

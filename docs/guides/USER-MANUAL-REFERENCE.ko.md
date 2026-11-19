@@ -1,5 +1,13 @@
 # 레퍼런스
 
+## 전력 소비·외부 방열
+
+**소비·열수지**는 [EnergyPlus 24.2 공식 칠러 모델](https://github.com/NatLabRockies/EnergyPlus/blob/v24.2.0/doc/engineering-reference/src/simulation-models-encyclopedic-reference/chillers.tex)의 냉각량·전력·응축기 열수지, [LBNL 2013 에너지 예측 실증](https://bies.lbl.gov/publications/demonstration-data-center-energy-use)의 보정 절차, [DOE/LBNL 2017 계측 가이드](https://datacenters.lbl.gov/resources/data-center-metering-and-resource-guide)의 전력 경계를 참고합니다. 엔진 연동이나 실측 보정을 완료했다는 뜻은 아닙니다. 적용한 식·추정한 계수·미구현 범위를 [통합 모델 안내](ENERGY-THERMAL-STUDY.ko.md)에 구분했습니다.
+
+## 수랭 배관망 해석
+
+유량·압력은 [EPANET 2.2 네트워크 모델](https://github.com/USEPA/EPANET2.2/blob/master/User_Manual/docs/3_network_model.rst), CDU 정상 열수지는 [LBNL Modelica Buildings 14.0.0 CDU](https://simulationresearch.lbl.gov/modelica/releases/v14.0.0/help/Buildings_Fluid_DataCenters_CDUs_BaseClasses.html), 난류 마찰은 [Haaland (1983)](https://doi.org/10.1115/1.3240948)을 참고했습니다. 독립 구현이며 원본 엔진 연동은 아닙니다. [수랭 배관망 모델·가정·검증](LIQUID-COOLING-MODEL.ko.md)에 적용 범위를 정리했습니다.
+
 ## 예시 프로젝트의 GPU 규모
 
 예시 프로젝트에서 GPU 모델을 고르면 해당 제조사 자료에 맞는 수량이 표시됩니다. 선택한 GPU 수에 따라 서버와 컴퓨트 랙 수가 계산됩니다.
@@ -36,7 +44,7 @@ DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인�
 
 - **.aidc.json** · 수정 가능한 프로젝트 사본입니다. 홈의 **프로젝트 파일 열기**에서 불러옵니다.
 - **Layout JSON·OpenUSD·GLB** · 장비 배치와 공간을 다른 도구에서 활용하기 위한 모델 파일입니다. GLB는 분석 창에서 선택한 홀을 저장합니다.
-- **PNG·SVG** · PNG는 3D 분석 화면의 이미지입니다. 도면은 시트 내보내기에서 SVG로 받을 수 있습니다.
+- **PNG·SVG** · PNG는 3D 보기 화면의 이미지입니다. 도면은 시트 내보내기에서 SVG로 받을 수 있습니다.
 - **CSV·HTML** · 케이블 스케줄, BOM, 설계서 등 검토하거나 공유할 산출물에 사용됩니다. 서버에서 관리하는 버전과 시설 관측값은 해당 화면에서 따로 확인합니다.
 
 ## 기본 조작

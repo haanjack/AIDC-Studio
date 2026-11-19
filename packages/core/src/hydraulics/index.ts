@@ -1,0 +1,104 @@
+import {findCatalogItem} from '../catalog/catalog.ts';
+import {resolveCatalog,withCatalog} from '../catalog/registry.ts';
+import {pipeVelocityMs} from '../layout/pipes.ts';
+import type {Project} from '../model/types.ts';
+import {buildHydraulicGraph,hydraulicFluid,hydraulicSettings,rackReference} from './network.ts';
+import {transportTemperatures} from './thermal.ts';
+import {pipePressureDropKPa,solveHydraulicGraph} from './solver.ts';
+import type {HydraulicResult,HydraulicSettings,HydraulicLoopResult} from './types.ts';
+export * from './references.ts';export * from './types.ts';export * from './solver.ts';export {DEFAULT_HYDRAULIC_SETTINGS,hydraulicSettings,hydraulicFluid,buildHydraulicGraph} from './network.ts';
+/** Counter-flow epsilon-NTU conductance (kW/K). UA inferred from catalogue Q / rated approach at equal nominal capacities. */
+export function heatExchangerConductance(uaKWK:number,hotCapacityKWK:number,coldCapacityKWK:number):number {
+ if(Math.min(uaKWK,hotCapacityKWK,coldCapacityKWK)<=0)return 0;
+ const min=Math.min(hotCapacityKWK,coldCapacityKWK),ratio=min/Math.max(hotCapacityKWK,coldCapacityKWK),ntu=uaKWK/min;
+ const exp=Math.exp(-ntu*(1-ratio)),epsilon=Math.abs(1-ratio)<1e-8?ntu/(1+ntu):(1-exp)/(1-ratio*exp);
+ return epsilon*min;
+}
+/** Reuses catalogue resolution already active in an analysis worker, including its user library. */
+export function simulateHydraulics(project:Project,hallId:string,input:HydraulicSettings=project.cooling.hydraulics??{}):HydraulicResult {
+ return evaluateHydraulics(project,prepareHydraulics(project,hallId,input));
+}
+/** Fixed-speed hydraulic operating point is independent of load and the thermal boundary (constant fluid properties). */
+export function prepareHydraulics(project:Project,hallId:string,input:HydraulicSettings={}) {
+ const settings=hydraulicSettings({...project.cooling.hydraulics,...input}),fluid=hydraulicFluid(settings),network=buildHydraulicGraph(project,hallId,settings);
+ return {hallId,settings,fluid,...network,solution:solveHydraulicGraph(network.graph,fluid)};
+}
+/** Re-evaluate heat transport at the same operating point; an explicit primary flow replaces the nominal FWS assumption. */
+export function evaluateHydraulics(project:Project,prepared:ReturnType<typeof prepareHydraulics>,primaryFlows?:ReadonlyMap<string,number>,options:{includePipes?:boolean}={}):HydraulicResult {
+ const {hallId,settings,fluid,graph,network,unmappedRackIds,solution}=prepared;
+ const equipment=new Map(project.equipment.map(e=>[e.id,e]));
+ const references=new Map<string,ReturnType<typeof rackReference>>();
+ const reference=(id:string)=>{let r=references.get(id);if(!r){r=rackReference(project,id,fluid,equipment.get(id));references.set(id,r);}return r;};
+ const pumps=graph.edges.flatMap((e,i)=>{
+  if(e.kind!=='pump')return [];
+  const q=Math.max(0,solution.flowLpm[i]),dp=Math.max(0,solution.pressureKPa[e.to]-solution.pressureKPa[e.from]);
+  const power=q*dp/60000;
+  return [{equipmentId:e.equipmentId!,tag:equipment.get(e.equipmentId!)!.tag,flowLpm:q,externalDpKPa:dp,hydraulicKW:power,estimatedInputKW:power/settings.pumpEfficiency,offline:!!e.disabled}];
+ });
+ const componentOf=new Map<number,number>();solution.components.forEach((component,i)=>component.forEach(node=>componentOf.set(node,i)));
+ const loops:HydraulicLoopResult[]=[];
+ for(const [ci,component] of solution.components.entries()){
+  const rackEdges=graph.edges.filter(e=>e.kind==='rack'&&componentOf.get(e.from)===ci);
+  const pumpEdges=graph.edges.filter(e=>e.kind==='pump'&&componentOf.get(e.from)===ci&&!e.disabled);
+  if(!rackEdges.length)continue;
+  const rackIds=rackEdges.map(e=>e.equipmentId!),cduIds=pumpEdges.map(e=>e.equipmentId!),loopPumps=pumps.filter(p=>cduIds.includes(p.equipmentId));
+  const flowing=rackEdges.filter(e=>!e.disabled&&Math.abs(solution.flowLpm[graph.edges.indexOf(e)])>1e-4);
+  const rackHeat=flowing.reduce((sum,e)=>sum+reference(e.equipmentId!).heatKW,0);
+  const heatKW=rackEdges.reduce((sum,e)=>sum+reference(e.equipmentId!).heatKW,0);
+  const pumpHeatKW=loopPumps.reduce((sum,p)=>sum+p.hydraulicKW,0),transportedHeatKW=rackHeat+pumpHeatKW;
+  const flowLpm=loopPumps.reduce((sum,p)=>sum+p.flowLpm,0),capacity=flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
+  let ratedKW=0,conductance=0,primaryCapacity=0;
+  for(const pump of loopPumps){if(pump.flowLpm<1e-4)continue;const item=findCatalogItem(equipment.get(pump.equipmentId)!.catalogId)!;
+   const rated=item.cdu?.ratedKW??item.capacity?.coolingKW??0,approach=item.cdu?.ratedApproachK??5;
+   const primary=(primaryFlows?primaryFlows.get(pump.equipmentId)??0:item.capacity?.liquidFlowLpm??rated*1.5)*.997*4.18/60,secondary=pump.flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
+   ratedKW+=rated;primaryCapacity+=primary;conductance+=heatExchangerConductance(rated/Math.max(.1,approach),secondary,primary);
+  }
+  const primaryLimit=primaryCapacity*Math.max(0,project.cooling.fwsReturnC-project.cooling.fwsSupplyC),capacityKW=Math.min(ratedKW,primaryLimit);
+  const noFlow=capacity<1e-8||conductance<1e-8,over=transportedHeatKW>capacityKW+1e-6;
+  const minimumSupply=noFlow?null:project.cooling.fwsSupplyC+transportedHeatKW/conductance-transportedHeatKW/capacity;
+  const supplyC=noFlow||over?null:Math.max(project.cooling.tcsSupplyC,minimumSupply!),returnC=supplyC===null?null:supplyC+transportedHeatKW/capacity;
+  loops.push({id:`loop-${ci}`,rackIds,cduIds,heatKW,transportedHeatKW,uncooledHeatKW:heatKW-rackHeat+Math.max(0,transportedHeatKW-capacityKW),flowLpm,supplyC,returnC,capacityKW,
+   thermalStatus:noFlow?'no-flow':over?'over-capacity':supplyC!>project.cooling.tcsSupplyC+1?'warm-supply':'ok',
+   heatBalanceResidualKW:supplyC===null||returnC===null?null:transportedHeatKW-capacity*(returnC-supplyC)});
+ }
+ const transported=transportTemperatures(graph,solution,fluid,loops,new Map(graph.edges.filter(e=>e.kind==='rack').map(e=>[e.equipmentId!,reference(e.equipmentId!).heatKW])));
+ const rackEdges=new Map(graph.edges.flatMap((e,i)=>e.kind==='rack'?[[e.equipmentId!,{e,i}] as const]:[]));
+ const rackIds=[...rackEdges.keys(),...unmappedRackIds];
+ const racks:HydraulicResult['racks']=rackIds.map(id=>{
+  const ref=reference(id),entry=rackEdges.get(id),q=entry?Math.abs(solution.flowLpm[entry.i]):0;
+  const loop=loops.find(loop=>loop.rackIds.includes(id)),supplyC=q>1e-4&&entry?transported.temperature[entry.e.from]:null;
+  const ratio=ref.requiredFlowLpm>0?q/ref.requiredFlowLpm:1;
+  return {equipmentId:id,tag:ref.equipment.tag,podId:ref.equipment.podId,heatKW:ref.heatKW,requiredFlowLpm:ref.requiredFlowLpm,flowLpm:q,flowRatio:ratio,
+   dpKPa:entry?Math.abs(solution.pressureKPa[entry.e.from]-solution.pressureKPa[entry.e.to]):0,supplyC,
+   returnC:q>1e-4&&entry?transported.temperature[entry.e.to]:null,
+   status:settings.closedRackIds.includes(id)?'closed':!entry||q<1e-4?'isolated':loop?.thermalStatus==='over-capacity'?'thermal-limit':ratio<.95?'low-flow':'ok'};
+ });
+ const edgeIndexesByRun=new Map<string,number[]>();
+ graph.edges.forEach((e,i)=>{for(const id of e.runIds??[])edgeIndexesByRun.set(id,[...(edgeIndexesByRun.get(id)??[]),i]);});
+ const loopByComponent=new Map(loops.map(loop=>[Number(loop.id.slice(5)),loop]));
+ const rackById=new Map(racks.map(rack=>[rack.equipmentId,rack]));
+ const pipes:HydraulicResult['pipes']=options.includePipes===false?[]:network.runs.map(run=>{
+  const indexes=edgeIndexesByRun.get(run.id)??[];
+  const q=indexes.length?Math.max(...indexes.map(i=>Math.abs(solution.flowLpm[i]))):0;
+  const loop=indexes.length?loopByComponent.get(componentOf.get(graph.edges[indexes[0]].from)!):undefined;
+  const rack=run.equipmentId?rackById.get(run.equipmentId):undefined;
+  const segments=indexes.map(i=>{const edge=graph.edges[i],flow=solution.flowLpm[i];return {a:graph.nodes[edge.from].position,b:graph.nodes[edge.to].position,dnMM:edge.dnMM!,flowLpm:Math.abs(flow),relativePressureKPa:solution.pressureKPa[edge.from],temperatureC:transported.temperature[flow>=0?edge.from:edge.to],velocityMs:pipeVelocityMs(Math.abs(flow),edge.dnMM!)};});
+  return {runId:run.id,segments,flowLpm:q,velocityMs:Math.max(0,...segments.map(s=>s.velocityMs)),frictionDpKPa:indexes.reduce((sum,i)=>{const e=graph.edges[i];return sum+Math.abs(pipePressureDropKPa(solution.flowLpm[i],e.lengthM!,e.dnMM!,fluid,e.minorK));},0),
+   relativePressureKPa:indexes.length?solution.pressureKPa[graph.edges[indexes[0]].from]:0,
+   temperatureC:run.system==='tcs-supply'?(rack?.supplyC??loop?.supplyC??null):(rack?.returnC??loop?.returnC??null),system:run.system,points:run.points,dnMM:run.dnMM};
+ });
+ const warnings:HydraulicResult['warnings']=[];
+ const add=(code:string,ids:string[])=>{if(ids.length)warnings.push({code,equipmentIds:ids,count:ids.length});};
+ add('low-flow',racks.filter(r=>r.status==='low-flow').map(r=>r.equipmentId));add('isolated',racks.filter(r=>r.status==='isolated').map(r=>r.equipmentId));
+ add('closed',racks.filter(r=>r.status==='closed'&&r.heatKW>0).map(r=>r.equipmentId));add('thermal-limit',loops.filter(l=>l.thermalStatus==='over-capacity').flatMap(l=>l.rackIds));
+ add('warm-supply',loops.filter(l=>l.thermalStatus==='warm-supply').flatMap(l=>l.rackIds));add('velocity',pipes.filter(p=>p.velocityMs>2.4).map(p=>p.runId));
+ if(!transported.converged)warnings.push({code:'thermal-not-converged',equipmentIds:[],count:1});
+ add('temperature',racks.filter(r=>r.returnC!==null&&r.returnC>(findCatalogItem(equipment.get(r.equipmentId)!.catalogId)?.liquidInterface?.maxFluidC??65)).map(r=>r.equipmentId));
+ if(!solution.converged)warnings.push({code:'not-converged',equipmentIds:[],count:1});
+ return {hallId,model:'steady-tcs-1d',settings,fluid,converged:solution.converged,iterations:solution.iterations,maxMassResidualLpm:solution.maxMassResidualLpm,racks,pumps,pipes,loops,warnings,
+  assumptions:['derived-pipe-connectivity','coincident-routes-merged-largest-bore','estimated-pump-curve','lumped-rack-resistance',primaryFlows?'solved-primary-flow':'nominal-primary-flow','perfectly-mixed-CDU-group','constant-fluid-properties','steady-state-no-control-transient','no-3d-coldplate-cfd'],
+  totalFlowLpm:pumps.reduce((s,p)=>s+p.flowLpm,0),heatKW:racks.reduce((s,r)=>s+r.heatKW,0),estimatedPumpKW:pumps.reduce((s,p)=>s+p.estimatedInputKW,0)};
+}
+export function analyzeHydraulics(project:Project,hallId:string,settings?:HydraulicSettings):HydraulicResult {
+ return withCatalog(resolveCatalog(project),()=>simulateHydraulics(project,hallId,settings));
+}

@@ -161,7 +161,7 @@ export function buswayParts(prims: readonly Prim[]): MeshPart[] {
 /** radial segments of pipe tubes: a multiple of 4 puts vertices on both cross-section axes (vertex AABB = ±r) */
 export const PIPE_RADIAL_SEGMENTS = 16;
 
-/** TCS pipes (open tubes, radius halfW) and fittings (valve bodies). Materials: 'supply', 'return', 'fitting'. */
+/** TCS pipes (closed tubes, radius halfW) and fittings (valve bodies). Materials: 'supply', 'return', 'fitting'. */
 export function pipeParts(prims: readonly Prim[]): MeshPart[] {
   const out: MeshPart[] = [];
   for (const p of byEmitter(prims, 'pipe', 'fitting')) {
@@ -171,7 +171,7 @@ export function pipeParts(prims: readonly Prim[]): MeshPart[] {
     }
     const len = Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z);
     if (len < EPS) continue;
-    const g = new THREE.CylinderGeometry(p.halfW, p.halfW, len, PIPE_RADIAL_SEGMENTS, 1, true);
+    const g = new THREE.CylinderGeometry(p.halfW, p.halfW, len, PIPE_RADIAL_SEGMENTS, 1, false);
     const axis = barAxis(p);
     if (axis === 'x') g.rotateZ(Math.PI / 2);
     else if (axis === 'y') g.rotateX(Math.PI / 2);

@@ -13,8 +13,9 @@ import { Icon } from './icons.tsx';
 /** true while the server is online and someone else holds the current project's edit lock */
 export function useReadOnly(): boolean {
   const serverOnline = useApp((s) => s.serverOnline);
+  const loading = useApp((s) => !!s.projectLoading || s.bootStatus !== 'ready');
   const other = useCollab((s) => !!s.lock && !s.mine);
-  return serverOnline && other;
+  return loading || (serverOnline && other);
 }
 
 /** controls that stay usable in read-only mode: explicit opt-outs, tab strips, search boxes, disclosure summaries */

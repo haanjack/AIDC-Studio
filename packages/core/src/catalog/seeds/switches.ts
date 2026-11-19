@@ -24,6 +24,25 @@ const SW = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'vendor' | 'model
 
 export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
+    id:'arista-7816lr4-576x800', vendor:'Arista', model:'7816LR4 (576×800G)', name:'Arista 7816LR4 AI Spine (576×800G)',
+    description:'7800R4 modular AI Spine, populated 16-slot chassis, 576 logical 800G ports. Used for the AMD–Arista Figure 11 port budget.',
+    switch:{fabric:'roce-generic-800',ports:576,portGbps:800,rackUnits:32,role:'spine'},
+    dims:{w:0.441,d:0.94,h:1.413},weightKg:683,
+    power:{nameplateKW:28.074,typicalKW:20,idleKW:10,peakKW:28.074,feeds:2,voltageV:230},
+    cooling:{liquidFraction:0,airflowM3s:1.285,liquidFlowLpm:0,maxInletC:35},
+    cost:{capexUSD:1_500_000,installHours:24,leadTimeWeeks:24},source:'public-spec',
+    notes:'Public datasheet: 576×800G, 32RU, dimensions, full-system mass and 28,074W maximum consumption. Typical/idle power, price, installation and lead time are planning estimates. Exact line-card/optic BOM and MRC performance are not modelled.',
+    links:[{label:'Arista 7800R4 datasheet',url:'https://www.arista.com/assets/data/pdf/Datasheets/7800R4-Series-AI-Spine-Datasheet.pdf'}],
+  }),
+  SW({
+    id:'generic-th6-512x200',vendor:'Generic (Broadcom)',model:'TH6 (512×200G logical)',name:'Generic TH6 (512×200G, 102.4T)',
+    description:'Logical 200G breakout view of a 102.4T 7060XE7-class switch for the AMD–Arista eight-plane port budget.',
+    switch:{fabric:'roce-generic-800',ports:512,portGbps:200,rackUnits:4,role:'any'},
+    power:{nameplateKW:4,typicalKW:2.6,idleKW:1.1,peakKW:4.2,feeds:2,voltageV:230},
+    weightKg:45,cost:{capexUSD:180_000,installHours:6,leadTimeWeeks:20},source:'estimate',
+    notes:'512 logical 200G ports preserve 102.4Tb/s aggregate bandwidth. Generic planning class, not an exact Arista SKU/optic BOM. Rack units, power and cost are estimates.',
+  }),
+  SW({
     id: 'generic-roce-800', vendor: 'Generic', model: '51.2T 800G ×64', name: 'Generic 51.2T Ethernet (800GbE ×64)',
     description: 'Merchant-silicon 51.2 Tb/s Ethernet switch (Tomahawk 5 / Silicon One G200 class), 64 × 800G OSFP, 2RU, RoCEv2 with standard congestion control — default box of the roce-generic-800 fabric.',
     switch: { fabric: 'roce-generic-800', ports: 64, portGbps: 800, rackUnits: 2, role: 'any' },
@@ -141,6 +160,14 @@ const NIC = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'vendor' | 'mode
   power: { nameplateKW: (o.nic?.wattsMax ?? 0) / 1000, typicalKW: (o.nic?.wattsTypical ?? 0) / 1000, idleKW: (o.nic?.wattsTypical ?? 0) / 2000, peakKW: (o.nic?.wattsMax ?? 0) / 1000, feeds: 0, voltageV: 12 },
   asset: { color: '#1f3b2b' },
   ...o,
+});
+
+const aiSpine = SWITCH_CATALOG.find(item=>item.id==='arista-7816lr4-576x800')!;
+SWITCH_CATALOG.push({
+  ...aiSpine,id:'generic-ai-spine-2304x200',vendor:'Generic',model:'Modular AI Spine (2304×200G logical)',name:'Modular AI Spine (2304×200G, 460.8T)',
+  switch:{...aiSpine.switch!,ports:2304,portGbps:200},source:'estimate',
+  description:'Logical 200G port-budget proxy for the 7800R4 extension of the eight-plane Helios design.',
+  notes:'Derived port budget: 576×800G divided into 2304×200G. Chassis envelope and power inherited from the 7816LR4 reference. Exact port breakout/line-card/optic interoperability is not validated. This represents the whitepaper extension limit, not a production-ready BOM.',
 });
 
 export const NIC_CATALOG: CatalogItem[] = [

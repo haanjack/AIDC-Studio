@@ -33,7 +33,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
   if(jacket&&group.localConnectionKey&&jacket.localCord?.id!==JSON.stringify([group.rackId,group.localConnectionKey]))bucket.unresolvedLocalConnections.add(group.localConnectionKey);
   if(jacket&&!drawnJackets.has(jacket.key)){
    drawnJackets.add(jacket.key);
-   bucket.jackets++;if(jacket.logicalAddresses.length>1)bucket.sharedCages++;if(!jacket.managerFits)bucket.managerOverflows++;if(!jacket.roofFits)bucket.roofOverflows++;if(jacket.serviceFits===false)bucket.serviceOverflows++;if(jacket.roofRoute)bucket.roofPlannedCount++;if(jacket.serviceArcHandleM)bucket.serviceArcCount++;
+   bucket.jackets++;if(jacket.logicalAddresses.length>1)bucket.sharedCages++;if(!jacket.managerFits)bucket.managerOverflows++;if(!jacket.roofFits)bucket.roofOverflows++;if(jacket.serviceFits===false)bucket.serviceOverflows++;if(jacket.group.routing==='overhead'&&jacket.roofRoute?.fits)bucket.roofPlannedCount++;if(jacket.serviceArcHandleM)bucket.serviceArcCount++;
    if(jacket.unresolvedLocalCollector)bucket.unresolvedLocalCollectors.push({port:jacket.group.port??jacket.group.label,connectionKeys:[...jacket.localConnectionKeys!],reason:'shared-cage-breakout',handoff:'unbound-representative-route'});
    if(jacket.serviceRoute){bucket.networkRoutes++;if(jacket.serviceFits===false)bucket.networkRouteFailures++;bucket.networkBandWidthM=Math.max(bucket.networkBandWidthM,jacket.serviceRoute.bandWidthM);}
    if(jacket.fanFits!==undefined){bucket.plannedFans++;if(!jacket.fanFits)bucket.fanFailures++;}bucket.maximumServiceColumns=Math.max(bucket.maximumServiceColumns,jacket.serviceColumns??0);

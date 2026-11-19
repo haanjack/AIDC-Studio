@@ -165,7 +165,7 @@ Do not mark delivery complete from scaffolding, syntax checks or a different ren
 - Supporting fix `5860e06`: first-edit autosaves now await the outstanding edit-lock acquisition before
   capturing save headers. The actual colour-editor review exposed a self-lock race; a focused API
   test checks no premature request and the final token/base revision. Existing lock conflict rules remain.
-- Reference inspection: the official DSX article links the user's `Odve87ieiYE` video and publishes
+- Reference inspection: NVIDIA's [facility design article](../../README.md#third-party-content-and-provenance) links the user's `Odve87ieiYE` video and publishes
   an associated 5.4054-second local-review clip. Decoded actual frames with HTTP byte-range seeking;
   the tool rejects a decoded time more than 0.12 s from the requested shot (an initial stale-frame run
   is not accepted). Verified evidence: `_workspace/reference-frames/2026-11-13T14-37-33-444Z/`;

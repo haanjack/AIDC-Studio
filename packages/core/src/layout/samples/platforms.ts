@@ -21,9 +21,10 @@ export const AIR_EIA_NPU_RACKS = ['intel-gaudi3-air-4x', 'rebellions-atom-max-8x
 /** Air-cooled UBB8 node racks (the liquid MI355X rack is excluded). */
 export const AIR_UBB8_RACKS = ['amd-mi300x-air-4x', 'amd-mi325x-air-3x', 'amd-mi350x-air-3x', 'amd-mi355x-air-2x', 'amd-mi355x-air-4x'];
 /** Liquid-cooled 19-inch UBB8 node racks. */
-export const DLC_UBB8_RACKS = ['amd-mi355x-dlc-4x','amd-mi355x-dlc-8x', 'amd-mi355x-dlc-1x'];
+export const MI355X_DLC_DEFAULT_RACK = 'amd-mi355x-dlc-8x';
+export const DLC_UBB8_RACKS = [MI355X_DLC_DEFAULT_RACK, 'amd-mi355x-dlc-4x', 'amd-mi355x-dlc-1x'];
 /** Wide-rack rack-scale vendor instance. */
-export const WIDE_RACK_SCALE = ['amd-helios-mi455x'];
+export const WIDE_RACK_SCALE = ['amd-helios-mi455x', 'amd-helios-mi455x-2nic'];
 /**
  * Pod of the vendor sample (the pre-P4 reference deployment unit): 2 × 12 rack-scale systems, 24 ft DU pitch, row-start CDUs,
  * vendor scale-out switch. Kept byte-identical so the vendor sample project and its goldens do not move.
@@ -44,6 +45,7 @@ export const VENDOR_RACKSCALE_POD: PodTemplate = {
 
 /** Aux fabrics of the vendor sample (front-end / storage / OOB switch instances the sample project also stores in `network`). */
 export const VENDOR_SAMPLE_FABRICS: Required<FabricOptions> = {
+  scaleOut: { planes: 1 },
   frontend: { enabled: true, switchCatalogId: 'nvidia-sn5400', oversubscription: 2 },
   storage: { enabled: true, switchCatalogId: 'nvidia-sn5400', oversubscription: 1 },
   oob: { enabled: true, switchCatalogId: 'nvidia-sn2201' },

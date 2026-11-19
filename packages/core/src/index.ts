@@ -26,7 +26,9 @@ export * from './layout/templates/index.ts';
 export * from './layout/templates/eligibility.ts'; // stream D (P4): slot eligibility by declared standards, draft visibility, sidecar sizing
 export * from './layout/samples/index.ts'; // stream D (P4): vendor sample projects ("NVIDIA reference")
 export * from './layout/samples/gpuExamples.ts';
+export { MI355X_DLC_DEFAULT_RACK } from './layout/samples/platforms.ts';
 export * from './engines/index.ts';
+export * from './engines/storage.ts';
 // Power-budget solver: exported HERE and never from engines/index.ts — it imports layout/autosize.ts,
 // and layout already imports engines, so re-exporting it there would close an engines → layout → engines cycle.
 export * from './engines/powerBudget.ts';
@@ -51,6 +53,7 @@ export * from './layout/serverChassis.ts';
 export * from './layout/compactServerChassis.ts';
 export * from './layout/rackCoolantExterior.ts';
 export * from './layout/rackCoolantConnections.ts';
+export * from './layout/cduPorts.ts';
 export {clearanceZones} from './engines/space.ts';
 // halls lifecycle (add / rename / duplicate / remove) + IP allocation map
 export * from './layout/halls.ts';
@@ -93,8 +96,10 @@ export * from './layout/samples/showcase.ts';
 export * from './export/topology.ts';
 
 export * from './facility/equipment.ts';
+export * from './facility/connections.ts';
 export * from './facility/sketch.ts';
 export * from './facility/view.ts';
+export * from './facility/siteEditing.ts';
 export * from './layout/electricalRooms.ts';
 export * from './planning/types.ts';
 export * from './planning/facility.ts';
@@ -112,3 +117,10 @@ export * from './export/nativeView.ts';
 export { hallHeightProfile } from './scene/heightProfile.ts';
 export * from './export/nativeField.ts';
 export * from './export/nativeReflections.ts';
+export * from './hydraulics/index.ts';
+export * from './energy/index.ts';
+export * from './layout/aisles.ts';
+export * from './planning/scalableUnits.ts';
+export * from './planning/mixedScalableUnits.ts';
+export * from './planning/scalableUnitBom.ts';
+export * from './planning/vendorSuBom.ts';

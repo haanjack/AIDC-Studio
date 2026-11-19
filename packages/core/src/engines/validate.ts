@@ -5,6 +5,7 @@ import { powerNodeAsset } from '../operations/assets.ts';
 import { SHARED_WALL_SEPARATION_M } from './powerPaths.ts';
 import { instanceRect, rectContains, rectsOverlap } from '../model/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { nicPlaneCount, physicalPlaneCount } from './radix.ts';
 import type {
   CostAnalysis,
   Issue,
@@ -25,6 +26,7 @@ import { coolingLoopIssues, coolingLoopsFor } from '../layout/coolingPlacement.t
 import { shareIssues } from '../workload/shares.ts'; // T6: workload-share-over
 import { inferenceExpertCollectiveGpus, inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
 import { standardsCheckIssues } from './standardsChecks.ts'; // stream C (P3): RK / PW / CL / NW / FC parameter checks
+import {aisleIssues} from '../layout/aisles.ts';
 
 interface Inputs {
   space: SpaceAnalysis[];
@@ -220,6 +222,22 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     else if (ih.nearReach > 0) add({ id: `network-cluster-reach-near-${c.id}`, severity: 'warning', domain: 'network', message: `${c.name}: 홀 간 트렁크 ${ih.nearReach}개가 도달 거리의 90 %를 넘습니다 (최대 ${ih.maxTrunkM} m / ${ih.reachM} m, NVIDIA DU-10438 계획 한계).`, messageEn: `${c.name}: ${ih.nearReach} inter-hall trunks exceed 90 % of the cable reach (longest ${ih.maxTrunkM} m of ${ih.reachM} m; NVIDIA DU-10438 planning limit).` });
   }
   const so = project.network.scaleOut;
+  const planes = physicalPlaneCount(so.planes);
+  const breakout = nicPlaneCount(so.planesPerNic);
+  if (so.planesPerNic !== undefined && ![1,2,4].includes(so.planesPerNic) || planes % breakout !== 0) add({id:'network-plane-breakout',severity:'error',domain:'network',message:'NIC별 평면 수는 1·2·4 중 하나이며 전체 평면 수를 나누어야 합니다.',messageEn:'Planes per NIC must be 1, 2 or 4 and divide the total plane count.'});
+  if (so.planes !== undefined && (!Number.isInteger(so.planes) || so.planes < 1 || so.planes > 8)) add({ id: 'network-plane-count', severity: 'error', domain: 'network', message: '독립 네트워크 평면 수는 1~8의 정수여야 합니다.', messageEn: 'Independent network planes must be an integer from 1 to 8.' });
+  if (planes > 1) {
+    if (ctx.placed.some((p) => p.item.compute && p.item.compute.gpus > 0 && (p.item.compute.scaleOutPortsPerGpu * breakout < planes || p.item.compute.scaleOutPortsPerGpu * breakout % planes !== 0))) add({ id: 'network-plane-nics', severity: 'error', domain: 'network', message: 'GPU의 NIC·분할 채널 수가 평면 수로 나누어지지 않습니다.', messageEn: 'GPU NIC channels must divide evenly across the physical planes.' });
+    const leaf = findCatalogItem(so.switchCatalogId), spine = so.spineSwitchCatalogId && findCatalogItem(so.spineSwitchCatalogId);
+    if (so.spineSwitchCatalogId && (!spine || spine.switch?.portGbps !== leaf?.switch?.portGbps)) add({id:'network-spine-speed',severity:'error',domain:'network',message:'Spine과 Leaf의 논리 포트 속도가 같아야 합니다.',messageEn:'Spine and leaf logical port speeds must match.'});
+    if (project.clusters?.some((c) => c.hallIds.length > 1)) add({ id: 'network-plane-interhall', severity: 'error', domain: 'network', message: '독립 평면의 홀 간 연결은 아직 지원하지 않습니다. 클러스터를 홀별로 나누세요.', messageEn: 'Inter-hall joins for independent planes are not supported. Split clusters per hall.' });
+    if (so.fabric === 'drivenets-fse') add({ id: 'network-plane-fabric', severity: 'error', domain: 'network', message: '독립 평면은 Clos 패브릭에서만 지원합니다.', messageEn: 'Independent planes currently require a Clos fabric.' });
+  }
+  const suppliedHalls = project.halls.filter((h) => ctx.byHall.has(h.id));
+  if (suppliedHalls.length && suppliedHalls.every((h) => (h.facilityPowerBudgetKW ?? 0) > 0)) {
+    const supplyKW = suppliedHalls.reduce((sum, h) => sum + h.facilityPowerBudgetKW!, 0);
+    if (r.power.facilityKW > supplyKW) add({ id: 'power-supply-budget', severity: 'error', domain: 'power', message: `예상 시설 소비전력 ${kw(r.power.facilityKW)}가 계획 공급 용량 ${kw(supplyKW)}를 초과합니다.`, messageEn: `Estimated facility consumption ${kw(r.power.facilityKW)} exceeds the planned supply capacity ${kw(supplyKW)}.`, refs: suppliedHalls.map((h) => h.id) });
+  }
   if (so.oversubscription > 1 && ctx.gpus > 0) add({ id: 'network-oversub', severity: 'warning', domain: 'network', message: `Scale-out 오버서브스크립션 ${so.oversubscription}:1 — 대규모 학습의 집합 통신 효율이 저하됩니다 (효율 ${(r.network.commEfficiency * 100).toFixed(0)}%).`, messageEn: `Scale-out oversubscription ${so.oversubscription}:1 — collective-communication efficiency of large training jobs degrades (efficiency ${(r.network.commEfficiency * 100).toFixed(0)} %).` });
   const nic = ctx.gpuRack?.compute?.scaleOutPortGbps ?? 0;
   const sw = r.network.fabrics.find((f) => f.name.startsWith('Scale-out'));
@@ -333,6 +351,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   // ── layout (S1, PROPOSAL-v2 §3.1 Phase A): generated geometry must stay inside the hall; skipped for reference-CFD projects ──
   if (project.purpose !== 'reference-cfd') {
     for (const hall of project.halls) {
+      for(const issue of aisleIssues(project,hall))add(issue);
       const hallRect = { x: 0, y: 0, w: hall.width, d: hall.depth };
       const items = ctx.byHall.get(hall.id) ?? [];
       const byId = new Map(items.map((p) => [p.e.id, p]));

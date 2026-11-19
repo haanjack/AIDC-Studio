@@ -1,3 +1,4 @@
+import {HydraulicsPanel} from './HydraulicsPanel.tsx';
 // stream E (P5, proposal §6.1): liquid / air standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
 import { ThermalExperiments } from './ThermalExperiments.tsx';
@@ -57,7 +58,7 @@ export { COOLING_PLACEMENT_ANCHOR, isCoolingPlacementIssue, openCoolingPlacement
 
 // ───────────────────────────── panel ─────────────────────────────
 
-export function CoolingPanel() {
+export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'}={}) {
   const t = useT();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
@@ -82,6 +83,7 @@ export function CoolingPanel() {
     if (typeof location !== 'undefined' && location.hash === `#${COOLING_PLACEMENT_ANCHOR}`) setTimeout(scrollToPlacement, 120);
   }, []);
 
+  if(mode==='cfd')return <><CfdSection hall={hall}/><ThermalExperiments/><VisualSection hall={hall}/></>;
   return (
     <div>
       <div data-task-primary="cooling">
@@ -160,9 +162,7 @@ export function CoolingPanel() {
         }}
       />
 
-      <CfdSection hall={hall} />
-      <ThermalExperiments />
-      <VisualSection hall={hall} />
+
       <Section title={t('standards.ui.checks.title')}>
         <div className="card" data-cooling-standards-checks><StandardsChecksView families={['liquid', 'air']} /></div>
       </Section>
@@ -257,11 +257,13 @@ function PlacementSection({ hall, draft, setDraft, topoOption }: { hall: Hall; d
   // fix v2 2차 (QA): never apply a cooling-only regeneration whose report has errors (per-pod / in-row placed 2 of 10 CRAHs)
   const needsRegen = report.ok && (!!report.rep.requiresRegenerate || report.rep.issues.some((i) => i.severity === 'error'));
   const applyRegen = () => {
+    if(hall.mixedScalableUnitLayout){useApp.getState().notify(t('workflow.integration.su.useMixed'),'info');useApp.getState().setPage('architecture');return;}
     const opts = structuredClone(draft);
     if (!update((d) => Object.assign(d, regenerateHallWithCooling(topoOption && topoOption !== 'rdhx' ? stripRdhxDoors(d, hall.id) : d, hall.id, opts)))) return;
     setAppliedAt(Date.now());
   };
   const apply = () => {
+    if(hall.mixedScalableUnitLayout){useApp.getState().notify(t('workflow.integration.su.useMixed'),'info');useApp.getState().setPage('architecture');return;}
     if (needsRegen) return;
     const opts = structuredClone(draft);
     update((d) => {

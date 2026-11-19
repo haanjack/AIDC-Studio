@@ -65,7 +65,7 @@ for an executed Unreal application.
 - Reference videos supplied by the user:
   `https://www.youtube.com/watch?v=TRc0z_qcze0` and
   `https://www.youtube.com/watch?v=Odve87ieiYE`.
-  Search linked the latter to NVIDIA's DSX article and its published stills. Full-shot access and
+  Search linked the latter to NVIDIA's facility design article and its published stills. Full-shot access and
   timestamps have not yet been verified; no visual-equivalence claim is supported yet.
 
 ## Engine alternatives under discussion
@@ -108,7 +108,7 @@ required; retain unresolved differences rather than lowering the acceptance targ
 - [Interchange import reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/interchange-import-reference-in-unreal-engine)
 - [Unreal Path Tracer](https://dev.epicgames.com/documentation/en-us/unreal-engine/path-tracer-in-unreal-engine)
 - [Pixel Streaming](https://dev.epicgames.com/documentation/unreal-engine/pixel-streaming-in-unreal-engine)
-- [NVIDIA DSX article](https://blogs.nvidia.com/blog/omniverse-dsx-blueprint/)
+- [NVIDIA facility design article reference](../../README.md#third-party-content-and-provenance)
 - [Godot license](https://godotengine.org/license/)
 - [Godot renderer comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
 - [Babylon.js specifications](https://www.babylonjs.com/specifications/)

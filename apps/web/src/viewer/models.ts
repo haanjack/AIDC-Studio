@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {rackSlotMap,rackDeviceLayout,findCatalogItem,type CatalogItem,type RackSlotMap} from '@aidc/core';
+import {cduLocalPorts,rackSlotMap,rackDeviceLayout,findCatalogItem,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import { mechFrontTexture, rackFrontTexture, rackRearTexture, sidePanelTexture, grilleTexture, type RackFaceKind } from './textures.ts';
 import { isModelAllowed } from './modelIndex.ts';
 import type {RackBlankingLayout} from './rackBlanking.ts';
@@ -186,15 +186,11 @@ function mechModel(item: CatalogItem): EquipmentModel {
   }
   parts.push({geometry:mergeGeometries(relief),material:mat('mech-relief',()=>new THREE.MeshStandardMaterial({color:0x8f969e,roughness:.5,metalness:.45})),tint:false,castShadow:true});
   if (kind === 'cdu') {
-    const blue = mat('pipe-blue', () => new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.3, metalness: 0.4 }));
-    const red = mat('pipe-red', () => new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.3, metalness: 0.4 }));
-    const pipe = (x: number, z: number) => {
-      const g = new THREE.CylinderGeometry(0.07, 0.07, 0.5, 16);
-      g.translate(x, h + 0.25, z);
-      return g;
-    };
-    parts.push({ geometry: mergeGeometries([pipe(-w * 0.25, d * 0.15), pipe(-w * 0.25, -d * 0.15)]), material: blue, tint: false, castShadow: false });
-    parts.push({ geometry: mergeGeometries([pipe(w * 0.25, d * 0.15), pipe(w * 0.25, -d * 0.15)]), material: red, tint: false, castShadow: false });
+    for(const port of cduLocalPorts(item.dims)){
+      const height=port.tip.z-port.base.z,g=new THREE.CylinderGeometry(port.radiusM,port.radiusM,height,16);
+      g.translate(port.base.x,port.base.z+height/2,-port.base.y);g.userData.cduPort=port;
+      parts.push({geometry:g,material:mat(`cdu-${port.id}`,()=>new THREE.MeshStandardMaterial({color:port.circuit==='fws'?'#87939f':port.direction==='supply'?'#216dcc':'#c52f32',roughness:.3,metalness:.4})),tint:false,castShadow:false});
+    }
   }
   return { parts, source: 'procedural', dims: { w, d, h } };
 }

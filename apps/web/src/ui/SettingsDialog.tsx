@@ -35,7 +35,7 @@ export function SettingsDialog() {
   if (!open) return null;
   // Native modal dialogs occupy the browser top layer. Keep settings inside that layer when
   // opened from the 3D toolbar, otherwise the visible controls would be inert behind the viewer.
-  const analysis = document.querySelector<HTMLElement>('[data-analysis-window][open]');
+  const analysis = document.querySelector<HTMLElement>('[data-analysis-window][open] [data-analysis-workspace]');
   return analysis ? createPortal(<SettingsBody />, analysis) : <SettingsBody />;
 }
 

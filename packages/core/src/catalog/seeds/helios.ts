@@ -87,3 +87,16 @@ export const HELIOS_CATALOG: CatalogItem[] = [
     ],
   },
 ];
+
+/** Two-NIC variant used by the AMD–Arista dual-plane reference; the original three-NIC item stays available. */
+const helios = HELIOS_CATALOG[0];
+HELIOS_CATALOG.push({
+  ...helios,
+  id: 'amd-helios-mi455x-2nic',
+  model: 'Helios (72× MI455X, 2 NIC/GPU)',
+  name: 'AMD Helios rackscale (72× MI455X, dual-plane)',
+  compute: { ...helios.compute!, scaleOutPortsPerGpu: 2, railsPerNode: 8, memBandwidthGBps: 23300 },
+  source: 'estimate',
+  notes: 'Public AMD specifications: 72 × MI455X, 18 × 4-GPU trays, 432 GB HBM4 and 23.3 TB/s memory bandwidth per GPU, 72-GPU UALoE domain. AMD–Arista dual-plane reference: 144 × 800G NICs (2/GPU), 4 rails per plane per compute tray. Editable planning inputs inherited from the original rack profile: 245 kW nameplate / 225 kW typical, 385 L/min coolant, 95% liquid fraction, ORW dimensions, 2,600 kg weight, idle/peak/ramp, price, installation and lead time. Generic 3D rack; not a validated OEM BOM or measured performance result.',
+  links: [...(helios.links ?? []), { label: 'AMD–Arista reference (November 2026), Figures 10–11', url: 'https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content' }],
+});

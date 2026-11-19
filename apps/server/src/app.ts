@@ -50,7 +50,7 @@ export interface ServerOptions {
   nativeView?: NativeViewOptions;
 }
 
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const inferenceXCache = new Map<string, { expiresAt: number; fetchedAt: string; rows: unknown[] }>();
 
 /**

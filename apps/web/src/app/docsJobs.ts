@@ -3,7 +3,7 @@
 // The same `runDocsJob` is the inline fallback when a module worker cannot be created (tests, old browsers).
 import JSZip from 'jszip';
 import {
-  buildDeployBundle, buildExportFiles, generateNosConfigs, generateTestPlan, networkDeliverableData,
+  buildDeployBundle, buildExportFiles, cableRunsCsv, cableRunsHtml, generateNosConfigs, generateTestPlan, networkDeliverableData, netStrings, usesCableRunExport,
   type CatalogLibrary, type DeployFile, type ExportFormat, type Locale, type NosTarget, type Project, type ProjectAnalysis,
 } from '@aidc/core';
 
@@ -60,6 +60,14 @@ export async function runDocsJob(input: DocsJobInput): Promise<DocsJobResult> {
     return c.bundle;
   };
   const job = input.job;
+  if (analysis && usesCableRunExport(analysis)) {
+    if (job.kind === 'nos' || job.kind === 'tests') throw new Error(netStrings(locale).largeCableNote);
+    if (job.kind === 'file' && (job.path === 'cable-runs.csv' || job.path === 'cable-schedule.html')) {
+      const runs = analysis.network.cableRuns;
+      const content = job.path === 'cable-runs.csv' ? cableRunsCsv(project, runs) : cableRunsHtml(project, runs, locale);
+      return { type:'file', file:{ path:job.path, content, kind:'cable-schedule' } };
+    }
+  }
   switch (job.kind) {
     case 'file':
       return { type: 'file', file: bundle().files.find((f) => f.path === job.path) };

@@ -28,6 +28,7 @@
 // rest — `ipHallLayout`. So 5–8 halls keep the /16 per numbered (tier, network) set of the fixed layout (QA ipmap review v2 2차). ASNs: with more than 10 halls the hall field widens to d = ceil(log10 halls) decimal digits and the per-role
 // index shrinks to 6 − d digits (still inside the RFC 6996 4-byte private range).
 import { ipNumberTag, ipPlanStrings } from './ipplanStrings.ts';
+import { physicalPlaneCount } from './radix.ts';
 import type { CableScheduleRow, IpPlan, Locale, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveClusters } from './cluster.ts';
 import { buildCableSchedule, buildSwitchUnits, type FabricKey, type SwitchUnit } from './links.ts';
@@ -53,6 +54,8 @@ export interface IpPlanOptions {
   ipv6Prefix?: string;
   /** backlog T3 (3): language of block purposes, notes and subnet labels (default 'en'); addresses are identical */
   locale?: Locale;
+  /** Reuse already resolved port rows. An empty list produces switch addresses and address blocks only. */
+  cableSchedule?: CableScheduleRow[];
 }
 
 /** Canonicalise an IPv6 /48. IPv4-embedded and zone-index forms are intentionally not accepted as site prefixes. */
@@ -108,7 +111,7 @@ export function resolveIpPlanSettings(project: Project, opts: IpPlanOptions = {}
   return {
     firstOctet: Math.max(1, Math.min(223, Math.floor(opts.firstOctet ?? a?.ipv4FirstOctet ?? 10))),
     numberedFabric: opts.numberedFabric ?? (a?.fabricLinks === 'numbered'),
-    planes: Math.max(1, Math.min(8, Math.floor(opts.planes ?? a?.planes ?? 1))),
+    planes: Math.max(physicalPlaneCount(project.network.scaleOut.planes), Math.max(1, Math.min(8, Math.floor(opts.planes ?? a?.planes ?? 1)))),
     includeIpv6: opts.includeIpv6 ?? (a?.mode !== 'ipv4'),
     ipv6Prefix: canonical ?? projectUlaPrefix(project.id),
     ...(requested && !canonical ? { invalidIpv6Prefix: requested } : {}),
@@ -152,10 +155,10 @@ export interface IpHallLayout {
   asnHallDigits: number;
 }
 
-export function ipHallLayout(halls: number, planes = 1): IpHallLayout {
+export function ipHallLayout(halls: number, planes = 1, compact = false): IpHallLayout {
   const n = Math.max(1, Math.floor(halls));
   const asnHallDigits = Math.max(1, Math.ceil(Math.log10(n)));
-  if (n <= 4) {
+  if (n <= 4 && !compact) {
     return {
       halls: n, scaled: false, hallBits: 2, shift: { ...IP_HALL_SHIFT }, loIndexBits: 12, oobSwitchBits: 10, accessLeafBits: 8, planeBits: 3, planeShift: 17, p2pSetShift: 16, p2pNetBits: 3, asnHallDigits,
     };
@@ -452,7 +455,15 @@ export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis,
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
   const isDdc = project.network.scaleOut.fabric === 'drivenets-fse';
   const hallIdx = new Map(project.halls.map((h, i) => [h.id, i]));
-  const L = ipHallLayout(project.halls.length, settings.planes);
+  // Keep legacy prefixes unless the actual switch port budget needs more of a block.
+  // A 129K eight-plane cluster needs 512 × 512 addresses per plane, beyond the legacy 2^17.
+  const compact = analysis.network.fabrics.some(f=>{
+    const leaf=f.tiers[0]; if(!leaf)return false;
+    if(f.name.startsWith('Scale-out'))return leaf.switches*pow2(2*leaf.downlinks)>2**17;
+    if(f.name.startsWith('Front-end')||f.name.startsWith('Storage'))return leaf.switches>256;
+    return f.name.startsWith('OOB')&&leaf.switches>1024;
+  });
+  const L = ipHallLayout(project.halls.length, settings.planes, compact);
   const loCap = 2 ** L.loIndexBits;
   const asnIdxCap = 10 ** (6 - L.asnHallDigits);
   const asn = (h: number, role: number, i: number) => asnOf(site, h, role, i, L.asnHallDigits);
@@ -480,7 +491,7 @@ export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis,
   if (isDdc) notes.push(S.notes.ddc);
 
   const units = buildSwitchUnits(project, analysis);
-  const rows = buildCableSchedule(project, analysis);
+  const rows = opts.cableSchedule ?? buildCableSchedule(project, analysis);
   const unitByDevice = new Map(units.map((u) => [`H${(hallIdx.get(u.hallId) ?? 0) + 1}.${u.rackTag}-U${u.u}`, u]));
   const clusters = resolveClusters(project);
   const clusterIdx = new Map(clusters.map((c, i) => [c.id, i]));
@@ -569,7 +580,7 @@ export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis,
     for (const u of units) {
       if (u.fabricKey !== 'scale-out' || u.role !== 'leaf' || u.interHall) continue;
       const h = hallIdx.get(u.hallId) ?? 0;
-      const plane = (u.rail ?? unitIdx.get(u.id) ?? 0) % planes;
+      const plane = u.plane ? u.plane - 1 : (u.rail ?? unitIdx.get(u.id) ?? 0) % planes;
       const k = `${h}|${plane}`;
       const leaf = perPlane.get(k) ?? 0;
       perPlane.set(k, leaf + 1);
@@ -718,10 +729,11 @@ export interface IpCapacityCheck {
  * (unchanged items and limits), the scaled layout for 5+ halls (per-hall capacity shrinks as the hall field widens). Pure arithmetic.
  */
 export function ipPlanCapacity(o: { halls: number; gpusPerHall: number; lanesPerGpu: number; leafHostLanes: number; planes: number; accessLeavesPerHall: number; oobSwitchesPerHall: number }): IpCapacityCheck[] {
-  const L = ipHallLayout(o.halls, o.planes);
   const n = (v: number) => v.toLocaleString('en-US');
   const leavesPerPlane = Math.ceil((o.gpusPerHall * o.lanesPerGpu) / o.leafHostLanes);
   const block = pow2(2 * o.leafHostLanes);
+  const compact=leavesPerPlane*block>2**17||o.accessLeavesPerHall>256||o.oobSwitchesPerHall>1024;
+  const L = ipHallLayout(o.halls, o.planes, compact);
   const halls = 2 ** L.hallBits;
   const planes = 2 ** L.planeBits;
   const hostCap = 2 ** L.planeShift;

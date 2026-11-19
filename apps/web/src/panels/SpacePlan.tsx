@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent 
 import { closeSpaceSketch, regionArea, regionOutline, type FacilitySpace, type Vec2 } from '@aidc/core';
 
 export interface SpacePlanProps {
+  plot?:{x:number;y:number;widthM:number;depthM:number};
   spaces: FacilitySpace[]; selected: string; focus: boolean; label: string;
   drawing?: boolean; placing?: boolean; cursor?: Vec2 | null; ghost?: FacilitySpace | null; ghostInvalid?: boolean;
   snap?: number; width?: number; placementPadding?: number;
@@ -10,12 +11,12 @@ export interface SpacePlanProps {
 }
 const ringPath = (s: FacilitySpace) => [regionOutline(s), ...(s.holes ?? [])].map(r => `M ${r.map(p => `${p.x} ${p.y}`).join(' L ')} Z`).join(' ');
 /** The visible drawing guide and click handler use the same site coordinate contract. */
-export function SpacePlan({ spaces, selected, focus, label, drawing, placing, cursor, ghost, ghostInvalid, snap = .5, width: fixedWidth, placementPadding = 20, onPoint, onCursor, onSelect, onDrop, onKeyDown }: SpacePlanProps) {
+export function SpacePlan({ spaces, selected, focus, label, drawing, placing, cursor, ghost, ghostInvalid, snap = .5, width: fixedWidth, placementPadding = 20, onPoint, onCursor, onSelect, onDrop, onKeyDown,plot }: SpacePlanProps) {
   const ref = useRef<SVGSVGElement>(null), id = useId().replace(/:/g, ''), [size, setSize] = useState({ width: fixedWidth ?? 1000, height: 440 });
   useEffect(() => { if (fixedWidth || !ref.current) return; const observer = new ResizeObserver(([e]) => setSize({ width: e.contentRect.width, height: e.contentRect.height })); observer.observe(ref.current); return () => observer.disconnect(); }, [fixedWidth]);
   useEffect(() => { if (drawing || placing) ref.current?.focus(); }, [drawing, placing]);
   const room = spaces.find(s => s.id === selected), floor = spaces.filter(s => s.building === room?.building && s.level === room?.level), frame = focus && room && !placing ? [room] : floor;
-  const bounds = frame.length ? { x: Math.min(...frame.map(s => s.origin.x)), y: Math.min(...frame.map(s => s.origin.y)), x1: Math.max(...frame.map(s => s.origin.x + s.width)), y1: Math.max(...frame.map(s => s.origin.y + s.depth)) } : { x: 0, y: 0, x1: 40, y1: 30 };
+  const bounds = plot&&!focus?{x:plot.x,y:plot.y,x1:plot.x+plot.widthM,y1:plot.y+plot.depthM}:frame.length ? { x: Math.min(...frame.map(s => s.origin.x)), y: Math.min(...frame.map(s => s.origin.y)), x1: Math.max(...frame.map(s => s.origin.x + s.width)), y1: Math.max(...frame.map(s => s.origin.y + s.depth)) } : { x: 0, y: 0, x1: 40, y1: 30 };
   const pad = placing ? placementPadding : Math.max(bounds.x1 - bounds.x, bounds.y1 - bounds.y) * .05 + 1;
   const vb = { x: bounds.x - pad, y: bounds.y - pad, w: bounds.x1 - bounds.x + pad * 2, d: bounds.y1 - bounds.y + pad * 2 };
   const scale = Math.max(.01, Math.min(size.width / vb.w, size.height / vb.d)), background = { x: (bounds.x + bounds.x1) / 2 - size.width / (2 * scale), y: (bounds.y + bounds.y1) / 2 - size.height / (2 * scale), width: size.width / scale, height: size.height / scale };
@@ -31,6 +32,7 @@ export function SpacePlan({ spaces, selected, focus, label, drawing, placing, cu
     onDragOver={e => { const p = dragPoint(e); if (p) onCursor?.(p); }} onDrop={e => { const p = dragPoint(e); if (p) onDrop?.(e.dataTransfer.getData('application/x-aidc-space'), p); }}>
     <defs><pattern id={`${id}-grid`} width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="var(--grid)" strokeWidth={.5 / scale} /></pattern></defs>
     <rect {...background} fill="var(--bg-page)" /><rect {...background} fill={`url(#${id}-grid)`} />
+    {plot&&<rect data-site-plot x={plot.x} y={plot.y} width={plot.widthM} height={plot.depthM} fill="none" stroke="var(--accent)" strokeWidth={2/scale} strokeDasharray={`${8/scale} ${4/scale}`}/>}
     {frame.map(s => <g key={s.id} transform={`translate(${s.origin.x},${s.origin.y})`} className={`space-shape ${s.kind === 'data-hall' ? 'hall' : 'support'} ${s.id === selected ? 'selected' : ''}`} onClick={e => { if (!drawing && !placing) { e.stopPropagation(); onSelect?.(s.id); } }}>
       <title>{`${s.name} · ${regionArea(s).toFixed(1)} m²`}</title>
       {drawing && s.id === selected ? <polyline points={ring.map(p => `${p.x},${p.y}`).join(' ')} fill="none" strokeWidth={2 / scale} /> : <path fillRule="evenodd" d={ringPath(s)} style={{ strokeWidth: (s.id === selected ? 2 : 1) / scale }} />}
