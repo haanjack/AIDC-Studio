@@ -14,6 +14,8 @@ import { nativeSceneContext, useNativeView } from '../app/nativeView.ts';
 import { NativeViewControls } from './NativeViewControls.tsx';
 import { analyzeProject, resolveCatalog, withCatalog } from '@aidc/core';
 import type { NativeFieldSource } from '../app/nativeField.ts';
+import { openSimulation } from '../app/simulationNav.ts';
+import { useSettings } from '../app/settings.ts';
 
 export function AnalysisWindow() {
   const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D, libraryVersion, view2d, toast } = useApp();
@@ -163,14 +165,17 @@ export function AnalysisWindow() {
             </select>}
             <button className="btn sm" data-viewport-split aria-pressed={view2d.split} onClick={() => view2d.toggleSplit()}>⧉ {t('shell.analysis.split')}</button>
             {document.fullscreenEnabled && <button className="btn sm" data-analysis-fullscreen aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{t(fullscreen ? 'shell.analysis.exitFullscreen' : 'shell.analysis.fullscreen')}</button>}
-            {!previewProject && <details ref={exportMenu} className="analysis-menu">
+            <details ref={exportMenu} className="analysis-menu">
               <summary className="btn sm" aria-label={t('shell.analysis.more')} title={t('shell.analysis.more')}>⋯</summary>
               <div className="analysis-menu-content">
+                <button className="btn sm" data-graphics-open onClick={() => {if(exportMenu.current)exportMenu.current.open=false;useSettings.getState().show('graphics');}}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
+                {!previewProject&&<>
                 <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage}><Icon name="camera" size={14} />{t('docs.export.screenshot')}</button>
                 <button className="btn sm" data-analysis-glb disabled={!viewerApi || exporting || nativePreparing} onClick={() => void exportModel()}><Icon name="cube" size={14} />{exporting ? t('docs.all.building') : t('docs.export.glb')}</button>
                 <details className="analysis-advanced" onToggle={e=>setAdvanced(e.currentTarget.open)}><summary>{t('shell.view.advanced')}</summary>{advanced && <NativeViewControls viewer={viewerApi} context={nativeContext} exporting={exporting} field={numerical?.result.blockedFaces ? numerical : undefined} containment={selected?.inputs.options.overrides?.containment} blanking={result?.options.overrides?.blanking} />}</details>
+                </>}
               </div>
-            </details>}
+            </details>
           </div>
         </header>
         {selected && <div data-experiment-banner={selected.kind} className="caption" style={{ padding: '6px 14px' }}>{t(`experiments.kind.${selected.kind}`)} · {t(selected.result?.metrics.converged ? 'experiments.converged' : 'experiments.unconverged')} · {selected.inputs.options.cellSize} m · SHA256 {selected.sha256.slice(0, 12)}</div>}
@@ -178,7 +183,7 @@ export function AnalysisWindow() {
         {fullscreenError && <div className="analysis-export-error" role="alert">{t('shell.analysis.fullscreenError')}</div>}
         <div className="viewport analysis-body">
           <ViewportPanes analysis experiment={selected?.result ? { project: selected.inputs.project, result: selected.result, analysis: experimentAnalysis } : undefined} field={field} fieldAnchor={undefined} rackValues={rack?.values} rackValueRange={rack?.range} blankingOverride={result?.options.overrides?.blanking}>
-            <ViewportToolbar analysis layersOpen={layersOpen} onLayersToggle={() => setLayersOpen(!layersOpen)} />
+            <ViewportToolbar analysis layersOpen={layersOpen} onLayersToggle={() => setLayersOpen(!layersOpen)} thermalAvailable={!!field&&!previewProject} airflowAvailable={!!field?.velocity.length&&!previewProject} onOpenThermal={previewProject?undefined:()=>{closeAnalysis3D();openSimulation('cfd');}} />
             {legend && (
               <div className="viewport-legend glass" style={{ padding: '8px 10px', width: 240 }}>
                 <div className="secondary" style={{ fontSize: 11.5, marginBottom: 4 }}>{t(legend.label)}</div>

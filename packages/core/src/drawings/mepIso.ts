@@ -7,7 +7,7 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import { buildPipes, DN_INCH, TCS_LPM_PER_KW, TCS_MAX_VELOCITY_MS, TCS_RETURN_RAISE_M } from '../layout/pipes.ts';
 import type { Hall, PipeFitting, PipeNetwork, PipeRun } from '../model/types.ts';
 import { primAabb } from '../scene/prims.ts';
-import { crossRefNotes, PAPER_LW } from './annotate.ts';
+import { crossRefNotes, drawingPodLabel, PAPER_LW } from './annotate.ts';
 import { hallCode, slug, stubSheetSvg, type SheetBuildResult, type SheetContext, type SheetEntry } from './context.ts';
 import { tr } from './i18n.ts';
 import { IsoScene, isoPoint, type IsoFrame } from './iso.ts';
@@ -58,9 +58,9 @@ const S = {
       'Row headers split per RCU loop where racks carry an RCU group.',
       `Assembled isometric, not to scale. Return network drawn ${TCS_RETURN_RAISE_M.value} m above supply (routing convention, estimate).`,
     ],
-    noCdu: 'No CDU serves this DU in the model: risers and CDU links are omitted.',
+    noCdu: 'No CDU serves this pod in the model: risers and CDU links are omitted.',
     subtitle: (runs: number, racks: number) => `${runs} pipe runs · ${racks} liquid-cooled racks · NTS`,
-    noLiquid: 'No liquid-cooled racks in this DU',
+    noLiquid: 'No liquid-cooled racks in this pod',
   },
   ko: {
     est: '(추정)',
@@ -114,7 +114,7 @@ export function listMepIsos(ctx: SheetContext): SheetEntry[] {
       out.push({
         id: `mep-iso-${h.id}-${slug(pod.id)}`,
         number: `411-${ctx.multiHall ? `${code}-` : ''}${pod.name}`,
-        title: `${TITLE[ctx.locale]} — ${pod.name}`,
+        title: `${TITLE[ctx.locale]} — ${drawingPodLabel(pod.id, ctx.locale, pod.name)}`,
         kind: 'mep-iso',
         scale: 'NTS',
         hallId: h.id,

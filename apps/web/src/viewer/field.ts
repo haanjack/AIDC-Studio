@@ -33,9 +33,9 @@ export interface PreparedField {
   _solidRef: Uint8Array | null;
 }
 
-function tex3d(data: Uint8Array, nx: number, ny: number, nz: number): THREE.Data3DTexture {
+function tex3d(data: Uint8Array, nx: number, ny: number, nz: number, format: typeof THREE.RedFormat | typeof THREE.RGFormat): THREE.Data3DTexture {
   const t = new THREE.Data3DTexture(data, nx, ny, nz);
-  t.format = THREE.RedFormat;
+  t.format = format;
   t.type = THREE.UnsignedByteType;
   t.minFilter = THREE.LinearFilter;
   t.magFilter = THREE.LinearFilter;
@@ -74,8 +74,8 @@ export function rasterizeSolids(project: Project, hallId: string, nx: number, ny
 
 function allocateField(nx: number, ny: number, nz: number, cs: number, origin: { x: number; y: number; z: number }, key: string): PreparedField {
   const N = nx * ny * nz;
-  const tempTex = tex3d(new Uint8Array(N), nx, ny, nz);
-  const solidTex = tex3d(new Uint8Array(N), nx, ny, nz);
+  const tempTex = tex3d(new Uint8Array(N * 2), nx, ny, nz, THREE.RGFormat);
+  const solidTex = tex3d(new Uint8Array(N), nx, ny, nz, THREE.RedFormat);
   return {
     key,
     version: 0,
@@ -194,8 +194,13 @@ export function prepareField(field: ScalarField, anchor: { x: number; y: number 
   for (let i = 0; i < N; i++) if (!filled[i] || !Number.isFinite(temp[i])) temp[i] = fluidMean;
 
   const q = (pf.tempTex.image as { data: Uint8Array }).data;
-  const inv = 255 / (tMax - tMin);
-  for (let i = 0; i < N; i++) q[i] = Math.max(0, Math.min(255, Math.round((temp[i] - tMin) * inv)));
+  const inv = 65535 / (tMax - tMin);
+  for (let i = 0; i < N; i++) {
+    // The shader decodes the high and low bytes linearly, so GPU filtering also interpolates the temperature.
+    const value = Math.max(0, Math.min(65535, Math.round((temp[i] - tMin) * inv)));
+    q[2 * i] = value >> 8;
+    q[2 * i + 1] = value & 255;
+  }
   pf.tempTex.needsUpdate = true;
   if (pf._solidRef !== solid) {
     const sq = (pf.solidTex.image as { data: Uint8Array }).data;

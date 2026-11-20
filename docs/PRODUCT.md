@@ -32,15 +32,15 @@ Create a project from the neutral reference, an empty site, or a vendor sample. 
 
 The facility pre-check reports missing or inconsistent prerequisites. It is an engineering aid and does not claim facility certification.
 
-### 2. Define compute and deployment units
+### 2. Define compute and scalable units
 
 The configuration hierarchy is intentionally explicit:
 
 1. **Catalog item** — a component or deployable system with dimensions, interfaces, capacity, cost, and provenance.
 2. **Compute platform** — the server, node, rack-scale system, or accelerator rack being deployed.
 3. **Template** — the physical deployment pattern and its eligible compute slots.
-4. **Deployment unit (DU)** — a generated project instance containing compute and support equipment.
-5. **Hall and cluster** — the physical and network scope into which one or more DUs are placed.
+4. **Scalable unit (SU)** — a set of compute and supporting equipment that can be deployed and expanded together.
+5. **Hall and cluster** — the physical and network scope for installed equipment. A layout pod groups equipment around a shared aisle pattern.
 
 Templates are grouped by physical interface and design pattern rather than by vendor. A template slot lists only registered compatible platforms. Mixed accelerator types belong in explicit template slots with a stated ratio or count.
 
@@ -106,7 +106,7 @@ The network engine supports scale-up, scale-out, front-end, storage, OOB, and in
 
 The deterministic IP/ASN planner produces:
 
-- IPv4 and IPv6 blocks by site, hall, fabric, role, DU, subnet, device, and NIC;
+- IPv4 and IPv6 blocks by site, hall, fabric, role, pod, subnet, device, and NIC;
 - `/31`, `/127`, loopback, management, and service allocations as applicable;
 - private ASN assignments and BGP-oriented link addressing;
 - utilisation and overlap findings;
@@ -124,14 +124,14 @@ Workload blueprints describe training, fine-tuning, and inference. The default s
 - collective traffic and communication efficiency;
 - goodput after failure and checkpoint overhead;
 - training duration or inference capacity;
-- accelerator, DU, MW, and floor-space demand;
+- accelerator count, layout pods, power, and floor area;
 - time-varying power profile.
 
 Inference blueprints define TP, PP, EP, and CP per replica; DP is derived from the replica count required by demand. TP has a memory-fit floor based on per-GPU weight residency, one maximum-length KV sequence, selected precisions, and a runtime reserve. Request rate changes replica count rather than this floor. Aggregated serving uses one topology. Prefill/decode disaggregation may use different topologies for the two pools, so the calculation preserves separate replica sizes and counts and includes the inter-pool KV-transfer path. Dense-model EP, expert-count mismatches, and memory-minimum groups that leave the scale-up domain are reported explicitly. Backend workspace, fragmentation, throughput, and latency remain calibration inputs rather than claimed measurements.
 
 Public model presets are starting points. Benchmark calibration should be used before treating results as project commitments.
 
-For greenfield work, an optional reverse-sizing what-if can translate a workload target into a GPU, DU, MW, and floor-area proposal. The proposal is handed back to Platform & units for review; it does not change the current cluster or masquerade as a simulation of hardware that has not been placed.
+For greenfield work, the workload what-if estimates how many GPUs and layout pods a target needs, along with power and floor area. Review the estimate in Compute and SUs before applying a layout.
 
 ### 8. Plan cost and schedule
 

@@ -186,7 +186,7 @@ const shell: Record<string, string> = {
   'shell.overlay.cables': '케이블',
   'shell.overlay.airflow': '기류',
   'shell.overlay.labels': '라벨',
-  'shell.overlay.thermal': '열장',
+  "shell.overlay.thermal": "온도 분포",
   "shell.viewport.flyTitle": "걷기: {forward}/{back} 전진·후진, {left}/{right} 좌우, {yawLeft}/{yawRight} 회전, {lookUp}/{lookDown} 위·아래 보기. Shift+전진·후진 높이 조절, Shift+좌우 고속 이동. 휠 속도 조절, 우클릭 드래그·포인터 잠금으로 시선 조절, Esc 잠금 해제.",
   'shell.viewport.orbitKeys': '3D 궤도 보기: W/A/S/D 수평 이동, Q/E 시점 회전, Shift를 누르면 빠르게 이동합니다.',
   'shell.viewport.selectionKeys': '3D 편집: Shift/Ctrl+클릭으로 여러 모듈을 선택하고, 하나를 드래그하면 그룹 이동, R은 그룹 회전입니다.',
@@ -403,5 +403,12 @@ const shell: Record<string, string> = {
   "shell.nav.hint.simulation": "워크로드·전력·망·냉각",
   "shell.page.simulation.title": "시뮬레이션",
   "shell.page.simulation.sub": "배치된 설계의 조건별 성능과 한계를 검토합니다.",
+  "shell.label.pod": "팟 {n}",
+  "shell.label.scalableUnit": "SU {n}",
+  "shell.layers.display": "색상·프리셋",
+  "shell.layers.physical": "장비·설비",
+  "shell.layers.analysis": "시뮬레이션 결과",
+  "shell.layers.openThermal": "공기·온도 해석 열기",
+  "shell.layers.noThermal": "이 홀의 온도 해석 결과가 없습니다.",
 };
 export default shell;

@@ -6,7 +6,7 @@
 import type { DrawingCut, Hall, Locale, Rect } from '../model/types.ts';
 import type { LayerId } from '../scene/layers.ts';
 import { projectPlan } from '../scene/project/plan.ts';
-import { crossRefNotes, keynoteEllipse, LabelCuller, PAPER_LW, CALLOUT_INK, DASH_DOT, annotate, textBox, type Annotation2D } from './annotate.ts';
+import { crossRefNotes, keynoteEllipse, LabelCuller, PAPER_LW, CALLOUT_INK, DASH_DOT, annotate, drawingPodLabel, textBox, type Annotation2D } from './annotate.ts';
 import { keynotesUsed } from './keynotes.ts';
 import { hallCode, sheetBaseMeta, slug, type SheetBuildResult, type SheetContext, type SheetEntry } from './context.ts';
 import { tr } from './i18n.ts';
@@ -19,7 +19,7 @@ import { circle, fitText, line, rect, svgDocument, text, textWidth as textW } fr
 import { drawListToSvg, fitViewport, mixOnPaper, PAPER_STYLES } from './toSvg.ts';
 import { drawingUnitsOf } from './units.ts';
 
-const TITLE = { en: 'Enlarged DU plan', ko: 'DU 확대 평면도' };
+const TITLE = { en: 'Enlarged pod plan', ko: '팟 확대 평면도' };
 
 const S = {
   sub: { en: '{scale} · floor cut +1.20 · overhead services dashed · window {w} × {d}', ko: '{scale} · 바닥 절단 +1.20 · 상부 설비 점선 · 범위 {w} × {d}' },
@@ -70,7 +70,7 @@ export function listEnlargedPlans(ctx: SheetContext): SheetEntry[] {
         out.push({
           id: `enlarged-${h.id}-${slug(pod.id)}${k > 0 ? `-${partLetter(k)}` : ''}`,
           number: numbers[k],
-          title: `${TITLE[ctx.locale]} — ${pod.name}${n > 1 ? ` (${k + 1}/${n})` : ''}`,
+          title: `${TITLE[ctx.locale]} — ${drawingPodLabel(pod.id, ctx.locale, pod.name)}${n > 1 ? ` (${k + 1}/${n})` : ''}`,
           kind: 'enlarged-plan',
           scale: '1:50',
           hallId: h.id,

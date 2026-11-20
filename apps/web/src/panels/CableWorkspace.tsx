@@ -71,7 +71,7 @@ export function CableWorkspace() {
       <button className="btn" data-ro-allow onClick={()=>downloadText(JSON.stringify(exportPhysicalTopology(project,analysis),null,2),'topology.json','application/json')}>{t('cabling.topologyJson')}</button>
       <button className="btn primary" disabled={!selected} onClick={() => selected && setEdit({ ...cableEditFromRow(selected,crypto.randomUUID()),baseKey:undefined,disabled:false })}>{t('cabling.add')}</button></div>
     </div>
-    <div className="grid-4 cable-stats"><Stat label={t('network.sch.cables')} value={num(summary.cables)} delta={`${(active.reduce((s,r)=>s+r.lengthM,0)/1000).toFixed(1)} km`} />
+    <div className="grid-4 cable-stats"><Stat label={t('cabling.totalActive')} value={num(summary.cables)} delta={`${(active.reduce((s,r)=>s+r.lengthM,0)/1000).toFixed(1)} km`} />
       <Stat label={t('cabling.manual')} value={num(plan.rows.filter(r=>r.source==='manual').length)} />
       <Stat label={t('cabling.conflict')} value={num(plan.rows.filter(r=>r.state==='conflict').length)} />
       <Stat label={t('cabling.disabled')} value={num(plan.rows.filter(r=>r.state==='disabled').length)} /></div>
@@ -84,7 +84,7 @@ export function CableWorkspace() {
       <label>{t('cabling.source')}<select value={source} onChange={e=>{setSource(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['automatic','manual'].map(k=><option key={k} value={k}>{t(`cabling.${k}`)}</option>)}</select></label>
       <label>{t('cabling.state')}<select value={state} onChange={e=>{setState(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['active','disabled','conflict'].map(k=><option key={k} value={k}>{t(`cabling.${k}`)}</option>)}</select></label>
     </div>
-    <div className="cable-pagination" data-ro-allow><span aria-live="polite">{t('cabling.showing',{start:filtered.length ? current*PAGE_SIZE+1 : 0,end:Math.min((current+1)*PAGE_SIZE,filtered.length),total:num(filtered.length)})}</span>
+    <div className="cable-pagination" data-ro-allow><span aria-live="polite">{t('cabling.showing',{start:filtered.length ? current*PAGE_SIZE+1 : 0,end:Math.min((current+1)*PAGE_SIZE,filtered.length),total:num(filtered.length)})}{filtered.length!==plan.rows.length&&` · ${t('cabling.totalRows',{n:num(plan.rows.length)})}`}</span>
       <div className="row"><button className="btn sm" disabled={!current} aria-label={t('cabling.first')} onClick={()=>setPage(0)}>«</button>
       <button className="btn sm" disabled={!current} onClick={()=>setPage(current-1)}>{t('cabling.prev')}</button><span>{current+1} / {num(pages)}</span>
       <button className="btn sm" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>{t('cabling.next')}</button>

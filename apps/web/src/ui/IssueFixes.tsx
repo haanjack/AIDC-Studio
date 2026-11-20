@@ -20,8 +20,17 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
   const analysis = proposal?.analysis ?? liveAnalysis;
   const setSelection = useApp((s) => s.setSelection);
   const hall = project.halls.find((h) => h.id === hallId);
-  const issues = useMemo(
-    () => (analysis ? analysis.issues.filter((i) => i.severity !== 'info' && (issueHallId(project, i) === hallId || (!issueHallId(project, i) && SIZING_ISSUE_RE.test(i.id)))) : []),
+  const {issues, projectIssues} = useMemo(
+    () => {
+      const issues: Issue[] = [], projectIssues: Issue[] = [];
+      for (const issue of analysis?.issues ?? []) {
+        if (issue.severity === 'info') continue;
+        const scope = issueHallId(project, issue);
+        if (scope === hallId) issues.push(issue);
+        else if (!scope && SIZING_ISSUE_RE.test(issue.id)) projectIssues.push(issue);
+      }
+      return {issues, projectIssues};
+    },
     [analysis, project, hallId],
   );
   const b = report.budgets;
@@ -44,7 +53,7 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
     <div className="card" style={{ marginTop: 8, wordBreak: 'keep-all', overflowWrap: 'anywhere' }} data-generation-report>
       <strong>{t('autosize.report.title', { hall: hall?.name ?? hallId })}</strong>
       <div className="hint" style={{ marginTop: 4 }}>
-        {t('autosize.report.counts', { pods: report.pods, cduPlaced: report.cdus.placed, cduRequired: report.cdus.required, crahPlaced: report.crahs.placed, crahRequired: report.crahs.required, net: report.networkRacks, w: fmt1(report.hall.width), d: fmt1(report.hall.depth) })}
+        {t('autosize.report.counts', { n: report.pods, pods: report.pods, cduPlaced: report.cdus.placed, cduRequired: report.cdus.required, crahPlaced: report.crahs.placed, crahRequired: report.crahs.required, net: report.networkRacks, w: fmt1(report.hall.width), d: fmt1(report.hall.depth) })}
       </div>
       {access && <p className="hint" data-access-plan-summary>{t('network.fabric.accessPlanSummary', { top: fmtInt(access.top), cables: fmtInt(access.interRack), reach: fmt1(access.maxM) })}</p>}
       {(report.hall.beforeWidth !== report.hall.width || report.hall.beforeDepth !== report.hall.depth) && (
@@ -68,14 +77,18 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
         </div>
       )}
       <div style={{ marginTop: 6 }}>
-        {!analysis || issues.length === 0 ? (
+        {analysis && issues.length === 0 && projectIssues.length === 0 ? (
           <StatusLabel severity="good">{t('autosize.report.clean')}</StatusLabel>
-        ) : (
+        ) : analysis && issues.length > 0 && (
           <>
             <div className="hint">{t('autosize.report.remaining', { n: issues.length })}</div>
             <>{proposal?<ul>{issues.map(issue=><li key={issue.id}>{issueText.msg(issue)}</li>)}</ul>:<IssueFixes issues={issues} project={project} analysis={analysis} hallId={hallId} onRefs={(ids) => setSelection(ids)} />}</>
           </>
         )}
+        {projectIssues.length>0&&<>
+          <div className="hint">{t('autosize.report.projectIssues',{n:projectIssues.length})}</div>
+          <ul>{projectIssues.map(issue=><li key={issue.id}>{issueText.msg(issue)}</li>)}</ul>
+        </>}
       </div>
     </div>
   );

@@ -23,6 +23,18 @@ describe('coupled electrical and heat balance',()=>{
   expect(s.facilityKW-s.transformerLossKW).toBeCloseTo(s.facilityKW*(1-prepared.settings.transformerLossPct/100),6);
   expect(s.pue).toBeCloseTo(s.facilityKW/s.itKW,8);expect(s.hydraulicConverged).toBe(true);
  });
+ it('keeps Groq LPX on the scenario load and excludes it from GPU workload power',()=>{
+  const p=createGpuExampleProject('vr-nvl72-lpx',288);
+  const network={kwByHall:{},supplyLimitKW:null,workloads:[]};
+  const options={...settings(p),loadSource:'workloads' as const,points:[{hour:0,loadPct:75,outdoorC:20}]};
+  const sample=energySnapshot(prepareEnergy(p,options,network),0).sample;
+  const isCompute=(e:typeof p.equipment[number])=>findCatalogItem(e.catalogId)?.category==='gpu-rack'&&typeof e.meta?.computeSlot!=='string';
+  const itRacks=p.equipment.filter(e=>['gpu-rack','cpu-rack','storage-rack','mgmt-rack'].includes(findCatalogItem(e.catalogId)?.category??''));
+  expect(p.equipment.filter(e=>e.meta?.computeSlot==='lpx')).toHaveLength(2);
+  expect(sample.workloadInput?.computeKW).toBeCloseTo(itRacks.filter(isCompute).reduce((sum,e)=>sum+itPowerAtLoad(e.catalogId,0,e.loadFactor),0));
+  expect(sample.itKW).toBeCloseTo(itRacks.reduce((sum,e)=>sum+itPowerAtLoad(e.catalogId,isCompute(e)?0:75,e.loadFactor),0));
+  expect(sample.externalHeatKW+sample.unremovedKW).toBeCloseTo(sample.facilityKW,5);
+ });
  it('keeps heat balance when the plant is undersized, and does not present a valid operating PUE',()=>{
   const s=energySnapshot(prepare(project(),{chillerUnits:0,dryCoolerUnits:0}),0).sample;
   expect(s.unremovedKW).toBeGreaterThan(0);expect(s.pue).toBeNull();expect(s.warnings).toContain('unremoved');

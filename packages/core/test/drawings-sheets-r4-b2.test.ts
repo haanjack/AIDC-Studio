@@ -184,7 +184,7 @@ describe('r4 B2 content (T7)', () => {
     expect(s).toContain('data-schedule-row=');
     expect(layerTexts(s, 'notes').some((t) => /DN\d+ \(EST\.\)/.test(t))).toBe(true);
     expect(buildDrawing(ref, null, `mep-iso-${hall.id}-pod-01`, { sheets: ['mep-iso'], locale: 'ko' }).svg).toContain('(추정)');
-    if (pod) expect(buildDrawing(pod, null, `mep-iso-${pod.halls[0].id}-pod-ref`, { sheets: ['mep-iso'] }).svg).toContain('No CDU serves this DU');
+    if (pod) expect(buildDrawing(pod, null, `mep-iso-${pod.halls[0].id}-pod-ref`, { sheets: ['mep-iso'] }).svg).toContain('No CDU serves this pod');
     const rcu = rcuProject();
     expect(buildDrawing(rcu, null, `mep-iso-${rcu.halls[0].id}-pod-01`, { sheets: ['mep-iso'] }).svg).toContain('LOOP ISOLATION VALVE (TYP.)');
   });

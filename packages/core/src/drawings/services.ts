@@ -51,7 +51,7 @@ const S = {
   noteGhost: { en: 'Racks and CRAH are drawn ghosted for reference; CDUs below the services.', ko: '랙과 CRAH는 참고용으로 흐리게, CDU는 설비 아래에 표시합니다.' },
   noteUnsleeved: { en: '{n} feeder crossing(s) of the hall wall without a declared sleeve (red ×).', ko: '선언된 슬리브 없이 홀 벽을 지나는 피더 {n}곳 (빨간 ×).' },
   noteSleevesOk: { en: 'Every feeder crossing of the hall wall lies inside a declared sleeve.', ko: '홀 벽을 지나는 모든 피더가 선언된 슬리브 안에 있습니다.' },
-  noteTapoffs121: { en: 'At this scale tap-off boxes, their tags and rack drops are shown on the 121 enlarged DU plans only.', ko: '이 축척에서는 탭오프 박스·태그와 랙 드롭을 121 DU 확대 평면도에만 표시합니다.' },
+  noteTapoffs121: { en: 'At this scale tap-off boxes, their tags and rack drops are shown on the 121 enlarged pod plans only.', ko: '이 축척에서는 탭오프 박스·태그와 랙 드롭을 121 팟 확대 평면도에만 표시합니다.' },
   noServices: { en: 'No overhead services in this hall.', ko: '이 홀에는 상부 설비가 없습니다.' },
 };
 const s = (L: Locale, k: keyof typeof S, vars: Record<string, string> = {}) => {

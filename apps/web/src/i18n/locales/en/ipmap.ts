@@ -3,7 +3,7 @@ const ipmap: Record<string, string> = {
   'ipmap.title': 'IP map',
   'ipmap.hint': 'Site /8 → block → hall → fabric / role → pod / rack → subnet. Click a block to go one level down; use the path above to go back. Cell area follows log₂(addresses) so small blocks stay visible; the bar above shows true address positions. Darker = higher utilisation.',
   'ipmap.search': 'Find device · NIC · IP',
-  'ipmap.searchPlaceholder': 'DU01 · node:nic · 10.64.0.3',
+  "ipmap.searchPlaceholder": "Rack tag, node:NIC or IP address",
   'ipmap.noMatch': 'No subnet matches',
   'ipmap.bar': 'True address positions ({cidr})',
   'ipmap.legend': 'Utilisation',

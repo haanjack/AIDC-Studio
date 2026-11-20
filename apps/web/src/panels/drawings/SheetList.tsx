@@ -1,7 +1,7 @@
 // r4 stream D — grouped, virtualised sheet list (series → hall → DU; F · R pills; search with '/' focus; tree keyboard).
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import type { DrawingSheetMeta } from '@aidc/core';
-import { useT } from '../../i18n/index.ts';
+import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
+import { currentUiLocale, useT } from '../../i18n/index.ts';
 import { Icon } from '../../ui/icons.tsx';
 import {
   ROW_H, SERIES_ORDER, buildTree, defaultOpen, duOf, faceOf, flattenTree, hallOf, paperBadge, pathTo, seriesOf,
@@ -124,7 +124,7 @@ export function SheetList({ all, filtered, filters, onFilters, selectedId, onSel
   };
 
   const groupLabel = (r: Extract<ListRow, { type: 'group' }>) =>
-    r.level === 'series' ? t(`drawings.series.${r.value as SeriesId}`) : r.level === 'hall' ? hallName(r.value) : r.value;
+    r.level === 'series' ? t(`drawings.series.${r.value as SeriesId}`) : r.level === 'hall' ? hallName(r.value) : drawingPodLabel(r.value, currentUiLocale(), r.value);
   const activeRow = rows[focusKey ? focusIndex : Math.max(0, selectedRowIndex)];
 
   return (
@@ -169,7 +169,7 @@ export function SheetList({ all, filtered, filters, onFilters, selectedId, onSel
           {duOpts.length > 0 && (
             <select className="input sm" data-du-filter aria-label={t('drawings.filter.du')} title={t('drawings.filter.du')} value={filters.du} onChange={(e) => onFilters({ du: e.target.value })}>
               <option value="all">{t('drawings.filter.du')}: {t('drawings.filter.all')}</option>
-              {duOpts.map((d) => <option key={d} value={d}>{d}</option>)}
+              {duOpts.map((d) => <option key={d} value={d}>{drawingPodLabel(d, currentUiLocale(), d)}</option>)}
             </select>
           )}
           {hasFaces && (

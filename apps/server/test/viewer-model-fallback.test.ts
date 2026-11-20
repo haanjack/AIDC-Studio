@@ -32,12 +32,11 @@ describe('viewer model index (N1a)', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it('missing (404) or unreadable manifest → procedural for everything', async () => {
+  it('falls back on a missing or unreadable manifest and retries when the manifest becomes available', async () => {
     expect((await loadModelIndex('/assets/manifest.json', async () => ({ ok: false, json: async () => ({}) }))).size).toBe(0);
-    setModelIndex(null);
     expect((await loadModelIndex('/assets/manifest.json', async () => { throw new Error('offline'); })).size).toBe(0);
-    setModelIndex(null);
     expect((await loadModelIndex('/assets/manifest.json', async () => ({ ok: true, json: async () => { throw new SyntaxError('html'); } }))).size).toBe(0);
+    expect(await isModelAllowed('/assets/models/helios.glb', okFetcher())).toBe(true);
   });
 
   it('fetchGltf resolves null for a non-allowlisted model without calling fetch', async () => {

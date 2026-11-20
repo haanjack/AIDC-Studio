@@ -73,7 +73,8 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  let rackKW=0,liquidITKW=0;
  const transient:Project={...project,cooling:{...project.cooling},equipment:project.equipment.map(e=>{
   const item=findCatalogItem(e.catalogId);if(!item||!IT_LOAD_CATEGORIES.has(item.category))return e;
-  const kw=itPowerAtLoad(item.id,workload&&item.category==='gpu-rack'?workload.pct.get(prepared.gpuPools.poolByEquipment.get(e.id)??'')??0:loadPct,e.loadFactor??1);rackKW+=kw;liquidITKW+=kw*(item.cooling?.liquidFraction??0);
+  const pool=prepared.gpuPools.poolByEquipment.get(e.id);
+  const kw=itPowerAtLoad(item.id,workload&&pool?workload.pct.get(pool)??0:loadPct,e.loadFactor??1);rackKW+=kw;liquidITKW+=kw*(item.cooling?.liquidFraction??0);
   return {...e,loadFactor:item.power?.nameplateKW?kw/item.power.nameplateKW:0};
  })};
  const networkKW=sum(Object.values(network.kwByHall)),itKW=rackKW+networkKW,airITKW=itKW-liquidITKW;

@@ -7,7 +7,7 @@ import { footprintRect, rectsOverlap, round6 } from '../model/geometry.ts';
 import type { EquipmentInstance, Hall, LayoutPolicy, Project, ProjectAnalysis, Rect, ServicesZoneRecord, SpinePlacement } from '../model/types.ts';
 import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, generateHallLayout, keepoutBlockRect, networkRacksFor, planCentralRacks, podSizing, type FabricOptions, type HallLayout, type HallLayoutOptions, type PodTemplate, type ServicesRow, type Wall } from './generate.ts';
 import { servicesZoneMode } from './zones.ts';
-import { DEFAULT_TEMPLATE_ID, findLayoutTemplate, fitPlatformsFor, isPlatformRegistered, LAYOUT_TEMPLATES, resolveLayoutTemplate } from './templates/index.ts';
+import { compatibleAccelerators, DEFAULT_TEMPLATE_ID, findLayoutTemplate, fitPlatformsFor, LAYOUT_TEMPLATES, resolveLayoutTemplate } from './templates/index.ts';
 
 /**
  * Fit-to-space optimizer + relayout hook (stream S1, PROPOSAL-v2 §3.1 / §3.2).
@@ -765,7 +765,7 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       ...(opts.template ?? {}),
       gpuRackCatalogId: combo.platform,
       // the form's accelerator slots belong to the policy template; other templates use their own defaults (registered only)
-      accelerators: (combo.templateId === policy.templateId && opts.template?.accelerators ? opts.template.accelerators : (tpl.pod.accelerators ?? [])).filter((a) => isPlatformRegistered(tpl.id, a.slotId, a.catalogId, ctx)),
+      accelerators: compatibleAccelerators(tpl.id, combo.platform, combo.templateId === policy.templateId ? opts.template?.accelerators ?? tpl.pod.accelerators : tpl.pod.accelerators, ctx),
     };
     const gen: HallLayoutOptions = {
       ...base,

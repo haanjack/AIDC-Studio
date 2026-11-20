@@ -23,7 +23,7 @@ export function EnergyWorkspace(){
  const targets=new Map<string,string>();
  for(const e of project.equipment){
   const target=energySuTarget(e);
-  if(!target||targets.has(target)||findCatalogItem(e.catalogId)?.category!=='gpu-rack')continue;
+  if(!target||targets.has(target)||findCatalogItem(e.catalogId)?.category!=='gpu-rack'||typeof e.meta?.computeSlot==='string')continue;
   const unit=project.scalableUnits?.find(unit=>unit.id===e.meta?.suDefinitionId);
   const hall=project.halls.find(hall=>hall.id===e.hallId);
   targets.set(target,`${hall?.name??e.hallId} · ${unit?.name??e.meta?.suDefinitionId} #${e.meta?.suInstance}`);

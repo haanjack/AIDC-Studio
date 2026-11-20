@@ -4,7 +4,7 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import type { DrawingUnits, DrawingViewport, Hall, Locale, Project, Rect } from '../model/types.ts';
 import { emptyDrawList, type DrawItem2D, type DrawList2D } from '../scene/drawList.ts';
 import { primAabb, type HallPrims, type Prim } from '../scene/prims.ts';
-import { annotate, CALLOUT_INK, DASH_DOT, LabelCuller, PAPER_LW, rowLetter, rowSlots, textBox, type PaperBox, type RowSlotInput, type RowSlotsResult } from './annotate.ts';
+import { annotate, CALLOUT_INK, DASH_DOT, drawingPodLabel, LabelCuller, PAPER_LW, rowLetter, rowSlots, textBox, type PaperBox, type RowSlotInput, type RowSlotsResult } from './annotate.ts';
 import { viewportWorldToPaper, type SheetContext } from './context.ts';
 import { tr } from './i18n.ts';
 import { CONTAINMENT_COLOR, GRID, INK, INK_SOFT, LINE_LIGHT, PAPER, SYSTEM_COLOR, categoryPlanStyle } from './palette.ts';
@@ -228,7 +228,7 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
     const r = R(p.rect);
     out.push(rect(r.x - 0.6, r.y - 0.6, r.w + 1.2, r.h + 1.2, { fill: 'none', stroke: INK_SOFT, sw: 0.2, dash: '2 0.8 0.4 0.8' }));
     const wave = scene.waves.find((w) => w.id === p.waveId);
-    out.push(text(r.x - 1, r.y - 1.2, `${p.name}${wave ? ` · ${wave.name}` : ''} · ${p.rackCount} ${tr(L, 'racks')}${p.gpuCount ? ` · ${p.gpuCount} ${tr(L, 'gpus')}` : ''}`, { size: 2.2, weight: 700, fill: INK_SOFT }));
+    out.push(text(r.x - 1, r.y - 1.2, `${drawingPodLabel(p.id, L, p.name)}${wave ? ` · ${wave.name}` : ''} · ${p.rackCount} ${tr(L, 'racks')}${p.gpuCount ? ` · ${p.gpuCount} ${tr(L, 'gpus')}` : ''}`, { size: 2.2, weight: 700, fill: INK_SOFT }));
   }
 
   // ── containment
@@ -437,7 +437,7 @@ const B1_TEXT = {
   keyChain: { en: 'Row chain · aisle width', ko: '열 치수선 · 통로 폭' },
   keyGap: { en: 'Unoccupied spacing · enclosure break', ko: '미점유 간격 · 인클로저 구분' },
   keyRcu: { en: 'RCU enclosure (2 / 4 racks)', ko: 'RCU 인클로저 (랙 2 / 4대)' },
-  keyCallout: { en: 'Callout → enlarged DU plan', ko: '콜아웃 → DU 확대 평면도' },
+  keyCallout: { en: 'Callout → enlarged pod plan', ko: '콜아웃 → 팟 확대 평면도' },
   keyDoor: { en: 'Room door swing', ko: '실 출입문 개폐' },
   keyCdoor: { en: 'Containment door', ko: '컨테인먼트 문' },
   north: { en: 'N', ko: 'N' },

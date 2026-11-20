@@ -52,16 +52,16 @@ const strings: Record<string, string> = {
   'cabling.rack.scope': 'Schematic highlighting the selected device and port using the shared U/OU map. Lines guide the connection to the rack entry; connector positions and cable-manager routes are not specified. 3D leaders are overlaid through closed doors. GPU/NIC internals and undefined scale-up wiring are not generated.',
 
   'cabling.optical.preview': 'Physical route of the selected cable',
-  'cabling.optical.preset': 'Show scale-out optical links',
+  "cabling.optical.preset": "Filter to scale-out optical",
   'cabling.optical.only': 'Optical cables only',
   'cabling.optical.incomplete': 'Some route segments could not be generated. No straight-line fallback is drawn.',
   'cabling.optical.scope': 'Planning path along trays and sleeves. A/B mark representative rack positions; port IDs come from the connection schedule. Line width is for visibility; dashed lines are inter-hall segments. Individual connectors, patch panels, optical loss and bend radius are not validated.',
 
-  "cabling.topologyJson": 'Topology JSON',
+  "cabling.topologyJson": "Full topology JSON",
   "cabling.title": "Cable workspace",
   "cabling.subtitle": "Inspect every connection, select its physical path, and preserve expert changes.",
-  "cabling.csv": "Export filtered CSV",
-  "cabling.html": "Printable schedule",
+  "cabling.csv": "Filtered active CSV",
+  "cabling.html": "Filtered printable schedule",
   "cabling.add": "New connection",
   "cabling.manual": "Pinned",
   "cabling.automatic": "Automatic",
@@ -117,5 +117,7 @@ const strings: Record<string, string> = {
   "cabling.visual.other": "Other · unclassified",
   "cabling.visual.unrouted": "{n} without tray route",
   "cabling.visual.sharedCage": "Estimated generic cage shared by {n} logical ports",
+  "cabling.totalActive": "All active cables",
+  "cabling.totalRows": "{n} total records",
 };
 export default strings;

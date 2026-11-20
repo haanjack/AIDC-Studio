@@ -178,19 +178,18 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   if (Array.isArray(umap) && umap.length) {
     source = 'user';
     note = 'U-map from the rack composer (explicit U positions)';
-    let node = 0;
     const nodes = [...umap].filter((e) => e.kind === 'node').sort((a, b) => a.u - b.u);
     let k = 0;
     for (const e of [...umap].sort((a, b) => b.u - a.u)) {
       k++;
+      if (sws.length && e.kind === 'free') continue;
       // Composer free runs are empty units, not passive installed chassis. The
       // renderer may cover them according to the rack's blanking setting.
       const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' || e.kind === 'free' ? 'blank' : 'other';
       const nodeIndex = e.kind === 'node' ? nodes.indexOf(e) : undefined;
-      if (e.kind === 'node') node++;
       st.put(e.u, { units: Math.max(1, e.units), category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
     }
-    void node;
+    if (sws.length) stackSwitches(st, sws, lookup, totalU);
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isHelios(item)) {
     // AMD Helios ORW 44 OU. Default shelf heights are planning estimates.
     unit = 'OU';
@@ -355,6 +354,7 @@ export function rackTopUnits(item: CatalogItem, lookup: Lookup): number {
   let available = 0;
   for (const slot of map.slots) {
     if (slot.category !== 'blank' && slot.category !== 'reserved') break;
+    if (slot.componentId) break;
     available += slot.units;
   }
   return available;

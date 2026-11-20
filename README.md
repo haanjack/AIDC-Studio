@@ -2,11 +2,11 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.4](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4) · [What’s new](docs/guides/RELEASE-0.1.4.md) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![AIDC Studio showing the MI355X data hall in a split 2D and 3D workspace, with the same rack selected in both views](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4)
+[![AIDC Studio showing the MI355X data hall in a split 2D and 3D workspace, with the same rack selected in both views](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-deepseek-workflow-captioned.mp4)
 
-[Watch the captioned DeepSeek design workflow (MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4) · Compare the fronts of DGX B300, GB300 NVL72, MI355X and Helios racks. Then lay out a 512-GPU MI355X hall, estimate DeepSeek-R1 inference performance, use the workload to calculate power and heat balance, and run a 0.2 m CFD-lite study. [Short cooling demo](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-english-demo.mp4)
+The demo shows rack fronts for AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300 and NVIDIA GB300 NVL72. It follows an AMD Instinct MI355X hall from a 512-GPU layout through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers. [Captioned DeepSeek workflow (MP4)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-deepseek-workflow-captioned.mp4)
 
 | Air temperature (0.2 m CFD-lite grid) | Liquid cooling hydraulics |
 | --- | --- |
@@ -17,8 +17,8 @@
 | Workspace | What you can do |
 | --- | --- |
 | **Cluster and site** | Combine compute, CPU and storage racks with network and cooling equipment in repeatable scalable units (SUs). Mix SU types in one hall, assign facility assets to their systems, and lay out halls, equipment rooms and outdoor plant. |
-| **Rack layout and 3D** | Generate rack rows with hot and cold aisles, then inspect the layout in the full-window 3D workspace. Open the 2D plan beside it to follow the same rack in both views. Manual moves check hall boundaries, keep-outs and equipment overlaps. |
-| **Workloads and infrastructure** | Estimate training and inference performance on the equipment you placed. Use a workload schedule to drive hourly electrical demand and heat balance, then inspect water flow, CDU limits and room airflow in their respective simulations. |
+| **Rack layout and 3D** | Generate rack rows with hot and cold aisles. Check the proposed changes before applying them, then inspect the same rack in the 2D plan and 3D view. Manual moves check hall boundaries, keep-outs and equipment overlaps. |
+| **Workloads and infrastructure** | Compare estimated inference throughput and latency with your targets, or estimate training time. Review matching benchmarks or enter your own measurements. Use a workload schedule to calculate hourly electrical demand and heat balance, and inspect room airflow and coolant flow in 3D. |
 | **Network and delivery** | Examine rail and plane assignments, cable routes, link reach and IPv4/IPv6 plans. Export BOMs, rack schedules, drawings, cable CSVs and 3D models from the same project. |
 
 The models are for feasibility studies and design coordination. Simulation results and catalogue estimates need project-specific engineering checks before construction or procurement.
@@ -27,30 +27,31 @@ The models are for feasibility studies and design coordination. Simulation resul
 
 | Sample family | Examples to open |
 | --- | --- |
-| NVIDIA | DGX SuperPOD references and rack-scale NVL72 configurations |
 | AMD Instinct MI355X | 8 to 8,192 GPUs, with eight 8-GPU servers per liquid-cooled rack in the default full-rack configuration |
-| AMD Helios MI455X | 5 MW supply for 12 compute racks and 20 MW for 48 compute racks. AMD–Arista network references at 6,912, 31,104 and 129,024 GPUs are also available. |
+| AMD Helios MI455X | 5 MW for 12 compute racks and 20 MW for 48 compute racks. AMD–Arista network studies cover 6,912, 31,104 and 129,024 GPUs. |
+| NVIDIA | DGX SuperPOD references and NVL72 rack-scale examples, including GB200, GB300 and Vera Rubin |
+| NVIDIA Vera Rubin NVL72 + Groq 3 LPX | 288 Rubin GPUs and 512 Groq LPUs in one hall, with CPU and storage racks. Workload estimates cover Rubin GPU inference. |
 | Tenstorrent | Blackhole Galaxy Rev C with an 8×16 torus |
 
 Choose **Example project** on the home screen. The Helios power figures are facility supply allowances. The guides list the vendor inputs and planning assumptions behind each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
 
-## What’s new in 0.1.4
+## What's new in 0.1.5
 
-- **GPU and server selection.** Pick a GPU, then a manufacturer and rack configuration. Preview GPU, CPU and storage racks in the SU editor.
-- **Rubin and Groq example.** Lay out 288 Rubin GPUs and 512 Groq LPUs in one hall, with CPU and storage racks. The workload study estimates Rubin GPU inference.
-- **Hardware details in 3D.** Inspect SimReady GB300 and XDU2300 exteriors close up. See the Helios rear UALoE cartridges and choose rack-top or separate-rack access switches.
-- **CDU connections.** The XDU2300 piping connects at the manufacturer’s top flanges. The hydraulic model uses the published pump operating point.
+- **Workload targets.** Compare estimated request rate, time to first token and time per output token with your targets. Benchmarks for the selected model and installed accelerator appear first. Open a benchmark to see its source and test conditions before applying it.
+- **Layout review.** Preview proposed rack rows in 3D before applying the change. The review identifies issues in the current hall and tells you if the proposal would break a connection in another hall.
+- **Read cooling results in 3D.** The temperature slice shows smooth transitions across the hot aisle. Open the airflow study from the layers menu, or restore stopped CDUs and rerun the liquid cooling calculation.
 
 ## Get started
 
-### Download for Linux x86-64
+### Download for Linux and Windows x86-64
 
 | Edition | Run it |
 | --- | --- |
-| [Desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. The archive includes Electron and its Node.js runtime. |
-| [Server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-linux64.tar.gz) | Install Node.js 24, extract the archive, and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-win64-setup.exe) | Run the installer and open AIDC Studio from the Start menu. A portable ZIP is also available on the release page. |
 
-Checksums and platform downloads are on the [release page](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4). See the [package instructions](tools/release/README-RELEASE.md) for installation and data locations.
+The release includes checksums and the Windows server packages. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [Package instructions](tools/release/README-RELEASE.md)
 
 ### Run from source
 

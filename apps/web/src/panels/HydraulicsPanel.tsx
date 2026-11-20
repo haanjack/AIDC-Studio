@@ -7,17 +7,24 @@ import {useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
 import {useT} from '../i18n/index.ts';
 import {DataTable,NumberField,Section,SelectField,Stat} from '../ui/controls.tsx';
 import {downloadText} from '../app/api.ts';
+import {useReadOnly} from '../ui/Collab.tsx';
 export function HydraulicsPanel(){
  const {project,hallId,update}=useApp(),study=useHydraulics(),t=useT();
+ const readOnly=useReadOnly();
  const [page,setPage]=useState(0),[onlyProblems,setOnlyProblems]=useState(false);
  const [previous,setPrevious]=useState<{projectId:string;result:HydraulicResult}|null>(null);
  const settings={...DEFAULT_HYDRAULIC_SETTINGS,...project.cooling.hydraulics};
  const result=study.status==='done'&&study.source===project&&study.sourceHallId===hallId?study.result:null;
  const cdus=useMemo(()=>project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category==='cdu'),[project,hallId]);
+ const hallEquipmentIds=new Set(project.equipment.filter(e=>e.hallId===hallId).map(e=>e.id));
+ const stoppedCdus=cdus.filter(c=>settings.offlineCduIds.includes(c.id));
+ const closedRackCount=settings.closedRackIds.filter(id=>hallEquipmentIds.has(id)).length;
+ const unserved=result?Math.max(0,result.heatKW-result.loops.reduce((sum,loop)=>sum+loop.heatKW-loop.uncooledHeatKW,0)):0;
  const patch=(value:HydraulicSettings)=>{
   if(result&&!study.origin)setPrevious({projectId:project.id,result});
-  update(d=>{d.cooling.hydraulics={...d.cooling.hydraulics,...value};});
+  return update(d=>{d.cooling.hydraulics={...d.cooling.hydraulics,...value};});
  };
+ const rerun=(value:HydraulicSettings)=>{if(patch(value)){setPage(0);study.run();}};
  const rows=(result?.racks??[]).filter(r=>!onlyProblems||r.status!=='ok'),pages=Math.max(1,Math.ceil(rows.length/40)),current=Math.min(page,pages-1);
  const number=(value:number|null|undefined,digits=1)=>value==null?'—':value.toLocaleString(undefined,{maximumFractionDigits:digits});
  const prior=previous?.projectId===project.id&&previous.result.hallId===hallId&&!study.origin?previous.result:null;
@@ -51,22 +58,28 @@ export function HydraulicsPanel(){
      <NumberField label={t('hydraulics.efficiency')} value={settings.pumpEfficiency} min={.05} max={1} step={.05} onChange={value=>patch({pumpEfficiency:value})}/>
     </div>
    </details>
-   <details className="hydraulic-inputs"><summary>{t('hydraulics.scenario',{n:settings.offlineCduIds.length,closed:settings.closedRackIds.length})}</summary>
+   <details className="hydraulic-inputs"><summary>{t('hydraulics.scenario',{n:stoppedCdus.length,closed:closedRackCount})}</summary>
     <p className="hint">{t('hydraulics.scenarioHint')}</p>
-    <div className="row wrap"><button className="btn sm" data-hydraulics-restore onClick={()=>patch({offlineCduIds:[],closedRackIds:[]})}>{t('hydraulics.restore')}</button><button className="btn sm" data-hydraulics-stop-all onClick={()=>patch({offlineCduIds:cdus.map(c=>c.id)})}>{t('hydraulics.stopAll')}</button></div>
+    <div className="row wrap"><button className="btn sm" data-hydraulics-restore onClick={()=>patch({offlineCduIds:settings.offlineCduIds.filter(id=>!hallEquipmentIds.has(id)),closedRackIds:settings.closedRackIds.filter(id=>!hallEquipmentIds.has(id))})}>{t('hydraulics.restore')}</button><button className="btn sm" data-hydraulics-stop-all onClick={()=>patch({offlineCduIds:[...new Set([...settings.offlineCduIds,...cdus.map(c=>c.id)])]})}>{t('hydraulics.stopAll')}</button></div>
     <div className="hydraulic-cdu-list">{cdus.map(c=><label className="check" key={c.id}><input type="checkbox" data-hydraulic-cdu={c.id} checked={!settings.offlineCduIds.includes(c.id)} onChange={event=>patch({offlineCduIds:event.target.checked?settings.offlineCduIds.filter(id=>id!==c.id):[...settings.offlineCduIds,c.id]})}/>{c.tag}</label>)}</div>
    </details>
    {result&&<div data-hydraulics-results>
     {study.origin&&<p className="hint">{t('energy.selectedOrigin',study.origin)}</p>}
-    <div className="row wrap" style={{margin:'12px 0'}}><strong>{t(result.converged?'hydraulics.converged':'hydraulics.notConverged')}</strong><span className="hint">{t('hydraulics.residual',{n:result.iterations,residual:number(result.maxMassResidualLpm,5),ms:number(study.elapsedMs,0)})}</span></div>
+    <h3 data-hydraulic-outcome>{t(!result.converged?'hydraulics.operatingUncertain':result.heatKW>0&&result.totalFlowLpm<=1e-6?'hydraulics.noCirculation':unserved>0.05?'hydraulics.coolingShortfall':'hydraulics.heatCovered')}</h3>
     <div className="grid-4 hydraulic-stats">
      <Stat label={t('hydraulics.totalFlow')} value={`${number(result.totalFlowLpm,0)} L/min`}/>
      <Stat label={t('hydraulics.heat')} value={`${number(result.heatKW,0)} kW`}/>
      <Stat label={t('hydraulics.power')} value={`${number(result.estimatedPumpKW,2)} kW`}/>
-     <Stat label={t('hydraulics.unserved')} value={`${number(Math.max(0,result.heatKW-result.loops.reduce((sum,loop)=>sum+loop.heatKW-loop.uncooledHeatKW,0)),0)} kW`}/>
+     <Stat label={t('hydraulics.unserved')} value={`${number(unserved,0)} kW`}/>
     </div>
-    {result.warnings.length>0&&<div className="hydraulic-remedies"><p>{t('workflow.hydraulics.diagnosis')}</p><button className="btn" onClick={openCoolingPlacement}>{t('workflow.hydraulics.fix')}</button></div>}
     {result.warnings.length>0&&<ul className="hydraulic-warnings" data-hydraulics-warnings>{result.warnings.map(w=><li key={w.code}>{t(`hydraulics.warning.${w.code}`,{n:w.count})}</li>)}</ul>}
+    {result.warnings.length>0&&<div className="hydraulic-remedies">
+      {!study.origin&&(stoppedCdus.length>0||closedRackCount>0)?<div className="row wrap">
+        {stoppedCdus.length>0&&<button className="btn" data-hydraulics-restart-cdus disabled={readOnly} onClick={()=>rerun({offlineCduIds:settings.offlineCduIds.filter(id=>!hallEquipmentIds.has(id))})}>{t('hydraulics.restartCdus',{n:stoppedCdus.length})}</button>}
+        {closedRackCount>0&&<button className="btn" disabled={readOnly} onClick={()=>rerun({closedRackIds:settings.closedRackIds.filter(id=>!hallEquipmentIds.has(id))})}>{t('hydraulics.reopenValves',{n:closedRackCount})}</button>}
+      </div>:<><p>{t('workflow.hydraulics.diagnosis')}</p><button className="btn" onClick={openCoolingPlacement}>{t('workflow.hydraulics.fix')}</button></>}
+    </div>}
+    <details className="hydraulic-inputs"><summary>{t('hydraulics.calculationDetails')}</summary><p className="hint">{t(result.converged?'hydraulics.converged':'hydraulics.notConverged')} · {t('hydraulics.residual',{n:result.iterations,residual:number(result.maxMassResidualLpm,5),ms:number(study.elapsedMs,0)})}</p></details>
     {!!pipes.length&&<details className="hydraulic-inputs" data-hydraulic-pipe-results>
      <summary>{t('hydraulics.pipeWarnings',{n:pipes.length})}</summary>
      <DataTable rows={pipes} rowKey={p=>p.runId} maxHeight={300} columns={[

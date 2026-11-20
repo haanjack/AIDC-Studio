@@ -2,7 +2,7 @@ import {validateVendorSuBom,type VendorSuBom} from './vendorSuBom.ts';
 import type {Project} from '../model/types.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {layoutOptionsFromProject} from '../layout/fit.ts';
-import {resolveLayoutTemplate} from '../layout/templates/index.ts';
+import {compatibleAccelerators,resolveLayoutTemplate} from '../layout/templates/index.ts';
 import {podSizing,type PodTemplate} from '../layout/generate.ts';
 
 export interface ScalableUnitPlan {
@@ -37,10 +37,13 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
  for(const [role,service] of Object.entries(plan.services))if(findCatalogItem(service.catalogId)?.category!==({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role]))throw Error('su-service');
  if(!resolveLayoutTemplate(plan.templateId,{project}))throw Error('su-template');
  if(!['rail-optimized','fat-tree','leaf-spine'].includes(plan.network.topology))throw Error('su-network');
- const base=layoutOptionsFromProject(project,hall,{templateId:plan.templateId}).template;
+ const installed=project.equipment.filter(e=>e.hallId===hall.id&&e.meta?.suDefinitionId===plan.id&&typeof e.meta.suInstance==='number');
+ const observed=installed.length?{...project,equipment:installed}:project;
+ const base=layoutOptionsFromProject(observed,hall,{templateId:plan.templateId,interHallCoreRacks:0}).template;
  const blockRacks=podSizing(base).racks;
  let blocks=plan.computeRacks%blockRacks===0?plan.computeRacks/blockRacks:1;
  const template:PodTemplate={...base,endServiceRacks:0,gpuRackCatalogId:plan.platformId,cduCatalogId:plan.cooling.catalogId,scaleOutSwitchCatalogId:plan.network.switchCatalogId,
+  accelerators:compatibleAccelerators(plan.templateId,plan.platformId,base.accelerators,{project}),
   storageRackCatalogId:plan.services.storage.catalogId,cpuRackCatalogId:plan.services.cpu.catalogId,mgmtRackCatalogId:plan.services.management.catalogId};
  if(plan.computeRacks%blockRacks!==0){
   const rows=template.rowsPerPod??2;

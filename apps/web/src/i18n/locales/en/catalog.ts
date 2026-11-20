@@ -206,7 +206,7 @@ const catalog: Record<string, string> = {
   'catalog.field.scaleUpDomain': 'Scale-up domain',
   'catalog.field.scaleUpGbps': 'Scale-up bandwidth / GPU',
   'catalog.editor.scaleUpKind': 'Scale-up fabric kind',
-  'catalog.editor.scaleUpKindHint': 'The native accelerator fabric—not a scalable unit or hall DU.',
+  "catalog.editor.scaleUpKindHint": "The interconnect that links accelerators within their scale-up domain.",
   'catalog.editor.scaleUpFamily': 'Scale-up fabric family',
   'catalog.editor.scaleUpFamilyHint': 'For example NVLink 5, UALoE, Infinity Fabric or RealScale.',
   'catalog.editor.scaleUpSpansRacks': 'Scale-up domain spans racks',

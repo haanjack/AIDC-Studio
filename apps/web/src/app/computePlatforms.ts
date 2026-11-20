@@ -3,8 +3,9 @@ import { isPlatformRegistered, LAYOUT_TEMPLATES, platformEligibility, type Proje
 export function computePlacementTemplates(platformId: string, project: Project) {
   return LAYOUT_TEMPLATES.filter(template => {
     if (template.referenceUnit && !template.referenceUnit.platformIds.includes(platformId)) return false;
-    return template.group === 'custom' || isPlatformRegistered(template.id, 'primary', platformId, { project })
-      || platformEligibility(template.id, 'primary', platformId)?.eligible;
+    if (template.group === 'custom') return true;
+    const eligibility = platformEligibility(template.id, 'primary', platformId, project.standards);
+    return eligibility?.eligible ?? isPlatformRegistered(template.id, 'primary', platformId, { project });
   });
 }
 

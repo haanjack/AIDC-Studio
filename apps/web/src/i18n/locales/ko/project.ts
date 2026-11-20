@@ -76,7 +76,7 @@ const project: Record<string, string> = {
   "project.new.referenceChecked": "확인 {date}",
   "project.new.gpuExampleHint": "선택한 문서에 따라 장비와 망을 구성합니다. 상면, 지원 설비와 워크로드 조건은 변경할 수 있습니다.",
   'project.new.tplNvidiaReference': 'GB300 NVL72 cluster',
-  "project.new.tplNvidiaReferenceHint": "예시 상면 2개. 첫 번째 상면은 12랙 배치 단위 4개·서비스 열·냉각 설비를 포함하며, 두 번째 상면은 증설용 예비 공간입니다.",
+  "project.new.tplNvidiaReferenceHint": "예시 상면 2개. 첫 번째 상면은 배치 팟 4개·서비스 열·냉각 설비를 포함하며, 두 번째 상면은 증설용 예비 공간입니다.",
   'project.new.tplEmpty': '빈 사이트',
   "project.new.tplEmptyHint": "장비가 없는 상면 1개. 표준 프로필과 초기 설계 조건을 지정합니다.",
   "project.new.defaultReference": "액체냉각 상면 예시",

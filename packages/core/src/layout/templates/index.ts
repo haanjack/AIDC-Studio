@@ -5,7 +5,7 @@ import { RACK_KW_CAP } from '../../catalog/compose.ts';
 import { standardsPreset } from '../../standards/registry.ts';
 import type { ConnectorKey, FacilityPrecheckKey, HallStandardsOverride, RackFormKey, RackPowerKey, StandardsPresetId } from '../../standards/types.ts';
 import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, type PodAccelerator, type PodTemplate } from '../generate.ts';
-import { AIR_EIA_NPU_RACKS, AIR_UBB8_RACKS, DLC_UBB8_RACKS, GROQ_LPX_RACK, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE, VENDOR_SAMPLE_SWITCHES, WIDE_RACK_SCALE } from '../samples/platforms.ts';
+import { AIR_EIA_NPU_RACKS, AIR_UBB8_RACKS, DLC_UBB8_RACKS, GROQ_LPX_PRIMARY_RACKS, GROQ_LPX_RACK, NPU_RACKS, NVIDIA_HGX_AIR_RACKS, NVIDIA_HGX_DLC_RACKS, NVIDIA_RACK_SCALE, VENDOR_SAMPLE_SWITCHES, WIDE_RACK_SCALE } from '../samples/platforms.ts';
 
 export { AMD_UBB8_RACKS, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE } from '../samples/platforms.ts';
 
@@ -76,6 +76,8 @@ export interface ComputeSlot {
   perDu: number | { perPrimaryRacks: number };
   /** accelerator slots are optional (a "None" choice) */
   optional?: boolean;
+  /** Primary platforms that support this companion slot. */
+  primaryPlatformIds?: readonly string[];
   /** where the slot's racks go — documented rule, see the module comment */
   placement: 'du-rows';
   /** eligibility rule by declared standards (layout/templates/eligibility.ts); absent = registration list only */
@@ -183,12 +185,13 @@ const ACCEPTS_ACCELERATOR: SlotAccepts = { rackClasses: ['accel-node-pcie', 'acc
 const NPU_SLOT: ComputeSlot = {
   id: 'npu', role: 'accelerator', label: 'NPU accelerator racks', rackClass: ['npu'], platforms: [...NPU_RACKS], perDu: 2, optional: true, placement: 'du-rows',
   accepts: ACCEPTS_ACCELERATOR,
-  notes: 'Heterogeneous DU: NPU racks share the DU rows, front-end / storage / OOB fabrics and the CDU loop; 2 racks per DU is an estimate.',
+  notes: 'Heterogeneous pod: NPU racks share the pod rows, front-end / storage / OOB fabrics and the CDU loop; 2 racks per pod is an estimate.',
 };
 
 const LPX_SLOT: ComputeSlot = {
   id: 'lpx', role: 'accelerator', label: 'Groq 3 LPX inference racks', rackClass: ['lpu-accelerator'],
   platforms: [GROQ_LPX_RACK], perDu: 2, optional: true, placement: 'du-rows',
+  primaryPlatformIds: GROQ_LPX_PRIMARY_RACKS,
   notes: 'Use alongside Vera Rubin. The default quantity when selected is a planning value.',
 };
 
@@ -215,7 +218,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   {
     id: 'std-orv3-hpr-liquid-du',
     name: '21-inch OU liquid pod — 8-module DLC node racks (2 × 12, HAC)',
-    description: 'Two rows of 12 high-power 21-inch OU racks around a contained hot aisle: 5 × 8-module DLC nodes per rack (≈53 kW, within 3 × 27.5 kW at N+1), 2 blind-mate connector pairs per node, row liquid-to-liquid CDUs at the row start, network racks at the row end. Aisles from the facility pre-check basis (cold 1.4 m, hot 1.2 m); DU pitch from the 1068 mm rack depth.',
+    description: 'Two rows of 12 high-power 21-inch OU racks around a contained hot aisle: 5 × 8-module DLC nodes per rack (≈53 kW, within 3 × 27.5 kW at N+1), 2 blind-mate connector pairs per node, row liquid-to-liquid CDUs at the row start, network racks at the row end. Aisles from the facility pre-check basis (cold 1.4 m, hot 1.2 m); pod pitch from the 1068 mm rack depth.',
     group: 'standard',
     profile: presetProfile('orv3-hpr-liquid'),
     pod: HPR_DLC_POD,
@@ -268,7 +271,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     group: 'standard',
     profile: presetProfile('eia-air'),
     pod: { ...HPR_DLC_POD, gpuRackCatalogId: 'ubb8-oam-air-eia48-4x', racksPerRow: 10, innerAisleM: V1.hotAisleM, outerAisleM: V1.coldAisleM, cdusPerPod: 0, cduCatalogId: 'cdu-row-l2l-350', maxRacksPerRow: 20 },
-    computeSlots: [primary(['ubb8-oam-air-eia48-4x', 'pcie-cem-8x-eia42-8x', ...NVIDIA_HGX_RACKS, ...AIR_UBB8_RACKS, ...AIR_EIA_NPU_RACKS], 'ubb8-oam-air-eia48-4x', ['accel-node-8x', 'accel-node-pcie', 'accelerator-appliance'], ACCEPTS_EIA_AIR)],
+    computeSlots: [primary(['ubb8-oam-air-eia48-4x', 'pcie-cem-8x-eia42-8x', ...NVIDIA_HGX_AIR_RACKS, ...AIR_UBB8_RACKS, ...AIR_EIA_NPU_RACKS], 'ubb8-oam-air-eia48-4x', ['accel-node-8x', 'accel-node-pcie', 'accelerator-appliance'], ACCEPTS_EIA_AIR)],
     defaults: STD_POLICY_V1,
     source: 'estimate',
     notes: `Air racks up to ${RACK_KW_CAP.air} kW (composer air cap, estimate). Air-cooled 8-module nodes above 600 W per module get the CL-15 note. Row counts and aisles are estimates.`,
@@ -280,7 +283,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     group: 'standard',
     profile: presetProfile('eia-liquid-uqd'),
     pod: { ...HPR_DLC_POD, gpuRackCatalogId: 'ubb8-oam-dlc-uqd-eia48-5x', racksPerRow: 10, innerAisleM: V1.hotAisleM, outerAisleM: V1.coldAisleM, maxRacksPerRow: 20 },
-    computeSlots: [primary(['ubb8-oam-dlc-uqd-eia48-5x', ...DLC_UBB8_RACKS], 'ubb8-oam-dlc-uqd-eia48-5x', ['accel-node-8x'], ACCEPTS_EIA_LIQUID)],
+    computeSlots: [primary(['ubb8-oam-dlc-uqd-eia48-5x', ...DLC_UBB8_RACKS, ...NVIDIA_HGX_DLC_RACKS], 'ubb8-oam-dlc-uqd-eia48-5x', ['accel-node-8x'], ACCEPTS_EIA_LIQUID)],
     defaults: STD_POLICY_V1,
     source: 'estimate',
     notes: 'The rack manifold white paper recommends deep (≈1200 mm) racks for vertical manifolds. Row counts and aisles are estimates.',
@@ -288,8 +291,8 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   // ── vendor samples ──
   {
     id: 'rack-scale-liquid-du',
-    name: 'Rack-scale liquid-cooled DU (2 × 12, HAC)',
-    description: 'Two rows of 12 rack-scale systems around a contained hot aisle, CDUs at the row start, network racks at the row end, 24 ft DU pitch. Vendor sample of the "GB300 NVL72 cluster" project; row geometry is an AIDC Studio default (editable).',
+    name: 'Rack-scale liquid-cooled pod (2 × 12, HAC)',
+    description: 'Two rows of 12 rack-scale systems around a contained hot aisle, CDUs at the row start, network racks at the row end, 24 ft pod pitch. Vendor sample of the "GB300 NVL72 cluster" project; row geometry is an AIDC Studio default (editable).',
     group: 'vendor-sample',
     profile: { rackForm: 'orv3-mgx', rackPower: 'vendor-busbar' },
     pod: { ...REF_POD_TEMPLATE, maxRacksPerRow: 24 },
@@ -299,7 +302,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   },
   {
     id: 'wide-rackscale-liquid-du',
-    name: 'Wide-rack rack-scale liquid DU (2 x 8, HAC)',
+    name: 'Wide-rack rack-scale liquid pod (2 × 8, HAC)',
     description: 'Two rows of 8 wide OU rack-scale systems (72-accelerator liquid-cooled domains) around a contained hot aisle, facility CDUs at the row start, network racks at the row end. Vendor sample on the wide rack form; row geometry is an AIDC Studio default (editable).',
     group: 'vendor-sample',
     profile: { rackForm: 'orw', rackPower: 'dc-busbar-50v-hpr' },
@@ -366,7 +369,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   {
     id: 'custom',
     name: 'Custom (slot order, rows, containment)',
-    description: 'Start from a generic 2 × 12 DU and edit racks per row, rows per pod, network / CDU placement and containment freely. The known NPU racks are registered by default; register any catalog rack to this template.',
+    description: 'Start from a generic 2 × 12 pod and edit racks per row, rows per pod, network / CDU placement and containment freely. The known NPU racks are registered by default; register any catalog rack to this template.',
     group: 'custom',
     pod: { ...REF_POD_TEMPLATE, gpuRackCatalogId: 'pcie-cem-8x-eia42-8x', cduCatalogId: 'cdu-row-l2l-700', scaleOutSwitchCatalogId: 'generic-roce-400' },
     computeSlots: [
@@ -375,7 +378,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     ],
     defaults: POLICY,
     source: 'user',
-    notes: 'NPU platforms are effectively custom DUs (§E3). Default compute: the generic PCIe accelerator rack class; the vendor sample rack stays registered so the vendor-sample DU can be rebuilt here.',
+    notes: 'NPU platforms are effectively custom pods (§E3). Default compute: the generic PCIe accelerator rack class; the vendor sample rack stays registered so the vendor-sample pod can be rebuilt here.',
   },
 ];
 
@@ -433,6 +436,18 @@ export function registeredPlatformIds(templateId: string, slotId: string, ctx: R
 
 export function isPlatformRegistered(templateId: string, slotId: string, catalogId: string, ctx: RegistryContext = {}): boolean {
   return registeredPlatformIds(templateId, slotId, ctx).includes(catalogId);
+}
+
+export function acceleratorSlotsForPrimary(templateId: string, primaryId: string): ComputeSlot[] {
+  return findLayoutTemplate(templateId)?.computeSlots.filter(slot =>
+    slot.role === 'accelerator' && (!slot.primaryPlatformIds || slot.primaryPlatformIds.includes(primaryId)),
+  ) ?? [];
+}
+
+export function compatibleAccelerators(templateId: string, primaryId: string, accelerators: readonly PodAccelerator[] = [], ctx: RegistryContext = {}): PodAccelerator[] {
+  const slots = acceleratorSlotsForPrimary(templateId, primaryId);
+  return accelerators.filter(acc => slots.some(slot => slot.id === acc.slotId)
+    && isPlatformRegistered(templateId, acc.slotId, acc.catalogId, ctx));
 }
 
 /** Select options of a slot: registered platforms only (never the current value when it is unregistered — the caller warns instead). */

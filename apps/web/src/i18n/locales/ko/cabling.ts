@@ -52,16 +52,16 @@ const strings: Record<string, string> = {
   'cabling.rack.scope': '공유 U/OU 배치표로 선택 장치와 포트를 강조한 개략도입니다. 선은 랙 출입부까지의 안내선이며 실제 커넥터 위치·케이블 매니저 경로가 아닙니다. 3D 안내선은 문 너머도 보이도록 겹쳐 표시합니다. GPU·NIC 내부 회로와 미정의 scale-up 배선은 생성하지 않습니다.',
 
   'cabling.optical.preview': '선택 케이블의 물리 경로',
-  'cabling.optical.preset': 'Scale-out 광 연결 보기',
+  "cabling.optical.preset": "스케일아웃 광케이블로 필터",
   'cabling.optical.only': '광케이블만',
   'cabling.optical.incomplete': '일부 구간의 경로를 구성하지 못했습니다. 직선으로 대체하지 않습니다.',
   'cabling.optical.scope': '트레이·관통부를 따르는 계획 경로입니다. A/B는 랙 대표 위치이며 포트 ID는 연결표 기준입니다. 선 굵기는 가시성을 위한 표현이고 점선은 홀 사이 구간입니다. 개별 커넥터 위치·패치패널·광손실·굽힘 반경 검증은 포함하지 않습니다.',
 
-  "cabling.topologyJson": '연결 JSON',
+  "cabling.topologyJson": "전체 토폴로지 JSON",
   "cabling.title": "케이블 작업",
   "cabling.subtitle": "전체 연결을 탐색하고 물리 경로를 확인하며 수동 변경을 유지합니다.",
-  "cabling.csv": "필터 결과 CSV",
-  "cabling.html": "인쇄용 목록",
+  "cabling.csv": "필터 내 활성 케이블 CSV",
+  "cabling.html": "필터 내 활성 케이블 인쇄",
   "cabling.add": "연결 추가",
   "cabling.manual": "수동 고정",
   "cabling.automatic": "자동",
@@ -117,5 +117,7 @@ const strings: Record<string, string> = {
   "cabling.visual.other": "기타 · 미분류",
   "cabling.visual.unrouted": "트레이 경로 미연결 {n}개",
   "cabling.visual.sharedCage": "범용 케이지에 논리 포트 {n}개를 묶은 추정 배치",
+  "cabling.totalActive": "전체 활성 케이블",
+  "cabling.totalRows": "전체 {n}개",
 };
 export default strings;

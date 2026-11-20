@@ -206,7 +206,7 @@ const catalog: Record<string, string> = {
   'catalog.field.scaleUpDomain': '스케일업 도메인',
   'catalog.field.scaleUpGbps': '스케일업 대역폭/GPU',
   'catalog.editor.scaleUpKind': 'Scale-up fabric 종류',
-  'catalog.editor.scaleUpKindHint': '가속기 기본 fabric이며 SU나 홀 DU가 아닙니다.',
+  "catalog.editor.scaleUpKindHint": "스케일업 도메인 안의 가속기를 연결하는 인터커넥트입니다.",
   'catalog.editor.scaleUpFamily': 'Scale-up fabric 계열',
   'catalog.editor.scaleUpFamilyHint': '예: NVLink 5, UALoE, Infinity Fabric, RealScale',
   'catalog.editor.scaleUpSpansRacks': 'Scale-up 도메인이 여러 랙에 걸침',

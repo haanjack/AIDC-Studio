@@ -57,5 +57,8 @@ export function loadUsdExterior(file: string): Promise<ModelPart[] | null> {
     }
   })();
   cache.set(file, result);
+  void result.then(parts => {
+    if (!parts) cache.delete(file);
+  });
   return result;
 }

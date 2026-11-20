@@ -24,7 +24,7 @@ const SiteSceneEditor=lazy(()=>import('./SiteSceneEditor.tsx').then(m=>({default
 export function SitePanel() {
   const t=useT(),[tab,setTab]=useState('spaces');
   useEffect(()=>{useApp.getState().setPanelWide(true);},[]);
-  return <PanelTabs label={t('facility.tabs')} value={tab} options={['settings','spaces','assets','scene'].map(k=>({value:k,label:t(k==='scene'?'workflow.integration.site.title':`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='scene'?<Suspense fallback={null}><SiteSceneEditor/></Suspense>:tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
+  return <PanelTabs headerClassName="workspace-sticky-header site-workspace-header" label={t('facility.tabs')} value={tab} options={['settings','spaces','assets','scene'].map(k=>({value:k,label:t(k==='scene'?'workflow.integration.site.title':`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='scene'?<Suspense fallback={null}><SiteSceneEditor/></Suspense>:tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
 }
 function SiteSettings() {
   const project = useApp((s) => s.project);

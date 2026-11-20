@@ -54,15 +54,23 @@ export function useEquipmentDetail(groups: readonly EquipmentModelGroup[], limit
     }));
   }) : [], [groups, enabled]);
   const sampled = useRef(-Infinity);
+  const preloaded = useRef<ReadonlySet<string>>(EMPTY);
   const scratch = useMemo(() => ({ matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), point: new THREE.Vector3() }), []);
   const [selection, setSelection] = useState<{ group: typeof candidates; ids: ReadonlySet<string> }>();
   const previous = selection?.group === candidates ? selection.ids : EMPTY;
   const active = useMemo(() => previous.size > limit ? new Set([...previous].slice(0, limit)) : previous, [previous, limit]);
   useFrame(({ camera, size, clock }) => {
-    if (!enabled || !candidates.length || clock.elapsedTime - sampled.current < 0.1) return;
+    if (!enabled || !candidates.length) {
+      preloaded.current = EMPTY;
+      return;
+    }
+    if (clock.elapsedTime - sampled.current < 0.1) return;
     sampled.current = clock.elapsedTime;
     const { preload, near } = selectEquipmentDetail(candidates, camera, size.height, limit, active, scratch);
-    for (const file of preload) void loadUsdExterior(file);
+    for (const file of preload) {
+      if (!preloaded.current.has(file)) void loadUsdExterior(file);
+    }
+    preloaded.current = preload;
     const previousOrder = [...previous];
     if (near.size !== previous.size || [...near].some((id, index) => id !== previousOrder[index])) {
       setSelection({ group: candidates, ids: near });

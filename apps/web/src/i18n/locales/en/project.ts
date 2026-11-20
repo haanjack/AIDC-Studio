@@ -76,7 +76,7 @@ const project: Record<string, string> = {
   "project.new.referenceChecked": "Checked {date}",
   "project.new.gpuExampleHint": "Each example links to its design basis. Floor layout, support equipment and workload conditions are editable.",
   'project.new.tplNvidiaReference': 'GB300 NVL72 cluster',
-  "project.new.tplNvidiaReferenceHint": "Two example halls. The first contains four 12-rack deployment units, a services row and cooling equipment. The second is reserved for expansion.",
+  "project.new.tplNvidiaReferenceHint": "Two example halls. The first contains four layout pods, a services row and cooling equipment. The second is reserved for expansion.",
   'project.new.tplEmpty': 'Empty site',
   "project.new.tplEmptyHint": "One empty hall with a selected standards profile and initial design conditions.",
   "project.new.defaultReference": "Liquid-cooled hall example",

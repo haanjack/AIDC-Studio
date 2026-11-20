@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeProject, autoSizeHall, buildCableSchedule, buildSwitchUnits, createGpuExampleProject, findCatalogItem, layoutOptionsFromProject, rackSlotMap, type AutoSizeRequest } from '../src/index.ts';
+import { accessPlacementImpacts, addHall, analyzeProject, autoSizeHall, buildCableSchedule, buildSwitchUnits, createGpuExampleProject, findCatalogItem, layoutOptionsFromProject, rackSlotMap, type AutoSizeRequest } from '../src/index.ts';
 
 describe('explicit access-switch placement', () => {
   it.each([864, 3456])('keeps both Helios planes and management in the compute rack at %i GPUs', (gpuCount) => {
@@ -56,6 +56,46 @@ describe('explicit access-switch placement', () => {
     const analysis = analyzeProject(project);
     expect(analysis.issues.some(issue => issue.id.includes('rack-access:') && issue.messageEn?.includes('rack-top space'))).toBe(true);
     expect(analysis.network.unconnectedLinks).toBeGreaterThan(0);
+  });
+
+  it('reports when a draft layout would disconnect an existing hall', () => {
+    const seed = createGpuExampleProject('helios-mi455x-rack-top', 864);
+    const [existing] = seed.halls;
+    const options = layoutOptionsFromProject(seed, existing);
+    const request: AutoSizeRequest = {
+      templateId: options.templateId!, template: options.template, pods: 1,
+      services: options.services, crahCatalogId: options.crahCatalogId,
+      autoSize: true, rightSize: true, marginM: 1, budgets: 'fit', podsPerWave: options.podsPerWave,
+      servicesZone: 'row-ends', crahStrategy: 'perimeter', crahWalls: 'auto',
+      grid: { auto: true, orientation: 'x', columns: 1 },
+    };
+    expect(autoSizeHall(seed, existing.id, {
+      ...request, accessPlacement: 'switch-racks', template: { ...request.template, gpuRackCatalogId: 'amd-helios-mi455x' },
+    }).ok).toBe(true);
+    const { project, hallId } = addHall(seed, { name: 'Hall B' });
+    expect(analyzeProject(project).network.unconnectedLinks).toBe(0);
+    const draft = structuredClone(project);
+    const result = autoSizeHall(draft, hallId, { ...request, accessPlacement: 'rack-top' });
+    if (!result.ok) throw new Error('Rack-top draft did not fit');
+    expect(accessPlacementImpacts(project, draft, result.analysis, hallId)).toEqual([
+      { hallId: existing.id, lostLinks: 432, newUnplacedGroups: 6, newUnreachableRuns: 0 },
+    ]);
+    expect(accessPlacementImpacts(draft, draft, result.analysis, hallId)).toEqual([]);
+  });
+
+  it('uses the same upper slot for a composed Dell rack in the cable schedule and the elevation', () => {
+    const project = createGpuExampleProject('gb300-nvl72', 72);
+    const rack = project.equipment.find(e => e.catalogId === 'nvidia-gb300-nvl72')!;
+    rack.catalogId = 'dell-xe9785l-mi355x-8x';
+    const analysis = analyzeProject(project);
+    const load = analysis.network.rackLoads?.find(entry => entry.rackId === rack.id);
+    const map = rackSlotMap(findCatalogItem(rack.catalogId)!, load?.switches, findCatalogItem);
+    expect(map.slots[0]).toMatchObject({ category: 'switch', catalogId: 'nvidia-sn2201', uStart: 44, uEnd: 44 });
+    expect(map.slots.filter(slot => slot.category === 'gpu-node')).toHaveLength(8);
+    const localOob = buildCableSchedule(project, analysis).filter(row => row.fabricKey === 'oob'
+      && row.fromEndpoint?.equipmentId === rack.id && row.toEndpoint?.equipmentId === rack.id);
+    expect(localOob.length).toBeGreaterThan(0);
+    expect(new Set(localOob.map(row => row.toU))).toEqual(new Set([44]));
   });
 
   it.each(['gb200-nvl72', 'gb300-nvl72', 'vr-nvl72'] as const)('mounts the two NVL72 management switches at the top in %s', (id) => {

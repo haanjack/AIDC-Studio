@@ -12,16 +12,22 @@ let index: Promise<Set<string>> | null = null;
 
 /** Load (once) the allowed GLB and close-range USD names from the asset manifest. */
 export function loadModelIndex(url = '/assets/manifest.json', fetcher: Fetcher = (u) => fetch(u)): Promise<Set<string>> {
-  index ??= (async () => {
+  if (index) return index;
+  const request = (async () => {
     try {
       const res = await fetcher(url);
-      if (!res.ok) return new Set<string>();
-      return allowedModelFiles((await res.json()) as AssetManifest, { reference: true, nearUsd: true });
+      if (res.ok) return allowedModelFiles((await res.json()) as AssetManifest, { reference: true, nearUsd: true });
     } catch {
-      return new Set<string>();
+      // A temporary fetch or decode failure must not hide assets for the rest of the session.
     }
+    return null;
   })();
-  return index;
+  const pending = request.then(files => {
+    if (!files && index === pending) index = null;
+    return files ?? new Set<string>();
+  });
+  index = pending;
+  return pending;
 }
 
 /** Replace the cached index (tests, harness); `null` forces a reload on the next lookup. */

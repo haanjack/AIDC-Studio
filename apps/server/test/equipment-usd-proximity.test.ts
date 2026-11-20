@@ -1,14 +1,48 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { analyzeProject, createGpuExampleProject } from '@aidc/core';
 import { selectEquipmentDetail } from '../../web/src/viewer/equipmentDetail.ts';
 import { equipmentModelGroups } from '../../web/src/viewer/equipmentModelGroups.ts';
+import { setModelIndex } from '../../web/src/viewer/modelIndex.ts';
+import { loadUsdExterior } from '../../web/src/viewer/usdExterior.ts';
+import { computePlacementTemplate, computePlacementTemplates } from '../../web/src/app/computePlatforms.ts';
 
 const usd = 'rack.usdc.gz';
 const z = (n: number) => new THREE.Vector3(0, 0, n);
 const candidate = (id: string, center: THREE.Vector3) => ({ id, usd, height: 2.3, bounds: new THREE.Sphere(center, 1.25) });
 
 describe('camera-driven OpenUSD exteriors', () => {
+  it('shares an in-flight load, then retries after a temporary worker failure', async () => {
+    const file = 'nvidia_dgx_gb300_near.usdc.gz';
+    setModelIndex([file]);
+    let attempts = 0;
+    let available = false;
+    vi.stubGlobal('location', { origin: 'http://localhost' });
+    vi.stubGlobal('Worker', class {
+      onmessage!: (event: { data: unknown }) => void;
+      constructor() { attempts++; }
+      terminate() {}
+      postMessage() {
+        queueMicrotask(() => this.onmessage({ data: available ? [{
+          positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+          normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+          color: [0.5, 0.5, 0.5], metalness: 0, roughness: 0.5, side: THREE.FrontSide,
+        }] : null }));
+      }
+    });
+    try {
+      const pending = loadUsdExterior(file);
+      expect(loadUsdExterior(file)).toBe(pending);
+      expect(await pending).toBeNull();
+      available = true;
+      expect(await loadUsdExterior(file)).toHaveLength(1);
+      expect(await loadUsdExterior(file)).toHaveLength(1);
+      expect(attempts).toBe(2);
+    } finally {
+      setModelIndex(null);
+      vi.unstubAllGlobals();
+    }
+  });
   it('shares the near model budget between original geometry and OpenUSD', () => {
     const camera = new THREE.PerspectiveCamera(45,16/9,.1,100);
     camera.updateMatrixWorld();
@@ -62,4 +96,10 @@ describe('camera-driven OpenUSD exteriors', () => {
     expect(available(false)).toBeUndefined();
     expect(available(true)).toBeUndefined();
   });
+});
+
+it.each(['hgx-b200-dlc-8x', 'hgx-b300-dlc-8x'])('selects a compatible liquid pod for %s', id => {
+  const project = createGpuExampleProject('gb300-nvl72', 72);
+  expect(computePlacementTemplate(id, 'std-eia-air-du', project)?.id).toBe('std-eia-liquid-uqd-du');
+  expect(computePlacementTemplates(id, project).map(template => template.id)).not.toContain('std-eia-air-du');
 });

@@ -1,7 +1,7 @@
 // r4 stream D — stacked-mode picker (panel < 640 px): search · series / hall / DU / face filters, then ◀ sheet select ▶.
 import { useMemo } from 'react';
-import type { DrawingSheetMeta } from '@aidc/core';
-import { useT } from '../../i18n/index.ts';
+import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
+import { currentUiLocale, useT } from '../../i18n/index.ts';
 import { SERIES_ORDER, duOf, faceOf, hallOf, seriesOf, type SheetFilters } from './model.ts';
 
 export interface SheetPickerProps {
@@ -41,7 +41,7 @@ export function SheetPicker({ all, filtered, filters, onFilters, selectedId, onS
         {duOpts.length > 0 && (
           <select className="input sm" data-du-filter aria-label={t('drawings.filter.du')} value={filters.du} onChange={(e) => onFilters({ du: e.target.value })}>
             <option value="all">{t('drawings.filter.du')}: {t('drawings.filter.all')}</option>
-            {duOpts.map((d) => <option key={d} value={d}>{d}</option>)}
+            {duOpts.map((d) => <option key={d} value={d}>{drawingPodLabel(d, currentUiLocale(), d)}</option>)}
           </select>
         )}
         {hasFaces && (

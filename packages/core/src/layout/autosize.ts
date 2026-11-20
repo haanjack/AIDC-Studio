@@ -19,7 +19,8 @@ import { CORRIDOR_DEFAULTS, generateHallLayout, hallShortfall, podSizing, type H
 import { chooseLayoutGrid, rowEndWalls, type GridChoice } from './grid.ts';
 import { switchesPerNetworkRack } from './estimates.ts';
 import { defaultServicesZone } from './zones.ts';
-import { applyHallShift, hallBudgetTargets, issueHallId, roomConflictShift, SIZING_ISSUE_RE, utilityTargets } from './remedies.ts';
+import { compatibleAccelerators } from './templates/index.ts';
+import { applyHallShift, hallBudgetTargets, issueHallId, roomConflictShift, SIZING_ISSUE_RE, unplacedSwitchHalls, utilityTargets } from './remedies.ts';
 
 export interface AutoSizeRequest {
   templateId: string;
@@ -91,7 +92,8 @@ export function autoSizeBaseOptions(project: Project, hall: Project['halls'][num
   const sw = fabricSwitchFor(project, hall.id, req.template.scaleOutSwitchCatalogId);
   if ('accessPlacement' in req) project = { ...project, network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: req.accessPlacement } } };
   return layoutOptionsFromProject(project, hall, {
-    template: { ...req.template, scaleOutSwitchCatalogId: sw.switchCatalogId },
+    template: { ...req.template, scaleOutSwitchCatalogId: sw.switchCatalogId,
+      accelerators: compatibleAccelerators(req.templateId, req.template.gpuRackCatalogId, req.template.accelerators, { project }) },
     pods: req.pods,
     podIndexStart: nextPodIndex(project, hall.id),
     services: req.services,
@@ -281,6 +283,48 @@ export function hallUnreachableRuns(project: Project, a: ProjectAnalysis, hallId
     const m = /^(.*)→(.*) [\d.]+ m @/.exec(u);
     return !!m && (tags.has(m[1]) || tags.has(m[2]));
   });
+}
+
+export interface AccessPlacementImpact {
+  hallId: string;
+  lostLinks: number;
+  newUnplacedGroups: number;
+  newUnreachableRuns: number;
+}
+
+/** Report regressions in existing halls when a layout changes the shared access policy. */
+export function accessPlacementImpacts(before: Project, after: Project, analysis: ProjectAnalysis, hallId: string, baseline?: ProjectAnalysis | null): AccessPlacementImpact[] {
+  if (before.network.scaleOut.accessPlacement === after.network.scaleOut.accessPlacement) return [];
+  const outside = new Map(before.equipment.filter(e => e.hallId !== hallId).map(e => [e.id, e.hallId]));
+  if (!outside.size) return [];
+  const prior = baseline ?? analyzeProject(before);
+  const paths = (result: ProjectAnalysis) => {
+    const links = new Map<string, Map<string, number>>();
+    for (const run of result.network.cableRuns) {
+      if (run.tier !== 'endpoint-leaf' || run.fabricKey !== 'scale-out') continue;
+      const hall = outside.get(run.fromId);
+      if (!hall) continue;
+      const byEndpoint = links.get(hall) ?? new Map<string, number>();
+      const key = JSON.stringify([run.fromId, run.plane]);
+      byEndpoint.set(key, (byEndpoint.get(key) ?? 0) + run.count);
+      links.set(hall, byEndpoint);
+    }
+    return links;
+  };
+  const oldPaths = paths(prior), newPaths = paths(analysis);
+  const oldUnplaced = unplacedSwitchHalls(before, prior), newUnplaced = unplacedSwitchHalls(after, analysis);
+  const impacts: AccessPlacementImpact[] = [];
+  for (const id of new Set(outside.values())) {
+    let lostLinks = 0;
+    for (const [key, count] of oldPaths.get(id) ?? []) {
+      lostLinks += Math.max(0, count - (newPaths.get(id)?.get(key) ?? 0));
+    }
+    const newUnplacedGroups = (newUnplaced.get(id) ?? []).filter(key => !oldUnplaced.get(id)?.includes(key)).length;
+    const oldReach = new Set(hallUnreachableRuns(before, prior, id));
+    const newUnreachableRuns = hallUnreachableRuns(after, analysis, id).filter(run => !oldReach.has(run)).length;
+    if (lostLinks || newUnplacedGroups || newUnreachableRuns) impacts.push({ hallId: id, lostLinks, newUnplacedGroups, newUnreachableRuns });
+  }
+  return impacts;
 }
 
 /**

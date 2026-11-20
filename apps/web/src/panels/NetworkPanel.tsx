@@ -1317,7 +1317,12 @@ function IpTab() {
     return s ? prefixOf(s.start, s.size) ?? rangeLabel(s.start, s.size) : '';
   };
   const hallName = (id?: string) => review.halls.find((h) => h.id === id)?.name ?? id ?? '';
-  const podName = (hallId?: string, pod?: string) => (pod === 'unassigned' ? t('network.ipr.unassigned') : review.pods.find((p) => p.hallId === hallId && p.id === pod)?.label ?? pod ?? '');
+  const displayPod = (id: string, label: string) => {
+    if (id === 'unassigned') return t('network.ipr.unassigned');
+    const number = /^DU(\d+)$/i.exec(label)?.[1];
+    return number ? t('shell.label.pod',{n:number}) : label;
+  };
+  const podName = (hallId?: string, pod?: string) => pod ? displayPod(pod,review.pods.find((p) => p.hallId === hallId && p.id === pod)?.label ?? pod) : '';
 
   const groupLabel = (g: IpReviewGroup): string => {
     switch (g.kind) {
@@ -1325,7 +1330,7 @@ function IpTab() {
       case 'rail': return g.code === 'no-rail' ? t('network.ipr.noRail') : t('network.ipr.rail', { n: g.rail ?? '' });
       case 'links': return t(g.id.includes('|up:') ? 'network.ipr.uplinks' : 'network.ipr.links', { tier: TIER_TEXT[g.code ?? ''] ?? g.code ?? '' });
       case 'none': return t(`network.ipr.none.${g.code}`);
-      case 'pod': return g.code === 'unassigned' ? t('network.ipr.unassigned') : g.label;
+      case 'pod': return displayPod(g.code ?? '', g.label);
       default: return g.label;
     }
   };
@@ -1446,7 +1451,7 @@ function IpTab() {
   );
   const hallsWithEntries = new Set(review.racks.map((r) => r.hallId));
   const multiHall = hallsWithEntries.size > 1;
-  const podOptions = review.pods.filter((p) => !filter.hallId || p.hallId === filter.hallId).map((p) => ({ value: `${p.hallId}|${p.id}`, label: `${p.id === 'unassigned' ? t('network.ipr.unassigned') : p.label}${multiHall && !filter.hallId ? ` · ${hallName(p.hallId)}` : ''}` }));
+  const podOptions = review.pods.filter((p) => !filter.hallId || p.hallId === filter.hallId).map((p) => ({ value: `${p.hallId}|${p.id}`, label: `${displayPod(p.id,p.label)}${multiHall && !filter.hallId ? ` · ${hallName(p.hallId)}` : ''}` }));
   const rackOptions = review.racks.filter((r) => (!filter.hallId || r.hallId === filter.hallId) && (!filter.pod || r.pod === filter.pod)).map((r) => ({ value: `${r.hallId}|${r.tag}`, label: `${r.tag}${multiHall && !filter.hallId ? ` · ${hallName(r.hallId)}` : ''}` }));
   const groupCount = Math.max(0, groupsById.size - 1);
   const filtersActive = !!(filter.hallId || filter.pod || filter.rackTag || filter.net || filter.rail !== undefined || filter.deviceType || queryText);

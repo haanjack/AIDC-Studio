@@ -1289,7 +1289,20 @@ input.dwg-search { width: 100%; }
 .field .hint{line-height:1.5;overflow-wrap:anywhere}
 .field select{max-width:100%;min-width:0}
 .selected-option{font-size:12px;color:var(--text-muted);margin-top:4px;overflow-wrap:anywhere;line-height:1.4}
-.layer-controls{display:flex;gap:4px;flex-wrap:wrap;padding:8px;border-top:1px solid var(--border);flex-basis:100%;background:var(--surface-1,#101418)}
+.layer-controls{display:grid;gap:8px;padding:8px 10px;max-width:100%;width:max-content;max-height:min(44dvh,330px);overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--bg-panel)}
+.layer-display-settings summary{cursor:pointer;color:var(--text-secondary);padding:4px 0}
+.layer-selectors,.layer-toggle-group{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.layer-selectors label{display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:100%}
+.layer-toggle-group>span{font-size:12px;color:var(--text-secondary)}
+.analysis-window .viewport-toolbar:has(.layer-controls:not([hidden])){align-items:start}
+.analysis-window #analysis-layers{position:absolute;top:calc(100% + 6px);left:0}
+.space-workspace .spatial-tool-status{scroll-margin-top:68px}
+@media(max-width:700px){
+  .site-workspace-header{position:static!important}
+  .space-workspace .spatial-tool-status{scroll-margin-top:4px}
+  .analysis-window .viewport-toolbar .btn{min-height:36px}
+  .layer-toggle-group[data-layer-group="physical"]>span{flex-basis:100%}
+}
 
 
 .layer-controls[hidden]{display:none}.layout-installed{border-block:1px solid var(--border);padding:8px 0}.layout-installed p{margin:6px 0;line-height:1.6}
@@ -1355,3 +1368,59 @@ ul.energy-alert{padding-left:28px}
 .site-plot-settings{padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:14px}.site-plot-settings h3{margin:0 0 8px}.cable-quick-selection{display:grid;gap:6px;margin:12px 0}.cable-quick-selection select{width:100%;min-width:0}.cable-list-and-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.cable-list-and-detail .cable-detail{margin-top:0}
 
 .workload-workspace[data-workload-view=jobs] .workload-hardware{display:none}.catalog-identity{display:block;color:var(--text-muted);line-height:1.5;margin-top:4px}.catalog-provenance-notice{line-height:1.6;border-left:2px solid var(--border-strong);padding-left:12px}
+
+[data-simulation-kind=workload] .workload-workspace{container-type:inline-size;container-name:workload;min-width:0}
+.workload-run-context{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px;margin:0 0 8px}
+.workload-run-context>.field{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;max-width:100%;margin:0;min-width:0}
+.workload-run-context>.field>div{flex:1;min-width:min(19rem,100%);overflow-wrap:anywhere}
+.workload-run-context select{max-width:100%;width:100%}
+.workload-simulation-nav>.tabs[role=tablist]{margin-bottom:16px}
+.workload-results,.workload-calibration,.workload-empty{grid-column:1/-1;min-width:0}
+.workload-results>h3,.workload-calibration>h3,.workload-empty>h3{margin:0 0 6px}
+.workload-run-basis{margin:0 0 14px;color:var(--text-secondary);line-height:1.55;overflow-wrap:anywhere}
+.workload-targets{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.workload-targets th,.workload-targets td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--border)}
+.workload-targets thead th{font-weight:500;color:var(--text-secondary);border-bottom-color:var(--border-strong)}
+.workload-targets tbody th{font-weight:600}
+.workload-targets td:not(:first-child){white-space:nowrap}
+.workload-resource-line,.workload-result-actions,.workload-evidence-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 0}
+.workload-resource-line,.workload-basis{color:var(--text-secondary);font-size:13px}
+.workload-result-warning{border-left:3px solid var(--warn);padding:7px 12px;margin:12px 0}
+.workload-result-warning p{margin:5px 0 0;line-height:1.5}
+.workload-result-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:14px 0}
+.workload-result-metrics>.stat,.workload-calibration-preview .stat{background:transparent;border:0;padding:0;min-width:0}
+.workload-result-metrics .value,.workload-calibration-preview .value{overflow-wrap:anywhere;white-space:normal;font-size:18px}
+.workload-result-metrics .delta,.workload-calibration-preview .delta{white-space:normal;line-height:1.5}
+.workload-result-details,.workload-calibration-current{border-top:1px solid var(--border);margin:14px 0;padding:10px 0}
+.workload-result-details>summary{cursor:pointer;color:var(--text-secondary);padding:3px 0}
+.workload-calibration-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.workload-calibration-preview{padding:8px 0 8px 18px;border-left:1px solid var(--border);min-width:0}
+.workload-calibration-preview>h4{margin:0 0 8px}
+.workload-evidence-origin{color:var(--text-secondary);line-height:1.5;overflow-wrap:anywhere}
+.workload-evidence-controls>.field{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
+.workload-calibration-source{min-width:0}
+.workload-calibration-source table.data{width:100%;table-layout:fixed}
+.workload-calibration-source table.data th,.workload-calibration-source table.data td{white-space:normal;overflow-wrap:anywhere}
+.workload-calibration-source table.data th:first-child{width:47%}
+.workload-calibration-source table.data small{display:block;color:var(--text-secondary);font-size:11.5px;margin-top:2px}
+.workload-calibration-source table.data .workload-same-accelerator{color:var(--text-primary)}
+.workload-calibration-source .workload-benchmark-select{display:inline-block;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:3px 4px;max-width:100%}
+@container workload (max-width:640px){
+  .workload-calibration-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .workload-calibration-preview{border-left:0;border-top:1px solid var(--border);padding:12px 0 0}
+  .workload-result-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container workload (max-width:390px){
+  .workload-run-context>.field{width:100%}
+  .workload-run-context>.field>div{flex-basis:100%}
+  .workload-targets th,.workload-targets td{padding:7px 4px;font-size:12px}
+  .workload-targets tbody th{overflow-wrap:anywhere}
+  .workload-targets td:not(:first-child){white-space:normal}
+  .workload-targets .status{gap:3px;white-space:nowrap}
+  .workload-simulation-nav>.tabs[role=tablist]>button{padding:8px 10px}
+}
+@media(max-width:700px){
+  [data-simulation-kind=workload] .simulation-workspace-nav{padding-bottom:4px;margin-bottom:10px}
+  [data-simulation-kind=workload] .simulation-workspace-nav>.tabs[role=tablist]{flex-wrap:nowrap;overflow-x:auto;border-bottom:0;scrollbar-width:thin}
+  [data-simulation-kind=workload] .simulation-workspace-nav>.tabs[role=tablist]>button{flex-shrink:0;white-space:nowrap;padding:9px 12px}
+}

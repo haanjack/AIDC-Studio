@@ -10,7 +10,6 @@ import { useT } from '../i18n/index.ts';
 import { shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
 import { View2DModePicker, View2DTools } from '../view2d/View2DToolbar.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
-import { useSettings } from '../app/settings.ts';
 import { findCatalogItem } from '@aidc/core';
 
 const CAMERAS: { value: CameraPreset; label: string }[] = [
@@ -23,7 +22,7 @@ const COLOR_MODES: { value: ColorMode; label: string }[] = [
   { value: 'inlet-temp', label: 'shell.color.inletTemp' }, { value: 'wave', label: 'shell.color.wave' }, { value: 'network-role', label: 'shell.color.networkRole' },
 ];
 
-export function ViewportToolbar({ analysis = false, layersOpen = false, onLayersToggle }: { analysis?: boolean; layersOpen?: boolean; onLayersToggle?: () => void }) {
+export function ViewportToolbar({ analysis = false, layersOpen = false, onLayersToggle, thermalAvailable=false, airflowAvailable=false, onOpenThermal }: { analysis?: boolean; layersOpen?: boolean; onLayersToggle?: () => void; thermalAvailable?: boolean; airflowAvailable?: boolean; onOpenThermal?: () => void }) {
   const s = useApp();
   const t = useT();
   const readOnly = useReadOnly();
@@ -35,8 +34,8 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
   const focused = focusId ? s.project.equipment.find(e => e.id === focusId) : undefined;
   const canViewRear = focused && findCatalogItem(focused.catalogId)?.category.endsWith('-rack');
 
-  const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string) => (
-    <button data-overlay={key} aria-pressed={!!overlays[key]} className={`btn sm ${overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
+  const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string, available=true) => (
+    <button data-overlay={key} disabled={!available} aria-pressed={available&&!!overlays[key]} className={`btn sm ${available&&overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
   );
 
   return (
@@ -56,26 +55,34 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
             {s.cameraMode === 'fly' ? t('shell.viewport.flying') : t('shell.viewport.fly')}
           </button>
           {!s.previewProject && s.cameraMode === 'fly' && <WalkTools />}
-          <div className="glass" style={{ padding: 0, width: 130 }}><Select ariaLabel={t('shell.view.color')} value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></div>
-          <label className="row" style={{gap:6}}><Select ariaLabel={t('shell.view.preset')} value={activeLayerPreset(overlays)} options={[...Object.keys(LAYER_PRESETS).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
           <button className={`btn sm ${layersOpen?'active':''}`} data-layers-toggle aria-expanded={layersOpen} aria-controls="analysis-layers" onClick={onLayersToggle}>{t('shell.view.layers')}</button>
           {focusId && <button className="btn sm" data-analysis-focus disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId)}>{t('shell.analysis.focus')}</button>}
           {focusId && canViewRear && <button className="btn sm" data-analysis-rack-rear disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId, 'rear')}>{t('shell.analysis.rackRear')}</button>}
-          <button className="btn sm" data-graphics-open onClick={() => useSettings.getState().show('graphics')}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
+          <button className={`btn sm ${editMode ? 'active' : ''}`} aria-pressed={editMode} disabled={readOnly || !!s.previewProject} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>
           <div id="analysis-layers" className="layer-controls" hidden={!layersOpen}>
-            {overlayBtn('containment', t('shell.overlay.containment'))}
-            {overlayBtn('ceiling', t('shell.overlay.ceiling'))}
-            {overlayBtn('trays', t('shell.overlay.trays'))}
-            {overlayBtn('cables', t('shell.overlay.cables'))}
-            {overlayBtn('airflow', t('shell.overlay.airflow'))}
-            {overlayBtn('labels', t('shell.overlay.labels'))}
-            <PowerOverlayButton />
-            <button className={`btn sm ${overlays.thermal.mode !== 'off' ? 'active' : ''}`} onClick={() => s.setThermalOverlay({ mode: overlays.thermal.mode === 'off' ? 'slice' : 'off' })}>{t('shell.overlay.thermal')}</button>
+            <details className="layer-display-settings"><summary>{t('shell.layers.display')}</summary><div className="layer-selectors">
+              <label>{t('shell.view.color')}<Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></label>
+              <label>{t('shell.view.preset')}<Select value={activeLayerPreset(overlays)} options={[...Object.keys(LAYER_PRESETS).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
+            </div></details>
+            <div className="layer-toggle-group" data-layer-group="physical" role="group" aria-label={t('shell.layers.physical')}>
+              <span>{t('shell.layers.physical')}</span>
+              {overlayBtn('containment', t('shell.overlay.containment'))}
+              {overlayBtn('ceiling', t('shell.overlay.ceiling'))}
+              {overlayBtn('trays', t('shell.overlay.trays'))}
+              {overlayBtn('cables', t('shell.overlay.cables'))}
+              {overlayBtn('labels', t('shell.overlay.labels'))}
+              <PowerOverlayButton />
+            </div>
+            <div className="layer-toggle-group" role="group" aria-label={t('shell.layers.analysis')}>
+              <span>{t('shell.layers.analysis')}</span>
+              {overlayBtn('airflow', t('shell.overlay.airflow'), airflowAvailable)}
+              <button data-overlay="thermal" disabled={!thermalAvailable} aria-pressed={thermalAvailable&&overlays.thermal.mode!=='off'} className={`btn sm ${thermalAvailable&&overlays.thermal.mode!=='off'?'active':''}`} onClick={() => s.setThermalOverlay({ mode: overlays.thermal.mode === 'off' ? 'slice' : 'off' })}>{t('shell.overlay.thermal')}</button>
+              {!thermalAvailable&&(onOpenThermal?<button className="btn ghost sm" onClick={onOpenThermal}>{t('shell.layers.openThermal')}</button>:<span>{t('shell.layers.noThermal')}</span>)}
+            </div>
           </div>
         </>
       )}
       {!analysis && <View2DTools />}
-      {analysis && <button className={`btn sm ${editMode ? 'active' : ''}`} disabled={readOnly || !!s.previewProject} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>}
     </div>
   );
 }

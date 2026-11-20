@@ -1,6 +1,6 @@
 import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
 import {StorageSizing} from './StorageSizing.tsx';
-import {tagScalableUnits} from '@aidc/core';
+import {acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
 import {LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
@@ -216,7 +216,7 @@ export function LayoutPanel() {
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
 
   const [workspaceTab,setWorkspaceTab]=useState('review');
-  const [proposal,setProposal]=useState<{project:Project;source:Project;signature:string;analysis:ProjectAnalysis;result?:Extract<AutoSizeResult,{ok:true}>}|null>(null);
+  const [proposal,setProposal]=useState<{project:Project;source:Project;signature:string;analysis:ProjectAnalysis;accessImpacts:AccessPlacementImpact[];result?:Extract<AutoSizeResult,{ok:true}>}|null>(null);
   const [mode, setMode] = useState<Mode>('grow');
   const [form, setForm] = useState<GenForm>(() => initialForm(project, hall.id));
   const [genReport, setGenReport] = useState<{ hallId: string; report: AutoSizeReport; issues: Extract<AutoSizeResult, { ok: true }>['issues'] } | null>(null);
@@ -381,7 +381,7 @@ export function LayoutPanel() {
   const pickPrimaryRack = (id: string) => {
     const template = computePlacementTemplate(id, form.templateId, project);
     if (!template) return;
-    if (template.id === form.templateId) setT({ gpuRackCatalogId: id });
+    if (template.id === form.templateId) setT({ gpuRackCatalogId: id, accelerators: compatibleAccelerators(template.id, id, form.template.accelerators, { project }) });
     else pickTemplate(template.id, id);
   };
 
@@ -449,7 +449,6 @@ export function LayoutPanel() {
       notify(t('layout.toast.noFit', { hall: h.name, w: fmt1(h.width), d: fmt1(h.depth), rw: fmt1(r.required.width), rd: fmt1(r.required.depth), parts }), 'error');
       return false;
     }
-    tagScalableUnits(probe,h.id);
     if (!update((d) => replaceProject(d, probe))) return false; // fix v2 2차: read-only — beforeEdit already showed its toast
     setSelection([]);
     setPreviewProject(null);
@@ -461,23 +460,27 @@ export function LayoutPanel() {
     genStop.current?.();
     notify(t('layout.gen.cancelled'), 'info');
   };
-  const stageGenerated=(r:AutoSizeResult,probe:Project,h:{id:string;name:string;width:number;depth:number},pods:number,action:'apply'|'preview')=>{
+  const hasInvalidAisles=(analysis:ProjectAnalysis)=>analysis.issues.some(issue=>
+    (issue.severity==='error'&&issue.id.startsWith('layout-aisle-')&&issue.refs?.includes(hall.id))||
+    (form.template.containment!=='none'&&issue.id===`layout-aisle-unpaired-${hall.id}`));
+  const stageGenerated=(r:AutoSizeResult,probe:Project,h:{id:string;name:string;width:number;depth:number},pods:number)=>{
     if(!r.ok){finishGenerate(r,probe,h,pods);return;}
-    if(r.analysis.issues.some(i=>i.severity==='error'&&i.id.startsWith('layout-aisle-')&&i.refs?.includes(hall.id)||form.template.containment!=='none'&&i.id===`layout-aisle-unpaired-${hall.id}`)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');setProposal({project:probe,source:project,signature:reviewSignature,analysis:r.analysis,result:r});setWorkspaceTab('review');return;}
-    if(action==='apply'){if(finishGenerate(r,probe,h,pods))navigate('equipment');return;}
-    setProposal({project:probe,source:project,signature:reviewSignature,analysis:r.analysis,result:r});
-    setWorkspaceTab('review');useApp.getState().setPanelWide(true);
+    const accessImpacts=accessPlacementImpacts(project,probe,r.analysis,h.id);
+    tagScalableUnits(probe,h.id);
+    setProposal({project:probe,source:project,signature:reviewSignature,analysis:r.analysis,accessImpacts,result:r});
+    navigate('review');
   };
   const proposalCurrent=proposal?.source===project&&proposal?.signature===reviewSignature;
   const applyProposal=()=>{
     if(!proposal||!proposalCurrent||proposal.source!==useApp.getState().project||proposal.signature!==reviewSignatureRef.current){notify(t('layout.review.stale'),'error');return;}
-    if(proposal.analysis.issues.some(i=>i.severity==='error'&&i.id.startsWith('layout-aisle-')&&i.refs?.includes(hall.id)||form.template.containment!=='none'&&i.id===`layout-aisle-unpaired-${hall.id}`)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');return;}
+    if (proposal.accessImpacts.length) return;
+    if(hasInvalidAisles(proposal.analysis)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');return;}
     setPreviewProject(null);
     const applied=proposal.result?finishGenerate(proposal.result,proposal.project,hall,form.pods):update(d=>replaceProject(d,proposal.project));
     if(!applied){useApp.getState().setPanelWide(true);return;}
     setProposal(null);setPreviewProject(null);navigate('equipment');
   };
-  const generate = (action:'apply'|'preview'='apply') => {
+  const generate = () => {
     if ((project.scalableUnits?.filter(unit=>unit.hallId===hall.id).length??0)>1) {
       setPage('architecture');
       notify(t('workflow.integration.su.useMixed'),'info');
@@ -489,7 +492,7 @@ export function LayoutPanel() {
     const req = requestOf(form);
     const h = { id: hall.id, name: hall.name, width: hall.width, depth: hall.depth };
     const pods = form.pods;
-    if (typeof Worker === 'undefined') { stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods,action); return; }
+    if (typeof Worker === 'undefined') { stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods); return; }
     genStop.current?.();
     const started = project;
     const w = new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
@@ -511,7 +514,7 @@ export function LayoutPanel() {
       if (m.type === 'error') { notify(t('layout.gen.failed', { msg: m.message }), 'error'); return; }
       // the result replaces the whole project: never apply it over edits made while the worker ran
       if (useApp.getState().project !== started || reviewSignatureRef.current !== reviewSignature) { notify(t('layout.gen.stale', { hall: h.name }), 'error'); return; }
-      stageGenerated(m.result, m.project, h, pods,action);
+      stageGenerated(m.result, m.project, h, pods);
     };
     w.onerror = (e) => { if (genJob.current !== id) return; stop(); notify(t('layout.gen.failed', { msg: e.message }), 'error'); };
     w.postMessage({ type: 'run', id, project: probe, hallId: hall.id, req, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies LayoutWorkerRequest);
@@ -577,8 +580,10 @@ export function LayoutPanel() {
     if(fitOrigin.current?.project!==project||fitOrigin.current?.signature!==reviewSignature){notify(t('layout.review.stale'),'error');return;}
     const nextForm:GenForm={...form,templateId:c.templateId,template:c.options.template,pods:c.pods,autoGrid:false,orientation:c.orientation,columns:c.columns,crahCatalogId:c.options.crahCatalogId,crahStrategy:c.options.crahStrategy??form.crahStrategy,servicesZone:c.options.servicesZone??form.servicesZone};
     const scratch=structuredClone(project);applyCandidate(scratch,hall.id,c,nextForm);
+    tagScalableUnits(scratch,hall.id);
+    const analysis = analyzeProject(scratch);
     setForm(nextForm);
-    setProposal({project:scratch,source:project,signature:JSON.stringify([hall.id,mode,nextForm]),analysis:analyzeProject(scratch)});
+    setProposal({project:scratch,source:project,signature:JSON.stringify([hall.id,mode,nextForm]),analysis,accessImpacts:accessPlacementImpacts(project,scratch,analysis,hall.id)});
     setPreviewProject(null);setPreviewId(null);navigate('review');
   };
 
@@ -628,7 +633,7 @@ export function LayoutPanel() {
         {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:sizing?.cdus?findCatalogItem(form.template.cduCatalogId)?.name:t('layout.review.noCdu')},
         {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${t(`network.fabric.access.${form.accessPlacement ?? 'saved'}`)} · ${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1${planeMismatch ? ` · ${t('workflow.compute.networkPlanes',planeMismatch)}` : ''}`},
         {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`${t('layout.review.itCapacity',{power:fmtPower(hall.itPowerBudgetKW)})} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
-      ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onPrepare={()=>mode==='grow'?generate('preview'):navigate('configure')} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
+      ]} proposal={proposalCurrent?proposal?.project:undefined} accessImpacts={proposalCurrent?proposal?.accessImpacts:undefined} previewing={!!previewProject} applyBlocked={proposalCurrent&&hasInvalidAisles(proposal.analysis)} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>{if(mode==='grow')generate();else{navigate('configure');runFit();}}} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
       <div hidden={workspaceTab!=='configure'}>
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
         <div className="card" data-task-primary="layout">
@@ -702,7 +707,7 @@ export function LayoutPanel() {
                   {coolWarn(form.template.gpuRackCatalogId)}
                   <SlotEligibilityList templateId={form.templateId} slotId={primarySlot.id} currentId={form.template.gpuRackCatalogId} hallId={hall.id} />
                 </div>}
-                {(tplInfo?.computeSlots ?? []).filter(slot => slot.role !== 'primary').map((slot) => {
+                {acceleratorSlotsForPrimary(form.templateId, form.template.gpuRackCatalogId).map((slot) => {
                   const opts = slotPlatformOptions(form.templateId, slot.id, regCtx);
                   const acc = form.template.accelerators?.find((a) => a.slotId === slot.id);
                   const ok = !acc || opts.some((o) => o.value === acc.catalogId);

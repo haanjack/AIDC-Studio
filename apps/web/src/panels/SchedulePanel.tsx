@@ -47,7 +47,7 @@ export function SchedulePanel() {
         <DataTable
           columns={[
             { key: 'n', header: tr('schedule.waves.col.wave'), render: (w: DeploymentWave) => <input type="text" defaultValue={w.name} onBlur={(e) => update((d) => { d.schedule.waves.find((x) => x.id === w.id)!.name = e.target.value; })} /> },
-            { key: 'p', header: <Term id="du">DU</Term>, render: (w) => w.podIds.map((p) => p.replace('pod-', 'DU')).join(', ') || '—' },
+            { key: 'p', header: tr('drawings.filter.du'), render: (w) => w.podIds.map(p => p.startsWith('pod-') ? tr('shell.label.pod',{n:p.slice(4)}) : p).join(', ') || '—' },
             { key: 'g', header: 'GPU', num: true, render: (w) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.gpus ?? 0), 0)) },
             ...(hasAccelerators ? [{ key: 'acc', header: <span title={tr('schedule.waves.col.acceleratorsTip')}>{tr('schedule.waves.col.accelerators')}</span>, num: true, render: (w: DeploymentWave) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.accelerators ?? 0), 0)) }] : []),
             { key: 't', header: tr('schedule.waves.col.target'), render: (w) => <input type="date" value={w.targetReadyDate ?? ''} onChange={(e) => update((d) => { d.schedule.waves.find((x) => x.id === w.id)!.targetReadyDate = e.target.value || undefined; })} /> },

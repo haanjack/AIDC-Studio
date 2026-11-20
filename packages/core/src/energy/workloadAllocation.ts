@@ -25,7 +25,7 @@ export function energyGpuPools(project:Project,powerAtLoad:(id:string,percent:nu
   const pools=new Map<string,Pool>(),poolByEquipment=new Map<string,string>();
   for(const e of project.equipment){
     const item=findCatalogItem(e.catalogId);
-    if(item?.category!=='gpu-rack'||!item.compute?.gpus)continue;
+    if(item?.category!=='gpu-rack'||!item.compute?.gpus||typeof e.meta?.computeSlot==='string')continue;
     const platform=energyWorkloadPlatform(item.id),target=energySuTarget(e),id=JSON.stringify([e.hallId,platform,target]);
     const pool=pools.get(id)??{id,platform,target,gpus:0,idleKW:0,ratedKW:0};
     pool.gpus+=item.compute.gpus;

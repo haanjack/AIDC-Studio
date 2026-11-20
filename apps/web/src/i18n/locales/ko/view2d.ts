@@ -34,7 +34,7 @@ const view2d: Record<string, string> = {
   "view2d.flipTitle": "보는 방향 뒤집기 ({key})",
   "view2d.nudgeTitle": "단면선 {m} m 이동 ({back} / {forward}), 미세 {fine} m ({fineBack} / {fineForward})",
   'view2d.openSection': '단면 {label} 열기',
-  'view2d.cutType.transverse': 'SU/DU 횡단',
+  "view2d.cutType.transverse": "SU·팟 횡단면",
   'view2d.cutType.longitudinal': '행 종단',
   'view2d.cutType.aisle': '통로 종단',
   'view2d.cutAt': '단면 기준 위치',

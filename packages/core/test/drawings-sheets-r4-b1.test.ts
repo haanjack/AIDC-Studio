@@ -217,7 +217,7 @@ describe('r4 B1 121 enlarged DU plan (T7)', () => {
     const st = svgStructure(s.svg);
     expect(st.tags).toContain('DU01-A-01');
     expect(st.tags.some((t) => t.startsWith('DU02'))).toBe(false);
-    expect(st.tags).toContain('DU01');
+    expect(st.tags).toContain('Pod 01');
     const vp = s.viewports![0];
     for (const p of hp.prims.filter((x) => x.emitter === 'rack' && x.podId === 'pod-01')) {
       const m = new RegExp(`<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"[^>]*data-prim="${p.id}"`).exec(s.svg)!;

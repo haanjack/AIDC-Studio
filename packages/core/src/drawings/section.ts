@@ -15,7 +15,7 @@ import { drawListHash, type DrawItem2D, type DrawList2D } from '../scene/drawLis
 import { primAabb, type HallPrims, type Prim } from '../scene/prims.ts';
 import { projectSection, sectionDepth } from '../scene/project/section.ts';
 import { fixtureHeight } from '../scene/shell.ts';
-import { annotate, ANN_TEXT, CALLOUT_INK, crossRefNotes, DASH_DOT, keynoteEllipse, LabelCuller, PAPER_LW, textBox, type Annotation2D, type NoteSystem, type PaperBox } from './annotate.ts';
+import { annotate, ANN_TEXT, CALLOUT_INK, crossRefNotes, DASH_DOT, drawingPodLabel, keynoteEllipse, LabelCuller, PAPER_LW, textBox, type Annotation2D, type NoteSystem, type PaperBox } from './annotate.ts';
 import { hallCode, pad2, slug, stubSheetSvg, type SheetBuildResult, type SheetContext, type SheetEntry } from './context.ts';
 import { tr } from './i18n.ts';
 import { keynoteLabel, keynotesUsed } from './keynotes.ts';
@@ -101,7 +101,7 @@ export function listSections(ctx: SheetContext): SheetEntry[] {
       out.push({
         id: `section-t-${h.id}-${slug(pod.id)}`,
         number: `301-${code}-T${pad2(k + 1)}`,
-        title: `${T_TITLE[L]} — ${pod.name}`,
+        title: `${T_TITLE[L]} — ${drawingPodLabel(pod.id, L, pod.name)}`,
         kind: 'section',
         scale: '1:50',
         hallId: h.id,
@@ -563,7 +563,7 @@ export function drawTransverseSection(ctx: SheetContext, hall: Hall, pod: SceneP
     dens: SECTION_SCALES,
     cut,
     ...(detail ? { detail } : {}),
-    heading: `${label}–${label} ${T_TITLE[L]} — ${pod.name}`,
+    heading: `${label}–${label} ${T_TITLE[L]} — ${drawingPodLabel(pod.id, L, pod.name)}`,
     subheading: (scale) => `${T.cutAt(axis, lenOf(ctx.project, at), `+${axis}`, lenOf(ctx.project, pitch))} · ${scale}`,
     keyPlan: { highlight: [pod.rect], cut: { axis, at, t0: w0, t1: w1, look } },
     clearances: true,
@@ -626,7 +626,7 @@ export function drawLongitudinalSection(ctx: SheetContext, hall: Hall, row: RowG
     space: 'section',
     dens: SECTION_SCALES,
     cut,
-    heading: `${label}–${label} ${L_TITLE[L]} — ${row.id}${pod ? ` (${pod.name})` : ''}`,
+    heading: `${label}–${label} ${L_TITLE[L]} — ${row.id}${pod ? ` (${drawingPodLabel(pod.id, L, pod.name)})` : ''}`,
     subheading: (scale) => `${T.cutAt(cutAxis, lenOf(ctx.project, row.center), `${look > 0 ? '+' : '−'}${cutAxis}`, lenOf(ctx.project, depth))} · ${T.rearLook} · ${scale}`,
     keyPlan: { highlight: [row.axis === 'x' ? { x: row.a0, y: row.center - 0.6, w: row.a1 - row.a0, d: 1.2 } : { x: row.center - 0.6, y: row.a0, w: 1.2, d: row.a1 - row.a0 }], cut: { axis: cutAxis, at: row.center, ...tIn, look } },
     clearances: true,

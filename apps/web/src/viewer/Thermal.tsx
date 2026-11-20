@@ -12,8 +12,8 @@ void main() {
 }`;
 
 const COMMON = /* glsl */ `
-uniform sampler3D uTemp;
-uniform sampler3D uSolid;
+uniform highp sampler3D uTemp;
+uniform highp sampler3D uSolid;
 uniform sampler2D uColormap;
 uniform vec2 uTexRange;
 uniform vec2 uRange;
@@ -22,7 +22,11 @@ uniform vec3 uSize;
 uniform vec4 uClip;
 varying vec3 vWorld;
 vec3 toPlan(vec3 w) { return vec3(w.x, -w.z, w.y); }
-float tempAt(vec3 uvw) { return mix(uTexRange.x, uTexRange.y, texture(uTemp, uvw).r); }
+float tempAt(vec3 uvw) {
+  vec2 bytes = texture(uTemp, uvw).rg;
+  float value = dot(bytes, vec2(256.0, 1.0)) / 257.0;
+  return mix(uTexRange.x, uTexRange.y, value);
+}
 float tnorm(float T) { return clamp((T - uRange.x) / max(1e-3, uRange.y - uRange.x), 0.0, 1.0); }
 vec4 cmap(float T) { return texture(uColormap, vec2(tnorm(T), 0.5)); }
 bool clipped(vec3 p) { return p.x < uClip.x || p.y < uClip.y || p.x > uClip.z || p.y > uClip.w; }`;
@@ -37,15 +41,12 @@ void main() {
   if (clipped(p)) discard;
   vec3 uvw = (p - uOrigin) / uSize;
   if (any(lessThan(uvw, vec3(0.0))) || any(greaterThan(uvw, vec3(1.0)))) discard;
-  if (texture(uSolid, uvw).r > 0.5) discard;
-  float T = tempAt(uvw);
-  vec3 col = cmap(T).rgb;
-  // isotherms every 2 °C
-  float s = T * 0.5;
-  float d = min(fract(s), 1.0 - fract(s));
-  float line = 1.0 - smoothstep(0.0, fwidth(s) * 1.25, d);
-  col *= 1.0 - 0.3 * line;
-  gl_FragColor = vec4(col * 1.2, uOpacity);
+  float solid = texture(uSolid, uvw).r;
+  float edge = clamp(0.5 * fwidth(solid), 0.001, 0.05);
+  float air = 1.0 - smoothstep(0.5 - edge, 0.5 + edge, solid);
+  if (air <= 0.0) discard;
+  gl_FragColor = vec4(cmap(tempAt(uvw)).rgb, uOpacity * air);
+  #include <colorspace_fragment>
 }`;
 
 const VOLUME_FRAG = /* glsl */ `

@@ -190,7 +190,7 @@ const shell: Record<string, string> = {
   'shell.overlay.cables': 'Cables',
   'shell.overlay.airflow': 'Airflow',
   'shell.overlay.labels': 'Labels',
-  'shell.overlay.thermal': 'Thermal',
+  "shell.overlay.thermal": "Temperature field",
   "shell.viewport.flyTitle": "Walkthrough: {forward}/{back} forward/back, {left}/{right} strafe, {yawLeft}/{yawRight} turn, {lookUp}/{lookDown} look up/down. Shift + forward/back adjusts height; Shift + strafe moves faster. Wheel adjusts speed; right-drag or pointer lock looks around; Esc releases pointer lock.",
   'shell.viewport.orbitKeys': '3D orbit: W/A/S/D pans horizontally, Q/E rotates around the target; hold Shift for faster movement.',
   'shell.viewport.selectionKeys': '3D edit: Shift/Ctrl-click toggles multiple modules; drag any selected module to move the group; R rotates the group.',
@@ -410,5 +410,12 @@ const shell: Record<string, string> = {
   "shell.nav.hint.simulation": "Workload, power, network, cooling",
   "shell.page.simulation.title": "Simulations",
   "shell.page.simulation.sub": "Evaluate performance and limits of the installed design under selected conditions.",
+  "shell.label.pod": "Pod {n}",
+  "shell.label.scalableUnit": "SU {n}",
+  "shell.layers.display": "Colors and presets",
+  "shell.layers.physical": "Equipment and services",
+  "shell.layers.analysis": "Simulation results",
+  "shell.layers.openThermal": "Open air and temperature study",
+  "shell.layers.noThermal": "No temperature result for this hall.",
 };
 export default shell;

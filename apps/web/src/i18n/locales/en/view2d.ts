@@ -35,7 +35,7 @@ const view2d: Record<string, string> = {
   "view2d.flipTitle": "Flip look direction ({key})",
   "view2d.nudgeTitle": "Move the cut {m} m ({back} / {forward}); fine {fine} m ({fineBack} / {fineForward})",
   'view2d.openSection': 'Open section {label}',
-  'view2d.cutType.transverse': 'SU/DU transverse',
+  "view2d.cutType.transverse": "SU / pod cross-section",
   'view2d.cutType.longitudinal': 'row longitudinal',
   'view2d.cutType.aisle': 'aisle longitudinal',
   'view2d.cutAt': 'Section cut position',

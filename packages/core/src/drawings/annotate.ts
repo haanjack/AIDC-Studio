@@ -647,17 +647,17 @@ function itemExtent(it: DrawItem2D): Rect | null {
   return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
 }
 
-function podLabel(podId: string): string {
-  const m = /^pod-(\d+)$/.exec(podId);
-  if (m) return `DU${m[1].padStart(2, '0')}`;
-  return podId.toUpperCase();
+export function drawingPodLabel(podId: string, locale: Locale, fallback = podId.toUpperCase()): string {
+  const m = /^(?:pod-|DU)(\d+)$/i.exec(podId);
+  if (m) return `${locale === 'ko' ? '팟' : 'Pod'} ${m[1].padStart(2, '0')}`;
+  return fallback;
 }
 
 const sortedIdOrder = (a: Prim, b: Prim) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * Annotations for one draw list (world metres in its space).
- *  plan: equipment tags (lod 2), position tags outside each rack's front edge (lod 3), DU labels (lod 1), per-row x-chains
+ *  plan: equipment tags (lod 2), position tags outside each rack's front edge (lod 3), pod labels (lod 1), per-row x-chains
  *        wall → runs / gaps → wall (per-rack stops at ≤ 1:50), aisle widths between facing rows, keynotes (one per keynote id used,
  *        lod 3), section markers (opts.cuts / project.drawingCuts), callouts (opts.callouts), structural grid bubbles.
  *  section / elevation: level datums at the right edge (lod 1) + a vertical datum chain at the left edge, position / equipment tags
@@ -776,7 +776,7 @@ export function annotate(project: Project, hp: HallPrims, list: DrawList2D, opts
     for (const [podId, r] of [...pods.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       if (!inWin(r)) continue;
       // beyond the front-side row chain of the top row (chain at row edge + 0.85 m)
-      out.push({ kind: 'du-label', pts: [r.x + r.w / 2, r.y + r.d + 1.7], text: podLabel(podId), priority: 20, layer: 'tags', lodMin: 1, size: ANN_TEXT.duLabel, refId: podId });
+      out.push({ kind: 'du-label', pts: [r.x + r.w / 2, r.y + r.d + 1.7], text: drawingPodLabel(podId, L), priority: 20, layer: 'tags', lodMin: 1, size: ANN_TEXT.duLabel, refId: podId });
     }
     // keynotes: one per id, at the lowest-id prim of that keynote inside the window
     const firstByKeynote = new Map<string, Prim>();

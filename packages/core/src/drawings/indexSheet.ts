@@ -70,7 +70,7 @@ const ABBREVIATIONS: { a: string; en: string; ko: string }[] = [
   { a: 'RCU', en: 'Rack enclosure group of 2 or 4 racks', ko: '랙 2대 또는 4대 인클로저 그룹' },
   { a: 'HAC / CAC', en: 'Hot / cold aisle containment', ko: '열복도 / 냉복도 컨테인먼트' },
   { a: 'CRAH', en: 'Computer room air handler', ko: '전산실 공조기' },
-  { a: 'DU / SU', en: 'Deployment unit (pod) / scalable unit', ko: '배치 단위 (포드) / 확장 단위' },
+  { a: 'SU', en: 'Scalable unit', ko: '확장 단위' },
   { a: 'NET / ACC', en: 'Network rack / accelerator-slot rack', ko: '네트워크 랙 / 가속기 슬롯 랙' },
   { a: 'FE / OOB', en: 'Front-end network / out-of-band management', ko: '프런트엔드 네트워크 / 대역 외 관리' },
   { a: 'EIA / ORv3', en: 'EIA-310 19" rack / Open Rack V3 (21-inch OU) rack form factor', ko: 'EIA-310 19" 랙 / Open Rack V3(21인치 OU) 랙 폼팩터' },

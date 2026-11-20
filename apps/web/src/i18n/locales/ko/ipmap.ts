@@ -3,7 +3,7 @@ const ipmap: Record<string, string> = {
   'ipmap.title': 'IP 맵',
   'ipmap.hint': '사이트 /8 → 블록 → 홀 → 패브릭·역할 → 포드/랙 → 서브넷. 블록을 누르면 한 단계 들어가고, 위 경로로 돌아옵니다. 칸 면적은 log₂(주소 수)에 비례해 작은 블록도 보이며, 위 막대가 실제 주소 위치입니다. 색이 진할수록 사용률이 높습니다.',
   'ipmap.search': '장치 · NIC · IP 찾기',
-  'ipmap.searchPlaceholder': 'DU01 · 노드:NIC · 10.64.0.3',
+  "ipmap.searchPlaceholder": "랙 태그, 노드:NIC 또는 IP 주소",
   'ipmap.noMatch': '일치하는 서브넷이 없습니다',
   'ipmap.bar': '실제 주소 위치 ({cidr})',
   'ipmap.legend': '사용률',

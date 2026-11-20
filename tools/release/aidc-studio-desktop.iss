@@ -4,7 +4,7 @@
 
 #define AppName "AIDC Studio"
 #ifndef AppVersion
-#define AppVersion "0.1.4"
+#define AppVersion "0.1.5"
 #endif
 #ifndef StageDir
 #define StageDir "..\\..\\.release\\electron-out\\aidc-studio-win32-x64"

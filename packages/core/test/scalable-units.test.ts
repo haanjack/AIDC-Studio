@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {createGpuExampleProject,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall} from '../src/index.ts';
+import {buildMixedScalableUnitHall,createGpuExampleProject,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
 it('restores the installed MI355X rack count instead of using a different template default',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id),layout=scalableUnitLayout(p,s);
  expect(s).toMatchObject({platformId:'amd-mi355x-dlc-8x',computeRacks:16,count:2});
@@ -31,4 +31,37 @@ it('applies the selected topology when generating an SU layout and keeps SU defi
 });
 it('counts embedded services explicitly instead of silently adding template service racks',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id);s.services.storage.perUnit=0;s.services.storage.shared=0;const layout=scalableUnitLayout(p,s);expect(layout.template.endServiceRacks).toBe(0);expect(layout.services.storageRacks).toBe(0);
+});
+
+it.each([
+ ['dell-xe9785l-mi355x-8x','custom'],
+ ['nvidia-gb300-nvl72','rack-scale-liquid-du'],
+])('drops the incompatible Groq companion when changing the SU platform to %s',(platformId,templateId)=>{
+ const project=createGpuExampleProject('vr-nvl72-lpx',288),hall=project.halls[0];
+ const plan=scalableUnitDraft(project,hall.id);
+ const original=scalableUnitLayout(project,plan);
+ expect(original.template.accelerators).toEqual([{slotId:'lpx',catalogId:'nvidia-groq3-lpx',racksPerDu:2}]);
+ const layout=scalableUnitLayout(project,{...plan,platformId,templateId});
+ expect(layout.template.accelerators).toEqual([]);
+ const result=autoSizeHall(project,hall.id,{
+  ...layout,template:{...layout.template,accelerators:original.template.accelerators},templateId,
+  crahCatalogId:project.cooling.crahCatalogId,marginM:1,podsPerWave:2,autoSize:true,rightSize:true,
+  crahStrategy:'perimeter',crahWalls:'auto',servicesZone:'row-ends',grid:{auto:true,orientation:'x',columns:1},
+ });
+ expect(result.ok).toBe(true);
+ expect(project.equipment.some(e=>e.catalogId==='nvidia-groq3-lpx')).toBe(false);
+ expect(unregisteredPlatforms(project)).toEqual([]);
+});
+
+it('retains the original LPX rack count when reapplying a mixed SU hall',()=>{
+ const project=createGpuExampleProject('vr-nvl72-lpx',288),hall=project.halls[0];
+ const rubin=scalableUnitDraft(project,hall.id);
+ saveScalableUnit(project,{...rubin,id:'su-dell',name:'Dell SU',platformId:'dell-xe9785l-mi355x-8x',templateId:'custom'});
+ const first=buildMixedScalableUnitHall(project,hall.id).project;
+ const repeated=buildMixedScalableUnitHall(first,hall.id).project;
+ for(const p of [first,repeated]){
+  const lpx=p.equipment.filter(e=>e.meta?.computeSlot==='lpx');
+  expect(lpx).toHaveLength(2);
+  expect(lpx.every(e=>e.meta?.suDefinitionId===rubin.id)).toBe(true);
+ }
 });

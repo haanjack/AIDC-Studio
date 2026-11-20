@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {useT} from '../i18n/index.ts';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { findCatalogItem, footprintRect, type EquipmentInstance, type Hall } from '@aidc/core';
+import { findCatalogItem, footprintRect, scalableUnitMembership, type EquipmentInstance, type Hall } from '@aidc/core';
 import { planToThree } from './coords.ts';
 
 interface PodLabel {
@@ -29,16 +29,29 @@ const WALL_NAME: Record<string, string> = { N: 'North', S: 'South', E: 'East', W
 export function Labels({ hall, items, selection=[] }: { hall: Hall; items: EquipmentInstance[]; selection?:string[] }) {
   const t=useT();
   const labels = useMemo(() => {
+    const definitions=new Map<string,number>();
+    for(const e of items){
+      const member=scalableUnitMembership(e);
+      if(member&&!definitions.has(member.definition)) definitions.set(member.definition,definitions.size+1);
+    }
     const pods = new Map<string, Omit<PodLabel, 'key' | 'x' | 'y' | 'z'> & { minX: number; minY: number; maxX: number; maxY: number; h: number }>();
     for (const e of items) {
-      const key = e.podId ?? (e.tag.startsWith('CRAH-') ? `crah-${e.tag[5]}` : null);
+      const member=scalableUnitMembership(e);
+      const key = member ? JSON.stringify([member.definition,member.instance]) : e.podId ?? (e.tag.startsWith('CRAH-') ? `crah-${e.tag[5]}` : null);
       if (!key) continue;
       const item = findCatalogItem(e.catalogId);
       if (!item) continue;
       const r = footprintRect(item.dims, e.position, e.rotationDeg);
       let p = pods.get(key);
       if (!p) {
-        const name = key.startsWith('pod-services') ? t('shell.label.services') : key.startsWith('crah-') ? `CRAH ${WALL_NAME[key.slice(-1)] ?? key.slice(-1)}` : e.tag.split('-')[0];
+        const podNumber = /^pod-(\d+)(?:-|$)/.exec(key)?.[1] ?? /^DU(\d+)(?:-|$)/i.exec(e.tag)?.[1];
+        let name = e.tag.split('-')[0];
+        if (member) {
+          const number=String(member.instance).padStart(2,'0');
+          name=t('shell.label.scalableUnit',{n:definitions.size>1?`${definitions.get(member.definition)}.${number}`:number});
+        } else if (key.startsWith('pod-services') || key.startsWith('pod-network-core')) name=t('shell.label.services');
+        else if (key.startsWith('crah-')) name=`CRAH ${WALL_NAME[key.slice(-1)] ?? key.slice(-1)}`;
+        else if (podNumber) name=t('shell.label.pod',{n:podNumber.padStart(2,'0')});
         pods.set(key, (p = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, racks: 0, computeRacks: 0, acceleratorRacks: 0, acceleratorChips: 0, kw: 0, gpus: 0, name, h: 0, cooling: 0, units: 0 }));
       }
       p.minX = Math.min(p.minX, r.x);
@@ -72,7 +85,10 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
 
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const tmp = useMemo(() => new THREE.Vector3(), []);
-  const selectedPods=new Set(items.filter(e=>selection.includes(e.id)).map(e=>e.podId));
+  const selectedPods=new Set(items.filter(e=>selection.includes(e.id)).map(e=>{
+    const member=scalableUnitMembership(e);
+    return member?JSON.stringify([member.definition,member.instance]):e.podId;
+  }));
   useFrame(({ camera, size }) => {
     const occupied:{x:number;y:number;w:number;h:number}[]=[];
     const projected=labels.map((label,index)=>{
@@ -109,6 +125,7 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
         return (
         <Html key={l.key} position={planToThree(l.x, l.y, l.z)} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
           <div
+            data-hall-group-label={l.name}
             ref={(el) => {
               refs.current[i] = el;
             }}
