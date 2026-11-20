@@ -6,11 +6,13 @@ import { FACILITY_CATALOG } from './facility.ts';
 import { HELIOS_CATALOG } from './helios.ts';
 import { NPU_CATALOG, NPU_NODES } from './npu.ts';
 import { NVIDIA_EXTRA_CATALOG, NVIDIA_NODES } from './nvidia-extra.ts';
+import { OEM_SERVER_NODES, OEM_SERVER_RACKS } from './oem-servers.ts';
 import { SERVICE_NODES } from './service-nodes.ts';
 import { NIC_CATALOG, SWITCH_CATALOG } from './switches.ts';
 import { STD_COMPUTE_NETWORK_CATALOG, STD_NODE_SPECS } from './std-compute-network.ts';
 import { STD_COOLING_CATALOG } from './std-cooling.ts';
 import { STD_RACK_POWER_CATALOG } from './std-rack-power.ts';
+import { ORW_FRAME_CATALOG } from './std-racks.ts';
 
 /**
  * Additional builtin seeds (stream S3: NVIDIA extras / AMD / NPU / switches / NICs / cables / facility; S5: Helios).
@@ -22,10 +24,12 @@ export const EXTRA_CATALOG: CatalogItem[] = [
   ...NVIDIA_EXTRA_CATALOG,
   ...AMD_CATALOG,
   ...HELIOS_CATALOG,
+  ...OEM_SERVER_RACKS,
   ...NPU_CATALOG,
   ...SWITCH_CATALOG,
   ...NIC_CATALOG,
   ...FACILITY_CATALOG,
+  ORW_FRAME_CATALOG,
   // stream B (P2): standards building blocks (generic, vendor 'Generic'); appended last so vendor items keep their catalog order
   ...STD_RACK_POWER_CATALOG,
   ...STD_COOLING_CATALOG,
@@ -34,7 +38,7 @@ export const EXTRA_CATALOG: CatalogItem[] = [
 export const EXTRA_CABLE_TYPES: CableType[] = [...CABLE_SEEDS];
 
 /** Node specs available to the node → rack composer (UI + seeds). */
-export const NODE_SPECS: NodeSpec[] = [...NVIDIA_NODES, ...AMD_NODES, ...NPU_NODES, ...SERVICE_NODES, ...STD_NODE_SPECS];
+export const NODE_SPECS: NodeSpec[] = [...NVIDIA_NODES, ...AMD_NODES, ...OEM_SERVER_NODES, ...NPU_NODES, ...SERVICE_NODES, ...STD_NODE_SPECS];
 
 export function findNodeSpec(id: string): NodeSpec | undefined {
   return NODE_SPECS.find((n) => n.id === id);

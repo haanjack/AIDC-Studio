@@ -9,7 +9,7 @@ import {
   type CableType, type CatalogItem, type CatalogLibrary, type EquipmentCategory, type SpecSource, type UMapEntry,
 } from '@aidc/core';
 import { libraryCache, useApp } from '../store/appStore.ts';
-import { PLACEABLE, findFreeSpot } from '../app/derived.ts';
+import { findFreeSpot, isPlaceable } from '../app/derived.ts';
 import { downloadText } from '../app/api.ts';
 import { fmtInt } from '../app/format.ts';
 import { useT, type TParams } from '../i18n/index.ts';
@@ -158,7 +158,7 @@ function stripOrigin<U extends { origin?: unknown }>(x: U): U {
   return rest as U;
 }
 
-interface SavedInfo { id: string; name: string; layer: Target; category: EquipmentCategory; offline: boolean; placed?: { tag: string; hall: string } }
+interface SavedInfo { id: string; name: string; layer: Target; category: EquipmentCategory; placeable: boolean; offline: boolean; placed?: { tag: string; hall: string } }
 
 // ───────────── panel ─────────────
 export function CatalogPanel() {
@@ -215,7 +215,7 @@ export function CatalogPanel() {
     }
     const libDirty = tg === 'library' && useApp.getState().libraryDirty;
     notify(t('catalog.save.toast', { name: clean.name, layer: tg === 'project' ? t('catalog.layer.project') : libDirty ? t('catalog.layer.libraryOffline') : t('catalog.layer.library') }), libDirty ? 'info' : 'ok');
-    setSaved({ id: clean.id, name: clean.name, layer: tg, category: clean.category, offline: libDirty });
+    setSaved({ id: clean.id, name: clean.name, layer: tg, category: clean.category, placeable: isPlaceable(clean), offline: libDirty });
     setDraft(null);
     if (tab === 'items') setSelectedId(clean.id);
   };
@@ -269,7 +269,7 @@ export function CatalogPanel() {
     const item = findCatalogItem(info.id);
     const hall = st.project.halls.find((h) => h.id === st.hallId);
     if (!item || !hall) return notify(t('catalog.save.notFound'), 'error');
-    if (!PLACEABLE.includes(item.category)) return notify(t('catalog.save.notPlaceable', { category: catLabel(t, item.category) }), 'error');
+    if (!isPlaceable(item)) return notify(t('catalog.save.notPlaceable', { category: catLabel(t, item.category) }), 'error');
     const pos = findFreeSpot(st.project, hall.id, item, 0);
     if (!pos) return notify(t('catalog.save.noSpot', { hall: hall.name }), 'error');
     const eqId = `eq-${Date.now().toString(36)}`;
@@ -371,7 +371,7 @@ function SaveLocationCard({ info, onClose, onShowInList, onLayoutAdd, onArchitec
   info: SavedInfo; onClose: () => void; onShowInList: () => void; onLayoutAdd: () => void; onArchitecture: () => void; onPlace: () => void;
 }) {
   const t = useT();
-  const placeable = PLACEABLE.includes(info.category);
+  const placeable = info.placeable;
   const layer = info.layer === 'project' ? t('catalog.layer.project') : info.offline ? t('catalog.layer.libraryOffline') : t('catalog.layer.library');
   const Row = ({ icon, title, sub, action, onClick, disabled, data }: { icon: ReactNode; title: string; sub: string; action: string; onClick: () => void; disabled?: boolean; data: string }) => (
     <div className="row" style={{ gap: 10, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
@@ -656,7 +656,7 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
           {announcedSpec(item).announced && item.source !== 'announced' && <span className="badge warn" data-announced-badge title={t('catalog.badge.announcedTip', { fields: announcedSpec(item).fields.join('; ') || '—' })}>{t('catalog.badge.announced')}</span>}
           <span className="badge">{originLabel(t, origin)}</span>
           <span className="badge">{catLabel(t, item.category)}</span>
-          {!PLACEABLE.includes(item.category) && <span className="badge" title={t('catalog.detail.notPlaceableTooltip')}>{t('catalog.detail.notPlaceable')}</span>}
+          {!isPlaceable(item) && <span className="badge" title={t('catalog.detail.notPlaceableTooltip')}>{t('catalog.detail.notPlaceable')}</span>}
         </div>
         <div className="muted mono" style={{ fontSize: 11.5, marginBottom: 8 }}>{item.id} · {item.vendor} · {item.model}{used ? ` · ${t('catalog.detail.placedCount', { n: used })}` : ''}</div>
         <p className="catalog-identity"><strong>{t(identityKey(item))}</strong></p>

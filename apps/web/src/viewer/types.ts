@@ -65,7 +65,7 @@ export interface EquipmentMove {
 export interface ViewerApi {
   screenshot(): string;
   exportGlb(options?: { native?: boolean; analysis?: NativeAnalysisContext; containment?: 'as-designed' | 'none';blanking?:boolean }): Promise<ArrayBuffer>;
-  focusEquipment(id: string, view?:'front'): void;
+  focusEquipment(id: string, view?: 'front' | 'rear'): void;
   /** S4 fly camera: move the camera to a pose (instant when dur = 0; default short glide). Works in orbit and fly mode. */
   flyTo(pose: Partial<CameraPose>, dur?: number): void;
   getCameraPose(): CameraPose;

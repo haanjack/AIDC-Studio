@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import releaseManifest from '../../../package.json' with { type: 'json' };
 import { termRe } from '../../../packages/core/test/guard-terms.ts';
 import type { Project } from '../../../packages/core/src/index.ts';
 import { buildServer } from '../src/app.ts';
@@ -34,7 +35,7 @@ describe('meta', () => {
   it('health', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, name: 'aidc-studio' });
+    expect(res.json()).toMatchObject({ ok: true, name: 'aidc-studio', version: releaseManifest.version });
   });
 
   it('catalog', async () => {

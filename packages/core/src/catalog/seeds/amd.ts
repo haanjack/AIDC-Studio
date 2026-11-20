@@ -90,7 +90,7 @@ export const AMD_NODES: NodeSpec[] = [
   },
   {
     id: 'amd-mi355x-dlc-node', vendor: 'AMD / OEM', model: 'MI355X 8-OAM DLC (UBB 2.0 / UBB8)', name: 'MI355X 8-OAM node (4U, DLC)', role: 'gpu',
-    description: '8 × Instinct MI355X (1,400 W OAM, 288 GB HBM3E, CDNA 4) on UBB 2.0 (UBB8) with cold plates, 2 × EPYC 9005 (liquid), 8 × 400G backend NICs; 4U DLC (Supermicro AS-4126GS-NMR-LCC / Dell XE9785L class). PG-25 coolant, max inlet 43 °C.',
+    description: '8 × Instinct MI355X (1,400 W OAM, 288 GB HBM3E, CDNA 4) on UBB 2.0 (UBB8) with cold plates, 2 × EPYC 9005 (liquid), 8 × 400G backend NICs. Generic 4U DLC planning configuration. PG-25 coolant, max inlet 43 °C.',
     rackUnits: 4, weightKg: 120,
     power: { nameplateKW: 14.5, typicalKW: 14.0, idleKW: 3.5, peakKW: 16.0 },
     cooling: { kind: 'dlc', liquidFraction: 0.87, airflowM3s: 0.12, liquidFlowLpm: 20, maxInletC: 35, maxCoolantSupplyC: 43 },

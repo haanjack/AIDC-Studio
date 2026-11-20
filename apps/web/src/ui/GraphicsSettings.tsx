@@ -1,4 +1,4 @@
-import { GRAPHICS_PRESETS, useGraphics, type GraphicsPreset, type GraphicsOptions } from '../app/graphics.ts';
+import { GRAPHICS_PRESETS, OPEN_USD_RACK_LIMITS, useGraphics, type GraphicsPreset, type GraphicsOptions } from '../app/graphics.ts';
 import { useT } from '../i18n/index.ts';
 import { useEffect, useState } from 'react';
 import { viewerStatus } from '../viewer/status.ts';
@@ -39,6 +39,13 @@ export function GraphicsSettings() {
       </select><small>{t('settings.graphics.resolutionHint')}</small>
     </label>
     {toggle('adaptive')}{toggle('detailed')}{toggle('ao')}
+    <label className="settings-field"><span>{t('settings.graphics.openUsdRackLimit')}</span>
+      <select value={options.openUsdRackLimit} data-graphics-option="openUsdRackLimit"
+        onChange={e => update({ openUsdRackLimit: Number(e.target.value) as GraphicsOptions['openUsdRackLimit'] })}>
+        {OPEN_USD_RACK_LIMITS.map(value => <option key={value} value={value}>{value || t('settings.graphics.off')}</option>)}
+      </select>
+      <small>{t('settings.graphics.openUsdRackLimitHint')}</small>
+    </label>
     <label className="settings-field"><span>{t('settings.graphics.shadows')}</span>
       <select value={options.shadows} data-graphics-option="shadows" onChange={e => update({ shadows: Number(e.target.value) as GraphicsOptions['shadows'] })}>
         {[0, 1024, 2048, 4096].map(value => <option key={value} value={value}>{value ? `${value} × ${value}` : t('settings.graphics.off')}</option>)}

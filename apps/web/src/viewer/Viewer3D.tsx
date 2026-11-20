@@ -456,7 +456,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
-          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
+          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}

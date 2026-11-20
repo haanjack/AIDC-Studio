@@ -154,6 +154,7 @@ export function issueRemedy(project: Project, analysis: ProjectAnalysis, issue: 
     return { issueId: id, kind: 'utility-feeds', safe: false, key: 'utility', params: { mva: Math.round(u.requiredMVA * 10) / 10, feeds: Object.entries(u.feeds).map(([k, v]) => `${k}=${v}`).join(',') } };
   }
   if (id.startsWith('network-unplaced-') || id === 'network-unconnected') {
+    if (id.includes('-rack-access:')) return undefined;
     const halls = unplacedSwitchHalls(project, analysis);
     const target = id === 'network-unconnected' ? (halls.size === 1 ? [...halls.keys()][0] : undefined) : [...halls].find(([, ids]) => ids.includes(id))?.[0];
     const h = target ? project.halls.find((x) => x.id === target) : undefined;

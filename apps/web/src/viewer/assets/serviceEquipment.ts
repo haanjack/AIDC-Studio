@@ -4,7 +4,7 @@ import type { EquipmentModel } from '../models.ts';
 import { bevelBox, metricSurfaceUV } from './industrialGeometry.ts';
 import { industrialMaterial } from './surfaceMaps.ts';
 import { perforatedPanel } from './perforatedPanel.ts';
-import {cduLocalPorts} from '@aidc/core';
+import {cduLocalPorts,type CatalogItem} from '@aidc/core';
 
 export type ServiceAssetKind = 'cdu' | 'crah' | 'ups';
 export function serviceAssetKind(category: string): ServiceAssetKind | null {
@@ -18,8 +18,10 @@ export function serviceAssetKind(category: string): ServiceAssetKind | null {
  * Footprint-centred, base Y=0, front -Z. Doors/fans/ports have actual recesses and openings.
  * Material buckets bound draw calls independently of the number of screws, blades and grille holes.
  */
-export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number; d: number; h: number }, detailed = true): EquipmentModel {
-  const { w, d, h } = dims;
+export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number; d: number; h: number }, detailed = true, connections?:NonNullable<CatalogItem['cdu']>['pipeConnections']): EquipmentModel {
+  const { w, d } = dims;
+  const ports = kind === 'cdu' ? cduLocalPorts(dims, connections) : [];
+  const h = connections && ports.length ? Math.min(dims.h, ...ports.map(port => port.base.z)) : dims.h;
   if (![w, d, h].every(value => Number.isFinite(value) && value > .15)) throw new Error('Invalid service cabinet dimensions');
   const buckets = new Map<string, { color: string; metalness: number; geometry: THREE.BufferGeometry[]; tint: boolean }>();
   const add = (key: string, color: string, geometry: THREE.BufferGeometry, metalness = .5, tint = false) => {
@@ -100,7 +102,7 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
   }
   box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
   box('control-glass', '#101b23', w * .20, h * .055, .002, -w * .18, h * .85, front - .021, .05);
-  if(kind==='cdu')for(const port of cduLocalPorts(dims)){
+  for(const port of ports){
     const key=port.circuit==='fws'?'fws-ports':port.id,color=port.circuit==='fws'?'#7d8993':port.direction==='supply'?'#216dcc':'#c52f32',height=port.tip.z-port.base.z;
     tube(key,color,port.radiusM,height,[port.base.x,port.base.z+height/2,-port.base.y]);
     tube(key,color,port.radiusM*1.25,.016,[port.tip.x,port.tip.z-.008,-port.tip.y]);

@@ -61,6 +61,8 @@ const project: Record<string, string> = {
   "project.new.tplReference": "예시 프로젝트",
   "project.new.tplReferenceHint": "제조사 클러스터 설계 또는 공개 사양을 바탕으로 만든 배치를 선택합니다.",
   "project.new.exampleGroup.architecture": "공개 GPU 클러스터 설계",
+  "project.new.exampleGroup.planning-study": "배치 계획 예제",
+  "project.new.lpxStudyHint": "Groq 3 LPX {racks}랙과 CPU 랙, 올플래시 스토리지 랙을 함께 배치합니다. 랙 수는 설계 가정입니다.",
   "project.new.exampleGroup.equipment-spec": "GPU 사양 기반 배치",
   "project.new.exampleGroup.other": "공개 대체 가속기 클러스터",
   "project.new.acceleratorCount": "가속기 수",

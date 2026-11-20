@@ -147,6 +147,7 @@ const NVIDIA_DGX_CLUSTER_RACKS=[dgxH100,dgxH200,dgxB200,dgxB300Dc].map(node=>{
   const nodesPerRack=node===dgxB200?2:4;
   const rack=composeRack({node,nodesPerRack,rackModel:'rack-48u-600x1200',id:node.id.replace('-node','-'+nodesPerRack+'x'),name:node.model+` rack (${nodesPerRack} servers)`,source:'estimate'});
   rack.links=node.links;
+  rack.meta={...rack.meta,templateSlots:[node===dgxB300Dc?'custom:primary':'std-eia-air-du:primary']};
   if(node===dgxB300Dc)rack.compute!.railsPerNode=16;
   return rack;
 });
@@ -169,6 +170,7 @@ const NVIDIA_RACKS: CatalogItem[] = [
     vendor: 'NVIDIA',
     model: 'Vera Rubin NVL72',
     name: 'Vera Rubin NVL72 (announced)',
+    rackComposition: { managementSwitches: 2, powerShelf: { perBank: 2, units: 3, kw: 110 } },
     description: 'NVIDIA Vera Rubin NVL72 — 18 compute trays (72 Rubin GPUs, 36 Vera CPUs), 9 NVLink switch trays, 100% liquid-cooled MGX rack with power shelves and bus bar. Announced specification (NVIDIA product page).',
     dims: { w: 0.6, d: 1.2, h: 2.3 },
     weightKg: 1800,
@@ -193,39 +195,40 @@ const NVIDIA_RACKS: CatalogItem[] = [
     notes: 'announced (NVIDIA Vera Rubin NVL72 product page, retrieved 2026-09-15): 72 Rubin GPUs / 36 Vera CPUs, 20.7 TB HBM4 (288 GB/GPU), 1,400 TB/s memory bandwidth (19.4 TB/s = memBandwidthGBps 19444 per GPU), NVFP4 inference 3,600 PFLOPS and FP8/FP6 training 1,260 PFLOPS per rack, inlet 45 °C; NVLink 6 scale-up 260 TB/s per rack (NVIDIA technical blog 2026-03-16; the product page lists 216 TB/s — scaleUp.gbpsPerGpu 28900 keeps the blog figure); ConnectX-9 SuperNIC 1.6 Tb/s class scale-out (announced). estimate (not published): rack power 227 kW nameplate / 260 kW peak and ramp, liquid fraction, flow, dimensions, weight, price.',
   },
   {
-    // Optional Vera Rubin companion asset. No LPX : NVL72 deployment-unit ratio is published; it is not pre-wired into a template.
     id: 'nvidia-groq3-lpx',
     category: 'gpu-rack',
     vendor: 'NVIDIA',
     model: 'Groq 3 LPX',
-    name: 'NVIDIA Groq 3 LPX (256 × LP30, announced)',
-    description: 'NVIDIA Groq 3 LPX rack-scale inference accelerator (Groq LPU architecture), deployed beside Vera Rubin NVL72 for low-latency token generation. Announced: up to 256 LP30 accelerators per rack-scale deployment, full production (2026-08-24). Power, cooling, dimensions and I/O are not published — estimates.',
+    name: 'NVIDIA Groq 3 LPX (256 × LP30)',
+    description: 'NVIDIA Groq 3 LPX rack for latency-sensitive inference alongside Vera Rubin NVL72, with 16 liquid-cooled 2U compute trays.',
     dims: { w: 0.6, d: 1.2, h: 2.3 }, // estimate (assumed MGX-class frame like NVL72; not stated)
     weightKg: 1500, // estimate
     clearance: { front: 1.2, rear: 0.9, sides: 0 },
     power: { nameplateKW: 130, typicalKW: 110, idleKW: 35, peakKW: 140, rampUpKWps: 10, rampDownKWps: 10, feeds: 2, voltageV: 415 }, // estimate (not stated)
     cooling: { liquidFraction: 0.9, airflowM3s: 0.8, liquidFlowLpm: 100, maxInletC: 35, maxCoolantSupplyC: 45 }, // estimate (not stated)
     compute: {
-      gpus: 256, // announced: "A rack-scale NVIDIA Groq 3 LPX deployment can include 256 LP30 accelerators"
-      gpuModel: 'Groq LP30 (LPU)', cpus: 0, cpuModel: '-',
+      gpus: 256,
+      gpuModel: 'Groq LP30 (LPU)', cpus: 16, cpuModel: 'LPX tray host processor',
       scaleOutPortsPerGpu: 0, scaleOutPortGbps: 0, frontendPorts: 32, frontendPortGbps: 400, storagePorts: 0, storagePortGbps: 0, oobPorts: 34, // estimate
-      // LP30 memory / bandwidth / FLOPs are unpublished: first-generation GroqChip values (GroqRack seed) as placeholders — estimate
-      gpuMemoryGB: 0.23, gpuFlopsPeak: 1.88e14, memBandwidthGBps: 80000, railsPerNode: 0, peakTflops: { bf16: 188 },
-      nodesPerRack: 32, gpusPerNode: 8, // estimate (tray split not stated; 32 × 8 = the announced 256)
-      scaleUp: { kind: 'vendor-proprietary', family: 'Groq scale-up (details unpublished)', domainSize: 256, gbpsPerGpu: 0 },
+      // Per-chip averages from the 16-chip tray specification. FP8 peak density is unspecified.
+      gpuMemoryGB: .5, gpuFlopsPeak: 1.2e15, memBandwidthGBps: 150000, railsPerNode: 0, peakTflops: { fp8: 1200 },
+      nodesPerRack: 16, gpusPerNode: 16,
+      scaleUp: { kind: 'vendor-proprietary', family: 'Groq LPU C2C', domainSize: 256, gbpsPerGpu: 0 },
       accelerator: { vendor: 'NVIDIA', family: 'Groq 3 LPU (LP30)', formFactor: 'custom' },
     },
     cost: { capexUSD: 3_000_000, installHours: 40, leadTimeWeeks: 26 }, // estimate
     asset: { color: '#3a2f22' },
-    // item-level source is 'estimate' so the MFU basis never presents the placeholder FLOPs as a vendor claim; the stated figures are listed in meta.announcedFields
     source: 'estimate',
-    meta: { rackClass: 'lpu-accelerator', specStatus: 'announced', announcedFields: ['compute.gpus (256 × LP30)', 'production status 2026-08-24', 'pairing with Vera Rubin NVL72'] },
+    meta: { rackClass: 'lpu-accelerator', specStatus: 'announced', announcedFields: ['16 × 2U compute trays', '256 × LP30', '128 GB total SRAM'] },
+    formFactor: { rack: 'orv3-mgx', unitPitchMm: 44.45, heightUnits: 48, usableUnits: 48, nodeHeightUnits: 2 },
+    rackUnits: 48,
     links: [
+      { label: 'NVIDIA technical blog: Groq 3 LPX rack and tray specifications', url: 'https://developer.nvidia.com/blog/inside-nvidia-groq-3-lpx-the-low-latency-inference-accelerator-for-the-nvidia-vera-rubin-platform/' },
       { label: 'NVIDIA blog: Vera Rubin inference with Groq 3 LPX (2026-08-24)', url: 'https://blogs.nvidia.com/blog/vera-rubin-lpx-spectrum-x-nvlink-fusion/' },
       { label: 'NVIDIA news: Groq 3 LPX in full production (2026-08-24)', url: 'https://nvidianews.nvidia.com/news/nvidia-groq-3-lpx-now-in-full-production-with-world-class-speed-for-agentic-ai' },
       { label: 'NVIDIA Vera Rubin NVL72', url: 'https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/' },
     ],
-    notes: 'announced: up to 256 LP30 accelerators per rack-scale LPX deployment (NVIDIA blog 2026-08-24); full production, Nebius first cloud (NVIDIA news 2026-08-24); 3,400 output tokens/s on Gemma 4 31B at 100k context (vendor claim); "up to 35x higher throughput per megawatt" when Vera Rubin NVL72 is paired with LPX (nvidia.com). NOT stated (estimates): rack power, cooling split, flow, dimensions, weight, front-end / OOB ports, price, lead time. LP30 memory, bandwidth and FLOPs are unpublished — the first-generation GroqChip values (0.23 GB SRAM, ~80 TB/s, 188 TFLOPS bf16) are placeholders, NOT LP30 figures; tray split 32 × 8 is an estimate. No recommended LPX : NVL72 ratio is published, so no default layout ratio is asserted.',
+    notes: 'NVIDIA publishes 16 liquid-cooled 2U trays with 16 LP30s, 8 GB SRAM, 2.4 PB/s SRAM bandwidth and 19.2 PFLOPS FP8 per tray. The rack envelope, slot positions, external ports, power, heat split, coolant flow, and cost use planning values. Rated C2C bandwidth is reported in the linked rack specification, separate from the external fabric model.',
   },
 ];
 
@@ -263,6 +266,7 @@ const rubin=NVIDIA_RACKS.find(r=>r.id==='nvidia-vr-nvl72')!;
 const rubinSuperpod:CatalogItem={
   ...structuredClone(rubin),id:'nvidia-vr-nvl72-dual-800',name:'DGX Vera Rubin NVL72 (dual 800G)',
   compute:{...rubin.compute!,scaleOutPortsPerGpu:2,scaleOutPortGbps:800,railsPerNode:8,frontendPortGbps:400},
+  meta:{...rubin.meta,templateSlots:['rack-scale-liquid-du:primary']},
   links:[{label:'Vera Rubin NVL72 hardware',url:'https://docs.nvidia.com/dgx/dgxvr-user-guide/hardware.html'},...rubin.links!],
   notes:'Two separate 800G ports per GPU for dual-plane SuperPOD variants. Rack power, flow and chassis dimensions use the planning envelope of the existing Rubin seed.',
 };
@@ -277,4 +281,5 @@ const rubinNvl8:NodeSpec={
 NVIDIA_NODES.push(rubinNvl8);
 const rubinNvl8Rack=composeRack({node:rubinNvl8,nodesPerRack:8,rackModel:'rack-48u-600x1200',id:'nvidia-rubin-nvl8-8x',name:'DGX Rubin NVL8 PS rack (8 servers)',source:'estimate'});
 rubinNvl8Rack.links=rubinNvl8.links;
+rubinNvl8Rack.meta={...rubinNvl8Rack.meta,templateSlots:['custom:primary']};
 export const NVIDIA_EXTRA_CATALOG: CatalogItem[] = [...NVIDIA_RACKS, ...DENSE_HGX_RACKS, ...DGX_B300_RACKS, ...NVIDIA_DGX_CLUSTER_RACKS, rubinSuperpod, rubinNvl8Rack, ...NVIDIA_SWITCHES];

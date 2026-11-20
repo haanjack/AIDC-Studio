@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   analyzeProject, applyHallLayout, auditHallGeometry, cableRunPaths, chooseLayoutGrid, CORRIDOR_DEFAULTS, createNvidiaReferenceProject,
-  defaultServicesZone, generateHallLayout, growHallToFit, layoutOptionsFromProject, nextPodIndex, normalizePlacement, notchKeepouts, resolveLayoutTemplate,
+  defaultServicesZone, findCatalogItem, generateHallLayout, growHallToFit, layoutOptionsFromProject, nextPodIndex, normalizePlacement, notchKeepouts, resolveLayoutTemplate, TCS_CDU_FLANGE_TIER_ALLOWANCE_M,
   rowEndWalls, roundUpToGrid, type DrawingCut, type EquipmentInstance, type HallLayoutOptions, type Prim, type Project, type ProjectAnalysis,
   createSheetContext, openDrawingSet, viewportPaperToWorld, viewportWorldToPaper, type DrawingViewport,
 } from '../src/index.ts';
@@ -340,7 +340,9 @@ describe('T3 (b) section u / z extents = prim (±1 mm); datums = hallDatums + Ha
         expect(within(z('T2')!, zt + 0.35)).toBe(true);
         expect(within(z('busway')!, Math.min(zt - 0.22, rackH + 0.4))).toBe(true);
         if (hp.prims.some((p) => p.emitter === 'pipe')) {
-          expect(within(z('pipe')!, rackH + 0.22)).toBe(true);
+          const vendorFlanges = c.project.equipment.some(e => e.hallId === hall.id && findCatalogItem(e.catalogId)?.cdu?.pipeConnections);
+          const allowance = vendorFlanges ? TCS_CDU_FLANGE_TIER_ALLOWANCE_M : 0;
+          expect(within(z('pipe')!, rackH + 0.22 + allowance)).toBe(true);
           // the horizontal row-header segments sit on their datum (risers, CDU links and the raised return cross header do not)
           const rowHeaders = hp.prims.filter((q) => q.emitter === 'pipe' && q.meta?.part === 'row' && Math.abs(q.a.z - q.b.z) < 1e-9);
           expect(rowHeaders.length).toBeGreaterThan(0);

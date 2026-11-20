@@ -2,7 +2,7 @@ import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
 import { VENDOR_RACKSCALE_POD } from './samples/platforms.ts';
 import { breakoutFactor, leafPortSplit, sizeFabricFromPodPorts } from '../engines/radix.ts';
 import { footprintRect, footprintSize, rectsOverlap, round6 } from '../model/geometry.ts';
-import type { Busway, CableTray, CatalogItem, Containment, EquipmentInstance, Hall, Issue, LayoutPolicy, LayoutReservation, Rect, RowGroup, ServicesZoneMode, SpinePlacement } from '../model/types.ts';
+import type { Busway, CableTray, CatalogItem, Containment, EquipmentInstance, Hall, Issue, LayoutPolicy, LayoutReservation, Rect, RowGroup, ScaleOutNetwork, ServicesZoneMode, SpinePlacement } from '../model/types.ts';
 import { airHeatKW, leafSwitchesFor, liquidHeatKW, redundantCount, spineSwitchesFor, switchesPerNetworkRack } from './estimates.ts';
 import { buildBusways, buildTrays, RACK_CATEGORIES_FOR_ROWS } from './rows.ts';
 import { DEFAULT_RACK_HEIGHT_M, resolveVerticals } from '../scene/datums.ts';
@@ -102,7 +102,7 @@ export interface ServicesRow {
 
 /** Aux-fabric switches the network engine will size (defaults: generic Ethernet classes, see DEFAULT_FABRICS). */
 export interface FabricOptions {
-  scaleOut?: { planes: number; planesPerNic?: number; spineSwitchCatalogId?: string };
+  scaleOut?: { planes: number; planesPerNic?: number; spineSwitchCatalogId?: string; accessPlacement?: ScaleOutNetwork['accessPlacement'] };
   frontend?: { enabled: boolean; switchCatalogId: string; oversubscription: number };
   storage?: { enabled: boolean; switchCatalogId: string; oversubscription: number };
   oob?: { enabled: boolean; switchCatalogId: string };
@@ -360,7 +360,12 @@ export function podSizing(template: PodTemplate, fabrics: FabricOptions = {}): P
   const cduRule = liquidKW > 0 && cduCap > 0 ? redundantCount(Math.ceil(liquidKW / cduCap - 1e-9), t.cduRedundancy) : 0;
   const cdus = t.cdusPerPod === 'auto' ? cduRule : t.cdusExact ? t.cdusPerPod : Math.max(t.cdusPerPod, cduRule);
   const endpoints = racks * (gpu.compute?.gpus ?? 0) * (gpu.compute?.scaleOutPortsPerGpu ?? 0) + accelerators.reduce((n, a) => n + a.perPod * (a.item.compute?.gpus ?? 0) * (a.item.compute?.scaleOutPortsPerGpu ?? 0), 0);
-  const { leaves } = leafSwitchesFor(endpoints, sw, t.oversubscription, gpu, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic);
+  const localScaleOut = fabrics.scaleOut?.accessPlacement === 'rack-top' && sw.switch?.fabric !== 'drivenets-fse';
+  const rackEndpoints = (item: CatalogItem) => (item.compute?.gpus ?? 0) * (item.compute?.scaleOutPortsPerGpu ?? 0);
+  const localLeaves = (item: CatalogItem) => leafSwitchesFor(rackEndpoints(item), sw, t.oversubscription, item, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, true).leaves;
+  const leaves = localScaleOut
+    ? racks * localLeaves(gpu) + accelerators.reduce((sum, a) => sum + a.perPod * localLeaves(a.item), 0)
+    : leafSwitchesFor(endpoints, sw, t.oversubscription, gpu, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic).leaves;
   // aux leaves the engine places inside the pod (front-end / storage of the GPU racks and the row-end service racks, OOB of everything in the pod)
   const feSw = findCatalogItem(fe.switchCatalogId) ?? getCatalogItem(DEFAULT_FABRICS.frontend.switchCatalogId);
   const stSw = findCatalogItem(st.switchCatalogId) ?? getCatalogItem(DEFAULT_FABRICS.storage.switchCatalogId);
@@ -373,9 +378,9 @@ export function podSizing(template: PodTemplate, fabrics: FabricOptions = {}): P
   const stLeaves = st.enabled ? auxLeaves(podRacks, 'storage', stSw, st.oversubscription).leaves : 0;
   const oobEndpoints = podRacks.reduce((s, r) => s + r.n * oobPorts(r.item), 0) + cdus + leaves + feLeaves + stLeaves;
   const oobLeaves = oob.enabled && oobEndpoints > 0 ? Math.ceil(oobEndpoints / (oobSw.switch?.ports ?? 48) - 1e-9) : 0;
-  const leafRacks = endpoints > 0 ? Math.ceil(leaves / switchesPerNetworkRack(sw, netRack)) : 0;
+  const leafRacks = endpoints > 0 && !localScaleOut ? Math.ceil(leaves / switchesPerNetworkRack(sw, netRack)) : 0;
   const auxFraction = rackFraction(feSw, feLeaves, netRack) + rackFraction(stSw, stLeaves, netRack) + rackFraction(oobSw, oobLeaves, netRack);
-  const netRacksAuto = endpoints > 0 ? Math.ceil(rackFraction(sw, leaves, netRack) + auxFraction - 1e-9) : Math.ceil(auxFraction - 1e-9);
+  const netRacksAuto = Math.ceil((localScaleOut ? 0 : rackFraction(sw, leaves, netRack)) + auxFraction - 1e-9);
   const netRacks = t.networkRacksPerPod === 'auto' ? Math.max(netRacksAuto, leafRacks + (auxFraction > 0 ? 1 : 0)) : t.networkRacksPerPod;
   const kwOf = (x: CatalogItem) => x.power?.nameplateKW ?? 0;
   const auxPorts = fe.enabled ? auxLeaves(podRacks, 'frontend', feSw, fe.oversubscription).ports : 0;
@@ -433,7 +438,8 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
 
   // scale-out spines / cores (auto tiers)
   const soSw = findCatalogItem(fabrics.scaleOut?.spineSwitchCatalogId ?? '') ?? s.sw;
-  const so = s.endpoints > 0 ? spineSwitchesFor(s.endpoints, pods, s.sw, t.oversubscription, s.gpu, joinedCluster, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, soSw) : { spines: 0, cores: 0, tiers: 1 as const, leaves: 0 };
+  const localScaleOut = fabrics.scaleOut?.accessPlacement === 'rack-top' && s.sw.switch?.fabric !== 'drivenets-fse';
+  const so = s.endpoints > 0 ? spineSwitchesFor(localScaleOut ? s.endpoints / s.racks : s.endpoints, localScaleOut ? pods * s.racks : pods, s.sw, t.oversubscription, s.gpu, joinedCluster, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, soSw, localScaleOut) : { spines: 0, cores: 0, tiers: 1 as const, leaves: 0 };
   const soRacks = Math.ceil(rackFraction(soSw, so.spines + so.cores, netRack) - 1e-9);
 
   const svcRacks = [{ item: storage, n: services.storageRacks }, { item: cpu, n: services.cpuRacks }, { item: mgmt, n: services.mgmtRacks }];

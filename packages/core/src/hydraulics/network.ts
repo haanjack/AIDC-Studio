@@ -58,14 +58,14 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
    if(!supply||!ret)continue;connected.add(e.id);const ref=rackReference(project,e.id,fluid);
    const declared=Number(item.meta?.rackDpKPa);
    graph.edges.push({id:`rack:${e.id}`,from:node(supply.points.at(-1)!,group(supply),supply.system),to:node(ret.points.at(-1)!,group(ret),ret.system),kind:'rack',equipmentId:e.id,referenceFlowLpm:ref.referenceFlowLpm,referenceDpKPa:Number.isFinite(declared)&&declared>0?declared:settings.rackDpKPa,disabled:settings.closedRackIds.includes(e.id)});
-  }else if(item.category==='cdu'){
-   const supply=network.runs.find(r=>r.kind==='riser'&&r.system==='tcs-supply'&&r.cduIds.includes(e.id)),ret=network.runs.find(r=>r.kind==='riser'&&r.system==='tcs-return'&&r.cduIds.includes(e.id));
-   if(!supply||!ret)continue;
-   const ports=cduWorldPorts(e,item.dims),sPort=ports.find(p=>p.id==='tcs-supply')!,rPort=ports.find(p=>p.id==='tcs-return')!;
-   const atPort=(run:typeof supply,tip:Vec3)=>length(run.points[0],tip)<1e-5;
-   if(!atPort(supply,sPort.tip)||!atPort(ret,rPort.tip))continue;
+  }else if(item.category==='cdu'&&parent.has(e.id)){
+   const ports=cduWorldPorts(e,item.dims,item.cdu?.pipeConnections),sPort=ports.find(p=>p.id==='tcs-supply')!,rPort=ports.find(p=>p.id==='tcs-return')!;
+   const connectedAt=(port:typeof sPort)=>network.runs.some(run=>
+    (run.kind==='riser'||run.kind==='drop')&&run.equipmentId===e.id&&run.system===port.id&&length(run.points[0],port.tip)<1e-5);
+   const blocked=!connectedAt(sPort)||!connectedAt(rPort);
    const nominalFlow=item.capacity?.liquidFlowLpm??(item.cdu?.ratedKW??item.capacity?.coolingKW??1000)*1.5,head=item.cdu?.availableDpKPa??100;
-   graph.edges.push({id:`pump:${e.id}`,from:node(ret.points[0],group(ret),ret.system),to:node(supply.points[0],group(supply),supply.system),kind:'pump',equipmentId:e.id,referenceFlowLpm:nominalFlow,referenceDpKPa:head,shutoffKPa:head*settings.shutoffRatio,speed:settings.pumpSpeedPct/100,disabled:settings.offlineCduIds.includes(e.id)||settings.pumpSpeedPct===0});
+   const loop=root(e.id);
+   graph.edges.push({id:`pump:${e.id}`,from:node(rPort.tip,loop,rPort.id),to:node(sPort.tip,loop,sPort.id),kind:'pump',equipmentId:e.id,referenceFlowLpm:nominalFlow,referenceDpKPa:head,shutoffKPa:head*settings.shutoffRatio,speed:settings.pumpSpeedPct/100,disabled:blocked||settings.offlineCduIds.includes(e.id)||settings.pumpSpeedPct===0});
   }
  }
  const unmappedRackIds=equipment.filter(e=>(findCatalogItem(e.catalogId)?.cooling?.liquidFraction??0)>0&&findCatalogItem(e.catalogId)?.category.endsWith('-rack')&&!connected.has(e.id)).map(e=>e.id);

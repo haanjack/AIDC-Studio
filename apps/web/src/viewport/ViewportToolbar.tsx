@@ -11,6 +11,7 @@ import { shortcutLabel, useShortcuts } from '../app/shortcuts.ts';
 import { View2DModePicker, View2DTools } from '../view2d/View2DToolbar.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
 import { useSettings } from '../app/settings.ts';
+import { findCatalogItem } from '@aidc/core';
 
 const CAMERAS: { value: CameraPreset; label: string }[] = [
   { value: 'iso', label: 'shell.camera.iso' }, { value: 'top', label: 'shell.camera.top' }, { value: 'aisle', label: 'shell.camera.aisle' },
@@ -31,6 +32,8 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
   const v = s.view2d;
   const splitLabel = t('shell.analysis.splitOpen');
   const focusId = !s.previewProject && s.selection.length === 1 ? s.selection[0] : undefined;
+  const focused = focusId ? s.project.equipment.find(e => e.id === focusId) : undefined;
+  const canViewRear = focused && findCatalogItem(focused.catalogId)?.category.endsWith('-rack');
 
   const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string) => (
     <button data-overlay={key} aria-pressed={!!overlays[key]} className={`btn sm ${overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
@@ -57,6 +60,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
           <label className="row" style={{gap:6}}><Select ariaLabel={t('shell.view.preset')} value={activeLayerPreset(overlays)} options={[...Object.keys(LAYER_PRESETS).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
           <button className={`btn sm ${layersOpen?'active':''}`} data-layers-toggle aria-expanded={layersOpen} aria-controls="analysis-layers" onClick={onLayersToggle}>{t('shell.view.layers')}</button>
           {focusId && <button className="btn sm" data-analysis-focus disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId)}>{t('shell.analysis.focus')}</button>}
+          {focusId && canViewRear && <button className="btn sm" data-analysis-rack-rear disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId, 'rear')}>{t('shell.analysis.rackRear')}</button>}
           <button className="btn sm" data-graphics-open onClick={() => useSettings.getState().show('graphics')}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
           <div id="analysis-layers" className="layer-controls" hidden={!layersOpen}>
             {overlayBtn('containment', t('shell.overlay.containment'))}

@@ -61,6 +61,8 @@ const project: Record<string, string> = {
   "project.new.tplReference": "Example project",
   "project.new.tplReferenceHint": "Choose a published cluster design or an equipment-based layout.",
   "project.new.exampleGroup.architecture": "Published GPU cluster designs",
+  "project.new.exampleGroup.planning-study": "Planning studies",
+  "project.new.lpxStudyHint": "Includes {racks} Groq 3 LPX racks, a CPU rack and an all-flash storage rack. Rack quantities are planning assumptions.",
   "project.new.exampleGroup.equipment-spec": "GPU equipment studies",
   "project.new.exampleGroup.other": "Published alternative-accelerator clusters",
   "project.new.acceleratorCount": "Accelerator count",

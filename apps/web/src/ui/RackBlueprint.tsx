@@ -69,8 +69,9 @@ function resolveFrame(p: RackBlueprintProps): Frame {
   const open = form !== 'eia-19';
   const wMm = dims.w * 1000;
   // EIA 19": 450 mm between rails (482.6 mm with ears); ORV3 / ORW IT bay = frame − 62 mm (docs/research/helios.md §4, derived from ORV3 538 / 600 mm)
-  const bayMm = open ? wMm - 62 : 450;
-  return { form, wMm, dMm: dims.d * 1000, hMm: dims.h * 1000, ru, pitchMm: open ? OPEN_U_MM : EIA_U_MM, unit: open ? 'OU' : 'U', bayMm, name: model?.name ?? item?.name ?? '' };
+  const bayMm = form === 'orv3-21' ? Math.min(538, wMm - 62) : open ? wMm - 62 : 450;
+  const name = item?.meta?.oemPlanningRack === true ? `${item.vendor} ${item.model}` : model?.name ?? item?.name ?? '';
+  return { form, wMm, dMm: dims.d * 1000, hMm: dims.h * 1000, ru, pitchMm: open ? OPEN_U_MM : EIA_U_MM, unit: open ? 'OU' : 'U', bayMm, name };
 }
 
 function entriesFromItem(item: CatalogItem): RackBlueprintEntry[] {
@@ -206,7 +207,9 @@ export function RackBlueprint(props: RackBlueprintProps) {
           const h = (u1 - u0 + 1) * pu;
           const bad = !!e.conflict || e.u < 1 || e.u + e.heightU - 1 > frame.ru;
           const isSel = selected && e.id === selected.id;
-          const label = e.label.length > Math.floor(bayW / 4.6) ? `${e.label.slice(0, Math.max(4, Math.floor(bayW / 4.6) - 1))}…` : e.label;
+          const fontSize = h >= 14 ? 8.5 : 7;
+          const maxChars = Math.max(4, Math.floor((bayW - 26) / (fontSize * .52)));
+          const label = e.label.length > maxChars ? `${e.label.slice(0, maxChars - 1)}…` : e.label;
           return (
             <g
               key={e.id ?? i}
@@ -221,7 +224,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
             >
               <rect x={bayX + 0.5} y={yTop + 0.5} width={bayW - 1} height={Math.max(1, h - 1)} rx={1.5} fill={colorOf(e.kind)} fillOpacity={bad ? 0.35 : 0.88} stroke={bad ? '#ff4d4d' : isSel ? '#ffffff' : 'rgba(0,0,0,0.45)'} strokeWidth={bad ? 1.8 : isSel ? 1.6 : 0.6} />
               {h >= 8 && (
-                <text x={bayX + 6} y={yTop + h / 2 + 3} fontSize={h >= 14 ? 8.5 : 7} fill={bad ? '#ffd0d0' : '#ffffff'} pointerEvents="none">{label}</text>
+                <text x={bayX + 6} y={yTop + h / 2 + 3} fontSize={fontSize} fill={bad ? '#ffd0d0' : '#ffffff'} pointerEvents="none">{label}</text>
               )}
               {h >= 8 && (
                 <text x={bayX + bayW - 5} y={yTop + h / 2 + 3} fontSize={7} textAnchor="end" fill="rgba(255,255,255,0.75)" pointerEvents="none">{`${e.heightU}${frame.unit}`}</text>

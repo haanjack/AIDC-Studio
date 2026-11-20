@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Single writer of apps/web/public/assets/manifest.json and models/_models_report.json (neutralization N1b, M12).
 
-Both files list ONLY assets AIDC Studio generates itself — the generic form-factor models of generic_build.py (EIA-310,
+The generated-model report lists assets AIDC Studio generates itself — the generic form-factor models of generic_build.py (EIA-310,
 21-inch OU and wide OU racks, CDU, CRAH / fan wall). The former vendor-shaped wide-rack entry (`helios`) was retired on
 2026-09-15 and is dropped when found. Every entry carries generated: true, licence 'MIT (AIDC Studio original)',
 generator and source fields. Converted third-party entries (content-pack GLBs, reference CFD, the pack-collected sky HDR) and any
-source path into a third-party pack are dropped. The `thumbs` map only lists PNGs that exist for those models.
+source path into an unlicensed third-party pack are dropped. The manifest preserves separately credited referenceModels.
+The `thumbs` map only lists PNGs that exist for generated models.
 
 usage: generic_manifest.py [--out ASSETS_DIR]   (rewrites both files from the current _models_report.json)
 """
@@ -75,8 +76,7 @@ def write(out: Path, updates: list[dict] | None = None, generated_assets: dict |
     carried = {k: v for k, v in old_manifest.items() if k not in own_keys and not FORBIDDEN.search(json.dumps(v))}
     manifest = {
         'generatedAt': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
-        'source': 'AIDC Studio generated assets only (parametric, from public standards and public product information); '
-                  'no third-party models, textures, renders or simulation data',
+        'source': 'AIDC Studio parametric assets and credited reference exteriors',
         'licence': LICENCE,
         'conventions': {'models': 'glTF Y-up, meters, footprint centered at origin (XZ), base y=0, width X, depth Z, front faces -Z'},
         'models': models,

@@ -235,9 +235,20 @@ export interface CatalogItem {
   cost: CostSpec;
   /** Rack units available (for network/mgmt racks). */
   rackUnits?: number;
+  /** Manufacturer rack population facts, when declared for a rack-scale system. */
+  rackComposition?: {
+    managementSwitches?: number;
+    powerShelf?: { perBank: number; units: number; kw: number };
+  };
   asset?: {
     /** web GLB path relative to /assets/models (AIDC-generated models only). */
     glb?: string;
+    /** Licensed vendor exterior, usable when the analysed rack population matches. */
+    referenceExterior?: { glb: string; nearUsd?: string } & (
+      { switchCatalogId: string; switchCount: number } | { switchCatalogId?: never; switchCount?: never }
+    );
+    /** App-authored exterior whose mesh detail adapts to the inspection camera. */
+    parametricDetail?: 'orw-frame' | 'helios-rack';
     /** USD path of an AIDC-generated asset (`usd/…`, relative to the exporter's generatedAssetRoot); any other path exports as a sized box. */
     usd?: string;
     /** fallback procedural look */
@@ -851,6 +862,8 @@ export interface EtaCalibration {
 }
 
 export interface ScaleOutNetwork {
+  /** Explicit access-switch layout. Omitted projects retain their saved leaf placement. */
+  accessPlacement?: 'rack-top' | 'management-top' | 'switch-racks';
   /** Independent switch fabrics; each GPU needs a dedicated NIC channel per plane. Default 1. */
   planes?: number;
   /** Independent planes carried by each physical NIC (1, 2 or 4); aggregate NIC bandwidth is unchanged. */

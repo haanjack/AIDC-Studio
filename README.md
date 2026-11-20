@@ -2,7 +2,7 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.3](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3) · [What’s new](docs/guides/RELEASE-0.1.3.md) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.4](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4) · [What’s new](docs/guides/RELEASE-0.1.4.md) · [User guide](docs/guides/USER-MANUAL.md)
 
 [![AIDC Studio showing the MI355X data hall in a split 2D and 3D workspace, with the same rack selected in both views](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4)
 
@@ -34,12 +34,12 @@ The models are for feasibility studies and design coordination. Simulation resul
 
 Choose **Example project** on the home screen. The Helios power figures are facility supply allowances. The guides list the vendor inputs and planning assumptions behind each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
 
-## What’s new in 0.1.3
+## What’s new in 0.1.4
 
-- **A full-window 3D workspace.** Open the plan alongside 3D, inspect a rack without leaving the scene, and use `Esc` to dismiss the layer controls before returning to the editor.
-- **Power and cooling tied to the project.** Feed workload demand into hourly power and heat calculations. An unresolved outdoor plant assignment stops flow through the affected circuit and reports the heat that remains.
-- **Port-level cable CSVs for large projects.** The server-generated deployment ZIP includes both-end labels. The 129,024-GPU Helios sample exported 2,206,632 cable rows in testing. The export screen shows what the ZIP contains for the current project and connection state.
-- **Recent projects and copies.** Reopen a project from the home screen, or save a copy of the one you have open and load it separately.
+- **GPU and server selection.** Pick a GPU, then a manufacturer and rack configuration. Preview GPU, CPU and storage racks in the SU editor.
+- **Rubin and Groq example.** Lay out 288 Rubin GPUs and 512 Groq LPUs in one hall, with CPU and storage racks. The workload study estimates Rubin GPU inference.
+- **Hardware details in 3D.** Inspect SimReady GB300 and XDU2300 exteriors close up. See the Helios rear UALoE cartridges and choose rack-top or separate-rack access switches.
+- **CDU connections.** The XDU2300 piping connects at the manufacturer’s top flanges. The hydraulic model uses the published pump operating point.
 
 ## Get started
 
@@ -47,10 +47,10 @@ Choose **Example project** on the home screen. The Helios power figures are faci
 
 | Edition | Run it |
 | --- | --- |
-| [Desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. The archive includes Electron and its Node.js runtime. |
-| [Server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-linux64.tar.gz) | Install Node.js 24, extract the archive, and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. The archive includes Electron and its Node.js runtime. |
+| [Server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-linux64.tar.gz) | Install Node.js 24, extract the archive, and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
 
-Checksums and platform downloads are on the [release page](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3). See the [package instructions](tools/release/README-RELEASE.md) for installation and data locations.
+Checksums and platform downloads are on the [release page](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4). See the [package instructions](tools/release/README-RELEASE.md) for installation and data locations.
 
 ### Run from source
 
@@ -85,7 +85,7 @@ The release checks exercise both Linux packages after extraction. The publicatio
 
 ## Third-party content and provenance
 
-Catalogue entries distinguish public specifications, announced values and planning estimates. The public project uses original, generic 2D and 3D assets. [Asset credits](apps/web/public/assets/CREDITS.json) · [Trademark notices](TRADEMARKS.md)
+Catalogue entries distinguish public specifications, announced values and planning estimates. Most 2D and 3D assets were created for AIDC Studio. The GB300 rack and Vertiv XDU2300 CDU use manufacturer SimReady exteriors adapted under CC BY 4.0. The XDU2300 connects the hall piping to the manufacturer’s top flanges, and the hydraulic study uses Vertiv’s published dual-pump operating point. [Asset credits](apps/web/public/assets/CREDITS.json) · [Trademark notices](TRADEMARKS.md)
 
 [NVIDIA’s Omniverse facility design article](https://blogs.nvidia.com/blog/omniverse-dsx-blueprint/) is a visual reference for the engine guides. [SemiAnalysis InferenceX](https://inferencex.semianalysis.com/) provides benchmark provenance. Model matching and estimation are independent work. [InferenceX benchmark repository](https://github.com/SemiAnalysisAI/InferenceX)
 

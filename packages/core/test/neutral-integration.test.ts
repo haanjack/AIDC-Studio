@@ -9,7 +9,7 @@ import { isGeneratedUsdAssetPath, USD_ASSET_INFO } from '../src/export/usd.ts';
 
 const ASSETS = join(__dirname, '../../../apps/web/public/assets');
 const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8')) as AssetManifest;
-const credits = JSON.parse(readFileSync(join(ASSETS, 'CREDITS.json'), 'utf8')) as { assets: { path: string; license: string; sha256: string; bytes: number }[] };
+const credits = JSON.parse(readFileSync(join(ASSETS, 'CREDITS.json'), 'utf8')) as { assets: { path: string; license: string; licenseUrl?: string; authors?: string[]; sourcePage?: string; sha256: string; bytes: number }[] };
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
@@ -62,7 +62,13 @@ describe('neutralization integration: catalog ↔ manifest ↔ files ↔ credits
     for (const a of credits.assets) {
       const buf = readFileSync(join(ASSETS, a.path));
       expect(createHash('sha256').update(buf).digest('hex'), a.path).toBe(a.sha256);
-      expect(a.license, a.path).toMatch(/^(MIT \(AIDC Studio original\)|CC0-1\.0)$/);
+      if (a.license === 'CC-BY-4.0') {
+        const model = manifest.referenceModels?.find(entry => [entry.file, entry.lod1, entry.nearUsd].some(file => file && a.path === `models/${file}`));
+        expect(model?.license).toBe(a.license);
+        expect(a.sourcePage).toBe(model?.sourceUrl);
+        expect(a.licenseUrl).toBe('https://creativecommons.org/licenses/by/4.0/');
+        expect(a.authors?.length).toBeGreaterThan(0);
+      } else expect(a.license, a.path).toMatch(/^(MIT \(AIDC Studio original\)|CC0-1\.0)$/);
     }
   });
 });

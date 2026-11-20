@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeProject, createGpuExampleProject, findCatalogItem, GPU_EXAMPLES, gpuExampleSizing, layoutOptionsFromProject, NODE_SPECS,
   podSizing, buildCableSchedule, buildExperimentGraph, buildSwitchUnits, testExperimentPath, analyzeEnergy,
+  rackSlotMap, scalableUnitLayout,
 } from '../src/index.ts';
 
 describe('GPU reference examples', () => {
@@ -90,4 +91,24 @@ describe('GPU reference examples', () => {
       expect(analyzeProject(project).issues.some(i=>i.id.startsWith('layout-aisle-unpaired'))).toBe(false);
     },
   );
+
+  it('sets up the Rubin and LPX study with distinct GPU and LPU inventory and connected service racks', () => {
+    const project = createGpuExampleProject('vr-nvl72-lpx', 288);
+    const lpXs = project.equipment.filter(item => item.meta?.computeSlot === 'lpx');
+    const analysis = analyzeProject(project);
+    expect(lpXs).toHaveLength(2);
+    expect(analysis.summary).toMatchObject({ gpuRacks: 4, gpus: 288, acceleratorChips: 512, errors: 0 });
+    expect(scalableUnitLayout(project, project.scalableUnits![0])).toMatchObject({
+      template: { accelerators: [{ slotId: 'lpx', catalogId: 'nvidia-groq3-lpx', racksPerDu: 2 }] },
+      services: { storageRacks: 1, cpuRacks: 1, mgmtRacks: 1 },
+    });
+    const map = rackSlotMap(findCatalogItem(lpXs[0].catalogId)!, undefined, findCatalogItem);
+    const trays = map.slots.filter(slot => slot.category === 'gpu-node');
+    expect(trays).toHaveLength(16);
+    expect(trays.every(slot => slot.units === 2)).toBe(true);
+    const cables = buildCableSchedule(project, analysis);
+    for (const rack of lpXs) expect(cables.some(row => row.fabricKey === 'frontend'
+      && (row.fromEndpoint?.equipmentId === rack.id || row.toEndpoint?.equipmentId === rack.id))).toBe(true);
+    expect(analysis.network.unconnectedLinks).toBe(0);
+  });
 });

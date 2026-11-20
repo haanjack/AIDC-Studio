@@ -218,6 +218,13 @@ export interface ItemLiquidInterface {
   hydrostaticKPa?: number;
 }
 
+export type CduPipePortId = 'tcs-supply' | 'tcs-return' | 'fws-supply' | 'fws-return';
+export interface CduPipeConnections {
+  diameterMM: number;
+  /** Top flange centres in metres in the equipment's local floor-based frame. */
+  top: Record<CduPipePortId, { x: number; y: number; z: number }>;
+}
+
 export interface ItemCdu {
   class: 'in-rack-rpu' | 'row-l2l' | 'facility';
   ratedKW: number;
@@ -229,6 +236,7 @@ export interface ItemCdu {
   filtrationUm?: number;
   dualFeed?: boolean;
   mgmtProfile?: string;
+  pipeConnections?: CduPipeConnections;
   ratingBasis: { convention: CduRatingBasis; approachK: number; lpmPerKW?: number; tcsHeadPsi?: number; fwsDpPsi?: number; fwsSupplyC?: number };
 }
 

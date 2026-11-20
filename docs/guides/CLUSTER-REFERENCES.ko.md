@@ -20,9 +20,29 @@
 
 **GPU 사양 기반 배치**에는 HGX H100·H200·B200·B300과 AMD MI300X·MI325X·MI350X가 있습니다. MI325X와 MI350X는 현재 3서버/랙을 적용하며 최대 프리셋은 6,144 GPU입니다. 대체 가속기 목록은 배선 근거를 확보한 클러스터만 제공합니다. [HGX AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/hgx-ai-factory-h100-h200-b200/latest/network-logical-architecture.html) · [AMD MI3XX](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html)
 
+## Rubin과 Groq를 함께 배치한 예제
+
+새 프로젝트에서 **NVIDIA Vera Rubin NVL72 + Groq 3 LPX**를 고르면 Rubin 4랙(288 GPU), LPX 2랙(512 LPU), 범용 CPU·올플래시 스토리지·관리 랙 각 1대를 배치합니다. 4:2는 상면을 비교하기 위한 계획값입니다. [NVIDIA Vera Rubin POD](https://developer.nvidia.com/blog/nvidia-vera-rubin-pod-seven-chips-five-rack-scale-systems-one-ai-supercomputer/) · [Nebius 도입 발표](https://nebius.com/blog/posts/nvidia-groq-3-lpx-nebius-token-factory)
+
+LPX에는 2U 트레이가 16개 들어가며 트레이당 LP30은 16개입니다. NVIDIA가 공개한 이 수치를 랙 구성에 반영했습니다. LPX의 외부 포트, 전력, 냉각 유량은 계획값입니다. 워크로드 수치는 Rubin GPU의 추론을 기준으로 계산합니다. GPU와 LPX 간 활성값 전송, LPX 디코딩 성능, STX·CMX는 워크로드 해석 범위 밖입니다. [NVIDIA LPX 트레이와 추론 구조](https://developer.nvidia.com/blog/inside-nvidia-groq-3-lpx-the-low-latency-inference-accelerator-for-the-nvidia-vera-rubin-platform/)
+
+## 랙 상단과 전용 스위치 랙 비교
+
+**장비 배치 → 구성 편집 → 네트워크**에서 액세스 스위치를 어디에 둘지 고릅니다. 랙 상단에 스케일아웃과 관리를 함께 배치하거나, 관리만 상단에 두거나, 전용 스위치 랙에 모을 수 있습니다. 스파인과 코어는 전용 랙에 둡니다. 선택은 프로젝트 전체에 적용되므로 여러 홀이 있는 프로젝트에서는 각 홀의 배치와 케이블을 다시 확인하세요. **배치 미리보기 준비**를 실행하면 랙 상단 스위치 수, 장비 사이 케이블 수, 최장 경로를 확인할 수 있습니다. 랙 상단의 공간이나 전력이 모자라면 해당 랙을 표시합니다.
+
+- **Helios MI455X 랙 상단 배치 연구**는 72 GPU 단독 랙과 5 MW·20 MW 상면을 제공합니다. 랙당 두 개의 800G 스케일아웃 리프를 두 플레인에 하나씩 배정하고 관리 스위치도 상단에 둡니다. 2:1 리프 구성, 상단 10 OU·12 kW 확보와 1 OU 전원 선반은 상면 비교를 위한 가정입니다. 후면의 UALoE 카트리지 4개와 중앙 스케일업 스위치 트레이 6개는 각각 장비 형상에 반영했습니다. 공개 AMD–Arista 규모 예제는 기존 레퍼런스 토폴로지를 사용합니다. [AMD Helios 하드웨어](https://www.amd.com/en/products/rackscale-solutions/helios.html) · [AMD–Arista 네트워크 문서](https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content)
+- **DGX GB200·GB300·Vera Rubin NVL72** 예제는 단독 랙부터 SuperPOD 규모까지 컴퓨트 랙마다 관리 스위치 2대를 상단에 둡니다. 컴퓨트 트레이 18개와 NVLink 스위치 트레이 9개를 사용하며, Vera Rubin 랙에는 3U 전원 선반 4개를 반영했습니다. GB300은 예제의 스위치 구성과 일치할 때 NVIDIA의 SimReady OpenUSD에서 변환한 외형을 표시합니다. GB200과 Vera Rubin의 3D 형상은 공개 하드웨어 가이드를 바탕으로 한 앱 모델입니다. [DGX GB 하드웨어 가이드](https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html) · [DGX Vera Rubin 하드웨어 가이드](https://docs.nvidia.com/dgx/dgxvr-user-guide/hardware.html) · [NVIDIA SimReady GB300 원본](https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300)
+
+- **Vertiv XDU2300 CDU**는 상단에 랙측(TCS)과 시설측(FWS) 공급·환수 접속점이 각각 두 개씩 있습니다. 3D 상면 배관은 랙측 접속점까지 이어지고, 시설측 접속점 좌표는 외부 냉각 회로의 등가 배관 해석에 사용합니다. 펌프 모델은 설치 가이드 표 4.1에 나온 2펌프 운전점(3,400 L/min, 외부 차압 320 kPa)을 기준으로 계산합니다. [Vertiv SimReady 원본](https://huggingface.co/datasets/Vertiv/simready-assets/blob/main/XDU2300AA0S000F/simready_usd/XDU2300AA0S000F_main.usd) · [Vertiv 설치 가이드](https://www.vertiv.com/49eab6/globalassets/shared/vertiv-coolchip-cdu2300_installation-commissioning-and-maintenance_gl-english_sl-80095_rev0625.pdf)
+
+- **Open Rack Wide · 빈 Meta 프레임**은 장비 배치에서 독립적으로 추가할 수 있습니다. OCP가 공개한 1,200 × 1,219 × 2,390 mm 외형과 44 OU 장착 규격을 바탕으로 레일과 지게차용 받침을 모델링했습니다. 장비를 채워 구성하려면 랙 구성에서 **Wide OU rack**을 선택합니다. [OCP ORW Meta 설계 규격 1.0.1](https://www.opencompute.org/documents/open-rack-wide-orw-meta-design-specification-v1-0-1-final-pdf) · [OCP 설계 자료](https://www.opencompute.org/projects/rack-and-power/)
+- **AMD Helios 상세 외형**은 AMD 공개 자료를 바탕으로 AIDC Studio에서 제작했습니다. 전면의 컴퓨트 트레이 18개와 스케일업 스위치 트레이 6개, 후면의 UALoE 카트리지 4개를 구분해서 볼 수 있습니다. 렌더링은 프로젝트의 장비 장착표를 따릅니다. 손잡이, 통풍구, 매니폴드 주변과 개별 포트의 기계 치수는 외형을 표현하기 위한 근삿값입니다. [AMD Helios 하드웨어](https://www.amd.com/en/products/rackscale-solutions/helios.html) · [AMD 아키텍처 설명](https://rocm.blogs.amd.com/ecosystems-and-partners/cdna5-helios/README.html)
+
+지원 장비에 가까이 가면 3D 화면이 상세 외형으로 바뀝니다. GB300과 XDU2300의 OpenUSD 모델, ORW와 Helios의 자체 제작 모델은 같은 표시 한도를 사용합니다. **3D 그래픽 → 근접 상세 표시 수**에서 직접 조정하거나 끌 수 있습니다. 기본값은 성능 우선 1개, 균형 4개, 프레젠테이션 8개입니다.
+
 ## 검증 범위
 
-- 23개 구성의 104개 규모를 생성하고 저장 형식으로 왕복했습니다. 계산한 랙 수와 가속기 수를 대조했고, 배치 오류와 미연결 링크는 0개였습니다. 대표 23개에서 나온 상세 케이블 27,954개는 양쪽 포트를 확인했습니다. 작은 단독 1랙이나 한 열의 네트워크 연구에는 맞은편 열이 필요하다는 통로 경고가 나올 수 있습니다.
+- 26개 구성의 113개 규모를 생성하고 저장 형식으로 왕복했습니다. 랙과 가속기 수를 대조했으며 배치 오류와 미연결 링크는 모두 0개였습니다. Helios 랙 상단 배치의 5 MW·20 MW 예제에서는 모든 케이블의 양쪽 포트와 경로 길이도 확인했습니다. 단독 1랙이나 한 열로 구성된 예제에는 맞은편 열이 필요하다는 통로 경고가 표시될 수 있습니다.
 - AMD ESE·FSE의 선택된 규모는 표 6·12의 compute leaf·spine 또는 NCP·NCF 수와 일치합니다. 다른 패브릭은 앱의 포트 모델이 물량을 산정하므로 공개 표와 차이가 날 수 있습니다. 예를 들어 GB300 XDR 4 SU의 18스파인 예시는 앱에서 16스파인으로 계산됩니다. OEM 구매 명세에는 문서에 지정된 관리 포트, 광모듈, 스토리지와 예비 장비를 포함해야 합니다.
 - 104개 규모에서 워크로드에 연동한 기본 1시간 전력·열수지를 실행했습니다. 모두 미배출 열이 1 kW 이하였습니다. 57개 수랭 위주 조건은 저유량 랙과 배관 유속 경고 없이 수렴했습니다. 대형 홀은 자동 관경으로 나눈 병렬 주관과 공랭 여유를 사용합니다. [열수지의 계산 범위](ENERGY-THERMAL-STUDY.ko.md)
 - 공기 CFD는 각 구성의 대표 규모에서 0.6 m 격자와 70% 부하로 실행했고 대표 23개가 600스텝 이내에 수렴했습니다. 추론 워크로드의 처리량과 지연은 앱 모델의 추정값입니다. TT-Fabric에서는 외부 Galaxy 포트의 물리 경로와 케이블 단선 후 경로를 시험할 수 있습니다.

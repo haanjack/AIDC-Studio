@@ -1,0 +1,65 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { analyzeProject, createGpuExampleProject } from '@aidc/core';
+import { selectEquipmentDetail } from '../../web/src/viewer/equipmentDetail.ts';
+import { equipmentModelGroups } from '../../web/src/viewer/equipmentModelGroups.ts';
+
+const usd = 'rack.usdc.gz';
+const z = (n: number) => new THREE.Vector3(0, 0, n);
+const candidate = (id: string, center: THREE.Vector3) => ({ id, usd, height: 2.3, bounds: new THREE.Sphere(center, 1.25) });
+
+describe('camera-driven OpenUSD exteriors', () => {
+  it('shares the near model budget between original geometry and OpenUSD', () => {
+    const camera = new THREE.PerspectiveCamera(45,16/9,.1,100);
+    camera.updateMatrixWorld();
+    const { usd: _, ...helios } = candidate('helios',z(-5));
+    const nvidia = candidate('nvidia',z(-6));
+    const scratch = { matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), point: new THREE.Vector3() };
+    expect(selectEquipmentDetail([helios,nvidia],camera,900,1,new Set(),scratch))
+      .toEqual({near:new Set(['helios']),preload:new Set()});
+    expect(selectEquipmentDetail([helios,nvidia],camera,900,2,new Set(),scratch))
+      .toEqual({near:new Set(['helios','nvidia']),preload:new Set([usd])});
+  });
+
+  it('preloads during approach and uses hysteresis to stop detail from flickering', () => {
+    const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
+    const rack = candidate('rack', z(0));
+    const scratch = { matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), point: new THREE.Vector3() };
+    const sample = (distance: number, active: string[] = []) => {
+      camera.position.copy(z(distance));
+      camera.updateMatrixWorld();
+      return selectEquipmentDetail([rack], camera, 900, 4, new Set(active), scratch);
+    };
+    expect(sample(24)).toEqual({ preload: new Set(), near: new Set() });
+    expect(sample(14)).toEqual({ preload: new Set([usd]), near: new Set() });
+    expect(sample(8).near).toEqual(new Set(['rack']));
+    expect(sample(14, ['rack']).near).toEqual(new Set(['rack']));
+    expect(sample(19, ['rack']).near).toEqual(new Set());
+  });
+
+  it('limits detailed racks and skips equipment behind the camera or outside the view', () => {
+    const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
+    camera.updateMatrixWorld();
+    const racks = Array.from({ length: 9 }, (_, i) => ({
+      ...candidate(String(i), new THREE.Vector3(i / 4, 0, -5 - i / 4)), usd: `rack-${i}.usdc.gz`,
+    }));
+    racks.push(candidate('behind', z(5)), candidate('offscreen', new THREE.Vector3(12, 0, -2)));
+    const scratch = { matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), point: new THREE.Vector3() };
+    for (const limit of [0, 1, 4, 8]) {
+      const result = selectEquipmentDetail(racks, camera, 900, limit, new Set(racks.map(rack => rack.id)), scratch);
+      expect([...result.near]).toEqual(racks.slice(0, limit).map(rack => rack.id));
+      expect([...result.preload]).toEqual(racks.slice(0, limit).map(rack => rack.usd));
+    }
+  });
+
+  it('keeps a compatible GB300 rack eligible in compact halls and respects the real installed switches', () => {
+    const project = createGpuExampleProject('gb300-nvl72', 72);
+    const isGb300 = (group: ReturnType<typeof equipmentModelGroups>[number]) => group.item.id === 'nvidia-gb300-nvl72';
+    const available = (compact: boolean) => equipmentModelGroups(project.equipment, analyzeProject(project), undefined, compact).find(isGb300)?.reference?.nearUsd;
+    expect(available(false)).toBeTruthy();
+    expect(available(true)).toBe(available(false));
+    project.network.scaleOut.accessPlacement = 'switch-racks';
+    expect(available(false)).toBeUndefined();
+    expect(available(true)).toBeUndefined();
+  });
+});

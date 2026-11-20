@@ -3,11 +3,14 @@ import {StorageSizing} from './StorageSizing.tsx';
 import {tagScalableUnits} from '@aidc/core';
 import {LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
+import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
+import {computePlacementTemplate} from '../app/computePlatforms.ts';
+import {registeredPlatformIds,scaleOutPlaneMismatch} from '@aidc/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeProject, type ProjectAnalysis, applyHallLayout, autoSizeBaseOptions, autoSizeGridChoice, fabricSwitchFor, autoSizeHall, autoSizeLayoutOptions, CABLE_REACH_M, catalogItems, CORRIDOR_DEFAULTS, defaultServicesZone, defaultSpinePlacement, findCatalogItem, acceleratorRacksPerDu, builtinCatalog, coolantLimitCheck, libraryWithRegistration, mixedComputeFamilies, slotMissingEquipmentIds, templateSlotKey, type AutoSizeResult, registerPlatformInProject, registrablePlatforms, slotPlatformOptions, unregisteredPlatforms, withTemplateSlot, type AutoSizeReport, type AutoSizeRequest, type CatalogItem, type ComputeSlot, generateHallLayout, hallShortfall, LAYOUT_TEMPLATES, layoutOptionsFromProject, normalizePlacement, notchKeepouts, podSizing, resolveLayoutTemplate, rowEndWalls, SERVICES_ZONE_MODES, spinePlacementsForGrowth, type Containment, type EquipmentInstance, type FitCandidate, type FitOptions, type GridChoice, type GrowthPattern, type HallLayoutOptions, type LayoutPolicy, type PodTemplate, type Project, type ServicesZoneMode, type SizingSuggestion, type SpinePlacement, type Wall, layoutReachRunM, defaultWaveStart, DEFAULT_TEMPLATE_ID, effectiveStandardsProfile, platformEligibility, platformSummary, slotCandidates } from '@aidc/core';
 import { GenerationReportCard, replaceProject } from '../ui/IssueFixes.tsx';
 import { libraryCache, projectGrowth, useApp } from '../store/appStore.ts';
-import { PLACEABLE, catalogOptions, equipmentKW, findFreeSpot, hallEquipment } from '../app/derived.ts';
+import { catalogOptions, equipmentKW, findFreeSpot, hallEquipment, isPlaceable } from '../app/derived.ts';
 import { fmt1, fmtInt, fmtMoney, fmtPower } from '../app/format.ts';
 import { DataTable, NumberField, Section, Select, SelectField, Seg, SourceBadge, Stat, TextField, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -36,6 +39,7 @@ type Tr = (key: string, params?: TParams) => string;
 
 interface GenForm {
   scaleOutTopology?: Project['network']['scaleOut']['topology'];
+  accessPlacement?: Project['network']['scaleOut']['accessPlacement'];
   templateId: string;
   template: PodTemplate;
   pods: number;
@@ -84,6 +88,7 @@ function initialForm(project: Project, hallId: string): GenForm {
   const walls = (o.crahWalls as Wall[] | undefined) ?? rowEndWalls(orientation);
   return {
     templateId: o.templateId ?? DEFAULT_TEMPLATE_ID,
+    accessPlacement: project.network.scaleOut.accessPlacement,
     template: o.template,
     pods: o.pods || 4,
     storageRacks: o.services?.storageRacks ?? 0,
@@ -123,6 +128,7 @@ function requestOf(f: GenForm): AutoSizeRequest {
   return {
     templateId: f.templateId,
     scaleOutTopology:f.scaleOutTopology,
+    accessPlacement: f.accessPlacement,
     template: f.template,
     pods: f.pods,
     services: f.services ? { spineRacks: 'auto', storageRacks: f.storageRacks, cpuRacks: f.cpuRacks, mgmtRacks: f.mgmtRacks } : undefined,
@@ -164,6 +170,7 @@ function applyCandidate(d: Project, hallId: string, c: FitCandidate, f: GenForm)
   d.network.scaleOut.oversubscription = c.options.template.oversubscription;
   d.network.scaleOut.spinePlacement = c.spinePlacement;
   d.network.scaleOut.separateRoom = c.spinePlacement === 'separate-room';
+  d.network.scaleOut.accessPlacement = f.accessPlacement;
 }
 
 /** One-line reason + warnings for a grid choice. */
@@ -268,14 +275,15 @@ export function LayoutPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingAddId]);
 
-  // DECISIONS-v2-2 §E: compute slots list only the platforms registered to the template (built-in list ∪ project.templateRegistry ∪
-  // library / project catalog items tagged meta.templateSlots); `libraryVersion` re-renders after a library registration
   const saveLibrary = useApp((s) => s.saveLibrary);
   const regCtx = { project };
+  const primaryRacks = useMemo(() => {
+    const ids = new Set(LAYOUT_TEMPLATES.flatMap(template => registeredPlatformIds(template.id, 'primary', { project })));
+    return catalogItems().filter(item => ids.has(item.id));
+  }, [project, libraryVersion]);
   const [regSlot, setRegSlot] = useState('primary');
   const [regItem, setRegItem] = useState('');
   const [regTarget, setRegTarget] = useState<'project' | 'library'>('project');
-  void libraryVersion;
   const slotLabel = (slot: ComputeSlot) => {
     const key = `layout.slot.${slot.id}`;
     const v = t(key);
@@ -354,16 +362,27 @@ export function LayoutPanel() {
 
   const mutateSelected = (fn: (e: EquipmentInstance) => void) => update((d) => { d.equipment.filter((e) => selection.includes(e.id)).forEach(fn); });
 
-  const pickTemplate = (id: string) => {
+  const pickTemplate = (id: string, platformId?: string) => {
     const tpl = resolveLayoutTemplate(id, { project });
     if (!tpl) return;
     setForm((f) => ({
       ...f,
       templateId: id,
-      template: { ...tpl.pod, cduCatalogId: f.template.cduCatalogId, cduRedundancy: f.template.cduRedundancy, oversubscription: f.template.oversubscription },
+      template: {
+        ...tpl.pod,
+        ...(platformId ? { gpuRackCatalogId: platformId, racksPerRow: f.template.racksPerRow, rowsPerPod: f.template.rowsPerPod, shortSecondRow: f.template.shortSecondRow } : {}),
+        cduCatalogId: f.template.cduCatalogId, cduRedundancy: f.template.cduRedundancy, oversubscription: f.template.oversubscription,
+      },
       crahStrategy: tpl.defaults.crahStrategy,
       servicesZone: tpl.defaults.servicesZone ?? f.servicesZone,
     }));
+  };
+
+  const pickPrimaryRack = (id: string) => {
+    const template = computePlacementTemplate(id, form.templateId, project);
+    if (!template) return;
+    if (template.id === form.templateId) setT({ gpuRackCatalogId: id });
+    else pickTemplate(template.id, id);
   };
 
   const changeGrowth = (g: GrowthPattern) => {
@@ -533,7 +552,10 @@ export function LayoutPanel() {
     setPreviewProject(null);
     setPreviewId(null);
     // the fit worker regenerates with the hall's zone: pass the chosen zone through the hall policy of the posted project
-    const posted = form.servicesZone === 'auto' ? project : { ...project, halls: project.halls.map((h) => (h.id === hall.id ? { ...h, layoutPolicy: { ...(h.layoutPolicy ?? policy), servicesZone: form.servicesZone as ServicesZoneMode } } : h)) };
+    const posted = { ...project,
+      network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: form.accessPlacement } },
+      halls: form.servicesZone === 'auto' ? project.halls : project.halls.map((h) => h.id === hall.id ? { ...h, layoutPolicy: { ...(h.layoutPolicy ?? policy), servicesZone: form.servicesZone as ServicesZoneMode } } : h),
+    };
     w.postMessage({ type: 'run', id, project: posted, hallId: hall.id, opts, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies FitWorkerRequest);
   };
 
@@ -562,6 +584,11 @@ export function LayoutPanel() {
 
   useEffect(()=>{if((selection.length&&!pendingSetup&&!sizingSuggestion)||pendingAddId){setWorkspaceTab('equipment');useApp.getState().setPanelWide(false);requestAnimationFrame(()=>document.querySelector(pendingAddId?'[data-layout-add]':'[data-layout-selected]')?.scrollIntoView({block:'start'}));}},[selection.join(','),pendingAddId]);
   const tplInfo = resolveLayoutTemplate(form.templateId, regCtx);
+  const primarySlot = tplInfo?.computeSlots.find(slot => slot.role === 'primary');
+  const selectedRack = findCatalogItem(form.template.gpuRackCatalogId);
+  const scaleOut = project.network.scaleOut;
+  const planeMismatch = selectedRack?.compute && scaleOutPlaneMismatch(selectedRack.compute.scaleOutPortsPerGpu, scaleOut.planes, scaleOut.planesPerNic);
+  const pickerRacks = selectedRack && !primaryRacks.some(item => item.id === selectedRack.id) ? [...primaryRacks, selectedRack] : primaryRacks;
   const hallUnreg = unregisteredPlatforms(project, hall.id);
   const unregWarn = (slot: ComputeSlot, catalogId: string) => (
     <div className="small" style={{ margin: '-4px 0 8px', padding: '4px 8px', borderLeft: '3px solid var(--warning)', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }} data-unregistered-platform={catalogId}>
@@ -599,7 +626,7 @@ export function LayoutPanel() {
         {id:'capacity',label:t('layout.review.section.capacity'),value:mode==='fit'&&!proposalCurrent?t(form.limitPods?'layout.review.fitLimited':'layout.review.fitOpen',{pods:form.pods}):t('layout.review.capacity',{pods:form.pods,racks:sizing?.racks??0}),detail:t('layout.review.services',{storage:form.services?form.storageRacks:0,cpu:form.services?form.cpuRacks:0,mgmt:form.services?form.mgmtRacks:0})},
         {id:'geometry',label:t('layout.review.section.geometry'),value:`${hall.width} × ${hall.depth} m → ${reviewEnvelope?`${fmt1(reviewEnvelope.width)} × ${fmt1(reviewEnvelope.depth)} m`:'—'}`,detail:t(proposedHall?'layout.review.checkedEnvelope':mode==='fit'?'layout.review.fitEnvelope':'layout.review.estimatedEnvelope')},
         {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:sizing?.cdus?findCatalogItem(form.template.cduCatalogId)?.name:t('layout.review.noCdu')},
-        {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1`},
+        {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${t(`network.fabric.access.${form.accessPlacement ?? 'saved'}`)} · ${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1${planeMismatch ? ` · ${t('workflow.compute.networkPlanes',planeMismatch)}` : ''}`},
         {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`${t('layout.review.itCapacity',{power:fmtPower(hall.itPowerBudgetKW)})} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
       ]} proposal={proposalCurrent?proposal?.project:undefined} previewing={!!previewProject} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>mode==='grow'?generate():navigate('configure')} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onPrepare={()=>mode==='grow'?generate('preview'):navigate('configure')} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
       <div hidden={workspaceTab!=='configure'}>
@@ -642,6 +669,9 @@ export function LayoutPanel() {
           )}
           <div className="fields-2">
             <div>
+              <div data-layout-anchor="compute">
+                <ComputePlatformPicker items={pickerRacks} value={selectedRack?.id ?? form.template.gpuRackCatalogId} onChange={pickPrimaryRack} scaleOut={scaleOut} />
+              </div>
               <HallStandardsSection hall={hall} />
               {(() => {
                 const hallStd = effectiveStandardsProfile(project, hall);
@@ -649,7 +679,7 @@ export function LayoutPanel() {
                 const cur = picker.entries.find((e) => e.template.id === form.templateId);
                 const curForm = cur ? templateRackForm(cur.template) : undefined;
                 return (
-                  <div data-layout-anchor="compute" data-template-picker>
+                  <div data-template-picker>
                     <SelectField label={t('layout.field.template')} value={form.templateId}
                       options={picker.entries.map(({ template: x, matches, size }) => {
                         const base = `${t(`layout.group.${x.group}`)} · ${x.name}`;
@@ -667,20 +697,13 @@ export function LayoutPanel() {
                 );
               })()}
               <div data-compute-slots>
-                {(tplInfo?.computeSlots ?? []).map((slot) => {
+                {primarySlot && <div data-slot={primarySlot.id}>
+                  {!registeredPlatformIds(form.templateId, primarySlot.id, regCtx).includes(form.template.gpuRackCatalogId) && unregWarn(primarySlot, form.template.gpuRackCatalogId)}
+                  {coolWarn(form.template.gpuRackCatalogId)}
+                  <SlotEligibilityList templateId={form.templateId} slotId={primarySlot.id} currentId={form.template.gpuRackCatalogId} hallId={hall.id} />
+                </div>}
+                {(tplInfo?.computeSlots ?? []).filter(slot => slot.role !== 'primary').map((slot) => {
                   const opts = slotPlatformOptions(form.templateId, slot.id, regCtx);
-                  if (slot.role === 'primary') {
-                    const cur = form.template.gpuRackCatalogId;
-                    const ok = opts.some((o) => o.value === cur);
-                    return (
-                      <div key={slot.id} data-slot={slot.id}>
-                        <SelectField label={slotLabel(slot)} value={ok ? cur : ''} options={ok ? opts : [{ value: '', label: t('layout.slot.unregisteredPlaceholder') }, ...opts]} onChange={(v) => { if (v) setT({ gpuRackCatalogId: v }); }} hint={t('layout.field.gpuPlatformHint', { n: opts.length, total: catalogItems().filter((c) => c.category === 'gpu-rack').length })} />
-                        {!ok && unregWarn(slot, cur)}
-                        {coolWarn(cur)}
-                        <SlotEligibilityList templateId={form.templateId} slotId={slot.id} currentId={cur} hallId={hall.id} />
-                      </div>
-                    );
-                  }
                   const acc = form.template.accelerators?.find((a) => a.slotId === slot.id);
                   const ok = !acc || opts.some((o) => o.value === acc.catalogId);
                   return (
@@ -761,6 +784,7 @@ export function LayoutPanel() {
               <SelectField label={t('layout.field.cdu')} value={form.template.cduCatalogId} options={catalogOptions(['cdu'])} onChange={(v) => setT({ cduCatalogId: v })} />
               <SelectField label={t('layout.field.crah')} value={form.crahCatalogId} options={catalogOptions(['crah'])} onChange={(v) => setForm({ ...form, crahCatalogId: v })} />
               <div data-layout-anchor="network"/>
+              <SelectField label={t('network.fabric.accessPlacement')} value={form.accessPlacement ?? 'saved'} options={(['saved', 'rack-top', 'management-top', 'switch-racks'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setForm(previous => ({ ...previous, accessPlacement: value === 'saved' ? undefined : value }))} hint={t('network.fabric.accessLayoutHint')} />
               <div style={{ display: 'contents' }} data-scaleout-switch={fabricSw?.switchCatalogId ?? form.template.scaleOutSwitchCatalogId} data-switch-inherited={fabricSw?.kept ? '1' : '0'}>
                 <SelectField label={t('layout.field.scaleOutSwitch')} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId} options={catalogOptions(['switch'])} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
                   hint={fabricSw?.kept ? <span data-switch-hint style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{t('autosize.form.switchInherited', { halls: fabricSw.halls.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ') })}</span> : undefined} />
@@ -895,7 +919,7 @@ export function LayoutPanel() {
       <div id="layout-add-equipment" data-layout-add />
       <Section title={`${t('layout.add.title')} · ${hall.name}`}>
         <div className="row">
-          <div className="grow"><Select value={addId} options={catalogItems().filter((c) => PLACEABLE.includes(c.category)).map((c) => ({ value: c.id, label: `${t(`layout.cat.${c.category}`)} · ${c.name}` }))} onChange={setAddId} /></div>
+          <div className="grow"><Select value={addId} options={catalogItems().filter(isPlaceable).map((c) => ({ value: c.id, label: `${t(`layout.cat.${c.category}`)} · ${c.name}` }))} onChange={setAddId} /></div>
           <button className="btn" onClick={() => {
             const item = findCatalogItem(addId);
             if (!item) return;

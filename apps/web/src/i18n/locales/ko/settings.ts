@@ -36,6 +36,8 @@ const settings: Record<string, string> = {
   'settings.graphics.adaptiveHint': '조작이 느려지면 렌더 해상도를 낮출 수 있습니다. 화질을 고정하려면 끄세요.',
   'settings.graphics.detailed': '상세 형상·재질',
   'settings.graphics.detailedHint': '실제 통풍 구멍, 모서리 곡면, 절곡 트레이 레일과 PBR 표면 맵을 적용합니다. 케이블 오버레이는 계산된 경로에 대표 원형 케이블을 표시합니다.',
+  'settings.graphics.openUsdRackLimit': '근접 상세 표시 수',
+  'settings.graphics.openUsdRackLimitHint': '근처의 랙과 냉각 장비를 동시에 몇 개까지 상세 모델로 표시할지 정합니다.',
   'settings.graphics.ao': '접촉 음영(AO)',
   'settings.graphics.aoHint': '섀시·레일·장비 바닥 주변의 깊이감을 표현합니다. 상세 모드에서는 샘플 수가 증가합니다.',
   'settings.graphics.shadows': '그림자 맵 상한',

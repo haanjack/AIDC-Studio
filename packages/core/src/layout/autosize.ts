@@ -26,6 +26,7 @@ export interface AutoSizeRequest {
   template: PodTemplate;
   pods: number;
   scaleOutTopology?: Project['network']['scaleOut']['topology'];
+  accessPlacement?: Project['network']['scaleOut']['accessPlacement'];
   services?: ServicesRow;
   crahCatalogId: string;
   facilityAirAllowanceKW?: number;
@@ -88,6 +89,7 @@ const zoneOf = (project: Project, req: AutoSizeRequest): ServicesZoneMode => (re
 /** Options without the grid (template, services, cooling, zone) — the grid chooser probes these. */
 export function autoSizeBaseOptions(project: Project, hall: Project['halls'][number], req: AutoSizeRequest): HallLayoutOptions {
   const sw = fabricSwitchFor(project, hall.id, req.template.scaleOutSwitchCatalogId);
+  if ('accessPlacement' in req) project = { ...project, network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: req.accessPlacement } } };
   return layoutOptionsFromProject(project, hall, {
     template: { ...req.template, scaleOutSwitchCatalogId: sw.switchCatalogId },
     pods: req.pods,
@@ -296,9 +298,14 @@ export function hallUnreachableRuns(project: Project, a: ProjectAnalysis, hallId
  * hall moves. Report correction 'room-gap'. Other conflicts keep their 'shift-hall' remedy.
  */
 export function autoSizeHall(d: Project, hallId: string, req: AutoSizeRequest): AutoSizeResult {
+  const savedScaleOut = { ...d.network.scaleOut };
   if(req.scaleOutTopology)d.network.scaleOut.topology=req.scaleOutTopology;
+  if ('accessPlacement' in req) d.network.scaleOut.accessPlacement = req.accessPlacement;
   const r = autoSizeHallGrid(d, hallId, req);
-  if (!r.ok) return r;
+  if (!r.ok) {
+    d.network.scaleOut = savedScaleOut;
+    return r;
+  }
   // QA backlog geometry: one shift per conflicting neighbour (a hall can meet a room on one side and a grown hall on the other)
   for (let i = 0; i < d.halls.length + 1; i++) {
     const shift = roomConflictShift(d, r.analysis, hallId);

@@ -35,6 +35,12 @@ export function physicalPlaneCount(value: number | undefined): number {
 
 export const nicPlaneCount = (value: number | undefined): number => value === 2 || value === 4 ? value : 1;
 
+export function scaleOutPlaneMismatch(portsPerGpu: number, configuredPlanes?: number, configuredBreakout?: number) {
+  const planes = physicalPlaneCount(configuredPlanes);
+  const channels = portsPerGpu * nicPlaneCount(configuredBreakout);
+  return planes > 1 && (channels < planes || channels % planes !== 0) ? { planes, channels } : undefined;
+}
+
 export interface FabricCountOpts {
   /** endpoint ports per pod (before breakout) */
   portsPerPod: number;

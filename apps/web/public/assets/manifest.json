@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-09-16T09:38:43+00:00",
-  "source": "AIDC Studio generated assets only (parametric, from public standards and public product information); no third-party models, textures, renders or simulation data",
+  "source": "AIDC Studio parametric assets and credited reference exteriors",
   "licence": "MIT (AIDC Studio original)",
   "conventions": {
     "models": "glTF Y-up, meters, footprint centered at origin (XZ), base y=0, width X, depth Z, front faces -Z"
@@ -682,6 +682,24 @@
       },
       "license": "MIT (AIDC Studio original)",
       "thumbnail": "thumbs/generic_rack_orw_44ou_dlc.png"
+    }
+  ],
+  "referenceModels": [
+    {
+      "name": "nvidia_dgx_gb300_simready",
+      "file": "nvidia_dgx_gb300_simready.glb",
+      "lod1": "nvidia_dgx_gb300_simready_lod1.glb",
+      "nearUsd": "nvidia_dgx_gb300_near.usdc.gz",
+      "license": "CC-BY-4.0",
+      "sourceUrl": "https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300"
+    },
+    {
+      "name": "vertiv_xdu2300_simready",
+      "file": "vertiv_xdu2300_simready.glb",
+      "lod1": "vertiv_xdu2300_simready_lod1.glb",
+      "nearUsd": "vertiv_xdu2300_near.usdc.gz",
+      "license": "CC-BY-4.0",
+      "sourceUrl": "https://huggingface.co/datasets/Vertiv/simready-assets/tree/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F"
     }
   ],
   "generatedAssets": {

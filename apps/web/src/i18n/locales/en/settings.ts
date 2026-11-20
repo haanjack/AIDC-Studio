@@ -36,6 +36,8 @@ const settings: Record<string, string> = {
   'settings.graphics.adaptiveHint': 'Allows resolution to decrease for smoother interaction. Turn off to keep image quality fixed.',
   'settings.graphics.detailed': 'Detailed geometry and materials',
   'settings.graphics.detailedHint': 'Adds real perforations, bevels, folded tray rails and PBR surface maps. Cable overlays use representative round jackets along the calculated routes.',
+  'settings.graphics.openUsdRackLimit': 'Nearby detailed equipment',
+  'settings.graphics.openUsdRackLimitHint': 'Sets how many nearby racks and cooling units can show their detailed models at once.',
   'settings.graphics.ao': 'Contact shading (AO)',
   'settings.graphics.aoHint': 'Adds depth around chassis, rails and equipment bases. Detailed mode uses more samples.',
   'settings.graphics.shadows': 'Shadow map limit',

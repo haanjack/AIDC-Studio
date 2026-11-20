@@ -4,13 +4,14 @@ import { EXTRA_CABLE_TYPES, EXTRA_CATALOG } from './seeds/index.ts';
 import { ACCELERATOR_FLOPS } from './flops.ts';
 import { catalogAliasTarget } from './aliases.ts';
 import { applyStandardsClassification } from './seeds/std-classification.ts';
+import { XDU2300_ASSET, XDU2300_DIMS, XDU2300_PUMP_POINT, XDU2300_SOURCES } from './seeds/vertiv-xdu2300.ts';
 
 /**
  * Equipment catalog.
  *
  * Every value is a public specification (vendor product page or datasheet, cited in `links` / `notes` with the retrieval
- * date) or an indicative estimate — every price is an editable assumption. No value is taken from third-party asset
- * packs; the legacy third-party asset tag stays parseable for stored catalog extensions only (catalog/aliases.ts). Vendor and product names are nominative references to the vendors' public material.
+ * date) or an indicative estimate. Model-specific connection geometry can come from credited manufacturer assets.
+ * Every price is an editable assumption. Vendor and product names refer to the vendors' public material.
  */
 
 const rack = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'category' | 'vendor' | 'model' | 'name' | 'description' | 'cost' | 'source'>): CatalogItem => ({
@@ -28,6 +29,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     vendor: 'NVIDIA',
     model: 'GB300 NVL72',
     name: 'GB300 NVL72',
+    rackComposition: { managementSwitches: 2 },
     description: 'NVIDIA GB300 NVL72 — 72 Blackwell GPUs, 36 Grace CPUs, liquid-cooled rack-scale system (Oberon MGX rack).',
     dims: { w: 0.6, d: 1.2, h: 2.3 },
     weightKg: 1500,
@@ -54,9 +56,19 @@ const BUILTIN_CATALOG: CatalogItem[] = [
       accelerator: { vendor: 'NVIDIA', family: 'Blackwell Ultra', formFactor: 'custom' },
     },
     cost: { capexUSD: 3_900_000, installHours: 60, leadTimeWeeks: 26 },
-    asset: { glb: 'generic_rack_eia48_dlc.glb', usd: 'usd/Generic/generic_rack_eia48_dlc.usd', color: '#3a3f44' },
+    asset: {
+      glb: 'generic_rack_eia48_dlc.glb',
+      referenceExterior: {
+        glb: 'nvidia_dgx_gb300_simready.glb',
+        nearUsd: 'nvidia_dgx_gb300_near.usdc.gz',
+        switchCatalogId: 'nvidia-sn2201',
+        switchCount: 2,
+      },
+      usd: 'usd/Generic/generic_rack_eia48_dlc.usd',
+      color: '#3a3f44',
+    },
     source: 'estimate',
-    links: [{ label: 'NVIDIA GB300 NVL72 (product page)', url: 'https://www.nvidia.com/en-us/data-center/gb300-nvl72/' }, { label: 'NVIDIA DGX GB rack scale systems user guide — hardware', url: 'https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html' }],
+    links: [{ label: 'NVIDIA GB300 NVL72 (product page)', url: 'https://www.nvidia.com/en-us/data-center/gb300-nvl72/' }, { label: 'NVIDIA DGX GB rack scale systems user guide — hardware', url: 'https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html' }, { label: 'NVIDIA SimReady GB300 OpenUSD (CC BY 4.0)', url: 'https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300' }],
     notes: 'public-spec (NVIDIA GB300 NVL72 page, retrieved 2026-09-15): 72 Blackwell Ultra GPUs, 36 Grace CPUs, 20 TB GPU memory, up to 576 TB/s GPU memory bandwidth (8 TB/s = memBandwidthGBps 8000 per GPU), 130 TB/s NVLink (1.8 TB/s = 14,400 Gb/s per GPU), 800 Gb/s scale-out per GPU (ConnectX-8); 18 × 1RU compute trays with 4 GPUs each (DGX GB user guide). estimate (not published by the vendor; values unchanged so stored projects keep their totals): nameplate / typical / idle / peak power and ramp, liquid / air heat split, airflow and liquid-flow curves, inlet and coolant limits, dimensions, weight, gpuMemoryGB 288 (public 20 TB ÷ 72 ≈ 278 GB), price.',
   }),
   rack({
@@ -65,6 +77,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     vendor: 'NVIDIA',
     model: 'GB200 NVL72',
     name: 'GB200 NVL72',
+    rackComposition: { managementSwitches: 2 },
     description: 'NVIDIA GB200 NVL72 — 72 B200 GPUs, 36 Grace CPUs, liquid-cooled rack-scale system.',
     weightKg: 1360,
     power: { nameplateKW: 125, typicalKW: 105, idleKW: 38, peakKW: 180, rampUpKWps: 20, rampDownKWps: 20, feeds: 2, voltageV: 415 },
@@ -256,14 +269,14 @@ const BUILTIN_CATALOG: CatalogItem[] = [
   {
     id: 'vertiv-xdu2300', category: 'cdu', vendor: 'Vertiv', model: 'CoolChip XDU2300', name: 'Vertiv XDU2300 CDU (2.3 MW)',
     description: 'In-row / perimeter liquid-to-liquid coolant distribution unit, 2,300 kW at 4 °C approach, treated-water or PG-25 secondary loop.',
-    dims: { w: 1.2, d: 1.2, h: 2.4 }, weightKg: 1793, clearance: { front: 2.0, rear: 0.9, sides: 0 },
+    dims: XDU2300_DIMS, weightKg: 1793, clearance: { front: 2.0, rear: 0.9, sides: 0 },
     power: { nameplateKW: 47.8, typicalKW: 22, idleKW: 8, peakKW: 47.8, feeds: 2, voltageV: 480 },
-    capacity: { coolingKW: 2300, liquidFlowLpm: 3300 },
+    capacity: { coolingKW: 2300, liquidFlowLpm: XDU2300_PUMP_POINT.flowLpm },
     cost: { capexUSD: 290_000, installHours: 110, leadTimeWeeks: 26 },
-    asset: { glb: 'generic_cdu_1200x2400.glb', usd: 'usd/Generic/generic_cdu_1200x2400.usd', color: '#d9dadb' },
+    asset: XDU2300_ASSET,
     source: 'vendor-datasheet',
-    links: [{ label: 'Vertiv CoolChip CDU 2300 data sheet SL-80607 (PDF)', url: 'https://www.vertiv.com/4a480e/globalassets/shared/vertiv-coolchipcdu-2300kw-_datasheet_global-english_sl-80607.pdf' }, { label: 'Vertiv CoolChip CDU family data sheet SL-80005 (PDF)', url: 'https://www.vertiv.com/4a49da/globalassets/shared/vertiv-coolchip-cdu-family-data-sheet-sl-80005.pdf' }],
-    notes: 'Datasheets SL-80607 / SL-80005 (retrieved 2026-09-15): 2,300 kW @ 4 °C ATD (coolingKW 2300), 2400 × 1200 × 1200 mm (H × W × D), 47.8 kW nominal power, 1,793 kg wet. The datasheet power and mass were adopted on 2026-09-15 (earlier planning values 32 kW / 1,569 kg); stored projects show a one-time notice (catalog/dataChanges.ts). estimate: typical / idle power, secondary flow 3,300 LPM, price.',
+    links: [{ label: 'Vertiv CoolChip CDU 2300 data sheet SL-80607 (PDF)', url: 'https://www.vertiv.com/4a480e/globalassets/shared/vertiv-coolchipcdu-2300kw-_datasheet_global-english_sl-80607.pdf' }, ...XDU2300_SOURCES],
+    notes: 'SL-80607: 2,300 kW at 4 °C ATD, 47.8 kW maximum. SL-80095 table 4.1: 3,400 L/min at 320 kPa external drop with two pumps. The flow solver uses its fitted pump model at this reference point. Top flange geometry comes from the Vertiv OpenUSD model XDU2300AA0S000F. Typical and idle power and price are estimates.',
   },
   {
     id: 'vertiv-cw084', category: 'crah', vendor: 'Vertiv', model: 'Liebert CW 084', name: 'Vertiv CW084 CRAH (84 kW)',

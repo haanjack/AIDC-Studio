@@ -2,7 +2,7 @@
 
 **AI 데이터센터를 설계하고 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 배치하고 전력·냉각·네트워크를 구성한 뒤 배치한 장비에서 워크로드를 실행한다고 가정해 용량과 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행할 수 있습니다.
 
-[English](README.md) · [0.1.3 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3) · [0.1.3 변경 사항](docs/guides/RELEASE-0.1.3.ko.md) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
+[English](README.md) · [0.1.4 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4) · [0.1.4 변경 사항](docs/guides/RELEASE-0.1.4.ko.md) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
 [![MI355X 상면의 2D 도면과 3D 화면에 같은 랙이 선택된 모습](docs/images/product-3d-workspace.png)](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-deepseek-workflow-captioned.mp4)
 
@@ -34,12 +34,12 @@
 
 홈에서 **예시 프로젝트**를 선택합니다. Helios 예제의 5 MW와 20 MW는 시설에서 공급할 수 있는 전력의 계획값입니다. 장비 수량과 공개 사양의 적용 범위는 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)와 [AMD GPU 샘플 가이드](docs/guides/AMD-GPU-SAMPLES.ko.md)를 참고하세요.
 
-## 0.1.3에서 달라진 점
+## 0.1.4에서 달라진 점
 
-- 3D 보기에서 `Esc`를 한 번 누르면 레이어만 접힙니다. 한 번 더 누르면 편집 화면으로 돌아갑니다.
-- 실외 냉각 설비와 연결이 끊긴 회로는 유량을 0으로 계산합니다. 열수지에 끊긴 회로와 미배출 열이 표시됩니다.
-- 대형 프로젝트의 서버 배포 ZIP에 케이블 양끝의 포트와 라벨이 담긴 CSV를 제공합니다. Helios 129,024 GPU 예제로 2,206,632행을 내보내 확인했습니다.
-- 열어 둔 프로젝트에서 사본을 저장해 별도로 열거나 홈에서 최근 프로젝트를 다시 열 수 있습니다.
+- **GPU와 서버 선택.** GPU부터 고른 다음 제조사와 랙 모델을 정합니다. 확장 세트(SU)에서 GPU·CPU·스토리지 랙의 내부 구성을 볼 수 있습니다.
+- **Rubin·Groq 혼합 예제.** Rubin 288 GPU와 Groq 512 LPU를 CPU·스토리지 랙과 함께 배치합니다. 워크로드 수치는 Rubin GPU의 추론을 기준으로 계산합니다.
+- **3D 장비 외형.** GB300과 XDU2300의 SimReady 외형을 가까이에서 살펴볼 수 있습니다. Helios에는 후면 UALoE 카트리지와 랙 상단 액세스 스위치 옵션을 반영했습니다.
+- **CDU 배관 접속.** XDU2300 배관은 상단 플랜지에 연결됩니다. 냉각수 해석에는 제조사가 공개한 펌프 운전점을 사용합니다.
 
 ## 설치와 실행
 
@@ -47,10 +47,10 @@
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 포함되어 있습니다. |
-| [서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.3/aidc-studio-0.1.3-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 포함되어 있습니다. |
+| [서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.4/aidc-studio-0.1.4-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
 
-[릴리스 페이지](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3)에서 체크섬과 배포 파일을 확인할 수 있습니다.
+[릴리스 페이지](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.4)에서 체크섬과 배포 파일을 확인할 수 있습니다.
 
 ### 소스에서 실행
 

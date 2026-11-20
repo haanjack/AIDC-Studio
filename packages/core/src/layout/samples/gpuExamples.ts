@@ -13,11 +13,12 @@ import { additionalGpuExamples, AMD_CLUSTER_EXAMPLES, DRIVENETS_CLUSTER_EXAMPLES
 import { applyGalaxyTorus } from './galaxyTorus.ts';
 import { saveScalableUnit, scalableUnitDraft, tagScalableUnits } from '../../planning/scalableUnits.ts';
 import { DGX_B300_PUBLIC_ONE_SU, gb300ReferenceBom } from '../../planning/vendorSuBom.ts';
+import type { PodAccelerator } from '../generate.ts';
 
 export type GpuExampleId =
-  | 'gb300-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x'
+  | 'gb200-nvl72' | 'gb300-nvl72' | 'vr-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x' | 'helios-mi455x-rack-top'
   | 'dgx-h100-superpod' | 'dgx-h200-superpod' | 'dgx-b200-superpod' | 'dgx-b300-spectrum' | 'gb200-superpod' | 'gb300-superpod'
-  | 'vr-nvl72-xdr' | 'vr-nvl72-spectrum' | 'rubin-nvl8-superpod'
+  | 'vr-nvl72-xdr' | 'vr-nvl72-spectrum' | 'rubin-nvl8-superpod' | 'vr-nvl72-lpx'
   | 'mi300x' | 'mi325x' | 'mi350x' | 'mi355x-ese' | 'mi355x-fse'
   | 'hgx-h100-air-4x' | 'hgx-h200-air-4x' | 'hgx-b200-air-4x' | 'hgx-b300-air-4x'
   | 'tenstorrent-galaxy-torus';
@@ -46,8 +47,11 @@ export interface GpuExample {
   scalableUnitGpus?: number;
   networkRacksPerPod?: number;
   planes?: number;
+  accessPlacement?: Project['network']['scaleOut']['accessPlacement'];
+  oversubscription?: number;
   accelerator?: 'other';
-  referenceKind?: 'architecture' | 'equipment-spec';
+  referenceKind?: 'architecture' | 'equipment-spec' | 'planning-study';
+  companionRack?: PodAccelerator;
   supplyKWByGpuCount?: Readonly<Record<number, number>>;
   reference: { title: string; url: string; checkedAt: string };
 }
@@ -63,12 +67,27 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     templateId: 'rack-scale-liquid-du',
     preset: 'orv3-hpr-liquid',
     scaleOutSwitchId: 'nvidia-sn5600',
+    accessPlacement: 'management-top',
     sizes: [72, 144, 288, 576],
     reference: {
       title: 'NVIDIA NVL72 AI Factory — Network Logical Architecture',
       url: 'https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html',
       checkedAt: '2026-11-11',
     },
+  },
+  {
+    id: 'gb200-nvl72', name: 'NVIDIA DGX GB200 NVL72', nodeKind: 'tray', gpusPerNode: 4,
+    rackCatalogId: 'nvidia-gb200-nvl72', templateId: 'rack-scale-liquid-du', preset: 'orv3-hpr-liquid',
+    scaleOutSwitchId: 'nvidia-qm9700', accessPlacement: 'management-top', sizes: [72, 144, 576],
+    scalableUnitGpus: 576,
+    reference: { title: 'NVIDIA DGX GB200 NVL72 hardware and SuperPOD reference', url: 'https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/dgx-superpod-components.html', checkedAt: '2026-11-20' },
+  },
+  {
+    id: 'vr-nvl72', name: 'NVIDIA DGX Vera Rubin NVL72', nodeKind: 'tray', gpusPerNode: 4,
+    rackCatalogId: 'nvidia-vr-nvl72-dual-800', templateId: 'rack-scale-liquid-du', preset: 'orv3-hpr-liquid',
+    scaleOutSwitchId: 'nvidia-q3400', planes: 2, accessPlacement: 'management-top', sizes: [72, 144, 576],
+    scalableUnitGpus: 576,
+    reference: { title: 'NVIDIA DGX Vera Rubin NVL72 Hardware Guide', url: 'https://docs.nvidia.com/dgx/dgxvr-user-guide/hardware.html', checkedAt: '2026-11-20' },
   },
   {
     id: 'dgx-b300',
@@ -88,6 +107,14 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
       url: 'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html',
       checkedAt: '2026-11-11',
     },
+  },
+  {
+    id: 'helios-mi455x-rack-top', name: 'AMD Helios MI455X · rack-top access study',
+    nodeKind: 'tray', gpusPerNode: 4, rackCatalogId: 'amd-helios-mi455x-rack-top',
+    templateId: 'wide-rackscale-liquid-du', preset: 'orw-liquid-sidecar', scaleOutSwitchId: 'broadcom-th6-128x800',
+    planes: 2, accessPlacement: 'rack-top', oversubscription: 2, sizes: [72, 864, 3456], networkRacksPerPod: 3,
+    supplyKWByGpuCount: { 864: 5000, 3456: 20000 }, referenceKind: 'equipment-spec',
+    reference: { title: 'AMD Helios hardware specification · editable rack-top design study', url: 'https://www.amd.com/en/products/rackscale-solutions/helios.html', checkedAt: '2026-11-20' },
   },
   {
     id: 'mi355x',
@@ -165,7 +192,10 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const project = createEmptyProject({ preset: example.preset });
   const acceleratorName = example.accelerator ? 'accelerators' : 'GPU';
   project.name = `${example.name} · ${sizing.supplyKW ? `${sizing.supplyKW / 1000}MW · ` : ''}${gpuCount} ${acceleratorName}`;
-  project.description = `${example.referenceKind==='equipment-spec'?'Planning configuration from public equipment specifications':'Configuration based on '+example.reference.title}. Facility and workload inputs are editable.`;
+  const planningBasis = example.referenceKind === 'equipment-spec' ? 'Planning configuration from public equipment specifications'
+    : example.referenceKind === 'planning-study' ? 'Planning study inspired by ' + example.reference.title
+    : 'Configuration based on ' + example.reference.title;
+  project.description = `${planningBasis}. Facility and workload inputs are editable.`;
   project.planning = { mode: 'reference' };
   project.growth = 'single-build';
   const hall = project.halls[0];
@@ -183,7 +213,10 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     separateRoom: false,
     ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
     ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
+    ...(example.accessPlacement ? { accessPlacement: example.accessPlacement } : {}),
+    ...(example.oversubscription ? { oversubscription: example.oversubscription } : {}),
   };
+  if (example.accessPlacement === 'management-top' && sizing.catalogId.startsWith('nvidia-')) project.network.oob.switchCatalogId = 'nvidia-sn2201';
   if (planes) project.network.addressing = { ...project.network.addressing, planes };
   if (id==='helios-mi455x'&&gpuCount>=31104) project.cableExtensions=[
     {id:'helios-smf-100-fr',kind:'smf',name:'100G SMF optical link (2 km, estimate)',gbps:100,minReachM:1,maxReachM:2000,cableUSD:60,cableUSDPerM:1.2,transceiverUSD:600,transceiverW:4.5,latencyNsPerM:4.9,source:'estimate'},
@@ -198,7 +231,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const modelFields={...presetModelFields(model),seqLen:4096};
   project.workloads = [{
     id: 'wl-reference-inference',
-    name: example.accelerator ? `${modelFields.name} inference` : 'Llama 3.1 70B inference',
+    name: example.accelerator ? `${modelFields.name} inference` : example.companionRack ? 'Llama 3.1 70B inference (Rubin GPUs)' : 'Llama 3.1 70B inference',
     presetId: model.id,
     kind: 'llm-inference',
     gpuShare: 1,
@@ -224,6 +257,8 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
       scaleOutSwitchCatalogId: scaleOutSwitchId,
       racksPerRow,
       rowsPerPod,
+      ...(example.companionRack ? { accelerators: [{ ...example.companionRack }] } : {}),
+      ...(example.oversubscription ? { oversubscription: example.oversubscription } : {}),
       ...(rowsPerPod===2&&(racksPerSU??(singleNetworkPod?sizing.racks:0))%2?{shortSecondRow:true}:{}),
     },
     pods: sizing.scalableUnits ?? (singleNetworkPod?1:sizing.racks / (rowsPerPod * racksPerRow)),
@@ -252,10 +287,15 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
       body:`The water-network study uses a ${pumpSpeedPct}% pump speed planning setpoint.${standby.length?' One CDU runs on the single-rack loop and the additional CDU is reserved for standby.':''} Flow, velocity and heat removal are evaluated against the installed rack profile.`});
   }
   project.standards = inferProfile(project);
-  if(racksPerSU){
+  if(racksPerSU || example.companionRack){
     const plan=scalableUnitDraft(project,hall.id);
     const vendorBom=id==='dgx-b300'?DGX_B300_PUBLIC_ONE_SU:id==='gb300-superpod'?gb300ReferenceBom(sizing.scalableUnits!):undefined;
-    saveScalableUnit(project,{...plan,name:example.name,count:sizing.scalableUnits!,computeRacks:racksPerSU,
+    const services = example.companionRack ? {
+      storage: { ...plan.services.storage, perUnit: storageRacks, shared: 0 },
+      cpu: { ...plan.services.cpu, perUnit: 1, shared: 0 },
+      management: { ...plan.services.management, perUnit: 1, shared: 0 },
+    } : plan.services;
+    saveScalableUnit(project,{...plan,name:example.name,count:sizing.scalableUnits??1,computeRacks:racksPerSU??sizing.racks,services,
       ...(vendorBom?{vendorBom}:{})});
     tagScalableUnits(project,hall.id);
   }
@@ -271,6 +311,10 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   if (id==='helios-mi455x') project.notes.push({
     id: 'helios-planning-basis', section: 'overview', title: 'Helios power capacity and network assumptions',
     body: `${sizing.supplyKW ? `Planned facility supply: ${sizing.supplyKW / 1000} MW for ${sizing.racks} compute racks; this is a capacity limit, not measured consumption. 20 MW scales the requested 5 MW / 12-rack planning unit fourfold. ` : ''}Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs), distinct from the 12-rack power planning unit. ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
+  });
+  if (example.companionRack) project.notes.push({
+    id: 'rubin-lpx-study-basis', section: 'overview', title: 'Rubin and LPX inference planning study',
+    body: 'NVIDIA describes Rubin GPU prefill and attention with LPX executing latency-sensitive feed-forward or MoE work. Nebius announced the pairing: https://nebius.com/blog/posts/nvidia-groq-3-lpx-nebius-token-factory. This study uses four Rubin NVL72 racks and two LPX racks, one generic CPU rack, one generic all-flash rack and one management rack. The rack ratio, external LPX ports, power and flow are planning assumptions. The fabric model lists external ports and cables. Workload results cover Rubin GPUs only. LPX decode acceleration, GPU–LPU activations, Dynamo scheduling and STX/CMX behavior are outside the workload model.',
   });
   if(example.accelerator)project.notes.push({
     id:'accelerator-io-basis',section:'network',title:'Accelerator I/O and performance basis',

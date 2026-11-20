@@ -1,19 +1,21 @@
 import { create } from 'zustand';
 
 export type GraphicsPreset = 'performance' | 'balanced' | 'presentation';
+export const OPEN_USD_RACK_LIMITS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 export interface GraphicsOptions {
   preset: GraphicsPreset;
   resolution: number;
   adaptive: boolean;
   detailed: boolean;
+  openUsdRackLimit: typeof OPEN_USD_RACK_LIMITS[number];
   ao: boolean;
   shadows: 0 | 1024 | 2048 | 4096;
 }
 export const GRAPHICS_STORAGE_KEY = 'aidc:graphics:v1';
 export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
-  performance: { preset: 'performance', resolution: .75, adaptive: true, detailed: false, ao: false, shadows: 1024 },
-  balanced: { preset: 'balanced', resolution: 1, adaptive: true, detailed: false, ao: true, shadows: 2048 },
-  presentation: { preset: 'presentation', resolution: 1.5, adaptive: false, detailed: true, ao: true, shadows: 4096 },
+  performance: { preset: 'performance', resolution: .75, adaptive: true, detailed: false, openUsdRackLimit: 1, ao: false, shadows: 1024 },
+  balanced: { preset: 'balanced', resolution: 1, adaptive: true, detailed: false, openUsdRackLimit: 4, ao: true, shadows: 2048 },
+  presentation: { preset: 'presentation', resolution: 1.5, adaptive: false, detailed: true, openUsdRackLimit: 8, ao: true, shadows: 4096 },
 };
 export function parseGraphics(raw: string | null): GraphicsOptions {
   try {
@@ -25,6 +27,7 @@ export function parseGraphics(raw: string | null): GraphicsOptions {
       resolution: [.5, .75, 1, 1.5, 2].includes(value.resolution) ? value.resolution : base.resolution,
       adaptive: typeof value.adaptive === 'boolean' ? value.adaptive : base.adaptive,
       detailed: typeof value.detailed === 'boolean' ? value.detailed : base.detailed,
+      openUsdRackLimit: OPEN_USD_RACK_LIMITS.find(limit => limit === value.openUsdRackLimit) ?? base.openUsdRackLimit,
       ao: typeof value.ao === 'boolean' ? value.ao : base.ao,
       shadows: [0, 1024, 2048, 4096].includes(value.shadows) ? value.shadows : base.shadows,
     };

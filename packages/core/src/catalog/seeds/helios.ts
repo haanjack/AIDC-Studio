@@ -1,4 +1,5 @@
 import type { CatalogItem } from '../../model/types.ts';
+import { ORW_RACK_DIMS, ORW_RACK_MOUNTING } from './std-racks.ts';
 
 /**
  * AMD Helios rack-scale reference system (generic ORW variant, 72 × Instinct MI455X) — stream S5.
@@ -20,9 +21,10 @@ export const HELIOS_CATALOG: CatalogItem[] = [
     model: 'Helios (72× MI455X, ORW)',
     name: 'AMD Helios rackscale (72× Instinct MI455X)',
     description:
-      'AMD Helios rack-scale AI system on the OCP Open Rack Wide (double-wide, 44 OU): 18 × 1 OU compute trays (EPYC 9006 Venice + 4 × Instinct MI455X), 6 × 1 OU UALoE switch trays (2 × Broadcom Tomahawk 6 each), 50 VDC liquid-cooled busbar, rear blind-mate quick disconnects. Generic AMD reference (not the Meta variant).',
+      'AMD Helios rack-scale AI system on the OCP Open Rack Wide (double-wide, 44 OU): 18 compute trays, six UALoE switch trays, four rear scale-up cable cartridges, a liquid-cooled 50 VDC busbar and rear blind-mate quick disconnects.',
     // OCP ORW frame: 1200 mm wide × 1219 mm deep × 2390 mm tall [announced — OCP ORW v1.0.1 via S10/S12/S23/S24]
-    dims: { w: 1.2, d: 1.219, h: 2.39 },
+    dims: ORW_RACK_DIMS,
+    formFactor: { ...ORW_RACK_MOUNTING },
     // estimate: bottom-up 18 × 77 kg trays + 6 × ~90 kg switch trays + 4 × ~60 kg cartridges + ~450 kg frame (press: 2,267–3,175 kg)
     weightKg: 2600,
     clearance: { front: 1.2, rear: 1.0, sides: 0 },
@@ -75,13 +77,14 @@ export const HELIOS_CATALOG: CatalogItem[] = [
       installHours: 80, // estimate (double-wide rack, 4 cable cartridges, blind-mate QD)
       leadTimeWeeks: 30, // estimate (first shipments Q3 2026, volume 2H 2026 → H1 2027)
     },
-    rackUnits: 44,
-    asset: { glb: 'generic_rack_orw_44ou_dlc.glb', usd: 'usd/Generic/generic_rack_orw_44ou_dlc.usd', color: '#2b2d30' },
+    rackUnits: ORW_RACK_MOUNTING.usableUnits,
+    asset: { glb: 'generic_rack_orw_44ou_dlc.glb', usd: 'usd/Generic/generic_rack_orw_44ou_dlc.usd', color: '#2b2d30', parametricDetail: 'helios-rack' },
     source: 'announced',
     notes:
-      'announced: 72 × MI455X, 18 × Venice, 216 × Vulcano 800 (3/GPU), 31 TB HBM4, 1.4 PB/s HBM (June-2025 preview; 1.7 PB/s at launch), 43 TB/s scale-out, 260 TB/s UALoE scale-up, 2.9 EF FP4 / 1.4 EF FP8, 225–245 kW, 385 L/min, ORW 1200 × 1219 × 2390 mm / 44 OU. estimate: weight 2,600 kg, liquid fraction 0.95, residual airflow, idle/peak/ramp, oobPorts, price, install hours, lead time. Reference design (blueprint for OEM/ODM partners); Meta variant and 64/128-GPU configurations not modelled. 3D model: generic wide OU rack (tools/asset-pipeline/generic_spec.json: frame values from the wide-rack base and design specifications V1.0.0, generic 72-accelerator tray layout; not the vendor tray arrangement).',
+      'announced: 72 × MI455X, 18 × Venice, 216 × Vulcano 800 (3/GPU), 31 TB HBM4, 1.4 PB/s HBM (June-2025 preview; 1.7 PB/s at launch), 43 TB/s scale-out, 260 TB/s UALoE scale-up, 2.9 EF FP4 / 1.4 EF FP8, 225–245 kW, 385 L/min, ORW 1200 × 1219 × 2390 mm / 44 OU. estimate: weight 2,600 kg, liquid fraction 0.95, residual airflow, idle/peak/ramp, oobPorts, price, install hours, lead time. AIDC Studio models the exterior from public AMD imagery and ORW dimensions. Tray positions, port geometry and small hardware details are planning representations.',
     links: [
       { label: 'AMD Helios product page', url: 'https://www.amd.com/en/products/rackscale-solutions/helios.html' },
+      { label: 'AMD Helios rack-scale architecture', url: 'https://rocm.blogs.amd.com/ecosystems-and-partners/cdna5-helios/README.html' },
       { label: 'AMD Instinct MI455X', url: 'https://www.amd.com/en/products/accelerators/instinct/mi400/mi455x.html' },
       { label: 'AMD press: Helios on OCP ORW (2025-10-14)', url: 'https://www.amd.com/en/newsroom/press-releases/2025-10-14-amd-showcases-helios-rack-scale-platform-built-o.html' },
     ],
@@ -97,6 +100,17 @@ HELIOS_CATALOG.push({
   name: 'AMD Helios rackscale (72× MI455X, dual-plane)',
   compute: { ...helios.compute!, scaleOutPortsPerGpu: 2, railsPerNode: 8, memBandwidthGBps: 23300 },
   source: 'estimate',
-  notes: 'Public AMD specifications: 72 × MI455X, 18 × 4-GPU trays, 432 GB HBM4 and 23.3 TB/s memory bandwidth per GPU, 72-GPU UALoE domain. AMD–Arista dual-plane reference: 144 × 800G NICs (2/GPU), 4 rails per plane per compute tray. Editable planning inputs inherited from the original rack profile: 245 kW nameplate / 225 kW typical, 385 L/min coolant, 95% liquid fraction, ORW dimensions, 2,600 kg weight, idle/peak/ramp, price, installation and lead time. Generic 3D rack; not a validated OEM BOM or measured performance result.',
+  notes: 'Public AMD specifications: 72 × MI455X, 18 × 4-GPU trays, 432 GB HBM4 and 23.3 TB/s memory bandwidth per GPU, 72-GPU UALoE domain. AMD–Arista dual-plane reference: 144 × 800G NICs (2/GPU), 4 rails per plane per compute tray. Editable planning inputs inherited from the original rack profile: 245 kW nameplate / 225 kW typical, 385 L/min coolant, 95% liquid fraction, ORW dimensions, 2,600 kg weight, idle/peak/ramp, price, installation and lead time. The AIDC Studio exterior follows the rack’s live equipment map.',
   links: [...(helios.links ?? []), { label: 'AMD–Arista reference (November 2026), Figures 10–11', url: 'https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content' }],
+});
+
+const dualPlane = HELIOS_CATALOG[1];
+HELIOS_CATALOG.push({
+  ...dualPlane,
+  id: 'amd-helios-mi455x-rack-top',
+  model: 'Helios 72× MI455X, rack-top access study',
+  name: 'AMD Helios · rack-top access planning variant',
+  description: 'An editable 44 OU planning variant with 10 OU and 12 kW reserved for top-mounted network switches. Uses a compact 1 OU power-shelf estimate and keeps the compute trays, UALoE trays and four rear cartridges.',
+  notes: 'The rack-top space, power-shelf height, switch selection and 2:1 example are planning assumptions. Check OEM rack integration, airflow, power delivery, optics and service clearances before procurement.',
+  meta: { heliosRackTop: true },
 });

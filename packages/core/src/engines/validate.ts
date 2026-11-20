@@ -5,7 +5,7 @@ import { powerNodeAsset } from '../operations/assets.ts';
 import { SHARED_WALL_SEPARATION_M } from './powerPaths.ts';
 import { instanceRect, rectContains, rectsOverlap } from '../model/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
-import { nicPlaneCount, physicalPlaneCount } from './radix.ts';
+import { nicPlaneCount, physicalPlaneCount, scaleOutPlaneMismatch } from './radix.ts';
 import type {
   CostAnalysis,
   Issue,
@@ -200,6 +200,17 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   // ── network ──
   // v2 2차 (T2): inter-hall super-spines of joined clusters are reported by the cluster block below
   for (const u of (r.network.unplacedSwitches ?? []).filter((x) => !x.podId?.startsWith('inter-hall:'))) {
+    if (u.podId?.startsWith('rack-access:')) {
+      const rackId = u.podId.slice('rack-access:'.length);
+      const rack = project.equipment.find(e => e.id === rackId);
+      const label = rack?.tag ?? rackId;
+      add({ id: `network-unplaced-${u.catalogId}-${u.role}-${u.podId}-${u.fabric}`, severity: 'error', domain: 'network', refs: [rackId],
+        message: `${label} 상단에 ${u.fabric} 스위치 ${u.count}대를 놓을 공간이나 전력이 부족합니다.`,
+        messageEn: `${label} lacks rack-top space or power for ${u.count} ${u.fabric} switches.`,
+        suggestion: '랙·스위치 사양을 조정하거나 전용 스위치 랙을 선택하세요.',
+        suggestionEn: 'Adjust the rack or switch specification, or select dedicated switch racks.' });
+      continue;
+    }
     add({ id: `network-unplaced-${u.catalogId}-${u.role}-${u.podId ?? 'central'}-${u.fabric}`, severity: 'error', domain: 'network', message: `${u.fabric}: ${u.role} 스위치 ${u.count}대가 네트워크 랙 용량(RU/전력)을 초과해 배치되지 않았습니다${u.podId ? ` (${u.podId})` : ''}.`, suggestion: `네트워크 랙을 ${Math.ceil(u.count / 8)}개 이상 추가하세요.`, messageEn: `${u.fabric}: ${u.count} ${u.role} switches exceed the network rack capacity (RU / power) and are not placed${u.podId ? ` (${u.podId})` : ''}.`, suggestionEn: `Add at least ${Math.ceil(u.count / 8)} network racks.` });
   }
   if ((r.network.unconnectedLinks ?? 0) > 0) add({ id: 'network-unconnected', severity: 'error', domain: 'network', message: `스위치가 없어 연결되지 않은 링크가 ${r.network.unconnectedLinks}개 있습니다.`, suggestion: '해당 포드에 네트워크 랙을 배치하세요.', messageEn: `${r.network.unconnectedLinks} links have no switch to connect to.`, suggestionEn: 'Place network racks in the affected pods.' });
@@ -227,7 +238,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   if (so.planesPerNic !== undefined && ![1,2,4].includes(so.planesPerNic) || planes % breakout !== 0) add({id:'network-plane-breakout',severity:'error',domain:'network',message:'NIC별 평면 수는 1·2·4 중 하나이며 전체 평면 수를 나누어야 합니다.',messageEn:'Planes per NIC must be 1, 2 or 4 and divide the total plane count.'});
   if (so.planes !== undefined && (!Number.isInteger(so.planes) || so.planes < 1 || so.planes > 8)) add({ id: 'network-plane-count', severity: 'error', domain: 'network', message: '독립 네트워크 평면 수는 1~8의 정수여야 합니다.', messageEn: 'Independent network planes must be an integer from 1 to 8.' });
   if (planes > 1) {
-    if (ctx.placed.some((p) => p.item.compute && p.item.compute.gpus > 0 && (p.item.compute.scaleOutPortsPerGpu * breakout < planes || p.item.compute.scaleOutPortsPerGpu * breakout % planes !== 0))) add({ id: 'network-plane-nics', severity: 'error', domain: 'network', message: 'GPU의 NIC·분할 채널 수가 평면 수로 나누어지지 않습니다.', messageEn: 'GPU NIC channels must divide evenly across the physical planes.' });
+    if (ctx.placed.some((p) => p.item.compute && p.item.compute.gpus > 0 && scaleOutPlaneMismatch(p.item.compute.scaleOutPortsPerGpu, planes, breakout))) add({ id: 'network-plane-nics', severity: 'error', domain: 'network', message: 'GPU의 NIC·분할 채널 수가 평면 수로 나누어지지 않습니다.', messageEn: 'GPU NIC channels must divide evenly across the physical planes.' });
     const leaf = findCatalogItem(so.switchCatalogId), spine = so.spineSwitchCatalogId && findCatalogItem(so.spineSwitchCatalogId);
     if (so.spineSwitchCatalogId && (!spine || spine.switch?.portGbps !== leaf?.switch?.portGbps)) add({id:'network-spine-speed',severity:'error',domain:'network',message:'Spine과 Leaf의 논리 포트 속도가 같아야 합니다.',messageEn:'Spine and leaf logical port speeds must match.'});
     if (project.clusters?.some((c) => c.hallIds.length > 1)) add({ id: 'network-plane-interhall', severity: 'error', domain: 'network', message: '독립 평면의 홀 간 연결은 아직 지원하지 않습니다. 클러스터를 홀별로 나누세요.', messageEn: 'Inter-hall joins for independent planes are not supported. Split clusters per hall.' });

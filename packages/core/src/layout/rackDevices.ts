@@ -1,4 +1,5 @@
 import type {CatalogItem,EquipmentInstance} from '../model/types.ts';
+import {findNodeSpec} from '../catalog/seeds/index.ts';
 import type {RackSlot,RackSlotMap} from './rackContents.ts';
 import {rackMountingProfile,rackDeviceMounting} from './rackMounting.ts';
 
@@ -30,9 +31,11 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
  const frame=rackMountingFrame(item,map);
  const devices=map.slots.map(slot=>{
   const kind=rackDeviceKind(slot),component=slot.catalogId?lookup(slot.catalogId):undefined;
+  const nodeChassis=slot.componentRef?findNodeSpec(slot.componentRef)?.chassisDims:undefined;
+  const chassis=component?.dims??nodeChassis;
   const compactHost=['cpu-server','mgmt-server','storage-shelf','storage-controller'].includes(slot.category);
   const fallbackWidth=compactHost&&item.formFactor?.rack==='eia-310-19'?.445:Infinity;
-  const widthM=Math.max(.01,Math.min(component?.dims.w??fallbackWidth,item.dims.w-.09));
+  const widthM=Math.max(.01,Math.min(chassis?.w??fallbackWidth,item.dims.w-.09));
   // Reserve room for installed connectors and service bends. The old generic
   // 35 mm front gap put even a bare QSFP boot outside the cabinet. These are
   // renderer assumptions, not modifications to the catalog chassis dimensions.
@@ -42,13 +45,15 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
   const orv3=['orv3','orv3-hpr'].includes(item.formFactor?.rack??''),power=kind==='power';
   const requestedFrontInsetM=power?.13:orv3?.19094:.19,requestedRearInsetM=power?.035:orv3?.07206:.11;
   const genericDepth=orv3&&kind==='server'?.805:item.dims.d*(kind==='server'?.84:kind==='storage'?.88:kind==='network'?.66:power?.58:.04);
-  const depthM=Math.max(.005,Math.min(component?.dims.d??Math.min(genericDepth,item.dims.d-requestedFrontInsetM-requestedRearInsetM),item.dims.d-.07));
+  const depthM=Math.max(.005,Math.min(chassis?.d??Math.min(genericDepth,item.dims.d-requestedFrontInsetM-requestedRearInsetM),item.dims.d-.07));
   // A known deep component keeps its existing catalog-bounded depth. Reduce
   // the available service inset and expose that shortfall instead of shortening it.
   const frontInsetM=Math.min(requestedFrontInsetM,Math.max(.035,item.dims.d-depthM-.035));
-  const heightM=slot.units*frame.pitchM,baseM=frame.baseM+(slot.uStart-1)*frame.pitchM;
-  const mounting=frame.mounting?rackDeviceMounting(frame.mounting,{widthM,depthBasis:component?'catalog-bounded':'generic',frontM:item.dims.d/2-frontInsetM,heightM,genericBodyEstimate:!(kind==='network'&&slot.ports)}):undefined;
-  return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-frontInsetM,depthBasis:component?'catalog-bounded' as const:'generic' as const,
+  const slotHeightM=slot.units*frame.pitchM,heightM=Math.min(slotHeightM,nodeChassis?.h??slotHeightM);
+  const baseM=frame.baseM+(slot.uStart-1)*frame.pitchM+(slotHeightM-heightM)/2;
+  const depthBasis=chassis?'catalog-bounded' as const:'generic' as const;
+  const mounting=frame.mounting?rackDeviceMounting(frame.mounting,{widthM,depthBasis,frontM:item.dims.d/2-frontInsetM,heightM,genericBodyEstimate:!(kind==='network'&&slot.ports)}):undefined;
+  return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-frontInsetM,depthBasis,
    ...(mounting?{mounting}:{}),
    servicePlacement:{basis:power?'generic-power-service-volume':orv3?'orv3-it-gear-reference':'generic-service-volume',requestedFrontInsetM,requestedRearInsetM,frontInsetM,rearInsetM:item.dims.d-frontInsetM-depthM,fits:frontInsetM>=requestedFrontInsetM-1e-9&&item.dims.d-frontInsetM-depthM>=requestedRearInsetM-1e-9}};
  });

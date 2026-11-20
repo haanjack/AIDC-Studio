@@ -16,12 +16,16 @@ import {compactHostRelief} from './compactHostRelief.ts';
 import {mountingPlate,mountingBolt,rackDeviceMountingRelief} from './rackMountingHardware.ts';
 import {rackMountingModel} from './rackMountingModel.ts';
 import {networkServiceBand} from './rackNetworkProfile.ts';
+import {heliosFaceRelief, heliosRearManifolds, wideRackFrame} from './wideRackDetail.ts';
 
 /** Original cabinet with open front/rear inspection. Placement/U map and cable sockets share one source. */
 export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE,blanking=true):EquipmentModel{
  const {w,d,h}=item.dims,layout=rackDeviceLayout(item,map,lookup),parts:ModelPart[]=[];
  const rackBlanking=rackBlankingLayout(item,map,lookup,blanking);
  const mounting=rackMountingModel(layout,rackBlanking,detailed);
+ const wideUaloeRack = item.compute?.scaleUp.kind === 'ualink' && map.unit === 'OU';
+ const helios = wideUaloeRack && item.asset?.parametricDetail === 'helios-rack';
+ const heliosClose = helios && detailed;
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
  const ventGeometries:THREE.BufferGeometry[]=[];
@@ -30,9 +34,13 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const label=(text:string,geometry:THREE.BufferGeometry)=>{const list=labelParts.get(text)??[];list.push(geometry);labelParts.set(text,list);};
  const add=(key:string,color:string,width:number,height:number,depth:number,x:number,y:number,z:number,metalness=.35)=>{
   const bucket=buckets.get(key)??{geometries:[],color,metalness};buckets.set(key,bucket);
-  const g=detailed?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
+  const g=detailed&&(!wideUaloeRack||key!=='port-frame'&&key!=='port-socket')?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
  };
  const put=(key:string,color:string,geometry:THREE.BufferGeometry,metalness=.65)=>{const bucket=buckets.get(key)??{geometries:[],color,metalness};bucket.geometries.push(geometry);buckets.set(key,bucket);};
+ const networkBand=networkServiceBand(item);
+ if(helios) {
+  parts.push(...wideRackFrame(item.dims,detailed,true).parts);
+ } else {
  // No opaque front door or center bar in the inspection representation.
  for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-.02])add('frame','#27323c',.024,h-.06,.035,x,h/2,z,.25);
  for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
@@ -42,7 +50,6 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // A separate thin roof skin sits above the top equipment space. The deep
  // perimeter folds carry the frame; a 35 mm solid centre slab intersected the
  // uppermost populated device and its connector exits.
- const networkBand=networkServiceBand(item);
  add('frame','#27323c',networkBand?.roofPlateWidthM??w-.09,.002,d,0,h-.0085,0,.25);
  for(const x of [-w/2+.007,w/2-.007])add('frame','#27323c',.014,.035,d,x,h-.025,0,.25);
  for(const z of [-d/2+.0175,d/2-.0175])add('frame','#27323c',w,.035,.035,0,h-.025,z,.25);
@@ -57,6 +64,52 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  if(!networkBand)for(const x of [-w/2+managerInset,w/2-managerInset])for(const z of [-d/2+.12,d/2-.12]){
   add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
+ }
+ }
+ const cartridgeVents: THREE.BufferGeometry[] = [];
+ if (wideUaloeRack) {
+  const trays = layout.devices.filter(device => device.slot.category === 'compute-tray' || device.slot.category === 'scaleup-switch-tray');
+  if (trays.length) {
+   const low = Math.min(...trays.map(tray => tray.baseM));
+   const high = Math.max(...trays.map(tray => tray.baseM + tray.heightM));
+   const center = (low + high) / 2, height = high - low, rear = d / 2 - .095;
+   const width = w * .15, pitch = w * .178;
+   for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * pitch, number = String(i + 1).padStart(2, '0');
+    add(`ualoe-cartridge-${number}`, '#606d77', width, height, .13, x, center, rear);
+    add('ualoe-rear-cover', heliosClose ? '#18232b' : '#26343e', width - .021, height - .048, .014, x, center, rear + .067);
+    if (heliosClose) {
+     const ventWidth = width - .018, ventHeight = height - .041;
+     const vent = new THREE.PlaneGeometry(ventWidth,ventHeight), uv=vent.getAttribute('uv');
+     for (let v=0;v<uv.count;v++) uv.setXY(v,uv.getX(v)*ventWidth/.0055,uv.getY(v)*ventHeight/.0055);
+     cartridgeVents.push(vent.translate(x,center,rear+.077));
+     for (const side of [-1,1]) add('ualoe-cover-fold','#a2aab0',.008,ventHeight,.006,x+side*(width/2-.006),center,rear+.077,.73);
+    }
+    const latchYs = heliosClose ? [low+.043,center,high-.043] : [low+.036,high-.036];
+    for (const y of latchYs) {
+     add('ualoe-latch-base', '#99a7ae', width * .69, .023, .016, x, y, rear + .079);
+     add('ualoe-latch-grip', heliosClose ? '#236184' : '#1e2930', width * .61, .014, .025, x, y, rear + .084);
+    }
+    if (!heliosClose) for (const tray of trays) {
+     add('ualoe-seams', '#485963', width - .032, .0025, .004, x, tray.baseM + .012, rear + .075);
+    }
+    if (typeof document !== 'undefined') {
+     const sign = new THREE.PlaneGeometry(width * .75, .016);
+     sign.translate(x, center-(heliosClose?.019:0), rear + .079);
+     label(`UALoE ${number}`, sign);
+    }
+   }
+   if (heliosClose) {
+    parts.push(heliosRearManifolds(item.dims,low,high,add));
+    const beamZ = rear + .089, beamY = high - .11, beamW = w*.88;
+    for (const offset of [-.030,.030]) add('ualoe-retainer','#aab2b7',beamW,.014,.008,0,beamY+offset,beamZ,.72);
+    for (const i of [-2,-1,0,1,2]) {
+     const x=i*beamW/4.12;
+     add('ualoe-retainer','#aab2b7',.026,.064,.008,x,beamY,beamZ,.72);
+     add('ualoe-retainer-bolt','#4a7185',.010,.010,.006,x,beamY,beamZ+.006,.62);
+    }
+   }
+  }
  }
  for(const panel of rackBlanking.panels){
   const {widthM:bw,heightM:bh,centerM:y}=panel,z=-panel.frontM;
@@ -80,6 +133,18 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;
   const network=device.kind==='network',bodyColor=network?'#536879':device.kind==='power'?'#58616a':device.kind==='server'?'#8b949c':'#36424d';
   const panel=rackDevicePortPanel(item,device,lookup),wall=.002,bodyWidth=device.mounting?.bodyWidthM??device.widthM,faceWidth=device.mounting?.faceWidthM??device.widthM;
+  if (heliosClose) heliosFaceRelief(device,panel.ports,item.compute?.gpusPerNode ?? 4,add);
+  if (wideUaloeRack && slot.category === 'switch') {
+   // The narrow access chassis sits on a carrier in the wide front bay.
+   const sideWidth = (w - .09 - faceWidth) / 2;
+   if (sideWidth > .01) {
+    for (const side of [-1, 1]) {
+     const x = side * (faceWidth + sideWidth) / 2;
+     add('wide-access-carrier', '#37434d', sideWidth - .002, .018, .14, x, device.centerM - mh / 2 + .01, faceZ + .06, .35);
+     if (blanking) add('wide-access-blanking', '#28323b', sideWidth - .002, mh, .006, x, device.centerM, faceZ, .25);
+    }
+   }
+  }
   // Chassis walls surround a hollow volume. The front plate is perforated using the same port map as the cables.
   for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add('body-'+device.kind,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2);
   for(const y of [-mh/2+wall/2,mh/2-wall/2])add('body-'+device.kind,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2);
@@ -163,12 +228,18 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
     const geometry=new THREE.PlaneGeometry(device.widthM*.16,.006);geometry.rotateY(Math.PI);geometry.translate(-device.widthM*.39,device.centerM+band.z+(band.role==='scale-out'?.022:.016),faceZ-.014);
     label(band.label,geometry);
    }
-  }else if(!panel.ports.length&&!compact){
+  }else if(!panel.ports.length&&!compact&&!(heliosClose&&slot.category==='power-shelf')){
    // Recessed ventilation and handles distinguish a server chassis from the network port bank.
    const slots=Math.min(18,Math.max(4,Math.floor(device.widthM/.025)));
    for(let i=0;i<slots;i++)add('vent','#141d25',.008,Math.max(.008,mh*.55),.004,(i-(slots-1)/2)*.022,device.centerM,faceZ-.003,.05);
    for(const x of [-device.widthM*.42,device.widthM*.42])add('handles','#a6b2bd',.009,Math.min(.07,mh*.65),.035,x,device.centerM,faceZ-.018,.65);
   }
+ }
+ if(cartridgeVents.length){
+  const geometry=mergeGeometries(cartridgeVents,false)!;
+  cartridgeVents.forEach(g=>g.dispose());
+  geometry.userData.component='ualoe-perforation';
+  parts.push({geometry,material:perforatedVentMaterial(),tint:false,castShadow:false});
  }
  for(const [key,bucket] of buckets){
   const prepared=bucket.geometries.map(g=>g.index?g.toNonIndexed():g);

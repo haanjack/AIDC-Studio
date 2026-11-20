@@ -1,6 +1,7 @@
 import type { CatalogItem } from '../../model/types.ts';
 import type { ItemCdu, ItemStandard } from '../../standards/types.ts';
 import { itemSpecStatus, NO_STANDARD, std } from './std-helpers.ts';
+import { XDU2300_CONNECTIONS, XDU2300_PUMP_POINT } from './vertiv-xdu2300.ts';
 
 /**
  * Classification of the existing vendor / OEM catalog items (stream B / P2; OCP-DESIGN-PROPOSAL §3.4, R12).
@@ -51,6 +52,12 @@ const rubinRack:Classification={
 };
 
 const vendorCdu = (classId: string, cdu: ItemCdu, note: string): Classification => ({ standards: [prop('liquid', note, classId)], cdu });
+const xdu2300: ItemCdu = {
+  class: 'facility', ratedKW: 2300, ratedApproachK: 4,
+  availableDpKPa: XDU2300_PUMP_POINT.headKPa, pumpRedundancy: 'N+N (reduced capacity)', dualFeed: true,
+  ratingBasis: { convention: 'loop-reqs-4k', approachK: 4 },
+  pipeConnections: XDU2300_CONNECTIONS,
+};
 
 const air = (classId: string | undefined, note = 'vendor air handler; planning values'): Classification => ({ standards: [prop('facility', note, classId)] });
 
@@ -82,7 +89,6 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
       prop('host', 'compute trays are proprietary'),
       std('ualink-200g@1.0', 'open-spec', 'network', 'unverified', { note: 'scale-up / scale-out alignment stated in the vendor press release only', evidence: HELIOS_PR }),
     ],
-    formFactor: { rack: 'orw', unitPitchMm: 48, heightUnits: 44, usableUnits: 44 },
   },
   'nvidia-groq3-lpx': appliance('opaque accelerator appliance; physical values not published'),
   'groq-groqrack': { ...appliance(), formFactor: eiaFF(42) },
@@ -154,8 +160,8 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'broadcom-thor2-400': { standards: [prop('nic', 'PCIe CEM adapter (NIC 3.0 variants are separate SKUs, not modelled)')] },
   // ── CDUs (rating basis stored, never assumed) ──
   'vertiv-xdu1350': vendorCdu('cdu-row-l2l-1400', { class: 'row-l2l', ratedKW: 1350, ratedApproachK: 4, pumpRedundancy: 'N+1', dualFeed: true, ratingBasis: { convention: 'loop-reqs-4k', approachK: 4 } }, 'vendor CDU rated at a 4 °C approach'),
-  'vertiv-xdu2300': vendorCdu('cdu-facility-2mw', { class: 'facility', ratedKW: 2300, ratedApproachK: 4, pumpRedundancy: 'N+1', dualFeed: true, ratingBasis: { convention: 'loop-reqs-4k', approachK: 4 } }, 'vendor CDU rated at a 4 °C approach'),
-  'vertiv-coolchip-cdu-2300': vendorCdu('cdu-facility-2mw', { class: 'facility', ratedKW: 2300, ratedApproachK: 4, pumpRedundancy: 'N+1', dualFeed: true, ratingBasis: { convention: 'loop-reqs-4k', approachK: 4 } }, 'vendor CDU rated at a 4 °C approach'),
+  'vertiv-xdu2300': vendorCdu('cdu-facility-2mw', xdu2300, 'vendor CDU rated at a 4 °C approach'),
+  'vertiv-coolchip-cdu-2300': vendorCdu('cdu-facility-2mw', xdu2300, 'vendor CDU rated at a 4 °C approach'),
   'coolit-chx2000': vendorCdu('cdu-facility-2mw', { class: 'facility', ratedKW: 2000, ratedApproachK: 5, tcsLpmPerKW: 1.06, pumpRedundancy: 'unstated', ratingBasis: { convention: 'vendor', approachK: 5, lpmPerKW: 1.06, tcsHeadPsi: 35 } }, 'vendor CDU rated at 5 °C ATD with 1.06 L/min per kW (not the 1.5 L/min per kW row convention)'),
   'motivair-mcdu-70': vendorCdu('cdu-facility-2mw', { class: 'facility', ratedKW: 2500, ratedApproachK: 4, pumpRedundancy: '2 pumps', dualFeed: true, ratingBasis: { convention: 'vendor', approachK: 4, tcsHeadPsi: 38 } }, 'vendor CDU; approach ≈4 K derived from the rated temperatures'),
   'boyd-rol4000': vendorCdu('cdu-facility-2mw', { class: 'facility', ratedKW: 2000, ratedApproachK: 3, pumpRedundancy: 'N+1', dualFeed: true, ratingBasis: { convention: 'vendor', approachK: 3, tcsHeadPsi: 80 } }, 'vendor CDU rated at a 3 °C approach'),
@@ -174,7 +180,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
  */
 export function applyStandardsClassification(items: CatalogItem[]): CatalogItem[] {
   return items.map((it) => {
-    const c = VENDOR_CLASSIFICATION[it.id === 'amd-helios-mi455x-2nic' ? 'amd-helios-mi455x' : it.id];
+    const c = VENDOR_CLASSIFICATION[it.id.startsWith('amd-helios-mi455x') ? 'amd-helios-mi455x' : it.id];
     if (!c) return it;
     const standards: ItemStandard[] = [...(it.standards ?? [])];
     for (const s of c.standards ?? []) if (!standards.some((x) => x.standardId === s.standardId && x.scope === s.scope)) standards.push(s);

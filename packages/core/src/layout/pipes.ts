@@ -79,6 +79,7 @@ export const TCS_RETURN_RAISE_M: PipeSourcedValue = { value: 0.25, source: 'esti
 export const TCS_HEADER_REAR_OFFSET_M = 0.32;
 /** clearance of a pipe to the other services of the stack (m), T1b routing rule (estimate) */
 export const TCS_PIPE_CLEARANCE_M: PipeSourcedValue = { value: 0.02, source: 'estimate', citation: 'T1b routing rule (backlog-T1b §3)' };
+export const TCS_CDU_FLANGE_TIER_ALLOWANCE_M = 2 * TCS_PIPE_CLEARANCE_M.value;
 /** pipe outer diameter used by the routing rule and the scene tubes (m): DN + 10 mm (estimate, scene/build.ts pipePrimsFromNetwork) */
 export const pipeOdM = (dnMM: number): number => dnMM / 1000 + 0.01;
 export const TCS_HEADER_HALF_SPACING_M = 0.1;
@@ -200,7 +201,11 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   if (!plans.length) return { hallId: hall.id, runs, fittings };
 
   const tiers = resolveVerticals(hall, rackH || undefined, verticals).tiers;
-  const zS = round6(tiers.find((t) => t.kind === 'pipe')?.z ?? rackH + 0.22);
+  const standardPipeZ = tiers.find((t) => t.kind === 'pipe')?.z ?? rackH + 0.22;
+  // Leave a clearance on each side of the roof-level crossover in the automatic tier.
+  const vendorFlanges = cdus.some(c => c.hallId === hall.id && findCatalogItem(c.catalogId)?.cdu?.pipeConnections);
+  const flangeAllowance = vendorFlanges && !verticals?.tiers?.length ? TCS_CDU_FLANGE_TIER_ALLOWANCE_M : 0;
+  const zS = round6(standardPipeZ + flangeAllowance);
   // T1b routing rule (backlog-T1b §3): headers, links and risers of both systems run at the pipe tier; only the return cross header
   // jumps above the supply, and only in the cross zone beyond the rows' busways, tap-offs and containment; the jump stays under T1
   const trayTiers = tiers.filter((t) => t.kind === 'tray').sort((p, q) => p.z - q.z);
@@ -388,11 +393,19 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
       const dn = diameter(designShare);
       const lb = { hallId: hall.id, cduIds: [c.id], podId, loopId: loopBase, flowLpm: share, dnMM: dn, kind: 'header' as const, part: 'link' as const };
       const half = (pipeOdM(dn) + TCS_PIPE_CLEARANCE_M.value * 2.5) / 2;
+      const item=findCatalogItem(c.catalogId),connections=item?.cdu?.pipeConnections;
+      const ports=item?cduWorldPorts(c,item.dims,connections):[];
+      const alongOf=(p:Vec3)=>axis==='x'?p.x:p.y;
+      const supply=ports.find(port=>port.id==='tcs-supply'),ret=ports.find(port=>port.id==='tcs-return');
+      const portGap=supply&&ret?alongOf(ret.tip)-alongOf(supply.tip):0;
+      // Put each landing at least one pipe diameter and clearance away from the
+      // midpoint between aligned flanges, so the crossover clears the opposite riser.
+      const landingGap=connections?2*(Math.max(pipeOdM(dn),connections.diameterMM/1000+.01)+TCS_PIPE_CLEARANCE_M.value):0;
+      const landingShift=Math.sign(portGap||1)*Math.max(0,landingGap-Math.abs(portGap))/2;
       for (const [sys, zEnd, aOff, aX, lo, hi, dc] of [['S', zS, -0.15, aS, sMin, sMax, -half], ['R', zR, 0.15, aR, rMin, rMax, half]] as const) {
-        const item=findCatalogItem(c.catalogId);
         const system=sys==='S'?'tcs-supply':'tcs-return';
-        const port=item?cduWorldPorts(c,item.dims).find(p=>p.id===system):undefined;
-        const along=port?(axis==='x'?port.tip.x:port.tip.y):ca+aOff;
+        const port=sys==='S'?supply:ret;
+        const along=port?alongOf(port.tip)+(sys==='S'?-landingShift:landingShift):ca+aOff;
         const lane = plans.find((q) => q.row.memberIds.includes(c.id));
         const c0 = lane ? (sys === 'S' ? lane.cS : lane.cR) : cc + dc;
         const zLink = lane?.stacked && sys === 'R' ? zR : zS;
@@ -423,18 +436,28 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
     const dn = diameter(riserDesignFlow.get(c.id)??flow);
     const axis = plans.find((p) => (riserPods.get(c.id) ?? []).includes(p.row.podId ?? p.row.id))?.row.axis ?? 'x';
     const base = { hallId: hall.id, cduIds: [c.id], flowLpm: flow, dnMM: dn, kind: 'riser' as const, ...(c.podId ? { podId: c.podId } : {}) };
-    for(const port of cduWorldPorts(c,it.dims).filter(p=>p.circuit==='tcs')){
+    for(const port of cduWorldPorts(c,it.dims,it.cdu?.pipeConnections).filter(p=>p.circuit==='tcs')){
       const targets=(cduTargets.get(c.id)??[]).filter(target=>target.system===port.id);
       const unique=[...new Map(targets.map(target=>[JSON.stringify(target.point),target])).values()];
       unique.forEach((target,i)=>{
         const sys=port.direction==='supply'?'S':'R',id=`tcs-${sys}:${t}:riser${i?`:tap${i+1}`:''}`;
         // Complete the lateral handoff near the roof, before rising into its own lane.
         // Raising first would cut a supply connector through the return header.
-        // A stacked return rises outside the lower supply tube, then turns into
-        // the upper lane. Its rearward socket keeps that vertical leg clear.
-        const bridgeZ=round6(port.direction==='return'&&target.point.z>zS+1e-6?target.point.z:port.tip.z+(port.direction==='supply'?.01:.03));
+        // A stacked return must rise outside the lower supply tube. The vendor
+        // return socket can also be under the busway, so jog rearward at roof level.
+        const vendorFlanges = it.cdu?.pipeConnections;
+        const clearance=vendorFlanges?pipeOdM(dn)/2+TCS_PIPE_CLEARANCE_M.value:0;
+        const rise=Math.max(clearance,port.direction==='supply'?.01:.03);
+        const stackedReturn = port.direction==='return' && target.point.z>zS+1e-6;
+        const bridgeZ=round6(stackedReturn&&!vendorFlanges?target.point.z:port.tip.z+rise);
         const lift={...port.tip,z:bridgeZ},turn=axis==='x'?{x:target.point.x,y:port.tip.y,z:bridgeZ}:{x:port.tip.x,y:target.point.y,z:bridgeZ};
-        const points=[port.tip,lift,turn,{...target.point,z:bridgeZ},target.point].filter((p,j,list)=>j===0||Math.hypot(p.x-list[j-1].x,p.y-list[j-1].y,p.z-list[j-1].z)>1e-7);
+        let landing = target.point;
+        if (vendorFlanges && stackedReturn) {
+          const cross = axis === 'x' ? 'y' : 'x';
+          const rear = Math.sign(target.point[cross] - c.position[cross]) || 1;
+          landing = {...target.point, [cross]:round6(target.point[cross]+rear*(pipeOdM(dn)+TCS_PIPE_CLEARANCE_M.value))};
+        }
+        const points=[port.tip,lift,turn,{...landing,z:bridgeZ},landing,target.point].filter((p,j,list)=>j===0||Math.hypot(p.x-list[j-1].x,p.y-list[j-1].y,p.z-list[j-1].z)>1e-7);
         push({...base,id,kind:i?'drop':'riser',equipmentId:c.id,system:port.id as 'tcs-supply'|'tcs-return',points,...(i?{flowLpm:target.flow}:{})});
         if(i===0){
           fittings.push({id:`iv:${t}:riser:${sys}`,kind:'isolation-valve',at:{...port.tip,z:round6((port.tip.z+bridgeZ)/2)},equipmentId:c.id,runId:id});
