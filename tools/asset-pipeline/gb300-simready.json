@@ -1,0 +1,24 @@
+{
+  "nvidia_dgx_gb300_simready": {
+    "usd": "GB300/simready_usd/gb300.usda",
+    "nearUsd": "nvidia_dgx_gb300_near.usdc.gz",
+    "front": "+x",
+    "frontEvidence": "NVIDIA SimReady intake is on USD +X, exhaust and coolant connections are on -X.",
+    "tris": 125000,
+    "lod1": 32000,
+    "partTriangleLimits": [2800, 650],
+    "minPartM": 0.018,
+    "weldToleranceM": 0.0003,
+    "interiorBoundsM": [[-0.47, -0.264, 0.105], [0.327, 0.264, 2.237]],
+    "interiorKeepMeshes": ["void_mesh"],
+    "materialTriangleLimits": {
+      "lod0": { "gold_frame": 62000, "metal_case": 34000, "silver": 14000, "painted_metal_dark_gray": 11000 },
+      "lod1": { "gold_frame": 14000, "metal_case": 10000, "silver": 4000, "painted_metal_dark_gray": 4000 }
+    },
+    "materialOverrides": {
+      "gold_frame": { "base": [0.63, 0.42, 0.235], "metallic": 0.50, "roughness": 0.69 },
+      "metal_case": { "metallic": 0.40, "roughness": 0.63 },
+      "silver": { "metallic": 0.35, "roughness": 0.58 }
+    }
+  }
+}

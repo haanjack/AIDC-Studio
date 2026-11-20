@@ -694,6 +694,126 @@
       "source": "tools/asset-pipeline/generic_spec.json (parametric; no third-party input)",
       "generated": true,
       "modified": false
+    },
+    {
+      "path": "models/nvidia_dgx_gb300_simready.glb",
+      "kind": "model",
+      "title": "NVIDIA DGX GB300 NVL72 SimReady exterior",
+      "authors": [
+        "NVIDIA Corporation"
+      ],
+      "sourcePage": "https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300",
+      "sourceUrl": "https://huggingface.co/datasets/nvidia/simready-dsx/resolve/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300/simready_usd/gb300.usda",
+      "sourceSha256": "d083251f718dd96e527afb55f3d429155fb55276c70e5d7bd02d1761443954ff",
+      "sourceBytes": 8594,
+      "payloadSha256": "c4ef7141b1ed313ce6f571cc04144efcfcd5b34d7978f4d7bc22d832b807f873",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "f7a95f061e5fb4733ce5448bd5d3eb11b85ac9f2f2adf2412690879be37f7c74",
+      "bytes": 6611288,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with gb300-simready.json",
+      "modified": true,
+      "modifications": "Converted from OpenUSD to GLB, simplified and reoriented, with materials adjusted for web lighting"
+    },
+    {
+      "path": "models/nvidia_dgx_gb300_simready_lod1.glb",
+      "kind": "model-lod1",
+      "title": "NVIDIA DGX GB300 NVL72 SimReady exterior (lower-detail)",
+      "authors": [
+        "NVIDIA Corporation"
+      ],
+      "sourcePage": "https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300",
+      "sourceUrl": "https://huggingface.co/datasets/nvidia/simready-dsx/resolve/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300/simready_usd/gb300.usda",
+      "sourceSha256": "d083251f718dd96e527afb55f3d429155fb55276c70e5d7bd02d1761443954ff",
+      "sourceBytes": 8594,
+      "payloadSha256": "c4ef7141b1ed313ce6f571cc04144efcfcd5b34d7978f4d7bc22d832b807f873",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "32b2c4fbdbd5cee7204ac9713f535750b2e684181f73b7d9a663b8c9af042256",
+      "bytes": 1405556,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with gb300-simready.json",
+      "modified": true,
+      "modifications": "Converted from OpenUSD to GLB, simplified and reoriented, with materials adjusted for web lighting"
+    },
+    {
+      "path": "models/nvidia_dgx_gb300_near.usdc.gz",
+      "kind": "model-near-usd",
+      "title": "NVIDIA DGX GB300 NVL72 SimReady exterior (close-range OpenUSD)",
+      "authors": [
+        "NVIDIA Corporation"
+      ],
+      "sourcePage": "https://huggingface.co/datasets/nvidia/simready-dsx/tree/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300",
+      "sourceUrl": "https://huggingface.co/datasets/nvidia/simready-dsx/resolve/0a9e9ddd94d1bb6936588d2a4f7ee49b92ada794/GB300/simready_usd/gb300.usda",
+      "sourceSha256": "d083251f718dd96e527afb55f3d429155fb55276c70e5d7bd02d1761443954ff",
+      "sourceBytes": 8594,
+      "payloadSha256": "c4ef7141b1ed313ce6f571cc04144efcfcd5b34d7978f4d7bc22d832b807f873",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "3a26dff6d004e132a78706348b21a503ce94df440476fbae06e93d91bae681b2",
+      "bytes": 11817388,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with gb300-simready.json",
+      "modified": true,
+      "modifications": "Exterior simplified by part, reoriented, assigned web-adjusted materials and packaged as a gzip-compressed OpenUSD crate"
+    },
+    {
+      "path": "models/vertiv_xdu2300_simready.glb",
+      "kind": "model",
+      "title": "Vertiv CoolChip XDU2300 SimReady exterior",
+      "authors": [
+        "Vertiv Group Corp."
+      ],
+      "sourcePage": "https://huggingface.co/datasets/Vertiv/simready-assets/tree/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F",
+      "sourceUrl": "https://huggingface.co/datasets/Vertiv/simready-assets/resolve/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F/simready_usd/XDU2300AA0S000F_main.usd",
+      "sourceSha256": "53c659fc89bab5fc3e45341252feecbd17c47a1c066ce46436f3e3ffb4f39489",
+      "sourceBytes": 2982382,
+      "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "9a12152d1527c7143869d12352a630970237321e0c70f8599831083eb1646d6a",
+      "bytes": 2177536,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
+      "modified": true,
+      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials"
+    },
+    {
+      "path": "models/vertiv_xdu2300_simready_lod1.glb",
+      "kind": "model-lod1",
+      "title": "Vertiv CoolChip XDU2300 SimReady exterior (lower-detail)",
+      "authors": [
+        "Vertiv Group Corp."
+      ],
+      "sourcePage": "https://huggingface.co/datasets/Vertiv/simready-assets/tree/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F",
+      "sourceUrl": "https://huggingface.co/datasets/Vertiv/simready-assets/resolve/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F/simready_usd/XDU2300AA0S000F_main.usd",
+      "sourceSha256": "53c659fc89bab5fc3e45341252feecbd17c47a1c066ce46436f3e3ffb4f39489",
+      "sourceBytes": 2982382,
+      "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "b2c2ad4aa2ec99d72fa6312e660c9c221b558083e7dd46566ccd239cd28fae2d",
+      "bytes": 490888,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
+      "modified": true,
+      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials"
+    },
+    {
+      "path": "models/vertiv_xdu2300_near.usdc.gz",
+      "kind": "model-near-usd",
+      "title": "Vertiv CoolChip XDU2300 SimReady exterior (close-range OpenUSD)",
+      "authors": [
+        "Vertiv Group Corp."
+      ],
+      "sourcePage": "https://huggingface.co/datasets/Vertiv/simready-assets/tree/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F",
+      "sourceUrl": "https://huggingface.co/datasets/Vertiv/simready-assets/resolve/9c4312e3c8a21b7f92b186bdf396d12b98655fcf/XDU2300AA0S000F/simready_usd/XDU2300AA0S000F_main.usd",
+      "sourceSha256": "53c659fc89bab5fc3e45341252feecbd17c47a1c066ce46436f3e3ffb4f39489",
+      "sourceBytes": 2982382,
+      "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "310e535131bbd7aca10e2a1056ee7bfc8bc9da33489f3f8aeab8189be3570560",
+      "bytes": 7001043,
+      "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
+      "modified": true,
+      "modifications": "Reoriented the exterior, translated materials to USD Preview Surface and compressed the OpenUSD crate"
     }
   ],
   "note": "Provenance and licence of every file under apps/web/public/assets."

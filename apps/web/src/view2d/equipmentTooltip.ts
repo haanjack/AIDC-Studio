@@ -18,7 +18,12 @@ export interface EquipmentTooltipExtras {
 export function equipmentTooltip(t: Tr, e: EquipmentInstance, item: CatalogItem, x: EquipmentTooltipExtras): { title: string; lines: string[] } {
   const lines = [item.name];
   if (item.power?.nameplateKW) lines.push(t('shell.viewer.tip.power', { kw: (item.power.nameplateKW * (e.loadFactor ?? 1)).toFixed(1) }));
-  if (item.compute?.gpus) lines.push(`GPU ${item.compute.gpus} · ${item.compute.gpuModel}`);
+  if (item.compute?.gpus) {
+    const amount = typeof e.meta?.computeSlot === 'string'
+      ? t('shell.label.acceleratorChips', { n: item.compute.gpus })
+      : `GPU ${item.compute.gpus}`;
+    lines.push(`${amount} · ${item.compute.gpuModel}`);
+  }
   if (item.capacity?.coolingKW) lines.push(t('shell.viewer.tip.coolingCapacity', { kw: item.capacity.coolingKW.toLocaleString() }));
   if (x.inletC !== undefined && Number.isFinite(x.inletC)) lines.push(t('shell.viewer.tip.inletTemp', { c: x.inletC.toFixed(1) }));
   if (x.value !== undefined) lines.push(t('shell.viewer.tip.value', { v: x.value.toFixed(1) }));

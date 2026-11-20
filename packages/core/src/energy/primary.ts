@@ -2,6 +2,7 @@ import {findCatalogItem} from '../catalog/catalog.ts';
 import {hydraulicFluid,hydraulicSettings} from '../hydraulics/network.ts';
 import {pipePressureDropKPa,solveHydraulicGraph} from '../hydraulics/solver.ts';
 import {DN_BORE_MM,pipeVelocityMs,sizePipeDn} from '../layout/pipes.ts';
+import {cduWorldPorts} from '../layout/cduPorts.ts';
 import type {EquipmentInstance,Project} from '../model/types.ts';
 import type {EnergySettings,PrimaryCircuit} from './types.ts';
 import type {HydraulicFluid,HydraulicGraph,HydraulicSolution} from '../hydraulics/types.ts';
@@ -21,6 +22,7 @@ function bracketedPrimary(graph:HydraulicGraph,fluid:HydraulicFluid):HydraulicSo
  const pressureKPa=graph.nodes.map(()=>0),flowLpm=graph.edges.map(()=>0);pressureKPa[1]=h0-k*q*q;pressureKPa[2]=pressureKPa[1]-drop(q,trunks[0]);pressureKPa[3]=drop(q,trunks[1]);
  for(const [i,b] of branches.entries()){pressureKPa[b.hx.from]=pressureKPa[2]-drop(qs[i],b.supply);pressureKPa[b.hx.to]=pressureKPa[3]+drop(qs[i],b.ret);for(const e of [b.supply,b.hx,b.ret])flowLpm[graph.edges.indexOf(e)]=qs[i];}
  flowLpm[graph.edges.indexOf(pump)]=q;for(const e of trunks)flowLpm[graph.edges.indexOf(e)]=q;
+ graph.nodes.forEach(({position},i)=>{pressureKPa[i]-=fluid.densityKgM3*9.80665*position.z/1000;});
  const residual=graph.nodes.map(()=>0);graph.edges.forEach((e,i)=>{residual[e.from]+=flowLpm[i];residual[e.to]-=flowLpm[i];});const maxMassResidualLpm=Math.max(...residual.map(Math.abs));
  return {flowLpm,pressureKPa,components:[graph.nodes.map((_,i)=>i)],activeNodes:graph.nodes.map(()=>true),converged:maxMassResidualLpm<.005,iterations:60,maxMassResidualLpm};
 }
@@ -54,20 +56,25 @@ export function primaryCircuits(project:Project,hallId:string,kind:'fws'|'chw',s
 export function primaryCircuit(project:Project,hallId:string,kind:'fws'|'chw',settings:EnergySettings,equipment=primaryEquipment(project,hallId,kind),group?:number):PrimaryCircuit {
  const hall=project.halls.find(h=>h.id===hallId)!;
  const fluid=hydraulicFluid(hydraulicSettings()),graph:PrimaryCircuit['graph']={nodes:[],edges:[]};
- const node=(id:string,x:number,y:number)=>{graph.nodes.push({id,position:{x,y,z:0}});return graph.nodes.length-1;};
+ const node=(id:string,x:number,y:number,z=0)=>{graph.nodes.push({id,position:{x,y,z}});return graph.nodes.length-1;};
  node('plant-return',0,1);node('plant-supply',0,0);node('hall-supply',1,0);node('hall-return',1,1);
  const refs=equipment.map(e=>({e,q:referenceFlow(project,e,kind)}));
  const nominal=refs.reduce((s,r)=>s+r.q,0),dn=settings.primaryDnMM||sizePipeDn(nominal);
  if(equipment.length)graph.edges.push({id:'plant-pump',from:0,to:1,kind:'pump',referenceFlowLpm:Math.max(1,nominal),referenceDpKPa:settings.primaryPumpDpKPa,shutoffKPa:settings.primaryPumpDpKPa*1.33,speed:settings.primaryPumpSpeedPct/100,disabled:settings.primaryPumpSpeedPct===0});
  for(const [id,from,to] of [['supply-trunk',1,2],['return-trunk',3,0]] as const)graph.edges.push({id,kind:'pipe',from,to,lengthM:Math.max(.01,settings.primaryLengthM/2),dnMM:dn,minorK:settings.primaryMinorK/2});
  for(const [i,{e,q}] of refs.entries()){
-  const inlet=node(`${e.id}:in`,2+i,0),outlet=node(`${e.id}:out`,2+i,1);
+  const item=findCatalogItem(e.catalogId);
+  const connections=kind==='fws'?item?.cdu?.pipeConnections:undefined;
+  const ports=connections&&item?cduWorldPorts(e,item.dims,connections):[];
+  const supply=ports.find(port=>port.id==='fws-supply')?.tip,ret=ports.find(port=>port.id==='fws-return')?.tip;
+  const inlet=node(`${e.id}:in`,supply?.x??2+i,supply?.y??0,supply?.z);
+  const outlet=node(`${e.id}:out`,ret?.x??2+i,ret?.y??1,ret?.z);
   // Manhattan length from a hall-side plant connection; no claimed wall/roof penetrations or construction clearances.
-  const length=Math.max(2,Math.abs(hall.width-e.position.x)+Math.abs(hall.depth/2-e.position.y));
+  const length=(point:{x:number;y:number;z?:number})=>Math.max(2,Math.abs(hall.width-point.x)+Math.abs(hall.depth/2-point.y)+(point.z??0));
   const branch=settings.primaryBranchDnMM||sizePipeDn(q);
-  graph.edges.push({id:`${e.id}:supply`,from:2,to:inlet,kind:'pipe',lengthM:length,dnMM:branch,minorK:2},
+  graph.edges.push({id:`${e.id}:supply`,from:2,to:inlet,kind:'pipe',lengthM:length(supply??e.position),dnMM:branch,minorK:2},
    {id:`${e.id}:hx`,from:inlet,to:outlet,kind:'heat-exchanger',equipmentId:e.id,referenceFlowLpm:Math.max(.01,q),referenceDpKPa:settings.hxDpKPa,disabled:kind==='fws'&&(project.cooling.hydraulics?.offlineCduIds??[]).includes(e.id)},
-   {id:`${e.id}:return`,from:outlet,to:3,kind:'pipe',lengthM:length,dnMM:branch,minorK:2});
+   {id:`${e.id}:return`,from:outlet,to:3,kind:'pipe',lengthM:length(ret??e.position),dnMM:branch,minorK:2});
  }
  let solution=solveHydraulicGraph(graph,fluid);
  if(!solution.converged&&graph.edges.some(e=>e.kind==='pump'&&!e.disabled))solution=bracketedPrimary(graph,fluid);

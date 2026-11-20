@@ -1,4 +1,5 @@
 import type { CatalogItem } from '../../model/types.ts';
+import { XDU2300_ASSET, XDU2300_DIMS, XDU2300_PUMP_POINT, XDU2300_SOURCES } from './vertiv-xdu2300.ts';
 
 /**
  * Facility seeds: a fan-wall unit (Liebert CWA class, estimate), CDUs with (kW, ATD, flow, head) rating tuples in
@@ -40,14 +41,15 @@ export const FACILITY_CATALOG: CatalogItem[] = [
   },
   cdu({
     id: 'vertiv-coolchip-cdu-2300', vendor: 'Vertiv', model: 'CoolChip CDU 2300', name: 'Vertiv CoolChip CDU 2300 (2,300 kW @ 4 °C ATD)',
-    description: 'Perimeter / gallery liquid-to-liquid CDU, 2,300 kW at 4 °C approach, 6-inch flanges, redundant pumps / sensors / component-and-unit failover ("large scale, multi-pod, campus"). Datasheet values (the catalog.ts item vertiv-xdu2300 carries the same datasheet power and mass since 2026-09-15).',
-    dims: { w: 2.4, d: 1.2, h: 1.2 }, weightKg: 1793,
+    description: 'Liquid-to-liquid CDU for in-row or perimeter installation. Rated 2,300 kW at 4 °C approach, with 6-inch flanges and redundant pumps.',
+    dims: XDU2300_DIMS, weightKg: 1793,
     power: { nameplateKW: 47.8, typicalKW: 30, idleKW: 8, peakKW: 47.8, feeds: 2, voltageV: 480 },
-    capacity: { coolingKW: 2300, liquidFlowLpm: 3300 },
+    capacity: { coolingKW: 2300, liquidFlowLpm: XDU2300_PUMP_POINT.flowLpm },
+    asset: XDU2300_ASSET,
     cost: { capexUSD: 295_000, installHours: 110, leadTimeWeeks: 26 }, source: 'vendor-datasheet',
-    links: [{ label: 'CoolChip CDU 2300 data sheet (PDF)', url: 'https://www.vertiv.com/493b1e/globalassets/shared/vertiv-coolchip-cdu-2300kw-data-sheet-sl-80005.pdf' }, { label: 'Vertiv CoolChip CDU', url: 'https://www.vertiv.com/en-us/products-catalog/thermal-management/high-density-solutions/vertiv-coolchip-cdu/' }],
-    notes: 'Datasheet: 2,300 kW @ 4 °C ATD, 2400 × 1200 × 1200 mm, 1,793 kg wet, 47.8 kW (≈ 2.1 % parasitic). Secondary flow 3,300 LPM (≈ 1.4 LPM/kW) and typical/idle power are estimates. Dims mapped w=2.4 (frontage), d=1.2, h=1.2 as printed — verify orientation against the drawing.',
-    ratings: [{ coolingKW: 2300, atdC: 4, flowLpm: 3300, note: '6-inch flanges; redundant pumps' }],
+    links: [{ label: 'CoolChip CDU 2300 data sheet (PDF)', url: 'https://www.vertiv.com/493b1e/globalassets/shared/vertiv-coolchip-cdu-2300kw-data-sheet-sl-80005.pdf' }, ...XDU2300_SOURCES],
+    notes: 'Rated 2,300 kW at 4 °C ATD. SL-80095 table 4.1 gives the dual-pump point of 3,400 L/min at 320 kPa, and the SimReady model defines the four top flange positions. Typical and idle electrical loads are estimates.',
+    ratings: [{ coolingKW: 2300, atdC: 4, flowLpm: XDU2300_PUMP_POINT.flowLpm, note: '6-inch flanges; dual-pump flow at 320 kPa external drop' }],
   }),
   cdu({
     id: 'coolit-chx2000', vendor: 'CoolIT', model: 'CHx2000', name: 'CoolIT CHx2000 (2,000 kW @ 5 °C ATD)',

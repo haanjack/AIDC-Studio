@@ -157,7 +157,9 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               <div>
                 <SelectField label={t('network.fabric.fabric')} value={so.fabric} options={SCALE_OUT_FABRICS.map((f) => ({ value: f, label: t(`network.fabricName.${f}`) }))} onChange={(v) => setSO({ fabric: v, switchCatalogId: FABRIC_SWITCH[v], loadBalancing: undefined })} />
                 <SelectField label={t('network.fabric.switch')} value={so.switchCatalogId} options={switchOptionsFor(so.fabric)} onChange={(v) => setSO({ switchCatalogId: v })} />
-                <SelectField label={<Term id="rail-optimized">{t('network.fabric.topology')}</Term>} value={so.topology} options={[{ value: 'rail-optimized', label: 'Rail-optimized' }, { value: 'fat-tree', label: 'Fat-tree' }, { value: 'leaf-spine', label: 'Leaf-spine' }]} onChange={(v) => setSO({ topology: v })} />
+                {so.accessPlacement === 'rack-top' && so.fabric !== 'drivenets-fse'
+                  ? <p className="hint">{t('network.fabric.rackTopTopology')}</p>
+                  : <SelectField label={<Term id="rail-optimized">{t('network.fabric.topology')}</Term>} value={so.topology} options={[{ value: 'rail-optimized', label: 'Rail-optimized' }, { value: 'fat-tree', label: 'Fat-tree' }, { value: 'leaf-spine', label: 'Leaf-spine' }]} onChange={(v) => setSO({ topology: v })} />}
                 <SelectField label={<Term id="ecmp">{t('network.fabric.lb')}</Term>} value={eta.class} options={lbOptions} onChange={(v) => setSO({ loadBalancing: v })} hint={t('network.fabric.lbHint')} />
               </div>
               <div>
@@ -166,7 +168,8 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                 <SelectField label={t('network.fabric.planesPerNic')} value={String(so.planesPerNic??1)} options={[1,2,4].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planesPerNic:Number(v)})} hint={t('network.fabric.planesPerNicHint')} />
                 <SelectField label={t('network.fabric.spineSwitch')} value={so.spineSwitchCatalogId??''} options={[{value:'',label:t('network.fabric.sameAsLeaf')},...switchOptionsFor(so.fabric).filter(o=>findCatalogItem(o.value)?.switch?.portGbps===findCatalogItem(so.switchCatalogId)?.switch?.portGbps)]} onChange={v=>setSO({spineSwitchCatalogId:v||undefined})} />
                 <NumberField label={<Term id="oversubscription">{t('network.fabric.oversub')}</Term>} unit=": 1" step={0.5} min={1} value={so.oversubscription} onChange={(v) => setSO({ oversubscription: v })} hint={traffic ? t('network.fabric.oversubHint', { n: traffic.minOversubscription }) : undefined} />
-                <SelectField label={t('network.fabric.leafPlacement')} value={normalizeLeafPlacement(so.leafPlacement)} options={[{ value: 'end-of-row', label: 'End-of-row' }, { value: 'mid-row', label: 'Mid-row' }, { value: 'tor', label: t('network.fabric.leafTor') }]} onChange={(v) => setSO({ leafPlacement: v })} />
+                <SelectField label={t('network.fabric.accessPlacement')} value={so.accessPlacement ?? 'saved'} options={(['saved', 'rack-top', 'management-top', 'switch-racks'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setSO({ accessPlacement: value === 'saved' ? undefined : value })} hint={t('network.fabric.accessLayoutHint')} />
+                {!so.accessPlacement && <SelectField label={t('network.fabric.leafPlacement')} value={normalizeLeafPlacement(so.leafPlacement)} options={[{ value: 'end-of-row', label: 'End-of-row' }, { value: 'mid-row', label: 'Mid-row' }, { value: 'tor', label: t('network.fabric.leafTor') }]} onChange={(v) => setSO({ leafPlacement: v })} />}
                 <SelectField label={<Term id="spine-placement">{t('network.fabric.spinePlacement')}</Term>} value={spineNow} options={PLACEMENTS.map((p) => ({ value: p, label: t(`network.spinePlacement.${p}`) }))} onChange={(v) => setSO({ spinePlacement: v, separateRoom: v === 'separate-room' })} hint={growthNote} />
               </div>
             </div>

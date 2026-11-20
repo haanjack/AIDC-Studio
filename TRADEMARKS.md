@@ -29,7 +29,7 @@ Other names may be trademarks of their respective owners. The owners' exact lega
 ## How AIDC Studio uses vendor names
 
 - **Names and public specifications only.** The catalog cites product names with factual values (power, dimensions, flow rates, port counts) taken from public datasheets and announcements. Every value carries a source tag (`public-spec`, `announced`, `estimate`, …).
-- **No vendor logos, product photos, card art, HMI screens or trade dress.** The 3D and 2D models are generic parametric shapes designed for AIDC Studio. A model labelled, for example, "GB300 NVL72-class rack" or "Helios-class rack" is a generic representation of the published dimensions. The vendor did not produce, review or endorse it.
+- Most 3D and 2D models are generic parametric shapes designed for AIDC Studio. The GB300 and XDU2300 reference exteriors are adapted from NVIDIA and Vertiv SimReady models licensed under CC BY 4.0. The asset credits identify the authors, sources and modifications. [Asset credits](apps/web/public/assets/CREDITS.json)
 - **No vendor documents.** Slides, manuals, videos and other vendor material are not included or redistributed. Where a planning rule follows a published reference design, the code cites the public document by title.
 - **No implied endorsement.** Layout templates and sample projects use generic names. A name such as "NVL72 scalable unit" describes the equipment class. It does not mean the vendor certified the layout.
 

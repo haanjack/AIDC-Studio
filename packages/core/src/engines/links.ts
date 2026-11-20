@@ -355,6 +355,15 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
       if (key === 'oob' && k < sws.length) return { u: sws[k].u, port: `U${sws[k].u}:mgmt0` };
       return { port: `MGMT${k + 1 - (key === 'oob' ? sws.length : 0)}` };
     }
+    if (key === 'oob') {
+      const mounted = unitsByRack.get(rack.id) ?? [];
+      const localManagement = mounted.some(unit => unit.fabricKey === 'oob' && unit.podId?.startsWith('rack-access:'));
+      const rackPorts = item.compute?.oobPorts ?? L.nodes;
+      if (localManagement && k >= rackPorts) {
+        const unit = mounted.filter(unit => unit.fabricKey !== 'oob')[k - rackPorts];
+        if (unit) return { u: unit.u, port: `U${unit.u}:mgmt0` };
+      }
+    }
     const index = plane ? slotsForPlane(L,plane,rack)[k] ?? L.nodes*L.perNode+k : k;
     const n = nicAt(rack, item, key, L, index);
     return { u: n.u, port: n.port };
@@ -489,7 +498,10 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
           a = takeNic(from, key, gbps, r.plane);
           const leaves = pick(to.id, key, ['leaf'], undefined, r.plane);
           const pod = leaves.filter((u) => u.podId !== undefined && u.podId === from.podId);
-          const leaf = (pod.length ? pod : leaves).find((u) => hasRoom(u, 'down', gbps)) ?? leaves.find((u) => hasRoom(u, 'down', gbps));
+          const candidates = pod.length ? pod : leaves;
+          const localManagement = key === 'oob' && from.id === to.id && candidates.some(unit => unit.podId?.startsWith('rack-access:'));
+          const sorted = localManagement ? [...candidates].sort((a, b) => cursor(a).down - cursor(b).down) : candidates;
+          const leaf = sorted.find((u) => hasRoom(u, 'down', gbps)) ?? leaves.find((u) => hasRoom(u, 'down', gbps));
           b = end(leaf, leaf ? takeOn(leaf, 'down', gbps) : '?');
         }
       } else {

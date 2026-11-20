@@ -1,6 +1,6 @@
 // r4 stream A0 — T2 (spec §4.4): buildHallPrims / shellPrims / hallDatums on the reference project, the synthetic POD fixture and a y-oriented copy.
 import { describe, expect, it } from 'vitest';
-import { analyzeProject, createNvidiaReferenceProject, type EquipmentInstance, type Hall, type Prim, type Project } from '../src/index.ts';
+import { analyzeProject, createNvidiaReferenceProject, TCS_CDU_FLANGE_TIER_ALLOWANCE_M, type EquipmentInstance, type Hall, type Prim, type Project } from '../src/index.ts';
 import { findCatalogItem } from '../src/catalog/catalog.ts';
 import { footprintRect } from '../src/model/geometry.ts';
 import { resolveBusways } from '../src/engines/powerPaths.ts';
@@ -156,7 +156,7 @@ describe('scene prims (T2): services', () => {
     }
   });
 
-  it('pipes: layout/pipes.ts network (row header at rackH + 0.22, r = DN / 2 + 5 mm), keepout-aware (no pipe AABB inside a column)', () => {
+  it('pipes: row header above the XDU2300 risers, with pipe radius DN / 2 + 5 mm and no overlap with columns', () => {
     // derived trays / busways (stored ones are only re-clipped by regeneration, which the layout validators require after a hall edit)
     const p: Project = { ...clone(ref), trays: undefined, busways: undefined };
     const hall = p.halls[0];
@@ -170,7 +170,7 @@ describe('scene prims (T2): services', () => {
     expect(hpPod.pipes).toEqual(hp0.pipes);
     const pipe = hp0.prims.find((x) => x.emitter === 'pipe' && x.meta?.part === 'row' && x.system === 'cdu-supply' && Math.abs(x.a.z - x.b.z) < 1e-9)!;
     const row = hp0.rows.find((r) => r.id === pipe.rowId)!;
-    expect(pipe.a.z).toBeCloseTo(2.3 + 0.22, 6);
+    expect(pipe.a.z).toBeCloseTo(2.3 + 0.22 + TCS_CDU_FLANGE_TIER_ALLOWANCE_M, 6);
     expect(pipe.halfW).toBeCloseTo(Number(pipe.meta!.dnMM) / 2000 + 0.005, 9);
     expect(pipe.halfW).toBeGreaterThan(PIPE_RADIUS_M); // DN150 row header (OD ≈ 0.16 m) — the old fixed OD 0.11 m is gone
     const mid = (row.a0 + row.a1) / 2;
@@ -276,7 +276,8 @@ describe('scene datums (§2.4 Hall.verticals)', () => {
     expect(d.ffl).toMatchObject({ z: 0, source: 'existing' });
     expect(d['rack-top']).toMatchObject({ z: rackH, source: 'derived' });
     expect(d.containment.z).toBeCloseTo(ref.containments[0].height, 9);
-    expect(d.pipe).toMatchObject({ z: rackH + 0.22, source: 'existing' });
+    expect(d.pipe).toMatchObject({ source: 'derived' });
+    expect(d.pipe.z).toBeCloseTo(rackH + 0.22 + TCS_CDU_FLANGE_TIER_ALLOWANCE_M, 6);
     expect(d.busway.z).toBeCloseTo(Math.min(hall.trayHeight - 0.22, rackH + 0.4), 9);
     expect(d.T1).toMatchObject({ z: hall.trayHeight, source: 'existing' });
     expect(d.T2.z).toBeCloseTo(hall.trayHeight + 0.35, 9);

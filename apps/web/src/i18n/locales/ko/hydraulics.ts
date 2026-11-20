@@ -45,5 +45,5 @@ export default {
  'hydraulics.missing':'회색: 순환 없음 또는 유효한 온도 없음','hydraulics.autoRange':'자동 범위 · 장비 곡선 추정값 사용',
  'hydraulics.unserved':'미제거 열부하',
  'hydraulics.noReadings':'이 모드에서 표시할 유효한 순환 결과가 없습니다.',
- 'hydraulics.cduPorts':'CDU 후면 TCS: 랙측 · 전면 회색 캡 FWS: 시설측 미배관',
+ 'hydraulics.cduPorts':'이 화면에는 랙측(TCS) 배관이 표시됩니다. 시설측(FWS) 회로는 전력·열수지에서 확인할 수 있습니다.',
 } satisfies Record<string,string>;

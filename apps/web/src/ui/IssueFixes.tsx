@@ -25,6 +25,19 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
     [analysis, project, hallId],
   );
   const b = report.budgets;
+  const access = useMemo(() => {
+    if (!analysis || !project.network.scaleOut.accessPlacement) return;
+    const equipment = new Map(project.equipment.filter(e => e.hallId === hallId).map(e => [e.id, e.catalogId]));
+    const top = (analysis.network.rackLoads ?? []).reduce((total, load) =>
+      total + (findCatalogItem(equipment.get(load.rackId) ?? '')?.category === 'gpu-rack' ? load.switches.reduce((sum, sw) => sum + sw.count, 0) : 0), 0);
+    let interRack = 0, maxM = 0;
+    for (const run of analysis.network.cableRuns) {
+      if (run.fromId === run.toId || (!equipment.has(run.fromId) && !equipment.has(run.toId))) continue;
+      interRack += run.count;
+      maxM = Math.max(maxM, run.lengthM);
+    }
+    return { top, interRack, maxM };
+  }, [analysis, project, hallId]);
   const raised = b.it.after !== b.it.before || b.liquid.after !== b.liquid.before || b.air.after !== b.air.before;
   const hallNames = (ids: string[]) => ids.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ');
   return (
@@ -33,6 +46,7 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
       <div className="hint" style={{ marginTop: 4 }}>
         {t('autosize.report.counts', { pods: report.pods, cduPlaced: report.cdus.placed, cduRequired: report.cdus.required, crahPlaced: report.crahs.placed, crahRequired: report.crahs.required, net: report.networkRacks, w: fmt1(report.hall.width), d: fmt1(report.hall.depth) })}
       </div>
+      {access && <p className="hint" data-access-plan-summary>{t('network.fabric.accessPlanSummary', { top: fmtInt(access.top), cables: fmtInt(access.interRack), reach: fmt1(access.maxM) })}</p>}
       {(report.hall.beforeWidth !== report.hall.width || report.hall.beforeDepth !== report.hall.depth) && (
         <div className="hint" data-hall-envelope-change>{t('autosize.report.envelope', { mode: t(`autosize.report.envelope.${report.hall.mode}`), w0: fmt1(report.hall.beforeWidth), d0: fmt1(report.hall.beforeDepth), w1: fmt1(report.hall.width), d1: fmt1(report.hall.depth) })}</div>
       )}

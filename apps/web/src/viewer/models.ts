@@ -186,7 +186,7 @@ function mechModel(item: CatalogItem): EquipmentModel {
   }
   parts.push({geometry:mergeGeometries(relief),material:mat('mech-relief',()=>new THREE.MeshStandardMaterial({color:0x8f969e,roughness:.5,metalness:.45})),tint:false,castShadow:true});
   if (kind === 'cdu') {
-    for(const port of cduLocalPorts(item.dims)){
+    for(const port of cduLocalPorts(item.dims,item.cdu?.pipeConnections)){
       const height=port.tip.z-port.base.z,g=new THREE.CylinderGeometry(port.radiusM,port.radiusM,height,16);
       g.translate(port.base.x,port.base.z+height/2,-port.base.y);g.userData.cduPort=port;
       parts.push({geometry:g,material:mat(`cdu-${port.id}`,()=>new THREE.MeshStandardMaterial({color:port.circuit==='fws'?'#87939f':port.direction==='supply'?'#216dcc':'#c52f32',roughness:.3,metalness:.4})),tint:false,castShadow:false});
@@ -248,18 +248,21 @@ export function fetchGltf(url: string): Promise<GLTF | null> {
 
 /**
  * Bake a GLTF scene into parts, merged per material and fitted to the catalog footprint
- * (X/Z scaled to catalog width/depth, native height kept, base at y = 0).
+ * (X/Z scaled to catalog width/depth, base at y = 0). A reference exterior
+ * can keep its authored metre frame so the GLB and USD versions align on a switch.
  */
-export function modelFromGltf(gltf: GLTF, item: CatalogItem): EquipmentModel {
+export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFrame = false): EquipmentModel {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(scene);
   const size = bounds.getSize(new THREE.Vector3());
   const sx = size.x > 1e-3 ? item.dims.w / size.x : 1;
   const sz = size.z > 1e-3 ? item.dims.d / size.z : 1;
-  const norm = new THREE.Matrix4()
-    .makeScale(sx, 1, sz)
-    .multiply(new THREE.Matrix4().makeTranslation(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2));
+  const norm = new THREE.Matrix4();
+  if (!preserveReferenceFrame) {
+    norm.makeScale(sx, 1, sz)
+      .multiply(new THREE.Matrix4().makeTranslation(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2));
+  }
 
   const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
   scene.traverse((o) => {

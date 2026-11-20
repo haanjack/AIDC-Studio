@@ -1,7 +1,7 @@
 # AIDC Studio — native release package
 
 Each archive contains the built web app, compiled server and production dependencies. The server edition
-runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime. [Downloads and checksums](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.3)
+runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime. [Downloads and checksums](https://github.com/haanjack/AIDC-Studio/releases/latest)
 
 ## Windows / Linux — desktop edition (recommended)
 

@@ -2,6 +2,7 @@ import { applyExpertCabling } from './cabling.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { switchesPerNetworkRack } from '../layout/estimates.ts';
 import { detectRowGroups } from '../layout/rows.ts';
+import { rackTopUnits } from '../layout/rackContents.ts';
 import { trunkSleeveSpot } from '../layout/trunkSleeves.ts';
 import { manhattan } from '../model/geometry.ts';
 import type {
@@ -560,6 +561,7 @@ function fabricAnalysis(plan: FabricPlan, name: string): FabricAnalysis {
   }
   const total = plan.leaves + plan.spines + plan.cores;
   const upper = plan.spines + plan.cores;
+  const dedicatedLeaves = [...plan.leavesByPod].reduce((count, [pod, leaves]) => pod.startsWith('rack-access:') ? count : count + leaves, 0);
   return {
     name,
     fabric: plan.fabric,
@@ -572,7 +574,7 @@ function fabricAnalysis(plan: FabricPlan, name: string): FabricAnalysis {
     // DDC behaves as one distributed chassis (cells sprayed NCP → NCF → NCP): report a single logical hop
     maxHops: plan.kind === 'ddc' ? 1 : plan.tiers === 1 ? 1 : plan.tiers === 2 ? 3 : 5,
     powerKW: plan.leaves * (plan.sw.power?.nameplateKW ?? 0) + upper * (ssw.power?.nameplateKW ?? 0),
-    racksNeeded: (plan.leaves > 0 ? Math.ceil(plan.leaves / switchesPerNetworkRack(plan.sw)) : 0) + (upper > 0 ? Math.ceil(upper / switchesPerNetworkRack(ssw)) : 0),
+    racksNeeded: Math.ceil(dedicatedLeaves / switchesPerNetworkRack(plan.sw)) + Math.ceil(upper / switchesPerNetworkRack(ssw)),
     topology: plan.topology,
     linkGbps: plan.linkGbps,
     links: plan.links,
@@ -994,6 +996,14 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const { project } = ctx;
   const net = project.network;
   const so = net.scaleOut;
+  const localScaleOut = so.accessPlacement === 'rack-top' && so.fabric !== 'drivenets-fse';
+  const localManagement = so.accessPlacement === 'rack-top' || so.accessPlacement === 'management-top';
+  const rackScope = (rack: Placed) => `rack-access:${rack.e.id}`;
+  const managementScope = (rack: Placed) => localManagement && rack.item.category === 'gpu-rack' ? rackScope(rack) : podKey(rack.e);
+  const minimumLocalOob = (item: CatalogItem) => {
+    const count = item.rackComposition?.managementSwitches ?? 1;
+    return Number.isInteger(count) && count > 0 ? count : 1;
+  };
   const direct = !scope.skipScaleOut && net.directCompute && ctx.placed.some(({e})=>e.hallId===net.directCompute!.hallId) ? net.directCompute : undefined;
   const notes: string[] = [];
   const planes = physicalPlaneCount(so.planes);
@@ -1011,6 +1021,15 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const resolveSwitch = (id: string, fabric: FabricTech): CatalogItem => resolveSwitchItem(id, fabric);
 
   const soSw = resolveSwitch(so.switchCatalogId, so.fabric);
+  const scaleOutEndpoints = direct || scope.skipScaleOut ? new Map<string, EndpointLinks[]>() : collectEndpoints(ctx, 'scale-out', soSw.switch?.portGbps ?? 800, planes);
+  if (localScaleOut) {
+    const endpoints = [...scaleOutEndpoints.values()].flat();
+    scaleOutEndpoints.clear();
+    for (const endpoint of endpoints) scaleOutEndpoints.set(rackScope(endpoint.rack), [endpoint]);
+    notes.push('Rack-top scale-out uses a rack-local leaf group on each plane. Leaf uplinks connect to the spine in dedicated switch racks.');
+  } else if (so.accessPlacement === 'rack-top') {
+    notes.push('DriveNets FSE uses its dedicated switch-rack fabric. Rack-top placement applies to management only.');
+  }
   const soSpineId = so.spineSwitchCatalogId ?? FABRIC_SPINE_SWITCH[so.fabric];
   const soSpineSw = soSpineId ? resolveSwitch(soSpineId, so.fabric) : undefined;
   const soOpts: SizeOpts = {
@@ -1020,9 +1039,9 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     spineSw: soSpineSw,
     oversubscription: so.oversubscription,
     tiers: so.tiers,
-    topology: so.topology,
-    endpointsByPod: direct||scope.skipScaleOut ? new Map() : collectEndpoints(ctx, 'scale-out', soSw.switch?.portGbps ?? 800, planes),
-    rails,
+    topology: localScaleOut ? 'leaf-spine' : so.topology,
+    endpointsByPod: scaleOutEndpoints,
+    rails: localScaleOut ? 1 : rails,
   };
   const soPlans = Array.from({ length: planes }, (_, index) => {
     let plan = sizeFabric(soOpts);
@@ -1057,7 +1076,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       const ports = p.item.compute?.oobPorts ?? (p.item.category === 'mgmt-rack' ? 8 : FACILITY_ENDPOINT_CATEGORIES.has(p.item.category) ? 1 : 0);
       const ep = endpointLinks(p, ports, 1, oobSw.switch?.portGbps ?? 1);
       if (!ep) continue;
-      const k = podKey(p.e);
+      const k = managementScope(p);
       const arr = oobBase.get(k);
       if (arr) arr.push(ep);
       else oobBase.set(k, [ep]);
@@ -1068,7 +1087,14 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const switchesEst = soPlans.reduce((sum, p) => sum + p.leaves + p.spines + p.cores, 0) + fePre.leaves + fePre.spines + (stPlan ? stPlan.leaves + stPlan.spines : 0);
   const extraSwitchesEst = [...(scope.oobExtraSwitches?.values() ?? [])].reduce((s, n) => s + n, 0);
   const oobEndpointsEst = [...oobBase.values()].flat().reduce((s, e) => s + e.links, 0) + switchesEst + extraSwitchesEst;
-  const oobLeavesEst = net.oob.enabled ? Math.ceil(oobEndpointsEst / (oobSw.switch?.ports ?? 48)) : 0;
+  const oobPortsPerLeaf = oobSw.switch?.ports ?? 48;
+  const oobLeavesEst = net.oob.enabled ? (localManagement
+    ? [...oobBase.entries()].reduce((total, [key, endpoints]) => {
+      const leaves = Math.ceil(endpoints.reduce((sum, endpoint) => sum + endpoint.links, 0) / oobPortsPerLeaf);
+      return total + (key.startsWith('rack-access:') ? Math.max(leaves, minimumLocalOob(endpoints[0].rack.item)) : leaves);
+    }, 0)
+      + Math.ceil((switchesEst + extraSwitchesEst) / oobPortsPerLeaf)
+    : Math.ceil(oobEndpointsEst / oobPortsPerLeaf)) : 0;
   // autosize v2 2차: a scope without any front-end port (e.g. NPU racks whose hosts sit outside the hall, no services racks) has no front-end
   // fabric to aggregate the OOB leaves on — their uplinks go to the site management network (not modelled) instead of counting as unconnected
   const hasFrontend = [...feEndpoints.values()].some((eps) => eps.length > 0);
@@ -1094,7 +1120,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const computePods = new Set<string>();
   for (const [pod, list] of ctx.byPod) if (list.some((p) => p.item.category === 'gpu-rack')) computePods.add(pod);
   const leafPolicy = normalizeLeafPlacement(so.leafPlacement);
-  const torRequested = leafPolicy === 'tor';
+  const torRequested = !so.accessPlacement && leafPolicy === 'tor';
   const torMode = torRequested && isHgxType(ctx.gpuRack);
   if (torRequested && !torMode) notes.push(`리프 위치 'tor'는 HGX형 랙(노드 = 스케일업 도메인)에만 적용됩니다 — ${ctx.gpuRack?.name ?? 'NVL72급 랙'}은 'mid-row'(포드 네트워크 랙)로 대체합니다.`);
   const spinePolicy = normalizeSpinePlacement(so.spinePlacement);
@@ -1115,6 +1141,21 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       hosts.push({ rack: p, ru: 0, kw: 0, ruCap: spare, kwCap: TOR_KW_CAPACITY, entries: [], tor: true });
     }
     notes.push(`ToR: HGX형 컴퓨트 랙의 여유 U(랙당 ${torSpareRU(ctx.gpuRack!)}U, 추정)에 스케일아웃 리프를 배치합니다 — 노드↔리프 링크는 랙 내 DAC.`);
+  }
+  const rackTopHosts = new Map<string, Host>();
+  if (localManagement) {
+    const slotCapacity = new Map<CatalogItem, number>();
+    for (const rack of ctx.placed) {
+      if (rack.item.category !== 'gpu-rack') continue;
+      let units = slotCapacity.get(rack.item);
+      if (units === undefined) {
+        units = rackTopUnits(rack.item, findCatalogItem);
+        slotCapacity.set(rack.item, units);
+      }
+      const host: Host = { rack, ru: 0, kw: 0, ruCap: units, kwCap: rack.item.meta?.heliosRackTop === true ? 12 : TOR_KW_CAPACITY, entries: [], tor: true };
+      rackTopHosts.set(rackScope(rack), host);
+      hosts.push(host);
+    }
   }
   const unplaced: NonNullable<NetworkAnalysis['unplacedSwitches']> = [];
 
@@ -1174,6 +1215,10 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   };
 
   const leafCandidates = (plan: FabricPlan, pod: string): Host[] => {
+    if (pod.startsWith('rack-access:')) {
+      const host = rackTopHosts.get(pod);
+      return host ? [host] : [];
+    }
     const aux = ['frontend', 'mixed', 'storage', 'oob'];
     const preferred =
       plan.key === 'scale-out'
@@ -1229,10 +1274,12 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       const oobEndpoints = new Map<string, EndpointLinks[]>();
       for (const [k, v] of oobBase) oobEndpoints.set(k, [...v]);
       for (const h of hosts) {
-        const n = h.entries.reduce((s, e) => s + e.count, 0) + (oobInHost.get(h) ?? 0);
+        // Rack-local management leaves are administered via their uplinks.
+        // Their own management ports must not be wired back onto the leaf.
+        const n = h.entries.reduce((s, e) => s + e.count, 0) + (localManagement && h.tor ? 0 : (oobInHost.get(h) ?? 0));
         const ep = endpointLinks(h.rack, n, 1, oobSw.switch?.portGbps ?? 1);
         if (!ep) continue;
-        const k = podKey(h.rack.e);
+        const k = managementScope(h.rack);
         const arr = oobEndpoints.get(k);
         if (arr) arr.push(ep);
         else oobEndpoints.set(k, [ep]);
@@ -1241,12 +1288,20 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         const rack = ctx.placed.find((p) => p.e.id === rackId);
         const ep = rack ? endpointLinks(rack, n, 1, oobSw.switch?.portGbps ?? 1) : null;
         if (!rack || !ep) continue;
-        const k = podKey(rack.e);
+        const k = managementScope(rack);
         const arr = oobEndpoints.get(k);
         if (arr) arr.push(ep);
         else oobEndpoints.set(k, [ep]);
       }
       oobPlan = sizeFabric({ key: 'oob', fabric: net.oob.fabric, sw: oobSw, oversubscription: 1, tiers: 'auto', topology: 'leaf-spine', endpointsByPod: oobEndpoints, rails: 1, kind: 'clos' });
+      for (const [key, host] of rackTopHosts) {
+        const count = oobPlan.leavesByPod.get(key) ?? 0;
+        const minimum = minimumLocalOob(host.rack.item);
+        if (count > 0 && count < minimum) {
+          oobPlan.leavesByPod.set(key, minimum);
+          oobPlan.leaves += minimum - count;
+        }
+      }
       tagPlan(oobPlan, scope.auxSuffix);
       for (const [pod, n] of oobPlan.leavesByPod) place(oobPlan, 'leaf', pod, n, leafCandidates(oobPlan, pod));
       const now = new Map(hosts.map((h) => [h, oobCount(h)] as const));
@@ -1296,7 +1351,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         continue;
       }
       const sorted = [...eps].sort((a, b) => a.rack.e.tag.localeCompare(b.rack.e.tag));
-      const railSpread = plan.key === 'scale-out' && plan.topology === 'rail-optimized' && !(torMode && plan.key === 'scale-out');
+      const railSpread = plan.key === 'scale-out' && plan.topology === 'rail-optimized' && !torMode;
       if (railSpread) {
         // fix v2 2차 (QA B2/B3): leaf i of the pod (rack-tag order, then top-down — links.ts SwitchUnit.rail) serves rail i mod R;
         // each endpoint's links are split per rail over the racks holding that rail's leaves, capped at their free downlinks
@@ -1345,7 +1400,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
             addRun(plan, 'endpoint-leaf', ep.rack, x.h.rack, ep.gbps, take);
             left -= take;
           }
-          if (left > 0 && plan.key === 'oob' && !podless) {
+          if (left > 0 && plan.key === 'oob' && !podless && !pod.startsWith('rack-access:')) {
             // qa-autosize v2 2차: pod-less facility endpoints (CRAHs / CDUs) take the nearest OOB leaf first, which can use up the last ports
             // of a pod's own leaves (1–5 links left over in 8 / 16-DU halls) — spill the rest to the nearest other OOB leaf of the scope
             const own = new Set(leafHosts.map((x) => x.h));
@@ -1522,7 +1577,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     plans,
     switchKW,
     notes,
-    effectivePlacement: { leaf: torMode ? 'tor' : torRequested ? 'mid-row' : leafPolicy, spine: effectiveSpine },
+    effectivePlacement: { leaf: torMode || localScaleOut ? 'tor' : torRequested || leafPolicy === 'tor' ? 'mid-row' : leafPolicy, spine: effectiveSpine },
     analysis: {
       fabrics,
       cableRuns,

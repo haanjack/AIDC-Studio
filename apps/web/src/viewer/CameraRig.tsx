@@ -23,7 +23,7 @@ import { shortcutKeys, useShortcuts } from '../app/shortcuts.ts';
 import { hallCameraViews, hallViewKey } from '../app/hallViewCache.ts';
 
 export interface RigHandle {
-  focus(id: string,view?:'front'): void;
+  focus(id: string, view?: 'front' | 'rear'): void;
   flyTo(pose: Partial<CameraPose>, dur?: number): void;
   getPose(): CameraPose;
 }
@@ -467,11 +467,17 @@ export function CameraRig({
   }, [gl, camera, scene]);
 
   rigRef.current = {
-    focus(id: string,view?:'front') {
+    focus(id: string, view?: 'front' | 'rear') {
       const e = project.equipment.find((q) => q.id === id);
       if (!e||e.hallId!==hall.id) return;
       const item = findCatalogItem(e.catalogId);
-      if(view==='front'&&item){const pose=rackFrontView(e,item.dims,size.width/Math.max(1,size.height),camera instanceof THREE.PerspectiveCamera?camera.fov:45);goTo(P(pose.position.x,pose.position.y,pose.position.z),P(pose.target.x,pose.target.y,pose.target.z),.8);frontNear.current=pose.near;if(controls.current)controls.current.maxPolarAngle=Math.PI/2;return;}
+      if (view && item) {
+        const pose = rackFrontView(e, item.dims, size.width / Math.max(1, size.height), camera instanceof THREE.PerspectiveCamera ? camera.fov : 45, view);
+        goTo(P(pose.position.x,pose.position.y,pose.position.z), P(pose.target.x,pose.target.y,pose.target.z), .8);
+        frontNear.current = pose.near;
+        if (controls.current) controls.current.maxPolarAngle = Math.PI / 2;
+        return;
+      }
       const d = item?.dims.d ?? 1.2;
       const h = item?.dims.h ?? 2;
       const base=e.elevation??0;

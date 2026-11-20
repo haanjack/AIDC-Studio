@@ -120,7 +120,7 @@ function analyzeProjectInner(project: Project): ProjectAnalysis {
     summary: {
       halls: project.halls.length,
       racks,
-      gpuRacks: p.ctx.placed.filter((x) => x.item.category === 'gpu-rack').length,
+      gpuRacks: p.ctx.placed.filter((x) => x.item.category === 'gpu-rack' && typeof x.e.meta?.computeSlot !== 'string').length,
       gpus: p.ctx.gpus,
       acceleratorChips: p.ctx.acceleratorChips,
       itMW: p.power.itDesignKW / 1000,

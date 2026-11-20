@@ -7,7 +7,9 @@ import type { ThermalMetrics } from '@aidc/thermal';
 /** i18n key of an equipment category label (fix v2 2차: the Korean-only CATEGORY_LABEL map showed in the EN UI). */
 export const categoryLabelKey = (c: EquipmentCategory | string) => `layout.cat.${c}`;
 
-export const PLACEABLE: EquipmentCategory[] = ['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack', 'cdu', 'crah', 'rpp', 'ups', 'battery', 'transformer', 'generator', 'chiller', 'dry-cooler'];
+const PLACEABLE: EquipmentCategory[] = ['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack', 'cdu', 'crah', 'rpp', 'ups', 'battery', 'transformer', 'generator', 'chiller', 'dry-cooler'];
+export const isPlaceable = (item: Pick<CatalogItem, 'asset' | 'category'>) =>
+  PLACEABLE.includes(item.category) || item.asset?.parametricDetail === 'orw-frame';
 
 /** Options from the EFFECTIVE catalog (builtin ∪ library ∪ project extensions published by the store). */
 export const catalogOptions = (cats: EquipmentCategory[]) => catalogItems().filter((c) => cats.includes(c.category)).map((c) => ({ value: c.id, label: c.name }));

@@ -9,6 +9,8 @@ export const viewerStatus = {
   quality: 'balanced',
   glbPending: 0,
   glbLoaded: 0,
+  usdPending: 0,
+  usdLoaded: 0,
   drawCalls: 0,
   triangles: 0,
   renderer: '',

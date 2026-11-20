@@ -1,6 +1,7 @@
 import type { RackModel } from '../compose.ts';
+import type { CatalogItem } from '../../model/types.ts';
 import { NEUTRAL_REFERENCE_BASIS } from '../../standards/registry.ts';
-import { D, E, std, U, V } from './std-helpers.ts';
+import { D, E, itemSpecStatus, std, U, V } from './std-helpers.ts';
 
 /**
  * Rack enclosures as composer rack models (stream B / P2; proposal §3.1, P0 impacts box).
@@ -12,6 +13,8 @@ import { D, E, std, U, V } from './std-helpers.ts';
  */
 
 const F = NEUTRAL_REFERENCE_BASIS.frame;
+export const ORW_RACK_DIMS = { w: 1.2, d: 1.219, h: 2.39 };
+export const ORW_RACK_MOUNTING = { rack: 'orw', unitPitchMm: 48, heightUnits: 44, usableUnits: 44 } as const;
 
 const eiaNotes = (u: number, w: number) =>
   `Generic 19-inch cabinet, ${u}U, ${w * 1000} × 1200 mm. Unit pitch 44.45 mm (the EIA-310 value as cited in the rack base specification); footprint, height, empty mass and price are planning estimates.`;
@@ -130,10 +133,10 @@ export const RACK_MODEL_DATA: RackModel[] = [
   },
   {
     id: 'rack-orw', vendor: 'Generic', model: 'Wide OU rack, 44 OU', name: 'Wide OU rack (44 OU, 1200 × 1219 mm)',
-    dims: { w: 1.2, d: 1.219, h: 2.39 }, weightKg: 400, rackUnits: 44, clearance: { front: 1.2, rear: 0.9, sides: 0 }, form: 'orw-double-wide',
+    dims: ORW_RACK_DIMS, weightKg: 400, rackUnits: ORW_RACK_MOUNTING.usableUnits, clearance: { front: 1.2, rear: 0.9, sides: 0 }, form: 'orw-double-wide',
     cost: { capexUSD: 25_000, installHours: 16, leadTimeWeeks: 12 }, source: 'open-standard',
     notes: 'Released wide-rack base and design specifications V1.0.0: 2390 × 1200 × 1219 mm nominal, 44 OU / 47 RU, 48 V busbar datum 802.59 mm, IT input 51 V (46–52 V), payload 4700 kg minimum with allowable support bracing (excluding the frame; the unbraced rating was not evaluated), 125 kg per IT support shelf set, no casters (forklift / pallet / AGV base, M18 bolt-down), HAC seal plane 1068 mm from the front face or flush with the rear face. No busbar rating is stated. Empty-frame mass and price are estimates.',
-    formFactor: { rack: 'orw', unitPitchMm: 48, heightUnits: 44, usableUnits: 44, supportsMixedPitch: true, implementation: 'orw-meta-design@1.0.0', payloadKg: 4700, payloadExcludesFrame: true, itShelfKgPerSet: 125 },
+    formFactor: { ...ORW_RACK_MOUNTING, supportsMixedPitch: true, implementation: 'orw-meta-design@1.0.0', payloadKg: 4700, payloadExcludesFrame: true, itShelfKgPerSet: 125 },
     rackPower: { interface: 'dc-busbar', nominalV: 51, rangeV: [46, 52] },
     standards: [std('orw-base@1.0.0', 'open-spec', 'rack', 'verified'), std('orw-meta-design@1.0.0', 'open-spec', 'rack', 'verified', { note: 'design specification whose ratings apply' })],
     paramSources: {
@@ -152,3 +155,20 @@ export const RACK_MODEL_DATA: RackModel[] = [
     meta: { busbarDatumMm: 802.59, innerVerticalsMm: 1094.44, casters: false, base: 'forklift / pallet / AGV base, M18 bolt-down', payloadRequiresBracing: true, hacSealPlaneMm: 1068, itShelfStaticEndLoadKg: 78, busbarRating: 'not stated' },
   },
 ];
+
+const orw = RACK_MODEL_DATA.find(rack => rack.id === 'rack-orw')!;
+export const ORW_FRAME_CATALOG: CatalogItem = {
+  ...orw,
+  id: 'orw-meta-frame',
+  category: 'other',
+  vendor: 'OCP · Meta / Rittal',
+  model: 'Open Rack Wide · Meta design',
+  name: 'Open Rack Wide · empty Meta frame (44 OU)',
+  description: 'Empty Open Rack Wide enclosure with 48 mm mounting pitch and a forklift base. Place the frame to reserve floor space or select Wide OU rack in the rack composer to install equipment.',
+  specStatus: itemSpecStatus(orw.standards),
+  asset: { parametricDetail: 'orw-frame', color: '#717a82' },
+  links: [
+    { label: 'OCP Open Rack Wide Meta Design 1.0.1', url: 'https://www.opencompute.org/documents/open-rack-wide-orw-meta-design-specification-v1-0-1-final-pdf' },
+    { label: 'OCP ORW design collateral (STEP and drawings)', url: 'https://www.opencompute.org/documents/ocp-orw-meta-design-specification-v1-0-0-additional-collateral-20260417-zip/' },
+  ],
+};

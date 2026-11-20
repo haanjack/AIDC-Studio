@@ -569,7 +569,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 }
 .project-gpu-example { display: grid; gap: 8px; }
 .project-gpu-example .field, .project-gpu-example .hint { margin: 0; }
-.project-gpu-example [data-project-gpu-count] { grid-template-columns: minmax(0, 1fr); }
+.project-gpu-example :is([data-project-example], [data-project-gpu-count]) { grid-template-columns: minmax(0, 1fr); }
 .project-gpu-example .hint { overflow-wrap: anywhere; line-height: 1.5; }
 .project-identity .field.wide { grid-template-columns: minmax(0, 1fr) minmax(0, 3.3fr); column-gap: 16px; }
 .ipmap { position: relative; }
@@ -1312,8 +1312,11 @@ input.dwg-search { width: 100%; }
 .workspace-sticky-header{position:sticky;top:-12px;z-index:24;background:var(--bg-panel);padding:12px 0 8px;margin-top:-12px;margin-bottom:16px;border-bottom:1px solid var(--border);isolation:isolate}
 .workspace-sticky-header>.tabs[role=tablist]{margin:0;flex-wrap:wrap;overflow:visible}
 .workspace-sticky-header+.workload-workspace{min-width:0}
-.su-main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,.8fr);gap:24px}
+.su-main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,.8fr);grid-template-areas:"platform preview" "edit preview";column-gap:24px}
+.su-platform{grid-area:platform}.su-edit{grid-area:edit}.su-preview{grid-area:preview}
 .su-main>div,.su-preview{min-width:0}.su-preview{align-self:start;position:sticky;top:16px}.su-preview svg{max-width:100%;height:auto}
+.su-preview>.rack-blueprint{max-width:100%;height:auto!important}
+.su-preview>.seg{margin-bottom:8px}
 .su-service{border:0;border-top:1px solid var(--border);margin:16px 0;padding:12px 0}.su-service legend{padding:0 8px 0 0;font-weight:600}.su-server-spec{padding:12px 0;border-bottom:1px solid var(--border)}
 .su-total{border-top:1px solid var(--border);padding:14px 0}.workflow-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 0;background:var(--bg-panel)}
 .dc-overview table{width:100%;table-layout:fixed;border-collapse:collapse}.dc-overview th,.dc-overview td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.dc-overview th:first-child{width:20%}.dc-overview th:last-child{width:120px}.dc-overview small{display:block;color:var(--text-muted);margin-top:5px}
@@ -1321,7 +1324,11 @@ input.dwg-search { width: 100%; }
 .energy-assumptions-notice,.catalog-provenance-notice,.hydraulic-remedies{padding:10px 0;line-height:1.6;border-top:1px solid var(--border)}
 .workload-workspace:not([data-workload-view=jobs]) #workload-jobs,.workload-workspace:not([data-workload-view=parameters]) #workload-parameters,.workload-workspace:not([data-workload-view=results]) #workload-results,.workload-workspace:not([data-workload-view=calibration]) #workload-calibration,.workload-workspace:not([data-workload-view=sizing]) #workload-sizing{display:none}
 .workload-workspace[data-workload-view=calibration] .workload-hardware,.workload-workspace[data-workload-view=sizing] .workload-hardware,.workload-workspace:not([data-workload-view=results]) .workload-method{display:none}
-@media(max-width:1000px){.su-main{grid-template-columns:minmax(0,1fr)}.su-preview{position:static;max-width:460px;grid-row:1}.dc-overview th:last-child{width:85px}}
+@media(max-width:1000px){.su-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"platform" "preview" "edit";row-gap:16px}.su-preview{position:static;max-width:460px}.dc-overview th:last-child{width:85px}}
+@media (max-width: 700px) {
+  [data-compute-platform-picker] .field { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; }
+  [data-compute-platform-picker] select { width: 100%; min-height: 36px; }
+}
 .energy-actions{gap:8px;margin:12px 0}
 .energy-inputs{padding:12px 0;border-top:1px solid var(--border)}
 .energy-inputs>summary{cursor:pointer;font-weight:600;line-height:1.6}

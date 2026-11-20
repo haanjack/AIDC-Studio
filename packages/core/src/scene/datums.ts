@@ -91,6 +91,7 @@ export function hallDatums(hall: Hall, prims: readonly Prim[], verticals: HallVe
   let contTop = -Infinity;
   let chimneyTop = -Infinity;
   let hasPipe = false;
+  let supplyHeaderZ: number | undefined;
   let hasLight = false;
   for (const p of prims) {
     switch (p.emitter) {
@@ -106,6 +107,7 @@ export function hallDatums(hall: Hall, prims: readonly Prim[], verticals: HallVe
         break;
       case 'pipe':
         hasPipe = true;
+        if (p.system === 'cdu-supply' && p.meta?.part === 'row') supplyHeaderZ = p.a.z;
         break;
       case 'light':
         hasLight = true;
@@ -125,8 +127,9 @@ export function hallDatums(hall: Hall, prims: readonly Prim[], verticals: HallVe
     let top = -Infinity;
     for (const t of rv.tiers) {
       if (t.kind === 'pipe' && !hasPipe && !rv.explicitTiers) continue;
-      push(t.id, t.z, tierLabel(t), t.source);
-      if (t.kind !== 'light') top = Math.max(top, t.z + (t.kind === 'tray' ? t.heightM : t.heightM / 2));
+      const z = t.kind === 'pipe' && !rv.explicitTiers ? supplyHeaderZ ?? t.z : t.z;
+      push(t.id, z, tierLabel(t), z === t.z ? t.source : 'derived');
+      if (t.kind !== 'light') top = Math.max(top, z + (t.kind === 'tray' ? t.heightM : t.heightM / 2));
     }
     if (Number.isFinite(top)) push('top-clearance', top + rv.topClearanceM, 'MIN. HEADROOM ABOVE SERVICES', rv.topClearanceSource);
   }

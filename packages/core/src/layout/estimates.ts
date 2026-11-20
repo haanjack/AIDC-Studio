@@ -20,24 +20,24 @@ export function switchesPerNetworkRack(sw: CatalogItem, rack: CatalogItem = getC
  * Same math as the network engine (engines/radix.ts): optional `gpuRack` adds rail rounding and breakout so the
  * generator reserves the racks the engine will actually fill (identical to v0.1 for the GB300 + Q3400 reference).
  */
-export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1): { leaves: number; downPerLeaf: number; upPerLeaf: number } {
+export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1, rackLocal = false): { leaves: number; downPerLeaf: number; upPerLeaf: number } {
   const planes = physicalPlaneCount(planeCount);
   const b = nicPlaneCount(planesPerNic);
   const k = sw.switch?.ports ?? 64;
   const c = gpuRack?.compute;
   const rails = c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1;
   const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
-  const r = sizeFabricFromCounts({ portsPerPod: endpoints * b / planes, pods: 1, rails: Math.max(1, Math.floor(rails * b / planes)), k, oversubscription, breakout });
+  const r = sizeFabricFromCounts({ portsPerPod: endpoints * b / planes, pods: 1, rails: rackLocal ? 1 : Math.max(1, Math.floor(rails * b / planes)), k, oversubscription, breakout });
   return { leaves: r.leaves * planes, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf };
 }
 
 /** Spine + core switches for `pods` pods of `endpointsPerPod` endpoint ports (auto tiers; engines/radix.ts). */
-export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
+export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
   const planes = physicalPlaneCount(planeCount);
   const b = nicPlaneCount(planesPerNic), spineK = spineSw.switch?.ports ?? sw.switch?.ports ?? 64;
   const k = sw.switch?.ports ?? 64;
   const c = gpuRack?.compute;
-  const rails = Math.max(1, Math.floor((c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1) * b / planes));
+  const rails = rackLocal ? 1 : Math.max(1, Math.floor((c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1) * b / planes));
   const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
   let r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout });
   if (joined && r.tiers >= 2) {

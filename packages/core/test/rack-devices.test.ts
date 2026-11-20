@@ -33,6 +33,35 @@ it('transforms the same generic body through rack rotation and elevation without
  }
 });
 
+it.each([
+ ['dell-xe9785l-mi355x-8x', 'OU', 3, .537, 1.04795, .1405],
+ ['hpe-xd685-mi355x-8x', 'U', 5, .448, 1.049, .2177],
+ ['supermicro-as4126gs-mi355x-8x', 'U', 4, .449, .89535, .174],
+] as const)('uses the published server body and rack units for %s', (id, unit, units, width, depth, height) => {
+ const rack = findCatalogItem(id)!;
+ const map = rackSlotMap(rack, undefined, findCatalogItem);
+ const servers = rackDeviceLayout(rack, map, findCatalogItem).devices.filter(device => device.kind === 'server');
+ expect(map.unit).toBe(unit);
+ expect(rack.compute?.gpus).toBe(64);
+ expect(servers).toHaveLength(8);
+ for (const server of servers) {
+  expect(server.slot.units).toBe(units);
+  expect(server.widthM).toBeCloseTo(width);
+  expect(server.depthM).toBeCloseTo(depth);
+  expect(server.heightM).toBeCloseTo(height);
+ }
+});
+
+it('uses the lower six units for Dell power shelves while preserving the eight MI355X servers', () => {
+ const rack = findCatalogItem('dell-xe9785l-mi355x-8x')!;
+ const map = rackSlotMap(rack, undefined, findCatalogItem);
+ const shelves = map.slots.filter(slot => slot.category === 'power-shelf');
+ expect(shelves.map(slot => slot.uStart).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+ expect(shelves.every(slot => slot.units === 1 && slot.model.includes('33 kW'))).toBe(true);
+ expect(map.slots.filter(slot => slot.category === 'gpu-node')).toHaveLength(8);
+ expect(rack.power?.nameplateKW).toBe(116);
+});
+
 it('reserves front and rear service volumes and distinguishes the advisory ORv3 envelope from generic placement',()=>{
  const frame=findCatalogItem('ubb8-oam-dlc-hpr-5x')!,layout=rackDeviceLayout(frame,rackSlotMap(frame,undefined,findCatalogItem),findCatalogItem),node=layout.devices.find(d=>d.kind==='server')!;
  expect(node.depthM).toBe(.805);expect(frame.dims.d/2-node.frontM).toBeCloseTo(.20894-(.8055-.7875),10);

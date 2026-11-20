@@ -192,20 +192,41 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     }
     void node;
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isHelios(item)) {
-    // AMD Helios ORW 44 OU, top-down: mgmt 1, power 5 × 2, compute 9, switch 6, compute 9, power 4 × 2, filler 1
+    // AMD Helios ORW 44 OU. Default shelf heights are planning estimates.
     unit = 'OU';
     source = 'announced';
     note = 'AMD Hot Chips 2026 slide 6 (18 + 6 trays announced; power block OU split estimated from the render)';
     const nodes = c.nodesPerRack ?? 18;
     const half = Math.ceil(nodes / 2);
+    const rackTop = item.meta?.heliosRackTop === true;
+    const shelfUnits = rackTop ? 1 : 2;
+    const accessUnits = rackTop ? 10 : 1;
     let top = totalU;
     const down = (units: number, s: Omit<RackSlot, 'uStart' | 'uEnd' | 'units'>) => { top -= units; st.put(top + 1, { ...s, units }); };
-    down(1, { category: 'reserved', label: 'MGMT', model: 'Management position', source });
-    for (let i = 0; i < 5; i++) down(2, { category: 'power-shelf', label: `PS-A${i + 1}`, model: 'Power shelf', side: 'A', source });
+    if (sws.length) stackSwitches(st, sws, lookup, totalU);
+    else st.put(totalU - accessUnits + 1, { units: accessUnits, category: 'reserved', label: rackTop ? 'TOR' : 'MGMT', model: rackTop ? 'Access-switch positions' : 'Management position', source: rackTop ? 'estimate' : source });
+    top -= accessUnits;
+    for (let i = 0; i < 5; i++) down(shelfUnits, { category: 'power-shelf', label: `PS-A${i + 1}`, model: 'Power shelf', side: 'A', source: 'estimate' });
     for (let i = 0; i < half; i++) down(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: `Compute tray (${c.gpusPerNode ?? 4}× GPU)`, nodeIndex: i, source });
     for (let i = 0; i < 6; i++) down(1, { category: 'scaleup-switch-tray', label: `SUS${i + 1}`, model: 'Scale-up switch tray', source });
     for (let i = half; i < nodes; i++) down(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: `Compute tray (${c.gpusPerNode ?? 4}× GPU)`, nodeIndex: i, source });
-    for (let i = 0; i < 4; i++) down(2, { category: 'power-shelf', label: `PS-B${i + 1}`, model: 'Power shelf', side: 'B', source });
+    for (let i = 0; i < 4; i++) down(shelfUnits, { category: 'power-shelf', label: `PS-B${i + 1}`, model: 'Power shelf', side: 'B', source: 'estimate' });
+  } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isNvlinkClass(item) && item.rackComposition?.powerShelf) {
+    source = 'public-spec';
+    note = 'NVIDIA DGX Vera Rubin NVL72 Hardware Guide: 18 compute trays, nine NVLink 6 trays, four 3U power shelves, two management switches. U positions are a planning layout.';
+    const { perBank, units, kw } = item.rackComposition.powerShelf;
+    const managementSwitches = item.rackComposition.managementSwitches ?? 2;
+    let top = totalU - managementSwitches;
+    const place = (units: number, slot: Omit<RackSlot, 'uStart' | 'uEnd' | 'units' | 'source'>) => {
+      top -= units;
+      st.put(top + 1, { ...slot, units, source });
+    };
+    for (let i = 0; i < perBank; i++) place(units, { category: 'power-shelf', label: `PS-A${i + 1}`, model: `${kw} kW power shelf`, side: 'A' });
+    for (let i = 0; i < 9; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
+    for (let i = 0; i < 9; i++) place(1, { category: 'scaleup-switch-tray', label: `NVS${i + 1}`, model: 'NVLink 6 switch tray' });
+    for (let i = 9; i < 18; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
+    for (let i = 0; i < perBank; i++) place(units, { category: 'power-shelf', label: `PS-B${i + 1}`, model: `${kw} kW power shelf`, side: 'B' });
+    topSwitchesOrReserved(st, sws, lookup, totalU, managementSwitches);
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isNvlinkClass(item)) {
     // NVIDIA NVL72 class — tray counts from the public DGX GB user guide; U positions are an AIDC Studio layout (bottom-up):
     // stiffener U1–2, power shelves U5–8, compute U11–18, NVLink switch trays U19–27, compute U29–38, power shelves U40–43,
@@ -250,13 +271,16 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     const perNode = c.gpusPerNode ?? 8;
     const nodes = c.nodesPerRack ?? Math.max(1, Math.round(c.gpus / perNode));
     const avail = Math.max(1, totalU - 4);
-    const ru = Math.max(1, Math.min(4, Math.floor(avail / nodes)));
+    const declared = item.formFactor?.nodeHeightUnits ?? 0;
+    const declaredTrayUnits = Number.isInteger(declared) && declared > 0 ? declared : undefined;
+    const ru = declaredTrayUnits ?? Math.max(1, Math.min(4, Math.floor(avail / nodes)));
     const fit = Math.min(nodes, Math.floor(avail / ru));
     const fam = c.accelerator?.family ?? 'Accelerator';
     const chip = c.gpuModel ?? fam;
     source = 'estimate';
-    note = `planning estimate — generic ${fam} stack (no public rack map): ${fit}${fit < nodes ? ` of ${nodes}` : ''} × ${ru}U ${ru === 1 ? 'trays' : 'nodes'} of ${perNode} × ${chip} in ${totalU}${unit}`;
-    for (let i = 0; i < fit; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `T${pad2(i + 1)}`, model: `${fam} ${ru === 1 ? 'tray' : 'node'} (${perNode}× ${chip})`, nodeIndex: i, source });
+    const device = declaredTrayUnits || ru === 1 ? 'tray' : 'node';
+    note = `${fit}${fit < nodes ? ` of ${nodes}` : ''} × ${ru}U ${device}s of ${perNode} × ${chip} in ${totalU}${unit}. Rack elevation positions are planning estimates.`;
+    for (let i = 0; i < fit; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `T${pad2(i + 1)}`, model: `${fam} ${device} (${perNode}× ${chip})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'gpu-rack' && c && (item.formFactor?.nodeHeightUnits ?? 0) > 0 && ['orv3', 'orv3-hpr', 'orw'].includes(declaredRackForm(item) ?? '')) {
     // stream C (P3): OU node rack archetype (e.g. 8-module DLC nodes in an ORv3 HPR frame). Power zone in the middle of the frame:
@@ -322,6 +346,18 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   }
   st.fillBlanks(blankL, blankM);
   return { totalU, unit, slots: st.slots, source, note };
+}
+
+/** Contiguous front space for real access switches. Device slots elsewhere in
+ * the frame and the rear scale-up assembly do not count as available space. */
+export function rackTopUnits(item: CatalogItem, lookup: Lookup): number {
+  const map = rackSlotMap(item, undefined, lookup);
+  let available = 0;
+  for (const slot of map.slots) {
+    if (slot.category !== 'blank' && slot.category !== 'reserved') break;
+    available += slot.units;
+  }
+  return available;
 }
 
 function topSwitchesOrReserved(st: Stack, sws: RackSwitchInput[], lookup: Lookup, totalU: number, positions: number) {

@@ -53,6 +53,7 @@ export interface NodeSpec {
   description?: string;
   role: NodeRole;
   rackUnits: number;
+  chassisDims?: Dims;
   weightKg: number;
   power: { nameplateKW: number; typicalKW: number; idleKW: number; peakKW: number; feeds?: number; voltageV?: number };
   cooling: {

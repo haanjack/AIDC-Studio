@@ -14,6 +14,8 @@ interface PodLabel {
   z: number;
   racks: number;
   computeRacks: number;
+  acceleratorRacks: number;
+  acceleratorChips: number;
   kw: number;
   gpus: number;
   cooling: number;
@@ -27,7 +29,7 @@ const WALL_NAME: Record<string, string> = { N: 'North', S: 'South', E: 'East', W
 export function Labels({ hall, items, selection=[] }: { hall: Hall; items: EquipmentInstance[]; selection?:string[] }) {
   const t=useT();
   const labels = useMemo(() => {
-    const pods = new Map<string, { minX: number; minY: number; maxX: number; maxY: number; racks: number; computeRacks:number; kw: number; gpus: number; name: string; h: number; cooling: number; units: number }>();
+    const pods = new Map<string, Omit<PodLabel, 'key' | 'x' | 'y' | 'z'> & { minX: number; minY: number; maxX: number; maxY: number; h: number }>();
     for (const e of items) {
       const key = e.podId ?? (e.tag.startsWith('CRAH-') ? `crah-${e.tag[5]}` : null);
       if (!key) continue;
@@ -37,7 +39,7 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
       let p = pods.get(key);
       if (!p) {
         const name = key.startsWith('pod-services') ? t('shell.label.services') : key.startsWith('crah-') ? `CRAH ${WALL_NAME[key.slice(-1)] ?? key.slice(-1)}` : e.tag.split('-')[0];
-        pods.set(key, (p = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, racks: 0, computeRacks:0, kw: 0, gpus: 0, name, h: 0, cooling: 0, units: 0 }));
+        pods.set(key, (p = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, racks: 0, computeRacks: 0, acceleratorRacks: 0, acceleratorChips: 0, kw: 0, gpus: 0, name, h: 0, cooling: 0, units: 0 }));
       }
       p.minX = Math.min(p.minX, r.x);
       p.minY = Math.min(p.minY, r.y);
@@ -45,17 +47,25 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
       p.maxY = Math.max(p.maxY, r.y + r.d);
       p.h = Math.max(p.h, item.dims.h);
       if (item.category.endsWith('rack')) p.racks++;
-      if ((item.compute?.gpus??0)>0) p.computeRacks++;
+      const chips = item.compute?.gpus ?? 0;
+      if (chips > 0) {
+        if (typeof e.meta?.computeSlot === 'string') {
+          p.acceleratorRacks++;
+          p.acceleratorChips += chips;
+        } else {
+          p.computeRacks++;
+          p.gpus += chips;
+        }
+      }
       p.kw += (item.power?.nameplateKW ?? 0) * (e.loadFactor ?? 1);
-      p.gpus += item.compute?.gpus ?? 0;
       if (key.startsWith('crah-')) {
         p.cooling += item.capacity?.coolingKW ?? 0;
         p.units++;
       }
     }
     const out: PodLabel[] = [];
-    for (const [key, p] of pods) {
-      out.push({ key, name: p.name, x: (p.minX + p.maxX) / 2, y: (p.minY + p.maxY) / 2, z: p.h + (key.startsWith('crah') ? 0.6 : 1.2), racks: p.racks, computeRacks:p.computeRacks, kw: p.kw, gpus: p.gpus, cooling: p.cooling, units: p.units });
+    for (const [key, {minX, minY, maxX, maxY, h, ...p}] of pods) {
+      out.push({ ...p, key, x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: h + (key.startsWith('crah') ? 0.6 : 1.2) });
     }
     return out;
   }, [items,t]);
@@ -82,7 +92,21 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
 
   return (
     <group>
-      {labels.map((l, i) => (
+      {labels.map((l, i) => {
+        const services = l.racks - l.computeRacks - l.acceleratorRacks;
+        const rackTypes = [
+          l.computeRacks > 0 && t('shell.label.computeRacks', { n: l.computeRacks }),
+          l.acceleratorRacks > 0 && t('shell.label.acceleratorRacks', { n: l.acceleratorRacks }),
+          services > 0 && t(l.computeRacks || l.acceleratorRacks ? 'shell.label.otherRacks' : 'shell.label.serviceRacks', { n: services }),
+        ].filter(Boolean).join(' + ');
+        const power = l.kw >= 1000 ? `${(l.kw / 1000).toFixed(2)} MW` : `${Math.round(l.kw)} kW`;
+        const details = [
+          rackTypes,
+          l.gpus > 0 && `${l.gpus.toLocaleString()} GPU`,
+          l.acceleratorChips > 0 && t('shell.label.acceleratorChips', { n: l.acceleratorChips.toLocaleString() }),
+          power,
+        ].filter(Boolean).join(' · ');
+        return (
         <Html key={l.key} position={planToThree(l.x, l.y, l.z)} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
           <div
             ref={(el) => {
@@ -104,11 +128,12 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
             <div style={{ fontWeight: 400, fontSize: 11, opacity: 0.8 }}>
               {l.cooling > 0
                 ? `${t('shell.label.cooling',{n:l.units})} · ${l.cooling >= 1000 ? `${(l.cooling / 1000).toFixed(2)} MW` : `${Math.round(l.cooling)} kW`}`
-                : `${l.racks > 0 ? `${l.computeRacks>0?`${t('shell.label.computeRacks',{n:l.computeRacks})}${l.racks>l.computeRacks?` + ${t('shell.label.otherRacks',{n:l.racks-l.computeRacks})}`:''}`: t('shell.label.serviceRacks',{n:l.racks})} · ` : ''}${l.gpus > 0 ? `${l.gpus.toLocaleString()} GPU · ` : ''}${l.kw >= 1000 ? `${(l.kw / 1000).toFixed(2)} MW` : `${Math.round(l.kw)} kW`}`}
+                : details}
             </div>
           </div>
         </Html>
-      ))}
+        );
+      })}
       <Html position={planToThree(0.2, -0.6, 0.05)} zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
         <div style={{ color: '#9be15d', font: '600 14px system-ui, sans-serif', whiteSpace: 'nowrap', textShadow: '0 1px 3px #000' }}>
           {hall.name} · {hall.width.toFixed(1)} × {hall.depth.toFixed(1)} m

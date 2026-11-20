@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, resolve } from 'node:path';
+import releaseManifest from '../../../package.json' with { type: 'json' };
 import {
   analyzeProject,
   cableTypes,
@@ -50,7 +51,6 @@ export interface ServerOptions {
   nativeView?: NativeViewOptions;
 }
 
-const VERSION = '0.1.3';
 const inferenceXCache = new Map<string, { expiresAt: number; fetchedAt: string; rows: unknown[] }>();
 
 /**
@@ -145,7 +145,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   app.get('/api/health', async () => ({
     ok: true,
     name: 'aidc-studio',
-    version: VERSION,
+    version: releaseManifest.version,
     time: new Date().toISOString(),
     dataDir: cfg.dataDir,
     webBuilt: existsSync(join(cfg.webDist, 'index.html')),

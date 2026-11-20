@@ -144,8 +144,12 @@ export function clipPolyline(points: readonly Vec3[], rect: Rect, blockers: read
     const pa = { x: a.x + dx * t0, y: a.y + dy * t0, z: a.z + (b.z - a.z) * t0 };
     const pb = { x: a.x + dx * t1, y: a.y + dy * t1, z: a.z + (b.z - a.z) * t1 };
     if (t0 > 1e-9) flush();
-    // subtract blockers along the segment (only for horizontal runs)
     const len = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    if (len <= 1e-9 && blocked(pa)) {
+      flush();
+      continue;
+    }
+    // Subtract the blocked intervals from segments that move in plan.
     const cuts: [number, number][] = [];
     if (len > 1e-9) {
       for (const bl of blockers) {

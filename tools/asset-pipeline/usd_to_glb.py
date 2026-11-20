@@ -15,16 +15,20 @@ Pipeline per asset:
 from __future__ import annotations
 
 import argparse
+import gzip
 import io
 import json
 import math
 import struct
-from dataclasses import dataclass, field
+import shutil
+from tempfile import TemporaryDirectory
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
+from pxr import Vt
 
 try:
     import fast_simplification
@@ -34,7 +38,8 @@ except ImportError:  # pragma: no cover
 # name → conversion settings. `front` is the native USD axis the front faces.
 # Per-asset conversion settings are passed in by the caller (e.g. generic_build.py _cfg(), or a JSON file via --config).
 # Keys: usd (path relative to the source root), front ('+x' | '-x' | '+y' | '-y'), frontEvidence, tris, lod1, and optionally
-# footprintFrom, cullInterior, crop_textures, lod1MinPart, snapNormalsDeg, snapNormalsLod1Deg.
+# footprintFrom, cullInterior, crop_textures, lod1MinPart, snapNormalsDeg, snapNormalsLod1Deg,
+# interiorBoundsM, interiorKeepMeshes, partTriangleLimits, materialTriangleLimits, materialOverrides, minPartM, weldToleranceM.
 # The converter only reads USD stages authored by the AIDC pipeline (or supplied by the user); it ships no third-party asset table.
 ASSETS: dict[str, dict] = {}
 
@@ -114,7 +119,7 @@ def read_material(mat: UsdShade.Material | None) -> MatInfo:
     return info
 
 
-def extract(stage_path: Path, footprint_from: str | None):
+def extract(stage_path: Path, footprint_from: str | None, interior=None, keep_meshes=()):
     stage = Usd.Stage.Open(str(stage_path))
     mpu = UsdGeom.GetStageMetersPerUnit(stage) or 1.0
     up = UsdGeom.GetStageUpAxis(stage)
@@ -148,6 +153,9 @@ def extract(stage_path: Path, footprint_from: str | None):
             continue
         if img.ComputePurpose() in (UsdGeom.Tokens.guide, UsdGeom.Tokens.proxy):
             continue
+        trim_interior = interior is not None and prim.GetName() not in keep_meshes
+        if trim_interior and np.all((P >= interior[0]) & (P <= interior[1])):
+            continue
         counts = np.asarray(counts, dtype=np.int64)
         idx = np.asarray(idx, dtype=np.int64)
         # fan triangulation over faceVertexIndices
@@ -163,10 +171,6 @@ def extract(stage_path: Path, footprint_from: str | None):
         tri_pos = P[idx[corners]]  # (t,3,3)
         mat, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()
         minfo = read_material(mat)
-        key = minfo.name
-        g = groups.get(key)
-        if g is None:
-            g = groups[key] = Group(minfo)
         uv = None
         if minfo.texture:
             pv = UsdGeom.PrimvarsAPI(prim).GetPrimvar('st')
@@ -177,8 +181,17 @@ def extract(stage_path: Path, footprint_from: str | None):
                     uv = st[corners]
                 elif interp in (UsdGeom.Tokens.vertex, UsdGeom.Tokens.varying):
                     uv = st[idx[corners]]
-            if uv is not None:
-                g.textured = True
+        elif trim_interior:
+            # Drop enclosed triangles from assemblies that cross the interior boundary.
+            enclosed = np.all((tri_pos >= interior[0]) & (tri_pos <= interior[1]), axis=(1, 2))
+            tri_pos = tri_pos[~enclosed]
+        if not len(tri_pos):
+            continue
+        key = minfo.name
+        g = groups.get(key)
+        if g is None:
+            g = groups[key] = Group(minfo)
+        g.textured |= uv is not None
         g.pos.append(tri_pos)
         g.uv.append(uv)
         if len(counts) <= 4:
@@ -518,19 +531,91 @@ class GlbBuilder:
 
 # ─────────────────────────── conversion ───────────────────────────
 
+def simplify_parts(parts, limits, min_size, tolerance):
+    """Give each exterior CAD part a budget so a whole faceplate cannot disappear in a material-wide reduction."""
+    detailed = []
+    compact = []
+    for part in parts:
+        points = part.reshape(-1, 3)
+        lo, hi = points.min(0), points.max(0)
+        if np.linalg.norm(hi - lo) < min_size:
+            continue
+        verts, faces = weld(part, tolerance)
+        for target, output in zip(limits, (detailed, compact)):
+            if len(faces) > target:
+                verts, faces = decimate(verts, faces, target)
+            if len(faces):
+                output.append(np.clip(verts[faces], lo, hi))
+    return detailed, compact
+
+
+def write_near_usd(path, groups, part_lods, cfg, center, base):
+    """Keep the part-level exterior before the material-wide web GLB reduction."""
+    with TemporaryDirectory(dir=path.parent) as temp:
+        crate = Path(temp) / path.stem
+        total = write_near_crate(crate, groups, part_lods, cfg, center, base)
+        with crate.open('rb') as source, path.open('wb') as output:
+            with gzip.GzipFile(filename='', mode='wb', fileobj=output, compresslevel=5, mtime=0) as compressed:
+                shutil.copyfileobj(source, compressed)
+    log(f'{path.name}: {total:,} tris, {path.stat().st_size/1024:.0f} KiB')
+
+
+def write_near_crate(path, groups, part_lods, cfg, center, base):
+    stage = Usd.Stage.CreateNew(str(path))
+    UsdGeom.SetStageMetersPerUnit(stage, 1)
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+    root = UsdGeom.Xform.Define(stage, '/Exterior')
+    stage.SetDefaultPrim(root.GetPrim())
+    total = 0
+    for key, group in groups.items():
+        parts = part_lods[key][1] if key in part_lods else group.pos
+        if not parts:
+            continue
+        tri = to_gltf_frame(np.concatenate(parts), cfg['front'], center, base)
+        verts, faces = weld(tri, cfg.get('weldToleranceM', 1e-5))
+        pos, normals, idx = crease_normals(verts, faces, snap_deg=cfg.get('snapNormalsDeg', 12.0))
+        if not len(idx):
+            continue
+        mesh = UsdGeom.Mesh.Define(stage, f'/Exterior/{key}')
+        mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+        mesh.CreateDoubleSidedAttr(True)
+        mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(pos.astype(np.float32)))
+        mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(np.full(len(idx), 3, dtype=np.int32)))
+        mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(idx.astype(np.int32).ravel()))
+        mesh.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy(normals.astype(np.float32)))
+        mesh.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
+        info = replace(group.mat, **cfg.get('materialOverrides', {}).get(key, {}))
+        material = UsdShade.Material.Define(stage, f'/Exterior/Looks/{key}')
+        shader = UsdShade.Shader.Define(stage, f'/Exterior/Looks/{key}/Surface')
+        shader.CreateIdAttr('UsdPreviewSurface')
+        shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*info.base))
+        shader.CreateInput('metallic', Sdf.ValueTypeNames.Float).Set(info.metallic)
+        shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(info.roughness)
+        shader.CreateOutput('surface', Sdf.ValueTypeNames.Token)
+        material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
+        UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(material)
+        total += len(idx)
+    stage.GetRootLayer().Save()
+    return total
+
+
 def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
     src = src_root / cfg['usd']
     log(f'{name}: reading {src}')
-    groups, footprint, up = extract(src, cfg.get('footprintFrom'))
+    groups, footprint, up = extract(src, cfg.get('footprintFrom'), cfg.get('interiorBoundsM'), cfg.get('interiorKeepMeshes', ()))
     if up != 'Z':
         raise RuntimeError(f'{name}: expected Z-up stage, got {up}')
-    all_pos = np.concatenate([np.concatenate(g.pos) for g in groups.values()])
     if footprint is None:
-        lo, hi = all_pos.reshape(-1, 3).min(0), all_pos.reshape(-1, 3).max(0)
+        parts = [part.reshape(-1, 3) for group in groups.values() for part in group.pos if len(part)]
+        lo = np.min([part.min(0) for part in parts], axis=0)
+        hi = np.max([part.max(0) for part in parts], axis=0)
     else:
         lo, hi = footprint
     center = (lo + hi) / 2
-    zmin = float(lo[2]) if footprint is not None else float(all_pos.reshape(-1, 3)[:, 2].min())
+    zmin = float(lo[2])
+    if 'originM' in cfg:
+        center = np.asarray(cfg['originM'], dtype=np.float64)
+        zmin = float(center[2])
     raw_total = sum(sum(len(p) for p in g.pos) for g in groups.values())
     if cfg.get('cullInterior'):
         keys = [k for k, g in groups.items() if not g.textured]
@@ -546,6 +631,16 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
     total_src = sum(src_tris.values())
     log(f'{name}: {total_src:,} source tris in {len(groups)} materials {src_tris}')
 
+    tolerance = cfg.get('weldToleranceM', 1e-5)
+    part_lods = {}
+    if cfg.get('partTriangleLimits'):
+        for key, group in groups.items():
+            if not group.textured:
+                part_lods[key] = simplify_parts(group.pos, cfg['partTriangleLimits'], cfg.get('minPartM', 0), tolerance)
+                group.pos = []
+    if cfg.get('nearUsd'):
+        write_near_usd(out_dir / cfg['nearUsd'], groups, part_lods, cfg, center, zmin)
+
     reports = {}
     for lod, budget in (('lod0', cfg['tris']), ('lod1', cfg['lod1'])):
         b = GlbBuilder()
@@ -556,7 +651,10 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
         remaining = max(budget - fixed, budget * 0.5)
         out_tris = 0
         for key, g in groups.items():
-            tris = np.concatenate(g.pos)
+            parts = part_lods[key][lod == 'lod1'] if key in part_lods else g.pos
+            if not parts:
+                continue
+            tris = np.concatenate(parts)
             tex_bytes = None
             uv = None
             if g.textured and all(u is not None for u in g.uv):
@@ -567,7 +665,8 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
                     tex_bytes, _ = full_texture(g.mat.texture)
                     uv = np.stack([uv_src[..., 0], 1 - uv_src[..., 1]], -1)
             T = to_gltf_frame(tris, cfg['front'], center, zmin)
-            mi = b.add_material(g.mat, tex_bytes)
+            overrides = cfg.get('materialOverrides', {}).get(key, {})
+            mi = b.add_material(replace(g.mat, **overrides), tex_bytes)
             if uv is not None:
                 # un-indexed textured cards: normal points away from the asset's vertical axis
                 pos = T.reshape(-1, 3)
@@ -582,8 +681,11 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
                 b.add_primitive(pos, nrm, faces, mi, uv.reshape(-1, 2))
                 out_tris += len(faces)
                 continue
-            verts, faces = weld(T)
-            if key not in small or lod == 'lod1':
+            verts, faces = weld(T, tolerance)
+            limit = cfg.get('materialTriangleLimits', {}).get(lod, {}).get(key)
+            if limit is not None and not g.textured:
+                verts, faces = decimate(verts, faces, limit)
+            elif key not in part_lods and (key not in small or lod == 'lod1'):
                 if key in small:
                     target = max(64, int(len(faces) * budget / max(budget, total_src) * 4))
                 else:

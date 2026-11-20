@@ -1,5 +1,6 @@
 import { findCatalogItem } from '../../catalog/catalog.ts';
 import type { GpuExample } from './gpuExamples.ts';
+import { GROQ_LPX_RACK } from './platforms.ts';
 
 const checkedAt = '2026-11-19';
 const nvidia = 'https://docs.nvidia.com';
@@ -7,11 +8,15 @@ const amd = 'https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index
 const driveNets = 'https://docs.amd.com/v/u/en-US/AMD_Instinct_AMD-DriveNets_System_Reference_Architecture_RF-72513';
 const air = { nodeKind: 'server', gpusPerNode: 8, templateId: 'std-eia-air-du', preset: 'eia-air' } as const;
 const liquid = { templateId: 'std-eia-liquid-uqd-du', preset: 'eia-liquid-uqd' } as const;
-const nvl = { nodeKind: 'tray', gpusPerNode: 4, templateId: 'rack-scale-liquid-du', preset: 'orv3-hpr-liquid' } as const;
+const nvl = { nodeKind: 'tray', gpusPerNode: 4, templateId: 'rack-scale-liquid-du', preset: 'orv3-hpr-liquid', accessPlacement: 'management-top' } as const;
 const ndr = 'nvidia-qm9700';
 const xdr = 'nvidia-q3400';
 
 export const NVIDIA_CLUSTER_EXAMPLES: readonly GpuExample[] = [
+  { ...nvl, id: 'vr-nvl72-lpx', name: 'NVIDIA Vera Rubin NVL72 + Groq 3 LPX', rackCatalogId: 'nvidia-vr-nvl72-dual-800',
+    scaleOutSwitchId: 'nvidia-sn5600', sizes: [288], planes: 1, referenceKind: 'planning-study',
+    companionRack: { slotId: 'lpx', catalogId: GROQ_LPX_RACK, racksPerDu: 2 },
+    reference: { title: 'NVIDIA Vera Rubin POD architecture', url: 'https://developer.nvidia.com/blog/nvidia-vera-rubin-pod-seven-chips-five-rack-scale-systems-one-ai-supercomputer/', checkedAt: '2026-11-20' } },
   { ...air, id: 'dgx-h100-superpod', name: 'NVIDIA DGX H100 SuperPOD', rackCatalogId: 'nvidia-dgx-h100-4x',
     scaleOutSwitchId: ndr, sizes: [256, 512, 1024], scalableUnitGpus: 256, planes: 1,
     reference: { title: 'NVIDIA DGX H100 SuperPOD · 32-server SU design capacity', url: nvidia+'/dgx-superpod/reference-architecture-scalable-infrastructure-h100/latest/dgx-superpod-architecture.html', checkedAt } },

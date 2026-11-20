@@ -8,7 +8,11 @@ import { equipmentMatrix, planToThree } from './coords.ts';
 import { fetchGltf, modelFromGltf, modelUrl, proceduralModel, tintMaterial, type EquipmentModel } from './models.ts';
 import { viewerStatus } from './status.ts';
 import {rackDetailModel} from './rackDetailModel.ts';
-import {equipmentModelGroups} from './equipmentModelGroups.ts';
+import {equipmentModelGroups, type EquipmentModelGroup} from './equipmentModelGroups.ts';
+import {useEquipmentDetail} from './equipmentDetail.ts';
+import {useGraphics} from '../app/graphics.ts';
+import {loadUsdExterior} from './usdExterior.ts';
+import {wideRackFrame} from './wideRackDetail.ts';
 import type { EquipmentMove } from './types.ts';
 import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
 import type { CablePalette } from './cableAppearance.ts';
@@ -25,6 +29,9 @@ interface GroupProps {
   palette?: CablePalette;
   item: CatalogItem;
   rackMap?:RackSlotMap;
+  reference?: EquipmentModelGroup['reference'];
+  near: ReadonlySet<string>;
+  detailLimit: number;
   detail:boolean;
   instances: EquipmentInstance[];
   colors: Map<string, THREE.Color> | null;
@@ -37,14 +44,20 @@ interface GroupProps {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
-// Rendering bookkeeping must not live in userData: glTF serializes that field as node extras,
-// recursively duplicating geometry and texture objects for every equipment part.
-const meshParts = new WeakMap<THREE.InstancedMesh, EquipmentModel['parts'][number]>();
+function disposeProcedural(model: EquipmentModel, ownsMaterials: boolean) {
+  for (const part of model.parts) {
+    part.geometry.dispose();
+    if (ownsMaterials || model.ownsMaterials) {
+      for (const material of Array.isArray(part.material) ? part.material : [part.material]) material.dispose();
+    }
+  }
+}
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette,compact }: GroupProps) {
+function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette, compact, reference, near, detailLimit }: GroupProps) {
   const detailed = useDetailedGraphics();
+  const parametricDetail = item.asset?.parametricDetail;
   const serviceKind = detailed||item.category==='cdu' ? serviceAssetKind(item.category) : null;
   const fallback=useMemo<EquipmentModel>(()=>{
     if(compact){
@@ -52,33 +65,38 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
       const material=new THREE.MeshStandardMaterial({color:item.asset?.color??'#738496',roughness:.85});
       return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
     }
-    return detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,detailed):proceduralModel(item,rackMap);
-  },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact]);
+    if (parametricDetail === 'orw-frame') return wideRackFrame(item.dims,false);
+    return detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed&&!parametricDetail,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections):proceduralModel(item,rackMap);
+  },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
+  const referenceExterior = reference?.glb;
+  const usdFile = reference?.nearUsd;
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
   useEffect(()=>()=>cancelClick(),[]);
 
   // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
   // a regenerate or a project switch that keeps this catalog item), not only at mount (backlog T2 #9)
-  const preferLod1 = !detailed && instances.length > LOD1_MIN_INSTANCES;
+  const preferLod1 = referenceExterior ? instances.length > 8 : !detailed && instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
     let alive = true;
-    const url = compact||detail||serviceKind?undefined:modelUrl(item, preferLod1) ?? (preferLod1 ? modelUrl(item, false) : undefined);
+    const reference = referenceExterior ? { ...item, asset: { glb: referenceExterior } } : undefined;
+    const source = reference ?? item;
+    const url = compact || (!reference && (serviceKind || detail)) ? undefined
+      : modelUrl(source, preferLod1) ?? modelUrl(source, false);
+    setModel(fallback);
     if (!url) {
-      // no GLB for this item (or it was removed): keep / restore the procedural model
-      setModel(fallback);
       return;
     }
     viewerStatus.glbPending++;
     (async () => {
       let g = await fetchGltf(url);
       if (!g && preferLod1) {
-        const u0 = modelUrl(item, false);
+        const u0 = modelUrl(source, false);
         if (u0) g = await fetchGltf(u0);
       }
       if (alive && g) {
-        setModel(modelFromGltf(g, item));
+        setModel(modelFromGltf(g, item, !!usdFile));
         viewerStatus.glbLoaded++;
       }
     })().finally(() => {
@@ -88,30 +106,33 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, preferLod1,detail,fallback,serviceKind,compact]);
-  useEffect(()=>()=>{for(const p of fallback.parts){p.geometry.dispose();if(detail||fallback.ownsMaterials)for(const material of Array.isArray(p.material)?p.material:[p.material])material.dispose();}},[fallback,detail]);
+  }, [item.id, preferLod1,detail,fallback,serviceKind,compact,referenceExterior,usdFile]);
+  useEffect(()=>()=>disposeProcedural(fallback,detail),[fallback,detail]);
+
+  const [usd, setUsd] = useState<{ file: string; parts: EquipmentModel['parts'] }>();
+  const nearby = instances.some(instance => near.has(instance.id));
+  const needsUsd = !!usdFile && nearby;
+  useEffect(() => {
+    if (!needsUsd || !usdFile) return;
+    let alive = true;
+    void loadUsdExterior(usdFile).then(parts => {
+      if (parts && alive) setUsd({ file: usdFile, parts });
+    });
+    return () => { alive = false; };
+  }, [needsUsd, usdFile]);
+  const nearModel = useMemo(() => {
+    if (!nearby) return;
+    if (parametricDetail === 'orw-frame') return wideRackFrame(item.dims,true);
+    if (parametricDetail === 'helios-rack' && rackMap) return rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking);
+  }, [nearby,parametricDetail,item,rackMap,palette,blanking]);
+  useEffect(() => () => { if (nearModel) disposeProcedural(nearModel,true); },[nearModel]);
+  const nearParts = needsUsd && usd?.file === usdFile ? usd?.parts : nearModel?.parts;
+  const nearInstances = useMemo(() => nearParts ? instances.filter(instance => near.has(instance.id)) : [], [near, nearParts, instances]);
+  const baseInstances = useMemo(() => nearParts ? instances.filter(instance => !near.has(instance.id)) : instances, [near, nearParts, instances]);
 
   const count = instances.length;
-  const meshes = useMemo(
-    () =>
-      model.parts.map((p) => {
-        const m = new THREE.InstancedMesh(p.geometry, p.material, count);
-        m.castShadow = p.castShadow;
-        m.receiveShadow = true;
-        if(p.geometry.userData.aidcCoolantExterior)m.userData.aidcCoolantExterior=p.geometry.userData.aidcCoolantExterior;
-        if(p.geometry.userData.aidcRackBlanking)m.userData.aidcRackBlanking=p.geometry.userData.aidcRackBlanking;
-        if(p.geometry.userData.aidcHostExterior)m.userData.aidcHostExterior=p.geometry.userData.aidcHostExterior;
-        if(p.geometry.userData.aidcManagedSwitchExterior)m.userData.aidcManagedSwitchExterior=p.geometry.userData.aidcManagedSwitchExterior;
-        if(p.geometry.userData.aidcNetworkCableEntries)m.userData.aidcNetworkCableEntries=p.geometry.userData.aidcNetworkCableEntries;
-        if(p.geometry.userData.aidcRackMounting)m.userData.aidcRackMounting=p.geometry.userData.aidcRackMounting;
-        meshParts.set(m, p);
-        return m;
-      }),
-    [model, count],
-  );
-
   const pick = useMemo(() => {
-    const { w, d, h } = model.dims;
+    const { w, d, h } = item.dims;
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(0, h / 2, 0);
     const m = new THREE.InstancedMesh(g, pickMaterial, count);
@@ -119,58 +140,28 @@ function EquipmentGroup({ item, rackMap, detail, blanking, instances, colors, ed
     m.receiveShadow = false;
     m.userData.pick = true;
     return m;
-  }, [model.dims, count]);
+  }, [item.dims, count]);
 
   useLayoutEffect(() => {
     const mat = new THREE.Matrix4();
-    for (const mesh of meshes) { mesh.userData.equipmentIds = instances.map(e => e.id); mesh.userData.catalogId = item.id; }
     pick.userData.equipmentIds = instances.map(e => e.id);
-    pick.userData.category = item.category; pick.userData.catalogId = item.id;
-    instances.forEach((e, i) => {
-      equipmentMatrix(e.position.x, e.position.y, e.rotationDeg, e.elevation ?? 0, mat);
-      for (const m of meshes) m.setMatrixAt(i, mat);
-      pick.setMatrixAt(i, mat);
-    });
-    for (const m of [...meshes, pick]) {
-      m.instanceMatrix.needsUpdate = true;
-      m.boundingSphere = null;
-      m.boundingBox = null;
-    }
-  }, [instances, meshes, pick]);
+    pick.userData.category = item.category;
+    pick.userData.catalogId = item.id;
+    instances.forEach((e, i) => pick.setMatrixAt(i, equipmentMatrix(e.position.x, e.position.y, e.rotationDeg, e.elevation ?? 0, mat)));
+    pick.instanceMatrix.needsUpdate = true;
+    pick.boundingSphere = null;
+    pick.boundingBox = null;
+  }, [instances, pick, item.id, item.category]);
 
-  useLayoutEffect(() => {
-    for (const m of meshes) {
-      const part = meshParts.get(m)!;
-      if (!part.tint) continue;
-      if (!colors) {
-        m.material = part.material;
-        if (m.instanceColor) {
-          for (let i = 0; i < count; i++) m.setColorAt(i, WHITE);
-          m.instanceColor.needsUpdate = true;
-        }
-      } else {
-        const tm = tintMaterial();
-        m.material = Array.isArray(part.material) ? part.material.map(() => tm) : tm;
-        instances.forEach((e, i) => m.setColorAt(i, colors.get(e.id) ?? WHITE));
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
-    }
-  }, [colors, meshes, instances, count]);
-
-  useEffect(
-    () => () => {
-      for (const m of meshes) m.dispose();
-      pick.geometry.dispose();
-      pick.dispose();
-    },
-    [meshes, pick],
-  );
+  useEffect(() => () => {
+    pick.geometry.dispose();
+    pick.dispose();
+  }, [pick]);
 
   return (
     <group userData={{...(model.rackBlanking?{aidcRackBlanking:{...model.rackBlanking,component:'state',equipmentIds:instances.map(e=>e.id)}}:{}),...(model.rackMounting?{aidcRackMounting:{...model.rackMounting,component:'state',equipmentIds:instances.map(e=>e.id)}}:{})}}>
-      {meshes.map((m, i) => (
-        <primitive key={i} object={m} />
-      ))}
+      <EquipmentMeshes parts={model.parts} instances={baseInstances} capacity={count} catalogId={item.id} colors={colors} />
+      {nearParts && <EquipmentMeshes parts={nearParts} instances={nearInstances} capacity={Math.min(detailLimit, count)} catalogId={item.id} colors={colors} nearby usd={needsUsd} />}
       <primitive
         object={pick}
         onPointerMove={(e: ThreeEvent<PointerEvent>) => {
@@ -235,6 +226,63 @@ function mergeAll(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return g;
 }
 
+const EQUIPMENT_MESH_METADATA = [
+  'aidcCoolantExterior', 'aidcRackBlanking', 'aidcHostExterior',
+  'aidcManagedSwitchExterior', 'aidcNetworkCableEntries', 'aidcRackMounting',
+];
+
+function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, nearby, usd }: {
+  parts: EquipmentModel['parts'];
+  instances: EquipmentInstance[];
+  capacity: number;
+  catalogId: string;
+  colors: Map<string, THREE.Color> | null;
+  nearby?: boolean;
+  usd?: boolean;
+}) {
+  const meshes = useMemo(() => parts.map(part => {
+    const mesh = new THREE.InstancedMesh(part.geometry, part.material, capacity);
+    mesh.castShadow = part.castShadow;
+    mesh.receiveShadow = true;
+    for (const key of EQUIPMENT_MESH_METADATA) {
+      if (part.geometry.userData[key]) mesh.userData[key] = part.geometry.userData[key];
+    }
+    if (nearby) {
+      if (usd) mesh.userData.aidcUsdDetail = true;
+      // Equipment already owns a pick box. Keep wheel and drag raycasts off the dense exterior.
+      mesh.raycast = () => {};
+    }
+    return mesh;
+  }), [parts, capacity, nearby, usd]);
+  useLayoutEffect(() => {
+    const ids = instances.map(e => e.id);
+    const matrices = instances.map(e => equipmentMatrix(e.position.x, e.position.y, e.rotationDeg, e.elevation ?? 0));
+    for (const mesh of meshes) {
+      mesh.count = instances.length;
+      mesh.userData.equipmentIds = ids;
+      mesh.userData.catalogId = catalogId;
+      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null;
+      mesh.boundingBox = null;
+    }
+  }, [meshes, instances, catalogId]);
+  useLayoutEffect(() => {
+    meshes.forEach((mesh, i) => {
+      const part = parts[i];
+      if (!part.tint) return;
+      const tint = tintMaterial();
+      mesh.material = !colors ? part.material : Array.isArray(part.material) ? part.material.map(() => tint) : tint;
+      if (colors || mesh.instanceColor) {
+        instances.forEach((item, index) => mesh.setColorAt(index, colors?.get(item.id) ?? WHITE));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    });
+  }, [colors, instances, meshes, parts]);
+  useEffect(() => () => { for (const mesh of meshes) mesh.dispose(); }, [meshes]);
+  return instances.length ? meshes.map((mesh, i) => <primitive key={i} object={mesh} />) : null;
+}
+
 const selectMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 3, toneMapped: false });
 const hoverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.2, toneMapped: false });
 
@@ -261,6 +309,7 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
 
 export interface EquipmentLayerProps {
   compact?:boolean;
+  adaptiveDetail?: boolean;
   blankingOverride?:boolean;
   palette?: CablePalette;
   hall: Hall;
@@ -275,9 +324,12 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette,blankingOverride,compact }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette, blankingOverride, compact, adaptiveDetail = true }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
   const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride,compact),[items,analysis,blankingOverride,compact]);
+  const configuredLimit = useGraphics(state => state.options.openUsdRackLimit);
+  const detailLimit = adaptiveDetail ? configuredLimit : 0;
+  const near = useEquipmentDetail(groups, detailLimit);
   const byId = useMemo(() => new Map(items.map((e) => [e.id, e])), [items]);
 
   const [hover, setHover] = useState<string | null>(null);
@@ -382,7 +434,7 @@ export function EquipmentLayer({ hall, items, analysis, colors, selection, editM
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}

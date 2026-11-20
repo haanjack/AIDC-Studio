@@ -66,7 +66,9 @@ export function rackUMap(item: CatalogItem, locale: Locale, load?: NetworkRackLo
   const labelOf = (sl: RackSlot): string => {
     switch (sl.category) {
       case 'compute-tray': return `${tr(L, 'computeTray')} (${item.compute?.gpusPerNode ?? 4}× GPU)`;
-      case 'gpu-node': return `${tr(L, 'server')} HGX / UBB8 ${item.compute?.gpusPerNode ?? 8}× GPU`;
+      case 'gpu-node': return item.meta?.rackClass === 'lpu-accelerator'
+        ? `${item.compute?.gpusPerNode ?? 16} × LP30`
+        : `${tr(L, 'server')} HGX / UBB8 ${item.compute?.gpusPerNode ?? 8}× GPU`;
       case 'scaleup-switch-tray': return tr(L, 'switchTray');
       case 'power-shelf': return tr(L, 'powerShelf');
       case 'switch': {
@@ -76,7 +78,7 @@ export function rackUMap(item: CatalogItem, locale: Locale, load?: NetworkRackLo
       }
       case 'patch-panel': return tr(L, 'patchPanel');
       case 'storage-shelf': return tr(L, 'storageShelf');
-      case 'cpu-server': return `${tr(L, 'server')} 1U`;
+      case 'cpu-server': return `${tr(L, 'server')} ${sl.units}${map.unit}`;
       case 'mgmt-server': return `${tr(L, 'server')} (${tr(L, 'mgmt')})`;
       case 'reserved': return /^TOR/.test(sl.label) ? `${tr(L, 'leaf')} (ToR)` : tr(L, 'mgmtUnit');
       case 'blank': return tr(L, 'blank');

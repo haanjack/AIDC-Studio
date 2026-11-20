@@ -45,5 +45,5 @@ export default {
  'hydraulics.missing':'Gray: no circulation or no valid temperature','hydraulics.autoRange':'Automatic range · estimated curves',
  'hydraulics.unserved':'Uncooled load',
  'hydraulics.noReadings':'No valid circulating result is available in this mode.',
- 'hydraulics.cduPorts':'CDU rear TCS: rack side · front gray FWS caps: facility piping not modeled',
+ 'hydraulics.cduPorts':'Rack-side TCS piping is shown here. See Power and heat balance for the facility-side FWS circuit.',
 } satisfies Record<string,string>;

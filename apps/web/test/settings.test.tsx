@@ -49,6 +49,24 @@ describe('3D graphics preferences', () => {
     expect(graphicsDpr(GRAPHICS_PRESETS.presentation, 3)).toBe(3);
   });
 
+  it('applies and saves the OpenUSD rack limit from the preset or the manually selected count', () => {
+    useSettings.setState({ tab: 'graphics' });
+    const { container } = render(<SettingsDialog />);
+    const preset = container.querySelector('[data-graphics-preset]')!;
+    const limit = container.querySelector<HTMLSelectElement>('[data-graphics-option="openUsdRackLimit"]')!;
+    expect(limit.value).toBe('4');
+    fireEvent.change(preset, { target: { value: 'presentation' } });
+    expect(limit.value).toBe('8');
+    fireEvent.change(limit, { target: { value: '3' } });
+    expect(parseGraphics(localStorage.getItem(GRAPHICS_STORAGE_KEY)).openUsdRackLimit).toBe(3);
+    fireEvent.change(limit, { target: { value: '0' } });
+    expect(parseGraphics(localStorage.getItem(GRAPHICS_STORAGE_KEY)).openUsdRackLimit).toBe(0);
+    fireEvent.change(preset, { target: { value: 'performance' } });
+    expect(limit.value).toBe('1');
+    expect(parseGraphics('{"preset":"performance"}').openUsdRackLimit).toBe(1);
+    expect(parseGraphics('{"preset":"balanced","openUsdRackLimit":99}').openUsdRackLimit).toBe(4);
+  });
+
   it('opens settings inside the native analysis dialog top layer', () => {
     const host = document.createElement('dialog');
     host.setAttribute('data-analysis-window', ''); host.setAttribute('open', '');

@@ -5,7 +5,7 @@ import { RACK_KW_CAP } from '../../catalog/compose.ts';
 import { standardsPreset } from '../../standards/registry.ts';
 import type { ConnectorKey, FacilityPrecheckKey, HallStandardsOverride, RackFormKey, RackPowerKey, StandardsPresetId } from '../../standards/types.ts';
 import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, type PodAccelerator, type PodTemplate } from '../generate.ts';
-import { AIR_EIA_NPU_RACKS, AIR_UBB8_RACKS, DLC_UBB8_RACKS, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE, VENDOR_SAMPLE_SWITCHES, WIDE_RACK_SCALE } from '../samples/platforms.ts';
+import { AIR_EIA_NPU_RACKS, AIR_UBB8_RACKS, DLC_UBB8_RACKS, GROQ_LPX_RACK, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE, VENDOR_SAMPLE_SWITCHES, WIDE_RACK_SCALE } from '../samples/platforms.ts';
 
 export { AMD_UBB8_RACKS, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE } from '../samples/platforms.ts';
 
@@ -186,6 +186,12 @@ const NPU_SLOT: ComputeSlot = {
   notes: 'Heterogeneous DU: NPU racks share the DU rows, front-end / storage / OOB fabrics and the CDU loop; 2 racks per DU is an estimate.',
 };
 
+const LPX_SLOT: ComputeSlot = {
+  id: 'lpx', role: 'accelerator', label: 'Groq 3 LPX inference racks', rackClass: ['lpu-accelerator'],
+  platforms: [GROQ_LPX_RACK], perDu: 2, optional: true, placement: 'du-rows',
+  notes: 'Use alongside Vera Rubin. The default quantity when selected is a planning value.',
+};
+
 // ───────────────────────────── standard pods (generic class defaults) ─────────────────────────────
 
 /** 21-inch OU high-power liquid pod: 2 × 12 DLC node racks (5 × 8-module nodes), HAC, row CDUs on the L-LCDU rating basis. */
@@ -287,7 +293,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     group: 'vendor-sample',
     profile: { rackForm: 'orv3-mgx', rackPower: 'vendor-busbar' },
     pod: { ...REF_POD_TEMPLATE, maxRacksPerRow: 24 },
-    computeSlots: [primary([...NVIDIA_RACK_SCALE], 'nvidia-gb300-nvl72', ['rack-scale-liquid'], ACCEPTS_HPR_RACKSCALE)],
+    computeSlots: [primary([...NVIDIA_RACK_SCALE], 'nvidia-gb300-nvl72', ['rack-scale-liquid'], ACCEPTS_HPR_RACKSCALE), LPX_SLOT],
     defaults: POLICY,
     source: 'estimate',
   },

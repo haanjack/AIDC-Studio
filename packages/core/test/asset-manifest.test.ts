@@ -36,4 +36,15 @@ describe('asset manifest allowlist (N1a)', () => {
     expect(allowedThumbnails(manifest)).toEqual({ 'helios.glb': 'thumbs/helios.png' });
     expect(allowedThumbnails(null)).toEqual({});
   });
+
+  it('allows only explicitly licensed reference exteriors in the opt-in browser index', () => {
+    const licensed: AssetManifest = { referenceModels: [
+      { file: 'reference.glb', lod1: 'reference_lod1.glb', nearUsd: 'reference.usdc.gz', license: 'CC-BY-4.0', sourceUrl: 'https://example.com/source' },
+      { file: 'restricted.glb', nearUsd: 'restricted.usdc.gz', license: 'proprietary', sourceUrl: 'https://example.com/restricted' },
+      { file: '../outside.glb', license: 'CC-BY-4.0', sourceUrl: 'https://example.com/other' },
+    ] };
+    expect([...allowedModelFiles(licensed)]).toEqual([]);
+    expect([...allowedModelFiles(licensed, { reference: true })]).toEqual(['reference.glb', 'reference_lod1.glb']);
+    expect([...allowedModelFiles(licensed, { reference: true, nearUsd: true })]).toEqual(['reference.glb', 'reference_lod1.glb', 'reference.usdc.gz']);
+  });
 });

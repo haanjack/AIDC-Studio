@@ -10,6 +10,7 @@ import type { FabricOptions, PodTemplate } from '../generate.ts';
 
 /** Rack-scale NVLink-class systems (vendor instances of the 72-accelerator rack-scale domain). */
 export const NVIDIA_RACK_SCALE = ['nvidia-gb300-nvl72', 'nvidia-gb200-nvl72', 'nvidia-vr-nvl72'];
+export const GROQ_LPX_RACK = 'nvidia-groq3-lpx';
 /** UBB 2.0 (UBB8) 8-OAM node racks. */
 export const AMD_UBB8_RACKS = ['amd-mi300x-air-4x', 'amd-mi325x-air-3x', 'amd-mi350x-air-3x', 'amd-mi355x-dlc-4x', 'amd-mi355x-dlc-8x', 'amd-mi355x-air-2x', 'amd-mi355x-air-4x'];
 /** HGX 8-GPU node racks. */
@@ -24,7 +25,7 @@ export const AIR_UBB8_RACKS = ['amd-mi300x-air-4x', 'amd-mi325x-air-3x', 'amd-mi
 export const MI355X_DLC_DEFAULT_RACK = 'amd-mi355x-dlc-8x';
 export const DLC_UBB8_RACKS = [MI355X_DLC_DEFAULT_RACK, 'amd-mi355x-dlc-4x', 'amd-mi355x-dlc-1x'];
 /** Wide-rack rack-scale vendor instance. */
-export const WIDE_RACK_SCALE = ['amd-helios-mi455x', 'amd-helios-mi455x-2nic'];
+export const WIDE_RACK_SCALE = ['amd-helios-mi455x', 'amd-helios-mi455x-2nic', 'amd-helios-mi455x-rack-top'];
 /**
  * Pod of the vendor sample (the pre-P4 reference deployment unit): 2 × 12 rack-scale systems, 24 ft DU pitch, row-start CDUs,
  * vendor scale-out switch. Kept byte-identical so the vendor sample project and its goldens do not move.

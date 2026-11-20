@@ -267,7 +267,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
           <div className="field" data-project-example>
             <label htmlFor="project-new-example">{t('project.new.exampleVendor')}</label>
             <select id="project-new-example" value={gpuExampleId} disabled={busy} onChange={(event) => pickExample(event.target.value as GpuExampleId)}>
-              {(['architecture','equipment-spec','other'] as const).map(group=><optgroup key={group} label={t(`project.new.exampleGroup.${group}`)}>
+              {(['architecture','planning-study','equipment-spec','other'] as const).map(group=><optgroup key={group} label={t(`project.new.exampleGroup.${group}`)}>
                 {GPU_EXAMPLES.filter(item=>(item.accelerator??item.referenceKind??'architecture')===group).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
               </optgroup>)}
             </select>
@@ -282,6 +282,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
+          {example.companionRack&&<p className="hint" data-project-companion-hint>{t('project.new.lpxStudyHint',{racks:num(example.companionRack.racksPerDu)})}</p>}
           {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
           {sizing.supplyKW&&<p className="hint" data-project-supply-hint>{t('project.new.supplyHint',{mw:sizing.supplyKW/1000})}</p>}
           {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t('project.new.heliosClusterHint')}</p>}

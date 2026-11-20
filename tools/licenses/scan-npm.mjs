@@ -510,7 +510,7 @@ if (args.includes('--notices')) {
   credits = credits.filter((c) => !/AIDC Studio original/i.test(String(c.license ?? '')));
   // third-party code/data embedded in our own source files (not an npm package)
   const EMBEDDED = [{ name: 'Turbo colormap lookup values', license: 'Apache-2.0', holder: 'Copyright 2019 Google LLC (author Anton Mikhailov)', where: 'apps/web/src/viewer/colormap.ts (THERMAL_COLORMAP control points, web bundle)', url: 'https://gist.github.com/mikhailov-work/6a308c20e494d9e0ccc29036b28faa7a', note: '17 control points sampled from the 256-entry sRGB table; Apache License 2.0 text is reproduced in this notice' }];
-  const creditLine = (c) => `${c.title ?? c.name ?? c.path} (${c.path ?? ''}) — ${[].concat(c.authors ?? c.author ?? []).join(', ')}; ${c.license ?? 'licence not stated'}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modified ? '; modified (resized) for AIDC Studio' : ''}`;
+  const creditLine = (c) => `${c.title ?? c.name ?? c.path} (${c.path ?? ''}) — ${[].concat(c.authors ?? c.author ?? []).join(', ')}; ${c.license ?? 'licence not stated'}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modifications ? `; ${c.modifications}` : c.modified ? '; modified (resized) for AIDC Studio' : ''}`;
   const ELECTIONS = [
     'JSZip is dual-licensed (MIT OR GPL-3.0-or-later). AIDC Studio uses JSZip under the MIT License only.',
     'n8ao is dedicated to the public domain under CC0 1.0 Universal (its package.json "ISC" field is incorrect; the shipped LICENSE and upstream are CC0-1.0). CC0 grants no patent or trademark rights.',
@@ -549,9 +549,9 @@ if (args.includes('--notices')) {
     '|---|---|---|---|',
     '| Node.js 24 runtime (`node:24-slim` base image) | MIT, plus the licences of its bundled dependencies | container image | Licence: https://github.com/nodejs/node/blob/main/LICENSE. Debian packages of the base image carry their copyright files under `/usr/share/doc/*/copyright`. |',
     ...EMBEDDED.map((e) => `| ${md(e.name)} | ${e.license} | ${md(e.where)} | ${md(e.holder)}; ${e.url}; ${md(e.note)} |`),
-    ...credits.map((c) => `| ${md(c.title ?? c.path)} | ${md(c.license ?? '')} | \`apps/web/public/assets/${md(c.path ?? '')}\` (web build) | ${md([].concat(c.authors ?? []).join(', '))}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modified ? '; modified (resized)' : ''} |`),
+    ...credits.map((c) => `| ${md(c.title ?? c.path)} | ${md(c.license ?? '')} | \`apps/web/public/assets/${md(c.path ?? '')}\` (web build) | ${md([].concat(c.authors ?? []).join(', '))}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modifications ? `; ${md(c.modifications)}` : c.modified ? '; modified (resized)' : ''} |`),
     '',
-    'All other 3D models, thumbnails, USD files and textures in the web build were created for AIDC Studio (see `apps/web/public/assets/CREDITS.json`). No vendor-supplied models, logos, photos or documents are included; see `TRADEMARKS.md`.',
+    'All other 3D models, thumbnails, USD files and textures in the web build were created for AIDC Studio. See `apps/web/public/assets/CREDITS.json` and `TRADEMARKS.md`.',
     '',
     '## D. Licence texts',
     '',

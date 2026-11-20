@@ -22,7 +22,9 @@ export function LayoutReview({hall,rows,proposal,previewing,busy,onEdit,onCalcul
   const analysis=useApp(s=>s.analysis),issueText=useIssueText();
   const aisleChecks=analysis?.issues.filter(i=>i.id.startsWith('layout-aisle-')&&i.refs?.includes(hall.id))??[];
   const installed=current.equipment.filter(e=>e.hallId===hall.id);
-  const compute=installed.filter(e=>(findCatalogItem(e.catalogId)?.compute?.gpus??0)>0);
+  const compute=installed.filter(e=>typeof e.meta?.computeSlot!=='string'&&(findCatalogItem(e.catalogId)?.compute?.gpus??0)>0);
+  const accelerators=installed.filter(e=>typeof e.meta?.computeSlot==='string');
+  const chips=accelerators.reduce((sum,e)=>sum+(findCatalogItem(e.catalogId)?.compute?.gpus??0),0);
   const gpus=compute.reduce((sum,e)=>sum+(findCatalogItem(e.catalogId)?.compute?.gpus??0),0);
   const next=proposal?.halls.find(h=>h.id===hall.id);
   return <section className="layout-review" data-layout-review>
@@ -30,7 +32,12 @@ export function LayoutReview({hall,rows,proposal,previewing,busy,onEdit,onCalcul
       <div><h2>{t('layout.review.title')}</h2><div className="layout-review-identity"><span>{t('halls.field.name')}</span><strong data-layout-hall-name>{hall.name}</strong></div></div>
       <button type="button" className="btn sm" data-layout-hall-rename disabled={readOnly || previewing || busy} onClick={()=>openHallDialog({kind:'rename',hallId:hall.id})}>{t('halls.rename.title')}</button>
     </header>
-    <section className="layout-installed" data-layout-installed><h3>{t('layout.review.installed')}</h3><p>{t('layout.review.actual',{racks:compute.length,gpus:gpus.toLocaleString(),equipment:installed.length,width:hall.width,depth:hall.depth})}</p>{!installed.length&&<p className="hint">{t('layout.review.empty')}</p>}</section>
+    <section className="layout-installed" data-layout-installed>
+      <h3>{t('layout.review.installed')}</h3>
+      <p>{t('layout.review.actual',{racks:compute.length,gpus:gpus.toLocaleString(),equipment:installed.length,width:hall.width,depth:hall.depth})}</p>
+      {accelerators.length>0&&<p className="hint" data-layout-accelerators>{t('workflow.su.companionCount',{racks:accelerators.length,chips:chips.toLocaleString()})}</p>}
+      {!installed.length&&<p className="hint">{t('layout.review.empty')}</p>}
+    </section>
     {aisleChecks.length>0&&<ul className="energy-alert" data-layout-aisle-checks>{aisleChecks.map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul>}
     <div className="row wrap" style={{justifyContent:'space-between',marginTop:20}}><h3>{t('layout.review.draft')}</h3><button className="btn sm" data-layout-preset onClick={()=>onEdit('compute')}>{t('layout.review.preset')}</button></div>
     <p className="hint">{t('layout.review.hint')}</p>
