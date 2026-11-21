@@ -997,9 +997,12 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const net = project.network;
   const so = net.scaleOut;
   const localScaleOut = so.accessPlacement === 'rack-top' && so.fabric !== 'drivenets-fse';
-  const localManagement = so.accessPlacement === 'rack-top' || so.accessPlacement === 'management-top';
+  const localManagement = (rack: Placed) => rack.item.category === 'gpu-rack' && (
+    so.accessPlacement === 'rack-top' || so.accessPlacement === 'management-top' ||
+    (so.accessPlacement === 'reference' && (rack.item.rackComposition?.managementSwitches ?? 0) > 0)
+  );
   const rackScope = (rack: Placed) => `rack-access:${rack.e.id}`;
-  const managementScope = (rack: Placed) => localManagement && rack.item.category === 'gpu-rack' ? rackScope(rack) : podKey(rack.e);
+  const managementScope = (rack: Placed) => localManagement(rack) ? rackScope(rack) : podKey(rack.e);
   const minimumLocalOob = (item: CatalogItem) => {
     const count = item.rackComposition?.managementSwitches ?? 1;
     return Number.isInteger(count) && count > 0 ? count : 1;
@@ -1088,7 +1091,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const extraSwitchesEst = [...(scope.oobExtraSwitches?.values() ?? [])].reduce((s, n) => s + n, 0);
   const oobEndpointsEst = [...oobBase.values()].flat().reduce((s, e) => s + e.links, 0) + switchesEst + extraSwitchesEst;
   const oobPortsPerLeaf = oobSw.switch?.ports ?? 48;
-  const oobLeavesEst = net.oob.enabled ? (localManagement
+  const oobLeavesEst = net.oob.enabled ? (ctx.placed.some(localManagement)
     ? [...oobBase.entries()].reduce((total, [key, endpoints]) => {
       const leaves = Math.ceil(endpoints.reduce((sum, endpoint) => sum + endpoint.links, 0) / oobPortsPerLeaf);
       return total + (key.startsWith('rack-access:') ? Math.max(leaves, minimumLocalOob(endpoints[0].rack.item)) : leaves);
@@ -1143,10 +1146,10 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     notes.push(`ToR: HGX형 컴퓨트 랙의 여유 U(랙당 ${torSpareRU(ctx.gpuRack!)}U, 추정)에 스케일아웃 리프를 배치합니다 — 노드↔리프 링크는 랙 내 DAC.`);
   }
   const rackTopHosts = new Map<string, Host>();
-  if (localManagement) {
+  if (net.oob.enabled || localScaleOut) {
     const slotCapacity = new Map<CatalogItem, number>();
     for (const rack of ctx.placed) {
-      if (rack.item.category !== 'gpu-rack') continue;
+      if (!localManagement(rack)) continue;
       let units = slotCapacity.get(rack.item);
       if (units === undefined) {
         units = rackTopUnits(rack.item, findCatalogItem);
@@ -1276,7 +1279,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       for (const h of hosts) {
         // Rack-local management leaves are administered via their uplinks.
         // Their own management ports must not be wired back onto the leaf.
-        const n = h.entries.reduce((s, e) => s + e.count, 0) + (localManagement && h.tor ? 0 : (oobInHost.get(h) ?? 0));
+        const n = h.entries.reduce((s, e) => s + e.count, 0) + (h.tor && localManagement(h.rack) ? 0 : (oobInHost.get(h) ?? 0));
         const ep = endpointLinks(h.rack, n, 1, oobSw.switch?.portGbps ?? 1);
         if (!ep) continue;
         const k = managementScope(h.rack);

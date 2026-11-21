@@ -345,7 +345,10 @@ export function rackComponentsFor(o: Pick<ComposeOptions, 'node' | 'nodesPerRack
   if (ps && ps.count > 0) for (let i = 0; i < ps.count; i++) out.push({ id: `ps-${i + 1}`, kind: 'power-shelf', label: `Power shelf #${i + 1} (${ps.ratingKW} kW)`, units: ps.rackUnits ?? 1, kw: 0 });
   const bbu = o.bbuShelves;
   if (bbu && bbu.count > 0) for (let i = 0; i < bbu.count; i++) out.push({ id: `bbu-${i + 1}`, kind: 'power-shelf', label: `BBU shelf #${i + 1}`, units: bbu.rackUnits ?? 2, kw: 0 });
-  if (o.pdu && o.pdu.rackUnits && o.pdu.count) out.push({ id: 'pdu-1', kind: 'pdu', label: `PDU ×${o.pdu.count} (${o.pdu.ratingKW} kW)`, units: o.pdu.rackUnits * o.pdu.count, kw: 0 });
+  if (o.pdu && o.pdu.rackUnits && o.pdu.count) {
+    const rating = o.pdu.ratingKW === undefined ? '' : ` (${o.pdu.ratingKW} kW)`;
+    out.push({ id: 'pdu-1', kind: 'pdu', label: `PDU ×${o.pdu.count}${rating}`, units: o.pdu.rackUnits * o.pdu.count, kw: 0 });
+  }
   for (let i = 0; i < (o.blanks ?? 0); i++) out.push({ id: `blank-${i + 1}`, kind: 'blank', label: `Blank #${i + 1}`, units: 1, kw: 0 });
   return out;
 }
@@ -358,7 +361,7 @@ export interface ComposeOptions {
   /** in-rack switches (ToR leaf, OOB) */
   switches?: ComposeSwitch[];
   /** vertical PDUs: 0 U by default; kW is the PDU rating (informational) */
-  pdu?: { count: number; ratingKW: number; rackUnits?: number; capexUSD?: number };
+  pdu?: { count: number; ratingKW?: number; rackUnits?: number; capexUSD?: number };
   /** T5: in-rack power shelves (U-occupying; rating is informational, 0 IT kW). Defaults: 1 U, no weight/cost. */
   powerShelves?: { count: number; ratingKW: number; rackUnits?: number; weightKg?: number; capexUSD?: number };
   /** stream B: in-rack battery backup shelves (U-occupying, placed like power shelves). Defaults: 2 U, no weight/cost. */

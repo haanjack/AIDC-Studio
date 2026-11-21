@@ -26,9 +26,12 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const wideUaloeRack = item.compute?.scaleUp.kind === 'ualink' && map.unit === 'OU';
  const helios = wideUaloeRack && item.asset?.parametricDetail === 'helios-rack';
  const heliosClose = helios && detailed;
+ const goldNvl = item.id === 'nvidia-gb200-nvl72' || item.id === 'nvidia-gb300-nvl72' || item.id.startsWith('nvidia-vr-nvl72');
+ const heliosManagementBay = layout.devices.find(device => helios && device.slot.category === 'reserved' && device.slot.label === 'MGMT');
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,THREE.BufferGeometry[]>();
  const ventGeometries:THREE.BufferGeometry[]=[];
+ const goldVentGeometries:THREE.BufferGeometry[]=[];
  const hostExteriors:{slotU:number;kind:string;units:number;widthM:number;heightM:number;profile:string;ports:ReturnType<typeof rackDevicePortPanel>['ports'];carrierFaces:number;powerServiceCovers:number}[]=[];
  const managedSwitches:{slotU:number;catalogId?:string;centerM:number;frontM:number;widthM:number;heightM:number;ports:ReturnType<typeof rackDevicePortPanel>['ports']}[]=[];
  const label=(text:string,geometry:THREE.BufferGeometry)=>{const list=labelParts.get(text)??[];list.push(geometry);labelParts.set(text,list);};
@@ -38,6 +41,23 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  };
  const put=(key:string,color:string,geometry:THREE.BufferGeometry,metalness=.65)=>{const bucket=buckets.get(key)??{geometries:[],color,metalness};bucket.geometries.push(geometry);buckets.set(key,bucket);};
  const networkBand=networkServiceBand(item);
+ if (goldNvl) {
+  const trays = layout.devices.filter(device => device.slot.category === 'compute-tray' || device.slot.category === 'scaleup-switch-tray');
+  if (trays.length) {
+   const low = Math.min(...trays.map(tray => tray.baseM)), high = Math.max(...trays.map(tray => tray.baseM + tray.heightM));
+   const front = -Math.max(...trays.map(tray => tray.frontM)) - .015;
+   for (const side of [-1, 1]) add('nvl-gold-trim', '#c4a375', .015, high-low+.016, .022, side*(w/2-.036), (high+low)/2, front, .64);
+   for (const y of [low-.004, high+.004]) add('nvl-gold-trim', '#c4a375', w-.062, .009, .022, 0, y, front, .64);
+  }
+  const management = layout.devices.filter(device => device.slot.category === 'switch' && device.slot.fabricKey === 'oob');
+  if (management.length) {
+   const low = Math.min(...management.map(device => device.baseM)), high = Math.max(...management.map(device => device.baseM + device.heightM));
+   const halfWidth = Math.max(...management.map(device => device.widthM)) / 2;
+   const front = -Math.max(...management.map(device => device.frontM)) - .012;
+   for (const side of [-1, 1]) add('nvl-gold-trim', '#c4a375', .012, high-low-.006, .018, side*(halfWidth+.006), (high+low)/2, front, .64);
+   for (const y of [low+.003, high-.003]) add('nvl-gold-trim', '#c4a375', 2*halfWidth+.025, .005, .018, 0, y, front, .64);
+  }
+ }
  if(helios) {
   parts.push(...wideRackFrame(item.dims,detailed,true).parts);
  } else {
@@ -112,6 +132,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   }
  }
  for(const panel of rackBlanking.panels){
+  if (panel.unit === heliosManagementBay?.slot.uStart) continue;
   const {widthM:bw,heightM:bh,centerM:y}=panel,z=-panel.frontM;
   if(panel.mounting){
    const plate=mountingPlate(bw,bh-.001,panel.boltXs!.map(x=>({x,y:0})));plate.translate(0,y,z-.005);put('blanking-panel','#28323b',plate,.25);
@@ -128,35 +149,58 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    }
   }
  }
+ const heliosSwitchCarrier = (faceWidth: number, height: number, center: number, front: number) => {
+  const sideWidth = (w - .09 - faceWidth) / 2;
+  if (sideWidth <= .01) return;
+  for (const side of [-1, 1]) {
+   const x = side * (faceWidth + sideWidth) / 2;
+   add('wide-access-carrier', '#37434d', sideWidth - .002, .018, .14, x, center - height / 2 + .01, front + .06, .35);
+   add('wide-access-blanking', '#28323b', sideWidth - .004, height, .009, x, center, front - .002, .25);
+  }
+ };
+ if (heliosManagementBay && blanking) {
+  // The reference photo shows a narrow central management enclosure. This reserved bay has no scheduled switch or ports.
+  const width = .44, height = heliosManagementBay.heightM - .006;
+  const y = heliosManagementBay.centerM, z = -heliosManagementBay.frontM;
+  heliosSwitchCarrier(width, height, y, z);
+  add('helios-management-cover', '#485459', width, height, .018, 0, y, z, .52);
+  add('helios-management-inset', '#10181f', width*.83, height*.44, .004, 0, y, z-.01, .16);
+  for (const x of [-width*.43, width*.43]) add('helios-management-edge', '#8c989d', .008, height*.64, .006, x, y, z-.011, .54);
+ }
  for(const device of layout.devices){
   const slot=device.slot;if(['blank','reserved'].includes(slot.category))continue;
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;
-  const network=device.kind==='network',bodyColor=network?'#536879':device.kind==='power'?'#58616a':device.kind==='server'?'#8b949c':'#36424d';
+  const network=device.kind==='network',goldTray=goldNvl&&(slot.category==='compute-tray'||slot.category==='scaleup-switch-tray');
+  const bodyColor=goldTray?'#a98b62':network?'#536879':device.kind==='power'?'#58616a':device.kind==='server'?'#8b949c':'#36424d';
+  const bodyKey=goldTray?`body-gold-${device.kind}`:`body-${device.kind}`;
   const panel=rackDevicePortPanel(item,device,lookup),wall=.002,bodyWidth=device.mounting?.bodyWidthM??device.widthM,faceWidth=device.mounting?.faceWidthM??device.widthM;
   if (heliosClose) heliosFaceRelief(device,panel.ports,item.compute?.gpusPerNode ?? 4,add);
-  if (wideUaloeRack && slot.category === 'switch') {
-   // The narrow access chassis sits on a carrier in the wide front bay.
-   const sideWidth = (w - .09 - faceWidth) / 2;
-   if (sideWidth > .01) {
-    for (const side of [-1, 1]) {
-     const x = side * (faceWidth + sideWidth) / 2;
-     add('wide-access-carrier', '#37434d', sideWidth - .002, .018, .14, x, device.centerM - mh / 2 + .01, faceZ + .06, .35);
-     if (blanking) add('wide-access-blanking', '#28323b', sideWidth - .002, mh, .006, x, device.centerM, faceZ, .25);
-    }
-   }
-  }
+  if (helios && slot.category === 'switch') heliosSwitchCarrier(faceWidth, mh, device.centerM, faceZ);
   // Chassis walls surround a hollow volume. The front plate is perforated using the same port map as the cables.
-  for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add('body-'+device.kind,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2);
-  for(const y of [-mh/2+wall/2,mh/2-wall/2])add('body-'+device.kind,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2);
+  for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add(bodyKey,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2);
+  for(const y of [-mh/2+wall/2,mh/2-wall/2])add(bodyKey,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2);
   const hybrid=panel.chassis==='hybrid-gpu/1',compact=panel.chassis==='compact-host/1',regions=hybrid?hybridGpuRegions(device,panel.chassisCooling):undefined,host=compact?compactHostRegions(device):undefined;
   if(panel.chassis==='managed-copper/1')managedSwitches.push({slotU:slot.uStart,catalogId:slot.catalogId,centerM:device.centerM,frontM:device.frontM,widthM:device.widthM,heightM:device.heightM,ports:panel.ports});
   if(host)hostExteriors.push({slotU:slot.uStart,kind:device.kind,units:slot.units,widthM:device.widthM,heightM:device.heightM,profile:panel.chassis!,ports:panel.ports,carrierFaces:host.bays.length,powerServiceCovers:host.powerBays.length});
-  if(!hybrid&&!compact)add('body-'+device.kind,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2);
+  if(!hybrid&&!compact)add(bodyKey,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2);
   const ventZones=serverVentZones(device,panel);
   const frontPorts=panel.ports.filter(p=>p.face!=='rear'),brackets=new Map<string,{x:number;z:number;widthM:number;heightM:number}>();
+  if (panel.frontBezel === 'dgx-b300') {
+   const top = mh/2-.010;
+   const bottom = Math.max(-mh*.27, ...frontPorts.map(port => port.z+port.heightM/2+.012));
+   const width = faceWidth*.88, height = top-bottom, center = device.centerM+(top+bottom)/2;
+   if (height > .03) {
+    add('dgx-gold-bezel', '#c5a878', width, height, .009, 0, center, faceZ-.034, .64);
+    const screen = new THREE.PlaneGeometry(width-.018, height-.017);
+    const uv = screen.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*(width-.018)/.0023, uv.getY(i)*(height-.017)/.0023);
+    screen.rotateY(Math.PI).translate(0, center, faceZ-.040);
+    goldVentGeometries.push(screen);
+   }
+  }
   if(hybrid)for(const p of frontPorts){const group=frontPorts.filter(other=>(other.bracket??other.name)===(p.bracket??p.name)),r=hybridNicBracket(device,group,panel.chassisCooling);brackets.set(p.bracket??p.name,{...r,widthM:r.widthM-.002,heightM:r.heightM-.002});}
   const face=rackFrontPanelGeometry(faceWidth,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:compact?host!.bays:frontPorts),...ventZones]);face.translate(0,device.centerM,faceZ-.002);
-  const faceBucket=buckets.get('body-'+device.kind)!;faceBucket.geometries.push(face);
+  const faceBucket=buckets.get(bodyKey)!;faceBucket.geometries.push(face);
   if(hybrid){
    // Recessed/perforated cassettes need an open body behind them. Nested fan
    // holes inside a larger service aperture would produce overlapping polygons.
@@ -235,6 +279,15 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    for(const x of [-device.widthM*.42,device.widthM*.42])add('handles','#a6b2bd',.009,Math.min(.07,mh*.65),.035,x,device.centerM,faceZ-.018,.65);
   }
  }
+ if (goldVentGeometries.length) {
+  const geometry = mergeGeometries(goldVentGeometries, false)!;
+  goldVentGeometries.forEach(g => g.dispose());
+  geometry.userData.component = 'dgx-bezel-screen';
+  const material = perforatedVentMaterial();
+  material.color.set('#d1ae76');
+  material.metalness = .48;
+  parts.push({geometry, material, tint: false, castShadow: false});
+ }
  if(cartridgeVents.length){
   const geometry=mergeGeometries(cartridgeVents,false)!;
   cartridgeVents.forEach(g=>g.dispose());
@@ -255,7 +308,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const status=/^server-(carrier-status|nic-link-led|power-indicator)/.test(key);
    const fastener=key==='blanking-fastener'||key.startsWith('blanking-mount-');
    const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
-   parts.push({geometry,material,tint:key.startsWith('body-'),castShadow:!status});
+   parts.push({geometry,material,tint:key.startsWith('body-')&&!key.startsWith('body-gold-'),castShadow:!status});
   }
  }
  for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}

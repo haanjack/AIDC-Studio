@@ -15,7 +15,7 @@ const NV_LINKS = {
   h100: [{ label: 'NVIDIA H100 (product page)', url: 'https://www.nvidia.com/en-us/data-center/h100/' }, { label: 'DGX SuperPOD (RA)', url: 'https://www.nvidia.com/en-us/data-center/dgx-superpod/' }],
   h200: [{ label: 'NVIDIA H200 (product page)', url: 'https://www.nvidia.com/en-us/data-center/h200/' }],
   b300: [{ label: 'NVIDIA DGX B300', url: 'https://www.nvidia.com/en-us/data-center/dgx-b300/' }, { label: 'GB300 NVL72', url: 'https://www.nvidia.com/en-us/data-center/gb300-nvl72/' }],
-  vr: [{ label: 'NVIDIA Vera Rubin (blog)', url: 'https://developer.nvidia.com/blog/nvidia-vera-rubin-pod-seven-chips-five-rack-scale-systems-one-ai-supercomputer/' }, { label: 'NVIDIA Vera Rubin NVL72 (product page)', url: 'https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/' }],
+  vr: [{ label: 'NVIDIA DGX Vera Rubin NVL72 Hardware Guide', url: 'https://docs.nvidia.com/dgx/dgxvr-user-guide/hardware.html' }, { label: 'NVIDIA Vera Rubin (blog)', url: 'https://developer.nvidia.com/blog/nvidia-vera-rubin-pod-seven-chips-five-rack-scale-systems-one-ai-supercomputer/' }, { label: 'NVIDIA Vera Rubin NVL72 (product page)', url: 'https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/' }],
   sx: [{ label: 'Spectrum-X Ethernet', url: 'https://www.nvidia.com/en-us/networking/spectrumx/' }],
 };
 
@@ -91,6 +91,8 @@ const dgxB300: NodeSpec = {
   model: 'DGX B300',
   name: 'DGX B300 server (8 GPU, 10U, AC)',
   description: 'Eight B300 GPUs in a 10U air-cooled server with two Intel Xeon 6776P CPUs and eight 800 Gb/s ConnectX-8 adapters.',
+  chassisDims: { w: .4826, d: .9042, h: .442 },
+  meta: { frontBezel: 'dgx-b300' },
   weightKg: 168,
   power: { nameplateKW: 15, typicalKW: 11.5, idleKW: 2.8, peakKW: 15, feeds: 2, voltageV: 230 },
   cooling: { kind: 'air', liquidFraction: 0, airflowM3s: 1500 * 0.00047194745, liquidFlowLpm: 0, maxInletC: 35 },
@@ -102,6 +104,7 @@ const dgxB300: NodeSpec = {
   ],
   links: [
     { label: 'NVIDIA DGX B300 hardware and power specifications', url: 'https://docs.nvidia.com/dgx/dgxb300-user-guide/introduction-to-dgxb300.html' },
+    { label: 'NVIDIA DGX B300 rack cooling and rear-door exchanger design', url: 'https://docs.nvidia.com/dgx-pdf/data-center-best-practices-with-dgx-b300-v1.pdf' },
     { label: 'NVIDIA DGX B300 AC SuperPOD reference architecture', url: 'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html' },
   ],
   notes: 'NVIDIA DGX B300 User Guide, checked 2026-11-11: eight GPUs, 10RU, 168 kg AC system, two Xeon 6776P CPUs, 2TB default host RAM, 1500 CFM at 70% PWM, 35C maximum inlet; power specifications list a 15kW system maximum. GPU and performance fields use the shared B300 family table. Typical/idle power, price, installation time and lead time are planning estimates. Physical chassis 482.6 x 904.2 x 442 mm. The example uses the AC/PDU version.',
@@ -112,10 +115,11 @@ const DGX_B300_RACKS = [1, 4].map((nodesPerRack) => {
     node: dgxB300, nodesPerRack, rackModel: 'rack-48u-600x1200',
     id: `nvidia-dgx-b300-${nodesPerRack}x`,
     name: `DGX B300 server rack (${nodesPerRack} × 8 GPU, AC)`,
+    ...(nodesPerRack === 4 ? { pdu: { count: 3, rackUnits: 2 }, positions: { 'pdu-1': 1 } } : {}),
     source: 'estimate',
   });
   rack.links = dgxB300.links;
-  rack.notes += ' Four servers per rack follows the DGX B300 AC SuperPOD reference. The one-server rack supports a standalone-server study. Rack shell, service clearances and support equipment are planning assumptions.';
+  rack.notes += ' The AC SuperPOD diagram shows four servers and three 2U PDUs per rack. The PDU position is a planning assumption and the exact PDU rating depends on the ordered unit. The one-server rack is a standalone-server study.';
   return rack;
 });
 
@@ -137,15 +141,18 @@ const dgxB200:NodeSpec={
 };
 const dgxB300Dc:NodeSpec={
   ...structuredClone(dgxB300),id:'nvidia-dgx-b300-dc-node',model:'DGX B300 DC',name:'DGX B300 DC busbar server (8 GPU)',
-  description:'MGX DC busbar server with dual-plane 400GbE; chassis and cooling values are planning inputs.',
+  description:'Air-cooled MGX DC busbar server with dual-plane 400GbE. High-density racks can use an active rear-door heat exchanger.',
+  weightKg:123,
+  cooling:{...dgxB300.cooling,airflowM3s:1350*0.00047194745},
   nics:[...hgxNics(400,400).filter(n=>n.role!=='scale-out'),{role:'scale-out',count:8,portsPerNic:2,portGbps:400}],
   source:'estimate',
-  links:[{label:'DGX B300 Spectrum-X/DC architecture',url:'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300/latest/network-fabrics.html'}],
-  notes:'Two 400GbE connections per GPU and four servers per DC rack follow the reference. The air and power envelope uses the AC system as a planning proxy.',
+  links:[{label:'DGX B300 Spectrum-X/DC architecture',url:'https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300/latest/network-fabrics.html'},...dgxB300.links!],
+  notes:'Two 400GbE connections per GPU, four servers and four 1U 33 kW shelves follow the DC reference. The servers are air cooled, with a published 1350 CFM at 70% PWM. The cooling model represents the server airflow. A rear-door heat exchanger is a rack-level option.',
 };
 const NVIDIA_DGX_CLUSTER_RACKS=[dgxH100,dgxH200,dgxB200,dgxB300Dc].map(node=>{
   const nodesPerRack=node===dgxB200?2:4;
-  const rack=composeRack({node,nodesPerRack,rackModel:'rack-48u-600x1200',id:node.id.replace('-node','-'+nodesPerRack+'x'),name:node.model+` rack (${nodesPerRack} servers)`,source:'estimate'});
+  const rack=composeRack({node,nodesPerRack,rackModel:'rack-48u-600x1200',id:node.id.replace('-node','-'+nodesPerRack+'x'),name:node.model+` rack (${nodesPerRack} servers)`,source:'estimate',
+    ...(node===dgxB300Dc ? {powerShelves:{count:4,ratingKW:33,rackUnits:1},positions:{'ps-1':1,'ps-2':2,'ps-3':3,'ps-4':4}} : {})});
   rack.links=node.links;
   rack.meta={...rack.meta,templateSlots:[node===dgxB300Dc?'custom:primary':'std-eia-air-du:primary']};
   if(node===dgxB300Dc)rack.compute!.railsPerNode=16;
@@ -154,7 +161,7 @@ const NVIDIA_DGX_CLUSTER_RACKS=[dgxH100,dgxH200,dgxB200,dgxB300Dc].map(node=>{
 NVIDIA_NODES.push(dgxH100,dgxH200,dgxB200,dgxB300Dc);
 
 const hgxRack = (node: NodeSpec, id: string, name: string, color: string): CatalogItem => {
-  const r = composeRack({ node, nodesPerRack: 4, rackModel: 'rack-48u-600x1200', id, name, color, source: 'public-spec' });
+  const r = composeRack({ node, nodesPerRack: 4, rackModel: 'rack-48u-600x1200', id, name, color, source: 'estimate' });
   r.notes = `${r.notes} Rack composition (4 nodes, 48U, air) is an estimate consistent with hgx-b200-air-4x; per-GPU values are public specs.`;
   r.links = node.links;
   return r;
@@ -272,6 +279,7 @@ const rubinSuperpod:CatalogItem={
 };
 const rubinNvl8:NodeSpec={
   ...structuredClone(dgxB300),id:'nvidia-rubin-nvl8-node',model:'DGX Rubin NVL8 PS',name:'DGX Rubin NVL8 PS (8 GPU, DLC)',
+  chassisDims:undefined,meta:undefined,
   description:'Eight-Rubin-GPU system with 800G XDR compute links. Rack density and power are based on the SuperPOD planning example.',
   rackUnits:5,power:{nameplateKW:225/8,typicalKW:190/8,idleKW:60/8,peakKW:225/8},gpu:{...dgxB300.gpu!,model:'Rubin',memoryGB:288,memBandwidthGBps:19444,flopsPeak:8.3e15,wattsW:1800,peakTflops:{...ACCELERATOR_FLOPS.rubin.peakTflops},scaleUp:{kind:'nvlink',domainSize:8,gbpsPerGpu:28800},accelerator:{vendor:'NVIDIA',family:'Rubin',formFactor:'custom'}},
   cooling:{kind:'dlc',liquidFraction:.95,airflowM3s:.08,liquidFlowLpm:25,maxInletC:35,maxCoolantSupplyC:45},

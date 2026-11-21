@@ -2,7 +2,7 @@ import {SuVendorBom} from './SuVendorBom.tsx';
 import {MixedScalableUnitLayout} from './MixedScalableUnitLayout.tsx';
 import {openCatalogItem} from '../app/catalogNav.ts';
 import {useEffect,useState} from 'react';
-import {catalogItems,findCatalogItem,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,type ScalableUnitPlan} from '@aidc/core';
+import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,type ScalableUnitPlan} from '@aidc/core';
 import {computePlacementTemplate,computePlacementTemplates} from '../app/computePlatforms.ts';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
@@ -19,6 +19,7 @@ export function ScalableUnitWorkspace(){
  useEffect(()=>{setPlan(scalableUnitDraft(project,hallId));setSaved(false);setPreviewRole('compute');},[project.id,hallId]);
  const patch=(p:Partial<ScalableUnitPlan>)=>{setPlan(s=>({...s,...p}));setSaved(false);};
  const platform=findCatalogItem(plan.platformId),templates=computePlacementTemplates(plan.platformId,project);
+ const networkReference=project.network.scaleOut.accessPlacement==='reference'?findGpuReferenceForRack(plan.platformId):undefined;
  const rackSummaryKey=platform&&isRackScale(platform)?'workflow.su.traySummary':'workflow.su.rackSummary';
  const templateOptions=templates.map(({id,name})=>({value:id,label:name}));
  if (!templateOptions.some(option=>option.value===plan.templateId)) {
@@ -28,7 +29,9 @@ export function ScalableUnitWorkspace(){
  const selectPlatform = (id: string) => {
   if (id === plan.platformId) return;
   const template=computePlacementTemplate(id,plan.templateId,project);
-  if (template) patch({platformId:id,templateId:template.id,vendorBom:undefined});
+  const reference=project.network.scaleOut.accessPlacement==='reference'?findGpuReferenceForRack(id):undefined;
+  if (template) patch({platformId:id,templateId:template.id,vendorBom:undefined,
+   ...(reference?{network:{switchCatalogId:reference.scaleOutSwitchId,topology:'rail-optimized'}}:{})});
  };
  const choosePlan=(next:ScalableUnitPlan)=>{
   setPlan(structuredClone(next));
@@ -95,6 +98,7 @@ export function ScalableUnitWorkspace(){
    <h3>{t('workflow.su.components')}</h3><p className="hint">{t('workflow.su.sharedHint')}</p>
    {(['storage','cpu','management'] as const).map(role=><fieldset className="su-service" key={role}><legend>{t(`workflow.su.${role}`)}</legend><SelectField label={t('workflow.su.model')} value={plan.services[role].catalogId} options={categoryOptions({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role])} onChange={catalogId=>patch({services:{...plan.services,[role]:{...plan.services[role],catalogId}}})}/><div className="fields-2"><NumberField label={t('workflow.su.perUnit')} min={0} max={100} value={plan.services[role].perUnit} onChange={perUnit=>patch({services:{...plan.services,[role]:{...plan.services[role],perUnit:Math.round(perUnit)}}})}/><NumberField label={t('workflow.su.shared')} min={0} max={100} value={plan.services[role].shared} onChange={shared=>patch({services:{...plan.services,[role]:{...plan.services[role],shared:Math.round(shared)}}})}/></div></fieldset>)}
    <SelectField label={t('workflow.su.switch')} value={plan.network.switchCatalogId} options={categoryOptions('switch')} onChange={switchCatalogId=>patch({network:{...plan.network,switchCatalogId}})}/>
+   {networkReference && <p className="hint"><a href={networkReference.reference.url} target="_blank" rel="noreferrer">{networkReference.reference.title}</a></p>}
    <SelectField label={t('workflow.su.topology')} value={plan.network.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={topology=>patch({network:{...plan.network,topology:topology as ScalableUnitPlan['network']['topology']}})}/>
    <SelectField label="CDU" value={plan.cooling.catalogId} options={categoryOptions('cdu')} onChange={catalogId=>patch({cooling:{...plan.cooling,catalogId}})}/>
    <SelectField label={t('workflow.su.cduCount')} value={plan.cooling.unitsPerSU==='auto'?'auto':'manual'} options={[{value:'auto',label:t('workflow.auto')},{value:'manual',label:t('workflow.manual')}]} onChange={v=>patch({cooling:{...plan.cooling,unitsPerSU:v==='auto'?'auto':layout?.cdusPerUnit??0}})}/>

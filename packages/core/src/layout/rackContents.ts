@@ -212,7 +212,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     for (let i = 0; i < 4; i++) down(shelfUnits, { category: 'power-shelf', label: `PS-B${i + 1}`, model: 'Power shelf', side: 'B', source: 'estimate' });
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isNvlinkClass(item) && item.rackComposition?.powerShelf) {
     source = 'public-spec';
-    note = 'NVIDIA DGX Vera Rubin NVL72 Hardware Guide: 18 compute trays, nine NVLink 6 trays, four 3U power shelves, two management switches. U positions are a planning layout.';
+    note = 'NVIDIA DGX Vera Rubin NVL72 Hardware Guide: ten upper and eight lower compute trays, nine NVLink 6 trays, four 3U power shelves and two management switches. Absolute U positions are a planning layout.';
     const { perBank, units, kw } = item.rackComposition.powerShelf;
     const managementSwitches = item.rackComposition.managementSwitches ?? 2;
     let top = totalU - managementSwitches;
@@ -221,9 +221,9 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       st.put(top + 1, { ...slot, units, source });
     };
     for (let i = 0; i < perBank; i++) place(units, { category: 'power-shelf', label: `PS-A${i + 1}`, model: `${kw} kW power shelf`, side: 'A' });
-    for (let i = 0; i < 9; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
+    for (let i = 0; i < 10; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
     for (let i = 0; i < 9; i++) place(1, { category: 'scaleup-switch-tray', label: `NVS${i + 1}`, model: 'NVLink 6 switch tray' });
-    for (let i = 9; i < 18; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
+    for (let i = 10; i < 18; i++) place(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: 'Vera Rubin compute tray', nodeIndex: i });
     for (let i = 0; i < perBank; i++) place(units, { category: 'power-shelf', label: `PS-B${i + 1}`, model: `${kw} kW power shelf`, side: 'B' });
     topSwitchesOrReserved(st, sws, lookup, totalU, managementSwitches);
   } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isNvlinkClass(item)) {
@@ -316,7 +316,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     // HGX / UBB8-style nodes: ToR positions (2 × 1U) at the top, nodes stacked below (engines/links.ts nodeU)
     const perNode = c.gpusPerNode ?? Math.max(1, c.scaleUp.domainSize || 8);
     const nodes = c.nodesPerRack ?? Math.max(1, Math.round(c.gpus / perNode));
-    const ru = perNode >= 8 ? 8 : perNode >= 4 ? 4 : 2;
+    const ru = item.formFactor?.nodeHeightUnits ?? (perNode >= 8 ? 8 : perNode >= 4 ? 4 : 2);
     note = `planning estimate — ${nodes} × ${ru}U ${perNode}-GPU nodes`;
     for (let i = 0; i < nodes; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `N${pad2(i + 1)}`, model: perNode === 8 ? `GPU server HGX / UBB8 ${perNode}× GPU` : `${c.accelerator?.family ?? 'Accelerator'} node (${perNode}× ${c.gpuModel ?? 'accelerator'})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);

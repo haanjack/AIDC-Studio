@@ -4,9 +4,9 @@
 
 [한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/07073e64-4c48-4108-b68c-421567e623ee
+https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
-The demo shows rack fronts for AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300 and NVIDIA GB300 NVL72. It follows an AMD Instinct MI355X hall from a 512-GPU layout through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers. [Download the full-resolution MP4](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-deepseek-workflow-captioned.mp4)
+The demo compares AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72 and Vera Rubin NVL72 at a fixed camera angle. It follows an AMD Instinct MI355X hall from a 512-GPU layout through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers.
 
 | Air temperature (0.2 m CFD-lite grid) | Liquid cooling hydraulics |
 | --- | --- |

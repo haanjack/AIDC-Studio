@@ -64,13 +64,13 @@ function resolveFrame(p: RackBlueprintProps): Frame {
   const item = p.item;
   const form: RackModel['form'] = model?.form ?? (item && item.dims.w >= 1 ? 'orw-double-wide' : item?.meta?.rackForm === 'orv3-21' ? 'orv3-21' : 'eia-19');
   const layout = item ? catalogRackLayout(item) : undefined;
-  const ru = p.rackUnits ?? model?.rackUnits ?? Number(item?.meta?.ruCap ?? item?.rackUnits ?? layout?.totalU ?? 48);
-  const dims = model?.dims ?? item?.dims ?? { w: 0.6, d: 1.2, h: 2.3 };
+  const ru = p.rackUnits ?? layout?.totalU ?? model?.rackUnits ?? 48;
+  const dims = item?.dims ?? model?.dims ?? { w: 0.6, d: 1.2, h: 2.3 };
   const open = form !== 'eia-19';
   const wMm = dims.w * 1000;
   // EIA 19": 450 mm between rails (482.6 mm with ears); ORV3 / ORW IT bay = frame − 62 mm (docs/research/helios.md §4, derived from ORV3 538 / 600 mm)
   const bayMm = form === 'orv3-21' ? Math.min(538, wMm - 62) : open ? wMm - 62 : 450;
-  const name = item?.meta?.oemPlanningRack === true ? `${item.vendor} ${item.model}` : model?.name ?? item?.name ?? '';
+  const name = item?.name ?? model?.name ?? '';
   return { form, wMm, dMm: dims.d * 1000, hMm: dims.h * 1000, ru, pitchMm: open ? OPEN_U_MM : EIA_U_MM, unit: open ? 'OU' : 'U', bayMm, name };
 }
 
@@ -118,7 +118,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
   const zeroULabel = open ? t(frame.form === 'orw-double-wide' ? 'catalog.bp.busbarOrw' : 'catalog.bp.busbarOrv3') : t('catalog.bp.zeroUPdu');
 
   return (
-    <div className="rack-blueprint" style={{ position: 'relative', width: SVG_W, height: SVG_H, flex: `0 0 ${SVG_W}px` }} data-rack-blueprint={frame.form}>
+    <div className="rack-blueprint" style={{ position: 'relative', width: SVG_W, height: SVG_H, flex: `0 0 ${SVG_W}px` }} data-rack-blueprint={frame.form} data-rack-catalog-id={props.item?.id}>
       <svg width={SVG_W} height={SVG_H} viewBox={`0 0 ${SVG_W} ${SVG_H}`} role="img" aria-label={t('catalog.bp.aria', { name: frame.name })} style={{ display: 'block', background: '#0f1216', borderRadius: 8, border: '1px solid var(--border)' }} onClick={() => props.onSelect?.(null)}>
         <defs>
           <pattern id="bp-blank" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">

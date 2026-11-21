@@ -105,6 +105,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     model: 'HGX B200 8-GPU ×4',
     name: 'HGX B200 Air-cooled Rack (4×8 GPU)',
     description: 'Four air-cooled HGX B200 8-GPU servers (10U each) in a 48U rack.',
+    formFactor: { rack: 'eia-310-19', unitPitchMm: 44.45, heightUnits: 48, usableUnits: 48, nodeHeightUnits: 10 },
     weightKg: 1250,
     power: { nameplateKW: 57.2, typicalKW: 46, idleKW: 12, peakKW: 64, rampUpKWps: 8, rampDownKWps: 8, feeds: 2, voltageV: 415 },
     cooling: { liquidFraction: 0, airflowM3s: 2.1, liquidFlowLpm: 0, maxInletC: 35 },
@@ -120,8 +121,9 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     },
     cost: { capexUSD: 1_900_000, installHours: 40, leadTimeWeeks: 16 },
     asset: { color: '#2b2f33' },
-    source: 'public-spec',
-    notes: 'memBandwidthGBps 8000 = public spec (HGX B200: 8 TB/s HBM3e per GPU). Reference values for seeds: HGX B300 8000, HGX H200 4800, HGX H100 3350 GB/s.',
+    source: 'estimate',
+    links: [{ label: 'Supermicro 10U air-cooled HGX B200 example', url: 'https://www.supermicro.com/datasheet/datasheet_SuperCluster_B200_10U_Air_Cooled.pdf' }],
+    notes: 'A 48U planning rack with four 10U HGX B200 servers. The public chassis example establishes the server height; power, cooling, port population and rack hardware are planning assumptions. Public B200 memory bandwidth is 8 TB/s per GPU.',
   }),
   // ─────────────── CPU / storage / network racks ───────────────
   rack({

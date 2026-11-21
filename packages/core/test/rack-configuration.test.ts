@@ -4,6 +4,8 @@ it('offers separate 8-node DLC and 4-node air presets without altering legacy co
  for(const id of ['amd-mi355x-dlc-8x','hgx-b200-dlc-8x','hgx-b300-dlc-8x']){const rack=findCatalogItem(id)!;expect(rack.compute?.nodesPerRack,id).toBe(8);expect(rack.compute?.gpus).toBe(64);expect(rack.compute?.scaleUp.domainSize).toBe(8);const seed=rackConfigurationSeed(rack)!;expect(seed.node.rackUnits).toBe(4);expect(rack.power?.nameplateKW).toBeCloseTo(seed.node.power.nameplateKW*8);expect(rack.cooling?.liquidFlowLpm).toBeCloseTo(seed.node.cooling.liquidFlowLpm*8);expect(rackSlotMap(rack,undefined,findCatalogItem).slots.filter(s=>s.nodeIndex!==undefined)).toHaveLength(8);}
  for(const id of ['amd-mi355x-air-4x','hgx-b200-air-4x','hgx-b300-air-4x']){const rack=findCatalogItem(id)!;expect(rack.compute?.nodesPerRack).toBe(4);expect(rack.cooling?.liquidFraction).toBe(0);}
  expect(findCatalogItem('amd-mi355x-dlc-4x')?.compute?.gpus).toBe(32);expect(findCatalogItem('amd-mi355x-air-2x')?.compute?.gpus).toBe(16);
+ const b200 = rackSlotMap(findCatalogItem('hgx-b200-air-4x')!, undefined, findCatalogItem);
+ expect(b200.slots.filter(slot => slot.category === 'gpu-node').map(slot => slot.units)).toEqual([10, 10, 10, 10]);
 });
 it('counts reserved units and switch power independently and rejects physical overflow',()=>{
  const node=findNodeSpec('amd-mi355x-dlc-node')!,rack=findRackModel('rack-48u-600x1200')!;

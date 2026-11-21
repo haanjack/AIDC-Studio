@@ -85,6 +85,7 @@ describe('explicit access-switch placement', () => {
 
   it('uses the same upper slot for a composed Dell rack in the cable schedule and the elevation', () => {
     const project = createGpuExampleProject('gb300-nvl72', 72);
+    project.network.scaleOut.accessPlacement = 'management-top';
     const rack = project.equipment.find(e => e.catalogId === 'nvidia-gb300-nvl72')!;
     rack.catalogId = 'dell-xe9785l-mi355x-8x';
     const analysis = analyzeProject(project);
@@ -100,6 +101,7 @@ describe('explicit access-switch placement', () => {
 
   it.each(['gb200-nvl72', 'gb300-nvl72', 'vr-nvl72'] as const)('mounts the two NVL72 management switches at the top in %s', (id) => {
     const project = createGpuExampleProject(id, 72);
+    expect(project.network.scaleOut.accessPlacement).toBe('reference');
     const rack = project.equipment.find(e => findCatalogItem(e.catalogId)?.category === 'gpu-rack')!;
     const analysis = analyzeProject(project);
     const installed = buildSwitchUnits(project, analysis).filter(unit => unit.rackId === rack.id);
@@ -111,5 +113,15 @@ describe('explicit access-switch placement', () => {
     expect(map.slots.filter(slot => slot.category === 'compute-tray')).toHaveLength(18);
     expect(map.slots.filter(slot => slot.category === 'scaleup-switch-tray')).toHaveLength(9);
     if (id === 'vr-nvl72') expect(map.slots.filter(slot => slot.category === 'power-shelf').map(slot => slot.units)).toEqual([3, 3, 3, 3]);
+  });
+
+  it('uses the Helios management bay in reference mode and the network rack when explicitly selected', () => {
+    const project = createGpuExampleProject('helios-mi455x', 72);
+    const rack = project.equipment.find(e => e.catalogId === 'amd-helios-mi455x-2nic')!;
+    const installed = () => buildSwitchUnits(project, analyzeProject(project)).filter(unit => unit.rackId === rack.id);
+    expect(project.network.scaleOut.accessPlacement).toBe('reference');
+    expect(installed().map(unit => [unit.fabricKey, unit.u])).toEqual([['oob', 44]]);
+    project.network.scaleOut.accessPlacement = 'switch-racks';
+    expect(installed()).toEqual([]);
   });
 });

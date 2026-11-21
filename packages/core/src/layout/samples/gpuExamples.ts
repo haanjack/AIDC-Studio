@@ -163,6 +163,12 @@ export function findGpuExample(id: unknown) {
   return GPU_EXAMPLES.find((example) => example.id === id);
 }
 
+/** Default fabric for an exact reference rack, without inferring a vendor topology for adjacent models. */
+export function findGpuReferenceForRack(catalogId: string) {
+  return GPU_EXAMPLES.find(example => (example.referenceKind === undefined || example.referenceKind === 'architecture') &&
+    (example.rackCatalogId === catalogId || example.singleNodeRackCatalogId === catalogId));
+}
+
 export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
   const example = findGpuExample(id);
   if (!example || !example.sizes.includes(gpuCount)) throw new RangeError('Unsupported GPU example size');
@@ -213,7 +219,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     separateRoom: false,
     ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
     ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
-    ...(example.accessPlacement ? { accessPlacement: example.accessPlacement } : {}),
+    accessPlacement: example.accessPlacement === 'rack-top' ? 'rack-top' : 'reference',
     ...(example.oversubscription ? { oversubscription: example.oversubscription } : {}),
   };
   if (example.accessPlacement === 'management-top' && sizing.catalogId.startsWith('nvidia-')) project.network.oob.switchCatalogId = 'nvidia-sn2201';

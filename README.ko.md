@@ -4,9 +4,9 @@
 
 [English](README.md) · [0.1.5 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [0.1.5 변경 사항](#015에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-https://github.com/user-attachments/assets/07073e64-4c48-4108-b68c-421567e623ee
+https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
-영상에서는 AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300과 NVIDIA GB300 NVL72의 랙 전면을 볼 수 있습니다. AMD Instinct MI355X 512 GPU를 상면에 배치한 뒤 DeepSeek-R1 추론 성능과 전력·열수지를 계산합니다. 수랭 배관의 유량을 보고, 0.2 m CFD-lite 격자로 계산한 공기 온도 단면과 기류 입자를 살펴봅니다. [고해상도 MP4 다운로드](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-deepseek-workflow-captioned.mp4)
+영상에서 AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72, Vera Rubin NVL72의 랙 전면을 같은 카메라 구도로 비교합니다. AMD Instinct MI355X 512 GPU를 상면에 배치한 뒤 DeepSeek-R1 추론 성능과 전력·열수지를 계산합니다. 수랭 배관의 유량을 보고, 0.2 m CFD-lite 격자로 계산한 공기 온도 단면과 기류 입자를 살펴봅니다.
 
 | 공기 온도 분포 (CFD-lite 0.2 m 격자) | 수랭 배관망 유량 |
 | --- | --- |

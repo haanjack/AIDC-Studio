@@ -863,7 +863,7 @@ export interface EtaCalibration {
 
 export interface ScaleOutNetwork {
   /** Explicit access-switch layout. Omitted projects retain their saved leaf placement. */
-  accessPlacement?: 'rack-top' | 'management-top' | 'switch-racks';
+  accessPlacement?: 'reference' | 'rack-top' | 'management-top' | 'switch-racks';
   /** Independent switch fabrics; each GPU needs a dedicated NIC channel per plane. Default 1. */
   planes?: number;
   /** Independent planes carried by each physical NIC (1, 2 or 4); aggregate NIC bandwidth is unchanged. */

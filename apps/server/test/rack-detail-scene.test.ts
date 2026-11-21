@@ -44,3 +44,28 @@ it('uses an axial service lead through the frame opening into an internal manage
  expect(first.getPoints(40).some(p=>p.y<Math.min(points[0].y,points[3].y)-.005)).toBe(true);
  expect(curve.getPoints(200).every(p=>p.toArray().every(Number.isFinite))).toBe(true);
 });
+
+it('keeps the DGX B300 gold bezel above its front-facing ports', () => {
+ const item = findCatalogItem('nvidia-dgx-b300-4x')!;
+ const group = equipmentModelGroups([{id:'b300',catalogId:item.id,hallId:'hall-a',tag:'B300',position:{x:0,y:0},rotationDeg:0}], null)[0];
+ const devices = rackDeviceLayout(item, group.rackMap!, findCatalogItem).devices.filter(device => device.kind === 'server');
+ const model = rackDetailModel(item, group.rackMap!, findCatalogItem);
+ const mesh = model.parts.find(part => part.geometry.userData.component === 'dgx-bezel-screen')!;
+ expect(mesh.geometry.attributes.position.count).toBe(4 * devices.length);
+ const ray = new THREE.Raycaster();
+ const probe = new THREE.Mesh(mesh.geometry, mesh.material);
+ for (const device of devices) {
+  const panel = rackDevicePortPanel(item, device, findCatalogItem);
+  expect(panel.chassisCooling).toBe('air');
+  expect(panel.ports.filter(port => port.role === 'oob')).toHaveLength(2);
+  for (const port of panel.ports) {
+   expect(port.face).toBe('front');
+   ray.set(new THREE.Vector3(port.x,device.centerM+port.z,-device.frontM-.15),new THREE.Vector3(0,0,1));
+   expect(ray.intersectObject(probe)).toHaveLength(0);
+  }
+ }
+ for (const part of model.parts) {
+  part.geometry.dispose();
+  for (const material of Array.isArray(part.material)?part.material:[part.material]) material.dispose();
+ }
+});

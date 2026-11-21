@@ -20,6 +20,7 @@ export const HELIOS_CATALOG: CatalogItem[] = [
     vendor: 'AMD',
     model: 'Helios (72× MI455X, ORW)',
     name: 'AMD Helios rackscale (72× Instinct MI455X)',
+    rackComposition: { managementSwitches: 1 },
     description:
       'AMD Helios rack-scale AI system on the OCP Open Rack Wide (double-wide, 44 OU): 18 compute trays, six UALoE switch trays, four rear scale-up cable cartridges, a liquid-cooled 50 VDC busbar and rear blind-mate quick disconnects.',
     // OCP ORW frame: 1200 mm wide × 1219 mm deep × 2390 mm tall [announced — OCP ORW v1.0.1 via S10/S12/S23/S24]

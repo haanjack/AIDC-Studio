@@ -79,9 +79,10 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
    ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic'});
   }
  }
- const cooling=serverCoolingProfile(component&&(component.cooling||component.accelModule)?component:item),hybrid=applyHybridGpuPorts(device,ports,cooling);
+ const frontBezel = node?.meta?.frontBezel === 'dgx-b300' ? 'dgx-b300' as const : undefined;
+ const cooling=serverCoolingProfile(component&&(component.cooling||component.accelModule)?component:item),hybrid=applyHybridGpuPorts(device,ports,cooling,frontBezel?'front':'rear');
  const compact=!hybrid&&applyCompactHostPorts(device,ports);
- return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:compact?COMPACT_HOST_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined};
+ return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:compact?COMPACT_HOST_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined,frontBezel};
 }
 /** The medium chooses the attachment, independently from the network's color or purpose. */
 export function cableJacketProfile(cable:CableType|undefined){

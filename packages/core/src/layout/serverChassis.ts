@@ -71,7 +71,7 @@ export function hybridNicBracket(device:RackDevice,ports:DeviceFacePort[],coolin
 }
 
 /** Preserve logical addresses/counts, relocating only physical sockets of supported tall GPU drawers. */
-export function applyHybridGpuPorts(device:RackDevice,ports:DeviceFacePort[],cooling:ServerCoolingProfile='liquid') {
+export function applyHybridGpuPorts(device:RackDevice,ports:DeviceFacePort[],cooling:ServerCoolingProfile='liquid',managementFace: 'front' | 'rear' = 'rear') {
   const counts=(role:DeviceFacePort['role'])=>ports.filter(p=>p.role===role).length;
   if(device.kind!=='server'||device.heightM<.16||device.widthM<.4||!counts('scale-out')
     ||counts('scale-out')>8||counts('frontend')>2||counts('storage')>2||counts('oob')>2)return false;
@@ -81,12 +81,12 @@ export function applyHybridGpuPorts(device:RackDevice,ports:DeviceFacePort[],coo
   for(const role of ['scale-out','frontend','storage','oob'] as const){
     const group=ports.filter(p=>p.role===role);
     group.forEach((p,i)=>{
-      p.face=role==='oob'?'rear':'front';
+      p.face=role==='oob'?managementFace:'front';
       if(role==='scale-out'){
         const slot=group.length===1?3:Math.round(i*7/(group.length-1));
         p.x=positions[slot]*w;p.z=regions.nicField.z-regions.nicField.heightM*.15;p.bracket=`rdma-${slot}`;
       }else if(role==='oob'){
-        p.x=w*.30-i*.022;p.z=regions.hostTray.z;p.bracket='rear-management';
+        p.x=w*.30+i*(managementFace==='rear'?-.022:.022);p.z=regions.hostTray.z;p.bracket=`${managementFace}-management`;
       }else{
         p.x=(role==='frontend'?-.13:.13)*w+(i-(group.length-1)/2)*.034;p.z=regions.hostTray.z;p.bracket=role==='frontend'?'host-nic':'storage-nic';
       }

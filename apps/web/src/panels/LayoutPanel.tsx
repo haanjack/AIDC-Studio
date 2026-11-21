@@ -1,6 +1,6 @@
 import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
 import {StorageSizing} from './StorageSizing.tsx';
-import {acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
+import {acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, findGpuReferenceForRack, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
 import {LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
@@ -365,12 +365,14 @@ export function LayoutPanel() {
   const pickTemplate = (id: string, platformId?: string) => {
     const tpl = resolveLayoutTemplate(id, { project });
     if (!tpl) return;
+    const reference = form.accessPlacement === 'reference' ? findGpuReferenceForRack(platformId ?? tpl.pod.gpuRackCatalogId) : undefined;
     setForm((f) => ({
       ...f,
       templateId: id,
       template: {
         ...tpl.pod,
         ...(platformId ? { gpuRackCatalogId: platformId, racksPerRow: f.template.racksPerRow, rowsPerPod: f.template.rowsPerPod, shortSecondRow: f.template.shortSecondRow } : {}),
+        ...(reference ? { scaleOutSwitchCatalogId: reference.scaleOutSwitchId } : {}),
         cduCatalogId: f.template.cduCatalogId, cduRedundancy: f.template.cduRedundancy, oversubscription: f.template.oversubscription,
       },
       crahStrategy: tpl.defaults.crahStrategy,
@@ -381,7 +383,10 @@ export function LayoutPanel() {
   const pickPrimaryRack = (id: string) => {
     const template = computePlacementTemplate(id, form.templateId, project);
     if (!template) return;
-    if (template.id === form.templateId) setT({ gpuRackCatalogId: id, accelerators: compatibleAccelerators(template.id, id, form.template.accelerators, { project }) });
+    const reference = form.accessPlacement === 'reference' ? findGpuReferenceForRack(id) : undefined;
+    if (template.id === form.templateId) setT({ gpuRackCatalogId: id,
+      ...(reference ? { scaleOutSwitchCatalogId: reference.scaleOutSwitchId } : {}),
+      accelerators: compatibleAccelerators(template.id, id, form.template.accelerators, { project }) });
     else pickTemplate(template.id, id);
   };
 
@@ -789,7 +794,7 @@ export function LayoutPanel() {
               <SelectField label={t('layout.field.cdu')} value={form.template.cduCatalogId} options={catalogOptions(['cdu'])} onChange={(v) => setT({ cduCatalogId: v })} />
               <SelectField label={t('layout.field.crah')} value={form.crahCatalogId} options={catalogOptions(['crah'])} onChange={(v) => setForm({ ...form, crahCatalogId: v })} />
               <div data-layout-anchor="network"/>
-              <SelectField label={t('network.fabric.accessPlacement')} value={form.accessPlacement ?? 'saved'} options={(['saved', 'rack-top', 'management-top', 'switch-racks'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setForm(previous => ({ ...previous, accessPlacement: value === 'saved' ? undefined : value }))} hint={t('network.fabric.accessLayoutHint')} />
+              <SelectField label={t('network.fabric.accessPlacement')} value={form.accessPlacement ?? 'saved'} options={(['reference', 'switch-racks', 'rack-top', 'management-top', 'saved'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setForm(previous => ({ ...previous, accessPlacement: value === 'saved' ? undefined : value }))} hint={t('network.fabric.accessLayoutHint')} />
               <div style={{ display: 'contents' }} data-scaleout-switch={fabricSw?.switchCatalogId ?? form.template.scaleOutSwitchCatalogId} data-switch-inherited={fabricSw?.kept ? '1' : '0'}>
                 <SelectField label={t('layout.field.scaleOutSwitch')} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId} options={catalogOptions(['switch'])} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
                   hint={fabricSw?.kept ? <span data-switch-hint style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{t('autosize.form.switchInherited', { halls: fabricSw.halls.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ') })}</span> : undefined} />

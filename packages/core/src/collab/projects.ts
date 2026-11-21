@@ -139,6 +139,7 @@ export function createEmptyProject(opts: { name?: string; gpuRackCatalogId?: str
     id: 'new-site',
     name: cleanProjectName(opts.name) || PROJECT_TEMPLATE_NAMES.empty,
     description: 'Empty site with one data hall (reference hall defaults). Generate the white-space layout in the Layout panel.',
+    network: { ...ref.network, scaleOut: { ...ref.network.scaleOut, accessPlacement: 'reference' } },
     standards,
     halls: [hall],
     equipment: [],
