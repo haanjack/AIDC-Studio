@@ -2,7 +2,7 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.6](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [What's new](#whats-new-in-016) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
 
 https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
@@ -35,11 +35,11 @@ The models are for feasibility studies and design coordination. Simulation resul
 
 Choose **Example project** on the home screen. The Helios power figures are facility supply allowances. The guides list the vendor inputs and planning assumptions behind each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
 
-## What's new in 0.1.6
+## What's new in 0.1.5
 
-- **Reference network placement.** New projects use the selected reference architecture. Choose dedicated switch racks to move access switches out of compute racks.
-- **Compute rack verification.** The picker shows the hardware and cooling method. The rack models now show the DGX B300 and NVL72 gold fronts, the centered Helios management bay, and the corrected 10U HGX B200 positions.
-- **Rack audit.** Review the catalog checks and the vendor documents behind the changes. [Rack audit (Korean)](docs/guides/COMPUTE-RACK-AUDIT.ko.md)
+- **Workload targets.** Compare estimated request rate, time to first token and time per output token with your targets. Benchmarks for the selected model and installed accelerator appear first. Open a benchmark to see its source and test conditions before applying it.
+- **Layout review.** Preview proposed rack rows in 3D before applying the change. The review identifies issues in the current hall and tells you if the proposal would break a connection in another hall.
+- **Read cooling results in 3D.** The temperature slice shows smooth transitions across the hot aisle. Open the airflow study from the layers menu, or restore stopped CDUs and rerun the liquid cooling calculation.
 
 ## Get started
 
@@ -47,11 +47,11 @@ Choose **Example project** on the home screen. The Helios power figures are faci
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-win64-setup.exe) | Run the installer and open AIDC Studio from the Start menu. A portable ZIP is also available on the release page. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-win64-setup.exe) | Run the installer and open AIDC Studio from the Start menu. A portable ZIP is also available on the release page. |
 
-The release includes checksums and the Windows server packages. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [Package instructions](tools/release/README-RELEASE.md)
+The release includes checksums and the Windows server packages. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [Package instructions](tools/release/README-RELEASE.md)
 
 ### Run from source
 

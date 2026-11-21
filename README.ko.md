@@ -2,7 +2,7 @@
 
 **AI 데이터센터를 설계하고 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 배치하고 전력·냉각·네트워크를 구성한 뒤 배치한 장비에서 워크로드를 실행한다고 가정해 용량과 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행할 수 있습니다.
 
-[English](README.md) · [0.1.6 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [0.1.6 변경 사항](#016에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
+[English](README.md) · [0.1.5 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [0.1.5 변경 사항](#015에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
 https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
@@ -35,11 +35,11 @@ https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
 홈에서 **예시 프로젝트**를 선택합니다. Helios 예제의 5 MW와 20 MW는 시설에서 공급할 수 있는 전력의 계획값입니다. 장비 수량과 공개 사양의 적용 범위는 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)와 [AMD GPU 샘플 가이드](docs/guides/AMD-GPU-SAMPLES.ko.md)를 참고하세요.
 
-## 0.1.6에서 달라진 점
+## 0.1.5에서 달라진 점
 
-- **레퍼런스 스위치 배치.** 새 프로젝트는 선택한 레퍼런스 아키텍처를 기본으로 사용합니다. 액세스 스위치를 컴퓨트 랙 밖으로 옮기려면 전용 스위치 랙을 선택할 수 있습니다.
-- **컴퓨트 랙 검증.** 선택 화면에 장비 모델과 냉각 방식이 표시됩니다. DGX B300·NVL72의 금빛 전면, Helios 상단 중앙 관리 스위치, HGX B200의 10U 서버 위치를 3D에 반영했습니다.
-- **전수 검사 기록.** 카탈로그 점검 결과와 제조사 자료를 확인할 수 있습니다. [컴퓨트 랙 구성 전수 검사](docs/guides/COMPUTE-RACK-AUDIT.ko.md)
+- **워크로드 결과를 목표와 비교합니다.** 요청 처리량, 첫 토큰 지연, 출력 토큰당 시간의 목표와 추정치가 한 표에 나옵니다. 벤치마크 보정 화면에서는 선택한 모델에 맞는 측정값부터 보여줍니다. 그중 배치한 가속기와 일치하는 결과를 앞에 둡니다.
+- **배치안은 적용 전에 검토합니다.** 바뀔 랙 열을 3D로 미리 보고 해당 상면과 프로젝트 전체의 경고를 확인합니다. 통로나 다른 상면의 연결 문제로 적용할 수 없으면 이유가 표시됩니다.
+- **냉각 결과를 3D에서 읽기 편해졌습니다.** 공기 온도 단면에서 핫 아일 주변의 온도 변화가 부드럽게 이어집니다. 레이어 메뉴에서 공기 해석을 열거나 수랭 해석에서 정지된 CDU를 복구하고 유량을 다시 계산할 수 있습니다.
 
 ## 설치와 실행
 
@@ -47,11 +47,11 @@ https://github.com/user-attachments/assets/c1be5299-eb83-457f-880c-f283841ff929
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 AIDC Studio를 엽니다. 포터블 ZIP도 릴리스에서 받을 수 있습니다. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5/aidc-studio-0.1.5-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 AIDC Studio를 엽니다. 포터블 ZIP도 릴리스에서 받을 수 있습니다. |
 
-체크섬과 Windows 서버판도 릴리스에서 확인할 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [패키지 안내](tools/release/README-RELEASE.md)
+체크섬과 Windows 서버판도 릴리스에서 확인할 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [패키지 안내](tools/release/README-RELEASE.md)
 
 ### 소스에서 실행
 
