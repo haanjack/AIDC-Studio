@@ -150,9 +150,9 @@ export const api = {
   getProject: (id: string, signal?:AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`,{signal}).then((p) => (recordRev(p), p)),
   createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000).then((p) => (recordRev(p), p)),
-  async saveProject(p: Project) {
+  async saveProject(p: Project, baseRevision?: string | null) {
     await session.lockAcquisitions[p.id];
-    const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id) });
+    const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id, baseRevision) });
     recordRev(saved);
     return saved;
   },
@@ -171,6 +171,9 @@ export const api = {
   getCatalogLibrary: () => request<CatalogLibrary & { file?: string }>('/api/catalog/custom', {}, 8000),
   inferenceXBaseline: () => request<InferenceXBaseline>('/api/inferencex/baseline'),
   syncInferenceXBaseline: (revision?: string) => request<{ revision: string; baseline?: InferenceXBaseline }>(`/api/inferencex/baseline/sync${revision ? `?revision=${encodeURIComponent(revision)}` : ''}`),
+  importInferenceXBaseline: () => request<{ imported: number; models: { model: string; error?: string }[] }>(
+    '/api/inferencex/baseline/refresh', { method: 'POST' }, 90_000,
+  ),
   inferenceXBenchmarks: (presetId: string, refresh = false) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}${refresh ? '&refresh=true' : ''}`, {}, 20000),
   inferenceXAgenticBenchmarks: (presetId: string) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}&sequence=agentic-traces`, {}, 20000),
   // polish v2 2차: the current project and its lock token go along — the server refuses (423) while another holder has that project's lock

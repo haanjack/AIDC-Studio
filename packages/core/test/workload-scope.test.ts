@@ -14,6 +14,22 @@ function inference(id: string, requestsPerSec: number, clusterId?: string): Work
 }
 
 describe('workload compute placement', () => {
+  it('checks model memory against the selected pool instead of the project-wide GPU majority', () => {
+    const project = createGpuExampleProject('gb200-nvl72', 576);
+    const amd = createGpuExampleProject('mi355x', 128);
+    const hallId = 'amd-inference-hall';
+    project.halls.push({ ...amd.halls[0], id: hallId });
+    project.equipment.push(...amd.equipment.map(e => ({ ...e, id: `amd-${e.id}`, hallId, podId: e.podId && `amd-${e.podId}` })));
+    delete project.clusters;
+    const job = inference('memory', 10, `cluster-${hallId}`);
+    job.model = { ...job.model, name: 'Dense 100B', paramsB: 100, activeParamsB: 100 };
+    job.inference = { ...job.inference!, weightPrecision: 'bf16', kvPrecision: 'fp8', parallelism: { tp: 1, pp: 1, ep: 1, cp: 1 } };
+    project.workloads = [job];
+    const result = analyzeProject(project);
+    expect(result.workloads[0]).toMatchObject({ computeRackCatalogId: 'amd-mi355x-dlc-8x', servedRequestsPerSec: 10 });
+    expect(result.issues.filter(issue => issue.id.startsWith('workload-inference-memory-memory'))).toEqual([]);
+  });
+
   it('uses the same rack inventory and fabric for each cluster, with separate GPU shares', () => {
     const project = createGpuExampleProject('mi355x', 512);
     const [hall] = project.halls;

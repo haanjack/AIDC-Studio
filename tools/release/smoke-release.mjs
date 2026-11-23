@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Exercise the compiled server from each native package, using isolated temporary project data. */
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -50,6 +50,15 @@ async function check(kind, payload, runtime) {
     const manifest = JSON.parse(await readFile(join(payload, 'package.json'), 'utf8'));
     assert.equal(health.version, manifest.version);
     assert.equal(health.webBuilt, true);
+    assert(health.features.includes('inferencex-baseline-import'), 'InferenceX importer missing from server');
+    const importer = spawnSync(runtime, [join(payload, 'apps/server/src/import-inferencex.ts'), '--help'], {
+      env: {...process.env, ...(kind === 'desktop' ? {ELECTRON_RUN_AS_NODE: '1'} : {})},
+      encoding: 'utf8',
+      timeout: 10_000,
+      windowsHide: true,
+    });
+    assert.equal(importer.status, 0, `Packaged benchmark importer failed: ${importer.stderr || importer.error}`);
+    assert.match(importer.stdout, /npm run benchmarks:inferencex/);
     const projects = await (await fetch(base + '/api/projects')).json();
     assert(Array.isArray(projects) && projects.length > 0, 'Reference project was not seeded');
     const project = await (await fetch(base + `/api/projects/${projects[0].id}`)).json();

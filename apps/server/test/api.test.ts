@@ -75,6 +75,32 @@ describe('meta', () => {
       upstream.mockRestore();
     }
   });
+
+  it('imports official baseline rows through the installed API and retains them during an upstream outage', async () => {
+    const url = '/api/inferencex/baseline/refresh';
+    const sync = '/api/inferencex/baseline/sync';
+    const row = {
+      id: 'official', benchmark_type: 'single_turn', hardware: 'mi355x',
+      run_url: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/1', metrics: { output_tput_per_gpu: 250 },
+    };
+    const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+      new URL(String(url)).searchParams.get('model') === 'DeepSeek-R1-0528'
+        ? Response.json([row, { ...row, id: 'unverified', run_url: 'https://example.com/benchmark' }])
+        : new Response(null, { status: 503 }));
+    try {
+      const imported = await app.inject({ method: 'POST', url });
+      expect(imported.statusCode).toBe(200);
+      expect(imported.json().imported).toBe(1);
+      const snapshot = (await app.inject({ method: 'GET', url: sync })).json();
+      expect(snapshot.baseline.datasets['deepseek-r1'].rows).toEqual([row]);
+      upstream.mockImplementation(async () => new Response(null, { status: 503 }));
+      expect((await app.inject({ method: 'POST', url })).statusCode).toBe(502);
+      expect((await app.inject({ method: 'GET', url: sync })).json()).toEqual(snapshot);
+    } finally {
+      upstream.mockRestore();
+      await rm(inferenceXBaselineFile(join(dir, 'projects')), { force: true });
+    }
+  });
 });
 
 describe('projects CRUD', () => {

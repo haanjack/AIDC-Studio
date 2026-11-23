@@ -153,6 +153,9 @@ export interface PowerBudgetProposal {
   pods: number;
   /** Feed capacities the proposal writes. Applying is what makes them real. */
   feeds: { id: Id; capacityMVA: number }[];
+  templateId?: string;
+  podsPerWave?: number;
+  equipmentChanges?: { catalogId: string; name: string; before: number; after: number }[];
 
   // Where the power goes — the product's actual claim (see the doc's Premise 2: attribution).
   itDesignKW: number;
@@ -238,6 +241,7 @@ export type PowerBudgetResult =
    * turns an unanswerable question into one the caller can answer.
    */
   | { kind: 'ambiguous-hall'; halls: { id: Id; name: string }[] }
+  | { kind: 'mixed-layout' }
   /**
    * A candidate does not fit the hall geometrically. `autoSizeHall` returns `ok: false` with a
    * shortfall in metres; that is a SPACE answer, never a power answer.
@@ -282,6 +286,20 @@ type Candidate =
   | { ok: true; pods: number; analysis: ProjectAnalysis; issues: Issue[]; project: Project }
   | { ok: false; pods: number; shortfall: { width: number; depth: number } };
 
+function hallEquipmentCounts(project: Project, hallId: Id): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of project.equipment) {
+    if (item.hallId === hallId) counts.set(item.catalogId, (counts.get(item.catalogId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function isMixedComputeLayout(project: Project, hallId: Id): boolean {
+  const hall = project.halls.find(candidate => candidate.id === hallId);
+  const platforms = new Set(project.equipment.filter(e => e.hallId === hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack' && typeof e.meta?.computeSlot !== 'string').map(e => e.catalogId));
+  return !!hall?.mixedScalableUnitLayout || platforms.size > 1;
+}
+
 /** One probe: the user's project, cloned, with X written into the feeds and `pods` pods grown into the hall. */
 function buildCandidate(project: Project, feeds: { id: Id; capacityMVA: number }[], pods: number, opts: ResolvedOptions): Candidate {
   const clone = structuredClone(project);
@@ -295,12 +313,18 @@ function buildCandidate(project: Project, feeds: { id: Id; capacityMVA: number }
   const templateId = opts.templateId ?? hall.layoutPolicy?.templateId;
   const tpl = templateId ? resolveLayoutTemplate(templateId, { project: clone }) : undefined;
   if (!tpl || !templateId) throw new Error(`solvePowerBudget: hall ${opts.hallId} has no layout template; pass opts.templateId`);
-  const o = layoutOptionsFromProject(clone, hall);
+  const o = layoutOptionsFromProject(clone, hall, { templateId });
+  const counts = hallEquipmentCounts(clone, hall.id);
+  const supportCategories = ['storage-rack', 'cpu-rack', 'mgmt-rack'];
+  const installedSupport = [...counts].flatMap(([catalogId, count]) => {
+    const category = findCatalogItem(catalogId)?.category;
+    return category && supportCategories.includes(category) ? [{ catalogId, count }] : [];
+  });
   const req: AutoSizeRequest = {
     templateId,
-    template: { ...tpl.pod, cduCatalogId: o.template.cduCatalogId, cduRedundancy: o.template.cduRedundancy, oversubscription: o.template.oversubscription },
+    template: { ...o.template, ...(installedSupport.length ? { endServiceRacks: 0 } : {}) },
     pods,
-    services: { spineRacks: 'auto', storageRacks: 0, cpuRacks: 0, mgmtRacks: 0 },
+    services: { ...(o.services ?? { storageRacks: 0, cpuRacks: 0, mgmtRacks: 0 }), spineRacks: 'auto', ...(installedSupport.length ? { installedSupport } : {}) },
     crahCatalogId: o.crahCatalogId,
     marginM: 1,
     podsPerWave: opts.podsPerWave ?? 2,
@@ -351,11 +375,21 @@ function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW
   const pw = c.analysis.power;
   const gpuRacks = c.project.equipment.filter((e) => e.hallId === opts.hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack').length;
   const production = productionOf(c.analysis);
+  const before = hallEquipmentCounts(project, opts.hallId);
+  const after = hallEquipmentCounts(c.project, opts.hallId);
+  const equipmentChanges = [...new Set([...before.keys(), ...after.keys()])].flatMap(catalogId => {
+    const from = before.get(catalogId) ?? 0;
+    const to = after.get(catalogId) ?? 0;
+    return from === to ? [] : [{ catalogId, name: findCatalogItem(catalogId)?.name ?? catalogId, before: from, after: to }];
+  });
   return {
     availableMW,
     hallId: opts.hallId,
     pods: c.pods,
     feeds,
+    templateId: opts.templateId,
+    podsPerWave: opts.podsPerWave,
+    equipmentChanges,
     itDesignKW: pw.itDesignKW,
     itPeakKW: pw.itPeakKW,
     networkKW: pw.networkKW,
@@ -451,6 +485,7 @@ export function solvePowerBudget(project: Project, availableMW: number, opts: Po
     if (opts.hallId && !project.halls.some((h) => h.id === opts.hallId)) return { kind: 'no-hall', requested: opts.hallId };
     if (!opts.hallId && project.halls.length > 1) return { kind: 'ambiguous-hall', halls: project.halls.map((h) => ({ id: h.id, name: h.name })) };
     const ropts: ResolvedOptions = { ...opts, hallId: opts.hallId ?? project.halls[0].id };
+    if (isMixedComputeLayout(project, ropts.hallId)) return { kind: 'mixed-layout' };
     const maxPods = Math.max(1, Math.floor(opts.maxPods ?? DEFAULT_MAX_PODS));
     const feeds = feedsForBudget(project, availableMW);
     const at = (pods: number) => buildCandidate(project, feeds, pods, ropts);
@@ -507,9 +542,10 @@ export function solvePowerBudget(project: Project, availableMW: number, opts: Po
  * A proposal is a PROPOSAL, not an authority: applying one is an ordinary user edit on the
  * normal undo path, and it writes only fields the user could have typed.
  */
-export function applyPowerBudgetProposal(project: Project, proposal: PowerBudgetProposal): Project {
-  return withCatalog(resolveCatalog(project), () => {
-    const c = buildCandidate(project, proposal.feeds, proposal.pods, { hallId: proposal.hallId });
+export function applyPowerBudgetProposal(project: Project, proposal: PowerBudgetProposal, library?: SolverLibrary): Project {
+  return withCatalog(resolveCatalog(project, library), () => {
+    if (isMixedComputeLayout(project, proposal.hallId)) throw new Error('The current hall now has independently configured GPU pools');
+    const c = buildCandidate(project, proposal.feeds, proposal.pods, { hallId: proposal.hallId, templateId: proposal.templateId, podsPerWave: proposal.podsPerWave });
     if (!c.ok) throw new Error(`applyPowerBudgetProposal: ${proposal.pods} pods no longer fit hall ${proposal.hallId}`);
     return c.project;
   });

@@ -62,7 +62,7 @@ export function HelpButton() {
   const open = useHelp((s) => s.open);
   const { t } = useI18n();
   return (
-    <button className={`btn ghost sm ${open ? 'active' : ''}`} title={t('shell.help.button')} aria-label={t('shell.help.aria')} data-help-button onClick={toggleHelp}>
+    <button className={`btn ghost sm ${open ? 'active' : ''}`} title={t('shell.help.button')} aria-label={t('shell.help.aria')} data-compact-label={t('shell.help.button')} data-help-button onClick={toggleHelp}>
       <span style={{ fontWeight: 700, fontSize: 14, lineHeight: 1 }}>?</span>
     </button>
   );

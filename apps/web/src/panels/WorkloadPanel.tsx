@@ -10,7 +10,7 @@ import {
   type BenchmarkRow, type CalibrationPrecision, type CalibrationWarning, type CatalogItem, type SizingSuggestion, type UserMeasurement,
   type InferenceMemoryEstimate, type InferenceParallelism, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceXCacheBenchmark, type InferenceXHardwarePrediction, type InferenceXPerformanceCurvePoint, type InferenceXPerformanceCurveReport, type InferenceXPredictionReport, type WorkloadAnalysis, type WorkloadBlueprint, type WorkloadKind,
 } from '@aidc/core';
-import { libraryCache, useApp } from '../store/appStore.ts';
+import { libraryCache, syncImportedBenchmarkBaseline, useApp } from '../store/appStore.ts';
 import { WORKLOAD_TEMPLATES } from '../app/derived.ts';
 import { api, downloadText } from '../app/api.ts';
 import { fmt1, fmt2, fmtInt, fmtMoney, fmtPct, fmtPower } from '../app/format.ts';
@@ -200,6 +200,33 @@ function InferenceThroughputCharts({ inf, wa, t }: {
   );
 }
 
+function InferenceXImport({ t }: { t: Translate }) {
+  const enabled = useApp(s => s.serverOnline && s.benchmarkImportAvailable);
+  const notify = useApp(s => s.notify);
+  const [busy, setBusy] = useState(false);
+  if (!enabled) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const result = await api.importInferenceXBaseline();
+      await syncImportedBenchmarkBaseline();
+      const missed = result.models.filter(model => model.error).map(model => model.model).join(', ');
+      notify(missed ? t('workload.cal.importPartial', { n: result.imported, models: missed })
+        : t('workload.cal.importDone', { n: result.imported }), missed ? 'info' : 'ok');
+    } catch {
+      notify(t('workload.cal.importFailed'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="row wrap workload-baseline-import">
+    <button type="button" className="btn sm" data-ro-allow data-inferencex-import disabled={busy} onClick={() => void run()}>
+      <Icon name="download" />{t(busy ? 'workload.cal.importing' : 'workload.cal.import')}
+    </button>
+    <span className="hint">{t('workload.cal.importScope')}</span>
+  </div>;
+}
+
 function InferenceWorkloadParetoCard({ report, t, onApply }: {
   report: InferenceWorkloadParetoReport;
   t: Translate;
@@ -264,7 +291,7 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
           modelMedian: fmtPct(report.regression.modelHoldoutMedianError, 1), modelP90: fmtPct(report.regression.modelHoldoutP90Error, 1),
           hardwareMedian: fmtPct(report.regression.hardwareHoldoutMedianError, 1), hardwareP90: fmtPct(report.regression.hardwareHoldoutP90Error, 1),
         })}</p>
-      ) : <p className="caption"><StatusIcon severity="warning" /> {t('workload.pareto.noRegression')}</p>}
+      ) : <><p className="caption"><StatusIcon severity="warning" /> {t('workload.pareto.noRegression')}</p><InferenceXImport t={t} /></>}
       {targetCoverage && (
         <p className="caption"><StatusIcon severity={targetCoverage.quality === 'cross-validated' ? 'good' : 'warning'} /> {t('workload.pareto.targetCoverage', {
           model: t(targetCoverage.modelInTrainingSet ? 'workload.pareto.inTraining' : 'workload.pareto.unseenModel'),
@@ -1484,6 +1511,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
         {wl.calibration ? <span className={`badge ${wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`}>{t(wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')}</span> : <span className="badge src-estimate">{t('workload.badge.uncalibrated')}</span>}
       </h3>
       <p className="workload-run-basis">{t('workload.sim.calibrationScope',{rack:gpuRack.name})}</p>
+      {!training && <InferenceXImport t={t} />}
 
       {wl.calibration && (
         <div className="workload-calibration-current">

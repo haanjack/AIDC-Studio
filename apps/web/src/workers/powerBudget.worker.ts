@@ -59,7 +59,7 @@ ctx.onmessage = (ev: MessageEvent<PowerBudgetWorkerRequest>) => {
       return;
     }
     progress('apply');
-    const project = applyPowerBudgetProposal(msg.project, msg.proposal);
+    const project = applyPowerBudgetProposal(msg.project, msg.proposal, library);
     progress('done');
     ctx.postMessage({ type: 'applied', id: msg.id, project, ms: performance.now() - t0 } satisfies PowerBudgetWorkerResponse);
   } catch (e) {

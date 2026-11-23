@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   applyPowerBudgetProposal, solvePowerBudget,
   type PowerBudgetProposal, type PowerBudgetResult, type Project,
@@ -29,15 +29,18 @@ export function PowerBudgetCard() {
   const storeHallId = useApp((s) => s.hallId);
   const update = useApp((s) => s.update);
   const notify = useApp((s) => s.notify);
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const [availableMW, setAvailableMW] = useState(20);
   const [pickedHall, setPickedHall] = useState('');
   const [busy, setBusy] = useState<{ phase: 'solve' | 'apply'; ms: number } | null>(null);
-  const [result, setResult] = useState<PowerBudgetResult | null>(null);
+  const [completed, setCompleted] = useState<{ result: PowerBudgetResult; project: Project; availableMW: number; hallId: string; libraryVersion: number } | null>(null);
   const job = useRef(0);
   const stopRef = useRef<(() => void) | null>(null);
 
   const hallId = project.halls.some((h) => h.id === pickedHall) ? pickedHall : (project.halls.some((h) => h.id === storeHallId) ? storeHallId : project.halls[0]?.id ?? '');
   const hall = project.halls.find((h) => h.id === hallId);
+  const current = completed?.project === project && completed.availableMW === availableMW && completed.hallId === hallId && completed.libraryVersion === libraryVersion;
+  const result = current ? completed.result : null;
   const say = (w: { message: string; messageEn: string }) => (locale === 'en' ? w.messageEn : w.message);
   const library = () => ({ items: libraryCache.items, cables: libraryCache.cables });
 
@@ -45,6 +48,7 @@ export function PowerBudgetCard() {
     stopRef.current?.();
     setBusy(null);
   };
+  useEffect(() => () => stopRef.current?.(), []);
 
   /** One worker job. The panel owns cancellation: stop() terminates it and retires the job id. */
   const run = (msg: Omit<PowerBudgetWorkerSolve, 'id'> | Omit<PowerBudgetWorkerApply, 'id'>, phase: 'solve' | 'apply', done: (m: PowerBudgetWorkerResponse) => void) => {
@@ -68,7 +72,12 @@ export function PowerBudgetCard() {
       stop();
       if (m.type === 'error') { notify(tr('power.budget.failed', { msg: m.message }), 'error'); return; }
       // never apply a result computed against a project the user has since edited
-      if (useApp.getState().project !== started) { notify(tr('power.budget.stale'), 'error'); return; }
+      const latest = useApp.getState();
+      if (latest.project !== started || latest.libraryVersion !== libraryVersion
+        || (phase === 'apply' && !pickedHall && storeHallId !== latest.hallId)) {
+        notify(tr('power.budget.stale'), 'error');
+        return;
+      }
       done(m);
     };
     w.onerror = (e) => { if (job.current !== id) return; stop(); notify(tr('power.budget.failed', { msg: e.message }), 'error'); };
@@ -77,21 +86,22 @@ export function PowerBudgetCard() {
 
   const solve = () => {
     if (!hall) return;
-    setResult(null);
+    setCompleted(null);
     const opts = { hallId: hall.id };
-    if (typeof Worker === 'undefined') { setResult(solvePowerBudget(project, availableMW, opts)); return; }
+    const finish = (result: PowerBudgetResult) => setCompleted({ result, project, availableMW, hallId: hall.id, libraryVersion });
+    if (typeof Worker === 'undefined') { finish(solvePowerBudget(project, availableMW, { ...opts, library: library() })); return; }
     run({ type: 'solve', project: structuredClone(project), availableMW, opts, library: library() }, 'solve', (m) => {
-      if (m.type === 'solved') setResult(m.result);
+      if (m.type === 'solved') finish(m.result);
     });
   };
 
   const applyProposal = (proposal: PowerBudgetProposal) => {
-    if (!hall) return;
+    if (!hall || !current || proposal.hallId !== hall.id || useApp.getState().project !== project || useApp.getState().libraryVersion !== libraryVersion) return;
     const commit = (next: Project) => {
       if (!update((d) => replaceProject(d, next))) return; // read-only project: update() already told the user
       notify(tr('power.budget.applied', { pods: proposal.pods, hall: hall.name }), 'ok');
     };
-    if (typeof Worker === 'undefined') { commit(applyPowerBudgetProposal(project, proposal)); return; }
+    if (typeof Worker === 'undefined') { commit(applyPowerBudgetProposal(project, proposal, library())); return; }
     run({ type: 'apply', project: structuredClone(project), proposal, library: library() }, 'apply', (m) => {
       if (m.type === 'applied') commit(m.project);
     });
@@ -113,9 +123,11 @@ export function PowerBudgetCard() {
       <h3>{tr('power.budget.title')}</h3>
       <p className="hint">{tr('power.budget.hint')}</p>
       <div className="fields-2">
-        <NumberField label={tr('power.budget.available')} value={availableMW} onChange={setAvailableMW} step={1} min={0} unit="MW" digits={2} />
-        <SelectField label={tr('power.budget.hall')} value={hallId} options={project.halls.map((h) => ({ value: h.id, label: h.name }))} onChange={setPickedHall} />
+        <NumberField label={tr('power.budget.available')} value={availableMW} onChange={setAvailableMW} step={1} min={0} unit="MW" digits={2} disabled={!!busy} />
+        <SelectField label={tr('power.budget.hall')} value={hallId} options={project.halls.map((h) => ({ value: h.id, label: h.name }))} onChange={setPickedHall} disabled={!!busy} />
       </div>
+      {completed && !current && <p className="hint" role="status">{tr('power.budget.recalculate')}</p>}
+      {result?.kind === 'mixed-layout' && <p className="hint" role="status">{tr('power.budget.mixedLayout')}</p>}
       <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
         <button className="btn" onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
         {busy && <button className="btn" onClick={cancel}>{tr('power.budget.cancel')}</button>}
@@ -208,6 +220,10 @@ export function PowerBudgetCard() {
             <p className="hint">{tr('power.budget.result.gpusPerMWHint')}</p>
           </div>
           {p.warnings.map((w) => <p className="hint" key={w.code} data-power-budget-warning={w.code}>{say(w)}</p>)}
+          <p className="hint">{tr('power.budget.equipmentReview')}</p>
+          {!!p.equipmentChanges?.length && <ul className="hint">
+            {p.equipmentChanges.map(({ catalogId, name, before, after }) => <li key={catalogId}>{name} · {fmtInt(before)} → {fmtInt(after)}</li>)}
+          </ul>}
           <div style={{ marginTop: 10 }}>
             <button className="btn primary" onClick={() => applyProposal(p)} disabled={!!busy}>{tr('power.budget.apply')}</button>
           </div>

@@ -329,8 +329,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
       const stages = inf.disaggregated
         ? ([['prefill', inferenceParallelismFor(inf, 'prefill')], ['decode', inferenceParallelismFor(inf, 'decode')]] as const)
         : ([['aggregated', inferenceParallelismFor(inf, 'aggregated')]] as const);
-      // Match the workload engine and UI: heterogeneous projects use the placed GPU-rack model carrying the most GPUs.
-      const gpuRack = ctx.gpuRack;
+      const gpuRack = wl.computeRackCatalogId ? findCatalogItem(wl.computeRackCatalogId) : undefined;
       const domain = gpuRack?.compute?.scaleUp.domainSize ?? 0;
       const hbm = gpuRack?.compute?.gpuMemoryGB ?? 0;
       for (const [stage, p] of stages) {

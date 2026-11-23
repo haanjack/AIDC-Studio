@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeInferenceWorkloadPareto,
   analyzeProject,
+  analyzeWorkloadScenarios,
   applyModelPreset,
   applyWorkloadPatch,
+  createGpuExampleProject,
   createNvidiaReferenceProject,
   findCatalogItem,
   findModelPreset,
@@ -49,6 +51,39 @@ function deepSeekProject(rackId: string, tpotSloMs = 40, opts: { disaggregated?:
 }
 
 describe('configured-workload inference Pareto sweep', () => {
+  it('adds whole replicas when regression reduces throughput and respects a fixed DP', () => {
+    const project = createGpuExampleProject('mi355x', 512);
+    const workload = project.workloads[0];
+    const preset = findModelPreset('deepseek-r1')!;
+    workload.kind = 'llm-inference';
+    workload.presetId = preset.id;
+    workload.model = applyModelPreset(workload.model, preset);
+    workload.gpuShare = 192 / 512;
+    workload.inference = {
+      disaggregated: false, inputTokens: 1024, outputTokens: 1024, requestsPerSec: 20,
+      ttftSloMs: 1000, tpotSloMs: 40, weightPrecision: 'fp8', kvPrecision: 'fp8',
+      parallelism: { tp: 4, pp: 1, ep: 1, cp: 1 },
+    };
+    delete workload.calibration;
+    project.workloads = [workload];
+    const model = fitInferenceXRegression([{ presetId: preset.id, rows: Array.from({ length: 8 }, (_, i) => ({
+      hardware: 'mi355x', precision: 'fp8', isl: 8192, osl: 1024, conc: i + 1,
+      decode_tp: 4, num_decode_gpu: 4, metrics: { median_tpot: 0.04, output_tput_per_gpu: 100 },
+    })) }])!;
+    model.coefficients.fill(0);
+    model.targetMean = -3;
+    const fixed = { ...workload, inference: { ...workload.inference, parallelism: { ...workload.inference.parallelism!, dp: 1 } } };
+    const [auto, manual] = analyzeWorkloadScenarios(project, [workload, fixed], { datasets: {}, regression: { trainedAt: '2026-11-23', model } });
+    expect(manual.details?.decodeReplicas).toBe(1);
+    expect(manual.servedRequestsPerSec).toBeLessThan(20);
+    expect(auto.servedRequestsPerSec).toBe(20);
+    expect(auto.inferenceXEvidence).toBe('regression-extrapolated');
+    expect(auto.tpotMs).toBeGreaterThan(40);
+    expect(Number(auto.details?.placedPoolGpus)).toBeGreaterThan(4);
+    expect(Number(auto.details?.placedPoolGpus)).toBeLessThanOrEqual(192);
+    expect(Number(auto.details?.placedPoolGpus) % 4).toBe(0);
+  });
+
   for (const [rackId, accelerator] of [
     ['amd-mi355x-dlc-4x', 'Instinct MI355X'],
     ['hgx-b200-air-4x', 'B200'],

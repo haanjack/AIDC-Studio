@@ -1,4 +1,5 @@
 import { createInferenceXBaselineReader, inferenceXBaselineFile } from './inferencexBaseline.ts';
+import { importInferenceXBaseline } from './inferencexImport.ts';
 import { registerOperationsRoutes } from './operations.ts';
 import { registerNativeViewRoutes, type NativeViewOptions } from './nativeView.ts';
 import cors from '@fastify/cors';
@@ -161,7 +162,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     dataDir: cfg.dataDir,
     webBuilt: existsSync(join(cfg.webDist, 'index.html')),
     // clients enable New / Delete / Recently deleted only against a server with recoverable deletes
-    features: ['project-trash', 'trash-purge', 'if-match-required', 'data-dir-settings'],
+    features: ['project-trash', 'trash-purge', 'if-match-required', 'data-dir-settings', 'inferencex-baseline-import'],
   }));
 
   // builtin ∪ server library (project extensions travel with the project itself)
@@ -302,6 +303,14 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await registerLlmRoutes(app, routeCtx);
   await registerVersionRoutes(app, routeCtx);
   await registerLockRoutes(app, routeCtx);
+  let importingBaseline: ReturnType<typeof importInferenceXBaseline> | undefined;
+  app.post('/api/inferencex/baseline/refresh', async (_req, reply) => {
+    importingBaseline ??= importInferenceXBaseline(cfg.dataDir).finally(() => { importingBaseline = undefined; });
+    const { imported, models, regression } = await importingBaseline;
+    if (!imported) return reply.code(502).send({ error: 'InferenceX returned no usable benchmark reports', models });
+    inferenceXCache.clear();
+    return { imported, models, regression };
+  });
   // after versions.ts: its lock / If-Match preHandler on PUT /api/projects/:id runs before the rename rule
   await registerProjectRoutes(app, routeCtx);
   await registerOperationsRoutes(app, routeCtx);
