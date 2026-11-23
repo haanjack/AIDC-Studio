@@ -157,6 +157,6 @@ storage quotas. Create the release draft before the attachment step. The workflo
 the checkout matches the source tag; it does not publish the draft.
 
 The workflow checks both packaged server runtimes and silently installs both setup files into separate
-temporary folders. The server setup check verifies the executable's product name and the Start menu shortcut.
+temporary folders. The server setup check verifies the installed product name and the Start menu shortcut.
 
 Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.

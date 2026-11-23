@@ -57,8 +57,10 @@ jobs:
       - name: Check server installer
         shell: pwsh
         run: |
-          $setup = Get-Item (Get-ChildItem dist-release/*-server-win64-setup.exe).FullName
-          if ($setup.VersionInfo.ProductName -ne 'AIDC Studio Server') { throw 'Server installer product name missing' }
+          $setup = Get-ChildItem dist-release/*-server-win64-setup.exe -File
+          if (@($setup).Count -ne 1) { throw 'Expected one Windows server installer' }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($setup.FullName)
+          Write-Host "Server installer metadata: product=[$($info.ProductName)], description=[$($info.FileDescription)]"
           $target = Join-Path $env:RUNNER_TEMP 'AIDC Studio server installation check'
           $programs = [Environment]::GetFolderPath('Programs')
           $legacy = Join-Path $programs 'AIDC Studio.lnk'
@@ -77,6 +79,8 @@ jobs:
           if (-not (Test-Path "$target\apps\web\dist\index.html")) { throw 'Installed server web application missing' }
           $installed = Join-Path $programs 'AIDC Studio Server.lnk'
           if (-not (Test-Path $installed) -or $shell.CreateShortcut($installed).TargetPath -ne "$target\start.bat") { throw 'Renamed server shortcut missing or incorrect' }
+          $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8A5C1D9E-4B7F-4C2A-9E3D-6F1B2C4D5E6F}_is1'
+          if ((Get-ItemPropertyValue $uninstall DisplayName) -ne 'AIDC Studio Server') { throw 'Installed server product name missing' }
           if (Test-Path $legacy) { throw 'The previous server shortcut was left behind' }
           if ((Get-Content "$target\data\preserve.txt") -ne 'existing data') { throw 'Existing server data was overwritten' }
       - name: Check desktop installer
