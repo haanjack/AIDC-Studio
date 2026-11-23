@@ -2,7 +2,7 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r2) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
 
 https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
@@ -47,12 +47,12 @@ Choose **Example project** on the home screen. The Helios power figures are faci
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r2/aidc-studio-0.1.5-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r2/aidc-studio-0.1.5-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r2/aidc-studio-0.1.5-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r2/aidc-studio-0.1.5-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
 
-The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r2) · [Package instructions](tools/release/README-RELEASE.md)
+The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [Package instructions](tools/release/README-RELEASE.md)
 
 ### Run from source
 

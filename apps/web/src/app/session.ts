@@ -71,8 +71,7 @@ export function commonHeaders(): Record<string, string> {
 }
 
 /** Headers for a project save: base revision (If-Match) + lock token. */
-export function saveHeaders(projectId: string): Record<string, string> {
-  const rev = session.baseRev[projectId];
+export function saveHeaders(projectId: string, rev: string | null | undefined = session.baseRev[projectId]): Record<string, string> {
   const token = session.lockTokens[projectId];
   return { ...(rev ? { 'if-match': `"${rev}"` } : {}), ...(token ? { 'x-aidc-lock': token } : {}) };
 }

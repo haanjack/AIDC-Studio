@@ -7,6 +7,7 @@ import type { Project, ProjectLock, ProjectVersion, VersionDiff } from '@aidc/co
 import { storeHooks, useApp, type PageId } from '../store/appStore.ts';
 import { t } from '../i18n/index.ts';
 import { api } from './api.ts';
+import { settleProjectDraft } from './projectDrafts.ts';
 import { commonHeaders, recordRev, session, setDisplayName as persistDisplayName, setLockToken } from './session.ts';
 
 /** Heartbeat interval while holding the lock (DECISIONS-v2-2 §C: 40 s). */
@@ -217,13 +218,14 @@ async function saveConflictCopy(p: Project): Promise<boolean> {
     useApp.getState().notify(t('shell.collab.conflictFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
     return false;
   }
+  settleProjectDraft(p);
   return true;
 }
 
-async function reloadHead(id: string) {
+async function reloadHead(project: Project) {
   try {
-    const head = await api.getProject(id);
-    if (useApp.getState().project.id === id) useApp.getState().replaceProject(head);
+    const head = await api.getProject(project.id);
+    if (useApp.getState().project === project) useApp.getState().replaceProject(head);
   } catch {
     /* stay on the local copy */
   }
@@ -231,8 +233,7 @@ async function reloadHead(id: string) {
 
 async function onLockLost(lock: ProjectLock | null) {
   const app = useApp.getState();
-  if (app.dirty) await saveConflictCopy(app.project);
-  await reloadHead(app.project.id);
+  if (!app.dirty || await saveConflictCopy(app.project)) await reloadHead(app.project);
   useApp.getState().notify(t('shell.collab.lockLost', { name: lock?.holder ?? '?' }), 'error');
 }
 
@@ -242,7 +243,7 @@ async function handleSaveConflict(status: '412' | '423', p: Project) {
   conflictBusy = true;
   try {
     const copied = await saveConflictCopy(p);
-    await reloadHead(p.id);
+    if (copied) await reloadHead(p);
     if (status === '423') {
       setLockToken(p.id, null);
       await useCollab.getState().refreshLock();
@@ -260,6 +261,7 @@ async function handleSaveConflict(status: '412' | '423', p: Project) {
 
 export interface DeepLink {
   projectId?: string;
+  invalidProjectId?: boolean;
   page?: PageId;
   hall?: string;
 }
@@ -269,10 +271,14 @@ export function parseDeepLink(loc: { hash: string; search: string } = window.loc
   const m = /^#\/p\/([^/?#]+)(?:\/([a-z]+))?(?:\?(.*))?$/.exec(loc.hash);
   const q = new URLSearchParams(m ? m[3] ?? '' : '');
   const qs = new URLSearchParams(loc.search);
-  const id = m ? decodeURIComponent(m[1]) : qs.get('project') ?? undefined;
+  let id = qs.get('project') ?? undefined;
+  if (m) {
+    try { id = decodeURIComponent(m[1]); } catch { id = ''; }
+  }
   const page = (m ? m[2] : undefined) ?? qs.get('page') ?? undefined;
   const hall = q.get('hall') ?? qs.get('hall') ?? undefined;
   if (id && ID_RE.test(id) && !id.includes('..')) out.projectId = id;
+  else if (id !== undefined) out.invalidProjectId = true;
   if (page && PAGE_IDS.includes(page as PageId)) out.page = page as PageId;
   if (hall && ID_RE.test(hall)) out.hall = hall;
   return out;
@@ -285,14 +291,6 @@ export function deepLinkUrl(projectId: string, page: PageId, hallId?: string): s
 }
 
 const initialLink: DeepLink = typeof window !== 'undefined' ? parseDeepLink() : {};
-// the store's init() opens aidc:lastProjectId when the server has it — point it at the linked project before init runs
-if (initialLink.projectId) {
-  try {
-    localStorage.setItem('aidc:lastProjectId', initialLink.projectId);
-  } catch {
-    /* storage blocked */
-  }
-}
 
 function applyDeepLinkAfterInit() {
   if (!initialLink.projectId && !initialLink.page) return;
@@ -301,6 +299,7 @@ function applyDeepLinkAfterInit() {
     const s = useApp.getState();
     if(applied || s.bootStatus !== 'ready') return;
     applied = true;
+    if (initialLink.projectId && (s.atHome || s.project.id !== initialLink.projectId)) return;
     if (initialLink.page==='power'&&new URLSearchParams(window.location.search).get('powerTab')==='energy'){s.setPage('simulation');void import('./simulationNav.ts').then(m=>m.openSimulation('energy'));}
     else if (initialLink.page) s.setPage(initialLink.page);
     if (initialLink.hall && s.project.halls.some(h => h.id === initialLink.hall)) s.setHall(initialLink.hall);

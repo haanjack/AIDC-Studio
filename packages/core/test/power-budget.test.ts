@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeProject, applyPowerBudgetProposal, createNvidiaReferenceProject, feedsForBudget, solvePowerBudget,
+  analyzeProject, applyPowerBudgetProposal, createGpuExampleProject, createNvidiaReferenceProject, feedsForBudget, findCatalogItem, solvePowerBudget,
   type Project, type UtilityFeed,
 } from '../src/index.ts';
 
@@ -142,6 +142,21 @@ describe('solvePowerBudget', () => {
 });
 
 describe('round trip: solve → apply → re-analyse', () => {
+  it('retains the installed MI355X rack model and the CPU, storage and management inventory', () => {
+    const project = createGpuExampleProject('mi355x', 128);
+    const result = solvePowerBudget(project, 4, { maxPods: 16, verifyMonotonic: false });
+    expect(result.kind).toBe('solved');
+    if (result.kind !== 'solved') throw new Error(result.kind);
+    const applied = applyPowerBudgetProposal(project, result.proposal);
+    const racks = (p: Project) => p.equipment.filter(e => findCatalogItem(e.catalogId)?.category === 'gpu-rack').map(e => e.catalogId);
+    const support = (p: Project) => p.equipment.filter(e => ['cpu-rack', 'storage-rack', 'mgmt-rack'].includes(findCatalogItem(e.catalogId)?.category ?? ''))
+      .map(e => e.catalogId).sort();
+    expect(new Set(racks(applied))).toEqual(new Set(racks(project)));
+    expect(support(applied)).toEqual(support(project));
+    expect(result.proposal.equipmentChanges).toContainEqual(expect.objectContaining({ catalogId: racks(project)[0], before: 2, after: racks(applied).length }));
+    expect(applied.site.utility[0].capacityMVA).toBeCloseTo(4 / SITE_PF);
+  });
+
   it('the applied feeds give exactly X / 0.95 of firm capacity, and the load still fits', () => {
     const project = createNvidiaReferenceProject({ pods: 1 }).project;
     const mw = 15;

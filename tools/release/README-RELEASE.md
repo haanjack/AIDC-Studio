@@ -115,6 +115,13 @@ Data location defaults — one rule: portable packages keep data inside the fold
 data folder. Portable server .zip / .tar.gz → `<package>/data/projects`; Linux install.sh → `~/.local/share/aidc-studio/projects`;
 desktop edition → `data/projects` in Electron’s user-data folder.
 
+## InferenceX benchmark data
+
+Open **Measurement & calibration** in the workload simulation and select **Import InferenceX data**.
+The data is saved in the active project folder and used by every project on that server.
+From an extracted server archive, you can also run `npm run benchmarks:inferencex`.
+For a custom project folder, run `npm run benchmarks:inferencex -- /path/to/projects`.
+
 ## What is inside
 
 ```

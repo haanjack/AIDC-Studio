@@ -640,12 +640,14 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .app { grid-template-columns: minmax(0, 1fr); }
 .main { min-width: 0; }
 .topbar { min-width: 0; overflow: hidden; gap: 12px; }
-.topbar > * { flex-shrink: 0; }
+.topbar > *, .topbar-secondary > * { flex-shrink: 0; }
+.topbar-secondary { display: contents; }
+.topbar .topbar-more { display: none; }
 .topbar > .topbar-project { flex: 0 1 420px; min-width: 220px; } /* v2-2: full project names */
-.topbar > .spacer { flex: 1 1 0; min-width: 0; }
-.topbar > [data-lock-badge="other"] { flex-shrink: 1; min-width: 0; }
+.topbar-secondary > .spacer { flex: 1 1 0; min-width: 0; }
+.topbar-secondary > [data-lock-badge="other"] { flex-shrink: 1; min-width: 0; }
 .topbar [data-lock-badge="other"] .lock-badge { flex-shrink: 1; min-width: 48px; }
-.topbar > .lock-badge { flex-shrink: 1; min-width: 64px; }
+.topbar-secondary > .lock-badge { flex-shrink: 1; min-width: 64px; }
 .topbar .lock-badge { display: inline-block; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .lock-badge .dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 @media (max-width: 1760px) { .topbar .brand small { display: none; } .topbar { gap: 10px; } }
@@ -659,7 +661,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 /* v2-2 QA: the project select keeps room for a full name ("Reference AI Factory — GB300 NVL72" plus a suffix ≈ 300 px) — the KPI pill
    (> 1800 px) gives way first and the brand text hides up to 1,500 px; verified 1,280–1,920 px EN/KO with the read-only badge. */
 .topbar > .topbar-project { min-width: min(340px, 22vw); }
-.topbar > .kpi-pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar-secondary > .kpi-pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1440px) { .topbar > .topbar-project { flex-basis: 340px; } }
 @media (max-width: 1500px) { .topbar .brand { font-size: 0; gap: 0; } .topbar .brand .brand-mark { font-size: 11px; } }
 @media (max-width: 1380px) { .theme-toggle-label { display: none; } }
@@ -865,14 +867,40 @@ input.dwg-search { width: 100%; }
 }
 
 /* Home keeps global settings and help available. */
-.topbar[data-home] > :not(.brand):not(.spacer):not([data-settings-button]):not([data-help-button]) { display: none; }
+.topbar[data-home] > :not(.brand):not(.topbar-secondary),
+.topbar[data-home] .topbar-secondary > :not(.spacer):not([data-settings-button]):not([data-help-button]) { display: none; }
 .topbar[data-home] .brand { font-size: 15px; gap: 8px; font-weight: 650; }
 .topbar[data-home] .brand small { display: none; }
 :where(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (max-width: 1100px) {
-  .topbar:not([data-home]) { overflow-x: auto; }
+@media (max-width: 1150px) {
+  .topbar:not([data-home]) { overflow: visible; position: relative; z-index: 30; }
+  .topbar:not([data-home]) > .topbar-project { flex: 1 1 auto; min-width: 0; }
+  .topbar:not([data-home]) .topbar-more { display: inline-flex; }
+  .topbar .topbar-save, .topbar .topbar-more { min-width: 36px; min-height: 36px; justify-content: center; }
+  .topbar:not([data-home]) .topbar-secondary {
+    display: none;
+    position: absolute;
+    inset: calc(100% + 4px) 8px auto auto;
+    max-width: calc(100% - 16px);
+    max-height: calc(100dvh - 64px);
+    overflow: auto;
+    width: 270px;
+    padding: 6px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+  }
+  .topbar:not([data-home]) .topbar-secondary[data-open] { display: flex; flex-direction: column; gap: 4px; }
+  .topbar:not([data-home]) .topbar-secondary > .spacer { display: none; }
+  .topbar:not([data-home]) .topbar-secondary > button { min-height: 34px; justify-content: flex-start; text-align: left; font-size: 12.5px; gap: 7px; }
+  .topbar .topbar-secondary > button[data-compact-label]::after { content: attr(data-compact-label); }
+  .topbar .topbar-secondary > .lock-badge { max-width: none; }
+  .topbar .topbar-secondary .pill { border-radius: var(--radius-sm); }
 }
 @media (max-width: 600px) {
+  .topbar { padding-inline: 8px; gap: 6px; }
+  .topbar-save-status { font-size: 11px; padding-inline: 5px; gap: 4px; }
   .topbar[data-home] { padding-inline: 12px; gap: 8px; }
   .topbar[data-home] .brand { font-size: 13px; gap: 6px; }
   .topbar[data-home] [data-settings-button], .topbar[data-home] [data-help-button] { min-width: 32px; min-height: 32px; justify-content: center; }
@@ -965,13 +993,13 @@ input.dwg-search { width: 100%; }
 
 /* Narrow workspaces show either the task panel or its 2D view. */
 @media (max-width:600px) {
-  .main, .main.wide, .main.collapsed { grid-template-columns:56px minmax(0,1fr); }
+  .main, .main.wide, .main.collapsed { grid-template-columns:var(--navigation-width, 64px) minmax(0,1fr); }
   .main .panel { width:auto !important; min-width:0; max-width:none; }
   .main:not(.collapsed) .hall-workspace-content > .viewport { display:none; }
   .main .panel-resize, .nav-group, .nav-hint, .app[data-navigation='compact'] .nav-group { display:none; }
   .app .nav { padding:6px 2px; }
   .app .nav button, .app[data-navigation='compact'] .nav button { flex-direction:column; justify-content:center; gap:3px; padding:6px 2px; text-align:center; }
-  .app .nav-label { font-size:10px; line-height:13px; overflow-wrap:anywhere; }
+  .app .nav-label { font-size:10px; line-height:13px; }
   .hall-tab { min-width:60px; padding-inline:8px; }
   .panel-body { padding:12px 12px 32px; min-width:0; }
   .panel-head { flex-wrap:wrap; gap:8px; padding:10px 12px; }
@@ -1332,15 +1360,29 @@ input.dwg-search { width: 100%; }
 .su-preview>.seg{margin-bottom:8px}
 .su-service{border:0;border-top:1px solid var(--border);margin:16px 0;padding:12px 0}.su-service legend{padding:0 8px 0 0;font-weight:600}.su-server-spec{padding:12px 0;border-bottom:1px solid var(--border)}
 .su-total{border-top:1px solid var(--border);padding:14px 0}.workflow-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 0;background:var(--bg-panel)}
-.dc-overview table{width:100%;table-layout:fixed;border-collapse:collapse}.dc-overview th,.dc-overview td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.dc-overview th:first-child{width:20%}.dc-overview th:last-child{width:120px}.dc-overview small{display:block;color:var(--text-muted);margin-top:5px}
+.dc-overview table{width:100%;table-layout:fixed;border-collapse:collapse}.dc-overview th,.dc-overview td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.dc-overview th:first-child{width:20%}.dc-overview thead th:last-child{width:120px}.dc-overview small{display:block;color:var(--text-muted);margin-top:5px}
 .dc-whatif,.dc-technical-details{border-top:1px solid var(--border);padding:18px 0;margin-top:18px}.dc-whatif>summary,.dc-technical-details>summary{cursor:pointer;font-weight:600;margin-bottom:14px}
 .energy-assumptions-notice,.catalog-provenance-notice,.hydraulic-remedies{padding:10px 0;line-height:1.6;border-top:1px solid var(--border)}
 .workload-workspace:not([data-workload-view=jobs]) #workload-jobs,.workload-workspace:not([data-workload-view=parameters]) #workload-parameters,.workload-workspace:not([data-workload-view=results]) #workload-results,.workload-workspace:not([data-workload-view=calibration]) #workload-calibration,.workload-workspace:not([data-workload-view=sizing]) #workload-sizing{display:none}
 .workload-workspace[data-workload-view=calibration] .workload-hardware,.workload-workspace[data-workload-view=sizing] .workload-hardware,.workload-workspace:not([data-workload-view=results]) .workload-method{display:none}
-@media(max-width:1000px){.su-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"platform" "preview" "edit";row-gap:16px}.su-preview{position:static;max-width:460px}.dc-overview th:last-child{width:85px}}
+@media(max-width:1000px){.su-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"platform" "preview" "edit";row-gap:16px}.su-preview{position:static;max-width:460px}}
 @media (max-width: 700px) {
   [data-compute-platform-picker] .field { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; }
   [data-compute-platform-picker] select { width: 100%; min-height: 36px; }
+  .dc-overview thead { display: none; }
+  .dc-overview table, .dc-overview tbody { display: block; }
+  .dc-overview tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .dc-overview tbody tr > * { padding: 0; border: 0; }
+  .dc-overview tbody th:first-child { width: auto; }
+  .dc-overview tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .dc-overview tbody td:last-child { grid-column: 2; grid-row: 1; }
 }
 .energy-actions{gap:8px;margin:12px 0}
 .energy-inputs{padding:12px 0;border-top:1px solid var(--border)}
@@ -1403,6 +1445,7 @@ ul.energy-alert{padding-left:28px}
 .workload-result-details,.workload-calibration-current{border-top:1px solid var(--border);margin:14px 0;padding:10px 0}
 .workload-result-details>summary{cursor:pointer;color:var(--text-secondary);padding:3px 0}
 .workload-calibration-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.workload-baseline-import { margin: 8px 0 16px; gap: 8px; }
 .workload-calibration-preview{padding:8px 0 8px 18px;border-left:1px solid var(--border);min-width:0}
 .workload-calibration-preview>h4{margin:0 0 8px}
 .workload-evidence-origin{color:var(--text-secondary);line-height:1.5;overflow-wrap:anywhere}

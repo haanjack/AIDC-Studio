@@ -15,6 +15,8 @@ import type { ThermalMetrics, ThermalOptions, ThermalResult, ThermalWorkerReques
 import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey, captureExperiment, canonicalJSON, type ExperimentInputs } from '@aidc/thermal';
 import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } from '../viewer/index.ts';
 import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
+import { session } from '../app/session.ts';
+import { readProjectDraft, settleProjectDraft, writeProjectDraft } from '../app/projectDrafts.ts';
 // v2-2 project management helpers (pure)
 import { apiErrorInfo, pickFallbackProject } from '../app/projectMenu.ts';
 import { resetHallViewCache } from '../app/hallViewCache.ts';
@@ -74,14 +76,17 @@ export type AnalysisFocus = { equipmentId: string; view?: 'front' } | { pose: Pa
 
 export interface AppState {
   benchmarkBaseline?: InferenceXBaseline;
+  benchmarkImportAvailable: boolean;
   bootStatus:'loading'|'ready';
   projectLoading:{id:string;name:string}|null;
+  linkedProjectMissing: boolean;
   analysisPending:boolean;
   project: Project;
   past: Project[];
   future: Project[];
   dirty: boolean;
   savedAt: string | null;
+  saveStatus: 'idle' | 'editing' | 'browser' | 'failed';
   serverOnline: boolean;
   analysis: ProjectAnalysis | null;
   analysisError: string | null;
@@ -108,7 +113,7 @@ export interface AppState {
   previewAnalysis: ProjectAnalysis | null;
   projects: ProjectListItem[];
 
-  init(): Promise<void>;
+  init(linkedId?: string, invalidLink?: boolean): Promise<void>;
   refreshProjects(): Promise<void>;
   /** `skipSave`: do not flush the current project first (it was deleted) */
   openProject(id: string, opts?: { skipSave?: boolean; name?:string }): Promise<void>;
@@ -137,7 +142,7 @@ export interface AppState {
   handleProjectGone(id: string): Promise<void>;
   /** false when the edit was blocked (read-only while someone else holds the edit lock) */
   update(mutator: (draft: Project) => void, opts?: { history?: boolean }): boolean;
-  replaceProject(p: Project): void;
+  replaceProject(p: Project, opts?: { restoreDraft?: boolean }): void;
   undo(): void;
   redo(): void;
   runAnalysis(): void;
@@ -281,6 +286,7 @@ const HISTORY_LIMIT = 60;
 
 let analysisTimer: ReturnType<typeof setTimeout> | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const pendingSaves = new Map<string, { project: Project; task: Promise<void> }>();
 /** re-analyse soon and autosave after 1.5 s of quiet — shared by update, undo and redo (fix v2 2차: undo / redo never saved) */
 function scheduleSave(get: () => AppState) {
   clearTimeout(analysisTimer);
@@ -293,8 +299,8 @@ let initStarted = false;
 let baselineRevision: string | undefined;
 let baselineSync: Promise<void> | undefined;
 
-function refreshBenchmarkBaseline(): void {
-  if (baselineSync || !useApp.getState().serverOnline) return;
+function refreshBenchmarkBaseline(): Promise<void> | undefined {
+  if (baselineSync || !useApp.getState().serverOnline) return baselineSync;
   baselineSync = api.syncInferenceXBaseline(baselineRevision).then(({ revision, baseline }) => {
     baselineRevision = revision;
     if (!baseline) return;
@@ -305,6 +311,21 @@ function refreshBenchmarkBaseline(): void {
   }).catch(() => {
     // A connection failure leaves the current snapshot usable until the next check.
   }).finally(() => { baselineSync = undefined; });
+  return baselineSync;
+}
+
+export async function syncImportedBenchmarkBaseline(): Promise<void> {
+  await baselineSync;
+  await refreshBenchmarkBaseline();
+}
+
+async function serverFeatures() {
+  const features = await api.features();
+  return {
+    projectAdmin: features.includes('project-trash'),
+    dataDirSettings: features.includes('data-dir-settings'),
+    benchmarkImportAvailable: features.includes('inferencex-baseline-import'),
+  };
 }
 let projectOpenRevision=0;
 let projectOpenAbort:AbortController|undefined;
@@ -360,12 +381,13 @@ const initial = createReferenceProject().project;
 activateCatalog(initial);
 
 export const useApp = create<AppState>((set, get) => ({
-  bootStatus:'loading',projectLoading:null,analysisPending:false,
+  bootStatus:'loading',projectLoading:null,linkedProjectMissing:false,analysisPending:false,
   project: initial,
   past: [],
   future: [],
   dirty: false,
   savedAt: null,
+  saveStatus: 'idle',
   serverOnline: false,
   analysis: null,
   analysisError: null,
@@ -401,6 +423,7 @@ export const useApp = create<AppState>((set, get) => ({
   projects: [],
   recentProjectIds: readRecentProjectIds(),
   projectAdmin: false,
+  benchmarkImportAvailable: false,
   dataDirSettings: false,
   atHome: false,
   trash: [],
@@ -423,7 +446,7 @@ export const useApp = create<AppState>((set, get) => ({
   async openProject(id, opts) {
     const revision=++projectOpenRevision;
     projectOpenAbort?.abort();projectOpenAbort=new AbortController();
-    if (id === get().project.id) {
+    if (id === get().project.id && !get().linkedProjectMissing) {
       set({ atHome: false,projectLoading:null,recentProjectIds:recordRecentProject(id,get().recentProjectIds) });
       return;
     }
@@ -434,8 +457,8 @@ export const useApp = create<AppState>((set, get) => ({
       // v2-2: flush only real edits (a clean read-only project would otherwise PUT → 423 → conflict copy); never a deleted project
       if (!opts?.skipSave && get().dirty) await get().save();
       if(revision!==projectOpenRevision)return;
-      if (!opts?.skipSave && get().dirty) throw new Error(tUi('shell.loading.saveRequired'));
-      get().replaceProject(p);
+      if (!opts?.skipSave && get().dirty && get().saveStatus !== 'browser') throw new Error(tUi('shell.loading.saveRequired'));
+      get().replaceProject(p, { restoreDraft: true });
       void get().refreshProjects();
     } catch (e) {
       if(revision!==projectOpenRevision)return;
@@ -445,7 +468,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
-  async init() {
+  async init(linkedId, invalidLink) {
     if (initStarted) return; // StrictMode double-invokes effects in dev
     initStarted = true;
     const online = await api.health();
@@ -455,40 +478,45 @@ export const useApp = create<AppState>((set, get) => ({
       if (typeof window !== 'undefined') window.setInterval(() => {
         if (document.visibilityState === 'visible') refreshBenchmarkBaseline();
       }, 15_000);
-      const features = await api.features();
-      set({ projectAdmin: features.includes('project-trash'), dataDirSettings: features.includes('data-dir-settings') });
+      set(await serverFeatures());
     }
     void get().refreshProjects();
     void get().loadLibrary();
     let project: Project | null = null;
-    if (online) {
+    const requestedId = invalidLink ? null : linkedId ?? safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
+    const localProject = () => {
+      const draft = requestedId ? readProjectDraft(requestedId) : undefined;
+      if (draft) return draft.project;
+      const cached = safeLocal(() => JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null') as Project | null, null);
+      return cached && (!requestedId || cached.id === requestedId) ? cached : null;
+    };
+    if (!invalidLink && online) {
       try {
-        const list = await api.listProjects();
-        const lastId = safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
-        const pick = list.find((p) => p.id === lastId);
-        if (pick) project = await api.getProject(pick.id);
-        else set({ atHome: true }); // nothing to restore → welcome screen (New / Recent / Open file) instead of auto-opening
+        if (requestedId) project = await api.getProject(requestedId);
       } catch (e) {
-        get().notify(tUi('shell.toast.serverLoadFailed', { msg: (e as Error).message }), 'error');
+        if (apiErrorInfo(e).status !== 404) {
+          project = localProject();
+          get().notify(tUi('shell.toast.serverLoadFailed', { msg: (e as Error).message }), 'error');
+        }
       }
+    } else if (!invalidLink) project = localProject();
+    if (project) get().replaceProject(project, { restoreDraft: true });
+    else {
+      set({ atHome: true, linkedProjectMissing: !!linkedId || !!invalidLink });
+      get().runAnalysis();
     }
-    if (!project) {
-      const raw = safeLocal(() => localStorage.getItem(LOCAL_KEY), null);
-      if (raw) project = safeLocal(() => JSON.parse(raw) as Project, null);
-    }
-    if (project) get().replaceProject(project);
-    else get().runAnalysis();
     set({bootStatus:'ready'});
   },
 
-  replaceProject(loaded) {
+  replaceProject(loaded, opts) {
     ++projectOpenRevision;projectOpenAbort?.abort();
     ++analysisRevision;analysisWorker?.terminate();analysisWorker=null;
     clearTimeout(analysisTimer);clearTimeout(saveTimer);
     resetHallViewCache();
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
-    const normalized = normalizeLoadedProject(upgradeProject(loaded));
+    const draft = opts?.restoreDraft ? readProjectDraft(loaded.id) : undefined;
+    const normalized = normalizeLoadedProject(upgradeProject(draft?.project ?? loaded));
     const p = normalized.planning ? normalized : {...normalized,planning:{mode:'reference' as const}};
     const hallId = p.halls.find((h) => h.id === get().hallId)?.id ?? p.halls[0]?.id ?? '';
     safeLocal(() => localStorage.setItem(LAST_ID_KEY, p.id), undefined);
@@ -496,7 +524,7 @@ export const useApp = create<AppState>((set, get) => ({
     set({
       project: p,
       recentProjectIds:recordRecentProject(p.id,get().recentProjectIds),
-      projectLoading:null,analysis:null,analysisPending:false,analysisError:null,
+      projectLoading:null,linkedProjectMissing:false,analysis:null,analysisPending:false,analysisError:null,
       hallWorkspaces: {},
       analysis3dOpen: false,
       analysisFocus: null,
@@ -505,7 +533,9 @@ export const useApp = create<AppState>((set, get) => ({
       previewAnalysis: null,
       past: [],
       future: [],
-      dirty: false,
+      dirty: !!draft,
+      savedAt: null,
+      saveStatus: draft ? 'browser' : 'idle',
       hallId,
       selection: [],
       atHome: false, // any project replacement leaves the welcome screen
@@ -545,6 +575,7 @@ export const useApp = create<AppState>((set, get) => ({
       past: history ? [...get().past.slice(-HISTORY_LIMIT + 1), prev] : get().past,
       future: history ? [] : get().future,
       dirty: true,
+      saveStatus: 'editing',
       analysisPending: true,
     });
     scheduleSave(get);
@@ -558,7 +589,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
     const prev = past[past.length - 1];
     activateCatalog(prev);
-    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, thermal: withHallThermal(get().thermal, prev) });
+    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, prev) });
     if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
     get().runAnalysis();
     scheduleSave(get);
@@ -571,7 +602,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
     const next = future[0];
     activateCatalog(next);
-    set({ project: next, past: [...past, project], future: future.slice(1), dirty: true, thermal: withHallThermal(get().thermal, next) });
+    set({ project: next, past: [...past, project], future: future.slice(1), dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, next) });
     if (next.halls[0] && !next.halls.some((hall) => hall.id === get().hallId)) get().setHall(next.halls[0].id);
     get().runAnalysis();
     scheduleSave(get);
@@ -608,11 +639,35 @@ export const useApp = create<AppState>((set, get) => ({
 
   async save() {
     const p = get().project;
-    safeLocal(() => localStorage.setItem(LOCAL_KEY, JSON.stringify(p)), undefined);
-    if (get().serverOnline) {
+    const pending = pendingSaves.get(p.id);
+    if (pending) {
+      await pending.task;
+      if (get().project.id === p.id && get().project !== pending.project && get().dirty) await get().save();
+      return;
+    }
+    clearTimeout(saveTimer);
+    const previousDraft = readProjectDraft(p.id);
+    const baseRevision = previousDraft ? previousDraft.baseRevision : session.baseRev[p.id] ?? null;
+    const savedAttempt = writeProjectDraft(p, baseRevision);
+    const setLocal = () => {
+      if (get().project === p) set({ dirty: true, saveStatus: savedAttempt ? 'browser' : 'failed' });
+    };
+    const task = (async () => {
+      if (!get().serverOnline) {
+        if (!await api.health()) { setLocal(); return; }
+        set({ serverOnline: true });
+        set(await serverFeatures());
+        void get().refreshProjects();
+        refreshBenchmarkBaseline();
+      }
       try {
-        await api.saveProject(p);
+        const saved = await api.saveProject(p, baseRevision);
+        const { project: current, dirty } = get();
+        settleProjectDraft(p, savedAttempt, dirty && current.id === p.id && current !== p ? { project: current, baseRevision: saved.updatedAt } : undefined);
+        if (current.id === p.id) safeLocal(() => localStorage.setItem(LOCAL_KEY, JSON.stringify(saved)), undefined);
+        if (current === p) set({ dirty: false, saveStatus: 'idle', savedAt: new Date().toISOString() });
       } catch (e) {
+        setLocal();
         if (storeHooks.onSaveError?.(e as Error, p)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
         // v2-2 project management: deleted by another client (404) · rename refused by the name rule (400 / 409)
         const info = apiErrorInfo(e);
@@ -625,12 +680,12 @@ export const useApp = create<AppState>((set, get) => ({
           get().notify(tUi('project.toast.nameRejected', { name: p.name, reason }), 'error');
           return;
         }
-        set({ serverOnline: false });
-        get().notify(tUi('shell.toast.saveFailed', { msg: (e as Error).message }), 'error');
-        return;
+        get().notify(tUi(savedAttempt ? 'shell.toast.saveFailed' : 'shell.toast.saveFailedNoDraft', { msg: (e as Error).message }), 'error');
       }
-    }
-    if (get().project === p) set({ dirty: false, savedAt: new Date().toISOString() });
+    })();
+    pendingSaves.set(p.id, { project: p, task });
+    try { await task; }
+    finally { pendingSaves.delete(p.id); }
   },
 
   setPage(page) {
@@ -1184,6 +1239,10 @@ declare global {
 if (typeof window !== 'undefined') {
   window.__aidcApp = useApp;
   window.addEventListener('focus', refreshBenchmarkBaseline);
+  window.addEventListener('online', () => {
+    const state = useApp.getState();
+    if (state.dirty && state.saveStatus === 'browser') void state.save();
+  });
 }
 // fix v2 2차 (QA): an edit from the last 1.5 s before the tab is hidden / closed is flushed instead of waiting for the timer
 if (typeof document !== 'undefined') {

@@ -67,6 +67,16 @@ async function compileServer() {
     chunkNames: 'apps/server/src/chunks/[name]-[hash]',
     logLevel: 'warning',
   });
+  // Bundle separately so import.meta.url resolves the same server directory as in the source tree.
+  await esbuild.build({
+    entryPoints: ['apps/server/src/import-inferencex.ts'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    outfile: join(STAGE, 'apps/server/src/import-inferencex.ts'),
+    logLevel: 'warning',
+  });
   log('server precompiled → plain ESM JavaScript (layout and .ts file names preserved)');
 }
 
@@ -74,6 +84,10 @@ function copyPayload() {
   // npm ci needs the manifests of every workspace (exactly what the Dockerfile copies)
   for (const m of ['package.json', 'package-lock.json', 'packages/core/package.json', 'packages/thermal/package.json', 'apps/web/package.json', 'apps/server/package.json'])
     cpSync(join(ROOT, m), join(STAGE, m));
+  const manifestPath = join(STAGE, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.scripts['benchmarks:inferencex'] = 'node apps/server/src/import-inferencex.ts';
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   cpSync(join(ROOT, 'apps/web/dist'), join(STAGE, 'apps/web/dist'), { recursive: true });
   cpSync(join(ROOT, 'engines'), join(STAGE, 'engines'), { recursive: true, filter: source => !source.split(/[\\/]/).some(part => part === '.godot' || part === '__pycache__') });
   for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(ROOT, f), join(STAGE, f));

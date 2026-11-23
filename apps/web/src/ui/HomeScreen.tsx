@@ -11,6 +11,7 @@ export function HomeScreen() {
   const { t, date } = useI18n();
   const projects = useApp((s) => s.projects);
   const online = useApp((s) => s.serverOnline);
+  const linkedProjectMissing = useApp((s) => s.linkedProjectMissing);
   const recentIds = useApp((s) => s.recentProjectIds);
   const openProject = useApp((s) => s.openProject);
   const importProjectFile = useApp((s) => s.importProjectFile);
@@ -40,6 +41,7 @@ export function HomeScreen() {
             <p className="home-tagline">{t('shell.home.tagline')}</p>
           </div>
         </div>
+        {linkedProjectMissing && <p className="home-empty" role="alert">{t('shell.loading.linkUnavailable')}</p>}
 
         <section aria-labelledby="home-recent">
           <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>

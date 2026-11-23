@@ -98,6 +98,8 @@ export interface ServicesRow {
   storageRacks: number;
   cpuRacks: number;
   mgmtRacks: number;
+  /** Existing support equipment by catalog model when a plan rebuilds the compute rows. */
+  installedSupport?: { catalogId: string; count: number }[];
 }
 
 /** Aux-fabric switches the network engine will size (defaults: generic Ethernet classes, see DEFAULT_FABRICS). */
@@ -442,7 +444,8 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
   const so = s.endpoints > 0 ? spineSwitchesFor(localScaleOut ? s.endpoints / s.racks : s.endpoints, localScaleOut ? pods * s.racks : pods, s.sw, t.oversubscription, s.gpu, joinedCluster, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, soSw, localScaleOut) : { spines: 0, cores: 0, tiers: 1 as const, leaves: 0 };
   const soRacks = Math.ceil(rackFraction(soSw, so.spines + so.cores, netRack) - 1e-9);
 
-  const svcRacks = [{ item: storage, n: services.storageRacks }, { item: cpu, n: services.cpuRacks }, { item: mgmt, n: services.mgmtRacks }];
+  const svcRacks = services.installedSupport?.map(({ catalogId, count }) => ({ item: getCatalogItem(catalogId), n: count }))
+    ?? [{ item: storage, n: services.storageRacks }, { item: cpu, n: services.cpuRacks }, { item: mgmt, n: services.mgmtRacks }];
   const podRacks = [{ item: s.gpu, n: s.racks }, { item: mgmt, n: s.endServiceRacks * s.rowsPerPod }, { item: storage, n: s.endServiceRacks * s.rowsPerPod }, ...s.accelerators.map((a) => ({ item: a.item, n: a.perPod }))];
 
   // OOB endpoints (estimate of the engine's count: BMC ports + facility + one port per switch) → front-end extra spine ports
@@ -486,9 +489,10 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
     addNet(services.spineRacks, 'SPN', 'scale-out-spine');
   }
   const servicesList: PlannedRack[] = [];
-  for (let i = 0; i < services.storageRacks; i++) servicesList.push({ item: storage, prefix: 'STO', group: 'services' });
-  for (let i = 0; i < services.cpuRacks; i++) servicesList.push({ item: cpu, prefix: 'CPU', group: 'services' });
-  for (let i = 0; i < services.mgmtRacks; i++) servicesList.push({ item: mgmt, prefix: 'MGT', group: 'services' });
+  for (const { item, n } of svcRacks) {
+    const prefix = item.category === 'storage-rack' ? 'STO' : item.category === 'cpu-rack' ? 'CPU' : 'MGT';
+    for (let i = 0; i < n; i++) servicesList.push({ item, prefix, group: 'services' });
+  }
   return {
     networkCore,
     services: servicesList,

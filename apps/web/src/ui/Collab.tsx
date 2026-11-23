@@ -142,7 +142,8 @@ export function CollabTopbar() {
           <Icon name="layers" size={14} />{t('shell.collab.versions')}
         </button>
       )}
-      <button className="btn ghost sm" title={t('shell.collab.copyLinkTitle')} onClick={() => void copyLink()} data-copy-link>
+      <button className="btn ghost sm" title={t('shell.collab.copyLinkTitle')} aria-label={t('shell.collab.copyLinkTitle')}
+        data-compact-label={t('shell.topbar.copyProjectLink')} onClick={() => void copyLink()} data-copy-link>
         <Icon name="copy" size={14} />
       </button>
     </>

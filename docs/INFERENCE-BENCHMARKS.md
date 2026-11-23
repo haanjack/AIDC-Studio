@@ -4,16 +4,18 @@ AIDC Studio separates model architecture, analytical capacity modelling, and mea
 
 ## Default simulation data
 
-Run the import on the AIDC Studio server. It reads the latest available report for each mapped model from the public InferenceX API, keeps rows with official GitHub Actions provenance, and stores them beside the local projects.
+In the workload simulation, open **Measurement & calibration** and select **Import InferenceX data**. The desktop app and the web interface both use the same server import. It reads the latest report for each mapped model from the public InferenceX API and keeps rows with official GitHub Actions provenance.
+
+From a source checkout or an extracted server archive, you can also run the import on the command line.
 
 ```sh
 npm run benchmarks:inferencex
 npm run benchmarks:inferencex -- /path/to/projects
 ```
 
-The second command selects a custom project directory. The import updates `.inferencex/baseline.json` within that directory. If a model cannot be refreshed, its previous data stays available. The server checks the snapshot version on each analysis. Reload an open browser session to pick up a new import. The server can serve the saved data during upstream outages.
+The second command selects a custom project directory. The import updates `.inferencex/baseline.json` within that directory. If a model cannot be refreshed, its previous data stays available, including during upstream outages. Open tabs pick up the updated snapshot automatically. Run a new Pareto sweep to compare results using the updated data.
 
-The simulation uses a valid project calibration first. Otherwise it looks for measurements from the same model generation, hardware platform, weight precision, serving mode, and stage topology. Eligible measurements must meet both p99 latency targets, use a nearby request shape, and run at a comparable GPU count. The default assumes FP8 KV cache, without speculative decoding, prefix-cache reuse, or offload. When the nearby benchmark curves cannot support the requested latency limits, the result withholds the SLO capacity and describes the coverage gap. Estimates outside the measured GPU scale use the same type of benchmark and show an extrapolation status. Layouts with fixed replicas match evidence to the GPUs that run those replicas. Workloads without comparable measurements use the analytical model.
+The simulation uses a valid project calibration first. Otherwise it looks for measurements from the same model generation, hardware platform, weight precision, serving mode, and stage topology. Eligible measurements must meet both p99 latency targets, use a nearby request shape, and run at a comparable GPU count. The default assumes FP8 KV cache, without speculative decoding, prefix-cache reuse, or offload. When the nearby benchmark curves cannot support the requested latency limits, the result withholds the SLO capacity and describes the coverage gap. Estimates outside the measured GPU scale use the same type of benchmark and show an extrapolation status. Layouts with fixed replicas match evidence to the GPUs that run those replicas. When comparable measurements are missing, the app uses the fitted regression where available and the analytical model otherwise.
 
 AIDC Studio estimates the capacity from the median of nearby benchmark curves. It reports a planning range based on their spread and allows more variation when sequence lengths differ. The installed GPU pool, prefill capacity, and modeled network limit still bound the result. For an exact sequence shape and a comparable prefill-to-decode ratio, p99 latency is interpolated within a measured load curve. The result identifies the source run, measured request lengths, GPU count, and p99 latencies at the reference point.
 

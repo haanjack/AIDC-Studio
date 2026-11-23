@@ -27,7 +27,23 @@ export function DataCenterOverview(){
   {id:'cooling',value:t('workflow.overview.coolingValue',{cdu:findCatalogItem(project.cooling.cduCatalogId)?.name??project.cooling.cduCatalogId,crah:findCatalogItem(project.cooling.crahCatalogId)?.name??project.cooling.crahCatalogId}),page:'cooling' as PageId},
   {id:'workload',value:t('workflow.overview.workloadValue',{n:project.workloads.length}),page:'workload' as PageId},
  ];
- return <section className="dc-overview" data-dc-overview><h2>{t('workflow.overview.title')}</h2><p className="task-help">{t('workflow.overview.intro')}</p><table><thead><tr><th>{t('workflow.overview.domain')}</th><th>{t('workflow.overview.current')}</th><th>{t('workflow.overview.action')}</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><th>{t(`workflow.overview.${r.id}`)}</th><td>{r.value}{r.id==='compute'&&<small>{t('workflow.su.storage')} {storage.racks} · {num(storage.usableTB,0)} TB</small>}</td><td><button className="btn sm" data-ro-allow onClick={action(r.page)}>{t(r.id==='compute'?'workflow.overview.placement':'workflow.overview.configuration')}</button></td></tr>)}</tbody></table>
+ return <section className="dc-overview" data-dc-overview>
+  <h2>{t('workflow.overview.title')}</h2>
+  <p className="task-help">{t('workflow.overview.intro')}</p>
+  <table role="table">
+   <thead><tr>
+    <th scope="col">{t('workflow.overview.domain')}</th>
+    <th scope="col">{t('workflow.overview.current')}</th>
+    <th scope="col">{t('workflow.overview.action')}</th>
+   </tr></thead>
+   <tbody role="rowgroup">{rows.map(r => <tr key={r.id} role="row">
+    <th scope="row" role="rowheader">{t(`workflow.overview.${r.id}`)}</th>
+    <td role="cell">{r.value}{r.id === 'compute' && <small>{t('workflow.su.storage')} {storage.racks} · {num(storage.usableTB, 0)} TB</small>}</td>
+    <td role="cell"><button className="btn sm" data-ro-allow onClick={action(r.page)}>
+     {t(r.id === 'compute' ? 'workflow.overview.placement' : 'workflow.overview.configuration')}
+    </button></td>
+   </tr>)}</tbody>
+  </table>
   {(inference||energy||storageGaps.length>0)&&<div className="dc-whatif" data-dc-operating-results>
    <h3>{t('workflow.overview.operatingResults')}</h3>
    {inference&&<p><button className="btn sm" data-ro-allow onClick={()=>{useWorkloadNav.getState().choose(project.id,inference.job.id);openSimulation('workload');}}>{inference.job.name}</button>{' '}

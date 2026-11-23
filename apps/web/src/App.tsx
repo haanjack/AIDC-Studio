@@ -26,6 +26,7 @@ import { AssistantButton, AssistantDrawer } from './ui/AssistantDrawer.tsx';
 // T8: UI i18n (namespace 'shell') + collaboration topbar (lock badge · versions · copy link)
 import { useT } from './i18n/index.ts';
 import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
+import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
 import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar } from './ui/ProjectMenu.tsx';
@@ -49,6 +50,7 @@ const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: st
 ).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: (id==='simulation'?'workload':id) as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
 
 const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
+const NARROW_NAV_LABELS: PageId[] = ['architecture', 'site', 'power', 'network', 'cooling', 'cost', 'docs', 'catalog'];
 const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'overview', architecture: 'configuration', simulation: 'simulation', cost: 'results', catalog: 'library' };
 const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed' };
 
@@ -91,6 +93,9 @@ export function App() {
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const moreActions = useRef<HTMLButtonElement>(null);
+  const actionsPanel = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:600px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(max-width:600px)');
@@ -98,10 +103,33 @@ export function App() {
     media.addEventListener('change', change);
     return () => media.removeEventListener('change', change);
   }, []);
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!moreActions.current?.contains(target) && !actionsPanel.current?.contains(target)) setActionsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setActionsOpen(false);
+      moreActions.current?.focus();
+    };
+    const compactHeader = window.matchMedia('(max-width:1150px)');
+    const resize = () => { if (!compactHeader.matches) setActionsOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape, true);
+    compactHeader.addEventListener('change', resize);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape, true);
+      compactHeader.removeEventListener('change', resize);
+    };
+  }, [actionsOpen]);
   const {
     project, hallId, page, panelWide, analysis3dOpen, analysis, toast, theme,
   } = s;
-  const navigationWidth = narrow ? 56 : NAV_WIDTH[s.navigationMode];
+  const navigationWidth = narrow ? 64 : NAV_WIDTH[s.navigationMode];
   const navigationWidthRef = useRef(navigationWidth);
   navigationWidthRef.current = navigationWidth;
   const [panelWidths, setPanelWidths] = useState<Partial<Record<PageId, number>>>({});
@@ -116,7 +144,8 @@ export function App() {
   useEffect(()=>{s.view2d.set({theme:theme==='dark'?'dark':'paper'});},[theme]);
 
   useEffect(() => {
-    void s.init();
+    const link = parseDeepLink();
+    void s.init(link.projectId, link.invalidProjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -195,20 +224,42 @@ export function App() {
   }, [theme]);
 
   const summary = s.projectLoading ? undefined : analysis?.summary;
+  const saveLabel = s.saveStatus === 'browser' ? 'savedLocal' : s.saveStatus === 'failed' ? 'saveFailed'
+    : s.dirty ? 'savePending' : s.savedAt ? 'saved' : s.serverOnline ? 'server' : 'local';
+  const saveTone = s.saveStatus === 'failed' ? 'bad' : s.dirty || !s.serverOnline ? 'warn' : 'good';
 
   if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
   return (
     <div className="app" data-navigation={s.navigationMode} style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <header className="topbar" data-home={s.atHome ? '' : undefined} data-readonly={readOnly ? '' : undefined}>
-        <button type="button" className="brand" aria-label={t('shell.topbar.home')} title={t('shell.topbar.home')} onClick={() => s.setHome(!s.atHome)}>
+        <button type="button" className="brand" aria-label={t('shell.topbar.home')} title={t('shell.topbar.home')}
+          disabled={s.atHome && s.linkedProjectMissing} onClick={() => s.setHome(!s.atHome)}>
           <div className="brand-mark">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
         </button>
         <ProjectTopbar />
+        <span className={`pill topbar-save-status ${saveTone}`} role="status" data-save-status={saveLabel}
+          title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
+          <span className="dot" />{t(`shell.topbar.${saveLabel}`)}
+        </span>
+        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => void s.save()}
+          disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
+          title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
+        <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}
+          aria-expanded={actionsOpen} aria-controls="project-actions" aria-label={t('shell.topbar.more')} title={t('shell.topbar.more')}>
+          <Icon name="more" size={18} />
+        </button>
+        <div id="project-actions" className="topbar-secondary" ref={actionsPanel} data-open={actionsOpen ? '' : undefined}
+          onClick={event => {
+            if (actionsOpen && (event.target as Element).closest('button, a')) {
+              setActionsOpen(false);
+              moreActions.current?.focus();
+            }
+          }}>
         <SettingsButton />
-        <button className="btn ghost sm" title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => { if (window.confirm(t('shell.topbar.resetConfirm', { name: project.name }))) void s.resetProjectToTemplate('reference'); }}><Icon name="refresh" size={15} /></button>
-        <button className="btn ghost sm" title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
-        <button className="btn ghost sm" title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
+        <button className="btn ghost sm" data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => { if (window.confirm(t('shell.topbar.resetConfirm', { name: project.name }))) void s.resetProjectToTemplate('reference'); }}><Icon name="refresh" size={15} /></button>
+        <button className="btn ghost sm" data-compact-label={t('settings.action.undo')} aria-label={t('settings.action.undo')} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
+        <button className="btn ghost sm" data-compact-label={t('settings.action.redo')} aria-label={t('settings.action.redo')} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
         {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
         {summary && (
@@ -218,14 +269,11 @@ export function App() {
         )}
         {s.analysisError && <button className="pill bad" title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
         {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} />{summary.gpus.toLocaleString()} GPU · {summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
-        <span className={`pill ${s.serverOnline ? 'good' : 'warn'}`} title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
-          <span className="dot" />{s.dirty ? t('shell.topbar.savePending') : s.savedAt ? t('shell.topbar.saved') : s.serverOnline ? t('shell.topbar.server') : t('shell.topbar.local')}
-        </span>
         <CollabTopbar />
-        <button className="btn sm" onClick={() => void s.save()} title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <ProjectSaveCopyButton />
         <AssistantButton />
         <HelpButton />
+        </div>
       </header>
 
       {s.projectLoading && <div className="project-loading" role="status" data-project-loading><strong>{t('shell.loading.project', {name:s.projectLoading.name})}</strong><span>{t('shell.loading.wait')}</span></div>}
@@ -240,7 +288,7 @@ export function App() {
               onClick={() => { s.setPage(p.id); if (narrow) s.setPanelCollapsed(false); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }}
               title={`${t(p.label)} — ${t(`shell.nav.hint.${p.id}`)}`}>
               <Icon name={p.icon} size={22} />
-              <span className="nav-copy"><span className="nav-label">{t(p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
+              <span className="nav-copy"><span className="nav-label">{t(narrow && NARROW_NAV_LABELS.includes(p.id) ? `shell.nav.short.${p.id}` : p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
             </button>
           </Fragment>)}
         </nav>

@@ -78,6 +78,21 @@ describe('PowerBudgetCard renders and solves', () => {
     expect(el.querySelector('[data-power-budget-warning="inference-demand-limited"]')).toBeTruthy();
   });
 
+  it('requires a fresh solve after the available power changes', () => {
+    setProject();
+    const el = card();
+    solve(el);
+    expect(el.querySelector('button.primary')).toBeTruthy();
+    const input = el.querySelector('input')!;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.blur(input);
+    expect(el.querySelector('button.primary')).toBeNull();
+    expect(el.querySelector('[role=status]')).toBeTruthy();
+    solve(el);
+    expect(el.querySelector('button.primary')).toBeTruthy();
+  });
+
   it('says so when the project has no workload, instead of inventing one', () => {
     setProject((p) => { p.workloads = []; });
     const el = card();

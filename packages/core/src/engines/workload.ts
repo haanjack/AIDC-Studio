@@ -406,17 +406,11 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   let decodeInstances = 0;
   let aggregatedInstances = 0;
   let aggregatedReplicaCapacityRps = 0;
-  let ttft: number;
-  let tpotAct: number;
   const cacheTransferGbps = soGbps * Math.max(1, Math.min(prefillGpus, decodeGpus));
   const kvTransfer = cacheTransferGbps > 0 ? (kvPerTokenGB * prompt.transfer * 8) / cacheTransferGbps : 0;
   if (inf.disaggregated) {
     prefillInstances = Math.max(1, Math.ceil(prefillDemand / (prefillRate * 0.7)));
     decodeInstances = Math.max(1, Math.ceil(decodeDemand / decodeRate));
-    const rho = prefillDemand / (prefillInstances * prefillRate);
-    ttft = service / Math.max(0.05, 1 - rho) + kvTransfer;
-    const bAct = Math.min(bStar, Math.max(1, (decodeDemand / decodeInstances) * tpot(bStar)));
-    tpotAct = tpot(bAct);
     note(`목표 수요 역산(배치 풀 제한 전): prefill DP${prefillInstances} × ${prefillGpus} GPU, decode DP${decodeInstances} × ${decodeGpus} GPU.`, `Target-demand sizing before the placed-pool limit: prefill DP${prefillInstances} × ${prefillGpus} GPUs and decode DP${decodeInstances} × ${decodeGpus} GPUs.`);
   } else {
     // Closed-form instance count. This used to be an incremental search that gave up at a 200,000-iteration guard,
@@ -442,8 +436,6 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
     const n = Number.isFinite(solved) ? solved : nDecodeOnly;
     const p = prefillLoad / n;
     aggregatedInstances = n;
-    ttft = (service / Math.max(0.05, 1 - p)) * 1.3 + kvTransfer;
-    tpotAct = tpot(bStar) / Math.max(0.05, 1 - p);
     note(`통합형 서빙: ${n} × ${decodeGpus} GPU 인스턴스 (prefill 점유율 ${(p * 100).toFixed(0)}%).`, `Aggregated serving: ${n} × ${decodeGpus} GPU instances (prefill share ${(p * 100).toFixed(0)} %).`);
   }
   // v2 2차 (T6, F9): a benchmark calibration (output tokens/s per GPU at the stated interactivity, workload/calibration.ts)
@@ -477,108 +469,121 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
     note('InferenceX의 p99 지연 목표를 충족한 측정값을 기본 처리량에 반영했습니다.',
       'Default throughput uses nearby InferenceX measurements that met both p99 latency targets.');
   }
-  const prefillRequiredInstances = prefillInstances;
-  const decodeRequiredInstances = inf.disaggregated ? decodeInstances : aggregatedInstances;
-  let gpusRequired = inf.disaggregated
-    ? prefillRequiredInstances * prefillGpus + decodeRequiredInstances * decodeGpus
-    : aggregatedInstances * decodeGpus;
-  let deployedPrefillInstances = 0;
-  let deployedDecodeInstances = 0;
-  let poolCapacityRps = 0;
-  let prefillPoolCapacityRps = Infinity;
-  if (inf.disaggregated) {
-    const prefillCapacityRps = Math.min(
-      prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Infinity,
-      benchmark?.prefillRequestsPerSecPerGpu ? benchmark.prefillRequestsPerSecPerGpu * prefillGpus : Infinity,
-    );
-    const decodeCapacityRps = inf.outputTokens > 0 ? ((outputPerGpu ? outputPerGpu * decodeGpus : decodeRate) / inf.outputTokens) : Number.POSITIVE_INFINITY;
-    const requestedPrefillDp = prefill.dp;
-    const requestedDecodeDp = decode.dp;
-    const requestedPoolGpus = (requestedPrefillDp ?? 0) * prefillGpus + (requestedDecodeDp ?? 0) * decodeGpus;
-    if (requestedPrefillDp && requestedDecodeDp && requestedPoolGpus <= gpus) {
-      deployedPrefillInstances = requestedPrefillDp;
-      deployedDecodeInstances = requestedDecodeDp;
-    } else {
-      // Allocate whole replicas on the placed GPU pool. An explicit DP is fixed when it fits; otherwise it is a cap and
-      // the best balanced feasible P/D pair is selected, making an over-sized request visible without fractional replicas.
-      const maxPrefill = Math.max(1, Math.min(requestedPrefillDp ?? prefillRequiredInstances, Math.floor((gpus - decodeGpus) / prefillGpus)));
-      const maxDecode = Math.max(1, Math.min(requestedDecodeDp ?? decodeRequiredInstances, Math.floor((gpus - prefillGpus) / decodeGpus)));
-      let bestCapacity = -1;
-      let bestGpus = Number.POSITIVE_INFINITY;
-      for (let p = requestedPrefillDp && requestedPoolGpus <= gpus ? requestedPrefillDp : 1; p <= maxPrefill; p++) {
-        const remaining = gpus - p * prefillGpus;
-        if (remaining < decodeGpus) continue;
-        const d = requestedDecodeDp && p * prefillGpus + requestedDecodeDp * decodeGpus <= gpus
-          ? requestedDecodeDp
-          : Math.max(1, Math.min(maxDecode, Math.floor(remaining / decodeGpus)));
-        const capacity = Math.min(p * prefillCapacityRps, d * decodeCapacityRps);
-        const used = p * prefillGpus + d * decodeGpus;
-        if (capacity > bestCapacity + 1e-9 || (Math.abs(capacity - bestCapacity) <= 1e-9 && used < bestGpus)) {
-          bestCapacity = capacity;
-          bestGpus = used;
-          deployedPrefillInstances = p;
-          deployedDecodeInstances = d;
-        }
+  let prefillRequiredInstances = prefillInstances;
+  let decodeRequiredInstances = inf.disaggregated ? decodeInstances : aggregatedInstances;
+  const prefillCapacityRps = Math.min(
+    prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Infinity,
+    benchmark?.prefillRequestsPerSecPerGpu ? benchmark.prefillRequestsPerSecPerGpu * prefillGpus : Infinity,
+  );
+  const decodeCapacityRps = (outputPerGpu ? outputPerGpu * decodeGpus : decodeRate) / inf.outputTokens;
+  const minimumExplicitPoolGpus = (prefill.dp ?? 1) * prefillGpus + (decode.dp ?? 1) * decodeGpus;
+  const placePools = (prefillLimit: number, decodeLimit: number) => {
+    if (!inf.disaggregated) {
+      return { p: 0, d: Math.min(aggregated.dp ?? decodeLimit, Math.floor(gpus / decodeGpus)) };
+    }
+    // Keep explicit DP fixed when it fits with the other stage. An oversized DP remains a cap.
+    const explicitFits = minimumExplicitPoolGpus <= gpus;
+    const maxPrefill = Math.min(prefill.dp ?? prefillLimit, Math.floor((gpus - decodeGpus) / prefillGpus));
+    const maxDecode = decode.dp ?? decodeLimit;
+    let best = { p: 1, d: 1 };
+    let bestCapacity = -1;
+    let bestGpus = Infinity;
+    for (let p = explicitFits ? prefill.dp ?? 1 : 1; p <= maxPrefill; p++) {
+      const d = Math.min(maxDecode, Math.floor((gpus - p * prefillGpus) / decodeGpus));
+      if (explicitFits && decode.dp && d < decode.dp) continue;
+      const capacity = Math.min(p * prefillCapacityRps, d * decodeCapacityRps);
+      const used = p * prefillGpus + d * decodeGpus;
+      if (capacity > bestCapacity + 1e-9 || (Math.abs(capacity - bestCapacity) <= 1e-9 && used < bestGpus)) {
+        best = { p, d };
+        bestCapacity = capacity;
+        bestGpus = used;
       }
     }
-    prefillPoolCapacityRps = deployedPrefillInstances * prefillCapacityRps;
-    poolCapacityRps = Math.min(prefillPoolCapacityRps, deployedDecodeInstances * decodeCapacityRps);
-    const achievedForLatency = Math.min(inf.requestsPerSec, poolCapacityRps);
-    const achievedPrefillDemand = achievedForLatency * prompt.uncached;
-    const rho = achievedPrefillDemand / Math.max(1e-9, deployedPrefillInstances * prefillRate);
-    ttft = service / Math.max(0.05, 1 - rho) + kvTransfer;
-    const achievedDecodeDemand = achievedForLatency * inf.outputTokens;
-    const bAct = Math.min(bStar, Math.max(1, (achievedDecodeDemand / Math.max(1, deployedDecodeInstances)) * tpot(bStar)));
-    tpotAct = tpot(bAct);
+    return best;
+  };
+  const worstNetworkUtilization = env.traffic?.mode === 'inference' ? Math.max(0, ...env.traffic.perTier.map((tier) => tier.utilization)) : 0;
+  // Utilisation is measured at the offered rate, so RPS/utilisation is the fabric's linearised capacity.
+  const fabricLimitRps = worstNetworkUtilization > 0 ? inf.requestsPerSec / worstNetworkUtilization : Infinity;
+  const regressionModel = qualifiedCapacity && !calTok && !benchmark && !prompt.cached
+    ? env.regressionModel ?? inferenceXRegressionForBaseline(env.benchmarkBaseline) : undefined;
+  const evaluatePool = ({ p, d }: { p: number; d: number }) => {
+    const prefillPoolGpus = p * prefillGpus;
+    const decodePoolGpus = d * decodeGpus;
+    const placedPoolGpus = prefillPoolGpus + decodePoolGpus;
+    const prefillPoolCapacityRps = inf.disaggregated ? p * prefillCapacityRps : Infinity;
+    const analyticalRps = inf.disaggregated
+      ? Math.min(prefillPoolCapacityRps, d * decodeCapacityRps)
+      : d * (outputPerGpu ? decodeCapacityRps : aggregatedReplicaCapacityRps);
+    const latencyRps = Math.min(inf.requestsPerSec, analyticalRps, fabricLimitRps);
+    const prefillShare = latencyRps * prompt.uncached / (Math.max(1, inf.disaggregated ? p : d) * prefillRate);
+    const availablePrefill = Math.max(0.05, 1 - prefillShare);
+    const ttft = (service / availablePrefill) * (inf.disaggregated ? 1 : 1.3) + kvTransfer;
+    const batch = Math.min(bStar, Math.max(1, latencyRps * inf.outputTokens * tpot(bStar) / d));
+    const tpotAct = inf.disaggregated ? tpot(batch) : tpot(bStar) / availablePrefill;
+    const interactivity = 1 / tpotAct;
+    const decodeSlots = bStar * d;
+    const analyticalOutputCapacity = Math.min(analyticalRps, fabricLimitRps) * inf.outputTokens;
+    const regression = regressionModel && analyticalOutputCapacity > 0 ? predictInferenceXRegression(regressionModel, {
+      workload: w, gpuRack: rack,
+      precision: inf.weightPrecision === 'fp4' ? 'fp4' : inf.weightPrecision === 'bf16' || inf.weightPrecision === 'fp16' ? 'bf16' : 'fp8',
+      servingMode: inf.disaggregated ? 'disaggregated' : 'aggregated',
+      interactivityTokPerSecPerUser: interactivity,
+      prefill, decode, prefillGpus: prefillPoolGpus, decodeGpus: decodePoolGpus,
+      concurrency: Math.max(1, Math.min(decodeSlots, analyticalOutputCapacity / interactivity)),
+    }) : undefined;
+    const regressionLimitRps = Math.min(decodeSlots * interactivity / inf.outputTokens, prefillPoolCapacityRps);
+    const regressionCapacityRps = (perGpu: number) => Math.min(perGpu * placedPoolGpus / inf.outputTokens, regressionLimitRps);
+    const poolCapacityRps = regression ? regressionCapacityRps(regression.outputTokensPerSecPerGpu) : analyticalRps;
+    return { p, d, prefillPoolGpus, decodePoolGpus, placedPoolGpus, prefillPoolCapacityRps, poolCapacityRps,
+      ttft, tpotAct, analyticalOutputCapacity, regression, regressionCapacityRps };
+  };
+  const originalPool = evaluatePool(placePools(prefillRequiredInstances, decodeRequiredInstances));
+  let pool = originalPool;
+  const autoDp = inf.disaggregated ? !prefill.dp || !decode.dp : !aggregated.dp;
+  const targetRps = Math.min(inf.requestsPerSec, fabricLimitRps);
+  if (autoDp && originalPool.regression && originalPool.poolCapacityRps < targetRps && originalPool.placedPoolGpus < gpus) {
+    // Re-evaluate the regression at each larger operating point. Grow only whole auto-sized replicas.
+    const prefillCap = inf.disaggregated ? prefill.dp ?? Math.floor((gpus - decodeGpus) / prefillGpus) : 0;
+    const decodeCap = (inf.disaggregated ? decode.dp : aggregated.dp) ?? Math.floor((gpus - (inf.disaggregated ? prefillGpus : 0)) / decodeGpus);
+    let p = originalPool.p;
+    let d = originalPool.d;
+    for (let attempt = 0; attempt < 8 && pool.poolCapacityRps < targetRps && (p < prefillCap || d < decodeCap); attempt++) {
+      const scale = Math.max(attempt === 0 ? 1 : 1.25, targetRps / Math.max(1e-9, pool.poolCapacityRps));
+      p = Math.min(prefillCap, attempt === 7 ? prefillCap : Math.ceil(p * scale));
+      d = Math.min(decodeCap, attempt === 7 ? decodeCap : Math.ceil(d * scale));
+      const candidate = evaluatePool(placePools(p, d));
+      if (candidate.regression && candidate.poolCapacityRps > pool.poolCapacityRps) pool = candidate;
+      if (candidate.placedPoolGpus === gpus) break;
+    }
+    if (pool !== originalPool) note(
+      `InferenceX 보정을 다시 평가해 자동 배치 GPU를 ${originalPool.placedPoolGpus}개에서 ${pool.placedPoolGpus}개로 조정했습니다.`,
+      `Auto placement adjusted the active pool from ${originalPool.placedPoolGpus} to ${pool.placedPoolGpus} GPUs after evaluating the InferenceX regression.`,
+    );
+  }
+  const { p: deployedPrefillInstances, d: deployedDecodeInstances, poolCapacityRps, prefillPoolCapacityRps,
+    prefillPoolGpus, decodePoolGpus, placedPoolGpus, regression, regressionCapacityRps, analyticalOutputCapacity } = pool;
+  let { ttft, tpotAct } = pool;
+  if (regression && poolCapacityRps > 0) {
+    const scale = (pool !== originalPool ? targetRps : inf.requestsPerSec) / poolCapacityRps;
+    prefillRequiredInstances = inf.disaggregated ? Math.max(1, Math.ceil(scale * deployedPrefillInstances)) : 0;
+    decodeRequiredInstances = Math.max(1, Math.ceil(scale * deployedDecodeInstances));
+    if (pool !== originalPool && poolCapacityRps >= targetRps) {
+      prefillRequiredInstances = deployedPrefillInstances;
+      decodeRequiredInstances = deployedDecodeInstances;
+    }
+  }
+  const gpusRequired = prefillRequiredInstances * prefillGpus + decodeRequiredInstances * decodeGpus;
+  if (inf.disaggregated) {
     note(
       `배치 풀: prefill DP${deployedPrefillInstances} × ${prefillGpus} GPU, decode DP${deployedDecodeInstances} × ${decodeGpus} GPU${prefill.dp || decode.dp ? ' (사용자 DP 반영)' : ' (배치 GPU에서 자동 할당)'}.`,
       `Placed pools: prefill DP${deployedPrefillInstances} × ${prefillGpus} GPUs and decode DP${deployedDecodeInstances} × ${decodeGpus} GPUs${prefill.dp || decode.dp ? ' (user DP applied)' : ' (auto-allocated on placed GPUs)'}.`,
     );
-    if (requestedPoolGpus > gpus) note(
-      `지정한 P/D DP 풀은 ${requestedPoolGpus} GPU가 필요해 할당 ${gpus} GPU에 들어가지 않습니다. 위 결과는 그 DP를 상한으로 사용한 최적의 정수 복제본 배치입니다.`,
-      `The requested P/D DP pools need ${requestedPoolGpus} GPUs and do not fit in the ${gpus} allocated GPUs. The result uses the best whole-replica placement with those DP values as caps.`,
+    if ((prefill.dp || decode.dp) && minimumExplicitPoolGpus > gpus) note(
+      `지정한 P/D DP에는 최소 ${minimumExplicitPoolGpus} GPU가 필요해 할당 ${gpus} GPU에 들어가지 않습니다. 위 배치는 지정한 DP를 상한으로 사용합니다.`,
+      `The configured P/D DP needs at least ${minimumExplicitPoolGpus} GPUs and does not fit in the ${gpus} allocated GPUs. The placement uses the configured DP as a cap.`,
     );
-  } else {
-    const requestedDp = aggregated.dp;
-    deployedDecodeInstances = Math.max(1, Math.min(requestedDp ?? aggregatedInstances, Math.floor(gpus / decodeGpus)));
-    poolCapacityRps = outputPerGpu
-      ? (deployedDecodeInstances * decodeGpus * outputPerGpu) / Math.max(1, inf.outputTokens)
-      : deployedDecodeInstances * aggregatedReplicaCapacityRps;
-    const achievedForLatency = Math.min(inf.requestsPerSec, poolCapacityRps);
-    const p = (achievedForLatency / Math.max(1, deployedDecodeInstances)) * prompt.uncached / prefillRate;
-    ttft = (service / Math.max(0.05, 1 - p)) * 1.3 + kvTransfer;
-    tpotAct = tpot(bStar) / Math.max(0.05, 1 - p);
-    if (requestedDp) note(`배치 풀: 통합형 DP${deployedDecodeInstances} × ${decodeGpus} GPU (사용자 DP 반영).`, `Placed pool: aggregated DP${deployedDecodeInstances} × ${decodeGpus} GPUs (user DP applied).`);
-  }
-  const worstNetworkUtilization = env.traffic?.mode === 'inference' ? Math.max(0, ...env.traffic.perTier.map((tier) => tier.utilization)) : 0;
-  // Utilisation is measured at the configured offered rate, so RPS/utilisation is the fabric's linearised capacity.
-  // Do not clamp sub-100% utilisation to 1: that would rename current demand as the maximum achievable rate.
-  const fabricLimitRps = worstNetworkUtilization > 0 ? inf.requestsPerSec / worstNetworkUtilization : Infinity;
-  const decodePoolGpus = deployedDecodeInstances * decodeGpus;
-  const prefillPoolGpus = inf.disaggregated ? deployedPrefillInstances * prefillGpus : 0;
-  const placedPoolGpus = prefillPoolGpus + decodePoolGpus;
-  const analyticalOutputCapacity = Math.min(poolCapacityRps, fabricLimitRps) * inf.outputTokens;
-  const interactivity = 1 / tpotAct;
-  const decodeSlots = bStar * deployedDecodeInstances;
-  const regressionModel = qualifiedCapacity && !calTok && !benchmark && analyticalOutputCapacity > 0 && !prompt.cached
-    ? env.regressionModel ?? inferenceXRegressionForBaseline(env.benchmarkBaseline) : undefined;
-  const regression = regressionModel ? predictInferenceXRegression(regressionModel, {
-    workload: w, gpuRack: rack,
-    precision: inf.weightPrecision === 'fp4' ? 'fp4' : inf.weightPrecision === 'bf16' || inf.weightPrecision === 'fp16' ? 'bf16' : 'fp8',
-    servingMode: inf.disaggregated ? 'disaggregated' : 'aggregated',
-    interactivityTokPerSecPerUser: interactivity,
-    prefill, decode, prefillGpus: prefillPoolGpus, decodeGpus: decodePoolGpus,
-    concurrency: Math.max(1, Math.min(decodeSlots, analyticalOutputCapacity / interactivity)),
-  }) : undefined;
-  const regressionLimitRps = Math.min(decodeSlots * interactivity / inf.outputTokens, prefillPoolCapacityRps);
-  const regressionCapacityRps = (perGpu: number) => Math.min(perGpu * placedPoolGpus / inf.outputTokens, regressionLimitRps);
-  if (regression) {
-    poolCapacityRps = regressionCapacityRps(regression.outputTokensPerSecPerGpu);
-    if (poolCapacityRps > 0) {
-      const scale = inf.requestsPerSec / poolCapacityRps;
-      gpusRequired = Math.max(1, Math.ceil(scale * deployedDecodeInstances)) * decodeGpus
-        + (inf.disaggregated ? Math.max(1, Math.ceil(scale * deployedPrefillInstances)) * prefillGpus : 0);
-    }
+  } else if (aggregated.dp) {
+    note(`배치 풀: 통합형 DP${deployedDecodeInstances} × ${decodeGpus} GPU (사용자 DP 반영).`, `Placed pool: aggregated DP${deployedDecodeInstances} × ${decodeGpus} GPUs (user DP applied).`);
   }
   const networkCapacityRps = worstNetworkUtilization > 0 ? fabricLimitRps : poolCapacityRps;
   const maxRequestsPerSec = Math.min(poolCapacityRps, networkCapacityRps);
