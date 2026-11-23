@@ -228,7 +228,7 @@ export default {
   "workflow.integration.site.rotation": "Rotation",
   "workflow.integration.energy.target": "SU for operating load",
   "workflow.integration.energy.anyTarget": "Automatic on compatible servers",
-  "workflow.integration.energy.staleTarget": "Selected SU is absent from the installed layout",
+  "workflow.integration.energy.staleTarget": "Selected SU unavailable for this workload",
   "workflow.integration.energy.byUnit": "SU power in selected hour",
   "workflow.integration.energy.route": "Site pipe round trip"
 } satisfies Record<string,string>;

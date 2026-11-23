@@ -2,10 +2,14 @@ import type { CatalogItem, InferenceParallelism, PowerAnalysis, TrafficReport, W
 import { clamp, type Ctx, hash32, mulberry32 } from './context.ts';
 import type { NetworkResult } from './network.ts';
 import { kvSeqEffective, moeLayerCount, peakFlopsFor } from './traffic.ts';
-import { effectiveShare, effectiveShares, shareState } from '../workload/shares.ts';
-import { inferenceCalibrationSignature, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
+import { effectiveShare, shareState } from '../workload/shares.ts';
+import { inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
 import { trainingMemoryEstimate } from '../workload/training.ts';
-import { findBenchmark } from '../workload/presets.ts';
+import { calibrationMatchesHardware, inferenceCalibrationApplies } from '../workload/calibration.ts';
+import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
+import { assessInferenceXSimulation, inferenceXLatencies, type InferenceXBaseline } from '../workload/inferencex.ts';
+import { inferenceXRegressionForBaseline, predictInferenceXRegression, type InferenceXRegressionModel } from '../workload/inferencexRegression.ts';
+import { commEfficiency } from './network.ts';
 
 /**
  * Workload blueprint simulation (analytical).
@@ -41,9 +45,15 @@ const PRECISION: Record<string, number> = { bf16: 1, fp8: 1.3, fp4: 1.6 };
 const WINDOW_S = 600;
 
 export interface WorkloadEnv {
+  benchmarkBaseline?: InferenceXBaseline;
+  regressionModel?: InferenceXRegressionModel;
   gpuRack: CatalogItem | undefined;
-  /** GPUs of the cluster the job runs in (the cluster of the primary scale-out plan — collectives never cross clusters, as in
-   *  engines/traffic.ts buildTrafficSpec); equals the project GPUs for single-cluster projects */
+  clusterId?: string;
+  computeFabricId?: string;
+  computeHallIds?: string[];
+  computePoolId?: string;
+  networkReadiness?: WorkloadAnalysis['networkReadiness'];
+  /** Compatible GPUs available to the job on its cluster's scale-out fabric. */
   clusterGpus: number;
   /** project-wide GPUs (network power is shared out over these) */
   projectGpus: number;
@@ -57,31 +67,33 @@ export interface WorkloadEnv {
   powerSmoothing: 'none' | 'rack-level' | 'bess';
 }
 
-export function workloadEnv(ctx: Ctx, net: NetworkResult, power: Pick<PowerAnalysis, 'pue'>): WorkloadEnv {
-  const traffic = net.analysis.traffic?.scope === 'aggregate' ? undefined : net.analysis.traffic;
+export function workloadEnv(ctx: Ctx, net: NetworkResult, power: Pick<PowerAnalysis, 'pue'>, workload: WorkloadBlueprint, traffic?: TrafficReport, benchmarkBaseline?: InferenceXBaseline): WorkloadEnv {
+  const scope = workloadScope(ctx, net, workload);
+  const compute = scope.rack?.compute;
+  const baseline = scope.plan && compute ? commEfficiency(scope.plan, compute.scaleOutPortGbps * compute.scaleOutPortsPerGpu) : net.analysis.commEfficiency;
   return {
-    gpuRack: ctx.gpuRack,
-    clusterGpus: jobClusterGpus(ctx, net),
+    gpuRack: scope.rack,
+    benchmarkBaseline,
+    clusterId: scope.clusterId,
+    computeFabricId: scope.fabricId,
+    computeHallIds: scope.hallIds,
+    computePoolId: scope.poolId,
+    networkReadiness: scope.readiness,
+    clusterGpus: scope.gpus,
     projectGpus: ctx.gpus,
     // Inference sizing must not feed offered-demand congestion back into per-replica throughput: doing so creates a
     // runaway loop (overload → lower η → more required replicas → apparent overload). Use the uncongested fabric/host
     // efficiency here and leave the traffic engine responsible for reporting/capping the physical network envelope.
     // Training keeps the end-to-end effective value because its step model explicitly represents collective congestion.
     commEfficiency: traffic?.mode === 'inference'
-      ? clamp((traffic.eta?.value ?? net.analysis.commEfficiency) * (traffic.etaHost ?? 1), 0.05, 1)
-      : traffic?.commEfficiencyEffective ?? net.analysis.commEfficiency,
+      ? clamp((traffic.eta?.value ?? baseline) * (traffic.etaHost ?? 1), 0.05, 1)
+      : traffic?.commEfficiencyEffective ?? baseline,
     traffic,
     networkKW: net.switchKW + net.analysis.transceiverKW,
     pue: power.pue || 1.2,
     electricityUSDPerKWh: ctx.project.site.electricityUSDPerKWh,
     powerSmoothing: ctx.project.power.powerSmoothing,
   };
-}
-
-/** GPUs of the cluster a job runs in: the primary scale-out plan's cluster (largest cluster first), else the project GPUs. */
-export function jobClusterGpus(ctx: Pick<Ctx, 'gpus'>, net: Pick<NetworkResult, 'plans'>): number {
-  const plan = net.plans.find((p) => p.key === 'scale-out');
-  return plan?.clusterGpus !== undefined && plan.clusterGpus > 0 ? Math.min(plan.clusterGpus, ctx.gpus) : ctx.gpus;
 }
 
 function empty(w: WorkloadBlueprint, note: string, noteEn: string): WorkloadAnalysis {
@@ -146,13 +158,14 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const soBps = c.scaleOutPortGbps * c.scaleOutPortsPerGpu * env.commEfficiency * 1e9;
 
   // v2 2차 (T6): an assumed / calibrated MFU (compute-path incl. bubble, same convention as traffic.ts) replaces the v1 kernel factor
-  const mfuIn = t.mfuAssumed && t.mfuAssumed > 0 ? clamp(t.mfuAssumed, 0.05, 1) : undefined;
+  const trainingCalibration = w.calibration?.mode === 'training' && calibrationMatchesHardware(w.calibration, rack);
+  const mfuIn = t.mfuAssumed && t.mfuAssumed > 0 && (w.calibration?.mode !== 'training' || trainingCalibration) ? clamp(t.mfuAssumed, 0.05, 1) : undefined;
   const compute = mfuIn ? (6 * nActive * tokensStep) / (gpus * peakFlopsFor(c, t.precision) * mfuIn) : (6 * nActive * tokensStep) / (gpus * c.gpuFlopsPeak * prec * 0.55);
   const tokensPerReplica = tokensStep / dp;
   const micro = Math.max(1, Math.round(tokensPerReplica / w.model.seqLen));
   const bubble = t.pp > 1 ? (t.pp - 1) / (micro + t.pp - 1) : 0;
   const computeTime = mfuIn ? compute : compute / (1 - bubble);
-  if (w.calibration?.mode === 'training' && w.calibration.tflopsPerGpu) note(`벤치마크 보정: 유효 ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s/GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`, `Benchmark calibration: effective ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s per GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`);
+  if (trainingCalibration && w.calibration?.tflopsPerGpu) note(`벤치마크 보정: 유효 ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s/GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`, `Benchmark calibration: effective ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s per GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`);
   const layersPerStage = w.model.layers / t.pp;
   const tpBps = t.tp <= c.scaleUp.domainSize ? scaleUpBps : soBps;
   const tpTime = t.tp > 1 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * (2 * (t.tp - 1)) / t.tp) / tpBps : 0;
@@ -253,7 +266,7 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
     powerTrace: trace,
     notes,
     notesEn,
-    details: { dp, microBatches: micro, bubble, tpCommS: tpTime, ppCommS: ppTime, dpCommS: dpTime, epCommS: epTime, congestionFactor: congestion, clusterMtbfH: mtbfS / 3600, dalyOptimalMin: daly / 60, racks, commTotalS: commTotal, stepModel: tr ? 'traffic-v2' : 'v1' },
+    details: { dp, microBatches: micro, bubble, tpCommS: tpTime, ppCommS: ppTime, dpCommS: dpTime, epCommS: epTime, congestionFactor: congestion, clusterMtbfH: mtbfS / 3600, dalyOptimalMin: daly / 60, racks, commTotalS: commTotal, stepModel: tr ? 'traffic-v2' : 'v1', calibrationApplied: trainingCalibration && mfuIn ? 1 : 0, ...(tr ? { commEfficiencyEffective: tr.commEfficiencyEffective } : {}) },
     ...memFields,
     ...(memory ? { memoryOverBudget: !memory.fits } : {}),
   };
@@ -265,6 +278,7 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   const inf = w.inference;
   if (!rack || !c || c.gpus <= 0) return empty(w, 'GPU 랙이 배치되지 않아 추론 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack is placed — the inference simulation cannot run.');
   if (!inf) return empty(w, '추론 파라미터(inference)가 정의되지 않았습니다.', 'Inference parameters are not defined.');
+  if (!inferenceInputValid(inf)) return empty(w, '요청률과 지연 목표는 양수, 입력·출력 토큰 수는 양의 정수여야 합니다.', 'Request rate and latency targets must be positive. Input and output token counts must be positive integers.');
   const prompt = inferencePromptTokens(inf);
   const notes: string[] = [];
   const notesEn: string[] = [];
@@ -391,6 +405,7 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   let prefillInstances = 0;
   let decodeInstances = 0;
   let aggregatedInstances = 0;
+  let aggregatedReplicaCapacityRps = 0;
   let ttft: number;
   let tpotAct: number;
   const cacheTransferGbps = soGbps * Math.max(1, Math.min(prefillGpus, decodeGpus));
@@ -414,6 +429,12 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
     //                 ⇒ n ≥ decodeDemand / (0.85 · decodeRate) + A
     // Where the old search converged it returned exactly this smallest n, so converged cases are unchanged.
     const prefillLoad = (inf.requestsPerSec * prompt.uncached) / Math.max(1e-9, prefillRate);
+    const prefillSecondsPerRequest = prompt.uncached / Math.max(1e-9, prefillRate);
+    aggregatedReplicaCapacityRps = Math.min(
+      decodeRate / inf.outputTokens,
+      0.6 / prefillSecondsPerRequest,
+      1 / (inf.outputTokens / (0.85 * decodeRate) + prefillSecondsPerRequest),
+    );
     const nDecodeOnly = Math.max(1, Math.ceil(decodeDemand / Math.max(1e-9, decodeRate)));
     const nPrefillShare = Math.floor(prefillLoad / 0.6) + 1; // strict: p < 0.6
     const nDecodeHeadroom = Math.ceil(decodeDemand / Math.max(1e-9, 0.85 * decodeRate) + prefillLoad);
@@ -427,21 +448,10 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   }
   // v2 2차 (T6, F9): a benchmark calibration (output tokens/s per GPU at the stated interactivity, workload/calibration.ts)
   // replaces the decode-capacity model for sizing: GPUs = requests/s × output tokens ÷ tok/s per GPU, whole instances
-  const storedCalibration = w.calibration;
-  const storedBenchmark = storedCalibration?.benchmarkId ? findBenchmark(storedCalibration.benchmarkId) : undefined;
-  const signatureMatches = !storedCalibration?.workloadSignature || storedCalibration.workloadSignature === inferenceCalibrationSignature(w);
-  const staticModelMatches = !storedBenchmark || !w.presetId || storedBenchmark.model === w.presetId;
-  // Live InferenceX rows saved before workload signatures existed cannot be proven to match after a preset or
-  // topology change. Static bundled rows still have a model identity, while an unbound user measurement remains
-  // the user's explicit local evidence.
-  const legacyUnboundInferenceX = !!storedCalibration?.benchmarkId?.startsWith('ix-') && !storedCalibration.workloadSignature;
-  const calibrationMatches = signatureMatches && staticModelMatches && !legacyUnboundInferenceX;
-  const calTok = calibrationMatches && storedCalibration?.mode === 'inference' && storedCalibration.tokensPerSecPerGpu && storedCalibration.tokensPerSecPerGpu > 0
-    ? storedCalibration.tokensPerSecPerGpu
-    : undefined;
-  if (storedCalibration?.mode === 'inference' && !calibrationMatches) note(
-    '현재 모델·요청 길이·정밀도·서빙 토폴로지와 맞지 않는 이전 추론 보정은 계산에서 제외했습니다. 현재 조건으로 InferenceX 또는 사용자 측정을 다시 적용하세요.',
-    'A previous inference calibration does not match the current model, request shape, precision, or serving topology and was excluded. Re-apply an InferenceX or user measurement for the current conditions.',
+  const calTok = inferenceCalibrationApplies(w, rack) ? w.calibration?.tokensPerSecPerGpu : undefined;
+  if (w.calibration?.mode === 'inference' && !calTok) note(
+    '현재 모델, GPU 또는 워크로드 조건과 맞지 않는 추론 보정은 제외했습니다. 현재 조건으로 벤치마크를 다시 적용하세요.',
+    'The saved inference calibration does not match the current model, GPU or workload conditions. Reapply a benchmark for the current conditions.',
   );
   if (calTok) {
     const modelInstances = inf.disaggregated ? decodeInstances : aggregatedInstances;
@@ -450,17 +460,38 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
     else aggregatedInstances = calibratedInstances;
     note(`벤치마크 보정: GPU당 출력 ${Math.round(calTok).toLocaleString('en-US')} tok/s → decode ${calibratedInstances} × ${decodeGpus} GPU (보정 전 모델 ${modelInstances}개; ${w.calibration!.source}).`, `Benchmark calibration: ${Math.round(calTok).toLocaleString('en-US')} output tok/s per GPU → ${calibratedInstances} decode × ${decodeGpus} GPUs (uncalibrated model ${modelInstances}; ${w.calibration!.source}).`);
   }
+  const fixedGpus = inf.disaggregated
+    ? prefill.dp && decode.dp ? prefill.dp * prefillGpus + decode.dp * decodeGpus : undefined
+    : aggregated.dp ? aggregated.dp * decodeGpus : undefined;
+  const assessed = calTok ? {} : assessInferenceXSimulation(env.benchmarkBaseline, w, rack, Math.min(gpus, fixedGpus ?? gpus));
+  const benchmark = assessed.basis;
+  const qualifiedCapacity = !assessed.sloUnverified;
+  const outputPerGpu = calTok ?? benchmark?.decodeTokensPerSecPerGpu;
+  if (benchmark) {
+    const measuredInstances = Math.max(1, Math.ceil(decodeDemand / (benchmark.decodeTokensPerSecPerGpu * decodeGpus)));
+    if (inf.disaggregated) {
+      decodeInstances = measuredInstances;
+      if (benchmark.prefillRequestsPerSecPerGpu) prefillInstances = Math.max(prefillInstances,
+        Math.ceil(inf.requestsPerSec / (benchmark.prefillRequestsPerSecPerGpu * prefillGpus)));
+    } else aggregatedInstances = measuredInstances;
+    note('InferenceX의 p99 지연 목표를 충족한 측정값을 기본 처리량에 반영했습니다.',
+      'Default throughput uses nearby InferenceX measurements that met both p99 latency targets.');
+  }
   const prefillRequiredInstances = prefillInstances;
   const decodeRequiredInstances = inf.disaggregated ? decodeInstances : aggregatedInstances;
-  const gpusRequired = inf.disaggregated
+  let gpusRequired = inf.disaggregated
     ? prefillRequiredInstances * prefillGpus + decodeRequiredInstances * decodeGpus
     : aggregatedInstances * decodeGpus;
   let deployedPrefillInstances = 0;
   let deployedDecodeInstances = 0;
   let poolCapacityRps = 0;
+  let prefillPoolCapacityRps = Infinity;
   if (inf.disaggregated) {
-    const prefillCapacityRps = prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Number.POSITIVE_INFINITY;
-    const decodeCapacityRps = inf.outputTokens > 0 ? ((calTok ? calTok * decodeGpus : decodeRate) / inf.outputTokens) : Number.POSITIVE_INFINITY;
+    const prefillCapacityRps = Math.min(
+      prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Infinity,
+      benchmark?.prefillRequestsPerSecPerGpu ? benchmark.prefillRequestsPerSecPerGpu * prefillGpus : Infinity,
+    );
+    const decodeCapacityRps = inf.outputTokens > 0 ? ((outputPerGpu ? outputPerGpu * decodeGpus : decodeRate) / inf.outputTokens) : Number.POSITIVE_INFINITY;
     const requestedPrefillDp = prefill.dp;
     const requestedDecodeDp = decode.dp;
     const requestedPoolGpus = (requestedPrefillDp ?? 0) * prefillGpus + (requestedDecodeDp ?? 0) * decodeGpus;
@@ -490,7 +521,8 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
         }
       }
     }
-    poolCapacityRps = Math.min(deployedPrefillInstances * prefillCapacityRps, deployedDecodeInstances * decodeCapacityRps);
+    prefillPoolCapacityRps = deployedPrefillInstances * prefillCapacityRps;
+    poolCapacityRps = Math.min(prefillPoolCapacityRps, deployedDecodeInstances * decodeCapacityRps);
     const achievedForLatency = Math.min(inf.requestsPerSec, poolCapacityRps);
     const achievedPrefillDemand = achievedForLatency * prompt.uncached;
     const rho = achievedPrefillDemand / Math.max(1e-9, deployedPrefillInstances * prefillRate);
@@ -509,9 +541,9 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   } else {
     const requestedDp = aggregated.dp;
     deployedDecodeInstances = Math.max(1, Math.min(requestedDp ?? aggregatedInstances, Math.floor(gpus / decodeGpus)));
-    poolCapacityRps = calTok
-      ? (deployedDecodeInstances * decodeGpus * calTok) / Math.max(1, inf.outputTokens)
-      : (inf.requestsPerSec * deployedDecodeInstances) / Math.max(1, aggregatedInstances);
+    poolCapacityRps = outputPerGpu
+      ? (deployedDecodeInstances * decodeGpus * outputPerGpu) / Math.max(1, inf.outputTokens)
+      : deployedDecodeInstances * aggregatedReplicaCapacityRps;
     const achievedForLatency = Math.min(inf.requestsPerSec, poolCapacityRps);
     const p = (achievedForLatency / Math.max(1, deployedDecodeInstances)) * prompt.uncached / prefillRate;
     ttft = (service / Math.max(0.05, 1 - p)) * 1.3 + kvTransfer;
@@ -521,8 +553,50 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   const worstNetworkUtilization = env.traffic?.mode === 'inference' ? Math.max(0, ...env.traffic.perTier.map((tier) => tier.utilization)) : 0;
   // Utilisation is measured at the configured offered rate, so RPS/utilisation is the fabric's linearised capacity.
   // Do not clamp sub-100% utilisation to 1: that would rename current demand as the maximum achievable rate.
-  const networkCapacityRps = worstNetworkUtilization > 0 ? inf.requestsPerSec / worstNetworkUtilization : poolCapacityRps;
+  const fabricLimitRps = worstNetworkUtilization > 0 ? inf.requestsPerSec / worstNetworkUtilization : Infinity;
+  const decodePoolGpus = deployedDecodeInstances * decodeGpus;
+  const prefillPoolGpus = inf.disaggregated ? deployedPrefillInstances * prefillGpus : 0;
+  const placedPoolGpus = prefillPoolGpus + decodePoolGpus;
+  const analyticalOutputCapacity = Math.min(poolCapacityRps, fabricLimitRps) * inf.outputTokens;
+  const interactivity = 1 / tpotAct;
+  const decodeSlots = bStar * deployedDecodeInstances;
+  const regressionModel = qualifiedCapacity && !calTok && !benchmark && analyticalOutputCapacity > 0 && !prompt.cached
+    ? env.regressionModel ?? inferenceXRegressionForBaseline(env.benchmarkBaseline) : undefined;
+  const regression = regressionModel ? predictInferenceXRegression(regressionModel, {
+    workload: w, gpuRack: rack,
+    precision: inf.weightPrecision === 'fp4' ? 'fp4' : inf.weightPrecision === 'bf16' || inf.weightPrecision === 'fp16' ? 'bf16' : 'fp8',
+    servingMode: inf.disaggregated ? 'disaggregated' : 'aggregated',
+    interactivityTokPerSecPerUser: interactivity,
+    prefill, decode, prefillGpus: prefillPoolGpus, decodeGpus: decodePoolGpus,
+    concurrency: Math.max(1, Math.min(decodeSlots, analyticalOutputCapacity / interactivity)),
+  }) : undefined;
+  const regressionLimitRps = Math.min(decodeSlots * interactivity / inf.outputTokens, prefillPoolCapacityRps);
+  const regressionCapacityRps = (perGpu: number) => Math.min(perGpu * placedPoolGpus / inf.outputTokens, regressionLimitRps);
+  if (regression) {
+    poolCapacityRps = regressionCapacityRps(regression.outputTokensPerSecPerGpu);
+    if (poolCapacityRps > 0) {
+      const scale = inf.requestsPerSec / poolCapacityRps;
+      gpusRequired = Math.max(1, Math.ceil(scale * deployedDecodeInstances)) * decodeGpus
+        + (inf.disaggregated ? Math.max(1, Math.ceil(scale * deployedPrefillInstances)) * prefillGpus : 0);
+    }
+  }
+  const networkCapacityRps = worstNetworkUtilization > 0 ? fabricLimitRps : poolCapacityRps;
   const maxRequestsPerSec = Math.min(poolCapacityRps, networkCapacityRps);
+  const observedLatency = benchmark && decodePoolGpus > 0 ? inferenceXLatencies(benchmark,
+    Math.min(inf.requestsPerSec, maxRequestsPerSec) * inf.outputTokens / decodePoolGpus,
+    prefillPoolGpus / decodePoolGpus) : undefined;
+  if (observedLatency) {
+    ttft = observedLatency.ttftMs / 1000;
+    tpotAct = observedLatency.tpotMs / 1000;
+  }
+  const inferenceXEvidence: WorkloadAnalysis['inferenceXEvidence'] = assessed.sloUnverified ? 'latency-unverified'
+    : benchmark?.outsideMeasuredScale ? 'scale-extrapolated'
+      : regression?.quality === 'extrapolated' ? 'regression-extrapolated'
+        : regression || (benchmark && !observedLatency) ? 'latency-estimated' : undefined;
+  const boundedCapacity = (tokensPerGpu: number) => Math.min(
+    tokensPerGpu * deployedDecodeInstances * decodeGpus / inf.outputTokens, prefillPoolCapacityRps,
+    worstNetworkUtilization > 0 ? networkCapacityRps : Infinity,
+  );
   if (worstNetworkUtilization > 1.001) note(
     `현재 패브릭의 제시 수요 병목(최대 ${worstNetworkUtilization.toFixed(1)}×)을 반영해 달성 요청률을 ${maxRequestsPerSec.toFixed(2)} req/s 이하로 제한했습니다. GPU 증설만으로는 이 한계가 해소되지 않습니다.`,
     `The offered-demand fabric bottleneck (up to ${worstNetworkUtilization.toFixed(1)}×) caps achievable rate at ${maxRequestsPerSec.toFixed(2)} req/s. Adding GPUs alone does not remove this limit.`,
@@ -532,8 +606,9 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
 
   // power
   const np = rack.power!;
-  const racks = gpus / c.gpus;
-  const u = clamp(inf.requestsPerSec / Math.max(1e-9, poolCapacityRps), 0, 1);
+  const racks = placedPoolGpus / c.gpus;
+  const idleKW = Math.max(0, gpus - placedPoolGpus) / c.gpus * np.idleKW;
+  const u = clamp(Math.min(inf.requestsPerSec, maxRequestsPerSec) / Math.max(1e-9, poolCapacityRps), 0, 1);
   const netShare = env.networkKW * (gpus / Math.max(1, env.projectGpus ?? env.clusterGpus));
   const rng = mulberry32(hash32(w.id));
   const target: number[] = [];
@@ -541,9 +616,9 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   for (let s = 0; s < WINDOW_S; s++) {
     const ut = clamp(u * (1 + 0.12 * Math.sin((2 * Math.PI * s) / 180) + 0.08 * (rng() - 0.5)), 0, 1);
     utilArr.push(ut);
-    target.push(racks * (np.idleKW + (np.typicalKW - np.idleKW) * (0.25 + 0.75 * ut)) + netShare);
+    target.push(racks * (np.idleKW + (np.typicalKW - np.idleKW) * (0.25 + 0.75 * ut)) + idleKW + netShare);
   }
-  const trace = shapeTrace(target, (np.rampUpKWps ?? np.nameplateKW) * racks, racks * np.nameplateKW * 0.9 + netShare, env.powerSmoothing === 'rack-level' ? 'none' : env.powerSmoothing, (i) => utilArr[i]);
+  const trace = shapeTrace(target, (np.rampUpKWps ?? np.nameplateKW) * racks, racks * np.nameplateKW * 0.9 + idleKW + netShare, env.powerSmoothing === 'rack-level' ? 'none' : env.powerSmoothing, (i) => utilArr[i]);
   const avgPowerKW = trace.reduce((a, p) => a + p.powerKW, 0) / trace.length;
   const peakPowerKW = Math.max(...trace.map((p) => p.powerKW));
   const energyMWh = (avgPowerKW * env.pue * 24 * w.durationDays) / 1000;
@@ -562,23 +637,36 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   return {
     workloadId: w.id,
     gpus,
-    maxRequestsPerSec,
-    servedRequestsPerSec: servedRps,
+    maxRequestsPerSec: qualifiedCapacity ? maxRequestsPerSec : undefined,
+    inferenceXEvidence,
+    ...(benchmark ? { inferenceXBasis: {
+      ...benchmark,
+      p99LatencyApplied: !!observedLatency,
+      lowerRequestsPerSec: boundedCapacity(benchmark.lowerDecodeTokensPerSecPerGpu),
+      upperRequestsPerSec: boundedCapacity(benchmark.upperDecodeTokensPerSecPerGpu),
+    } } : {}),
+    ...(regression ? { inferenceXRegression: {
+      ...regression,
+      lowerRequestsPerSec: Math.min(fabricLimitRps, regressionCapacityRps(regression.lowerOutputTokensPerSecPerGpu)),
+      upperRequestsPerSec: Math.min(fabricLimitRps, regressionCapacityRps(regression.upperOutputTokensPerSecPerGpu)),
+      analyticalOutputCapacityTokensPerSec: analyticalOutputCapacity,
+    } } : {}),
+    servedRequestsPerSec: qualifiedCapacity ? servedRps : undefined,
     requestedOutputTokensPerSec,
-    outputTokensPerSec,
-    totalTokensPerSec,
-    computedTokensPerSec,
-    outputCapacityTokensPerSec,
+    outputTokensPerSec: qualifiedCapacity ? outputTokensPerSec : undefined,
+    totalTokensPerSec: qualifiedCapacity ? totalTokensPerSec : undefined,
+    computedTokensPerSec: qualifiedCapacity ? computedTokensPerSec : undefined,
+    outputCapacityTokensPerSec: qualifiedCapacity ? outputCapacityTokensPerSec : undefined,
     ttftMs: ttft * 1000,
     tpotMs: tpotAct * 1000,
-    gpusRequired,
+    gpusRequired: qualifiedCapacity ? gpusRequired : undefined,
     avgPowerKW,
     computePowerKW: Math.max(0, avgPowerKW - netShare),
     computeRackCatalogId: rack.id,
     peakPowerKW,
     energyMWh,
     energyCostUSD: energyMWh * 1000 * env.electricityUSDPerKWh,
-    tokensPerKWh: (servedRps * (inf.inputTokens + inf.outputTokens) * 3600) / (avgPowerKW * env.pue),
+    tokensPerKWh: qualifiedCapacity ? (servedRps * (inf.inputTokens + inf.outputTokens) * 3600) / (avgPowerKW * env.pue) : undefined,
     powerTrace: trace,
     notes,
     notesEn,
@@ -592,9 +680,11 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
       decodeRequiredReplicas: decodeRequiredInstances,
       configuredPrefillDp: prefill.dp ?? 0,
       configuredDecodeDp: (inf.disaggregated ? decode.dp : aggregated.dp) ?? 0,
-      placedPoolGpus: inf.disaggregated ? deployedPrefillInstances * prefillGpus + deployedDecodeInstances * decodeGpus : deployedDecodeInstances * decodeGpus,
-      computeCapacityRequestsPerSec: poolCapacityRps,
+      placedPoolGpus,
+      ...(qualifiedCapacity ? { computeCapacityRequestsPerSec: poolCapacityRps } : {}),
+      ...(Number.isFinite(prefillPoolCapacityRps) ? { prefillCapacityRequestsPerSec: prefillPoolCapacityRps } : {}),
       networkCapacityRequestsPerSec: networkCapacityRps,
+      networkCapacityEstimated: worstNetworkUtilization > 0 ? 1 : 0,
       calibrationApplied: calTok ? 1 : 0,
       topologyOutsideScaleUp: Math.max(prefillGpus, decodeGpus) > c.scaleUp.domainSize ? 1 : 0,
       prefillTp: prefill.tp, prefillPp: prefill.pp, prefillEp: prefill.ep, prefillCp: prefill.cp,
@@ -605,7 +695,7 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
       decodeTokPerSecPerInstance: decodeRate,
       modeledOutputTokensPerSecPerGpu,
       designOutputTokensPerSecPerGpu,
-      allocatedOutputTokensPerSecPerGpu,
+      ...(qualifiedCapacity ? { allocatedOutputTokensPerSecPerGpu } : {}),
       ...(calTok ? { calibratedOutputTokensPerSecPerGpu: calTok } : {}),
       prefillTokPerSecPerInstance: prefillRate,
       cachedPrefixTokens: prompt.cached,
@@ -653,6 +743,17 @@ export function simulateHpc(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAna
 }
 
 export function simulateWorkload(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis {
+  if (w.targetHallChoices?.length) {
+    return empty(w, '클러스터 분할 후 이 워크로드를 실행할 대상 클러스터를 선택하세요.', 'Choose the target compute cluster for this workload after the split.');
+  }
+  if ((w.clusterId || w.computePoolId) && !env.gpuRack) {
+    return { ...empty(w, '선택한 클러스터에 사용할 수 있는 GPU가 없습니다.', 'The selected cluster has no available GPUs.'), clusterId: w.clusterId, clusterGpus: 0 };
+  }
+  const result = simulateWorkloadKind(w, env);
+  return { ...result, clusterId: env.clusterId, clusterGpus: env.clusterGpus, computePoolId: env.computePoolId, computeFabricId: env.computeFabricId, computeHallIds: env.computeHallIds, networkReadiness: env.networkReadiness, computeRackCatalogId: result.computeRackCatalogId ?? env.gpuRack?.id };
+}
+
+function simulateWorkloadKind(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis {
   switch (w.kind) {
     case 'llm-pretrain':
     case 'llm-finetune':
@@ -664,20 +765,14 @@ export function simulateWorkload(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   }
 }
 
-export function analyzeWorkloadsCtx(ctx: Ctx, net: NetworkResult, power: Pick<PowerAnalysis, 'pue'>, trafficByWorkload?: ReadonlyMap<string, TrafficReport>): WorkloadAnalysis[] {
-  const env = workloadEnv(ctx, net, power);
-  // v2 2차 (T6, F9): Σ gpuShare > 1 → every blueprint is analysed at s_i / S (stored values unchanged; validate raises
-  // 'workload-share-over' through workload/shares.ts shareIssues)
-  const { total, state } = shareState(ctx.project.workloads);
-  const eff = effectiveShares(ctx.project.workloads);
-  return eff.map((w, i) => {
-    const workloadTraffic = trafficByWorkload?.get(w.id);
-    const workloadEnv = workloadTraffic
-      ? { ...env, traffic: workloadTraffic, commEfficiency: workloadTraffic.commEfficiencyEffective }
-      : env;
-    const a = simulateWorkload(w, workloadEnv);
+export function analyzeWorkloadsCtx(ctx: Ctx, net: NetworkResult, power: Pick<PowerAnalysis, 'pue'>, trafficByWorkload?: ReadonlyMap<string, TrafficReport>, benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis[] {
+  return ctx.project.workloads.map(original => {
+    const peers = workloadClusterPeers(ctx.project.workloads, net.analysis, original);
+    const { total, state } = shareState(peers);
+    const w = analysedBlueprint(peers, original);
+    const a = simulateWorkload(w, workloadEnv(ctx, net, power, w, trafficByWorkload?.get(w.id), benchmarkBaseline));
     if (state === 'over') {
-      const s0 = ctx.project.workloads[i].gpuShare;
+      const s0 = original.gpuShare;
       a.notes.unshift(`GPU 비중 합계 ${(total * 100).toFixed(0)} % > 100 % — 이 워크로드는 ${(s0 * 100).toFixed(0)} % 대신 비례 축소한 ${(w.gpuShare * 100).toFixed(1)} %로 분석했습니다.`);
       (a.notesEn ??= []).unshift(`GPU shares add up to ${(total * 100).toFixed(0)} % > 100 % — this workload was analysed at the proportionally scaled ${(w.gpuShare * 100).toFixed(1)} % instead of ${(s0 * 100).toFixed(0)} %.`);
     }

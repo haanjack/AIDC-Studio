@@ -1,3 +1,4 @@
+import { createInferenceXBaselineReader, inferenceXBaselineFile } from './inferencexBaseline.ts';
 import { registerOperationsRoutes } from './operations.ts';
 import { registerNativeViewRoutes, type NativeViewOptions } from './nativeView.ts';
 import cors from '@fastify/cors';
@@ -16,6 +17,7 @@ import {
   resolveCatalog,
   withCatalog,
   type CatalogLibrary,
+  type InferenceXBaseline,
   type ExportFormat,
   type Project,
   type ProjectAnalysis,
@@ -87,10 +89,10 @@ export interface RouteContext {
   analyze(project: Project): AnalyzeOutcome;
 }
 
-function tryAnalyze(project: Project): AnalyzeOutcome {
+function tryAnalyze(project: Project, benchmarkBaseline?: InferenceXBaseline): AnalyzeOutcome {
   try {
     // analyzeProject resolves project.catalogExtensions itself; the wrapper adds the server library
-    return { ok: true, analysis: withProjectCatalog(project, () => analyzeProject(project)) };
+    return { ok: true, analysis: withProjectCatalog(project, () => analyzeProject(project, benchmarkBaseline)) };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
@@ -119,6 +121,15 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
+  const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
+  const benchmarkBaseline = () => readBaseline().snapshot;
+  const analyze = (project: Project) => tryAnalyze(project, benchmarkBaseline());
+  app.get('/api/inferencex/baseline', async () => benchmarkBaseline() ?? { datasets: {} });
+  app.get<{ Querystring: { revision?: string } }>('/api/inferencex/baseline/sync', async (req, reply) => {
+    const { revision, snapshot } = readBaseline();
+    reply.header('Cache-Control', 'no-store');
+    return req.query.revision === revision ? { revision } : { revision, baseline: snapshot ?? { datasets: {} } };
+  });
   const store = new ProjectStore(cfg.dataDir);
   await store.init();
   if (opts.seed) await store.seedIfEmpty();
@@ -165,16 +176,21 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (req.query.sequence && !sequence) return reply.code(400).send({ error: 'unsupported InferenceX sequence' });
     const cacheKey = `${publicModel}:${sequence ?? 'default'}`;
     const cached = inferenceXCache.get(cacheKey);
+    const imported = benchmarkBaseline()?.datasets[req.query.presetId!];
+    const importedRows = sequence ? imported?.agenticRows : imported?.rows;
+    const useImport = () => imported && importedRows?.length
+      ? { model: publicModel, rows: importedRows, fetchedAt: imported.fetchedAt, cached: true }
+      : undefined;
     if (req.query.refresh !== 'true' && cached && cached.expiresAt > Date.now()) return { model: publicModel, rows: cached.rows, fetchedAt: cached.fetchedAt, cached: true };
     let upstream: Response;
     try {
       upstream = await fetch(inferenceXApiUrl(publicModel, sequence), { headers: { accept: 'application/json', 'user-agent': 'AIDC-Studio/0.1' }, signal: AbortSignal.timeout(15000) });
     } catch (error) {
-      return reply.code(502).send({ error: `InferenceX API unavailable: ${error instanceof Error ? error.message : String(error)}` });
+      return useImport() ?? reply.code(502).send({ error: `InferenceX API unavailable: ${error instanceof Error ? error.message : String(error)}` });
     }
-    if (!upstream.ok) return reply.code(502).send({ error: `InferenceX API returned ${upstream.status}` });
-    const body = await upstream.json() as unknown;
-    if (!Array.isArray(body)) return reply.code(502).send({ error: 'InferenceX API returned an unexpected response shape' });
+    if (!upstream.ok) return useImport() ?? reply.code(502).send({ error: `InferenceX API returned ${upstream.status}` });
+    const body: unknown = await upstream.json().catch(() => undefined);
+    if (!Array.isArray(body)) return useImport() ?? reply.code(502).send({ error: 'InferenceX API returned an unexpected response shape' });
     const rows = body.slice(0, 5000);
     const fetchedAt = new Date().toISOString();
     inferenceXCache.set(cacheKey, { expiresAt: Date.now() + 15 * 60_000, fetchedAt, rows });
@@ -226,7 +242,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const body = req.body as Record<string, unknown> | undefined;
     const project = isProjectLike(body) ? body : isProjectLike(body?.project) ? (body!.project as Project) : null;
     if (!project) return reply.code(400).send({ error: 'body must be a Project or { project }' });
-    const out = tryAnalyze(project);
+    const out = analyze(project);
     return out.ok ? out.analysis : reply.code(out.status).send({ error: out.message });
   });
 
@@ -235,7 +251,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (!EXPORT_FORMATS.includes(format as ExportFormat)) return reply.code(400).send({ error: `unknown format '${format}' (expected ${EXPORT_FORMATS.join(', ')})` });
     let analysis = analysisIn ?? null;
     if (!analysis) {
-      const out = tryAnalyze(project);
+      const out = analyze(project);
       if (out.ok) analysis = out.analysis;
     }
     // buildExportZip is async (zip packaging); it runs the synchronous catalog-dependent generation under this index
@@ -280,7 +296,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     dataDirSource: opts.dataDir ? 'option' : DATA_DIR_SOURCE,
     store,
     library,
-    analyze: tryAnalyze,
+    analyze,
   };
   await registerSettingsRoutes(app, routeCtx);
   await registerLlmRoutes(app, routeCtx);

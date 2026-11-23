@@ -24,6 +24,7 @@ import { polylineInside, rowGroupsFromEquipment } from '../layout/rows.ts';
 import { findLayoutTemplate } from '../layout/templates/index.ts';
 import { coolingLoopIssues, coolingLoopsFor } from '../layout/coolingPlacement.ts'; // T1: gallery CDU loop budget
 import { shareIssues } from '../workload/shares.ts'; // T6: workload-share-over
+import { workloadScopeKey } from './workloadScope.ts';
 import { inferenceExpertCollectiveGpus, inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
 import { standardsCheckIssues } from './standardsChecks.ts'; // stream C (P3): RK / PW / CL / NW / FC parameter checks
 import {aisleIssues} from '../layout/aisles.ts';
@@ -357,7 +358,16 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (bp.inference && wl.tpotMs !== undefined && wl.tpotMs > bp.inference.tpotSloMs * 1.001) add({ id: `workload-tpot-${wl.workloadId}`, severity: 'warning', domain: 'workload', message: `${bp.name}: 예상 TPOT ${wl.tpotMs.toFixed(1)} ms > SLO ${bp.inference.tpotSloMs} ms`, messageEn: `${bp.name}: predicted TPOT ${wl.tpotMs.toFixed(1)} ms > SLO ${bp.inference.tpotSloMs} ms` });
   }
   // ── v2 2차 (T6, F9): GPU share over-allocation (rule lives in workload/shares.ts) ──
-  for (const i of shareIssues(project.workloads)) add(i);
+  const shareGroups = new Map<string | undefined, typeof project.workloads>();
+  for (const workload of project.workloads) {
+    const clusterId = workloadScopeKey(r.network, workload);
+    const group = shareGroups.get(clusterId) ?? [];
+    group.push(workload);
+    shareGroups.set(clusterId, group);
+  }
+  for (const [clusterId, group] of shareGroups) {
+    for (const issue of shareIssues(group)) add(shareGroups.size === 1 ? issue : { ...issue, id: `${issue.id}-${clusterId ?? 'default'}` });
+  }
 
   // ── layout (S1, PROPOSAL-v2 §3.1 Phase A): generated geometry must stay inside the hall; skipped for reference-CFD projects ──
   if (project.purpose !== 'reference-cfd') {

@@ -227,3 +227,7 @@ export function inferenceMemoryEstimate(
     kvPrecision: inf.kvPrecision ?? 'fp8',
   };
 }
+export function inferenceInputValid(inference: { requestsPerSec: number; inputTokens: number; outputTokens: number; ttftSloMs: number; tpotSloMs: number }): boolean {
+  return [inference.requestsPerSec, inference.ttftSloMs, inference.tpotSloMs].every(value => Number.isFinite(value) && value > 0)
+    && [inference.inputTokens, inference.outputTokens].every(value => Number.isSafeInteger(value) && value > 0);
+}

@@ -1,10 +1,11 @@
 import {PanelTabs} from '../ui/PanelTabs.tsx';
+import {useWorkloadNav} from '../app/workloadNav.ts';
 import {NetworkStudy} from './NetworkStudy.tsx';
 import { CableWorkspace } from './CableWorkspace.tsx';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AGGREGATE_TRAFFIC_ID, ETA_DEFAULT, LB_LABEL, OVERLAP_FRAMEWORKS, buildCableSchedule, buildIpReview, buildSwitchUnits, cableTypes, calibrateEta, compareFabrics, etaFor, findCatalogItem,
-  joinHalls, mediumOf, nominalBusbwGBps, nominalInputsFor, normalizeLeafPlacement, normalizeSpinePlacement, parseCollectiveLog, projectEtaSensitivity, resolveClusters, splitCluster, summarizeCableSchedule,
+  joinHalls, mediumOf, nominalBusbwGBps, nominalInputsFor, normalizeLeafPlacement, normalizeSpinePlacement, parseCollectiveLog, projectEtaSensitivity, resolveClusters, setProjectClusters, splitCluster, summarizeCableSchedule,
   type AuxNetwork, type CableScheduleRow, type CatalogItem, type ClusterDef, type ClusterNetworkSummary, type EtaCalibration, type FabricAnalysis, type FabricTech, type LoadBalancing,
   filterIpReview, groupIpPlanByLocation, groupIpPlanByRail, groupIpPlanBySubnet, ipReviewCsv, ipReviewGroupEntries, prefixOf, rangeLabel,
   type IpPlan, type IpReviewDeviceType, type IpReviewEntry, type IpReviewFilter, type IpReviewGroup, type IpReviewNet,
@@ -384,6 +385,15 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               <Section title={t('network.traffic.pathTitle')}>
                 <div className="card">
                   <TrafficBottleneckMap traffic={traffic} workloadName={trafficDisplayName} />
+                  {traffic.fabricGroups && traffic.fabricGroups.length > 1 && <DataTable
+                    rows={traffic.fabricGroups} rowKey={group => group.id} columns={[
+                      { key: 'fabric', header: t('workload.wiring.fabric'), render: group => group.name },
+                      { key: 'peak', header: t('workload.wiring.peak'), render: group => {
+                        const peak = group.perTier.reduce((highest, tier) => tier.utilization > highest.utilization ? tier : highest);
+                        return <StatusLabel severity={peak.utilization > 1 ? 'warning' : 'info'}>{tierLabel(peak.tier)} · {fmtPct(peak.utilization, 1)}</StatusLabel>;
+                      } },
+                    ]}
+                  />}
                   {traffic.physical && (
                     <>
                       <p className="hint" style={{ margin: '4px 0 0' }}>{t('network.traffic.physicalEnvelope', {
@@ -901,7 +911,8 @@ function ClustersTab() {
   const defs = resolveClusters(project);
   const summaries: ClusterNetworkSummary[] = analysis?.network.clusters ?? defs.map((c) => ({ id: c.id, name: c.name, hallIds: c.hallIds, gpus: 0, fabrics: [], switches: 0, cables: 0 }));
   const smfTypes = cableTypes().filter((c) => mediumOf(c) === 'smf');
-  const setClusters = (clusters: ClusterDef[] | undefined) => update((d) => { d.clusters = clusters; });
+  const needsTarget = project.workloads.filter(workload => workload.targetHallChoices?.length);
+  const setClusters = (clusters: ClusterDef[] | undefined) => update(d => { setProjectClusters(d, clusters, analysis?.network); });
   const setIhc = (id: string, patch: NonNullable<ClusterDef['interHallCore']>) =>
     update((d) => {
       const base = d.clusters?.length ? d.clusters : resolveClusters(d);
@@ -913,6 +924,13 @@ function ClustersTab() {
     <>
       <Section title={t('network.cl.title')} actions={project.clusters?.length ? <button className="btn ghost sm" onClick={() => setClusters(undefined)}>{t('network.cl.reset')}</button> : undefined}>
         <p className="hint" style={{ marginBottom: 8 }}>{t('network.cl.intro')}</p>
+        {needsTarget.length > 0 && <p className="workload-result-warning" role="status">
+          {t('workload.cluster.reselectJobs', { names: needsTarget.map(workload => workload.name).join(', ') })}{' '}
+          <button className="btn sm" data-ro-allow onClick={() => {
+            useWorkloadNav.getState().openEditor(project.id, needsTarget[0].id);
+            useApp.getState().setPage('workload');
+          }}>{t('workload.cluster.openConditions')}</button>
+        </p>}
         {summaries.length === 0 ? (
           <Empty>{t('network.cl.none')}</Empty>
         ) : (

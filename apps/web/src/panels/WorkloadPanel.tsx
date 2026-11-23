@@ -3,14 +3,14 @@ import {openSimulation} from '../app/simulationNav.ts';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  layoutOptionsFromProject,acceleratorCatalogId,acceleratorPeakSource, analyzeInferenceWorkloadPareto, applyModelPreset, BENCHMARKS, calibrateFromBenchmark, calibrationRecord, catalogItems, REF_POD_TEMPLATE, effectiveShare, fitInferenceXRegression, INFERENCEX_MODELS,
+  layoutOptionsFromProject,acceleratorCatalogId,acceleratorPeakSource, applyModelPreset, BENCHMARKS, calibrateFromBenchmark, calibrationRecord, catalogItems, REF_POD_TEMPLATE, effectiveShare,
   fillRemainder, findBenchmark, findCatalogItem, findModelPreset, INFERENCE_HBM_UTILIZATION, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, MFU_DEFAULT, MODEL_PRESETS, NODE_SPECS, normalizeShares, peakFlopsFor, podSizing, predictInferenceXPerformance, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks,
-  applyWorkloadPatch, paretoPointPatch, presetModifiedFields, scaleWarning, shareState, takeShareDetailed, workloadPatchChanges,
+  applyWorkloadPatch, paretoPointPatch, presetModifiedFields, scaleWarning, shareState, takeShareDetailed, workloadClusterId, workloadClusterPeers, workloadPool, workloadPatchChanges,
   analyzeTrainingWorkloadTopologies, trainingCandidatePatch, type TrainingTopologyCandidate, type TrainingTopologyReport, type TrainingMemoryEstimate, trainingRecomputeFlopFactor,
   type BenchmarkRow, type CalibrationPrecision, type CalibrationWarning, type CatalogItem, type SizingSuggestion, type UserMeasurement,
   type InferenceMemoryEstimate, type InferenceParallelism, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceXCacheBenchmark, type InferenceXHardwarePrediction, type InferenceXPerformanceCurvePoint, type InferenceXPerformanceCurveReport, type InferenceXPredictionReport, type WorkloadAnalysis, type WorkloadBlueprint, type WorkloadKind,
 } from '@aidc/core';
-import { useApp } from '../store/appStore.ts';
+import { libraryCache, useApp } from '../store/appStore.ts';
 import { WORKLOAD_TEMPLATES } from '../app/derived.ts';
 import { api, downloadText } from '../app/api.ts';
 import { fmt1, fmt2, fmtInt, fmtMoney, fmtPct, fmtPower } from '../app/format.ts';
@@ -19,8 +19,10 @@ import { BarChart, LineChart } from '../ui/charts.tsx';
 import { DataTable, Empty, Field, NumberField, Section, Seg, SelectField, SourceBadge, Stat, StatusIcon, StatusLabel, TextField, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
-import { WorkloadTargets } from './WorkloadTargets.tsx';
+import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
+import { WorkloadTrial } from './WorkloadTrial.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
+import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
 /** Network + services share of IT power on top of the GPU racks (estimate). */
 const NETWORK_SHARE = 0.08;
@@ -206,20 +208,24 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
 }) {
   const frontier = report.series.flatMap((series) => series.frontier)
     .sort((a, b) => a.interactivityTokPerSecPerUser - b.interactivityTokPerSecPerUser);
+  const current = report.series.flatMap(series => series.points).find(point => point.selectedTopology);
+  const tableRows = current ? [current, ...frontier] : frontier;
   const targetCoverage = frontier.find((point) => point.regression)?.regression;
+  const extrapolatedPoints = frontier.filter(point => point.regression?.quality === 'extrapolated').length;
   const stageTopology = (parallelism: InferenceParallelism, replicas: number) => `TP${parallelism.tp}/PP${parallelism.pp}/DP${replicas}/EP${parallelism.ep}/CP${parallelism.cp}`;
   const topology = (point: InferenceWorkloadParetoPoint) => point.servingMode === 'disaggregated'
     ? `P ${stageTopology(point.prefill, point.prefillReplicas)} · D ${stageTopology(point.decode, point.decodeReplicas)}`
     : stageTopology(point.decode, point.decodeReplicas);
-  const statusKey = (point: InferenceWorkloadParetoPoint) => point.networkLimited
-    ? 'workload.pareto.networkLimited'
-    : point.calibrated
-      ? 'workload.pareto.exactCalibration'
-      : point.regression
-        ? `workload.pareto.${point.regression.quality}`
-        : point.meetsCurrentSlo
-          ? 'workload.pareto.sloMet'
-          : 'workload.pareto.outsideSlo';
+  const statusKey = (point: InferenceWorkloadParetoPoint) => {
+    if (point.networkReadiness) return 'workload.sim.unverified';
+    if (point.regression?.quality === 'extrapolated') return 'workload.pareto.extrapolated';
+    if (point.inferenceXEvidence) return `workload.sim.evidence.${point.inferenceXEvidence}`;
+    if (point.networkLimited) return 'workload.pareto.networkLimited';
+    if (point.calibrated) return 'workload.pareto.exactCalibration';
+    if (point.inferenceXBasis) return 'workload.sim.inferenceXBaseline';
+    if (point.regression) return `workload.pareto.${point.regression.quality}`;
+    return point.meetsCurrentSlo ? 'workload.pareto.sloMet' : 'workload.pareto.outsideSlo';
+  };
   const tooltip = (point: InferenceWorkloadParetoPoint) => ({
     title: t('workload.pareto.hover.title', {
       mode: t(`workload.pred.mode.${point.servingMode}`),
@@ -266,6 +272,7 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
           band: fmtPct(targetCoverage.relativeErrorBand, 1),
         })}</p>
       )}
+      {extrapolatedPoints > 0 && <p className="caption"><StatusIcon severity="warning" /> {t('workload.pareto.extrapolatedPoints', { n: fmtInt(extrapolatedPoints) })}</p>}
       <LineChart
         title={t('workload.pareto.chart')}
         series={report.series.map((series) => ({
@@ -284,26 +291,37 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
       <p className="caption" style={{ margin: '8px 0 0' }}><StatusIcon severity="info" /> {t('workload.pareto.reading')}</p>
       {onApply && <p className="caption" style={{ margin: '3px 0 0' }}>{t('workload.pareto.applyBasis', { rps: fmtInt(frontier[0]?.poolFillRequestsPerSec ?? 0), configured: fmtInt(frontier[0]?.configuredRequestsPerSec ?? 0) })}</p>}
       <details style={{ marginTop: 10 }}>
-        <summary className="secondary" style={{ cursor: 'pointer' }}>{t('workload.pareto.points', { n: frontier.length })}</summary>
+        <summary className="secondary" style={{ cursor: 'pointer' }}>{t('workload.pareto.points', { n: tableRows.length })}</summary>
         <DataTable
           maxHeight={320}
           columns={[
             { key: 'm', header: t('workload.curve.col.mode'), render: (point: InferenceWorkloadParetoPoint) => <span>{t(`workload.pred.mode.${point.servingMode}`)}{point.selectedTopology ? ` · ${t('workload.pareto.selected')}` : ''}</span> },
             { key: 'i', header: t('workload.curve.col.interactivity'), num: true, render: (point) => `${fmt1(point.interactivityTokPerSecPerUser)} tok/s/user` },
-            { key: 'o', header: t('workload.pareto.output'), num: true, render: (point) => <span>{fmtInt(point.outputCapacityTokensPerSec)} tok/s<br /><span className="hint">{fmtInt(point.lowerOutputCapacityTokensPerSec)}–{fmtInt(point.upperOutputCapacityTokensPerSec)}</span></span> },
+            { key: 'o', header: t('workload.pareto.output'), num: true, render: (point) => point.inferenceXEvidence === 'latency-unverified' ? '—' : <span>{fmtInt(point.outputCapacityTokensPerSec)} tok/s<br /><span className="hint">{fmtInt(point.lowerOutputCapacityTokensPerSec)}–{fmtInt(point.upperOutputCapacityTokensPerSec)}</span></span> },
             { key: 'l', header: 'TTFT / TPOT', num: true, render: (point) => `${fmtInt(point.ttftMs)} / ${fmt1(point.tpotMs)} ms` },
             { key: 't', header: t('workload.curve.col.topology'), render: topology },
             { key: 'g', header: t('workload.pareto.placement'), render: (point) => `${point.usedGpus} / ${point.allocatedGpus} GPU` },
-            { key: 's', header: t('workload.pareto.status'), render: (point) => <span className={`badge ${point.meetsCurrentSlo && !point.networkLimited ? 'src-public-spec' : 'src-estimate'}`}>{t(statusKey(point))}</span> },
+            { key: 's', header: t('workload.pareto.status'), render: (point) => {
+              const status = statusKey(point);
+              const shortStatus = status === 'workload.sim.evidence.scale-extrapolated' ? 'workload.pareto.extrapolated'
+                : status === 'workload.sim.evidence.latency-estimated' ? 'workload.sim.latencyEstimate'
+                  : status === 'workload.sim.evidence.latency-unverified' ? 'workload.sim.evidenceUnverified' : status;
+              return <span title={t(status)} style={{ whiteSpace: 'normal' }} className={`badge ${point.meetsCurrentSlo && !point.networkLimited ? 'src-public-spec' : 'src-estimate'}`}>{t(shortStatus)}</span>;
+            } },
+            { key: 'preview', header: t('workload.pareto.appliedEstimate'), render: (point) => {
+              if (!point.applied) return '—';
+              const verdict = workloadTargetStatus({ requestsPerSec: point.configuredRequestsPerSec, ttftSloMs: report.targetTtftMs, tpotSloMs: report.targetTpotMs }, point.applied);
+              return <span>{point.applied.servedRequestsPerSec != null ? `${fmt2(point.applied.servedRequestsPerSec)} req/s` : '—'}<br /><span className="hint">{t(`workload.sim.${verdict}`)}</span></span>;
+            } },
             ...(onApply ? [{
               key: 'a',
               header: t('workload.pareto.adopt'),
               render: (point: InferenceWorkloadParetoPoint) => (point.selectedTopology
                 ? <span className="hint">{t('workload.pareto.current')}</span>
-                : <button className="btn sm" title={t('workload.pareto.applyTitle')} onClick={() => onApply(point)}>{t('workload.pareto.apply')}</button>),
+                : <button className="btn sm" disabled={!!point.networkReadiness} title={t('workload.pareto.applyTitle')} onClick={() => onApply(point)}>{t('workload.pareto.apply')}</button>),
             }] : []),
           ]}
-          rows={frontier}
+          rows={tableRows}
           rowKey={(point) => point.id}
         />
       </details>
@@ -382,6 +400,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const analysisPending = useApp((s) => s.analysisPending);
+  const benchmarkBaseline = useApp(s => s.benchmarkBaseline);
   const analysisError = useApp((s) => s.analysisError);
   const update = useApp((s) => s.update);
   const notify = useApp((s) => s.notify);
@@ -408,12 +427,35 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const [trainLoading, setTrainLoading] = useState(false);
   const [paretoError, setParetoError] = useState('');
   const comparisonRequest = useRef(0);
+  const paretoWorker = useRef<Worker | null>(null);
+  const comparisonCatalog = useApp(state => state.libraryVersion);
   const wl = project.workloads.find((w) => w.id === selId) ?? project.workloads[0];
-  const wa = analysis?.workloads.find((w) => w.workloadId === wl?.id);
-  const traffic = analysis?.network.traffic?.workloadId === wl?.id ? analysis?.network.traffic : undefined;
-  // shares are taken inside the cluster the job runs in (largest cluster — engines/workload.ts jobClusterGpus / traffic.ts)
-  const clusterGpus = analysis?.network.clusters?.length ? Math.max(...analysis.network.clusters.map((c) => c.gpus)) : (analysis?.summary.gpus ?? 0);
-  const shares = shareState(project.workloads);
+  const wa = analysisPending ? undefined : analysis?.workloads.find(w => w.workloadId === wl?.id);
+  const commEfficiency = wa?.details?.commEfficiencyEffective;
+  const network = analysis?.network;
+  const peerJobs = (job: WorkloadBlueprint) => network ? workloadClusterPeers(project.workloads, network, job) : project.workloads;
+  const shares = shareState(wl ? peerJobs(wl) : []);
+  const clusterOptions = network?.clusters?.filter(cluster => cluster.gpus > 0) ?? [];
+  const clusterId = network && wl ? workloadClusterId(network, wl) : wl?.clusterId;
+  const cluster = clusterOptions.find(item => item.id === clusterId);
+  const pool = network && wl ? workloadPool(network, wl) : undefined;
+  const pools = network?.workloadPools?.filter(item => item.clusterId === clusterId) ?? [];
+  const clusterGpus = wa?.clusterGpus ?? pool?.gpus ?? 0;
+  const targetNeedsSelection = !!(wl?.targetHallChoices?.length || wl?.computePoolId || wl?.clusterId);
+  const noHardware = wl?.targetHallChoices?.length ? 'workload.cluster.chooseAfterSplit'
+    : wl?.computePoolId ? 'workload.cluster.poolUnavailable' : wl?.clusterId ? 'workload.cluster.unavailable' : 'workload.hardware.missingBody';
+
+  const poolLabel = (item: NonNullable<typeof pool>) => [
+    item.fabricName ?? item.hallIds.map(id => project.halls.find(hall => hall.id === id)?.name ?? id).join(' + '),
+    findCatalogItem(item.rackCatalogId)?.name ?? item.rackCatalogId,
+    `${fmtInt(item.gpus)} GPU`,
+  ].join(' · ');
+  const mergeShares = (jobs: WorkloadBlueprint[], changed: WorkloadBlueprint[]) => {
+    const byId = new Map(changed.map(job => [job.id, job]));
+    return jobs.map(job => byId.get(job.id) ?? job);
+  };
+  const positive = (value: number) => Number.isFinite(value) && value > 0;
+  const positiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
 
   const setW = (fn: (w: WorkloadBlueprint) => void) => !!wl && update((d) => { const w = d.workloads.find((x) => x.id === wl.id); if (w) fn(w); });
   const openConditions = () => {
@@ -427,24 +469,10 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const days = (v: number | undefined) => (v == null || !Number.isFinite(v) ? '–' : `${fmt1(v)} ${t('workload.u.days')}`);
   const notesOf = (a: WorkloadAnalysis) => (locale === 'ko' ? a.notes : a.notesEn?.length ? a.notesEn : a.notes);
 
-  // The simulation always follows the dominant accelerator platform actually placed in Layout. The neutral fallback is
-  // used only by the optional reverse-sizing what-if when no cluster has been placed yet.
-  const placedGpuPlatform = useMemo(() => {
-    const counts = new Map<string, { gpus: number; racks: number }>();
-    for (const e of project.equipment) {
-      const it = findCatalogItem(e.catalogId);
-      if (it?.category !== 'gpu-rack' || typeof e.meta?.computeSlot === 'string') continue;
-      const cur = counts.get(it.id) ?? { gpus: 0, racks: 0 };
-      cur.gpus += it.compute?.gpus ?? 0;
-      cur.racks += 1;
-      counts.set(it.id, cur);
-    }
-    const primary = [...counts.entries()].sort((a, b) => b[1].gpus - a[1].gpus)[0];
-    return primary ? { id: primary[0], ...primary[1] } : undefined;
-  }, [project.equipment]);
-  const placedGpuRack = placedGpuPlatform ? findCatalogItem(placedGpuPlatform.id) : undefined;
-  const studyRack = wa?.computeRackCatalogId ? findCatalogItem(wa.computeRackCatalogId) ?? placedGpuRack : placedGpuRack;
-  const gpuRackId = placedGpuPlatform?.id ?? REF_POD_TEMPLATE.gpuRackCatalogId;
+  const configuredRackId = wa?.computeRackCatalogId ?? pool?.rackCatalogId;
+  const placedGpuRack = configuredRackId ? findCatalogItem(configuredRackId) : undefined;
+  const studyRack = placedGpuRack;
+  const gpuRackId = placedGpuRack?.id ?? REF_POD_TEMPLATE.gpuRackCatalogId;
   const gpuRack = findCatalogItem(gpuRackId);
   const planningTemplate=useMemo(()=>{const hall=project.halls.find(h=>project.equipment.some(e=>e.hallId===h.id&&e.catalogId===gpuRackId))??project.halls[0];return {...layoutOptionsFromProject(project,hall).template,gpuRackCatalogId:gpuRackId};},[project,gpuRackId]);
   const racksPerGroup=planningTemplate.racksPerRow*(planningTemplate.rowsPerPod??2);
@@ -517,13 +545,13 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
 
   // ── GPU shares ──
   const normalize = () => {
-    if (!update((d) => { d.workloads = normalizeShares(d.workloads); })) return;
+    if (!update((d) => { d.workloads = mergeShares(d.workloads, normalizeShares(peerJobs(wl))); })) return;
     notify(t('workload.share.normalized', { total: fmtPct(shares.total) }), 'ok');
   };
-  const fitRest = () => update((d) => { d.workloads = fillRemainder(d.workloads, wl.id, { clusterGpus }); });
+  const fitRest = () => update((d) => { d.workloads = mergeShares(d.workloads, fillRemainder(peerJobs(wl), wl.id, { clusterGpus })); });
   const take = () => {
-    const r = takeShareDetailed(project.workloads, wl.id, shareWant, { clusterGpus });
-    if (!update((d) => { d.workloads = r.workloads.map((w) => structuredClone(w)); })) return;
+    const r = takeShareDetailed(peerJobs(wl), wl.id, shareWant, { clusterGpus });
+    if (!update((d) => { d.workloads = mergeShares(d.workloads, r.workloads); })) return;
     const others = Object.values(r.taken).reduce((s, v) => s + v, 0);
     notify(r.capped ? t('workload.share.takeCapped', { share: fmtPct(r.granted, 1), want: fmtPct(shareWant, 1) }) : t('workload.share.takeOk', { name: wl.name, share: fmtPct(r.granted, 1), others: fmtPct(others, 1) }), r.capped ? 'info' : 'ok');
   };
@@ -618,34 +646,41 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
     setParetoLoading(false);
     setTrainLoading(false);
     setParetoError('');
-    return () => { comparisonRequest.current++; };
-  }, [project, wl?.id]);
+    return () => {
+      comparisonRequest.current++;
+      paretoWorker.current?.terminate();
+      paretoWorker.current = null;
+    };
+  }, [project, wl?.id, benchmarkBaseline, comparisonCatalog]);
 
   const runPareto = () => {
     if (!wl?.inference || paretoLoading) return;
     const request = ++comparisonRequest.current;
     setParetoLoading(true);
     setParetoError('');
-    // Let the loading state paint before the bounded synchronous design sweep starts.
-    setTimeout(async () => {
-      try {
-        const loaded = await Promise.allSettled(Object.keys(INFERENCEX_MODELS).map(async (presetId) => {
-          const response = await api.inferenceXBenchmarks(presetId);
-          return { presetId, rows: response.rows };
-        }));
-        if (request !== comparisonRequest.current || useApp.getState().project !== project) return;
-        const datasets = loaded.flatMap((result) => result.status === 'fulfilled' && result.value.rows.length ? [result.value] : []);
-        const regression = fitInferenceXRegression(datasets);
-        const report = analyzeInferenceWorkloadPareto(project, wl, regression);
+    try {
+      const task = new Worker(new URL('../workers/workloadStudy.worker.ts', import.meta.url), { type: 'module' });
+      paretoWorker.current = task;
+      const finish = ({ report, error }: ParetoStudyResult) => {
+        task.terminate();
+        if (paretoWorker.current !== task) return;
+        paretoWorker.current = null;
+        const state = useApp.getState();
+        if (request !== comparisonRequest.current || state.project !== project || state.benchmarkBaseline !== benchmarkBaseline || state.libraryVersion !== comparisonCatalog) return;
+        setParetoLoading(false);
         setParetoReport(report);
-        if (!report) setParetoError(t('workload.pareto.unavailable'));
+        if (!report) setParetoError(error || t('workload.pareto.unavailable'));
         else requestAnimationFrame(() => document.getElementById('workload-pareto-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      } catch (error) {
-        if(request===comparisonRequest.current)setParetoError(error instanceof Error ? error.message : String(error));
-      } finally {
-        if(request===comparisonRequest.current)setParetoLoading(false);
-      }
-    }, 0);
+      };
+      task.onmessage = ({ data }: MessageEvent<ParetoStudyResult>) => finish(data);
+      task.onerror = event => finish({ error: event.message });
+      task.postMessage({ kind: 'pareto', project, workload: wl, library: libraryCache, benchmarkBaseline } satisfies WorkloadStudyRequest);
+    } catch (error) {
+      paretoWorker.current?.terminate();
+      paretoWorker.current = null;
+      setParetoLoading(false);
+      setParetoError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   return (
@@ -666,11 +701,11 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           columns={[
             { key: 'n', header: t('workload.col.name'), render: (w: WorkloadBlueprint) => w.name },
             { key: 'k', header: t('workload.col.kind'), render: (w) => t(`workload.kind.${w.kind}`) },
-            { key: 'g', header: t('workload.col.share'), num: true, render: (w) => shares.state === 'over' ? <span title={t('workload.share.scaledTitle')}>{fmtPct(w.gpuShare)} → {fmtPct(effectiveShare(project.workloads, w), 1)}</span> : fmtPct(w.gpuShare) },
-            { key: 'r', header: t('workload.col.result'), num: true, render: (w) => { const a = analysis?.workloads.find((x) => x.workloadId === w.id); return a?.timeToTrainDays != null ? days(a.timeToTrainDays) : a?.gpusRequired != null ? `${fmtInt(a.gpusRequired)} GPU` : '–'; } },
+            { key: 'g', header: t('workload.col.share'), num: true, render: (w) => shareState(peerJobs(w)).state === 'over' ? <span title={t('workload.share.scaledTitle')}>{fmtPct(w.gpuShare)} → {fmtPct(effectiveShare(peerJobs(w), w), 1)}</span> : fmtPct(w.gpuShare) },
+            { key: 'r', header: t('workload.col.result'), num: true, render: (w) => { const a = analysisPending ? undefined : analysis?.workloads.find((x) => x.workloadId === w.id); return a?.timeToTrainDays != null ? days(a.timeToTrainDays) : a?.gpusRequired != null ? `${fmtInt(a.gpusRequired)} GPU` : '–'; } },
             { key: 's', header: t('workload.col.status'), render: (w) => {
-              const a = analysis?.workloads.find((x) => x.workloadId === w.id);
-              const stale = w.kind === 'llm-inference' && !!w.calibration && Number(a?.details?.calibrationApplied ?? 0) === 0;
+              const a = analysisPending ? undefined : analysis?.workloads.find((x) => x.workloadId === w.id);
+              const stale = !!w.calibration && !!a && (w.kind === 'llm-inference' || isTrainingKind(w.kind)) && Number(a.details?.calibrationApplied ?? 0) === 0;
               return (
                 <span className="row" style={{ gap: 4 }}>
                   {w.presetId && <span className="badge" title={findModelPreset(w.presetId)?.sourceUrl}>{t('workload.badge.preset')}{presetModifiedFields(w).length ? '*' : ''}</span>}
@@ -704,7 +739,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           <div className="grow"><SelectField label={t('workload.list.template')} value={tpl} options={WORKLOAD_TEMPLATES.map((x) => ({ value: x.key, label: t(x.labelKey, x.labelParams) }))} onChange={setTpl} /></div>
-          <button className="btn" onClick={() => { const w = WORKLOAD_TEMPLATES.find((x) => x.key === tpl)!.make(); update((d) => { d.workloads.push(w); }); setSelId(w.id); }}><Icon name="plus" size={13} />{t('workload.list.add')}</button>
+          <button className="btn" onClick={() => { const w = WORKLOAD_TEMPLATES.find((x) => x.key === tpl)!.make(); update((d) => { d.workloads.push(w); }); setSelId(w.id); setSection('parameters'); }}><Icon name="plus" size={13} />{t('workload.list.add')}</button>
         </div>
         <p className="hint" style={{ margin: '6px 0' }}>{t('workload.list.templateHelp')}</p>
         {wl && (
@@ -743,7 +778,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           <>
             <div className="workload-cluster-grid" style={{ marginTop: 10 }}>
               <Stat label={t('workload.hardware.platform')} value={placedGpuRack.name} delta={<span>{placedGpuRack.vendor} · <SourceBadge source={placedGpuRack.source} /></span>} />
-              <Stat label={t('workload.hardware.cluster')} value={t('workload.hardware.gpus', { n: fmtInt(clusterGpus) })} delta={t('workload.hardware.primaryRacks', { racks: placedGpuPlatform?.racks ?? 0, gpus: placedGpuPlatform?.gpus ?? 0 })} />
+              <Stat label={t('workload.hardware.cluster')} value={t('workload.hardware.gpus', { n: fmtInt(clusterGpus) })} delta={pool?.fabricName ?? cluster?.name} />
               <Stat label={t('workload.hardware.hbm')} value={`${fmt1(placedGpuRack.compute.gpuMemoryGB)} GB/GPU`} delta={t('workload.hardware.usable', { n: fmt1(placedGpuRack.compute.gpuMemoryGB * INFERENCE_HBM_UTILIZATION), pct: fmtPct(INFERENCE_HBM_UTILIZATION) })} />
               <Stat
                 label={t('workload.hardware.scaleUp')}
@@ -754,11 +789,10 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             <p className="hint" style={{ margin: '8px 0 0' }}>{t('workload.hardware.actual')}</p>
             {(placedGpuRack.vendor === 'Generic' || placedGpuRack.source === 'estimate') && <p className="hint warn-text" style={{ margin: '5px 0 0' }}>{t('workload.hardware.estimateWarning')}</p>}
           </>
+        ) : analysisPending ? (
+          <p role="status" className="hint">{t('workload.sim.recalculating')}</p>
         ) : (
-          <div style={{ marginTop: 10 }}>
-            <StatusLabel severity="warning">{t('workload.hardware.missing')}</StatusLabel>
-            <p className="hint" style={{ margin: '6px 0 0' }}>{t('workload.hardware.missingBody')}</p>
-          </div>
+          <p className="hint warn-text" style={{ margin: '6px 0 0' }}>{t(noHardware)}</p>
         )}
       </div>}
 
@@ -767,7 +801,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         <div id="workload-parameters" className="card wl-form workload-parameters" style={{ gridColumn: '1 / -1' }}>
           <h3 className="row" style={{ gap: 8 }}>
             {t('workload.params.title')}
-            {wl.calibration && <span className={`badge ${inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`} title={inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? t('workload.res.staleCalibration') : wl.calibration.source}>{t(inf && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')} · {wl.calibration.benchmarkId ?? t('workload.cal.userShort')}</span>}
+            {wl.calibration && <span className={`badge ${wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`} title={wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? t('workload.res.staleCalibration') : wl.calibration.source}>{t(wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')} · {wl.calibration.benchmarkId ?? t('workload.cal.userShort')}</span>}
           </h3>
 
           <Section title={t('workload.group.basic')}>
@@ -783,7 +817,31 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                 };
                 if (v !== 'llm-inference' && !w.training) w.training = { tokensB: 1000, globalBatchTokensM: 8, precision: 'fp8', tp: 8, pp: 1, ep: 1, cp: 1, zeroStage: 1, microBatchSeqs: 1, checkpointEveryMin: 30, checkpointDurationS: 60, mtbfHoursPerGpu: 50000 };
               })} />
-              <NumberField label={t('workload.f.share')} step={0.05} min={0.01} max={1} value={wl.gpuShare} onChange={(v) => setW((w) => { w.gpuShare = v; })} hint={<Affects tags={['compute', 'power']} text={t('workload.h.share', { gpus: fmtInt(Math.floor(effectiveShare(project.workloads, wl) * clusterGpus)) })} t={t} />} />
+              {(clusterOptions.length > 0 || wl.clusterId) && <SelectField label={t('workload.cluster.label')}
+                value={wl.targetHallChoices?.length ? 'choose' : wl.clusterId ?? ''} onChange={value => setW(w => {
+                  if (value === 'choose') return;
+                  if (value) w.clusterId = value;
+                  else delete w.clusterId;
+                  delete w.computePoolId;
+                  delete w.targetHallChoices;
+                })} options={[
+                  ...(wl.targetHallChoices?.length ? [{ value: 'choose', label: t('workload.cluster.chooseAfterSplit') }] : []),
+                  { value: '', label: t('workload.cluster.auto') },
+                  ...clusterOptions.map(item => ({ value: item.id, label: `${item.name} · ${fmtInt(item.gpus)} GPU` })),
+                  ...(wl.clusterId && !clusterOptions.some(item => item.id === wl.clusterId) ? [{ value: wl.clusterId, label: t('workload.cluster.unavailable') }] : []),
+                ]} />}
+              {(!wl.targetHallChoices?.length && (pools.length > 1 || wl.computePoolId)) && <SelectField
+                label={t('workload.cluster.pool')} value={wl.computePoolId ? pool?.id ?? wl.computePoolId : ''} onChange={value => setW(w => {
+                  if (value) {
+                    w.clusterId = clusterId;
+                    w.computePoolId = value;
+                  } else delete w.computePoolId;
+                })} options={[
+                  { value: '', label: t('workload.cluster.autoPool', { pool: pools[0] ? poolLabel(pools[0]) : '–' }) },
+                  ...pools.map(item => ({ value: item.id, label: poolLabel(item) })),
+                  ...(wl.computePoolId && !pool ? [{ value: wl.computePoolId, label: t('workload.cluster.poolUnavailable') }] : []),
+                ]} />}
+              <NumberField label={t('workload.f.share')} step={0.05} min={0.01} max={1} value={wl.gpuShare} onChange={(v) => setW((w) => { w.gpuShare = v; })} hint={<Affects tags={['compute', 'power']} text={t('workload.h.share', { gpus: fmtInt(Math.floor(effectiveShare(peerJobs(wl), wl) * clusterGpus)) })} t={t} />} />
               <Field label={t('workload.f.shareWant')} hint={<Affects tags={[]} text={t('workload.h.shareWant')} t={t} />}>
                 <div className="row" style={{ gap: 6 }}>
                   <div className="with-unit"><input type="number" style={{ width: 72 }} step={0.05} min={0} max={1} value={shareWant} onChange={(e) => setShareWant(Math.min(1, Math.max(0, Number(e.target.value) || 0)))} /></div>
@@ -910,12 +968,12 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             <>
               <Section title={t('workload.group.inference')}>
                 <div className="fields-2">
-                  <NumberField label={t('workload.f.rps')} unit="req/s" value={inf.requestsPerSec} onChange={(v) => setW((w) => { w.inference!.requestsPerSec = v; })} hint={<Affects tags={['compute']} text={t('workload.h.rps')} t={t} />} />
-                  <NumberField label={t('workload.f.inputTokens')} value={inf.inputTokens} onChange={(v) => setW((w) => { w.inference!.inputTokens = v; w.inference!.cachedPrefixTokens = Math.min(v, w.inference!.cachedPrefixTokens ?? 0); })} hint={<Affects tags={['compute', 'memory']} text={t('workload.h.inputTokens')} t={t} />} />
+                  <NumberField label={t('workload.f.rps')} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="req/s" value={inf.requestsPerSec} onChange={(v) => setW((w) => { w.inference!.requestsPerSec = v; })} hint={<Affects tags={['compute']} text={t('workload.h.rps')} t={t} />} />
+                  <NumberField label={t('workload.f.inputTokens')} validate={positiveInteger} validationMessage={t('workload.input.tokens')} min={1} value={inf.inputTokens} onChange={(v) => setW((w) => { w.inference!.inputTokens = v; w.inference!.cachedPrefixTokens = Math.min(v, w.inference!.cachedPrefixTokens ?? 0); })} hint={<Affects tags={['compute', 'memory']} text={t('workload.h.inputTokens')} t={t} />} />
                   <NumberField label={t('workload.f.cachedPrefix')} value={inf.cachedPrefixTokens ?? 0} min={0} max={inf.inputTokens} disabled={!!inf.prefixCacheTrace} onChange={(v) => setW((w) => { w.inference!.cachedPrefixTokens = Math.min(w.inference!.inputTokens, Math.max(0, Math.round(v))); })} hint={<Affects tags={['compute', 'bytes']} text={t(inf.prefixCacheTrace ? 'workload.h.cachedPrefixTraceActive' : 'workload.h.cachedPrefix')} t={t} />} />
-                  <NumberField label={t('workload.f.outputTokens')} value={inf.outputTokens} onChange={(v) => setW((w) => { w.inference!.outputTokens = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.outputTokens')} t={t} />} />
-                  <NumberField label={<Term id="ttft">TTFT SLO</Term>} unit="ms" value={inf.ttftSloMs} onChange={(v) => setW((w) => { w.inference!.ttftSloMs = v; })} hint={<Affects tags={['compute']} text={t('workload.h.ttft')} t={t} />} />
-                  <NumberField label={<Term id="tpot">TPOT SLO</Term>} unit="ms" value={inf.tpotSloMs} onChange={(v) => setW((w) => { w.inference!.tpotSloMs = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.tpot', { intv: fmt1(1000 / Math.max(1, inf.tpotSloMs)) })} t={t} />} />
+                  <NumberField label={t('workload.f.outputTokens')} validate={positiveInteger} validationMessage={t('workload.input.tokens')} min={1} value={inf.outputTokens} onChange={(v) => setW((w) => { w.inference!.outputTokens = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.outputTokens')} t={t} />} />
+                  <NumberField label={<Term id="ttft">TTFT SLO</Term>} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="ms" value={inf.ttftSloMs} onChange={(v) => setW((w) => { w.inference!.ttftSloMs = v; })} hint={<Affects tags={['compute']} text={t('workload.h.ttft')} t={t} />} />
+                  <NumberField label={<Term id="tpot">TPOT SLO</Term>} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="ms" value={inf.tpotSloMs} onChange={(v) => setW((w) => { w.inference!.tpotSloMs = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.tpot', { intv: fmt1(1000 / Math.max(1, inf.tpotSloMs)) })} t={t} />} />
                   <SelectField label={t('workload.f.weightPrecision')} value={inf.weightPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.weightPrecision = v; })} hint={<Affects tags={['memory']} text={t('workload.h.weightPrecision')} t={t} />} />
                   <SelectField label={<Term id="kv-cache">{t('workload.f.kvPrecision')}</Term>} value={inf.kvPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.kvPrecision = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvPrecision')} t={t} />} />
                 </div>
@@ -996,32 +1054,34 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
       {mode==='simulation'&&(!wl||!placedGpuRack||!wa)&&<section className="workload-empty" data-workload-empty>
         <h3>{t(!wl?'workload.sim.noJobs':analysisPending?'workload.sim.calculating':!placedGpuRack?'workload.hardware.missing':'workload.sim.noResult')}</h3>
         {wl&&analysisPending?<p role="status">{t('workload.sim.recalculating')}</p>:<>
-          <p>{!wl?t('workload.sim.noJobsBody'):!placedGpuRack?t('workload.hardware.missingBody'):analysisError||t('workload.sim.noResultBody')}</p>
-          <button className="btn sm" data-ro-allow onClick={!wl||placedGpuRack?openConditions:()=>setPage('layout')}>{t(!wl?'workload.sim.openJobs':placedGpuRack?'workload.flow.parameters':'workload.hardware.openLayout')}</button>
+          <p>{!wl?t('workload.sim.noJobsBody'):!placedGpuRack?t(noHardware):analysisError||t('workload.sim.noResultBody')}</p>
+          <button className="btn sm" data-ro-allow onClick={!wl||placedGpuRack||targetNeedsSelection?openConditions:()=>setPage('layout')}>{t(!wl?'workload.sim.openJobs':placedGpuRack||targetNeedsSelection?'workload.flow.parameters':'workload.hardware.openLayout')}</button>
         </>}
       </section>}
       {section==='results' && wa && wl && placedGpuRack && (
         <section id="workload-results" className="workload-results" style={{ gridColumn: '1 / -1' }}>
           <h3>{t(inf?'workload.sim.inferenceTitle':tr?'workload.sim.trainingTitle':'workload.sim.estimateTitle')}</h3>
-          {studyRack&&<p className="workload-run-basis">{studyRack.name} · {t('workload.sim.gpuUse',{used:fmtInt(wa.allocatedGpus??wa.gpus),total:fmtInt(clusterGpus)})}{inf&&<> · {t(`workload.pred.mode.${inf.disaggregated?'disaggregated':'aggregated'}`)} · {t('workload.sim.tokenShape',{input:fmtInt(inf.inputTokens),output:fmtInt(inf.outputTokens)})}</>}</p>}
-          {inf&&wa.servedRequestsPerSec!=null&&<WorkloadTargets inference={inf} result={wa}/>}
-          {(inf?wa.servedRequestsPerSec==null:wa.memoryInfeasible)&&<div className="workload-result-warning" data-workload-unavailable>
+          {studyRack&&<p className="workload-run-basis">{cluster && `${cluster.name} · `}{pool?.fabricName && `${pool.fabricName} · `}{studyRack.name} · {t('workload.sim.gpuUse',{used:fmtInt(wa.allocatedGpus??wa.gpus),total:fmtInt(clusterGpus)})}{inf&&<> · {t(`workload.pred.mode.${inf.disaggregated?'disaggregated':'aggregated'}`)} · {t('workload.sim.tokenShape',{input:fmtInt(inf.inputTokens),output:fmtInt(inf.outputTokens)})}</>}</p>}
+          {wa.networkReadiness && <div className="workload-result-warning" data-workload-wiring>
+            <StatusLabel severity="warning">{t(`workload.wiring.${wa.networkReadiness.status}`, {
+              missing: fmtInt(wa.networkReadiness.missingLinks), reach: fmtInt(wa.networkReadiness.outOfReach),
+            })}</StatusLabel>
+            <p>{t('workload.wiring.estimate')}</p>
+            <button className="btn sm" data-ro-allow onClick={()=>openSimulation('network')}>{t('workload.wiring.open')}</button>
+          </div>}
+          {inf&&(wa.servedRequestsPerSec!=null||wa.inferenceXEvidence)&&<WorkloadTargets inference={inf} result={wa}/>}
+          {(inf?wa.servedRequestsPerSec==null&&!wa.inferenceXEvidence:wa.memoryInfeasible)&&<div className="workload-result-warning" data-workload-unavailable>
             <StatusLabel severity="warning">{t('workload.sim.noEstimate')}</StatusLabel>
             {notesOf(wa)[0]&&<p>{notesOf(wa)[0]}</p>}
           </div>}
           {inf&&wa.gpusRequired!=null&&<div className="workload-resource-line">
             <span>{t('workload.sim.gpuRequired',{n:fmtInt(wa.gpusRequired)})}</span>
-            {wa.maxRequestsPerSec!=null&&<span>{t('workload.sim.capacity',{rps:fmt2(wa.maxRequestsPerSec)})}</span>}
-            {wa.gpusRequired>wa.gpus&&wa.gpusRequired<=clusterGpus&&!readOnly&&<button className="btn sm" title={t('workload.res.applyShareTitle')} onClick={()=>{
-              const want=wa.gpusRequired!/clusterGpus;
-              const allocation=takeShareDetailed(project.workloads,wl.id,want,{clusterGpus});
-              if(!update(d=>{d.workloads=allocation.workloads.map(w=>structuredClone(w));}))return;
-              notify(allocation.capped?t('workload.share.takeCapped',{share:fmtPct(allocation.granted,1),want:fmtPct(want,1)}):t('workload.res.appliedShare',{share:fmtPct(allocation.granted,1),gpus:fmtInt(wa.gpusRequired!)}),allocation.capped?'info':'ok');
-            }}>{t('workload.sim.allocate',{n:fmtInt(wa.gpusRequired)})}</button>}
+            {typeof wa.details?.computeCapacityRequestsPerSec === 'number' && <span>{t('workload.sim.capacity',{rps:fmt2(wa.details.computeCapacityRequestsPerSec)})}</span>}
+            {wa.details?.networkCapacityEstimated === 1 && typeof wa.details.networkCapacityRequestsPerSec === 'number' && <span>{t('workload.trial.networkLimit', { rps: fmt2(wa.details.networkCapacityRequestsPerSec) })}</span>}
           </div>}
           <div className="workload-result-actions">
             {!inf||wa.servedRequestsPerSec!=null?<span className="workload-basis" data-workload-evidence>
-              {t(inf?Number(wa.details?.calibrationApplied??0)===1?'workload.sim.calibrated':'workload.sim.analytical':wl.calibration?.mode==='training'?'workload.sim.calibrated':'workload.sim.analytical')}
+              {t(Number(wa.details?.calibrationApplied ?? 0) === 1 ? 'workload.sim.calibrated' : wa.inferenceXBasis ? 'workload.sim.inferenceXBaseline' : wa.inferenceXRegression ? 'workload.sim.regression' : 'workload.sim.analytical')}
             </span>:null}
             {(inf||isTrainingKind(wl.kind))&&<button className="btn ghost sm" data-ro-allow onClick={()=>showSimulationSection('calibration')}>{t('workload.sim.reviewEvidence')}</button>}
             {inf && <>
@@ -1047,6 +1107,21 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               }}>{t(trainLoading ? 'workload.trainSweep.running' : 'workload.trainSweep.run')}</button>
             </>}
           </div>
+          {wa.inferenceXEvidence && <p className="hint" role="status">{t(`workload.sim.evidence.${wa.inferenceXEvidence}`)}</p>}
+          {wa.inferenceXRegression && <p className="hint">{t('workload.sim.regressionRange', { low: fmt2(wa.inferenceXRegression.lowerRequestsPerSec), high: fmt2(wa.inferenceXRegression.upperRequestsPerSec) })}</p>}
+          {wa.inferenceXBasis && <p className="workload-run-basis" data-workload-inferencex>
+            {t(wa.inferenceXBasis.p99LatencyApplied ? 'workload.sim.inferenceXEstimatedP99' : 'workload.sim.inferenceXAnalyticalLatency')}{' '}
+            {t('workload.sim.inferenceXRange', {
+              low: fmt2(wa.inferenceXBasis.lowerRequestsPerSec), high: fmt2(wa.inferenceXBasis.upperRequestsPerSec),
+              input: fmtInt(wa.inferenceXBasis.inputTokens), output: fmtInt(wa.inferenceXBasis.outputTokens),
+              gpus: fmtInt(wa.inferenceXBasis.measuredGpus),
+              ttft: fmt1(wa.inferenceXBasis.ttftP99Ms), tpot: fmt1(wa.inferenceXBasis.tpotP99Ms),
+            })}{' '}
+            <a href={wa.inferenceXBasis.runUrl} target="_blank" rel="noreferrer">
+              {t('workload.sim.inferenceXRun', { date: wa.inferenceXBasis.measuredAt ?? wa.inferenceXBasis.fetchedAt.slice(0, 10) })}
+            </a>
+          </p>}
+          {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={wl.id} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (
             <p className="caption"><StatusIcon severity="warning" /> {t('workload.res.outsideScaleUp')}</p>
@@ -1056,9 +1131,9 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           )}
           {wa.powerTrace.length>0&&<div className="workload-result-metrics">
             {wa.timeToTrainDays != null && <Stat label={t('workload.res.ttt')} value={days(wa.timeToTrainDays)} delta={<span><Term id="goodput">goodput</Term> {fmtPct(wa.goodput)}</span>} />}
-            {wa.tokensPerSec != null && <Stat label={<Term id="tokens-per-sec">{t('workload.res.tput')}</Term>} value={`${fmtInt(wa.tokensPerSec)} tok/s`} delta={<span><Term id="mfu">MFU</Term> {fmtPct(wa.mfu)}{wl.calibration?.mode === 'training' ? ` · ${t('workload.badge.calibrated')}` : ''}</span>} />}
-            {wa.stepTimeS != null && <Stat label={t('workload.res.step')} value={`${fmt2(wa.stepTimeS)} s`} delta={`${t('workload.res.stepDelta', { pct: fmtPct((wa.commTimeS ?? 0) / Math.max(1e-9, wa.stepTimeS)) })}${traffic ? t('workload.res.effComm', { pct: fmtPct(traffic.commEfficiencyEffective) }) : ''}`} />}
-            {wa.totalTokensPerSec != null && <Stat label={t('workload.res.clusterTokens')} value={`${fmtInt(wa.totalTokensPerSec)} tok/s`} delta={wa.computedTokensPerSec != null && wa.computedTokensPerSec < wa.totalTokensPerSec ? t('workload.res.clusterOutputCached', { output: fmtInt(wa.outputTokensPerSec), computed: fmtInt(wa.computedTokensPerSec) }) : t('workload.res.clusterOutput', { tps: fmtInt(wa.outputTokensPerSec) })} />}
+            {wa.tokensPerSec != null && <Stat label={<Term id="tokens-per-sec">{t('workload.res.tput')}</Term>} value={`${fmtInt(wa.tokensPerSec)} tok/s`} delta={<span><Term id="mfu">MFU</Term> {fmtPct(wa.mfu)}{wa.details?.calibrationApplied === 1 ? ` · ${t('workload.badge.calibrated')}` : ''}</span>} />}
+            {wa.stepTimeS != null && <Stat label={t('workload.res.step')} value={`${fmt2(wa.stepTimeS)} s`} delta={`${t('workload.res.stepDelta', { pct: fmtPct((wa.commTimeS ?? 0) / Math.max(1e-9, wa.stepTimeS)) })}${typeof commEfficiency === 'number' ? t('workload.res.effComm', { pct: fmtPct(commEfficiency) }) : ''}`} />}
+            {wa.totalTokensPerSec != null && <Stat label={t(wa.inferenceXEvidence ? 'workload.res.estimatedClusterTokens' : 'workload.res.clusterTokens')} value={`${fmtInt(wa.totalTokensPerSec)} tok/s`} delta={wa.computedTokensPerSec != null && wa.computedTokensPerSec < wa.totalTokensPerSec ? t('workload.res.clusterOutputCached', { output: fmtInt(wa.outputTokensPerSec), computed: fmtInt(wa.computedTokensPerSec) }) : t('workload.res.clusterOutput', { tps: fmtInt(wa.outputTokensPerSec) })} />}
             <Stat label={t('workload.res.power')} value={fmtPower(wa.avgPowerKW)} delta={t('workload.res.peak', { p: fmtPower(wa.peakPowerKW) })} />
             <Stat label={t('workload.res.energy')} value={`${fmtInt(wa.energyMWh)} MWh`} delta={`${fmtMoney(wa.energyCostUSD, project.pricing)}${wa.tokensPerKWh ? ` · ${fmtInt(wa.tokensPerKWh)} tok/kWh` : ''}`} />
           </div>}
@@ -1406,7 +1481,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
     <div id="inferencex-calibration" className="workload-calibration wl-form">
       <h3 className="row wrap" style={{ gap: 8 }}>
         {t('workload.cal.title')}
-        {wl.calibration ? <span className={`badge ${!training && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`}>{t(!training && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')}</span> : <span className="badge src-estimate">{t('workload.badge.uncalibrated')}</span>}
+        {wl.calibration ? <span className={`badge ${wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`}>{t(wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')}</span> : <span className="badge src-estimate">{t('workload.badge.uncalibrated')}</span>}
       </h3>
       <p className="workload-run-basis">{t('workload.sim.calibrationScope',{rack:gpuRack.name})}</p>
 
@@ -1423,7 +1498,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
           {wl.calibration.conditions && <div className="hint" style={{ fontSize: 11.5 }}>{wl.calibration.conditions}</div>}
           {wl.calibration.transfer && <div className="hint" style={{ fontSize: 11.5 }}>{t('workload.cal.transferLabel')}: {wl.calibration.transfer}</div>}
           {wl.calibration.warnings?.map((w, i) => <div key={i} className="hint" style={{ fontSize: 11.5 }}><StatusIcon severity="warning" /> {w}</div>)}
-          {!training && wa && Number(wa.details?.calibrationApplied ?? 0) === 0 && <div className="hint" style={{ marginTop: 4 }}><StatusIcon severity="warning" /> {t('workload.res.staleCalibration')}</div>}
+          {wa && Number(wa.details?.calibrationApplied ?? 0) === 0 && <div className="hint" style={{ marginTop: 4 }}><StatusIcon severity="warning" /> {t('workload.res.staleCalibration')}</div>}
         </div>
       )}
 

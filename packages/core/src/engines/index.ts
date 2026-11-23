@@ -1,3 +1,4 @@
+import type { InferenceXBaseline } from '../workload/inferencex.ts';
 // Analysis engines (space, network & cabling, cooling, power, cost/BOM, schedule, workload, validation).
 import type {
   CoolingAnalysis,
@@ -29,6 +30,7 @@ import { analyzePowerPaths } from './powerPaths.ts';
 import { interHallGeometry } from './interHall.ts';
 import { analyzeMaxQ } from './maxq.ts';
 import { compareCoolingTopologies } from './coolingTopology.ts';
+import { workloadClusterPeers } from './workloadScope.ts';
 
 export { buildContext, type Ctx, type Placed } from './context.ts';
 export { FABRIC_LABEL, FABRIC_SWITCH, FABRIC_TECH_FACTOR, cableLengthM, chooseCable, commEfficiency, railsFor, sizeFabric, type FabricPlan, type FabricKey, type NetworkResult } from './network.ts';
@@ -49,6 +51,7 @@ export { analyzeInferenceTraffic, analyzeTraffic, type TrafficInput } from './tr
 export { analyzePlacement, type PlacementInput } from './placement.ts';
 // v2 2차 contract exports (T2 cluster/eta/links/ipplan · T3 powerPaths/maxq · T4 coolingTopology)
 export * from './cluster.ts';
+export { workloadClusterId, workloadClusterPeers, workloadPlatform, workloadPool } from './workloadScope.ts';
 export * from './eta.ts';
 export * from './links.ts';
 export * from './ipplan.ts';
@@ -67,34 +70,29 @@ function withProjectCatalog<T>(project: Project, fn: () => T): T {
   return withCatalog(resolveCatalog(project), fn);
 }
 
-function pipeline(project: Project) {
+function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline) {
   const ctx = buildContext(project);
   const space = analyzeSpaceCtx(ctx);
   const network = analyzeNetworkCtx(ctx);
   const cooling = analyzeCoolingCtx(ctx, network);
   const power = analyzePowerCtx(ctx, network, cooling);
-  // Traffic runs before workload simulation so its measured/derived communication efficiency can feed the selected scenario.
-  // The user may explicitly select a training or inference blueprint; otherwise retain the training-first default for old projects.
-  const eligible = project.workloads.filter((w) => w.training || w.inference);
+  // Each workload uses its own traffic estimate. The network panel can display one estimate or their aggregate.
+  const eligible = project.workloads.filter(w => w.kind === 'llm-inference' ? !!w.inference : w.kind !== 'hpc-simulation' && !!w.training)
+    .map(w => analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, w), w));
   const aggregateSelected = project.network.trafficWorkloadId === AGGREGATE_TRAFFIC_ID
     || (!project.network.trafficWorkloadId && eligible.length > 1);
   const selected = eligible.find((w) => w.id === project.network.trafficWorkloadId)
-    ?? eligible.find((w) => w.training)
-    ?? eligible.find((w) => w.inference);
-  // Σ gpuShare > 1 → the traffic engine sees the same proportionally scaled share as workload.ts.
+    ?? eligible.find(w => w.kind !== 'llm-inference')
+    ?? eligible.find(w => w.kind === 'llm-inference');
+  const trafficByWorkload = new Map(eligible.flatMap(workload => {
+    const report = analyzeTraffic({ project, workload, ctx, network });
+    return report ? [[workload.id, report] as const] : [];
+  }));
   const traffic = aggregateSelected
-    ? analyzeAggregateTraffic({ project, workloads: eligible.map((w) => analysedBlueprint(project.workloads, w)), ctx, network })
-    : selected ? analyzeTraffic({ project, workload: analysedBlueprint(project.workloads, selected), ctx, network }) : undefined;
+    ? analyzeAggregateTraffic({ project, workloads: eligible, ctx, network, reports: trafficByWorkload })
+    : selected && trafficByWorkload.get(selected.id);
   if (traffic) network.analysis.traffic = traffic;
-  // The aggregate is a presentation/sizing view. Each workload still receives its own traffic report so step time,
-  // inference capacity and communication efficiency never inherit an unrelated facility-average scalar.
-  const trafficByWorkload = aggregateSelected
-    ? new Map(eligible.map((w) => {
-      const analysed = analysedBlueprint(project.workloads, w);
-      return [w.id, analyzeTraffic({ project, workload: analysed, ctx, network })] as const;
-    }).filter((pair): pair is readonly [string, NonNullable<(typeof pair)[1]>] => !!pair[1]))
-    : undefined;
-  const workloads = analyzeWorkloadsCtx(ctx, network, power, trafficByWorkload);
+  const workloads = analyzeWorkloadsCtx(ctx, network, power, trafficByWorkload, benchmarkBaseline);
   const cost = analyzeCostCtx(ctx, { network, cooling, power });
   const schedule = analyzeScheduleCtx(ctx, { network, cooling, power });
   const placement = analyzePlacement({ project, ctx, network });
@@ -102,12 +100,12 @@ function pipeline(project: Project) {
   return { ctx, space, network, cooling, power, workloads, cost, schedule };
 }
 
-export function analyzeProject(project: Project): ProjectAnalysis {
-  return withProjectCatalog(project, () => analyzeProjectInner(project));
+export function analyzeProject(project: Project, benchmarkBaseline?: InferenceXBaseline): ProjectAnalysis {
+  return withProjectCatalog(project, () => analyzeProjectInner(project, benchmarkBaseline));
 }
 
-function analyzeProjectInner(project: Project): ProjectAnalysis {
-  const p = pipeline(project);
+function analyzeProjectInner(project: Project, benchmarkBaseline?: InferenceXBaseline): ProjectAnalysis {
+  const p = pipeline(project, benchmarkBaseline);
   const issues = validateProjectCtx(p.ctx, { space: p.space, network: p.network.analysis, cooling: p.cooling, power: p.power, schedule: p.schedule, cost: p.cost, workloads: p.workloads });
   for (const row of p.network.analysis.cablePlan?.rows ?? []) if (row.state === 'conflict') issues.push({
     id: `cable-edit-${row.connectionKey}`, domain: 'network', severity: 'error', refs: [row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId],
@@ -187,20 +185,27 @@ export function analyzeSchedule(project: Project): ScheduleAnalysis {
   return withProjectCatalog(project, () => pipeline(project).schedule);
 }
 
-export function analyzeWorkloads(project: Project): WorkloadAnalysis[] {
-  return withProjectCatalog(project, () => pipeline(project).workloads);
+export function analyzeWorkloads(project: Project, benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis[] {
+  return withProjectCatalog(project, () => pipeline(project, benchmarkBaseline).workloads);
 }
 
 /** Simulate one blueprint (possibly not yet saved in the project) against the project's cluster. */
-export function analyzeWorkload(project: Project, workload: WorkloadBlueprint): WorkloadAnalysis {
+export function analyzeWorkload(project: Project, workload: WorkloadBlueprint, benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis {
+  return analyzeWorkloadScenarios(project, [workload], benchmarkBaseline)[0];
+}
+
+/** Evaluate alternatives on the same physical layout without applying them to the project. */
+export function analyzeWorkloadScenarios(project: Project, alternatives: WorkloadBlueprint[], benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis[] {
   return withProjectCatalog(project, () => {
     const ctx = buildContext(project);
     const net = analyzeNetworkCtx(ctx);
     const power = analyzePowerCtx(ctx, net, analyzeCoolingCtx(ctx, net));
-    // v2 (S2): same effective efficiency the pipeline would use for this blueprint
-    const traffic = workload.training ? analyzeTraffic({ project, workload, ctx, network: net }) : undefined;
-    if (traffic) net.analysis.traffic = traffic;
-    return simulateWorkload(workload, workloadEnv(ctx, net, power));
+    return alternatives.map(candidate => {
+      const jobs = [...project.workloads.filter(workload => workload.id !== candidate.id), candidate];
+      const workload = analysedBlueprint(workloadClusterPeers(jobs, net.analysis, candidate), candidate);
+      const traffic = analyzeTraffic({ project, workload, ctx, network: net });
+      return simulateWorkload(workload, workloadEnv(ctx, net, power, workload, traffic, benchmarkBaseline));
+    });
   });
 }
 
@@ -281,10 +286,10 @@ function compareFabricsInner(project: Project, fabrics: FabricTech[]): FabricCom
     const spineSw = plan?.spineSw ?? plan?.sw; // DDC fabrics price NCP leaves and NCF spines separately
     const networkCapexUSD = (plan ? plan.leaves * itemPriceUSD(variant, plan.sw) + (plan.spines + plan.cores) * itemPriceUSD(variant, spineSw!) : 0) + cableUSD;
     // v2 (S2): the same traffic report the main pipeline uses, so the table's train days match the workload panel
-    const trainingEff = training ? analysedBlueprint(project.workloads, training) : undefined; // v2 2차 (T6): scaled share when Σ > 1
+    const trainingEff = training ? analysedBlueprint(workloadClusterPeers(project.workloads, net.analysis, training), training) : undefined;
     const traffic = trainingEff ? analyzeTraffic({ project: variant, workload: trainingEff, ctx, network: net }) : undefined;
     if (traffic) net.analysis.traffic = traffic;
-    const wl = trainingEff ? simulateWorkload(trainingEff, workloadEnv(ctx, net, { pue })) : undefined;
+    const wl = trainingEff ? simulateWorkload(trainingEff, workloadEnv(ctx, net, { pue }, trainingEff, traffic)) : undefined;
     return {
       fabric,
       label: FABRIC_LABEL[fabric],

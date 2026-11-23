@@ -1,4 +1,7 @@
-import type { BenchmarkRow, CatalogItem, InferencePrefixCacheTrace, WorkloadBlueprint } from '../model/types.ts';
+import type { InferenceXRegressionModel } from './inferencexRegression.ts';
+import { inferenceParallelismFor, inferenceReplicaGpus } from './inference.ts';
+import { presetModifiedFields } from './presets.ts';
+import type { BenchmarkRow, CatalogItem, InferenceParallelism, InferencePrefixCacheTrace, WorkloadBlueprint } from '../model/types.ts';
 
 /** Exact model-name bridge to the public InferenceX API. Deliberately omit look-alike model generations. */
 export const INFERENCEX_MODELS: Readonly<Record<string, string>> = {
@@ -45,6 +48,53 @@ export interface InferenceXPublicRow {
   power_invalid_reasons?: unknown;
   date?: string;
   run_url?: string;
+}
+
+export interface InferenceXBaseline {
+  regression?: { trainedAt: string; model: InferenceXRegressionModel };
+  datasets: Record<string, { rows: InferenceXPublicRow[]; agenticRows?: InferenceXPublicRow[]; fetchedAt: string; sourceUrl: string }>;
+}
+
+/** Retain the fields used by simulation and cross-model validation from official public CI reports. */
+export function inferenceXBaselineRows(payload: unknown, kind: 'single_turn' | 'agentic_traces' = 'single_turn'): InferenceXPublicRow[] {
+  if (!Array.isArray(payload)) return [];
+  return payload.flatMap((value: unknown) => {
+    if (!value || typeof value !== 'object') return [];
+    const row = value as InferenceXPublicRow;
+    if (row.benchmark_type !== kind || typeof row.run_url !== 'string'
+      || !/^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/actions\/runs\/\d+(?:\/|$)/.test(row.run_url)
+      || typeof row.hardware !== 'string' || !row.metrics || typeof row.metrics !== 'object') return [];
+    const metrics = Object.fromEntries(Object.entries(row.metrics).filter(([key, v]) =>
+      /^(?:p99_(?:ttft|tpot)|median_(?:ttft|tpot|intvty|interactivity)|[a-z_]*cache_hit[a-z_]*|output_(?:tput|throughput)_per_gpu)$/.test(key) && number(v) !== undefined));
+    if (kind === 'single_turn' && !(Number(metrics.output_tput_per_gpu ?? metrics.output_throughput_per_gpu) > 0)) return [];
+    const { id, hardware, framework, model, precision, spec_method, disagg, prefill_tp, prefill_ep, prefill_dp_attention,
+      prefill_num_workers, decode_tp, decode_ep, decode_dp_attention, decode_num_workers, num_prefill_gpu, num_decode_gpu,
+      benchmark_type, isl, osl, conc, offload_mode, image, recipe_fingerprint, date, run_url } = row;
+    return [{ id, hardware, framework, model, precision, spec_method, disagg, prefill_tp, prefill_ep, prefill_dp_attention,
+      prefill_num_workers, decode_tp, decode_ep, decode_dp_attention, decode_num_workers, num_prefill_gpu, num_decode_gpu,
+      benchmark_type, isl, osl, conc, offload_mode, image, recipe_fingerprint, date, run_url, metrics }];
+  });
+}
+
+export interface InferenceXSimulationBasis {
+  sourceUrl: string;
+  runUrl: string;
+  fetchedAt: string;
+  measuredAt?: string;
+  inputTokens: number;
+  outputTokens: number;
+  measuredGpus: number;
+  points: number;
+  ttftP99Ms: number;
+  tpotP99Ms: number;
+  decodeTokensPerSecPerGpu: number;
+  lowerDecodeTokensPerSecPerGpu: number;
+  upperDecodeTokensPerSecPerGpu: number;
+  prefillRequestsPerSecPerGpu?: number;
+  prefillToDecodeRatio?: number;
+  exactTokenShape: boolean;
+  outsideMeasuredScale?: boolean;
+  latencyCurve: { outputTokensPerSecPerGpu: number; ttftMs: number; tpotMs: number }[];
 }
 
 /** JSON payload emitted by InferenceX-app MCP `get_latest_benchmarks` or `query_sql`. */
@@ -122,6 +172,7 @@ export function inferenceXApiUrl(model: string, sequence?: 'agentic-traces'): st
 
 export function inferenceXHardwareKey(gpuModel: string | undefined): string | undefined {
   const s = gpuModel?.toLowerCase() ?? '';
+  if (/rubin|vr200/.test(s)) return 'vr200';
   if (/mi355x/.test(s)) return 'mi355x';
   if (/mi325x/.test(s)) return 'mi325x';
   if (/mi300x/.test(s)) return 'mi300x';
@@ -134,6 +185,10 @@ export function inferenceXHardwareKey(gpuModel: string | undefined): string | un
   return undefined;
 }
 
+export function inferenceXRackHardwareKey(rack: CatalogItem): string | undefined {
+  return inferenceXHardwareKey(rack.name) ?? inferenceXHardwareKey(rack.compute?.gpuModel);
+}
+
 const acceleratorName = (hardware: string) => {
   const h = hardware.toLowerCase();
   if (h === 'mi355x') return 'AMD Instinct MI355X';
@@ -142,6 +197,7 @@ const acceleratorName = (hardware: string) => {
   if (h === 'gb300') return 'NVIDIA GB300 NVL72';
   if (h === 'gb200') return 'NVIDIA GB200 NVL72';
   if (h === 'b300') return 'NVIDIA B300';
+  if (h === 'vr200') return 'NVIDIA Vera Rubin NVL72';
   if (h === 'b200') return 'NVIDIA B200';
   if (h === 'h200') return 'NVIDIA H200';
   if (h === 'h100') return 'NVIDIA H100';
@@ -175,6 +231,103 @@ function physicalGpuCount(row: InferenceXPublicRow): number | null {
   // Aggregated runs expose the same pool in both columns; do not double count it.
   const n = row.disagg ? p + d : Math.max(p, d);
   return n > 0 ? n : null;
+}
+
+/** Select observed SLO-compliant throughput at the same hardware and stage topology. */
+export function assessInferenceXSimulation(baseline: InferenceXBaseline | undefined, w: WorkloadBlueprint, rack: CatalogItem, gpus: number):
+  { basis?: InferenceXSimulationBasis; sloUnverified?: true } {
+  const dataset = w.presetId && baseline?.datasets[w.presetId];
+  const inf = w.inference;
+  const gpu = rack.compute;
+  if (!dataset || !inf || !gpu || presetModifiedFields(w).length || inf.cachedPrefixTokens || inf.prefixCacheTrace
+    || (inf.kvPrecision && inf.kvPrecision !== 'fp8')) return {};
+  const hardware = inferenceXRackHardwareKey(rack);
+  if (!hardware || (hardware === 'vr200' && gpu.scaleUp.domainSize !== 72)) return {};
+  const decode = inferenceParallelismFor(inf, inf.disaggregated ? 'decode' : 'aggregated');
+  const prefill = inf.disaggregated ? inferenceParallelismFor(inf, 'prefill') : decode;
+  const sameStage = (stage: InferenceParallelism, tp: number | undefined, ep: number | undefined) =>
+    stage.tp === tp && stage.ep === ep && stage.pp === 1 && stage.cp === 1
+      && (stage.expertMapping !== 'orthogonal' || stage.tp === 1 || stage.ep === 1);
+  const decodeGpus = inferenceReplicaGpus(decode);
+  const prefillGpus = inferenceReplicaGpus(prefill);
+  const curves = new Map<string, Array<{ row: InferenceXPublicRow; distance: number; physical: number; output: number; ttft: number; tpot: number }>>();
+  for (const row of dataset.rows) {
+    if (row.hardware !== hardware || apiPrecision(row.precision) !== (inf.weightPrecision ?? 'fp8') || typeof row.disagg !== 'boolean' || row.disagg !== !!inf.disaggregated
+      || (row.spec_method && row.spec_method !== 'none') || (row.offload_mode && !['off', 'none'].includes(row.offload_mode))
+      || row.decode_dp_attention || row.prefill_dp_attention
+      || !sameStage(decode, row.decode_tp ?? row.prefill_tp, row.decode_ep ?? row.prefill_ep)
+      || (inf.disaggregated && !sameStage(prefill, row.prefill_tp, row.prefill_ep))) continue;
+    const physical = physicalGpuCount(row);
+    const ttft = (metric(row, 'p99_ttft') ?? 0) * 1000;
+    const tpot = (metric(row, 'p99_tpot') ?? 0) * 1000;
+    const output = metric(row, 'output_tput_per_gpu', 'output_throughput_per_gpu') ?? 0;
+    if (!row.run_url || !(row.isl && row.isl > 0) || !(row.osl && row.osl > 0) || !physical
+      || !(output > 0 && ttft > 0 && tpot > 0)
+      || (row.num_decode_gpu ?? row.num_prefill_gpu ?? 0) % decodeGpus !== 0
+      || (inf.disaggregated && (!(row.num_prefill_gpu && row.num_decode_gpu) || row.num_prefill_gpu % prefillGpus !== 0))) continue;
+    const inputDistance = Math.abs(Math.log2(row.isl / inf.inputTokens));
+    const outputDistance = Math.abs(Math.log2(row.osl / inf.outputTokens));
+    if (Math.max(inputDistance, outputDistance) > 1) continue;
+    const distance = inputDistance + outputDistance + 0.35 * Math.abs(Math.log2(physical / gpus));
+    const key = [row.framework, row.image, row.recipe_fingerprint, row.isl, row.osl, row.num_prefill_gpu, row.num_decode_gpu].join('|');
+    const curve = curves.get(key) ?? [];
+    curve.push({ row, distance, physical, output, ttft, tpot });
+    curves.set(key, curve);
+  }
+  const comparable = [...curves.values()].map(points => ({
+    points, distance: points[0].distance, physical: points[0].physical,
+  })).sort((a, b) => a.distance - b.distance);
+  if (!comparable.length) return {};
+  const atMeasuredScale = comparable.filter(curve => curve.physical / gpus <= 4 && gpus / curve.physical <= 4);
+  const outsideMeasuredScale = !atMeasuredScale.length;
+  const pool = outsideMeasuredScale ? comparable : atMeasuredScale;
+  // Choose the evidence neighborhood before applying the latency limits. Tightening an SLO
+  // can reduce each curve's supported rate, but cannot remove a slow curve from the median.
+  const local = pool.filter(curve => curve.distance <= pool[0].distance + 0.5).slice(0, 4);
+  const passes = local.map(({ points }) => points
+    .filter(point => point.ttft <= inf.ttftSloMs && point.tpot <= inf.tpotSloMs)
+    .sort((a, b) => b.output - a.output));
+  const centre = median(passes.map(points => points[0]?.output ?? 0));
+  if (!(centre > 0)) return { sloUnverified: true };
+  const qualifying = passes.flatMap(points => points.length ? [{ ...points[0], points }] : []);
+  const point = qualifying.filter(candidate => candidate.output >= centre).sort((a, b) => a.output - b.output)[0];
+  const perPrefill = inf.disaggregated ? qualifying.map(({ row, output }) => output * row.num_decode_gpu! / row.osl! / row.num_prefill_gpu! * (row.isl! / inf.inputTokens)) : [];
+  const exactTokenShape = point.row.isl === inf.inputTokens && point.row.osl === inf.outputTokens;
+  const allowance = outsideMeasuredScale ? 2 : exactTokenShape ? 1.2 : 1.35;
+  const latencyCurve = point.points.map(({ output, ttft, tpot }) => ({
+    outputTokensPerSecPerGpu: output, ttftMs: ttft, tpotMs: tpot,
+  })).sort((a, b) => a.outputTokensPerSecPerGpu - b.outputTokensPerSecPerGpu);
+  return { basis: {
+    sourceUrl: dataset.sourceUrl, runUrl: point.row.run_url!, fetchedAt: dataset.fetchedAt, measuredAt: point.row.date,
+    inputTokens: point.row.isl!, outputTokens: point.row.osl!, measuredGpus: point.physical, points: local.length,
+    ttftP99Ms: point.ttft, tpotP99Ms: point.tpot, decodeTokensPerSecPerGpu: centre,
+    lowerDecodeTokensPerSecPerGpu: Math.min(...passes.map(points => points[0]?.output ?? 0), centre / allowance),
+    upperDecodeTokensPerSecPerGpu: Math.max(...passes.map(points => points[0]?.output ?? 0), centre * allowance),
+    prefillRequestsPerSecPerGpu: perPrefill.length ? median(perPrefill) : undefined,
+    prefillToDecodeRatio: inf.disaggregated ? point.row.num_prefill_gpu! / point.row.num_decode_gpu! : undefined,
+    exactTokenShape, latencyCurve, outsideMeasuredScale,
+  } };
+}
+
+export function inferenceXSimulationBasis(baseline: InferenceXBaseline | undefined, w: WorkloadBlueprint, rack: CatalogItem, gpus: number): InferenceXSimulationBasis | undefined {
+  return assessInferenceXSimulation(baseline, w, rack, gpus).basis;
+}
+
+/** Interpolate p99 latency inside the measured load interval at the same sequence shape. */
+export function inferenceXLatencies(basis: InferenceXSimulationBasis, outputPerDecodeGpu: number, prefillToDecodeRatio: number) {
+  if (basis.outsideMeasuredScale || !basis.exactTokenShape || basis.latencyCurve.length < 2) return undefined;
+  if (basis.prefillToDecodeRatio && Math.abs(Math.log(prefillToDecodeRatio / basis.prefillToDecodeRatio)) > Math.log(1.25)) return undefined;
+  const upperIndex = basis.latencyCurve.findIndex(point => point.outputTokensPerSecPerGpu >= outputPerDecodeGpu - 1e-8);
+  if (upperIndex < 0) return undefined;
+  const upper = basis.latencyCurve[upperIndex];
+  if (upperIndex === 0) return upper; // earliest observed point bounds lower offered load
+  const lower = basis.latencyCurve[upperIndex - 1];
+  const fraction = Math.max(0, Math.min(1, (outputPerDecodeGpu - lower.outputTokensPerSecPerGpu) /
+    (upper.outputTokensPerSecPerGpu - lower.outputTokensPerSecPerGpu)));
+  return {
+    ttftMs: lower.ttftMs + fraction * (upper.ttftMs - lower.ttftMs),
+    tpotMs: lower.tpotMs + fraction * (upper.tpotMs - lower.tpotMs),
+  };
 }
 
 function parallelism(row: InferenceXPublicRow): string {
@@ -233,7 +386,7 @@ function toBenchmark(row: InferenceXPublicRow, presetId: string, publicModel: st
 
 function score(row: InferenceXPublicRow, match: InferenceXMatch): number {
   const inf = match.inference;
-  const wantedHardware = inferenceXHardwareKey(match.gpuRack.compute?.gpuModel);
+  const wantedHardware = inferenceXRackHardwareKey(match.gpuRack);
   const rowHardware = row.hardware?.toLowerCase();
   let s = wantedHardware && rowHardware === wantedHardware ? 0 : 120;
   if (!!row.disagg !== !!inf.disaggregated) s += 45;
@@ -527,7 +680,7 @@ export function predictInferenceXPerformance(rows: InferenceXPublicRow[], match:
   if (!publicModel) return undefined;
   const target = targetFor(match);
   const wantedPrecision = apiPrecision(match.inference.weightPrecision ?? 'fp8');
-  const wantedHardware = inferenceXHardwareKey(match.gpuRack.compute?.gpuModel);
+  const wantedHardware = inferenceXRackHardwareKey(match.gpuRack);
   const all = measuredConditions(rows, publicModel);
   const hardwareKeys = new Set(all.map((point) => point.hardware));
   if (wantedHardware) hardwareKeys.add(wantedHardware);
@@ -757,7 +910,7 @@ function shapeDistance(isl: number, osl: number, target: PredictionTarget): numb
 /** Build measured aggregated and P/D Pareto envelopes for the placed GPU and closest available request shape. */
 export function inferenceXPerformanceCurves(rows: InferenceXPublicRow[], match: InferenceXMatch): InferenceXPerformanceCurveReport | undefined {
   const publicModel = inferenceXModelName(match.presetId);
-  const hardware = inferenceXHardwareKey(match.gpuRack.compute?.gpuModel);
+  const hardware = inferenceXRackHardwareKey(match.gpuRack);
   const precision = apiPrecision(match.inference.weightPrecision ?? 'fp8');
   if (!publicModel || !hardware || !precision) return undefined;
   const target = targetFor(match);
@@ -944,7 +1097,7 @@ function toCacheBenchmark(row: InferenceXPublicRow, publicModel: string): Infere
 }
 
 function cacheScore(row: InferenceXPublicRow, match: InferenceXMatch): number {
-  const wantedHardware = inferenceXHardwareKey(match.gpuRack.compute?.gpuModel);
+  const wantedHardware = inferenceXRackHardwareKey(match.gpuRack);
   let score = wantedHardware && row.hardware?.toLowerCase() === wantedHardware ? 0 : 120;
   if (!!row.disagg !== !!match.inference.disaggregated) score += 45;
   const wantedPrecision = apiPrecision(match.inference.weightPrecision);

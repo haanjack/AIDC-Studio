@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -6,7 +6,8 @@ import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import releaseManifest from '../../../package.json' with { type: 'json' };
 import { termRe } from '../../../packages/core/test/guard-terms.ts';
-import type { Project } from '../../../packages/core/src/index.ts';
+import { applyModelPreset, createGpuExampleProject, findModelPreset, type InferenceXBaseline, type Project } from '../../../packages/core/src/index.ts';
+import { inferenceXBaselineFile } from '../src/inferencexBaseline.ts';
 import { buildServer } from '../src/app.ts';
 
 let app: FastifyInstance;
@@ -184,4 +185,53 @@ describe('exports', () => {
     const res = await app.inject({ method: 'POST', url: '/api/export/fbx', payload: { project: p } });
     expect(res.statusCode).toBe(400);
   });
+});
+
+it('uses an atomically imported InferenceX snapshot on the next analysis request', async () => {
+  const project = createGpuExampleProject('mi355x', 128);
+  const job = project.workloads[0];
+  job.kind = 'llm-inference';
+  job.presetId = 'deepseek-r1';
+  job.model = applyModelPreset(job.model, findModelPreset(job.presetId)!);
+  delete job.calibration;
+  job.gpuShare = .25;
+  job.inference = {
+    requestsPerSec: 10, inputTokens: 1024, outputTokens: 1024, ttftSloMs: 1000, tpotSloMs: 40,
+    disaggregated: false, weightPrecision: 'fp8',
+    parallelism: { tp: 8, ep: 1, pp: 1, cp: 1 },
+  };
+  project.workloads = [job];
+  const before = await app.inject({ method: 'POST', url: '/api/analyze', payload: project });
+  expect(before.statusCode).toBe(200);
+  expect(before.json().workloads[0].inferenceXBasis).toBeUndefined();
+  const sync = async (revision?: string) => {
+    const response = await app.inject({ method: 'GET', url: '/api/inferencex/baseline/sync', query: revision ? { revision } : {} });
+    expect(response.statusCode).toBe(200);
+    return response.json<{ revision: string; baseline?: InferenceXBaseline }>();
+  };
+  const initial = await sync();
+  expect(initial.baseline).toEqual({ datasets: {} });
+  const dataset: InferenceXBaseline = { datasets: { 'deepseek-r1': {
+    fetchedAt: '2026-11-23', sourceUrl: 'https://inferencex.semianalysis.com/api/v1/benchmarks?model=DeepSeek-R1-0528',
+    rows: [{
+      hardware: 'mi355x', precision: 'fp8', disagg: false, decode_tp: 8, decode_ep: 1,
+      num_decode_gpu: 32, isl: 1024, osl: 1024, run_url: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/1',
+      metrics: { output_tput_per_gpu: 250, p99_ttft: .7, p99_tpot: .015 },
+    }],
+  } } };
+  const file = inferenceXBaselineFile(join(dir, 'projects'));
+  await mkdir(join(dir, 'projects', '.inferencex'), { recursive: true });
+  await writeFile(file + '.tmp', JSON.stringify(dataset));
+  await rename(file + '.tmp', file);
+  try {
+    const after = await app.inject({ method: 'POST', url: '/api/analyze', payload: project });
+    expect(after.statusCode).toBe(200);
+    expect(after.json().workloads[0].inferenceXBasis).toMatchObject({ decodeTokensPerSecPerGpu: 250 });
+    const updated = await sync(initial.revision);
+    expect(updated.revision).not.toBe(initial.revision);
+    expect(updated.baseline).toEqual(dataset);
+    expect(await sync(updated.revision)).toEqual({ revision: updated.revision });
+  } finally {
+    await rm(file);
+  }
 });
