@@ -86,13 +86,15 @@ describe('camera-driven OpenUSD exteriors', () => {
     }
   });
 
-  it('renders GB300 from its installed slots and keeps the XDU2300 reference exterior', () => {
+  it('selects the GB300 reference geometry for the matching rack and keeps the XDU2300 OpenUSD exterior', () => {
     const project = createGpuExampleProject('gb300-nvl72', 72);
     const rackGroup = () => equipmentModelGroups(project.equipment, analyzeProject(project))
       .find(group => group.item.id === 'nvidia-gb300-nvl72');
-    expect(rackGroup()?.reference).toBeUndefined();
+    expect(rackGroup()?.reference?.glb).toBe('nvidia_dgx_gb300_simready.glb');
+    expect(rackGroup()?.reference?.nearUsd).toBeUndefined();
     expect(rackGroup()?.rackMap?.slots.filter(slot => slot.category === 'switch')).toHaveLength(2);
     project.network.scaleOut.accessPlacement = 'switch-racks';
+    expect(rackGroup()?.reference).toBeUndefined();
     expect(rackGroup()?.rackMap?.slots.filter(slot => slot.category === 'switch')).toHaveLength(0);
     const cdu = { ...project.equipment[0], catalogId: 'vertiv-xdu2300' };
     expect(equipmentModelGroups([cdu], null)[0].reference?.nearUsd).toBe('vertiv_xdu2300_near.usdc.gz');

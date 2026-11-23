@@ -58,6 +58,11 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     cost: { capexUSD: 3_900_000, installHours: 60, leadTimeWeeks: 26 },
     asset: {
       glb: 'generic_rack_eia48_dlc.glb',
+      referenceExterior: {
+        glb: 'nvidia_dgx_gb300_simready.glb',
+        switchCatalogId: 'nvidia-sn2201',
+        switchCount: 2,
+      },
       usd: 'usd/Generic/generic_rack_eia48_dlc.usd',
       color: '#3a3f44',
     },

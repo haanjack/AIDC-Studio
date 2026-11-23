@@ -4,7 +4,7 @@
 
 [한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/d296381e-a1b6-48e6-9c48-fdd42ad22da1
+https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
 The demo compares AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72 and Vera Rubin NVL72 at a fixed camera angle. It follows an AMD Instinct MI355X hall from a 512-GPU layout through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers.
 
@@ -86,7 +86,7 @@ The release checks exercise both Linux packages after extraction. The publicatio
 
 ## Third-party content and provenance
 
-Catalogue entries distinguish public specifications, announced values and planning estimates. Most 2D and 3D assets were created for AIDC Studio. The GB300 rack view follows the installed tray and switch layout. The Vertiv XDU2300 CDU uses a manufacturer SimReady exterior adapted under CC BY 4.0. The XDU2300 connects the hall piping to the manufacturer’s top flanges, and the hydraulic study uses Vertiv’s published dual-pump operating point. [Asset credits](apps/web/public/assets/CREDITS.json) · [Trademark notices](TRADEMARKS.md)
+Catalogue entries distinguish public specifications, announced values and planning estimates. Most 2D and 3D assets were created for AIDC Studio. The reference GB300 rack uses a web model derived from NVIDIA’s SimReady OpenUSD geometry. Custom switch layouts use the installed rack slots. The Vertiv XDU2300 CDU uses a manufacturer SimReady exterior adapted under CC BY 4.0. The XDU2300 connects the hall piping to the manufacturer’s top flanges, and the hydraulic study uses Vertiv’s published dual-pump operating point. [Asset credits](apps/web/public/assets/CREDITS.json) · [Trademark notices](TRADEMARKS.md)
 
 [NVIDIA’s Omniverse facility design article](https://blogs.nvidia.com/blog/omniverse-dsx-blueprint/) is a visual reference for the engine guides. [SemiAnalysis InferenceX](https://inferencex.semianalysis.com/) provides benchmark provenance. Model matching and estimation are independent work. [InferenceX benchmark repository](https://github.com/SemiAnalysisAI/InferenceX)
 

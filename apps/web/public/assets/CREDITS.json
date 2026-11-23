@@ -709,11 +709,11 @@
       "payloadSha256": "c4ef7141b1ed313ce6f571cc04144efcfcd5b34d7978f4d7bc22d832b807f873",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sha256": "f7a95f061e5fb4733ce5448bd5d3eb11b85ac9f2f2adf2412690879be37f7c74",
-      "bytes": 6611288,
-      "generator": "tools/asset-pipeline/usd_to_glb.py with gb300-simready.json",
+      "sha256": "535b7ea687cfa094aed797c309968e1779998c4772d649b544e58cc8a60a9380",
+      "bytes": 16164560,
+      "generator": "tools/asset-pipeline/gb300_exterior.py",
       "modified": true,
-      "modifications": "Converted from OpenUSD to GLB, simplified and reoriented, with materials adjusted for web lighting"
+      "modifications": "Reconstructed a closed GLB exterior from OpenUSD depth and colour samples. Small grille and connector details are represented in textures."
     },
     {
       "path": "models/nvidia_dgx_gb300_simready_lod1.glb",
@@ -729,11 +729,11 @@
       "payloadSha256": "c4ef7141b1ed313ce6f571cc04144efcfcd5b34d7978f4d7bc22d832b807f873",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sha256": "32b2c4fbdbd5cee7204ac9713f535750b2e684181f73b7d9a663b8c9af042256",
-      "bytes": 1405556,
-      "generator": "tools/asset-pipeline/usd_to_glb.py with gb300-simready.json",
+      "sha256": "849b71b4eb1c39eaa9017119a158a6b113e9b13faf06789a51d6f4c0b35011c6",
+      "bytes": 1233400,
+      "generator": "tools/asset-pipeline/gb300_exterior.py",
       "modified": true,
-      "modifications": "Converted from OpenUSD to GLB, simplified and reoriented, with materials adjusted for web lighting"
+      "modifications": "Reconstructed a closed GLB exterior from OpenUSD depth and colour samples. Small grille and connector details are represented in textures."
     },
     {
       "path": "models/nvidia_dgx_gb300_near.usdc.gz",

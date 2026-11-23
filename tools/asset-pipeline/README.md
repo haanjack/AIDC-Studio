@@ -4,6 +4,18 @@ Builds the web viewer's assets from sources the project owns or that are openly 
 (the former conversion steps for the NVIDIA reference blueprint content pack — USD model table, CGNS CFD resampling, bundled HDR — were removed on 2026-09-15; see
 `docs/research/neutral-N1a.md`). Every shipped file is listed with its licence in `apps/web/public/assets/CREDITS.json`.
 
+## NVIDIA DGX GB300 exterior
+
+`gb300_exterior.py` builds both browser GLBs from the pinned NVIDIA OpenUSD source listed in the asset credits.
+Install `moderngl` and `scikit-image` alongside the standard pipeline dependencies. The conversion uses an EGL context.
+Pass the folder that contains NVIDIA's `GB300` directory to `--root`.
+
+```sh
+python tools/asset-pipeline/gb300_exterior.py --root /path/to/source --models apps/web/public/assets/models
+```
+
+The model uses a closed exterior reconstructed from the CAD surfaces. The texture maps carry small connector and grille details.
+
 ## Setup
 
 ```bash
