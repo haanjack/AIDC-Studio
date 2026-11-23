@@ -1,13 +1,15 @@
 import type { InferenceParallelism, Project, WorkloadAnalysis, WorkloadBlueprint } from '../model/types.ts';
+import type { InferenceXBaseline } from '../workload/inferencex.ts';
 import { inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus, normalizeInferenceParallelism } from '../workload/inference.ts';
-import { predictInferenceXRegression, type InferenceXRegressionModel, type InferenceXRegressionPrediction } from '../workload/inferencexRegression.ts';
+import { inferenceXRegressionForBaseline, type InferenceXRegressionModel, type InferenceXRegressionPrediction } from '../workload/inferencexRegression.ts';
 import { analyzeCoolingCtx } from './cooling.ts';
 import { buildContext } from './context.ts';
 import { analyzeNetworkCtx } from './network.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
-import { analysedBlueprint, simulateInference, workloadEnv } from './workload.ts';
-import type { InferenceTopologyPatch } from '../workload/apply.ts';
+import { analysedBlueprint, simulateWorkload, workloadEnv } from './workload.ts';
+import { applyWorkloadPatch, type InferenceTopologyPatch } from '../workload/apply.ts';
+import { workloadClusterPeers } from './workloadScope.ts';
 
 export interface InferenceWorkloadParetoPoint {
   id: string;
@@ -29,7 +31,11 @@ export interface InferenceWorkloadParetoPoint {
   meetsCurrentSlo: boolean;
   selectedTopology: boolean;
   calibrated: boolean;
+  inferenceXBasis?: WorkloadAnalysis['inferenceXBasis'];
+  inferenceXEvidence?: WorkloadAnalysis['inferenceXEvidence'];
+  networkReadiness?: WorkloadAnalysis['networkReadiness'];
   regression?: InferenceXRegressionPrediction;
+  applied?: Pick<WorkloadAnalysis, 'servedRequestsPerSec' | 'maxRequestsPerSec' | 'ttftMs' | 'tpotMs' | 'inferenceXEvidence' | 'networkReadiness'>;
   networkLimited: boolean;
   usedGpus: number;
   allocatedGpus: number;
@@ -135,28 +141,24 @@ function paretoFrontier(points: InferenceWorkloadParetoPoint[]): InferenceWorklo
   return frontier.sort((a, b) => a.interactivityTokPerSecPerUser - b.interactivityTokPerSecPerUser);
 }
 
-function sameTopology(a: InferenceParallelism, b: InferenceParallelism): boolean {
-  return topologyKey(normalizeInferenceParallelism({ ...a, dp: undefined })) === topologyKey(normalizeInferenceParallelism({ ...b, dp: undefined }));
-}
-
 /**
  * Sweep the selected workload itself on the placed cluster. Unlike the InferenceX evidence envelope, every point keeps
  * the current model, request shape, cache assumption and precision, then changes serving topology and TPOT target.
  */
-export function analyzeInferenceWorkloadPareto(project: Project, workload: WorkloadBlueprint, regressionModel?: InferenceXRegressionModel): InferenceWorkloadParetoReport | undefined {
+export function analyzeInferenceWorkloadPareto(project: Project, workload: WorkloadBlueprint, regressionModel?: InferenceXRegressionModel, benchmarkBaseline?: InferenceXBaseline): InferenceWorkloadParetoReport | undefined {
   if (!workload.inference) return undefined;
   const ctx = buildContext(project);
   const network = analyzeNetworkCtx(ctx);
   const cooling = analyzeCoolingCtx(ctx, network);
   const power = analyzePowerCtx(ctx, network, cooling);
-  const baseEnv = workloadEnv(ctx, network, power);
+  const baseEnv = workloadEnv(ctx, network, power, workload);
   const rack = baseEnv.gpuRack;
   const compute = rack?.compute;
   if (!rack || !compute) return undefined;
   // Size the pool from the share the rest of the pipeline analyses with — engines/index.ts passes the same
   // analysedBlueprint to the traffic engine. With Σ gpuShare > 1 the stored share is scaled down, so sweeping the
   // raw share made this card contradict the simulation result printed directly above it.
-  const analysed = analysedBlueprint(project.workloads, workload);
+  const analysed = analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, workload), workload);
   const allocatedGpus = Math.floor(Math.max(0, Math.min(1, analysed.gpuShare)) * baseEnv.clusterGpus);
   if (allocatedGpus < 1) return undefined;
 
@@ -177,17 +179,23 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
   const decode = topologyCandidates(workload, 'decode', configuredDecode, allocatedGpus, compute.gpuMemoryGB, compute.scaleUp.domainSize);
 
   const poolFillRequestsPerSec = Math.max(inf.requestsPerSec, 1_000_000);
+  const regression = regressionModel ?? inferenceXRegressionForBaseline(benchmarkBaseline);
+  const simulate = (candidate: WorkloadBlueprint) => {
+    const traffic = analyzeTraffic({ project, workload: candidate, ctx, network });
+    return simulateWorkload(candidate, { ...workloadEnv(ctx, network, power, candidate, traffic, benchmarkBaseline), regressionModel: regression });
+  };
   const run = (
     servingMode: 'aggregated' | 'disaggregated',
     p: InferenceParallelism,
     d: InferenceParallelism,
     target: { tpotSloMs: number; interactivity: number },
     index: number,
+    current = false,
   ): { analysis: WorkloadAnalysis; point?: InferenceWorkloadParetoPoint } => {
     const candidate: WorkloadBlueprint = {
       ...analysed,
       model: { ...workload.model, moe: workload.model.moe ? { ...workload.model.moe } : undefined, mla: workload.model.mla ? { ...workload.model.mla } : undefined },
-      inference: {
+      inference: current ? inf : {
         ...inf,
         // A high offered rate lets the engine fill the placed pool. Network capacity is still derived by dividing
         // offered rate by calculated utilisation, so this does not claim that the demand is achieved.
@@ -199,42 +207,15 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
         decodeParallelism: { ...d, dp: undefined },
       },
     };
-    const traffic = analyzeTraffic({ project, workload: candidate, ctx, network });
-    const candidateNetwork = traffic ? { ...network, analysis: { ...network.analysis, traffic } } : network;
-    const analysis = simulateInference(candidate, workloadEnv(ctx, candidateNetwork, power));
-    const analyticalCapacity = analysis.outputCapacityTokensPerSec;
-    if (!(analyticalCapacity != null && analyticalCapacity > 0 && analysis.tpotMs != null && analysis.tpotMs > 0 && analysis.ttftMs != null)) return { analysis };
+    const analysis = simulate(candidate);
+    const capacity = analysis.outputCapacityTokensPerSec ?? 0;
+    if ((!current && !(capacity > 0)) || analysis.tpotMs == null || !(analysis.tpotMs > 0) || analysis.ttftMs == null) return { analysis };
     const computeCapacityRps = Number(analysis.details?.computeCapacityRequestsPerSec ?? analysis.maxRequestsPerSec ?? 0);
-    const networkCapacityRps = Number(analysis.details?.networkCapacityRequestsPerSec ?? analysis.maxRequestsPerSec ?? 0);
-    const calibrated = Number(analysis.details?.calibrationApplied ?? 0) === 1;
-    const usedGpus = Number(analysis.details?.placedPoolGpus ?? analysis.gpus);
-    const placedPrefillGpus = servingMode === 'disaggregated'
-      ? Number(analysis.details?.prefillReplicas ?? 0) * Number(analysis.details?.prefillInstanceGpus ?? inferenceReplicaGpus(p))
-      : 0;
-    const placedDecodeGpus = Number(analysis.details?.decodeReplicas ?? 0) * Number(analysis.details?.decodeInstanceGpus ?? inferenceReplicaGpus(d));
-    const regression = !calibrated && regressionModel ? predictInferenceXRegression(regressionModel, {
-      workload: candidate,
-      gpuRack: rack,
-      precision: candidate.inference!.weightPrecision === 'fp4' ? 'fp4' : candidate.inference!.weightPrecision === 'bf16' || candidate.inference!.weightPrecision === 'fp16' ? 'bf16' : 'fp8',
-      servingMode,
-      interactivityTokPerSecPerUser: 1000 / analysis.tpotMs,
-      prefill: p,
-      decode: d,
-      prefillGpus: placedPrefillGpus,
-      decodeGpus: placedDecodeGpus || usedGpus,
-      concurrency: Math.max(1, analyticalCapacity / (1000 / analysis.tpotMs)),
-    }) : undefined;
-    const networkCapacity = networkCapacityRps * inf.outputTokens;
-    const centralComputeCapacity = regression ? regression.outputTokensPerSecPerGpu * usedGpus : computeCapacityRps * inf.outputTokens;
-    const lowerComputeCapacity = regression ? regression.lowerOutputTokensPerSecPerGpu * usedGpus : centralComputeCapacity;
-    const upperComputeCapacity = regression ? regression.upperOutputTokensPerSecPerGpu * usedGpus : centralComputeCapacity;
-    const capacity = Math.min(networkCapacity, centralComputeCapacity);
-    const lowerCapacity = Math.min(networkCapacity, lowerComputeCapacity);
-    const upperCapacity = Math.min(networkCapacity, upperComputeCapacity);
-    const selectedTopology = servingMode === (inf.disaggregated ? 'disaggregated' : 'aggregated')
-      && sameTopology(p, configuredPrefill)
-      && sameTopology(d, servingMode === 'aggregated' ? common : configuredDecode)
-      && target.tpotSloMs === inf.tpotSloMs;
+    const capacityRps = analysis.maxRequestsPerSec ?? 0;
+    const basis = analysis.inferenceXBasis;
+    const fit = analysis.inferenceXRegression;
+    const lowerCapacityRps = fit?.lowerRequestsPerSec ?? basis?.lowerRequestsPerSec ?? capacityRps;
+    const upperCapacityRps = fit?.upperRequestsPerSec ?? basis?.upperRequestsPerSec ?? capacityRps;
     return {
       analysis,
       point: {
@@ -242,30 +223,38 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
         servingMode,
         interactivityTokPerSecPerUser: 1000 / analysis.tpotMs,
         outputCapacityTokensPerSec: capacity,
-        maxRequestsPerSec: analysis.maxRequestsPerSec ?? 0,
+        maxRequestsPerSec: capacityRps,
         ttftMs: analysis.ttftMs,
         tpotMs: analysis.tpotMs,
-        meetsCurrentSlo: analysis.ttftMs <= inf.ttftSloMs && analysis.tpotMs <= inf.tpotSloMs,
-        selectedTopology,
-        calibrated,
-        regression,
-        networkLimited: networkCapacity + 1e-9 < centralComputeCapacity,
-        usedGpus,
+        meetsCurrentSlo: !analysis.networkReadiness && !analysis.inferenceXEvidence
+          && capacity >= inf.requestsPerSec * inf.outputTokens - 1e-6
+          && analysis.ttftMs <= inf.ttftSloMs && analysis.tpotMs <= inf.tpotSloMs,
+        selectedTopology: current,
+        calibrated: analysis.details?.calibrationApplied === 1,
+        inferenceXBasis: basis,
+        inferenceXEvidence: analysis.inferenceXEvidence,
+        networkReadiness: analysis.networkReadiness,
+        regression: fit,
+        networkLimited: capacityRps + 1e-9 < computeCapacityRps,
+        usedGpus: Number(analysis.details?.placedPoolGpus ?? analysis.gpus),
         allocatedGpus: analysis.gpus,
         prefillReplicas: Number(analysis.details?.prefillReplicas ?? 0),
         decodeReplicas: Number(analysis.details?.decodeReplicas ?? 0),
         prefill: { ...p },
         decode: { ...d },
-        lowerOutputCapacityTokensPerSec: lowerCapacity,
-        upperOutputCapacityTokensPerSec: upperCapacity,
-        analyticalOutputCapacityTokensPerSec: analyticalCapacity,
+        lowerOutputCapacityTokensPerSec: lowerCapacityRps * inf.outputTokens,
+        upperOutputCapacityTokensPerSec: upperCapacityRps * inf.outputTokens,
+        analyticalOutputCapacityTokensPerSec: fit?.analyticalOutputCapacityTokensPerSec ?? capacity,
         configuredRequestsPerSec: inf.requestsPerSec,
-        poolFillRequestsPerSec,
+        poolFillRequestsPerSec: current ? inf.requestsPerSec : poolFillRequestsPerSec,
         sweptTpotSloMs: target.tpotSloMs,
       },
     };
   };
 
+  const currentMode = inf.disaggregated ? 'disaggregated' : 'aggregated';
+  const current = run(currentMode, configuredPrefill, inf.disaggregated ? configuredDecode : common,
+    { tpotSloMs: inf.tpotSloMs, interactivity: targetInteractivity }, -1, true).point;
   const series: InferenceWorkloadParetoSeries[] = [];
   let sequence = 0;
   const aggregatedPoints: InferenceWorkloadParetoPoint[] = [];
@@ -277,7 +266,7 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
   }
   series.push({
     servingMode: 'aggregated', evaluated: aggregatedEvaluated, feasible: aggregatedPoints.length,
-    points: aggregatedPoints, frontier: paretoFrontier(aggregatedPoints),
+    points: current && currentMode === 'aggregated' ? [current, ...aggregatedPoints] : aggregatedPoints, frontier: paretoFrontier(aggregatedPoints),
   });
 
   const disaggregatedPoints: InferenceWorkloadParetoPoint[] = [];
@@ -292,10 +281,10 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
   }
   series.push({
     servingMode: 'disaggregated', evaluated: disaggregatedEvaluated, feasible: disaggregatedPoints.length,
-    points: disaggregatedPoints, frontier: paretoFrontier(disaggregatedPoints),
+    points: current && currentMode === 'disaggregated' ? [current, ...disaggregatedPoints] : disaggregatedPoints, frontier: paretoFrontier(disaggregatedPoints),
   });
 
-  return {
+  const report: InferenceWorkloadParetoReport = {
     workloadId: workload.id,
     workloadName: workload.name,
     accelerator: compute.gpuModel,
@@ -306,21 +295,27 @@ export function analyzeInferenceWorkloadPareto(project: Project, workload: Workl
     series,
     evaluated: series.reduce((sum, item) => sum + item.evaluated, 0),
     feasible: series.reduce((sum, item) => sum + item.feasible, 0),
-    regression: regressionModel ? {
-      conditions: regressionModel.conditions,
-      runs: regressionModel.runs,
-      variantConditions: regressionModel.variantConditions,
-      additionalVariants: regressionModel.additionalVariants,
-      implementationMedianError: regressionModel.implementationMedianError,
-      implementationP90Error: regressionModel.implementationP90Error,
-      models: regressionModel.modelIds.length,
-      hardware: regressionModel.hardwareKeys.length,
-      modelHoldoutMedianError: regressionModel.modelHoldoutMedianError,
-      modelHoldoutP90Error: regressionModel.modelHoldoutP90Error,
-      hardwareHoldoutMedianError: regressionModel.hardwareHoldoutMedianError,
-      hardwareHoldoutP90Error: regressionModel.hardwareHoldoutP90Error,
+    regression: regression ? {
+      conditions: regression.conditions,
+      runs: regression.runs,
+      variantConditions: regression.variantConditions,
+      additionalVariants: regression.additionalVariants,
+      implementationMedianError: regression.implementationMedianError,
+      implementationP90Error: regression.implementationP90Error,
+      models: regression.modelIds.length,
+      hardware: regression.hardwareKeys.length,
+      modelHoldoutMedianError: regression.modelHoldoutMedianError,
+      modelHoldoutP90Error: regression.modelHoldoutP90Error,
+      hardwareHoldoutMedianError: regression.hardwareHoldoutMedianError,
+      hardwareHoldoutP90Error: regression.hardwareHoldoutP90Error,
     } : undefined,
   };
+  for (const point of series.flatMap(item => item.frontier)) {
+    const [candidate] = applyWorkloadPatch([analysed], paretoPointPatch(report, point));
+    const { servedRequestsPerSec, maxRequestsPerSec, ttftMs, tpotMs, inferenceXEvidence, networkReadiness } = simulate(candidate);
+    point.applied = { servedRequestsPerSec, maxRequestsPerSec, ttftMs, tpotMs, inferenceXEvidence, networkReadiness };
+  }
+  return report;
 }
 
 /**

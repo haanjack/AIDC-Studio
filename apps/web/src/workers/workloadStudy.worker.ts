@@ -1,0 +1,19 @@
+import { analyzeInferenceWorkloadPareto, analyzeWorkloadScenarios, resolveCatalog, setActiveCatalog, type CatalogLibrary, type InferenceWorkloadParetoReport, type InferenceXBaseline, type Project, type WorkloadBlueprint } from '@aidc/core';
+
+type StudyContext = { project: Project; library: CatalogLibrary; benchmarkBaseline?: InferenceXBaseline };
+export type WorkloadStudyRequest = StudyContext & ({ kind: 'trial'; alternatives: WorkloadBlueprint[] } | { kind: 'pareto'; workload: WorkloadBlueprint });
+export type ParetoStudyResult = { report?: InferenceWorkloadParetoReport; error?: string };
+
+self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
+  try {
+    setActiveCatalog(resolveCatalog(data.project, data.library));
+    if (data.kind === 'pareto') {
+      const report = analyzeInferenceWorkloadPareto(data.project, data.workload, undefined, data.benchmarkBaseline);
+      // The panel renders the frontier and the current point. Keep other candidates in the worker.
+      if (report) for (const series of report.series) series.points = series.points.filter(point => point.selectedTopology);
+      self.postMessage({ report } satisfies ParetoStudyResult);
+    } else self.postMessage({ results: analyzeWorkloadScenarios(data.project, data.alternatives, data.benchmarkBaseline) });
+  } catch (error) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  }
+};

@@ -23,7 +23,7 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import { findNodeSpec } from '../catalog/seeds/index.ts';
 import { peakFlopsFor } from '../engines/traffic.ts';
 import type { BenchmarkRow, CatalogItem, EvidenceSourceType, WorkloadBlueprint } from '../model/types.ts';
-import { findModelPreset } from './presets.ts';
+import { findBenchmark, findModelPreset } from './presets.ts';
 import { inferenceCalibrationSignature } from './inference.ts';
 
 export type CalibrationPrecision = 'bf16' | 'fp8' | 'fp4';
@@ -68,6 +68,7 @@ export interface CalibrationResult {
   transferEn?: string;
   transferKo?: string;
   sourceAcceleratorCatalogId?: string;
+  targetRackCatalogId?: string;
   sourceType?: EvidenceSourceType | 'user';
   conditions?: string;
   interactivityTokPerSecPerUser?: number;
@@ -119,6 +120,27 @@ export function acceleratorPeakSource(id: string | undefined): AcceleratorPeakSo
   const node = findNodeSpec(id);
   if (node?.gpu) return { id, name: node.name, gpuModel: node.gpu.model, gpuFlopsPeak: node.gpu.flopsPeak, peakTflops: node.gpu.peakTflops, memBandwidthGBps: node.gpu.memBandwidthGBps };
   return undefined;
+}
+
+export function calibrationMatchesHardware(calibration: WorkloadBlueprint['calibration'], rack: CatalogItem): boolean {
+  const id = calibration?.targetRackCatalogId ?? (calibration?.mode === 'inference' ? calibration.acceleratorCatalogId : undefined);
+  if (!id || id === rack.id) return true;
+  const node = rack.meta?.node;
+  if (typeof node === 'string' && findCatalogItem(id)?.meta?.node === node) return true;
+  const from = acceleratorPeakSource(id);
+  const to = acceleratorPeakSource(rack.id);
+  return !!from && !!to && from.gpuModel === to.gpuModel && from.memBandwidthGBps === to.memBandwidthGBps
+    && from.gpuFlopsPeak === to.gpuFlopsPeak;
+}
+
+export function inferenceCalibrationApplies(workload: WorkloadBlueprint, rack: CatalogItem): boolean {
+  const calibration = workload.calibration;
+  if (calibration?.mode !== 'inference' || !(Number(calibration.tokensPerSecPerGpu) > 0)) return false;
+  const signal = calibration.workloadSignature;
+  if (signal ? signal !== inferenceCalibrationSignature(workload) : calibration.benchmarkId?.startsWith('ix-')) return false;
+  const benchmark = calibration.benchmarkId ? findBenchmark(calibration.benchmarkId) : undefined;
+  return (!benchmark || !workload.presetId || benchmark.model === workload.presetId)
+    && calibrationMatchesHardware(calibration, rack);
 }
 
 /** Training compute per token, no-recompute PaLM form (used for MFU by definition). */
@@ -278,6 +300,7 @@ export function calibrateFromBenchmark(
       transferEn,
       transferKo,
       sourceAcceleratorCatalogId: srcItem?.id,
+      targetRackCatalogId: gpuRack.id,
       sourceType,
       conditions,
     });
@@ -330,6 +353,7 @@ export function calibrateFromBenchmark(
     transferEn: factor === 1 ? `${fmt(perGpu)} output tok/s per GPU used as is${interactivity ? ` at ≤ ${interactivity} tok/s per user` : ''}; GPUs = requests/s × output tokens ÷ tok/s per GPU.` : `${fmt(perGpu)} × ${factor.toFixed(2)} (HBM bandwidth ratio) = ${fmt(tok)} output tok/s per GPU; GPUs = requests/s × output tokens ÷ tok/s per GPU.`,
     transferKo: factor === 1 ? `GPU당 출력 ${fmt(perGpu)} tok/s를 그대로 사용${interactivity ? ` (사용자당 ≤ ${interactivity} tok/s)` : ''}; GPU = 요청률 × 출력 토큰 ÷ GPU당 tok/s.` : `${fmt(perGpu)} × ${factor.toFixed(2)} (HBM 대역폭 비) = GPU당 출력 ${fmt(tok)} tok/s; GPU = 요청률 × 출력 토큰 ÷ GPU당 tok/s.`,
     sourceAcceleratorCatalogId: srcItem?.id,
+    targetRackCatalogId: gpuRack.id,
     sourceType,
     conditions,
     interactivityTokPerSecPerUser: interactivity,
@@ -361,6 +385,7 @@ export function calibrationRecord(r: CalibrationResult, b: BenchmarkRow | UserMe
     precision: r.sourcePrecision ?? (isRow ? b.precision : b.precision),
     accelerator: isRow ? b.accelerator : undefined,
     acceleratorCatalogId: r.sourceAcceleratorCatalogId,
+    targetRackCatalogId: r.targetRackCatalogId,
     sourceType: r.sourceType,
     conditions: r.conditions,
     workloadSignature: workload ? inferenceCalibrationSignature(workload) : undefined,

@@ -228,7 +228,7 @@ export default {
   "workflow.integration.site.rotation": "배치 방향",
   "workflow.integration.energy.target": "전력을 반영할 SU",
   "workflow.integration.energy.anyTarget": "호환 서버에서 자동 배정",
-  "workflow.integration.energy.staleTarget": "선택한 SU가 현재 배치에 없음",
+  "workflow.integration.energy.staleTarget": "현재 워크로드에 할당할 수 없는 SU",
   "workflow.integration.energy.byUnit": "시간대별 SU 전력",
   "workflow.integration.energy.route": "부지 배관 왕복 길이"
 } satisfies Record<string,string>;

@@ -1,4 +1,4 @@
-import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
+import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXBaseline, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
 import { NATIVE_SCENE_MAX_BYTES } from '@aidc/core';
 import { commonHeaders, recordRev, saveHeaders, session, setSharedSecret } from './session.ts';
 
@@ -169,6 +169,8 @@ export const api = {
   // S3: catalog (builtin ∪ library merged) and the server-global library (data/catalog/custom.json)
   getCatalog: () => request<{ items: CatalogItem[]; cables: CableType[] }>('/api/catalog'),
   getCatalogLibrary: () => request<CatalogLibrary & { file?: string }>('/api/catalog/custom', {}, 8000),
+  inferenceXBaseline: () => request<InferenceXBaseline>('/api/inferencex/baseline'),
+  syncInferenceXBaseline: (revision?: string) => request<{ revision: string; baseline?: InferenceXBaseline }>(`/api/inferencex/baseline/sync${revision ? `?revision=${encodeURIComponent(revision)}` : ''}`),
   inferenceXBenchmarks: (presetId: string, refresh = false) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}${refresh ? '&refresh=true' : ''}`, {}, 20000),
   inferenceXAgenticBenchmarks: (presetId: string) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}&sequence=agentic-traces`, {}, 20000),
   // polish v2 2차: the current project and its lock token go along — the server refuses (423) while another holder has that project's lock

@@ -30,7 +30,7 @@ export function energyNetworkInput(project:Project,analysis:ProjectAnalysis):Ene
  const workloads = analysis.workloads.flatMap(result => {
   const job = project.workloads.find(workload => workload.id === result.workloadId);
   if (!job || !result.computeRackCatalogId || !Number.isFinite(result.computePowerKW) || result.gpus <= 0 || result.memoryOverBudget || result.memoryInfeasible) return [];
-  return [{id:job.id,gpus:result.gpus,catalogId:result.computeRackCatalogId,computeKW:result.computePowerKW!,durationHours:Math.max(0,job.durationDays*24)}];
+  return [{id:job.id,gpus:result.gpus,catalogId:result.computeRackCatalogId,computeKW:result.computePowerKW!,durationHours:Math.max(0,job.durationDays*24),clusterId:result.clusterId,fabricId:result.computeFabricId,hallIds:result.computeHallIds}];
  });
  return {kwByHall,supplyLimitKW:allAllocated?Math.min(allocated,utility):utility,workloads};
 }

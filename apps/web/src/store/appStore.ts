@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import {
   addHall as addHallToProject, analyzeProject, createReferenceProject, defaultSpinePlacement, duplicateHall as duplicateHallInProject, removeHall as removeHallFromProject,
   renameHall as renameHallInProject, resolveCatalog, setActiveCatalog,
-  type CatalogLibrary, type GrowthPattern, type Locale, type NewHallOptions, type Project, type ProjectAnalysis, type SizingSuggestion,
+  type CatalogLibrary, type InferenceXBaseline, type GrowthPattern, type Locale, type NewHallOptions, type Project, type ProjectAnalysis, type SizingSuggestion,
   type ProjectLock, type ProjectVersion, type ProjectTemplateId, type GpuExampleId,
 } from '@aidc/core';
 import { detectUiLocale, type UiLocale } from '../i18n/locale.ts';
@@ -73,6 +73,7 @@ interface HallWorkspace {
 export type AnalysisFocus = { equipmentId: string; view?: 'front' } | { pose: Partial<CameraPose> };
 
 export interface AppState {
+  benchmarkBaseline?: InferenceXBaseline;
   bootStatus:'loading'|'ready';
   projectLoading:{id:string;name:string}|null;
   analysisPending:boolean;
@@ -289,6 +290,22 @@ function scheduleSave(get: () => AppState) {
 }
 let worker: Worker | null = null;
 let initStarted = false;
+let baselineRevision: string | undefined;
+let baselineSync: Promise<void> | undefined;
+
+function refreshBenchmarkBaseline(): void {
+  if (baselineSync || !useApp.getState().serverOnline) return;
+  baselineSync = api.syncInferenceXBaseline(baselineRevision).then(({ revision, baseline }) => {
+    baselineRevision = revision;
+    if (!baseline) return;
+    const next = Object.keys(baseline.datasets).length ? baseline : undefined;
+    if (!next && !useApp.getState().benchmarkBaseline) return;
+    useApp.setState({ benchmarkBaseline: next });
+    useApp.getState().runAnalysis();
+  }).catch(() => {
+    // A connection failure leaves the current snapshot usable until the next check.
+  }).finally(() => { baselineSync = undefined; });
+}
 let projectOpenRevision=0;
 let projectOpenAbort:AbortController|undefined;
 let analysisRevision=0;
@@ -434,6 +451,10 @@ export const useApp = create<AppState>((set, get) => ({
     const online = await api.health();
     set({ serverOnline: online });
     if (online) {
+      refreshBenchmarkBaseline();
+      if (typeof window !== 'undefined') window.setInterval(() => {
+        if (document.visibilityState === 'visible') refreshBenchmarkBaseline();
+      }, 15_000);
       const features = await api.features();
       set({ projectAdmin: features.includes('project-trash'), dataDirSettings: features.includes('data-dir-settings') });
     }
@@ -524,6 +545,7 @@ export const useApp = create<AppState>((set, get) => ({
       past: history ? [...get().past.slice(-HISTORY_LIMIT + 1), prev] : get().past,
       future: history ? [] : get().future,
       dirty: true,
+      analysisPending: true,
     });
     scheduleSave(get);
     return true;
@@ -571,16 +593,16 @@ export const useApp = create<AppState>((set, get) => ({
           set({analysis:result.analysis??null,analysisError:result.error??null,analysisMs:result.elapsedMs??0,analysisPending:false});
         };
         task.onerror=event=>{if(current()){task.terminate();analysisWorker=null;set({analysisError:event.message,analysisPending:false});}};
-        task.postMessage({project,library:libraryCache,revision});
+        task.postMessage({project,library:libraryCache,revision,benchmarkBaseline:get().benchmarkBaseline});
       } catch(error) {analysisWorker?.terminate();analysisWorker=null;set({analysisError:String(error),analysisPending:false});}
       return;
     }
     const t0 = performance.now();
     try {
-      const analysis = analyzeProject(get().project);
+      const analysis = analyzeProject(project, get().benchmarkBaseline);
       set({ analysis, analysisError: null, analysisMs: performance.now() - t0,analysisPending:false });
     } catch (e) {
-      set({ analysisError: (e as Error).message, analysisMs: performance.now() - t0 });
+      set({ analysis:null, analysisPending:false, analysisError: (e as Error).message, analysisMs: performance.now() - t0 });
     }
   },
 
@@ -1159,10 +1181,14 @@ useApp.subscribe((state, previous) => {
 declare global {
   interface Window { __aidcApp?: typeof useApp }
 }
-if (typeof window !== 'undefined') window.__aidcApp = useApp;
+if (typeof window !== 'undefined') {
+  window.__aidcApp = useApp;
+  window.addEventListener('focus', refreshBenchmarkBaseline);
+}
 // fix v2 2차 (QA): an edit from the last 1.5 s before the tab is hidden / closed is flushed instead of waiting for the timer
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshBenchmarkBaseline();
     if (document.visibilityState === 'hidden' && useApp.getState().dirty) {
       clearTimeout(saveTimer);
       void useApp.getState().save();

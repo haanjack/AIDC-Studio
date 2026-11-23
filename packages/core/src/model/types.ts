@@ -1016,6 +1016,11 @@ export interface WorkloadBlueprint {
   id: Id;
   name: string;
   kind: WorkloadKind;
+  /** Defaults to the primary compute cluster for existing projects. */
+  clusterId?: Id;
+  computePoolId?: Id;
+  /** Halls to choose from after splitting a target across multiple GPU pools. */
+  targetHallChoices?: Id[];
   /** share of the cluster's GPUs used (0..1) */
   gpuShare: number;
   model: {
@@ -1138,6 +1143,7 @@ export interface WorkloadBlueprint {
     precision?: string;
     accelerator?: string;
     acceleratorCatalogId?: string;
+    targetRackCatalogId?: string;
     /** evidence class of the source row (the stored value itself is 'derived' from it) */
     sourceType?: EvidenceSourceType | 'user';
     /** conditions (suite · round · system · G · parallelism · batch) and the transfer assumption, for display */
@@ -1559,6 +1565,7 @@ export interface NetworkAnalysis {
   portLinks?: PortLink[];
   /** v2 2차 (T2): network scope per cluster (default one per populated hall; joined clusters carry the inter-hall tier) */
   clusters?: ClusterNetworkSummary[];
+  workloadPools?: WorkloadComputePool[];
   /** finish v2 2차 (D5): trunk sleeves on the facing walls of joined halls + partition sleeves where trays cross a separate-room partition */
   penetrations?: WallPenetration[];
   /** finish v2 2차 (D5): site pathway between the trunk sleeves of two joined halls (site coordinates) */
@@ -1663,6 +1670,7 @@ export interface TrafficReport {
   scope?: 'single' | 'aggregate';
   workloadIds?: Id[];
   allocatedGpus?: number;
+  fabricGroups?: { id: Id; name: string; perTier: TrafficReport['perTier'] }[];
   perTier: { tier: 'scale-up' | 'leaf' | 'spine' | 'core'; bytesPerStepGB: number; utilization: number; headroom: number; utilizationAvg?: number; capacityGBps?: number }[];
   /** GB per training step, GB/s per GPU for inference, or facility-total GB/s for aggregate (see `basis`). */
   bytesPerStepByGroup: { tp: number; pp: number; dp: number; ep: number; cp: number; pd?: number };
@@ -2059,8 +2067,35 @@ export interface ScheduleAnalysis {
 
 export interface WorkloadTimePoint { t: number; powerKW: number; utilization: number }
 
+export interface WorkloadComputePool {
+  id: Id;
+  clusterId?: Id;
+  hallIds: Id[];
+  fabricId?: Id;
+  fabricName?: string;
+  rackCatalogId: string;
+  gpus: number;
+}
+
 export interface WorkloadAnalysis {
   workloadId: Id;
+  clusterId?: Id;
+  clusterGpus?: number;
+  computePoolId?: Id;
+  inferenceXEvidence?: 'latency-unverified' | 'scale-extrapolated' | 'latency-estimated' | 'regression-extrapolated';
+  inferenceXRegression?: import('../workload/inferencexRegression.ts').InferenceXRegressionPrediction & {
+    lowerRequestsPerSec: number;
+    upperRequestsPerSec: number;
+    analyticalOutputCapacityTokensPerSec: number;
+  };
+  inferenceXBasis?: import('../workload/inferencex.ts').InferenceXSimulationBasis & {
+    p99LatencyApplied: boolean;
+    lowerRequestsPerSec: number;
+    upperRequestsPerSec: number;
+  };
+  networkReadiness?: { status: 'incomplete' | 'unverified'; missingLinks: number; outOfReach: number };
+  computeFabricId?: Id;
+  computeHallIds?: Id[];
   // ── training memory (workload/training.ts): attached even when the engine drops the plan, so the validator never recomputes ──
   /** per-GPU HBM decomposition for training blueprints */
   memory?: import('../workload/training.ts').TrainingMemoryEstimate;

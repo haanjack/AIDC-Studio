@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ENERGY_REFERENCE_IDS,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,type EnergySettings,type EnergySnapshot} from '@aidc/core';
+import {ENERGY_REFERENCE_IDS,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
 import {useApp} from '../store/appStore.ts';
 import {useEnergy} from '../app/energy.ts';
 import {useI18n} from '../i18n/index.ts';
@@ -20,15 +20,19 @@ export function EnergyWorkspace(){
  const {project,analysis,analysisPending,update}=useApp(),study=useEnergy(),{t,num}=useI18n(),[invalid,setInvalid]=useState('');
  let settings:EnergySettings,invalidStored=false;try{settings=energySettings(project);}catch{settings=energySettings(project,{});invalidStored=true;}
  const linkedPlant=linkedThermalPlant(project);
- const targets=new Map<string,string>();
+ const targets=new Map<string,{label:string;hallId:string;platform:string;fabricId:unknown}>();
  for(const e of project.equipment){
   const target=energySuTarget(e);
   if(!target||targets.has(target)||findCatalogItem(e.catalogId)?.category!=='gpu-rack'||typeof e.meta?.computeSlot==='string')continue;
   const unit=project.scalableUnits?.find(unit=>unit.id===e.meta?.suDefinitionId);
   const hall=project.halls.find(hall=>hall.id===e.hallId);
-  targets.set(target,`${hall?.name??e.hallId} · ${unit?.name??e.meta?.suDefinitionId} #${e.meta?.suInstance}`);
+  targets.set(target,{
+   label:`${hall?.name??e.hallId} · ${unit?.name??e.meta?.suDefinitionId} #${e.meta?.suInstance}`,
+   hallId:e.hallId,platform:workloadPlatform(e.catalogId),fabricId:e.meta?.suFabricId,
+  });
  }
  const skippedJobs=analysis?.workloads.filter(w=>!w.computeRackCatalogId||w.gpus<=0||w.memoryInfeasible||w.memoryOverBudget)??[];
+ const wiringJobs=analysis?.workloads.filter(w=>w.gpus>0&&w.networkReadiness).length??0;
  const result=study.status==='done'&&study.source===project?study.result:null,sample=result?.samples[study.index];
  const patch=(value:Partial<EnergySettings>)=>{try{energySettings(project,{...settings,...value});setInvalid('');update(p=>{p.power.energyStudy={...settings,...value};});}catch{setInvalid(t('energy.invalid'));}};
  const fmt=(n:number|null|undefined,d=1)=>n==null?'—':num(n,d);
@@ -49,13 +53,24 @@ export function EnergyWorkspace(){
    <p className="hint">{t('energy.scenarioHint')}</p>
    <SelectField label={t('workflow.integration.energy.source')} value={settings.loadSource??'manual'} options={[{value:'manual',label:t('workflow.integration.energy.manual')},{value:'workloads',label:t('workflow.integration.energy.workloads')}]} onChange={value=>patch({loadSource:value==='workloads'?'workloads':'manual'})}/>
    {settings.loadSource==='workloads'&&<div className="fields-2" data-energy-workload-starts>
-    {project.workloads.map(w=><div className="card" key={w.id}><NumberField label={w.name+' · '+t('energy.start')} unit="h" min={0} max={168} step={.25} value={settings.workloadStarts?.[w.id]??0} onChange={value=>patch({workloadStarts:{...settings.workloadStarts,[w.id]:value}})}/>
-    <SelectField label={t('workflow.integration.energy.target')} value={settings.workloadTargets?.[w.id]??''} options={[
-      {value:'',label:t('workflow.integration.energy.anyTarget')},
-      ...[...targets].map(([value,label])=>({value,label})),
-      ...(settings.workloadTargets?.[w.id]&&!targets.has(settings.workloadTargets[w.id])?[{value:settings.workloadTargets[w.id],label:t('workflow.integration.energy.staleTarget')}]:[]),
-    ]} onChange={value=>patch({workloadTargets:{...settings.workloadTargets,[w.id]:value}})}/></div>)}
+    {project.workloads.map(w=>{
+     const scope=analysis?.workloads.find(row=>row.workloadId===w.id);
+     const platform=scope?.computeRackCatalogId&&workloadPlatform(scope.computeRackCatalogId);
+     const options=[...targets].filter(([,target])=>platform===target.platform
+      &&(!scope?.computeHallIds||scope.computeHallIds.includes(target.hallId))
+      &&(!scope?.computeFabricId||scope.computeFabricId===target.fabricId));
+     const selected=settings.workloadTargets?.[w.id]??'';
+     return <div className="card" key={w.id}>
+      <NumberField label={w.name+' · '+t('energy.start')} unit="h" min={0} max={168} step={.25} value={settings.workloadStarts?.[w.id]??0} onChange={value=>patch({workloadStarts:{...settings.workloadStarts,[w.id]:value}})}/>
+      <SelectField label={t('workflow.integration.energy.target')} value={selected} disabled={analysisPending} options={[
+       {value:'',label:t('workflow.integration.energy.anyTarget')},
+       ...options.map(([value,{label}])=>({value,label})),
+       ...(selected&&!options.some(([value])=>value===selected)?[{value:selected,label:t('workflow.integration.energy.staleTarget')}]:[]),
+      ]} onChange={value=>patch({workloadTargets:{...settings.workloadTargets,[w.id]:value}})}/>
+     </div>;
+    })}
     {!project.workloads.length&&<p>{t('workflow.integration.energy.noJobs')}</p>}
+    {wiringJobs > 0 && <p className="hint">{t('workload.wiring.energy',{n:wiringJobs})}</p>}
     {!!skippedJobs.length&&<p>{t('workflow.integration.energy.skipped',{n:skippedJobs.length})}</p>}
    </div>}
    {settings.loadSource==='workloads'&&<p className="hint">{t('workflow.integration.energy.supportLoad')}</p>}
@@ -80,7 +95,7 @@ export function EnergyWorkspace(){
    {!!sample.workloadInput?.byUnit?.length&&<details data-energy-su-results>
     <summary>{t('workflow.integration.energy.byUnit')}</summary>
     <DataTable rows={sample.workloadInput.byUnit} rowKey={r=>r.target} maxHeight={280} columns={[
-      {key:'su',header:'SU',render:r=>targets.get(r.target)??t('workflow.integration.su.shared')},
+      {key:'su',header:'SU',render:r=>targets.get(r.target)?.label??t('workflow.integration.su.shared')},
       {key:'kw',header:'kW',num:true,render:r=>num(r.kw,2)},
     ]}/>
    </details>}

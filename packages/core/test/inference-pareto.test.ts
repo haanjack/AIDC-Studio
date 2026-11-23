@@ -3,10 +3,13 @@ import {
   analyzeInferenceWorkloadPareto,
   analyzeProject,
   applyModelPreset,
+  applyWorkloadPatch,
   createNvidiaReferenceProject,
   findCatalogItem,
   findModelPreset,
+  fitInferenceXRegression,
   inferenceCalibrationSignature,
+  paretoPointPatch,
 } from '../src/index.ts';
 
 function deepSeekProject(rackId: string, tpotSloMs = 40, opts: { disaggregated?: boolean; requestsPerSec?: number } = {}) {
@@ -109,7 +112,56 @@ describe('configured-workload inference Pareto sweep', () => {
       // The sweep saturates the offered rate to fill the placed pool. The card has to be able to say so rather
       // than implying the plotted capacity is what the configured rate achieves.
       expect(point.configuredRequestsPerSec).toBe(1000);
-      expect(point.poolFillRequestsPerSec).toBe(1_000_000);
+      expect(point.poolFillRequestsPerSec).toBe(point.selectedTopology ? 1000 : 1_000_000);
+    }
+  });
+
+  it('preserves fixed replicas for the current point and marks incomplete wiring on candidates', () => {
+    const { project, workload } = deepSeekProject('hgx-b200-air-4x');
+    workload.inference!.disaggregated = false;
+    const parallelism = workload.inference!.parallelism!;
+    parallelism.dp = 1;
+    const normal = analyzeProject(project).workloads.find(row => row.workloadId === workload.id)!;
+    const report = analyzeInferenceWorkloadPareto(project, workload)!;
+    const current = report.series.flatMap(series => series.points).find(point => point.selectedTopology)!;
+    expect(current.decodeReplicas).toBe(1);
+    expect(current.maxRequestsPerSec).toBeCloseTo(normal.maxRequestsPerSec!);
+    project.equipment = project.equipment.filter(e => findCatalogItem(e.catalogId)?.category !== 'network-rack');
+    const incomplete = analyzeInferenceWorkloadPareto(project, workload)!;
+    const points = incomplete.series.flatMap(series => series.points);
+    expect(points.length).toBeGreaterThan(0);
+    expect(points.every(point => point.networkReadiness?.status === 'incomplete' && !point.meetsCurrentSlo)).toBe(true);
+  });
+
+  it('bounds extrapolated throughput by deployed decode batch slots and prefill capacity', () => {
+    const { project, workload } = deepSeekProject('hgx-b200-air-4x');
+    const regression = fitInferenceXRegression([{ presetId: 'deepseek-r1', rows: Array.from({ length: 8 }, (_, i) => ({
+      hardware: 'b200', precision: 'fp4', isl: 8192, osl: 1024, conc: i + 1,
+      decode_tp: 8, num_decode_gpu: 8, metrics: { median_tpot: 0.04, output_tput_per_gpu: 100 },
+    })) }])!;
+    // Force an optimistic prediction so the placement limits, rather than the fit, set the result.
+    regression.coefficients.fill(0);
+    regression.targetMean = 20;
+    const baseline = { datasets: {}, regression: { trainedAt: '2026-11-23', model: regression } };
+    const report = analyzeInferenceWorkloadPareto(project, workload, undefined, baseline)!;
+    for (const series of report.series) {
+      const point = series.frontier.find(candidate => candidate.regression)!;
+      expect(point.regression?.quality).toBe('extrapolated');
+      expect(point.meetsCurrentSlo).toBe(false);
+      const candidate = { ...workload, inference: {
+        ...workload.inference!, requestsPerSec: point.poolFillRequestsPerSec, tpotSloMs: point.sweptTpotSloMs,
+        disaggregated: point.servingMode === 'disaggregated', parallelism: point.decode,
+        prefillParallelism: point.prefill, decodeParallelism: point.decode,
+      } };
+      const result = analyzeProject({ ...project, workloads: project.workloads.map(w => w.id === candidate.id ? candidate : w) }, baseline)
+        .workloads.find(w => w.workloadId === candidate.id)!;
+      const decodeLimit = Number(result.details!.maxBatch) * point.decodeReplicas * point.interactivityTokPerSecPerUser;
+      const prefillLimit = Number(result.details!.prefillCapacityRequestsPerSec ?? Infinity) * candidate.inference.outputTokens;
+      expect(point.upperOutputCapacityTokensPerSec).toBeLessThanOrEqual(Math.min(decodeLimit, prefillLimit) + 1e-6);
+      expect(point.maxRequestsPerSec).toBeCloseTo(result.maxRequestsPerSec!);
+      const applied = analyzeProject({ ...project, workloads: applyWorkloadPatch(project.workloads, paretoPointPatch(report, point)) }, baseline)
+        .workloads.find(w => w.workloadId === candidate.id)!;
+      expect(point.applied).toMatchObject({ servedRequestsPerSec: applied.servedRequestsPerSec, maxRequestsPerSec: applied.maxRequestsPerSec, ttftMs: applied.ttftMs, tpotMs: applied.tpotMs });
     }
   });
 

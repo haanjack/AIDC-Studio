@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyModelPreset, findCatalogItem, findModelPreset, fitInferenceXRegression, inferenceXApiUrl, inferenceXHardwareKey, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, inferenceXRowsFromMcp, predictInferenceXPerformance, predictInferenceXRegression, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks, type InferenceXPublicRow, type WorkloadBlueprint } from '../src/index.ts';
+import { analyzeProject, analyzeWorkloadScenarios, applyModelPreset, createGpuExampleProject, findCatalogItem, findModelPreset, fitInferenceXRegression, inferenceXApiUrl, inferenceXBaselineRows, inferenceXHardwareKey, inferenceXLatencies, inferenceXSimulationBasis, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, inferenceXRowsFromMcp, predictInferenceXPerformance, predictInferenceXRegression, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks, type InferenceXPublicRow, type WorkloadBlueprint } from '../src/index.ts';
 
 const workload: WorkloadBlueprint = {
   id: 'ix', name: 'Kimi serving', kind: 'llm-inference', gpuShare: 1, durationDays: 1, presetId: 'kimi-k2.5',
@@ -27,6 +27,81 @@ describe('InferenceX public API adapter', () => {
     expect(inferenceXHardwareKey('B300 (Blackwell Ultra)')).toBe('b300');
     expect(inferenceXHardwareKey('Blackwell (GB300)')).toBe('gb300');
     expect(inferenceXApiUrl('GLM-5.2', 'agentic-traces')).toContain('view=calculator&sequence=agentic-traces');
+  });
+
+  it('imports CI evidence and uses it for default throughput and p99 predictions without changing the blueprint', () => {
+    const presetId = 'deepseek-r1';
+    const project = createGpuExampleProject('mi355x', 128);
+    const job: WorkloadBlueprint = {
+      ...structuredClone(workload), presetId,
+      model: applyModelPreset(workload.model, findModelPreset(presetId)!),
+      inference: {
+        ...workload.inference!, requestsPerSec: 2, inputTokens: 1024, outputTokens: 1024, weightPrecision: 'fp8',
+        parallelism: { tp: 8, pp: 1, ep: 1, cp: 1 },
+      },
+    };
+    const runUrl = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/12345';
+    const observation = (id: string, output: number, tpot: number, more: Partial<InferenceXPublicRow> = {}) => row(id, output, tpot, {
+      model: 'dsr1', precision: 'fp8', decode_tp: 8, decode_ep: 1, prefill_tp: 8, prefill_ep: 1,
+      num_decode_gpu: 32, num_prefill_gpu: 32, isl: 1024, run_url: runUrl, ...more,
+    });
+    const rows = inferenceXBaselineRows([
+      observation('low', 150, .02), observation('high', 350, .035), observation('misses-p99', 5000, .06),
+      observation('wrong-topology', 5000, .02, { decode_tp: 4 }),
+      observation('speculative', 5000, .02, { spec_method: 'mtp' }),
+      observation('other-source', 5000, .02, { run_url: 'https://example.test/run' }),
+    ]);
+    expect(rows).toHaveLength(5);
+    const baseline = { datasets: { [presetId]: { rows, fetchedAt: '2026-11-23', sourceUrl: inferenceXApiUrl('DeepSeek-R1-0528') } } };
+    project.workloads = [job];
+    const rack = findCatalogItem('amd-mi355x-dlc-8x')!;
+    const basis = inferenceXSimulationBasis(baseline, job, rack, 128)!;
+    expect(basis.decodeTokensPerSecPerGpu).toBe(350);
+    expect(inferenceXLatencies(basis, 250, 0)?.tpotMs).toBeCloseTo(27.5);
+    const result = analyzeProject(project, baseline).workloads[0];
+    expect(result.inferenceXBasis).toMatchObject({ decodeTokensPerSecPerGpu: 350, p99LatencyApplied: true });
+    expect(result.inferenceXBasis!.lowerRequestsPerSec).toBeLessThanOrEqual(result.maxRequestsPerSec!);
+    expect(result.inferenceXBasis!.upperRequestsPerSec).toBeGreaterThanOrEqual(result.maxRequestsPerSec!);
+    expect(analyzeProject(project).workloads[0].inferenceXBasis).toBeUndefined();
+    expect(analyzeWorkloadScenarios(project, [job], baseline)[0].maxRequestsPerSec).toBe(result.maxRequestsPerSec);
+    expect(job.calibration).toBeUndefined();
+    const strict = { ...job, inference: { ...job.inference!, ttftSloMs: 50 } };
+    const unsupported = analyzeWorkloadScenarios(project, [strict], baseline)[0];
+    expect(unsupported.inferenceXEvidence).toBe('latency-unverified');
+    expect(unsupported.maxRequestsPerSec).toBeUndefined();
+    expect(unsupported.servedRequestsPerSec).toBeUndefined();
+    expect(unsupported.outputTokensPerSec).toBeUndefined();
+    expect(unsupported.totalTokensPerSec).toBeUndefined();
+    expect(unsupported.computedTokensPerSec).toBeUndefined();
+    expect(unsupported.tokensPerKWh).toBeUndefined();
+    expect(unsupported.avgPowerKW).toBeGreaterThan(0);
+
+    const pdRows = [observation('pd-low', 150, .02), observation('pd-high', 350, .035)]
+      .map(run => ({ ...run, disagg: true, num_prefill_gpu: 8, num_decode_gpu: 16 }));
+    const pdBaseline = { datasets: { [presetId]: { ...baseline.datasets[presetId], rows: pdRows } } };
+    const [measured, estimated] = analyzeWorkloadScenarios(project, [2, 1].map(dp => ({
+      ...job, gpuShare: 32 / 128, inference: {
+        ...job.inference!, disaggregated: true, requestsPerSec: 0.25,
+        prefillParallelism: { ...job.inference!.parallelism!, dp: 1 },
+        decodeParallelism: { ...job.inference!.parallelism!, dp },
+      },
+    })), pdBaseline);
+    expect(measured.inferenceXBasis?.p99LatencyApplied).toBe(true);
+    expect(measured.inferenceXEvidence).toBeUndefined();
+    expect(estimated.inferenceXBasis?.p99LatencyApplied).toBe(false);
+    expect(estimated.inferenceXEvidence).toBe('latency-estimated');
+    expect(estimated.servedRequestsPerSec).toBe(0.25);
+
+    const fixed = { ...job, inference: { ...job.inference!, parallelism: { ...job.inference!.parallelism!, dp: 1 } } };
+    const [allocated, reserved] = analyzeWorkloadScenarios(project,
+      [8, 32].map(gpuCount => ({ ...fixed, gpuShare: gpuCount / 128 })), baseline);
+    expect(allocated.details?.placedPoolGpus).toBe(reserved.details?.placedPoolGpus);
+    expect(allocated.maxRequestsPerSec).toBe(reserved.maxRequestsPerSec);
+    expect(reserved.computePowerKW! - allocated.computePowerKW!).toBeCloseTo(rack.power!.idleKW * 24 / rack.compute!.gpus);
+    expect(inferenceXSimulationBasis(baseline, job, rack, 256)?.outsideMeasuredScale).toBe(true);
+    job.calibration = { mode: 'inference', source: 'operator measurement', tokensPerSecPerGpu: 220, targetRackCatalogId: rack.id };
+    expect(analyzeProject(project, baseline).workloads[0]).toMatchObject({ details: { calibrationApplied: 1, calibratedOutputTokensPerSecPerGpu: 220 } });
+    expect(analyzeProject(project, baseline).workloads[0].inferenceXBasis).toBeUndefined();
   });
 
   it('normalises flattened MCP results and restores filtered fields', () => {
@@ -186,19 +261,31 @@ describe('InferenceX public API adapter', () => {
     expect(regression.implementationP90Error).toBeGreaterThan(0);
     expect(regression.validation.filter((item) => item.dimension === 'model')).toHaveLength(3);
     expect(regression.validation.filter((item) => item.dimension === 'hardware')).toHaveLength(3);
-    const prediction = predictInferenceXRegression(regression, {
-      workload,
+    const target = {
+      workload: { ...workload, model: applyModelPreset(workload.model, findModelPreset(workload.presetId!)!) },
       gpuRack: findCatalogItem('amd-mi355x-dlc-4x')!,
-      precision: 'fp4',
-      servingMode: 'aggregated',
+      precision: 'fp4' as const,
+      servingMode: 'aggregated' as const,
       interactivityTokPerSecPerUser: 25,
       prefill: workload.inference!.parallelism!, decode: workload.inference!.parallelism!,
       prefillGpus: 0, decodeGpus: 16, concurrency: 32,
-    })!;
+    };
+    const prediction = predictInferenceXRegression(regression, target)!;
     expect(prediction.outputTokensPerSecPerGpu).toBeGreaterThan(0);
     expect(prediction.lowerOutputTokensPerSecPerGpu).toBeLessThan(prediction.outputTokensPerSecPerGpu);
     expect(prediction.upperOutputTokensPerSecPerGpu).toBeGreaterThan(prediction.outputTokensPerSecPerGpu);
     expect(prediction).toMatchObject({ modelInTrainingSet: true, hardwareInTrainingSet: true });
+    const editedModel = { ...target.workload.model, paramsB: target.workload.model.paramsB * 2, activeParamsB: target.workload.model.activeParamsB * 2, layers: target.workload.model.layers * 2 };
+    const edited = predictInferenceXRegression(regression, { ...target, workload: { ...target.workload, model: editedModel } })!;
+    expect(edited).toMatchObject({ modelInTrainingSet: false, hardwareInTrainingSet: true, quality: 'extrapolated' });
+    expect(edited.outputTokensPerSecPerGpu).not.toBeCloseTo(prediction.outputTokensPerSecPerGpu);
+    expect(predictInferenceXRegression(regression, { ...target, precision: 'fp8' })).toMatchObject({
+      modelInTrainingSet: true, hardwareInTrainingSet: true, quality: 'extrapolated',
+    });
+    expect(predictInferenceXRegression(regression, { ...target, decodeGpus: 192, concurrency: 40_000 })).toMatchObject({
+      modelInTrainingSet: true, hardwareInTrainingSet: true, quality: 'extrapolated',
+    });
+    expect(predictInferenceXRegression({ ...regression, featureNames: regression.featureNames.slice(1) }, target)).toBeUndefined();
 
     const unseenPreset = findModelPreset('kimi-k2')!;
     const unseenWorkload: WorkloadBlueprint = {

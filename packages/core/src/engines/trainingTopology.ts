@@ -18,7 +18,8 @@ import { analyzeNetworkCtx } from './network.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
 import { trainingMemoryEstimate, trainingMemoryFitPatch } from '../workload/training.ts';
-import { analysedBlueprint, jobClusterGpus, simulateTraining, workloadEnv } from './workload.ts';
+import { analysedBlueprint, simulateTraining, workloadEnv } from './workload.ts';
+import { workloadClusterPeers } from './workloadScope.ts';
 import type { TrainingTopologyPatch } from '../workload/apply.ts';
 
 export type TrainingTopologyReason = 'heads' | 'experts' | 'expert-placement' | 'pool' | 'memory' | 'engine';
@@ -97,13 +98,14 @@ export function analyzeTrainingWorkloadTopologies(project: Project, workload: Wo
   const network = analyzeNetworkCtx(ctx);
   const cooling = analyzeCoolingCtx(ctx, network);
   const power = analyzePowerCtx(ctx, network, cooling);
-  const rack = ctx.gpuRack;
+  const baseEnv = workloadEnv(ctx, network, power, workload);
+  const rack = baseEnv.gpuRack;
   const compute = rack?.compute;
   if (!rack || !compute || compute.gpus <= 0) return undefined;
 
   // The share the rest of the pipeline analyses with — never the raw gpuShare (inference-sweep audit finding).
-  const analysed = analysedBlueprint(project.workloads, workload);
-  const clusterGpus = jobClusterGpus(ctx, network);
+  const analysed = analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, workload), workload);
+  const { clusterGpus } = baseEnv;
   const allocated = Math.floor(Math.max(0, Math.min(1, analysed.gpuShare)) * clusterGpus);
   if (allocated < 1) return undefined;
 
@@ -162,8 +164,7 @@ export function analyzeTrainingWorkloadTopologies(project: Project, workload: Wo
     // the real pipeline, exactly as the Workload panel's result card runs it
     const candidate: WorkloadBlueprint = { ...analysed, training: { ...t, tp, cp, pp, ep, ...memoryPatch } };
     const traffic = analyzeTraffic({ project, workload: candidate, ctx, network });
-    const candidateNetwork = traffic ? { ...network, analysis: { ...network.analysis, traffic } } : network;
-    const a = simulateTraining(candidate, workloadEnv(ctx, candidateNetwork, power));
+    const a = simulateTraining(candidate, workloadEnv(ctx, network, power, candidate, traffic));
     if (!(a.gpus > 0) || a.timeToTrainDays == null || !Number.isFinite(a.timeToTrainDays)) {
       candidates.push({ ...base, status: 'rejected', reason: a.gpus > 0 ? 'engine' : 'pool' });
       continue;

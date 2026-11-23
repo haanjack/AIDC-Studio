@@ -2,6 +2,23 @@
 
 AIDC Studio separates model architecture, analytical capacity modelling, and measured calibration. A model configuration supplies dimensions such as parameters, layers, attention shape, context limit, and expert topology. It does not supply achieved tokens per second, latency, batching efficiency, or framework overhead. Those values must come from a measured benchmark or a local measurement.
 
+## Default simulation data
+
+Run the import on the AIDC Studio server. It reads the latest available report for each mapped model from the public InferenceX API, keeps rows with official GitHub Actions provenance, and stores them beside the local projects.
+
+```sh
+npm run benchmarks:inferencex
+npm run benchmarks:inferencex -- /path/to/projects
+```
+
+The second command selects a custom project directory. The import updates `.inferencex/baseline.json` within that directory. If a model cannot be refreshed, its previous data stays available. The server checks the snapshot version on each analysis. Reload an open browser session to pick up a new import. The server can serve the saved data during upstream outages.
+
+The simulation uses a valid project calibration first. Otherwise it looks for measurements from the same model generation, hardware platform, weight precision, serving mode, and stage topology. Eligible measurements must meet both p99 latency targets, use a nearby request shape, and run at a comparable GPU count. The default assumes FP8 KV cache, without speculative decoding, prefix-cache reuse, or offload. When the nearby benchmark curves cannot support the requested latency limits, the result withholds the SLO capacity and describes the coverage gap. Estimates outside the measured GPU scale use the same type of benchmark and show an extrapolation status. Layouts with fixed replicas match evidence to the GPUs that run those replicas. Workloads without comparable measurements use the analytical model.
+
+AIDC Studio estimates the capacity from the median of nearby benchmark curves. It reports a planning range based on their spread and allows more variation when sequence lengths differ. The installed GPU pool, prefill capacity, and modeled network limit still bound the result. For an exact sequence shape and a comparable prefill-to-decode ratio, p99 latency is interpolated within a measured load curve. The result identifies the source run, measured request lengths, GPU count, and p99 latencies at the reference point.
+
+AgentX traces are stored separately for manual use. Their measurements describe cached multi-turn sessions and do not supply the default single-turn throughput.
+
 ## InferenceX data path
 
 The application uses the public, read-only InferenceX HTTP API:
@@ -58,7 +75,7 @@ If a preset has no exact mapping, the UI keeps benchmark import disabled and sti
 
 ## Row selection
 
-Fetching data does not automatically apply a calibration. Rows are ranked and shown for review using these conditions:
+The manual import panel ranks rows for review. Selecting a row creates a project calibration. The ranking uses these conditions:
 
 1. Accelerator family of the GPU racks placed in Layout.
 2. Weight precision, with INT4 treated as the FP4 capacity class but retained as INT4 in the source description.
@@ -114,12 +131,16 @@ The feature vector contains no model-name or accelerator-name shortcut. It inclu
 - accelerator peak throughput for the selected precision, HBM bandwidth and capacity, and the effective fabric bandwidth selected from the native scale-up domain or scale-out NIC path;
 - total and active parameter counts, active fraction, layers, hidden size, KV bytes/token, expert count and top-K, and MLA presence;
 - ISL, OSL and measured interactivity;
-- TP, EP, PP, CP, physical pool size, concurrency per GPU, P/D mode, attention-DP and speculative-decoding presence;
+- prefill TP and EP, decode TP, EP, PP and CP, the prefill fraction of the GPU pool, physical pool size, concurrency per GPU, P/D mode, attention-DP and speculative decoding;
 - explicit compute, HBM and harmonic roofline terms.
 
 Public rows are grouped by physical condition: model, accelerator, precision, serving mode, request shape, parallelism, GPU pools, worker layout, concurrency, offload and speculative mode. Framework/container revisions inside that condition do not pretend to add architectural coverage. Their median stabilises the target, their robust log spread becomes implementation uncertainty, and their training weight is capped at 1.5×. A divergent multi-implementation condition is down-weighted; a popular benchmark shape cannot dominate the fit merely because more teams submitted it. For P/D data, the InferenceX decode-GPU throughput is converted to total output divided by all prefill plus decode GPUs before fitting. This makes the predicted quantity comparable across aggregated and disaggregated facility layouts.
 
-The workload sweep uses the regression estimate only for compute-side output capacity. It independently recomputes topology-dependent collective and KV-transfer traffic with the AIDC network model and applies the network capacity as a hard cap. Exact project calibration, when its workload signature matches, takes precedence over regression.
+The workload simulation and parallelism sweep share the same regression estimate for compute-side output capacity. Decode batch slots, prefill capacity and network traffic limit the result. A matching project calibration or a compatible baseline measurement takes precedence. The sweep saturates the placed pool, and each frontier row also previews the chosen topology at the configured request rate and latency targets.
+
+The import command trains the regression and stores its coefficients, observed operating ranges and validation summary in the same snapshot. An open browser rechecks the snapshot when focused and periodically while visible. Each validation group excludes an entire model or GPU family from training. Points outside the observed operating ranges and custom model architectures are marked as extrapolations. Edited models use their configured architecture as input to the regression.
+
+An operating point outside the measured p99 curve can still show an analytical latency estimate. The workload panel withholds target verification for that result. When nearby curves support no capacity at the requested latency targets, the simulation also withholds served throughput and token efficiency. It can still show the power estimate.
 
 ### Validation and uncertainty
 
@@ -130,14 +151,14 @@ Random row splitting would leak nearly identical runs and produce misleadingly s
 
 The displayed planning band uses the largest of implementation-spread p90, applicable domain-holdout p90 and a 25% minimum allowance. A target is separately marked as represented in evidence or as a model/hardware extrapolation. The band is a planning sensitivity range, not a statistical confidence interval and not an acceptance-test guarantee.
 
-In the public-data snapshot queried on 2026-09-17, 1,807 usable single-turn runs reduced to 1,635 physical conditions across DeepSeek-R1, gpt-oss-120b and Kimi K2.5, with eight accelerator families. There were 172 additional framework/container implementations over 172 shared physical conditions. Their robust implementation spread was 5.6% median and 20.9% p90. The weighted roofline-residual model produced these domain-holdout summaries:
+The public-data snapshot trained on 2026-11-23 used 4,001 single-turn runs covering 3,495 physical conditions, six model families and nine accelerator families. There were 506 additional framework/container implementations across 460 conditions, with a robust implementation spread of 8.6% at the median and 32.1% at p90. These validation scores report the median across the held-out groups.
 
 | Held-out domain | Median absolute percentage error | p90 absolute percentage error |
 | --- | ---: | ---: |
-| Entire model family | 32.3% | 70.4% |
-| Entire accelerator family | 19.2% | 56.2% |
+| Entire model family | 20.8% | 49.9% |
+| Entire accelerator family | 21.6% | 53.1% |
 
-The result is useful for comparative planning and for revealing sensitivity to parallelism and fabric choices, but the unseen-model tail remains broad. More independent model families, exact runtime/topology fields and project measurements are needed before treating it as a procurement or acceptance forecast. The application exposes the live validation counts and errors alongside every generated Pareto graph so a newer InferenceX dataset can improve—or worsen—the visible evidence quality without silently changing the claim.
+Use these estimates to compare parallelism and fabric choices during planning. The holdout errors show why an unfamiliar combination still needs a measurement on the actual setup. The Pareto graph reports the validation counts and errors from the model used to generate it.
 
 ## Parallelism and placed pools
 
@@ -242,4 +263,4 @@ Each imported row retains the relevant API query, run URL, date, framework, topo
 
 ## Credit and non-affiliation
 
-Benchmark data and run provenance are credited to [SemiAnalysis InferenceX](https://inferencex.semianalysis.com/) and its [public benchmark repository](https://github.com/SemiAnalysisAI/InferenceX). AIDC Studio's matching, interpolation, planning bands and holdout-error analysis are independent derived work. AIDC Studio is not affiliated with, sponsored by or endorsed by SemiAnalysis. No InferenceX benchmark data is bundled in the repository; results are queried from the public service or supplied by an authorised MCP client at runtime.
+Benchmark data and run provenance are credited to [SemiAnalysis InferenceX](https://inferencex.semianalysis.com/) and its [public benchmark repository](https://github.com/SemiAnalysisAI/InferenceX). AIDC Studio's matching, interpolation, planning bands and holdout-error analysis are independent derived work. AIDC Studio is not affiliated with, sponsored by or endorsed by SemiAnalysis. The repository ships the client and import command. Benchmark snapshots live in local deployment data, with their source URLs and import dates.

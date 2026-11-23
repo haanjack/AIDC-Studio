@@ -1,4 +1,5 @@
 import { applyExpertCabling } from './cabling.ts';
+import { prepareWorkloadPools } from './workloadScope.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { switchesPerNetworkRack } from '../layout/estimates.ts';
 import { detectRowGroups } from '../layout/rows.ts';
@@ -408,6 +409,7 @@ export interface FabricPlan {
   clusterGpus?: number;
   /** joined clusters: GPUs reachable below the inter-hall super-spine (one hall) */
   gpusPerSpineDomain?: number;
+  wiring?: { missingLinks: number; outOfReach: number };
 }
 
 function endpointLinks(rack: Placed, ports: number, gbps: number, swGbps: number): EndpointLinks | null {
@@ -1327,7 +1329,10 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     if (count <= 0) return;
     const len = cableLengthM(project, from, to);
     const choice = chooseCable(project, gbps, len);
-    if (!choice.ok) unreachable.push(`${from.e.tag}→${to.e.tag} ${len} m @${gbps}G`);
+    if (!choice.ok) {
+      unreachable.push(`${from.e.tag}→${to.e.tag} ${len} m @${gbps}G`);
+      if (plan.wiring) plan.wiring.outOfReach += count;
+    }
     const key = `${plan.key}|${plan.plane ?? ''}|${tier}|${from.e.id}|${to.e.id}|${choice.type.id}`;
     const r = runs.get(key);
     if (r) {
@@ -1345,6 +1350,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   // hall instead of the leaves placed for their pod-less group (fix v2 2차, QA: CRAH-W01 → SVC-COR39 105.5 m at 1G)
   const oobCap = new Map<Host, number>();
   for (const plan of plans) {
+    const missingBefore = unconnected;
+    plan.wiring = { missingLinks: 0, outOfReach: 0 };
     // endpoints → leaves
     for (const [pod, eps] of plan.endpointsByPod) {
       const podless = plan.key === 'oob' && pod.startsWith('hall:');
@@ -1469,6 +1476,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         }
       }
     }
+    plan.wiring.missingLinks = unconnected - missingBefore;
   }
   // OOB leaf uplinks → front-end spines (or front-end leaves for single-tier front-ends)
   if (oobPlan && fePlan) {
@@ -1857,6 +1865,7 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
     let lenSum = 0;
     let crossCount = 0;
     let overReach = 0;
+    let unreachableTrunks = 0;
     let nearReach = 0;
     let reachM: number | undefined;
     let cableTypeId: string | undefined;
@@ -1877,7 +1886,10 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
           const picked = forced ?? chooseCable(smfProject, src.gbps, Math.ceil(len / 0.9)).type;
           return { type: picked, ok: len <= picked.maxReachM };
         })();
-        if (!choice.ok) extraUnreachable.push(`${src.rack.e.tag}→${x.h.rack.e.tag} ${len} m @${src.gbps}G (inter-hall trunk)`);
+        if (!choice.ok) {
+          extraUnreachable.push(`${src.rack.e.tag}→${x.h.rack.e.tag} ${len} m @${src.gbps}G (inter-hall trunk)`);
+          unreachableTrunks += count;
+        }
         const key = `${src.rack.e.id}|${x.h.rack.e.id}|${choice.type.id}`;
         const r = trunkRuns.get(key);
         if (r) r.count += count;
@@ -1953,9 +1965,9 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
     });
     const endpointsByPod = new Map<string, EndpointLinks[]>();
     const leavesByPod = new Map<string, number>();
-    for (const p of plans) {
-      for (const [key, v] of p.endpointsByPod) endpointsByPod.set(key, v);
-      for (const [key, v] of p.leavesByPod) leavesByPod.set(key, v);
+    for (const { p: { hallId }, plan } of withSo) {
+      for (const [key, endpoints] of plan.endpointsByPod) endpointsByPod.set(JSON.stringify([hallId, key]), endpoints);
+      for (const [key, leaves] of plan.leavesByPod) leavesByPod.set(JSON.stringify([hallId, key]), leaves);
     }
     const hallGpus = withSo.map((x) => x.p.sub.gpus).filter((g) => g > 0);
     mergedPlans.set(c.id, {
@@ -1974,6 +1986,10 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
       clusterId: c.id,
       clusterName: c.name,
       clusterGpus: withSo.reduce((s, x) => s + x.p.sub.gpus, 0),
+      wiring: {
+        missingLinks: plans.reduce((sum, p) => sum + (p.wiring?.missingLinks ?? 0), planTrunks - (placedSS * kss - ssRemaining.reduce((sum, n) => sum + n, 0))),
+        outOfReach: plans.reduce((sum, p) => sum + (p.wiring?.outOfReach ?? 0), unreachableTrunks),
+      },
       gpusPerSpineDomain: hallGpus.length ? Math.min(...hallGpus) : undefined,
     });
   }
@@ -2023,5 +2039,7 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
 
 /** One effective physical plan feeds costs, documents, IP maps and the viewer. */
 export function analyzeNetworkCtx(ctx: Ctx): NetworkResult {
-  return applyExpertCabling(ctx.project, analyzeAutomaticNetworkCtx(ctx));
+  const result = applyExpertCabling(ctx.project, analyzeAutomaticNetworkCtx(ctx));
+  prepareWorkloadPools(ctx, result);
+  return result;
 }

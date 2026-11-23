@@ -2,8 +2,8 @@ import { catalogItems } from '../catalog/catalog.ts';
 import { peakFlopsFor } from '../engines/traffic.ts';
 import type { CatalogItem, InferenceParallelism, ModelPreset, WorkloadBlueprint } from '../model/types.ts';
 import { inferenceReplicaGpus } from './inference.ts';
-import { inferenceXHardwareKey, type InferenceXPublicRow } from './inferencex.ts';
-import { findModelPreset } from './presets.ts';
+import { inferenceXHardwareKey, inferenceXRackHardwareKey, type InferenceXBaseline, type InferenceXPublicRow } from './inferencex.ts';
+import { findModelPreset, presetModifiedFields } from './presets.ts';
 
 export interface InferenceXRegressionDataset {
   presetId: string;
@@ -32,6 +32,7 @@ export interface InferenceXRegressionModel {
   implementationP90Error?: number;
   modelIds: string[];
   hardwareKeys: string[];
+  operatingRanges: Record<string, [min: number, max: number][]>;
   validation: InferenceXRegressionValidation[];
   modelHoldoutMedianError?: number;
   modelHoldoutP90Error?: number;
@@ -73,6 +74,7 @@ interface TrainingSample {
   /** Capped effective-sample weight: agreeing implementations help, divergent implementations are down-weighted. */
   weight: number;
   implementationLogSigma?: number;
+  coverageKey: string;
 }
 
 const FEATURE_NAMES = [
@@ -80,9 +82,16 @@ const FEATURE_NAMES = [
   'log_total_params_b', 'log_active_params_b', 'log_layers', 'log_hidden', 'log_kv_bytes_token_bf16',
   'active_fraction', 'log_experts', 'log_top_k', 'mla',
   'log_isl', 'log_osl', 'log_interactivity', 'log_tp', 'log_ep', 'log_pp', 'log_cp',
+  'log_prefill_tp', 'log_prefill_ep', 'prefill_gpu_fraction',
   'log_pool_gpus', 'log_concurrency_per_gpu', 'disaggregated', 'attention_dp', 'speculative', 'bytes_per_weight',
   'log_compute_roof_tok_s_gpu', 'log_hbm_roof_tok_s_gpu', 'log_harmonic_roof_tok_s_gpu',
 ] as const;
+
+const OPERATING_FEATURES = [
+  'log_isl', 'log_osl', 'log_interactivity', 'log_tp', 'log_ep', 'log_pp', 'log_cp',
+  'log_prefill_tp', 'log_prefill_ep', 'prefill_gpu_fraction', 'log_pool_gpus', 'log_concurrency_per_gpu',
+] as const;
+const OPERATING_FEATURE_INDICES = OPERATING_FEATURES.map(name => FEATURE_NAMES.indexOf(name));
 
 const log1 = (value: number) => Math.log(Math.max(1e-9, value));
 const number = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -107,17 +116,18 @@ const quantile = (values: number[], q: number) => {
 
 function precisionOf(value: string | undefined): 'fp4' | 'fp8' | 'bf16' | undefined {
   const text = value?.toLowerCase() ?? '';
-  if (text.includes('fp4') || text.includes('nvfp4') || text.includes('mxfp4')) return 'fp4';
+  if (text.includes('int4') || text.includes('fp4') || text.includes('nvfp4') || text.includes('mxfp4')) return 'fp4';
   if (text.includes('fp8')) return 'fp8';
   if (text.includes('bf16') || text.includes('fp16')) return 'bf16';
   return undefined;
 }
 
 function hardwareProfile(hardware: string, precision: 'fp4' | 'fp8' | 'bf16', preferred?: CatalogItem) {
-  const key = inferenceXHardwareKey(hardware);
+  const key = preferred ? inferenceXRackHardwareKey(preferred) : inferenceXHardwareKey(hardware);
+  if (key === 'vr200' && preferred && preferred.compute?.scaleUp.domainSize !== 72) return undefined;
   const candidates = [preferred, ...catalogItems()].filter((item): item is CatalogItem => !!item?.compute
-    && inferenceXHardwareKey(item.compute.gpuModel) === key);
-  const item = candidates.sort((a, b) => Number(b.category === 'gpu-rack') - Number(a.category === 'gpu-rack'))[0];
+    && inferenceXRackHardwareKey(item) === key && (key !== 'vr200' || item.compute.scaleUp.domainSize === 72));
+  const item = candidates.sort((a, b) => Number(b === preferred) - Number(a === preferred) || Number(b.category === 'gpu-rack') - Number(a.category === 'gpu-rack'))[0];
   const compute = item?.compute;
   if (!key || !compute?.memBandwidthGBps || !compute.gpuMemoryGB) return undefined;
   return {
@@ -131,15 +141,21 @@ function hardwareProfile(hardware: string, precision: 'fp4' | 'fp8' | 'bf16', pr
   };
 }
 
-function modelKvBytes(preset: ModelPreset): number {
+type RegressionArchitecture = Pick<ModelPreset, 'paramsB' | 'activeParamsB' | 'layers' | 'hiddenSize' | 'headDim' | 'derived'>
+  & Pick<WorkloadBlueprint['model'], 'numHeads' | 'kvHeads' | 'moe' | 'mla'>;
+
+function modelKvBytes(preset: RegressionArchitecture, kvLayerFraction = 1): number {
   if (preset.derived?.kvBytesPerTokenBf16) return preset.derived.kvBytesPerTokenBf16;
-  if (preset.mla) return preset.layers * (preset.mla.dLatent + preset.mla.dRope) * 2;
-  const headDim = preset.headDim ?? preset.hiddenSize / Math.max(1, preset.numHeads);
-  return 2 * preset.layers * preset.kvHeads * headDim * 2;
+  const layers = preset.layers * kvLayerFraction;
+  if (preset.mla) return layers * (preset.mla.dLatent + preset.mla.dRope) * 2;
+  const heads = Math.max(1, preset.numHeads ?? Math.round(preset.hiddenSize / 128));
+  const headDim = preset.headDim ?? preset.hiddenSize / heads;
+  return 2 * layers * (preset.kvHeads ?? heads) * headDim * 2;
 }
 
 function features(input: {
-  preset: ModelPreset;
+  preset: RegressionArchitecture;
+  kvLayerFraction?: number;
   hardware: ReturnType<typeof hardwareProfile>;
   precision: 'fp4' | 'fp8' | 'bf16';
   isl: number;
@@ -149,6 +165,9 @@ function features(input: {
   ep: number;
   pp: number;
   cp: number;
+  prefillTp: number;
+  prefillEp: number;
+  prefillFraction: number;
   poolGpus: number;
   concurrency: number;
   disaggregated: boolean;
@@ -169,17 +188,21 @@ function features(input: {
   const harmonicRoof = 1 / (1 / Math.max(1e-9, computeRoof) + 1 / Math.max(1e-9, hbmRoof));
   return [
     log1(h.peakTflops), log1(h.memBandwidthGBps), log1(h.memoryGB), log1(effectiveFabricGbps),
-    log1(p.paramsB), log1(p.activeParamsB), log1(p.layers), log1(p.hiddenSize), log1(modelKvBytes(p)),
+    log1(p.paramsB), log1(p.activeParamsB), log1(p.layers), log1(p.hiddenSize), log1(modelKvBytes(p, input.kvLayerFraction)),
     p.activeParamsB / Math.max(1e-9, p.paramsB), log1(experts), log1(topK), p.mla ? 1 : 0,
     log1(input.isl), log1(input.osl), log1(input.interactivity), log1(input.tp), log1(input.ep), log1(input.pp), log1(input.cp),
+    log1(input.prefillTp), log1(input.prefillEp), input.prefillFraction,
     log1(input.poolGpus), log1(input.concurrency / Math.max(1, input.poolGpus)), input.disaggregated ? 1 : 0,
     input.attentionDp ? 1 : 0, input.speculative ? 1 : 0, bytes,
     log1(computeRoof), log1(hbmRoof), log1(harmonicRoof),
   ];
 }
 
+const coverageKey = (model: string, hardware: string, precision: string, disaggregated: boolean) =>
+  [model, hardware, precision, disaggregated ? 'pd' : 'agg'].join('|');
+
 function samplesFrom(datasets: InferenceXRegressionDataset[]): TrainingSample[] {
-  const groups = new Map<string, { presetId: string; hardware: string; featureRows: number[][]; targets: number[]; runs: number }>();
+  const groups = new Map<string, { presetId: string; hardware: string; featureRows: number[][]; targets: number[]; runs: number; coverageKey: string }>();
   for (const dataset of datasets) {
     const preset = findModelPreset(dataset.presetId);
     if (!preset) continue;
@@ -203,9 +226,13 @@ function samplesFrom(datasets: InferenceXRegressionDataset[]): TrainingSample[] 
       const ep = Math.max(1, number(row.decode_ep ?? row.prefill_ep) ?? 1);
       const pp = Math.max(1, metric(row, 'pp', 'decode_pp', 'prefill_pp') ?? 1);
       const cp = Math.max(1, metric(row, 'dcp_size', 'pcp_size', 'cp') ?? 1);
-      const concurrency = Math.max(1, number(row.conc) ?? facilityOutput * poolGpus / interactivity);
+      const concurrency = number(row.conc);
+      if (!(concurrency && concurrency > 0)) continue;
+      const prefillTp = row.disagg ? Math.max(1, number(row.prefill_tp) ?? 1) : tp;
+      const prefillEp = row.disagg ? Math.max(1, number(row.prefill_ep) ?? 1) : ep;
+      const prefillFraction = row.disagg ? pGpus / poolGpus : 0;
       const vector = features({
-        preset, hardware, precision, isl, osl, interactivity, tp, ep, pp, cp, poolGpus, concurrency,
+        preset, hardware, precision, isl, osl, interactivity, tp, ep, pp, cp, prefillTp, prefillEp, prefillFraction, poolGpus, concurrency,
         disaggregated: !!row.disagg,
         attentionDp: !!row.prefill_dp_attention || !!row.decode_dp_attention,
         speculative: !!row.spec_method && row.spec_method.toLowerCase() !== 'none',
@@ -215,10 +242,10 @@ function samplesFrom(datasets: InferenceXRegressionDataset[]): TrainingSample[] 
       // physical condition and use their spread as implementation uncertainty instead of pretending they add coverage.
       // Offload and worker layout do change the deployed condition and therefore remain in the key.
       const key = [dataset.presetId, hardware.key, precision, row.disagg ? 'pd' : 'agg',
-        row.offload_mode ?? 'none', isl, osl, tp, ep, pp, cp, pGpus, dGpus,
+        row.offload_mode ?? 'none', isl, osl, tp, ep, pp, cp, prefillTp, prefillEp, pGpus, dGpus,
         row.prefill_num_workers ?? 0, row.decode_num_workers ?? 0,
         concurrency, row.prefill_dp_attention ? 1 : 0, row.decode_dp_attention ? 1 : 0, row.spec_method ?? 'none'].join('|');
-      const group = groups.get(key) ?? { presetId: dataset.presetId, hardware: hardware.key, featureRows: [], targets: [], runs: 0 };
+      const group = groups.get(key) ?? { presetId: dataset.presetId, hardware: hardware.key, featureRows: [], targets: [], runs: 0, coverageKey: coverageKey(dataset.presetId, hardware.key, precision, !!row.disagg) };
       group.featureRows.push(vector);
       group.targets.push(Math.log(facilityOutput));
       group.runs++;
@@ -241,6 +268,7 @@ function samplesFrom(datasets: InferenceXRegressionDataset[]): TrainingSample[] 
       : Math.min(1, typicalImplementationSigma / Math.max(typicalImplementationSigma, group.implementationLogSigma));
     return {
       presetId: group.presetId,
+      coverageKey: group.coverageKey,
       hardware: group.hardware,
       features: group.featureVector,
       // The final feature is log(harmonic compute/HBM roofline). Learn only the measured efficiency/overhead
@@ -276,7 +304,7 @@ function solve(matrix: number[][], rhs: number[]): number[] {
 
 function fit(samples: TrainingSample[], lambda = 8): Omit<InferenceXRegressionModel,
   'runs' | 'variantConditions' | 'additionalVariants' | 'implementationMedianError' | 'implementationP90Error'
-  | 'modelIds' | 'hardwareKeys' | 'validation'> | undefined {
+  | 'modelIds' | 'hardwareKeys' | 'operatingRanges' | 'validation'> | undefined {
   if (samples.length < 8) return undefined;
   const dimensions = FEATURE_NAMES.length;
   const rawWeightTotal = samples.reduce((sum, sample) => sum + sample.weight, 0);
@@ -342,6 +370,15 @@ export function fitInferenceXRegression(datasets: InferenceXRegressionDataset[])
   const hardwareP90 = validation.filter((item) => item.dimension === 'hardware').flatMap((item) => [item.p90AbsolutePercentageError]);
   const implementationErrors = samples.flatMap((sample) => sample.implementationLogSigma == null ? [] : [Math.exp(sample.implementationLogSigma) - 1]);
   const runs = samples.reduce((sum, sample) => sum + sample.runs, 0);
+  const operatingRanges: InferenceXRegressionModel['operatingRanges'] = {};
+  for (const sample of samples) {
+    const values = OPERATING_FEATURE_INDICES.map(index => sample.features[index]);
+    const bounds = operatingRanges[sample.coverageKey] ??= values.map(value => [value, value]);
+    for (let i = 0; i < bounds.length; i++) {
+      bounds[i][0] = Math.min(bounds[i][0], values[i]);
+      bounds[i][1] = Math.max(bounds[i][1], values[i]);
+    }
+  }
   return {
     ...trained,
     runs,
@@ -351,6 +388,7 @@ export function fitInferenceXRegression(datasets: InferenceXRegressionDataset[])
     implementationP90Error: implementationErrors.length ? quantile(implementationErrors, 0.9) : undefined,
     modelIds: [...new Set(samples.map((sample) => sample.presetId))].sort(),
     hardwareKeys: [...new Set(samples.map((sample) => sample.hardware))].sort(),
+    operatingRanges,
     validation,
     modelHoldoutMedianError: modelErrors.length ? median(modelErrors) : undefined,
     modelHoldoutP90Error: modelP90.length ? median(modelP90) : undefined,
@@ -359,19 +397,41 @@ export function fitInferenceXRegression(datasets: InferenceXRegressionDataset[])
   };
 }
 
+export function isInferenceXRegressionCompatible(model: InferenceXRegressionModel | undefined): model is InferenceXRegressionModel {
+  return Array.isArray(model?.featureNames) && model.featureNames.length === FEATURE_NAMES.length
+    && model.featureNames.every((name, i) => name === FEATURE_NAMES[i]) && !!model.operatingRanges;
+}
+
+const fittedBaselines = new WeakMap<InferenceXBaseline, InferenceXRegressionModel | undefined>();
+
+export function inferenceXRegressionForBaseline(baseline?: InferenceXBaseline): InferenceXRegressionModel | undefined {
+  if (!baseline) return undefined;
+  if (isInferenceXRegressionCompatible(baseline.regression?.model)) return baseline.regression.model;
+  if (!fittedBaselines.has(baseline)) {
+    fittedBaselines.set(baseline, fitInferenceXRegression(Object.entries(baseline.datasets).map(([presetId, dataset]) => ({ presetId, rows: dataset.rows }))));
+  }
+  return fittedBaselines.get(baseline);
+}
+
 export function predictInferenceXRegression(model: InferenceXRegressionModel, target: InferenceXRegressionTarget): InferenceXRegressionPrediction | undefined {
+  if (!isInferenceXRegressionCompatible(model)) return undefined;
   const preset = target.workload.presetId ? findModelPreset(target.workload.presetId) : undefined;
   const hardware = hardwareProfile(target.gpuRack.compute?.gpuModel ?? '', target.precision, target.gpuRack);
-  if (!preset || !hardware) return undefined;
+  if (!hardware) return undefined;
+  const usesPreset = !!preset && !presetModifiedFields(target.workload).length;
   const pGpus = Math.max(0, target.prefillGpus);
   const dGpus = Math.max(1, target.decodeGpus);
   const poolGpus = target.servingMode === 'disaggregated' ? pGpus + dGpus : dGpus;
   const vector = features({
-    preset, hardware, precision: target.precision,
+    preset: usesPreset ? preset : target.workload.model, hardware, precision: target.precision,
+    kvLayerFraction: usesPreset ? undefined : target.workload.model.kvCacheLayerFraction,
     isl: target.workload.inference?.inputTokens ?? 1,
     osl: target.workload.inference?.outputTokens ?? 1,
     interactivity: target.interactivityTokPerSecPerUser,
     tp: target.decode.tp, ep: target.decode.ep, pp: target.decode.pp, cp: target.decode.cp,
+    prefillTp: target.servingMode === 'disaggregated' ? target.prefill.tp : target.decode.tp,
+    prefillEp: target.servingMode === 'disaggregated' ? target.prefill.ep : target.decode.ep,
+    prefillFraction: target.servingMode === 'disaggregated' ? pGpus / poolGpus : 0,
     poolGpus, concurrency: Math.max(1, target.concurrency),
     disaggregated: target.servingMode === 'disaggregated',
     attentionDp: false, speculative: false,
@@ -379,12 +439,18 @@ export function predictInferenceXRegression(model: InferenceXRegressionModel, ta
   if (!vector) return undefined;
   const baselineLog = vector[vector.length - 1];
   const predicted = Math.exp(baselineLog + predictResidualLog(model, vector));
-  const modelInTrainingSet = model.modelIds.includes(preset.id);
+  if (!Number.isFinite(predicted) || predicted <= 0) return undefined;
+  const modelInTrainingSet = usesPreset && model.modelIds.includes(preset.id);
   const hardwareInTrainingSet = model.hardwareKeys.includes(hardware.key);
-  const errors = [model.modelHoldoutP90Error, model.implementationP90Error, hardwareInTrainingSet ? undefined : model.hardwareHoldoutP90Error]
+  const bounds = usesPreset ? model.operatingRanges[coverageKey(preset.id, hardware.key, target.precision, target.servingMode === 'disaggregated')] : undefined;
+  const insideMeasuredRange = bounds?.length === OPERATING_FEATURE_INDICES.length && bounds.every(([min, max], i) => {
+    const value = vector[OPERATING_FEATURE_INDICES[i]];
+    return value >= min - 1e-9 && value <= max + 1e-9;
+  });
+  const errors = [model.modelHoldoutP90Error, model.implementationP90Error, insideMeasuredRange ? undefined : model.hardwareHoldoutP90Error]
     .filter((value): value is number => value != null && Number.isFinite(value));
   const relativeErrorBand = Math.max(0.25, ...errors);
-  const quality = !modelInTrainingSet || !hardwareInTrainingSet ? 'extrapolated'
+  const quality = !insideMeasuredRange ? 'extrapolated'
     : relativeErrorBand > 1 ? 'high-variance'
       : 'cross-validated';
   return {

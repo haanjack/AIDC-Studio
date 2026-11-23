@@ -2,17 +2,18 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import type { EquipmentInstance, Project } from '../model/types.ts';
 import { scalableUnitMembership } from '../planning/scalableUnitBom.ts';
 import type { EnergySettings } from './types.ts';
+import { resolveClusters } from '../engines/cluster.ts';
+import { workloadPlatform } from '../engines/workloadScope.ts';
 
-export interface EnergyWorkloadInput {id:string;gpus:number;catalogId:string;computeKW:number;durationHours:number}
-export const energyWorkloadPlatform = (catalogId:string) => {
-  const node = findCatalogItem(catalogId)?.meta?.node;
-  return typeof node==='string' ? 'node:'+node : 'rack:'+catalogId;
-};
+export interface EnergyWorkloadInput {id:string;gpus:number;catalogId:string;computeKW:number;durationHours:number;clusterId?:string;fabricId?:string;hallIds?:string[]}
 
 interface Pool {
   id:string;
   platform:string;
   target:string;
+  hallId?:string;
+  clusterId?:string;
+  fabricId?:string;
   gpus:number;
   idleKW:number;
   ratedKW:number;
@@ -23,11 +24,14 @@ export function energySuTarget(e:EquipmentInstance):string {
 }
 export function energyGpuPools(project:Project,powerAtLoad:(id:string,percent:number,ceiling?:number)=>number) {
   const pools=new Map<string,Pool>(),poolByEquipment=new Map<string,string>();
+  const byHall=new Map(resolveClusters(project).flatMap(cluster=>cluster.hallIds.map(hallId=>[hallId,cluster.id] as const)));
   for(const e of project.equipment){
     const item=findCatalogItem(e.catalogId);
     if(item?.category!=='gpu-rack'||!item.compute?.gpus||typeof e.meta?.computeSlot==='string')continue;
-    const platform=energyWorkloadPlatform(item.id),target=energySuTarget(e),id=JSON.stringify([e.hallId,platform,target]);
-    const pool=pools.get(id)??{id,platform,target,gpus:0,idleKW:0,ratedKW:0};
+    const platform=workloadPlatform(item.id),target=energySuTarget(e);
+    const fabricId=typeof e.meta?.suFabricId==='string'?e.meta.suFabricId:undefined;
+    const id=JSON.stringify([e.hallId,platform,target,fabricId]);
+    const pool=pools.get(id)??{id,platform,target,hallId:e.hallId,clusterId:byHall.get(e.hallId),fabricId,gpus:0,idleKW:0,ratedKW:0};
     pool.gpus+=item.compute.gpus;
     pool.idleKW+=powerAtLoad(item.id,0,e.loadFactor??1);
     pool.ratedKW+=powerAtLoad(item.id,100,e.loadFactor??1);
@@ -41,7 +45,7 @@ export function energyGpuPools(project:Project,powerAtLoad:(id:string,percent:nu
 export function allocateEnergyWorkloads(pools:Pool[],jobs:EnergyWorkloadInput[],settings:EnergySettings,hour:number){
   const active=jobs.flatMap(job=>{
     const start=settings.workloadStarts?.[job.id]??0,end=start+job.durationHours;
-    return start<hour+1&&end>hour?[{...job,start:Math.max(start,hour),end:Math.min(end,hour+1),platform:energyWorkloadPlatform(job.catalogId),target:settings.workloadTargets?.[job.id]??''}]:[];
+    return start<hour+1&&end>hour?[{...job,start:Math.max(start,hour),end:Math.min(end,hour+1),platform:workloadPlatform(job.catalogId),target:settings.workloadTargets?.[job.id]??''}]:[];
   }).sort((a,b)=>Number(!!b.target)-Number(!!a.target));
   const boundaries=[...new Set([hour,hour+1,...active.flatMap(job=>[job.start,job.end])])].sort((a,b)=>a-b);
   const meanKW=new Map(pools.map(pool=>[pool.id,pool.idleKW]));
@@ -50,7 +54,9 @@ export function allocateEnergyWorkloads(pools:Pool[],jobs:EnergyWorkloadInput[],
     const start=boundaries[i-1],duration=boundaries[i]-start;
     const state=pools.map(pool=>({pool,gpus:pool.gpus,headroom:pool.ratedKW-pool.idleKW}));
     for(const job of active.filter(job=>job.start<=start&&start<job.end)){
-      const compatible=state.filter(s=>s.pool.platform===job.platform&&(!job.target||job.target===s.pool.target));
+      const compatible=state.filter(({pool})=>pool.platform===job.platform&&(!job.target||job.target===pool.target)
+        &&(!job.clusterId||job.clusterId===pool.clusterId)&&(!job.fabricId||job.fabricId===pool.fabricId)
+        &&(!job.hallIds||job.hallIds.includes(pool.hallId??'')));
       const totalGpus=compatible.reduce((n,s)=>n+s.pool.gpus,0);
       const idlePerGpu=totalGpus?compatible.reduce((n,s)=>n+s.pool.idleKW,0)/totalGpus:0;
       const requestedKW=Math.max(0,job.computeKW-idlePerGpu*job.gpus);

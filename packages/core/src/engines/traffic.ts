@@ -1,11 +1,13 @@
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
-import type { ComputeSpec, EvidenceSourceType, LoadBalancing, NetworkTrafficTimePoint, Project, SpecSource, TrafficPhysicalEnvelope, TrafficReport, WorkloadBlueprint } from '../model/types.ts';
+import type { ComputeSpec, EvidenceSourceType, LoadBalancing, NetworkTrafficTimePoint, Project, ScaleOutNetwork, SpecSource, TrafficPhysicalEnvelope, TrafficReport, WorkloadBlueprint } from '../model/types.ts';
 import { buildContext, clamp, type Ctx } from './context.ts';
 import { ETA_HOST_SOURCE } from './eta.ts';
 import { analyzeNetworkCtx, etaFor, type NetworkResult } from './network.ts';
 import { l2l3Verdict, nicPlaneCount, physicalPlaneCount } from './radix.ts';
-import { inferenceExpertCollectiveGpus, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
+import { inferenceExpertCollectiveGpus, inferenceInputValid, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
 import { TRAINING_ZERO_STAGE_DEFAULT, trainingRecomputeFlopFactor } from '../workload/training.ts';
+import { calibrationMatchesHardware, inferenceCalibrationApplies } from '../workload/calibration.ts';
+import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
 
 /**
  * Deterministic workload → network traffic engine (stream S2, PROPOSAL-v2 §3.3, docs/research/network-sim.md §2–§3 + review C1/C2/C6/C7;
@@ -763,15 +765,15 @@ export function peakFlopsFor(c: { gpuFlopsPeak: number; peakTflops?: Partial<Rec
 }
 
 /** Build the traffic spec from the project / network result for a training blueprint (undefined when it cannot run). */
-export function buildTrafficSpec(input: TrafficInput): { spec: TrafficSpec; notes: string[] } | undefined {
-  const { project, workload: w, ctx, network } = input;
+export function buildTrafficSpec(input: TrafficInput) {
+  const { project, workload: w, network } = input;
   const t = w.training;
   if (!t) return undefined;
   const tpp = Math.max(1, t.tp * Math.max(1, t.cp ?? 1) * t.pp);
   const built = buildTrafficEnvelope(input, tpp, t.precision, 'Training job');
   if (!built) return undefined;
   const { gpu, fabric, gpus, notes } = built;
-  const inference = project.workloads.find((x) => x.kind === 'llm-inference');
+  const inference = workloadClusterPeers(project.workloads, network.analysis, w).find(x => x.kind === 'llm-inference');
   const ov = t.overlap as (NonNullable<typeof t.overlap> & { ep?: number; cp?: number; framework?: OverlapFramework }) | undefined;
   const overlap: Partial<Record<Group, number>> = {};
   for (const g of ['tp', 'cp', 'pp', 'dp', 'ep'] as Group[]) {
@@ -780,7 +782,7 @@ export function buildTrafficSpec(input: TrafficInput): { spec: TrafficSpec; note
   }
   const spec: TrafficSpec = {
     model: w.model,
-    training: t,
+    training: w.calibration?.mode === 'training' && !calibrationMatchesHardware(w.calibration, built.rack) ? { ...t, mfuAssumed: undefined } : t,
     inference: inference?.inference ? { params: inference.inference, model: inference.model } : undefined,
     gpus,
     gpu,
@@ -788,33 +790,36 @@ export function buildTrafficSpec(input: TrafficInput): { spec: TrafficSpec; note
     ...(Object.keys(overlap).length ? { overlap } : {}),
     ...(ov?.framework ? { overlapFramework: ov.framework } : {}),
   };
-  return { spec, notes };
+  return { spec, notes, scaleOut: built.scaleOut, plan: built.plan, rack: built.rack };
 }
 
 interface TrafficEnvelope {
+  rack: NonNullable<ReturnType<typeof workloadScope>['rack']>;
   gpus: number;
   gpu: TrafficGpu;
   fabric: TrafficFabric;
   plan: NetworkResult['plans'][number];
+  scaleOut: ScaleOutNetwork;
   notes: string[];
 }
 
 /** Build the physical traffic envelope from GPU racks that are actually placed in the layout and the calculated scale-out plan. */
 function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, precision: string, jobLabel: string): TrafficEnvelope | undefined {
-  const { project, workload: w, ctx, network } = input;
-  const gpuRack = ctx.gpuRack;
+  const { workload: w, ctx, network } = input;
+  const scope = workloadScope(ctx, network, w);
+  const gpuRack = scope.rack;
   const c = gpuRack?.compute;
-  if (!c || ctx.gpus <= 0) return undefined;
-  const plan = network.plans.find((p) => p.key === 'scale-out');
+  if (!gpuRack || !c || ctx.gpus <= 0) return undefined;
+  const plan = scope.plan;
   if (!plan || plan.links <= 0) return undefined;
-  const so = project.network.scaleOut;
-  // a job never spans clusters: the GPU share is taken from the cluster that carries the primary scale-out plan
-  const clusterGpus = plan.clusterGpus ?? ctx.gpus;
+  const so = scope.scaleOut;
+  // The GPU share is relative to the compatible rack pool on the selected fabric.
+  const clusterGpus = scope.gpus;
   const unit = Math.max(1, Math.round(allocationMultiple));
   const gpus = Math.floor((clamp(w.gpuShare, 0, 1) * clusterGpus) / unit) * unit;
   if (gpus < unit) return undefined;
   const notes: string[] = [];
-  if (plan.clusterGpus !== undefined && plan.clusterGpus < ctx.gpus) notes.push(`${jobLabel} sized inside cluster '${plan.clusterName ?? plan.clusterId}' (${plan.clusterGpus} of ${ctx.gpus} GPUs) — ${jobLabel === 'Training job' ? 'collectives' : 'traffic'} never cross clusters.`);
+  if (clusterGpus < ctx.gpus) notes.push(`${jobLabel} sized inside cluster '${plan.clusterName ?? plan.clusterId}' (${clusterGpus} of ${ctx.gpus} GPUs) — ${jobLabel === 'Training job' ? 'collectives' : 'traffic'} never cross clusters.`);
   const portsPerGpu = Math.max(1, c.scaleOutPortsPerGpu);
   const portsPerPlane = portsPerGpu * nicPlaneCount(so.planesPerNic) / physicalPlaneCount(so.planes);
   const switchPortGbps = plan.sw.switch?.portGbps ?? c.scaleOutPortGbps;
@@ -822,10 +827,11 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   // GPUs per leaf domain = average GPUs of the pods that carry scale-out endpoints
   let podGpus = 0;
   let pods = 0;
-  for (const [pod, eps] of plan.endpointsByPod) {
-    if (!eps.length) continue;
+  for (const eps of plan.endpointsByPod.values()) {
+    const matching = eps.filter(({ rack }) => scope.rackIds.has(rack.e.id));
+    if (!matching.length) continue;
     pods++;
-    podGpus += (ctx.byPod.get(pod) ?? []).reduce((s, p) => s + (p.item.category === 'gpu-rack' ? p.item.compute?.gpus ?? 0 : 0), 0);
+    podGpus += matching.reduce((sum, { rack }) => sum + (rack.item.compute?.gpus ?? 0), 0);
   }
   const gpusPerLeafDomain = pods > 0 ? podGpus / pods : clusterGpus;
   const k = plan.sw.switch?.ports ?? 64;
@@ -835,8 +841,10 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   const nicGbps = c.scaleOutPortGbps * portsPerGpu;
   const speedFactor = nicGbps > 0 ? Math.min(1, (plan.linkGbps * lanes * nicPlaneCount(so.planesPerNic)) / c.scaleOutPortGbps) : 1;
   return {
+    rack: gpuRack,
     gpus,
     plan,
+    scaleOut: so,
     notes,
     gpu: {
       peakFlops: peakFlopsFor(c, precision),
@@ -1091,21 +1099,9 @@ export function computeInferenceTraffic(spec: InferenceTrafficSpec): TrafficRepo
   };
 }
 
-function workloadCalibrationMatches(w: WorkloadBlueprint): boolean {
-  const calibration = w.calibration;
-  if (w.inference) {
-    return calibration?.mode === 'inference'
-      && ((calibration.tokensPerSecPerGpu ?? 0) > 0 || (calibration.measuredTokensPerSec ?? 0) > 0);
-  }
-  return calibration?.mode === 'training'
-    && ((calibration.tflopsPerGpu ?? 0) > 0 || (calibration.mfu ?? 0) > 0 || (calibration.measuredTokensPerSec ?? 0) > 0);
-}
-
-function trafficQuality(workloads: readonly WorkloadBlueprint[]): NonNullable<TrafficReport['quality']> {
-  const calibratedWorkloads = workloads.filter(workloadCalibrationMatches).length;
-  const offeredDemandWorkloads = workloads
-    .filter((w) => w.inference && !workloadCalibrationMatches(w))
-    .map((w) => w.id);
+function trafficQuality(workloads: readonly WorkloadBlueprint[], calibrated: ReadonlySet<string>): NonNullable<TrafficReport['quality']> {
+  const calibratedWorkloads = calibrated.size;
+  const offeredDemandWorkloads = workloads.filter(w => w.inference && !calibrated.has(w.id)).map(w => w.id);
   const workloadCount = workloads.length;
   return {
     level: calibratedWorkloads === workloadCount && workloadCount > 0 ? 'calibrated' : calibratedWorkloads > 0 ? 'mixed' : 'estimate',
@@ -1169,11 +1165,11 @@ function trafficTrace(report: TrafficReport): NetworkTrafficTimePoint[] {
   });
 }
 
-function finalizeSingleTraffic(report: TrafficReport, workload: WorkloadBlueprint, allocatedGpus: number): TrafficReport {
+function finalizeSingleTraffic(report: TrafficReport, workload: WorkloadBlueprint, allocatedGpus: number, calibrated: boolean): TrafficReport {
   report.scope = 'single';
   report.workloadIds = [workload.id];
   report.allocatedGpus = allocatedGpus;
-  report.quality = trafficQuality([workload]);
+  report.quality = trafficQuality([workload], new Set(calibrated ? [workload.id] : []));
   report.trafficTrace = trafficTrace(report);
   if (report.quality.offeredDemandWorkloads.length) {
     report.notes.push('Inference network values are a configured offered-demand envelope. They are not an achieved-throughput or latency-SLO prediction until a matching inference benchmark is attached.');
@@ -1184,38 +1180,40 @@ function finalizeSingleTraffic(report: TrafficReport, workload: WorkloadBlueprin
 /** Build and run a selected inference scenario against the layout-derived GPU and fabric envelope. */
 export function analyzeInferenceTraffic(input: TrafficInput): TrafficReport | undefined {
   const inf = input.workload.inference;
-  if (!inf) return undefined;
+  if (!inf || !inferenceInputValid(inf)) return undefined;
   const prefill = inferenceParallelismFor(inf, 'prefill');
   const decode = inferenceParallelismFor(inf, 'decode');
   const unit = inf.disaggregated ? inferenceReplicaGpus(prefill) + inferenceReplicaGpus(decode) : inferenceReplicaGpus(prefill);
   const built = buildTrafficEnvelope(input, unit, 'bf16', 'Inference service');
   if (!built) return undefined;
   const report = computeInferenceTraffic({ model: input.workload.model, inference: inf, gpus: built.gpus, gpu: built.gpu, fabric: built.fabric });
-  const etaInUse = etaFor(input.project.network.scaleOut);
+  const etaInUse = etaFor(built.scaleOut);
   report.eta = { ...report.eta!, sourceType: etaInUse.sourceType, ...(etaInUse.url ? { url: etaInUse.url } : {}), ...(etaInUse.conditions ? { conditions: etaInUse.conditions } : {}), ...(etaInUse.nominalValue !== undefined ? { nominalValue: etaInUse.nominalValue } : {}), ...(etaInUse.measuredAt ? { measuredAt: etaInUse.measuredAt } : {}), hostSourceType: etaInUse.hostSourceType, hostCitation: etaInUse.hostCitation };
   report.notes.push(...built.notes);
   if (built.plan.kind === 'ddc' && built.plan.notes.length) report.notes.push(...built.plan.notes);
   if (input.network.notes.length) report.notes.push(...input.network.notes);
   report.workloadId = input.workload.id;
-  return finalizeSingleTraffic(report, input.workload, report.inference?.allocatedGpus ?? built.gpus);
+  return finalizeSingleTraffic(report, input.workload, report.inference?.allocatedGpus ?? built.gpus, inferenceCalibrationApplies(input.workload, built.rack));
 }
 
 /** Build the traffic spec from the project / network result and run the model for a training blueprint. */
 export function analyzeTraffic(input: TrafficInput): TrafficReport | undefined {
-  if (input.workload.inference) return analyzeInferenceTraffic(input);
+  if (input.workload.kind === 'llm-inference') return analyzeInferenceTraffic(input);
+  if (input.workload.kind === 'hpc-simulation') return undefined;
   const built = buildTrafficSpec(input);
   if (!built) return undefined;
-  const { project, network, workload: w } = input;
-  const plan = network.plans.find((p) => p.key === 'scale-out')!;
+  const { network, workload: w } = input;
+  const { plan } = built;
   const report = computeTraffic(built.spec);
-  const eta = etaFor(project.network.scaleOut);
+  const eta = etaFor(built.scaleOut);
   // the full η provenance (source type, URL, conditions, nominal value, host factor) for the panel badge
   report.eta = { ...report.eta!, sourceType: eta.sourceType, ...(eta.url ? { url: eta.url } : {}), ...(eta.conditions ? { conditions: eta.conditions } : {}), ...(eta.nominalValue !== undefined ? { nominalValue: eta.nominalValue } : {}), ...(eta.measuredAt ? { measuredAt: eta.measuredAt } : {}), hostSourceType: eta.hostSourceType, hostCitation: eta.hostCitation };
   report.notes.push(...built.notes);
   if (plan.kind === 'ddc' && plan.notes.length) report.notes.push(...plan.notes);
   if (network.notes.length) report.notes.push(...network.notes);
   report.workloadId = w.id;
-  return finalizeSingleTraffic(report, w, built.spec.gpus);
+  return finalizeSingleTraffic(report, w, built.spec.gpus,
+    w.calibration?.mode === 'training' && !!built.spec.training.mfuAssumed && calibrationMatchesHardware(w.calibration, built.rack));
 }
 
 export interface AggregateTrafficInput {
@@ -1223,6 +1221,7 @@ export interface AggregateTrafficInput {
   workloads: WorkloadBlueprint[];
   ctx: Ctx;
   network: NetworkResult;
+  reports?: ReadonlyMap<string, TrafficReport>;
 }
 
 const routeRank = (route: string) => route === 'leaf+spine+core' ? 4 : route === 'leaf+spine' ? 3 : route === 'leaf' ? 2 : route === 'scale-up' ? 1 : 0;
@@ -1233,49 +1232,57 @@ const routeRank = (route: string) => route === 'leaf+spine+core' ? 4 : route ===
  */
 export function analyzeAggregateTraffic(input: AggregateTrafficInput): TrafficReport | undefined {
   const pairs = input.workloads
-    .map((workload) => ({ workload, report: analyzeTraffic({ ...input, workload }) }))
+    .map((workload) => ({ workload, report: input.reports ? input.reports.get(workload.id) : analyzeTraffic({ ...input, workload }) }))
     .filter((pair): pair is { workload: WorkloadBlueprint; report: TrafficReport } => !!pair.report);
   if (!pairs.length) return undefined;
 
   const totalGpus = pairs.reduce((sum, pair) => sum + Math.max(0, pair.report.allocatedGpus ?? 0), 0);
   if (!(totalGpus > 0)) return undefined;
-  const presentTiers = TIERS.filter((tier) => pairs.some((pair) => pair.report.perTier.some((row) => row.tier === tier)));
-  const aggregateTrace: NetworkTrafficTimePoint[] = Array.from({ length: TRAFFIC_TRACE_SECONDS }, (_, t) => {
-    const point: NetworkTrafficTimePoint = {
+  const groupsByFabric = new Map<string, { name: string; reports: TrafficReport[] }>();
+  for (const { workload, report } of pairs) {
+    const scope = workloadScope(input.ctx, input.network, workload);
+    const id = scope.transportId ?? workload.id;
+    const group = groupsByFabric.get(id) ?? { name: scope.fabricName ?? workload.name, reports: [] };
+    group.reports.push(report);
+    groupsByFabric.set(id, group);
+  }
+  const summarize = (trace: NetworkTrafficTimePoint[], reports: TrafficReport[]) => TIERS.flatMap(tier => {
+    const sizes = reports.flatMap(report => report.perTier.filter(row => row.tier === tier)
+      .map(row => (row.capacityGBps ?? 0) * (report.allocatedGpus ?? 0)));
+    if (!sizes.length) return [];
+    const utilization = Math.max(...trace.map(point => point[tierUtilKey[tier]]),
+      ...reports.map(report => report.perTier.find(row => row.tier === tier)?.utilization ?? 0));
+    return [{
+      tier, utilization, headroom: utilization > 0 ? 1 / utilization - 1 : Number.POSITIVE_INFINITY,
+      capacityGBps: sizes.reduce((sum, value) => sum + value, 0),
+      bytesPerStepGB: trace.reduce((sum, point) => sum + point[tierRateKey[tier]], 0) / trace.length,
+      utilizationAvg: trace.reduce((sum, point) => sum + point[tierUtilKey[tier]], 0) / trace.length,
+    }];
+  });
+  const combine = (samples: { point: NetworkTrafficTimePoint; gpus: number }[], t: number): NetworkTrafficTimePoint => {
+    const combined: NetworkTrafficTimePoint = {
       t,
       scaleUpGBps: 0, leafGBps: 0, spineGBps: 0, coreGBps: 0,
       scaleUpUtilization: 0, leafUtilization: 0, spineUtilization: 0, coreUtilization: 0,
     };
-    for (const { report } of pairs) {
-      const gpus = Math.max(0, report.allocatedGpus ?? 0);
-      const sample = report.trafficTrace?.[t];
-      if (!sample || gpus <= 0) continue;
+    for (const { point, gpus } of samples) {
       for (const tier of TIERS) {
-        point[tierRateKey[tier]] += Number(sample[tierRateKey[tier]]) * gpus;
-        point[tierUtilKey[tier]] += Number(sample[tierUtilKey[tier]]) * gpus / totalGpus;
+        combined[tierRateKey[tier]] += point[tierRateKey[tier]] * gpus;
+        combined[tierUtilKey[tier]] = Math.max(combined[tierUtilKey[tier]], point[tierUtilKey[tier]]);
       }
     }
-    return point;
+    return combined;
+  };
+  const fabricTraces = [...groupsByFabric].sort(([a], [b]) => a.localeCompare(b)).map(([id, group]) => {
+    const trace = Array.from({ length: TRAFFIC_TRACE_SECONDS }, (_, t) => combine(group.reports.flatMap(report => {
+      const point = report.trafficTrace?.[t];
+      return point ? [{ point, gpus: report.allocatedGpus ?? 0 }] : [];
+    }), t));
+    return { id, name: group.name, trace, perTier: summarize(trace, group.reports) };
   });
-
-  const perTier: TrafficReport['perTier'] = presentTiers.map((tier) => {
-    const rates = aggregateTrace.map((point) => Number(point[tierRateKey[tier]]));
-    const utilizations = aggregateTrace.map((point) => Number(point[tierUtilKey[tier]]));
-    const meanRate = rates.reduce((sum, value) => sum + value, 0) / Math.max(1, rates.length);
-    const utilization = Math.max(0, ...utilizations);
-    const utilizationAvg = utilizations.reduce((sum, value) => sum + value, 0) / Math.max(1, utilizations.length);
-    const capacityPerGpu = pairs.find((pair) => pair.report.perTier.some((row) => row.tier === tier))
-      ?.report.perTier.find((row) => row.tier === tier)?.capacityGBps ?? 0;
-    return {
-      tier,
-      bytesPerStepGB: meanRate,
-      utilization,
-      utilizationAvg,
-      headroom: utilization > 0 ? 1 / utilization - 1 : Number.POSITIVE_INFINITY,
-      capacityGBps: capacityPerGpu * totalGpus,
-    };
-  });
-
+  const aggregateTrace = Array.from({ length: TRAFFIC_TRACE_SECONDS }, (_, t) =>
+    combine(fabricTraces.map(fabric => ({ point: fabric.trace[t], gpus: 1 })), t));
+  const perTier = summarize(aggregateTrace, pairs.map(pair => pair.report));
   const groupKeys = ['tp', 'cp', 'pp', 'dp', 'ep', 'pd'] as const;
   const groups = Object.fromEntries(groupKeys.map((group) => [group, pairs.reduce((sum, { report }) => {
     const perGpu = report.bytesPerStepByGroup[group] ?? 0;
@@ -1289,9 +1296,14 @@ export function analyzeAggregateTraffic(input: AggregateTrafficInput): TrafficRe
   })) as NonNullable<TrafficReport['groupTier']>;
   const weighted = (value: (report: TrafficReport) => number) => pairs.reduce((sum, { report }) => sum + value(report) * Math.max(0, report.allocatedGpus ?? 0), 0) / totalGpus;
   const l3 = pairs.find(({ report }) => report.l2l3.recommendation === 'l3');
-  const quality = trafficQuality(pairs.map((pair) => pair.workload));
+  const quality = trafficQuality(pairs.map(pair => pair.workload), new Set(
+    pairs.filter(({ report }) => (report.quality?.calibratedWorkloads ?? 0) > 0).map(({ workload }) => workload.id),
+  ));
   quality.assumptions.unshift('All listed workloads are modeled as concurrent; no scheduler start offsets or measured arrival trace are available.');
   quality.assumptions.push('Workloads are assumed to be uniformly distributed across their allocated GPU endpoints; per-port hotspots require telemetry or an explicit placement map.');
+  quality.assumptions.push('Bandwidth is summed across reserved endpoints. Utilization shows the busiest modeled path, so idle fabrics do not hide overload. Shared uplink contention depends on workload placement.');
+  const physical = pairs[0].report.physical;
+  const samePhysical = !!physical && fabricTraces.length === 1 && pairs.every(({ report }) => report.physical?.platformId === physical.platformId);
   const detailedNotes = pairs.flatMap(({ workload, report }) => report.notes.map((note) => `[${workload.name}] ${note}`));
 
   return {
@@ -1301,6 +1313,7 @@ export function analyzeAggregateTraffic(input: AggregateTrafficInput): TrafficRe
     workloadIds: pairs.map((pair) => pair.workload.id),
     allocatedGpus: totalGpus,
     perTier,
+    fabricGroups: fabricTraces.map(({ id, name, perTier }) => ({ id, name, perTier })),
     bytesPerStepByGroup: groups,
     minOversubscription: Math.min(...pairs.map((pair) => pair.report.minOversubscription)),
     l2l3: l3?.report.l2l3 ?? pairs[0].report.l2l3,
@@ -1312,13 +1325,13 @@ export function analyzeAggregateTraffic(input: AggregateTrafficInput): TrafficRe
       ...(quality.offeredDemandWorkloads.length ? [`${quality.offeredDemandWorkloads.length} inference workload(s) have no matching throughput calibration; their contribution is demand, not verified achieved traffic.`] : []),
       ...detailedNotes,
     ],
-    eta: pairs[0].report.eta,
+    eta: samePhysical ? pairs[0].report.eta : undefined,
     etaHost: weighted((report) => report.etaHost ?? 1),
     ...(pairs.some((pair) => pair.report.etaA2a !== undefined) ? { etaA2a: weighted((report) => report.etaA2a ?? report.eta?.value ?? 1) } : {}),
     groupTier,
     trafficTrace: aggregateTrace,
     quality,
-    physical: pairs[0].report.physical,
+    physical: samePhysical ? physical : undefined,
   };
 }
 
