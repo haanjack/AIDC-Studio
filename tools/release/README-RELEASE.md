@@ -64,10 +64,10 @@ Uninstalling keeps your projects in `data\`.
 Extract `aidc-studio-<version>-win64.zip` and double-click `start.bat`. Everything (including `data\`) stays
 inside the extracted folder.
 
-## Linux — install.sh
+## Linux — server install.sh
 
 ```sh
-tar xzf aidc-studio-<version>-linux64.tar.gz
+tar xzf aidc-studio-<version>-server-linux64.tar.gz
 cd aidc-studio
 sh install.sh          # asks for sudo: app → /opt/aidc-studio, launcher → /usr/local/bin/aidc-studio
 ```

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** Build native release archives of AIDC Studio for Windows and Linux (no Docker needed on the target host).
  *
- *   npm run release [-- --platform win|linux|all] [--edition server|desktop|all] [--skip-build]   → dist-release/aidc-studio-<version>-{win64.zip,linux64.tar.gz}
+ *   npm run release [-- --platform win|linux|all] [--edition server|desktop|all] [--skip-build]
+ *   Packages are written to dist-release/.
  *
  * Mirrors the Dockerfile runtime stage exactly (same boundaries as LICENSE-AUDIT M9 / R-1.6): the web bundle is
  * prebuilt, the server is precompiled with esbuild into plain ESM JavaScript (same file names and layout, so the
@@ -126,7 +127,7 @@ function archive(archiveOnly) {
     files.push([zip, `zip, ${r.files} files`]);
   }
   if (!archiveOnly || archiveOnly === 'linux') {
-    const tgz = join(OUT, `aidc-studio-${version}-linux64.tar.gz`);
+    const tgz = join(OUT, `aidc-studio-${version}-server-linux64.tar.gz`);
     const r = makeTarGz(STAGE, tgz, 'aidc-studio');
     files.push([tgz, `tar.gz, ${r.files} files`]);
   }
