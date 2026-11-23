@@ -232,7 +232,7 @@ try {
   installDeps();
   if (targets.editions.includes('server')) {
     for (const platform of targets.platforms) archive(platform);
-    if (targets.platforms.includes('win')) installer('aidc-studio.iss', STAGE, 'setup-win64');
+    if (targets.platforms.includes('win')) installer('aidc-studio.iss', STAGE, 'server-win64-setup');
   }
   if (targets.editions.includes('desktop')) await buildDesktop();
   log(`done: dist-release/ (v${version}) — ${targets.platforms.join(', ')} / ${targets.editions.join(', ')}`);

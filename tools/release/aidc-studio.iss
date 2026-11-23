@@ -1,9 +1,9 @@
-; AIDC Studio — Windows installer (Inno Setup). Compiled by tools/release/build-release.mjs:
+; AIDC Studio Server — Windows installer (Inno Setup). Compiled by tools/release/build-release.mjs:
 ;   ISCC /DAppVersion=<ver> /DStageDir=<staging> /DOutDir=<dist-release> aidc-studio.iss
 ; Requires Node.js 24 on the target machine (checked in InitializeSetup); the app runs from
 ; {app}\start.bat, which keeps the server console open as the log window.
 
-#define AppName "AIDC Studio"
+#define AppName "AIDC Studio Server"
 #ifndef AppVersion
 #define AppVersion "0.1.5"
 #endif
@@ -19,12 +19,14 @@ AppId={{8A5C1D9E-4B7F-4C2A-9E3D-6F1B2C4D5E6F}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=AIDC Studio contributors
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={autopf}\AIDC Studio
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 LicenseFile={#StageDir}\LICENSE
 OutputDir={#OutDir}
-OutputBaseFilename=aidc-studio-{#AppVersion}-setup-win64
+OutputBaseFilename=aidc-studio-{#AppVersion}-server-win64-setup
+VersionInfoDescription={#AppName} Setup
+VersionInfoProductName={#AppName}
 SetupIconFile={#StageDir}\aidc-studio.ico
 UninstallDisplayIcon={app}\aidc-studio.ico
 UninstallDisplayName={#AppName}
@@ -53,6 +55,35 @@ Filename: "{app}\start.bat"; Description: "Launch {#AppName}"; Flags: postinstal
 ; the app's live data (data\projects, versions, locks, trash, catalog) is intentionally PRESERVED on uninstall
 
 [Code]
+procedure RetireLegacyShortcut(const Folder: String);
+var
+  OldShortcut, Target: String;
+  Shell, Link: Variant;
+begin
+  OldShortcut := AddBackslash(Folder) + 'AIDC Studio.lnk';
+  if not FileExists(OldShortcut) or not FileExists(AddBackslash(Folder) + '{#AppName}.lnk') then
+    Exit;
+
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(OldShortcut);
+    Target := Link.TargetPath;
+    if CompareText(Target, ExpandConstant('{app}\start.bat')) = 0 then
+      DeleteFile(OldShortcut);
+  except
+    Log('Could not inspect the previous shortcut at ' + OldShortcut);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RetireLegacyShortcut(ExpandConstant('{autoprograms}'));
+    RetireLegacyShortcut(ExpandConstant('{autodesktop}'));
+  end;
+end;
+
 function NodeInstalled(): Boolean;
 var
   installPath: String;

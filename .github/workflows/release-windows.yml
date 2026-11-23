@@ -54,6 +54,31 @@ jobs:
         run: npm run release -- --platform win --require-installers
       - name: Verify packaged servers on Windows
         run: node tools/release/smoke-release.mjs
+      - name: Check server installer
+        shell: pwsh
+        run: |
+          $setup = Get-Item (Get-ChildItem dist-release/*-server-win64-setup.exe).FullName
+          if ($setup.VersionInfo.ProductName -ne 'AIDC Studio Server') { throw 'Server installer product name missing' }
+          $target = Join-Path $env:RUNNER_TEMP 'AIDC Studio server installation check'
+          $programs = [Environment]::GetFolderPath('Programs')
+          $legacy = Join-Path $programs 'AIDC Studio.lnk'
+          New-Item -ItemType Directory -Path "$target\data" -Force | Out-Null
+          Set-Content "$target\start.bat" '@echo off'
+          Set-Content "$target\data\preserve.txt" 'existing data'
+          $shell = New-Object -ComObject WScript.Shell
+          $shortcut = $shell.CreateShortcut($legacy)
+          $shortcut.TargetPath = "$target\start.bat"
+          $shortcut.Save()
+          $nodeKey = 'HKCU:\Software\Node.js'
+          New-Item -Path $nodeKey -Force | Out-Null
+          New-ItemProperty -Path $nodeKey -Name InstallPath -Value (Split-Path (Get-Command node).Source) -Force | Out-Null
+          $process = Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$target`"" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Server installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path "$target\apps\web\dist\index.html")) { throw 'Installed server web application missing' }
+          $installed = Join-Path $programs 'AIDC Studio Server.lnk'
+          if (-not (Test-Path $installed) -or $shell.CreateShortcut($installed).TargetPath -ne "$target\start.bat") { throw 'Renamed server shortcut missing or incorrect' }
+          if (Test-Path $legacy) { throw 'The previous server shortcut was left behind' }
+          if ((Get-Content "$target\data\preserve.txt") -ne 'existing data') { throw 'Existing server data was overwritten' }
       - name: Check desktop installer
         shell: pwsh
         run: |

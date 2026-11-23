@@ -45,12 +45,12 @@ custom application executable. The current unsigned portable build was created a
 verified, but this PC's Device Guard blocked that packaged executable. Development Electron +
 Godot execution passed. Packaged end-to-end execution is not claimed for that blocked build.
 
-## Windows — installer
+## Windows — server installer
 
-Run `aidc-studio-<version>-setup-win64.exe`:
+Run `aidc-studio-<version>-server-win64-setup.exe` to install **AIDC Studio Server**.
 
 - installs to `C:\Program Files\AIDC Studio` (a per-user install without administrator rights is offered too),
-- creates **Start Menu** and (optionally) **Desktop** icons,
+- adds **AIDC Studio Server** to the Start menu and optionally to the desktop,
 - registers in *Apps & features* with a clean uninstaller,
 - checks that Node.js 24 is present and points to <https://nodejs.org> when it is not.
 
@@ -156,8 +156,7 @@ packages and `WINDOWS-SHA256SUMS` directly to that GitHub release, avoiding Acti
 storage quotas. Create the release draft before the attachment step. The workflow verifies that
 the checkout matches the source tag; it does not publish the draft.
 
-The workflow checks the packaged server with system Node and with the desktop's bundled Node
-runtime on Windows, and silently installs the desktop package to a temporary folder. This does
-not certify native UI or GPU behavior.
+The workflow checks both packaged server runtimes and silently installs both setup files into separate
+temporary folders. The server setup check verifies the executable's product name and the Start menu shortcut.
 
 Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.
