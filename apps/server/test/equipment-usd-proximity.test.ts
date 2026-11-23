@@ -13,7 +13,7 @@ const candidate = (id: string, center: THREE.Vector3) => ({ id, usd, height: 2.3
 
 describe('camera-driven OpenUSD exteriors', () => {
   it('shares an in-flight load, then retries after a temporary worker failure', async () => {
-    const file = 'nvidia_dgx_gb300_near.usdc.gz';
+    const file = 'vertiv_xdu2300_near.usdc.gz';
     setModelIndex([file]);
     let attempts = 0;
     let available = false;
@@ -86,15 +86,16 @@ describe('camera-driven OpenUSD exteriors', () => {
     }
   });
 
-  it('keeps a compatible GB300 rack eligible in compact halls and respects the real installed switches', () => {
+  it('renders GB300 from its installed slots and keeps the XDU2300 reference exterior', () => {
     const project = createGpuExampleProject('gb300-nvl72', 72);
-    const isGb300 = (group: ReturnType<typeof equipmentModelGroups>[number]) => group.item.id === 'nvidia-gb300-nvl72';
-    const available = (compact: boolean) => equipmentModelGroups(project.equipment, analyzeProject(project), undefined, compact).find(isGb300)?.reference?.nearUsd;
-    expect(available(false)).toBeTruthy();
-    expect(available(true)).toBe(available(false));
+    const rackGroup = () => equipmentModelGroups(project.equipment, analyzeProject(project))
+      .find(group => group.item.id === 'nvidia-gb300-nvl72');
+    expect(rackGroup()?.reference).toBeUndefined();
+    expect(rackGroup()?.rackMap?.slots.filter(slot => slot.category === 'switch')).toHaveLength(2);
     project.network.scaleOut.accessPlacement = 'switch-racks';
-    expect(available(false)).toBeUndefined();
-    expect(available(true)).toBeUndefined();
+    expect(rackGroup()?.rackMap?.slots.filter(slot => slot.category === 'switch')).toHaveLength(0);
+    const cdu = { ...project.equipment[0], catalogId: 'vertiv-xdu2300' };
+    expect(equipmentModelGroups([cdu], null)[0].reference?.nearUsd).toBe('vertiv_xdu2300_near.usdc.gz');
   });
 });
 
