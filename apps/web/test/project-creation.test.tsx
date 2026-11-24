@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
 import { ProjectDialogs, useProjectDialog } from '../src/ui/ProjectMenu.tsx';
+import { HelpDrawer, useHelp } from '../src/ui/HelpDrawer.tsx';
 
 const initialState = useApp.getState();
 const newProject = vi.fn().mockResolvedValue({ ok: true, id: 'created-project' });
@@ -20,19 +21,21 @@ beforeEach(() => {
     newProject,
   });
   useProjectDialog.setState({ dialog: null });
+  useHelp.setState({ open: false, tab: 'page' });
 });
 
 afterEach(() => {
   cleanup();
   useApp.setState(initialState);
   useProjectDialog.setState({ dialog: null });
+  useHelp.setState({ open: false, tab: 'page' });
 });
 
 describe('project starting points', () => {
-  it('offers an empty site, vendor examples and a copy on Home, and defaults a new project to empty', async () => {
+  it('offers a tutorial, an empty site and vendor examples on Home, and defaults a new project to empty', async () => {
     useProjectDialog.getState().open({ kind: 'new' });
     const { container } = render(<><HomeScreen /><ProjectDialogs /></>);
-    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['empty', 'example']);
+    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['tutorial', 'empty', 'example']);
     expect(container.querySelector('[data-start=copy]')).toBeNull();
     expect(container.querySelector<HTMLInputElement>('[data-start="empty"] input')!.checked).toBe(true);
     expect(container.querySelector('[data-project-example]')).toBeNull();
@@ -105,17 +108,22 @@ describe('project starting points', () => {
     })));
   });
 
-  it.each([[864, 5, 12], [3456, 20, 48]])('labels Helios %i GPUs by supply capacity and rack count', async (gpuCount, mw, racks) => {
+  it('offers the rack and network reference sizes for Helios', () => {
     useProjectDialog.getState().open({ kind: 'newWith', start: 'example' });
     const { container } = render(<ProjectDialogs />);
     fireEvent.change(container.querySelector('#project-new-example')!, {target: {value: 'helios-mi455x'}});
-    fireEvent.change(container.querySelector('#project-new-gpu-count')!, {target: {value: String(gpuCount)}});
-    const option = container.querySelector<HTMLOptionElement>(`#project-new-gpu-count option[value="${gpuCount}"]`)!;
-    expect(option.textContent).toContain(`${mw}MW`);
-    expect(option.textContent).toContain(`${racks} compute racks`);
-    expect(container.querySelector('[data-project-supply-hint]')!.textContent).toContain('planned power supply capacity');
-    expect(container.querySelector<HTMLInputElement>('[data-project-name]')!.value).toContain(`${mw}MW`);
+    const quantity = container.querySelector<HTMLSelectElement>('#project-new-gpu-count')!;
+    expect([...quantity.options].map(option => Number(option.value))).toEqual([72, 216, 1008, 6912, 31104, 129024]);
+  });
+
+  it('pre-fills the practice sample and advances the tutorial after creation', async () => {
+    const { container, getByRole } = render(<><HomeScreen /><HelpDrawer page="overview" /><ProjectDialogs /></>);
+    fireEvent.click(container.querySelector('[data-home-card=tutorial]')!);
+    fireEvent.click(getByRole('button', { name: 'Open practice sample' }));
+    expect(container.querySelector<HTMLSelectElement>('#project-new-example')!.value).toBe('mi355x');
+    expect(container.querySelector<HTMLSelectElement>('#project-new-gpu-count')!.value).toBe('128');
     fireEvent.click(container.querySelector('[data-project-confirm]')!);
-    await waitFor(() => expect(newProject).toHaveBeenCalledWith(expect.objectContaining({template:'gpu-example', gpuExampleId:'helios-mi455x', gpuCount})));
+    await waitFor(() => expect(container.querySelector('[data-tutorial-step=layout]')).not.toBeNull());
+    expect(newProject).toHaveBeenCalledWith(expect.objectContaining({ template: 'gpu-example', gpuExampleId: 'mi355x', gpuCount: 128 }));
   });
 });

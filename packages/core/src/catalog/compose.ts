@@ -1,6 +1,7 @@
 import type { CatalogItem, ComputeSpec, CostSpec, Dims, EquipmentCategory, NetworkSwitchSpec, SpecSource } from '../model/types.ts';
 import type { ItemAccelModule, ItemBaseboard, ItemFormFactor, ItemLiquidInterface, ItemRackPower, ItemStandard, ParamProvenance } from '../standards/types.ts';
 import { catalogAliasTarget } from './aliases.ts';
+import { rackChassisFitsDepth } from '../layout/rackContents.ts';
 import { itemSpecStatus } from './seeds/std-helpers.ts';
 import { RACK_MODEL_DATA } from './seeds/std-racks.ts';
 
@@ -413,8 +414,18 @@ export function composeRack(o: ComposeOptions): CatalogItem {
   const node = o.node;
   const rack = typeof o.rackModel === 'string' ? findRackModel(o.rackModel) : o.rackModel ?? findRackModel('rack-eia310-48u');
   if (!rack) throw new Error(`Unknown rack model: ${String(o.rackModel)}`);
+  const pitch = (rack.formFactor?.unitPitchMm ?? (rack.form === 'eia-19' ? 44.45 : 48)) / 1000;
+  if (!Number.isInteger(rack.rackUnits) || rack.rackUnits < 1 || rack.rackUnits * pitch > rack.dims.h + 1e-8) {
+    throw new Error(`The ${rack.rackUnits} ${rack.form === 'eia-19' ? 'U' : 'OU'} mounting span exceeds the usable cabinet height in ${rack.name}`);
+  }
   const n = Math.max(1, Math.floor(o.nodesPerRack));
   const switches = o.switches ?? [];
+  const chassis = [
+    ...(node.chassisDims ? [{ name: node.name, depthM: node.chassisDims.d }] : []),
+    ...switches.filter(entry => entry.count > 0).map(({ item }) => ({ name: item.name, depthM: item.dims.d })),
+  ];
+  const tooDeep = chassis.find(device => !rackChassisFitsDepth(rack.dims.d, device.depthM));
+  if (tooDeep) throw new Error(`${tooDeep.name} requires ${tooDeep.depthM} m of depth in the ${rack.dims.d} m cabinet ${rack.name}`);
   const pduRU = (o.pdu?.rackUnits ?? 0) * (o.pdu?.count ?? 0);
   const swRU = switches.reduce((s, x) => s + (x.item.switch?.rackUnits ?? 1) * x.count, 0);
   const psRU = (o.powerShelves?.rackUnits ?? 1) * (o.powerShelves?.count ?? 0) + (o.bbuShelves?.rackUnits ?? 2) * (o.bbuShelves?.count ?? 0);
@@ -422,6 +433,9 @@ export function composeRack(o: ComposeOptions): CatalogItem {
   const ruUsed = n * node.rackUnits + swRU + pduRU + psRU + blankRU;
   if (ruUsed > rack.rackUnits) throw new Error(`${ruUsed} U required > ${rack.rackUnits} U available in ${rack.name} (${n} × ${node.rackUnits} U nodes + ${swRU + pduRU + psRU + blankRU} U switches/PDU/shelves/blanks)`);
   const components = rackComponentsFor({ ...o, nodesPerRack: n });
+  if (components.some(component => !Number.isInteger(component.units) || component.units < 1)) {
+    throw new Error('Each mounted rack component must occupy a positive whole number of rack units');
+  }
   const placement = placeRackComponents(components, rack.rackUnits, o.positions ?? {});
   if (placement.issues.length) throw new Error(`Rack layout: ${placement.issues.map((i) => i.message).join('; ')}`);
 

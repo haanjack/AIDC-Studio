@@ -25,7 +25,10 @@ const LEGACY_BLUEPRINT_PREFIX = String.fromCharCode(...[99, 114, 119].map((c) =>
  * Renamed catalog ids (proposal §3.1–3.2): estimate racks replaced by generic standard blocks. Targets are seeded by stream B;
  * until then the old ids still exist and resolve to themselves.
  */
+export const RETIRED_HELIOS_RACK_TOP_ID = 'amd-helios-mi455x-rack-top';
+
 export const CATALOG_ID_ALIASES: Readonly<Record<string, string>> = {
+  [RETIRED_HELIOS_RACK_TOP_ID]: 'amd-helios-mi455x-2nic',
   'rack-orv3-44ou': 'rack-orv3',
   'rack-orw-44ou': 'rack-orw',
   'rack-42u-600x1200': 'rack-eia310-42u',

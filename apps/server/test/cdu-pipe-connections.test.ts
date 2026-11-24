@@ -1,3 +1,4 @@
+import { heliosCapacityFixture } from '../../../packages/core/test/fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
 import {buildHallPipes,buildHydraulicGraph,cduLocalPorts,cduWorldPorts,createGpuExampleProject,createNvidiaReferenceProject,findCatalogItem,hydraulicSettings,rowGroupsFromEquipment,analyzeHydraulics,pipeOdM,type PipeRun} from '../../../packages/core/src/index.ts';
@@ -18,7 +19,7 @@ function pipeSurfaceGap(a: PipeRun, b: PipeRun) {
 }
 
 it.each([false,true])('rendered CDU sockets match the piping contract at every rotation (detail=%s)',detailed=>{
- const project=createGpuExampleProject('helios-mi455x',864),cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!,item=findCatalogItem(cdu.catalogId)!;
+ const project=heliosCapacityFixture(),cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!,item=findCatalogItem(cdu.catalogId)!;
  const model=serviceEquipmentModel('cdu',item.dims,detailed),local=cduLocalPorts(item.dims);
  try{
   expect(local.filter(p=>p.circuit==='tcs')).toHaveLength(2);expect(local.filter(p=>p.circuit==='fws').every(p=>p.capped)).toBe(true);
@@ -34,8 +35,9 @@ it.each([false,true])('rendered CDU sockets match the piping contract at every r
  }finally{for(const p of model.parts){p.geometry.dispose();for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();}}
 });
 
-it.each([864,3456,1008])('%i GPU: each CDU is connected from its rendered TCS ports through to the header and solver',count=>{
- const project=createGpuExampleProject('helios-mi455x',count),hall=project.halls[0],net=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment)),{graph}=buildHydraulicGraph(project,hall.id,hydraulicSettings());
+it.each([864,3456,1008] as const)('%i GPU: each CDU is connected from its rendered TCS ports through to the header and solver',count=>{
+ const project=count===1008?createGpuExampleProject('helios-mi455x',count):heliosCapacityFixture(count);
+ const hall=project.halls[0],net=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment)),{graph}=buildHydraulicGraph(project,hall.id,hydraulicSettings());
  const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
  for(const cdu of cdus){const ports=cduWorldPorts(cdu,findCatalogItem(cdu.catalogId)!.dims),pump=graph.edges.find(e=>e.kind==='pump'&&e.equipmentId===cdu.id)!;expect(pump).toBeTruthy();
   for(const port of ports.filter(p=>p.circuit==='tcs')){
@@ -54,7 +56,7 @@ it.each([864,3456,1008])('%i GPU: each CDU is connected from its rendered TCS po
 });
 
 it.each([0,90,180,270] as const)('preserves port/header continuity with CDU rotation %i and a raised base',rotationDeg=>{
- const project=createGpuExampleProject('helios-mi455x',864),hall=project.halls[0],cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!;cdu.rotationDeg=rotationDeg;cdu.elevation=.25;
+ const project=heliosCapacityFixture(),hall=project.halls[0],cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!;cdu.rotationDeg=rotationDeg;cdu.elevation=.25;
  const net=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment));
  for(const port of cduWorldPorts(cdu,findCatalogItem(cdu.catalogId)!.dims).filter(p=>p.circuit==='tcs')){
   const run=net.runs.find(r=>r.kind==='riser'&&r.cduIds.includes(cdu.id)&&r.system===port.id)!;
@@ -64,7 +66,7 @@ it.each([0,90,180,270] as const)('preserves port/header continuity with CDU rota
 });
 
 it('does not bridge a clipped connection: the affected CDU has zero flow while its peer can circulate',()=>{
- const project=createGpuExampleProject('helios-mi455x',864),hall=project.halls[0],cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!,port=cduWorldPorts(cdu,findCatalogItem(cdu.catalogId)!.dims).find(p=>p.id==='tcs-supply')!;
+ const project=heliosCapacityFixture(),hall=project.halls[0],cdu=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='cdu')!,port=cduWorldPorts(cdu,findCatalogItem(cdu.catalogId)!.dims).find(p=>p.id==='tcs-supply')!;
  hall.keepouts.push({id:'blocked-port',kind:'column',rect:{x:port.tip.x-.015,y:port.tip.y-.015,w:.03,d:.03},label:'Blocked CDU port'});
  const {graph}=buildHydraulicGraph(project,hall.id,hydraulicSettings());
  const pump=graph.edges.find(e=>e.kind==='pump'&&e.equipmentId===cdu.id)!;

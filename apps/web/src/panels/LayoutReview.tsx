@@ -12,7 +12,7 @@ export interface LayoutReviewRow {id:LayoutReviewSection;label:string;value:stri
 /** The draft is reviewed as data. A scene is shown only through an explicit preview action. */
 export function LayoutReview({hall,rows,proposal,accessImpacts,applyBlocked,previewing,busy,onEdit,onCalculate,onPreview,onApply,onDiscard,children}: {
   hall:Project['halls'][number];rows:LayoutReviewRow[];proposal?:Project;previewing:boolean;busy:boolean;
-  accessImpacts?: AccessPlacementImpact[];applyBlocked?:boolean;
+  accessImpacts?: AccessPlacementImpact[];applyBlocked?:string;
   onEdit:(section:LayoutReviewSection)=>void;onCalculate:()=>void;onPreview:()=>void;onApply:()=>void;onDiscard:()=>void;children?:ReactNode;
 }) {
   const t=useT();
@@ -47,7 +47,7 @@ export function LayoutReview({hall,rows,proposal,accessImpacts,applyBlocked,prev
     {next&&<section data-layout-proposal className="layout-proposal">
       <h3 ref={proposalHeading} tabIndex={-1}>{t('layout.review.ready')}</h3>
       <p>{t('layout.review.delta',{before:`${hall.width} × ${hall.depth}`,after:`${next.width} × ${next.depth}`,n:proposal!.equipment.filter(e=>e.hallId===hall.id).length})}</p>
-      {applyBlocked&&<p className="energy-alert" role="alert">{t('layout.review.aisleInvalid')}</p>}
+      {applyBlocked&&<p className="energy-alert" role="alert">{applyBlocked}</p>}
       {!!accessImpacts?.length && <div className="energy-alert" role="alert" data-layout-access-impact>
         <strong>{t('layout.review.accessBlocked')}</strong>
         <ul>{accessImpacts.map(impact => <li key={impact.hallId}>{t('layout.review.accessImpact', {
@@ -56,7 +56,7 @@ export function LayoutReview({hall,rows,proposal,accessImpacts,applyBlocked,prev
         })}</li>)}</ul>
       </div>}
       {children}
-      <div className="row wrap"><button className="btn" onClick={onPreview} data-layout-proposal-preview>{t(previewing?'layout.review.closePreview':'layout.review.preview')}</button><button className="btn primary" onClick={onApply} disabled={readOnly||busy||applyBlocked||!!accessImpacts?.length} data-layout-proposal-apply>{t('layout.review.apply')}</button><button className="btn ghost" onClick={onDiscard}>{t('layout.review.discard')}</button></div>
+      <div className="row wrap"><button className="btn" onClick={onPreview} data-layout-proposal-preview>{t(previewing?'layout.review.closePreview':'layout.review.preview')}</button><button className="btn primary" onClick={onApply} disabled={readOnly||busy||!!applyBlocked||!!accessImpacts?.length} data-layout-proposal-apply>{t('layout.review.apply')}</button><button className="btn ghost" onClick={onDiscard}>{t('layout.review.discard')}</button></div>
       {!applyBlocked&&!accessImpacts?.length&&!readOnly&&<p className="hint">{t('layout.review.unsaved')}</p>}
     </section>}
     {!next&&<div className="row wrap" style={{marginTop:16}}><button className="btn primary" disabled={busy} onClick={onCalculate} data-layout-review-calculate>{t(busy?'layout.review.calculating':'layout.review.calculate')}</button></div>}

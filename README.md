@@ -2,7 +2,7 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.5](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [What's new](#whats-new-in-015) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.6](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [What's new](#whats-new-in-016) · [User guide](docs/guides/USER-MANUAL.md)
 
 https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
@@ -28,18 +28,18 @@ The models are for feasibility studies and design coordination. Simulation resul
 | Sample family | Examples to open |
 | --- | --- |
 | AMD Instinct MI355X | 8 to 8,192 GPUs, with eight 8-GPU servers per liquid-cooled rack in the default full-rack configuration |
-| AMD Helios MI455X | 5 MW for 12 compute racks and 20 MW for 48 compute racks. AMD–Arista network studies cover 6,912, 31,104 and 129,024 GPUs. |
+| AMD Helios MI455X | Single-rack and AMD–Arista network examples, up to 129,024 GPUs |
 | NVIDIA | DGX SuperPOD references and NVL72 rack-scale examples, including GB200, GB300 and Vera Rubin |
 | NVIDIA Vera Rubin NVL72 + Groq 3 LPX | 288 Rubin GPUs and 512 Groq LPUs in one hall, with CPU and storage racks. Workload estimates cover Rubin GPU inference. |
 | Tenstorrent | Blackhole Galaxy Rev C with an 8×16 torus |
 
-Choose **Example project** on the home screen. The Helios power figures are facility supply allowances. The guides list the vendor inputs and planning assumptions behind each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
+Open **Tutorial** on Home for a guided MI355X exercise, or select **Example project** to choose a design and scale. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
 
-## What's new in 0.1.5
+## What's new in 0.1.6
 
-- **Workload targets.** Compare estimated request rate, time to first token and time per output token with your targets. Benchmarks for the selected model and installed accelerator appear first. Open a benchmark to see its source and test conditions before applying it.
-- **Layout review.** Preview proposed rack rows in 3D before applying the change. The review identifies issues in the current hall and tells you if the proposal would break a connection in another hall.
-- **Read cooling results in 3D.** The temperature slice shows smooth transitions across the hot aisle. Open the airflow study from the layers menu, or restore stopped CDUs and rerun the liquid cooling calculation.
+- **A guided first project.** Start with an MI355X example, inspect the rack layout, and follow the workload, power and cooling results in the app.
+- **Helios in 3D.** Inspect the 44 OU layout, the rear power connectors and the four scale-up cartridges. The covers sit flush with the connectors, and the camera stops outside the rack.
+- **Check rack fit before applying a layout.** Rack validation uses the equipment's listed dimensions. The rack inspector identifies devices that exceed the cabinet depth.
 
 ## Get started
 
@@ -47,12 +47,12 @@ Choose **Example project** on the home screen. The Helios power figures are faci
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
 
-The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [Package instructions](tools/release/README-RELEASE.md)
+The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [Package instructions](tools/release/README-RELEASE.md)
 
 ### Run from source
 

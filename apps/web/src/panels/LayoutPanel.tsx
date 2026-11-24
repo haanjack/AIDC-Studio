@@ -468,6 +468,13 @@ export function LayoutPanel() {
   const hasInvalidAisles=(analysis:ProjectAnalysis)=>analysis.issues.some(issue=>
     (issue.severity==='error'&&issue.id.startsWith('layout-aisle-')&&issue.refs?.includes(hall.id))||
     (form.template.containment!=='none'&&issue.id===`layout-aisle-unpaired-${hall.id}`));
+  const layoutBlocker=(draft:Project,analysis:ProjectAnalysis)=>{
+    if(hasInvalidAisles(analysis))return t('layout.review.aisleInvalid');
+    const rackIds=new Set(draft.equipment.filter(e=>e.hallId===hall.id).map(e=>e.id));
+    if(analysis.issues.some(issue=>issue.severity==='error'&&
+      (issue.id.startsWith('space-rack-fit-')||issue.id.includes('-rack-access:'))&&issue.refs?.some(id=>rackIds.has(id))))
+      return t('layout.review.rackInvalid');
+  };
   const stageGenerated=(r:AutoSizeResult,probe:Project,h:{id:string;name:string;width:number;depth:number},pods:number)=>{
     if(!r.ok){finishGenerate(r,probe,h,pods);return;}
     const accessImpacts=accessPlacementImpacts(project,probe,r.analysis,h.id);
@@ -476,10 +483,11 @@ export function LayoutPanel() {
     navigate('review');
   };
   const proposalCurrent=proposal?.source===project&&proposal?.signature===reviewSignature;
+  const proposalBlocker=proposalCurrent?layoutBlocker(proposal.project,proposal.analysis):undefined;
   const applyProposal=()=>{
     if(!proposal||!proposalCurrent||proposal.source!==useApp.getState().project||proposal.signature!==reviewSignatureRef.current){notify(t('layout.review.stale'),'error');return;}
     if (proposal.accessImpacts.length) return;
-    if(hasInvalidAisles(proposal.analysis)){setGenerationError(t('layout.review.aisleInvalid'));notify(t('layout.review.aisleInvalid'),'error');return;}
+    if(proposalBlocker){setGenerationError(proposalBlocker);notify(proposalBlocker,'error');return;}
     setPreviewProject(null);
     const applied=proposal.result?finishGenerate(proposal.result,proposal.project,hall,form.pods):update(d=>replaceProject(d,proposal.project));
     if(!applied){useApp.getState().setPanelWide(true);return;}
@@ -638,7 +646,7 @@ export function LayoutPanel() {
         {id:'cooling',label:t('layout.review.section.cooling'),value:t(`layout.strategy.${form.crahStrategy}`),detail:sizing?.cdus?findCatalogItem(form.template.cduCatalogId)?.name:t('layout.review.noCdu')},
         {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${t(`network.fabric.access.${form.accessPlacement ?? 'saved'}`)} · ${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1${planeMismatch ? ` · ${t('workflow.compute.networkPlanes',planeMismatch)}` : ''}`},
         {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`${t('layout.review.itCapacity',{power:fmtPower(hall.itPowerBudgetKW)})} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
-      ]} proposal={proposalCurrent?proposal?.project:undefined} accessImpacts={proposalCurrent?proposal?.accessImpacts:undefined} previewing={!!previewProject} applyBlocked={proposalCurrent&&hasInvalidAisles(proposal.analysis)} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>{if(mode==='grow')generate();else{navigate('configure');runFit();}}} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
+      ]} proposal={proposalCurrent?proposal?.project:undefined} accessImpacts={proposalCurrent?proposal?.accessImpacts:undefined} previewing={!!previewProject} applyBlocked={proposalBlocker} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>{if(mode==='grow')generate();else{navigate('configure');runFit();}}} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
       <div hidden={workspaceTab!=='configure'}>
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
         <div className="card" data-task-primary="layout">

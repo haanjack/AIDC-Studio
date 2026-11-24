@@ -413,12 +413,21 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 }
 .help-head .seg { flex-wrap: wrap; }
 .help-head .grow { flex: 1; }
+.help-drawer[data-help-drawer] .help-head .seg { display: grid; grid-template-columns: repeat(4, auto); flex: 1; }
+.help-drawer[data-help-drawer] .help-head .seg button { padding-inline: 6px; }
+@media (max-width: 480px) {
+  .help-drawer[data-help-drawer] .help-head .seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .help-body { overflow-y: auto; padding: 12px 14px 32px; flex: 1; font-size: 15px; line-height: 1.55; }
 .user-manual > .tabs { flex-wrap: wrap; }
 .manual-step { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; color: var(--text-secondary); font-size: 12.5px; }
 .manual-step > span { flex-shrink: 0; }
 .manual-step > select { flex: 1; min-width: 0; font-size: 13px; }
 .manual-step-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tutorial-instructions ol { padding-inline-start: 22px; line-height: 1.55; }
+.tutorial-instructions li + li { margin-top: 8px; }
+.tutorial-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tutorial-check { border-block-end: 1px solid var(--border); padding-bottom: 12px; }
 .manual-feature { border-bottom: 1px solid var(--border); }
 .manual-feature > summary { padding: 10px 2px; cursor: pointer; font-weight: 600; }
 .manual-feature > .md { padding: 0 2px 10px; }
@@ -519,7 +528,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .home-open-file { min-height: 36px; }
 .home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .home-card { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: start; gap: 14px; text-align: left; padding: 22px; min-height: 120px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); color: var(--text-primary); cursor: pointer; }
-.home-card[data-home-card='empty'] { border-color: var(--accent); background: var(--accent-soft); }
+.home-card[data-home-card='tutorial'] { grid-column: 1 / -1; min-height: 0; border-color: var(--accent); background: var(--accent-soft); }
 .home-card:hover { border-color: var(--accent); background: var(--surface-2); }
 .home-card-copy { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .home-card-copy strong { font-size: 15px; font-weight: 650; line-height: 1.4; }

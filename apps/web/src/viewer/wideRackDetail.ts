@@ -137,19 +137,6 @@ export function heliosFaceRelief(device: RackDevice, ports: readonly DeviceFaceP
       }
       break;
     }
-    case 'power-shelf': {
-      const modules = 6, moduleWidth = w / modules;
-      for (let i = 0; i < modules; i++) {
-        const x = (i - (modules - 1) / 2) * moduleWidth;
-        box('psu-trim', '#527382', moduleWidth - .013, h - .008, .009, x, y, z, .55);
-        for (const row of [-1, 0, 1]) {
-          box('psu-vents', '#15232c', moduleWidth * .77, .004, .002, x, y + row * h*.16, z - .006, .3);
-        }
-        box('psu-release', '#91a6b1', moduleWidth*.33, .005, .007, x, y-h*.33, z-.006, .7);
-        box('psu-status', '#3997bb', .004, .004, .002, x + moduleWidth*.34, y+h*.32, z-.007, .2);
-      }
-      break;
-    }
   }
 }
 

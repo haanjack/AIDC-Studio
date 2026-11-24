@@ -1,6 +1,6 @@
 # AIDC Studio user manual
 
-Start with an example project, change the layout and workload, and review the results. In the app, open **? → User manual** to follow the same walkthrough. [Design workflow and modelling scope](DESIGN-WORKFLOW.ko.md)
+Start with an example project, change the layout and workload, and review the results. Open **Home → Tutorial** for a guided first project with two AMD Instinct MI355X racks. **? → User manual** opens the walkthrough below. [Design workflow and modelling scope](DESIGN-WORKFLOW.ko.md)
 
 ## 1. Open an example project
 

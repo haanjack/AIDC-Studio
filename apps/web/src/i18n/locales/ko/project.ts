@@ -2,8 +2,6 @@
 const project: Record<string, string> = {
   'project.new.extensionLimit':'확장 한도',
   'project.new.heliosClusterHint':'Arista Fig. 10–12의 6,912·31,104·129,024 GPU 구성을 선택할 수 있습니다. 문서의 580,608 GPU는 모듈러 Spine을 사용한 추가 확장 용량 참조이며, 전체 상면 샘플에는 포함하지 않습니다. 스토리지 랙은 계획용 데이터·대역폭 수요에 따라 배치합니다.',
-  'project.new.capacitySize': '{mw}MW · 컴퓨트 랙 {racks}개 · {gpus} GPU',
-  'project.new.supplyHint': '{mw}MW는 팟에 공급할 수 있는 계획 전력 용량입니다. 실제 소비전력은 장비와 냉각 부하로 따로 계산합니다.',
   'project.select.label': '프로젝트',
   'project.option.new': '<새로 만들기…>',
   'project.option.newTitle': '빈 사이트 또는 예제로 새 프로젝트 만들기',

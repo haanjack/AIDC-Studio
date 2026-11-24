@@ -1,6 +1,7 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {describe,expect,it} from 'vitest';
 import {createGpuExampleProject,createEmptyProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant} from '../src/index.ts';
-const base=createGpuExampleProject('helios-mi455x',864),project=()=>structuredClone(base);
+const base=heliosCapacityFixture(),project=()=>structuredClone(base);
 const settings=(p=base)=>({...defaultEnergySettings(p),durationHours:1,points:[{hour:0,loadPct:100,outdoorC:20}]});
 const prepare=(p=project(),overrides:Partial<ReturnType<typeof settings>>={})=>prepareEnergy(p,{...settings(p),...overrides},{kwByHall:{[p.halls[0].id]:40},supplyLimitKW:5000});
 describe('coupled electrical and heat balance',()=>{

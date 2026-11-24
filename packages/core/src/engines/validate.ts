@@ -28,6 +28,8 @@ import { workloadScopeKey } from './workloadScope.ts';
 import { inferenceExpertCollectiveGpus, inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
 import { standardsCheckIssues } from './standardsChecks.ts'; // stream C (P3): RK / PW / CL / NW / FC parameter checks
 import {aisleIssues} from '../layout/aisles.ts';
+import { rackSlotMap } from '../layout/rackContents.ts';
+import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 
 interface Inputs {
   space: SpaceAnalysis[];
@@ -58,6 +60,37 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   // ── catalog / hall references ──
   for (const e of ctx.unknown) add({ id: `space-unknown-${e.id}`, severity: 'error', domain: 'space', message: `${e.tag}: 카탈로그에 없는 장비(${e.catalogId})입니다.`, refs: [e.id], suggestion: '카탈로그 ID를 수정하거나 장비를 삭제하세요.', messageEn: `${e.tag}: catalog item not found (${e.catalogId}).`, suggestionEn: 'Fix the catalog id or delete the item.' });
   for (const p of ctx.placed) if (!p.hall) add({ id: `space-nohall-${p.e.id}`, severity: 'error', domain: 'space', message: `${p.e.tag}: 존재하지 않는 홀(${p.e.hallId})에 배치되었습니다.`, refs: [p.e.id], messageEn: `${p.e.tag}: placed in a hall that does not exist (${p.e.hallId}).` });
+
+  const rackMaps = new Map<string, ReturnType<typeof rackSlotMap>>();
+  const depthIssuesByMap = new WeakMap<ReturnType<typeof rackSlotMap>, ReturnType<typeof rackDeviceDepthIssues>>();
+  const rackLoads = new Map(r.network.rackLoads?.map(load => [load.rackId, load]));
+  for (const { e, item } of ctx.placed) {
+    if (!item.category.endsWith('-rack')) continue;
+    let map = rackMaps.get(item.id);
+    if (!map) {
+      map = rackSlotMap(item, undefined, findCatalogItem);
+      rackMaps.set(item.id, map);
+    }
+    const load = rackLoads.get(e.id);
+    if (load?.switches.length) map = rackSlotMap(item, load.switches, findCatalogItem, { ruCapacity: load.ruCapacity });
+    let depthIssues = depthIssuesByMap.get(map);
+    if (!depthIssues) {
+      depthIssues = rackDeviceDepthIssues(item, map, findCatalogItem);
+      depthIssuesByMap.set(map, depthIssues);
+    }
+    if (rackMountingFrame(item, map).fitsHeight && !map.rejected?.length && !depthIssues.length) continue;
+    const oversized = depthIssues.slice(0, 3).map(({slot,depthM}) => `${slot.label} (${depthM} m)`).join(', ');
+    const devices = map.rejected?.slice(0, 3).map(slot => `${slot.label} (${slot.units} ${map.unit})`).join(', ');
+    const reason = oversized ? ` ${oversized}의 깊이가 캐비닛 깊이 ${item.dims.d} m를 초과합니다.`
+      : devices ? ` 미장착: ${devices}.` : ' 장착 레일 높이가 외장 높이를 초과합니다.';
+    const reasonEn = oversized ? ` Chassis depth exceeds the ${item.dims.d} m cabinet: ${oversized}.`
+      : devices ? ` Unmounted: ${devices}.` : ' The mounting span exceeds the cabinet height.';
+    add({
+      id: `space-rack-fit-${e.id}`, severity: 'error', domain: 'space', refs: [e.id, e.hallId],
+      message: `${e.tag}: ${map.totalU} ${map.unit} 랙에 설치할 수 없는 구성입니다.${reason}`,
+      messageEn: `${e.tag}: configuration cannot be installed in the ${map.totalU} ${map.unit} rack.${reasonEn}`,
+    });
+  }
 
   // ── space ──
   for (const hall of project.halls) {

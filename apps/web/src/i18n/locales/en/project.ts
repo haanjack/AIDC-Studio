@@ -2,8 +2,6 @@
 const project: Record<string, string> = {
   'project.new.extensionLimit':'extension limit',
   'project.new.heliosClusterHint':'Arista Figures 10–12: 6,912, 31,104 and 129,024 GPU floor samples. The stated 580,608-GPU modular-spine extension is a capacity reference, without a full floor sample. Storage racks are sized for the example dataset and bandwidth assumptions.',
-  'project.new.capacitySize': '{mw}MW · {racks} compute racks · {gpus} GPU',
-  'project.new.supplyHint': '{mw}MW is the planned power supply capacity for the pod. Consumption is calculated separately from equipment and cooling loads.',
   'project.select.label': 'Project',
   'project.option.new': '<New…>',
   'project.option.newTitle': 'Create a project from an empty site or an example',

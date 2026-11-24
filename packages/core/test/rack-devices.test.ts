@@ -1,10 +1,39 @@
 import {expect,it} from 'vitest';
 import {analyzeProject,createShowcaseProject,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDeviceIdentity,rackMountingFrame,rackCableEnds,rackDeviceCorners,type CatalogItem} from '../src/index.ts';
 const p=createShowcaseProject({nodesPerRack:4}),a=analyzeProject(p),rack=p.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-4x')!,item=findCatalogItem(rack.catalogId)!,map=rackSlotMap(item,undefined,findCatalogItem);
-it('uses physical U/OU pitches and fits a declared span explicitly if the cabinet is too short',()=>{
- const u=rackMountingFrame(item,map);expect(u.declaredPitchM).toBeCloseTo(.04445);expect(u.fitted).toBe(false);
+it('uses physical U/OU pitches and leaves a cabinet that is too short unpopulated',()=>{
+ const u=rackMountingFrame(item,map);expect(u.declaredPitchM).toBeCloseTo(.04445);expect(u.fitsHeight).toBe(true);
  const ou=rackMountingFrame({...item,formFactor:{unitPitchMm:48}}, {...map,totalU:44,unit:'OU'});expect(ou.pitchM).toBe(.048);
- const short=rackMountingFrame({...item,dims:{...item.dims,h:1}},map);expect(short.fitted).toBe(true);expect(short.heightM).toBeCloseTo(1);
+ const short=rackMountingFrame({...item,dims:{...item.dims,h:1}},map);expect(short.fitsHeight).toBe(false);expect(short.pitchM).toBe(.04445);expect(short.heightM).toBeCloseTo(map.totalU*.04445);expect(rackDeviceLayout({...item,dims:{...item.dims,h:1}},map).devices).toEqual([]);
+});
+it('retains known equipment depth and reports legacy racks with a chassis that cannot fit',()=>{
+ const project=structuredClone(p),equipment=project.equipment.find(e=>e.id===rack.id)!;
+ const slot=map.slots.find(s=>s.category==='gpu-node')!;
+ const chassis={...item,id:'depth-test-chassis',dims:{w:.445,d:item.dims.d-.005,h:.17}};
+ const lookup=(id:string)=>id===chassis.id?chassis:findCatalogItem(id);
+ const requested={...map,slots:[{...slot,catalogId:chassis.id}]};
+ const nearLimit=rackDeviceLayout(item,requested,lookup).devices[0];
+ expect(nearLimit.depthM).toBe(chassis.dims.d);
+ expect(nearLimit.servicePlacement.rearInsetM).toBeGreaterThanOrEqual(-1e-8);
+ expect(nearLimit.servicePlacement.fits).toBe(false);
+ chassis.dims.d=item.dims.d+.05;
+ const tooDeep=rackDeviceLayout(item,requested,lookup);
+ expect(tooDeep.devices).toEqual([]);
+ expect(tooDeep.depthIssues).toEqual([{slot:requested.slots[0],depthM:chassis.dims.d}]);
+ const legacy={...item,id:'depth-test-rack',meta:{...item.meta,umap:[{u:1,units:4,kind:'node',label:'Deep chassis',ref:chassis.id}]}};
+ equipment.catalogId=legacy.id;
+ project.catalogExtensions=[...(project.catalogExtensions??[]),legacy,{...chassis,category:'switch'}];
+ expect(analyzeProject(project).issues).toContainEqual(expect.objectContaining({
+  id:`space-rack-fit-${rack.id}`,severity:'error',messageEn:expect.stringContaining('Chassis depth exceeds'),
+ }));
+});
+it('reports a legacy rack whose mounting span exceeds its cabinet height',()=>{
+ const project=structuredClone(p);
+ const equipment=project.equipment.find(e=>e.id===rack.id)!;
+ const short={...item,id:'short-rack',dims:{...item.dims,h:1}};
+ project.catalogExtensions=[...(project.catalogExtensions??[]),short];
+ equipment.catalogId=short.id;
+ expect(analyzeProject(project).issues).toContainEqual(expect.objectContaining({id:`space-rack-fit-${rack.id}`,severity:'error'}));
 });
 it('preserves composition references/identity across a U move and reuses slot centers for cable heights',()=>{
  const original=map.slots.find(s=>s.nodeIndex===0)!;expect(original.componentId).toBeTruthy();expect(original.componentRef).toBeTruthy();
@@ -17,7 +46,7 @@ it('preserves composition references/identity across a U move and reuses slot ce
 it('keeps all generic bodies within the rack, separates depth assumptions, and bounds known switch dimensions',()=>{
  const layout=rackDeviceLayout(item,map,findCatalogItem,rack.id);for(const d of layout.devices){expect(d.baseM).toBeGreaterThanOrEqual(0);expect(d.baseM+d.heightM).toBeLessThanOrEqual(item.dims.h+1e-8);expect(d.widthM).toBeLessThanOrEqual(item.dims.w);expect(d.depthM).toBeLessThanOrEqual(item.dims.d);}
  const sw:CatalogItem={...item,id:'test-sw',dims:{w:.44,d:.6,h:.04445}},custom={...map,slots:[{...map.slots[0],catalogId:sw.id}]};
- const body=rackDeviceLayout(item,custom,id=>id===sw.id?sw:undefined).devices[0];expect(body.depthM).toBe(.6);expect(body.depthBasis).toBe('catalog-bounded');
+ const body=rackDeviceLayout(item,custom,id=>id===sw.id?sw:undefined).devices[0];expect(body.depthM).toBe(.6);expect(body.depthBasis).toBe('catalog');
  expect(layout.devices.find(d=>d.kind==='server')!.depthBasis).toBe('generic');
 });
 
@@ -70,5 +99,5 @@ it('reserves front and rear service volumes and distinguishes the advisory ORv3 
  expect(generic.servicePlacement.basis).toBe('generic-service-volume');expect(generic.servicePlacement.frontInsetM).toBe(.19);expect(generic.servicePlacement.rearInsetM).toBeGreaterThanOrEqual(.11-1e-9);
  const deep:CatalogItem={...item,id:'deep-known-node',dims:{w:.44,d:1.1,h:.04445}},slot=map.slots.find(s=>s.category==='gpu-node')!;
  const known=rackDeviceLayout(item,{...map,slots:[{...slot,catalogId:deep.id}]},id=>id===deep.id?deep:undefined).devices[0];
- expect(known.depthM).toBe(1.1);expect(known.depthBasis).toBe('catalog-bounded');expect(known.servicePlacement.fits).toBe(false);
+ expect(known.depthM).toBe(1.1);expect(known.depthBasis).toBe('catalog');expect(known.servicePlacement.fits).toBe(false);
 });

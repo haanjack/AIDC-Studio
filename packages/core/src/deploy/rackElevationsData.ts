@@ -8,6 +8,7 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { buildPowerPlane, type PowerPlane } from '../engines/powerPaths.ts';
 import { hallLayoutHash, rackSlotMap, rackStaticLoadRating, type RackSlotCategory } from '../layout/rackContents.ts';
+import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 import type { CableScheduleRow, CatalogItem, EquipmentInstance, Hall, NetworkRackLoad, Project, ProjectAnalysis, SpecSource, ThermalSnapshot } from '../model/types.ts';
 import { RACK_CATS, waveOf } from './bom.ts';
 
@@ -335,10 +336,17 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     //  power: red only when a circuit exceeds its continuous limit; the rack's own N+N shelf margin below demand is amber ("capping
     //         required") when the platform can cap, red when it cannot; peak above the shelf capacity is noted;
     //  weight: worst of rack weight vs the rack static rating and floor load vs the hall floor rating.
-    const spaceRated = !(item.category === 'gpu-rack' && map.source !== 'user');
+    const depthIssues = rackDeviceDepthIssues(item, map, findCatalogItem);
+    const cannotInstall = !rackMountingFrame(item, map).fitsHeight || !!map.rejected?.length || depthIssues.length > 0;
+    const spaceRated = cannotInstall || !(item.category === 'gpu-rack' && map.source !== 'user');
     const lim = rule?.continuousLimit ?? 1;
     const warn = (rule?.warnAt ?? 0.9) / lim;
     const statusNotes: string[] = [];
+    if (cannotInstall) statusNotes.push(depthIssues.length
+      ? `Chassis depth exceeds the ${item.dims.d} m cabinet: ${depthIssues.map(({ slot, depthM }) => `${slot.label} (${depthM} m)`).join(', ')}.`
+      : map.rejected?.length
+      ? `Equipment cannot be mounted: ${map.rejected.map(slot => `${slot.label} (${slot.units} ${map.unit})`).join(', ')}`
+      : 'The declared mounting span exceeds the cabinet height.');
     const powerFlags: RackContents['powerFlags'] = {};
     const circLoads = [cA?.loadingPct, cB?.loadingPct].filter((v): v is number => v !== undefined);
     const circuitStatus: RackStatus = circLoads.length ? ratioStatus(Math.max(...circLoads) / 100, warn, 1) : 'grey';
@@ -363,7 +371,7 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     const weightRatio = Math.max(rating ? weightKg / rating.kg : 0, hall.floorLoadingKgPerM2 > 0 ? floorLoadClr / hall.floorLoadingKgPerM2 : 0);
     if (hall.floorLoadingKgPerM2 > 0 && floorLoadClr > WEIGHT_THRESHOLDS.amber * hall.floorLoadingKgPerM2) statusNotes.push(`floor load ${Math.round(floorLoadClr)} kg/m² vs hall rating ${hall.floorLoadingKgPerM2} kg/m²`);
     const status = {
-      space: spaceRated ? ratioStatus(space, SPACE_THRESHOLDS.amber, SPACE_THRESHOLDS.red) : 'grey' as RackStatus,
+      space: (cannotInstall ? 'red' : spaceRated ? ratioStatus(space, SPACE_THRESHOLDS.amber, SPACE_THRESHOLDS.red) : 'grey') as RackStatus,
       power: worstStatus(circuitStatus, shelfStatus),
       weight: rating || hall.floorLoadingKgPerM2 > 0 ? ratioStatus(weightRatio, WEIGHT_THRESHOLDS.amber, WEIGHT_THRESHOLDS.red) : 'grey' as RackStatus,
       thermal: worstStatus(...sensors.map((s) => s.status)),

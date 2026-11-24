@@ -1,5 +1,6 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
-import {buildMixedScalableUnitHall,createGpuExampleProject,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
+import {analyzeProject,buildMixedScalableUnitHall,buildSwitchUnits,createGpuExampleProject,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
 it('restores the installed MI355X rack count instead of using a different template default',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id),layout=scalableUnitLayout(p,s);
  expect(s).toMatchObject({platformId:'amd-mi355x-dlc-8x',computeRacks:16,count:2});
@@ -14,9 +15,30 @@ it('saves an SU definition without installing equipment, and applies per-unit an
  const gpus=p.equipment.filter(e=>e.catalogId===s.platformId);expect(new Set(gpus.map(e=>e.meta?.suInstance)).size).toBe(2);expect(gpus.every(e=>e.meta?.suDefinitionId===s.id)).toBe(true);
  const storage=p.equipment.filter(e=>e.catalogId===s.services.storage.catalogId);expect(storage.filter(e=>e.meta?.suInstance)).toHaveLength(2);expect(storage.filter(e=>e.meta?.suShared)).toHaveLength(1);
 });
-it('preserves logical network groups when grouping multiple blocks into one expansion set',()=>{
- const p=createGpuExampleProject('helios-mi455x',864),s=scalableUnitDraft(p,p.halls[0].id);s.computeRacks=12;s.count=1;const layout=scalableUnitLayout(p,s);
- expect(layout.pods).toBe(4);expect(layout.template.racksPerRow).toBe(3);expect(layout.blocksPerUnit).toBe(4);
+it.each([[864,5000,1],[3456,20000,4]] as const)('groups %i Helios GPUs into 12-rack facility units with separate scale-out switches',(gpus,supplyKW,count)=>{
+ const project=heliosCapacityFixture(gpus),hall=project.halls[0];
+ const plan=scalableUnitDraft(project,hall.id),layout=scalableUnitLayout(project,plan);
+ expect(hall.facilityPowerBudgetKW).toBe(supplyKW);
+ expect(plan).toMatchObject({computeRacks:12,count,platformId:'amd-helios-mi455x-2nic',basis:'user-defined'});
+ expect(plan.vendorBom).toBeUndefined();
+ expect(layout).toMatchObject({pods:count*4,blocksPerUnit:4,networkPodRacks:3});
+ expect(layout.template.racksPerRow).toBe(3);
+ const compute=project.equipment.filter(e=>e.catalogId===plan.platformId);
+ expect(compute).toHaveLength(count*12);
+ for(let index=1;index<=count;index++){
+  const group=compute.filter(e=>e.meta?.suInstance===index);
+  expect(group).toHaveLength(12);
+  expect(new Set(group.map(e=>e.podId)).size).toBe(4);
+ }
+ const analysis=analyzeProject(project),switches=buildSwitchUnits(project,analysis);
+ expect(analysis.network.unconnectedLinks).toBe(0);
+ expect(analysis.issues.filter(i=>i.severity==='error')).toEqual([]);
+ expect(switches.filter(sw=>sw.fabricKey==='scale-out').every(sw=>!compute.some(rack=>rack.id===sw.rackId))).toBe(true);
+});
+it('preserves AMD–Arista pod size when editing a Helios reference SU',()=>{
+ const project=createGpuExampleProject('helios-mi455x',1008),hall=project.halls[0],plan=scalableUnitDraft(project,hall.id);
+ expect(scalableUnitLayout(project,plan)).toMatchObject({blocksPerUnit:1,networkPodRacks:14});
+ expect(()=>scalableUnitLayout(project,{...plan,computeRacks:12})).toThrow('su-helios-pod');
 });
 it('rejects invalid component categories and fractional quantities before storing a plan',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id);s.services.cpu.catalogId=s.platformId;expect(()=>saveScalableUnit(p,s)).toThrow('su-service');expect(p.scalableUnits).toBeUndefined();

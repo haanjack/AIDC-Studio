@@ -1,14 +1,14 @@
 import type {CatalogItem,EquipmentInstance} from '../model/types.ts';
 import {findNodeSpec} from '../catalog/seeds/index.ts';
-import type {RackSlot,RackSlotMap} from './rackContents.ts';
+import {rackChassisFitsDepth,rackUnitPitchM,type RackSlot,type RackSlotMap} from './rackContents.ts';
 import {rackMountingProfile,rackDeviceMounting} from './rackMounting.ts';
 
 /** Physical U/OU pitch is authoritative; centering inside the cabinet is a generic placement assumption. */
 export function rackMountingFrame(item:CatalogItem,map:RackSlotMap){
- const declaredPitchM=(item.formFactor?.unitPitchMm??(map.unit==='OU'?48:44.45))/1000;
- const cabinetHeightM=Math.max(.001,item.dims.h),pitchM=Math.min(declaredPitchM,cabinetHeightM/Math.max(1,map.totalU));
- const heightM=pitchM*map.totalU,baseM=(cabinetHeightM-heightM)/2;
- const frame={pitchM,declaredPitchM,heightM,baseM,fitted:pitchM<declaredPitchM-1e-8,datum:'generic-centered' as const};
+ const declaredPitchM=rackUnitPitchM(item,map.unit);
+ const cabinetHeightM=item.dims.h,pitchM=declaredPitchM;
+ const heightM=pitchM*map.totalU,baseM=Math.max(0,(cabinetHeightM-heightM)/2);
+ const frame={pitchM,declaredPitchM,heightM,baseM,fitsHeight:heightM<=cabinetHeightM+1e-8,datum:'generic-centered' as const};
  const mounting=rackMountingProfile(item,frame,map.totalU);
  return {...frame,...(mounting?{mounting}:{})};
 }
@@ -26,13 +26,30 @@ export function rackDeviceIdentity(rackId:string,slot:RackSlot){
  const key=JSON.stringify([rackId,basis,slot.componentId??slot.nodeIndex??slot.uStart]);
  return {key,basis};
 }
+
+type DeviceLookup = (id:string)=>CatalogItem|undefined;
+const nodeChassisFor = (slot:RackSlot) => slot.componentRef ? findNodeSpec(slot.componentRef)?.chassisDims : undefined;
+const catalogChassisFor = (slot:RackSlot,lookup:DeviceLookup) => slot.catalogId ? lookup(slot.catalogId)?.dims : undefined;
+
+/** Estimated rear cartridge envelope from the Helios reference exterior. */
+export const HELIOS_REAR_CARTRIDGE = { centerInsetM:.095, depthM:.13 };
+
+export function rackDeviceDepthIssues(item:CatalogItem,map:RackSlotMap,lookup:DeviceLookup){
+ return map.slots.flatMap(slot=>{
+  const depthM=(catalogChassisFor(slot,lookup)??nodeChassisFor(slot))?.d;
+  return depthM!==undefined&&!rackChassisFitsDepth(item.dims.d,depthM)?[{slot,depthM}]:[];
+ });
+}
+
 /** One generic device body used by the inspector elevation, fallback 3D relief, selected-slot overlay and cable terminals. */
-export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined=()=>undefined,rackId=''){
+export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:DeviceLookup=()=>undefined,rackId=''){
  const frame=rackMountingFrame(item,map);
- const devices=map.slots.map(slot=>{
-  const kind=rackDeviceKind(slot),component=slot.catalogId?lookup(slot.catalogId):undefined;
-  const nodeChassis=slot.componentRef?findNodeSpec(slot.componentRef)?.chassisDims:undefined;
-  const chassis=component?.dims??nodeChassis;
+ if(!frame.fitsHeight)return {frame,devices:[],depthIssues:[]};
+ const depthIssues=rackDeviceDepthIssues(item,map,lookup);
+ const unmounted=new Set(depthIssues.map(issue=>issue.slot));
+ const devices=map.slots.filter(slot=>!unmounted.has(slot)).map(slot=>{
+  const kind=rackDeviceKind(slot),nodeChassis=nodeChassisFor(slot);
+  const chassis=catalogChassisFor(slot,lookup)??nodeChassis;
   const compactHost=['cpu-server','mgmt-server','storage-shelf','storage-controller'].includes(slot.category);
   const fallbackWidth=compactHost&&item.formFactor?.rack==='eia-310-19'?.445:Infinity;
   const widthM=Math.max(.01,Math.min(chassis?.w??fallbackWidth,item.dims.w-.09));
@@ -43,21 +60,28 @@ export function rackDeviceLayout(item:CatalogItem,map:RackSlotMap,lookup:(id:str
   // chassis face is 18 mm ahead of A (805.5 - 787.5), with an 805 mm body.
   // This advisory IT-gear reference excludes power-shelf geometry.
   const orv3=['orv3','orv3-hpr'].includes(item.formFactor?.rack??''),power=kind==='power';
-  const requestedFrontInsetM=power?.13:orv3?.19094:.19,requestedRearInsetM=power?.035:orv3?.07206:.11;
+  const helios=item.asset?.parametricDetail==='helios-rack'&&!chassis;
+  const heliosPower=helios&&slot.category==='power-shelf';
+  const heliosTray=helios&&(slot.category==='compute-tray'||slot.category==='scaleup-switch-tray');
+  const heliosInterface=heliosPower||heliosTray;
+  // The OCP exhibit shows the rear power connections just inside the cover and behind the cartridges.
+  // These are estimated interface positions in the ORW frame, not individual PSU chassis dimensions.
+  const requestedFrontInsetM=power?.13:orv3?.19094:.19;
+  const requestedRearInsetM=heliosPower?.075:heliosTray?HELIOS_REAR_CARTRIDGE.centerInsetM+HELIOS_REAR_CARTRIDGE.depthM/2:power?.035:orv3?.07206:.11;
   const genericDepth=orv3&&kind==='server'?.805:item.dims.d*(kind==='server'?.84:kind==='storage'?.88:kind==='network'?.66:power?.58:.04);
-  const depthM=Math.max(.005,Math.min(chassis?.d??Math.min(genericDepth,item.dims.d-requestedFrontInsetM-requestedRearInsetM),item.dims.d-.07));
-  // A known deep component keeps its existing catalog-bounded depth. Reduce
-  // the available service inset and expose that shortfall instead of shortening it.
-  const frontInsetM=Math.min(requestedFrontInsetM,Math.max(.035,item.dims.d-depthM-.035));
+  const availableDepth=item.dims.d-requestedFrontInsetM-requestedRearInsetM;
+  const depthM=chassis?.d??Math.max(.005,heliosInterface?availableDepth:Math.min(genericDepth,availableDepth));
+  const spareDepth=Math.max(0,item.dims.d-depthM);
+  const frontInsetM=Math.min(requestedFrontInsetM,Math.max(Math.min(.035,spareDepth),spareDepth-.035));
   const slotHeightM=slot.units*frame.pitchM,heightM=Math.min(slotHeightM,nodeChassis?.h??slotHeightM);
   const baseM=frame.baseM+(slot.uStart-1)*frame.pitchM+(slotHeightM-heightM)/2;
-  const depthBasis=chassis?'catalog-bounded' as const:'generic' as const;
+  const depthBasis=chassis?'catalog' as const:heliosInterface?'helios-interface-estimate' as const:'generic' as const;
   const mounting=frame.mounting?rackDeviceMounting(frame.mounting,{widthM,depthBasis,frontM:item.dims.d/2-frontInsetM,heightM,genericBodyEstimate:!(kind==='network'&&slot.ports)}):undefined;
   return {...rackDeviceIdentity(rackId,slot),slot,kind,widthM,depthM,heightM,baseM,centerM:baseM+heightM/2,frontM:item.dims.d/2-frontInsetM,depthBasis,
    ...(mounting?{mounting}:{}),
-   servicePlacement:{basis:power?'generic-power-service-volume':orv3?'orv3-it-gear-reference':'generic-service-volume',requestedFrontInsetM,requestedRearInsetM,frontInsetM,rearInsetM:item.dims.d-frontInsetM-depthM,fits:frontInsetM>=requestedFrontInsetM-1e-9&&item.dims.d-frontInsetM-depthM>=requestedRearInsetM-1e-9}};
+   servicePlacement:{basis:heliosInterface?'helios-interface-estimate':power?'generic-power-service-volume':orv3?'orv3-it-gear-reference':'generic-service-volume',requestedFrontInsetM,requestedRearInsetM,frontInsetM,rearInsetM:item.dims.d-frontInsetM-depthM,fits:frontInsetM>=requestedFrontInsetM-1e-9&&item.dims.d-frontInsetM-depthM>=requestedRearInsetM-1e-9}};
  });
- return {frame,devices};
+ return {frame,devices,depthIssues};
 }
 
 /** Rack-local generic body corners → hall-local plan coordinates (z up). No scene or renderer dependency. */

@@ -6,6 +6,8 @@ import {
   canonicalStandardLevel,
   neutralRackClass,
   rackFormFromMeta,
+  catalogAliasTarget,
+  RETIRED_HELIOS_RACK_TOP_ID,
 } from '../catalog/aliases.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
@@ -22,7 +24,7 @@ import type { CatalogItem, Hall, Project } from './types.ts';
  *  2. canonicalises enum keys inside an existing standards profile (connector, facility pre-check, item standard levels);
  *  3. adds `standards` = `inferProfile(p)` with `inferred: true` when the project has none (checks stay advisory);
  *  4. replaces the unedited seed note of the retired blueprint generator with today's neutral seed note (`canonicalSeedNote`).
- * It never changes placed equipment, catalog ids, geometry or any number the engines read, so analysis totals are identical.
+ * It also replaces references to the retired, non-installable Helios rack variant with the standard dual-plane rack.
  * Returns the input object itself when nothing changes.
  */
 export function upgradeProject(p: Project): Project {
@@ -36,6 +38,17 @@ export function upgradeProject(p: Project): Project {
   if(Object.hasOwn(sampleNames,p.name))patch({name:sampleNames[p.name]});
   if(p.site.name==='MIRAE Compute Campus')patch({site:{...p.site,name:'MI355X cluster'}});
   if(p.facilitySpaces?.some(s=>s.building==='MIRAE 01'))patch({facilitySpaces:p.facilitySpaces.map(s=>s.building==='MIRAE 01'?{...s,building:'Building 1'}:s)});
+
+  const heliosRackId = catalogAliasTarget(RETIRED_HELIOS_RACK_TOP_ID)!;
+  if (p.equipment.some(e => e.catalogId === RETIRED_HELIOS_RACK_TOP_ID)) {
+    patch({ equipment: p.equipment.map(e => e.catalogId === RETIRED_HELIOS_RACK_TOP_ID ? { ...e, catalogId: heliosRackId } : e) });
+  }
+  if (p.scalableUnits?.some(unit => unit.platformId === RETIRED_HELIOS_RACK_TOP_ID)) {
+    patch({ scalableUnits: p.scalableUnits.map(unit => unit.platformId === RETIRED_HELIOS_RACK_TOP_ID ? { ...unit, platformId: heliosRackId } : unit) });
+  }
+  if (p.templateRegistry?.some(entry => entry.catalogId === RETIRED_HELIOS_RACK_TOP_ID)) {
+    patch({ templateRegistry: p.templateRegistry.map(entry => entry.catalogId === RETIRED_HELIOS_RACK_TOP_ID ? { ...entry, catalogId: heliosRackId } : entry) });
+  }
 
   // 1. catalog / cable extensions: legacy source tags and standard levels
   if (p.catalogExtensions?.some(itemNeedsUpgrade)) patch({ catalogExtensions: p.catalogExtensions.map((it) => (itemNeedsUpgrade(it) ? upgradeCatalogItem(it) : it)) });

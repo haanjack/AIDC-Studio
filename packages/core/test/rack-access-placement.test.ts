@@ -1,33 +1,33 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import { describe, expect, it } from 'vitest';
-import { accessPlacementImpacts, addHall, analyzeProject, autoSizeHall, buildCableSchedule, buildSwitchUnits, createGpuExampleProject, findCatalogItem, layoutOptionsFromProject, rackSlotMap, type AutoSizeRequest } from '../src/index.ts';
+import { accessPlacementImpacts, addHall, analyzeProject, autoSizeHall, buildCableSchedule, buildSwitchUnits, catalogItems, createGpuExampleProject, findCatalogItem, findGpuExample, layoutOptionsFromProject, rackSlotMap, upgradeProject, type AutoSizeRequest } from '../src/index.ts';
 
 describe('explicit access-switch placement', () => {
-  it.each([864, 3456])('keeps both Helios planes and management in the compute rack at %i GPUs', (gpuCount) => {
-    const project = createGpuExampleProject('helios-mi455x-rack-top', gpuCount);
-    const analysis = analyzeProject(JSON.parse(JSON.stringify(project)));
-    const units = buildSwitchUnits(project, analysis);
-    const compute = new Set(project.equipment.filter(e => e.catalogId === 'amd-helios-mi455x-rack-top').map(e => e.id));
-    for (const rackId of compute) {
-      const mounted = units.filter(unit => unit.rackId === rackId);
-      expect(mounted.map(unit => [unit.fabricKey, unit.u, unit.plane])).toEqual([
-        ['scale-out', 41, 1], ['scale-out', 37, 2], ['oob', 36, undefined],
-      ]);
-    }
-    const cables = buildCableSchedule(project, analysis);
-    const toLeaf = cables.filter(row => row.tier === 'endpoint-leaf' && row.fabricKey === 'scale-out');
-    expect(toLeaf).toHaveLength(gpuCount * 2);
-    expect(toLeaf.every(row => row.fromEndpoint && row.toEndpoint && row.fromEndpoint.equipmentId === row.toEndpoint.equipmentId)).toBe(true);
-    expect(cables.every(row => row.fromEndpoint && row.toEndpoint && !row.fromEndpoint.port.includes('?') && !row.toEndpoint.port.includes('?'))).toBe(true);
-    const localSwitchManagement = cables.filter(row => row.fabricKey === 'oob' && row.fromEndpoint
-      && compute.has(row.fromEndpoint.equipmentId) && /^U(?:37|41):mgmt0$/.test(row.fromEndpoint.port));
-    expect(localSwitchManagement).toHaveLength(compute.size * 2);
-    expect(analysis.network.unconnectedLinks).toBe(0);
-    expect(analysis.network.unreachableRuns).toEqual([]);
-    expect(analysis.issues.filter(issue => issue.severity === 'error')).toEqual([]);
+  it('loads the retired Helios study at reference dimensions and rejects its saved rack-top selection', () => {
+    const legacy = 'amd-helios-mi455x-rack-top';
+    const project = heliosCapacityFixture();
+    const rack = project.equipment.find(e => e.catalogId === 'amd-helios-mi455x-2nic')!;
+    rack.catalogId = legacy;
+    project.scalableUnits![0].platformId = legacy;
+    project.network.scaleOut.accessPlacement = 'rack-top';
+    const upgraded = upgradeProject(project);
+    const analysis = analyzeProject(upgraded);
+    expect(upgraded.equipment.find(e => e.id === rack.id)).toMatchObject({ catalogId: 'amd-helios-mi455x-2nic', position: rack.position });
+    expect(upgraded.scalableUnits![0].platformId).toBe('amd-helios-mi455x-2nic');
+    expect(upgradeProject(upgraded)).toBe(upgraded);
+    expect(findGpuExample('helios-mi455x-rack-top')).toBeUndefined();
+    expect(catalogItems().some(item => item.id === legacy)).toBe(false);
+    expect(findCatalogItem(legacy)).toBe(findCatalogItem('amd-helios-mi455x-2nic'));
+    expect(buildSwitchUnits(upgraded, analysis).filter(unit => unit.rackId === rack.id).map(unit => [unit.fabricKey, unit.u])).toEqual([['oob', 44]]);
+    expect(analysis.issues.some(issue => issue.id.includes('rack-access:') && issue.refs?.includes(rack.id) && issue.severity === 'error')).toBe(true);
+    const map = rackSlotMap(findCatalogItem(legacy)!, analysis.network.rackLoads?.find(load => load.rackId === rack.id)?.switches, findCatalogItem);
+    expect(map.totalU).toBe(44);
+    expect(map.slots.filter(slot => slot.category === 'power-shelf').map(slot => slot.units)).toEqual(Array(9).fill(2));
   });
 
   it('replans equipment and cables for dedicated switch racks without storing a stale rack-top assignment', () => {
-    const project = createGpuExampleProject('helios-mi455x-rack-top', 864);
+    const project = heliosCapacityFixture();
+    project.network.scaleOut.accessPlacement = 'rack-top';
     const hall = project.halls[0];
     const options = layoutOptionsFromProject(project, hall);
     const request: AutoSizeRequest = {
@@ -59,7 +59,7 @@ describe('explicit access-switch placement', () => {
   });
 
   it('reports when a draft layout would disconnect an existing hall', () => {
-    const seed = createGpuExampleProject('helios-mi455x-rack-top', 864);
+    const seed = heliosCapacityFixture();
     const [existing] = seed.halls;
     const options = layoutOptionsFromProject(seed, existing);
     const request: AutoSizeRequest = {

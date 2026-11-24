@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
-import {rackFrontView} from './rackFrontView.ts';
+import { cameraTravelFraction, rackFrontView, type CameraObstacles } from './rackFrontView.ts';
 import { walkPitch, walkElevation } from './walkNavigation.ts';
 import { orbitYawPosition } from './orbitNavigation.ts';
 import * as THREE from 'three';
@@ -16,11 +16,11 @@ const MIN_ZOOM_STEP_M = 0.25;
 const MIN_SURFACE_DIST_M = 0.35;
 const MAX_ORBIT_DIST_M = 600;
 const MAX_EYE_DIST_M = 1500;
-import { findCatalogItem, frontVector, type Hall, type Project, footprintRect } from '@aidc/core';
+import { findCatalogItem, frontVector, type Dims, type EquipmentInstance, type Hall, type Project, footprintRect } from '@aidc/core';
 import type { CameraMode, CameraPose, CameraPreset } from './types.ts';
 import { flyKeyAllowed } from '../view2d/keyscope.ts';
 import { shortcutKeys, useShortcuts } from '../app/shortcuts.ts';
-import { hallCameraViews, hallViewKey } from '../app/hallViewCache.ts';
+import { hallCameraViews, hallViewKey, type RackInspectionView } from '../app/hallViewCache.ts';
 
 export interface RigHandle {
   focus(id: string, view?: 'front' | 'rear'): void;
@@ -72,6 +72,7 @@ const LOOK_DEG_PER_PX = 0.18;
 const PITCH_LIMIT = 85;
 
 const P = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+const hallPoint = ({ x, y, z }: THREE.Vector3) => ({ x, y: -z, z: y });
 const dirFromYawPitch = (yawDeg: number, pitchDeg: number) => {
   const yaw = (yawDeg * Math.PI) / 180;
   const pitch = (pitchDeg * Math.PI) / 180;
@@ -137,6 +138,7 @@ export function CameraRig({
   rigRef,
   mode = 'orbit',
   persistView = true,
+  obstacles,
 }: {
   hall: Hall;
   project: Project;
@@ -145,13 +147,22 @@ export function CameraRig({
   rigRef: MutableRefObject<RigHandle | null>;
   mode?: CameraMode;
   persistView?: boolean;
+  obstacles: CameraObstacles;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const size = useThree((s) => s.size);
-  const anim = useRef<{ fromP: THREE.Vector3; toP: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; t: number; dur: number } | null>(null);
+  const anim = useRef<{
+    fromP: THREE.Vector3; toP: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3;
+    fromFov: number; toFov: number; t: number; dur: number;
+  } | null>(null);
+  const perspective = camera instanceof THREE.PerspectiveCamera ? camera : undefined;
+  const baseFov = useRef(perspective?.fov ?? 45);
+  const inspection = useRef<RackInspectionView | null>(null);
+  const obstacleRef = useRef(obstacles);
+  obstacleRef.current = obstacles;
   const first = useRef(true);
   const viewKey = hallViewKey(project.id, hall.id);
   const previousViewKey = useRef<string | null>(null);
@@ -160,22 +171,22 @@ export function CameraRig({
     if (!persistView) return;
     return () => {
       const target = controls.current?.target ?? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
-      hallCameraViews.set(viewKey, { position: camera.position.toArray(), target: target.toArray() });
+      hallCameraViews.set(viewKey, {
+        position: camera.position.toArray(), target: target.toArray(), fov: perspective?.fov,
+        inspection: inspection.current ?? undefined,
+      });
     };
-  }, [viewKey, camera, persistView]);
-  const previousWidth=useRef(size.width);
-  useLayoutEffect(()=>{
-    const width=previousWidth.current;previousWidth.current=size.width;
-    const orbit=controls.current;
-    if(mode!=='orbit'||!orbit||!width||!size.width||width===size.width)return;
-    // Opening or resizing the inspector keeps the scene framed within the remaining canvas.
-    anim.current=null;
-    camera.position.sub(orbit.target).multiplyScalar(width/size.width).add(orbit.target);
-    orbit.update();
-  },[size.width,camera,mode]);
-  const originalNear=useRef(camera.near),frontNear=useRef<number|null>(null);
-  const restoreClipping=()=>{frontNear.current=null;if(controls.current)controls.current.maxPolarAngle=Math.PI*.495;if(camera.near!==originalNear.current){camera.near=originalNear.current;camera.updateProjectionMatrix();}};
-  useEffect(()=>()=>{camera.near=originalNear.current;camera.updateProjectionMatrix();},[camera]);
+  }, [viewKey, camera, perspective, persistView]);
+  const stopInspection = () => {
+    anim.current = null;
+    inspection.current = null;
+    if (controls.current) controls.current.maxPolarAngle = Math.PI * .495;
+  };
+  const setFov = (fov: number) => {
+    if (!perspective || perspective.fov === fov) return;
+    perspective.fov = fov;
+    perspective.updateProjectionMatrix();
+  };
   // fly state (refs: no re-render per frame)
   const fly = useRef({ yaw: 0, pitch: 0, speed: 3, keys: new Set<string>(), look: false, lastX: 0, lastY: 0 });
   const modeRef = useRef<CameraMode>(mode);
@@ -189,13 +200,15 @@ export function CameraRig({
     fly.current.pitch = yp.pitch;
   };
 
-  const goTo = (pos: THREE.Vector3, target: THREE.Vector3, dur = 1.1) => {
-    restoreClipping();
+  const goTo = (pos: THREE.Vector3, target: THREE.Vector3, dur = 1.1, fov = baseFov.current, faceView = false) => {
     // never animate to a non-finite pose (a NaN camera stays black); recover by jumping when the current pose is already non-finite
     if (![pos.x, pos.y, pos.z, target.x, target.y, target.z].every(Number.isFinite)) return;
     const c = controls.current;
+    stopInspection();
+    if (c && faceView) c.maxPolarAngle = Math.PI / 2;
     if (![camera.position.x, camera.position.y, camera.position.z].every(Number.isFinite) || (c && ![c.target.x, c.target.y, c.target.z].every(Number.isFinite))) dur = 0;
     if (dur <= 0) {
+      setFov(fov);
       camera.position.copy(pos);
       if (c) {
         c.target.copy(target);
@@ -208,14 +221,60 @@ export function CameraRig({
       anim.current = null;
       return;
     }
-    anim.current = { fromP: camera.position.clone(), toP: pos, fromT: c ? c.target.clone() : camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(3)), toT: target, t: 0, dur };
+    anim.current = {
+      fromP: camera.position.clone(), toP: pos,
+      fromT: c ? c.target.clone() : camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(3)), toT: target,
+      fromFov: perspective?.fov ?? fov, toFov: fov, t: 0, dur,
+    };
   };
+
+  // Cut to the clear pose if a glide would pass through a rack or partition.
+  const rackTravelDuration = (position: THREE.Vector3, duration: number) =>
+    cameraTravelFraction(hallPoint(camera.position), hallPoint(position), obstacles) === 1 ? duration : 0;
+
+  const frameRackFace = (equipment: EquipmentInstance, dims: Dims, face: RackInspectionView['face'], duration: number) => {
+    const pose = rackFrontView(equipment, dims, hall, obstacles, size.width / Math.max(1, size.height), baseFov.current, face);
+    if (!pose) return false;
+    const position = P(pose.position.x, pose.position.y, pose.position.z);
+    goTo(position, P(pose.target.x, pose.target.y, pose.target.z), rackTravelDuration(position, duration), pose.fov, true);
+    inspection.current = { equipmentId: equipment.id, face, autoFrame: true };
+    return true;
+  };
+
+  const restoreRackFrame = (framed: RackInspectionView, duration: number) => {
+    const equipment = project.equipment.find(e => e.id === framed.equipmentId && e.hallId === hall.id);
+    const item = equipment && findCatalogItem(equipment.catalogId);
+    return !!equipment && !!item && frameRackFace(equipment, item.dims, framed.face, duration);
+  };
+
+  const previousSize = useRef({ width: size.width, height: size.height });
+  useLayoutEffect(() => {
+    const { width, height } = previousSize.current;
+    previousSize.current = { width: size.width, height: size.height };
+    if (!width || !size.width || (width === size.width && height === size.height)) return;
+    const framed = inspection.current;
+    if (framed) {
+      // Reframe within the new viewport without backing into a row as the inspector takes up width.
+      if (framed.autoFrame) restoreRackFrame(framed, anim.current ? .8 : 0);
+      return;
+    }
+    const orbit = controls.current;
+    if (mode !== 'orbit' || !orbit || width === size.width) return;
+    anim.current = null;
+    camera.position.sub(orbit.target).multiplyScalar(width / size.width).add(orbit.target);
+    orbit.update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.width, size.height, camera, mode]);
 
   useEffect(() => {
     const hallChanged = previousViewKey.current !== viewKey;
     const saved = persistView && hallChanged ? hallCameraViews.get(viewKey) : undefined;
-    if (saved) goTo(new THREE.Vector3(...saved.position), new THREE.Vector3(...saved.target), 0);
-    else {
+    if (saved) {
+      if (!saved.inspection?.autoFrame || !restoreRackFrame(saved.inspection, 0)) {
+        goTo(new THREE.Vector3(...saved.position), new THREE.Vector3(...saved.target), 0, saved.fov, !!saved.inspection);
+        inspection.current = saved.inspection ?? null;
+      }
+    } else {
       const { pos, target } = presetPose(preset, hall, project, size.width / Math.max(1, size.height));
       goTo(pos, target, first.current || hallChanged ? 0 : 1.1);
     }
@@ -274,7 +333,7 @@ export function CameraRig({
         camera.position.set(next.x,next.y,next.z);controls.current.update();
       }
       f.keys.add(e.code);
-      anim.current = null;restoreClipping();
+      stopInspection();
       if (!km.modifier.includes(e.code)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => f.keys.delete(e.code);
@@ -312,7 +371,7 @@ export function CameraRig({
       } else return;
       f.yaw -= dx * LOOK_DEG_PER_PX;
       f.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, f.pitch - dy * LOOK_DEG_PER_PX));
-      anim.current = null;restoreClipping();
+      stopInspection();
     };
     const onPointerUp = (e: PointerEvent) => {
       if (e.button === 2) {
@@ -395,7 +454,7 @@ export function CameraRig({
       camera.getWorldDirection(dir);
       plane.setFromNormalAndCoplanarPoint(dir, anchor);
       grab = { anchor, pointerId: e.pointerId };
-      anim.current = null;restoreClipping();
+      stopInspection();
       el.setPointerCapture?.(e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -421,7 +480,9 @@ export function CameraRig({
       const c = orbitReady();
       if (!c) return;
       e.preventDefault();
-      anim.current = null;restoreClipping();
+      anim.current = null;
+      const framed = inspection.current;
+      if (framed) framed.autoFrame = false;
       const now = performance.now();
       // keep the anchor while the cursor rests so a wheel burst zooms towards one world point
       if (!wheel || Math.abs(e.clientX - wheel.x) > 3 || Math.abs(e.clientY - wheel.y) > 3 || now - wheel.t > 250) {
@@ -442,6 +503,11 @@ export function CameraRig({
       } else {
         k = Math.min(k, MAX_ORBIT_DIST_M / orbit, MAX_EYE_DIST_M / dist);
         if (k <= 1) return;
+      }
+      if (framed) {
+        hit.copy(camera.position).sub(a).multiplyScalar(k).add(a);
+        const travel = cameraTravelFraction(hallPoint(camera.position), hallPoint(hit), obstacleRef.current);
+        k = 1 + (k - 1) * travel;
       }
       camera.position.sub(a).multiplyScalar(k).add(a);
       c.target.sub(a).multiplyScalar(k).add(a);
@@ -471,13 +537,7 @@ export function CameraRig({
       const e = project.equipment.find((q) => q.id === id);
       if (!e||e.hallId!==hall.id) return;
       const item = findCatalogItem(e.catalogId);
-      if (view && item) {
-        const pose = rackFrontView(e, item.dims, size.width / Math.max(1, size.height), camera instanceof THREE.PerspectiveCamera ? camera.fov : 45, view);
-        goTo(P(pose.position.x,pose.position.y,pose.position.z), P(pose.target.x,pose.target.y,pose.target.z), .8);
-        frontNear.current = pose.near;
-        if (controls.current) controls.current.maxPolarAngle = Math.PI / 2;
-        return;
-      }
+      if (view && item && frameRackFace(e, item.dims, view, .8)) return;
       const d = item?.dims.d ?? 1.2;
       const h = item?.dims.h ?? 2;
       const base=e.elevation??0;
@@ -517,11 +577,12 @@ export function CameraRig({
         // oblique top view from the service side, above everything
         const ox = Math.min(W - margin, Math.max(margin, e.position.x + f.x * 4));
         const oy = Math.min(D - margin, Math.max(margin, e.position.y + f.y * 4));
-        goTo(P(ox, oy, base+h + 6), P(e.position.x, e.position.y, base+h * 0.5), 1.0);
+        const pos = P(ox, oy, base+h + 6);
+        goTo(pos, P(e.position.x, e.position.y, base+h * 0.5), view ? rackTravelDuration(pos, 1) : 1);
         return;
       }
       const pos = P(best.x, best.y, eyeZ);
-      goTo(pos, P(e.position.x, e.position.y, base+h * 0.55), 1.0);
+      goTo(pos, P(e.position.x, e.position.y, base+h * 0.55), view ? rackTravelDuration(pos, 1) : 1);
     },
     flyTo(pose, dur = 0.8) {
       const cur = this.getPose();
@@ -545,6 +606,7 @@ export function CameraRig({
     if (a) {
       a.t += dt / a.dur;
       const k = a.t >= 1 ? 1 : 1 - Math.pow(1 - a.t, 3);
+      setFov(THREE.MathUtils.lerp(a.fromFov, a.toFov, k));
       camera.position.lerpVectors(a.fromP, a.toP, k);
       tmp.target.lerpVectors(a.fromT, a.toT, k);
       if (c) c.target.copy(tmp.target);
@@ -552,7 +614,7 @@ export function CameraRig({
         camera.lookAt(tmp.target);
         syncYawPitchFromCamera();
       } else if (c) c.update();
-      if (a.t >= 1) {anim.current = null;if(frontNear.current!==null){camera.near=frontNear.current;camera.updateProjectionMatrix();}}
+      if (a.t >= 1) anim.current = null;
       return;
     }
     if (!flyMode) {
@@ -630,7 +692,7 @@ export function CameraRig({
   return (
     <OrbitControls
       ref={controls}
-      onStart={()=>{anim.current=null;restoreClipping();}}
+      onStart={stopInspection}
       makeDefault
       enableDamping
       dampingFactor={0.12}
