@@ -104,14 +104,3 @@ HELIOS_CATALOG.push({
   notes: 'Public AMD specifications: 72 × MI455X, 18 × 4-GPU trays, 432 GB HBM4 and 23.3 TB/s memory bandwidth per GPU, 72-GPU UALoE domain. AMD–Arista dual-plane reference: 144 × 800G NICs (2/GPU), 4 rails per plane per compute tray. Editable planning inputs inherited from the original rack profile: 245 kW nameplate / 225 kW typical, 385 L/min coolant, 95% liquid fraction, ORW dimensions, 2,600 kg weight, idle/peak/ramp, price, installation and lead time. The AIDC Studio exterior follows the rack’s live equipment map.',
   links: [...(helios.links ?? []), { label: 'AMD–Arista reference (November 2026), Figures 10–11', url: 'https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content' }],
 });
-
-const dualPlane = HELIOS_CATALOG[1];
-HELIOS_CATALOG.push({
-  ...dualPlane,
-  id: 'amd-helios-mi455x-rack-top',
-  model: 'Helios 72× MI455X, rack-top access study',
-  name: 'AMD Helios · rack-top access planning variant',
-  description: 'An editable 44 OU planning variant with 10 OU and 12 kW reserved for top-mounted network switches. Uses a compact 1 OU power-shelf estimate and keeps the compute trays, UALoE trays and four rear cartridges.',
-  notes: 'The rack-top space, power-shelf height, switch selection and 2:1 example are planning assumptions. Check OEM rack integration, airflow, power delivery, optics and service clearances before procurement.',
-  meta: { heliosRackTop: true },
-});

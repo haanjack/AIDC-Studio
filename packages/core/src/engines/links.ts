@@ -18,10 +18,11 @@
 //   seq   numbered per (net, hall) in (source rack, source U, source port) order; BSN = index of the (source rack, destination rack,
 //         cable type, length) bundle in the same order (NVIDIA DU-10438 §5.2.3 / §6.4.2: labels carry source, destination, port,
 //         cable type / length and the BSN; identical text at both ends, near end first).
-import { rackSlotMap, rackTotalU, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
+import { rackSlotMap, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
+import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { nicPlaneCount, physicalPlaneCount } from './radix.ts';
-import type { CableRun, CableScheduleRow, CatalogItem, EquipmentInstance, FabricAnalysis, NetworkRackLoad, Project, ProjectAnalysis } from '../model/types.ts';
+import type { CableRun, CableScheduleRow, CatalogItem, EquipmentInstance, FabricAnalysis, Project, ProjectAnalysis } from '../model/types.ts';
 
 export type FabricKey = 'scale-out' | 'frontend' | 'storage' | 'oob';
 
@@ -85,15 +86,19 @@ export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): S
   for (const load of loads) {
     const rack = eq.get(load.rackId)!;
     const rackItem = findCatalogItem(rack.catalogId);
-    const isNetworkRack = rackItem?.category === 'network-rack';
-    // same stacking order as deploy/rackplan.ts umapFor (network racks: role name, then catalog id; stable for ties)
-    const sws = isNetworkRack ? [...load.switches].sort((a, b) => (a.role > b.role ? 1 : a.role < b.role ? -1 : a.catalogId.localeCompare(b.catalogId))) : load.switches;
-    let top = rackTotalU(rackItem, load.ruCapacity);
-    for (const sw of sws) {
+    if (!rackItem) continue;
+    const switches = load.switches.map(sw => ({
+      ...sw,
+      fabricKey: sw.fabricKey ?? analysis.network.fabrics.map(f => splitFabricName(f.name)).find(s => s.label === sw.fabric)?.key ?? 'scale-out',
+    }));
+    const map = rackSlotMap(rackItem, switches, findCatalogItem, { ruCapacity: load.ruCapacity });
+    if (!rackMountingFrame(rackItem, map).fitsHeight) continue;
+    const unmounted = new Set(rackDeviceDepthIssues(rackItem, map, findCatalogItem).map(issue => issue.slot));
+    for (const slot of map.slots) {
+      const { uStart: u, networkSwitch: sw } = slot;
+      if (!sw || unmounted.has(slot)) continue;
       const item = findCatalogItem(sw.catalogId);
-      const ru = item?.switch?.rackUnits ?? 1;
-      const ext = sw as NetworkRackLoad['switches'][number] & { fabricKey?: FabricKey; interHall?: boolean; clusterId?: string };
-      const key: FabricKey = ext.fabricKey ?? (analysis.network.fabrics.map((f) => splitFabricName(f.name)).find((s) => s.label === sw.fabric)?.key ?? 'scale-out');
+      const key = sw.fabricKey as FabricKey;
       const fab = fabricFor(analysis, key, sw.fabric);
       const ports = item?.switch?.ports ?? fab?.tiers[0]?.portsPerSwitch ?? 64;
       let downlinks = ports;
@@ -109,41 +114,37 @@ export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): S
           downlinks = upperT[0].downlinks;
           uplinks = upperT[0].uplinks;
         } else if (sw.role === 'core') {
-          const t = ext.interHall ? upperT.find((x) => /super/i.test(x.name)) : upperT.find((x) => /core/i.test(x.name));
+          const t = sw.interHall ? upperT.find((x) => /super/i.test(x.name)) : upperT.find((x) => /core/i.test(x.name));
           downlinks = t?.downlinks ?? ports;
           uplinks = t?.uplinks ?? 0;
         }
       }
       // fix v2 2차 (QA OOB): a management leaf's uplinks are its dedicated uplink ports (SN2201: 4 × 100G), not the tier's split
       if (key === 'oob' && sw.role === 'leaf') uplinks = item?.switch?.uplinkPorts ?? (uplinks > 0 ? uplinks : 4);
-      for (let i = 0; i < sw.count; i++) {
-        const u = Math.max(1, top - ru + 1);
-        top = u - 1;
-        const ck = `${rack.hallId}|${key}|${sw.role}|${ext.interHall ? 'ih' : ''}`;
-        const index = counters.get(ck) ?? 0;
-        counters.set(ck, index + 1);
-        units.push({
-          id: `${rack.id}-U${u}`,
-          rackId: rack.id,
-          rackTag: rack.tag,
-          hallId: rack.hallId,
-          fabric: sw.fabric,
-          fabricKey: key,
-          role: sw.role,
-          interHall: !!ext.interHall,
-          catalogId: sw.catalogId,
-          u,
-          ports,
-          portGbps: item?.switch?.portGbps ?? 400,
-          downlinks,
-          uplinks,
-          podId: sw.podId,
-          clusterId: ext.clusterId,
-          ...(sw.plane ? { plane: sw.plane } : {}),
-          index,
-          ...(railsOf ? { rails: railsOf } : {}),
-        });
-      }
+      const ck = `${rack.hallId}|${key}|${sw.role}|${sw.interHall ? 'ih' : ''}`;
+      const index = counters.get(ck) ?? 0;
+      counters.set(ck, index + 1);
+      units.push({
+        id: `${rack.id}-U${u}`,
+        rackId: rack.id,
+        rackTag: rack.tag,
+        hallId: rack.hallId,
+        fabric: sw.fabric,
+        fabricKey: key,
+        role: sw.role,
+        interHall: !!sw.interHall,
+        catalogId: sw.catalogId,
+        u,
+        ports,
+        portGbps: item?.switch?.portGbps ?? 400,
+        downlinks,
+        uplinks,
+        podId: sw.podId,
+        clusterId: sw.clusterId,
+        ...(sw.plane ? { plane: sw.plane } : {}),
+        index,
+        ...(railsOf ? { rails: railsOf } : {}),
+      });
     }
   }
   // rails: position of each rail-aligned leaf within its (hall, cluster, pod) in the order above — mirrors engines/network.ts

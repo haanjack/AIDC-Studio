@@ -326,6 +326,7 @@ const layout: Record<string, string> = {
   "layout.review.discard": "배치안 폐기",
   "layout.review.prepare": "배치안 미리보기 준비",
   "layout.review.aisleInvalid": "통로를 형성하지 못하는 배치입니다. 맞은편 열·랙 방향·컨테인먼트를 수정한 뒤 적용하세요.",
+  "layout.review.rackInvalid": "지정한 랙에 설치할 수 없는 장비가 있습니다. 랙 용량을 확인하거나 전용 스위치 랙을 선택한 뒤 적용하세요.",
   "layout.review.calculate": "배치안 계산",
   "layout.review.calculating": "배치안 계산 중…",
   "layout.review.unsaved": "적용하면 현재 홀의 장비와 통로가 갱신됩니다. 되돌릴 수 있습니다.",

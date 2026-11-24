@@ -2,7 +2,7 @@
 
 **AI 데이터센터를 설계하고 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 배치하고 전력·냉각·네트워크를 구성한 뒤 배치한 장비에서 워크로드를 실행한다고 가정해 용량과 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행할 수 있습니다.
 
-[English](README.md) · [0.1.5 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [0.1.5 변경 사항](#015에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
+[English](README.md) · [0.1.6 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [0.1.6에서 달라진 점](#016에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
 https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
@@ -28,18 +28,18 @@ https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 | 제품군 | 살펴볼 수 있는 구성 |
 | --- | --- |
 | AMD Instinct MI355X | 8~8,192 GPU. 기본 수랭 랙 한 대에는 8-GPU 서버 8대가 들어갑니다. |
-| AMD Helios MI455X | 5 MW는 컴퓨트 랙 12개, 20 MW는 48개 기준입니다. AMD·Arista 공개 네트워크 자료를 참고한 6,912·31,104·129,024 GPU 예제도 살펴볼 수 있습니다. |
+| AMD Helios MI455X | 단독 랙부터 최대 129,024 GPU까지 AMD·Arista 네트워크 예제를 제공합니다. |
 | NVIDIA | DGX SuperPOD 레퍼런스와 GB200, GB300, Vera Rubin을 포함한 NVL72 랙스케일 예제 |
 | NVIDIA Vera Rubin NVL72 + Groq 3 LPX | Rubin GPU 288개와 Groq LPU 512개를 CPU·스토리지 랙과 함께 배치합니다. 워크로드 추정은 Rubin GPU의 추론을 다룹니다. |
 | Tenstorrent | Blackhole Galaxy Rev C의 8×16 토러스 구성 |
 
-홈에서 **예시 프로젝트**를 선택합니다. Helios 예제의 5 MW와 20 MW는 시설에서 공급할 수 있는 전력의 계획값입니다. 장비 수량과 공개 사양의 적용 범위는 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)와 [AMD GPU 샘플 가이드](docs/guides/AMD-GPU-SAMPLES.ko.md)를 참고하세요.
+처음에는 홈의 **튜토리얼**에서 MI355X 실습을 따라 해 보세요. 다른 설계나 규모는 **예시 프로젝트**에서 고를 수 있습니다. 장비 수량과 공개 사양의 적용 범위는 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)와 [AMD GPU 샘플 가이드](docs/guides/AMD-GPU-SAMPLES.ko.md)를 참고하세요.
 
-## 0.1.5에서 달라진 점
+## 0.1.6에서 달라진 점
 
-- **워크로드 결과를 목표와 비교합니다.** 요청 처리량, 첫 토큰 지연, 출력 토큰당 시간의 목표와 추정치가 한 표에 나옵니다. 벤치마크 보정 화면에서는 선택한 모델에 맞는 측정값부터 보여줍니다. 그중 배치한 가속기와 일치하는 결과를 앞에 둡니다.
-- **배치안은 적용 전에 검토합니다.** 바뀔 랙 열을 3D로 미리 보고 해당 상면과 프로젝트 전체의 경고를 확인합니다. 통로나 다른 상면의 연결 문제로 적용할 수 없으면 이유가 표시됩니다.
-- **냉각 결과를 3D에서 읽기 편해졌습니다.** 공기 온도 단면에서 핫 아일 주변의 온도 변화가 부드럽게 이어집니다. 레이어 메뉴에서 공기 해석을 열거나 수랭 해석에서 정지된 CDU를 복구하고 유량을 다시 계산할 수 있습니다.
+- **첫 프로젝트를 따라 만들어 봅니다.** MI355X 예제를 열어 랙 배치를 살펴보세요. 워크로드와 전력·냉각 해석 결과까지 확인합니다.
+- **Helios 랙 후면.** 44 OU 랙에 전원 커넥터와 스케일업 카트리지 4개가 보입니다. 가림 패널은 커넥터 면에 맞췄습니다. 가까이 다가가도 카메라가 랙 안으로 들어가지 않습니다.
+- **배치 전 랙 장착 확인.** 카탈로그의 장비 치수로 장착 가능 여부를 확인합니다. 장비가 랙보다 깊으면 상세 화면에 치수와 설치 오류가 표시됩니다.
 
 ## 설치와 실행
 
@@ -47,12 +47,12 @@ https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.5-r3/aidc-studio-0.1.5-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.6/aidc-studio-0.1.6-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
 
-포터블 ZIP과 체크섬도 릴리스에서 받을 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.5-r3) · [패키지 안내](tools/release/README-RELEASE.md)
+포터블 ZIP과 체크섬도 릴리스에서 받을 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.6) · [패키지 안내](tools/release/README-RELEASE.md)
 
 ### 소스에서 실행
 

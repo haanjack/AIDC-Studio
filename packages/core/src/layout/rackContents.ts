@@ -45,6 +45,8 @@ export interface RackSlot {
   nodeIndex?: number;
   /** explicit composer kW */
   kw?: number;
+  /** Network assignment that occupies this position. */
+  networkSwitch?: RackSwitchInput;
   /** power shelf side */
   side?: 'A' | 'B';
 }
@@ -54,6 +56,8 @@ export interface RackSlotMap {
   unit: 'U' | 'OU';
   /** sorted top-down (highest uStart first) */
   slots: RackSlot[];
+  /** Devices whose requested U interval is outside the rack or overlaps another device. */
+  rejected?: RackSlot[];
   source: SpecSource;
   note: string;
 }
@@ -64,6 +68,10 @@ export interface RackSwitchInput {
   fabric: string;
   count: number;
   fabricKey?: string;
+  podId?: string;
+  interHall?: boolean;
+  clusterId?: string;
+  plane?: number;
 }
 
 type Lookup = (id: string) => CatalogItem | undefined;
@@ -104,6 +112,14 @@ export function rackUnitLabel(item: CatalogItem | undefined): 'U' | 'OU' {
   return form === 'orv3' || form === 'orv3-hpr' || form === 'orw' ? 'OU' : 'U';
 }
 
+export function rackUnitPitchM(item: CatalogItem, unit = rackUnitLabel(item)): number {
+  return (item.formFactor?.unitPitchMm ?? (unit === 'OU' ? 48 : 44.45)) / 1000;
+}
+
+export function rackChassisFitsDepth(rackDepthM: number, chassisDepthM: number): boolean {
+  return chassisDepthM <= rackDepthM + 1e-8;
+}
+
 export const isRackScale = (item: CatalogItem): boolean => {
   const c = item.compute;
   if (!c || item.category !== 'gpu-rack') return false;
@@ -111,7 +127,7 @@ export const isRackScale = (item: CatalogItem): boolean => {
 };
 
 /** Switched-scale-up rack-scale systems on an ORW-class frame (data only, never the catalog id). */
-const isHelios = (item: CatalogItem) => item.compute?.scaleUp?.kind === 'ualink';
+export const hasHeliosRackLayout = (item: CatalogItem) => isRackScale(item) && item.compute?.scaleUp?.kind === 'ualink';
 /** NVLink rack-scale systems (the NVL72 rack composition applies only to these; classified by the declared scale-up kind). */
 const isNvlinkClass = (item: CatalogItem) => item.compute?.scaleUp?.kind === 'nvlink';
 
@@ -122,13 +138,18 @@ export function orderRackSwitches<T extends { role: string; catalogId: string }>
 
 class Stack {
   slots: RackSlot[] = [];
+  rejected: RackSlot[] = [];
   constructor(public totalU: number) {}
   used(u: number) { return this.slots.some((s) => u >= s.uStart && u <= s.uEnd); }
-  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>): boolean {
+  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>, minU = 1): boolean {
     const uEnd = uStart + s.units - 1;
-    if (uStart < 1 || uEnd > this.totalU) return false;
-    for (let u = uStart; u <= uEnd; u++) if (this.used(u)) return false;
-    this.slots.push({ ...s, uStart, uEnd });
+    const slot = { ...s, uStart, uEnd };
+    if (!Number.isInteger(uStart) || !Number.isInteger(s.units) || s.units < 1 || uStart < minU || uEnd > this.totalU ||
+      this.slots.some(placed => uStart <= placed.uEnd && placed.uStart <= uEnd)) {
+      this.rejected.push(slot);
+      return false;
+    }
+    this.slots.push(slot);
     return true;
   }
   fillBlanks(label: string, model: string) {
@@ -142,20 +163,18 @@ class Stack {
   }
 }
 
-/** Switches stacked from the top, exactly as buildSwitchUnits assigns `u` (Math.max(1, top − ru + 1)). */
-function stackSwitches(st: Stack, switches: RackSwitchInput[], lookup: Lookup, top: number): number {
+/** Stack switches at their catalog height, within the allowed top interval. */
+function stackSwitches(st: Stack, switches: RackSwitchInput[], lookup: Lookup, top: number, minU = 1) {
   let k = 0;
   for (const sw of switches) {
     const it = lookup(sw.catalogId);
     const ru = it?.switch?.rackUnits ?? 1;
     for (let i = 0; i < sw.count; i++) {
-      const u = Math.max(1, top - ru + 1);
-      top = u - 1;
+      const u = top - ru + 1;
       k++;
-      st.put(u, { units: ru, category: 'switch', label: `SW${k}`, model: `${it?.model ?? sw.catalogId} · ${sw.role} · ${sw.fabric}`, catalogId: sw.catalogId, role: sw.role, fabric: sw.fabric, fabricKey: sw.fabricKey, ports: it?.switch?.ports, source: it?.source ?? 'estimate' });
+      if (st.put(u, { units: ru, category: 'switch', label: `SW${k}`, model: `${it?.model ?? sw.catalogId} · ${sw.role} · ${sw.fabric}`, catalogId: sw.catalogId, role: sw.role, fabric: sw.fabric, fabricKey: sw.fabricKey, ports: it?.switch?.ports, source: it?.source ?? 'estimate', networkSwitch: sw }, minU)) top = u - 1;
     }
   }
-  return top;
 }
 
 /**
@@ -187,24 +206,21 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       // renderer may cover them according to the rack's blanking setting.
       const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' || e.kind === 'free' ? 'blank' : 'other';
       const nodeIndex = e.kind === 'node' ? nodes.indexOf(e) : undefined;
-      st.put(e.u, { units: Math.max(1, e.units), category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
+      st.put(e.u, { units: e.units, category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
     }
     if (sws.length) stackSwitches(st, sws, lookup, totalU);
-  } else if (item.category === 'gpu-rack' && c && isRackScale(item) && isHelios(item)) {
+  } else if (c && hasHeliosRackLayout(item)) {
     // AMD Helios ORW 44 OU. Default shelf heights are planning estimates.
     unit = 'OU';
     source = 'announced';
     note = 'AMD Hot Chips 2026 slide 6 (18 + 6 trays announced; power block OU split estimated from the render)';
     const nodes = c.nodesPerRack ?? 18;
     const half = Math.ceil(nodes / 2);
-    const rackTop = item.meta?.heliosRackTop === true;
-    const shelfUnits = rackTop ? 1 : 2;
-    const accessUnits = rackTop ? 10 : 1;
-    let top = totalU;
+    const shelfUnits = 2;
+    let top = totalU - 1;
     const down = (units: number, s: Omit<RackSlot, 'uStart' | 'uEnd' | 'units'>) => { top -= units; st.put(top + 1, { ...s, units }); };
-    if (sws.length) stackSwitches(st, sws, lookup, totalU);
-    else st.put(totalU - accessUnits + 1, { units: accessUnits, category: 'reserved', label: rackTop ? 'TOR' : 'MGMT', model: rackTop ? 'Access-switch positions' : 'Management position', source: rackTop ? 'estimate' : source });
-    top -= accessUnits;
+    stackSwitches(st, sws.filter(sw => sw.fabricKey === 'oob'), lookup, totalU, totalU);
+    if (!st.used(totalU)) st.put(totalU, { units: 1, category: 'reserved', label: 'MGMT', model: 'Management position', source });
     for (let i = 0; i < 5; i++) down(shelfUnits, { category: 'power-shelf', label: `PS-A${i + 1}`, model: 'Power shelf', side: 'A', source: 'estimate' });
     for (let i = 0; i < half; i++) down(1, { category: 'compute-tray', label: `CT${pad2(i + 1)}`, model: `Compute tray (${c.gpusPerNode ?? 4}× GPU)`, nodeIndex: i, source });
     for (let i = 0; i < 6; i++) down(1, { category: 'scaleup-switch-tray', label: `SUS${i + 1}`, model: 'Scale-up switch tray', source });
@@ -262,24 +278,23 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       for (let i = 0; i < 4; i++) down({ category: 'power-shelf', label: `PS-B${i + 1}`, model: 'Power shelf', side: 'B', source });
     }
     // top two units: switches mounted here by the network analysis, else the two management ToR positions
-    if (sws.length) stackSwitches(st, sws, lookup, totalU);
+    if (sws.length) stackSwitches(st, sws, lookup, totalU, totalU - 1);
     else for (let i = 0; i < 2; i++) st.put(totalU - i, { units: 1, category: 'reserved', label: `MG${i + 1}`, model: 'Management switch position (not in network analysis)', source });
   } else if (item.category === 'gpu-rack' && c && isRackScale(item)) {
-    // finish v2 2차 (QA templates #3): rack-scale LPU / NPU systems (Groq 3 LPX, GroqRack …) have no public rack map — a generic tray /
-    // node stack clipped to the rack's own U height, labelled by accelerator family (never NVLink trays or 33 kW power shelves)
+    // Use declared tray sizes when available. Older conceptual racks have a fixed 4U planning node.
     const perNode = c.gpusPerNode ?? 8;
     const nodes = c.nodesPerRack ?? Math.max(1, Math.round(c.gpus / perNode));
-    const avail = Math.max(1, totalU - 4);
+    const avail = Math.max(0, totalU - 2);
     const declared = item.formFactor?.nodeHeightUnits ?? 0;
     const declaredTrayUnits = Number.isInteger(declared) && declared > 0 ? declared : undefined;
-    const ru = declaredTrayUnits ?? Math.max(1, Math.min(4, Math.floor(avail / nodes)));
+    const ru = declaredTrayUnits ?? 4;
     const fit = Math.min(nodes, Math.floor(avail / ru));
     const fam = c.accelerator?.family ?? 'Accelerator';
     const chip = c.gpuModel ?? fam;
     source = 'estimate';
     const device = declaredTrayUnits || ru === 1 ? 'tray' : 'node';
     note = `${fit}${fit < nodes ? ` of ${nodes}` : ''} × ${ru}U ${device}s of ${perNode} × ${chip} in ${totalU}${unit}. Rack elevation positions are planning estimates.`;
-    for (let i = 0; i < fit; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `T${pad2(i + 1)}`, model: `${fam} ${device} (${perNode}× ${chip})`, nodeIndex: i, source });
+    for (let i = 0; i < nodes; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'gpu-node', label: `T${pad2(i + 1)}`, model: `${fam} ${device} (${perNode}× ${chip})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'gpu-rack' && c && (item.formFactor?.nodeHeightUnits ?? 0) > 0 && ['orv3', 'orv3-hpr', 'orw'].includes(declaredRackForm(item) ?? '')) {
     // stream C (P3): OU node rack archetype (e.g. 8-module DLC nodes in an ORv3 HPR frame). Power zone in the middle of the frame:
@@ -325,14 +340,14 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     const requested = Math.max(1, c?.nodesPerRack ?? (c?.cpus ? Math.round(c.cpus / 2) : 20));
     const count = Math.min(Math.floor((totalU - 2) / ru), requested);
     note = `planning estimate — ${count} of ${requested} CPU nodes, ${ru}${unit} each`;
-    for (let i = 0; i < count; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'cpu-server', label: `S${pad2(i + 1)}`, model: `CPU server (${ru}${unit})`, nodeIndex: i, source });
+    for (let i = 0; i < requested; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'cpu-server', label: `S${pad2(i + 1)}`, model: `CPU server (${ru}${unit})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'storage-rack') {
     const ru = Math.max(1, Math.round(item.formFactor?.nodeHeightUnits ?? 2));
     const requested = Math.max(1, c?.nodesPerRack ?? Math.round((item.storage?.rawTB ?? 1000) / 500));
     const count = Math.min(Math.floor((totalU - 2) / ru), requested);
     note = `planning estimate — ${count} of ${requested} storage nodes, ${ru}${unit} each`;
-    for (let i = 0; i < count; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, nodeIndex: i, source });
+    for (let i = 0; i < requested; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'mgmt-rack') {
     const count = Math.min(totalU - 2, 12);
@@ -341,16 +356,17 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   } else if (item.category === 'network-rack') {
     note = sws.length ? 'switches from the network placement analysis (top-down, role then model)' : 'no switch placement analysis';
     stackSwitches(st, sws, lookup, totalU);
-    st.put(1, { units: 2, category: 'patch-panel', label: 'PP1', model: 'Patch panel / trunk cassettes (2U)', source: 'estimate' });
+    if (totalU >= 2 && !st.used(1) && !st.used(2)) st.put(1, { units: 2, category: 'patch-panel', label: 'PP1', model: 'Patch panel / trunk cassettes (2U)', source: 'estimate' });
   }
   st.fillBlanks(blankL, blankM);
-  return { totalU, unit, slots: st.slots, source, note };
+  return { totalU, unit, slots: st.slots, source, note, ...(st.rejected.length ? { rejected: st.rejected } : {}) };
 }
 
 /** Contiguous front space for real access switches. Device slots elsewhere in
  * the frame and the rear scale-up assembly do not count as available space. */
 export function rackTopUnits(item: CatalogItem, lookup: Lookup): number {
   const map = rackSlotMap(item, undefined, lookup);
+  if (map.totalU * rackUnitPitchM(item, map.unit) > item.dims.h + 1e-8) return 0;
   let available = 0;
   for (const slot of map.slots) {
     if (slot.category !== 'blank' && slot.category !== 'reserved') break;
@@ -362,7 +378,7 @@ export function rackTopUnits(item: CatalogItem, lookup: Lookup): number {
 
 function topSwitchesOrReserved(st: Stack, sws: RackSwitchInput[], lookup: Lookup, totalU: number, positions: number) {
   if (sws.length) {
-    stackSwitches(st, sws, lookup, totalU);
+    stackSwitches(st, sws, lookup, totalU, totalU - positions + 1);
     return;
   }
   for (let i = 0; i < positions; i++) st.put(totalU - i, { units: 1, category: 'reserved', label: `TOR${i + 1}`, model: 'ToR / patch position (no switch placed by the network analysis)', source: 'estimate' });
@@ -380,7 +396,7 @@ export function slotMapNodeU(map: RackSlotMap, i: number): number | undefined {
  * typical enclosure ratings for 19" EIA racks (≈ 1,360 kg / 3,000 lb class), heavier-duty frames for rack-scale AI systems.
  */
 export const RACK_STATIC_LOAD_SEEDS: { match: (item: CatalogItem) => boolean; kg: number; label: string }[] = [
-  { match: (i) => declaredRackForm(i) === 'orw' || isHelios(i), kg: 2700, label: 'ORW double-wide (estimate)' },
+  { match: (i) => declaredRackForm(i) === 'orw' || hasHeliosRackLayout(i), kg: 2700, label: 'ORW double-wide (estimate)' },
   { match: (i) => declaredRackForm(i) === 'orv3' || declaredRackForm(i) === 'orv3-hpr', kg: 1600, label: 'ORV3 21" (estimate)' },
   { match: (i) => isRackScale(i), kg: 2000, label: 'MGX rack-scale frame (estimate)' },
   { match: (i) => /-rack$/.test(i.category), kg: 1360, label: '19" EIA enclosure (estimate)' },

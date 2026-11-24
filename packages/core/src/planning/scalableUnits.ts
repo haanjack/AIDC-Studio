@@ -4,6 +4,8 @@ import {findCatalogItem} from '../catalog/catalog.ts';
 import {layoutOptionsFromProject} from '../layout/fit.ts';
 import {compatibleAccelerators,resolveLayoutTemplate} from '../layout/templates/index.ts';
 import {podSizing,type PodTemplate} from '../layout/generate.ts';
+import {hasHeliosRackLayout,rackSlotMap} from '../layout/rackContents.ts';
+import {rackDeviceDepthIssues,rackMountingFrame} from '../layout/rackDevices.ts';
 
 export interface ScalableUnitPlan {
  id:string;hallId:string;name:string;count:number;templateId:string;platformId:string;computeRacks:number;
@@ -33,23 +35,36 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
  const hall=project.halls.find(h=>h.id===plan.hallId);if(!hall)throw Error('su-hall');
  const integers=[plan.count,plan.computeRacks,...Object.values(plan.services).flatMap(s=>[s.perUnit,s.shared])];
  if(integers.some(n=>!Number.isInteger(n)||n<0)||plan.count<1||plan.count>400||plan.computeRacks<1)throw Error('su-count');
- if(findCatalogItem(plan.platformId)?.category!=='gpu-rack'||findCatalogItem(plan.cooling.catalogId)?.category!=='cdu'||findCatalogItem(plan.network.switchCatalogId)?.category!=='switch')throw Error('su-catalog');
+ const computeRack=findCatalogItem(plan.platformId);
+ if(computeRack?.category!=='gpu-rack'||findCatalogItem(plan.cooling.catalogId)?.category!=='cdu'||findCatalogItem(plan.network.switchCatalogId)?.category!=='switch')throw Error('su-catalog');
  for(const [role,service] of Object.entries(plan.services))if(findCatalogItem(service.catalogId)?.category!==({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role]))throw Error('su-service');
+ const racks=[computeRack,...Object.values(plan.services).filter(service=>service.shared+service.perUnit>0).map(service=>findCatalogItem(service.catalogId)!)];
+ for(const rack of racks){
+  const map=rackSlotMap(rack,undefined,findCatalogItem);
+  if(map.rejected?.length||!rackMountingFrame(rack,map).fitsHeight||rackDeviceDepthIssues(rack,map,findCatalogItem).length)throw Error('su-rack-fit');
+ }
  if(!resolveLayoutTemplate(plan.templateId,{project}))throw Error('su-template');
  if(!['rail-optimized','fat-tree','leaf-spine'].includes(plan.network.topology))throw Error('su-network');
  const installed=project.equipment.filter(e=>e.hallId===hall.id&&e.meta?.suDefinitionId===plan.id&&typeof e.meta.suInstance==='number');
  const observed=installed.length?{...project,equipment:installed}:project;
  const base=layoutOptionsFromProject(observed,hall,{templateId:plan.templateId,interHallCoreRacks:0}).template;
- const blockRacks=podSizing(base).racks;
- let blocks=plan.computeRacks%blockRacks===0?plan.computeRacks/blockRacks:1;
+ const referencePlanes=project.network.scaleOut.planes;
+ const heliosReference=hasHeliosRackLayout(computeRack)&&project.network.scaleOut.accessPlacement==='reference'&&plan.network.topology==='rail-optimized';
+ const networkPodRacks=heliosReference?(referencePlanes===8?14:referencePlanes===2?3:undefined):undefined;
+ const standalone=networkPodRacks===3&&plan.computeRacks===1&&plan.count===1;
+ if(networkPodRacks&&!standalone&&plan.computeRacks%networkPodRacks!==0)throw Error('su-helios-pod');
+ const blockRacks=standalone?1:networkPodRacks??podSizing(base).racks;
+ const blocks=plan.computeRacks%blockRacks===0?plan.computeRacks/blockRacks:1;
  const template:PodTemplate={...base,endServiceRacks:0,gpuRackCatalogId:plan.platformId,cduCatalogId:plan.cooling.catalogId,scaleOutSwitchCatalogId:plan.network.switchCatalogId,
   accelerators:compatibleAccelerators(plan.templateId,plan.platformId,base.accelerators,{project}),
   storageRackCatalogId:plan.services.storage.catalogId,cpuRackCatalogId:plan.services.cpu.catalogId,mgmtRackCatalogId:plan.services.management.catalogId};
- if(plan.computeRacks%blockRacks!==0){
-  const rows=template.rowsPerPod??2;
-  if(rows===2&&plan.computeRacks===1)throw Error('su-row-pair');
-  template.racksPerRow=Math.ceil(plan.computeRacks/rows);
-  template.shortSecondRow=rows===2&&plan.computeRacks%2===1;
+ if(plan.computeRacks%blockRacks!==0||networkPodRacks&&blockRacks!==podSizing(base).racks){
+  const racks=networkPodRacks?blockRacks:plan.computeRacks;
+  const rows=standalone?1:template.rowsPerPod??2;
+  if(rows===2&&racks===1)throw Error('su-row-pair');
+  template.rowsPerPod=rows;
+  template.racksPerRow=Math.ceil(racks/rows);
+  template.shortSecondRow=rows===2&&racks%2===1;
  }
  if(plan.count*blocks>400)throw Error('su-layout-size');
  if(plan.cooling.unitsPerSU!=='auto'){
@@ -57,7 +72,7 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
   template.cdusPerPod=plan.cooling.unitsPerSU/blocks;template.cdusExact=true;
  }else{template.cdusPerPod='auto';template.cdusExact=false;}
  const n=podSizing(template),total=(key:keyof ScalableUnitPlan['services'])=>plan.services[key].perUnit*plan.count+plan.services[key].shared;
- return {template,pods:plan.count*blocks,blocksPerUnit:blocks,cdusPerUnit:n.cdus*blocks,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
+ return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit:n.cdus*blocks,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
   services:{spineRacks:'auto' as const,storageRacks:total('storage'),cpuRacks:total('cpu'),mgmtRacks:total('management')}};
 }
 export function saveScalableUnit(project:Project,plan:ScalableUnitPlan){
@@ -75,7 +90,14 @@ export function tagScalableUnits(project:Project,hallId:string){
  const plans=project.scalableUnits?.filter(p=>p.hallId===hallId)??[];
  if(plans.length!==1)return;
  const [plan]=plans;
- const layout=scalableUnitLayout(project,plan),racks=project.equipment.filter(e=>e.hallId===hallId&&e.catalogId===plan.platformId),pods=[...new Set(racks.map(e=>e.podId).filter((id):id is string=>!!id))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ let layout:ReturnType<typeof scalableUnitLayout>;
+ try {
+  layout=scalableUnitLayout(project,plan);
+ } catch(error) {
+  if(error instanceof Error&&error.message.startsWith('su-'))return;
+  throw error;
+ }
+ const racks=project.equipment.filter(e=>e.hallId===hallId&&e.catalogId===plan.platformId),pods=[...new Set(racks.map(e=>e.podId).filter((id):id is string=>!!id))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  if(racks.length!==plan.count*plan.computeRacks||pods.length!==layout.pods)return;
  const instanceByPod=new Map(pods.map((id,i)=>[id,1+Math.floor(i/layout.blocksPerUnit)]));
  for(const e of project.equipment.filter(e=>e.hallId===hallId)){

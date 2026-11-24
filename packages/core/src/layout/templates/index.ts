@@ -302,7 +302,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   },
   {
     id: 'wide-rackscale-liquid-du',
-    name: 'Wide-rack rack-scale liquid pod (2 × 8, HAC)',
+    name: 'Wide-rack liquid-cooled layout (HAC)',
     description: 'Two rows of 8 wide OU rack-scale systems (72-accelerator liquid-cooled domains) around a contained hot aisle, facility CDUs at the row start, network racks at the row end. Vendor sample on the wide rack form; row geometry is an AIDC Studio default (editable).',
     group: 'vendor-sample',
     profile: { rackForm: 'orw', rackPower: 'dc-busbar-50v-hpr' },

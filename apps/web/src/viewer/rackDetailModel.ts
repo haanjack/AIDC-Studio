@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {rackDeviceLayout,rackDevicePortPanel,hybridGpuRegions,hybridNicBracket,compactHostRegions,serverCoolingProfile,type CatalogItem,type RackSlotMap} from '@aidc/core';
+import {rackDeviceLayout,rackDevicePortPanel,hybridGpuRegions,hybridNicBracket,compactHostRegions,serverCoolingProfile,HELIOS_REAR_CARTRIDGE,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import type {EquipmentModel,ModelPart} from './models.ts';
 import {CABLE_APPEARANCE,cableVisualKind,type CablePalette} from './cableAppearance.ts';
 import {rackDeviceLabelTexture} from './textures.ts';
@@ -17,6 +17,7 @@ import {mountingPlate,mountingBolt,rackDeviceMountingRelief} from './rackMountin
 import {rackMountingModel} from './rackMountingModel.ts';
 import {networkServiceBand} from './rackNetworkProfile.ts';
 import {heliosFaceRelief, heliosRearManifolds, wideRackFrame} from './wideRackDetail.ts';
+import {heliosPowerBankSurround, rackPowerShelf} from './rackPowerShelves.ts';
 
 /** Original cabinet with open front/rear inspection. Placement/U map and cable sockets share one source. */
 export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:string)=>CatalogItem|undefined,detailed=false,palette:CablePalette=CABLE_APPEARANCE,blanking=true):EquipmentModel{
@@ -92,11 +93,11 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   if (trays.length) {
    const low = Math.min(...trays.map(tray => tray.baseM));
    const high = Math.max(...trays.map(tray => tray.baseM + tray.heightM));
-   const center = (low + high) / 2, height = high - low, rear = d / 2 - .095;
+   const center = (low + high) / 2, height = high - low, rear = d / 2 - HELIOS_REAR_CARTRIDGE.centerInsetM;
    const width = w * .15, pitch = w * .178;
    for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * pitch, number = String(i + 1).padStart(2, '0');
-    add(`ualoe-cartridge-${number}`, '#606d77', width, height, .13, x, center, rear);
+    add(`ualoe-cartridge-${number}`, '#606d77', width, height, HELIOS_REAR_CARTRIDGE.depthM, x, center, rear);
     add('ualoe-rear-cover', heliosClose ? '#18232b' : '#26343e', width - .021, height - .048, .014, x, center, rear + .067);
     if (heliosClose) {
      const ventWidth = width - .018, ventHeight = height - .041;
@@ -167,8 +168,11 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   add('helios-management-inset', '#10181f', width*.83, height*.44, .004, 0, y, z-.01, .16);
   for (const x of [-width*.43, width*.43]) add('helios-management-edge', '#8c989d', .008, height*.64, .006, x, y, z-.011, .54);
  }
+ if (helios) heliosPowerBankSurround(layout.devices, w, add);
  for(const device of layout.devices){
   const slot=device.slot;if(['blank','reserved'].includes(slot.category))continue;
+  if (slot.category === 'power-shelf' && (helios || goldNvl)
+   && rackPowerShelf(device, helios ? 'helios' : item.rackComposition?.powerShelf?.units === 3 ? 'rubin' : 'gb', detailed, add)) continue;
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;
   const network=device.kind==='network',goldTray=goldNvl&&(slot.category==='compute-tray'||slot.category==='scaleup-switch-tray');
   const bodyColor=goldTray?'#a98b62':network?'#536879':device.kind==='power'?'#58616a':device.kind==='server'?'#8b949c':'#36424d';
@@ -272,7 +276,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
     const geometry=new THREE.PlaneGeometry(device.widthM*.16,.006);geometry.rotateY(Math.PI);geometry.translate(-device.widthM*.39,device.centerM+band.z+(band.role==='scale-out'?.022:.016),faceZ-.014);
     label(band.label,geometry);
    }
-  }else if(!panel.ports.length&&!compact&&!(heliosClose&&slot.category==='power-shelf')){
+  }else if(!panel.ports.length&&!compact){
    // Recessed ventilation and handles distinguish a server chassis from the network port bank.
    const slots=Math.min(18,Math.max(4,Math.floor(device.widthM/.025)));
    for(let i=0;i<slots;i++)add('vent','#141d25',.008,Math.max(.008,mh*.55),.004,(i-(slots-1)/2)*.022,device.centerM,faceZ-.003,.05);

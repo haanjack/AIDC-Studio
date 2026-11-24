@@ -16,7 +16,7 @@ import { DGX_B300_PUBLIC_ONE_SU, gb300ReferenceBom } from '../../planning/vendor
 import type { PodAccelerator } from '../generate.ts';
 
 export type GpuExampleId =
-  | 'gb200-nvl72' | 'gb300-nvl72' | 'vr-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x' | 'helios-mi455x-rack-top'
+  | 'gb200-nvl72' | 'gb300-nvl72' | 'vr-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x'
   | 'dgx-h100-superpod' | 'dgx-h200-superpod' | 'dgx-b200-superpod' | 'dgx-b300-spectrum' | 'gb200-superpod' | 'gb300-superpod'
   | 'vr-nvl72-xdr' | 'vr-nvl72-spectrum' | 'rubin-nvl8-superpod' | 'vr-nvl72-lpx'
   | 'mi300x' | 'mi325x' | 'mi350x' | 'mi355x-ese' | 'mi355x-fse'
@@ -52,7 +52,6 @@ export interface GpuExample {
   accelerator?: 'other';
   referenceKind?: 'architecture' | 'equipment-spec' | 'planning-study';
   companionRack?: PodAccelerator;
-  supplyKWByGpuCount?: Readonly<Record<number, number>>;
   reference: { title: string; url: string; checkedAt: string };
 }
 
@@ -109,14 +108,6 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     },
   },
   {
-    id: 'helios-mi455x-rack-top', name: 'AMD Helios MI455X · rack-top access study',
-    nodeKind: 'tray', gpusPerNode: 4, rackCatalogId: 'amd-helios-mi455x-rack-top',
-    templateId: 'wide-rackscale-liquid-du', preset: 'orw-liquid-sidecar', scaleOutSwitchId: 'broadcom-th6-128x800',
-    planes: 2, accessPlacement: 'rack-top', oversubscription: 2, sizes: [72, 864, 3456], networkRacksPerPod: 3,
-    supplyKWByGpuCount: { 864: 5000, 3456: 20000 }, referenceKind: 'equipment-spec',
-    reference: { title: 'AMD Helios hardware specification · editable rack-top design study', url: 'https://www.amd.com/en/products/rackscale-solutions/helios.html', checkedAt: '2026-11-20' },
-  },
-  {
     id: 'mi355x',
     name: 'AMD Instinct MI355X',
     nodeKind: 'server',
@@ -142,10 +133,9 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     templateId: 'wide-rackscale-liquid-du',
     preset: 'orw-liquid-sidecar',
     scaleOutSwitchId: 'broadcom-th6-128x800',
-    sizes: [72, 216, 864, 1008, 3456, 6912, 31104, 129024],
+    sizes: [72, 216, 1008, 6912, 31104, 129024],
     networkRacksPerPod: 3,
     planes: 2,
-    supplyKWByGpuCount: { 864: 5000, 3456: 20000 },
     reference: {
       title: 'AMD–Arista Helios cluster references (Figures 10–12)',
       url: 'https://docs.amd.com/api/khub/documents/5svVJKgHvyQcE2iFkT0AfA/content',
@@ -181,7 +171,6 @@ export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
     catalogId,
     nodes: gpuCount / example.gpusPerNode,
     racks,
-    supplyKW: example.supplyKWByGpuCount?.[gpuCount],
     clusterScale: id==='helios-mi455x' ? HELIOS_CLUSTER_SCALES.find(scale=>scale.gpus===gpuCount) : undefined,
     scalableUnits: example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
   };
@@ -197,7 +186,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const podRacks=cluster?.podRacks??example.networkRacksPerPod;
   const project = createEmptyProject({ preset: example.preset });
   const acceleratorName = example.accelerator ? 'accelerators' : 'GPU';
-  project.name = `${example.name} · ${sizing.supplyKW ? `${sizing.supplyKW / 1000}MW · ` : ''}${gpuCount} ${acceleratorName}`;
+  project.name = `${example.name} · ${gpuCount} ${acceleratorName}`;
   const planningBasis = example.referenceKind === 'equipment-spec' ? 'Planning configuration from public equipment specifications'
     : example.referenceKind === 'planning-study' ? 'Planning study inspired by ' + example.reference.title
     : 'Configuration based on ' + example.reference.title;
@@ -306,7 +295,6 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     tagScalableUnits(project,hall.id);
   }
   // autoSizeHall replaces hall objects when applying its result.
-  project.halls[0].facilityPowerBudgetKW = sizing.supplyKW;
   project.halls[0].storageRequirements=storageRequirements;
   project.notes.unshift({
     id: 'gpu-example-basis',
@@ -316,7 +304,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   });
   if (id==='helios-mi455x') project.notes.push({
     id: 'helios-planning-basis', section: 'overview', title: 'Helios power capacity and network assumptions',
-    body: `${sizing.supplyKW ? `Planned facility supply: ${sizing.supplyKW / 1000} MW for ${sizing.racks} compute racks; this is a capacity limit, not measured consumption. 20 MW scales the requested 5 MW / 12-rack planning unit fourfold. ` : ''}Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs), distinct from the 12-rack power planning unit. ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
+    body: `Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs). ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
   });
   if (example.companionRack) project.notes.push({
     id: 'rubin-lpx-study-basis', section: 'overview', title: 'Rubin and LPX inference planning study',

@@ -3,7 +3,7 @@
 // zero-U PDU / busbar zones, dimension text and overflow / overlap in red. The SVG size never changes with the content:
 // one fixed px-per-mm scale for every rack model, so a 42U and an ORW frame are directly comparable.
 import { useMemo, useState } from 'react';
-import { RACK_MODELS, SCHEMATIC_COLORS, catalogRackLayout, findRackModel, type CatalogItem, type RackModel } from '@aidc/core';
+import { RACK_MODELS, SCHEMATIC_COLORS, catalogRackLayout, findRackModel, rackUnitLabel, type CatalogItem, type RackModel } from '@aidc/core';
 import { useT } from '../i18n/index.ts';
 
 export interface RackBlueprintEntry {
@@ -22,6 +22,7 @@ export interface RackBlueprintEntry {
 export interface RackBlueprintProps {
   /** rack model id from RACK_MODELS (catalog/compose.ts) or the composed rack item */
   rackModelId?: string;
+  rackModel?: RackModel;
   item?: CatalogItem;
   rackUnits?: number;
   entries?: RackBlueprintEntry[];
@@ -60,9 +61,9 @@ interface Frame {
 
 function resolveFrame(p: RackBlueprintProps): Frame {
   const metaModel = typeof p.item?.meta?.rackModel === 'string' ? (p.item.meta.rackModel as string) : undefined;
-  const model = findRackModel(p.rackModelId ?? metaModel ?? '');
+  const model = p.rackModel ?? findRackModel(p.rackModelId ?? metaModel ?? '');
   const item = p.item;
-  const form: RackModel['form'] = model?.form ?? (item && item.dims.w >= 1 ? 'orw-double-wide' : item?.meta?.rackForm === 'orv3-21' ? 'orv3-21' : 'eia-19');
+  const form: RackModel['form'] = model?.form ?? (item?.formFactor?.rack === 'orw' ? 'orw-double-wide' : item && rackUnitLabel(item) === 'OU' ? 'orv3-21' : 'eia-19');
   const layout = item ? catalogRackLayout(item) : undefined;
   const ru = p.rackUnits ?? layout?.totalU ?? model?.rackUnits ?? 48;
   const dims = item?.dims ?? model?.dims ?? { w: 0.6, d: 1.2, h: 2.3 };
@@ -71,7 +72,7 @@ function resolveFrame(p: RackBlueprintProps): Frame {
   // EIA 19": 450 mm between rails (482.6 mm with ears); ORV3 / ORW IT bay = frame − 62 mm (docs/research/helios.md §4, derived from ORV3 538 / 600 mm)
   const bayMm = form === 'orv3-21' ? Math.min(538, wMm - 62) : open ? wMm - 62 : 450;
   const name = item?.name ?? model?.name ?? '';
-  return { form, wMm, dMm: dims.d * 1000, hMm: dims.h * 1000, ru, pitchMm: open ? OPEN_U_MM : EIA_U_MM, unit: open ? 'OU' : 'U', bayMm, name };
+  return { form, wMm, dMm: dims.d * 1000, hMm: dims.h * 1000, ru, pitchMm: item?.formFactor?.unitPitchMm ?? model?.formFactor?.unitPitchMm ?? (open ? OPEN_U_MM : EIA_U_MM), unit: open ? 'OU' : 'U', bayMm, name };
 }
 
 function entriesFromItem(item: CatalogItem): RackBlueprintEntry[] {
@@ -85,7 +86,7 @@ const f = (x: number) => Math.round(x * 10) / 10;
 
 export function RackBlueprint(props: RackBlueprintProps) {
   const t = useT();
-  const frame = useMemo(() => resolveFrame(props), [props.rackModelId, props.item, props.rackUnits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const frame = useMemo(() => resolveFrame(props), [props.rackModel, props.rackModelId, props.item, props.rackUnits]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = useMemo(() => props.entries ?? (props.item ? entriesFromItem(props.item) : []), [props.entries, props.item]);
   const [hover, setHover] = useState<{ e: RackBlueprintEntry; x: number; y: number } | null>(null);
 
@@ -95,7 +96,8 @@ export function RackBlueprint(props: RackBlueprintProps) {
   const x0 = (SVG_W - fw) / 2;
   const y0 = TOP_PX + (MAX_H_MM - frame.hMm) * s * 0.5;
   const stackMm = frame.ru * frame.pitchMm;
-  const capMm = Math.max(20, (frame.hMm - stackMm) / 2);
+  if (stackMm > frame.hMm + .00001) return <p className="energy-alert" role="alert">{t('inspector.rackHeightInvalid')}</p>;
+  const capMm = (frame.hMm - stackMm) / 2;
   const pu = frame.pitchMm * s;
   const stackTop = y0 + capMm * s;
   const stackBottom = stackTop + frame.ru * pu;
@@ -103,15 +105,17 @@ export function RackBlueprint(props: RackBlueprintProps) {
   const bayW = frame.bayMm * s;
   const yOfU = (u: number) => stackBottom - (u - 1) * pu; // bottom edge of unit u
   const clampU = (u: number) => Math.max(1, Math.min(frame.ru, u));
+  const isOutside = (entry:RackBlueprintEntry) => entry.u < 1 || entry.u + entry.heightU - 1 > frame.ru;
+  const visibleEntries = entries.filter(e => e.conflict !== 'overflow' && !isOutside(e));
 
   // occupancy → blank plates
   const occ = new Array(frame.ru + 1).fill(false);
-  for (const e of entries) for (let k = e.u; k < e.u + e.heightU; k++) if (k >= 1 && k <= frame.ru) occ[k] = true;
+  for (const e of visibleEntries) for (let k = e.u; k < e.u + e.heightU; k++) occ[k] = true;
   const blanks: number[] = [];
   for (let k = 1; k <= frame.ru; k++) if (!occ[k]) blanks.push(k);
 
   const selected = props.selectedId ? entries.find((e) => e.id === props.selectedId) : undefined;
-  const overflowEntries = entries.filter((e) => e.u + e.heightU - 1 > frame.ru || e.u < 1);
+  const overflowEntries = entries.filter(e => e.conflict === 'overflow' || isOutside(e));
   const overflowU = (props.overflowU ?? 0) + overflowEntries.reduce((a, e) => a + e.heightU, 0);
   const badCount = entries.filter((e) => e.conflict).length + (props.overflowU ? 1 : 0);
   const open = frame.form !== 'eia-19';
@@ -200,12 +204,12 @@ export function RackBlueprint(props: RackBlueprintProps) {
         ))}
 
         {/* components */}
-        {entries.map((e, i) => {
-          const u0 = clampU(e.u);
-          const u1 = clampU(e.u + e.heightU - 1);
+        {visibleEntries.map((e, i) => {
+          const u0 = e.u;
+          const u1 = e.u + e.heightU - 1;
           const yTop = yOfU(u1) - pu;
           const h = (u1 - u0 + 1) * pu;
-          const bad = !!e.conflict || e.u < 1 || e.u + e.heightU - 1 > frame.ru;
+          const bad = !!e.conflict;
           const isSel = selected && e.id === selected.id;
           const fontSize = h >= 14 ? 8.5 : 7;
           const maxChars = Math.max(4, Math.floor((bayW - 26) / (fontSize * .52)));
@@ -234,7 +238,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
         })}
 
         {/* bottom line: depth + legend */}
-        <text x={SVG_W / 2} y={SVG_H - 26} textAnchor="middle" fontSize="9" fill="#b3b8bf">{t('catalog.bp.footer', { d: Math.round(frame.dMm), used: entries.filter((e) => e.u >= 1).reduce((a, e) => a + e.heightU, 0), ru: frame.ru, unit: frame.unit, blank: blanks.length })}</text>
+        <text x={SVG_W / 2} y={SVG_H - 26} textAnchor="middle" fontSize="9" fill="#b3b8bf">{t('catalog.bp.footer', { d: Math.round(frame.dMm), used: frame.ru - blanks.length, ru: frame.ru, unit: frame.unit, blank: blanks.length })}</text>
         {(['node', 'switch', 'power-shelf', 'mgmt', 'blank'] as const).map((k, i) => (
           <g key={k} transform={`translate(${SVG_W / 2 - 170 + i * 72}, ${SVG_H - 14})`}>
             <rect x={0} y={-7} width={9} height={9} fill={k === 'blank' ? 'url(#bp-blank)' : colorOf(k)} stroke="#4a5058" strokeWidth="0.5" />

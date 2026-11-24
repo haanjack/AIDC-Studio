@@ -10,11 +10,11 @@ export function resourceDetail(project:Project,analysis:ProjectAnalysis| null,eq
  const catalog=resolveCatalog(project),item=catalog.items.get(equipment.catalogId);if(!item)return null;
  const load=analysis?.network.rackLoads?.find(l=>l.rackId===equipmentId);
  const map=item.category.endsWith('-rack')?rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}):undefined;
- const slots=map?.slots.filter(s=>!['blank','reserved','stiffener','cable-manager'].includes(s.category))??[];
+ const layout=map?rackDeviceLayout(item,map,id=>catalog.items.get(id),equipmentId):undefined;
+ const slots=map?.slots.filter(s=>!['blank','reserved','stiffener','cable-manager'].includes(s.category)&&!layout?.depthIssues.some(issue=>issue.slot===s))??[];
  const slot=slots.find(s=>deviceKey?rackDeviceIdentity(equipmentId,s).key===deviceKey:s.uStart===unit),context=analysis?resourceContext(project,analysis):null;
  const deviceItem=slot?.catalogId?catalog.items.get(slot.catalogId):undefined;
  const nodeSpec=slot?.componentRef?NODE_SPECS.find(n=>n.id===slot.componentRef):undefined;
- const layout=map?rackDeviceLayout(item,map,id=>catalog.items.get(id),equipmentId):undefined;
  const selectedDevice=layout?.devices.find(d=>d.slot===slot);
  const deviceId=slot?`${equipment.id}-U${slot.uStart}`:equipment.id;
  const switches=context?.switches.filter(s=>s.rackId===equipmentId&&(!slot||s.u===slot.uStart))??[];

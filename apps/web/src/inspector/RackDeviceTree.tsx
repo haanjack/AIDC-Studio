@@ -28,6 +28,6 @@ export function RackDeviceElevation({layout,item,selected,onSelect,unit}:{layout
    <title>{`${s.model} · ${s.uStart}–${s.uEnd} ${unit}`}</title><rect x={x} y={y+.5} width={w} height={height} fill={active?'var(--accent-soft)':selectable?'var(--surface-2)':'var(--bg-page)'} stroke={active?'var(--accent)':'var(--border)'} strokeWidth={active?2:1}/>
    {height>=9&&<><text x={x-5} y={y+height/2+3} textAnchor="end">{s.uStart}</text><text x={x+5} y={y+height/2+3} fill="var(--text-secondary)">{s.label}</text></>}
    {selectable&&height>=12&&<path d={`M${x+w-10} ${y+3}v${Math.max(4,height-6)}`} stroke="var(--text-muted)"/>}
-  </g>;})}<text x="70" y="257" textAnchor="middle">{layout.frame.fitted?t('inspector.fittedShort'):`${layout.frame.pitchM*1000} mm / ${unit}`}</text>
+  </g>;})}<text x="70" y="257" textAnchor="middle">{layout.frame.fitsHeight?`${layout.frame.pitchM*1000} mm / ${unit}`:t('inspector.rackHeightInvalidShort')}</text>
  </svg>;
 }

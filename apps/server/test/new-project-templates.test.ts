@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyzeProject, NEUTRAL_REFERENCE_NAME, type Project } from '../../../packages/core/src/index.ts';
+import { heliosCapacityFixture } from '../../../packages/core/test/fixtures/heliosCapacity.ts';
 import { buildServer } from '../src/app.ts';
 
 // Stream D (P4; DECISIONS-v2-2 §I DO-1, DO-7): new-project starting points — the vendor-neutral reference (default), an empty site
@@ -22,7 +23,7 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const create = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/projects', payload });
+const create = (payload: Record<string, unknown> | Project) => app.inject({ method: 'POST', url: '/api/projects', payload });
 
 describe('POST /api/projects starting points', () => {
   it('reference (default): the vendor-neutral reference with its confirmed standards profile and default name', async () => {
@@ -75,8 +76,11 @@ describe('POST /api/projects starting points', () => {
     }
   });
 
-  it.each([[864,5000,12],[3456,20000,48]])('persists Helios %i GPUs with a separate facility supply limit', async (gpuCount, supplyKW, racks) => {
-    const response = await create({template:'gpu-example', gpuExampleId:'helios-mi455x', gpuCount});
+  it.each([[864,5000,12],[3456,20000,48]] as const)('retires the Helios %i-GPU example and keeps its saved project data usable', async (gpuCount, supplyKW, racks) => {
+    const retired = await create({template:'gpu-example', gpuExampleId:'helios-mi455x', gpuCount});
+    expect(retired.statusCode).toBe(400);
+    expect(retired.json().code).toBe('invalid-gpu-count');
+    const response = await create(heliosCapacityFixture(gpuCount));
     expect(response.statusCode).toBe(201);
     const saved = await app.inject({method:'GET', url:`/api/projects/${response.json().id}`});
     const project = saved.json() as Project;

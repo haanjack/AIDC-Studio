@@ -80,7 +80,7 @@ describe('network.ts v2 — placement policies', () => {
     expect(net.analysis.unplacedSwitches).toEqual([]);
   });
 
-  it("'tor' on NVL72 racks falls back to mid-row; on HGX racks leaves move into the compute racks (in-rack 2 m links)", () => {
+  it('uses legacy ToR only where the switch fits in contiguous upper rack units', () => {
     const nvl = ref();
     nvl.network.scaleOut.leafPlacement = 'tor';
     const n1 = analyzeNetworkCtx(buildContext(nvl));
@@ -89,6 +89,11 @@ describe('network.ts v2 — placement policies', () => {
 
     const hgx = createNvidiaReferenceProject({ gpuRackCatalogId: 'hgx-b200-air-4x' }).project;
     hgx.network.scaleOut.leafPlacement = 'tor';
+    const oversized = analyzeNetworkCtx(buildContext(hgx));
+    expect(oversized.effectivePlacement.leaf).toBe('mid-row');
+    expect(oversized.analysis.unconnectedLinks).toBe(0);
+    hgx.network.scaleOut.switchCatalogId = 'nvidia-sn5600';
+    hgx.network.scaleOut.fabric = 'spectrumx-800';
     const n2 = analyzeNetworkCtx(buildContext(hgx));
     expect(n2.effectivePlacement.leaf).toBe('tor');
     const so = n2.plans.find((x) => x.key === 'scale-out')!;

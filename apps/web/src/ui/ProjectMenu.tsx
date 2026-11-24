@@ -15,7 +15,9 @@ import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
 
-type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'newWith'; start: StartingPoint };
+type ExampleSelection = { id: GpuExampleId; count: number };
+type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } |
+  { kind: 'newWith'; start: StartingPoint; example?: ExampleSelection; onCreated?: () => void };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
   dialog: null,
@@ -122,7 +124,7 @@ export function ProjectDialogs() {
   return (
     <div className="modal-backdrop" data-project-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       {dialog.kind === 'new' && <NewProjectDialog onClose={close} />}
-      {dialog.kind === 'newWith' && <NewProjectDialog onClose={close} initialStart={dialog.start} />}
+      {dialog.kind === 'newWith' && <NewProjectDialog onClose={close} initialStart={dialog.start} initialExample={dialog.example} onCreated={dialog.onCreated} />}
       {dialog.kind === 'delete' && <DeleteProjectDialog onClose={close} />}
       {dialog.kind === 'trash' && <TrashDialog onClose={close} />}
       {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
@@ -172,7 +174,12 @@ function ServerError({ result }: { result: Extract<ProjectActionResult, { ok: fa
 
 type StartingPoint = 'empty' | 'example';
 
-function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => void; initialStart?: StartingPoint }) {
+function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onCreated }: {
+  onClose: () => void;
+  initialStart?: StartingPoint;
+  initialExample?: ExampleSelection;
+  onCreated?: () => void;
+}) {
   const { t, num } = useI18n();
   const ref = useRef<HTMLFormElement>(null);
   useModal(ref, onClose);
@@ -182,20 +189,19 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
   const others = useMemo(() => (projects.some((p) => p.id === current.id) ? projects : [...projects, { id: current.id, name: current.name, updatedAt: '' }]), [projects, current.id, current.name]);
   const taken = useMemo(() => others.map((p) => p.name), [others]);
   const defaultFor = (s: StartingPoint, id: GpuExampleId, count: number) => {
-    const supplyKW = gpuExampleSizing(id, count).supplyKW;
     const e=findGpuExample(id)!;
-    const name = s === 'empty' ? t('project.new.defaultEmpty') : t(e.accelerator?'project.new.defaultOtherExample':'project.new.defaultGpuExample', { model: `${e.name}${supplyKW ? ` · ${supplyKW / 1000}MW` : ''}`, gpus: num(count) });
+    const name = s === 'empty' ? t('project.new.defaultEmpty') : t(e.accelerator?'project.new.defaultOtherExample':'project.new.defaultGpuExample', { model: e.name, gpus: num(count) });
     return uniqueProjectName(name, taken);
   };
   const defaultHallFor = (s: StartingPoint) => t(s === 'empty' ? 'project.new.defaultHall' : 'project.new.defaultExampleHall');
   const [start, setStart] = useState<StartingPoint>(initialStart);
-  const [gpuExampleId, setGpuExampleId] = useState<GpuExampleId>(GPU_EXAMPLES[0].id);
-  const [gpuCount, setGpuCount] = useState(GPU_EXAMPLES[0].sizes[0]);
+  const [gpuExampleId, setGpuExampleId] = useState<GpuExampleId>(initialExample?.id ?? GPU_EXAMPLES[0].id);
+  const [gpuCount, setGpuCount] = useState(initialExample?.count ?? GPU_EXAMPLES[0].sizes[0]);
   const example = findGpuExample(gpuExampleId)!;
   const sizing = gpuExampleSizing(gpuExampleId, gpuCount);
   // stream D (P4, DO-1): an empty site starts from a standards profile preset, the high-power 21-inch OU liquid preset preselected
   const [preset, setPreset] = useState<StandardsPresetId>(DEFAULT_NEW_PROJECT_PRESET);
-  const [name, setName] = useState(() => defaultFor(initialStart, GPU_EXAMPLES[0].id, GPU_EXAMPLES[0].sizes[0]));
+  const [name, setName] = useState(() => defaultFor(initialStart, gpuExampleId, gpuCount));
   const [edited, setEdited] = useState(false);
   const [hallName, setHallName] = useState(() => defaultHallFor(initialStart));
   const [hallEdited, setHallEdited] = useState(false);
@@ -235,7 +241,10 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
       ...(start === 'empty' ? { preset } : {}),
     });
     setBusy(false);
-    if (r.ok) onClose();
+    if (r.ok) {
+      onClose();
+      onCreated?.();
+    }
     else setFailed(r);
   };
   const starts: { id: StartingPoint; label: string; hint: string }[] = [
@@ -277,14 +286,13 @@ function NewProjectDialog({ onClose, initialStart = 'empty' }: { onClose: () => 
             <select id="project-new-gpu-count" value={gpuCount} disabled={busy} onChange={(event) => pickGpuCount(Number(event.target.value))}>
               {example.sizes.map((count) => {
                 const size = gpuExampleSizing(example.id, count);
-                return <option key={count} value={count}>{size.supplyKW ? t('project.new.capacitySize',{mw:size.supplyKW/1000,racks:num(size.racks),gpus:num(count)}) : `${num(count)} ${example.accelerator?t('project.new.acceleratorUnit'):'GPU'}${size.clusterScale ? ` · Arista ${size.clusterScale.extension?t('project.new.extensionLimit'):`Fig. ${size.clusterScale.figure}`} · ${size.clusterScale.planes}×${800/size.clusterScale.planesPerNic}G` : ''}${size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}`}</option>;
+                return <option key={count} value={count}>{`${num(count)} ${example.accelerator?t('project.new.acceleratorUnit'):'GPU'}${size.clusterScale ? ` · Arista ${size.clusterScale.extension?t('project.new.extensionLimit'):`Fig. ${size.clusterScale.figure}`} · ${size.clusterScale.planes}×${800/size.clusterScale.planesPerNic}G` : ''}${size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}`}</option>;
               })}
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
           {example.companionRack&&<p className="hint" data-project-companion-hint>{t('project.new.lpxStudyHint',{racks:num(example.companionRack.racksPerDu)})}</p>}
           {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
-          {sizing.supplyKW&&<p className="hint" data-project-supply-hint>{t('project.new.supplyHint',{mw:sizing.supplyKW/1000})}</p>}
           {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t('project.new.heliosClusterHint')}</p>}
           <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
           <p className="hint">{t('project.new.gpuExampleHint')}</p>

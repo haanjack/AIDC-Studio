@@ -1,8 +1,9 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
-import {createGpuExampleProject,findCatalogItem,layoutOptionsFromProject,generateHallLayout,rowGroupsFromEquipment} from '../src/index.ts';
+import {findCatalogItem,layoutOptionsFromProject,generateHallLayout,rowGroupsFromEquipment} from '../src/index.ts';
 import {footprintRect,frontVector} from '../src/model/geometry.ts';
-it.each([864,3456])('%i GPU logical pods share physical aisles without detached service racks',count=>{
- const project=createGpuExampleProject('helios-mi455x',count),hall=project.halls[0];
+it.each([864,3456] as const)('%i GPU logical pods share physical aisles without detached service racks',count=>{
+ const project=heliosCapacityFixture(count),hall=project.halls[0];
  const gpu=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='gpu-rack');
  expect(gpu).toHaveLength(count/72);expect(new Set(gpu.map(e=>e.podId)).size).toBe(count/216);
  const rows=rowGroupsFromEquipment(hall.id,project.equipment),gpuRows=new Set(gpu.map(e=>e.rowId));
@@ -26,7 +27,7 @@ it.each([864,3456])('%i GPU logical pods share physical aisles without detached 
  expect(options.services).toMatchObject({storageRacks:1,cpuRacks:1,mgmtRacks:1});expect(options.servicesZone).toBe('row-ends');
 });
 it.each(['hot-aisle','cold-aisle'] as const)('pairs opposing single-row pods using %s facing',kind=>{
- const project=createGpuExampleProject('helios-mi455x',864),hall=project.halls[0];const options=layoutOptionsFromProject(project,hall);
+ const project=heliosCapacityFixture(),hall=project.halls[0];const options=layoutOptionsFromProject(project,hall);
  const layout=generateHallLayout({...options,hall:{...hall,width:0,depth:0,keepouts:[]},orientation:'x',columns:1,template:{...options.template,containment:kind},pods:4});
  const equipment=new Map(layout.equipment.map(e=>[e.id,e]));
  const rows=layout.rows.filter(r=>r.kind==='compute').sort((a,b)=>a.center-b.center);

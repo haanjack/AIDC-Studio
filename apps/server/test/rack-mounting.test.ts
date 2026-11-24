@@ -54,7 +54,7 @@ it('retains an oversized declared component and exposes mounting failure without
  try{expect(d.widthM).toBe(.510);expect(d.mounting!.fits).toBe(false);expect(d.mounting!.reasons).toContain('body-width');expect(d.mounting!.bodyWidthM).toBe(.510);expect(panel.ports).toHaveLength(3);expect(rackDeviceMountingRelief(d,false)).toHaveLength(0);expect(model.rackMounting!.failures).toBeGreaterThan(0);const body=model.parts.find(p=>p.geometry.userData.component==='body-server')!.geometry;body.computeBoundingBox();expect(body.boundingBox!.max.x-body.boundingBox!.min.x).toBeCloseTo(.510,6);}finally{dispose(model);}
 });
 
-it('leaves ORv3 geometry under its separate datum and rejects compressed EIA pitch',()=>{
+it('leaves ORv3 geometry under its separate datum and rejects a cabinet shorter than its EIA mounting span',()=>{
  const item=findCatalogItem('ubb8-oam-dlc-hpr-5x')!,map=rackSlotMap(item,[],findCatalogItem),layout=rackDeviceLayout(item,map,findCatalogItem);expect(layout.frame.mounting).toBeUndefined();expect(layout.devices.every(d=>!d.mounting)).toBe(true);
- const small=rig();small.item.dims.h=.15;const model=rackDetailModel(small.item,small.map,findCatalogItem);try{expect(model.rackMounting!.profile.fits).toBe(false);expect(model.rackMounting!.profile.reasons).toContain('unit-pitch');expect(model.parts.some(p=>p.geometry.userData.component==='mounting-rail')).toBe(false);}finally{dispose(model);}
+ const small=rig();small.item.dims.h=.15;const model=rackDetailModel(small.item,small.map,findCatalogItem);try{expect(model.rackMounting!.profile.fits).toBe(false);expect(model.rackMounting!.profile.reasons).toContain('rack-height');expect(model.parts.some(p=>p.geometry.userData.component==='mounting-rail'||p.geometry.userData.component==='body-server')).toBe(false);}finally{dispose(model);}
 });

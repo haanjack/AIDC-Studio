@@ -8,6 +8,7 @@
 // Vendor product photos are never embedded (licence) — the catalog detail keeps `item.links` instead.
 import type { CatalogItem } from '../model/types.ts';
 import { rackUMap } from '../drawings/elevation.ts';
+import { rackUnitPitchM } from '../layout/rackContents.ts';
 import type { UMapEntry } from './compose.ts';
 
 export type CatalogImageKind = 'thumbnail' | 'schematic' | 'user';
@@ -138,15 +139,20 @@ export function catalogSchematicSvg(item: CatalogItem): string {
   if (rack) {
     parts.push(`<rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(fw)}" height="${f1(fh)}" fill="#14171b" stroke="#b3b8bf" stroke-width="1.2"/>`);
     const post = Math.max(3, fw * 0.06);
-    const cap = Math.max(4, fh * 0.03);
+    const pitchM = rackUnitPitchM(item, rack.unit);
+    const stackM = rack.totalU * pitchM;
+    const pu = pitchM * fh / item.dims.h;
+    const cap = Math.max(0, (fh - rack.totalU * pu) / 2);
     const ix = x0 + post;
     const iw = fw - 2 * post;
     const iy = y0 + cap;
     const ih = fh - 2 * cap;
-    const pu = ih / Math.max(1, rack.totalU);
     parts.push(`<rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(post)}" height="${f1(fh)}" fill="#3a4048"/>`);
     parts.push(`<rect x="${f1(x0 + fw - post)}" y="${f1(y0)}" width="${f1(post)}" height="${f1(fh)}" fill="#3a4048"/>`);
-    for (const b of [...rack.bands].sort((a, c) => a.u0 - c.u0)) {
+    const fittedBands = stackM <= item.dims.h + 1e-8
+      ? rack.bands.filter(b => b.u0 >= 1 && b.u0 + b.units - 1 <= rack.totalU)
+      : [];
+    for (const b of fittedBands.sort((a, c) => a.u0 - c.u0)) {
       const color = (SCHEMATIC_COLORS as Record<string, string>)[b.kind] ?? SCHEMATIC_COLORS.other;
       const by = iy + ih - (b.u0 - 1 + b.units) * pu;
       const bh = b.units * pu;
@@ -154,6 +160,7 @@ export function catalogSchematicSvg(item: CatalogItem): string {
       parts.push(`<rect x="${f1(ix)}" y="${f1(by)}" width="${f1(iw)}" height="${f1(Math.max(0.6, bh - Math.min(0.8, pu * 0.15)))}" fill="${color}" fill-opacity="${blank ? 1 : 0.85}"${blank ? ' stroke="#3a4048" stroke-width="0.4"' : ''}/>`);
     }
     parts.push(`<text x="${f1(x0 + fw + 4)}" y="${f1(y0 + 8)}" font-size="8" fill="#858b93" font-family="sans-serif">${rack.totalU} ${rack.unit}</text>`);
+    if (stackM > item.dims.h + 1e-8) parts.push(`<text x="${W / 2}" y="${f1(y0 + fh / 2)}" text-anchor="middle" font-size="9" fill="#ff8a8a" font-family="sans-serif">Rack height exceeded</text>`);
   } else {
     const cat = item.category;
     parts.push(`<rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(fw)}" height="${f1(fh)}" rx="2" fill="#23282f" stroke="#b3b8bf" stroke-width="1.2"/>`);

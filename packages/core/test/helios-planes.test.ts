@@ -1,9 +1,10 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import { describe, expect, it } from 'vitest';
 import { analyzeProject, buildCableSchedule, buildIpPlan, buildSwitchUnits, createGpuExampleProject, findCatalogItem, layoutOptionsFromProject, summarizeCableSchedule } from '../src/index.ts';
 
 describe('Helios supply pods and physical network planes', () => {
-  it.each([[864,5000,12,4],[3456,20000,48,16]])('keeps %i GPUs within the planned supply capacity', (gpus,supplyKW,racks,pods) => {
-    const project = JSON.parse(JSON.stringify(createGpuExampleProject('helios-mi455x',gpus)));
+  it.each([[864,5000,12,4],[3456,20000,48,16]] as const)('keeps %i GPUs within the planned supply capacity', (gpus,supplyKW,racks,pods) => {
+    const project = JSON.parse(JSON.stringify(heliosCapacityFixture(gpus)));
     const analysis = analyzeProject(project);
     expect(analysis.summary).toMatchObject({gpus,gpuRacks:racks,errors:0});
     expect(project.halls[0].facilityPowerBudgetKW).toBe(supplyKW);
@@ -56,7 +57,7 @@ describe('Helios supply pods and physical network planes', () => {
   });
 
   it('reports a facility supply shortfall and invalid NIC/plane assignments',()=>{
-    const project=createGpuExampleProject('helios-mi455x',864);
+    const project=heliosCapacityFixture();
     project.halls[0].facilityPowerBudgetKW=1000;
     expect(analyzeProject(project).issues.some(i=>i.id==='power-supply-budget'&&i.severity==='error')).toBe(true);
     project.network.scaleOut.planes=4;

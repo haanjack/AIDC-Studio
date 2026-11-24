@@ -1079,7 +1079,7 @@ export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,
       <div>
         <Section title={t('catalog.composer.blueprint')}>
           <div style={{ overflowX: 'auto' }}>
-            <RackBlueprint rackModelId={rackId==='custom'?undefined:rackId} item={item??undefined} rackUnits={rack?.rackUnits} entries={entries} overflowU={overflowU} issues={placement.issues.map((i) => i.message)} selectedId={selComp} onSelect={setSelComp} onMove={move} />
+            <RackBlueprint rackModel={rack} item={item??undefined} entries={entries} overflowU={overflowU} issues={placement.issues.map((i) => i.message)} selectedId={selComp} onSelect={setSelComp} onMove={move} />
           </div>
         </Section>
         {item && (

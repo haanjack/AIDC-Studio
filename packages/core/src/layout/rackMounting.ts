@@ -3,12 +3,13 @@ export const EIA_RENDER_INTERFACE={openingM:.450,panelWidthM:.4826,holeSpacingM:
 
 /** Nominal original 19-inch rendering interface, informed by RackSolutions
  * Model 119 and Dell's repeating-U drawing. Not an OEM rail/load certificate. */
-export function rackMountingProfile(item:CatalogItem,frame:{pitchM:number;baseM:number;heightM:number;fitted:boolean},units:number){
+export function rackMountingProfile(item:CatalogItem,frame:{pitchM:number;baseM:number;heightM:number;fitsHeight:boolean},units:number){
  if(item.formFactor?.rack!=='eia-310-19')return undefined;
  const {openingM,panelWidthM,holeSpacingM,railWidthM,sheetM}=EIA_RENDER_INTERFACE;
  const railCenterX=openingM/2+railWidthM/2,deckTopM=Math.max(.003,Math.min(.041,frame.baseM-.002));
  const reasons:string[]=[];
- if(frame.fitted||Math.abs(frame.pitchM-.04445)>1e-8)reasons.push('unit-pitch');
+ if(Math.abs(frame.pitchM-.04445)>1e-8)reasons.push('unit-pitch');
+ if(!frame.fitsHeight)reasons.push('rack-height');
  if(railCenterX+railWidthM/2+.004>item.dims.w/2-.014)reasons.push('cabinet-width');
  if(frame.baseM<.010||item.dims.h-.0095<frame.baseM+frame.heightM)reasons.push('vertical-margin');
  const frontM=item.dims.d/2-.19,rearM=-item.dims.d/2+.11;
@@ -21,7 +22,7 @@ export type RackMountingProfile=NonNullable<ReturnType<typeof rackMountingProfil
 /** Keep the declared planning/port envelope intact. Only generic render bodies
  * distinguish their narrower shell from the front panel; known components are
  * retained and explicitly fail if the declared width cannot fit this interface. */
-export function rackDeviceMounting(profile:RackMountingProfile,device:{widthM:number;depthBasis:'generic'|'catalog-bounded';frontM:number;heightM:number;genericBodyEstimate:boolean}){
+export function rackDeviceMounting(profile:RackMountingProfile,device:{widthM:number;depthBasis:'generic'|'catalog'|'helios-interface-estimate';frontM:number;heightM:number;genericBodyEstimate:boolean}){
  const generic=device.depthBasis==='generic'&&device.genericBodyEstimate,bodyWidthM=generic?Math.min(device.widthM,.445):device.widthM;
  const frontPanelWidthM=generic?Math.min(device.widthM,profile.panelWidthM):device.widthM;
  const reasons=[...profile.reasons];

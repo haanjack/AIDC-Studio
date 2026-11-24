@@ -1,5 +1,6 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {describe,expect,it} from 'vitest';
-import {analyzeHydraulics,buildHydraulicGraph,createGpuExampleProject,DEFAULT_HYDRAULIC_SETTINGS,heatExchangerConductance,hydraulicFluid,hydraulicSettings,pipePressureDropKPa,solveHydraulicGraph,type HydraulicGraph} from '../src/index.ts';
+import {analyzeHydraulics,buildHydraulicGraph,DEFAULT_HYDRAULIC_SETTINGS,heatExchangerConductance,hydraulicFluid,hydraulicSettings,pipePressureDropKPa,solveHydraulicGraph,type HydraulicGraph} from '../src/index.ts';
 import {transportTemperatures} from '../src/hydraulics/thermal.ts';
 const fluid=hydraulicFluid(hydraulicSettings());
 const simple=(resistances=[100]):HydraulicGraph=>({nodes:[{id:'return',position:{x:0,y:0,z:0}},{id:'supply',position:{x:1,y:0,z:0}}],edges:[
@@ -60,7 +61,7 @@ describe('hydraulic network physics',()=>{
  });
 });
 describe('routed Helios study',()=>{
- const project=()=>createGpuExampleProject('helios-mi455x',864);
+ const project=()=>heliosCapacityFixture();
  it('uses real branches and conserves flow and heat in every independent CDU loop',()=>{
   const p=project(),result=analyzeHydraulics(p,p.halls[0].id);
   expect(result.racks).toHaveLength(12);expect(result.loops).toHaveLength(4);expect(result.converged).toBe(true);

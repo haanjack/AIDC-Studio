@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useProjectDialog } from './ProjectMenu.tsx';
+import { openTutorial } from './HelpDrawer.tsx';
 import { Icon } from './icons.tsx';
 
 export function HomeScreen() {
@@ -69,6 +70,11 @@ export function HomeScreen() {
             <button type="button" className="btn home-open-file" onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>
           </div>
           <div className="home-cards">
+            <button type="button" className="home-card" data-home-card="tutorial" onClick={openTutorial}>
+              <Icon name="docs" size={20} className="home-card-icon" />
+              <span className="home-card-copy"><strong>{t('shell.tutorial.title')}</strong><span className="hint">{t('shell.tutorial.home')}</span></span>
+              <Icon name="chevron" size={16} className="home-card-arrow" />
+            </button>
             {cards.map((c) => (
               <button key={c.start} type="button" className="home-card" data-home-card={c.start} onClick={() => openDialog({ kind: 'newWith', start: c.start })}>
                 <Icon name={c.icon} size={20} className="home-card-icon" />

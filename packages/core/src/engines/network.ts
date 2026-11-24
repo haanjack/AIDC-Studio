@@ -3,7 +3,7 @@ import { prepareWorkloadPools } from './workloadScope.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { switchesPerNetworkRack } from '../layout/estimates.ts';
 import { detectRowGroups } from '../layout/rows.ts';
-import { rackTopUnits } from '../layout/rackContents.ts';
+import { hasHeliosRackLayout, rackChassisFitsDepth, rackTopUnits, rackTotalU, rackUnitPitchM } from '../layout/rackContents.ts';
 import { trunkSleeveSpot } from '../layout/trunkSleeves.ts';
 import { manhattan } from '../model/geometry.ts';
 import type {
@@ -352,14 +352,7 @@ type Role = 'leaf' | 'spine' | 'core';
 const RACK_KW_CAPACITY = 35;
 const OOB_UPLINKS_PER_LEAF = 2;
 const OOB_UPLINK_GBPS = 100;
-/** ToR leaves in compute racks: spare-U budget = 48U − nodes × node RU (HGX 8-GPU server 10U; 4U for smaller nodes) — estimate. */
 const TOR_KW_CAPACITY = 6;
-const torSpareRU = (item: CatalogItem): number => {
-  const c = item.compute;
-  if (!c?.nodesPerRack) return 0;
-  const nodeRU = (c.gpusPerNode ?? 8) >= 8 ? 10 : 4;
-  return Math.max(0, (item.rackUnits ?? 48) - c.nodesPerRack * nodeRU);
-};
 
 /** HGX-type compute rack: multiple nodes whose scale-up domain is the node itself (NVL72-class racks are not). */
 export function isHgxType(item: CatalogItem | undefined): boolean {
@@ -609,6 +602,7 @@ interface Host {
 
 function hostFit(h: Host, sw: CatalogItem, want: number): number {
   const ru = sw.switch?.rackUnits ?? 1;
+  if (!Number.isInteger(ru) || ru < 1 || !rackChassisFitsDepth(h.rack.item.dims.d, sw.dims.d)) return 0;
   const kw = sw.power?.nameplateKW ?? 0;
   const byRu = Math.floor((h.ruCap - h.ru) / ru + 1e-9);
   const byKw = kw > 0 ? Math.floor((h.kwCap - h.kw) / kw + 1e-9) : want;
@@ -1126,8 +1120,17 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   for (const [pod, list] of ctx.byPod) if (list.some((p) => p.item.category === 'gpu-rack')) computePods.add(pod);
   const leafPolicy = normalizeLeafPlacement(so.leafPlacement);
   const torRequested = !so.accessPlacement && leafPolicy === 'tor';
-  const torMode = torRequested && isHgxType(ctx.gpuRack);
-  if (torRequested && !torMode) notes.push(`리프 위치 'tor'는 HGX형 랙(노드 = 스케일업 도메인)에만 적용됩니다 — ${ctx.gpuRack?.name ?? 'NVL72급 랙'}은 'mid-row'(포드 네트워크 랙)로 대체합니다.`);
+  const legacyTorRacks = new Map<Placed, number>();
+  if (torRequested && isHgxType(ctx.gpuRack)) {
+    const switchUnits = soSw.switch?.rackUnits ?? 1;
+    for (const rack of ctx.placed) {
+      if (rack.item.category !== 'gpu-rack' || !isHgxType(rack.item)) continue;
+      const spare = rackTopUnits(rack.item, findCatalogItem);
+      if (spare >= switchUnits) legacyTorRacks.set(rack, spare);
+    }
+  }
+  const torMode = legacyTorRacks.size > 0;
+  if (torRequested && !torMode) notes.push(`리프 위치 'tor'를 사용할 수 없습니다. 선택한 스위치를 장착할 연속 슬롯이 있는 HGX 랙이 없어 'mid-row'(포드 네트워크 랙)를 사용합니다.`);
   const spinePolicy = normalizeSpinePlacement(so.spinePlacement);
 
   // ── place switches into network racks (+ HGX compute racks when ToR) ──
@@ -1136,16 +1139,15 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     .filter((p) => p.item.category === 'network-rack' && p.e.networkRole !== 'inter-hall-core')
     .map((rack) => {
       const reserved=scope.reservedRackLoads?.get(rack.e.id);
-      return {rack,ru:reserved?.ru??0,kw:reserved?.kw??0,ruCap:rack.item.rackUnits??42,kwCap:RACK_KW_CAPACITY,entries:[]};
+      const capacity=rackTotalU(rack.item);
+      const ruCap=capacity*rackUnitPitchM(rack.item)<=rack.item.dims.h+1e-8?capacity:0;
+      return {rack,ru:reserved?.ru??0,kw:reserved?.kw??0,ruCap,kwCap:RACK_KW_CAPACITY,entries:[]};
     });
   if (torMode) {
-    for (const p of ctx.placed) {
-      if (p.item.category !== 'gpu-rack' || !isHgxType(p.item)) continue;
-      const spare = torSpareRU(p.item);
-      if (spare <= 0) continue;
+    for (const [p,spare] of legacyTorRacks) {
       hosts.push({ rack: p, ru: 0, kw: 0, ruCap: spare, kwCap: TOR_KW_CAPACITY, entries: [], tor: true });
     }
-    notes.push(`ToR: HGX형 컴퓨트 랙의 여유 U(랙당 ${torSpareRU(ctx.gpuRack!)}U, 추정)에 스케일아웃 리프를 배치합니다 — 노드↔리프 링크는 랙 내 DAC.`);
+    notes.push('ToR: 스케일아웃 리프는 HGX형 컴퓨트 랙 상단의 연속 장착 공간에 배치합니다.');
   }
   const rackTopHosts = new Map<string, Host>();
   if (net.oob.enabled || localScaleOut) {
@@ -1157,7 +1159,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         units = rackTopUnits(rack.item, findCatalogItem);
         slotCapacity.set(rack.item, units);
       }
-      const host: Host = { rack, ru: 0, kw: 0, ruCap: units, kwCap: rack.item.meta?.heliosRackTop === true ? 12 : TOR_KW_CAPACITY, entries: [], tor: true };
+      const host: Host = { rack, ru: 0, kw: 0, ruCap: units, kwCap: TOR_KW_CAPACITY, entries: [], tor: true };
       rackTopHosts.set(rackScope(rack), host);
       hosts.push(host);
     }
@@ -1222,7 +1224,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const leafCandidates = (plan: FabricPlan, pod: string): Host[] => {
     if (pod.startsWith('rack-access:')) {
       const host = rackTopHosts.get(pod);
-      return host ? [host] : [];
+      return host && (plan.key === 'oob' || !hasHeliosRackLayout(host.rack.item)) ? [host] : [];
     }
     const aux = ['frontend', 'mixed', 'storage', 'oob'];
     const preferred =

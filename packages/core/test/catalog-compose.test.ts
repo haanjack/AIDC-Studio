@@ -17,6 +17,16 @@ const mi355 = () => findNodeSpec('amd-mi355x-dlc-node')!;
 const head = () => findNodeSpec('node-head-2s')!;
 
 describe('node → rack composer', () => {
+  it('rejects a frame whose U capacity exceeds its height and a fractional device height', () => {
+    const rack = findRackModel('rack-eia310-48u')!;
+    expect(() => composeRack({ node: mi355(), nodesPerRack: 1, rackModel: { ...rack, dims: { ...rack.dims, h: 2 } } })).toThrow('mounting span');
+    expect(() => composeRack({ node: { ...mi355(), rackUnits: 3.5 }, nodesPerRack: 1, rackModel: rack })).toThrow('whole number');
+  });
+  it('rejects a catalog chassis deeper than the cabinet', () => {
+    const node=mi355();
+    const rack=findRackModel('rack-eia310-48u')!;
+    expect(() => composeRack({node:{...node,chassisDims:{w:.44,d:rack.dims.d+.05,h:.172}},nodesPerRack:1,rackModel:rack})).toThrow('requires');
+  });
   it('derives kW, dims, weight, cooling and compute totals from n × node', () => {
     const node = mi355();
     const rack = findRackModel('rack-48u-600x1200')!;

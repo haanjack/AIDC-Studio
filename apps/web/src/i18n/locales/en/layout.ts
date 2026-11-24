@@ -325,6 +325,7 @@ const layout: Record<string, string> = {
   "layout.review.discard": "Discard proposal",
   "layout.review.prepare": "Prepare layout preview",
   "layout.review.aisleInvalid": "This layout does not form valid aisles. Correct opposing rows, rack facing and containment before applying it.",
+  "layout.review.rackInvalid": "Some equipment cannot be mounted in its assigned rack. Check the rack capacity or select dedicated switch racks before applying.",
   "layout.review.calculate": "Calculate layout proposal",
   "layout.review.calculating": "Calculating layout…",
   "layout.review.unsaved": "Apply updates this hall’s equipment and aisles. You can undo the change.",

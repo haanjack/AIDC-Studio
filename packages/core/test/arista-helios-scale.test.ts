@@ -1,3 +1,4 @@
+import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {describe,expect,it} from 'vitest';
 import {analyzeProject,backendP2p,buildCableSchedule,buildIpPlan,buildSwitchUnits,createGpuExampleProject,findCatalogItem,HELIOS_CLUSTER_SCALES,ipHallLayout,ipPlanCapacity,l2l3Verdict,spineSwitchesFor,summarizeCableSchedule,summarizeStorage} from '../src/index.ts';
 
@@ -63,7 +64,7 @@ describe('AMD–Arista Helios cluster references',()=>{
   });
 
   it('exposes existing storage inventory without claiming workload I/O sizing',()=>{
-    const project=createGpuExampleProject('helios-mi455x',864);
+    const project=heliosCapacityFixture();
     expect(summarizeStorage(project)).toMatchObject({racks:1,rawTB:5760,usableTB:4600,declaredThroughputGBps:64,gpuStoragePorts:0,storageFrontendGbps:800,workloadIoModelled:false});
     const withStorage=analyzeProject(project);
     const item=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='storage-rack')!;
