@@ -1,0 +1,42 @@
+import { validateProjectFile, type Project, type ProjectFileCheck } from '@aidc/core';
+
+export function parseProjectFile(text: string): ProjectFileCheck | undefined {
+  try {
+    return validateProjectFile(JSON.parse(text));
+  } catch { /* invalid JSON */ }
+}
+
+const sections = {
+  site: ['site', 'halls', 'containments', 'facilitySpaces', 'facilityPlacements', 'facilityEquipment', 'reservations', 'servicesZones'],
+  compute: ['scalableUnits', 'clusters', 'planning', 'catalogExtensions', 'templateRegistry'],
+  workload: ['workloads', 'designComparisonRuns'],
+  power: ['power', 'busways', 'facilityPowerBindings'],
+  cooling: ['cooling', 'thermalSnapshots', 'facilityThermalBindings'],
+  network: ['network', 'trays', 'cablePlanning', 'cableExtensions', 'cableColorCodes'],
+} as const;
+const identity = new Set(['id', 'name', 'createdAt', 'updatedAt', 'schemaVersion', 'equipment']);
+const groupKeys = new Set<string>(Object.values(sections).flat());
+const different = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+
+export function projectFileChanges(current: Project, incoming: Project) {
+  const before = new Map(current.equipment.map(item => [item.id, item]));
+  const after = new Map(incoming.equipment.map(item => [item.id, item]));
+  const hallNames = new Map(current.halls.map(hall => [hall.id, hall.name]));
+  const renamedHalls = incoming.halls.flatMap(hall => {
+    const from = hallNames.get(hall.id);
+    return from && from !== hall.name ? [{ id: hall.id, from, to: hall.name }] : [];
+  });
+  let added = 0, removed = 0, changed = 0;
+  for (const [id, item] of after) {
+    if (!before.has(id)) added++;
+    else if (different(before.get(id), item)) changed++;
+  }
+  for (const id of before.keys()) if (!after.has(id)) removed++;
+
+  const areas = Object.entries(sections)
+    .filter(([, keys]) => keys.some(key => different(current[key], incoming[key])))
+    .map(([area]) => area);
+  if ([...new Set([...Object.keys(current), ...Object.keys(incoming)])].some(key =>
+    !identity.has(key) && !groupKeys.has(key) && different(current[key as keyof Project], incoming[key as keyof Project]))) areas.push('other');
+  return { added, removed, changed, areas, renamedHalls };
+}

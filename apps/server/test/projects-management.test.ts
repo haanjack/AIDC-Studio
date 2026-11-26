@@ -126,6 +126,61 @@ describe('create', () => {
   });
 });
 
+describe('import a project file', () => {
+  it('keeps the original and rejects broken files through both create routes', async () => {
+    const original = (await create({ template: 'empty', name: 'Import file source', hallName: 'Imported hall' })).json<Project>();
+    const copy = { ...original, name: 'Imported file copy' };
+    const invalid = { ...copy, planning: { mode: 'unknown-mode' } };
+    const before = await list();
+    for (const url of ['/api/projects', '/api/projects/import']) {
+      const res = await app.inject({ method: 'POST', url, payload: invalid });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'invalid-import', field: 'planning' });
+    }
+    const missing = await app.inject({ method: 'POST', url: '/api/projects/import', payload: { name: copy.name } });
+    expect(missing.statusCode).toBe(400);
+    expect(await list()).toEqual(before);
+
+    const imported = await app.inject({ method: 'POST', url: '/api/projects/import', payload: copy });
+    expect(imported.statusCode).toBe(201);
+    expect(imported.json()).toMatchObject({ schemaVersion: 1, name: copy.name, halls: original.halls, equipment: [] });
+    expect(imported.json<Project>().id).not.toBe(original.id);
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${original.id}` })).json()).toMatchObject(original);
+  });
+});
+
+describe('restore from a project file', () => {
+  it('requires the reviewed revision, respects editing locks and keeps the pre-restore project', async () => {
+    const original = (await create({ template: 'empty', name: 'File restore target', hallName: 'Current hall' })).json<Project>();
+    const incoming = { ...original, name: 'Archived project name', halls: [{ ...original.halls[0], name: 'Archived hall' }] };
+    const url = `/api/projects/${original.id}`;
+    const restore = (headers: Record<string, string> = {}) => app.inject({ method: 'POST', url: `${url}/restore-file`, headers, payload: incoming });
+    expect((await restore()).statusCode).toBe(428);
+    expect((await restore({ 'if-match': '*' })).statusCode).toBe(428);
+    expect((await restore({ 'if-match': '"stale-revision"' })).statusCode).toBe(412);
+    const lock = (await app.inject({ method: 'POST', url: `${url}/lock`, payload: { holder: 'Other editor', clientId: 'other-editor-001' } })).json<{ token: string }>();
+    const revision = { 'if-match': `"${original.updatedAt}"` };
+    expect((await restore(revision)).statusCode).toBe(423);
+    const invalid = await app.inject({ method: 'POST', url: `${url}/restore-file`, headers: { ...revision, 'x-aidc-lock': lock.token },
+      payload: { ...incoming, schedule: { ...incoming.schedule, adjustments: 42 } } });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toMatchObject({ code: 'invalid-import', field: 'schedule.adjustments' });
+    expect((await app.inject({ method: 'GET', url })).json<Project>().halls[0].name).toBe('Current hall');
+    expect((await app.inject({ method: 'GET', url: `${url}/versions` })).json()).toEqual([]);
+
+    const result = await restore({ ...revision, 'x-aidc-lock': lock.token });
+    expect(result.statusCode).toBe(200);
+    const { project, preRestore } = result.json<{ project: Project; preRestore: { id: string; kind: string } }>();
+    expect(project).toMatchObject({ id: original.id, name: original.name, createdAt: original.createdAt });
+    expect(project.updatedAt).not.toBe(original.updatedAt);
+    expect(project.halls[0].name).toBe('Archived hall');
+    expect(preRestore.kind).toBe('pre-restore');
+    const backup = (await app.inject({ method: 'GET', url: `${url}/versions/${preRestore.id}` })).json<Project>();
+    expect(backup.halls[0].name).toBe('Current hall');
+    expect((await restore({ ...revision, 'x-aidc-lock': lock.token })).statusCode).toBe(412);
+  });
+});
+
 describe('rename via the save path', () => {
   it('a changed name is validated (400 / 409); an unchanged duplicate legacy name still saves', async () => {
     const a = (await create({ template: 'reference', pods: 1, name: 'Rename A' })).json() as Project;

@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react';
 
 type IconName =
-  | 'overview' | 'site' | 'layout' | 'architecture' | 'power' | 'cooling' | 'network' | 'workload' | 'cost' | 'schedule' | 'docs' | 'catalog' | 'drawings'
+  | 'overview' | 'site' | 'layout' | 'architecture' | 'power' | 'cooling' | 'network' | 'workload' | 'comparison' | 'cost' | 'schedule' | 'docs' | 'catalog' | 'drawings'
   | 'check' | 'warning' | 'error' | 'info' | 'play' | 'stop' | 'download' | 'undo' | 'redo' | 'save' | 'plus' | 'trash'
   | 'camera' | 'expand' | 'collapse' | 'layers' | 'move' | 'rotate' | 'copy' | 'upload' | 'refresh' | 'cube' | 'chevron' | 'sun' | 'moon' | 'settings' | 'more';
 
@@ -14,6 +14,7 @@ const PATHS: Record<IconName, string> = {
   cooling: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 4.5l3 3 3-3M9 19.5l3-3 3 3M4.5 11l4-1-1-4M16.5 18l-1-4 4-1M4.5 13l4 1-1 4M16.5 6l-1 4 4 1',
   network: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
   workload: 'M6 6h12v12H6zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M9 14v-3M12 14V9M15 14v-1',
+  comparison: 'M3 5h7v14H3zM14 5h7v14h-7zM6 9h1M6 12h1M6 15h1M17 9h1M17 12h1M17 15h1',
   cost: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 6v12M15 8.5h-4.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9',
   schedule: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 3v4M17 3v4M3 11h18M7 15h3M7 18h7',
   docs: 'M8 3h8l4 4v12H8zM16 3v5h4M4 7v14h12M11 12h6M11 15h4',

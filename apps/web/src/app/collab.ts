@@ -8,7 +8,7 @@ import { storeHooks, useApp, type PageId } from '../store/appStore.ts';
 import { t } from '../i18n/index.ts';
 import { api } from './api.ts';
 import { settleProjectDraft } from './projectDrafts.ts';
-import { commonHeaders, recordRev, session, setDisplayName as persistDisplayName, setLockToken } from './session.ts';
+import { commonHeaders, session, setDisplayName as persistDisplayName, setLockToken } from './session.ts';
 
 /** Heartbeat interval while holding the lock (DECISIONS-v2-2 §C: 40 s). */
 export const LOCK_HEARTBEAT_MS = 40_000;
@@ -17,7 +17,7 @@ export const LOCK_POLL_MS = 15_000;
 /** Autosave coalescing window shown in the versions drawer (server: AUTOSAVE_COALESCE_MS). */
 export const AUTOSAVE_COALESCE_MIN = 10;
 
-export const PAGE_IDS: PageId[] = ['overview', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'simulation', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
+export const PAGE_IDS: PageId[] = ['overview', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'simulation', 'comparison', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 // ─────────── HTTP helpers (status-aware, never throw on 4xx) ───────────
@@ -218,7 +218,7 @@ async function saveConflictCopy(p: Project): Promise<boolean> {
     useApp.getState().notify(t('shell.collab.conflictFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
     return false;
   }
-  settleProjectDraft(p);
+  await settleProjectDraft(p);
   return true;
 }
 
@@ -349,7 +349,6 @@ export function startCollab(): void {
     if (s.project.id !== lastProject) {
       const prev = lastProject;
       lastProject = s.project.id;
-      recordRev(s.project);
       const token = session.lockTokens[prev];
       if (token && s.serverOnline) void collabApi.releaseLock(prev, token).catch(() => undefined);
       setLockToken(prev, null);

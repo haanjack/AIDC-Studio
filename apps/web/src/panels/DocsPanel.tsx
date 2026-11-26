@@ -9,6 +9,7 @@ import { createDocsWorkerClient, type DocsJob, type DocsJobResult, type DocsWork
 import { api, downloadBlob, downloadText } from '../app/api.ts';
 import { Section, Select } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
+import { useProjectDialog } from '../ui/ProjectMenu.tsx';
 import { Term } from '../ui/Term.tsx';
 import { useT } from '../i18n';
 
@@ -26,7 +27,7 @@ export function DocsPanel() {
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
-  const replaceProject = useApp((s) => s.replaceProject);
+  const openProjectDialog = useProjectDialog((s) => s.open);
   const serverOnline = useApp((s) => s.serverOnline);
   const thermal = useApp((s) => s.thermal);
   const openAnalysis3D = useApp((s) => s.openAnalysis3D);
@@ -38,6 +39,7 @@ export function DocsPanel() {
   const workerRef = useRef<DocsWorkerClient | null>(null);
   useEffect(() => () => workerRef.current?.dispose(), []);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const projectFile = useRef<HTMLInputElement>(null);
   const locale = projectLocale(project);
   const S = docStrings(locale);
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
@@ -250,22 +252,14 @@ export function DocsPanel() {
           <h3>{t('docs.project.title')}</h3>
           <div className="row wrap">
             <button className="btn sm" data-ro-allow onClick={() => downloadText(JSON.stringify(project, null, 2), `${project.id}.aidc.json`, 'application/json')}><Icon name="save" size={13} />{t('docs.project.save')}</button>
-            <label className="btn sm" style={{ cursor: 'pointer' }}>
+            <button type="button" className="btn sm" onClick={() => projectFile.current?.click()}>
               <Icon name="upload" size={13} />{t('docs.project.load')}
-              <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  const p = JSON.parse(await file.text()) as Project;
-                  if (p.schemaVersion !== 1 || !Array.isArray(p.halls)) throw new Error(t('docs.project.notProject'));
-                  replaceProject(p);
-                  if (serverOnline) await api.saveProject(p).catch(() => api.createProject(p));
-                  notify(t('docs.project.loaded', { name: p.name }), 'ok');
-                } catch (err) {
-                  notify((err as Error).message, 'error');
-                }
-              }} />
-            </label>
+            </button>
+            <input ref={projectFile} type="file" accept=".json,application/json" hidden onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) openProjectDialog({ kind: 'import', file });
+              e.target.value = '';
+            }} />
           </div>
           <p className="hint">{serverOnline ? t('docs.project.online') : t('docs.project.offline')}</p>
         </div>

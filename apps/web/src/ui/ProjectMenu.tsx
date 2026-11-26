@@ -14,9 +14,11 @@ import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
+import { ProjectImportDialog } from './ProjectImportDialog.tsx';
 
 type ExampleSelection = { id: GpuExampleId; count: number };
 type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } |
+  { kind: 'import'; file: File } |
   { kind: 'newWith'; start: StartingPoint; example?: ExampleSelection; onCreated?: () => void };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
@@ -50,6 +52,7 @@ export function ProjectTopbar() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
   const projects = useApp((s) => s.projects);
+  const browserCopies = useApp((s) => s.browserCopies);
   const projectAdmin = useApp((s) => s.projectAdmin);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
   const trashCount = useApp((s) => s.trash.length);
@@ -66,14 +69,16 @@ export function ProjectTopbar() {
     return () => clearInterval(h);
   }, [serverOnline]);
 
-  if (!serverOnline) {
+  if (!serverOnline && !browserCopies.length) {
     return <span className="project-name" data-project-offline title={`${projectName}\n${t('project.offlineTitle')}`}>{projectName}</span>;
   }
+  const browserIds = new Set(browserCopies.map(p => p.id));
+  const available = [...browserCopies, ...(serverOnline ? projects.filter(p => !browserIds.has(p.id)) : [])];
   const options = buildProjectOptions({
-    projects,
+    projects: available,
     current: { id: projectId, name: projectName },
     trashCount,
-    canManage: projectAdmin,
+    canManage: serverOnline && projectAdmin,
     canStorage: dataDirSettings,
     labels: {
       new: t('project.option.new'),
@@ -86,8 +91,9 @@ export function ProjectTopbar() {
       tooltip,
     },
   });
-  const current = projects.find((p) => p.id === projectId) ?? { id: projectId, name: projectName, updatedAt: '' };
-  const title = projectAdmin ? tooltip({ ...current, name: projectName }) : `${tooltip({ ...current, name: projectName })}\n${t('project.unsupportedTitle')}`;
+  const current = available.find(p => p.id === projectId) ?? { id: projectId, name: projectName, updatedAt: '' };
+  const title = browserIds.has(projectId) ? t('project.browserCopy') : projectAdmin
+    ? tooltip({ ...current, name: projectName }) : `${tooltip({ ...current, name: projectName })}\n${t('project.unsupportedTitle')}`;
   return (
     <div className="topbar-project" title={title} data-project-select>
       <select
@@ -108,7 +114,10 @@ export function ProjectTopbar() {
         }}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} disabled={o.disabled} title={o.title} data-project-option={o.kind}>{o.label}</option>
+          <option key={o.value} value={o.value} disabled={o.disabled || (o.kind === 'delete' && browserIds.has(projectId))}
+            title={browserIds.has(o.value) ? t('project.browserCopy') : o.title} data-project-option={o.kind}>
+            {browserIds.has(o.value) ? t('project.browserCopyOption', { name: o.label }) : o.label}
+          </option>
         ))}
       </select>
     </div>
@@ -121,6 +130,7 @@ export function ProjectDialogs() {
   const dialog = useProjectDialog((s) => s.dialog);
   const close = useProjectDialog((s) => s.close);
   if (!dialog) return null;
+  if (dialog.kind === 'import') return <ProjectImportDialog file={dialog.file} onClose={close} />;
   return (
     <div className="modal-backdrop" data-project-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       {dialog.kind === 'new' && <NewProjectDialog onClose={close} />}

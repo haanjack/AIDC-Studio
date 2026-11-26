@@ -369,6 +369,8 @@ export interface Project {
   cooling: CoolingDesign;
   network: NetworkDesign;
   workloads: WorkloadBlueprint[];
+  /** Named A/B results with the inputs and project revisions used to calculate them. */
+  designComparisonRuns?: import('../planning/designComparison.ts').DesignComparisonRun[];
   schedule: ScheduleSettings;
   pricing: PricingSettings;
   /** Free-form technical notes rendered into the design document (markdown). */

@@ -3,7 +3,7 @@
 // answers on the same text. Pure data — no numbers here feed the engines.
 import type { Locale } from '../model/types.ts';
 
-export type HelpPageId = 'overview' | 'simulation' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
+export type HelpPageId = 'overview' | 'simulation' | 'comparison' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
 
 type L = Record<Locale, string>;
 export interface PageHelpDoc {
@@ -14,11 +14,19 @@ export interface PageHelpDoc {
   tips?: L[];
 }
 
-export const HELP_PAGE_IDS: HelpPageId[] = ['overview', 'simulation', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
+export const HELP_PAGE_IDS: HelpPageId[] = ['overview', 'simulation', 'comparison', 'workload', 'architecture', 'site', 'layout', 'power', 'network', 'cooling', 'cost', 'schedule', 'drawings', 'docs', 'catalog'];
 
 const l = (en: string, ko: string): L => ({ en, ko });
 
 export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
+  comparison: {
+    title: l('Design comparison', '설계안 비교'),
+    computes: l('Compare two project designs under shared workload and outdoor conditions. Select a result to locate equipment in the aligned previews.',
+      '두 설계안에 같은 워크로드와 외기 조건을 적용해 비교합니다. 결과 항목을 선택하면 같은 축척의 미리보기에서 관련 장비를 확인할 수 있습니다.'),
+    inputs: [l('Current design, saved projects or versions of the current project', '현재 설계, 저장된 프로젝트 또는 현재 프로젝트의 버전'),
+      l('One inference workload from design A, or a full IT load study', 'A안의 추론 워크로드 하나 또는 IT 설계 부하')],
+    terms: ['ttft', 'pue', 'cdu'],
+  },
   "simulation": {
     "title": {
       "en": "Simulations",

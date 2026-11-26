@@ -8,7 +8,7 @@
 //    declared trunk sleeve, and a count of every bundle that is not drawn by reason (audit coverage).
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintRect } from '../model/geometry.ts';
-import type { CableRun, CableTray, Containment, EquipmentInstance, Hall, LayoutReservation, Rect, RowGroup, Vec3, WallPenetration } from '../model/types.ts';
+import type { CableRun, CableTray, Containment, Dims, EquipmentInstance, Hall, LayoutReservation, Rect, RowGroup, Vec3, WallPenetration } from '../model/types.ts';
 import { blockingKeepouts, rowGroupsFromEquipment } from './rows.ts';
 
 // ───────────────────────────── partitions ─────────────────────────────
@@ -210,6 +210,18 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
   const A = (p: { x: number; y: number }) => (axis === 'x' ? p.x : p.y);
   const Pp = (p: { x: number; y: number }) => (axis === 'x' ? p.y : p.x);
   const V = (a: number, p: number, z: number): Vec3 => (axis === 'x' ? { x: a, y: p, z } : { x: p, y: a, z });
+  // A moved cabinet can retain its logical row assignment. Bridge from its actual roof to the row tray at overhead height.
+  const rowDrop = (equipment: EquipmentInstance, dims: Dims, row: RowGroup, lane: number, trayZ: number): Vec3[] => {
+    const along = A(equipment.position);
+    if (Math.abs(Pp(equipment.position) - row.center) < 1e-6) return [V(along, lane, dims.h), V(along, lane, trayZ)];
+    const rect = footprintRect(dims, equipment.position, equipment.rotationDeg);
+    const edge = Pp(rect), span = axis === 'x' ? rect.d : rect.w;
+    const termination = Math.max(edge, Math.min(edge + span, lane));
+    if (Math.abs(termination - lane) < 1e-6) return [V(along, lane, dims.h), V(along, lane, trayZ)];
+    const roof = (equipment.elevation ?? 0) + dims.h;
+    const bridge = Math.max(trayZ, roof + .1);
+    return [V(along, termination, roof), V(along, termination, bridge), V(along, lane, bridge), V(along, lane, trayZ)];
+  };
   const axisRows = rows.filter((r) => r.axis === axis);
   // main tray position along the row axis: stored main trays running across the rows (constant a), else the derived cross tray
   const mains = (trays ?? []).filter((t) => t.hallId === hall.id && t.kind === 'main' && t.points.length > 1 && Math.abs(A(t.points[0]) - A(t.points[t.points.length - 1])) < 1e-3);
@@ -283,7 +295,7 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
       const pA = r.center + r.frontSign * 0.3 + lat;
       const zT = (sleeve.z[0] + sleeve.z[1]) / 2 + lat * 0.5;
       const mid = (sleeve.along[0] + sleeve.along[1]) / 2 + lat * Math.min(1, (sleeve.along[1] - sleeve.along[0]) / 0.3);
-      const pts: Vec3[] = [V(A(local.position), pA, it.dims.h), V(A(local.position), pA, zl), V(ac - 0.3, pA, zl), V(ac, pA, zc)];
+      const pts: Vec3[] = [...rowDrop(local, it.dims, r, pA, zl), V(ac - 0.3, pA, zl), V(ac, pA, zc)];
       const aWall = (sleeve.wall === 'W' || sleeve.wall === 'E') === (axis === 'x');
       if (aWall) {
         // sleeve on a wall across the row axis: along the main tray to the sleeve line, up to the trunk level, straight to the wall
@@ -314,9 +326,9 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
       }
       const pA = ra.center + ra.frontSign * 0.3 + lat;
       const pB = rb.center + rb.frontSign * 0.3 + lat;
-      const pts: Vec3[] = [V(A(a.position), pA, ia.dims.h), V(A(a.position), pA, zl)];
-      if (ra === rb) pts.push(V(A(b.position), pA, zl), V(A(b.position), pA, ib.dims.h));
-      else pts.push(V(ac - 0.3, pA, zl), V(ac, pA, zc), V(ac, pB, zc), V(ac - 0.3, pB, zl), V(A(b.position), pB, zl), V(A(b.position), pB, ib.dims.h));
+      const pts = rowDrop(a, ia.dims, ra, pA, zl);
+      if (ra !== rb) pts.push(V(ac - 0.3, pA, zl), V(ac, pA, zc), V(ac, pB, zc), V(ac - 0.3, pB, zl));
+      pts.push(...rowDrop(b, ib.dims, rb, pB, zl).reverse());
       push(pts);
       continue;
     }
@@ -334,13 +346,14 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
     const ua = A(u.position);
     const up = Pp(u.position);
     const uTop = (u.elevation ?? 0) + iu.dims.h;
+    const downToRack = rowDrop(rr, ir.dims, ru, pR, zl).reverse();
     let pts: Vec3[];
     if (up < rowP0 || up > rowP1) {
       // perimeter unit: along the perimeter to the main tray, across on the main tray, down the row tray to the rack
-      pts = [V(ua, up, uTop), V(ua, up, Math.max(zc, uTop + 0.1)), V(ac, up, Math.max(zc, uTop + 0.1)), V(ac, up, zc), V(ac, pR, zc), V(ac - 0.3, pR, zl), V(A(rr.position), pR, zl), V(A(rr.position), pR, ir.dims.h)];
+      pts = [V(ua, up, uTop), V(ua, up, Math.max(zc, uTop + 0.1)), V(ac, up, Math.max(zc, uTop + 0.1)), V(ac, up, zc), V(ac, pR, zc), V(ac - 0.3, pR, zl), ...downToRack];
     } else if (ua < rowA0 - 0.3 || ua > rowA1 + 0.3) {
       // end-aisle unit: across the end aisle to the row-tray line, along the row tray to the rack
-      pts = [V(ua, up, uTop), V(ua, up, Math.max(zc, uTop + 0.1)), V(ua, pR, Math.max(zc, uTop + 0.1)), V(ua, pR, zl), V(A(rr.position), pR, zl), V(A(rr.position), pR, ir.dims.h)];
+      pts = [V(ua, up, uTop), V(ua, up, Math.max(zc, uTop + 0.1)), V(ua, pR, Math.max(zc, uTop + 0.1)), V(ua, pR, zl), ...downToRack];
     } else {
       bump('no-row');
       continue;
