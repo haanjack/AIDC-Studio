@@ -88,7 +88,7 @@ export function deleteBlockReason(s: { online: boolean; admin: boolean; readOnly
 }
 
 /** Parse `{ code, suggestion, lock }` out of an api.ts error ("409 Conflict — {json}"). */
-export function apiErrorInfo(e: unknown): { status?: number; code?: string; suggestion?: string; holder?: string; message: string } {
+export function apiErrorInfo(e: unknown): { status?: number; code?: string; field?: string; suggestion?: string; holder?: string; message: string } {
   const message = e instanceof Error ? e.message : String(e);
   const status = Number(/^(\d{3})\b/.exec(message)?.[1]) || undefined;
   const body = (e as { body?: unknown })?.body;
@@ -107,6 +107,7 @@ export function apiErrorInfo(e: unknown): { status?: number; code?: string; sugg
   return {
     status,
     code: typeof json?.code === 'string' ? json.code : undefined,
+    field: typeof json?.field === 'string' ? json.field : undefined,
     suggestion: typeof json?.suggestion === 'string' ? json.suggestion : undefined,
     holder: typeof lock?.holder === 'string' ? lock.holder : undefined,
     message: typeof json?.error === 'string' ? json.error : message,

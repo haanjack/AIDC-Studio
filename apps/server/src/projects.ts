@@ -5,6 +5,7 @@
 //   GET    /api/projects                         → ProjectListEntry[] (newest first; trash excluded)
 //   POST   /api/projects                         { template?: 'reference'|'empty', name?, pods?, gpuRackCatalogId?, dryRun? } | Project
 //                                                → 201 Project | 200 Project (dryRun: not stored) | 400 {code} | 409 {code:'name-taken', suggestion}
+//   POST   /api/projects/import                  Project file → validated copy with a new project ID
 //   DELETE /api/projects/:id                     (x-aidc-lock when this client holds the lock) → 200 { trash: TrashManifest }
 //                                                | 404 | 409 {code:'locked', lock} | 400 {code:'last-project'}
 //   GET    /api/projects/trash                   → TrashManifest[] (newest first)
@@ -21,10 +22,10 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   cleanProjectName, createGpuExampleProject, findGpuExample, createShowcaseProject, createEmptyProject, createReferenceProject, createVendorSampleProject, isStandardsPresetId, PROJECT_NAME_MAX, PROJECT_TEMPLATE_IDS, PROJECT_TEMPLATE_NAMES, projectIdFor, projectNameError,
-  resolveCatalog, uniqueProjectName, withCatalog, type Project, type ProjectNameError, type ProjectTemplateId,
+  resolveCatalog, uniqueProjectName, validateProjectFile, withCatalog, type Project, type ProjectNameError, type ProjectTemplateId,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
 import { projectCatalogImageErrors } from './catalogStore.ts';
@@ -119,19 +120,26 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
   });
 
   // ─────────── create ───────────
-  app.post('/api/projects', async (req, reply) => {
+  async function createProject(req: FastifyRequest, reply: FastifyReply) {
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const importing = req.routeOptions.url === '/api/projects/import';
     const savedBy = userFromHeader(req.headers['x-aidc-user']);
     let project: Project;
     let requestedName: string | undefined;
     let defaultName = PROJECT_TEMPLATE_NAMES.reference;
     let source: string;
-    if (isProjectLike(body)) {
-      const imageErrs = projectCatalogImageErrors(body);
+    if (importing || Object.hasOwn(body, 'schemaVersion') || Object.hasOwn(body, 'halls') || Object.hasOwn(body, 'equipment')) {
+      const checked = validateProjectFile(body);
+      if ('field' in checked) return reply.code(400).send({ code: 'invalid-import', error: 'Invalid AIDC project file', field: checked.field });
+      project = checked.project;
+      const imageErrs = projectCatalogImageErrors(project);
       if (imageErrs.length) return reply.code(400).send({ code: 'invalid-image', error: 'invalid catalog extension image', details: imageErrs });
-      project = { ...body };
-      requestedName = body.name;
-      source = 'copy';
+      if (importing) {
+        const analysis = ctx.analyze(project);
+        if (!analysis.ok) return reply.code(422).send({ code: 'invalid-import', error: analysis.message });
+      }
+      requestedName = project.name;
+      source = importing ? 'file' : 'copy';
     } else {
       const template = (body.template ?? 'reference') as ProjectTemplateId;
       if (!PROJECT_TEMPLATE_IDS.includes(template)) return reply.code(400).send({ code: 'unknown-template', error: `unknown template: ${String(body.template)}` });
@@ -200,7 +208,9 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
     } finally {
       release();
     }
-  });
+  }
+  app.post('/api/projects', createProject);
+  app.post('/api/projects/import', createProject);
 
   // ─────────── recoverable delete ───────────
   app.delete<{ Params: { id: string } }>('/api/projects/:id', async (req, reply) => {

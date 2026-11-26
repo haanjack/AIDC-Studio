@@ -28,8 +28,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   diffProjectsDetailed, projectContentKey, resolveCatalog, withCatalog, type Project, type ProjectVersion,
   upgradeProject,
+  validateProjectFile,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
+import { projectCatalogImageErrors } from './catalogStore.ts';
 import { cleanDisplayName, headerString, lockManagerFor, userFromHeader } from './locks.ts';
 import { isProjectLike, isValidId } from './storage.ts';
 
@@ -251,6 +253,43 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
       const head = await ctx.store.get(id);
       const preRestore = head ? await recordVersion(ctx, head, { kind: 'pre-restore', savedBy, note: `before restoring ${vid}` }) : null;
       const project: Project = { ...snap, id, createdAt: head?.createdAt ?? snap.createdAt, updatedAt: new Date().toISOString() };
+      await ctx.store.put(project);
+      reply.header('etag', `"${project.updatedAt}"`);
+      return { project, preRestore };
+    } finally {
+      release();
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/restore-file', async (req, reply) => {
+    const { id } = req.params;
+    const checked = validateProjectFile(req.body);
+    if ('field' in checked) return reply.code(400).send({ code: 'invalid-import', error: 'Invalid AIDC project file', field: checked.field });
+    if (checked.project.id !== id) {
+      return reply.code(400).send({ code: 'invalid-import', error: 'The project file does not match the project being restored', field: 'id' });
+    }
+    const revisions = parseIfMatch(headerString(req.headers['if-match']));
+    if (!revisions || revisions.length !== 1 || !revisions[0] || revisions[0] === '*') {
+      return reply.code(428).send({ code: 'import-revision-required', error: 'Review the current project before restoring it' });
+    }
+    const release = await acquireMutex(`project:${id}`);
+    try {
+      const current = await ctx.store.get(id);
+      if (!current) return reply.code(404).send({ code: 'not-found', error: 'Project not found' });
+      if (revisions[0] !== current.updatedAt) {
+        return reply.code(412).send({ code: 'import-revision-changed', error: 'The saved project changed after the review' });
+      }
+      const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
+      if (!allowed.ok) return reply.code(423).send({ code: 'locked', error: `Project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
+      const project: Project = {
+        ...checked.project, id, name: current.name, createdAt: current.createdAt,
+        updatedAt: new Date(Math.max(Date.now(), (Date.parse(current.updatedAt) || 0) + 1)).toISOString(),
+      };
+      const imageErrors = projectCatalogImageErrors(project);
+      if (imageErrors.length) return reply.code(400).send({ code: 'invalid-image', error: 'Invalid catalog image in project file', details: imageErrors });
+      const analysis = ctx.analyze(project);
+      if (!analysis.ok) return reply.code(422).send({ code: 'invalid-import', error: analysis.message });
+      const preRestore = await recordVersion(ctx, current, { kind: 'pre-restore', savedBy: userFromHeader(req.headers['x-aidc-user']), note: 'Before restoring a project file' });
       await ctx.store.put(project);
       reply.header('etag', `"${project.updatedAt}"`);
       return { project, preRestore };

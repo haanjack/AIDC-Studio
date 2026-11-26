@@ -148,11 +148,23 @@ export const api = {
   listProjects: () => request<ProjectListItem[]>('/api/projects'),
   // T8: remember the server revision of every project read/written (If-Match on the next save); saves carry the lock token
   getProject: (id: string, signal?:AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`,{signal}).then((p) => (recordRev(p), p)),
+  inspectProject: (id: string, signal?: AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`, { signal }),
+  inspectProjectVersion: (id: string, version: string, signal?: AbortSignal) =>
+    request<Project>(`/api/projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}`, { signal }),
   createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000).then((p) => (recordRev(p), p)),
+  createProjectFile: (project: Project) =>
+    request<Project>('/api/projects/import', { method: 'POST', body: JSON.stringify(project) }, 120_000).then(p => (recordRev(p), p)),
   async saveProject(p: Project, baseRevision?: string | null) {
     await session.lockAcquisitions[p.id];
     const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id, baseRevision) });
+    recordRev(saved);
+    return saved;
+  },
+  async restoreProjectFile(project: Project, revision: string) {
+    const { project: saved } = await request<{ project: Project }>(`/api/projects/${encodeURIComponent(project.id)}/restore-file`, {
+      method: 'POST', headers: saveHeaders(project.id, revision), body: JSON.stringify(project),
+    }, 120_000);
     recordRev(saved);
     return saved;
   },

@@ -11,18 +11,19 @@ import { Icon } from './icons.tsx';
 export function HomeScreen() {
   const { t, date } = useI18n();
   const projects = useApp((s) => s.projects);
+  const browserCopies = useApp((s) => s.browserCopies);
   const online = useApp((s) => s.serverOnline);
   const linkedProjectMissing = useApp((s) => s.linkedProjectMissing);
   const recentIds = useApp((s) => s.recentProjectIds);
   const openProject = useApp((s) => s.openProject);
-  const importProjectFile = useApp((s) => s.importProjectFile);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
   const openDialog = useProjectDialog((s) => s.open);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const when = (iso?: string) => (iso ? date(iso) : '');
   const openOrder = new Map(recentIds.map((id,index)=>[id,index]));
-  const recent = [...projects].sort((a,b)=>
+  const browserIds = new Set(browserCopies.map(p => p.id));
+  const recent = [...browserCopies, ...(online ? projects.filter(p => !browserIds.has(p.id)) : [])].sort((a,b)=>
     (openOrder.get(a.id)??recentIds.length)-(openOrder.get(b.id)??recentIds.length) ||
     (b.savedAt??b.updatedAt??'').localeCompare(a.savedAt??a.updatedAt??'')
   ).slice(0,8);
@@ -46,16 +47,14 @@ export function HomeScreen() {
 
         <section aria-labelledby="home-recent">
           <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
-          {!online ? (
-            <p className="home-empty" role="status">{t('shell.home.recentOffline')}</p>
-          ) : recent.length === 0 ? (
-            <p className="home-empty">{t('shell.home.recentEmpty')}</p>
+          {recent.length === 0 ? (
+            <p className="home-empty">{t(online ? 'shell.home.recentEmpty' : 'shell.home.recentOffline')}</p>
           ) : (
             <div className="home-recent">
               {recent.map((p) => (
-                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} onClick={() => void openProject(p.id)}>
+                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={browserIds.has(p.id) || undefined} onClick={() => void openProject(p.id, { name: p.name })}>
                   <Icon name="docs" size={20} className="home-project-icon" />
-                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
+                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {browserIds.has(p.id) ? t('project.browserCopy') : t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
                   <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
                   <Icon name="chevron" size={16} className="home-card-arrow" />
                 </button>
@@ -88,7 +87,7 @@ export function HomeScreen() {
         <footer className="home-links">
           {dataDirSettings && <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'storage' })}><Icon name="save" size={15} />{t('shell.home.storage')}</button>}
           {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
-          <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importProjectFile(f); e.target.value = ''; }} />
+          <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
         </footer>
       </div>
     </main>

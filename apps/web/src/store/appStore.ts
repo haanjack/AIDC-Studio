@@ -1,7 +1,7 @@
 import {useRackDeviceFocus} from '../app/resourceNav.ts';
 import { create } from 'zustand';
 import {
-  addHall as addHallToProject, analyzeProject, createReferenceProject, defaultSpinePlacement, duplicateHall as duplicateHallInProject, removeHall as removeHallFromProject,
+  addHall as addHallToProject, analyzeProject, createReferenceProject, defaultSpinePlacement, duplicateHall as duplicateHallInProject, removeHall as removeHallFromProject, projectIdFor,
   renameHall as renameHallInProject, resolveCatalog, setActiveCatalog,
   type CatalogLibrary, type InferenceXBaseline, type GrowthPattern, type Locale, type NewHallOptions, type Project, type ProjectAnalysis, type SizingSuggestion,
   type ProjectLock, type ProjectVersion, type ProjectTemplateId, type GpuExampleId,
@@ -15,8 +15,11 @@ import type { ThermalMetrics, ThermalOptions, ThermalResult, ThermalWorkerReques
 import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey, captureExperiment, canonicalJSON, type ExperimentInputs } from '@aidc/thermal';
 import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } from '../viewer/index.ts';
 import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
-import { session } from '../app/session.ts';
-import { readProjectDraft, settleProjectDraft, writeProjectDraft } from '../app/projectDrafts.ts';
+import { recordRev, session } from '../app/session.ts';
+import {
+  listBrowserCopies, PROJECT_DRAFT_CHANGE, PROJECT_DRAFT_PREFIX, readCachedProject, readProjectDraft, readProjectDraftInfo,
+  settleProjectDraft, writeCachedProject, writeProjectDraft, type ProjectDraft,
+} from '../app/projectDrafts.ts';
 // v2-2 project management helpers (pure)
 import { apiErrorInfo, pickFallbackProject } from '../app/projectMenu.ts';
 import { resetHallViewCache } from '../app/hallViewCache.ts';
@@ -26,7 +29,7 @@ import type { CameraPose } from '../viewer/types.ts';
 
 export type NavigationMode = 'detailed' | 'compact';
 
-export type PageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'simulation' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
+export type PageId = 'overview' | 'workload' | 'architecture' | 'site' | 'layout' | 'power' | 'network' | 'cooling' | 'simulation' | 'comparison' | 'cost' | 'schedule' | 'drawings' | 'docs' | 'catalog';
 /** Application chrome theme. Drawing sheets and the 2D renderer keep their own paper/dark controls. */
 export type AppTheme = 'dark' | 'light';
 /** Single CameraPreset declaration lives in viewer/types.ts (S4); re-exported here for existing importers. */
@@ -76,6 +79,7 @@ export type AnalysisFocus = { equipmentId: string; view?: 'front' } | { pose: Pa
 
 export interface AppState {
   benchmarkBaseline?: InferenceXBaseline;
+  benchmarkRevision?: string;
   benchmarkImportAvailable: boolean;
   bootStatus:'loading'|'ready';
   projectLoading:{id:string;name:string}|null;
@@ -112,6 +116,7 @@ export interface AppState {
   previewProject: Project | null;
   previewAnalysis: ProjectAnalysis | null;
   projects: ProjectListItem[];
+  browserCopies: ProjectListItem[];
 
   init(linkedId?: string, invalidLink?: boolean): Promise<void>;
   refreshProjects(): Promise<void>;
@@ -142,7 +147,7 @@ export interface AppState {
   handleProjectGone(id: string): Promise<void>;
   /** false when the edit was blocked (read-only while someone else holds the edit lock) */
   update(mutator: (draft: Project) => void, opts?: { history?: boolean }): boolean;
-  replaceProject(p: Project, opts?: { restoreDraft?: boolean }): void;
+  replaceProject(p: Project, opts?: { draft?: ProjectDraft }): void;
   undo(): void;
   redo(): void;
   runAnalysis(): void;
@@ -168,8 +173,8 @@ export interface AppState {
   removeThermalScenario(id: string): void;
   notify(text: string, kind?: 'info' | 'error' | 'ok'): void;
   setHome(atHome: boolean): void;
-  /** open a project JSON exported earlier (Docs panel export) — replaces the open project and saves it server-side */
-  importProjectFile(file: File): Promise<void>;
+  /** Create an independent copy, or restore a previously reviewed server revision from a project file. */
+  importProject(project: Project, options: { name: string } | { revision: string }): Promise<ProjectActionResult>;
   setPreviewProject(p: Project | null, analysis?: ProjectAnalysis | null): void;
   // v2 project fields (DECISIONS-v2 #1, #10)
   /** deliverable language written to project.locale (default 'en') */
@@ -263,7 +268,6 @@ function setLibraryCache(lib: CatalogLibrary) {
   libraryCache.cables = (lib.cables ?? []).map((c) => ({ ...c, origin: 'library' as const }));
 }
 
-const LOCAL_KEY = 'aidc:project';
 const PANEL_COLLAPSED_KEY = 'aidc:panelCollapsed';
 const THEME_KEY = 'aidc:theme';
 const NAVIGATION_MODE_KEY = 'aidc:navigationMode';
@@ -287,6 +291,13 @@ const HISTORY_LIMIT = 60;
 let analysisTimer: ReturnType<typeof setTimeout> | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 const pendingSaves = new Map<string, { project: Project; task: Promise<void> }>();
+let browserCopyListRevision = 0;
+
+async function refreshBrowserCopies(): Promise<void> {
+  const revision = ++browserCopyListRevision;
+  const browserCopies = await listBrowserCopies();
+  if (revision === browserCopyListRevision) useApp.setState({ browserCopies });
+}
 /** re-analyse soon and autosave after 1.5 s of quiet — shared by update, undo and redo (fix v2 2차: undo / redo never saved) */
 function scheduleSave(get: () => AppState) {
   clearTimeout(analysisTimer);
@@ -306,7 +317,7 @@ function refreshBenchmarkBaseline(): Promise<void> | undefined {
     if (!baseline) return;
     const next = Object.keys(baseline.datasets).length ? baseline : undefined;
     if (!next && !useApp.getState().benchmarkBaseline) return;
-    useApp.setState({ benchmarkBaseline: next });
+    useApp.setState({ benchmarkBaseline: next, benchmarkRevision: next ? revision : undefined });
     useApp.getState().runAnalysis();
   }).catch(() => {
     // A connection failure leaves the current snapshot usable until the next check.
@@ -344,7 +355,15 @@ function projectAdminBlocked(get: () => AppState): ProjectActionResult | null {
 }
 function projectActionError(e: unknown): ProjectActionResult {
   const info = apiErrorInfo(e);
-  return { ok: false, code: info.code, message: info.message, suggestion: info.suggestion, holder: info.holder };
+  const message = info.code === 'invalid-import' && info.field
+    ? info.field === '$' ? tUi('docs.project.notProject') : tUi('project.import.invalidField', { field: info.field })
+    : info.message;
+  return { ok: false, code: info.code, message, suggestion: info.suggestion, holder: info.holder };
+}
+
+function samePublishedCopy(draft: Project, saved: Project): boolean {
+  const comparable = ({ updatedAt, name, ...design }: Project) => design;
+  return draft.createdAt === saved.createdAt && canonicalJSON(comparable(draft)) === canonicalJSON(comparable(saved));
 }
 
 function safeLocal<T>(fn: () => T, fallback: T): T {
@@ -421,6 +440,7 @@ export const useApp = create<AppState>((set, get) => ({
   previewProject: null,
   previewAnalysis: null,
   projects: [],
+  browserCopies: [],
   recentProjectIds: readRecentProjectIds(),
   projectAdmin: false,
   benchmarkImportAvailable: false,
@@ -450,15 +470,19 @@ export const useApp = create<AppState>((set, get) => ({
       set({ atHome: false,projectLoading:null,recentProjectIds:recordRecentProject(id,get().recentProjectIds) });
       return;
     }
-    set({projectLoading:{id,name:opts?.name??get().projects.find(p=>p.id===id)?.name??id},analysis3dOpen:false});
+    const name = opts?.name ?? get().browserCopies.find(p => p.id === id)?.name ?? get().projects.find(p => p.id === id)?.name ?? id;
+    set({ projectLoading: { id, name }, analysis3dOpen: false });
     try {
-      const p = await api.getProject(id,projectOpenAbort.signal);
+      const draft = await readProjectDraft(id);
+      if (revision !== projectOpenRevision) return;
+      const browserCopy = draft?.pendingCreation && (!get().serverOnline || !get().projects.some(p => p.id === id)) ? draft.project : undefined;
+      const p = browserCopy ?? await api.getProject(id,projectOpenAbort.signal);
       if(revision!==projectOpenRevision)return;
       // v2-2: flush only real edits (a clean read-only project would otherwise PUT → 423 → conflict copy); never a deleted project
       if (!opts?.skipSave && get().dirty) await get().save();
       if(revision!==projectOpenRevision)return;
       if (!opts?.skipSave && get().dirty && get().saveStatus !== 'browser') throw new Error(tUi('shell.loading.saveRequired'));
-      get().replaceProject(p, { restoreDraft: true });
+      get().replaceProject(p, { draft });
       void get().refreshProjects();
     } catch (e) {
       if(revision!==projectOpenRevision)return;
@@ -471,7 +495,7 @@ export const useApp = create<AppState>((set, get) => ({
   async init(linkedId, invalidLink) {
     if (initStarted) return; // StrictMode double-invokes effects in dev
     initStarted = true;
-    const online = await api.health();
+    const [online] = await Promise.all([api.health(), refreshBrowserCopies()]);
     set({ serverOnline: online });
     if (online) {
       refreshBenchmarkBaseline();
@@ -484,10 +508,10 @@ export const useApp = create<AppState>((set, get) => ({
     void get().loadLibrary();
     let project: Project | null = null;
     const requestedId = invalidLink ? null : linkedId ?? safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
-    const localProject = () => {
-      const draft = requestedId ? readProjectDraft(requestedId) : undefined;
+    const draft = requestedId ? await readProjectDraft(requestedId) : undefined;
+    const localProject = async () => {
       if (draft) return draft.project;
-      const cached = safeLocal(() => JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null') as Project | null, null);
+      const cached = await readCachedProject();
       return cached && (!requestedId || cached.id === requestedId) ? cached : null;
     };
     if (!invalidLink && online) {
@@ -495,12 +519,14 @@ export const useApp = create<AppState>((set, get) => ({
         if (requestedId) project = await api.getProject(requestedId);
       } catch (e) {
         if (apiErrorInfo(e).status !== 404) {
-          project = localProject();
+          project = await localProject();
           get().notify(tUi('shell.toast.serverLoadFailed', { msg: (e as Error).message }), 'error');
+        } else if (!linkedId && requestedId) {
+          if (draft?.pendingCreation) project = draft.project;
         }
       }
-    } else if (!invalidLink) project = localProject();
-    if (project) get().replaceProject(project, { restoreDraft: true });
+    } else if (!invalidLink) project = await localProject();
+    if (project) get().replaceProject(project, { draft });
     else {
       set({ atHome: true, linkedProjectMissing: !!linkedId || !!invalidLink });
       get().runAnalysis();
@@ -515,7 +541,7 @@ export const useApp = create<AppState>((set, get) => ({
     resetHallViewCache();
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
-    const draft = opts?.restoreDraft ? readProjectDraft(loaded.id) : undefined;
+    const draft = opts?.draft;
     const normalized = normalizeLoadedProject(upgradeProject(draft?.project ?? loaded));
     const p = normalized.planning ? normalized : {...normalized,planning:{mode:'reference' as const}};
     const hallId = p.halls.find((h) => h.id === get().hallId)?.id ?? p.halls[0]?.id ?? '';
@@ -548,15 +574,42 @@ export const useApp = create<AppState>((set, get) => ({
     set({ atHome });
   },
 
-  async importProjectFile(file) {
+  async importProject(fileProject, options) {
+    if (projectOpBusy || get().projectLoading) return { ok: false, message: tUi('project.busy') };
+    projectOpBusy = true;
+    const restore = 'revision' in options;
     try {
-      const p = JSON.parse(await file.text()) as Project;
-      if (p.schemaVersion !== 1 || !Array.isArray(p.halls)) throw new Error(tUi('docs.project.notProject'));
-      get().replaceProject(p);
-      if (get().serverOnline) await api.saveProject(p).catch(() => api.createProject(p));
-      get().notify(tUi('docs.project.loaded', { name: p.name }), 'ok');
-    } catch (e) {
-      get().notify((e as Error).message, 'error');
+      if (restore && (await readProjectDraftInfo(fileProject.id) || (get().project.id === fileProject.id && get().dirty))) {
+        return { ok: false, message: tUi('project.import.saveFirst') };
+      }
+      if (get().dirty) await get().save();
+      if (get().dirty && get().saveStatus !== 'browser') return { ok: false, message: tUi('shell.loading.saveRequired') };
+
+      const previous = get().project;
+      if (restore && !get().serverOnline) return { ok: false, message: tUi('project.offlineTitle') };
+      if (!restore && !get().serverOnline) {
+        const now = new Date().toISOString();
+        const copy = { ...fileProject, id: projectIdFor('import'), name: options.name, createdAt: now, updatedAt: now };
+        const draft = await writeProjectDraft(copy, null, true);
+        if (!draft) return { ok: false, message: tUi('project.import.noBrowserStorage') };
+        await refreshBrowserCopies();
+        get().replaceProject(copy, { draft });
+        get().notify(tUi('project.import.browserCopy', { name: copy.name }), 'info');
+        return { ok: true, id: copy.id };
+      }
+
+      const saved = restore
+        ? await api.restoreProjectFile(fileProject, options.revision)
+        : await api.createProjectFile({ ...fileProject, name: options.name });
+      const opened = get().project === previous;
+      if (opened) get().replaceProject(saved);
+      void get().refreshProjects();
+      get().notify(tUi(restore ? 'project.import.restored' : opened ? 'docs.project.loaded' : 'project.toast.copySaved', { name: saved.name }), 'ok');
+      return { ok: true, id: saved.id };
+    } catch (error) {
+      return projectActionError(error);
+    } finally {
+      projectOpBusy = false;
     }
   },
 
@@ -646,26 +699,49 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
     clearTimeout(saveTimer);
-    const previousDraft = readProjectDraft(p.id);
-    const baseRevision = previousDraft ? previousDraft.baseRevision : session.baseRev[p.id] ?? null;
-    const savedAttempt = writeProjectDraft(p, baseRevision);
-    const setLocal = () => {
-      if (get().project === p) set({ dirty: true, saveStatus: savedAttempt ? 'browser' : 'failed' });
-    };
     const task = (async () => {
+      const previousDraft = await readProjectDraftInfo(p.id);
+      const baseRevision = previousDraft ? previousDraft.baseRevision : session.baseRev[p.id] ?? null;
+      const savedAttempt = (await writeProjectDraft(p, baseRevision, previousDraft?.pendingCreation))?.savedAttempt;
+      if (previousDraft?.pendingCreation) void refreshBrowserCopies();
+      const setLocal = () => {
+        if (get().project === p) set({ dirty: true, saveStatus: savedAttempt ? 'browser' : 'failed' });
+      };
       if (!get().serverOnline) {
         if (!await api.health()) { setLocal(); return; }
         set({ serverOnline: true });
         set(await serverFeatures());
-        void get().refreshProjects();
+        if (!previousDraft?.pendingCreation) void get().refreshProjects();
         refreshBenchmarkBaseline();
       }
       try {
-        const saved = await api.saveProject(p, baseRevision);
+        const saved = await api.saveProject(p, baseRevision).catch(error => {
+          const info = apiErrorInfo(error);
+          if (!previousDraft?.pendingCreation || info.code !== 'name-taken' || !info.suggestion) throw error;
+          return api.saveProject({ ...p, name: info.suggestion }, null);
+        }).catch(async error => {
+          if (!previousDraft?.pendingCreation || apiErrorInfo(error).code !== 'if-match-required') throw error;
+          // A lost response can leave a published copy and its original browser draft under the same ID.
+          const published = await api.inspectProject(p.id).catch(() => undefined);
+          if (!published || !samePublishedCopy(p, published)) throw error;
+          recordRev(published);
+          return published;
+        });
         const { project: current, dirty } = get();
-        settleProjectDraft(p, savedAttempt, dirty && current.id === p.id && current !== p ? { project: current, baseRevision: saved.updatedAt } : undefined);
-        if (current.id === p.id) safeLocal(() => localStorage.setItem(LOCAL_KEY, JSON.stringify(saved)), undefined);
-        if (current === p) set({ dirty: false, saveStatus: 'idle', savedAt: new Date().toISOString() });
+        const opened = current.id === p.id;
+        const renamed = opened && current.name === p.name && saved.name !== p.name ? { ...current, name: saved.name } : current;
+        await settleProjectDraft(p, savedAttempt, dirty && opened && current !== p ? { project: renamed, baseRevision: saved.updatedAt } : undefined);
+        if (previousDraft?.pendingCreation) {
+          set(state => ({ projects: [
+            { id: saved.id, name: saved.name, updatedAt: saved.updatedAt, halls: saved.halls.length },
+            ...state.projects.filter(project => project.id !== saved.id),
+          ] }));
+          await refreshBrowserCopies();
+          void get().refreshProjects();
+        }
+        if (opened && get().project.id === p.id) await writeCachedProject(saved);
+        if (get().project === p) set({ project: renamed, dirty: false, saveStatus: 'idle', savedAt: new Date().toISOString() });
+        else if (renamed !== current && get().project === current) set({ project: renamed });
       } catch (e) {
         setLocal();
         if (storeHooks.onSaveError?.(e as Error, p)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
@@ -1239,6 +1315,10 @@ declare global {
 if (typeof window !== 'undefined') {
   window.__aidcApp = useApp;
   window.addEventListener('focus', refreshBenchmarkBaseline);
+  window.addEventListener('focus', () => void refreshBrowserCopies());
+  window.addEventListener('storage', event => {
+    if (event.key === null || event.key === PROJECT_DRAFT_CHANGE || event.key.startsWith(PROJECT_DRAFT_PREFIX)) void refreshBrowserCopies();
+  });
   window.addEventListener('online', () => {
     const state = useApp.getState();
     if (state.dirty && state.saveStatus === 'browser') void state.save();

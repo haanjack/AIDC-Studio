@@ -1,4 +1,6 @@
 export * from './model/types.ts';
+export * from './model/projectFile.ts';
+export * from './planning/designComparison.ts';
 export * from './model/geometry.ts';
 export * from './catalog/catalog.ts';
 export * from './catalog/registry.ts';

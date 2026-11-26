@@ -508,6 +508,9 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 /* ── v2-2 project management: project select + dialogs ── */
 .topbar > .topbar-project select { width: 100%; text-overflow: ellipsis; }
 .modal.project-modal { width: 480px; }
+.project-modal[data-project-dialog="import"] > p { margin: 0; }
+.project-import-review { align-self: flex-start; }
+.project-import-changes { margin: 8px 0 14px; padding-inline-start: 20px; }
 /* storage dialog: stacked fields — the path shown must wrap, not push the grid wider than the modal */
 .modal.storage-modal .field { grid-template-columns: 1fr; gap: 4px; }
 .project-storage-path { display: block; max-width: 100%; overflow-wrap: anywhere; word-break: break-all; font-size: 12.5px; user-select: all; }

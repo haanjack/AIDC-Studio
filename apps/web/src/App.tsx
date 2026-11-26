@@ -11,6 +11,7 @@ import { NetworkPanel } from './panels/NetworkPanel.tsx';
 import { WorkloadPanel } from './panels/WorkloadPanel.tsx';
 import {ScalableUnitWorkspace} from './panels/ScalableUnitWorkspace.tsx';
 import {SimulationWorkspace} from './panels/SimulationWorkspace.tsx';
+import { DesignComparison } from './panels/DesignComparison.tsx';
 import {ReportsWorkspace} from './panels/ReportsWorkspace.tsx';
 import { SchedulePanel } from './panels/SchedulePanel.tsx';
 import { DocsPanel } from './panels/DocsPanel.tsx';
@@ -44,15 +45,15 @@ const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: st
   [
     ['overview', () => <OverviewPanel />], ['architecture', () => <ScalableUnitWorkspace />], ['site', () => <SitePanel />],
     ['layout', () => <LayoutPanel />], ['workload', () => <WorkloadPanel />], ['power', () => <PowerPanel />], ['network', () => <NetworkPanel />], ['cooling', () => <CoolingPanel />],
-    ['simulation', () => <SimulationWorkspace />], ['cost', () => <ReportsWorkspace />], ['schedule', () => <SchedulePanel />], ['drawings', () => <DrawingsPanel />], ['docs', () => <DocsPanel />],
+    ['simulation', () => <SimulationWorkspace />], ['comparison', () => <DesignComparison />], ['cost', () => <ReportsWorkspace />], ['schedule', () => <SchedulePanel />], ['drawings', () => <DrawingsPanel />], ['docs', () => <DocsPanel />],
     ['catalog', () => <CatalogPanel />],
   ] as [PageId, () => ReactNode][]
 ).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: (id==='simulation'?'workload':id) as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
 
 const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
-const NARROW_NAV_LABELS: PageId[] = ['architecture', 'site', 'power', 'network', 'cooling', 'cost', 'docs', 'catalog'];
+const NARROW_NAV_LABELS: PageId[] = ['architecture', 'site', 'power', 'network', 'cooling', 'comparison', 'cost', 'docs', 'catalog'];
 const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'overview', architecture: 'configuration', simulation: 'simulation', cost: 'results', catalog: 'library' };
-const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed' };
+const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed' | 'comparison'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed', comparison: 'comparison' };
 
 // Remember panel width and 2D visibility per page.
 const PANEL_W_KEY = (p: PageId) => `aidc:panelW:${p}`;
@@ -139,6 +140,7 @@ export function App() {
   const lastWidth = useRef(0);
   const dragging = useRef(false);
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0];
+  const comparingDesigns = page === 'comparison';
   const activeHallIndex = Math.max(0, project.halls.findIndex((hall) => hall.id === hallId));
 
   useEffect(()=>{s.view2d.set({theme:theme==='dark'?'dark':'paper'});},[theme]);
@@ -278,8 +280,8 @@ export function App() {
 
       {s.projectLoading && <div className="project-loading" role="status" data-project-loading><strong>{t('shell.loading.project', {name:s.projectLoading.name})}</strong><span>{t('shell.loading.wait')}</span></div>}
       {s.atHome ? <HomeScreen /> : (
-      <div className={`main ${panelWide && !s.panelCollapsed ? 'wide' : ''} ${s.panelCollapsed ? 'collapsed' : ''}`}>
-        <PanelCollapseHandle />
+      <div className={`main ${comparingDesigns || (panelWide && !s.panelCollapsed) ? 'wide' : ''} ${!comparingDesigns && s.panelCollapsed ? 'collapsed' : ''}`}>
+        {!comparingDesigns && <PanelCollapseHandle />}
         <nav className="nav" aria-label={t('shell.nav.aria')}>
           {PAGES.map((p) => <Fragment key={p.id}>
             {NAV_GROUPS[p.id] && <div className="nav-group" data-nav-group={NAV_GROUPS[p.id]}>{t(`shell.nav.group.${NAV_GROUPS[p.id]}`)}</div>}
@@ -295,25 +297,25 @@ export function App() {
 
         <HallTabs />
         <div className="hall-workspace-content" id="hall-workspace-content" role="tabpanel" aria-labelledby={`hall-tab-${activeHallIndex}`}>
-          <section className="panel" style={panelWide ? undefined : { width: panelWidth }}>
+          <section className="panel" style={panelWide || comparingDesigns ? undefined : { width: panelWidth }}>
             <div className="panel-head">
               <div style={{ minWidth: 0 }}>
                 <h1>{t(current.title)}</h1>
-                <div className="sub">{t(current.sub)}</div>
+                {!comparingDesigns && <div className="sub">{t(current.sub)}</div>}
                 <div className="panel-scope">{t(`shell.scope.${PANEL_SCOPE[page] ?? 'project'}`, { name: project.halls[activeHallIndex]?.name ?? '' })}</div>
               </div>
               <span className="spacer" style={{ flex: 1 }} />
-              <PanelCollapseButton />
+              {!comparingDesigns && <><PanelCollapseButton />
               <button className="btn ghost sm" onClick={() => { if (narrow) { s.setPanelCollapsed(true); return; } writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}>
                 <Icon name={narrow || panelWide ? 'layout' : 'expand'} size={15} />{t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
-              </button>
+              </button></>}
             </div>
             {/* polish v2 2차: read-only while another holder has the edit lock — navigation, view toggles, downloads and the assistant stay usable */}
             <div key={page} className="panel-body" data-fill={current.bodyMode === 'fill' ? '' : undefined}>
               <ReadOnlyBanner />
               <ReadOnlyFieldset readOnly={readOnly && page !== 'drawings'}>{current.render()}</ReadOnlyFieldset>
             </div>
-            <div
+            {!comparingDesigns && <div
               className="panel-resize"
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
@@ -324,10 +326,10 @@ export function App() {
                 lastWidth.current = 0;
                 document.body.dataset.panelResizing = '';
               }}
-            />
+            />}
           </section>
 
-          {!analysis3dOpen && (!panelWide || s.panelCollapsed) && (
+          {!comparingDesigns && !analysis3dOpen && (!panelWide || s.panelCollapsed) && (
             <section className="viewport" data-workspace-plan>
               <ViewportPanes field={null} fieldAnchor={undefined} />
               <ViewportToolbar />
