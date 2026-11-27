@@ -1,12 +1,14 @@
 # AIDC Studio
 
-**AI 데이터센터를 설계하고 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 배치하고 전력·냉각·네트워크를 구성한 뒤 배치한 장비에서 워크로드를 실행한다고 가정해 용량과 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행할 수 있습니다.
+**AI 데이터센터 설계를 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 놓고 전력·냉각·네트워크를 연결합니다. 이 설계에서 워크로드를 실행한다고 가정해 필요한 용량과 예상 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행합니다.
 
 [English](README.md) · [0.1.8 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.8) · [0.1.8에서 달라진 점](#018에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
+[![CDU 정비 리허설에서 가용 GPU, 랙 환수온도, 작업 대기 시간을 확인한 v0.1.8 화면](docs/images/v0.1.8-rehearsal-ko.png)](docs/media/v0.1.8-walkthrough-ko.mp4)
 
-영상에서 AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72, Vera Rubin NVL72의 랙 전면을 같은 카메라 구도로 비교합니다. AMD Instinct MI355X 512 GPU를 상면에 배치한 뒤 DeepSeek-R1 추론 성능과 전력·열수지를 계산합니다. 수랭 배관의 유량을 보고, 0.2 m CFD-lite 격자로 계산한 공기 온도 단면과 기류 입자를 살펴봅니다.
+GB300 랙 검색부터 케이블 CSV 다운로드, CDU 정비와 작업 대기열 비교까지 순서대로 볼 수 있습니다. [v0.1.8 설명 영상](docs/media/v0.1.8-walkthrough-ko.mp4)
+
+3D 데모에서는 AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72, Vera Rubin NVL72 랙을 같은 구도로 비교합니다. AMD Instinct MI355X 512 GPU 상면에서 DeepSeek-R1 추론을 시뮬레이션한 뒤 전력·열수지와 수랭 배관의 유량을 확인합니다. 공기 온도 단면과 기류 입자는 0.2 m CFD-lite 격자로 계산했습니다. [3D 배치와 냉각 해석 영상](https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7)
 
 | 공기 온도 분포 (CFD-lite 0.2 m 격자) | 수랭 배관망 유량 |
 | --- | --- |
@@ -37,10 +39,10 @@ https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
 ## 0.1.8에서 달라진 점
 
-- **정비 리허설.** CDU를 정지한 뒤 복구하기까지 냉각 상태, 사용 가능한 GPU와 작업 대기열을 확인합니다.
-- **검색.** 장비와 케이블을 모델·제조사·종류·속도로 찾습니다. 내보내기 파일은 이름과 형식으로 검색하고, 비용 BOM은 품목별로 살펴볼 수 있습니다.
-- **워크로드·인수시험 검증.** 추론 배치와 측정 결과를 비교하고, 학습 대역폭과 저장장치 요구량을 추정합니다. 인수시험 결과를 프로젝트에 가져올 수 있습니다.
-- **업데이트 확인.** 설정의 정보 화면에서 현재 버전과 배포판에 맞는 최신 다운로드를 확인합니다.
+- **정비 리허설.** 정지할 CDU와 정지 시간을 고릅니다. 복구까지 랙 환수온도와 가용 GPU가 어떻게 바뀌는지 확인합니다. 작업별 대기 시간도 비교합니다. [예시 따라 하기](docs/guides/USER-MANUAL.ko.md#cdu-정비-리허설-실행)
+- **검색.** 장비 카탈로그에 `GB-300 NVIDIA`, 케이블 탭에 `400G DAC`를 입력해 보세요. **문서·내보내기**에서 `케이블 CSV`를 검색하면 다운로드 버튼이 표시됩니다. 비용 BOM에서도 품목명으로 검색할 수 있습니다.
+- **워크로드·인수시험 검증.** 추론 배치와 측정 이력을 살펴보고 학습 대역폭과 저장장치 요구량을 추정합니다. 인수시험 결과를 프로젝트에 가져올 수 있습니다.
+- **업데이트 확인.** **설정 → 앱 정보**에서 설치 버전을 보고 현재 배포판에 맞는 다운로드를 확인합니다.
 
 ## 설치와 실행
 
@@ -69,7 +71,7 @@ npm run server
 
 ## 문서
 
-- **사용하기** · [사용 설명서](docs/guides/USER-MANUAL.ko.md) · [기능 가이드](docs/guides/USER-MANUAL-FEATURES.ko.md) · [설계 흐름](docs/guides/DESIGN-WORKFLOW.ko.md)
+- **사용하기** · [사용 설명서](docs/guides/USER-MANUAL.ko.md) · [기능별 안내](docs/guides/USER-MANUAL-FEATURES.ko.md) · [레퍼런스](docs/guides/USER-MANUAL-REFERENCE.ko.md) · [설계 흐름](docs/guides/DESIGN-WORKFLOW.ko.md)
 - **계산 근거 읽기** · [수랭 배관망](docs/guides/LIQUID-COOLING-MODEL.ko.md) · [전력·열수지](docs/guides/ENERGY-THERMAL-STUDY.ko.md) · [추론 벤치마크 연결](docs/INFERENCE-BENCHMARKS.md)
 - **배포 및 연동** · [배포판 안내](tools/release/README-RELEASE.md) · [내보내기 스키마](packages/core/src/export/SCHEMA.md)
 

@@ -1,11 +1,11 @@
 # AIDC Studio user manual
 
-Start with an example project, change the layout and workload, and review the results. Open **Home → Tutorial** for a guided first project with two AMD Instinct MI355X racks. **? → User manual** opens the walkthrough below. [Design workflow and modelling scope](DESIGN-WORKFLOW.ko.md)
+Start with an example project and see what changes when you adjust its layout or workload. **Home → Tutorial** walks you through an AMD Instinct MI355X design with two racks. You can also keep these instructions open in the app under **? → User manual**. [Design workflow and modelling scope](DESIGN-WORKFLOW.ko.md)
 
 ## 1. Open an example project
 
 1. Click the **AIDC Studio** logo to go Home, then choose **Example project**.
-2. Select a **GPU model** and **GPU count**. Check the server and rack counts and follow the source link to see the basis for the sample. Use the 72-GPU GB300 NVL72 project for this walkthrough.
+2. Choose **GB300 NVL72** and **72 GPU** for this walkthrough. Review the server and rack counts before creating the project. The source link lists the reference design.
 3. Name and create the project. To continue an existing design, choose **Recent projects** or **Open project file**.
 4. Check the project name in the top bar and select a **Data halls** tab that contains equipment.
 
@@ -25,8 +25,16 @@ Change the app and manual language under **Settings → General → Screen langu
 3. Open **Simulations → Power failures and operations**. Compare a utility-feed loss with normal operation, then open the power paths in 3D.
 4. Open **Simulations → Air and temperature**. Check the hall name and run the solver. Review rack inlet temperatures and convergence before opening the thermal field in 3D. The simulation menu also contains the liquid flow and power-and-heat studies.
 
+### Rehearse a CDU outage
+
+1. Open a separate **AMD Instinct MI355X** example with **128 GPU**. Choose its hall, then open **Simulations → Power failures and operations → Outage and maintenance rehearsal**.
+2. Check the CDU, outage duration and recovery settings. Click **Add example jobs** to include two jobs in the comparison, then choose **Run rehearsal**.
+3. Read the GPU capacity and return temperature charts. Scroll to the job results to compare wait times under normal operation and during the outage. Use **Results JSON** to keep the inputs and time series.
+
+[Watch the walkthrough recorded in v0.1.8](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/v0.1.8-walkthrough-en.mp4)
+
 ## 4. Save and export
 
 1. Use **Back** to return to the workspace and check **Overview** for errors or warnings. Click **Save project** in the top bar.
-2. Find engineering sheets in **Drawings** and reports or deployment ZIPs in **Documents**. Set output language and drawing units under **Settings → Project**.
+2. Open **Documents** and type `cable CSV` into **Search deliverables**. Click **CSV** beside the cable schedule. Use **Drawings** for engineering sheets and **Settings → Project** for the output language and drawing units. [Cable CSV search example](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-exports-en.png)
 3. To keep a separate editable copy, use **Save project JSON**. You can load the downloaded `.aidc.json` with **Open project file** on Home.

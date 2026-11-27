@@ -1,12 +1,14 @@
 # AIDC Studio
 
-**An open-source design simulator for AI data centres.** Lay out GPU clusters, connect their power, cooling and network systems, and see how the design holds up under a workload. AIDC Studio runs in a browser or as an Electron desktop app.
+**An open-source design simulator for AI data centres.** Lay out GPU racks and connect their power, cooling and network systems. Add a workload to estimate how much capacity the design needs and how it might perform. Open AIDC Studio in a browser or use the Electron desktop app.
 
 [한국어](README.ko.md) · [Download v0.1.8](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.8) · [What's new](#whats-new-in-018) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
+[![CDU rehearsal in AIDC Studio showing GPU availability, coolant return temperature and job wait times](docs/images/v0.1.8-rehearsal-en.png)](docs/media/v0.1.8-walkthrough-en.mp4)
 
-The demo compares AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72 and Vera Rubin NVL72 at a fixed camera angle. It follows an AMD Instinct MI355X hall from a 512-GPU layout through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers.
+The walkthrough follows a GB300 rack search, a cable CSV download, and a CDU outage. The final screen compares job waits with and without the outage. [Watch the v0.1.8 walkthrough](docs/media/v0.1.8-walkthrough-en.mp4)
+
+The layout demo compares AMD Instinct MI355X, AMD Helios, NVIDIA DGX B300, GB300 NVL72 and Vera Rubin NVL72 from the same camera angle. It follows a 512-GPU AMD Instinct MI355X hall through DeepSeek-R1 inference, power and heat balance, coolant flow, and 0.2 m CFD-lite temperature slices and airflow tracers. [Watch the layout and cooling demo](https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7)
 
 | Air temperature (0.2 m CFD-lite grid) | Liquid cooling hydraulics |
 | --- | --- |
@@ -37,10 +39,10 @@ Open **Tutorial** on Home for a guided MI355X exercise, or select **Example proj
 
 ## What's new in 0.1.8
 
-- **Maintenance rehearsal.** Rehearse taking a CDU offline and track cooling, available GPUs, and waiting jobs through recovery.
-- **Search.** Find equipment and cables by model, vendor, category, or speed. Find export files by name and format, and filter the cost BOM by item.
-- **Workload and acceptance checks.** Compare inference placement and measured trials, review training bandwidth and storage estimates, and import acceptance results for the current design.
-- **Updates.** Settings → About shows the installed version and links to the latest packages for your edition.
+- **Maintenance rehearsal.** Choose a CDU and an outage duration. Follow rack return temperatures and available GPUs through recovery, then check how long each job waits. [Run the example](docs/guides/USER-MANUAL.md#rehearse-a-cdu-outage)
+- **Search.** Enter `GB-300 NVIDIA` in **Catalog** or `400G DAC` on the **Cables** tab. In **Documents**, search for `cable CSV` to find the download. The cost BOM has its own item search.
+- **Workload and acceptance checks.** Review inference placement and measurement history, estimate training bandwidth and storage, and import acceptance results into the project.
+- **Updates.** Open **Settings → About** to see the installed version and look for a newer package for your edition.
 
 ## Get started
 

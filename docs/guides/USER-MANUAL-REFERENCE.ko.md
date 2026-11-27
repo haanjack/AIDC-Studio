@@ -12,9 +12,9 @@
 
 예시 프로젝트에서 GPU 모델을 고르면 해당 제조사 자료에 맞는 수량이 표시됩니다. 선택한 GPU 수에 따라 서버와 컴퓨트 랙 수가 계산됩니다.
 
-- **GB300 NVL72**는 72·144·288·576 GPU를 선택합니다. 각각 1·2·4·8랙입니다. [NVIDIA NVL72 AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html)
+- **GB300 NVL72**에서는 72·144·288·576 GPU를 선택할 수 있습니다. 각각 1·2·4·8랙입니다. [NVIDIA NVL72 AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html)
 - **DGX B300**은 8 GPU 서버 한 대부터 시작할 수 있습니다. 32 GPU는 4서버를 넣은 랙 하나입니다. AC 전원·Quantum-X800 SuperPOD의 1 SU는 72서버·576 GPU이며 1,152 GPU와 2,304 GPU도 선택할 수 있습니다. [NVIDIA DGX B300 AC SuperPOD](https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html)
-- **MI355X**는 서버당 8 GPU이며 8·128·256·512·1,024·2,048 GPU를 선택합니다. 수량은 MI3XX 네트워크 레퍼런스의 노드 및 클러스터 예시를 따릅니다. [AMD Instinct MI3XX Reference Design](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples)
+- **MI355X**는 서버당 8 GPU입니다. 예시 프로젝트에서는 8·128·256·512·1,024·2,048 GPU를 선택할 수 있습니다. 수량은 MI3XX 네트워크 레퍼런스의 노드 및 클러스터 예시를 따릅니다. [AMD Instinct MI3XX Reference Design](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples)
 
 DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인이 반영됩니다. 홀의 통로·지원 설비·워크로드 요청량은 시뮬레이션 입력값입니다. 생성한 프로젝트의 설계 메모에도 선택한 규모와 출처가 저장됩니다.
 
@@ -29,15 +29,16 @@ DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인�
 
 - **kW·MW** · 장비나 시설에 필요한 유효 전력입니다. **MVA**는 수전에서 비교하는 피상 전력입니다.
 - **PUE** · 시설 전체 전력을 IT 전력으로 나눈 값입니다. 전력과 냉각 조건을 바꾸면 시설 부하와 함께 달라집니다.
-- **랙 흡기 최대 온도** · 열 해석에서 랙 흡기 면에 계산된 최대 온도입니다. 선택한 홀과 해석 조건, 수렴 상태를 함께 확인합니다.
+- **랙 흡기 최대 온도** · 열 해석으로 계산한 랙 흡기 면의 최대 온도입니다. 선택한 홀과 해석 조건, 수렴 상태를 함께 확인합니다.
 - **HBM 적합성** · 가중치, KV 캐시 등 GPU에 필요한 메모리 추정값과 사용 가능한 HBM을 비교합니다.
 - **필요 GPU 수** · 학습 목표나 추론 요청량을 충족할 것으로 추정하는 수량입니다. 현재 배치에 놓인 GPU 수는 **클러스터 시뮬레이션 기준**에서 따로 확인합니다.
+- 정비 리허설의 **가용 GPU**는 선택한 홀에서 모델상 가동할 수 있는 수랭 GPU를 뜻합니다. 환수 한계와 복구 조건을 함께 읽으세요. 가용량이 줄면 작업이 대기하거나 일시 정지할 수 있습니다. 대기열에서는 긴급 작업이 먼저입니다. 우선순위가 같으면 제출 순서대로 배정을 시도합니다.
 
 ## 워크로드 근거 읽기
 
-- **공식 config**는 모델의 레이어, 파라미터, 어텐션 같은 구조를 채웁니다. 표시된 확인일은 원본 사양을 확인한 날입니다.
+- 모델 구조의 레이어, 파라미터, 어텐션 같은 항목은 **공식 config**로 채웁니다. 표시된 확인일은 원본 사양을 확인한 날입니다.
 - **측정값·보정**에는 공개 벤치마크와 직접 입력한 측정값을 사용할 수 있습니다. 모델·가속기·정밀도·입출력 길이·지연 목표가 비슷한 행을 고릅니다. 측정 라운드와 원본 확인일은 별도 항목입니다.
-- Prefill/Decode 분리 서빙에서 **총 GPU**는 두 풀을 더한 수입니다. InferenceX의 해당 **GPU당 출력 처리량**은 디코드 풀의 GPU 수를 기준으로 표시됩니다.
+- Prefill/Decode 분리 서빙에서 **총 GPU**는 두 풀의 GPU 수를 더한 값입니다. InferenceX의 해당 **GPU당 출력 처리량**은 디코드 풀의 GPU 수를 기준으로 표시됩니다.
 - **미보정**은 계산 모델의 기본 가정을 사용한 결과입니다. **보정 미적용**이 표시되면 선택한 실행 조건과 저장된 보정 조건을 비교합니다.
 
 ## 파일 고르기
@@ -46,6 +47,9 @@ DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인�
 - **Layout JSON·OpenUSD·GLB** · 장비 배치와 공간을 다른 도구에서 활용하기 위한 모델 파일입니다. GLB는 분석 창에서 선택한 홀을 저장합니다.
 - **PNG·SVG** · PNG는 3D 보기 화면의 이미지입니다. 도면은 시트 내보내기에서 SVG로 받을 수 있습니다.
 - **CSV·HTML** · 케이블 스케줄, BOM, 설계서 등 검토하거나 공유할 산출물에 사용됩니다. 서버에서 관리하는 버전과 시설 관측값은 해당 화면에서 따로 확인합니다.
+- **케이블 CSV**에는 포트별 연결이 들어갑니다. 화면에 케이블 구간 CSV가 제공되면 배선 구간과 수량을 확인할 수 있습니다. 대형 설계의 포트와 라벨은 서버에 연결해 배포 ZIP으로 받습니다.
+- **CDU 정비 리허설 JSON**에는 입력 조건, GPU·온도 시계열과 대기열 결과가 들어갑니다. 리허설 화면에서 **결과 JSON**을 눌러 받습니다.
+- **인수시험 결과 JSON**에는 시험 실행 정보가 들어갑니다. 해당 프로젝트를 연 뒤 **문서·내보내기 → 인수시험 결과**에서 가져옵니다.
 
 ## 기본 조작
 

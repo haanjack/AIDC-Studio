@@ -29,11 +29,15 @@
 - Under **Select a job**, choose a training or inference workload. Check GPU shares when running several workloads. Place compute equipment before evaluating memory fit and performance.
 - Under **Edit conditions**, set precision, sequence lengths, training tokens or request rate, and parallelism. Use **Edit model structure** to change the preset's architecture.
 - Under **Estimated results**, compare HBM use and predicted training duration or inference GPU demand. In **Measurement & calibration**, apply a benchmark with comparable conditions or enter your measurements. Send an expansion suggestion to **Layout** when needed.
+- In **Simulations → Workload performance → Placement and storage**, check whether the replicas fit in the selected compute pool. Choose a placement boundary, such as one rack, and compare normal placement with a rack or CDU offline. The storage study estimates read and write demand for the selected workload.
+- For a training workload, open the bandwidth study in the network simulation. Compare the accelerator-side and network-side assumptions before using the estimated training time.
 
 ## Power and virtual operations
 
 - In **Power**, set utility supply, distribution, UPS, generators, and redundancy. Compare normal operation with feed or module failures. Inspect the affected racks and A/B power paths.
 - In **Virtual operations**, enter time-varying IT demand, utility and cooling limits, and battery assumptions. Run the scenario to inspect admitted load, curtailed energy, and battery state over time.
+- Open **Simulations → Power failures and operations → Outage and maintenance rehearsal** for the selected hall. Choose the CDU to stop and the CDU to use for recovery. Enter the outage and recovery periods, the coolant volume per rack, the return temperature limit and the load during the outage.
+- Under **GPU job queue**, specify when each job arrives, how many GPUs it needs, its duration and its priority. **Add example jobs** is a shortcut to trying the comparison. After the run, use the charts and the per-job table to see when cooling limits reduce GPU availability and how jobs wait or pause. [Rehearsal results from the sample hall](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-rehearsal-en.png)
 
 ## Cooling
 
@@ -55,21 +59,22 @@
 
 ## Catalog
 
-- Use **Catalog** to inspect equipment dimensions, power and cooling requirements, provenance, and cost. Choose an item to place it in the current hall.
+- In **Catalog**, try `GB-300 NVIDIA` to find a rack. Search by model, manufacturer, category or ID, and narrow the list with the filters. Select a row to review the dimensions, cooling requirements, provenance and price. The **Cables** tab accepts a type and speed, such as `400G DAC`. [Catalog search example](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-catalog-en.png)
 - Create custom items or rack configurations using the catalog fields. After application, check placement and load under **Layout** and the resulting requirements under **Power** and **Cooling**.
 
 ## Cost and schedule
 
-- Use **Cost** to review equipment and operating expenses based on placed quantities and unit prices. Find electricity and water prices in **Site**, and equipment prices in the catalog.
+- In **Costs and cable reports**, review equipment and operating costs. Search the BOM by item name or ID. The table totals the items it shows. **Full BOM CSV** saves the complete BOM. Electricity and water prices are in **Site**, and equipment prices come from the catalog.
 - Use **Schedule** to adjust deployment phases, procurement, and installation dates. Check whether utility supply and equipment will be available by the target dates.
 
 ## Drawings and exports
 
 - Use **Drawings** to inspect plan, section, and elevation sheets. Choose the units and language under **Settings → Project**.
-- Use **Documents** for design reports, deployment bundles with BOM, cable and IP plans, and model exports. Choose **Save project JSON** to retain an editable copy.
+- In **Documents**, look up an export by name, filename or format. Try `cable CSV` for the cable schedule or `design PDF` for the design document's print control. Use **Save project JSON** for an editable copy of the project. [Cable export search example](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-exports-en.png)
+- Under **Acceptance results**, use **Import results JSON** to add an acceptance run to the open project. Review the run and its failures here after importing it.
 
 ## Settings and help
 
 - **General** stores screen language, theme, and menu appearance in the browser. **Project** stores output language and drawing units in the project.
 - In **Keyboard shortcuts**, find the command and click its key combination to record a new one. Use **Unassign** to disable it or **Restore** to return to the default.
-- Use **This page** in Help to find guidance and active shortcuts for the current task. **About** contains version information, open-source notices, and asset credits.
+- Open **This page** in Help for the current workspace's instructions and shortcuts. In **Settings → About**, check the installed version or click **Check for updates** to find packages for your edition. The open-source notices and asset credits are on the same page.
