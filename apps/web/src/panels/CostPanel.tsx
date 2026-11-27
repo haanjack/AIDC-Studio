@@ -3,8 +3,9 @@ import { findCatalogItem, itemStandardsFields, type BomLine, type PricingSetting
 import { useApp } from '../store/appStore.ts';
 import { downloadText } from '../app/api.ts';
 import { fmtInt, fmtMoney, fmtPower } from '../app/format.ts';
+import { createTextSearch } from '../app/textSearch.ts';
 import { BarChart } from '../ui/charts.tsx';
-import { DataTable, Empty, NumberField, Seg, SourceBadge, Stat } from '../ui/controls.tsx';
+import { DataTable, Empty, NumberField, SearchField, Seg, SourceBadge, Stat } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 import { useT } from '../i18n/index.ts';
@@ -19,6 +20,7 @@ export function CostPanel() {
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
   const [domain, setDomain] = useState<'all' | BomLine['domain']>('all');
+  const [query, setQuery] = useState('');
   const pr = project.pricing;
   const set = <K extends keyof PricingSettings>(k: K, v: PricingSettings[K]) => update((d) => { d.pricing[k] = v; });
   const cost = analysis?.cost;
@@ -27,7 +29,9 @@ export function CostPanel() {
   const uiLocale = useApp((s) => s.uiLocale);
   const domainLabel = (k: string) => { const key = DOMAIN_KEY[k as BomLine['domain']]; return key ? t(key) : k; };
 
-  const lines = (cost?.bom ?? []).filter((l) => domain === 'all' || l.domain === domain);
+  const search = createTextSearch(query);
+  const lines = (cost?.bom ?? []).filter(l =>
+    (domain === 'all' || l.domain === domain) && search.matches(l.itemId, l.description, l.domain, domainLabel(l.domain)));
   const total = lines.reduce((a, l) => a + l.totalUSD, 0);
 
   return (
@@ -72,17 +76,20 @@ export function CostPanel() {
           </div>
 
           <div className="card" style={{ gridColumn: '1 / -1' }}>
-            <div className="row" style={{ marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}><Term id="bom">BOM</Term> {t('cost.bom.count', { n: lines.length })}</h3>
+            <div className="row wrap" style={{ marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}><Term id="bom">BOM</Term> <span role="status">{t('cost.bom.count', { n: lines.length })}</span></h3>
               <span className="grow" />
-              <Seg value={domain} options={[{ value: 'all', label: t('cost.bom.all') }, ...(Object.keys(DOMAIN_KEY) as BomLine['domain'][]).map((k) => ({ value: k, label: domainLabel(k) }))]} onChange={setDomain} />
+              <Seg value={domain} wrap options={[{ value: 'all', label: t('cost.bom.all') }, ...(Object.keys(DOMAIN_KEY) as BomLine['domain'][]).map((k) => ({ value: k, label: domainLabel(k) }))]} onChange={setDomain} />
               <button className="btn sm" onClick={() => {
                 // stream E (P5, proposal §6.3): standards columns as display text in the UI language (internal keys never exported)
                 const header = 'domain,itemId,description,qty,unit,unitUSD,totalUSD,leadTimeWeeks,source,standard,standardVersion,specStatus,implementationLevel,verification';
                 const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
                 const csv = [header, ...cost.bom.map((l) => { const f = itemStandardsFields(findCatalogItem(l.itemId), uiLocale); return [l.domain, l.itemId, `"${l.description.replace(/"/g, '""')}"`, l.qty, l.unit, l.unitUSD.toFixed(2), l.totalUSD.toFixed(2), l.leadTimeWeeks ?? '', l.source, q(f.standard), q(f.standardVersion), q(f.specStatus), q(f.implementationLevel), q(f.verification)].join(','); })].join('\n');
                 downloadText(csv, `${project.id}-bom.csv`, 'text/csv');
-              }}><Icon name="download" size={13} />CSV</button>
+              }}><Icon name="download" size={13} />{t('cost.bom.export')}</button>
+            </div>
+            <div style={{ maxWidth: 680 }}>
+              <SearchField label={t('cost.bom.searchLabel')} placeholder={t('cost.bom.search')} value={query} onChange={setQuery} />
             </div>
             <DataTable
               columns={[
@@ -104,8 +111,9 @@ export function CostPanel() {
               rowKey={(l) => l.id}
               initialSort={{ key: 't', dir: -1 }}
               maxHeight={560}
-              footer={<tr><td colSpan={4}>{t('cost.bom.total')}</td><td className="num">{money(total)}</td><td colSpan={2} /></tr>}
+              footer={<tr><td colSpan={4}>{t(domain === 'all' && !search.active ? 'cost.bom.total' : 'cost.bom.visibleTotal')}</td><td className="num">{money(total)}</td><td colSpan={2} /></tr>}
             />
+            {lines.length === 0 && <Empty>{t('cost.bom.empty')}</Empty>}
             {Object.keys(pr.itemOverrides).length > 0 && (
               <div className="row" style={{ marginTop: 6 }}>
                 <span className="hint">{t('cost.bom.overrides', { n: Object.keys(pr.itemOverrides).length })}</span>

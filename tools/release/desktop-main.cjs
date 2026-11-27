@@ -51,6 +51,7 @@ function startServer(port) {
     PORT: String(port),
     HOST: '127.0.0.1', // desktop shell: loopback only
     AIDC_DATA_DIR: DATA_DIR,
+    AIDC_RELEASE_EDITION: 'desktop',
     AIDC_PUBLIC_ASSETS: path.join(PAYLOAD, 'apps', 'web', 'dist', 'assets'),
     AIDC_OPEN: '',
   };

@@ -35,6 +35,7 @@ import { registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
 import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
+import { createLatestReleaseLookup } from './releaseInfo.ts';
 
 export interface ServerOptions {
   dataDir?: string;
@@ -158,12 +159,18 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     ok: true,
     name: 'aidc-studio',
     version: releaseManifest.version,
+    releaseRuntime: { platform: process.platform, arch: process.arch, edition: process.env.AIDC_RELEASE_EDITION === 'desktop' ? 'desktop' : 'server' },
     time: new Date().toISOString(),
     dataDir: cfg.dataDir,
     webBuilt: existsSync(join(cfg.webDist, 'index.html')),
     // clients enable New / Delete / Recently deleted only against a server with recoverable deletes
     features: ['project-trash', 'trash-purge', 'if-match-required', 'data-dir-settings', 'inferencex-baseline-import'],
   }));
+  const latestRelease = createLatestReleaseLookup(process.env.AIDC_RELEASE_READ_TOKEN?.trim());
+  app.get('/api/release/latest', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { release: await latestRelease() };
+  });
 
   // builtin ∪ server library (project extensions travel with the project itself)
   app.get('/api/catalog', async () => withCatalog(resolveCatalog(undefined, library), () => ({ items: catalogItems(), cables: cableTypes() })));

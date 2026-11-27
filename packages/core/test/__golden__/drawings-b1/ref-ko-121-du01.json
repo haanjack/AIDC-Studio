@@ -1,5 +1,5 @@
 {
- "input": "417a42931946d8baf9a5fe9ac3b1495cf2ef5b9f8b096c505633ded9da96bc19",
+ "input": "69a61f1bfff239a23f5e9a4fbce150914112fcb4f3f38ae2d246cbf3fceb6bc4",
  "number": "121-DU01",
  "kind": "enlarged-plan",
  "paper": {
@@ -13,7 +13,7 @@
   "walls": 2,
   "sleeves": 1,
   "racks": 42,
-  "containment": 3,
+  "containment": 2,
   "containment-roof": 4,
   "containment-doors": 16,
   "busway-a": 2,
@@ -23,12 +23,12 @@
   "tray-t2": 4,
   "drops": 45,
   "cdu-crah": 5,
-  "pipes": 71,
+  "pipes": 89,
   "pipe-fittings": 81,
   "tags": 32,
   "position-tags": 28,
   "dimensions": 72,
-  "keynotes": 137,
+  "keynotes": 141,
   "rcu-enclosures": 1
  },
  "tags": [
@@ -60,7 +60,6 @@
   "B12",
   "B13",
   "B14",
-  "DU01",
   "DU01-A-01",
   "DU01-A-02",
   "DU01-A-03",
@@ -91,7 +90,8 @@
   "DU01-B-12",
   "DU01-B-CDU1",
   "DU01-B-NET1",
-  "DU01-B-NET2"
+  "DU01-B-NET2",
+  "팟 01"
  ],
  "dimensions": [
   "2.22",

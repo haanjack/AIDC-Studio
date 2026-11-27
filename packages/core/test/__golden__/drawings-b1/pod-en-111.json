@@ -1,5 +1,5 @@
 {
- "input": "8387e24f45970ad4fee3081823fb94fd9f4315dd584db7d6b4c9bab4c74487ec",
+ "input": "56549bd3b4e65ca7b29140916070943ce7ceee6d63df29555a5ba397257a5cb3",
  "number": "111",
  "kind": "services-plan",
  "paper": {
@@ -13,9 +13,9 @@
   "walls": 8,
   "columns": 4,
   "sleeves": 2,
-  "lights": 4,
+  "lights": 5,
   "racks": 24,
-  "containment": 2,
+  "containment": 4,
   "containment-roof": 4,
   "containment-doors": 2,
   "busway-a": 2,

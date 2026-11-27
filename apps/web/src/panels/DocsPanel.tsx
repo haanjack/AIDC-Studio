@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DOC_CHAPTERS, NOS_TARGETS, NOS_TARGET_LABEL, docStrings,
   renderDesignDocumentHtml, usesCableRunExport,
@@ -7,11 +7,13 @@ import {
 import { libraryCache, projectLocale, useApp } from '../store/appStore.ts';
 import { createDocsWorkerClient, type DocsJob, type DocsJobResult, type DocsWorkerClient } from '../app/docsJobs.ts';
 import { api, downloadBlob, downloadText } from '../app/api.ts';
-import { Section, Select } from '../ui/controls.tsx';
+import { createTextSearch, normalizeSearch } from '../app/textSearch.ts';
+import { Empty, SearchField, Section, Select } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { useProjectDialog } from '../ui/ProjectMenu.tsx';
 import { Term } from '../ui/Term.tsx';
 import { useT } from '../i18n';
+import { AcceptanceResults } from './AcceptanceResults.tsx';
 
 const SECTION_IDS: DocSection[] = ['overview', 'site', 'space', 'power', 'cooling', 'network', 'workload', 'cost', 'schedule', 'risk'];
 
@@ -33,6 +35,7 @@ export function DocsPanel() {
   const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const notify = useApp((s) => s.notify);
   const setLocale = useApp((s) => s.setLocale);
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [nosTarget, setNosTarget] = useState<NosTarget>(project.network.scaleOut.fabric.startsWith('ib-') ? 'ib-ufm' : 'sonic');
   const [lastResult, setLastResult] = useState<string | null>(null);
@@ -41,6 +44,8 @@ export function DocsPanel() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const projectFile = useRef<HTMLInputElement>(null);
   const locale = projectLocale(project);
+  const designFile = `${project.id}-design-document-${locale}.html`;
+  const projectFileName = `${project.id}.aidc.json`;
   const S = docStrings(locale);
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
   const cableRunExport = usesCableRunExport(analysis);
@@ -74,6 +79,12 @@ export function DocsPanel() {
     }
   };
 
+  const deployFileName = (path: string) => {
+    const base = path.replace(/\.(csv|html|dot)$/, '');
+    const ext = path.slice(base.length);
+    return `${project.id}-${base}${ext === '.html' ? `-${locale}` : ''}${ext}`;
+  };
+
   const downloadDeployFile = (path: string) =>
     run(`file:${path}`, async () => {
       if (!analysis) return;
@@ -89,9 +100,7 @@ export function DocsPanel() {
         return;
       }
       const type = path.endsWith('.csv') ? 'text/csv;charset=utf-8' : path.endsWith('.html') ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
-      const base = path.replace(/\.(csv|html|dot)$/, '');
-      const ext = path.slice(base.length);
-      const name = `${project.id}-${base}${path.endsWith('.html') ? `-${locale}` : ''}${ext}`;
+      const name = deployFileName(path);
       if (typeof f.content === 'string') downloadText(f.content, name, type);
       else downloadBlob(new Blob([f.content as BlobPart], { type }), name);
     });
@@ -145,26 +154,67 @@ export function DocsPanel() {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
-  const deliverables: { key: string; label: ReactNode; csv?: string; html?: string; other?: string }[] = [
-    { key: 'bom', label: <Term id="bom">{t('docs.deploy.bom')}</Term>, csv: 'bom-by-wave.csv', html: 'bom-by-wave.html' },
-    { key: 'rack', label: <Term id="rack-plan">{t('docs.deploy.rack')}</Term>, csv: 'rack-plan.csv', html: 'rack-plan.html' },
-    { key: 'rack-elev', label: t('docs.deploy.rackElev'), csv: 'rack-summary.csv', html: 'rack-elevations.html', other: 'rack-contents.csv' },
-    { key: 'cables', label: t(cableRunExport ? 'docs.deploy.cableRuns' : 'docs.deploy.cables'), csv: cableRunExport ? 'cable-runs.csv' : 'cable-schedule.csv', html: 'cable-schedule.html', other: cableRunExport ? undefined : 'topology.dot' },
-    { key: 'ip', label: t('docs.deploy.ip'), csv: 'ip-plan.csv', html: 'ip-plan.html' },
-    { key: 'inventory', label: t('docs.deploy.inventory'), csv: 'switch-inventory.csv' },
+  const csvFormat = t('docs.csv');
+  const htmlFormat = t('docs.html');
+  const deliverables: { key: string; label: string; term?: string; files: { path: string; format: string }[] }[] = [
+    { key: 'bom', label: t('docs.deploy.bom'), term: 'bom', files: [
+      { path: 'bom-by-wave.csv', format: csvFormat }, { path: 'bom-by-wave.html', format: htmlFormat },
+    ] },
+    { key: 'rack', label: t('docs.deploy.rack'), term: 'rack-plan', files: [
+      { path: 'rack-plan.csv', format: csvFormat }, { path: 'rack-plan.html', format: htmlFormat },
+    ] },
+    { key: 'rack-elev', label: t('docs.deploy.rackElev'), files: [
+      { path: 'rack-summary.csv', format: csvFormat }, { path: 'rack-elevations.html', format: htmlFormat },
+      { path: 'rack-contents.csv', format: `${csvFormat} (rack-contents)` },
+    ] },
+    { key: 'cables', label: t(cableRunExport ? 'docs.deploy.cableRuns' : 'docs.deploy.cables'), files: [
+      { path: cableRunExport ? 'cable-runs.csv' : 'cable-schedule.csv', format: csvFormat },
+      { path: 'cable-schedule.html', format: htmlFormat },
+      ...(cableRunExport ? [] : [{ path: 'topology.dot', format: '.dot' }]),
+    ] },
+    { key: 'ip', label: t('docs.deploy.ip'), files: [
+      { path: 'ip-plan.csv', format: csvFormat }, { path: 'ip-plan.html', format: htmlFormat },
+    ] },
+    { key: 'inventory', label: t('docs.deploy.inventory'), files: [{ path: 'switch-inventory.csv', format: csvFormat }] },
   ];
+  const search = createTextSearch(query);
+  const fullNameQuery = normalizeSearch(query);
+  const matchesFile = (name: string, ...fields: string[]) =>
+    search.matches(name.slice(project.id.length), ...fields) || fullNameQuery === normalizeSearch(name);
+  const deployTitle = t('docs.deploy.title');
+  const showDesign = matchesFile(designFile, t('docs.design.title'), t('docs.design.print'), t('docs.preview.title'));
+  const showNos = matchesFile(`${project.id}-nos-${nosTarget}.zip`, t('docs.nos.title'), t('docs.nos.target'));
+  const showTests = matchesFile(`${project.id}-tests.zip`, t('docs.tests.title'))
+    || search.matches(t('docs.acceptance.title'), t('docs.acceptance.import'));
+  const showProject = matchesFile(projectFileName, t('docs.project.title'), t('docs.project.save'), t('docs.project.load'));
+  const showAnalysis = search.matches(t('shell.analysis.export'));
+  const filteredDeliverables = deliverables.map(d => ({
+    ...d,
+    files: d.files.filter(({ path, format }) => matchesFile(deployFileName(path), deployTitle, d.label, format, path)),
+  })).filter(d => d.files.length > 0);
+  const bundles = EXPORTS.map(format => ({
+    format,
+    label: t(`docs.export.${format}`),
+    description: cableRunExport && format === 'deploy'
+      ? t(serverOnline ? 'docs.export.largeDeployDesc' : 'docs.export.largeDeployOfflineDesc')
+      : t(`docs.export.${format}Desc`),
+  })).filter(({ format, label, description }) =>
+    matchesFile(`${project.id}-${format}.zip`, t('docs.all.title'), label, description));
+  const resultCount = filteredDeliverables.length + bundles.length
+    + [showDesign, showNos, showTests, showProject, showAnalysis].filter(Boolean).length;
   const disabled = !analysis || busy != null;
-  const fileBtn = (path: string | undefined, label: string) =>
-    path ? (
-      <button className="btn sm" disabled={disabled} data-deploy-file={path} onClick={() => void downloadDeployFile(path)}>
-        <Icon name="download" size={13} />{busy === `file:${path}` ? t('docs.deploy.building') : label}
-      </button>
-    ) : null;
 
-  return (
-    <div className="grid-auto" style={{ gridTemplateColumns: 'minmax(360px, 460px) 1fr' }}>
+  return <>
+    <div className="docs-search">
+      <SearchField label={t('docs.search.label')} placeholder={t('docs.search.placeholder')} value={query} onChange={setQuery} />
+      <div role="status">
+        {resultCount === 0 ? <Empty>{t('docs.search.empty')}</Empty>
+          : search.active ? <span className="hint">{t('docs.search.count', { n: resultCount })}</span> : null}
+      </div>
+    </div>
+    <div className={`grid-auto docs-grid${showDesign ? '' : ' docs-grid-results'}`}>
       <div>
-        <div className="card" data-docs-design data-task-primary="docs">
+        <div className="card" data-docs-design data-task-primary="docs" hidden={!showDesign}>
           <div className="row" style={{ marginBottom: 6 }}>
             <h3 style={{ margin: 0 }}>{t('docs.design.title')}</h3>
             <span className="grow" />
@@ -175,7 +225,7 @@ export function DocsPanel() {
           </div>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.design.desc')} {t('docs.languageHint')}</p>
           <div className="row wrap" style={{ gap: 6 }}>
-            <button className="btn sm primary" data-ro-allow disabled={!html} onClick={() => downloadText(html, `${project.id}-design-document-${locale}.html`, 'text/html;charset=utf-8')}><Icon name="docs" size={13} />{t('docs.design.download')}</button>
+            <button className="btn sm primary" data-ro-allow disabled={!html} onClick={() => downloadText(html, designFile, 'text/html;charset=utf-8')}><Icon name="docs" size={13} />{t('docs.design.download')}</button>
             <button className="btn sm" data-ro-allow disabled={!html} onClick={printDoc}><Icon name="download" size={13} />{t('docs.design.print')}</button>
             <button className="btn sm" data-ro-allow disabled={!html} onClick={openTab} data-docs-new-tab><Icon name="docs" size={13} />{t('docs.design.newTab')}</button>
           </div>
@@ -187,26 +237,31 @@ export function DocsPanel() {
           </details>
         </div>
 
-        <div className="card" data-docs-deploy data-ro-allow>
-          <h3>{t('docs.deploy.title')}</h3>
-          <p className="hint" style={{ marginTop: 0 }}>{t('docs.deploy.desc')}</p>
-          {deliverables.map((d) => (
-            <div key={d.key} className="row" style={{ padding: '5px 0', borderBottom: '1px solid var(--border)' }}>
-              <div className="grow">{d.label}</div>
-              <div className="row" style={{ gap: 4 }}>
-                {fileBtn(d.csv, t('docs.csv'))}
-                {fileBtn(d.html, t('docs.html'))}
-                {fileBtn(d.other, d.other?.endsWith('.csv') ? `${t('docs.csv')} (${d.other.replace('.csv', '')})` : '.dot')}
+        <div className="card" data-docs-deploy data-ro-allow hidden={filteredDeliverables.length === 0}>
+          <h3>{deployTitle}</h3>
+          {!search.active && <p className="hint" style={{ marginTop: 0 }}>{t('docs.deploy.desc')}</p>}
+          {filteredDeliverables.map(d => (
+            <div key={d.key} className="row wrap docs-export-row">
+              <div className="grow">{d.term ? <Term id={d.term}>{d.label}</Term> : d.label}</div>
+              <div className="row wrap" style={{ gap: 4 }}>
+                {d.files.map(({ path, format }) => (
+                  <button key={path} className="btn sm" disabled={disabled} data-deploy-file={path} title={deployFileName(path)}
+                    aria-label={`${d.label} · ${format}`} onClick={() => void downloadDeployFile(path)}>
+                    <Icon name="download" size={13} />
+                    {busy === `file:${path}` ? t('docs.deploy.building') : format}
+                  </button>
+                ))}
               </div>
             </div>
           ))}
           <p className="hint" style={{ marginBottom: 0 }}>
-            {analysis ? t('docs.deploy.summary', { racks: analysis.summary.racks, waves: project.schedule.waves.length }) : t('docs.design.waiting')} · {t(cableRunExport ? 'docs.deploy.cableRunsNote' : 'docs.deploy.labelNote')}
+            {analysis ? t('docs.deploy.summary', { racks: analysis.summary.racks, waves: project.schedule.waves.length }) : t('docs.design.waiting')}
+            {filteredDeliverables.some(d => d.key === 'cables') && ` · ${t(cableRunExport ? 'docs.deploy.cableRunsNote' : 'docs.deploy.labelNote')}`}
           </p>
-          <p className="hint" style={{ marginBottom: 0 }} data-rack-elev-note>{t('docs.deploy.rackElevNote')}</p>
+          {filteredDeliverables.some(d => d.key === 'rack-elev') && <p className="hint" style={{ marginBottom: 0 }} data-rack-elev-note>{t('docs.deploy.rackElevNote')}</p>}
         </div>
 
-        <div className="card" data-docs-nos data-ro-allow>
+        <div className="card" data-docs-nos data-ro-allow hidden={!showNos}>
           <h3>{t('docs.nos.title')}</h3>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.nos.desc')}</p>
           <div className="row" style={{ gap: 6 }}>
@@ -218,40 +273,37 @@ export function DocsPanel() {
           {cableRunExport && <p className="hint">{t('docs.deploy.portFilesUnavailable')}</p>}
         </div>
 
-        <div className="card" data-docs-tests data-ro-allow>
+        <div className="card" data-docs-tests data-ro-allow hidden={!showTests}>
           <h3>{t('docs.tests.title')}</h3>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.tests.desc')}</p>
           <button className="btn sm primary" disabled={disabled || cableRunExport} onClick={() => void downloadTests()}><Icon name="download" size={13} />{busy === 'tests' ? t('docs.deploy.building') : t('docs.tests.zip')}</button>
           {cableRunExport && <p className="hint">{t('docs.deploy.portFilesUnavailable')}</p>}
           {lastResult && <p className="hint" style={{ marginBottom: 0 }} data-docs-last-result>{lastResult}</p>}
+          <AcceptanceResults key={project.id} project={project} analysis={analysis} />
         </div>
 
-        <div className="card" data-docs-all data-ro-allow>
-          <h3>{t('docs.all.title')}</h3>
-          {EXPORTS.map((f) => (
-            <div key={f} className="row" style={{ padding: '5px 0', borderBottom: '1px solid var(--border)' }}>
+        <div className="card" data-docs-all data-ro-allow hidden={bundles.length === 0 && !showAnalysis}>
+          {bundles.length > 0 && <h3>{t('docs.all.title')}</h3>}
+          {bundles.map(({ format, label, description }) => (
+            <div key={format} className="row docs-export-row">
               <div className="grow">
-                <div>{t(`docs.export.${f}`)}</div>
-                <div className="hint">
-                  {cableRunExport && f === 'deploy'
-                    ? t(serverOnline ? 'docs.export.largeDeployDesc' : 'docs.export.largeDeployOfflineDesc')
-                    : t(`docs.export.${f}Desc`)}
-                </div>
+                <div>{label}</div>
+                <div className="hint">{description}</div>
               </div>
-              <button className="btn sm" disabled={busy != null} onClick={() => void exportBundle(f)}>
-                <Icon name="download" size={13} />{busy === `export:${f}` ? t('docs.all.building') : 'ZIP'}
+              <button className="btn sm" disabled={busy != null} onClick={() => void exportBundle(format)}>
+                <Icon name="download" size={13} />{busy === `export:${format}` ? t('docs.all.building') : 'ZIP'}
               </button>
             </div>
           ))}
-          <div className="row wrap" style={{ marginTop: 10 }}>
+          {showAnalysis && <div className="row wrap" style={{ marginTop: bundles.length ? 10 : 0 }}>
             <button className="btn sm" data-ro-allow data-docs-analysis onClick={() => openAnalysis3D()}><Icon name="cube" size={13} />{t('shell.analysis.export')}</button>
-          </div>
+          </div>}
         </div>
 
-        <div className="card">
+        <div className="card" hidden={!showProject}>
           <h3>{t('docs.project.title')}</h3>
           <div className="row wrap">
-            <button className="btn sm" data-ro-allow onClick={() => downloadText(JSON.stringify(project, null, 2), `${project.id}.aidc.json`, 'application/json')}><Icon name="save" size={13} />{t('docs.project.save')}</button>
+            <button className="btn sm" data-ro-allow onClick={() => downloadText(JSON.stringify(project, null, 2), projectFileName, 'application/json')}><Icon name="save" size={13} />{t('docs.project.save')}</button>
             <button type="button" className="btn sm" onClick={() => projectFile.current?.click()}>
               <Icon name="upload" size={13} />{t('docs.project.load')}
             </button>
@@ -264,12 +316,14 @@ export function DocsPanel() {
           <p className="hint">{serverOnline ? t('docs.project.online') : t('docs.project.offline')}</p>
         </div>
 
-        <Section title={t('docs.notes.title')} actions={<button className="btn sm" onClick={() => update((d) => { d.notes.push({ id: `note-${Date.now().toString(36)}`, section: 'risk', title: t('docs.notes.new'), body: '' }); })}><Icon name="plus" size={13} />{t('docs.notes.add')}</button>}>
-          {project.notes.map((n) => <NoteEditor key={n.id} note={n} />)}
-        </Section>
+        <div hidden={search.active}>
+          <Section title={t('docs.notes.title')} actions={<button className="btn sm" onClick={() => update((d) => { d.notes.push({ id: `note-${Date.now().toString(36)}`, section: 'risk', title: t('docs.notes.new'), body: '' }); })}><Icon name="plus" size={13} />{t('docs.notes.add')}</button>}>
+            {project.notes.map((n) => <NoteEditor key={n.id} note={n} />)}
+          </Section>
+        </div>
       </div>
 
-      <div className="card" style={{ minHeight: 400, display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }} data-docs-preview data-locale={locale}>
+      <div className="card docs-preview" hidden={!showDesign} data-docs-preview data-locale={locale}>
         <div className="row" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
           <h3 style={{ margin: 0 }}>{t('docs.preview.title')}</h3>
           <span className="grow" />
@@ -288,7 +342,7 @@ export function DocsPanel() {
         )}
       </div>
     </div>
-  );
+  </>;
 }
 
 function NoteEditor({ note }: { note: DesignNote }) {

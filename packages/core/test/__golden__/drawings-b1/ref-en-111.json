@@ -1,5 +1,5 @@
 {
- "input": "417a42931946d8baf9a5fe9ac3b1495cf2ef5b9f8b096c505633ded9da96bc19",
+ "input": "69a61f1bfff239a23f5e9a4fbce150914112fcb4f3f38ae2d246cbf3fceb6bc4",
  "number": "111",
  "kind": "services-plan",
  "paper": {
@@ -13,9 +13,9 @@
   "walls": 11,
   "doors": 1,
   "sleeves": 4,
-  "lights": 8,
+  "lights": 13,
   "racks": 135,
-  "containment": 10,
+  "containment": 6,
   "containment-roof": 20,
   "containment-doors": 10,
   "busway-a": 10,
@@ -27,9 +27,9 @@
   "tray-t2": 15,
   "drops": 147,
   "cdu-crah": 22,
-  "pipes": 284,
+  "pipes": 356,
   "circuits": 68,
-  "tags": 151
+  "tags": 153
  },
  "tags": [
   "34 circuits",

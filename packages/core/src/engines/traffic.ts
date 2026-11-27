@@ -17,8 +17,8 @@ import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
  * pipeline per step, l_stage = L/p, Ψ_gpu = N_total/(t·p·e) parameters held by one (TP,PP,EP) slice):
  *   TP  = m · l_stage · 8·b·s·h·(t−1)/t · B_a           (Megatron SC'21 §3.1: 2 all-reduces fwd + 2 bwd per layer, ring 2(n−1)/n folded in)
  *   PP  = 2 · m · b·s·h · B_a / t                        (Megatron: b·s·h per boundary per micro-batch each way; scatter/gather splits it over the t NICs)
- *   CP  = 3 · m · l_stage · 2·b·s·n_kv·d_head · B_a · (c−1)/c   (Llama 3 §3.3.2 all-gather K,V fwd + bwd re-gather + RS dK,dV;
- *         d_head = model.headDim when present — Qwen3 / gpt-oss / GLM-4.5 / Gemma 3 differ from h/n_heads)
+ *   CP  = passes · m · l_stage · 2·b·s·heads_per_TP_rank·d_head · B_a · (c−1)/c
+ *         (forward K,V gather, backward K,V gather and gradient reduce-scatter, plus a gather for full forward recompute)
  *   DP  = 2·B_g·Ψ·(d−1)/d  (ZeRO-0/1/2 = 2Ψ elements: RS + AG, ZeRO §7.1–7.2.1)
  *         (2·B_w + B_g)·Ψ·(d−1)/d  (ZeRO-3 / FSDP = 3Ψ elements, ZeRO §7.2.2; Llama 3 no-reshard + FP32 RS gives the same 6Ψ bytes)
  *   EP  = tokens_per_GPU · l_stage · k_top·h·(1 B dispatch + 2 B combine) · (e−1)/e   (DeepSeek-V3 §3.2.2); on the NIC the node-limited
@@ -120,6 +120,8 @@ export interface TrafficSpec {
   overlap?: Partial<Record<Group, number>>;
   /** framework mode that sets the overlap defaults (default 'fsdp-prefetch') */
   overlapFramework?: OverlapFramework;
+  /** Hold the inferred compute path fixed when varying network constraints. */
+  fixedComputeEfficiency?: number;
 }
 
 /** Steady-state serving demand evaluated against the physical rack/NIC envelope. */
@@ -338,9 +340,6 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   const h = Math.max(1, model.hiddenSize);
   const s = Math.max(1, model.seqLen);
   const b = Math.max(1, Math.round(t.microBatchSeqs ?? 1));
-  const nHeads = Math.max(1, Math.round(model.numHeads ?? h / 128));
-  const nKv = Math.max(1, Math.round(model.kvHeads ?? nHeads));
-  const dHead = model.headDim && model.headDim > 0 ? model.headDim : h / nHeads;
   const nActive = model.activeParamsB * 1e9;
   const nTotal = model.paramsB * 1e9;
   const tokensStep = t.globalBatchTokensM * 1e6;
@@ -364,20 +363,24 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   const vStages = schedule === 'interleaved' ? clamp(Math.floor(lStage), 1, 8) : 1; // ≈ one layer per virtual stage, max 8 — reproduces ISCA 5 %/12 % (v = 8) and is the depth η_k(H100) was fitted at
   const bubble = pipelineBubble(pp, m, schedule, vStages);
   const compFor = (eta: number) => ((tIdealS * amdahl) / Math.max(0.05, eta)) * kappaTp;
-  let etaK = etaTable.value;
+  let etaK = spec.fixedComputeEfficiency ?? etaTable.value;
   let tComp = compFor(etaK) * (1 + bubble); // provisional; re-evaluated (and η_k inverted) once every group exists
 
   // ── bytes per GPU per step ──
-  // per-GPU activations are b·s/c tokens under context parallelism, so TP and PP bytes divide by c; CP's K/V gather divides by t (KV heads are TP-sharded)
+  // Per-GPU activations use b·s/c tokens, so TP and PP bytes divide by c.
   const tpBytes = tp > 1 ? (m * lStage * 8 * b * s * h * ((tp - 1) / tp) * B_ACT) / cp : 0;
   // long-context KV (r2-models.md §2): sliding-window layers hold at most `attentionWindow` tokens of KV; one layer in
   // `globalLayerInterval` attends globally (Gemma 3 5 local : 1 global → 6, gpt-oss alternating → 2). No window → every layer global.
   const kvSeq = kvSeqEffective(s, model.attentionWindow, model.globalLayerInterval);
-  const cpBytes = cp > 1 ? (3 * m * lStage * 2 * b * kvSeq * nKv * dHead * B_ACT * ((cp - 1) / cp)) / tp : 0;
+  const cpBytes = (recompute ? 4 : 3) * m * lStage * contextParallelExchangeGB(model, tp, cp, b, kvSeq) * GB;
   const ppBytes = pp > 1 ? (2 * m * b * s * h * B_ACT) / (tp * cp) : 0;
   const psi = nTotal / (tp * pp * (model.moe ? ep : 1));
   const stage = t.zeroStage ?? TRAINING_ZERO_STAGE_DEFAULT; // one default, shared with the memory model (was 1 here vs 0 in the validator)
-  const dpBytes = dp > 1 ? (stage >= 3 ? (2 * B_W + B_G) * psi : 2 * B_G * psi) * ((dp - 1) / dp) : 0;
+  // Context-parallel ranks hold the same weights and accumulate partial weight gradients.
+  // Megatron synchronizes them together with the data-parallel replicas (parallel_state.py).
+  const gradientPeers = dp * cp;
+  const dpBytes = gradientPeers > 1
+    ? (stage >= 3 ? (2 * B_W + B_G) * psi : 2 * B_G * psi) * ((gradientPeers - 1) / gradientPeers) : 0;
   const moe = model.moe;
   const tokensPerGpu = tokensStep / dp;
   const kTop = moe ? Math.max(1, moe.topK) : 0;
@@ -392,7 +395,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   // ── placement onto tiers ──
   const gLeaf = Math.max(U, fabric.gpusPerLeafDomain);
   const gSpine = Math.max(gLeaf, fabric.gpusPerSpineDomain);
-  const members = (domain: number) => Math.max(1, Math.min(dp, Math.floor(domain / tpp)));
+  const members = (domain: number) => Math.max(1, Math.min(gradientPeers, Math.floor(domain / (tp * pp))));
   const mU = members(U);
   const mL = members(gLeaf);
   const mS = members(gSpine);
@@ -467,7 +470,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
       bt.spine = hasSpine ? cpBytes * spanFrac(tp * cp, gLeaf, cp - 1) : 0;
       bt.core = hasCore ? cpBytes * spanFrac(tp * cp, gSpine, cp - 1) : 0;
     }
-    mk('cp', cpBytes, bt, tp * cp <= U ? 'scale-up' : 'leaf');
+    mk('cp', cpBytes, bt, tp * cp <= U ? 'scale-up' : bt.core > 0 ? 'leaf+spine+core' : bt.spine > 0 ? 'leaf+spine' : 'leaf');
   }
   // PP
   {
@@ -486,16 +489,16 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   {
     const bt = zero();
     if (dpBytes > 0) {
-      if (mU >= dp) bt['scale-up'] = dpBytes;
+      if (mU >= gradientPeers) bt['scale-up'] = dpBytes;
       else {
-        const nic = (dpBytes / mU) * (1 - mU / dp) * (fabric.sharp ? 0.5 : 1);
+        const nic = (dpBytes / mU) * (1 - mU / gradientPeers) * (fabric.sharp ? 0.5 : 1);
         bt['scale-up'] = dpBytes * (1 - 1 / mU);
         bt.leaf = nic;
-        bt.spine = hasSpine && mL < dp ? nic * (mU / mL) : 0;
-        bt.core = hasCore && mS < dp ? nic * (mU / mS) : 0;
+        bt.spine = hasSpine && mL < gradientPeers ? nic * (mU / mL) : 0;
+        bt.core = hasCore && mS < gradientPeers ? nic * (mU / mS) : 0;
       }
     }
-    mk('dp', dpBytes, bt, mU >= dp ? 'scale-up' : bt.core > 0 ? 'leaf+spine+core' : bt.spine > 0 ? 'leaf+spine' : 'leaf');
+    mk('dp', dpBytes, bt, mU >= gradientPeers ? 'scale-up' : bt.core > 0 ? 'leaf+spine+core' : bt.spine > 0 ? 'leaf+spine' : 'leaf');
   }
   // EP
   {
@@ -546,7 +549,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   // training.mfuAssumed is an END-TO-END target (paper / MLPerf MFUs are wall clock): invert for η_k with the very model
   // that will predict the exposure, so calibration and prediction can never disagree by the communication terms.
   let calibrated = false;
-  if (t.mfuAssumed && t.mfuAssumed > 0) {
+  if (spec.fixedComputeEfficiency === undefined && t.mfuAssumed && t.mfuAssumed > 0) {
     const target = clamp(t.mfuAssumed, 0.02, 0.99);
     let lo = 0.05;
     let hi = 1;
@@ -689,7 +692,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   notes.unshift(
     `Compute ${recompute ? '8·N_active + 16·L·h·s (full activation recompute, Megatron 96-form)' : recomputeFactor > 1 ? '(6·N_active + 12·L·h·s) × 1.05 (selective op-SAC recompute, estimate)' : '6·N_active + 12·L·h·s (PaLM App. B)'} = ${(flopsStep / 1e18).toFixed(2)} EFLOP/step; T_ideal ${tIdealS.toFixed(2)} s → T_comp ${tComp.toFixed(2)} s = T_ideal × amdahl ${amdahl.toFixed(2)} ÷ η_k ${etaK.toFixed(3)} (${calibrated ? 'inverted from the end-to-end calibration' : `${accClass} ${etaTable.sourceType}, band ${etaTable.lo}–${etaTable.hi}`}) × κ_tp ${kappaTp.toFixed(3)} × (1 + β ${(bubble * 100).toFixed(1)} %). Predicted end-to-end MFU ${(mfuEff * 100).toFixed(1)} %.`,
     `Parallelism TP${tp}·CP${cp}·PP${pp} = ${tpp} GPUs per replica, DP ${dp}${moe ? `, EP ${ep}` : ''}; micro-batches ${m} × ${b} seq; schedule ${schedule}${schedule === 'interleaved' ? ` (v = ${vStages})` : ''} → bubble ${(bubble * 100).toFixed(1)} % applied to the step${bindingGroup ? `; binding group ${bindingGroup.toUpperCase()} (${groups[bindingGroup].state})` : ''}.`,
-    `Group placement — TP: ${groups.tp.tier}, CP: ${groups.cp.tier}, PP: ${groups.pp.tier}, DP: ${groups.dp.tier} (members per NVLink domain ${mU}, per pod ${mL}, per spine domain ${mS})${moe ? `, EP: ${groups.ep.tier}` : ''}.`,
+    `Group placement — TP: ${groups.tp.tier}, CP: ${groups.cp.tier}, PP: ${groups.pp.tier}, DP: ${groups.dp.tier} (members per NVLink domain ${mU}, per pod ${mL}, per spine domain ${mS})${cp > 1 ? `; ${gradientPeers} gradient peers including CP ranks` : ''}${moe ? `, EP: ${groups.ep.tier}` : ''}.`,
     `η_fabric = ${eta} on spine/core tiers (${fabric.eta.class}; ${fabric.eta.citation})${etaA2a !== eta ? `; η_A2A = ${etaA2a.toFixed(3)} for expert all-to-all (measured alltoall)` : ''}; η_host (NIC busbw) = ${nicBusbw}.${fabric.sharp ? ' SHARP in-network reduction halves DP bytes on the NIC tiers (IB).' : ''}`,
     `Overlap: exposed = Σ_g (T_g − min(f_g·T_g, W_g)) + max(0, Σ hidden − W_shared), scale-up and scale-out both exposable; framework mode ${mode}${overlapTxt ? ` — ${overlapTxt}` : ''}.`,
   );
@@ -754,6 +757,17 @@ export function kvSeqEffective(seq: number, window?: number, globalInterval?: nu
   if (!window || window <= 0 || window >= seq) return seq;
   const g = globalInterval && globalInterval > 0 ? 1 / globalInterval : 0;
   return g * seq + (1 - g) * window;
+}
+
+/** One ring gather or reduce-scatter, in one direction per TP rank and attention layer. */
+export function contextParallelExchangeGB(model: WorkloadBlueprint['model'], tp: number, cp: number, sequences: number, tokens: number) {
+  if (cp <= 1) return 0;
+  const queryHeads = Math.max(1, Math.round(model.numHeads ?? model.hiddenSize / 128));
+  const kvHeads = Math.max(1, Math.round(model.kvHeads ?? queryHeads));
+  // Megatron assigns one replicated KV head per TP rank when GQA has fewer KV heads than TP ranks.
+  const localKvHeads = Math.max(1, Math.ceil(kvHeads / tp));
+  const headDim = (model.headDim ?? 0) > 0 ? model.headDim! : model.hiddenSize / queryHeads;
+  return 2 * sequences * tokens * localKvHeads * headDim * B_ACT * (cp - 1) / cp / GB;
 }
 
 /** Peak FLOPS at a training precision from the catalog (peakTflops by precision, else gpuFlopsPeak × multiplier as workload.ts does). */

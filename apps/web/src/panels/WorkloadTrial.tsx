@@ -1,19 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { takeShareDetailed, type InferenceXBaseline, type Project, type WorkloadAnalysis, type WorkloadBlueprint } from '@aidc/core';
+import { useState } from 'react';
+import { takeShareDetailed, type Project, type WorkloadAnalysis, type WorkloadBlueprint, type WorkloadTrialRow } from '@aidc/core';
 import { fmt2, fmtInt, fmtPct } from '../app/format.ts';
-import { useT } from '../i18n/index.ts';
-import { libraryCache, useApp } from '../store/appStore.ts';
+import { runWorkloadTrial, saveWorkloadTrial, updateTrial, useWorkloadTrials } from '../app/workloadTrials.ts';
+import { useI18n, useT } from '../i18n/index.ts';
+import { useApp } from '../store/appStore.ts';
 import { StatusLabel } from '../ui/controls.tsx';
 import { workloadTargetStatus } from './WorkloadTargets.tsx';
-import type { WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
-
-type TrialResult = {
-  source: Project;
-  baseline?: InferenceXBaseline;
-  alternatives: WorkloadBlueprint[];
-  results: WorkloadAnalysis[];
-  allocation?: WorkloadBlueprint[];
-};
 
 const format = (value?: number) => value != null && Number.isFinite(value) ? fmt2(value) : '–';
 
@@ -25,116 +17,119 @@ export function WorkloadTrial({ project, workload, current, peers, readOnly }: {
   readOnly: boolean;
 }) {
   const t = useT();
-  const benchmarkBaseline = useApp(state => state.benchmarkBaseline);
+  const trial = useWorkloadTrials(state => state.trials[workload.id]);
+  const [saveName, setSaveName] = useState('');
   const inf = workload.inference!;
-  const [typed, setTyped] = useState<string>();
-  const [result, setResult] = useState<TrialResult>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const worker = useRef<Worker | undefined>(undefined);
-  const active = result?.source === project && result.baseline === benchmarkBaseline ? result : undefined;
-  const rates = typed ?? [0.5, 1, 2, 4].map(factor => Number((inf.requestsPerSec * factor).toPrecision(6))).join(', ');
+  const active = trial?.result;
+  const rates = trial?.rates ?? [0.5, 1, 2, 4].map(factor => Number((inf.requestsPerSec * factor).toPrecision(6))).join(', ');
   const clusterGpus = current.clusterGpus ?? 0;
   const required = current.gpusRequired ?? 0;
   const allocated = current.allocatedGpus ?? current.gpus;
   const canPreview = required > allocated && required <= clusterGpus;
   const otherChanges = active?.allocation?.flatMap((next, index) => {
     const previous = project.workloads[index];
-    if (next.id === workload.id || next.gpuShare === previous.gpuShare) return [];
-    return [{ id: next.id, name: next.name, before: fmtPct(previous.gpuShare, 1), after: fmtPct(next.gpuShare, 1) }];
+    if (next.id === workload.id || next.gpuShare === previous?.gpuShare) return [];
+    return [{ id: next.id, name: next.name, before: fmtPct(previous?.gpuShare ?? 0, 1), after: fmtPct(next.gpuShare, 1) }];
   }) ?? [];
-
-  useEffect(() => {
-    setLoading(false);
-    setResult(undefined);
-    setError('');
-    return () => {
-      worker.current?.terminate();
-      worker.current = undefined;
-    };
-  }, [project, workload.id, benchmarkBaseline]);
-
-  const run = (alternatives: WorkloadBlueprint[], allocation?: WorkloadBlueprint[]) => {
-    setLoading(true);
-    setError('');
-    setResult(undefined);
-    try {
-      const task = new Worker(new URL('../workers/workloadStudy.worker.ts', import.meta.url), { type: 'module' });
-      worker.current = task;
-      const finish = (message: { results?: WorkloadAnalysis[]; error?: string }) => {
-        task.terminate();
-        if (worker.current !== task) return;
-        worker.current = undefined;
-        setLoading(false);
-        if (useApp.getState().project !== project || useApp.getState().benchmarkBaseline !== benchmarkBaseline) return;
-        if (message.results) setResult({ source: project, baseline: benchmarkBaseline, alternatives, results: message.results, allocation });
-        else setError(message.error || t('workload.trial.failed'));
-      };
-      task.onmessage = ({ data }) => finish(data);
-      task.onerror = event => finish({ error: event.message });
-      task.postMessage({ kind: 'trial', project: allocation ? { ...project, workloads: allocation } : project, alternatives, library: libraryCache, benchmarkBaseline } satisfies WorkloadStudyRequest);
-    } catch (cause) {
-      worker.current?.terminate();
-      worker.current = undefined;
-      setLoading(false);
-      setError(cause instanceof Error ? cause.message : t('workload.trial.failed'));
-    }
-  };
 
   const compare = () => {
     const values = [...new Set(rates.split(',').map(value => Number(value.trim())))];
     if (values.length > 8 || values.some(value => !Number.isFinite(value) || value <= 0)) {
-      setError(t('workload.trial.invalidRates'));
+      updateTrial(workload.id, { error: t('workload.trial.invalidRates') });
       return;
     }
-    run(values.map(requestsPerSec => ({ ...workload, inference: { ...inf, requestsPerSec } })));
+    runWorkloadTrial(workload, values.map(requestsPerSec => ({ ...workload, inference: { ...inf, requestsPerSec } })));
   };
 
   const preview = () => {
     const proposed = takeShareDetailed(peers, workload.id, required / clusterGpus, { clusterGpus });
     const byId = new Map(proposed.workloads.map(job => [job.id, job]));
     const candidate = byId.get(workload.id);
-    if (candidate) run([candidate], project.workloads.map(job => byId.get(job.id) ?? job));
+    if (candidate) runWorkloadTrial(workload, [candidate], project.workloads.map(job => byId.get(job.id) ?? job));
   };
 
   return <section className="workload-trial" data-workload-trial>
     <h4>{t('workload.trial.title')}</h4>
     <p className="hint">{t('workload.trial.basis', { rps: format(inf.requestsPerSec), gpus: fmtInt(allocated), input: fmtInt(inf.inputTokens), output: fmtInt(inf.outputTokens) })}</p>
     <div className="row wrap">
-      <label>{t('workload.trial.rates')} <input data-ro-allow value={rates} disabled={loading} onChange={event => { setTyped(event.target.value); setResult(undefined); setError(''); }} /></label>
-      <button className="btn sm" data-ro-allow disabled={loading} onClick={compare}>{t('workload.trial.compare')}</button>
-      {canPreview && <button className="btn sm" data-ro-allow disabled={loading} onClick={preview}>{t('workload.trial.previewAllocation', { n: fmtInt(required) })}</button>}
+      <label>{t('workload.trial.rates')} <input data-ro-allow value={rates} disabled={trial?.running} onChange={event => updateTrial(workload.id, { rates: event.target.value, result: undefined, error: undefined })} /></label>
+      <button className="btn sm" data-ro-allow disabled={trial?.running} onClick={compare}>{t('workload.trial.compare')}</button>
+      {canPreview && <button className="btn sm" data-ro-allow disabled={trial?.running} onClick={preview}>{t('workload.trial.previewAllocation', { n: fmtInt(required) })}</button>}
     </div>
-    {loading && <p role="status">{t('workload.trial.running')}</p>}
-    {error && <p role="alert">{error}</p>}
+    {trial?.running && <p role="status">{t('workload.trial.running')}</p>}
+    {trial?.error && <p role="alert">{trial.error}</p>}
     {active && <div className="workload-trial-results">
-      <div className="workload-trial-table" role="region" aria-label={t('workload.trial.compare')} tabIndex={0}><table className="workload-targets">
-        <thead><tr>{['target', 'served', 'status', 'basis', 'ttft', 'tpot', 'gpus', 'compute', 'network', 'power'].map(key => <th scope="col" key={key}>{t(`workload.trial.column.${key}`)}</th>)}</tr></thead>
-        <tbody>{active.results.map((row, i) => {
-          const scenario = active.alternatives[i].inference!;
-          const status = workloadTargetStatus(scenario, row);
-          return <tr key={scenario.requestsPerSec}>
-            <th scope="row">{format(scenario.requestsPerSec)}</th><td>{format(row.servedRequestsPerSec)}</td>
-            <td><StatusLabel severity={status === 'met' ? 'good' : status === 'missed' || status === 'unverified' || status === 'evidenceUnverified' ? 'warning' : 'info'}>{t(`workload.sim.${status}`)}</StatusLabel></td>
-            <td>{t(row.inferenceXEvidence ? `workload.sim.evidence.${row.inferenceXEvidence}`
-              : row.inferenceXBasis ? 'workload.sim.inferenceXBaseline'
-              : row.inferenceXRegression ? 'workload.sim.regression'
-              : row.details?.calibrationApplied === 1 ? 'workload.sim.calibrated' : 'workload.sim.analytical')}</td>
-            <td>{format(row.ttftMs)}</td><td>{format(row.tpotMs)}</td><td>{fmtInt(Number(row.details?.placedPoolGpus ?? row.gpus))} / {fmtInt(row.allocatedGpus ?? row.gpus)}</td>
-            <td>{format(typeof row.details?.computeCapacityRequestsPerSec === 'number' ? row.details.computeCapacityRequestsPerSec : undefined)}</td>
-            <td>{format(row.details?.networkCapacityEstimated === 1 && typeof row.details.networkCapacityRequestsPerSec === 'number' ? row.details.networkCapacityRequestsPerSec : undefined)}</td>
-            <td>{row.powerTrace.length ? format(row.avgPowerKW) : '–'}</td>
-          </tr>;
-        })}</tbody>
-      </table></div>
+      <TrialTable rows={active.rows} />
       {otherChanges.length > 0 && <div className="hint">
         <p>{t('workload.trial.otherAllocations')}</p>
         <ul>{otherChanges.map(change => <li key={change.id}>{change.name} · {change.before} → {change.after}</li>)}</ul>
       </div>}
       {active.allocation && !readOnly && <button className="btn sm" onClick={() => {
-        if (useApp.getState().project !== active.source || useApp.getState().benchmarkBaseline !== active.baseline) return;
-        useApp.getState().update(draft => { draft.workloads = structuredClone(active.allocation!); });
+        const allocation = useWorkloadTrials.getState().trials[workload.id]?.result?.allocation;
+        if (allocation) useApp.getState().update(draft => { draft.workloads = structuredClone(allocation); });
       }}>{t('workload.trial.applyAllocation')}</button>}
+      {!readOnly && <form className="row wrap workload-trial-save" onSubmit={event => {
+        event.preventDefault();
+        if (!saveWorkloadTrial(workload.id, saveName)) return;
+        setSaveName('');
+        requestAnimationFrame(() => document.getElementById('workload-trial-history')?.scrollIntoView({ block: 'nearest' }));
+      }}>
+        <label>{t('workload.trial.saveName')} <input value={saveName} maxLength={100} onChange={event => setSaveName(event.target.value)} /></label>
+        <button className="btn sm" type="submit" disabled={!saveName.trim()}>{t('workload.trial.save')}</button>
+      </form>}
     </div>}
+  </section>;
+}
+
+function TrialTable({ rows }: { rows: WorkloadTrialRow[] }) {
+  const t = useT();
+  return <div className="workload-trial-table" role="region" aria-label={t('workload.trial.compare')} tabIndex={0}>
+    <table className="workload-targets">
+      <thead><tr>{['target', 'served', 'status', 'basis', 'ttft', 'tpot', 'gpus', 'compute', 'network', 'power'].map(key => <th scope="col" key={key}>{t(`workload.trial.column.${key}`)}</th>)}</tr></thead>
+      <tbody>{rows.map((row, index) => {
+        const status = workloadTargetStatus(row.input, row);
+        return <tr key={index}>
+          <th scope="row">{format(row.input.requestsPerSec)}</th><td>{format(row.servedRequestsPerSec)}</td>
+          <td><StatusLabel severity={status === 'met' ? 'good' : status === 'missed' || status === 'unverified' || status === 'evidenceUnverified' ? 'warning' : 'info'}>{t(`workload.sim.${status}`)}</StatusLabel></td>
+          <td className="workload-trial-basis">{t(row.inferenceXEvidence ? `workload.sim.evidence.${row.inferenceXEvidence}` : `workload.sim.${row.basis}`)}
+            {typeof row.benchmarkRunUrl === 'string' && row.benchmarkRunUrl.startsWith('https://github.com/SemiAnalysisAI/InferenceX/actions/runs/') && <> · <a href={row.benchmarkRunUrl} target="_blank" rel="noreferrer">{t('workload.trial.source')}</a></>}
+          </td>
+          <td>{format(row.ttftMs)}</td><td>{format(row.tpotMs)}</td><td>{fmtInt(row.poolGpus)} / {fmtInt(row.allocatedGpus)}</td>
+          <td>{format(row.computeCapacity)}</td><td>{format(row.networkCapacity)}</td><td>{format(row.avgPowerKW)}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>;
+}
+
+export function WorkloadTrialHistory({ project }: { project: Project }) {
+  const { t, date } = useI18n();
+  const [selection, setSelection] = useState<{ id: string; latest?: string }>();
+  const runs = Array.isArray(project.workloadTrialRuns) ? project.workloadTrialRuns.filter(run =>
+    typeof run?.id === 'string' && typeof run.name === 'string' && typeof run.workload?.name === 'string'
+      && Array.isArray(run.rows) && run.rows.length && run.rows.every(row => row?.input)) : [];
+  const latest = runs.at(-1);
+  const run = (selection?.latest === latest?.id && runs.find(candidate => candidate.id === selection?.id)) || latest;
+  const when = (value: string) => Number.isFinite(Date.parse(value)) ? date(value) : '–';
+  if (!run) return null;
+  const benchmark = run.benchmark;
+  return <section className="workload-trial" id="workload-trial-history" data-workload-trial-history>
+    <h4>{t('workload.trial.history')}</h4>
+    <label className="field"><span>{t('workload.trial.historyName')}</span>
+      <select value={run.id} onChange={event => setSelection({ id: event.target.value, latest: latest?.id })} data-ro-allow>
+        {[...runs].reverse().map(entry => <option key={entry.id} value={entry.id}>{entry.name} · {when(entry.createdAt)}</option>)}
+      </select>
+    </label>
+    <p className="hint">{run.workload.name} · {t('workload.trial.projectDate', { date: when(run.projectUpdatedAt), version: run.appVersion })}</p>
+    <p className="hint" title={benchmark?.revision}>{benchmark?.fetchedAt
+      ? t('workload.trial.benchmarkDate', { date: when(benchmark.fetchedAt) })
+      : t(benchmark?.regressionTrainedAt ? 'workload.trial.importedBasis' : 'workload.trial.bundledBasis')}
+      {benchmark?.regressionTrainedAt && <> · {t('workload.trial.regressionDate', { date: when(benchmark.regressionTrainedAt) })}</>}
+    </p>
+    <p className="hint">{t('workload.trial.basis', {
+      rps: format(run.workload.inference?.requestsPerSec), gpus: fmtInt(run.rows[0].allocatedGpus),
+      input: fmtInt(run.rows[0].input.inputTokens), output: fmtInt(run.rows[0].input.outputTokens),
+    })}</p>
+    <TrialTable rows={run.rows} />
   </section>;
 }

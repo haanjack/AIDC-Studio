@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Issue, Severity, SpecSource } from '@aidc/core';
 import { Icon } from './icons.tsx';
 import { useIssueText, useT } from '../i18n/index.ts';
@@ -15,6 +15,28 @@ export function Section({ title, actions, children }: { title: ReactNode; action
       {children}
     </div>
   );
+}
+
+export function SearchField({ label, placeholder, value, onChange }: {
+  label: string; placeholder: string; value: string; onChange: (value: string) => void;
+}) {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    onChange('');
+    input.current?.focus();
+  };
+
+  return <div className="row search-field" role="search" aria-label={label}>
+    <input ref={input} type="search" aria-label={label} placeholder={placeholder} value={value}
+      autoComplete="off" onChange={e => onChange(e.target.value)} onKeyDown={e => {
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing || !value) return;
+        e.preventDefault();
+        e.stopPropagation();
+        clear();
+      }} />
+    {value && <button type="button" className="btn sm" data-ro-allow onClick={clear}>{t('ui.search.clear')}</button>}
+  </div>;
 }
 
 /** Hints remain visible and are associated with the labelled control. */

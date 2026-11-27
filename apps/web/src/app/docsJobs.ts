@@ -86,7 +86,8 @@ export async function runDocsJob(input: DocsJobInput): Promise<DocsJobResult> {
     case 'tests': {
       const { data } = bundle();
       const files = generateTestPlan(project, analysis!, { locale, cableSchedule: data.cableSchedule, ipPlan: data.ipPlan });
-      const count = (p: string) => Math.max(0, (files.find((f) => f.path === p)?.content ?? '').split('\n').filter((l) => l && !l.startsWith('#')).length);
+      const count = (p: string) => files.filter(f => f.path === p || f.path.endsWith(`/${p}`))
+        .reduce((total, file) => total + file.content.split('\n').filter(line => line && !line.startsWith('#')).length, 0);
       return { type: 'zip', blob: await zipFiles(files, input.zipRoot), files: files.length, single: count('inventory/hostfiles/single-leaf.txt'), cross: count('inventory/hostfiles/cross-spine.txt') };
     }
     case 'export': {

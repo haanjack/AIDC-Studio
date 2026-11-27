@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { RELEASES_URL, releaseAssetNames, versionFromReleaseTag, type LatestRelease, type ReleaseRuntime } from '@aidc/core';
+import { api } from '../app/api.ts';
 import { useT } from '../i18n/index.ts';
 import webPkg from '../../package.json';
 
@@ -70,6 +72,8 @@ export function AboutContent() {
       <p className="secondary">{t('about.tagline')}</p>
     </div>
 
+    <ReleaseUpdates />
+
     <section className="about-section" data-about-section="license">
       <h4>{t('about.license.title')}</h4>
       <p className="hint">{t('about.license.body')}</p>
@@ -111,6 +115,55 @@ export function AboutContent() {
       <p className="hint" data-standards-notice>{t('standards.ui.about.notice')}</p>
     </details>
   </div>;
+}
+
+function ReleaseUpdates() {
+  const t = useT();
+  const [runtime, setRuntime] = useState<{ version: string; releaseRuntime?: ReleaseRuntime }>();
+  const [latest, setLatest] = useState<LatestRelease | 'checking' | 'unavailable'>();
+  const check = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.releaseRuntime(controller.signal).then(value => { if (!controller.signal.aborted) setRuntime(value); }).catch(() => undefined);
+    return () => { controller.abort(); check.current?.abort(); };
+  }, []);
+
+  const checkUpdates = async () => {
+    const controller = new AbortController();
+    check.current?.abort();
+    check.current = controller;
+    setLatest('checking');
+    try {
+      const { release } = await api.latestRelease(controller.signal);
+      if (!controller.signal.aborted) setLatest(release ?? 'unavailable');
+    } catch { if (!controller.signal.aborted) setLatest('unavailable'); }
+  };
+
+  const installed = runtime?.releaseRuntime;
+  const currentVersion = runtime?.version ?? webPkg.version;
+  const latestTag = typeof latest === 'object' ? latest.tag : undefined;
+  const latestVersion = versionFromReleaseTag(latestTag);
+  const tag = latestVersion ? latestTag : `v${currentVersion}`;
+  const files = installed ? releaseAssetNames(latestVersion ?? currentVersion, installed) : [];
+  const downloads = latestVersion && typeof latest === 'object' ? files.filter(file => latest.assets.includes(file)) : files;
+  return <section className="about-section" data-about-section="updates">
+    <h4>{t('about.update.title')}</h4>
+    {installed && <p data-release-edition>
+      {t(`about.update.edition.${installed.edition}`)} · {t(`about.update.platform.${installed.platform === 'win32' || installed.platform === 'linux' ? installed.platform : 'other'}`)} · {installed.arch}
+      {runtime?.version !== webPkg.version && <> · {t('about.update.serverVersion', { version: currentVersion })}</>}
+    </p>}
+    <div className="row wrap about-update-actions">
+      <button type="button" className="btn sm" disabled={latest === 'checking'} onClick={() => void checkUpdates()}>{t(latest === 'checking' ? 'about.update.checking' : 'about.update.check')}</button>
+      <a href={latestVersion ? `${RELEASES_URL}/tag/${tag}` : `${RELEASES_URL}/latest`} target="_blank" rel="noreferrer">{t('about.update.github')}</a>
+    </div>
+    {latestVersion && <p role="status">{t('about.update.latest', { tag: latestTag! })}</p>}
+    {latest === 'unavailable' && <p className="hint" role="status">{t('about.update.unavailable')}</p>}
+    {downloads.length > 0 && <div className="about-update-files">
+      <p className="hint">{t(latestVersion ? 'about.update.releaseFiles' : 'about.update.installedFiles', { tag: tag! })}</p>
+      <ul>{downloads.map(name => <li key={name}><a href={`${RELEASES_URL}/download/${tag}/${name}`} target="_blank" rel="noreferrer">{name}</a></li>)}</ul>
+    </div>}
+  </section>;
 }
 
 function NoticesText() {

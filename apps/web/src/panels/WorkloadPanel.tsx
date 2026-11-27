@@ -20,7 +20,9 @@ import { DataTable, Empty, Field, NumberField, Section, Seg, SelectField, Source
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
-import { WorkloadTrial } from './WorkloadTrial.tsx';
+import { WorkloadTrial, WorkloadTrialHistory } from './WorkloadTrial.tsx';
+import { WorkloadRehearsal } from './WorkloadRehearsal.tsx';
+import { WorkloadStorageStudy } from './WorkloadStorageStudy.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
 import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
@@ -716,7 +718,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         <SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>
         <button className="btn sm" data-ro-allow onClick={openConditions}>{t('workload.flow.parameters')}</button>
       </div>}
-      <PanelTabs headerClassName={mode==='simulation'?'workload-simulation-nav':'workspace-sticky-header'} label={t('workload.flow.aria')} value={section} options={(mode==='configuration'?['jobs','parameters']:mode==='planning'?['sizing']:['results','calibration']).map(value=>({value,label:value==='sizing'?t('workload.size.title'):t(`workload.flow.${value}`)}))} onChange={setSection}>
+      <PanelTabs headerClassName={mode==='simulation'?'workload-simulation-nav':'workspace-sticky-header'} label={t('workload.flow.aria')} value={section} options={(mode==='configuration'?['jobs','parameters']:mode==='planning'?['sizing']:['results','rehearsal','calibration']).map(value=>({value,label:value==='sizing'?t('workload.size.title'):t(`workload.flow.${value}`)}))} onChange={setSection}>
       {mode==='planning'&&wl&&<SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>}
       {mode!=='simulation'&&<div className="row wrap" data-ro-allow><button className="btn sm" data-ro-allow onClick={()=>mode==='configuration'?openSimulation('workload'):openConditions()}>{t(mode==='configuration'?'workflow.overview.simulate':'workload.flow.parameters')}</button></div>}
       <div className="grid-auto">
@@ -1085,6 +1087,13 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           <button className="btn sm" data-ro-allow onClick={!wl||placedGpuRack||targetNeedsSelection?openConditions:()=>setPage('layout')}>{t(!wl?'workload.sim.openJobs':placedGpuRack||targetNeedsSelection?'workload.flow.parameters':'workload.hardware.openLayout')}</button>
         </>}
       </section>}
+      {mode === 'simulation' && section === 'rehearsal' && wl && wa && analysis && placedGpuRack && (
+        <div className="workload-rehearsal-stack">
+          <WorkloadRehearsal key={`${project.id}/${wl.id}/${analysis.generatedAt}`} project={project} analysis={analysis} workload={wl} current={wa} />
+          <WorkloadStorageStudy key={`${project.id}/${wl.id}`} project={project} analysis={analysis} workload={wl}
+            hallIds={wa.computeHallIds} readOnly={readOnly} />
+        </div>
+      )}
       {section==='results' && wa && wl && placedGpuRack && (
         <section id="workload-results" className="workload-results" style={{ gridColumn: '1 / -1' }}>
           <h3>{t(inf?'workload.sim.inferenceTitle':tr?'workload.sim.trainingTitle':'workload.sim.estimateTitle')}</h3>
@@ -1230,6 +1239,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         </section>
       )}
 
+        {mode === 'simulation' && section === 'results' && <WorkloadTrialHistory key={project.id} project={project} />}
         {section==='results'&&wa&&placedGpuRack&&<details className="workload-method task-reference" style={{ gridColumn: '1 / -1' }}>
           <summary>{t('workload.intro.method')}</summary>
           <p className="hint">{t('workload.intro.what')}</p>

@@ -1,5 +1,6 @@
 // I18N sweep A — 공용 UI 컨트롤 · 차트 · 마크다운 (한국어).
 const ui: Record<string, string> = {
+  'ui.search.clear': '검색 지우기',
   'ui.issue.none': '검증 이슈 없음',
   'ui.issue.selectRefs': '관련 장비 {n}개 선택',
   'ui.issue.selectRefs_one': '관련 장비 {n}개 선택',

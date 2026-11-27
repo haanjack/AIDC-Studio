@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildTestKitModel, createNvidiaReferenceProject, findCatalogItem, generateTestPlan, type GeneratedFile } from '../src/index.ts';
+import { buildTestKitModel, createNvidiaReferenceProject, findCatalogItem, generateTestPlan, readAcceptanceResult, type GeneratedFile } from '../src/index.ts';
 import { tagBalance } from './docs-helpers.ts';
 import { nosFixture } from './nos-fixtures.ts';
 
@@ -61,6 +61,29 @@ describe('test plan — layout', () => {
     const out = spawnSync('python3', ['-c', code, dir, join(dir, 'sample.log')], { encoding: 'utf8' });
     expect(out.status, out.stderr).toBe(0);
     expect(out.stdout.trim()).toBe('48.0000 0.9600 all_reduce_perf');
+  });
+
+  it.skipIf(!hasPython)('imports software RDMA evidence and requires the full set of verified replies', () => {
+    const script = join(dir, 'software-rdma', 'check.py');
+    const fakeRun = [
+      'import runpy, subprocess, sys',
+      'from unittest.mock import patch',
+      'script, reply_count = sys.argv[1:]',
+      'replies = "".join(f"ping data: rdma-ping-{n}: data\\n" for n in range(int(reply_count)))',
+      'sys.argv = [script, "--source", "192.0.2.1", "--peer", "192.0.2.2"]',
+      'with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, replies, "")) as run:',
+      '  result = runpy.run_path(script)["main"]()',
+      '  assert run.call_args.kwargs["timeout"] == 15 and "-V" in run.call_args.args[0]',
+      '  raise SystemExit(result)',
+    ].join('\n');
+    for (const replies of [4, 3]) {
+      const run = spawnSync('python3', ['-c', fakeRun, script, String(replies)], { encoding: 'utf8' });
+      expect(run.status, run.stderr).toBe(replies === 4 ? 0 : 1);
+      const report = readAcceptanceResult(JSON.parse(readFileSync(run.stdout.trim(), 'utf8')), fx.project.id);
+      expect(report).toMatchObject({ evidenceKind: 'software-rdma', failedCables: [], failedHosts: [],
+        checks: [{ id: 'software-rdma.rping', measured: replies, pass: replies === 4 }],
+      });
+    }
   });
 });
 
@@ -124,6 +147,7 @@ describe('test plan — η measurement kit', () => {
     expect(tagBalance(get(kit, 'README.html'))).toBe('');
     expect(tagBalance(get(kitKo, 'README.html'))).toBe('');
     expect(get(kitKo, 'README.html')).toContain('인수 기준');
+    expect(get(kit, 'README.html')).toContain('rping -s -a PEER_IP -p 7174 -S 512');
     expect(get(kit, 'README.html')).toContain('Acceptance thresholds');
   });
 

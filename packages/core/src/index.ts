@@ -1,5 +1,6 @@
 export * from './model/types.ts';
 export * from './model/projectFile.ts';
+export * from './releaseInfo.ts';
 export * from './planning/designComparison.ts';
 export * from './model/geometry.ts';
 export * from './catalog/catalog.ts';
@@ -30,6 +31,7 @@ export * from './layout/samples/index.ts'; // stream D (P4): vendor sample proje
 export * from './layout/samples/gpuExamples.ts';
 export { MI355X_DLC_DEFAULT_RACK } from './layout/samples/platforms.ts';
 export * from './engines/index.ts';
+export * from './engines/trainingBandwidth.ts';
 export * from './engines/storage.ts';
 // Power-budget solver: exported HERE and never from engines/index.ts — it imports layout/autosize.ts,
 // and layout already imports engines, so re-exporting it there would close an engines → layout → engines cycle.
@@ -41,6 +43,8 @@ export * from './docs/index.ts';
 export * from './drawings/index.ts';
 export * from './glossary/index.ts';
 export * from './deploy/index.ts';
+export * from './deploy/computeInventory.ts';
+export * from './deploy/acceptance.ts';
 // v2 2차 contract modules (typed stubs until streams T1–T8 land; see docs/research/contract-v2-2.md)
 export * from './layout/zones.ts';
 export * from './layout/coolingPlacement.ts';
@@ -66,6 +70,7 @@ export * from './layout/remedies.ts';
 export * from './workload/presets.ts';
 export * from './workload/calibration.ts';
 export * from './workload/shares.ts';
+export * from './workload/rehearsal.ts';
 export * from './workload/inference.ts';
 export * from './workload/apply.ts'; // analysis → configuration write-back (apply-back)
 export * from './workload/training.ts'; // training memory model (per-GPU HBM by TP/CP/PP/EP/ZeRO/recompute)
@@ -92,6 +97,8 @@ export * from './facility/geometry.ts';
 export * from './facility/spaces.ts';
 export * from './facility/placements.ts';
 export * from './operations/simulation.ts';
+export * from './operations/cduRehearsal.ts';
+export * from './operations/gpuQueue.ts';
 export * from './operations/assets.ts';
 export * from './operations/monitoring.ts';
 export * from './layout/samples/showcase.ts';

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import webPkg from '../package.json';
 import { SettingsDialog } from '../src/ui/SettingsDialog.tsx';
 import { useSettings } from '../src/app/settings.ts';
 import { SHORTCUT_STORAGE_KEY, shortcutKeys, useShortcuts } from '../src/app/shortcuts.ts';
@@ -153,6 +154,24 @@ describe('settings keyboard editor', () => {
 
 
 describe('application information in settings', () => {
+  it('reports the running edition and offers only the matching release files', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/api/health')) return Response.json({ version: webPkg.version, releaseRuntime: { edition: 'desktop', platform: 'win32', arch: 'x64' } });
+      if (url.endsWith('/api/release/latest')) return Response.json({ release: { tag: 'v0.1.7', version: '0.1.7', assets: [
+        'aidc-studio-0.1.7-desktop-win64-setup.exe', 'aidc-studio-0.1.7-server-win64-setup.exe',
+      ] } });
+      return Response.json({ assets: [] });
+    }));
+    useSettings.setState({ tab: 'about' });
+    const view = render(<SettingsDialog />);
+    await view.findByText('Desktop · Windows · x64');
+    fireEvent.click(view.getByRole('button', { name: 'Check for updates' }));
+    const download = await view.findByRole('link', { name: 'aidc-studio-0.1.7-desktop-win64-setup.exe' });
+    expect(download.getAttribute('href')).toBe('https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.7/aidc-studio-0.1.7-desktop-win64-setup.exe');
+    expect(download.getAttribute('target')).toBe('_blank');
+    expect(view.queryByRole('link', { name: 'aidc-studio-0.1.7-server-win64-setup.exe' })).toBeNull();
+  });
+
   it('uses the existing settings dialog and shows bundled notice text verbatim', async () => {
     const notice = 'Copyright <Example>\nLicense line 2';
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.endsWith('CREDITS.json') ? JSON.stringify({ assets: [] }) : notice, { status: 200 })));
