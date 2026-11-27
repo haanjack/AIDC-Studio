@@ -1,10 +1,10 @@
 // Stream T8: version history (snapshot on save, coalescing, retention, restore, diff), save preconditions (412 / 423),
 // advisory locks (TTL, heartbeat, force release with snapshot) and the optional shared secret.
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../../../packages/core/src/index.ts';
 import { buildServer } from '../src/app.ts';
 import { lockManagerFor } from '../src/locks.ts';
@@ -87,6 +87,57 @@ describe('versions', () => {
     const head = (await app.inject({ method: 'GET', url: `/api/projects/${p.id}` }));
     expect(head.headers.etag).toBe(`"${body.project.updatedAt}"`);
     expect((head.json() as Project).equipment.length).toBe(p.equipment.length);
+  });
+
+  it('keeps the latest autosave when two version writes use the same timestamp', async () => {
+    const project = await createProject();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect((await put({ ...project, description: 'First edit' })).statusCode).toBe(200);
+      expect((await put({ ...project, description: 'Second edit' })).statusCode).toBe(200);
+      const saved = await versions(project.id);
+      expect(saved).toHaveLength(1);
+      const snapshot = await app.inject(`/api/projects/${project.id}/versions/${saved[0].id}`);
+      expect(snapshot.statusCode).toBe(200);
+      expect(snapshot.json()).toMatchObject({ description: 'Second edit' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('removes the new snapshot if writing the version index fails', async () => {
+    const project = await createProject();
+    const directory = join(dir, 'projects', `${project.id}.versions`);
+    await mkdir(join(directory, 'index.json'), { recursive: true });
+    const saved = await put({ ...project, description: 'Save with an unavailable version index' });
+    expect(saved.statusCode).toBe(200);
+    expect((await app.inject(`/api/projects/${project.id}`)).json()).toMatchObject({ description: 'Save with an unavailable version index' });
+    expect(await readdir(directory)).toEqual(['index.json']);
+  });
+
+  it('restores version content under the current name with a new revision even if the clock moves back', async () => {
+    const project = await createProject();
+    const url = `/api/projects/${project.id}`;
+    const version = (await app.inject({ method: 'POST', url: `${url}/versions`, payload: { note: 'Before rename' } })).json<{ id: string }>();
+    const edit = await put({ ...project, name: 'Renamed version target', description: 'Current design' });
+    expect(edit.statusCode).toBe(200);
+    const head = edit.json<Project>();
+    const reuse = await app.inject({ method: 'POST', url: '/api/projects', payload: { template: 'empty', name: project.name } });
+    expect(reuse.statusCode).toBe(201);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(head.updatedAt) - 1000);
+    try {
+      const restored = await app.inject({ method: 'POST', url: `${url}/versions/${version.id}/restore` });
+      expect(restored.statusCode).toBe(200);
+      const result = restored.json<{ project: Project }>().project;
+      expect(result.name).toBe(head.name);
+      expect(result.description).toBe(project.description);
+      expect(Date.parse(result.updatedAt)).toBeGreaterThan(Date.parse(head.updatedAt));
+      expect((await put(head, { 'if-match': head.updatedAt })).statusCode).toBe(412);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it(`keeps the newest ${VERSION_RETENTION} versions`, async () => {

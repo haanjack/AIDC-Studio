@@ -171,7 +171,7 @@ export function App() {
         st.redo();
       } else if (matchesShortcut('save', e)) {
         e.preventDefault();
-        void st.save();
+        void st.save('manual');
       } else if (e.key === 'Escape' && !st.analysis3dOpen) {
         st.select(null);
         st.setEditMode(false);
@@ -244,7 +244,7 @@ export function App() {
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{t(`shell.topbar.${saveLabel}`)}
         </span>
-        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => void s.save()}
+        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => void s.save('manual')}
           disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}

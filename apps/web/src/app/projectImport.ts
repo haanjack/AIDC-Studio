@@ -16,7 +16,21 @@ const sections = {
 } as const;
 const identity = new Set(['id', 'name', 'createdAt', 'updatedAt', 'schemaVersion', 'equipment']);
 const groupKeys = new Set<string>(Object.values(sections).flat());
-const different = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+export function equalProjectJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length
+      && a.every((value, index) => equalProjectJson(value, b[index]));
+  }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  const own = (object: Record<string, unknown>, key: string) => Object.hasOwn(object, key) ? object[key] : undefined;
+  return [...keys].every(key => equalProjectJson(own(left, key), own(right, key)));
+}
+
+const different = (a: unknown, b: unknown) => !equalProjectJson(a, b);
 
 export function projectFileChanges(current: Project, incoming: Project) {
   const before = new Map(current.equipment.map(item => [item.id, item]));

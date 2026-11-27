@@ -1,4 +1,4 @@
-import type { Project } from '@aidc/core';
+import { copyProjectName, projectIdFor, type Project } from '@aidc/core';
 import type { ProjectListItem } from './api.ts';
 
 export interface ProjectDraft {
@@ -6,6 +6,14 @@ export interface ProjectDraft {
   project: Project;
   baseRevision: string | null;
   pendingCreation?: true;
+  saveReceipts?: readonly string[];
+}
+
+interface DraftWriteOptions {
+  previousAttempt?: string;
+  pendingCreation?: boolean;
+  recoveryLabel: string;
+  saveReceipts?: readonly string[];
 }
 
 interface ProjectDraftInfo extends ProjectListItem {
@@ -14,15 +22,36 @@ interface ProjectDraftInfo extends ProjectListItem {
   pendingCreation?: true;
 }
 
+interface OfflineProjectInfo extends ProjectListItem {
+  projectId: string;
+}
+
+export type BrowserProjectKind = 'copy' | 'draft' | 'offline';
+export interface BrowserProjectSummary extends ProjectListItem {
+  kind: BrowserProjectKind;
+  savedAttempt?: string;
+}
+
+export function localProjectOptions(entries: readonly BrowserProjectSummary[], online: boolean): BrowserProjectSummary[] {
+  const items = new Map<string, BrowserProjectSummary>();
+  for (const entry of entries) {
+    if (online && entry.kind !== 'copy') continue;
+    if (entry.kind !== 'offline' || !items.has(entry.id)) items.set(entry.id, entry);
+  }
+  return [...items.values()];
+}
+
 export const PROJECT_DRAFT_PREFIX = 'aidc:projectDraft:';
 export const PROJECT_DRAFT_CHANGE = 'aidc:projectDraftChanged';
 const LEGACY_CACHE_KEY = 'aidc:project';
+const OFFLINE_PREFIX = 'aidc:offlineProject:';
 const DRAFTS = 'drafts';
 const SUMMARIES = 'summaries';
 const CACHE = 'cache';
 const LAST_SAVED = 'last';
 const key = (id: string) => PROJECT_DRAFT_PREFIX + id;
-const attemptId = () => globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random();
+const offlineKey = (id: string) => OFFLINE_PREFIX + id;
+export const newSaveAttempt = () => globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random();
 
 let connection: Promise<IDBDatabase | undefined> | undefined;
 
@@ -99,7 +128,7 @@ function clearLegacy(name: string, raw: string | null) {
 }
 
 function notifyCopiesChanged() {
-  try { localStorage.setItem(PROJECT_DRAFT_CHANGE, attemptId()); } catch { /* a tab also refreshes its list when focused */ }
+  try { localStorage.setItem(PROJECT_DRAFT_CHANGE, newSaveAttempt()); } catch { /* a tab also refreshes its list when focused */ }
 }
 
 export async function readProjectDraft(id: string): Promise<ProjectDraft | undefined> {
@@ -134,50 +163,100 @@ export async function readProjectDraftInfo(id: string): Promise<ProjectDraftInfo
   return legacy && draftInfo(legacy.draft);
 }
 
-export async function listBrowserCopies(): Promise<ProjectListItem[]> {
+export async function listBrowserProjects(): Promise<BrowserProjectSummary[]> {
   // Keep the list responsive when a project contains large assets.
-  const summaries = new Map<string, ProjectDraftInfo>();
+  const summaries = new Map<string, ProjectDraftInfo | OfflineProjectInfo>();
   const db = await database();
   if (db) {
     try {
-      const stored = await requestValue<ProjectDraftInfo[]>(db.transaction(SUMMARIES).objectStore(SUMMARIES).getAll());
+      const stored = await requestValue<(ProjectDraftInfo | OfflineProjectInfo)[]>(db.transaction(SUMMARIES).objectStore(SUMMARIES).getAll());
       for (const info of stored) summaries.set(info.id, info);
     } catch { /* legacy copies can still be listed */ }
   }
   try {
     for (let index = 0; index < localStorage.length; index++) {
       const name = localStorage.key(index);
-      if (!name?.startsWith(PROJECT_DRAFT_PREFIX)) continue;
-      const id = name.slice(PROJECT_DRAFT_PREFIX.length);
-      if (summaries.has(id)) continue;
-      const legacy = legacyDraft(id);
-      if (legacy) summaries.set(id, draftInfo(legacy.draft));
+      if (name?.startsWith(PROJECT_DRAFT_PREFIX)) {
+        const id = name.slice(PROJECT_DRAFT_PREFIX.length);
+        if (summaries.has(id)) continue;
+        const legacy = legacyDraft(id);
+        if (legacy) summaries.set(id, draftInfo(legacy.draft));
+      } else if (name?.startsWith(OFFLINE_PREFIX) && !summaries.has(name)) {
+        const project = legacyCachedProject(name);
+        if (project) summaries.set(name, offlineInfo(project));
+      }
     }
   } catch { /* browser storage is unavailable */ }
-  return [...summaries.values()].filter(info => info.pendingCreation).map(({ id, name, updatedAt, halls }) => ({ id, name, updatedAt, halls }));
+  return [...summaries.values()].map(info => {
+    const { id, name, updatedAt, halls } = info;
+    return 'projectId' in info ? { id: info.projectId, name, updatedAt, halls, kind: 'offline' }
+      : { id, name, updatedAt, halls, savedAttempt: info.savedAttempt, kind: info.pendingCreation ? 'copy' : 'draft' };
+  });
 }
 
-export async function writeProjectDraft(project: Project, baseRevision: string | null, pendingCreation = false): Promise<ProjectDraft | undefined> {
-  const draft: ProjectDraft = { savedAttempt: attemptId(), project, baseRevision, ...(pendingCreation ? { pendingCreation: true } : {}) };
+export async function listBrowserCopies(): Promise<ProjectListItem[]> {
+  return (await listBrowserProjects()).filter(info => info.kind === 'copy').map(({ id, name, updatedAt, halls }) => ({ id, name, updatedAt, halls }));
+}
+
+function recoveryCopy(original: Project, label: string): ProjectDraft {
+  const now = new Date().toISOString();
+  const project = { ...original, id: projectIdFor('recovery'), name: copyProjectName(original.name, [], label), createdAt: now, updatedAt: now };
+  return { project, baseRevision: null, pendingCreation: true, savedAttempt: newSaveAttempt() };
+}
+
+export async function recoverProjectDraft(project: Project, savedAttempt: string | undefined, recoveryLabel: string): Promise<ProjectDraft | undefined> {
+  const copy = recoveryCopy(project, recoveryLabel).project;
+  const stored = await writeProjectDraft(copy, null, { pendingCreation: true, recoveryLabel });
+  if (!stored) return;
+  await settleProjectDraft(project.id, savedAttempt);
+  return stored.draft;
+}
+
+export async function writeProjectDraft(project: Project, baseRevision: string | null, options: DraftWriteOptions) {
+  const { previousAttempt, pendingCreation, recoveryLabel, saveReceipts } = options;
+  const draft: ProjectDraft = { savedAttempt: newSaveAttempt(), project, baseRevision,
+    ...(pendingCreation ? { pendingCreation: true } : {}), ...(saveReceipts?.length ? { saveReceipts } : {}),
+  };
   const db = await database();
+  const preserve = (previous?: ProjectDraft) => {
+    if (!previous || previous.savedAttempt === previousAttempt) return;
+    return recoveryCopy(previous.project, recoveryLabel);
+  };
   try {
+    const legacy = legacyDraft(project.id);
     if (db) {
-      const raw = localValue(key(project.id));
       const transaction = db.transaction([DRAFTS, SUMMARIES], 'readwrite');
-      await commit(transaction, () => storeDraft(transaction, draft));
-      clearLegacy(key(project.id), raw);
-      if (pendingCreation) notifyCopiesChanged();
-    } else localStorage.setItem(key(project.id), JSON.stringify(draft));
-    return draft;
+      const save = (previous?: ProjectDraft) => {
+        try {
+          const recovery = preserve(previous);
+          if (recovery) storeDraft(transaction, recovery, true);
+          storeDraft(transaction, draft);
+        } catch { transaction.abort(); }
+      };
+      await commit(transaction, () => {
+        const request = transaction.objectStore(SUMMARIES).get(project.id);
+        request.onsuccess = () => {
+          const info = request.result as ProjectDraftInfo | undefined;
+          if (!info || info.savedAttempt === previousAttempt) { save(info ? undefined : legacy?.draft); return; }
+          const previous = transaction.objectStore(DRAFTS).get(project.id);
+          previous.onsuccess = () => save(previous.result);
+        };
+      });
+      if (legacy) clearLegacy(key(project.id), legacy.raw);
+    } else {
+      const recovery = preserve(legacy?.draft);
+      if (recovery) localStorage.setItem(key(recovery.project.id), JSON.stringify(recovery));
+      localStorage.setItem(key(project.id), JSON.stringify(draft));
+    }
+    notifyCopiesChanged();
+    return { draft };
   } catch { return undefined; }
 }
 
 /** Retire the saved attempt or atomically advance the base of a newer edit from this tab. */
-export async function settleProjectDraft(project: Project, savedAttempt?: string, next?: { project: Project; baseRevision: string }): Promise<void> {
-  const id = project.id;
-  const matches = (draft: ProjectDraft | ProjectDraftInfo | undefined) => draft && (savedAttempt
-    ? draft.savedAttempt === savedAttempt : 'project' in draft && JSON.stringify(draft.project) === JSON.stringify(project));
-  const nextDraft: ProjectDraft | undefined = next && { ...next, savedAttempt: attemptId() };
+export async function settleProjectDraft(id: string, savedAttempt?: string, next?: { project: Project; baseRevision: string }): Promise<string | undefined> {
+  if (!savedAttempt) return;
+  const nextDraft: ProjectDraft | undefined = next && { ...next, savedAttempt: newSaveAttempt() };
   const db = await database();
   try {
     if (db) {
@@ -185,40 +264,120 @@ export async function settleProjectDraft(project: Project, savedAttempt?: string
       const records = transaction.objectStore(DRAFTS);
       const summaries = transaction.objectStore(SUMMARIES);
       let hasIndexedDraft = false;
-      let copyChanged = false;
+      let matched = false;
       await commit(transaction, () => {
-        const request = savedAttempt ? summaries.get(id) : records.get(id);
+        const request = summaries.get(id);
         request.onsuccess = () => {
-          const current = request.result as ProjectDraft | ProjectDraftInfo | undefined;
+          const current = request.result as ProjectDraftInfo | undefined;
           hasIndexedDraft = !!current;
-          if (!matches(current)) return;
+          if (current?.savedAttempt !== savedAttempt) return;
           try {
             if (nextDraft) storeDraft(transaction, nextDraft);
             else { records.delete(id); summaries.delete(id); }
-            copyChanged = !!current?.pendingCreation;
+            matched = true;
           } catch { transaction.abort(); }
         };
       });
-      if (copyChanged) notifyCopiesChanged();
-      if (hasIndexedDraft) return;
+      if (matched) notifyCopiesChanged();
+      if (hasIndexedDraft) return matched ? nextDraft?.savedAttempt : undefined;
     }
     const legacy = legacyDraft(id);
-    if (!legacy || !matches(legacy.draft)) return;
-    if (nextDraft) await writeProjectDraft(nextDraft.project, nextDraft.baseRevision);
+    if (!legacy || legacy.draft.savedAttempt !== savedAttempt) return;
+    if (nextDraft) localStorage.setItem(key(id), JSON.stringify(nextDraft));
     else clearLegacy(key(id), legacy.raw);
+    notifyCopiesChanged();
+    return nextDraft?.savedAttempt;
   } catch { /* keep the recoverable copy if the transaction fails */ }
 }
 
-export async function readCachedProject(): Promise<Project | null> {
+function legacyCachedProject(name: string): Project | null {
+  try { return JSON.parse(localValue(name) ?? 'null') as Project | null; }
+  catch { return null; }
+}
+
+function offlineInfo(project: Project): OfflineProjectInfo {
+  return { id: offlineKey(project.id), projectId: project.id, name: project.name, updatedAt: project.updatedAt, halls: project.halls.length };
+}
+
+type LastCached = Project | { pinnedId: string };
+
+export async function readOfflineProject(id: string): Promise<Project | null> {
   const db = await database();
   if (db) {
     try {
-      const cached = await requestValue<Project | undefined>(db.transaction(CACHE).objectStore(CACHE).get(LAST_SAVED));
-      if (cached) return cached;
+      const project = await requestValue<Project | undefined>(db.transaction(CACHE).objectStore(CACHE).get(offlineKey(id)));
+      if (project) return project;
     } catch { /* recover from the legacy cache */ }
   }
-  try { return JSON.parse(localValue(LEGACY_CACHE_KEY) ?? 'null') as Project | null; }
-  catch { return null; }
+  return legacyCachedProject(offlineKey(id));
+}
+
+export async function readCachedProject(id?: string): Promise<Project | null> {
+  if (id) {
+    const pinned = await readOfflineProject(id);
+    if (pinned) return pinned;
+  }
+  const db = await database();
+  if (db) {
+    try {
+      const cached = await requestValue<LastCached | undefined>(db.transaction(CACHE).objectStore(CACHE).get(LAST_SAVED));
+      if (cached && 'pinnedId' in cached && !id) return readOfflineProject(cached.pinnedId);
+      if (cached && 'id' in cached && (!id || cached.id === id)) return cached;
+    } catch { /* recover from the legacy cache */ }
+  }
+  const legacy = legacyCachedProject(LEGACY_CACHE_KEY);
+  return legacy && (!id || legacy.id === id) ? legacy : null;
+}
+
+export async function pinOfflineProject(project: Project): Promise<boolean> {
+  const db = await database();
+  const name = offlineKey(project.id);
+  try {
+    if (db) {
+      const legacy = localValue(name);
+      const transaction = db.transaction([CACHE, SUMMARIES], 'readwrite');
+      await commit(transaction, () => {
+        const cache = transaction.objectStore(CACHE);
+        cache.put(project, name);
+        transaction.objectStore(SUMMARIES).put(offlineInfo(project));
+        const last = cache.get(LAST_SAVED);
+        last.onsuccess = () => {
+          const previous = last.result as LastCached | undefined;
+          if (previous && 'id' in previous && previous.id === project.id) {
+            cache.put({ pinnedId: project.id } satisfies LastCached, LAST_SAVED);
+          }
+        };
+      });
+      clearLegacy(name, legacy);
+    } else localStorage.setItem(name, JSON.stringify(project));
+    notifyCopiesChanged();
+    return true;
+  } catch { return false; }
+}
+
+export async function removeOfflineProject(id: string): Promise<boolean> {
+  const name = offlineKey(id);
+  const db = await database();
+  try {
+    if (db) {
+      const transaction = db.transaction([CACHE, SUMMARIES], 'readwrite');
+      await commit(transaction, () => {
+        const cache = transaction.objectStore(CACHE);
+        cache.delete(name);
+        transaction.objectStore(SUMMARIES).delete(name);
+        const last = cache.get(LAST_SAVED);
+        last.onsuccess = () => {
+          const current = last.result as LastCached | undefined;
+          if (current && ('pinnedId' in current ? current.pinnedId : current.id) === id) cache.delete(LAST_SAVED);
+        };
+      });
+    }
+    clearLegacy(name, localValue(name));
+    const last = localValue(LEGACY_CACHE_KEY);
+    if (last && legacyCachedProject(LEGACY_CACHE_KEY)?.id === id) clearLegacy(LEGACY_CACHE_KEY, last);
+    notifyCopiesChanged();
+    return true;
+  } catch { return false; }
 }
 
 export async function writeCachedProject(project: Project): Promise<void> {
@@ -226,9 +385,26 @@ export async function writeCachedProject(project: Project): Promise<void> {
   try {
     if (db) {
       const raw = localValue(LEGACY_CACHE_KEY);
-      const transaction = db.transaction(CACHE, 'readwrite');
-      await commit(transaction, () => transaction.objectStore(CACHE).put(project, LAST_SAVED));
+      const transaction = db.transaction([CACHE, SUMMARIES], 'readwrite');
+      await commit(transaction, () => {
+        const cache = transaction.objectStore(CACHE);
+        const summaries = transaction.objectStore(SUMMARIES);
+        const name = offlineKey(project.id);
+        const pinned = summaries.get(name);
+        pinned.onsuccess = () => {
+          if (pinned.result) {
+            cache.put(project, name);
+            summaries.put(offlineInfo(project));
+            cache.put({ pinnedId: project.id } satisfies LastCached, LAST_SAVED);
+          } else cache.put(project, LAST_SAVED);
+        };
+      });
       clearLegacy(LEGACY_CACHE_KEY, raw);
-    } else localStorage.setItem(LEGACY_CACHE_KEY, JSON.stringify(project));
+      notifyCopiesChanged();
+    } else {
+      const json = JSON.stringify(project);
+      if (localValue(offlineKey(project.id))) localStorage.setItem(offlineKey(project.id), json);
+      localStorage.setItem(LEGACY_CACHE_KEY, json);
+    }
   } catch { /* the server still has the saved project */ }
 }

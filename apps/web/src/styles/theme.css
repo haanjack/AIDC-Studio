@@ -511,6 +511,12 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .project-modal[data-project-dialog="import"] > p { margin: 0; }
 .project-import-review { align-self: flex-start; }
 .project-import-changes { margin: 8px 0 14px; padding-inline-start: 20px; }
+.modal.project-modal[data-project-dialog="browser"] { width: 560px; }
+.project-browser-pin { display: grid; gap: 5px; }
+.project-browser-pin select { flex: 1; min-width: 0; }
+@media (max-width: 540px) {
+  .project-trash-list.project-browser-list li { grid-template-columns: minmax(0, 1fr); }
+}
 /* storage dialog: stacked fields — the path shown must wrap, not push the grid wider than the modal */
 .modal.storage-modal .field { grid-template-columns: 1fr; gap: 4px; }
 .project-storage-path { display: block; max-width: 100%; overflow-wrap: anywhere; word-break: break-all; font-size: 12.5px; user-select: all; }

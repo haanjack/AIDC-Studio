@@ -9,6 +9,7 @@ import { useI18n } from '../i18n/index.ts';
 import { useCollab } from '../app/collab.ts';
 import { api, type DataDirSettings, type ProjectListItem } from '../app/api.ts';
 import { apiErrorInfo, buildProjectOptions, deleteBlockReason, projectMenuAction, projectNameError, type ProjectNameError } from '../app/projectMenu.ts';
+import { localProjectOptions, readOfflineProject, readProjectDraft, type BrowserProjectSummary } from '../app/projectDrafts.ts';
 import { Section, TextField } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
@@ -17,7 +18,7 @@ import { FolderBrowser } from './FolderBrowser.tsx';
 import { ProjectImportDialog } from './ProjectImportDialog.tsx';
 
 type ExampleSelection = { id: GpuExampleId; count: number };
-type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } |
+type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'browser' } |
   { kind: 'import'; file: File } |
   { kind: 'newWith'; start: StartingPoint; example?: ExampleSelection; onCreated?: () => void };
 
@@ -52,7 +53,7 @@ export function ProjectTopbar() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
   const projects = useApp((s) => s.projects);
-  const browserCopies = useApp((s) => s.browserCopies);
+  const browserProjects = useApp((s) => s.browserProjects);
   const projectAdmin = useApp((s) => s.projectAdmin);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
   const trashCount = useApp((s) => s.trash.length);
@@ -69,6 +70,7 @@ export function ProjectTopbar() {
     return () => clearInterval(h);
   }, [serverOnline]);
 
+  const browserCopies = localProjectOptions(browserProjects, serverOnline);
   if (!serverOnline && !browserCopies.length) {
     return <span className="project-name" data-project-offline title={`${projectName}\n${t('project.offlineTitle')}`}>{projectName}</span>;
   }
@@ -88,6 +90,7 @@ export function ProjectTopbar() {
       trash: (n) => t('project.option.trash', { n }),
       storage: t('project.option.storage'),
       storageTitle: t('project.option.storageTitle'),
+      browser: t('project.browser.title'),
       tooltip,
     },
   });
@@ -139,6 +142,7 @@ export function ProjectDialogs() {
       {dialog.kind === 'trash' && <TrashDialog onClose={close} />}
       {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
       {dialog.kind === 'storage' && <StorageDialog onClose={close} />}
+      {dialog.kind === 'browser' && <BrowserProjectsDialog onClose={close} />}
     </div>
   );
 }
@@ -477,6 +481,85 @@ function TrashDialog({ onClose }: { onClose: () => void }) {
       <div className="row"><span className="grow" /><button type="button" className="btn sm" onClick={onClose} data-project-cancel>{t('project.close')}</button></div>
     </div>
   );
+}
+
+function BrowserProjectsDialog({ onClose }: { onClose: () => void }) {
+  const { t, date, num } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, onClose);
+  const projects = useApp(state => state.projects);
+  const browserProjects = useApp(state => state.browserProjects);
+  const online = useApp(state => state.serverOnline);
+  const activeId = useApp(state => state.project.id);
+  const [selected, setSelected] = useState(activeId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState<BrowserProjectSummary>();
+  const [sizes, setSizes] = useState<Record<string, number>>({});
+  const projectId = projects.some(project => project.id === selected) ? selected : projects[0]?.id ?? '';
+  const entries = [...browserProjects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const rowKey = (entry: BrowserProjectSummary) => `${entry.kind}/${entry.id}/${entry.savedAttempt ?? entry.updatedAt}`;
+  const perform = async (action: () => Promise<ProjectActionResult>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await action();
+      if (!result.ok) setError(result.message);
+    } finally { setBusy(false); }
+  };
+  const showSize = (entry: BrowserProjectSummary) => perform(async () => {
+    const project = entry.kind === 'offline' ? await readOfflineProject(entry.id) : (await readProjectDraft(entry.id))?.project;
+    if (!project) return { ok: false, message: t('project.browser.unavailable') };
+    const bytes = new Blob([JSON.stringify(project)]).size;
+    setSizes(previous => ({ ...previous, [rowKey(entry)]: bytes }));
+    return { ok: true };
+  });
+
+  return <div ref={ref} className="modal project-modal" role="dialog" aria-modal="true" aria-labelledby="project-browser-title" data-project-dialog="browser">
+    <h2 id="project-browser-title">{t('project.browser.title')}</h2>
+    {online && projects.length > 0 && <div className="project-browser-pin">
+      <label htmlFor="project-browser-pin-select">{t('project.browser.choose')}</label>
+      <div className="row">
+        <select id="project-browser-pin-select" value={projectId} disabled={busy || !!confirm} onChange={event => setSelected(event.target.value)}>
+          {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+        <button type="button" className="btn sm" disabled={busy || !!confirm} data-browser-pin onClick={() => void perform(() => useApp.getState().pinBrowserProject(projectId))}>
+          {t(browserProjects.some(entry => entry.id === projectId && entry.kind === 'offline') ? 'project.browser.updatePin' : 'project.browser.pin')}
+        </button>
+      </div>
+    </div>}
+    {entries.length ? <ul className="project-trash-list project-browser-list">{entries.map(entry => {
+      const key = rowKey(entry);
+      const bytes = sizes[key];
+      return <li key={key} data-browser-entry={entry.id} data-browser-kind={entry.kind}>
+        <div><div className="project-trash-name" title={entry.name}>{entry.name}</div>
+          <div className="hint">{t(`project.browser.kind.${entry.kind}`)} · {date(entry.updatedAt)}</div>
+          {bytes !== undefined && <div className="hint">{t('project.browser.size', { value: num(bytes / (bytes >= 1048576 ? 1048576 : 1024), 2), unit: bytes >= 1048576 ? 'MiB' : 'KiB' })}</div>}
+        </div>
+        <div className="row wrap">
+          <button type="button" className="btn sm" disabled={busy || !!confirm} onClick={() => {
+            void useApp.getState().openProject(entry.id, { name: entry.name, browser: entry.kind === 'offline' ? 'offline' : 'draft' });
+            onClose();
+          }}>{t('project.browser.open')}</button>
+          {bytes === undefined && <button type="button" className="btn sm" disabled={busy || !!confirm} onClick={() => void showSize(entry)}>{t('project.browser.showSize')}</button>}
+          <button type="button" className="btn sm" disabled={busy || !!confirm} onClick={() => { setError(''); setConfirm(entry); }}>{t('project.browser.remove')}</button>
+        </div>
+      </li>;
+    })}</ul> : <p className="hint">{t('project.browser.empty')}</p>}
+    {confirm && <div className="callout warn" role="alertdialog" aria-labelledby="project-browser-remove">
+      <p id="project-browser-remove">{t('project.browser.confirm', { name: confirm.name })}</p>
+      <div className="row"><span className="grow" />
+        <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirm(undefined)}>{t('project.cancel')}</button>
+        <button type="button" className="btn danger sm" disabled={busy} data-browser-confirm-remove onClick={() => void perform(async () => {
+          const result = await useApp.getState().removeBrowserProject(confirm);
+          setConfirm(undefined);
+          return result;
+        })}>{t('project.browser.remove')}</button>
+      </div>
+    </div>}
+    {error && <p className="hint project-name-error" role="alert">{error}</p>}
+    <div className="row"><span className="grow" /><button type="button" className="btn sm" disabled={busy} onClick={onClose}>{t('project.close')}</button></div>
+  </div>;
 }
 
 function SaveAsNewDialog({ onClose }: { onClose: () => void }) {

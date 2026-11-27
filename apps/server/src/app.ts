@@ -24,7 +24,7 @@ import {
   type ProjectAnalysis,
 } from '../../../packages/core/src/index.ts';
 import { buildExportZip } from './export-zip.ts';
-import { CatalogStore, catalogLibraryErrors, projectCatalogImageErrors } from './catalogStore.ts';
+import { CatalogStore, catalogLibraryErrors } from './catalogStore.ts';
 import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
 import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
@@ -34,7 +34,7 @@ import { registerSettingsRoutes } from './settings.ts';
 import { registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
-import { registerProjectRoutes } from './projects.ts';
+import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
 
 export interface ServerOptions {
   dataDir?: string;
@@ -118,7 +118,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   };
   // polish v2 2차: request logs never carry secrets / lock tokens from query strings
   const logger = opts.logger ? { serializers: { req: (r: { method: string; url: string; hostname?: string; ip?: string }) => ({ method: r.method, url: redactUrl(r.url), hostname: r.hostname, remoteAddress: r.ip }) } } : false;
-  const app = Fastify({ logger, bodyLimit: 256 * 1024 * 1024 });
+  const app = Fastify({ logger, bodyLimit: 256 * 1024 * 1024, routerOptions: { maxParamLength: PROJECT_ROUTE_PARAM_LENGTH } });
   await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
@@ -131,7 +131,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     reply.header('Cache-Control', 'no-store');
     return req.query.revision === revision ? { revision } : { revision, baseline: snapshot ?? { datasets: {} } };
   });
-  const store = new ProjectStore(cfg.dataDir);
+  const store = new ProjectStore(cfg.dataDir, library);
   await store.init();
   if (opts.seed) await store.seedIfEmpty();
 
@@ -212,24 +212,20 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   // ─────────── projects ───────────
-  // GET /api/projects · POST /api/projects · DELETE /api/projects/:id · trash routes → projects.ts (registered below)
+  // Project list and mutations are registered in projects.ts.
 
   app.get<{ Params: { id: string } }>('/api/projects/:id', async (req, reply) => {
     if (!isValidId(req.params.id)) return reply.code(400).send({ error: 'invalid project id' });
     const p = await store.get(req.params.id);
+    if (typeof p?.updatedAt === 'string') reply.header('etag', `"${p.updatedAt}"`);
     return p ?? reply.code(404).send({ error: 'project not found' });
   });
 
-  app.put<{ Params: { id: string } }>('/api/projects/:id', async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { revision?: string } }>('/api/projects/:id/comparison-source', async (req, reply) => {
     if (!isValidId(req.params.id)) return reply.code(400).send({ error: 'invalid project id' });
-    if (!isProjectLike(req.body)) return reply.code(400).send({ error: 'body is not an AIDC project (schemaVersion 1)' });
-    // T5 (F6) image rule also on the project save path: catalogExtensions[].image (PNG / JPEG / WebP data URL ≤ 1 MB, /assets/ src)
-    const imageErrs = projectCatalogImageErrors(req.body);
-    if (imageErrs.length) return reply.code(400).send({ error: 'invalid catalog extension image', details: imageErrs });
-    const prev = await store.get(req.params.id);
-    const project: Project = { ...req.body, id: req.params.id, createdAt: prev?.createdAt ?? req.body.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() };
-    await store.put(project);
-    return reply.code(prev ? 200 : 201).send(project);
+    reply.header('cache-control', 'no-store');
+    const source = await store.comparisonSource(req.params.id, req.query.revision);
+    return source ?? reply.code(404).send({ error: 'project not found' });
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/summary', async (req, reply) => {
@@ -311,7 +307,6 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     inferenceXCache.clear();
     return { imported, models, regression };
   });
-  // after versions.ts: its lock / If-Match preHandler on PUT /api/projects/:id runs before the rename rule
   await registerProjectRoutes(app, routeCtx);
   await registerOperationsRoutes(app, routeCtx);
 

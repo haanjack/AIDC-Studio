@@ -2,13 +2,15 @@
 // recoverable delete → trash → restore, lock-held 409, last-project 400, rename rule on the save path, no resurrection by
 // autosave, shared secret on every write route. Temp data dirs only.
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROJECT_NAME_MAX, type Project } from '../../../packages/core/src/index.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createGpuExampleProject, findCatalogItem, PROJECT_NAME_MAX, type Project } from '../../../packages/core/src/index.ts';
 import { buildServer } from '../src/app.ts';
+import { ProjectStore } from '../src/storage.ts';
 
 let app: FastifyInstance;
 let dir: string;
@@ -30,6 +32,87 @@ const create = (payload: Record<string, unknown> | Project, headers: Record<stri
 const list = async () => (await app.inject({ method: 'GET', url: '/api/projects' })).json() as { id: string; name: string; versions: number; savedBy?: string; gpus: number; halls: number }[];
 const trash = async () => (await app.inject({ method: 'GET', url: '/api/projects/trash' })).json() as { entry: string; id: string; name: string; deletedBy: string | null; versions: number; gpus: number }[];
 const del = (id: string, headers: Record<string, string> = USER) => app.inject({ method: 'DELETE', url: `/api/projects/${id}`, headers });
+
+it('finishes a disconnected save before comparing the next write with the stored revision', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'aidc-aborted-save-'));
+  const server = await buildServer({ dataDir: join(fixture, 'projects'), webDist: join(fixture, 'no-dist'), seed: false });
+  try {
+    const original = (await server.inject({ method: 'POST', url: '/api/projects', payload: { template: 'empty', name: 'Concurrent test save' } })).json<Project>();
+    const address = await server.listen({ host: '127.0.0.1', port: 0 });
+    const url = `/api/projects/${original.id}`;
+    let enterWrite!: () => void;
+    let releaseWrite!: () => void;
+    const writing = new Promise<void>(resolve => { enterWrite = resolve; });
+    const resume = new Promise<void>(resolve => { releaseWrite = resolve; });
+    const store = ProjectStore.prototype.put;
+    const held = vi.spyOn(ProjectStore.prototype, 'put').mockImplementation(async function (this: ProjectStore, project, receipt) {
+      if (project.id === original.id && project.author === 'First write') {
+        enterWrite();
+        await resume;
+      }
+      return store.call(this, project, receipt);
+    });
+    const headers = { 'content-type': 'application/json', 'if-match': `"${original.updatedAt}"` };
+    const controller = new AbortController();
+    const first = fetch(address + url, { method: 'PUT', headers: { ...headers, 'x-aidc-save-receipt': 'first-request-receipt' },
+      body: JSON.stringify({ ...original, author: 'First write' }), signal: controller.signal });
+    let second: Promise<unknown> | undefined;
+    try {
+      await Promise.race([writing, first.then(response => { throw new Error(`The save reached an unexpected response (${response.status}) before the held write`); })]);
+      controller.abort();
+      await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+      const next = server.inject({ method: 'PUT', url, headers, payload: { ...original, author: 'Stale second write' } });
+      second = next;
+      const finishedWhileHeld = await Promise.race([next.then(() => true), delay(100, false)]);
+      releaseWrite();
+      const stale = await next;
+      expect(finishedWhileHeld).toBe(false);
+      expect(stale.statusCode).toBe(412);
+      expect(stale.json()).toMatchObject({ saveReceipt: 'first-request-receipt' });
+      expect((await server.inject(url)).json()).toMatchObject({ author: 'First write', updatedAt: stale.json().rev });
+    } finally {
+      releaseWrite();
+      if (second) await second.catch(() => undefined);
+      held.mockRestore();
+    }
+  } finally {
+    server.server.closeAllConnections?.();
+    await server.close();
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
+
+it('preserves one active project when the final two projects are deleted concurrently', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'aidc-concurrent-delete-'));
+  const server = await buildServer({ dataDir: join(fixture, 'projects'), webDist: join(fixture, 'no-dist'), seed: false });
+  try {
+    const projects = await Promise.all(['Final A', 'Final B'].map(async name => (
+      await server.inject({ method: 'POST', url: '/api/projects', payload: { template: 'empty', name } })
+    ).json<Project>()));
+    const responses = await Promise.all(projects.map(project => server.inject({ method: 'DELETE', url: `/api/projects/${project.id}` })));
+    expect(responses.map(response => response.statusCode).sort()).toEqual([200, 400]);
+    expect(responses.find(response => response.statusCode === 400)!.json()).toMatchObject({ code: 'last-project' });
+    expect((await server.inject('/api/projects')).json()).toHaveLength(1);
+    expect((await server.inject('/api/projects/trash')).json()).toHaveLength(1);
+  } finally {
+    await server.close();
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
+
+it('cleans up the temporary copy of a large project when the final write fails', async () => {
+  const project = (await create({ template: 'empty', name: 'Large save fixture' })).json<Project>();
+  const fixture = await mkdtemp(join(tmpdir(), 'aidc-failed-write-'));
+  const target = `${project.id}.json`;
+  try {
+    await mkdir(join(fixture, target));
+    const store = new ProjectStore(fixture);
+    await expect(store.put({ ...project, description: 'A'.repeat(6 * 1024 * 1024) })).rejects.toThrow();
+    expect(readdirSync(fixture)).toEqual([target]);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
 
 describe('create', () => {
   it('reference template: slug id + suffix, fresh timestamps, no history until the first save; list carries versions / savedBy', async () => {
@@ -147,6 +230,107 @@ describe('import a project file', () => {
     expect(imported.json<Project>().id).not.toBe(original.id);
     expect((await app.inject({ method: 'GET', url: `/api/projects/${original.id}` })).json()).toMatchObject(original);
   });
+
+  it('uses the client copy ID only for an explicit file import and refuses to reuse it', async () => {
+    const source = (await create({ template: 'empty', name: 'Retry import source' })).json<Project>();
+    const copy = { ...source, id: 'import-retry-unique', name: 'Retry import copy', createdAt: '2026-11-27T00:00:00.000Z' };
+    const url = '/api/projects/import';
+    const headers = { 'x-aidc-import-id': copy.id };
+    const imported = await app.inject({ method: 'POST', url, payload: copy, headers });
+    expect(imported.statusCode).toBe(201);
+    expect(imported.json()).toMatchObject({ id: copy.id, name: copy.name, createdAt: copy.createdAt });
+    const retry = await app.inject({ method: 'POST', url, payload: { ...copy, name: 'Different data' }, headers });
+    expect(retry.statusCode).toBe(409);
+    expect(retry.json()).toMatchObject({ code: 'import-id-taken' });
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${copy.id}` })).json()).toMatchObject({ name: copy.name });
+  });
+
+  it('offers the verified initial import revision after acknowledgement loss and retires it after a write', async () => {
+    const source = (await create({ template: 'empty', name: 'Receipt source' })).json<Project>();
+    const copy = { ...source, id: 'copy-with-receipt', name: 'Copy with receipt' };
+    const headers = { 'x-aidc-import-id': copy.id };
+    const created = await app.inject({ method: 'POST', url: '/api/projects/import', payload: copy, headers });
+    expect(created.statusCode).toBe(201);
+    const original = created.json<Project>();
+    const url = `/api/projects/${copy.id}`;
+    const edited = { ...copy, client: 'Draft edit after acknowledgement loss' };
+    const put = (extra: Record<string, string> = {}, payload = edited) => app.inject({ method: 'PUT', url, payload, headers: { ...headers, ...extra } });
+    const receipt = await put();
+    expect(receipt.statusCode).toBe(428);
+    expect(receipt.json()).toMatchObject({ code: 'if-match-required', importRevision: original.updatedAt });
+    expect((await put({}, { ...edited, createdAt: '2000-01-01T00:00:00.000Z' })).json()).not.toHaveProperty('importRevision');
+    const saved = await put({ 'if-match': created.headers.etag! });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({ id: copy.id, client: edited.client });
+    expect((await put()).json()).not.toHaveProperty('importRevision');
+    expect((await put({ 'if-match': created.headers.etag! })).statusCode).toBe(412);
+    expect((await app.inject(url)).json()).not.toHaveProperty('_aidcImportRevision');
+  });
+
+  it('rejects the same invalid file on online import and first publication of an offline copy', async () => {
+    const project = createGpuExampleProject('mi355x', 128);
+    project.id = 'invalid-import-schedule';
+    project.name = 'Invalid import schedule';
+    project.schedule.waves = [{ id: 'legacy-phase', name: 'Legacy incomplete phase' }] as Project['schedule']['waves'];
+    const headers = { 'x-aidc-import-id': project.id };
+    const url = `/api/projects/${project.id}`;
+    const online = await app.inject({ method: 'POST', url: '/api/projects/import', headers, payload: project });
+    const offline = await app.inject({ method: 'PUT', url, headers, payload: project });
+    expect(online.statusCode).toBe(422);
+    expect(offline.statusCode).toBe(422);
+    expect(offline.json()).toEqual(online.json());
+    expect((await app.inject(url)).statusCode).toBe(404);
+  });
+});
+
+it('refreshes cached project summaries after an outside replacement or deletion', async () => {
+  const original = (await create({ template: 'empty', name: 'External replacement A' })).json<Project>();
+  const file = join(dataDir(), `${original.id}.json`);
+  expect((await list()).find(entry => entry.id === original.id)?.name).toBe(original.name);
+  const replacement = { ...original, name: 'External replacement B' };
+  await writeFile(`${file}.tmp`, JSON.stringify(replacement));
+  await rename(`${file}.tmp`, file);
+  expect((await list()).find(entry => entry.id === original.id)?.name).toBe(replacement.name);
+  await rm(file);
+  expect((await list()).find(entry => entry.id === original.id)).toBeUndefined();
+});
+
+it('counts project-specific GPU racks in the list using the same catalog as the detail summary', async () => {
+  const project = createGpuExampleProject('mi355x', 128);
+  const builtin = project.equipment.map(item => findCatalogItem(item.catalogId)).find(item => item?.category === 'gpu-rack')!;
+  const extension = { ...builtin, id: 'local-custom-gpu-rack', name: 'Local custom GPU rack' };
+  project.catalogExtensions = [extension];
+  project.equipment = project.equipment.map(item => item.catalogId === builtin.id ? { ...item, catalogId: extension.id } : item);
+  const saved = (await create({ ...project, name: 'Project-specific rack listing' })).json<Project>();
+  const row = (await list()).find(entry => entry.id === saved.id);
+  const detail = (await app.inject(`/api/projects/${saved.id}/summary`)).json();
+  expect(row).toMatchObject({ gpus: 128, racks: detail.racks });
+  expect(detail.gpus).toBe(128);
+});
+
+it('reads the saved project once per update and transfers comparison bodies only when the file changed', async () => {
+  const project = (await create({ template: 'empty', name: 'Read-once project' })).json<Project>();
+  const url = `/api/projects/${project.id}`;
+  const sourceUrl = `${url}/comparison-source`;
+  const before = (await app.inject(sourceUrl)).json<{ revision: string; project: Project }>();
+  expect(before.project.id).toBe(project.id);
+  const read = vi.spyOn(ProjectStore.prototype, 'read');
+  try {
+    const unchanged = await app.inject(`${sourceUrl}?revision=${encodeURIComponent(before.revision)}`);
+    expect(unchanged.json()).toEqual({ revision: before.revision });
+    expect(read).not.toHaveBeenCalled();
+    const updated = await app.inject({ method: 'PUT', url, headers: { 'if-match': `"${project.updatedAt}"` }, payload: { ...project, author: 'Edited' } });
+    expect(updated.statusCode).toBe(200);
+    expect(read.mock.calls).toEqual([[project.id]]);
+    const saved = updated.json<Project>();
+    const file = join(dataDir(), `${project.id}.json`);
+    const latest = (await app.inject(sourceUrl)).json<{ revision: string; project: Project }>();
+    await writeFile(`${file}.tmp`, JSON.stringify({ ...saved, author: 'Edited externally' }));
+    await rename(`${file}.tmp`, file);
+    const external = (await app.inject(`${sourceUrl}?revision=${encodeURIComponent(latest.revision)}`)).json();
+    expect(external.revision).not.toBe(latest.revision);
+    expect(external.project).toMatchObject({ author: 'Edited externally', updatedAt: saved.updatedAt });
+  } finally { read.mockRestore(); }
 });
 
 describe('restore from a project file', () => {
@@ -232,6 +416,55 @@ describe('recoverable delete → trash → restore', () => {
     expect((await app.inject({ method: 'POST', url: `/api/projects/trash/${m.entry}/restore` })).statusCode).toBe(404);
   });
 
+  it('keeps the history with the trash entry when the restored project cannot be written', async () => {
+    const p = (await create({ template: 'empty', name: 'Retry trash restore' })).json<Project>();
+    const url = `/api/projects/${p.id}`;
+    const saved = await app.inject({ method: 'POST', url: `${url}/versions`, payload: { note: 'Before deletion' } });
+    expect(saved.statusCode).toBe(201);
+    const snapshotId = saved.json().id;
+    const deletion = await del(p.id);
+    expect(deletion.statusCode).toBe(200);
+    const entry = deletion.json().trash.entry;
+    const restoreUrl = `/api/projects/trash/${entry}/restore`;
+    const failWrite = vi.spyOn(ProjectStore.prototype, 'put').mockRejectedValueOnce(Object.assign(new Error('No space left on device'), { code: 'ENOSPC' }));
+    try {
+      expect((await app.inject({ method: 'POST', url: restoreUrl })).statusCode).toBe(500);
+    } finally {
+      failWrite.mockRestore();
+    }
+    expect((await app.inject(url)).statusCode).toBe(404);
+    expect(existsSync(join(trashDir(), entry, 'versions', `${snapshotId}.json`))).toBe(true);
+    expect((await trash()).find(project => project.entry === entry)).toMatchObject({ id: p.id, versions: 1 });
+
+    expect((await app.inject({ method: 'POST', url: restoreUrl })).json()).toMatchObject({ renamedId: false, project: { id: p.id } });
+    expect((await app.inject(`${url}/versions/${snapshotId}`)).json()).toMatchObject({ id: p.id });
+  });
+
+  it('does not create detached history when an editor sends a conflict copy after deletion', async () => {
+    const project = (await create({ template: 'empty', name: 'Deleted conflict copy target' })).json<Project>();
+    expect((await del(project.id)).statusCode).toBe(200);
+    const response = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/versions`,
+      payload: { kind: 'conflict-copy', project: { ...project, description: 'Edit awaiting recovery' } } });
+    expect(response.statusCode).toBe(404);
+    expect(existsSync(join(dataDir(), `${project.id}.versions`))).toBe(false);
+  });
+
+  it('lists and restores trash entries for projects with a maximum-length id', async () => {
+    const fixture = (await create({ template: 'empty', name: 'Long id fixture' })).json<Project>();
+    const id = 'p'.repeat(128);
+    const project = { ...fixture, id, name: 'Project with a long id' };
+    const imported = await app.inject({ method: 'POST', url: '/api/projects/import', headers: { 'x-aidc-import-id': id }, payload: project });
+    expect(imported.statusCode).toBe(201);
+    const deleted = await del(id);
+    expect(deleted.statusCode).toBe(200);
+    const entry = deleted.json().trash.entry;
+    expect((await trash()).find(item => item.entry === entry)).toMatchObject({ id });
+    expect((await app.inject({ method: 'PUT', url: `/api/projects/${id}`, payload: project })).statusCode).toBe(404);
+    const restored = await app.inject({ method: 'POST', url: `/api/projects/trash/${entry}/restore` });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({ renamedId: false, project: { id } });
+  });
+
   it('restore under a suffixed id and name when the original id and name are taken again (history re-keyed)', async () => {
     const p = (await create({ template: 'reference', pods: 1, name: 'Twice' })).json() as Project;
     const moved = structuredClone(p);
@@ -249,9 +482,12 @@ describe('recoverable delete → trash → restore', () => {
     expect(body.project.id).toMatch(/restored-[a-z0-9]{6}$/);
     expect(body.project.name).toBe('Twice (restored)');
     expect(((await app.inject({ method: 'GET', url: `/api/projects/${p.id}` })).json() as Project).name).toBe('TWICE');
-    const versions = (await app.inject({ method: 'GET', url: `/api/projects/${body.project.id}/versions` })).json() as { projectId: string }[];
+    const versions = (await app.inject({ method: 'GET', url: `/api/projects/${body.project.id}/versions` })).json() as { id: string; projectId: string }[];
     expect(versions.length).toBeGreaterThan(0);
     expect(versions.every((v) => v.projectId === body.project.id)).toBe(true);
+    const snapshot = await app.inject(`/api/projects/${body.project.id}/versions/${versions[0].id}`);
+    expect(snapshot.statusCode).toBe(200);
+    expect(snapshot.json()).toMatchObject({ id: body.project.id });
   });
 
   it('deleting while another client holds the edit lock → 409; the holder (lock token) may delete', async () => {

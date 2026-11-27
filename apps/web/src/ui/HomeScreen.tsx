@@ -5,13 +5,14 @@ import { useRef } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useProjectDialog } from './ProjectMenu.tsx';
+import { localProjectOptions } from '../app/projectDrafts.ts';
 import { openTutorial } from './HelpDrawer.tsx';
 import { Icon } from './icons.tsx';
 
 export function HomeScreen() {
   const { t, date } = useI18n();
   const projects = useApp((s) => s.projects);
-  const browserCopies = useApp((s) => s.browserCopies);
+  const browserProjects = useApp((s) => s.browserProjects);
   const online = useApp((s) => s.serverOnline);
   const linkedProjectMissing = useApp((s) => s.linkedProjectMissing);
   const recentIds = useApp((s) => s.recentProjectIds);
@@ -22,6 +23,7 @@ export function HomeScreen() {
 
   const when = (iso?: string) => (iso ? date(iso) : '');
   const openOrder = new Map(recentIds.map((id,index)=>[id,index]));
+  const browserCopies = localProjectOptions(browserProjects, online);
   const browserIds = new Set(browserCopies.map(p => p.id));
   const recent = [...browserCopies, ...(online ? projects.filter(p => !browserIds.has(p.id)) : [])].sort((a,b)=>
     (openOrder.get(a.id)??recentIds.length)-(openOrder.get(b.id)??recentIds.length) ||
@@ -85,6 +87,7 @@ export function HomeScreen() {
         </section>
 
         <footer className="home-links">
+        <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="docs" size={15} />{t('project.browser.title')}</button>
           {dataDirSettings && <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'storage' })}><Icon name="save" size={15} />{t('shell.home.storage')}</button>}
           {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
           <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />

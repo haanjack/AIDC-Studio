@@ -212,13 +212,13 @@ export const useCollab = create<CollabState>((set, get) => ({
   },
 }));
 
-async function saveConflictCopy(p: Project): Promise<boolean> {
+async function saveConflictCopy(p: Project, savedAttempt?: string): Promise<boolean> {
   const r = await collabApi.saveVersion(p.id, { kind: 'conflict-copy', project: p, savedBy: session.displayName ?? undefined }).catch((e: Error) => ({ status: 0, body: { error: e.message } as unknown as StoredVersion }));
   if (r.status !== 201) {
     useApp.getState().notify(t('shell.collab.conflictFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
     return false;
   }
-  await settleProjectDraft(p);
+  await settleProjectDraft(p.id, savedAttempt);
   return true;
 }
 
@@ -233,16 +233,16 @@ async function reloadHead(project: Project) {
 
 async function onLockLost(lock: ProjectLock | null) {
   const app = useApp.getState();
-  if (!app.dirty || await saveConflictCopy(app.project)) await reloadHead(app.project);
+  if (!app.dirty || await saveConflictCopy(app.project, app.saveOrigin.savedAttempt)) await reloadHead(app.project);
   useApp.getState().notify(t('shell.collab.lockLost', { name: lock?.holder ?? '?' }), 'error');
 }
 
 let conflictBusy = false;
-async function handleSaveConflict(status: '412' | '423', p: Project) {
+async function handleSaveConflict(status: '412' | '423', p: Project, attempt?: string) {
   if (conflictBusy) return;
   conflictBusy = true;
   try {
-    const copied = await saveConflictCopy(p);
+    const copied = await saveConflictCopy(p, attempt);
     if (copied) await reloadHead(p);
     if (status === '423') {
       setLockToken(p.id, null);
@@ -321,7 +321,7 @@ export function startCollab(): void {
 
   storeHooks.beforeEdit = () => {
     const app = useApp.getState();
-    if (!app.serverOnline) return true;
+    if (!app.serverOnline || app.saveOrigin.pendingCreation) return true;
     const c = useCollab.getState();
     if (c.lock && !c.mine) {
       app.notify(t('shell.collab.readOnlyBlocked', { name: c.lock.holder }), 'error');
@@ -331,7 +331,7 @@ export function startCollab(): void {
     return true;
   };
 
-  storeHooks.onSaveError = (e, p) => {
+  storeHooks.onSaveError = (e, p, attempt) => {
     // backlog T3 (5): the server refuses to overwrite an existing project without the base revision (If-Match) — say so, stay online
     if (/^428\b/.test(e.message)) {
       useApp.getState().notify(t('project.toast.revisionRequired', { name: p.name }), 'error');
@@ -339,7 +339,7 @@ export function startCollab(): void {
     }
     const m = /^(412|423)\b/.exec(e.message);
     if (!m) return false;
-    void handleSaveConflict(m[1] as '412' | '423', p);
+    void handleSaveConflict(m[1] as '412' | '423', p, attempt);
     return true;
   };
 

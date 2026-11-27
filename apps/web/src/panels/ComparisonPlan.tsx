@@ -16,12 +16,14 @@ export function comparisonHallView(project: Project, hall: Hall, library: Catalo
   const catalog = resolveCatalog(project, library);
   const objects: PlanObject[] = [];
   const cdus: { id: string; tag: string }[] = [];
+  let gpuCount = 0;
   for (const equipment of project.equipment) {
     if (equipment.hallId !== hall.id || typeof equipment.meta?.computeSlot === 'string') continue;
     const item = catalog.items.get(equipment.catalogId);
     if (!item || item.category === 'switch') continue;
     const kind = item.category === 'gpu-rack' ? 'gpu'
       : ['cdu', 'crah', 'fan-wall', 'chiller', 'dry-cooler'].includes(item.category) ? 'cooling' : 'equipment';
+    if (kind === 'gpu') gpuCount += item.compute?.gpus ?? 0;
     objects.push({
       id: equipment.id, kind, rect: footprintRect(item.dims, equipment.position, equipment.rotationDeg),
       height: item.dims.h, elevation: equipment.elevation ?? 0, front: frontVector(equipment.rotationDeg),
@@ -31,7 +33,7 @@ export function comparisonHallView(project: Project, hall: Hall, library: Catalo
       tag: /^DU\d+-/.test(equipment.tag) ? `CDU-${String(cdus.length + 1).padStart(2, '0')}` : equipment.tag,
     });
   }
-  return { hall, objects, cdus, aisles: project.containments.filter(aisle => aisle.hallId === hall.id) };
+  return { hall, objects, cdus, gpuCount, aisles: project.containments.filter(aisle => aisle.hallId === hall.id) };
 }
 
 export type ComparisonHallView = ReturnType<typeof comparisonHallView>;

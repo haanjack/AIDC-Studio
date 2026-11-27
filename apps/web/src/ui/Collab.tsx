@@ -5,7 +5,7 @@ import { KPI_HIGHER_IS_BETTER, VERSION_KPIS, type Project } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { AUTOSAVE_COALESCE_MIN, collabApi, deepLinkUrl, startCollab, useCollab, type DiffResponse, type StoredVersion } from '../app/collab.ts';
-import { recordRev, session } from '../app/session.ts';
+import { session } from '../app/session.ts';
 import { Icon } from './icons.tsx';
 
 // ─────────── read-only mode (polish v2 2차): page-panel edit controls disabled while another holder has the lock ───────────
@@ -298,13 +298,13 @@ function VersionsDrawer() {
       return;
     }
     const restored: Project = r.body.project;
-    recordRev(restored);
+    if (useApp.getState().project.id !== restored.id) return;
     // apply through update() so Ctrl+Z undoes the restore (history keeps the previous state)
     app.update((d) => {
       const draft = d as unknown as Record<string, unknown>;
       for (const k of Object.keys(draft)) delete draft[k];
       Object.assign(draft, structuredClone(restored));
-    });
+    }, { restoredRevision: restored.updatedAt });
     app.notify(t('shell.collab.restored'), 'ok');
     void load();
   };

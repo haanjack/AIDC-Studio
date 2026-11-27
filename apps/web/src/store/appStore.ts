@@ -14,11 +14,11 @@ import { hallThermalDrop, hallThermalRestore, withHallThermal } from './hallTher
 import type { ThermalMetrics, ThermalOptions, ThermalResult, ThermalWorkerRequest, ThermalWorkerResponse } from '@aidc/thermal';
 import { appendThermalSnapshot, thermalSnapshotFromResult, thermalContextKey, captureExperiment, canonicalJSON, type ExperimentInputs } from '@aidc/thermal';
 import type { CameraMode, CameraPreset, ColorMode, ViewerApi, ViewerOverlays } from '../viewer/index.ts';
-import { api, type ProjectListItem, type TrashEntry } from '../app/api.ts';
-import { recordRev, session } from '../app/session.ts';
+import { api, isConnectionError, type ProjectListItem, type TrashEntry } from '../app/api.ts';
+import { equalProjectJson } from '../app/projectImport.ts';
 import {
-  listBrowserCopies, PROJECT_DRAFT_CHANGE, PROJECT_DRAFT_PREFIX, readCachedProject, readProjectDraft, readProjectDraftInfo,
-  settleProjectDraft, writeCachedProject, writeProjectDraft, type ProjectDraft,
+  listBrowserProjects, newSaveAttempt, pinOfflineProject, PROJECT_DRAFT_CHANGE, PROJECT_DRAFT_PREFIX, readCachedProject, readOfflineProject, readProjectDraft, readProjectDraftInfo,
+  recoverProjectDraft, removeOfflineProject, settleProjectDraft, writeCachedProject, writeProjectDraft, type BrowserProjectSummary, type ProjectDraft,
 } from '../app/projectDrafts.ts';
 // v2-2 project management helpers (pure)
 import { apiErrorInfo, pickFallbackProject } from '../app/projectMenu.ts';
@@ -77,6 +77,13 @@ interface HallWorkspace {
 
 export type AnalysisFocus = { equipmentId: string; view?: 'front' } | { pose: Partial<CameraPose> };
 
+interface ProjectSaveOrigin {
+  baseRevision: string | null;
+  savedAttempt?: string;
+  pendingCreation?: true;
+  saveReceipts?: readonly string[];
+}
+
 export interface AppState {
   benchmarkBaseline?: InferenceXBaseline;
   benchmarkRevision?: string;
@@ -91,6 +98,8 @@ export interface AppState {
   dirty: boolean;
   savedAt: string | null;
   saveStatus: 'idle' | 'editing' | 'browser' | 'failed';
+  /** The revision and draft loaded in this tab. Other tabs cannot advance this revision. */
+  saveOrigin: ProjectSaveOrigin;
   serverOnline: boolean;
   analysis: ProjectAnalysis | null;
   analysisError: string | null;
@@ -117,11 +126,14 @@ export interface AppState {
   previewAnalysis: ProjectAnalysis | null;
   projects: ProjectListItem[];
   browserCopies: ProjectListItem[];
+  browserProjects: BrowserProjectSummary[];
 
   init(linkedId?: string, invalidLink?: boolean): Promise<void>;
   refreshProjects(): Promise<void>;
   /** `skipSave`: do not flush the current project first (it was deleted) */
-  openProject(id: string, opts?: { skipSave?: boolean; name?:string }): Promise<void>;
+  openProject(id: string, opts?: { skipSave?: boolean; name?: string; browser?: 'offline' | 'draft'; loaded?: Project }): Promise<void>;
+  pinBrowserProject(id: string): Promise<ProjectActionResult>;
+  removeBrowserProject(entry: BrowserProjectSummary): Promise<ProjectActionResult>;
   // ── v2-2 project management (apps/web/src/ui/ProjectMenu.tsx) ──
   /** the server supports recoverable deletes + name rules (health feature 'project-trash'); false offline / on an older server */
   projectAdmin: boolean;
@@ -146,12 +158,12 @@ export interface AppState {
   /** the open project was deleted elsewhere (404 on save / gone from the list) → toast + switch */
   handleProjectGone(id: string): Promise<void>;
   /** false when the edit was blocked (read-only while someone else holds the edit lock) */
-  update(mutator: (draft: Project) => void, opts?: { history?: boolean }): boolean;
-  replaceProject(p: Project, opts?: { draft?: ProjectDraft }): void;
+  update(mutator: (draft: Project) => void, opts?: { history?: boolean; restoredRevision?: string }): boolean;
+  replaceProject(p: Project, opts?: { draft?: ProjectDraft; saveOrigin?: ProjectSaveOrigin }): void;
   undo(): void;
   redo(): void;
   runAnalysis(): void;
-  save(): Promise<void>;
+  save(mode?: 'manual'): Promise<void>;
   setPage(p: PageId): void;
   setHall(id: string): void;
   select(id: string | null, additive?: boolean): void;
@@ -290,13 +302,59 @@ const HISTORY_LIMIT = 60;
 
 let analysisTimer: ReturnType<typeof setTimeout> | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-const pendingSaves = new Map<string, { project: Project; task: Promise<void> }>();
+interface PendingProjectSave {
+  project: Project;
+  publish: boolean;
+  origin: ProjectSaveOrigin;
+  task: Promise<void>;
+  draftQueue: Promise<void>;
+  stagedProject?: Project;
+}
+const pendingSaves = new Map<string, PendingProjectSave>();
 let browserCopyListRevision = 0;
 
 async function refreshBrowserCopies(): Promise<void> {
   const revision = ++browserCopyListRevision;
-  const browserCopies = await listBrowserCopies();
-  if (revision === browserCopyListRevision) useApp.setState({ browserCopies });
+  const browserProjects = await listBrowserProjects();
+  if (revision === browserCopyListRevision) useApp.setState({ browserProjects, browserCopies: browserProjects.filter(entry => entry.kind === 'copy') });
+}
+
+async function recoverBrowserProject(project: Project, attempt?: string): Promise<ProjectDraft | undefined> {
+  const draft = await recoverProjectDraft(project, attempt, tUi('project.recoveryCopy'));
+  if (draft) await refreshBrowserCopies();
+  return draft;
+}
+
+function queueDraftOperation<T>(save: PendingProjectSave, work: () => Promise<T>): Promise<T> {
+  const task = save.draftQueue.then(work);
+  save.draftQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+/** Persist edits independently of the request currently using this project's server revision. */
+function stageProjectDraft(save: PendingProjectSave, receipt?: string, newerEdit = false): Promise<string | undefined> {
+  return queueDraftOperation(save, async () => {
+    const state = useApp.getState();
+    const origin = save.origin;
+    if (state.saveOrigin !== origin || (newerEdit && !state.dirty)) return;
+    const project = newerEdit ? state.project : save.project;
+    if (save.stagedProject === project && !receipt) return origin.savedAttempt;
+    const saveReceipts = receipt ? [...(origin.saveReceipts ?? []), receipt] : origin.saveReceipts;
+    const stored = await writeProjectDraft(project, origin.baseRevision, {
+      previousAttempt: origin.savedAttempt, pendingCreation: origin.pendingCreation, recoveryLabel: tUi('project.recoveryCopy'), saveReceipts,
+    });
+    if (stored) {
+      save.stagedProject = project;
+      save.origin = { ...origin, savedAttempt: stored.draft.savedAttempt, saveReceipts };
+      if (useApp.getState().saveOrigin === origin) useApp.setState({ saveOrigin: save.origin });
+      void refreshBrowserCopies();
+    }
+    const current = useApp.getState();
+    if (newerEdit && current.saveOrigin === save.origin && current.project === project) {
+      useApp.setState({ saveStatus: stored ? 'browser' : 'failed' });
+    }
+    return stored?.draft.savedAttempt;
+  });
 }
 /** re-analyse soon and autosave after 1.5 s of quiet — shared by update, undo and redo (fix v2 2차: undo / redo never saved) */
 function scheduleSave(get: () => AppState) {
@@ -338,6 +396,19 @@ async function serverFeatures() {
     benchmarkImportAvailable: features.includes('inferencex-baseline-import'),
   };
 }
+
+let reconnecting: Promise<boolean> | undefined;
+function reconnectServer(): Promise<boolean> {
+  if (useApp.getState().serverOnline) return Promise.resolve(true);
+  reconnecting ??= (async () => {
+    if (!await api.health()) return false;
+    useApp.setState({ ...await serverFeatures(), serverOnline: true });
+    void useApp.getState().refreshProjects();
+    refreshBenchmarkBaseline();
+    return true;
+  })().finally(() => { reconnecting = undefined; });
+  return reconnecting;
+}
 let projectOpenRevision=0;
 let projectOpenAbort:AbortController|undefined;
 let analysisRevision=0;
@@ -362,8 +433,8 @@ function projectActionError(e: unknown): ProjectActionResult {
 }
 
 function samePublishedCopy(draft: Project, saved: Project): boolean {
-  const comparable = ({ updatedAt, name, ...design }: Project) => design;
-  return draft.createdAt === saved.createdAt && canonicalJSON(comparable(draft)) === canonicalJSON(comparable(saved));
+  const comparable = ({ updatedAt, name, planning = { mode: 'reference' }, ...design }: Project) => ({ ...design, planning });
+  return draft.createdAt === saved.createdAt && equalProjectJson(comparable(draft), comparable(saved));
 }
 
 function safeLocal<T>(fn: () => T, fallback: T): T {
@@ -394,7 +465,7 @@ function defaultThermalOptions(project: Project, hallId: string): ThermalOptions
  * T8 collaboration hooks (set by app/collab.ts; no import cycle): `beforeEdit` returns false to block update/undo/redo
  * while another person holds the project lock; `onSaveError` returns true when it handled a save failure (412 / 423).
  */
-export const storeHooks: { beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project) => boolean } = {};
+export const storeHooks: { beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string) => boolean } = {};
 
 const initial = createReferenceProject().project;
 activateCatalog(initial);
@@ -407,6 +478,7 @@ export const useApp = create<AppState>((set, get) => ({
   dirty: false,
   savedAt: null,
   saveStatus: 'idle',
+  saveOrigin: { baseRevision: null },
   serverOnline: false,
   analysis: null,
   analysisError: null,
@@ -441,6 +513,7 @@ export const useApp = create<AppState>((set, get) => ({
   previewAnalysis: null,
   projects: [],
   browserCopies: [],
+  browserProjects: [],
   recentProjectIds: readRecentProjectIds(),
   projectAdmin: false,
   benchmarkImportAvailable: false,
@@ -466,17 +539,37 @@ export const useApp = create<AppState>((set, get) => ({
   async openProject(id, opts) {
     const revision=++projectOpenRevision;
     projectOpenAbort?.abort();projectOpenAbort=new AbortController();
-    if (id === get().project.id && !get().linkedProjectMissing) {
+    if (id === get().project.id && !get().linkedProjectMissing && !opts?.browser && !opts?.loaded) {
       set({ atHome: false,projectLoading:null,recentProjectIds:recordRecentProject(id,get().recentProjectIds) });
       return;
     }
-    const name = opts?.name ?? get().browserCopies.find(p => p.id === id)?.name ?? get().projects.find(p => p.id === id)?.name ?? id;
+    const name = opts?.loaded?.name ?? opts?.name ?? get().browserCopies.find(p => p.id === id)?.name ?? get().projects.find(p => p.id === id)?.name ?? id;
     set({ projectLoading: { id, name }, analysis3dOpen: false });
     try {
-      const draft = await readProjectDraft(id);
+      let draft = opts?.browser === 'offline' ? undefined : await readProjectDraft(id);
       if (revision !== projectOpenRevision) return;
-      const browserCopy = draft?.pendingCreation && (!get().serverOnline || !get().projects.some(p => p.id === id)) ? draft.project : undefined;
-      const p = browserCopy ?? await api.getProject(id,projectOpenAbort.signal);
+      let p: Project | null | undefined = opts?.loaded;
+      if (opts?.browser) p = opts.browser === 'offline' ? await readOfflineProject(id) : draft?.project;
+      else if (!p && (draft?.pendingCreation || !get().serverOnline)) p = draft?.project ?? await readCachedProject(id);
+      if (!p && !opts?.browser) {
+        try { p = await api.getProject(id, projectOpenAbort.signal); }
+        catch (error) {
+          if (revision !== projectOpenRevision) return;
+          if (apiErrorInfo(error).status === 404 && draft) {
+            const recovered = await recoverBrowserProject(draft.project, draft.savedAttempt);
+            if (recovered) {
+              draft = recovered;
+              get().notify(tUi('project.browser.recovered', { name: recovered.project.name }), 'info');
+            }
+            p = draft.project;
+          } else if (isConnectionError(error)) {
+            set({ serverOnline: false });
+            p = draft?.project ?? await readCachedProject(id);
+          }
+          if (!p) throw error;
+        }
+      }
+      if (!p) throw new Error(tUi('project.browser.unavailable'));
       if(revision!==projectOpenRevision)return;
       // v2-2: flush only real edits (a clean read-only project would otherwise PUT → 423 → conflict copy); never a deleted project
       if (!opts?.skipSave && get().dirty) await get().save();
@@ -508,21 +601,26 @@ export const useApp = create<AppState>((set, get) => ({
     void get().loadLibrary();
     let project: Project | null = null;
     const requestedId = invalidLink ? null : linkedId ?? safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
-    const draft = requestedId ? await readProjectDraft(requestedId) : undefined;
+    let draft = requestedId ? await readProjectDraft(requestedId) : undefined;
     const localProject = async () => {
       if (draft) return draft.project;
-      const cached = await readCachedProject();
-      return cached && (!requestedId || cached.id === requestedId) ? cached : null;
+      return readCachedProject(requestedId ?? undefined);
     };
-    if (!invalidLink && online) {
+    if (!invalidLink && draft?.pendingCreation) project = draft.project;
+    else if (!invalidLink && online) {
       try {
         if (requestedId) project = await api.getProject(requestedId);
       } catch (e) {
-        if (apiErrorInfo(e).status !== 404) {
+        if (apiErrorInfo(e).status === 404 && draft) {
+          const recovered = await recoverBrowserProject(draft.project, draft.savedAttempt);
+          if (recovered) {
+            draft = recovered;
+            get().notify(tUi('project.browser.recovered', { name: recovered.project.name }), 'info');
+          }
+          project = draft.project;
+        } else if (apiErrorInfo(e).status !== 404) {
           project = await localProject();
           get().notify(tUi('shell.toast.serverLoadFailed', { msg: (e as Error).message }), 'error');
-        } else if (!linkedId && requestedId) {
-          if (draft?.pendingCreation) project = draft.project;
         }
       }
     } else if (!invalidLink) project = await localProject();
@@ -542,6 +640,9 @@ export const useApp = create<AppState>((set, get) => ({
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
     const draft = opts?.draft;
+    const saveOrigin = draft
+      ? { baseRevision: draft.baseRevision, savedAttempt: draft.savedAttempt, pendingCreation: draft.pendingCreation, saveReceipts: draft.saveReceipts }
+      : opts?.saveOrigin ?? { baseRevision: loaded.updatedAt };
     const normalized = normalizeLoadedProject(upgradeProject(draft?.project ?? loaded));
     const p = normalized.planning ? normalized : {...normalized,planning:{mode:'reference' as const}};
     const hallId = p.halls.find((h) => h.id === get().hallId)?.id ?? p.halls[0]?.id ?? '';
@@ -559,9 +660,10 @@ export const useApp = create<AppState>((set, get) => ({
       previewAnalysis: null,
       past: [],
       future: [],
-      dirty: !!draft,
+      dirty: !!draft || !!opts?.saveOrigin,
       savedAt: null,
-      saveStatus: draft ? 'browser' : 'idle',
+      saveStatus: draft ? 'browser' : opts?.saveOrigin ? 'editing' : 'idle',
+      saveOrigin,
       hallId,
       selection: [],
       atHome: false, // any project replacement leaves the welcome screen
@@ -572,6 +674,48 @@ export const useApp = create<AppState>((set, get) => ({
 
   setHome(atHome) {
     set({ atHome });
+  },
+
+  async pinBrowserProject(id) {
+    if (!get().serverOnline) return { ok: false, message: tUi('project.offlineTitle') };
+    try {
+      const project = await api.inspectProject(id);
+      if (!await pinOfflineProject(project)) return { ok: false, message: tUi('project.import.noBrowserStorage') };
+      await refreshBrowserCopies();
+      return { ok: true, id };
+    } catch (error) { return projectActionError(error); }
+  },
+
+  async removeBrowserProject(entry) {
+    if (entry.kind === 'offline') {
+      if (!await removeOfflineProject(entry.id)) return { ok: false, message: tUi('project.browser.removeFailed') };
+      await refreshBrowserCopies();
+      return { ok: true };
+    }
+    const state = get();
+    if (state.projectLoading || pendingSaves.has(entry.id)) return { ok: false, message: tUi('project.busy') };
+    if (!entry.savedAttempt) return { ok: false, message: tUi('project.browser.removeFailed') };
+    const active = state.project.id === entry.id && state.saveOrigin.savedAttempt === entry.savedAttempt;
+    if (state.project.id === entry.id && state.dirty && !active) return { ok: false, message: tUi('project.browser.removeFailed') };
+    const loading = { id: entry.id, name: entry.name };
+    if (active) {
+      clearTimeout(saveTimer);
+      set({ projectLoading: loading, dirty: false });
+    }
+    await settleProjectDraft(entry.id, entry.savedAttempt);
+    const stillStored = await readProjectDraftInfo(entry.id);
+    if (active && get().projectLoading === loading) {
+      if (!stillStored) {
+        get().replaceProject(initial);
+        safeLocal(() => localStorage.removeItem(LAST_ID_KEY), undefined);
+        set({ atHome: true, saveOrigin: { baseRevision: null } });
+      } else {
+        set({ projectLoading: null, dirty: state.dirty });
+        if (state.dirty && state.saveStatus === 'editing') scheduleSave(get);
+      }
+    }
+    await refreshBrowserCopies();
+    return stillStored ? { ok: false, message: tUi('project.browser.removeFailed') } : { ok: true };
   },
 
   async importProject(fileProject, options) {
@@ -586,21 +730,28 @@ export const useApp = create<AppState>((set, get) => ({
       if (get().dirty && get().saveStatus !== 'browser') return { ok: false, message: tUi('shell.loading.saveRequired') };
 
       const previous = get().project;
-      if (restore && !get().serverOnline) return { ok: false, message: tUi('project.offlineTitle') };
-      if (!restore && !get().serverOnline) {
+      let saved: Project;
+      if (restore) {
+        if (!get().serverOnline) return { ok: false, message: tUi('project.offlineTitle') };
+        saved = await api.restoreProjectFile(fileProject, options.revision);
+      } else {
         const now = new Date().toISOString();
-        const copy = { ...fileProject, id: projectIdFor('import'), name: options.name, createdAt: now, updatedAt: now };
-        const draft = await writeProjectDraft(copy, null, true);
-        if (!draft) return { ok: false, message: tUi('project.import.noBrowserStorage') };
-        await refreshBrowserCopies();
-        get().replaceProject(copy, { draft });
-        get().notify(tUi('project.import.browserCopy', { name: copy.name }), 'info');
-        return { ok: true, id: copy.id };
+        const copy = { ...fileProject, id: `${projectIdFor('import')}-${Date.now().toString(36)}`, name: options.name, createdAt: now, updatedAt: now };
+        const published = get().serverOnline ? await api.createProjectFile(copy).catch(error => {
+          if (!isConnectionError(error)) throw error;
+          set({ serverOnline: false });
+        }) : undefined;
+        if (!published) {
+          const stored = await writeProjectDraft(copy, null, { pendingCreation: true, recoveryLabel: tUi('project.recoveryCopy') });
+          if (!stored) return { ok: false, message: tUi('project.import.noBrowserStorage') };
+          await refreshBrowserCopies();
+          if (get().project === previous) get().replaceProject(copy, { draft: stored.draft });
+          get().notify(tUi('project.import.browserCopy', { name: copy.name }), 'info');
+          return { ok: true, id: copy.id };
+        }
+        saved = published;
       }
 
-      const saved = restore
-        ? await api.restoreProjectFile(fileProject, options.revision)
-        : await api.createProjectFile({ ...fileProject, name: options.name });
       const opened = get().project === previous;
       if (opened) get().replaceProject(saved);
       void get().refreshProjects();
@@ -625,6 +776,7 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(draft);
     set({
       project: draft,
+      ...(opts?.restoredRevision ? { saveOrigin: { ...get().saveOrigin, baseRevision: opts.restoredRevision } } : {}),
       past: history ? [...get().past.slice(-HISTORY_LIMIT + 1), prev] : get().past,
       future: history ? [] : get().future,
       dirty: true,
@@ -690,48 +842,79 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
-  async save() {
-    const p = get().project;
+  async save(mode) {
+    const { project: p, saveOrigin: origin, saveStatus } = get();
+    const publish = !origin.pendingCreation || mode === 'manual';
     const pending = pendingSaves.get(p.id);
     if (pending) {
+      if (p !== pending.project) await stageProjectDraft(pending, undefined, true);
       await pending.task;
-      if (get().project.id === p.id && get().project !== pending.project && get().dirty) await get().save();
+      const current = get();
+      if (current.project.id === p.id && current.dirty && (current.project !== pending.project || (publish && !pending.publish))) {
+        await current.save(mode);
+      }
       return;
     }
+    if (mode !== 'manual' && (!get().dirty || (!publish && saveStatus === 'browser'))) return;
     clearTimeout(saveTimer);
-    const task = (async () => {
-      const previousDraft = await readProjectDraftInfo(p.id);
-      const baseRevision = previousDraft ? previousDraft.baseRevision : session.baseRev[p.id] ?? null;
-      const savedAttempt = (await writeProjectDraft(p, baseRevision, previousDraft?.pendingCreation))?.savedAttempt;
-      if (previousDraft?.pendingCreation) void refreshBrowserCopies();
+    const active: PendingProjectSave = {
+      project: p, publish, origin, task: Promise.resolve(), draftQueue: Promise.resolve(),
+      stagedProject: saveStatus === 'browser' && origin.savedAttempt ? p : undefined,
+    };
+    const saveReceipt = publish ? newSaveAttempt() : undefined;
+    const upload = (async () => {
+      const { baseRevision, pendingCreation } = origin;
+      const attempt = await stageProjectDraft(active, saveReceipt) ?? origin.savedAttempt;
       const setLocal = () => {
-        if (get().project === p) set({ dirty: true, saveStatus: savedAttempt ? 'browser' : 'failed' });
+        const current = get();
+        const hasDraft = active.stagedProject === current.project;
+        if (current.saveOrigin === active.origin && (current.project === p || hasDraft)) {
+          set({ dirty: true, saveStatus: hasDraft ? 'browser' : 'failed' });
+        }
+        return hasDraft;
       };
-      if (!get().serverOnline) {
-        if (!await api.health()) { setLocal(); return; }
-        set({ serverOnline: true });
-        set(await serverFeatures());
-        if (!previousDraft?.pendingCreation) void get().refreshProjects();
-        refreshBenchmarkBaseline();
-      }
+      if (!publish || !await reconnectServer()) { setLocal(); return; }
       try {
-        const saved = await api.saveProject(p, baseRevision).catch(error => {
+        const send = (project: Project, revision: string | null) => api.saveProject(project, revision, !!pendingCreation, saveReceipt);
+        const publish = (revision: string | null) => send(p, revision).catch(error => {
           const info = apiErrorInfo(error);
-          if (!previousDraft?.pendingCreation || info.code !== 'name-taken' || !info.suggestion) throw error;
-          return api.saveProject({ ...p, name: info.suggestion }, null);
-        }).catch(async error => {
-          if (!previousDraft?.pendingCreation || apiErrorInfo(error).code !== 'if-match-required') throw error;
-          // A lost response can leave a published copy and its original browser draft under the same ID.
-          const published = await api.inspectProject(p.id).catch(() => undefined);
-          if (!published || !samePublishedCopy(p, published)) throw error;
-          recordRev(published);
-          return published;
+          if (!pendingCreation || info.code !== 'name-taken' || !info.suggestion) throw error;
+          return send({ ...p, name: info.suggestion }, revision);
         });
-        const { project: current, dirty } = get();
-        const opened = current.id === p.id;
-        const renamed = opened && current.name === p.name && saved.name !== p.name ? { ...current, name: saved.name } : current;
-        await settleProjectDraft(p, savedAttempt, dirty && opened && current !== p ? { project: renamed, baseRevision: saved.updatedAt } : undefined);
-        if (previousDraft?.pendingCreation) {
+        const saved = await publish(baseRevision).catch(async error => {
+          const info = apiErrorInfo(error);
+          if ((info.status === 412 || info.status === 428) && info.revision && info.saveReceipt
+            && (info.saveReceipt === saveReceipt || origin.saveReceipts?.includes(info.saveReceipt))) {
+            return publish(info.revision);
+          }
+          if (!pendingCreation || info.code !== 'if-match-required') throw error;
+          if (info.importRevision) return publish(info.importRevision);
+          const published = await api.inspectProject(p.id).catch(() => undefined);
+          if (published && samePublishedCopy(p, published)) return published;
+          if (published) throw new Error(tUi('project.browser.publishConflict'));
+          throw error;
+        });
+        const withSavedName = (current: Project) => current.name === p.name && saved.name !== p.name ? { ...current, name: saved.name } : current;
+        const stillOpen = await queueDraftOperation(active, async () => {
+          const state = get();
+          const workspace = active.origin;
+          const staged = state.saveOrigin === workspace && state.dirty ? state.project : active.stagedProject;
+          const next = staged && staged !== p ? { project: withSavedName(staged), baseRevision: saved.updatedAt } : undefined;
+          const savedAttempt = await settleProjectDraft(p.id, workspace.savedAttempt, next);
+          if (get().saveOrigin === workspace) {
+            const current = get().project;
+            const project = withSavedName(current);
+            active.origin = { baseRevision: saved.updatedAt, savedAttempt };
+            active.stagedProject = savedAttempt && staged === current ? project : undefined;
+            set({ saveOrigin: active.origin, project,
+              ...(current === p ? { dirty: false, saveStatus: 'idle' as const, savedAt: new Date().toISOString() } : {}) });
+            return true;
+          }
+          return false;
+        });
+        if (stillOpen) await writeCachedProject(saved);
+        void refreshBrowserCopies();
+        if (pendingCreation) {
           set(state => ({ projects: [
             { id: saved.id, name: saved.name, updatedAt: saved.updatedAt, halls: saved.halls.length },
             ...state.projects.filter(project => project.id !== saved.id),
@@ -739,12 +922,10 @@ export const useApp = create<AppState>((set, get) => ({
           await refreshBrowserCopies();
           void get().refreshProjects();
         }
-        if (opened && get().project.id === p.id) await writeCachedProject(saved);
-        if (get().project === p) set({ project: renamed, dirty: false, saveStatus: 'idle', savedAt: new Date().toISOString() });
-        else if (renamed !== current && get().project === current) set({ project: renamed });
       } catch (e) {
-        setLocal();
-        if (storeHooks.onSaveError?.(e as Error, p)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
+        if (isConnectionError(e)) set({ serverOnline: false });
+        const hasDraft = setLocal();
+        if (storeHooks.onSaveError?.(e as Error, p, attempt)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
         // v2-2 project management: deleted by another client (404) · rename refused by the name rule (400 / 409)
         const info = apiErrorInfo(e);
         if (info.status === 404 && get().projectAdmin) {
@@ -756,11 +937,18 @@ export const useApp = create<AppState>((set, get) => ({
           get().notify(tUi('project.toast.nameRejected', { name: p.name, reason }), 'error');
           return;
         }
-        get().notify(tUi(savedAttempt ? 'shell.toast.saveFailed' : 'shell.toast.saveFailedNoDraft', { msg: (e as Error).message }), 'error');
+        get().notify(tUi(hasDraft ? 'shell.toast.saveFailed' : 'shell.toast.saveFailedNoDraft', { msg: (e as Error).message }), 'error');
       }
     })();
-    pendingSaves.set(p.id, { project: p, task });
-    try { await task; }
+    active.task = upload.finally(async () => {
+      let queued: Promise<void>;
+      do {
+        queued = active.draftQueue;
+        await queued;
+      } while (queued !== active.draftQueue);
+    });
+    pendingSaves.set(p.id, active);
+    try { await active.task; }
     finally { pendingSaves.delete(p.id); }
   },
 
@@ -1072,9 +1260,10 @@ export const useApp = create<AppState>((set, get) => ({
       } else {
         fresh = createReferenceProject().project;
       }
-      fresh = { ...fresh, id: current.id, name: current.name };
-      get().replaceProject(fresh);
-      if (get().serverOnline) await api.saveProject(fresh).catch(() => undefined);
+      if (get().project !== current) return;
+      fresh = { ...fresh, id: current.id, name: current.name, createdAt: current.createdAt };
+      get().replaceProject(fresh, { saveOrigin: get().saveOrigin });
+      await get().save();
       void get().refreshProjects();
       get().notify(tUi('shell.toast.templateReset', { name: current.name, template: tUi(template === 'reference' ? 'shell.toast.tplHall' : 'shell.toast.tplHall') }), 'ok');
     } catch (e) {
@@ -1218,7 +1407,8 @@ export const useApp = create<AppState>((set, get) => ({
       const name = isCurrent ? get().project.name : (get().projects.find((p) => p.id === id)?.name ?? id);
       if (isCurrent) {
         clearTimeout(saveTimer);
-        if (get().dirty) await get().save(); // the last edits travel into the trash with the project
+        if (get().dirty) await get().save();
+        if (get().project.id === id && get().dirty) return { ok: false, message: tUi('shell.loading.saveRequired') };
       }
       await api.deleteProject(id);
       let list: ProjectListItem[];
@@ -1250,7 +1440,7 @@ export const useApp = create<AppState>((set, get) => ({
     try {
       const r = await api.restoreTrash(entry);
       await get().refreshProjects();
-      await get().openProject(r.project.id);
+      await get().openProject(r.project.id, { loaded: r.project });
       await get().refreshTrash();
       get().notify(tUi(r.renamedId || r.renamedName ? 'project.toast.restoredRenamed' : 'project.toast.restored', { name: r.project.name }), 'ok');
       return { ok: true, id: r.project.id };
@@ -1263,6 +1453,7 @@ export const useApp = create<AppState>((set, get) => ({
   async handleProjectGone(id) {
     if (projectOpBusy || goneHandling || get().project.id !== id || !get().serverOnline) return;
     goneHandling = true;
+    let recovering: AppState['projectLoading'] = null;
     try {
       try {
         await api.getProject(id);
@@ -1270,9 +1461,27 @@ export const useApp = create<AppState>((set, get) => ({
       } catch (e) {
         if (apiErrorInfo(e).status !== 404) return;
       }
+      const state = get();
+      if (state.project.id !== id || state.projectLoading) return;
       clearTimeout(saveTimer);
-      const name = get().project.name;
+      const name = state.project.name;
+      if (state.dirty) {
+        recovering = { id, name };
+        set({ projectLoading: recovering });
+        const draft = await recoverBrowserProject(state.project, state.saveOrigin.savedAttempt);
+        if (get().projectLoading !== recovering) return;
+        if (!draft) {
+          get().notify(tUi('project.browser.recoveryFailed'), 'error');
+          return;
+        }
+        get().replaceProject(draft.project, { draft });
+        set({ projects: get().projects.filter(project => project.id !== id) });
+        get().notify(tUi('project.browser.recovered', { name: draft.project.name }), 'info');
+        void get().refreshTrash();
+        return;
+      }
       const list = await api.listProjects().catch(() => get().projects.filter((p) => p.id !== id));
+      if (get().project !== state.project || get().projectLoading) return;
       set({ projects: list, dirty: false });
       const nextId = pickFallbackProject(list, id);
       if (nextId) await get().openProject(nextId, { skipSave: true });
@@ -1282,6 +1491,7 @@ export const useApp = create<AppState>((set, get) => ({
     } catch {
       /* stay on the local copy; the next save / poll retries */
     } finally {
+      if (recovering && get().projectLoading === recovering) set({ projectLoading: null });
       goneHandling = false;
     }
   },
@@ -1319,9 +1529,12 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
     if (event.key === null || event.key === PROJECT_DRAFT_CHANGE || event.key.startsWith(PROJECT_DRAFT_PREFIX)) void refreshBrowserCopies();
   });
+  window.addEventListener('offline', () => useApp.setState({ serverOnline: false }));
   window.addEventListener('online', () => {
-    const state = useApp.getState();
-    if (state.dirty && state.saveStatus === 'browser') void state.save();
+    void reconnectServer().then(connected => {
+      const state = useApp.getState();
+      if (connected && state.dirty && state.saveStatus === 'browser' && !state.saveOrigin.pendingCreation) void state.save();
+    });
   });
 }
 // fix v2 2차 (QA): an edit from the last 1.5 s before the tab is hidden / closed is flushed instead of waiting for the timer
