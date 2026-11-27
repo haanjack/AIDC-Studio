@@ -2,7 +2,7 @@
   "name": "aidc-studio",
   "private": true,
   "license": "Apache-2.0",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "AI data centre design simulator for equipment layout, power, cooling, networking and workloads",
   "type": "module",
   "workspaces": [

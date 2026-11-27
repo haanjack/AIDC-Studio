@@ -1,4 +1,4 @@
-import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXBaseline, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
+import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXBaseline, InferenceXPublicRow, LatestRelease, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId, ReleaseRuntime } from '@aidc/core';
 import { NATIVE_SCENE_MAX_BYTES } from '@aidc/core';
 import { commonHeaders, saveHeaders, session, setSharedSecret } from './session.ts';
 
@@ -142,6 +142,8 @@ export const api = {
       return false;
     }
   },
+  releaseRuntime: (signal: AbortSignal) => request<{ version: string; releaseRuntime?: ReleaseRuntime }>('/api/health', { signal }, 2500),
+  latestRelease: (signal: AbortSignal) => request<{ release: LatestRelease | null }>('/api/release/latest', { signal }, 6500),
   /** v2-2: server capabilities (GET /api/health `features`; 'project-trash' = recoverable deletes + name rules) */
   async features(): Promise<string[]> {
     try {

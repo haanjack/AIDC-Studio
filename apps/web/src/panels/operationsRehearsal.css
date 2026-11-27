@@ -1,0 +1,30 @@
+.workload-rehearsal-stack { grid-column: 1 / -1; display: grid; gap: 16px; min-width: 0; }
+.rehearsal-workspace { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; }
+.rehearsal-workspace .cable-heading { align-items: center; margin-bottom: 14px; gap: 10px; }
+.rehearsal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+.rehearsal-fields label, .rehearsal-hosts label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.rehearsal-fields :is(input, select), .rehearsal-hosts select { width: 100%; min-width: 0; }
+.rehearsal-results { display: grid; gap: 8px; margin-top: 16px; min-width: 0; }
+.rehearsal-results > .table-wrap { overflow-x: auto; }
+.rehearsal-results > .table-wrap table { width: 100%; min-width: 33rem; }
+.rehearsal-results > .table-wrap :is(th, td) { padding: 7px 10px; text-align: end; }
+.rehearsal-results > .table-wrap :is(th, td):first-child { text-align: start; }
+.rehearsal-results button[aria-pressed='true'], .acceptance-results button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text-primary); border-color: var(--accent); }
+.rehearsal-layout { min-width: 0; display: grid; gap: 8px; }
+.rehearsal-layout .comparison-canvas { background: var(--bg-page); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.rehearsal-hosts { min-width: 0; display: grid; grid-template-columns: minmax(12rem, .6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.rehearsal-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 10px; margin: 12px 0; }
+.rehearsal-metrics > div { padding: 8px 10px; border-top: 1px solid var(--border-strong); }
+.rehearsal-metrics dt { font-size: 12px; color: var(--text-secondary); }
+.rehearsal-metrics dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.acceptance-results { border-top: 1px solid var(--border-strong); margin-top: 12px; padding-top: 10px; min-width: 0; }
+.acceptance-results h4 { margin: 0 0 9px; }
+.acceptance-results :is(code, td, select) { overflow-wrap: anywhere; }
+.acceptance-results select { min-width: 0; max-width: 100%; }
+.acceptance-results details { margin-top: 8px; }
+.acceptance-items { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; padding: 6px 0; max-height: 160px; overflow: auto; }
+.acceptance-items button { white-space: normal; text-align: start; }
+@media (max-width: 720px) {
+  .rehearsal-workspace { padding: 10px; }
+  .rehearsal-hosts { grid-template-columns: minmax(0, 1fr); }
+}

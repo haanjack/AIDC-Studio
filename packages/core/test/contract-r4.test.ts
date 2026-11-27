@@ -1,7 +1,7 @@
 // r4 contract (docs/research/r4-2d-drawings-spec.md §4.1 C9, docs/research/contract-r4.md). Integrator-owned.
 // The stub checks below are shape checks that stay true when streams A / B make the stubs live, so no stream has to edit this file.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
 } from '../src/index.ts';
 import { R4_FX_HALL, r4FixtureHallPrims } from './fixtures/r4-prims.ts';
 import { createRefPodFixture } from './fixtures/ref-pod.ts';
+import { expectDrawingGolden, inputDigest } from './drawings-r4-helpers.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = `${HERE}/__golden__/contract-r4-dump.json`;
@@ -26,7 +27,6 @@ const fix = (p: Project) => {
   p.createdAt = '2026-09-01T00:00:00.000Z';
   return p;
 };
-const inputDigest = (p: Project, a: ProjectAnalysis | null) => sha(`${JSON.stringify(p)}\n${JSON.stringify(a, (k, v) => (k === 'generatedAt' ? undefined : v))}`);
 /** the pre-r4 DrawingSheet fields, in their original key order */
 const legacy = (s: DrawingSheet) => ({ id: s.id, number: s.number, title: s.title, kind: s.kind, scale: s.scale, group: s.group, svg: s.svg });
 const rootPaper = (svg: string) => {
@@ -37,7 +37,7 @@ const rootPaper = (svg: string) => {
 const ref = fix(createNvidiaReferenceProject().project);
 const refA = analyzeProject(ref);
 const pod = fix(createRefPodFixture());
-const podA = pod ? analyzeProject(pod) : null;
+const podA = analyzeProject(pod);
 
 interface DumpCase { project: Project; analysis: ProjectAnalysis | null; inputAnalysis: ProjectAnalysis | null; opts: DrawingOptions }
 const CASES: Record<string, DumpCase> = {
@@ -47,13 +47,9 @@ const CASES: Record<string, DumpCase> = {
   'ref-null': { project: ref, analysis: null, inputAnalysis: refA, opts: {} },
   'ref-rows-en': { project: ref, analysis: refA, inputAnalysis: refA, opts: { rackRows: 'all' } },
   'ref-rows-ko': { project: ref, analysis: refA, inputAnalysis: refA, opts: { rackRows: 'all', locale: 'ko' } },
-  ...(pod
-    ? {
-        'pod-en': { project: pod, analysis: podA, inputAnalysis: podA, opts: { locale: 'en' } },
-        'pod-ko': { project: pod, analysis: podA, inputAnalysis: podA, opts: { locale: 'ko' } },
-        'pod-rows': { project: pod, analysis: podA, inputAnalysis: podA, opts: { rackRows: 'all' } },
-      }
-    : {}),
+  'pod-en': { project: pod, analysis: podA, inputAnalysis: podA, opts: { locale: 'en' } },
+  'pod-ko': { project: pod, analysis: podA, inputAnalysis: podA, opts: { locale: 'ko' } },
+  'pod-rows': { project: pod, analysis: podA, inputAnalysis: podA, opts: { rackRows: 'all' } },
 };
 
 describe('r4 contract: types', () => {
@@ -197,31 +193,12 @@ describe('r4 contract: engines', () => {
 });
 
 describe('r4 contract: drawings registry', () => {
-  it('generateDrawings default output is byte-identical to the pre-r4 dump (EN + KO, reference + synthetic POD)', () => {
-    const golden = existsSync(GOLDEN) ? (JSON.parse(readFileSync(GOLDEN, 'utf8')) as { note: string; cases: Record<string, { input: string; output: string; sheets: number }> }) : null;
-    const update = process.env.UPDATE_CONTRACT_DUMP === '1';
-    const next: Record<string, { input: string; output: string; sheets: number }> = {};
-    const skipped: string[] = [];
-    for (const [name, c] of Object.entries(CASES)) {
+  it('generateDrawings matches the approved EN and KO reference and POD outputs', () => {
+    const cases = Object.fromEntries(Object.entries(CASES).map(([name, c]) => {
       const sheets = generateDrawings(c.project, c.analysis, c.opts);
-      const input = inputDigest(c.project, c.inputAnalysis);
-      const output = sha(JSON.stringify(sheets.map(legacy)));
-      next[name] = { input, output, sheets: sheets.length };
-      const g = golden?.cases[name];
-      if (!g || update) continue;
-      if (g.input !== input) {
-        skipped.push(name); // the project / analysis changed outside the drawings (another stream) — byte check not applicable
-        continue;
-      }
-      expect(sheets.length, name).toBe(g.sheets);
-      expect(output, `${name}: default drawings output changed`).toBe(g.output);
-    }
-    if (update || !golden) {
-      mkdirSync(dirname(GOLDEN), { recursive: true });
-      writeFileSync(GOLDEN, `${JSON.stringify({ note: golden?.note ?? 'contract-r4 dump digests', cases: next }, null, 2)}\n`);
-    }
-    if (skipped.length) console.warn(`[contract-r4] input changed, byte compare skipped for: ${skipped.join(', ')} (regenerate with UPDATE_CONTRACT_DUMP=1 only after confirming the drawings code did not change)`);
-    expect(skipped.length).toBeLessThan(Object.keys(CASES).length + 1);
+      return [name, { input: inputDigest(c.project, c.inputAnalysis), output: sha(JSON.stringify(sheets.map(legacy))), sheets: sheets.length }];
+    }));
+    expectDrawingGolden(GOLDEN, { note: 'Approved EN and KO reference and POD drawing output digests', cases }, process.env.UPDATE_CONTRACT_DUMP === '1');
   });
 
   it('explicit DEFAULT_DRAWING_SHEETS, listDrawings and buildDrawing match generateDrawings exactly; paper = root svg size', () => {

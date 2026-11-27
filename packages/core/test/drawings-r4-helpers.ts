@@ -1,5 +1,8 @@
 // r4 drawings test helpers (stream B0; not a test file). Shared by drawings-sheets-r4 and drawings-golden; B1 / B2 may import them.
 import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { expect } from 'vitest';
 import { analyzeProject, createNvidiaReferenceProject, emptyDrawList, generateHallLayout, primAabb, resolveLayoutTemplate, roundUpToGrid, type DrawingCut, type DrawItem2D, type DrawList2D, type HallPrims, type Project, type ProjectAnalysis } from '../src/index.ts';
 import { MARGIN, TITLE_BAND_H, TITLE_COL_W } from '../src/drawings/sheet.ts';
 import { MIN_TEXT_MM, textWidth } from '../src/drawings/svg.ts';
@@ -53,7 +56,7 @@ export function refProject(): Project {
 }
 
 /** Synthetic single-POD fixture (fixtures/ref-pod.ts; authored from AIDC Studio parameters, always present). */
-export function podProject(): Project | null {
+export function podProject(): Project {
   return fix(createRefPodFixture());
 }
 
@@ -97,8 +100,17 @@ export function analysisOf(p: Project): ProjectAnalysis {
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-/** Digest of the model input (analysis.generatedAt removed) — goldens skip byte / structure compares when another workflow changed it. */
+/** Digest of the model input with transient analysis timestamps removed. */
 export const inputDigest = (p: Project, a: ProjectAnalysis | null) => sha(`${JSON.stringify(p)}\n${JSON.stringify(a, (k, v) => (k === 'generatedAt' ? undefined : v))}`);
+
+export function expectDrawingGolden(file: string, actual: unknown, update = process.env.UPDATE_GOLDEN === '1', indent = 2): void {
+  if (update) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(actual, null, indent)}\n`);
+    return;
+  }
+  expect(actual, `Review model and drawing changes before refreshing ${basename(file)}`).toEqual(JSON.parse(readFileSync(file, 'utf8')));
+}
 
 /** Tag-balance checker (node: no DOMParser). */
 export function checkBalanced(svg: string): { ok: boolean; error?: string } {

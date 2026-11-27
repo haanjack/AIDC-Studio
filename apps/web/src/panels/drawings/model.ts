@@ -3,6 +3,9 @@
 // sheet.paper, selection by id with nearest-sibling fallback, an LRU for built sheets and the panel-width breakpoints.
 // Spec: docs/research/r4-2d-drawings-spec.md §3.1, docs/research/r4-ux-2d.md Part A.
 import type { DrawingSheetMeta } from '@aidc/core';
+import { normalizeSearch } from '../../app/textSearch.ts';
+
+export { normalizeSearch } from '../../app/textSearch.ts';
 
 /** 96 CSS px per inch */
 export const PX_PER_MM = 96 / 25.4;
@@ -128,13 +131,6 @@ export const DEFAULT_FILTERS: SheetFilters = { series: 'all', hall: 'all', du: '
 
 /** initial consonants (Hangul Compatibility Jamo code points, U+3131…U+314E) in syllable-block order */
 const CHOSEONG_CP = [0x3131, 0x3132, 0x3134, 0x3137, 0x3138, 0x3139, 0x3141, 0x3142, 0x3143, 0x3145, 0x3146, 0x3147, 0x3148, 0x3149, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e];
-/**
- * Search normalisation: Unicode NFKC (composes decomposed Hangul jamo from some IMEs / macOS paths, folds full-width
- * forms), lower case, separators and dashes removed ('2-du01-a' matches 'du01a'; spaces inside Korean titles are ignored).
- */
-export function normalizeSearch(s: string): string {
-  return s.normalize('NFKC').toLowerCase().replace(/[\s\-_\u00b7\u2013\u2014.,:;()[\]/\\|'"`]+/g, '');
-}
 /** initial-consonant string of Hangul syllables (other characters kept) */
 export function choseong(s: string): string {
   let out = '';

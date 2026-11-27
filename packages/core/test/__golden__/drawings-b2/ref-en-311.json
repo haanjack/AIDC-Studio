@@ -1,5 +1,5 @@
 {
-  "input": "edf925313a2ee423b7e5ca6e5dc9453fc4081cc47279d422ce5523735613f965",
+  "input": "73deb9bfaf21fbbf410fdc5ffa8c90cb545931aa8946e332667436528432471c",
   "structure": {
     "number": "311-H1-C1",
     "kind": "elevation",
@@ -14,9 +14,9 @@
       "tapoffs": 16,
       "circuits": 12,
       "drops": 2,
-      "pipes": 14,
+      "pipes": 20,
+      "pipe-fittings": 1,
       "lights": 2,
-      "containment": 2,
       "containment-roof": 9,
       "busway-a": 2,
       "busway-b": 2,
@@ -52,14 +52,14 @@
       "0.35",
       "0.35",
       "0.22",
-      "0.22",
+      "0.26",
       "2.30"
     ],
     "datums": [
       "±0.00 FFL",
       "+2.30 TOP OF CONTAINMENT",
       "+2.30 TOP OF RACK",
-      "+2.52 TCS PIPE",
+      "+2.56 TCS PIPE",
       "+2.68 BUSWAY",
       "+2.90 LADDER T1",
       "+2.90 LIGHT STRIP",
@@ -72,7 +72,6 @@
     ],
     "keynotes": [
       "02",
-      "03",
       "04",
       "05",
       "10",
@@ -83,6 +82,7 @@
       "30",
       "31",
       "32",
+      "33",
       "50"
     ],
     "clearances": [],

@@ -1,0 +1,33 @@
+.maintenance-workspace { min-width: 0; }
+.maintenance-fields, .maintenance-job, .maintenance-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 10px 16px;
+  margin-block: 12px;
+}
+.maintenance-fields .field, .maintenance-job .field { grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.maintenance-fields :is(input, select), .maintenance-job :is(input, select) { min-width: 0; width: 100%; }
+.maintenance-job {
+  grid-template-columns: minmax(9rem, 1.5fr) repeat(4, minmax(5rem, 1fr)) auto;
+  align-items: end;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.maintenance-job .field { margin: 0; }
+.maintenance-actions { gap: 8px; }
+.maintenance-stats .stat { min-width: 0; }
+.maintenance-stats .stat .value { overflow-wrap: anywhere; }
+.maintenance-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.maintenance-charts > .chart { min-width: 0; }
+.maintenance-scrubber { display: grid; gap: 6px; font-variant-numeric: tabular-nums; }
+.maintenance-scrubber input { margin: 0; min-width: 0; max-width: 100%; }
+.maintenance-racks summary { cursor: pointer; margin: 8px 0; }
+@media (max-width: 820px) {
+  .maintenance-job { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .maintenance-job > button { justify-self: start; }
+}

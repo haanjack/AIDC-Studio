@@ -12,8 +12,9 @@ import { libraryCache, useApp } from '../store/appStore.ts';
 import { findFreeSpot, isPlaceable } from '../app/derived.ts';
 import { downloadText } from '../app/api.ts';
 import { fmtInt } from '../app/format.ts';
+import { createTextSearch } from '../app/textSearch.ts';
 import { useT, type TParams } from '../i18n/index.ts';
-import { DataTable, Empty, Field, NumberField, Section, Seg, Select, SelectField, SourceBadge, Stat, TextField, Toggle } from '../ui/controls.tsx';
+import { DataTable, Empty, Field, NumberField, SearchField, Section, Seg, Select, SelectField, SourceBadge, Stat, TextField, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { RackBlueprint, type RackBlueprintEntry } from '../ui/RackBlueprint.tsx';
 // stream E (P5, proposal §6.1–6.2): standards filters, text-only chips, standards table and parameter provenance
@@ -455,24 +456,27 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
   const drafts = draftsToggle ?? projectDrafts;
   const vendors = useMemo(() => [...new Set(items.map((i) => i.vendor))].sort(), [items]);
   const hiddenDrafts = useMemo(() => items.filter((i) => draftHidden(i, drafts)).length, [items, drafts]);
-  const filtered = useMemo(() => items.filter((i) =>
-    (cat === 'all' || i.category === cat) && (vendor === 'all' || i.vendor === vendor) && (source === 'all' || i.source === source)
-    && (origin === 'all' || (i.origin ?? 'builtin') === origin)
-    && matchesStandardsFilter(i, stdFilter) && !draftHidden(i, drafts)
-    && (!q || `${i.id} ${i.name} ${i.model} ${i.vendor} ${i.description}`.toLowerCase().includes(q.toLowerCase()))), [items, cat, vendor, source, origin, q, stdFilter, drafts]);
+  const filtered = useMemo(() => {
+    const search = createTextSearch(q);
+    return items.filter((i) =>
+      (cat === 'all' || i.category === cat) && (vendor === 'all' || i.vendor === vendor) && (source === 'all' || i.source === source)
+      && (origin === 'all' || (i.origin ?? 'builtin') === origin)
+      && matchesStandardsFilter(i, stdFilter) && !draftHidden(i, drafts)
+      && search.matches(i.id, i.name, i.model, i.vendor, i.description, i.category, catLabel(t, i.category)));
+  }, [items, cat, vendor, source, origin, q, stdFilter, drafts, t]);
   const facetLabel = (f: StandardsFacet) => t(f === 'rackPower' ? 'standards.ui.cat.rackPower' : f === 'level' ? 'standards.ui.cat.level' : f === 'specStatus' ? 'standards.ui.cat.specStatus' : f === 'verification' ? 'standards.ui.cat.verification' : `standards.ui.field.${f}`);
   const usedCount = (id: string) => project.equipment.filter((e) => e.catalogId === id).length;
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(420px, 1fr) minmax(460px, 1fr)', gap: 14, alignItems: 'start' }}>
+    <div className="catalog-list-layout">
       <div>
         <Section title={t('catalog.filter.title')} actions={<button className="btn sm" onClick={onNew}><Icon name="plus" size={13} />{t('catalog.newItem')}</button>}>
+          <SearchField label={t('catalog.filter.searchLabel')} placeholder={t('catalog.filter.search')} value={q} onChange={setQ} />
           <div className="row wrap" style={{ gap: 6 }}>
             <div style={{ flex: '1 1 140px' }}><Select value={cat} options={[{ value: 'all' as const, label: t('catalog.filter.categoryAll') }, ...categoryOptions(t)]} onChange={setCat} /></div>
             <div style={{ flex: '1 1 140px' }}><Select value={vendor} options={[{ value: 'all', label: t('catalog.filter.vendorAll') }, ...vendors.map((v) => ({ value: v, label: v }))]} onChange={setVendor} /></div>
             <div style={{ flex: '1 1 120px' }}><Select value={source} options={[{ value: 'all' as const, label: t('catalog.filter.sourceAll') }, ...sourceOptions(t)]} onChange={setSource} /></div>
             <div style={{ flex: '1 1 120px' }} data-origin-filter={origin}><Select value={origin} options={[{ value: 'all' as const, label: t('catalog.filter.originAll') }, ...ORIGINS.map((o) => ({ value: o, label: originLabel(t, o) }))]} onChange={setOrigin} /></div>
-            <div style={{ flex: '2 1 160px' }}><input type="text" placeholder={t('catalog.filter.search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
           </div>
           <div className="row wrap" style={{ gap: 6, marginTop: 6, alignItems: 'center' }} data-standards-filters>
             <span className="secondary" style={{ fontSize: 12, flex: '0 0 auto' }}>{t('standards.ui.cat.filters')}</span>
@@ -485,7 +489,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
             {hiddenDrafts > 0 && <span className="hint" data-std-hidden-drafts={hiddenDrafts}>{t('standards.ui.cat.hiddenDrafts', { n: hiddenDrafts })}</span>}
           </div>
         </Section>
-        <Section title={t('catalog.list.title', { n: filtered.length })}>
+        <Section title={<span role="status">{t('catalog.list.title', { n: filtered.length })}</span>}>
           <DataTable
             columns={[
               { key: 'img', header: '', width: 42, render: (c: CatalogItem) => <ItemImage item={c} size="sm" /> },
@@ -504,6 +508,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
             onRowClick={(c) => onSelect(c.id)}
             maxHeight={620}
           />
+          {filtered.length === 0 && <Empty>{t('catalog.filter.empty')}</Empty>}
         </Section>
       </div>
       <div>
@@ -853,10 +858,18 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
   const t = useT();
   void project;
   const [selId, setSelId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const sel = cables.find((c) => c.id === selId) ?? null;
   const parsed = useMemo(() => { if (draft == null) return null; try { return { v: JSON.parse(draft) as CableType, err: null as string | null }; } catch (e) { return { v: null, err: (e as Error).message }; } }, [draft]);
   const errs = parsed?.v ? validateCable(parsed.v, t) : parsed?.err ? [parsed.err] : [];
   const kindLabel = (k: CableType['kind']) => t(`catalog.cable.kind.${k}`);
+  const filtered = useMemo(() => {
+    const search = createTextSearch(query);
+    return cables.filter(cable => search.matches(
+      cable.id, cable.name, cable.kind, cable.medium, t(`catalog.cable.kind.${cable.kind}`),
+      `${cable.gbps}G`, `${cable.gbps} Gb/s`, `${cable.gbps} Gbps`,
+    ));
+  }, [cables, query, t]);
   const layerLabel = target === 'project' ? t('catalog.origin.project') : t('catalog.origin.library');
   const clone = (c: CableType) => {
     const { origin: _o, ...rest } = c;
@@ -879,8 +892,9 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
     setSelId(null);
   };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(380px, 1fr) minmax(360px, 1fr)', gap: 14, alignItems: 'start' }}>
-      <Section title={t('catalog.cable.listTitle', { n: cables.length })}>
+    <div className="catalog-list-layout">
+      <Section title={<span role="status">{t('catalog.cable.listTitle', { n: filtered.length })}</span>}>
+        <SearchField label={t('catalog.cable.searchLabel')} placeholder={t('catalog.cable.search')} value={query} onChange={setQuery} />
         <DataTable
           columns={[
             { key: 'kind', header: t('catalog.cable.col.medium'), render: (c: CableType) => kindLabel(c.kind), sortValue: (c) => c.kind },
@@ -892,13 +906,14 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
             { key: 'src', header: t('catalog.col.source'), render: (c) => <SourceBadge source={c.source} /> },
             { key: 'origin', header: t('catalog.col.origin'), render: (c) => <span className="badge">{originLabel(t, c.origin ?? 'builtin')}</span> },
           ]}
-          rows={cables}
+          rows={filtered}
           rowKey={(c) => c.id}
           selectedKeys={selId ? [selId] : []}
           onRowClick={(c) => { setSelId(c.id); setDraft(null); }}
           maxHeight={560}
           initialSort={{ key: 'g', dir: 1 }}
         />
+        {filtered.length === 0 && <Empty>{t('catalog.filter.empty')}</Empty>}
         <p className="hint">{t('catalog.cable.engineHint')}</p>
       </Section>
       <Section title={draft != null ? t('catalog.cable.editTitle', { layer: layerLabel }) : t('catalog.detail.title')} actions={

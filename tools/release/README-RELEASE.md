@@ -3,6 +3,17 @@
 Each archive contains the built web app, compiled server and production dependencies. The server edition
 runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime. [Downloads and checksums](https://github.com/haanjack/AIDC-Studio/releases/latest)
 
+## Check for updates
+
+Open **Settings → About** to see the installed version and the files for your edition and operating system.
+**Check for updates** reads the latest GitHub release. For a private release, open GitHub from that panel and
+sign in with an account that has repository access. A server administrator can set `AIDC_RELEASE_READ_TOKEN`
+to a read-only, repository-scoped credential to show the latest release and its matching files inside the app.
+The server uses the credential for release metadata. Downloads open in your browser.
+Before replacing a package, stop the running app and back up the active data directory. Keep the
+previous installer or archive until you've reopened a project in the new version. To roll back, stop the
+new version, reinstall or reopen the previous package, and point it at the backup if the data has changed.
+
 ## Windows / Linux — desktop edition (recommended)
 
 Open the Windows setup executable or extract the Windows portable ZIP or Linux tarball. On Linux, run

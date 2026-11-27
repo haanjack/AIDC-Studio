@@ -376,6 +376,27 @@ export const MODEL_PRESETS: ModelPreset[] = [
     "configRetrieved": "2026-11-11"
   },
   {
+    "id": "qwen3-30b-a3b-thinking-2507",
+    "name": "Qwen3-30B-A3B-Thinking-2507",
+    "org": "Alibaba Qwen",
+    "kind": "moe",
+    "paramsB": 30.5,
+    "activeParamsB": 3.3,
+    "layers": 48,
+    "hiddenSize": 2048,
+    "numHeads": 32,
+    "kvHeads": 4,
+    "headDim": 128,
+    "vocab": 151936,
+    "moe": { "experts": 128, "topK": 8, "shared": 0, "denseLayers": 0, "expertFfn": 768 },
+    "contextLen": 262144,
+    "sourceUrl": "https://huggingface.co/Qwen/Qwen3-30B-A3B-Thinking-2507/raw/main/config.json",
+    "sourceType": "official-config",
+    "configRetrieved": "2026-11-27",
+    "license": "Apache-2.0",
+    "cardUrl": "https://huggingface.co/Qwen/Qwen3-30B-A3B-Thinking-2507"
+  },
+  {
     "id": "qwen3.5-122b-a10b",
     "name": "Qwen3.5-122B-A10B",
     "org": "Alibaba Qwen",

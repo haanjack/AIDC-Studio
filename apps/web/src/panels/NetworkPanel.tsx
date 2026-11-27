@@ -1,6 +1,7 @@
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {useWorkloadNav} from '../app/workloadNav.ts';
 import {NetworkStudy} from './NetworkStudy.tsx';
+import { TrainingBandwidthStudy } from './TrainingBandwidthStudy.tsx';
 import { CableWorkspace } from './CableWorkspace.tsx';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -372,6 +373,8 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               />
             ) : <Empty>{t('network.traffic.noScenario')}</Empty>}
           </Section>
+          {selectedTrafficWorkload?.training && <TrainingBandwidthStudy
+            key={`${project.id}/${selectedTrafficWorkload.id}`} workloadId={selectedTrafficWorkload.id} />}
           <EtaSection lbOptions={lbOptions} />
           <MeasurementMethod />
           <CalibrationBox />

@@ -1,5 +1,6 @@
 // I18N sweep A — shared UI controls, charts, markdown (English).
 const ui: Record<string, string> = {
+  'ui.search.clear': 'Clear search',
   'ui.issue.none': 'No validation issues',
   'ui.issue.selectRefs': 'Select {n} related items',
   'ui.issue.selectRefs_one': 'Select {n} related item',

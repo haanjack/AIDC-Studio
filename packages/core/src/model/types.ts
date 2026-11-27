@@ -369,6 +369,9 @@ export interface Project {
   cooling: CoolingDesign;
   network: NetworkDesign;
   workloads: WorkloadBlueprint[];
+  /** Named what-if results kept with the project and its exported JSON. */
+  workloadTrialRuns?: WorkloadTrialRun[];
+  acceptanceRuns?: import('../deploy/acceptance.ts').AcceptanceRun[];
   /** Named A/B results with the inputs and project revisions used to calculate them. */
   designComparisonRuns?: import('../planning/designComparison.ts').DesignComparisonRun[];
   schedule: ScheduleSettings;
@@ -2149,6 +2152,30 @@ export interface WorkloadAnalysis {
   notesEn?: string[];
   /** model-specific intermediate values (dp, bubble, instance size, …) */
   details?: Record<string, number | string>;
+}
+
+export interface WorkloadTrialRow extends Pick<WorkloadAnalysis, 'servedRequestsPerSec' | 'ttftMs' | 'tpotMs' | 'networkReadiness' | 'inferenceXEvidence'> {
+  input: NonNullable<WorkloadBlueprint['inference']>;
+  basis: 'inferenceXBaseline' | 'regression' | 'calibrated' | 'analytical';
+  benchmarkRunUrl?: string;
+  poolGpus: number;
+  allocatedGpus: number;
+  computeCapacity?: number;
+  networkCapacity?: number;
+  avgPowerKW?: number;
+}
+
+export interface WorkloadTrialRun {
+  id: Id;
+  name: string;
+  createdAt: string;
+  projectId: Id;
+  projectUpdatedAt: string;
+  appVersion: string;
+  workload: WorkloadBlueprint;
+  benchmark?: { revision?: string; fetchedAt?: string; regressionTrainedAt?: string; sourceUrl?: string };
+  allocation?: { workloadId: Id; gpuShare: number }[];
+  rows: WorkloadTrialRow[];
 }
 
 export interface ProjectAnalysis {

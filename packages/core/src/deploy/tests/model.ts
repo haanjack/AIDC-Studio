@@ -1,7 +1,8 @@
 // Test-kit model (stream T7): nodes, NIC rails and leaf membership from the cable schedule (T2), hostfile selection for
 // the η measurement kit (DECISIONS-v2-2 §C), predictions and acceptance thresholds with source types.
-import { findCatalogItem } from '../../catalog/catalog.ts';
+import { resolveCatalog } from '../../catalog/registry.ts';
 import type { CableScheduleRow, IpPlan, LoadBalancing, Project, ProjectAnalysis } from '../../model/types.ts';
+import { buildComputeInventory, computeNodeAddress, type ComputeInventoryScope } from '../computeInventory.ts';
 import { planDevices, splitEndpoint, type PlanDevice } from '../devices.ts';
 
 export type SourceType = 'measured-paper' | 'vendor-claim' | 'acceptance-threshold' | 'standard' | 'official-config' | 'derived' | 'estimate';
@@ -24,6 +25,9 @@ export interface KitNode {
   id: string;
   hostname: string;
   rackTag: string;
+  rackId: string;
+  nodeKey: string;
+  gpus: number;
   podId?: string;
   /** scale-out NIC name → leaf hostname */
   leafByNic: Record<string, string>;
@@ -33,6 +37,8 @@ export interface KitNode {
 
 export interface TestKitModel {
   projectName: string;
+  scopeId: string;
+  scopeName: string;
   vendor: 'nvidia' | 'amd' | 'other';
   tool: 'nccl-tests' | 'rccl-tests';
   gpuModel: string;
@@ -70,32 +76,36 @@ const ETA_FABRIC_DEFAULT: Record<string, { value: number; sourceType: SourceType
   ddc: { value: 1.0, sourceType: 'vendor-claim', source: 'Nominal — no public at-scale measurement (DECISIONS-v2-2 §C); treat as unmeasured' },
 };
 
-const nodeHostname = (id: string) => {
-  const m = /^(H\d+)\.(.+?)-U\d+:(N\d+)$/.exec(id);
-  const raw = m ? `${m[1]}-${m[2]}-${m[3]}` : id;
-  return raw.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/(^-|-$)/g, '').slice(0, 63);
-};
-
-type RowX = CableScheduleRow & { tier?: string; fabricKey?: string };
-
 export function buildTestKitModel(project: Project, analysis: ProjectAnalysis, plan: IpPlan, rows: CableScheduleRow[], maxRunNodes = 16): TestKitModel {
+  return buildTestKitModels(project, analysis, plan, rows, maxRunNodes)[0];
+}
+
+export function buildTestKitModels(project: Project, analysis: ProjectAnalysis, plan: IpPlan, rows: CableScheduleRow[], maxRunNodes = 16): TestKitModel[] {
+  const devices = planDevices(project, analysis, plan);
+  const scopes = buildComputeInventory(project, {
+    clusterAnalysis: analysis.network.clusters, network: { rows, ipPlan: plan, devices },
+  });
+  const targets = scopes.length ? scopes : [{ id: 'empty', name: project.name, nodes: [], scaleOut: project.network.scaleOut }];
+  return targets.map(scope => testKitForScope(project, analysis, rows, devices, scope, targets.length > 1, maxRunNodes));
+}
+
+function testKitForScope(project: Project, analysis: ProjectAnalysis, allRows: CableScheduleRow[], allDevices: PlanDevice[],
+  scope: ComputeInventoryScope, split: boolean, maxRunNodes: number): TestKitModel {
   const notes: string[] = [];
-  const eqById = new Map(project.equipment.map((e) => [e.id, e]));
-  const gpuRacks = project.equipment.filter((e) => findCatalogItem(e.catalogId)?.category === 'gpu-rack');
-  // dominant GPU rack type
-  const counts = new Map<string, number>();
-  for (const e of gpuRacks) counts.set(e.catalogId, (counts.get(e.catalogId) ?? 0) + 1);
-  const rackId = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
-  const item = rackId ? findCatalogItem(rackId) : undefined;
+  const rackIds = new Set(scope.nodes.map(node => node.rackId));
+  const gpuRacks = project.equipment.filter(e => rackIds.has(e.id));
+  const rackId = scope.nodes[0]?.rackCatalogId;
+  const catalog = resolveCatalog(project);
+  const item = rackId ? catalog.items.get(rackId) : undefined;
   const c = item?.compute;
-  const vendorText = `${c?.accelerator?.vendor ?? ''} ${item?.vendor ?? ''} ${c?.gpuModel ?? ''}`.toLowerCase();
-  const vendor: TestKitModel['vendor'] = /amd|instinct|mi3\d\d|mi4\d\d/.test(vendorText) ? 'amd' : /nvidia|gb\d00|h100|h200|b200|b300|rubin/.test(vendorText) ? 'nvidia' : 'other';
+  const vendor = scope.nodes[0]?.vendor ?? 'other';
   if (vendor === 'other') notes.push(`Accelerator vendor of ${item?.name ?? 'the GPU racks'} is neither NVIDIA nor AMD — the nccl-tests commands are a template; use the vendor's collective benchmark and diagnostics.`);
-  const gpusPerNode = c?.gpusPerNode ?? Math.max(1, Math.min(8, c?.scaleUp.domainSize || 8));
+  if (scope.nodes.some(node => node.estimated)) notes.push('The rack specification implies some server boundaries or GPU counts. Check the physical inventory before running this kit.');
+  const gpusPerNode = scope.nodes[0]?.gpus ?? 0;
   const nicGbps = c?.scaleOutPortGbps ?? 400;
-  const isIb = project.network.scaleOut.fabric.startsWith('ib-');
-  const tr = analysis.network.traffic;
-  const lbClass = (tr?.eta?.class ?? project.network.scaleOut.loadBalancing ?? 'ecmp') as TestKitModel['lbClass'];
+  const isIb = scope.scaleOut.fabric.startsWith('ib-');
+  const tr = split ? undefined : analysis.network.traffic;
+  const lbClass = (tr?.eta?.class ?? scope.scaleOut.loadBalancing ?? 'ecmp') as TestKitModel['lbClass'];
   const trEta = tr?.eta as (NonNullable<typeof tr>['eta'] & { sourceType?: SourceType }) | undefined;
   const etaFabric = trEta && Number.isFinite(trEta.value)
     ? { value: trEta.value, sourceType: (trEta.sourceType ?? ETA_FABRIC_DEFAULT[lbClass]?.sourceType ?? 'estimate') as SourceType, source: trEta.citation || ETA_FABRIC_DEFAULT[lbClass]?.source || 'traffic engine' }
@@ -104,44 +114,48 @@ export function buildTestKitModel(project: Project, analysis: ProjectAnalysis, p
   const idealGBps = nicGbps / 8;
   const predicted = { idealGBps, singleLeafGBps: idealGBps * etaHost.value, crossSpineGBps: idealGBps * etaHost.value * etaFabric.value };
 
-  // ── nodes from scale-out endpoint rows ──
-  const devices = planDevices(project, analysis, plan);
+  const plannedNodeLabels = new Map(scope.nodes.map(node => [computeNodeAddress(node.tiaId), node.hostname]));
+  const nodeHostname = (address: string) => plannedNodeLabels.get(computeNodeAddress(address));
+  const nodeList: KitNode[] = scope.nodes.map(node => ({
+    id: node.tiaId, hostname: node.hostname, rackTag: node.rackTag, rackId: node.rackId, nodeKey: node.id,
+    gpus: node.gpus, podId: node.podId, leafByNic: node.leafByNic, ipByNic: node.ipByNic,
+  })).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  const deviceByTia = new Map(allDevices.flatMap(device => device.tia ? [[device.tia, device] as const] : []));
+  const coverage = new Set<string>();
+  const neighbors = new Map<string, string[]>();
+  const endpoints = allRows.map(row => ({ row, a: splitEndpoint(row.fromPort).device, b: splitEndpoint(row.toPort).device }));
+  for (const { row, a, b } of endpoints) {
+    const key = row.fabricKey ?? row.fabric;
+    if (nodeHostname(a) && deviceByTia.has(b)) coverage.add(JSON.stringify([key, b]));
+    if (nodeHostname(b) && deviceByTia.has(a)) coverage.add(JSON.stringify([key, a]));
+    if (!deviceByTia.has(a) || !deviceByTia.has(b)) continue;
+    const ak = JSON.stringify([key, a]), bk = JSON.stringify([key, b]);
+    if (!neighbors.has(ak)) neighbors.set(ak, []);
+    if (!neighbors.has(bk)) neighbors.set(bk, []);
+    neighbors.get(ak)!.push(bk);
+    neighbors.get(bk)!.push(ak);
+  }
+  for (const node of coverage) for (const peer of neighbors.get(node) ?? []) coverage.add(peer);
+  const switchLabels = new Set([...coverage].map(key => JSON.parse(key)[1] as string));
+  const devices = split ? allDevices.filter(device => device.tia && switchLabels.has(device.tia)) : allDevices;
+  const rows = split ? endpoints.filter(({ row, a, b }) => {
+    const key = row.fabricKey ?? row.fabric;
+    return nodeHostname(a) || nodeHostname(b)
+      || (coverage.has(JSON.stringify([key, a])) && coverage.has(JSON.stringify([key, b])));
+  }).map(item => item.row) : allRows;
   const byTia = new Map(devices.filter((d) => d.tia).map((d) => [d.tia!, d]));
-  const ipOf = new Map(plan.hosts.map((h) => [`${h.nodeId}:${h.nic}`, h.ip.replace(/\/\d+$/, '')]));
-  const nodes = new Map<string, KitNode>();
-  const tagToEq = new Map(project.equipment.map((e) => [e.tag, e]));
-  for (const r of rows as RowX[]) {
-    const scaleOut = r.fabricKey ? r.fabricKey === 'scale-out' : /^(BE|IB)-/.test(r.cableId);
-    const endpoint = r.tier ? r.tier === 'endpoint-leaf' : true;
-    if (!scaleOut || !endpoint) continue;
-    const from = splitEndpoint(r.fromPort);
-    const to = splitEndpoint(r.toPort);
-    const leaf = byTia.get(to.device);
-    if (!leaf || !from.port || !/:N\d+$/.test(from.device)) continue;
-    const rackTag = /^H\d+\.(.+?)-U\d+:N\d+$/.exec(from.device)?.[1] ?? r.fromRack.replace(/^H\d+\./, '');
-    const n = nodes.get(from.device) ?? { id: from.device, hostname: nodeHostname(from.device), rackTag, podId: tagToEq.get(rackTag)?.podId, leafByNic: {}, ipByNic: {} };
-    n.leafByNic[from.port] = leaf.hostname;
-    const ip = ipOf.get(`${from.device}:${from.port}`);
-    if (ip) n.ipByNic[from.port] = ip;
-    nodes.set(from.device, n);
-  }
-  let nodeList = [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  if (!nodeList.length) {
-    notes.push('The cable schedule has no scale-out endpoint rows for this project state — nodes are enumerated from the GPU racks and host lists are chosen by deployment unit (pod) instead of by leaf.');
-    const perRack = c?.nodesPerRack ?? Math.max(1, Math.round((c?.gpus ?? gpusPerNode) / gpusPerNode));
-    nodeList = gpuRacks.flatMap((e) => Array.from({ length: perRack }, (_, i) => {
-      const id = `${e.tag}:N${String(i + 1).padStart(2, '0')}`;
-      return { id, hostname: nodeHostname(`H1.${e.tag}-U0:N${String(i + 1).padStart(2, '0')}`), rackTag: e.tag, podId: e.podId, leafByNic: { be0: e.podId ?? e.tag }, ipByNic: {} };
-    }));
-  }
+  const wiredNodes = nodeList.filter(node => Object.keys(node.leafByNic).length);
+  if (wiredNodes.length < nodeList.length) notes.push('The node inventory includes unwired hosts. Leaf-based test hostfiles use hosts with planned scale-out links.');
   const nicNames = [...new Set(nodeList.flatMap((n) => Object.keys(n.leafByNic)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const firstNic = nicNames[0] ?? 'be0';
 
   // single-leaf baseline: the leaf (of the first rail) with the most nodes
   const byLeaf = new Map<string, KitNode[]>();
-  for (const n of nodeList) {
-    const leaf = n.leafByNic[firstNic] ?? n.podId ?? n.rackTag;
-    byLeaf.set(leaf, [...(byLeaf.get(leaf) ?? []), n]);
+  for (const n of wiredNodes) {
+    const leaf = n.leafByNic[firstNic];
+    if (!leaf) continue;
+    if (!byLeaf.has(leaf)) byLeaf.set(leaf, []);
+    byLeaf.get(leaf)!.push(n);
   }
   const leafGroups = [...byLeaf.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'en', { numeric: true }));
   const singleLeaf = (leafGroups[0]?.[1] ?? []).slice(0, maxRunNodes).map((n) => n.hostname);
@@ -161,7 +175,8 @@ export function buildTestKitModel(project: Project, analysis: ProjectAnalysis, p
     }
     if (!added) break;
   }
-  if (groups.length < 2) notes.push('All nodes sit on one leaf of the first rail — there is no cross-spine path to measure; η_fabric = 1 by topology.');
+  if (groups.length === 1) notes.push('The scheduled nodes on the first rail share one leaf, so there is no cross-spine path to measure.');
+  if (!groups.length) notes.push('No planned first-rail leaf links are available for the collective hostfiles.');
   // polish v2 2차 (QA network m6): the kit asks for N ≥ 8 nodes per scope so the plateau reflects the fabric, not a few hosts
   const smallScopes = [['single-leaf', singleLeaf.length], ['cross-spine', crossSpine.length]].filter(([, n]) => (n as number) >= 2 && (n as number) < 8);
   if (smallScopes.length) notes.push(`η kit hostfiles below the recommended 8 nodes: ${smallScopes.map(([k, n]) => `${k} ${n}`).join(', ')} — the measured plateau may not represent the fabric at scale; add nodes or treat η as indicative.`);
@@ -217,19 +232,18 @@ export function buildTestKitModel(project: Project, analysis: ProjectAnalysis, p
       : { value: null, sourceType: 'vendor-claim' as SourceType, source: 'No published liquid supply limit in the research notes for this rack type' };
   T.push({ id: 'thermal.liquid-supply', stage: '60-thermal-power', check: 'Liquid supply temperature', op: '<=', value: liquidSupplyMaxC.value, unit: '°C', sourceType: liquidSupplyMaxC.sourceType, source: liquidSupplyMaxC.source });
 
-  const racks = gpuRacks.map((e) => ({ tag: e.tag, catalogId: e.catalogId, designKW: Math.round((findCatalogItem(e.catalogId)?.power?.nameplateKW ?? 0) * (e.loadFactor ?? 1) * 10) / 10 }));
+  const racks = gpuRacks.map((e) => ({ tag: e.tag, catalogId: e.catalogId, designKW: Math.round((catalog.items.get(e.catalogId)?.power?.nameplateKW ?? 0) * (e.loadFactor ?? 1) * 10) / 10 }));
   const switchIds = new Set(devices.map((d) => d.tia).filter(Boolean));
   const expectedLinks = rows
     .filter((r) => switchIds.has(splitEndpoint(r.fromPort).device) || switchIds.has(splitEndpoint(r.toPort).device))
     .map((r) => {
       const a = splitEndpoint(r.fromPort), b = splitEndpoint(r.toPort);
-      const name = (d: string) => byTia.get(d)?.hostname ?? (/:N\d+$/.test(d) ? nodeHostname(d) : d);
+      const name = (d: string) => byTia.get(d)?.hostname ?? nodeHostname(d) ?? d;
       return { cableId: r.cableId, aDevice: name(a.device), aPort: a.port ?? '', bDevice: name(b.device), bPort: b.port ?? '' };
     });
-  void eqById;
   return {
-    projectName: project.name, vendor, tool: vendor === 'amd' ? 'rccl-tests' : 'nccl-tests', gpuModel: c?.gpuModel ?? item?.name ?? '-', gpuRackCatalogId: rackId,
-    gpusPerNode, scaleUpDomain: c?.scaleUp.domainSize, nicGbps, nicNames: nicNames.length ? nicNames : ['be0'], isIb, fabric: project.network.scaleOut.fabric, lbClass, etaHost, etaFabric, predicted,
+    projectName: project.name, scopeId: scope.id, scopeName: scope.name, vendor, tool: vendor === 'amd' ? 'rccl-tests' : 'nccl-tests', gpuModel: c?.gpuModel ?? item?.name ?? '-', gpuRackCatalogId: rackId,
+    gpusPerNode, scaleUpDomain: c?.scaleUp.domainSize, nicGbps, nicNames: nicNames.length ? nicNames : ['be0'], isIb, fabric: scope.scaleOut.fabric, lbClass, etaHost, etaFabric, predicted,
     nodes: nodeList, singleLeaf, crossSpine, crossSpineGroups: groups.length, bisection, thresholds: T, racks, switches: devices, expectedLinks, liquidSupplyMaxC, notes,
   };
 }

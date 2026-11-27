@@ -9,7 +9,7 @@ export function parseProjectFile(text: string): ProjectFileCheck | undefined {
 const sections = {
   site: ['site', 'halls', 'containments', 'facilitySpaces', 'facilityPlacements', 'facilityEquipment', 'reservations', 'servicesZones'],
   compute: ['scalableUnits', 'clusters', 'planning', 'catalogExtensions', 'templateRegistry'],
-  workload: ['workloads', 'designComparisonRuns'],
+  workload: ['workloads', 'workloadTrialRuns', 'designComparisonRuns'],
   power: ['power', 'busways', 'facilityPowerBindings'],
   cooling: ['cooling', 'thermalSnapshots', 'facilityThermalBindings'],
   network: ['network', 'trays', 'cablePlanning', 'cableExtensions', 'cableColorCodes'],

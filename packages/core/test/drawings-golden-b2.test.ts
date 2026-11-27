@@ -3,30 +3,15 @@
 // fittings, viewports). B0's drawings-golden.test.ts pattern; files under __golden__/drawings-b2/.
 //
 // Regenerate: UPDATE_GOLDEN=1 npx vitest run packages/core/test/drawings-golden-b2.test.ts   (review the JSON diff)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { buildDrawing, svgStructure, type DrawingOptions, type Project } from '../src/index.ts';
-import { inputDigest, podProject, rcuProject, refProject } from './drawings-r4-helpers.ts';
+import { expectDrawingGolden, inputDigest, podProject, rcuProject, refProject } from './drawings-r4-helpers.ts';
 
 const DIR = `${dirname(fileURLToPath(import.meta.url))}/__golden__/drawings-b2`;
-const UPDATE = process.env.UPDATE_GOLDEN === '1';
-
 function compare(name: string, input: string, structure: unknown) {
-  const file = `${DIR}/${name}.json`;
-  if (UPDATE || !existsSync(file)) {
-    mkdirSync(DIR, { recursive: true });
-    writeFileSync(file, `${JSON.stringify({ input, structure }, null, 2)}\n`);
-    if (!UPDATE) console.warn(`[drawings-golden-b2] wrote missing golden ${name}.json`);
-    return;
-  }
-  const g = JSON.parse(readFileSync(file, 'utf8')) as { input: string; structure: unknown };
-  if (g.input !== input) {
-    console.warn(`[drawings-golden-b2] ${name}: model input changed (another workflow?) — structure compare skipped; run UPDATE_GOLDEN=1 after review`);
-    return;
-  }
-  expect(structure, `${name} (UPDATE_GOLDEN=1 to accept)`).toEqual(g.structure);
+  expectDrawingGolden(`${DIR}/${name}.json`, { input, structure });
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -67,10 +52,8 @@ describe('r4 B2 structural goldens (T6)', () => {
 
   it('POD 311 imperial / RCU 411', () => {
     const pod = podProject();
-    if (pod) {
-      const imp: Project = { ...pod, drawingUnits: 'imperial' };
-      compare('pod-imperial-311', inputDigest(imp, null), structure(imp, `aisle-end-${pod.halls[0].id}-1`, { sheets: ['elevation'], locale: 'en' }));
-    }
+    const imp: Project = { ...pod, drawingUnits: 'imperial' };
+    compare('pod-imperial-311', inputDigest(imp, null), structure(imp, `aisle-end-${pod.halls[0].id}-1`, { sheets: ['elevation'], locale: 'en' }));
     const rcu = rcuProject();
     compare('rcu-en-411', inputDigest(rcu, null), structure(rcu, `mep-iso-${rcu.halls[0].id}-pod-01`, { sheets: ['mep-iso'], locale: 'en' }));
   });

@@ -1,5 +1,5 @@
 {
- "input": "1a314737ce09af473f3869c5d509675766774c11bb921f56ccd7c96c3c6a2429",
+ "input": "e345d4eb1459956ea5931ae897acfcb9c5841973121cf735c65d9ad65d7548db",
  "number": "121-DU01",
  "kind": "enlarged-plan",
  "paper": {
@@ -20,7 +20,7 @@
   "tray-t2": 2,
   "drops": 22,
   "cdu-crah": 3,
-  "pipes": 54,
+  "pipes": 75,
   "pipe-fittings": 63,
   "tags": 25,
   "position-tags": 22,
