@@ -1,5 +1,13 @@
 # Reference
 
+## Power and heat rejection
+
+The power and heat study draws on EnergyPlus 24.2 for chiller heat balance, the 2013 LBNL study for calibration methods, and the 2017 DOE/LBNL guide for metering boundaries. The model guide records the equations and estimated coefficients used here. [EnergyPlus chiller model](https://github.com/NatLabRockies/EnergyPlus/blob/v24.2.0/doc/engineering-reference/src/simulation-models-encyclopedic-reference/chillers.tex) · [LBNL energy-use study](https://bies.lbl.gov/publications/demonstration-data-center-energy-use) · [DOE/LBNL metering guide](https://datacenters.lbl.gov/resources/data-center-metering-and-resource-guide) · [Model scope](ENERGY-THERMAL-STUDY.ko.md)
+
+## Liquid cooling hydraulics
+
+The hydraulic model draws on EPANET 2.2 for flow and pressure, LBNL Modelica Buildings 14.0.0 for steady-state CDU heat balance, and Haaland (1983) for turbulent friction. AIDC Studio implements its own solver. [EPANET network model](https://github.com/USEPA/EPANET2.2/blob/master/User_Manual/docs/3_network_model.rst) · [LBNL CDU model](https://simulationresearch.lbl.gov/modelica/releases/v14.0.0/help/Buildings_Fluid_DataCenters_CDUs_BaseClasses.html) · [Haaland (1983)](https://doi.org/10.1115/1.3240948) · [Hydraulic assumptions and checks](LIQUID-COOLING-MODEL.ko.md)
+
 ## GPU scales in example projects
 
 Choose a GPU model to see quantities supported by its vendor reference. The selected quantity determines the server and compute-rack counts.
@@ -24,6 +32,7 @@ The DGX B300 example uses 10U air-cooled servers and eight-GPU NVLink domains wi
 - **Max rack inlet temperature** is the highest calculated temperature at a rack's inlet face. Check the hall, solver conditions, and convergence alongside it.
 - **HBM fit** compares estimated accelerator memory needs, including model weights and KV cache, with usable HBM.
 - **Required GPUs** estimates the quantity for the training target or inference request rate. Check the placed GPU count separately in the cluster simulation basis.
+- In the CDU rehearsal, **Available GPUs** counts the liquid-cooled GPUs the model can keep running at each point in the selected hall. Read it with the return temperature limit and the recovery settings. A job may wait or pause when capacity drops. The queue gives urgent jobs priority, then considers jobs in arrival order.
 
 ## Workload provenance
 
@@ -38,6 +47,9 @@ The DGX B300 example uses 10U air-cooled servers and eight-GPU NVLink domains wi
 - **Layout JSON, OpenUSD, and GLB** describe layouts or geometry for other tools. GLB from the analysis window contains the selected hall.
 - **PNG and SVG** are a screenshot from 3D analysis and an exported drawing sheet, respectively.
 - **CSV and HTML** are used for schedules, BOMs, design reports, and other review deliverables. Consult the relevant workspaces for server-managed revisions and facility observations.
+- **Cable CSV** contains port-level connections when the project uses the detailed cable schedule. If the panel offers a cable runs CSV, it lists runs and quantities. On a connected server, the deployment ZIP can include the detailed ports and labels for a large project.
+- **CDU rehearsal JSON** records the input settings, GPU and temperature time series, and queue outcomes. Download it with **Results JSON** in the rehearsal.
+- **Acceptance results JSON** records a test run. Import it through **Documents → Acceptance results** for the project that produced it.
 
 ## Default controls
 
