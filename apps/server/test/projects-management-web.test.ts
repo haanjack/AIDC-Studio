@@ -1,13 +1,27 @@
 // v2-2 project management — pure helpers of the web project menu (apps/web/src/app/projectMenu.ts) and the shared name rules
 // (packages/core/src/collab/projects.ts). Lives here because the root vitest config collects apps/server/test (not apps/web).
 import { describe, expect, it } from 'vitest';
-import { copyProjectName, PROJECT_NAME_MAX, projectIdFor, projectNameError, projectSlug, uniqueProjectName } from '../../../packages/core/src/index.ts';
+import { copyProjectName, createReferenceProject, PROJECT_NAME_MAX, projectIdFor, projectNameError, projectSlug, uniqueProjectName } from '../../../packages/core/src/index.ts';
 import {
   apiErrorInfo, buildProjectOptions, deleteBlockReason, PROJECT_ACTION, pickFallbackProject, projectMenuAction,
 } from '../../web/src/app/projectMenu.ts';
+import { projectFileChanges } from '../../web/src/app/projectImport.ts';
 
 const labels = { new: '<New…>', delete: '[Delete]', trash: (n: number) => `Recently deleted… (${n})`, tooltip: (p: { name: string }) => `tip:${p.name}` };
 const P = (id: string, name: string, updatedAt = '2026-09-01T00:00:00.000Z', extra: Record<string, unknown> = {}) => ({ id, name, updatedAt, ...extra });
+
+it('ignores JSON field order in restore previews and detects real edits', () => {
+  const { project } = createReferenceProject();
+  const incoming = structuredClone(project);
+  incoming.site = { ...incoming.site, climate: { ...incoming.site.climate } };
+  incoming.site = Object.fromEntries(Object.entries(incoming.site).reverse()) as typeof incoming.site;
+  const item = incoming.equipment[0];
+  incoming.equipment[0] = Object.fromEntries(Object.entries(item).reverse()) as typeof item;
+  expect(projectFileChanges(project, incoming)).toMatchObject({ added: 0, removed: 0, changed: 0, areas: [] });
+  incoming.site.climate.designDryBulbC++;
+  incoming.equipment[0].position.x++;
+  expect(projectFileChanges(project, incoming)).toMatchObject({ changed: 1, areas: ['site'] });
+});
 
 describe('name rules (core)', () => {
   it('trimmed, non-empty, ≤ 120 chars, unique case-insensitively (self excluded)', () => {

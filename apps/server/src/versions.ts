@@ -8,7 +8,7 @@
 // edit; without coalescing 50 versions would cover a few minutes of work). Manual versions, pre-restore,
 // pre-force-release and conflict copies are always kept.
 //
-// Save preconditions (Fastify hooks on PUT /api/projects/:id, no change to app.ts):
+// Save preconditions (PUT /api/projects/:id in projects.ts):
 //   If-Match: "<updatedAt>" of the client's base revision → 412 { error, rev } when the head moved (RFC 9110 §13.1.1);
 //   backlog T3 (5): a PUT without If-Match on an existing project → 428 { code: 'if-match-required' } (RFC 6585 §3); a first save of a
 //   new id needs none; `If-Match: *` is an explicit "overwrite whatever is there". An active lock held by another client → 423 { lock } unless
@@ -22,9 +22,9 @@
 //   POST /api/projects/:id/versions/:vid/restore    { savedBy? } → { project, preRestore }
 //   GET  /api/projects/:id/diff?from=<vid|current>&to=<vid|current> → { from, to, diff, kpisFrom, kpisTo, byCategory, changedFields }
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   diffProjectsDetailed, projectContentKey, resolveCatalog, withCatalog, type Project, type ProjectVersion,
   upgradeProject,
@@ -33,7 +33,7 @@ import {
 import type { RouteContext } from './app.ts';
 import { projectCatalogImageErrors } from './catalogStore.ts';
 import { cleanDisplayName, headerString, lockManagerFor, userFromHeader } from './locks.ts';
-import { isProjectLike, isValidId } from './storage.ts';
+import { isProjectLike, isValidId, nextProjectRevision, writeFileAtomically } from './storage.ts';
 
 /** Versions kept per project — DECISIONS-v2-2 §C. */
 export const VERSION_RETENTION = 50;
@@ -71,16 +71,11 @@ const versionsDir = (ctx: RouteContext, projectId: string) => join(ctx.dataDir, 
 async function readIndex(ctx: RouteContext, projectId: string): Promise<StoredVersion[]> {
   try {
     const list = JSON.parse(await readFile(join(versionsDir(ctx, projectId), 'index.json'), 'utf8')) as StoredVersion[];
-    return Array.isArray(list) ? list : [];
+    // The directory identifies the project even if a trash restore assigned a different ID.
+    return Array.isArray(list) ? list.map(version => ({ ...version, projectId })) : [];
   } catch {
     return [];
   }
-}
-
-async function atomicWrite(file: string, text: string): Promise<void> {
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, text, 'utf8');
-  await rename(tmp, file);
 }
 
 function versionId(now: Date, existing: StoredVersion[]): string {
@@ -98,13 +93,15 @@ function summaryOf(ctx: RouteContext, project: Project): ProjectVersion['summary
 }
 
 /**
- * Store a snapshot of `project`. Returns null for an autosave whose content equals the newest version.
+ * Store a snapshot for an active project. Skip an autosave whose content equals the newest version.
  * Serialised per project; prunes to VERSION_RETENTION.
  */
 export async function recordVersion(ctx: RouteContext, project: Project, opts: { kind: VersionKind; savedBy?: string; note?: string }): Promise<StoredVersion | null> {
   if (!isValidId(project.id)) return null;
   const release = await acquireMutex(`versions:${project.id}`);
   try {
+    // Deletion moves the project and its version directory under this same lock.
+    if (!await ctx.store.exists(project.id)) return null;
     const dir = versionsDir(ctx, project.id);
     await mkdir(dir, { recursive: true });
     const index = await readIndex(ctx, project.id);
@@ -113,6 +110,7 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     const last = index[index.length - 1];
     if (opts.kind === 'autosave' && last?.sha256 === sha256) return null;
     const now = new Date();
+    const id = versionId(now, index);
     const savedBy = opts.savedBy ? cleanDisplayName(opts.savedBy) : undefined;
     let replaced: StoredVersion | undefined;
     if (opts.kind === 'autosave' && last?.kind === 'autosave' && last.savedBy === savedBy && now.getTime() - Date.parse(last.savedAt) < AUTOSAVE_COALESCE_MS) {
@@ -120,7 +118,7 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     }
     const json = JSON.stringify(project);
     const version: StoredVersion = {
-      id: versionId(now, index),
+      id,
       projectId: project.id,
       savedAt: now.toISOString(),
       ...(savedBy ? { savedBy } : {}),
@@ -130,10 +128,16 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
       sha256,
       bytes: Buffer.byteLength(json),
     };
-    await atomicWrite(join(dir, `${version.id}.json`), json);
+    const snapshot = join(dir, `${version.id}.json`);
+    await writeFileAtomically(snapshot, json);
     index.push(version);
     const pruned = index.length > VERSION_RETENTION ? index.splice(0, index.length - VERSION_RETENTION) : [];
-    await atomicWrite(join(dir, 'index.json'), JSON.stringify(index, null, 1));
+    try {
+      await writeFileAtomically(join(dir, 'index.json'), JSON.stringify(index, null, 1));
+    } catch (error) {
+      await rm(snapshot, { force: true }).catch(() => undefined);
+      throw error;
+    }
     for (const old of [...pruned, ...(replaced ? [replaced] : [])]) await rm(join(dir, `${old.id}.json`), { force: true });
     return version;
   } finally {
@@ -148,66 +152,20 @@ export async function listVersions(ctx: RouteContext, projectId: string): Promis
 export async function readVersion(ctx: RouteContext, projectId: string, vid: string): Promise<Project | null> {
   if (!isValidId(vid) || vid === 'index') return null;
   try {
-    return upgradeProject(JSON.parse(await readFile(join(versionsDir(ctx, projectId), `${vid}.json`), 'utf8')) as Project);
+    const snapshot = JSON.parse(await readFile(join(versionsDir(ctx, projectId), `${vid}.json`), 'utf8')) as Project;
+    return upgradeProject({ ...snapshot, id: projectId });
   } catch {
     return null;
   }
 }
 
-const RELEASE = Symbol('aidc.projectMutex');
-const SAVED = Symbol('aidc.savedProject');
-type Tagged = FastifyRequest & { [RELEASE]?: () => void; [SAVED]?: Project };
-
-function parseIfMatch(v: string | undefined): string[] | null {
+export function parseIfMatch(v: string | undefined): string[] | null {
   if (!v) return null;
   return v.split(',').map((s) => s.trim().replace(/^W\//, '').replace(/^"|"$/g, '')).filter(Boolean);
 }
 
 export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
   const locks = lockManagerFor(app);
-  const PROJECT_ROUTE = '/api/projects/:id';
-
-  // ─────────── save preconditions + snapshot on save (hooks on the existing PUT route) ───────────
-  app.addHook('preHandler', async (req, reply) => {
-    if (req.method !== 'PUT' || req.routeOptions.url !== PROJECT_ROUTE) return;
-    const id = (req.params as { id?: string }).id ?? '';
-    if (!isValidId(id)) return;
-    const release = await acquireMutex(`project:${id}`);
-    (req as Tagged)[RELEASE] = release;
-    reply.raw.once('close', release);
-    const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
-    if (!allowed.ok) return reply.code(423).send({ error: `project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
-    const tags = parseIfMatch(headerString(req.headers['if-match']));
-    if (!tags) {
-      if (await ctx.store.exists(id)) {
-        return reply.code(428).send({ code: 'if-match-required', error: 'If-Match with the base revision (ETag) is required to overwrite an existing project — reload it and save again' });
-      }
-    } else if (!tags.includes('*')) {
-      const head = await ctx.store.get(id);
-      if (head && !tags.includes(head.updatedAt)) {
-        return reply.code(412).send({ error: 'the project was changed since your base revision', rev: head.updatedAt });
-      }
-    }
-  });
-
-  app.addHook('onSend', async (req, reply, payload) => {
-    if (req.routeOptions.url !== PROJECT_ROUTE || (req.method !== 'PUT' && req.method !== 'GET') || reply.statusCode >= 300 || typeof payload !== 'string') return payload;
-    try {
-      const p = JSON.parse(payload) as Project;
-      if (typeof p?.updatedAt === 'string') reply.header('etag', `"${p.updatedAt}"`);
-      if (req.method === 'PUT' && isProjectLike(p)) {
-        (req as Tagged)[SAVED] = p;
-        await recordVersion(ctx, p, { kind: 'autosave', savedBy: userFromHeader(req.headers['x-aidc-user']) });
-      }
-    } catch (e) {
-      app.log.warn({ err: e }, 'version snapshot failed');
-    }
-    return payload;
-  });
-
-  app.addHook('onResponse', async (req) => {
-    (req as Tagged)[RELEASE]?.();
-  });
 
   // ─────────── routes ───────────
   app.get<{ Params: { id: string } }>('/api/projects/:id/versions', async (req, reply) => {
@@ -230,7 +188,7 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     }
     const savedBy = typeof body.savedBy === 'string' ? body.savedBy : userFromHeader(req.headers['x-aidc-user']);
     const v = await recordVersion(ctx, project, { kind, savedBy, note: typeof body.note === 'string' ? body.note : undefined });
-    return reply.code(201).send(v);
+    return v ? reply.code(201).send(v) : reply.code(404).send({ error: 'project not found' });
   });
 
   app.get<{ Params: { id: string; vid: string } }>('/api/projects/:id/versions/:vid', async (req, reply) => {
@@ -246,13 +204,14 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     try {
       const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
       if (!allowed.ok) return reply.code(423).send({ error: `project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
+      const head = await ctx.store.get(id);
+      if (!head) return reply.code(404).send({ error: 'project not found' });
       const snap = await readVersion(ctx, id, vid);
       if (!snap) return reply.code(404).send({ error: 'version not found' });
       const body = (req.body ?? {}) as { savedBy?: unknown };
       const savedBy = typeof body.savedBy === 'string' ? body.savedBy : userFromHeader(req.headers['x-aidc-user']);
-      const head = await ctx.store.get(id);
-      const preRestore = head ? await recordVersion(ctx, head, { kind: 'pre-restore', savedBy, note: `before restoring ${vid}` }) : null;
-      const project: Project = { ...snap, id, createdAt: head?.createdAt ?? snap.createdAt, updatedAt: new Date().toISOString() };
+      const preRestore = await recordVersion(ctx, head, { kind: 'pre-restore', savedBy, note: `before restoring ${vid}` });
+      const project: Project = { ...snap, id, name: head.name, createdAt: head.createdAt, updatedAt: nextProjectRevision(head.updatedAt) };
       await ctx.store.put(project);
       reply.header('etag', `"${project.updatedAt}"`);
       return { project, preRestore };
@@ -283,7 +242,7 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
       if (!allowed.ok) return reply.code(423).send({ code: 'locked', error: `Project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
       const project: Project = {
         ...checked.project, id, name: current.name, createdAt: current.createdAt,
-        updatedAt: new Date(Math.max(Date.now(), (Date.parse(current.updatedAt) || 0) + 1)).toISOString(),
+        updatedAt: nextProjectRevision(current.updatedAt),
       };
       const imageErrors = projectCatalogImageErrors(project);
       if (imageErrors.length) return reply.code(400).send({ code: 'invalid-image', error: 'Invalid catalog image in project file', details: imageErrors });

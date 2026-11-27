@@ -52,7 +52,7 @@ export interface DesignComparisonSource {
   projectName: string;
   projectUpdatedAt: string;
   versionId?: string;
-  source: 'current' | 'project' | 'version';
+  source: 'current' | 'project' | 'version' | 'browser';
   hallId: string;
   hallName: string;
   offlineCduId?: string;

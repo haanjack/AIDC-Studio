@@ -5,7 +5,7 @@
 
 #define AppName "AIDC Studio Server"
 #ifndef AppVersion
-#define AppVersion "0.1.6"
+#define AppVersion "0.1.7"
 #endif
 #ifndef StageDir
 #define StageDir "..\\..\\.release\\aidc-studio"

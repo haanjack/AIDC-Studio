@@ -1,6 +1,6 @@
 import type { CableType, CatalogItem, CatalogLibrary, GpuExampleId, InferenceXBaseline, InferenceXPublicRow, OperationsRun, OperationsRunSummary, OperationsScenario, InfrastructureObservation, Project, ProjectAnalysis, ProjectTemplateId } from '@aidc/core';
 import { NATIVE_SCENE_MAX_BYTES } from '@aidc/core';
-import { commonHeaders, recordRev, saveHeaders, session, setSharedSecret } from './session.ts';
+import { commonHeaders, saveHeaders, session, setSharedSecret } from './session.ts';
 
 export interface ProjectListItem {
   id: string;
@@ -31,6 +31,10 @@ export interface TrashEntry {
 }
 
 export type ExportFormat = 'usd' | 'godot' | 'unreal' | 'json' | 'docs' | 'drawings' | 'deploy' | 'all';
+
+export function isConnectionError(error: unknown): boolean {
+  return error instanceof Error && ['TypeError', 'AbortError', 'NetworkError', 'TimeoutError'].includes(error.name);
+}
 
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 15000, retried = false): Promise<T> {
   const ctrl = new AbortController();
@@ -89,6 +93,8 @@ export interface DataDirSettings {
   autoRestart: boolean;
 }
 
+const readProject = (id: string, signal?: AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`, { signal, cache: 'no-store' });
+
 export const api = {
   nativeViewInfo(): Promise<{ available: boolean; reason: string | null; active: import('@aidc/core').NativeViewSession[] }> { return request('/api/native-view'); },
   async nativeViewOpen(scene: ArrayBuffer, quality: 'normal' | 'high', scale: number, backend: 'forward_plus' | 'gl_compatibility', cancelled: () => boolean = () => false, fieldPacket?: (sceneSha256: string) => ArrayBuffer): Promise<import('@aidc/core').NativeViewSession> {
@@ -146,26 +152,27 @@ export const api = {
     }
   },
   listProjects: () => request<ProjectListItem[]>('/api/projects'),
-  // T8: remember the server revision of every project read/written (If-Match on the next save); saves carry the lock token
-  getProject: (id: string, signal?:AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`,{signal}).then((p) => (recordRev(p), p)),
-  inspectProject: (id: string, signal?: AbortSignal) => request<Project>(`/api/projects/${encodeURIComponent(id)}`, { signal }),
+  getProject: readProject,
+  inspectProject: readProject,
+  inspectComparisonSource: (id: string, revision?: string, signal?: AbortSignal) =>
+    request<{ revision: string; project?: Project }>(`/api/projects/${encodeURIComponent(id)}/comparison-source${revision ? `?revision=${encodeURIComponent(revision)}` : ''}`, { signal, cache: 'no-store' }),
   inspectProjectVersion: (id: string, version: string, signal?: AbortSignal) =>
     request<Project>(`/api/projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}`, { signal }),
   createProject: (body: { template: ProjectTemplateId; gpuExampleId?: GpuExampleId; gpuCount?: number; preset?: string; pods?: number; name?: string; hallName?: string; dryRun?: boolean } | Project) =>
-    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000).then((p) => (recordRev(p), p)),
+    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000),
   createProjectFile: (project: Project) =>
-    request<Project>('/api/projects/import', { method: 'POST', body: JSON.stringify(project) }, 120_000).then(p => (recordRev(p), p)),
-  async saveProject(p: Project, baseRevision?: string | null) {
+    request<Project>('/api/projects/import', { method: 'POST', headers: { 'x-aidc-import-id': project.id }, body: JSON.stringify(project) }, 120_000),
+  async saveProject(p: Project, baseRevision: string | null, publishingFile = false, saveReceipt?: string) {
     await session.lockAcquisitions[p.id];
-    const saved = await request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers: saveHeaders(p.id, baseRevision) });
-    recordRev(saved);
-    return saved;
+    const headers = { ...saveHeaders(p.id, baseRevision), ...(publishingFile ? { 'x-aidc-import-id': p.id } : {}),
+      ...(saveReceipt ? { 'x-aidc-save-receipt': saveReceipt } : {}),
+    };
+    return request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers }, publishingFile ? 120_000 : 15_000);
   },
   async restoreProjectFile(project: Project, revision: string) {
     const { project: saved } = await request<{ project: Project }>(`/api/projects/${encodeURIComponent(project.id)}/restore-file`, {
       method: 'POST', headers: saveHeaders(project.id, revision), body: JSON.stringify(project),
     }, 120_000);
-    recordRev(saved);
     return saved;
   },
   // v2-2: recoverable delete (moves to the server trash); the lock token goes along when this tab holds the edit lock
@@ -176,8 +183,7 @@ export const api = {
   purgeTrash: (olderThanDays?: number) =>
     request<{ removed: number; entries: string[] }>(`/api/projects/trash${olderThanDays !== undefined ? `?olderThanDays=${encodeURIComponent(String(olderThanDays))}` : ''}`, { method: 'DELETE' }, 30000),
   restoreTrash: (entry: string) =>
-    request<{ project: Project; originalId: string; renamedId: boolean; renamedName: boolean }>(`/api/projects/trash/${encodeURIComponent(entry)}/restore`, { method: 'POST' }, 30000)
-      .then((r) => (recordRev(r.project), r)),
+    request<{ project: Project; originalId: string; renamedId: boolean; renamedName: boolean }>(`/api/projects/trash/${encodeURIComponent(entry)}/restore`, { method: 'POST' }, 30000),
   // S3: catalog (builtin ∪ library merged) and the server-global library (data/catalog/custom.json)
   getCatalog: () => request<{ items: CatalogItem[]; cables: CableType[] }>('/api/catalog'),
   getCatalogLibrary: () => request<CatalogLibrary & { file?: string }>('/api/catalog/custom', {}, 8000),

@@ -1,6 +1,7 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createReferenceProject, findCatalogItem, upgradeProject, type Project } from '../../../packages/core/src/index.ts';
+import { createReferenceProject, findCatalogItem, resolveCatalog, upgradeProject, withCatalog, type CatalogLibrary, type Project } from '../../../packages/core/src/index.ts';
 import {validatePlanning,validateScheduleAdjustments} from '../../../packages/core/src/index.ts';
 
 export interface ProjectSummary {
@@ -12,10 +13,44 @@ export interface ProjectSummary {
   gpus: number;
 }
 
+export interface StoredProject {
+  project: Project;
+  importRevision?: string;
+  saveReceipt?: string;
+}
+
+export function parseStoredProject(text: string): StoredProject {
+  const { _aidcImportRevision, _aidcSaveReceipt, ...project } = JSON.parse(text) as Project & {
+    _aidcImportRevision?: string; _aidcSaveReceipt?: string;
+  };
+  return { project, importRevision: _aidcImportRevision === project.updatedAt ? _aidcImportRevision : undefined,
+    saveReceipt: typeof _aidcSaveReceipt === 'string' ? _aidcSaveReceipt : undefined };
+}
+
+async function fileRevision(file: string): Promise<string | undefined> {
+  const info = await stat(file, { bigint: true });
+  if (info.isFile()) return `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+}
+
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 export function isValidId(id: string): boolean {
   return ID_RE.test(id) && !id.includes('..');
+}
+
+export function nextProjectRevision(previous?: string): string {
+  return new Date(Math.max(Date.now(), (Date.parse(previous ?? '') || 0) + 1)).toISOString();
+}
+
+export async function writeFileAtomically(file: string, text: string): Promise<void> {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, text, 'utf8');
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function isProjectLike(v: unknown): v is Project {
@@ -38,7 +73,9 @@ export function summarize(p: Project): ProjectSummary {
 
 /** JSON-file project store (one file per project). */
 export class ProjectStore {
-  constructor(readonly dir: string) {}
+  private readonly summaries = new Map<string, { revision: string; items: CatalogLibrary['items']; summary: Promise<ProjectSummary | undefined> }>();
+
+  constructor(readonly dir: string, private readonly library: CatalogLibrary = { items: [], cables: [] }) {}
 
   async init(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
@@ -50,39 +87,72 @@ export class ProjectStore {
   }
 
   async list(): Promise<ProjectSummary[]> {
+    const library = { items: this.library.items, cables: this.library.cables };
     const names = (await readdir(this.dir)).filter((n) => n.endsWith('.json'));
+    const present = new Set(names);
+    for (const name of this.summaries.keys()) if (!present.has(name)) this.summaries.delete(name);
     const out: ProjectSummary[] = [];
-    for (const n of names) {
+    for (const name of names) {
       try {
-        const p = JSON.parse(await readFile(join(this.dir, n), 'utf8'));
-        // geometry-only reference-CFD projects written by older versions (purpose 'reference-cfd') are not part of the product surface
-        if (isProjectLike(p) && p.purpose !== 'reference-cfd') out.push(summarize(p));
+        const file = join(this.dir, name);
+        const revision = await fileRevision(file);
+        if (!revision) continue;
+        let entry = this.summaries.get(name);
+        if (entry?.revision !== revision || entry.items !== library.items) {
+          entry = { revision, items: library.items, summary: readSummary(file, library) };
+          this.summaries.set(name, entry);
+        }
+        const summary = await entry.summary;
+        if (summary) out.push({ ...summary });
       } catch {
-        // skip unreadable files
+        this.summaries.delete(name);
       }
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  async get(id: string): Promise<Project | null> {
+  async read(id: string): Promise<StoredProject | null> {
     try {
-      // stream A (P1): legacy ids / enums canonicalised and an inferred standards profile added (pure, idempotent)
-      return upgradeProject(JSON.parse(await readFile(this.file(id), 'utf8')) as Project);
+      const stored = parseStoredProject(await readFile(this.file(id), 'utf8'));
+      return { ...stored, project: upgradeProject(stored.project) };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
   }
 
-  async exists(id: string): Promise<boolean> {
-    return (await this.get(id)) !== null;
+  async get(id: string): Promise<Project | null> {
+    return (await this.read(id))?.project ?? null;
   }
 
-  async put(project: Project): Promise<Project> {
+  async comparisonSource(id: string, previous?: string): Promise<{ revision: string; project?: Project } | null> {
+    try {
+      const revision = await fileRevision(this.file(id));
+      if (!revision) return null;
+      if (revision === previous) return { revision };
+      const project = await this.get(id);
+      return project && { revision, project };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  async exists(id: string): Promise<boolean> {
+    try {
+      await lstat(this.file(id));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    }
+  }
+
+  async put(project: Project, receipt: { imported?: boolean; saveReceipt?: string } = {}): Promise<Project> {
     const target = this.file(project.id);
-    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmp, JSON.stringify(project, null, 2), 'utf8');
-    await rename(tmp, target);
+    // The receipt represents this head and is replaced in the same atomic write.
+    const saved = { ...project, _aidcImportRevision: receipt.imported ? project.updatedAt : undefined, _aidcSaveReceipt: receipt.saveReceipt };
+    await writeFileAtomically(target, JSON.stringify(saved, null, 2));
     return project;
   }
 
@@ -97,4 +167,13 @@ export class ProjectStore {
     const { project } = createReferenceProject();
     await this.put(project);
   }
+}
+
+async function readSummary(file: string, library: CatalogLibrary): Promise<ProjectSummary | undefined> {
+  const text = await readFile(file, 'utf8');
+  try {
+    const project: unknown = JSON.parse(text);
+    if (isProjectLike(project) && project.purpose !== 'reference-cfd'
+      && typeof project.id === 'string' && typeof project.updatedAt === 'string') return withCatalog(resolveCatalog(project, library), () => summarize(project));
+  } catch { /* ignore invalid project files */ }
 }

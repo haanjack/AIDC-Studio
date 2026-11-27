@@ -6,8 +6,8 @@ import type { ProjectListItem } from './api.ts';
 export { projectNameError, type ProjectNameError };
 
 /** option values of the non-project entries (never valid project ids: ids start with a letter or digit) */
-export const PROJECT_ACTION = { new: '__aidc:new', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep', storage: '__aidc:storage' } as const;
-export type ProjectMenuAction = 'new' | 'delete' | 'trash' | 'storage';
+export const PROJECT_ACTION = { new: '__aidc:new', delete: '__aidc:delete', trash: '__aidc:trash', separator: '__aidc:sep', storage: '__aidc:storage', browser: '__aidc:browser' } as const;
+export type ProjectMenuAction = 'new' | 'delete' | 'trash' | 'storage' | 'browser';
 
 export interface ProjectOption {
   value: string;
@@ -24,6 +24,7 @@ export interface ProjectMenuLabels {
   trash: (n: number) => string;
   /** "Storage…" (project folder settings), shown when the server supports data-dir-settings */
   storage?: string;
+  browser?: string;
   /** tooltip of one project entry */
   tooltip: (p: ProjectListItem) => string;
   deleteTitle?: string;
@@ -52,12 +53,15 @@ export function buildProjectOptions(args: {
   const named = items.map((p) => (p.id === current.id ? { ...p, name: current.name } : p));
   named.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const out: ProjectOption[] = named.map((p) => ({ value: p.id, label: p.name, title: labels.tooltip(p), kind: 'project' }));
-  if (!canManage) return out;
+  if (!canManage && !labels.browser) return out;
   out.push({ value: PROJECT_ACTION.separator, label: '──────────', disabled: true, kind: 'separator' });
-  out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
-  out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
-  if (trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
-  if (canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
+  if (canManage) {
+    out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
+    out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
+    if (trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
+    if (canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
+  }
+  if (labels.browser) out.push({ value: PROJECT_ACTION.browser, label: labels.browser, kind: 'browser' });
   return out;
 }
 
@@ -67,6 +71,7 @@ export function projectMenuAction(value: string): ProjectMenuAction | null {
   if (value === PROJECT_ACTION.delete) return 'delete';
   if (value === PROJECT_ACTION.trash) return 'trash';
   if (value === PROJECT_ACTION.storage) return 'storage';
+  if (value === PROJECT_ACTION.browser) return 'browser';
   return null;
 }
 
@@ -88,7 +93,7 @@ export function deleteBlockReason(s: { online: boolean; admin: boolean; readOnly
 }
 
 /** Parse `{ code, suggestion, lock }` out of an api.ts error ("409 Conflict — {json}"). */
-export function apiErrorInfo(e: unknown): { status?: number; code?: string; field?: string; suggestion?: string; holder?: string; message: string } {
+export function apiErrorInfo(e: unknown): { status?: number; code?: string; field?: string; suggestion?: string; holder?: string; importRevision?: string; revision?: string; saveReceipt?: string; message: string } {
   const message = e instanceof Error ? e.message : String(e);
   const status = Number(/^(\d{3})\b/.exec(message)?.[1]) || undefined;
   const body = (e as { body?: unknown })?.body;
@@ -109,6 +114,9 @@ export function apiErrorInfo(e: unknown): { status?: number; code?: string; fiel
     code: typeof json?.code === 'string' ? json.code : undefined,
     field: typeof json?.field === 'string' ? json.field : undefined,
     suggestion: typeof json?.suggestion === 'string' ? json.suggestion : undefined,
+    importRevision: typeof json?.importRevision === 'string' ? json.importRevision : undefined,
+    revision: typeof json?.rev === 'string' ? json.rev : undefined,
+    saveReceipt: typeof json?.saveReceipt === 'string' ? json.saveReceipt : undefined,
     holder: typeof lock?.holder === 'string' ? lock.holder : undefined,
     message: typeof json?.error === 'string' ? json.error : message,
   };

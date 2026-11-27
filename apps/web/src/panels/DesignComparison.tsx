@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { normalizeLoadedProject, projectIdFor, type DesignComparisonResult, type DesignComparisonRun, type DesignComparisonSummary, type Hall, type Project } from '@aidc/core';
 import webPkg from '../../package.json';
 import { api } from '../app/api.ts';
+import { readOfflineProject, readProjectDraft } from '../app/projectDrafts.ts';
 import { collabApi, type StoredVersion } from '../app/collab.ts';
 import { cancelDesignComparison, startDesignComparison, updateComparisonDraft, useDesignComparison, type DesignSelection } from '../app/designComparisons.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -25,16 +26,34 @@ const metrics = [
 ] as const;
 type Metric = typeof metrics[number];
 
+const isBrowserSource = (source: string) => source.startsWith('d/') || source.startsWith('o/');
+const isLiveSource = (source: string) => source.startsWith('p/') || isBrowserSource(source);
+
 function useDesignSource(source: string, current: Project, online: boolean, refresh: number) {
   const currentId = current.id;
-  const [resolved, setResolved] = useState<{ source: string; refresh: number; project?: Project }>();
+  type Resolved = { source: string; refresh: number; project?: Project; revision?: string };
+  const [resolved, setResolved] = useState<Resolved>();
+  const cached = useRef<Resolved>(undefined);
   useEffect(() => {
-    if (!source || source === 'current' || !online) return;
+    if (!source || source === 'current' || (!online && !isBrowserSource(source))) return;
     const controller = new AbortController();
     const id = source.slice(2);
-    const request = source.startsWith('v/') ? api.inspectProjectVersion(currentId, id, controller.signal) : api.inspectProject(id, controller.signal);
-    request.then(project => {
-      if (!controller.signal.aborted) setResolved({ source, refresh, project: normalizeLoadedProject(project) });
+    const load = async () => {
+      if (source.startsWith('d/')) {
+        const draft = await readProjectDraft(id);
+        return { project: draft?.project, revision: draft?.savedAttempt };
+      }
+      if (source.startsWith('o/')) return { project: await readOfflineProject(id) ?? undefined, revision: undefined };
+      if (source.startsWith('v/')) return { project: await api.inspectProjectVersion(currentId, id, controller.signal), revision: id };
+      const previous = cached.current?.source === source ? cached.current : undefined;
+      const snapshot = await api.inspectComparisonSource(id, previous?.revision, controller.signal);
+      return { project: snapshot.project ?? previous?.project, revision: snapshot.revision };
+    };
+    void load().then(({ project, revision }) => {
+      if (controller.signal.aborted) return;
+      const next = { source, refresh, revision, project: project && normalizeLoadedProject(project) };
+      cached.current = next;
+      setResolved(next);
     }).catch(() => {
       if (!controller.signal.aborted) setResolved({ source, refresh });
     });
@@ -42,9 +61,9 @@ function useDesignSource(source: string, current: Project, online: boolean, refr
   }, [source, currentId, online, refresh]);
   if (source === 'current') return { project: current, status: 'ready' as const };
   if (!source) return { status: 'empty' as const };
-  if (!online) return { status: 'offline' as const };
+  if (!online && !isBrowserSource(source)) return { status: 'offline' as const };
   if (resolved?.source !== source || resolved.refresh !== refresh) return { status: 'loading' as const };
-  return resolved.project ? { project: resolved.project, status: 'ready' as const } : { status: 'failed' as const };
+  return resolved.project ? { project: resolved.project, revision: resolved.revision, status: 'ready' as const } : { status: 'failed' as const };
 }
 
 export function DesignComparison() {
@@ -59,6 +78,7 @@ function ComparisonStudy({ active }: { active: Project }) {
   const loadingProject = useApp(state => !!state.projectLoading);
   const dirty = useApp(state => state.dirty);
   const projects = useApp(state => state.projects);
+  const browserProjects = useApp(state => state.browserProjects);
   const benchmark = useApp(state => state.benchmarkBaseline);
   const benchmarkRevision = useApp(state => state.benchmarkRevision);
   const libraryVersion = useApp(state => state.libraryVersion);
@@ -68,12 +88,15 @@ function ComparisonStudy({ active }: { active: Project }) {
   const changeDraft = (patch: Parameters<typeof updateComparisonDraft>[1]) => updateComparisonDraft(active.id, patch);
   const [versions, setVersions] = useState<StoredVersion[]>([]);
   const [refresh, setRefresh] = useState(0);
+  const [sourceRefresh, setSourceRefresh] = useState<{ count: number; selection?: [string, string] }>({ count: 0 });
   const mode: ComparisonPlanMode = draft.mode ?? 'plan';
   const visible = draft.visibleSlot ?? 'A';
   const metric = metrics.find(row => row.key === (draft.metricKey ?? 'fiberM'))!;
   const [saveName, setSaveName] = useState('');
-  const aSource = useDesignSource(a.source, active, online, refresh);
-  const bSource = useDesignSource(b.source, active, online, refresh);
+  const refreshFor = (source: string) => refresh + (isLiveSource(source) ? sourceRefresh.count : 0);
+  const aSource = useDesignSource(a.source, active, online, refreshFor(a.source));
+  const alternateSource = useDesignSource(a.source === b.source ? '' : b.source, active, online, refreshFor(b.source));
+  const bSource = a.source === b.source ? aSource : alternateSource;
   const pA = aSource.project, pB = bSource.project;
 
   useEffect(() => {
@@ -85,18 +108,27 @@ function ComparisonStudy({ active }: { active: Project }) {
     return () => { mounted = false; };
   }, [active.id, online, refresh]);
 
-  const hallA = pA?.halls.find(h => h.id === (a.hallId ?? activeHallId)) ?? pA?.halls[0];
-  const hallB = pB?.halls.find(h => h.id === (b.hallId ?? hallA?.id))
-    ?? pB?.halls.find(h => h.name === hallA?.name) ?? pB?.halls[0];
+  const selectedHallA = pA?.halls.find(hall => hall.id === a.hallId);
+  const selectedHallB = pB?.halls.find(hall => hall.id === b.hallId);
+  const missingHallA = !!(pA && a.hallId && !selectedHallA);
+  const missingHallB = !!(pB && b.hallId && !selectedHallB);
+  const hallA = missingHallA ? undefined : selectedHallA ?? pA?.halls.find(hall => hall.id === activeHallId) ?? pA?.halls[0];
+  const hallB = missingHallB ? undefined : selectedHallB ?? pB?.halls.find(hall => hall.id === hallA?.id)
+    ?? pB?.halls.find(hall => hall.name === hallA?.name) ?? pB?.halls[0];
   const library = useMemo(() => ({ items: libraryCache.items, cables: libraryCache.cables }), [libraryVersion]);
   const viewA = useMemo(() => pA && hallA ? comparisonHallView(pA, hallA, library) : undefined, [pA, hallA, library]);
   const viewB = useMemo(() => pB && hallB ? comparisonHallView(pB, hallB, library) : undefined, [pB, hallB, library]);
-  const cduA = viewA?.cdus.find(cdu => cdu.id === a.cduId) ?? viewA?.cdus[0];
-  const cduB = viewB?.cdus.find(cdu => cdu.id === (b.cduId ?? cduA?.id)) ?? viewB?.cdus[0];
+  const chosenCduA = viewA?.cdus.find(cdu => cdu.id === a.cduId);
+  const chosenCduB = viewB?.cdus.find(cdu => cdu.id === b.cduId);
+  const missingCduA = !!(scenarioChoice === 'maintenance' && viewA && a.cduId && !chosenCduA);
+  const missingCduB = !!(scenarioChoice === 'maintenance' && viewB && b.cduId && !chosenCduB);
+  const cduA = missingCduA ? undefined : chosenCduA ?? viewA?.cdus[0];
+  const cduB = missingCduB ? undefined : chosenCduB ?? viewB?.cdus.find(cdu => cdu.id === cduA?.id) ?? viewB?.cdus[0];
   const templateWorkloads = pA?.workloads.filter(workload => workload.kind === 'llm-inference' && workload.inference) ?? [];
-  const workload = workloadKey === '' ? undefined : templateWorkloads.find(job => job.id === workloadKey) ?? templateWorkloads[0];
+  const workload = workloadKey === undefined ? templateWorkloads[0] : templateWorkloads.find(job => job.id === workloadKey);
+  const missingWorkload = !!(pA && workloadKey && !workload);
   const scenario = scenarioChoice === 'peak' && !workload ? 'normal' : scenarioChoice;
-  const rateKey = `${scenario}:${a.source}:${pA?.updatedAt}:${workload?.id}`;
+  const rateKey = `${scenario}:${a.source}:${workload?.id}`;
   const defaultRate = (workload?.inference?.requestsPerSec ?? 0) * (scenario === 'peak' ? 2 : 1);
   const rate = rateOverride?.key === rateKey ? rateOverride.value : String(defaultRate);
   const outdoor = outdoorOverride ?? String(Math.max(-40, Math.min(55, pA?.site.climate.designDryBulbC ?? 32)));
@@ -105,7 +137,7 @@ function ComparisonStudy({ active }: { active: Project }) {
   const validOutdoor = outdoor !== '' && Number.isFinite(Number(outdoor)) && Number(outdoor) >= -40 && Number(outdoor) <= 55;
   const validLimit = limit === '' || (Number.isFinite(Number(limit)) && Number(limit) >= 0);
   const maintenanceReady = scenario !== 'maintenance' || (!!cduA && !!cduB);
-  const valid = validRate && validOutdoor && validLimit && maintenanceReady;
+  const valid = validRate && validOutdoor && validLimit && maintenanceReady && !missingWorkload;
 
   const input = useMemo<DesignComparisonRequest | undefined>(() => {
     if (!pA || !pB || !hallA || !hallB || !valid || loadingProject) return;
@@ -121,11 +153,13 @@ function ComparisonStudy({ active }: { active: Project }) {
   }, [pA, pB, hallA, hallB, cduA?.id, cduB?.id, scenario, outdoor, limit, workload, rate, valid, loadingProject, library, benchmark, benchmarkRevision]);
   const inputKey = input && JSON.stringify({
     sources: [a.source, b.source],
+    revisions: [aSource.revision, bSource.revision],
     sides: input.sides.map(side => [side.project.id, side.project.updatedAt, side.hallId, side.offlineCduId]),
     scenario, conditions: input.conditions, libraryVersion, benchmarkRevision,
   });
   const currentProject = dirty && (a.source === 'current' || b.source === 'current') ? active : undefined;
-  const matches = !!job && job.key === inputKey && job.currentProject === currentProject;
+  const waitingForSources = !!sourceRefresh.selection;
+  const matches = !!job && !waitingForSources && job.key === inputKey && job.currentProject === currentProject;
   const response = matches ? job.response : undefined;
   const results = response && 'results' in response ? response.results : undefined;
   const error = response && 'error' in response ? response.error : undefined;
@@ -133,10 +167,31 @@ function ComparisonStudy({ active }: { active: Project }) {
   useEffect(() => {
     if (inputKey && job && !matches && (!job.response || 'completed' in job.response)) cancelDesignComparison(active.id);
   }, [active.id, inputKey, job, matches]);
+  const start = useCallback((request: DesignComparisonRequest, key: string) => {
+    updateComparisonDraft(active.id, {
+      a: { ...a, hallId: request.sides[0].hallId, cduId: request.sides[0].offlineCduId ?? a.cduId },
+      b: { ...b, hallId: request.sides[1].hallId, cduId: request.sides[1].offlineCduId ?? b.cduId },
+      workloadKey: request.conditions.workload?.id ?? '',
+    });
+    startDesignComparison(active.id, key, request, currentProject);
+  }, [active.id, a, b, currentProject]);
+  useEffect(() => {
+    const selection = sourceRefresh.selection;
+    if (!selection) return;
+    const sameSources = selection[0] === a.source && selection[1] === b.source;
+    if (sameSources && (aSource.status === 'loading' || bSource.status === 'loading')) return;
+    setSourceRefresh(state => ({ count: state.count }));
+    if (sameSources && input && inputKey) start(input, inputKey);
+  }, [sourceRefresh.selection, a.source, b.source, aSource.status, bSource.status, input, inputKey, start]);
   const run = () => {
     if (!input || !inputKey) return;
-    changeDraft({ a: { ...a, hallId: input.sides[0].hallId }, b: { ...b, hallId: input.sides[1].hallId } });
-    startDesignComparison(active.id, inputKey, input, currentProject);
+    if ([a.source, b.source].some(isLiveSource)) {
+      setSourceRefresh(state => ({ count: state.count + 1, selection: [a.source, b.source] }));
+    } else start(input, inputKey);
+  };
+  const cancel = () => {
+    setSourceRefresh(state => ({ count: state.count }));
+    cancelDesignComparison(active.id);
   };
   const records = Array.isArray(active.designComparisonRuns) ? active.designComparisonRuns.filter(record =>
     typeof record?.id === 'string' && typeof record.name === 'string' && record.conditions
@@ -152,7 +207,8 @@ function ComparisonStudy({ active }: { active: Project }) {
       const { project, offlineCduId } = input.sides[index];
       return {
         projectId: project.id, projectName: project.name, projectUpdatedAt: project.updatedAt,
-        source: selection.source === 'current' ? 'current' as const : selection.source.startsWith('v/') ? 'version' as const : 'project' as const,
+        source: selection.source === 'current' ? 'current' as const : selection.source.startsWith('v/') ? 'version' as const
+          : isBrowserSource(selection.source) ? 'browser' as const : 'project' as const,
         versionId: selection.source.startsWith('v/') ? selection.source.slice(2) : undefined,
         hallId: hall.id, hallName: hall.name, offlineCduId, offlineCduName: offlineCduId ? cduName : undefined,
       };
@@ -193,32 +249,42 @@ function ComparisonStudy({ active }: { active: Project }) {
         {version.note ? `${version.note} · ` : ''}{date(version.savedAt)}
       </option>)}
     </optgroup>}
+    {browserProjects.length > 0 && <optgroup label={t('project.browser.title')}>
+      {browserProjects.map(project => {
+        const value = `${project.kind === 'offline' ? 'o' : 'd'}/${project.id}`;
+        return <option key={value} value={value}>{project.name} · {t(`project.browser.kind.${project.kind}`)}</option>;
+      })}
+    </optgroup>}
   </>;
 
   const side = (slot: Slot, selection: DesignSelection, setSelection: (value: DesignSelection) => void, source: ReturnType<typeof useDesignSource>,
-    hall: Hall | undefined, view: ComparisonHallView | undefined, cduId: string | undefined, result: DesignComparisonResult | undefined) =>
+    hall: Hall | undefined, view: ComparisonHallView | undefined, cduId: string | undefined, result: DesignComparisonResult | undefined,
+    missingHall: boolean, missingCdu: boolean) =>
     <article className="comparison-side" data-comparison-slot={slot} aria-label={t('comparison.design', { slot })}>
       <div className="comparison-side-head">
         <span className="comparison-letter" aria-hidden="true">{slot}</span>
         <select aria-label={t('comparison.design', { slot })} value={selection.source} onChange={event => setSelection({ source: event.target.value })}>
           {sourceOptions}
         </select>
-        {!!hall && !!source.project && source.project.halls.length > 1 && <select aria-label={t('comparison.hall', { slot })} value={hall.id}
+        {!!source.project && (missingHall || source.project.halls.length > 1) && <select aria-label={t('comparison.hall', { slot })} value={hall?.id ?? ''} aria-invalid={missingHall || undefined}
           onChange={event => setSelection({ ...selection, hallId: event.target.value, cduId: undefined })}>
+          {missingHall && <option value="" disabled>{t('comparison.selectHall')}</option>}
           {source.project.halls.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
         </select>}
       </div>
       {scenario === 'maintenance' && !!view?.cdus.length && <label className="comparison-cdu">
-        <span>{t('comparison.cdu')}</span><select value={cduId ?? ''} onChange={event => setSelection({ ...selection, cduId: event.target.value })} aria-label={t('comparison.cduSide', { slot })}>
+        <span>{t('comparison.cdu')}</span><select value={cduId ?? ''} aria-invalid={missingCdu || undefined} onChange={event => setSelection({ ...selection, cduId: event.target.value })} aria-label={t('comparison.cduSide', { slot })}>
+          {missingCdu && <option value="" disabled>{t('comparison.selectCdu')}</option>}
           {view.cdus.map(cdu => <option key={cdu.id} value={cdu.id}>{cdu.tag}</option>)}
         </select>
       </label>}
       {view ? <ComparisonPlan view={view} frame={frame} mode={mode} label={t('comparison.preview', { slot, hall: view.hall.name })}
         marked={result?.refs[metric.refs]} paths={metric.refs === 'fiber' ? result?.fiberPaths : undefined}
         offlineId={scenario === 'maintenance' ? cduId : undefined} />
-        : <p className="comparison-empty hint" role="status">{t(`comparison.source.${source.status}`)}</p>}
+        : <p className="comparison-empty hint" role={missingHall ? 'alert' : 'status'}>{t(missingHall ? 'comparison.missingHall' : `comparison.source.${source.status}`)}</p>}
+      {missingCdu && <p className="hint comparison-error" role="alert">{t('comparison.missingCdu')}</p>}
       {view && <div className="comparison-side-foot hint"><span>{view.hall.name} · {num(view.hall.width, 1)} × {num(view.hall.depth, 1)} m</span>
-        {result && <span>{t('comparison.gpuCount', { count: num(result.gpus) })}</span>}
+        <span>{t('comparison.gpuCount', { count: num(view.gpuCount) })}</span>
       </div>}
     </article>;
 
@@ -231,12 +297,13 @@ function ComparisonStudy({ active }: { active: Project }) {
             onClick={() => { void useApp.getState().refreshProjects(); setRefresh(value => value + 1); }}>
             <Icon name="refresh" size={14}/>{t('comparison.refresh')}
           </button>}
-          {running ? <button type="button" className="btn sm" onClick={() => cancelDesignComparison(active.id)}>{t('comparison.cancel')}</button>
+          {running || waitingForSources ? <button type="button" className="btn sm" onClick={cancel}>{t('comparison.cancel')}</button>
             : <button type="button" className="btn sm primary" disabled={!input} onClick={run}>{t('comparison.run')}</button>}
         </div>
       </div>
       <div className="comparison-condition-fields">
-        <label><span>{t('comparison.workload')}</span><select value={workload?.id ?? ''} onChange={event => changeDraft({ workloadKey: event.target.value })}>
+        <label><span>{t('comparison.workload')}</span><select value={missingWorkload ? '__missing' : workload?.id ?? ''} aria-invalid={missingWorkload || undefined} onChange={event => changeDraft({ workloadKey: event.target.value })}>
+          {missingWorkload && <option value="__missing" disabled>{t('comparison.selectWorkload')}</option>}
           <option value="">{t('comparison.designLoad')}</option>
           {templateWorkloads.map(job => <option key={job.id} value={job.id}>{job.name}</option>)}
         </select></label>
@@ -255,6 +322,7 @@ function ComparisonStudy({ active }: { active: Project }) {
         </select></label>
       </div>
       {scenario === 'maintenance' && !maintenanceReady && pA && pB && <p className="hint" role="status">{t('comparison.cduRequired')}</p>}
+      {missingWorkload && <p className="hint comparison-error" role="alert">{t('comparison.missingWorkload')}</p>}
       {(!validRate || !validOutdoor || !validLimit) && <p className="hint" role="status">{t('comparison.invalidConditions')}</p>}
     </section>
 
@@ -273,8 +341,8 @@ function ComparisonStudy({ active }: { active: Project }) {
         </div>
       </div>
       <div className="comparison-plans" data-visible={visible}>
-        {side('A', a, value => changeDraft({ a: value }), aSource, hallA, viewA, cduA?.id, !record ? results?.[0] : undefined)}
-        {side('B', b, value => changeDraft({ b: value }), bSource, hallB, viewB, cduB?.id, !record ? results?.[1] : undefined)}
+        {side('A', a, value => changeDraft({ a: value, ...(value.source !== a.source ? { workloadKey: undefined, rateOverride: undefined } : {}) }), aSource, hallA, viewA, cduA?.id, !record ? results?.[0] : undefined, missingHallA, missingCduA)}
+        {side('B', b, value => changeDraft({ b: value }), bSource, hallB, viewB, cduB?.id, !record ? results?.[1] : undefined, missingHallB, missingCduB)}
       </div>
       <div className="comparison-legend hint">
         <span><i data-kind="gpu" />{t('comparison.gpuRack')}</span>
@@ -304,10 +372,21 @@ function ComparisonStudy({ active }: { active: Project }) {
         </label>}
         {!record && results && <span className="hint">{t('comparison.metricHint')}</span>}
       </div>
+      {waitingForSources && <p className="hint" role="status">{t('comparison.checkingSources')}</p>}
       {running && <p className="hint" role="status">{t(response ? 'comparison.runningB' : 'comparison.runningA')}</p>}
       {error && <p role="alert" className="hint comparison-error" title={error}>{t('comparison.failed')}</p>}
-      {!running && !error && !displayedResults && <p className="hint">{t(input ? 'comparison.runHint' : 'comparison.readyHint')}</p>}
+      {!running && !waitingForSources && !error && !displayedResults && <p className="hint">{t(input ? 'comparison.runHint' : 'comparison.readyHint')}</p>}
       {record && <ComparisonRecord record={record} />}
+      {!record && input && results && <div className="comparison-record hint" aria-label={t('comparison.usedRevisions')}>
+        {[a, b].map((selection, index) => {
+          const project = input.sides[index].project;
+          const versionId = selection.source.startsWith('v/') ? selection.source.slice(2) : undefined;
+          const source = versionId ? 'version' : selection.source === 'current' ? 'current' : isBrowserSource(selection.source) ? 'browser' : 'project';
+          return <div key={index}><strong>{index ? 'B' : 'A'}</strong> · {project.name} · {t(`comparison.recordSource.${source}`)}{' '}
+            {versionId ? <code>{versionId}</code> : <time dateTime={project.updatedAt} title={project.updatedAt}>{date(project.updatedAt)}</time>}
+          </div>;
+        })}
+      </div>}
       {displayedResults && <>
         <div className="comparison-table" role="region" aria-labelledby="comparison-results-title" tabIndex={0}>
           <table aria-labelledby="comparison-results-title">

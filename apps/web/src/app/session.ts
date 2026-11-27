@@ -1,5 +1,5 @@
 // Per-browser collaboration session (stream T8, r2-platform.md §4): display name, clientId, optional LAN shared secret,
-// lock tokens and the base revision of each project. No imports — api.ts depends on this module (no import cycle).
+// and lock tokens. No imports — api.ts depends on this module (no import cycle).
 
 const NAME_KEY = 'aidc:displayName';
 const CLIENT_KEY = 'aidc:clientId';
@@ -32,8 +32,6 @@ export const session = {
   clientId: loadClientId(),
   displayName: safe(() => localStorage.getItem(NAME_KEY), null) as string | null,
   secret: safe(() => localStorage.getItem(SECRET_KEY), null) as string | null,
-  /** projectId → updatedAt of the server copy this browser last loaded or saved (sent as If-Match) */
-  baseRev: {} as Record<string, string>,
   lockTokens: safe(() => JSON.parse(sessionStorage.getItem(TOKENS_KEY) ?? '{}') as Record<string, string>, {}),
   /** First-edit acquisition must finish before an autosave takes its token snapshot. */
   lockAcquisitions: {} as Record<string, Promise<boolean>>,
@@ -58,10 +56,6 @@ export function setLockToken(projectId: string, token: string | null): void {
   safe(() => sessionStorage.setItem(TOKENS_KEY, JSON.stringify(session.lockTokens)), undefined);
 }
 
-export function recordRev(p: { id?: string; updatedAt?: string } | null | undefined): void {
-  if (p?.id && typeof p.updatedAt === 'string') session.baseRev[p.id] = p.updatedAt;
-}
-
 /** Headers for every API call: shared secret + display name. */
 export function commonHeaders(): Record<string, string> {
   return {
@@ -71,7 +65,7 @@ export function commonHeaders(): Record<string, string> {
 }
 
 /** Headers for a project save: base revision (If-Match) + lock token. */
-export function saveHeaders(projectId: string, rev: string | null | undefined = session.baseRev[projectId]): Record<string, string> {
+export function saveHeaders(projectId: string, rev: string | null): Record<string, string> {
   const token = session.lockTokens[projectId];
   return { ...(rev ? { 'if-match': `"${rev}"` } : {}), ...(token ? { 'x-aidc-lock': token } : {}) };
 }
