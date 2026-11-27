@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import webPkg from '../package.json';
 import { SettingsDialog } from '../src/ui/SettingsDialog.tsx';
 import { useSettings } from '../src/app/settings.ts';
 import { SHORTCUT_STORAGE_KEY, shortcutKeys, useShortcuts } from '../src/app/shortcuts.ts';
@@ -155,7 +156,7 @@ describe('settings keyboard editor', () => {
 describe('application information in settings', () => {
   it('reports the running edition and offers only the matching release files', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.endsWith('/api/health')) return Response.json({ version: '0.1.6', releaseRuntime: { edition: 'desktop', platform: 'win32', arch: 'x64' } });
+      if (url.endsWith('/api/health')) return Response.json({ version: webPkg.version, releaseRuntime: { edition: 'desktop', platform: 'win32', arch: 'x64' } });
       if (url.endsWith('/api/release/latest')) return Response.json({ release: { tag: 'v0.1.7', version: '0.1.7', assets: [
         'aidc-studio-0.1.7-desktop-win64-setup.exe', 'aidc-studio-0.1.7-server-win64-setup.exe',
       ] } });
