@@ -73,6 +73,12 @@
 npm run quality:connectivity -- --project=<project.json> --hall=hall-a --output=_workspace/connectivity-review/current
 ```
 
+배선 화면의 **포트 좌표와 분기 배선표**에서 `physical-map.json`을 받으면 프로젝트에 저장된 기록과 선택한 홀의 미확인 항목을 볼 수 있다. 같은 파일은 위 명령의 출력 폴더에도 생긴다.
+
+- `candidates.positions`에서 도면으로 확인한 포트를 `positions`로 옮긴다. `localM`은 장비 바닥 중심 기준의 미터 좌표다. 전면이 +y, 위쪽이 +z다. 도면 번호나 실측 기록은 `source`에 적는다. 장비를 옮기거나 돌리면 홀 좌표도 바뀐다.
+- `candidates.breakouts`는 스케줄에서 함께 검토할 연결을 모은 것이다. 실제 배선표에 맞게 나누거나 합쳐 `breakouts`에 넣고 케이지 이름, `partNumber`, 분기 수와 속도, 각 연결의 분기 번호, 출처를 채운다. 별도 광모듈은 `opticPartNumber`에 기록한다. Q3400은 카탈로그의 포트 번호 규칙으로 케이지 이름이 채워진다. [NVIDIA 스위치 매뉴얼](https://docs.nvidia.com/networking/display/nvidia-q32xx-and-q34xx-xdr-800gb-s-infiniband-switch-systems-user-manual.pdf)
+- 배선 화면에서 파일을 불러오면 프로젝트 전체 배선표를 교체한다. 파일로만 검토할 때는 위 명령에 `--physical-map=<배선표.json>`을 추가한다. 반대편 포트·케이블 종류·속도·장비가 바뀌어 기존 기록을 쓸 수 없으면 해당 케이지의 분기 전체가 재검토 대상으로 돌아간다.
+
 HTML과 전체 JSON, 연결·트레이·냉각·전력 경로 CSV를 출력한다. 결과는 읽기 전용이며
 원본을 덮어쓰지 않는다. 다른 프로젝트는 자체 결과를 사용하고 위 수량을 재사용하지 않는다.
 

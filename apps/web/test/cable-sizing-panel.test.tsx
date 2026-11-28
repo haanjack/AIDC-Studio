@@ -56,3 +56,24 @@ it('stores a tray-specific section separately from nominal tray geometry',()=>{
   expect(useApp.getState().project.cablePlanning?.trayOverrides?.[id].innerWidthMm).toBe(600);
   expect(useApp.getState().project.trays).toEqual(before.trays);
 });
+
+it('imports the physical map into this project, preserves the last valid map on failure and supports undo', async () => {
+  useApp.setState({bootStatus: 'ready', projectLoading: null});
+  const {container} = render(<Host/>);
+  const details = container.querySelector<HTMLDetailsElement>('[data-physical-map]')!;
+  act(() => { details.open = true; fireEvent(details, new Event('toggle')); });
+  const input = query(container, '[data-physical-map] input[type="file"]');
+  const saved = {schema: 'aidc.cable-physical-map/1', positions: [], breakouts: []};
+  const upload = async (value: unknown) => {
+    const file = new File([JSON.stringify(value)], 'map.json', {type: 'application/json'});
+    await act(async () => {fireEvent.change(input, {target: {files: [file]}}); await file.text();});
+  };
+  await upload({...saved, forProject: original.id, candidates: {positions: [{}]}});
+  expect(useApp.getState().project.cablePhysicalMap).toEqual(saved);
+  await upload({...saved, forProject: 'another-project'});
+  expect(details.querySelector('[role="alert"]')).not.toBeNull();
+  await upload({...saved, breakouts: [{source: ''}]});
+  expect(useApp.getState().past).toHaveLength(1);
+  act(() => useApp.getState().undo());
+  expect(useApp.getState().project.cablePhysicalMap).toBeUndefined();
+});

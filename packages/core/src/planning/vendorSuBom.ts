@@ -43,9 +43,29 @@ export const DGX_B300_PUBLIC_ONE_SU:VendorSuBom = {
   ],
 };
 
+// Published BOM quantities for comparison with independently calculated and mounted equipment.
+const b300PublishedSpines: Readonly<Record<number, number>> = {1: 4, 2: 8, 4: 18, 8: 36};
+const gb300PublishedSpines: Readonly<Record<number, number>> = {2: 8, 4: 18, 8: 36, 16: 72};
+
+export function b300ReferenceBom(units: number): VendorSuBom {
+  const spines = b300PublishedSpines[units];
+  if (!spines || units === 1) return DGX_B300_PUBLIC_ONE_SU;
+  return {
+    ...DGX_B300_PUBLIC_ONE_SU, unitsInReference: units,
+    items: DGX_B300_PUBLIC_ONE_SU.items.map(item => {
+      if (item.name === 'Q3400-RA spine') return {
+        ...item, scope: 'whole-reference', quantity: spines,
+        match: {kind: 'switch', modelId: 'nvidia-q3400', role: 'spine', fabricKey: 'scale-out'},
+      };
+      if (item.scope === 'whole-reference') return {...item, quantity: item.quantity * units};
+      return item;
+    }),
+  };
+}
+
 /** The GB300 rack-scale guide has a distinct quantity table from DGX B300 AC. */
 export function gb300ReferenceBom(units:number):VendorSuBom | undefined {
- const spines=({2:8,4:18,8:36,16:72} as Record<number,number>)[units];
+ const spines = gb300PublishedSpines[units];
  if(!spines)return undefined;
  return {
   schema:'aidc.su-bom/1',title:'DGX GB300 SuperPOD · Table 3',referenceUrl:'https://docs.nvidia.com/pdf/dgx-spod-gb300-ra.pdf',unitsInReference:units,

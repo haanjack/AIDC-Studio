@@ -1,6 +1,6 @@
 import { getCatalogItem } from '../catalog/catalog.ts';
-import { breakoutFactor, nicPlaneCount, physicalPlaneCount, railsForDomain, sizeFabricFromCounts } from '../engines/radix.ts';
-import type { CatalogItem } from '../model/types.ts';
+import { breakoutFactor, nicPlaneCount, physicalPlaneCount, rackGroups, railsForDomain, sizeFabricFromPodPorts } from '../engines/radix.ts';
+import type { CatalogItem, ClosWiringPolicy } from '../model/types.ts';
 
 /**
  * Quick sizing estimates used by the layout generator to reserve floor positions.
@@ -20,33 +20,48 @@ export function switchesPerNetworkRack(sw: CatalogItem, rack: CatalogItem = getC
  * Same math as the network engine (engines/radix.ts): optional `gpuRack` adds rail rounding and breakout so the
  * generator reserves the racks the engine will actually fill (identical to v0.1 for the GB300 + Q3400 reference).
  */
-export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1, rackLocal = false): { leaves: number; downPerLeaf: number; upPerLeaf: number } {
-  const planes = physicalPlaneCount(planeCount);
-  const b = nicPlaneCount(planesPerNic);
-  const k = sw.switch?.ports ?? 64;
-  const c = gpuRack?.compute;
-  const rails = c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1;
-  const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
-  const r = sizeFabricFromCounts({ portsPerPod: endpoints * b / planes, pods: 1, rails: rackLocal ? 1 : Math.max(1, Math.floor(rails * b / planes)), k, oversubscription, breakout });
-  return { leaves: r.leaves * planes, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf };
+export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1, rackLocal = false, wiring?: ClosWiringPolicy, rackPorts?: readonly number[], railOptimized = true) {
+  const r = estimateClos(endpoints, 1, sw, oversubscription, gpuRack, false, planeCount, planesPerNic, sw, rackLocal, wiring, rackPorts, railOptimized);
+  return {leaves: r.leaves, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf};
 }
 
-/** Spine + core switches for `pods` pods of `endpointsPerPod` endpoint ports (auto tiers; engines/radix.ts). */
-export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
-  const planes = physicalPlaneCount(planeCount);
-  const b = nicPlaneCount(planesPerNic), spineK = spineSw.switch?.ports ?? sw.switch?.ports ?? 64;
-  const k = sw.switch?.ports ?? 64;
+/** Switch ports consumed by one endpoint rack on one physical plane. */
+export function scaleOutRackPorts(item: CatalogItem, sw: CatalogItem, planeCount = 1, planesPerNic = 1): number {
+  const c = item.compute;
+  if (!c) return 0;
+  const lanes = nicPlaneCount(planesPerNic);
+  return c.gpus * c.scaleOutPortsPerGpu * lanes / physicalPlaneCount(planeCount)
+    * breakoutFactor(c.scaleOutPortGbps / lanes, sw.switch?.portGbps ?? c.scaleOutPortGbps);
+}
+
+function estimateClos(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack: CatalogItem | undefined, joined: boolean, planeCount: number, planesPerNic: number, spineSw: CatalogItem, rackLocal: boolean, wiring?: ClosWiringPolicy, rackPorts?: readonly number[], railOptimized = true) {
+  const planes = physicalPlaneCount(planeCount), b = nicPlaneCount(planesPerNic);
+  const k = sw.switch?.ports ?? 64, spineK = spineSw.switch?.ports ?? k;
   const c = gpuRack?.compute;
-  const rails = rackLocal ? 1 : Math.max(1, Math.floor((c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1) * b / planes));
+  const rails = rackLocal || !railOptimized ? 1 : Math.max(1, Math.floor((c?.railsPerNode || railsForDomain(c?.scaleUp.domainSize ?? 0)) * b / planes));
   const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
-  let r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout });
-  if (joined && r.tiers >= 2) {
-    // joined cluster (DECISIONS-v2-2 F2): the hall's top tier keeps one uplink per downlink toward the inter-hall super-spines (1:1),
-    // the same reserve engines/network.ts analyzeScope passes as radix extraSpinePorts (2-tier: L·u, 3-tier: spines·⌊k/2⌋)
-    const reserve = r.tiers === 3 ? r.spines * Math.floor(k / 2) : r.leaves * r.upPerLeaf;
-    r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout, extraSpinePorts: reserve, tiers: r.tiers as 2 | 3 });
+  const perPod = endpointsPerPod * b / planes * breakout;
+  let switchPortsByPod = Array.from({length: pods}, () => perPod);
+  const groupSize = wiring?.racksPerLeafGroup;
+  if (!rackLocal && groupSize && Number.isSafeInteger(groupSize) && groupSize > 0) {
+    // The layout passes actual rack demands, including any companion accelerators.
+    const fullRack = gpuRack && scaleOutRackPorts(gpuRack, sw, planes, b);
+    const perRack = rackPorts ?? (fullRack ? Array.from({length: Math.ceil(perPod / fullRack)}, (_, i) => Math.min(fullRack, perPod - i * fullRack)) : [perPod]);
+    const demands = Array.from({length: pods}, () => perRack.filter(ports => ports > 0)).flat();
+    switchPortsByPod = rackGroups(demands, groupSize).map(group => group.reduce((a, b) => a + b, 0));
   }
-  return { spines: r.spines * planes, cores: r.cores * planes, tiers: r.tiers, leaves: r.leaves * planes };
+  const opts = {switchPortsByPod, rails, k, spineK, oversubscription, wiring};
+  let r = sizeFabricFromPodPorts(opts);
+  if (joined && planes === 1 && r.tiers >= 2) {
+    const reserve = r.tiers === 3 ? r.spines * Math.floor(spineK / 2) : r.leaves * r.upPerLeaf;
+    r = sizeFabricFromPodPorts({...opts, extraSpinePorts: reserve, tiers: r.tiers as 2 | 3});
+  }
+  return {...r, spines: r.spines * planes, cores: r.cores * planes, leaves: r.leaves * planes};
+}
+
+export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false, wiring?: ClosWiringPolicy | 'dgx-b300' | 'gb300-superpod', rackPorts?: readonly number[], railOptimized = true) {
+  const {spines, cores, tiers, leaves} = estimateClos(endpointsPerPod, pods, sw, oversubscription, gpuRack, joined, planeCount, planesPerNic, spineSw, rackLocal, typeof wiring === 'string' ? {uniformSpineLinks: true} : wiring, rackPorts, railOptimized);
+  return {spines, cores, tiers, leaves};
 }
 
 /** Air-side heat (kW) a catalog item rejects into the room at nameplate. */

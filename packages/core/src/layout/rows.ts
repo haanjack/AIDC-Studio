@@ -224,9 +224,9 @@ export function buildTrays(hall: Hall, rows: readonly RowGroup[], equipment: rea
   const zt = hall.trayHeight;
   const zm = zt + TRAY_MAIN_RAISE_M;
   const out: CableTray[] = [];
-  const emit = (id: string, kind: CableTray['kind'], points: Vec3[], widthM: number, cableCount?: number) => {
+  const emit = (id: string, kind: CableTray['kind'], points: Vec3[], widthM: number, cableCount?: number, carries?: CableTray['carries']) => {
     const parts = clipPolyline(points, rect, blockers);
-    parts.forEach((p, i) => out.push({ id: parts.length > 1 ? `${id}-${i + 1}` : id, hallId: hall.id, kind, points: p, widthM, cableCount }));
+    parts.forEach((p, i) => out.push({ id: parts.length > 1 ? `${id}-${i + 1}` : id, hallId: hall.id, kind, points: p, widthM, cableCount, ...(carries ? { carries } : {}) }));
   };
   const trayC = (r: RowGroup) => r.center + r.frontSign * TRAY_FRONT_OFFSET_M;
 
@@ -303,6 +303,17 @@ export function buildTrays(hall: Hall, rows: readonly RowGroup[], equipment: rea
       if (before) leadIn.get(before.id)!.push(r);
     }
     const stub = (c: number, span: readonly number[]) => (c + JUNCTION_STUB_M <= span[1] ? c + JUNCTION_STUB_M : c - JUNCTION_STUB_M);
+    // Join parallel mains that have no row in common. Both mains end in
+    // the same cross aisle at cMax. Keep-outs still clip the physical span.
+    const components = mains.map((m) => new Set([...m.list, ...crossing.get(m.id)!, ...leadIn.get(m.id)!]));
+    for (let i = 1; i < mains.length; i++) {
+      const left = components[i - 1], right = components[i];
+      if (![...left].some(row => right.has(row))) {
+        emit(`bridge-${mains[i-1].id}-${mains[i].id}`, 'main',
+          [pt(axis, mains[i-1].am, cMax, zm), pt(axis, mains[i].am, cMax, zm)], TRAY_MAIN_WIDTH_M);
+      }
+      for (const row of left) right.add(row);
+    }
     for (const m of mains) {
       const { list, am } = m;
       const joined = [...list, ...crossing.get(m.id)!, ...leadIn.get(m.id)!];
@@ -321,6 +332,27 @@ export function buildTrays(hall: Hall, rows: readonly RowGroup[], equipment: rea
         const c = trayC(r);
         emit(`drop-${r.id}-lead-${axis}${mains.indexOf(m) + 1}`, 'drop', [pt(axis, r.a0, c, zt), pt(axis, am, c, zt), pt(axis, am, c, zm), pt(axis, am, stub(c, m.span), zm)], TRAY_ROW_WIDTH_M, r.memberIds.length);
       }
+    }
+  }
+  // Perimeter CRAHs have management links but do not belong to rack rows.
+  // Route a management branch to the nearest horizontal tray when the unit
+  // sits beyond the normal cabinet intake. Never bridge a blocked corridor.
+  for (const unit of equipment) {
+    if (unit.rowId || findCatalogItem(unit.catalogId)?.category !== 'crah') continue;
+    const { x, y } = unit.position;
+    let best: { points: Vec3[]; length: number } | undefined;
+    for (const row of rows) {
+      const along = row.axis === 'x' ? x : y, across = row.axis === 'x' ? y : x;
+      // Approach from outside the row end only. Extending the cold-side tray
+      // in its own direction avoids crossing a hot-aisle chimney or feeder.
+      if (along >= row.a0 && along <= row.a1) continue;
+      const end = along < row.a0 ? row.a0 : row.a1;
+      const center = trayC(row);
+      const length = Math.abs(along-end) + Math.abs(across-center);
+      if (!best || length < best.length) best = {length, points: [pt(row.axis, along, across, zt), pt(row.axis, along, center, zt), pt(row.axis, end, center, zt)]};
+    }
+    if (best && best.length > 1) {
+      emit(`tray-mgmt-${unit.id}`, 'drop', best.points, .15, 1, ['oob']);
     }
   }
   return out;

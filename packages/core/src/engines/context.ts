@@ -11,7 +11,7 @@ export interface Placed {
 
 export const IT_LOAD_CATEGORIES: ReadonlySet<string> = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'mgmt-rack']);
 export const RACK_CATEGORIES: ReadonlySet<string> = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack']);
-export const FACILITY_ENDPOINT_CATEGORIES: ReadonlySet<string> = new Set(['cdu', 'crah', 'fan-wall', 'rpp', 'ups', 'chiller', 'dry-cooler']);
+export { FACILITY_ENDPOINT_CATEGORIES } from '../catalog/managementPorts.ts';
 
 export interface Ctx {
   project: Project;

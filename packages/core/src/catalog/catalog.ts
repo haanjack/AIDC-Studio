@@ -21,6 +21,16 @@ const rack = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'category' | 'v
   ...o,
 });
 
+const sn5600: CatalogItem = {
+  id: 'nvidia-sn5600', category: 'switch', vendor: 'NVIDIA', model: 'Spectrum-X SN5600', name: 'Spectrum-X SN5600 (800GbE ×64)',
+  description: 'Spectrum-4 Ethernet switch for Spectrum-X RoCE fabrics, 64 × 800GbE OSFP, 2U.',
+  dims: { w: 0.44, d: 0.66, h: 0.089 }, weightKg: 22, clearance: { front: 0, rear: 0, sides: 0 },
+  power: { nameplateKW: 2.3, typicalKW: 1.7, idleKW: 0.8, peakKW: 2.4, feeds: 2, voltageV: 230 },
+  cooling: { liquidFraction: 0, airflowM3s: 0.16, liquidFlowLpm: 0, maxInletC: 35 },
+  switch: { fabric: 'spectrumx-800', ports: 64, portGbps: 800, rackUnits: 2, role: 'any' },
+  cost: { capexUSD: 70_000, installHours: 4, leadTimeWeeks: 14 }, source: 'estimate', notes: 'Estimate. Port count, speed and height describe the product class; power, airflow, mass and price are planning estimates, not datasheet values.',
+};
+
 const BUILTIN_CATALOG: CatalogItem[] = [
   // ─────────────── GPU racks ───────────────
   rack({
@@ -206,7 +216,8 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     dims: { w: 0.44, d: 0.8, h: 0.178 }, weightKg: 45, clearance: { front: 0, rear: 0, sides: 0 },
     power: { nameplateKW: 4.2, typicalKW: 3.2, idleKW: 1.5, peakKW: 4.4, feeds: 2, voltageV: 230 },
     cooling: { liquidFraction: 0, airflowM3s: 0.28, liquidFlowLpm: 0, maxInletC: 35 },
-    switch: { fabric: 'ib-xdr-800', ports: 144, portGbps: 800, rackUnits: 4, role: 'any' },
+    switch: { fabric: 'ib-xdr-800', ports: 144, portGbps: 800, rackUnits: 4, role: 'any', portsPerCage: 2,
+      consecutiveCageSource: 'https://docs.nvidia.com/networking/display/nvidia-q32xx-and-q34xx-xdr-800gb-s-infiniband-switch-systems-user-manual.pdf' },
     cost: { capexUSD: 190_000, installHours: 6, leadTimeWeeks: 20 }, source: 'estimate', notes: 'Estimate. Port count, speed and height describe the product class; power, airflow, mass and price are planning estimates, not datasheet values.',
   },
   {
@@ -218,14 +229,12 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     switch: { fabric: 'ib-ndr-400', ports: 64, portGbps: 400, rackUnits: 1, role: 'any' },
     cost: { capexUSD: 38_000, installHours: 3, leadTimeWeeks: 12 }, source: 'public-spec',
   },
+  sn5600,
   {
-    id: 'nvidia-sn5600', category: 'switch', vendor: 'NVIDIA', model: 'Spectrum-X SN5600', name: 'Spectrum-X SN5600 (800GbE ×64)',
-    description: 'Spectrum-4 Ethernet switch for Spectrum-X RoCE fabrics, 64 × 800GbE OSFP, 2U.',
-    dims: { w: 0.44, d: 0.66, h: 0.089 }, weightKg: 22, clearance: { front: 0, rear: 0, sides: 0 },
-    power: { nameplateKW: 2.3, typicalKW: 1.7, idleKW: 0.8, peakKW: 2.4, feeds: 2, voltageV: 230 },
-    cooling: { liquidFraction: 0, airflowM3s: 0.16, liquidFlowLpm: 0, maxInletC: 35 },
-    switch: { fabric: 'spectrumx-800', ports: 64, portGbps: 800, rackUnits: 2, role: 'any' },
-    cost: { capexUSD: 70_000, installHours: 4, leadTimeWeeks: 14 }, source: 'estimate', notes: 'Estimate. Port count, speed and height describe the product class; power, airflow, mass and price are planning estimates, not datasheet values.',
+    ...sn5600, id: 'nvidia-sn5600-128x400', name: 'Spectrum-X SN5600 (128 × 400GbE)',
+    description: 'SN5600 with 64 OSFP cages operated as 128 logical 400GbE ports for the Enterprise NVL72 dual-plane fabric.',
+    switch: { fabric: 'spectrumx-400', ports: 128, portsPerCage: 2, portGbps: 400, rackUnits: 2, role: 'any' },
+    links: [{ label: 'NVIDIA Enterprise NVL72, Tables 5–6', url: 'https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html' }],
   },
   {
     id: 'nvidia-sn5400', category: 'switch', vendor: 'NVIDIA', model: 'Spectrum-4 SN5400', name: 'Spectrum-4 SN5400 (400GbE ×64)',

@@ -28,7 +28,7 @@ import { termRe } from './guard-terms.ts';
  * Vendor-neutral reference project and the vendor sample factory (stream D / P4; OCP-DESIGN-PROPOSAL §7, §8.3;
  * DECISIONS-v2-2 §I DO-1, DO-2, DO-6, DO-7, DO-10 and the naming instruction "NVIDIA reference").
  * Goldens: test/__golden__/reference-neutral.json (regenerate with UPDATE_GOLDEN=1 after review) and
- * test/__golden__/reference-nvidia-sample.json (captured before stream D; never regenerated).
+ * test/__golden__/reference-nvidia-sample.json (review physical layout changes before updating).
  */
 
 const GOLDEN_DIR = new URL('./__golden__/', import.meta.url);

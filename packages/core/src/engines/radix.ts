@@ -15,6 +15,15 @@
  * L2/L3 verdict follows RFC 7938 (BGP in large-scale DCs) and RFC 5549 (unnumbered eBGP).
  */
 
+import type { ClosWiringPolicy } from '../model/types.ts';
+
+export function rackGroups<T>(items: readonly T[], groupSize: number): T[][] {
+  if (!Number.isSafeInteger(groupSize) || groupSize < 1) throw new RangeError('Invalid racks per leaf group');
+  const groups: T[][] = [];
+  for (let i = 0; i < items.length; i += groupSize) groups.push(items.slice(i, i + groupSize));
+  return groups;
+}
+
 export interface FabricCounts {
   downPerLeaf: number;
   upPerLeaf: number;
@@ -42,6 +51,7 @@ export function scaleOutPlaneMismatch(portsPerGpu: number, configuredPlanes?: nu
 }
 
 export interface FabricCountOpts {
+  wiring?: ClosWiringPolicy;
   /** endpoint ports per pod (before breakout) */
   portsPerPod: number;
   pods: number;
@@ -63,8 +73,8 @@ export interface FabricCountOpts {
 
 /** Leaf port split for radix k and oversubscription o. */
 export function leafPortSplit(k: number, oversubscription: number, mgmt = false): { downPerLeaf: number; upPerLeaf: number } {
-  const os = Math.max(1, oversubscription);
-  const d = mgmt ? k : Math.floor((k * os) / (os + 1));
+  const os = oversubscription > 0 && Number.isFinite(oversubscription) ? oversubscription : 1;
+  const d = mgmt ? k : Math.max(1, Math.floor((k * os) / (os + 1)));
   return { downPerLeaf: d, upPerLeaf: mgmt ? 0 : k - d };
 }
 
@@ -76,7 +86,7 @@ export function leavesForPorts(switchPorts: number, downPerLeaf: number, rails =
 }
 
 /** Spine / core counts for L leaves with u uplinks each on radix k. */
-export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto' | 1 | 2 | 3, extraSpinePorts = 0, spineK = k): Pick<FabricCounts, 'spines' | 'cores' | 'tiers' | 'feasible'> {
+export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto' | 1 | 2 | 3, extraSpinePorts = 0, spineK = k, wiring?: ClosWiringPolicy): Pick<FabricCounts, 'spines' | 'cores' | 'tiers' | 'feasible'> {
   let t: 1 | 2 | 3;
   let feasible = true;
   if (tiers === 1 || L <= 1) t = 1;
@@ -88,7 +98,26 @@ export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto
   let spines = 0;
   let cores = 0;
   const P = Math.floor(spineK / 2);
-  if (t === 2) spines = Math.ceil((L * upPerLeaf + extraSpinePorts) / spineK - 1e-9);
+  if (t === 2) {
+    const minimum = Math.ceil((L * upPerLeaf + extraSpinePorts) / spineK - 1e-9);
+    const group = wiring?.spineGroupSize ?? 1;
+    if (!Number.isSafeInteger(group) || group < 1) return { spines: minimum, cores, tiers: t, feasible: false };
+    spines = Math.ceil(minimum / group) * group;
+    if (wiring?.uniformSpineLinks && spines > 0) {
+      // Every leaf must give every spine an integer number of parallel links.
+      // A balanced count is a divisor of the uplink budget, at least the capacity minimum.
+      let best = Infinity;
+      const limit = Number.isSafeInteger(upPerLeaf) ? Math.sqrt(upPerLeaf) : 0;
+      for (let d = 1; d <= limit; d++) {
+        if (upPerLeaf % d) continue;
+        for (const count of [d, upPerLeaf / d]) {
+          if (count >= minimum && count % group === 0) best = Math.min(best, count);
+        }
+      }
+      if (Number.isFinite(best)) spines = best;
+      else { spines = minimum; feasible = false; }
+    }
+  }
   if (t === 3) {
     const netPods = Math.ceil(L / P);
     spines = netPods * upPerLeaf;
@@ -102,11 +131,17 @@ export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto
  * General sizing from per-pod switch-port counts (already multiplied by breakout).
  * Used by engines/network.ts where pods carry different endpoint counts.
  */
-export function sizeFabricFromPodPorts(o: { switchPortsByPod: readonly number[]; rails: number; k: number; spineK?: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
-  const { downPerLeaf, upPerLeaf } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
-  const leavesByPod = o.switchPortsByPod.map((ports) => leavesForPorts(ports, downPerLeaf, o.rails));
+export function sizeFabricFromPodPorts(o: { wiring?: ClosWiringPolicy; switchPortsByPod: readonly number[]; rails: number; k: number; spineK?: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
+  const { downPerLeaf: availableDownlinks, upPerLeaf: availableUplinks } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
+  const leavesByPod = o.switchPortsByPod.map((ports) => leavesForPorts(ports, availableDownlinks, o.rails));
   const leaves = leavesByPod.reduce((s, v) => s + v, 0);
-  const upper = upperTiers(leaves, upPerLeaf, o.k, o.mgmt ? 1 : (o.tiers ?? 'auto'), o.extraSpinePorts ?? 0, o.spineK);
+  // For an undersubscribed fabric, provision headroom against the busiest
+  // populated leaf. Empty downlinks do not create additional traffic.
+  const busiest = o.switchPortsByPod.reduce((max, ports, i) => Math.max(max, Math.ceil(ports / (leavesByPod[i] || 1))), 0);
+  const downPerLeaf = o.wiring?.uplinksFromDemand ? Math.min(availableDownlinks, busiest) : availableDownlinks;
+  const upPerLeaf = o.oversubscription > 0 && (o.oversubscription < 1 || o.wiring?.uplinksFromDemand)
+    ? Math.min(availableUplinks, Math.ceil(busiest / o.oversubscription)) : availableUplinks;
+  const upper = upperTiers(leaves, upPerLeaf, o.k, o.mgmt ? 1 : (o.tiers ?? 'auto'), o.extraSpinePorts ?? 0, o.spineK, o.wiring);
   const uniform = leavesByPod.length > 0 && leavesByPod.every((v) => v === leavesByPod[0]);
   return { downPerLeaf, upPerLeaf, leavesPerPod: uniform ? leavesByPod[0] : 0, leaves, leavesByPod, ...upper };
 }
@@ -124,6 +159,7 @@ export function sizeFabricFromCounts(o: FabricCountOpts): FabricCounts {
     extraSpinePorts: o.extraSpinePorts,
     tiers: o.tiers,
     mgmt: o.mgmt,
+    wiring: o.wiring,
   });
   const { leavesByPod: _byPod, ...counts } = r;
   return { ...counts, leavesPerPod: o.pods > 0 ? leavesForPorts(perPod, counts.downPerLeaf, o.rails) : 0 };

@@ -46,6 +46,6 @@ it('locates both original endpoint addresses of the same-rack reference links an
  const groups=project.halls.flatMap(h=>rackCableGroups(project,analysis,h.id,{detail:true,portsOnly:true,limit:65536}).groups).filter(g=>g.routing==='local');
  expect(rows.length).toBeGreaterThan(0);expect(groups).toHaveLength(rows.length*2);
  for(const row of rows){const ends=groups.filter(g=>g.localConnectionKey===row.connectionKey);expect(ends).toHaveLength(2);expect(new Set(ends.map(g=>g.port))).toEqual(new Set([row.fromEndpoint.port,row.toEndpoint.port]));expect(ends.every(g=>g.termination.attachment!=='unknown')).toBe(true);}
- expect(groups.some(g=>g.port?.includes(':UP')&&g.portGbps===10&&g.linkGbps===100)).toBe(true);
+ expect(groups.some(g=>g.port?.includes(':UP')&&g.portGbps===10&&g.linkGbps===10)).toBe(true);
  expect(JSON.stringify(project)).toBe(before);
 });

@@ -1,5 +1,5 @@
 import {beforeAll,expect,it} from 'vitest';
-import {analyzeProject,buildHallPrims,cableRunPaths,cableViewRows,createReferenceProject,rackCableGroups,resolveCatalog,withCatalog,type CableRun,type HallPrims,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
+import {analyzeProject,buildHallPrims,cableRunPaths,cableViewRows,createGpuExampleProject,createReferenceProject,rackCableGroups,resolveCatalog,withCatalog,type CableRun,type HallPrims,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
 import {connectivityReview} from '../../web/src/viewer/connectivityReview.ts';
 
 let project:Project,analysis:ProjectAnalysis,prims:HallPrims,hallId:string;
@@ -91,3 +91,13 @@ it.each([true,false])('joins ports from every source run to a homogeneous bundle
   expect(result.unknown).toBe(0);expect(result.groups).toHaveLength(4);
   expect(result.groups.every(g=>g.connectedToRoute&&g.routing==='overhead')).toBe(true);
 });
+
+it.each([['dgx-b300', 576], ['mi355x', 512]] as const)(
+  'routes the %s rack rows and perimeter management links on registered trays', (id, gpus) => {
+    const design = createGpuExampleProject(id, gpus);
+    const review = connectivityReview(design, analyzeProject(design), design.halls[0].id, null);
+    expect(review.summary.projectReconciled).toBe(true);
+    expect(review.summary.byIssue['port-speed-mismatch'] ?? 0).toBe(0);
+    expect(review.summary.byRoute['registered-tray'] + review.summary.byRoute['rack-local']).toBe(review.summary.scheduledLinks);
+    expect(review.links.some(link => link.trayIds.some(id => id.startsWith('tray-mgmt-')))).toBe(true);
+  });

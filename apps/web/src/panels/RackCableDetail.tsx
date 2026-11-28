@@ -18,7 +18,9 @@ export function RackCableDetail({project,analysis,row}:{project:Project;analysis
      {[1,...Array.from({length:Math.floor(total/8)},(_,i)=>(i+1)*8)].map(u=><text key={u} x="48" y={at(u)-4} textAnchor="end" fontSize="10" fill="var(--text-muted)">{u}</text>)}
      {py!==undefined&&<><polyline points={`${x+w-12},${py} ${x+w+30},${py} ${x+w+30},10`} fill="none" stroke="var(--good)" strokeWidth="3" strokeLinejoin="round"/><circle cx={x+w-12} cy={py} r="5" fill="var(--good)"/><path d={`M ${x+w+24} 16 l 6 -6 6 6`} fill="none" stroke="var(--good)" strokeWidth="2"/></>}
     </svg>}
-    <code>{end.endpoint.port}</code><p className="hint">{selected?`${selected.label} · ${selected.model} · ${selected.uStart}–${selected.uEnd} ${unit} · ${t(`catalog.source.${selected.source}`)}`:t('cabling.rack.unknown')}</p>
+    <code>{end.endpoint.port}</code><p className="hint">{selected?`${selected.label} · ${selected.model} · ${selected.uStart}–${selected.uEnd} ${unit} · ${t(`catalog.source.${selected.source}`)}`:end.marker?end.endpoint.port:t('cabling.rack.unknown')}</p>
+    {end.marker&&<p>{t('cabling.map.'+end.marker.status)} · {Object.values(end.marker.position).map(n=>n.toFixed(3)).join(', ')} m {end.marker.source}</p>}
+    {end.binding&&<p>{end.binding.record.cage} · {end.binding.record.partNumber} · {end.binding.branch}/{end.binding.record.branchCount} · {end.binding.record.source}</p>}
    </div>;
   })}</div><p className="hint">{t('cabling.rack.scope')}</p>
  </details>;

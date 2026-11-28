@@ -132,6 +132,7 @@ export const VENDOR_CLASSIFICATION: Readonly<Record<string, Classification>> = {
   'nvidia-q3400': { standards: [eiaRack, prop('network', 'InfiniBand fabric; outside open networking specifications')] },
   'nvidia-qm9700': { standards: [eiaRack, prop('network', 'InfiniBand fabric; outside open networking specifications')] },
   'nvidia-sn5600': { standards: [eiaRack, sai('switch-eth-51t-64x800')] },
+  'nvidia-sn5600-128x400': { standards: [eiaRack, sai()] },
   'nvidia-sn5400': { standards: [eiaRack, sai()] },
   'nvidia-sn2201': { standards: [eiaRack, sai('switch-oob-1g-48')] },
   'nvidia-sn6600': { standards: [eiaRack, sai('switch-eth-102t-128x800')] },

@@ -24,7 +24,7 @@ it('assembles two SU types in one hall and reconciles links and scope quantities
   expect(energy.samples[0].workloadInput?.computeKW).toBeCloseTo(analysis.workloads[0].computePowerKW!,5);
   const inventory=scalableUnitBom(project,analysis,hall.id);
   expect(inventory.rows.filter(r=>r.kind==='server').map(r=>[r.scope,r.qty])).toEqual([['Dense · 1',128],['Compact · 1',64]]);
-  expect(inventory.boundaries).toContainEqual({from:'Dense · 1',to:'shared',fabric:'scale-out',plane:1,tier:'leaf-spine',links:1024});
+  expect(inventory.boundaries).toContainEqual({from:'Dense · 1',to:'shared',fabric:'scale-out',plane:1,tier:'leaf-spine',links:1200});
   expect(inventory.rows.filter(r=>r.kind==='cable').reduce((n,r)=>n+r.qty,0)).toBe(inventory.boundaries.reduce((n,r)=>n+r.links,0));
   const duplicated=duplicateHall(project,hall.id,{withLayout:true});
   const ids=duplicated.project.scalableUnits!.filter(s=>s.hallId===duplicated.hallId).map(s=>s.id);

@@ -3,6 +3,7 @@ import { validatePlanning } from '../planning/readiness.ts';
 import { validateScheduleAdjustments } from '../planning/schedule.ts';
 import type { Project } from './types.ts';
 import { upgradeProject } from './upgrade.ts';
+import { validClosWiring } from './referenceWiring.ts';
 
 const sections = ['site', 'power', 'cooling', 'network', 'schedule', 'pricing'] as const;
 const lists = ['halls', 'equipment', 'containments', 'workloads', 'notes'] as const;
@@ -27,6 +28,7 @@ export function validateProjectFile(value: unknown): ProjectFileCheck {
     if (!isRecord(project.network[key])) return { field: `network.${key}` };
   }
   if (typeof project.network.scaleOut.fabric !== 'string') return { field: 'network.scaleOut.fabric' };
+  if (project.network.scaleOut.closWiring !== undefined && !validClosWiring(project.network.scaleOut.closWiring)) return {field: 'network.scaleOut.closWiring'};
   if (!isRecordList(project.schedule.waves)) return { field: 'schedule.waves' };
   for (const [index, hall] of project.halls.entries()) {
     if (typeof hall.id !== 'string' || typeof hall.name !== 'string' || !isRecord(hall.origin)

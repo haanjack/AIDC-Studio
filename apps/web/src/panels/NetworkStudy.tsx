@@ -73,7 +73,7 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
           <SelectField label={t('network.fabric.switch')} value={draft.switchCatalogId} options={catalogOptions(['switch'])} onChange={switchCatalogId=>set({switchCatalogId})}/>
           <SelectField label={t('network.fabric.topology')} value={draft.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={value=>set({topology:value as ScaleOutNetwork['topology']})}/>
           <SelectField label={t('network.fabric.tiers')} value={String(draft.tiers)} options={['auto','2','3'].map(value=>({value,label:value}))} onChange={value=>set({tiers:value==='auto'?'auto':Number(value) as 2|3})}/>
-          <NumberField label={t('network.fabric.oversub')} value={draft.oversubscription} min={1} step={.5} onChange={oversubscription=>set({oversubscription})}/></>}
+          <NumberField label={t('network.fabric.oversub')} value={draft.oversubscription} min={0.1} step={.01} onChange={oversubscription=>set({oversubscription})}/></>}
         </Section>
         <Section title={t(valid?'network.study.proposedTopology':'network.study.savedTopology')}>{network?.fabrics.filter(f=>f.name.startsWith('Scale-out')).map((f,i)=><div key={i}><h3>{f.name}</h3>{f.direct?<p>{t('network.study.directLinks',{n:f.links??0})} · {f.linkGbps} Gb/s</p>:<FabricTopology fabric={f}/>}</div>)}</Section>
       </div>}

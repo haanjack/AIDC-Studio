@@ -6,6 +6,7 @@ import {useReadOnly} from '../ui/Collab.tsx';
 import {DataTable,Stat} from '../ui/controls.tsx';
 import {downloadText} from '../app/api.ts';
 import {cableSizingRoutes} from '../viewer/cableSizingReview.ts';
+import {CablePhysicalMapPanel} from './CablePhysicalMapPanel.tsx';
 
 export function CableSizingPanel({project,analysis}:{project:Project;analysis:ProjectAnalysis}) {
   const {t,num}=useI18n(),requestedHall=useApp(s=>s.hallId),readOnly=useReadOnly(),preview=useApp(s=>!!s.previewProject);
@@ -23,6 +24,7 @@ export function CableSizingPanel({project,analysis}:{project:Project;analysis:Pr
   const dimension=(id:string,key:'innerWidthMm'|'innerDepthMm',value:number)=><input type="number" style={{width:86}} min={1} max={key==='innerWidthMm'?10000:1000} step={1} aria-label={`${id} ${label(key)}`} data-sizing-tray={id} data-sizing-dimension={key} value={numeric(value)} onChange={e=>{const n=e.currentTarget.valueAsNumber;setDraft(d=>({...d,trayOverrides:{...d.trayOverrides,[id]:{...d.trayOverrides[id],[key]:n}}}));}}/>;
   return <section data-cable-sizing style={{margin:'16px 0',padding:16,border:'1px solid var(--border, #334155)',borderRadius:8,scrollMarginTop:150}}>
     <h3>{label('title')} · {project.halls.find(h=>h.id===hallId)?.name}</h3><p className="hint">{label('hint')}</p>
+    <CablePhysicalMapPanel key={project.id} project={project} analysis={analysis} hallId={hallId} readOnly={readOnly || preview}/>
     <div className="grid-4" data-sizing-summary>
       <Stat label={label('assemblies')} value={result?num(result.summary.assemblies):'—'} delta={result?`${label('fanouts')} ${num(result.summary.fanouts)}`:undefined}/>
       <Stat label={label('spares')} value={result?num(result.summary.spares):'—'}/>

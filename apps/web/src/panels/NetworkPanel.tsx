@@ -169,12 +169,22 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                 <SelectField label={t('network.fabric.physicalPlanes')} value={String(so.planes??1)} options={[1,2,4,8].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planes:Number(v)})} hint={t('network.fabric.physicalPlanesHint')} />
                 <SelectField label={t('network.fabric.planesPerNic')} value={String(so.planesPerNic??1)} options={[1,2,4].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planesPerNic:Number(v)})} hint={t('network.fabric.planesPerNicHint')} />
                 <SelectField label={t('network.fabric.spineSwitch')} value={so.spineSwitchCatalogId??''} options={[{value:'',label:t('network.fabric.sameAsLeaf')},...switchOptionsFor(so.fabric).filter(o=>findCatalogItem(o.value)?.switch?.portGbps===findCatalogItem(so.switchCatalogId)?.switch?.portGbps)]} onChange={v=>setSO({spineSwitchCatalogId:v||undefined})} />
-                <NumberField label={<Term id="oversubscription">{t('network.fabric.oversub')}</Term>} unit=": 1" step={0.5} min={1} value={so.oversubscription} onChange={(v) => setSO({ oversubscription: v })} hint={traffic ? t('network.fabric.oversubHint', { n: traffic.minOversubscription }) : undefined} />
+                <NumberField label={<Term id="oversubscription">{t('network.fabric.oversub')}</Term>} unit=": 1" step={0.01} min={0.1} value={so.oversubscription} onChange={(v) => setSO({ oversubscription: v })} hint={traffic ? t('network.fabric.oversubHint', { n: traffic.minOversubscription }) : undefined} />
                 <SelectField label={t('network.fabric.accessPlacement')} value={so.accessPlacement ?? 'saved'} options={(['reference', 'switch-racks', 'rack-top', 'management-top', 'saved'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setSO({ accessPlacement: value === 'saved' ? undefined : value })} hint={t('network.fabric.accessLayoutHint')} />
                 {!so.accessPlacement && <SelectField label={t('network.fabric.leafPlacement')} value={normalizeLeafPlacement(so.leafPlacement)} options={[{ value: 'end-of-row', label: 'End-of-row' }, { value: 'mid-row', label: 'Mid-row' }, { value: 'tor', label: t('network.fabric.leafTor') }]} onChange={(v) => setSO({ leafPlacement: v })} />}
                 <SelectField label={<Term id="spine-placement">{t('network.fabric.spinePlacement')}</Term>} value={spineNow} options={PLACEMENTS.map((p) => ({ value: p, label: t(`network.spinePlacement.${p}`) }))} onChange={(v) => setSO({ spinePlacement: v, separateRoom: v === 'separate-room' })} hint={growthNote} />
               </div>
             </div>
+            {so.fabric !== 'drivenets-fse' && <details><summary>{t('network.fabric.closWiring')}</summary>
+              <Toggle label={t('network.fabric.uniformSpines')} checked={!!so.closWiring?.uniformSpineLinks}
+                onChange={uniformSpineLinks => setSO({closWiring: {...so.closWiring, uniformSpineLinks}})} />
+              <Toggle label={t('network.fabric.demandUplinks')} checked={!!so.closWiring?.uplinksFromDemand}
+                onChange={uplinksFromDemand => setSO({closWiring: {...so.closWiring, uplinksFromDemand}})} />
+              <NumberField label={t('network.fabric.spineGroup')} min={1} step={1} value={so.closWiring?.spineGroupSize ?? 1}
+                onChange={v => {if (Number.isSafeInteger(v) && v >= 1) setSO({closWiring: {...so.closWiring, spineGroupSize: v}});}} />
+              {so.accessPlacement !== 'rack-top' && <NumberField label={t('network.fabric.rackGroup')} min={0} step={1} value={so.closWiring?.racksPerLeafGroup ?? 0}
+                onChange={v => {if (Number.isSafeInteger(v) && v >= 0) setSO({closWiring: {...so.closWiring, racksPerLeafGroup: v || undefined}});}} />}
+            </details>}
             <p className="hint" style={{ marginTop: 4 }}>{t('network.fabric.growthHint', { note: growthNote })}</p>
             <p className="caption" style={{ margin: '3px 0 0' }}>{t(so.fabric.startsWith('ib-') ? 'network.fabric.switchCompatibilityIb' : 'network.fabric.switchCompatibilityEthernet')}</p>
             </>}

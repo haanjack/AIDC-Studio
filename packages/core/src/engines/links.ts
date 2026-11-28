@@ -18,6 +18,7 @@
 //   seq   numbered per (net, hall) in (source rack, source U, source port) order; BSN = index of the (source rack, destination rack,
 //         cable type, length) bundle in the same order (NVIDIA DU-10438 §5.2.3 / §6.4.2: labels carry source, destination, port,
 //         cable type / length and the BSN; identical text at both ends, near end first).
+import { computeNodeCount } from '../catalog/managementPorts.ts';
 import { rackSlotMap, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
 import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
@@ -317,7 +318,7 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
   const nicLayout = (item: CatalogItem | undefined, key: FabricKey, linkGbps: number): NicLayout | undefined => {
     const c = item?.compute;
     if (!c) return undefined;
-    const nodes = Math.max(1, c.nodesPerRack ?? (c.gpusPerNode ? Math.round(c.gpus / c.gpusPerNode) : 1));
+    const nodes = computeNodeCount(c);
     const nics = key === 'scale-out' ? c.gpus * c.scaleOutPortsPerGpu : key === 'frontend' ? c.frontendPorts : key === 'storage' ? c.storagePorts : (c.oobPorts ?? nodes);
     const nicGbps = key === 'scale-out' ? c.scaleOutPortGbps : key === 'frontend' ? c.frontendPortGbps : key === 'storage' ? c.storagePortGbps : 1;
     const nicsPerNode = Math.max(1, Math.round(nics / nodes));
@@ -384,8 +385,9 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
 
   // rail-aligned NICs (fix v2 2차, QA B2): per endpoint rack, NIC slots queued by rail (NIC index mod rails)
   const railQueues = new Map<string, { q: number[][]; next: number[]; extra: number; L: NicLayout; item: CatalogItem }>();
-  const takeRailed = (rack: EquipmentInstance, toRackId: string, gbps: number, wantRail?: number, plane?: number): [{ u?: number; port: string }, { u?: number; port: string }] | undefined => {
-    const leaves = pick(toRackId, 'scale-out', ['leaf'], undefined, plane);
+  const takeRailed = (rack: EquipmentInstance, toRackId: string, gbps: number, wantRail?: number, plane?: number, leafGroupId?: string): [{ u?: number; port: string }, { u?: number; port: string }] | undefined => {
+    const mounted = pick(toRackId, 'scale-out', ['leaf'], undefined, plane);
+    const leaves = leafGroupId ? mounted.filter(unit => unit.podId === leafGroupId) : mounted;
     const R = leaves.find((u) => u.rails)?.rails;
     if (!R) return undefined;
     const item = findCatalogItem(rack.catalogId);
@@ -505,11 +507,12 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
         a=endpoint(r.explicitPorts.from);
         b=endpoint(r.explicitPorts.to);
       } else if (tier === 'endpoint-leaf') {
-        const railed = key === 'scale-out' ? takeRailed(from, to.id, gbps, railSeq?.[i], r.plane) : undefined;
+        const railed = key === 'scale-out' ? takeRailed(from, to.id, gbps, railSeq?.[i], r.plane, r.leafGroupId) : undefined;
         if (railed) [a, b] = railed;
         else {
           a = takeNic(from, key, gbps, r.plane);
-          const leaves = pick(to.id, key, ['leaf'], undefined, r.plane);
+          const mounted = pick(to.id, key, ['leaf'], undefined, r.plane);
+          const leaves = r.leafGroupId ? mounted.filter(unit => unit.podId === r.leafGroupId) : mounted;
           const pod = leaves.filter((u) => u.podId !== undefined && u.podId === from.podId);
           const candidates = pod.length ? pod : leaves;
           const localManagement = key === 'oob' && from.id === to.id && candidates.some(unit => unit.podId?.startsWith('rack-access:'));

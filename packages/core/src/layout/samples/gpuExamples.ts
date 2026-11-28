@@ -3,6 +3,7 @@ import {resolveCatalog,withCatalog} from '../../catalog/registry.ts';
 import { createEmptyProject } from '../../collab/projects.ts';
 import type { Project } from '../../model/types.ts';
 import {DEFAULT_STORAGE_REQUIREMENTS,sizeStorage} from '../../engines/storage.ts';
+import { NVL72_ENTERPRISE_WIRING } from '../../model/referenceWiring.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
 import { findModelPreset, presetModelFields } from '../../workload/presets.ts';
@@ -12,7 +13,7 @@ import { MI355X_DLC_DEFAULT_RACK } from './platforms.ts';
 import { additionalGpuExamples, AMD_CLUSTER_EXAMPLES, DRIVENETS_CLUSTER_EXAMPLES, GALAXY_TORUS_EXAMPLE, NVIDIA_CLUSTER_EXAMPLES } from './acceleratorExamples.ts';
 import { applyGalaxyTorus } from './galaxyTorus.ts';
 import { saveScalableUnit, scalableUnitDraft, tagScalableUnits } from '../../planning/scalableUnits.ts';
-import { DGX_B300_PUBLIC_ONE_SU, gb300ReferenceBom } from '../../planning/vendorSuBom.ts';
+import { b300ReferenceBom, gb300ReferenceBom } from '../../planning/vendorSuBom.ts';
 import type { PodAccelerator } from '../generate.ts';
 
 export type GpuExampleId =
@@ -47,6 +48,8 @@ export interface GpuExample {
   scalableUnitGpus?: number;
   networkRacksPerPod?: number;
   planes?: number;
+  planesPerNic?: number;
+  closWiring?: Project['network']['scaleOut']['closWiring'];
   accessPlacement?: Project['network']['scaleOut']['accessPlacement'];
   oversubscription?: number;
   accelerator?: 'other';
@@ -65,7 +68,9 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     rackCatalogId: 'nvidia-gb300-nvl72',
     templateId: 'rack-scale-liquid-du',
     preset: 'orv3-hpr-liquid',
-    scaleOutSwitchId: 'nvidia-sn5600',
+    scaleOutSwitchId: 'nvidia-sn5600-128x400',
+    scalableUnitGpus: 72, planes: 2, planesPerNic: 2,
+    closWiring: NVL72_ENTERPRISE_WIRING,
     accessPlacement: 'management-top',
     sizes: [72, 144, 288, 576],
     reference: {
@@ -99,6 +104,7 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     preset: 'eia-air',
     scaleOutSwitchId: 'nvidia-q3400',
     sizes: [8, 32, 576, 1152, 2304, 4608],
+    closWiring: { uniformSpineLinks: true },
     scalableUnitGpus: 576,
     planes: 1,
     reference: {
@@ -117,6 +123,7 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     templateId: 'std-eia-liquid-uqd-du',
     preset: 'eia-liquid-uqd',
     scaleOutSwitchId: 'generic-roce-400',
+    oversubscription: 1 / 1.16,
     sizes: [8, 128, 256, 512, 1024, 2048, 4096, 8192],
     reference: {
       title: 'AMD Instinct MI3XX Reference Design — Network Design Examples',
@@ -203,11 +210,12 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   project.network.scaleOut = {
     ...project.network.scaleOut,
     switchCatalogId: scaleOutSwitch.id,
+    ...(example.closWiring ? {closWiring: {...example.closWiring}} : {}),
     fabric: scaleOutSwitch.switch!.fabric,
     spinePlacement: 'central-end',
     separateRoom: false,
     ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
-    ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
+    ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??example.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
     accessPlacement: example.accessPlacement === 'rack-top' ? 'rack-top' : 'reference',
     ...(example.oversubscription ? { oversubscription: example.oversubscription } : {}),
   };
@@ -241,7 +249,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const template = findLayoutTemplate(example.templateId)!;
   const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;
   const singleNetworkPod=!!podRacks&&sizing.racks===podRacks&&podRacks>1;
-  const rowsPerPod = sizing.racks===1 || (podRacks&&!singleNetworkPod) ? 1 : 2;
+  const rowsPerPod = racksPerSU===1 || sizing.racks===1 || (podRacks&&!singleNetworkPod) ? 1 : 2;
   const racksPerRow = racksPerSU ? Math.ceil(racksPerSU/rowsPerPod) : id==='mi355x-fse'?Math.min(8,sizing.racks/2):podRacks ? Math.ceil(Math.min(sizing.racks, podRacks)/rowsPerPod)
     : [12, 9, 8, 6, 4, 3, 2, 1].find((n) => sizing.racks % (rowsPerPod * n) === 0)!;
   const result = withCatalog(resolveCatalog(project),()=>autoSizeHall(project, hall.id, {
@@ -273,7 +281,6 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     if(standby.length)project.cooling.tcsReserveCdusPerLoop=standby.length;
     const pumpSpeedPct=id==='helios-mi455x'?(cluster?.planes===8?55:34)
       :id.startsWith('mi355x')?(sizing.racks===1?40:46)
-      :id==='gb300-nvl72'&&gpuCount===144?62
       :id==='vr-nvl72-xdr'&&(gpuCount===2304||gpuCount===10368)?58
       :sizing.racks===1?65:60;
     if(id==='mi355x-ese'||id==='mi355x-fse'||id==='mi355x'&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;
@@ -284,7 +291,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   project.standards = inferProfile(project);
   if(racksPerSU || example.companionRack){
     const plan=scalableUnitDraft(project,hall.id);
-    const vendorBom=id==='dgx-b300'?DGX_B300_PUBLIC_ONE_SU:id==='gb300-superpod'?gb300ReferenceBom(sizing.scalableUnits!):undefined;
+    const vendorBom=id==='dgx-b300'?b300ReferenceBom(sizing.scalableUnits!):id==='gb300-superpod'?gb300ReferenceBom(sizing.scalableUnits!):undefined;
     const services = example.companionRack ? {
       storage: { ...plan.services.storage, perUnit: storageRacks, shared: 0 },
       cpu: { ...plan.services.cpu, perUnit: 1, shared: 0 },

@@ -9,6 +9,7 @@ import {
   catalogAliasTarget,
   RETIRED_HELIOS_RACK_TOP_ID,
 } from '../catalog/aliases.ts';
+import { wiringForDesign } from './referenceWiring.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { platformRackClass } from '../layout/templates/index.ts';
@@ -38,6 +39,15 @@ export function upgradeProject(p: Project): Project {
   if(Object.hasOwn(sampleNames,p.name))patch({name:sampleNames[p.name]});
   if(p.site.name==='MIRAE Compute Campus')patch({site:{...p.site,name:'MI355X cluster'}});
   if(p.facilitySpaces?.some(s=>s.building==='MIRAE 01'))patch({facilitySpaces:p.facilitySpaces.map(s=>s.building==='MIRAE 01'?{...s,building:'Building 1'}:s)});
+
+  const old = p.network?.scaleOut;
+  if (old && !old.closWiring) {
+    const closWiring = wiringForDesign(old);
+    if (old.referenceDesign || Object.keys(closWiring).length) {
+      const {referenceDesign: _oldDesign, ...scaleOut} = old;
+      patch({network: {...p.network, scaleOut: {...scaleOut, closWiring}}});
+    }
+  }
 
   const heliosRackId = catalogAliasTarget(RETIRED_HELIOS_RACK_TOP_ID)!;
   if (p.equipment.some(e => e.catalogId === RETIRED_HELIOS_RACK_TOP_ID)) {

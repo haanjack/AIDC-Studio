@@ -1,5 +1,10 @@
 // Network panel — Korean UI strings (stream T2). Keys prefixed 'network.'.
 const ko: Record<string, string> = {
+  'network.fabric.closWiring': 'Clos 배선 규칙',
+  'network.fabric.uniformSpines': '각 리프에서 모든 스파인으로 같은 수의 링크 연결 (2계층)',
+  'network.fabric.demandUplinks': '사용 중인 다운링크에 맞춰 업링크 수 계산',
+  'network.fabric.spineGroup': '스파인 증설 단위 (대, 2계층)',
+  'network.fabric.rackGroup': '리프 그룹당 랙 수 (0이면 배치된 팟 기준)',
   'network.fabric.physicalPlanes': '독립 네트워크 평면 수',
   'network.fabric.physicalPlanesHint': '평면마다 전용 NIC 채널·스위치·케이블을 배정합니다. NIC 채널 수가 평면 수로 나누어져야 합니다.',
   'network.fabric.planesPerNic':'NIC당 분할 평면 수',
