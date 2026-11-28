@@ -1,5 +1,5 @@
 {
-  "input": "73deb9bfaf21fbbf410fdc5ffa8c90cb545931aa8946e332667436528432471c",
+  "input": "8936c61986d5ca936de59d38852c38d04de8ab828dc6267b435983c9eeedfa39",
   "structure": {
     "number": "311-H1-C1",
     "kind": "elevation",
@@ -20,7 +20,7 @@
       "containment-roof": 9,
       "busway-a": 2,
       "busway-b": 2,
-      "tray-t1": 2,
+      "tray-t1": 3,
       "cdu-crah": 2,
       "containment-doors": 9,
       "slab": 1,

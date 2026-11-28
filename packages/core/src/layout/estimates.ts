@@ -1,3 +1,4 @@
+import { referenceSpineCount, usesEnterpriseLeafPairs } from '../planning/vendorSuBom.ts';
 import { getCatalogItem } from '../catalog/catalog.ts';
 import { breakoutFactor, nicPlaneCount, physicalPlaneCount, railsForDomain, sizeFabricFromCounts } from '../engines/radix.ts';
 import type { CatalogItem } from '../model/types.ts';
@@ -32,7 +33,7 @@ export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscrip
 }
 
 /** Spine + core switches for `pods` pods of `endpointsPerPod` endpoint ports (auto tiers; engines/radix.ts). */
-export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
+export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false, referenceDesign?: 'dgx-b300' | 'gb300-superpod'): { spines: number; cores: number; tiers: 1 | 2 | 3; leaves: number } {
   const planes = physicalPlaneCount(planeCount);
   const b = nicPlaneCount(planesPerNic), spineK = spineSw.switch?.ports ?? sw.switch?.ports ?? 64;
   const k = sw.switch?.ports ?? 64;
@@ -40,12 +41,21 @@ export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: Cata
   const rails = rackLocal ? 1 : Math.max(1, Math.floor((c ? (c.railsPerNode && c.railsPerNode > 0 ? c.railsPerNode : railsForDomain(c.scaleUp.domainSize)) : 1) * b / planes));
   const breakout = c ? breakoutFactor(c.scaleOutPortGbps / b, sw.switch?.portGbps ?? c.scaleOutPortGbps) : 1;
   let r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout });
+  if (usesEnterpriseLeafPairs(sw.id, planes, b, rackLocal, oversubscription)) {
+    // Four rail leaves share each pair of 72-GPU SUs, with 36 active downlinks
+    // and 36 uplinks per leaf. Each plane uses an even number of spines.
+    const groups = Math.ceil(endpointsPerPod * pods / 144);
+    r = sizeFabricFromCounts({ portsPerPod: 144, pods: groups, rails: 4, k: 72, spineK, oversubscription });
+    r.spines = 2 * Math.ceil(r.spines / 2);
+  }
   if (joined && r.tiers >= 2) {
     // joined cluster (DECISIONS-v2-2 F2): the hall's top tier keeps one uplink per downlink toward the inter-hall super-spines (1:1),
     // the same reserve engines/network.ts analyzeScope passes as radix extraSpinePorts (2-tier: L·u, 3-tier: spines·⌊k/2⌋)
     const reserve = r.tiers === 3 ? r.spines * Math.floor(k / 2) : r.leaves * r.upPerLeaf;
     r = sizeFabricFromCounts({ portsPerPod: endpointsPerPod * b / planes, pods, rails, k, spineK, oversubscription, breakout, extraSpinePorts: reserve, tiers: r.tiers as 2 | 3 });
   }
+  if (r.tiers === 2 && planes === 1 && !rackLocal && spineSw.id === sw.id)
+    r.spines = Math.max(r.spines, referenceSpineCount(referenceDesign, endpointsPerPod * pods, sw.id));
   return { spines: r.spines * planes, cores: r.cores * planes, tiers: r.tiers, leaves: r.leaves * planes };
 }
 

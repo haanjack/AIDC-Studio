@@ -1,15 +1,15 @@
 {
-  "note": "Canonical NVIDIA vendor sample with shared TP/EP serving workers and a memory-valid DeepSeek-style TP8/EP8 inference topology (2026-09-17). projectSha is sha256 of JSON.stringify(project without createdAt/updatedAt) with name = legacyName.",
+  "note": "Canonical NVIDIA vendor sample with shared TP/EP serving workers and a memory-valid DeepSeek-style TP8/EP8 inference topology (2026-09-17). projectSha is sha256 of JSON.stringify(project without createdAt/updatedAt) with name = legacyName. Includes ten generated perimeter management tray branches (2026-11-28).",
   "name": "NVIDIA reference",
   "legacyName": "Reference AI Factory — GB300 NVL72",
   "id": "ref-gb300-hall",
-  "projectSha": "2d836084a1e41c5202b7ca66afd032e12100019ddf16804d288f616ad8f4f3f0",
+  "projectSha": "406535a012b83cf626eb9e8f8bb50da87a57d05eb161308ecdb451743e2e77b0",
   "pods": 6,
   "equipment": 157,
   "gpus": 6912,
   "racks": 135,
   "itKW": 12875.582,
   "pue": 1.14249,
-  "capexUSD": 561746828,
+  "capexUSD": 561746847,
   "issues": []
 }

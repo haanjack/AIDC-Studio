@@ -147,6 +147,8 @@ export interface NetworkSwitchSpec {
   uplinkPorts?: number;
   /** Nominal speed of dedicated uplinks; access ports retain `portGbps`. Optional for legacy catalogs. */
   uplinkPortGbps?: number;
+  /** Number of logical switch ports per physical pluggable cage in this port mode. */
+  portsPerCage?: number;
 }
 
 /** Network adapter (category 'nic') — used by the node → rack composer and the BOM, never placed on the floor. */
@@ -878,6 +880,8 @@ export interface ScaleOutNetwork {
   planesPerNic?: number;
   /** Optional larger-radix spine, using the same logical link speed as the leaves. */
   spineSwitchCatalogId?: string;
+  /** Published compute spine population for this reference's full SUs. */
+  referenceDesign?: 'dgx-b300' | 'gb300-superpod';
   fabric: FabricTech;
   topology: FabricTopology;
   /** 'auto' picks the minimum tiers that satisfy the endpoint count */

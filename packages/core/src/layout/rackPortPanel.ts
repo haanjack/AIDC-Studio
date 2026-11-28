@@ -42,14 +42,14 @@ function managedCopperPorts(device:RackDevice,count:number,uplinks:number,uplink
 export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(id:string)=>CatalogItem|undefined=()=>undefined){
  const ports:DeviceFacePort[]=[],slot=device.slot,component=slot.catalogId?lookup(slot.catalogId):undefined;
  if(device.kind==='network'&&slot.ports){
-  const form=formFor(component?.switch?.portGbps??100,component?.model),cols=['rj45','sfp'].includes(form)?24:16;
+  const form=formFor((component?.switch?.portGbps??100)*(component?.switch?.portsPerCage??1),component?.model),cols=['rj45','sfp'].includes(form)?24:16;
   if(slot.fabricKey==='oob'&&form==='rj45'&&slot.ports<=48){
    const count=component?.switch?.uplinkPorts??0,speed=component?.switch?.uplinkPortGbps;
    const validSpeed=speed!==undefined&&Number.isFinite(speed)&&speed>0?speed:undefined;
    const separate=Number.isSafeInteger(count)&&count>=0?managedCopperPorts(device,slot.ports,count,validSpeed!==undefined?formFor(validSpeed):'pluggable',validSpeed):undefined;
    if(separate)return {profile:'switch-bank' as const,ports:separate,bands:[],chassis:'managed-copper/1' as const,chassisCooling:undefined};
   }
-  const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows,lanes=Math.max(1,Math.ceil(slot.ports/capacity)),cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
+  const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows,lanes=component?.switch?.portsPerCage??Math.max(1,Math.ceil(slot.ports/capacity)),cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
   for(let p=1;p<=slot.ports;p++){const cage=Math.floor((p-1)/lanes),pos=rackPortLayout(device.widthM,device.heightM,[],`P${cage+1}`,cages,cols);
    ports.push({name:`P${p}`,role:(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole,form,x:hasMgmt?pos.x*.90-device.widthM*.035:pos.x,z:pos.z-(device.heightM>=.07?.003:.002),...opening,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});
   }

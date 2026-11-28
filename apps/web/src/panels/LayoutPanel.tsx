@@ -807,7 +807,7 @@ export function LayoutPanel() {
                 <SelectField label={t('layout.field.scaleOutSwitch')} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId} options={catalogOptions(['switch'])} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
                   hint={fabricSw?.kept ? <span data-switch-hint style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{t('autosize.form.switchInherited', { halls: fabricSw.halls.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ') })}</span> : undefined} />
               </div>
-              <NumberField label={<Term id="oversubscription">{t('layout.field.oversubscription')}</Term>} step={0.5} min={1} value={form.template.oversubscription} onChange={(v) => setT({ oversubscription: v })} unit=": 1" />
+              <NumberField label={<Term id="oversubscription">{t('layout.field.oversubscription')}</Term>} step={0.01} min={0.1} value={form.template.oversubscription} onChange={(v) => setT({ oversubscription: v })} unit=": 1" />
               <NumberField label={t('layout.field.podsPerWave')} min={1} value={form.podsPerWave} onChange={(v) => setForm({ ...form, podsPerWave: Math.round(v) })} />
               <NumberField label={t('layout.field.waveStart')} min={1} value={form.waveStart} onChange={(v) => setForm({ ...form, waveStart: Math.round(v) })} />
               <NumberField label={t('layout.field.margin')} unit="m" step={0.1} value={form.marginM} onChange={(v) => setForm({ ...form, marginM: v })} />

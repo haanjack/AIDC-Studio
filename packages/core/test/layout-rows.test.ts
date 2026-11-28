@@ -62,7 +62,7 @@ describe('rows, trays and busways of the reference hall', () => {
     expect(trays.every((t) => polylineInside(t.points, hall))).toBe(true);
     // row → main drops, one per row (rack drops are drawn by the viewer); T1b junction drops / lead-ins join main trays to the rows they pass over
     expect(trays.filter((t) => t.kind === 'drop' && t.id.endsWith('-main')).length).toBe(rows.length);
-    expect(trays.filter((t) => t.kind === 'drop' && !t.id.endsWith('-main')).every((t) => /-(x|lead)-[xy]\d+$/.test(t.id))).toBe(true);
+    expect(trays.filter((t) => t.kind === 'drop' && !t.id.endsWith('-main') && !t.id.startsWith('tray-mgmt-')).every((t) => /-(x|lead)-[xy]\d+$/.test(t.id))).toBe(true);
     // identical to what the generator stored on the project
     expect(project.trays!.map((t) => t.id)).toEqual(trays.map((t) => t.id));
   });

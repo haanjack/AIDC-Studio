@@ -209,7 +209,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const wavePods = project.schedule.waves.map((w) => w.podIds.filter((p) => isComputePod(p) && hallPods.has(p)).length).filter((n) => n > 0);
   const n = project.network;
   const fabrics: FabricOptions = {
-    scaleOut: { planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId, accessPlacement: n.scaleOut.accessPlacement },
+    scaleOut: { referenceDesign: n.scaleOut.referenceDesign, planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId, accessPlacement: n.scaleOut.accessPlacement },
     frontend: { enabled: n.frontend.enabled, switchCatalogId: n.frontend.switchCatalogId, oversubscription: n.frontend.oversubscription },
     storage: { enabled: n.storage.enabled, switchCatalogId: n.storage.switchCatalogId, oversubscription: n.storage.oversubscription },
     oob: { enabled: n.oob.enabled, switchCatalogId: n.oob.switchCatalogId },

@@ -1,3 +1,4 @@
+import { referenceSpineCount, usesEnterpriseLeafPairs } from '../planning/vendorSuBom.ts';
 import { applyExpertCabling } from './cabling.ts';
 import { prepareWorkloadPools } from './workloadScope.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
@@ -351,7 +352,7 @@ type Role = 'leaf' | 'spine' | 'core';
 
 const RACK_KW_CAPACITY = 35;
 const OOB_UPLINKS_PER_LEAF = 2;
-const OOB_UPLINK_GBPS = 100;
+
 const TOR_KW_CAPACITY = 6;
 
 /** HGX-type compute rack: multiple nodes whose scale-up domain is the node itself (NVL72-class racks are not). */
@@ -460,6 +461,7 @@ interface SizeOpts {
   endpointsByPod: Map<string, EndpointLinks[]>;
   rails: number;
   extraSpinePorts?: number;
+  enterprise?: boolean;
   /** 'ddc' → DriveNets NCP/NCF sizing; default 'clos' (also inferred from the fabric) */
   kind?: 'clos' | 'ddc';
 }
@@ -469,7 +471,7 @@ export function sizeFabric(o: SizeOpts): FabricPlan {
   const k = o.sw.switch?.ports ?? 64;
   const swGbps = o.sw.switch?.portGbps ?? 400;
   const mgmt = o.sw.switch?.role === 'mgmt';
-  const os = Math.max(1, o.oversubscription);
+  const os = o.oversubscription > 0 && Number.isFinite(o.oversubscription) ? o.oversubscription : 1;
   const extra = o.extraSpinePorts ?? 0;
   const notes: string[] = [];
   // per-pod switch-port demand (breakout already applied by endpointLinks); pods with no ports get no leaves
@@ -526,12 +528,13 @@ export function sizeFabric(o: SizeOpts): FabricPlan {
     return { ...base, leavesByPod, downPerLeaf: perNcp, upPerLeaf: fabricPorts, leaves, spines: leaves > 1 ? ncf : 0, cores: 0, tiers: leaves > 1 ? 2 : 1, feasible, extrapolated: !ddc.withinRA };
   }
   // shared radix math (engines/radix.ts) — the layout generator uses the same functions
-  const r = sizeFabricFromPodPorts({ switchPortsByPod: podPorts, rails: o.rails, k, spineK: o.spineSw?.switch?.ports, oversubscription: os, extraSpinePorts: extra, tiers: o.tiers, mgmt });
+  const r = sizeFabricFromPodPorts({ switchPortsByPod: podPorts, rails: o.rails, k: o.enterprise ? 72 : k, spineK: o.spineSw?.switch?.ports ?? k, oversubscription: os, extraSpinePorts: extra, tiers: o.tiers, mgmt });
   // A compact, single-leaf frontend may fill its endpoint lanes. OOB uplinks still need an
   // aggregation target; merging service racks into the compute pod must not drop those links.
   if(!mgmt&&r.leaves===1&&extra>r.downPerLeaf-podPorts.reduce((a,b)=>a+b,0)+1e-9){
     r.tiers=2;r.spines=Math.ceil((r.upPerLeaf+extra)/(o.spineSw?.switch?.ports??k));
   }
+  if (o.enterprise && r.tiers === 2) r.spines = 2 * Math.ceil(r.spines / 2);
   const leavesByPod = new Map<string, number>();
   podKeys.forEach((pod, i) => leavesByPod.set(pod, r.leavesByPod[i]));
   const { downPerLeaf: d, upPerLeaf: u, leaves: L, spines, cores, tiers, feasible } = r;
@@ -564,7 +567,7 @@ function fabricAnalysis(plan: FabricPlan, name: string): FabricAnalysis {
     tiers,
     switchCatalogId: plan.sw.id,
     totalSwitches: total,
-    bisectionGbps: (plan.links * plan.linkGbps) / (2 * plan.oversubscription),
+    bisectionGbps: (plan.links * plan.linkGbps) / (2 * Math.max(1, plan.oversubscription)),
     oversubscription: plan.oversubscription,
     // DDC behaves as one distributed chassis (cells sprayed NCP → NCF → NCP): report a single logical hop
     maxHops: plan.kind === 'ddc' ? 1 : plan.tiers === 1 ? 1 : plan.tiers === 2 ? 3 : 5,
@@ -949,7 +952,7 @@ export function commEfficiency(plan: Pick<FabricPlan, 'fabric' | 'topology' | 'o
   const tech = FABRIC_TECH_FACTOR[plan.fabric] ?? 0.8;
   const topo = plan.topology === 'rail-optimized' ? 1 : plan.topology === 'fat-tree' ? 0.98 : 0.96;
   const alpha = plan.topology === 'rail-optimized' ? 0.2 : 0.35;
-  const oversub = plan.kind === 'ddc' ? 1 : 1 / (1 + alpha * (plan.oversubscription - 1));
+  const oversub = plan.kind === 'ddc' ? 1 : 1 / (1 + alpha * Math.max(0, plan.oversubscription - 1));
   const hops = plan.kind === 'ddc' ? 1 : plan.tiers === 1 ? 1 : plan.tiers === 2 ? 3 : 5;
   const hopF = 1 - 0.01 * Math.max(0, hops - 3);
   const speed = nicGbps > 0 ? Math.min(1, (plan.linkGbps * lanes) / nicGbps) : 1;
@@ -1021,6 +1024,16 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
 
   const soSw = resolveSwitch(so.switchCatalogId, so.fabric);
   const scaleOutEndpoints = direct || scope.skipScaleOut ? new Map<string, EndpointLinks[]>() : collectEndpoints(ctx, 'scale-out', soSw.switch?.portGbps ?? 800, planes);
+  const enterprise = so.topology === 'rail-optimized'
+    && usesEnterpriseLeafPairs(soSw.id, planes, nicPlaneCount(so.planesPerNic), localScaleOut, so.oversubscription);
+  if (enterprise) {
+    const racks = [...scaleOutEndpoints.values()].flat().sort((a,b) => a.rack.e.tag.localeCompare(b.rack.e.tag, undefined, { numeric: true }));
+    scaleOutEndpoints.clear();
+    for (let i = 0; i < racks.length; i += 2) {
+      const key = podKey(racks[i].rack.e);
+      scaleOutEndpoints.set(key, [...(scaleOutEndpoints.get(key) ?? []), ...racks.slice(i, i + 2)]);
+    }
+  }
   if (localScaleOut) {
     const endpoints = [...scaleOutEndpoints.values()].flat();
     scaleOutEndpoints.clear();
@@ -1040,7 +1053,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     tiers: so.tiers,
     topology: localScaleOut ? 'leaf-spine' : so.topology,
     endpointsByPod: scaleOutEndpoints,
-    rails: localScaleOut ? 1 : rails,
+    rails: localScaleOut ? 1 : rails, enterprise,
   };
   const soPlans = Array.from({ length: planes }, (_, index) => {
     let plan = sizeFabric(soOpts);
@@ -1051,6 +1064,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       plan = sizeFabric({ ...soOpts, tiers: plan.tiers as 2 | 3, extraSpinePorts: reserve });
       plan.notes.push(`Joined cluster: ${plan.tiers === 3 ? 'cores' : 'spines'} reserve ${Math.floor(k / 2)} of ${k} ports as uplinks to the inter-hall super-spines (${reserve} extra ports).`);
     }
+    if (planes === 1 && plan.tiers === 2 && !localScaleOut && so.topology === 'rail-optimized' && (!soSpineSw || soSpineSw.id === soSw.id))
+      plan.spines = Math.max(plan.spines, referenceSpineCount(so.referenceDesign, plan.links, soSw.id));
     if (planes > 1) { plan.plane = index + 1; plan.label += ` · Plane ${index + 1}/${planes}`; }
     tagPlan(plan, scope.soSuffix);
     notes.push(...plan.notes);
@@ -1067,6 +1082,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const feSw = resolveSwitch(net.frontend.switchCatalogId, net.frontend.fabric);
   const feEndpoints = net.frontend.enabled ? collectEndpoints(ctx, 'frontend', feSw.switch?.portGbps ?? 400) : new Map<string, EndpointLinks[]>();
   const oobSw = resolveSwitch(net.oob.switchCatalogId, net.oob.fabric);
+  const oobUplinkGbps = Math.min(oobSw.switch?.uplinkPortGbps ?? 100, feSw.switch?.portGbps ?? 400);
+  const oobUplinks = Math.min(OOB_UPLINKS_PER_LEAF, oobSw.switch?.uplinkPorts ?? OOB_UPLINKS_PER_LEAF);
 
   // OOB endpoints: BMC ports of IT racks, facility controllers, and every switch's management port.
   const oobBase = new Map<string, EndpointLinks[]>();
@@ -1109,7 +1126,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         endpointsByPod: feEndpoints,
         rails: 1,
         kind: 'clos',
-        extraSpinePorts: Math.ceil((oobLeavesEst * OOB_UPLINKS_PER_LEAF * OOB_UPLINK_GBPS) / (feSw.switch?.portGbps ?? 400)),
+        extraSpinePorts: Math.ceil((oobLeavesEst * oobUplinks * oobUplinkGbps) / (feSw.switch?.portGbps ?? 400)),
       })
     : undefined;
   tagPlan(stPlan, scope.auxSuffix);
@@ -1487,7 +1504,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     const onLeaves = spineTargets.length === 0;
     const targets = onLeaves ? hostsWith(fePlan, 'leaf') : spineTargets;
     // on front-end leaves only the downlink lanes the endpoints left free are available (100G lanes of a feSw port)
-    const lanesPerPort = Math.max(1, Math.round((fePlan.sw.switch?.portGbps ?? 400) / OOB_UPLINK_GBPS));
+    const lanesPerPort = Math.max(1, Math.round((fePlan.sw.switch?.portGbps ?? 400) / oobUplinkGbps));
     const usedDown = new Map<string, number>();
     for (const r of runs.values()) if (r.tier === 'endpoint-leaf' && r.fabricKey === 'frontend') usedDown.set(r.toId, (usedDown.get(r.toId) ?? 0) + (r.count * (r.speedGbps ?? 0)) / (fePlan.sw.switch?.portGbps ?? 400));
     const leafRoom = targets.map((t) => (onLeaves ? Math.max(0, Math.floor((t.n * fePlan.downPerLeaf - (usedDown.get(t.h.rack.e.id) ?? 0)) * lanesPerPort + 1e-9)) : Infinity));
@@ -1502,12 +1519,12 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     const feSpineDown = fePlan.kind === 'ddc' ? feSpineSw.switch?.ports ?? NCF_PORTS : fePlan.tiers === 3 ? Math.floor(feLeafK / 2) : feLeafK;
     const spineUsed = new Map<string, number>();
     if (!onLeaves) for (const r of runs.values()) if (r.tier === 'leaf-spine' && r.fabricKey === 'frontend') spineUsed.set(r.toId, (spineUsed.get(r.toId) ?? 0) + (r.count * (r.speedGbps ?? 0)) / feSpineGbps);
-    const spineLanes = Math.max(1, Math.round(feSpineGbps / OOB_UPLINK_GBPS));
+    const spineLanes = Math.max(1, Math.round(feSpineGbps / oobUplinkGbps));
     const spineRoom = onLeaves ? [] : targets.map((t) => Math.max(0, Math.floor((t.n * feSpineDown - (spineUsed.get(t.h.rack.e.id) ?? 0)) * spineLanes + 1e-9)));
     const spillHosts = onLeaves ? [] : hostsWith(fePlan, 'leaf').filter((l) => !targets.some((t) => t.h === l.h));
     const spillRoom = spillHosts.map((l) => Math.max(0, Math.floor((l.n * fePlan.downPerLeaf - (usedDown.get(l.h.rack.e.id) ?? 0)) * lanesPerPort + 1e-9)));
     for (const oh of hostsWith(oobPlan, 'leaf')) {
-      const want = oh.n * OOB_UPLINKS_PER_LEAF;
+      const want = oh.n * oobUplinks;
       if (!targets.length) {
         unconnected += want;
         continue;
@@ -1515,7 +1532,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       if (onLeaves) {
         const shares = allocateByCapacity(want, leafRoom);
         unconnected += want - shares.reduce((s, v) => s + v, 0);
-        targets.forEach((t, i) => addRun(oobPlan, 'uplink', oh.h.rack, t.h.rack, OOB_UPLINK_GBPS, shares[i]));
+        targets.forEach((t, i) => addRun(oobPlan, 'uplink', oh.h.rack, t.h.rack, oobUplinkGbps, shares[i]));
         continue;
       }
       let shares = distribute(want, targets.map((t) => t.n));
@@ -1524,13 +1541,13 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         shares = allocateByCapacity(want, spineRoom);
         const rest = want - shares.reduce((s, v) => s + v, 0);
         const spill = rest > 0 ? allocateByCapacity(rest, spillRoom) : spillHosts.map(() => 0);
-        spillHosts.forEach((l, i) => addRun(oobPlan, 'uplink', oh.h.rack, l.h.rack, OOB_UPLINK_GBPS, spill[i]));
+        spillHosts.forEach((l, i) => addRun(oobPlan, 'uplink', oh.h.rack, l.h.rack, oobUplinkGbps, spill[i]));
         // what fits nowhere stays on the spines in the old proportions (as before this fix: unresolved schedule ends, no new issue)
         const left = rest - spill.reduce((s, v) => s + v, 0);
         if (left > 0) oobUnterminated += left;
         if (left > 0) distribute(left, targets.map((t) => t.n)).forEach((v, i) => (shares[i] += v));
       }
-      targets.forEach((t, i) => addRun(oobPlan, 'uplink', oh.h.rack, t.h.rack, OOB_UPLINK_GBPS, shares[i]));
+      targets.forEach((t, i) => addRun(oobPlan, 'uplink', oh.h.rack, t.h.rack, oobUplinkGbps, shares[i]));
     }
   }
 

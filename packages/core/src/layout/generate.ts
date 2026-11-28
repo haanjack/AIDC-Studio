@@ -104,7 +104,7 @@ export interface ServicesRow {
 
 /** Aux-fabric switches the network engine will size (defaults: generic Ethernet classes, see DEFAULT_FABRICS). */
 export interface FabricOptions {
-  scaleOut?: { planes: number; planesPerNic?: number; spineSwitchCatalogId?: string; accessPlacement?: ScaleOutNetwork['accessPlacement'] };
+  scaleOut?: { referenceDesign?: ScaleOutNetwork['referenceDesign']; planes: number; planesPerNic?: number; spineSwitchCatalogId?: string; accessPlacement?: ScaleOutNetwork['accessPlacement'] };
   frontend?: { enabled: boolean; switchCatalogId: string; oversubscription: number };
   storage?: { enabled: boolean; switchCatalogId: string; oversubscription: number };
   oob?: { enabled: boolean; switchCatalogId: string };
@@ -441,7 +441,7 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
   // scale-out spines / cores (auto tiers)
   const soSw = findCatalogItem(fabrics.scaleOut?.spineSwitchCatalogId ?? '') ?? s.sw;
   const localScaleOut = fabrics.scaleOut?.accessPlacement === 'rack-top' && s.sw.switch?.fabric !== 'drivenets-fse';
-  const so = s.endpoints > 0 ? spineSwitchesFor(localScaleOut ? s.endpoints / s.racks : s.endpoints, localScaleOut ? pods * s.racks : pods, s.sw, t.oversubscription, s.gpu, joinedCluster, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, soSw, localScaleOut) : { spines: 0, cores: 0, tiers: 1 as const, leaves: 0 };
+  const so = s.endpoints > 0 ? spineSwitchesFor(localScaleOut ? s.endpoints / s.racks : s.endpoints, localScaleOut ? pods * s.racks : pods, s.sw, t.oversubscription, s.gpu, joinedCluster, fabrics.scaleOut?.planes, fabrics.scaleOut?.planesPerNic, soSw, localScaleOut, fabrics.scaleOut?.referenceDesign) : { spines: 0, cores: 0, tiers: 1 as const, leaves: 0 };
   const soRacks = Math.ceil(rackFraction(soSw, so.spines + so.cores, netRack) - 1e-9);
 
   const svcRacks = services.installedSupport?.map(({ catalogId, count }) => ({ item: getCatalogItem(catalogId), n: count }))
@@ -457,7 +457,7 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
   const switchesEst = so.leaves + so.spines + so.cores + pods * (fePod.leaves + stPod.leaves) + feSvc.leaves + stSvc.leaves + 8;
   const oobLeavesEst = oob.enabled ? Math.ceil((oobBase + switchesEst) / (oobSw.switch?.ports ?? 48)) : 0;
   const feGbps = feSw.switch?.portGbps ?? 400;
-  const extraSpinePorts = Math.ceil((oobLeavesEst * 2 * 100) / feGbps);
+  const extraSpinePorts = Math.ceil((oobLeavesEst * Math.min(2, oobSw.switch?.uplinkPorts ?? 2) * Math.min(oobSw.switch?.uplinkPortGbps ?? 100, feGbps)) / feGbps);
 
   const upper = (sw: CatalogItem, portsByPod: number[], os: number, extra = 0) =>
     sizeFabricFromPodPorts({ switchPortsByPod: portsByPod, rails: 1, k: sw.switch?.ports ?? 64, oversubscription: os, extraSpinePorts: extra, tiers: 'auto' });

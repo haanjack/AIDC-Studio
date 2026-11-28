@@ -63,8 +63,8 @@ export interface FabricCountOpts {
 
 /** Leaf port split for radix k and oversubscription o. */
 export function leafPortSplit(k: number, oversubscription: number, mgmt = false): { downPerLeaf: number; upPerLeaf: number } {
-  const os = Math.max(1, oversubscription);
-  const d = mgmt ? k : Math.floor((k * os) / (os + 1));
+  const os = oversubscription > 0 && Number.isFinite(oversubscription) ? oversubscription : 1;
+  const d = mgmt ? k : Math.max(1, Math.floor((k * os) / (os + 1)));
   return { downPerLeaf: d, upPerLeaf: mgmt ? 0 : k - d };
 }
 
@@ -103,9 +103,14 @@ export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto
  * Used by engines/network.ts where pods carry different endpoint counts.
  */
 export function sizeFabricFromPodPorts(o: { switchPortsByPod: readonly number[]; rails: number; k: number; spineK?: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
-  const { downPerLeaf, upPerLeaf } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
+  const { downPerLeaf, upPerLeaf: availableUplinks } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
   const leavesByPod = o.switchPortsByPod.map((ports) => leavesForPorts(ports, downPerLeaf, o.rails));
   const leaves = leavesByPod.reduce((s, v) => s + v, 0);
+  // For an undersubscribed fabric, provision headroom against the busiest
+  // populated leaf. Empty downlinks do not create additional traffic.
+  const busiest = o.switchPortsByPod.reduce((max, ports, i) => Math.max(max, Math.ceil(ports / (leavesByPod[i] || 1))), 0);
+  const upPerLeaf = o.oversubscription > 0 && o.oversubscription < 1
+    ? Math.min(availableUplinks, Math.ceil(busiest / o.oversubscription)) : availableUplinks;
   const upper = upperTiers(leaves, upPerLeaf, o.k, o.mgmt ? 1 : (o.tiers ?? 'auto'), o.extraSpinePorts ?? 0, o.spineK);
   const uniform = leavesByPod.length > 0 && leavesByPod.every((v) => v === leavesByPod[0]);
   return { downPerLeaf, upPerLeaf, leavesPerPod: uniform ? leavesByPod[0] : 0, leaves, leavesByPod, ...upper };
