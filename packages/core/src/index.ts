@@ -33,6 +33,7 @@ export { MI355X_DLC_DEFAULT_RACK } from './layout/samples/platforms.ts';
 export * from './engines/index.ts';
 export * from './engines/trainingBandwidth.ts';
 export * from './engines/storage.ts';
+export * from './engines/storageScenario.ts';
 // Power-budget solver: exported HERE and never from engines/index.ts — it imports layout/autosize.ts,
 // and layout already imports engines, so re-exporting it there would close an engines → layout → engines cycle.
 export * from './engines/powerBudget.ts';

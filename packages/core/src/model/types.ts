@@ -4,6 +4,7 @@ import type { FacilitySpace } from '../facility/spaces.ts';
 import type { FacilityEquipment } from '../facility/equipment.ts';
 import type { FacilityPlacement } from '../facility/placements.ts';
 import type { MonitoringRule } from '../operations/monitoring.ts';
+import type { StorageScenario } from '../engines/storageScenario.ts';
 /**
  * AIDC Studio — canonical domain model (the shared contract between all modules).
  *
@@ -1021,6 +1022,8 @@ export interface WorkloadBlueprint {
   id: Id;
   name: string;
   kind: WorkloadKind;
+  /** Storage traffic assumptions saved independently for each hall. */
+  storageScenarios?: { hallId: Id; input: StorageScenario }[];
   /** Defaults to the primary compute cluster for existing projects. */
   clusterId?: Id;
   computePoolId?: Id;

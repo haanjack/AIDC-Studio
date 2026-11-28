@@ -154,13 +154,24 @@ function effectiveKvTokens(seq: number, window?: number, globalInterval?: number
   return globalFraction * seq + (1 - globalFraction) * window;
 }
 
+/** Logical KV for a sequence, before sharding it across serving workers (decimal GB). */
+export function inferenceKvPayload(w: WorkloadBlueprint, tokens: number) {
+  const model = w.model;
+  const heads = Math.max(1, Math.round(model.numHeads ?? model.hiddenSize / 128));
+  const kvHeads = Math.max(1, Math.round(model.kvHeads ?? heads));
+  const headDim = model.headDim && model.headDim > 0 ? model.headDim : model.hiddenSize / heads;
+  const layers = model.layers * Math.min(1, Math.max(0, model.kvCacheLayerFraction ?? 1));
+  const bytes = PRECISION_BYTES[w.inference?.kvPrecision ?? 'fp8'];
+  const width = model.mla ? model.mla.dLatent + model.mla.dRope : 2 * kvHeads * headDim;
+  const tokenResidency = model.mla ? tokens : effectiveKvTokens(tokens, model.attentionWindow, model.globalLayerInterval);
+  return { gb: layers * width * bytes * tokenResidency / 1e9, tokenResidency, kvHeads };
+}
+
 function memoryAtTp(w: WorkloadBlueprint, stage: InferenceStage, topology: InferenceParallelism, tp: number) {
   const inf = w.inference!;
   const p = { ...normalizeInferenceParallelism(topology), tp };
   const weightPrecision = inf.weightPrecision ?? 'fp8';
-  const kvPrecision = inf.kvPrecision ?? 'fp8';
   const weightBytes = PRECISION_BYTES[weightPrecision];
-  const kvBytes = PRECISION_BYTES[kvPrecision];
   const totalWeightsGB = w.model.paramsB * weightBytes;
   // activeParams is the best available neutral proxy for shared/dense parameters; remaining MoE weights are EP-sharded.
   const sharedWeightsGB = Math.min(totalWeightsGB, w.model.activeParamsB * weightBytes);
@@ -171,20 +182,11 @@ function memoryAtTp(w: WorkloadBlueprint, stage: InferenceStage, topology: Infer
   const expertShard = w.model.moe ? Math.max(1, inferenceModelParallelGroupGpus(p) * p.pp) : modelShard;
   const weightGBPerGpu = WEIGHT_RUNTIME_FACTOR * (sharedWeightsGB / modelShard + expertWeightsGB / expertShard);
 
-  const heads = Math.max(1, Math.round(w.model.numHeads ?? w.model.hiddenSize / 128));
-  const kvHeads = Math.max(1, Math.round(w.model.kvHeads ?? heads));
-  const headDim = w.model.headDim && w.model.headDim > 0 ? w.model.headDim : w.model.hiddenSize / heads;
-  const kvLayerFraction = Math.min(1, Math.max(0, w.model.kvCacheLayerFraction ?? 1));
   const tokenResidencyRaw = stage === 'prefill' ? inf.inputTokens : inf.inputTokens + inf.outputTokens;
-  const tokenResidency = w.model.mla
-    ? tokenResidencyRaw
-    : effectiveKvTokens(tokenResidencyRaw, w.model.attentionWindow, w.model.globalLayerInterval);
-  const kvPerTokenGB = w.model.mla
-    ? (w.model.layers * kvLayerFraction * (w.model.mla.dLatent + w.model.mla.dRope) * kvBytes) / 1e9
-    : (2 * w.model.layers * kvLayerFraction * kvHeads * headDim * kvBytes) / 1e9;
+  const { gb, tokenResidency, kvHeads } = inferenceKvPayload(w, tokenResidencyRaw);
   // PP owns a layer subset, CP owns a sequence subset, and TP can shard at most the available KV heads/latent state.
   const kvTp = w.model.mla ? p.tp : Math.max(1, Math.min(p.tp, kvHeads));
-  const kvGBPerGpu = (kvPerTokenGB * tokenResidency) / Math.max(1, p.pp * p.cp * kvTp);
+  const kvGBPerGpu = gb / Math.max(1, p.pp * p.cp * kvTp);
   const totalGBPerGpu = weightGBPerGpu + kvGBPerGpu;
   return { weightGBPerGpu, kvGBPerGpu, totalGBPerGpu, tokenResidency };
 }
