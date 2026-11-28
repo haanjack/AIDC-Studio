@@ -163,7 +163,8 @@ const BUILTIN_CATALOG: CatalogItem[] = [
       gpuMemoryGB: 0, gpuFlopsPeak: 0,
     },
     cost: { capexUSD: 2_300_000, installHours: 30, leadTimeWeeks: 12 },
-    asset: { color: '#26435a' },
+    rackComposition: { nodeSpecId: 'node-storage-nvme-24' },
+    asset: { color: '#26435a', glb: 'generic_rack_afa_48u.glb', usd: 'usd/Generic/generic_rack_afa_48u.usda' },
     source: 'estimate', notes: 'Estimate. AIDC Studio planning archetype; capacity, power, airflow, mass and price are estimates, not datasheet values.',
   }),
   rack({

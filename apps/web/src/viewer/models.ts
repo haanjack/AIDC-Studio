@@ -336,7 +336,7 @@ export function modelUrl(item: CatalogItem, lod1 = false, base = '/assets/models
  * source of truth is the manifest allowlist (modelIndex.ts / allowedModelFiles in @aidc/core).
  */
 export const GENERATED_MODELS = new Set([
-  'generic_rack_eia48_dlc.glb', 'generic_rack_orv3_44ou_dlc.glb', 'generic_rack_orw_44ou_dlc.glb', 'generic_cdu_900x2122.glb', 'generic_cdu_1200x2400.glb',
+  'generic_rack_afa_48u.glb', 'generic_storage_nvme_24.glb', 'generic_rack_eia48_dlc.glb', 'generic_rack_orv3_44ou_dlc.glb', 'generic_rack_orw_44ou_dlc.glb', 'generic_cdu_900x2122.glb', 'generic_cdu_1200x2400.glb',
   'generic_crah_2515x1829.glb', 'generic_crah_3099x2388.glb', 'generic_crah_3050x3407.glb', 'generic_fanwall_3600x3000.glb',
 ]);
 

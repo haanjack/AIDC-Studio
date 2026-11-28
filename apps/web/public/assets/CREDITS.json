@@ -814,6 +814,102 @@
       "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
       "modified": true,
       "modifications": "Reoriented the exterior, translated materials to USD Preview Surface and compressed the OpenUSD crate"
+    },
+    {
+      "path": "models/generic_storage_nvme_24.glb",
+      "kind": "model",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "1d8f9d70eecb6bf1ccb99e2830f3b3a4668873726496d10d8c162d4f5becb1cb",
+      "bytes": 166628
+    },
+    {
+      "path": "models/generic_storage_nvme_24_lod1.glb",
+      "kind": "model-lod1",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "ffb0d2d3da8611dba5961125a6378eb19234ac1b912b616943af6437eb17e7e3",
+      "bytes": 60760
+    },
+    {
+      "path": "usd/Generic/generic_storage_nvme_24.usda",
+      "kind": "usda",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "94b98cab9942b6f04b67b82fbcd914536761f94f1c879fcabce895480420ad59",
+      "bytes": 62408
+    },
+    {
+      "path": "thumbs/generic_storage_nvme_24.png",
+      "kind": "thumbnail",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "d44c674d176d3b283b69e97cf0fe3d905acb60d3eb628a8bb23fb6a3a84344d6",
+      "bytes": 19127
+    },
+    {
+      "path": "models/generic_rack_afa_48u.glb",
+      "kind": "model",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "551df739a34d98b513aecef0dc1d014529da2776bb1bfaa2d45ea2499b702d7c",
+      "bytes": 208340
+    },
+    {
+      "path": "models/generic_rack_afa_48u_lod1.glb",
+      "kind": "model-lod1",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "dd8dd9cf4cefbac771d905473e4e647ca060ff6e9e52fda12d7241187999f874",
+      "bytes": 102472
+    },
+    {
+      "path": "usd/Generic/generic_rack_afa_48u.usda",
+      "kind": "usda",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "ed94320bd1bd3dc402d0ed4422759f234a3986af68ea925d653d82e3bfbe8b4d",
+      "bytes": 16574
+    },
+    {
+      "path": "thumbs/generic_rack_afa_48u.png",
+      "kind": "thumbnail",
+      "authors": [
+        "AIDC Studio"
+      ],
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "generated": true,
+      "sha256": "19e68b956f8a92ab402e28efa76c09072f11d0c07374786abc8c5a9424264c66",
+      "bytes": 30085
     }
   ],
   "note": "Provenance and licence of every file under apps/web/public/assets."

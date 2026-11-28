@@ -37,7 +37,8 @@ export const SERVICE_NODES: NodeSpec[] = [
   {
     id: 'node-storage-nvme-24', vendor: 'OEM', model: '2U 24-bay NVMe', name: 'Storage node (2U, 24 × 30 TB NVMe)', role: 'storage',
     description: 'Parallel-file-system storage node, 24 × 30.72 TB NVMe (737 TB raw), 2 × 400G storage fabric.',
-    rackUnits: 2, weightKg: 36,
+    // Generic 19-inch body; the mounting ears span 482.6 mm.
+    rackUnits: 2, chassisDims: { w: 0.445, d: 0.780, h: 0.087 }, weightKg: 36,
     power: { nameplateKW: 1.75, typicalKW: 1.3, idleKW: 0.8, peakKW: 1.9 },
     cooling: { kind: 'air', liquidFraction: 0, airflowM3s: 0.14, liquidFlowLpm: 0, maxInletC: 35 },
     cpu: { count: 2, model: 'x86 32C' }, memoryGB: 512, storageTB: 737, storageThroughputGBps: 8,

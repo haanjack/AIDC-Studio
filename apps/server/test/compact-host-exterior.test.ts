@@ -7,17 +7,18 @@ import {compactHostRelief} from '../../web/src/viewer/compactHostRelief.ts';
 const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
 const objects=(parts:{geometry:THREE.BufferGeometry}[])=>parts.map(p=>{const mesh=new THREE.Mesh(p.geometry,material);mesh.updateMatrixWorld();return mesh;});
 const lookup=findCatalogItem;
-for(const [id,count,ports]of [['cpu-rack-2s-20',20,{frontend:2,storage:0,oob:1}],['storage-rack-afa',8,{frontend:1,storage:2,oob:1}]] as const){
+for(const [id,count,ports]of [['cpu-rack-2s-20',20,{frontend:2,storage:0,oob:1}],['storage-rack-afa',8,{frontend:2,storage:2,oob:1}]] as const){
  const item=lookup(id)!,map=rackSlotMap(item,[],lookup),devices=rackDeviceLayout(item,map,lookup).devices.filter(d=>d.slot.nodeIndex!==undefined);
- it(`${id}: agrees on declared node count, 2U height and per-node port budget`,()=>{
+ it(`${id}: agrees on declared node count, 2U mounting space and physical ports`,()=>{
   expect(item.compute!.nodesPerRack).toBe(count);expect(devices).toHaveLength(count);
   for(const d of devices){
-   expect(d.heightM).toBeCloseTo(.0889,8);expect(d.slot.units).toBe(2);expect(d.widthM).toBe(.445);
+   expect(d.heightM).toBeCloseTo(id === 'storage-rack-afa' ? .087 : .0889,8);expect(d.slot.units).toBe(2);expect(d.widthM).toBe(.445);
    const panel=rackDevicePortPanel(item,d,lookup);expect(panel.chassis).toBe('compact-host/1');
    for(const [role,n]of Object.entries(ports))expect(panel.ports.filter(p=>p.role===role)).toHaveLength(n);
    for(const p of panel.ports){expect(p.face).toBe('rear');expect(Math.abs(p.x)+p.widthM/2).toBeLessThan(d.widthM/2-.003);expect(Math.abs(p.z)+p.heightM/2).toBeLessThan(d.heightM/2-.003);expect(rackDeviceSocket(d,p).y).toBeCloseTo(d.frontM-d.depthM-.001,10);}
   }
-  expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='frontend')).toHaveLength(item.compute!.frontendPorts);
+  expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='frontend')).toHaveLength(count*ports.frontend);
+  expect(item.compute!.frontendPorts).toBe(id==='storage-rack-afa'?8:count*ports.frontend);
   expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='storage')).toHaveLength(item.compute!.storagePorts);
  });
  for(const detailed of [false,true])it(`${id} / detail ${detailed}: leaves all assembled rear connector mouths open`,()=>{

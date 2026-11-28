@@ -236,8 +236,10 @@ export interface CatalogItem {
   cost: CostSpec;
   /** Rack units available (for network/mgmt racks). */
   rackUnits?: number;
-  /** Manufacturer rack population facts, when declared for a rack-scale system. */
+  /** Declared rack population for manufacturer systems and planning presets. */
   rackComposition?: {
+    /** Physical node mounted in each default storage slot. Rack totals describe wired capacity. */
+    nodeSpecId?: string;
     managementSwitches?: number;
     powerShelf?: { perBank: number; units: number; kw: number };
   };

@@ -441,6 +441,17 @@
       "license": "MIT (AIDC Studio original)"
     },
     {
+      "name": "generic_rack_afa_48u",
+      "file": "generic_rack_afa_48u.glb",
+      "lod1": "generic_rack_afa_48u_lod1.glb",
+      "sourceUsd": "usd/Generic/generic_rack_afa_48u.usda",
+      "generated": true,
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "source": "AIDC Studio parametric storage exterior",
+      "thumbnail": "thumbs/generic_rack_afa_48u.png"
+    },
+    {
       "name": "generic_rack_eia48_dlc",
       "file": "generic_rack_eia48_dlc.glb",
       "lod1": "generic_rack_eia48_dlc_lod1.glb",
@@ -682,6 +693,17 @@
       },
       "license": "MIT (AIDC Studio original)",
       "thumbnail": "thumbs/generic_rack_orw_44ou_dlc.png"
+    },
+    {
+      "name": "generic_storage_nvme_24",
+      "file": "generic_storage_nvme_24.glb",
+      "lod1": "generic_storage_nvme_24_lod1.glb",
+      "sourceUsd": "usd/Generic/generic_storage_nvme_24.usda",
+      "generated": true,
+      "license": "MIT (AIDC Studio original)",
+      "generator": "tools/asset-pipeline/storage_models.mjs",
+      "source": "AIDC Studio parametric storage exterior",
+      "thumbnail": "thumbs/generic_storage_nvme_24.png"
     }
   ],
   "referenceModels": [
@@ -720,7 +742,9 @@
     "generic_fanwall_3600x3000.glb": "thumbs/generic_fanwall_3600x3000.png",
     "generic_rack_eia48_dlc.glb": "thumbs/generic_rack_eia48_dlc.png",
     "generic_rack_orv3_44ou_dlc.glb": "thumbs/generic_rack_orv3_44ou_dlc.png",
-    "generic_rack_orw_44ou_dlc.glb": "thumbs/generic_rack_orw_44ou_dlc.png"
+    "generic_rack_orw_44ou_dlc.glb": "thumbs/generic_rack_orw_44ou_dlc.png",
+    "generic_storage_nvme_24.glb": "thumbs/generic_storage_nvme_24.png",
+    "generic_rack_afa_48u.glb": "thumbs/generic_rack_afa_48u.png"
   },
   "thumbsNote": "Catalog thumbnails: 512x512 3/4-front renders of the generated models/*.glb (tools/asset-pipeline/render_thumbs.py, headless Chromium + three.js). No vendor product photos.",
   "env": {

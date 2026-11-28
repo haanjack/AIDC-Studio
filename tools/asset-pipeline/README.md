@@ -99,3 +99,17 @@ from the datum, 1068 mm containment seal plane, 4700 kg braced payload, 125 kg p
 tray arrangement. The finish uses the shared neutral palette. The busbar sits at its datum depth inside the opaque
 bulkheads, so it exists in the USD but is not visible in the viewer. The former vendor-shaped wide-rack model and its
 spec were retired on 2026-09-15. Its catalog item now maps to this model through `catalogMap`, and its id is unchanged.
+
+## All-flash storage
+
+The catalog includes a generic 2U, 24-bay NVMe node and a 48U cabinet with eight of these nodes at U31–U46.
+The chassis body measures 445 × 780 × 87 mm. Its 19-inch mounting ears span 482.6 mm. The depth is a planning
+estimate informed by the [Dell PowerScale F910](https://www.dell.com/en-us/shop/ipovw/powerscale-f910#techspecs)
+and the [Supermicro 2U 24-bay system](https://www.supermicro.com/en/products/system/datasheet/ssg-221e-dn2r24r).
+The original model shows two 400G storage sockets, two 100G front-end sockets, a BMC socket and two power supplies.
+The stock rack provisions eight front-end links across its eight nodes.
+
+Run `python tools/asset-pipeline/storage_build.py` with the pipeline interpreter to regenerate the GLBs, USD layers,
+thumbnails and credits. Keep both standalone USDA files in the same folder when moving the cabinet model.
+Project USD exports embed the node once and instance it at each occupied position. The viewer uses the same
+node dimensions, port map and drive layout for its detailed rack inspection.
