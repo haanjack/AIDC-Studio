@@ -872,8 +872,8 @@
       "license": "MIT (AIDC Studio original)",
       "generator": "tools/asset-pipeline/storage_models.mjs",
       "generated": true,
-      "sha256": "551df739a34d98b513aecef0dc1d014529da2776bb1bfaa2d45ea2499b702d7c",
-      "bytes": 208340
+      "sha256": "28873f422e00343d9f01880d6f73db324e677ca54e477f31c968595fd7dab2a2",
+      "bytes": 208344
     },
     {
       "path": "models/generic_rack_afa_48u_lod1.glb",
@@ -884,8 +884,8 @@
       "license": "MIT (AIDC Studio original)",
       "generator": "tools/asset-pipeline/storage_models.mjs",
       "generated": true,
-      "sha256": "dd8dd9cf4cefbac771d905473e4e647ca060ff6e9e52fda12d7241187999f874",
-      "bytes": 102472
+      "sha256": "34b26a3d201984b4fac5fd985fdf922fe3f3af3cf67f10dc18f7f2b006cd5abe",
+      "bytes": 102476
     },
     {
       "path": "usd/Generic/generic_rack_afa_48u.usda",
@@ -896,8 +896,8 @@
       "license": "MIT (AIDC Studio original)",
       "generator": "tools/asset-pipeline/storage_models.mjs",
       "generated": true,
-      "sha256": "ed94320bd1bd3dc402d0ed4422759f234a3986af68ea925d653d82e3bfbe8b4d",
-      "bytes": 16574
+      "sha256": "afecbfb85ad35fe56cf3955d59886a684604745ec36a991862e8b88d3e2686e7",
+      "bytes": 16573
     },
     {
       "path": "thumbs/generic_rack_afa_48u.png",
@@ -908,8 +908,8 @@
       "license": "MIT (AIDC Studio original)",
       "generator": "tools/asset-pipeline/storage_models.mjs",
       "generated": true,
-      "sha256": "19e68b956f8a92ab402e28efa76c09072f11d0c07374786abc8c5a9424264c66",
-      "bytes": 30085
+      "sha256": "370d08f9205d50371665bc113024971eba24032aa0c6753b8e5c9828214822d6",
+      "bytes": 29562
     }
   ],
   "note": "Provenance and licence of every file under apps/web/public/assets."

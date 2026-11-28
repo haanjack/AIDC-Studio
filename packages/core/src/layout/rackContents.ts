@@ -141,10 +141,10 @@ class Stack {
   rejected: RackSlot[] = [];
   constructor(public totalU: number) {}
   used(u: number) { return this.slots.some((s) => u >= s.uStart && u <= s.uEnd); }
-  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>, minU = 1): boolean {
+  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>, minU = 1, maxU = this.totalU): boolean {
     const uEnd = uStart + s.units - 1;
     const slot = { ...s, uStart, uEnd };
-    if (!Number.isInteger(uStart) || !Number.isInteger(s.units) || s.units < 1 || uStart < minU || uEnd > this.totalU ||
+    if (!Number.isInteger(uStart) || !Number.isInteger(s.units) || s.units < 1 || uStart < minU || uEnd > maxU ||
       this.slots.some(placed => uStart <= placed.uEnd && placed.uStart <= uEnd)) {
       this.rejected.push(slot);
       return false;
@@ -347,9 +347,9 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   } else if (item.category === 'storage-rack') {
     const ru = Math.max(1, Math.round(item.formFactor?.nodeHeightUnits ?? 2));
     const requested = Math.max(1, c?.nodesPerRack ?? Math.round((item.storage?.rawTB ?? 1000) / 500));
-    const count = Math.min(Math.floor((totalU - 2) / ru), requested);
+    const count = Math.min(Math.max(0, Math.floor((totalU - 2) / ru)), requested);
     note = `planning estimate — ${count} of ${requested} storage nodes, ${ru}${unit} each`;
-    for (let i = 0; i < requested; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, ...(item.rackComposition?.nodeSpecId ? { componentRef: item.rackComposition.nodeSpecId } : {}), nodeIndex: i, source });
+    for (let i = 0; i < requested; i++) st.put(1 + i * ru, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, ...(item.rackComposition?.nodeSpecId ? { componentRef: item.rackComposition.nodeSpecId } : {}), nodeIndex: i, source }, 1, totalU - 2);
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'mgmt-rack') {
     const count = Math.min(totalU - 2, 12);

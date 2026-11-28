@@ -8,7 +8,7 @@ describe('24-bay NVMe storage exterior', () => {
   const map = rackSlotMap(rack, undefined, findCatalogItem);
   it('mounts eight physical 2U servers and keeps the provisioned front-end link count', () => {
     const devices = rackDeviceLayout(rack,map,findCatalogItem).devices.filter(d => d.kind === 'storage');
-    expect(devices.map(d => d.slot.uStart)).toEqual([45,43,41,39,37,35,33,31]);
+    expect(devices.map(d => d.slot.uStart)).toEqual([15,13,11,9,7,5,3,1]);
     for (const d of devices) {
       expect(d).toMatchObject({depthM:.780,widthM:.445,heightM:.087,slot:{units:2},mounting:{fits:true}});
       const ports = rackDevicePortPanel(rack,d,findCatalogItem).ports;
@@ -16,6 +16,19 @@ describe('24-bay NVMe storage exterior', () => {
       expect(ports.every(p=>p.face==='rear')).toBe(true);
     }
     expect(rack.compute?.frontendPorts).toBe(8);
+  });
+
+  it('reserves the two ToR positions even when the requested storage population overflows', () => {
+    const full = {...rack,compute:{...rack.compute!,nodesPerRack:24}};
+    const result = rackSlotMap(full,undefined,findCatalogItem);
+    expect(result.rejected?.map(s=>s.label)).toEqual(['ST24']);
+    expect(result.slots.filter(s=>s.category==='reserved').map(s=>s.uStart)).toEqual([48,47]);
+    expect(result.slots.find(s=>s.nodeIndex===0)?.uStart).toBe(1);
+  });
+
+  it('honours explicit storage positions in a saved rack', () => {
+    const custom = {...rack,meta:{umap:[{u:27,units:2,kind:'node',label:'Custom NVMe',ref:'node-storage-nvme-24'}]}};
+    expect(rackSlotMap(custom,undefined,findCatalogItem).slots.find(s=>s.nodeIndex===0)?.uStart).toBe(27);
   });
 
   it('keeps standalone layers in sync with the exported rack and node', () => {
@@ -37,7 +50,7 @@ describe('24-bay NVMe storage exterior', () => {
     expect(text.match(/class Xform "AIDC_NVMe24"/g)).toHaveLength(1);
     expect(text.match(/prepend references = <\/AIDC_NVMe24>/g)).toHaveLength(16);
     expect(text.match(/def Cube "Device_U48"/g)).toHaveLength(1);
-    expect(text.match(/def Cube "Blank_U1"/g)).toHaveLength(1);
+    expect(text.match(/def Cube "Blank_U17"/g)).toHaveLength(1);
     expect(text).toContain('double xformOp:rotateZ = 90');
   });
 });

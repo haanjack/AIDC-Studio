@@ -1,7 +1,7 @@
 import { cableUnitUSD } from './context.ts';
 import { cableTypes } from '../catalog/catalog.ts';
 import type { CableEdit, CableEndpoint, CablePlan, CablePlanRow, CableRun, CableScheduleRow, Project, ProjectAnalysis } from '../model/types.ts';
-import { buildGeneratedCableSchedule, buildSwitchUnits, type SwitchUnit } from './links.ts';
+import { buildGeneratedCableSchedule, buildSwitchUnits, cablePortU, type SwitchUnit } from './links.ts';
 import type { NetworkResult } from './network.ts';
 
 export const cableEndpointKey = (e: CableEndpoint) => JSON.stringify([e.equipmentId, e.port]);
@@ -79,8 +79,8 @@ export function resolveCablePlan(project: Project, baseline: CableScheduleRow[],
     const cableId = base?.cableId ?? `M-${edit.id}`;
     rows.push({ ...base, cableId, fabric: base?.fabric ?? PREFIX[edit.fabricKey], fabricKey: edit.fabricKey, tier: edit.tier,
       connectionKey: edit.baseKey ?? `manual:${edit.id}`, fromEndpoint: edit.from, toEndpoint: edit.to,
-      fromRack, toRack, fromPort, toPort, fromU: Number(/^U(\d+)/.exec(edit.from.port)?.[1]) || undefined,
-      toU: Number(/^U(\d+)/.exec(edit.to.port)?.[1]) || undefined, fromHallId: from?.hallId, toHallId: to?.hallId,
+      fromRack, toRack, fromPort, toPort, fromU: cablePortU(from, edit.from.port),
+      toU: cablePortU(to, edit.to.port), fromHallId: from?.hallId, toHallId: to?.hallId,
       cableTypeId: edit.cableTypeId, lengthM: edit.lengthM, speedGbps: edit.speedGbps,
       labelA: `${cableId} | THIS ${fromPort} | FAR ${toPort} | ${type?.name ?? edit.cableTypeId} ${edit.lengthM} m`,
       labelB: `${cableId} | THIS ${toPort} | FAR ${fromPort} | ${type?.name ?? edit.cableTypeId} ${edit.lengthM} m`,

@@ -163,7 +163,7 @@ export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): S
  *  shared resolver layout/rackContents.ts rackSlotMap (NVL72 = vendor user-guide tray order), so drawings, rack plan and cable schedule agree. */
 const nodeMapCache = new WeakMap<CatalogItem, RackSlotMap>();
 export function nodeU(item: CatalogItem, i: number): number | undefined {
-  if (item.category !== 'gpu-rack' && !Array.isArray(item.meta?.umap)) return undefined;
+  if (item.category !== 'gpu-rack' && item.category !== 'storage-rack' && !Array.isArray(item.meta?.umap)) return undefined;
   if (!item.compute && !Array.isArray(item.meta?.umap)) return undefined;
   let map = nodeMapCache.get(item);
   if (!map) {
@@ -171,6 +171,16 @@ export function nodeU(item: CatalogItem, i: number): number | undefined {
     nodeMapCache.set(item, map);
   }
   return slotMapNodeU(map, i);
+}
+
+/** Physical U for a stored logical storage address or an explicitly U-addressed port. */
+export function cablePortU(equipment: EquipmentInstance | undefined, port: string): number | undefined {
+  if (port.startsWith('U')) return Number(/^U(\d+):/.exec(port)?.[1]) || undefined;
+  if (!equipment || !port.startsWith('N')) return undefined;
+  const item = findCatalogItem(equipment.catalogId);
+  if (item?.category !== 'storage-rack') return undefined;
+  const node = /^N(\d+):/.exec(port);
+  return node ? nodeU(item, Number(node[1]) - 1) : undefined;
 }
 
 interface PortCursor {
@@ -328,7 +338,9 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
     const lane = (within % L.lanes) + 1;
     const prefix = key === 'scale-out' ? 'be' : key === 'frontend' ? 'fe' : key === 'storage' ? 'st' : 'oob';
     const nicName = key === 'oob' && L.nicsPerNode === 1 ? 'bmc' : `${prefix}${nic}`;
-    return { u: nodeU(item, node), port: `N${String(node + 1).padStart(2, '0')}:${nicName}${L.lanes > 1 ? `/${lane}` : ''}`, nic };
+    // Default storage endpoints are persisted as N01:st0 etc. Keep their identity independent of the shelf position.
+    const addressU = item.category === 'storage-rack' && !Array.isArray(item.meta?.umap) ? undefined : nodeU(item, node);
+    return { u: addressU, port: `N${String(node + 1).padStart(2, '0')}:${nicName}${L.lanes > 1 ? `/${lane}` : ''}`, nic };
   };
 
   const nicCursors = new Map<string, number>();
@@ -534,6 +546,7 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
       for (const [index, i] of offsets.entries()) {
         const { run, from, to, fromRack, toRack, key, tier, media, bundleKey } = runData[draft[i]];
         const au = draft[i+1], ap = ports[draft[i+2]].name, bu = draft[i+3], bp = ports[draft[i+4]].name;
+        const fromU = au || cablePortU(from, ap), toU = bu || cablePortU(to, bp);
         const fromPort = portLabel(fromRack, au, ap), toPort = portLabel(toRack, bu, bp);
         if (!bsnOf.has(bundleKey)) bsnOf.set(bundleKey, bsnOf.size + 1);
         const bsn = bsnOf.get(bundleKey)!;
@@ -544,8 +557,8 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
           connectionKey: JSON.stringify([key, from.id, au || undefined, ap, to.id, bu || undefined, bp]),
           fromEndpoint: { equipmentId: from.id, port: endpointPort(au, ap) },
           toEndpoint: { equipmentId: to.id, port: endpointPort(bu, bp) },
-          fromRack, ...(au ? { fromU: au } : {}), fromPort,
-          toRack, ...(bu ? { toU: bu } : {}), toPort,
+          fromRack, ...(fromU ? { fromU } : {}), fromPort,
+          toRack, ...(toU ? { toU } : {}), toPort,
           cableTypeId: run.cableTypeId, lengthM: run.lengthM,
           labelA: `${cableId} ${bsnTxt} | THIS ${fromPort} | FAR ${toPort} | ${media}`,
           labelB: `${cableId} ${bsnTxt} | THIS ${toPort} | FAR ${fromPort} | ${media}`,

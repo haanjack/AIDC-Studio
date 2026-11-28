@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
-import {createReferenceProject,analyzeProject,resolveCatalog,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackCableGroups,cableViewRows,compactHostRegions,type CatalogItem} from '../../../packages/core/src/index.ts';
+import {createReferenceProject,analyzeProject,resolveCatalog,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackCableGroups,cableViewRows,cableEditFromRow,compactHostRegions,type CatalogItem} from '../../../packages/core/src/index.ts';
 import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
 import {compactHostRelief} from '../../web/src/viewer/compactHostRelief.ts';
 
@@ -54,6 +54,23 @@ it('conserves logical CPU/storage port totals, spreads them over all nodes and r
   expect(view.unknown).toBe(2);expect(view.groups).toHaveLength(ends.length-2);expect(view.omitted).toBe(0);
   expect(new Set(view.groups.map(g=>g.uStart)).size).toBe(item.compute!.nodesPerRack);
  }
+});
+
+it('shows bottom-up U positions for automatic storage cables and saved logical port edits', () => {
+ const project=createReferenceProject({pods:1,racksPerRow:3,calibrate:false}).project;
+ const storage=project.equipment.find(e=>e.catalogId==='storage-rack-afa')!;
+ const rows=cableViewRows(project,analyzeProject(project)).filter(r=>r.fromEndpoint.equipmentId===storage.id && r.fabricKey==='storage');
+ expect(rows).toHaveLength(16);
+ for (const row of rows) {
+  const node=Number(/^N(\d+):st[01]$/.exec(row.fromEndpoint.port)?.[1]);
+  expect(row.fromU).toBe(2*node-1);
+  expect(JSON.parse(row.connectionKey)[2]).toBeNull(); // Existing edits address this node by name.
+ }
+ const first=rows.find(r=>r.fromEndpoint.port==='N01:st0')!;
+ project.network.cableEdits=[cableEditFromRow(first,'storage-edit')];
+ expect(cableViewRows(project,analyzeProject(project)).find(r=>r.editId==='storage-edit')).toMatchObject({
+  state:'active',fromU:1,fromEndpoint:first.fromEndpoint,connectionKey:first.connectionKey,
+ });
 });
 
 it('honours an explicit 1U host configuration without overlapping USB, VGA or addressed rear sockets',()=>{

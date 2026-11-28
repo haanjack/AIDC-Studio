@@ -102,7 +102,7 @@ spec were retired on 2026-09-15. Its catalog item now maps to this model through
 
 ## All-flash storage
 
-The catalog includes a generic 2U, 24-bay NVMe node and a 48U cabinet with eight of these nodes at U31–U46.
+The catalog includes a generic 2U, 24-bay NVMe node and a 48U cabinet with eight of these nodes mounted from the bottom at U1–U16.
 The chassis body measures 445 × 780 × 87 mm. Its 19-inch mounting ears span 482.6 mm. The depth is a planning
 estimate informed by the [Dell PowerScale F910](https://www.dell.com/en-us/shop/ipovw/powerscale-f910#techspecs)
 and the [Supermicro 2U 24-bay system](https://www.supermicro.com/en/products/system/datasheet/ssg-221e-dn2r24r).
