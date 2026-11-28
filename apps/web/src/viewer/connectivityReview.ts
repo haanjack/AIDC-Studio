@@ -1,7 +1,7 @@
 import {
-  cableEndpointKey, cableViewRows, estimateCableInstallation, rackCableGroups, rackSlotMap, rackDeviceLayout,
+  cablePortReview, cableViewRows, estimateCableInstallation, rackSlotMap, rackDeviceLayout,
   rackCoolantExterior, resolveCatalog, withCatalog,
-  type CableEndpoint, type HallPrims, type Project, type ProjectAnalysis, type Vec3,
+  type HallPrims, type Project, type ProjectAnalysis, type Vec3,
 } from '@aidc/core';
 import {trayCableRoutePaths} from './trayCableRouting.ts';
 import {infrastructureReview} from './infrastructureReview.ts';
@@ -33,29 +33,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
       {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments});
     const routes = new Map(geometry.paths.flatMap(path => (path.sourceRunIds ?? [path.runId]).map(id => [id, path] as const)));
     const routeFailures = new Map(geometry.record.failures.map(f => [f.runId, f.reason]));
-    const ends = rackCableGroups(project, analysis, hallId, {detail: true, portsOnly: true, limit: Number.MAX_SAFE_INTEGER});
-    const portById = new Map(ends.groups.map(group => [cableEndpointKey({equipmentId: group.rackId, port: group.port!}), group]));
-    const cages = new Map<string, typeof ends.groups>();
-    for (const group of ends.groups) {
-      const key = JSON.stringify([group.rackId, group.socketPoint, group.termination.form]);
-      const values = cages.get(key) ?? []; values.push(group); cages.set(key, values);
-    }
-    const sharedCages = [...cages.values()].filter(groups => groups.length > 1).map((groups, i) => ({
-      id: `shared-cage-${i+1}`, equipmentId: groups[0].rackId,
-      ports: groups.map(group => group.port!), point: {...groups[0].socketPoint},
-      basis: 'generic-face-coincidence' as const, breakout: 'unverified' as const,
-    }));
-    const sharedByPort = new Map(sharedCages.flatMap(cage => cage.ports.map(port => [cableEndpointKey({equipmentId: cage.equipmentId, port}), cage.id] as const)));
-    const endpoint = (end: CableEndpoint, speed: number | undefined) => {
-      const local = equipment.get(end.equipmentId)?.hallId === hallId;
-      const port = local ? portById.get(cableEndpointKey(end)) : undefined;
-      const cage = local ? sharedByPort.get(cableEndpointKey(end)) : undefined;
-      return {...end, hallId: equipment.get(end.equipmentId)?.hallId ?? null,
-        position: port ? {...port.socketPoint} : null,
-        positionStatus: !local ? 'outside-reviewed-hall' : port ? 'generic-model' : 'unmapped',
-        declaredPortGbps: port?.portGbps ?? null,
-        speedMismatch: !!(port?.portGbps && speed && speed > port.portGbps), sharedCageId: cage ?? null};
-    };
+    const {describe: endpoint, sharedCages, positionCounts, rejected, template} = cablePortReview(project, analysis, hallId);
     const links = rows.map(row => {
       const path = row.runId ? routes.get(row.runId) : undefined;
       const local = row.fromEndpoint.equipmentId === row.toEndpoint.equipmentId;
@@ -65,7 +43,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
       if (row.state === 'active') {
         if (a.positionStatus === 'unmapped' || b.positionStatus === 'unmapped') issues.push('endpoint-position-unmapped');
         if (a.speedMismatch || b.speedMismatch) issues.push('port-speed-mismatch');
-        if (a.sharedCageId || b.sharedCageId) issues.push('breakout-map-unverified');
+        if (a.needsBreakout || b.needsBreakout) issues.push('breakout-map-unverified');
         if (route === 'schematic' || route === 'missing') issues.push('tray-route-unverified');
         if (!type) issues.push('cable-type-missing');
         else {
@@ -144,13 +122,14 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
         byIssue: counts(activeLinks.flatMap(link => link.issues), issue => issue),
         uniqueCableIds: new Set(activeLinks.map(link => link.id)).size,
         uniqueConnections: new Set(activeLinks.map(link => link.connectionKey)).size,
-        unmappedEndpoints: ends.unknown, sharedCages: sharedCages.length, serverHoses,
+        unmappedEndpoints: positionCounts.unmapped ?? 0, positionCounts, sharedCages: sharedCages.length,
+        documentedCages: sharedCages.filter(c => c.breakout === 'documented').length, serverHoses,
         unboundManifolds: coolant.filter(c=>c.upstream==='unbound').length, plannedManifolds:coolant.filter(c=>c.upstream==='planned').length, powerPaths: powerPaths.length,
         powerByKind: counts(powerPaths, path => path.kind), projectReconciled: reconciliation.every(type => type.consistent)},
-      reconciliation, links, sharedCages, trays, coolant, powerPaths,maintenance,
+      physicalMapTemplate: template(), reconciliation, links, sharedCages, rejectedPhysicalRecords: rejected, trays, coolant, powerPaths,maintenance,
       preliminary: estimateCableInstallation(project,analysis,hallId,geometry.paths),
       limits: {countUnit: 'point-to-point-schedule-leg', hallScope: 'incident-links-counted-once',
-        installedCount: 'unverified', breakoutHarnesses: 'unverified',
+        installedCount: 'unverified', breakoutHarnesses: 'per-endpoint-source-records',
         trayFill: 'requires-verified-jacket-diameters-routing-and-tray-internal-section',
         genericCableDiameter: 'rendering-only', coolantCandidates: 'fitting-references-not-physical-bindings',
         powerCables: 'not-in-network-cable-schedule'}};

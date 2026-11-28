@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeProject, applyHallLayout, buildContext, cableLengthM, cableTypes, calibrateLayout, createNvidiaReferenceProject, findCatalogItem, growHallToFit, interHallCoreFor, joinHalls, layoutOptionsFromProject, mediumOf, nextPodIndex, resolveClusters, splitCluster, trunkSleeveSpot, type EquipmentInstance, type Project } from '../src/index.ts';
+import { analyzeProject, withCatalog, resolveCatalog, applyHallLayout, buildContext, cableLengthM, cableTypes, calibrateLayout, createNvidiaReferenceProject, findCatalogItem, growHallToFit, interHallCoreFor, joinHalls, layoutOptionsFromProject, mediumOf, nextPodIndex, resolveClusters, splitCluster, trunkSleeveSpot, type EquipmentInstance, type Project } from '../src/index.ts';
 
 /** Reference project with Hall B populated by a copy of Hall A (same geometry, hall-local coordinates). */
 function twoHall(): Project {
@@ -127,6 +127,23 @@ describe('network.ts — per-cluster fabrics (DECISIONS-v2-2 F2)', () => {
     expect(a.network.interHallPathways).toHaveLength(1);
     expect(run.lengthM).toBe(Math.ceil(expected * 2) / 2);
     expect(cableLengthM(p, from, to)).toBe(run.lengthM);
+  });
+
+  it('reserves inter-hall links on the installed upper-tier radix when the leaf and spine models differ', () => {
+    const base = twoHall(), leaf = findCatalogItem(base.network.scaleOut.switchCatalogId)!;
+    const spine = {...leaf, id: 'test-upper-switch', switch: {...leaf.switch!, ports: leaf.switch!.ports * 2}};
+    const p = withJoinRacks({...base, clusters: joinHalls(base, ['hall-a', 'hall-b'], 'A+B'), catalogExtensions: [spine]}, 12, 16);
+    p.network.scaleOut.spineSwitchCatalogId = spine.id;
+    withCatalog(resolveCatalog(p), () => {
+      const a = analyzeProject(p), fabric = a.network.fabrics.find(f => f.name.startsWith('Scale-out'))!;
+      const top = fabric.tiers.find(t => t.name === 'Spine')!;
+      const trunks = a.network.cableRuns.filter(r => r.tier === 'inter-hall').reduce((n, r) => n + r.count, 0);
+      expect(top.portsPerSwitch).toBe(spine.switch.ports);
+      expect(top.uplinks).toBe(spine.switch.ports / 2);
+      expect(trunks).toBe(top.switches * top.uplinks);
+      const reserved = interHallCoreFor(p, 'hall-a');
+      expect(reserved.superSpines).toBe(Math.ceil(trunks / findCatalogItem(reserved.switchCatalogId)!.switch!.ports));
+    });
   });
 
   it('joined halls without inter-hall core racks: super-spines reported unplaced with a suggestion, trunks not cabled', () => {

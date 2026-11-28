@@ -1,4 +1,6 @@
 import type {CableEndpoint,CablePlanRow,CatalogItem,EquipmentInstance,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
+import {cablePhysicalEvidence,portPositionMarker} from './cablePhysicalEvidence.ts';
+import {cableEndpointKey} from './cabling.ts';
 import {resolveCatalog} from '../catalog/registry.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
@@ -28,7 +30,7 @@ export function rackCableRoutePaths(...args:Parameters<typeof cableRunPaths>){
  })};
 }
 /** Cache rack maps during a view build; thousands of ports share the same device stack. */
-function rackCableResolver(project:Project,analysis:ProjectAnalysis){
+function rackCableResolver(project:Project,analysis:ProjectAnalysis,evidence?: ReturnType<typeof cablePhysicalEvidence>){
  const catalog=resolveCatalog(project),equipment=new Map(project.equipment.map(e=>[e.id,e])),loads=new Map(analysis.network.rackLoads?.map(l=>[l.rackId,l]));
  const maps=new Map<string,ReturnType<typeof rackSlotMap>|undefined>();
  const layouts=new Map<string,ReturnType<typeof rackDeviceLayout>>();
@@ -52,12 +54,14 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis){
    point={x,y,z:base+device.centerM};
    entry={x,y,z:base+item.dims.h+.12};
   }
-  return {side:index===0?'A':'B',endpoint,rack,map,u,slot,device,panel,point,entry};
+  const marker=rack&&item?portPositionMarker(endpoint,rack,item,evidence):undefined;
+  const binding=evidence?.mapped.breakouts.get(cableEndpointKey(endpoint));
+  return {side:index===0?'A':'B',endpoint,rack,map,u,slot,device,panel,point,entry,marker,binding};
  };
 }
 /** Rack-unit positions are design data. Connector face coordinates are schematic, not manufacturer CAD. */
 export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:CablePlanRow){
- const resolve=rackCableResolver(project,analysis);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
+ const resolve=rackCableResolver(project,analysis,project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
 }
 export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>;localConnectionKey?:string}
 /** Shared initial lead coordinates. Packing refines these seeds using all the
@@ -72,8 +76,9 @@ export function rackCableLeadSeed({rack,dims,socketPoint,portX,rotationDeg,exitM
  return {port,out,sag,side,top,leadGuides:[outside,behindPost]};
 }
 /** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
-export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={}){
- const resolve=rackCableResolver(project,analysis),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
+export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={},evidence=project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined){
+ const markers=new Map<string,NonNullable<ReturnType<typeof portPositionMarker>>>();
+ const resolve=rackCableResolver(project,analysis,evidence),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
  const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');
  const rows=activeRows.filter(row=>(!options.connectionKey||row.connectionKey===options.connectionKey)&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId&&(!selected.size||options.connectionKey||selected.has(e.equipmentId))));
  const hall=project.halls.find(h=>h.id===hallId),anchors=new Map<string,Map<string,Vec3>>();
@@ -87,7 +92,9 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
  }
  for(const row of rows)for(const [index,endpoint] of [row.fromEndpoint,row.toEndpoint].entries()){
   if(equipment.get(endpoint.equipmentId)?.hallId!==hallId||!options.connectionKey&&selected.size&&!selected.has(endpoint.equipmentId))continue;
-  const end=resolve(endpoint,index);if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){unknown.add(JSON.stringify([endpoint.equipmentId,endpoint.port]));continue;}
+  const end=resolve(endpoint,index);
+  if(end.marker)markers.set(cableEndpointKey(endpoint),end.marker);
+  if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){unknown.add(cableEndpointKey(endpoint));continue;}
   const deviceKey=JSON.stringify([endpoint.equipmentId,end.slot.uStart]);
   const key=JSON.stringify([deviceKey,row.fabricKey??row.fabric,...(options.detail?[endpoint.port]:[])]),group=groups.get(key)??{end,ports:new Set<string>(),row};group.ports.add(endpoint.port);groups.set(key,group);
  }
@@ -151,5 +158,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   cursors.set(sideKey,cursor);
  }
  const unknownEndpoints=[...unknown].map(key=>{const [equipmentId,port]=JSON.parse(key) as [string,string];return {equipmentId,port};});
- return {groups:result,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};
+ // A planning marker can locate a controller whose physical socket geometry is still unknown.
+ const unlocatedEndpoints=unknownEndpoints.filter(endpoint=>!markers.has(cableEndpointKey(endpoint)));
+ return {groups:result,markers:[...markers.values()].slice(0,limit),unlocatedEndpoints,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};
 }

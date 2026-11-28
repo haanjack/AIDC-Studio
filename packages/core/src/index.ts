@@ -120,7 +120,9 @@ export * from './engines/cableView.ts';
 export * from './engines/rackCableView.ts';
 export * from './model/cableColors.ts';
 export * from './model/cablePlanning.ts';
+export * from './model/cablePhysicalMap.ts';
 export * from './layout/cableSizing.ts';
+export * from './layout/cablePortReview.ts';
 
 export * from './export/sceneReview.ts';
 export * from './export/nativeView.ts';

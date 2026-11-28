@@ -18,8 +18,9 @@ export interface ScalableUnitPlan {
 
 export function scalableUnitFabric(project:Project,plan:ScalableUnitPlan):Project['network']['scaleOut'] {
  const current=project.network.scaleOut;
- const fabric=findCatalogItem(plan.network.switchCatalogId)!.switch!.fabric;
- return {...current,...(current.switchCatalogId===plan.network.switchCatalogId?{}:{referenceDesign:undefined,spineSwitchCatalogId:undefined,planes:undefined,planesPerNic:undefined}),
+ const next=findCatalogItem(plan.network.switchCatalogId)!.switch!, previous=findCatalogItem(current.switchCatalogId)?.switch;
+ const fabric=next.fabric, compatible=previous?.fabric===fabric && previous.portGbps===next.portGbps;
+ return {...current,...(compatible?{}:{spineSwitchCatalogId:undefined,planes:undefined,planesPerNic:undefined}),
   ...plan.network,fabric,spinePlacement:'distributed',separateRoom:false};
 }
 export function scalableUnitDraft(project:Project,hallId:string):ScalableUnitPlan {

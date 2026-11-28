@@ -1,3 +1,4 @@
+import { wiringForDesign } from '../model/referenceWiring.ts';
 import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
 import { defaultCoolingItem } from './coolingPlacement.ts'; // stream C (P3): neutral fallback, never a vendor id
 import { chipComputeTflops, computeCountsOf } from '../catalog/checks.ts';
@@ -209,7 +210,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const wavePods = project.schedule.waves.map((w) => w.podIds.filter((p) => isComputePod(p) && hallPods.has(p)).length).filter((n) => n > 0);
   const n = project.network;
   const fabrics: FabricOptions = {
-    scaleOut: { referenceDesign: n.scaleOut.referenceDesign, planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId, accessPlacement: n.scaleOut.accessPlacement },
+    scaleOut: { closWiring: wiringForDesign(n.scaleOut), topology: n.scaleOut.topology, planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId, accessPlacement: n.scaleOut.accessPlacement },
     frontend: { enabled: n.frontend.enabled, switchCatalogId: n.frontend.switchCatalogId, oversubscription: n.frontend.oversubscription },
     storage: { enabled: n.storage.enabled, switchCatalogId: n.storage.switchCatalogId, oversubscription: n.storage.oversubscription },
     oob: { enabled: n.oob.enabled, switchCatalogId: n.oob.switchCatalogId },
@@ -292,7 +293,8 @@ export function interHallCoreFor(project: Project, hallId: string): InterHallCor
       // T2 joins only halls whose scale-out has a spine tier (tiers ≥ 2); the top tier is the cores when 3-tier
       top[hid] = so.tiers >= 2 ? so.cores || so.spines : 0;
       if (top[hid] > 0) {
-        trunks += top[hid] * Math.floor((s.sw.switch?.ports ?? 64) / 2);
+        const upper = findCatalogItem(o.fabrics?.scaleOut?.spineSwitchCatalogId ?? '') ?? s.sw;
+        trunks += top[hid] * Math.floor((upper.switch?.ports ?? 64) / 2);
         hallsWithTop++;
       }
     } catch {

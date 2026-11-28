@@ -32,7 +32,7 @@ export const NVIDIA_CLUSTER_EXAMPLES: readonly GpuExample[] = [
   { ...nvl, id: 'gb200-superpod', name: 'NVIDIA DGX GB200 SuperPOD', rackCatalogId: 'nvidia-gb200-nvl72',
     scaleOutSwitchId: ndr, sizes: [576, 1152, 2304, 4608, 9216], scalableUnitGpus: 576, planes: 1,
     reference: { title: 'NVIDIA DGX GB200 SuperPOD · 8-rack SU and larger topologies', url: nvidia+'/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/network-fabrics.html', checkedAt } },
-  { ...nvl, id: 'gb300-superpod', name: 'NVIDIA DGX GB300 XDR SuperPOD', rackCatalogId: 'nvidia-gb300-nvl72',
+  { ...nvl, id: 'gb300-superpod', closWiring: { uniformSpineLinks: true }, name: 'NVIDIA DGX GB300 XDR SuperPOD', rackCatalogId: 'nvidia-gb300-nvl72',
     scaleOutSwitchId: xdr, sizes: [576, 1152, 2304, 4608, 9216], scalableUnitGpus: 576, planes: 1,
     reference: { title: 'NVIDIA DGX GB300 SuperPOD · Figure 8 and Table 3', url: nvidia+'/pdf/dgx-spod-gb300-ra.pdf', checkedAt } },
   { ...nvl, id: 'vr-nvl72-xdr', name: 'NVIDIA Vera Rubin NVL72 XDR SuperPOD', rackCatalogId: 'nvidia-vr-nvl72-dual-800',

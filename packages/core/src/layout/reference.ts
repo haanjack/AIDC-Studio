@@ -189,6 +189,7 @@ export function createReferenceProject(opts: ReferenceOptions = {}): { project: 
     },
     network: {
       scaleOut: {
+        closWiring: {},
         fabric: 'roce-generic-400',
         topology: 'rail-optimized',
         tiers: 'auto',

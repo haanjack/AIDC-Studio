@@ -3,6 +3,7 @@ import {resolveCatalog,withCatalog} from '../../catalog/registry.ts';
 import { createEmptyProject } from '../../collab/projects.ts';
 import type { Project } from '../../model/types.ts';
 import {DEFAULT_STORAGE_REQUIREMENTS,sizeStorage} from '../../engines/storage.ts';
+import { NVL72_ENTERPRISE_WIRING } from '../../model/referenceWiring.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
 import { findModelPreset, presetModelFields } from '../../workload/presets.ts';
@@ -48,6 +49,7 @@ export interface GpuExample {
   networkRacksPerPod?: number;
   planes?: number;
   planesPerNic?: number;
+  closWiring?: Project['network']['scaleOut']['closWiring'];
   accessPlacement?: Project['network']['scaleOut']['accessPlacement'];
   oversubscription?: number;
   accelerator?: 'other';
@@ -68,6 +70,7 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     preset: 'orv3-hpr-liquid',
     scaleOutSwitchId: 'nvidia-sn5600-128x400',
     scalableUnitGpus: 72, planes: 2, planesPerNic: 2,
+    closWiring: NVL72_ENTERPRISE_WIRING,
     accessPlacement: 'management-top',
     sizes: [72, 144, 288, 576],
     reference: {
@@ -101,6 +104,7 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     preset: 'eia-air',
     scaleOutSwitchId: 'nvidia-q3400',
     sizes: [8, 32, 576, 1152, 2304, 4608],
+    closWiring: { uniformSpineLinks: true },
     scalableUnitGpus: 576,
     planes: 1,
     reference: {
@@ -206,7 +210,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   project.network.scaleOut = {
     ...project.network.scaleOut,
     switchCatalogId: scaleOutSwitch.id,
-    ...(id === 'dgx-b300' || id === 'gb300-superpod' ? { referenceDesign: id } : {}),
+    ...(example.closWiring ? {closWiring: {...example.closWiring}} : {}),
     fabric: scaleOutSwitch.switch!.fabric,
     spinePlacement: 'central-end',
     separateRoom: false,

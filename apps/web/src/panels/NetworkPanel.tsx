@@ -175,6 +175,16 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                 <SelectField label={<Term id="spine-placement">{t('network.fabric.spinePlacement')}</Term>} value={spineNow} options={PLACEMENTS.map((p) => ({ value: p, label: t(`network.spinePlacement.${p}`) }))} onChange={(v) => setSO({ spinePlacement: v, separateRoom: v === 'separate-room' })} hint={growthNote} />
               </div>
             </div>
+            {so.fabric !== 'drivenets-fse' && <details><summary>{t('network.fabric.closWiring')}</summary>
+              <Toggle label={t('network.fabric.uniformSpines')} checked={!!so.closWiring?.uniformSpineLinks}
+                onChange={uniformSpineLinks => setSO({closWiring: {...so.closWiring, uniformSpineLinks}})} />
+              <Toggle label={t('network.fabric.demandUplinks')} checked={!!so.closWiring?.uplinksFromDemand}
+                onChange={uplinksFromDemand => setSO({closWiring: {...so.closWiring, uplinksFromDemand}})} />
+              <NumberField label={t('network.fabric.spineGroup')} min={1} step={1} value={so.closWiring?.spineGroupSize ?? 1}
+                onChange={v => {if (Number.isSafeInteger(v) && v >= 1) setSO({closWiring: {...so.closWiring, spineGroupSize: v}});}} />
+              {so.accessPlacement !== 'rack-top' && <NumberField label={t('network.fabric.rackGroup')} min={0} step={1} value={so.closWiring?.racksPerLeafGroup ?? 0}
+                onChange={v => {if (Number.isSafeInteger(v) && v >= 0) setSO({closWiring: {...so.closWiring, racksPerLeafGroup: v || undefined}});}} />}
+            </details>}
             <p className="hint" style={{ marginTop: 4 }}>{t('network.fabric.growthHint', { note: growthNote })}</p>
             <p className="caption" style={{ margin: '3px 0 0' }}>{t(so.fabric.startsWith('ib-') ? 'network.fabric.switchCompatibilityIb' : 'network.fabric.switchCompatibilityEthernet')}</p>
             </>}

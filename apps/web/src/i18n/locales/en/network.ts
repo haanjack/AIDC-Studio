@@ -1,5 +1,10 @@
 // Network panel — English UI strings (stream T2). Keys prefixed 'network.'.
 const en: Record<string, string> = {
+  'network.fabric.closWiring': 'Clos wiring rules',
+  'network.fabric.uniformSpines': 'Equal links from each leaf to every spine (two tiers)',
+  'network.fabric.demandUplinks': 'Size uplinks for populated downlinks',
+  'network.fabric.spineGroup': 'Spines per installation group (two tiers)',
+  'network.fabric.rackGroup': 'Racks per leaf group (0 uses layout pods)',
   'network.fabric.physicalPlanes': 'Independent physical planes',
   'network.fabric.physicalPlanesHint': 'Each plane has dedicated NIC channels, switches and cables. GPU NIC channels must divide evenly across planes.',
   'network.fabric.planesPerNic':'Planes per physical NIC',
