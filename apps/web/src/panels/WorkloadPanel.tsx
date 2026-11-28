@@ -438,13 +438,15 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const setPage = useApp((s) => s.setPage);
   const { t, locale } = useI18n();
   const readOnly = useReadOnly();
-  const editRequested=useWorkloadNav(s=>s.projectId===project.id&&s.editConditions);
-  const [section,setSection]=useState(mode==='configuration'?(editRequested?'parameters':'jobs'):mode==='planning'?'sizing':'results');
-  useEffect(()=>{
-    if(mode!=='configuration'||!editRequested)return;
-    setSection('parameters');
-    useWorkloadNav.getState().clearEditorRequest();
-  },[mode,editRequested]);
+  const request = useWorkloadNav(s => s.projectId === project.id ? s.requestedSection : null);
+  const requestedSection = (mode === 'configuration' && request === 'parameters') || (mode === 'simulation' && request === 'results') ? request : null;
+  const [section, setSection] = useState(requestedSection ?? (mode === 'configuration' ? 'jobs' : mode === 'planning' ? 'sizing' : 'results'));
+  useEffect(() => {
+    if (requestedSection) {
+      setSection(requestedSection);
+      useWorkloadNav.getState().clearRequest();
+    }
+  }, [requestedSection]);
   const selId=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:project.workloads[0]?.id??'');
   const setSelId=(id:string)=>useWorkloadNav.getState().choose(project.id,id);
   const [tpl, setTpl] = useState(WORKLOAD_TEMPLATES[0].key);

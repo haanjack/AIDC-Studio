@@ -14,12 +14,13 @@ import { Section, TextField } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
+import { DesignReviewDialog } from './DesignReviewDialog.tsx';
 import { FolderBrowser } from './FolderBrowser.tsx';
 import { ProjectImportDialog } from './ProjectImportDialog.tsx';
 
 type ExampleSelection = { id: GpuExampleId; count: number };
 type ProjectDialog = { kind: 'new' } | { kind: 'delete' } | { kind: 'trash' } | { kind: 'saveAs' } | { kind: 'storage' } | { kind: 'browser' } |
-  { kind: 'import'; file: File } |
+  { kind: 'import'; file: File } | { kind: 'validation'; projectId: string } |
   { kind: 'newWith'; start: StartingPoint; example?: ExampleSelection; onCreated?: () => void };
 
 export const useProjectDialog = create<{ dialog: ProjectDialog | null; open: (d: ProjectDialog) => void; close: () => void }>((set) => ({
@@ -143,6 +144,7 @@ export function ProjectDialogs() {
       {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
       {dialog.kind === 'storage' && <StorageDialog onClose={close} />}
       {dialog.kind === 'browser' && <BrowserProjectsDialog onClose={close} />}
+      {dialog.kind === 'validation' && <DesignReviewDialog key={dialog.projectId} projectId={dialog.projectId} onClose={close} />}
     </div>
   );
 }
