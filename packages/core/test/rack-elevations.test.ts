@@ -89,7 +89,7 @@ describe('D2 rack elevations', () => {
       for (let i = 0; i < 40; i++) {
         const nu = nodeU(item, i);
         if (nu === undefined) break;
-        expect(r.units.some((u) => u.uStart === nu && ['compute-tray', 'gpu-node'].includes(u.category))).toBe(true);
+        expect(r.units.some((u) => u.uStart === nu && ['compute-tray', 'gpu-node', 'storage-shelf'].includes(u.category))).toBe(true);
       }
     }
     const byRef = new Map(contents.map((r) => [`${r.rack.hallCode}.${r.rack.tag}`, r]));

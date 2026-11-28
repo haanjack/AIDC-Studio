@@ -92,6 +92,9 @@ def main(argv=None):
         'models': 'glTF Y-up, meters, footprint centered at origin (XZ), base y=0, width X, depth Z, front faces -Z',
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
+    if not args.skip_generic:
+        from storage_build import build as build_storage
+        build_storage(out, args.skip_thumbs)
     print('[build_all] wrote', manifest_path)
     return 0
 

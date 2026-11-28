@@ -78,6 +78,10 @@ export function compactHostRelief(device:RackDevice,panel:ReturnType<typeof rack
   const slots=Array.from({length:5},(_,i)=>({x:x-bw*.20,z:y+(i-2)*.004,widthM:bw*.38,heightM:.0015}));
   add('host-power-service-cover','#596b77',rackFrontPanelGeometry(bw,bh,slots.map(p=>({...p,x:-(p.x-x),z:p.z-y}))),x,y,.006,'rear',.65);
   for(const dx of [-bw*.42,bw*.42])box('host-power-fold','#8f9fa9',.0015,bh,.009,x+dx,y,.007,'rear',.65);
+  if(device.slot.componentRef==='node-storage-nvme-24'){
+   box('host-ac-inlet-rim','#9baab3',.021,.015,.002,x-.004,y,.008,'rear',.65);
+   box('host-ac-inlet','#111a21',.017,.011,.001,x-.004,y,.0095,'rear',.1);
+  }
   box('host-power-release','#4b7c88',.007,bh*.52,.003,x+bw*.32,y,.010,'rear',.1);
   screw(x-bw*.40,y+bh*.36,.008,'rear');
  }

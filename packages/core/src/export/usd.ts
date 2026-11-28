@@ -1,10 +1,14 @@
 import { regionCells, regionOutline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
-import type { Containment, EquipmentInstance, Hall, Project } from '../model/types.ts';
+import { rackSlotMap } from '../layout/rackContents.ts';
+import { isStorageAssetNode, storageNodeExterior, storageRackExterior, storageUsdBody, STORAGE_NODE_ID, STORAGE_RACK_ASSET, type StorageExterior } from './storageAsset.ts';
+import { rackDeviceLayout } from '../layout/rackDevices.ts';
+import type { Containment, EquipmentInstance, Hall, Project, NetworkRackLoad } from '../model/types.ts';
 import { CATEGORY_COLORS, hexToRgb, primName, r4, selectHalls, uniqueNamer, type Tuple3 } from './transforms.ts';
 
 export interface UsdExportOptions {
   hallId?: string;
+  rackLoads?: NetworkRackLoad[];
   includeLights?: boolean;
   /**
    * Root of the AIDC-generated USD assets (catalog `asset.usd` paths starting with `usd/`, e.g. 'usd/Generic/generic_rack_orw_44ou_dlc.usd'
@@ -27,6 +31,7 @@ export interface UsdAssetInfo {
 const ROT90: UsdAssetInfo = { hasGeometry: true, ops: [{ op: 'xformOp:rotateZ:nativeFront', type: 'double', value: 90 }] };
 
 export const USD_ASSET_INFO: Record<string, UsdAssetInfo> = {
+  [`usd/Generic/${STORAGE_RACK_ASSET}.usda`]: { hasGeometry: true, ops: [] }, // authored front +Y
   // AIDC-generated generic form-factor models (tools/asset-pipeline/generic_usd.py) — Z-up, metres, front on +X
   ...Object.fromEntries(
     ['generic_rack_eia48_dlc', 'generic_rack_orv3_44ou_dlc', 'generic_rack_orw_44ou_dlc', 'generic_cdu_900x2122', 'generic_cdu_1200x2400', 'generic_crah_2515x1829',
@@ -118,7 +123,7 @@ function writeContainment(lines: string[], d: number, name: string, c: Containme
   lines.push(`${i}}`);
 }
 
-function writeEquipment(lines: string[], d: number, name: string, e: EquipmentInstance, opts: Required<Pick<UsdExportOptions, 'generatedAssetRoot'>>) {
+function writeEquipment(lines: string[], d: number, name: string, e: EquipmentInstance, opts: Required<Pick<UsdExportOptions, 'generatedAssetRoot'>>, storage: { node?: StorageExterior }, load?: NetworkRackLoad) {
   const item = findCatalogItem(e.catalogId);
   const i = ind(d);
   lines.push(`${i}def Xform ${q(name)} (`, `${i}    kind = "component"`, `${i})`, `${i}{`);
@@ -138,7 +143,15 @@ function writeEquipment(lines: string[], d: number, name: string, e: EquipmentIn
   // only AIDC-generated assets are payloaded; anything else (e.g. a path into a third-party library) exports as a box
   const usd = item?.asset?.usd && isGeneratedUsdAssetPath(item.asset.usd) ? item.asset.usd : undefined;
   const info = usd ? USD_ASSET_INFO[usd] : undefined;
-  if (usd && (info?.hasGeometry ?? true)) {
+  if (item?.category === 'storage-rack' && (item.meta?.node === STORAGE_NODE_ID || item.rackComposition?.nodeSpecId === STORAGE_NODE_ID)) {
+    const map = rackSlotMap(item, load?.switches, findCatalogItem, { ruCapacity: load?.ruCapacity });
+    const rack = storageRackExterior(item, map, e.blanking !== false);
+    if (rack.nodes.length && !storage.node) {
+      const device = rackDeviceLayout(item, map, findCatalogItem).devices.find(isStorageAssetNode)!;
+      storage.node = storageNodeExterior(device, item);
+    }
+    lines.push(storageUsdBody(rack, '</AIDC_NVMe24>', ind(d+1)));
+  } else if (usd && (info?.hasGeometry ?? true)) {
     const ops = info?.ops ?? [];
     lines.push(`${i}    def Xform "Asset"`, `${i}    {`);
     for (const o of ops) lines.push(`${i}        ${o.type} ${o.op} = ${Array.isArray(o.value) ? v3(o.value) : r4(o.value)}`);
@@ -157,6 +170,8 @@ function writeEquipment(lines: string[], d: number, name: string, e: EquipmentIn
 export function exportUsda(project: Project, opts: UsdExportOptions = {}): string {
   const generatedAssetRoot = opts.generatedAssetRoot ?? '../apps/web/public/assets';
   const halls = selectHalls(project, opts.hallId);
+  const storage: { node?: StorageExterior } = {};
+  const loads = new Map(opts.rackLoads?.map(load => [load.rackId, load]));
   const lines: string[] = [];
   lines.push('#usda 1.0', '(');
   lines.push('    customLayerData = {');
@@ -208,13 +223,16 @@ export function exportUsda(project: Project, opts: UsdExportOptions = {}): strin
     for (const [pod, list] of groups) {
       lines.push(`                def Xform ${q(gn(pod))} (`, '                    kind = "group"', '                )', '                {');
       const en = uniqueNamer();
-      for (const e of list) writeEquipment(lines, 5, en(e.tag), e, { generatedAssetRoot });
+      for (const e of list) writeEquipment(lines, 5, en(e.tag), e, { generatedAssetRoot }, storage, loads.get(e.id));
       lines.push('                }');
     }
     lines.push('            }');
     lines.push('        }');
   }
   lines.push('    }', '}', '');
+  if (storage.node) {
+    lines.push('class Xform "AIDC_NVMe24" {', storageUsdBody(storage.node, '', '    '), '}', '');
+  }
   return lines.join('\n');
 }
 

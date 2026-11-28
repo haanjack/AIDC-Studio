@@ -32,6 +32,21 @@
 - In **Simulations → Workload performance → Placement and storage**, check whether the replicas fit in the selected compute pool. Choose a placement boundary, such as one rack, and compare normal placement with a rack or CDU offline. The storage study estimates read and write demand for the selected workload.
 - For a training workload, open the bandwidth study in the network simulation. Compare the accelerator-side and network-side assumptions before using the estimated training time.
 
+### Storage network scenarios
+
+Open **Simulations → Workload performance → Placement and storage → Storage network scenarios** to model GPU clients and storage servers on the same fabric.
+
+1. **Load concurrent traffic example** starts a 1 TB checkpoint upload and a 1 TB restore alongside 4 GB/s of dataset reads. Inference workloads also supply the request rate and the logical KV payload per prompt from the model dimensions and KV precision.
+2. Select S3-compatible objects, a host-staged RDMA filesystem or a remote filesystem with NVIDIA GDS. Set bulk chunk and KV object sizes separately for an object gateway. For Lustre, BeeGFS, WEKA or NFS over RDMA, enter the measured read and write ceilings for the deployed client, mount and version. The direct GDS case requires NVIDIA GPU clients and confirmation of the direct cuFile path. [NVIDIA GDS requirements](https://docs.nvidia.com/gpudirect-storage/o-direct-guide/gpudirect-storage-requirements.html)
+3. In disaggregated inference, choose a dedicated scale-out path or share the storage access fabric between prefill and decode. Spill and restore can use local host memory, remote RDMA memory or persistent storage. Send only newly computed KV when decode restores its own blocks, forward blocks restored at prefill as well, or send the full prompt to a cold decode pool. Leave the restore percentage blank to use the workload cache trace. [vLLM KV offloading](https://docs.vllm.ai/en/latest/features/kv_offloading_usage/)
+4. In **Sizing and rack expansion**, vary the participating clients, additional rack model, uplink and backend limits. Enter a per-server GPU rate if the storage service processes payloads on GPUs. **Traffic by resource** shows directional NIC and uplink load, media bandwidth, GPU DMA and gateway operations. Save the scenario per workload and hall or download the JSON with inputs and both designs.
+
+The inference request rate uses the bandwidth allocated to each concurrent flow. The first rate covers KV handoff and restoration on the request path. The sustained rate also drains asynchronous KV writes. The backlog reports outstanding KV writes accumulating each second at the target request rate. See workload performance for GPU compute time and token latency.
+
+**Worked example.** Use the MI355X 512-GPU hall and its 64 GB/s all-flash rack. Turn off KV offload and dataset reads. Request one simultaneous 1 TB write and one 1 TB restore, with one uploaded copy, a 10-second target and a working RDMA filesystem path. Each transfer takes about 31.25 seconds. Adding a second identical rack reduces that to about 15.63 seconds. A 10 GB/s uplink limit in each direction gives 100 seconds in both configurations.
+
+These estimates use the connections designed for one hall and the entered traffic. Proposed racks assume connections at their catalog port rates. Cache capacity assumes unique blocks arrive throughout the retention window. For a site study, supply measured read/write rates, gateway operations and GPU transfer rates at the intended concurrency and block size.
+
 ## Power and virtual operations
 
 - In **Power**, set utility supply, distribution, UPS, generators, and redundancy. Compare normal operation with feed or module failures. Inspect the affected racks and A/B power paths.

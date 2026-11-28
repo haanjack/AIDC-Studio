@@ -1,0 +1,1359 @@
+#usda 1.0
+(
+    defaultPrim = "generic_storage_nvme_24"
+    upAxis = "Z"
+    metersPerUnit = 1
+)
+def Xform "generic_storage_nvme_24" {
+    def Cube "Enclosure" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.2157, 0.2706, 0.3137)]
+        double3 xformOp:translate = (0, 0, 0.0435)
+        double3 xformOp:scale = (0.445, 0.768, 0.087)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "LeftEar" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.2319, 0.382, 0.0435)
+        double3 xformOp:scale = (0.0188, 0.004, 0.085)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "RightEar" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.2319, 0.382, 0.0435)
+        double3 xformOp:scale = (0.0188, 0.004, 0.085)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.183521, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.183521, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.183521, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.183521, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.183521, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.183521, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay01_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.183521, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.167562, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.167562, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.167562, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.167562, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.167562, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.167562, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay02_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.167562, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.151604, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.151604, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.151604, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.151604, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.151604, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.151604, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay03_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.151604, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.135646, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.135646, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.135646, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.135646, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.135646, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.135646, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay04_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.135646, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.119688, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.119688, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.119688, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.119688, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.119688, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.119688, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay05_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.119688, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.103729, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.103729, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.103729, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.103729, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.103729, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.103729, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay06_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.103729, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.087771, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.087771, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.087771, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.087771, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.087771, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.087771, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay07_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.087771, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.071813, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.071813, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.071813, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.071813, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.071813, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.071813, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay08_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.071813, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.055854, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.055854, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.055854, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.055854, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.055854, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.055854, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay09_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.055854, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.039896, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.039896, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.039896, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.039896, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.039896, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.039896, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay10_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.039896, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.023938, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.023938, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.023938, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.023938, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.023938, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.023938, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay11_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.023938, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.007979, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.007979, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.007979, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.007979, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.007979, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.007979, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay12_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (-0.007979, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.007979, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.007979, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.007979, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.007979, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.007979, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.007979, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay13_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.007979, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.023938, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.023938, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.023938, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.023938, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.023938, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.023938, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay14_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.023938, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.039896, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.039896, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.039896, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.039896, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.039896, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.039896, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay15_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.039896, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.055854, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.055854, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.055854, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.055854, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.055854, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.055854, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay16_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.055854, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.071813, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.071813, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.071813, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.071813, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.071813, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.071813, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay17_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.071813, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.087771, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.087771, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.087771, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.087771, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.087771, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.087771, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay18_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.087771, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.103729, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.103729, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.103729, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.103729, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.103729, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.103729, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay19_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.103729, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.119688, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.119688, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.119688, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.119688, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.119688, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.119688, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay20_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.119688, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.135646, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.135646, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.135646, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.135646, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.135646, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.135646, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay21_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.135646, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.151604, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.151604, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.151604, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.151604, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.151604, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.151604, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay22_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.151604, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.167562, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.167562, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.167562, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.167562, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.167562, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.167562, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay23_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.167562, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.183521, 0.386, 0.0435)
+        double3 xformOp:scale = (0.014458, 0.004, 0.071)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.183521, 0.389, 0.02007)
+        double3 xformOp:scale = (0.01041, 0.002, 0.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Vent0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.183521, 0.3885, 0.0345)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Vent1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.183521, 0.3885, 0.0415)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Vent2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.183521, 0.3885, 0.0485)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Vent3" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.183521, 0.3885, 0.0555)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Bay24_Vent4" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.183521, 0.3885, 0.0625)
+        double3 xformOp:scale = (0.007808, 0.001, 0.002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "fe0_Cage" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.059, -0.387, 0.06264)
+        double3 xformOp:scale = (0.025, 0.005, 0.017)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "fe0_Socket" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.059, -0.38975, 0.06264)
+        double3 xformOp:scale = (0.022, 0.0005, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "fe1_Cage" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.03, -0.387, 0.06264)
+        double3 xformOp:scale = (0.025, 0.005, 0.017)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "fe1_Socket" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.03, -0.38975, 0.06264)
+        double3 xformOp:scale = (0.022, 0.0005, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "st0_Cage" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.0567, -0.387, 0.06264)
+        double3 xformOp:scale = (0.025, 0.005, 0.017)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "st0_Socket" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.0567, -0.38975, 0.06264)
+        double3 xformOp:scale = (0.022, 0.0005, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "st1_Cage" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.0857, -0.387, 0.06264)
+        double3 xformOp:scale = (0.025, 0.005, 0.017)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "st1_Socket" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.0857, -0.38975, 0.06264)
+        double3 xformOp:scale = (0.022, 0.0005, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "bmc_Cage" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (-0.149075, -0.387, 0.021)
+        double3 xformOp:scale = (0.019, 0.005, 0.017)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "bmc_Socket" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.149075, -0.38975, 0.021)
+        double3 xformOp:scale = (0.016, 0.0005, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.1925, -0.387, 0.0245)
+        double3 xformOp:scale = (0.048, 0.004, 0.035)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU1_AC" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.1885, -0.3895, 0.0245)
+        double3 xformOp:scale = (0.019, 0.001, 0.013)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU1_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.2075, -0.3895, 0.0245)
+        double3 xformOp:scale = (0.004, 0.001, 0.02205)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.4, 0.4627, 0.5098)]
+        double3 xformOp:translate = (0.1925, -0.387, 0.0625)
+        double3 xformOp:scale = (0.048, 0.004, 0.035)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU2_AC" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.1885, -0.3895, 0.0625)
+        double3 xformOp:scale = (0.019, 0.001, 0.013)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "PSU2_Latch" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.6078, 0.6667, 0.702)]
+        double3 xformOp:translate = (0.2075, -0.3895, 0.0625)
+        double3 xformOp:scale = (0.004, 0.001, 0.02205)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust0_0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.149075, -0.385, 0.05764)
+        double3 xformOp:scale = (0.0712, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust0_1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.149075, -0.385, 0.06264)
+        double3 xformOp:scale = (0.0712, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust0_2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (-0.149075, -0.385, 0.06764)
+        double3 xformOp:scale = (0.0712, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust1_0" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.0712, -0.385, 0.016)
+        double3 xformOp:scale = (0.12015, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust1_1" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.0712, -0.385, 0.021)
+        double3 xformOp:scale = (0.12015, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Exhaust1_2" {
+        double size = 1
+        color3f[] primvars:displayColor = [(0.0941, 0.1373, 0.1686)]
+        double3 xformOp:translate = (0.0712, -0.385, 0.026)
+        double3 xformOp:scale = (0.12015, 0.003, 0.0025)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+}

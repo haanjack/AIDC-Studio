@@ -141,10 +141,10 @@ class Stack {
   rejected: RackSlot[] = [];
   constructor(public totalU: number) {}
   used(u: number) { return this.slots.some((s) => u >= s.uStart && u <= s.uEnd); }
-  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>, minU = 1): boolean {
+  put(uStart: number, s: Omit<RackSlot, 'uStart' | 'uEnd'>, minU = 1, maxU = this.totalU): boolean {
     const uEnd = uStart + s.units - 1;
     const slot = { ...s, uStart, uEnd };
-    if (!Number.isInteger(uStart) || !Number.isInteger(s.units) || s.units < 1 || uStart < minU || uEnd > this.totalU ||
+    if (!Number.isInteger(uStart) || !Number.isInteger(s.units) || s.units < 1 || uStart < minU || uEnd > maxU ||
       this.slots.some(placed => uStart <= placed.uEnd && placed.uStart <= uEnd)) {
       this.rejected.push(slot);
       return false;
@@ -206,7 +206,9 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       // renderer may cover them according to the rack's blanking setting.
       const cat: RackSlotCategory = e.kind === 'node' ? (item.category === 'gpu-rack' ? 'gpu-node' : item.category === 'storage-rack' ? 'storage-shelf' : 'cpu-server') : e.kind === 'switch' ? 'switch' : e.kind === 'power-shelf' ? 'power-shelf' : e.kind === 'blank' || e.kind === 'free' ? 'blank' : 'other';
       const nodeIndex = e.kind === 'node' ? nodes.indexOf(e) : undefined;
-      st.put(e.u, { units: e.units, category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(e.ref ? {componentRef:e.ref,...(lookup(e.ref) ? {catalogId:e.ref} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
+      // Older composer U-maps kept the homogeneous node ID on the rack only.
+      const componentRef = e.ref ?? (cat === 'storage-shelf' && typeof item.meta?.node === 'string' ? item.meta.node : undefined);
+      st.put(e.u, { units: e.units, category: cat, label: cat === 'blank' ? blankL : e.kind === 'node' ? `N${pad2((nodeIndex ?? 0) + 1)}` : `${e.kind === 'switch' ? 'SW' : e.kind === 'power-shelf' ? 'PS' : 'X'}${k}`, model: e.label, source: 'user', ...(e.id ? {componentId:e.id} : {}), ...(componentRef ? {componentRef,...(lookup(componentRef) ? {catalogId:componentRef} : {})} : {}), ...(nodeIndex !== undefined ? { nodeIndex } : {}), ...(e.kw != null ? { kw: e.kw } : {}) });
     }
     if (sws.length) stackSwitches(st, sws, lookup, totalU);
   } else if (c && hasHeliosRackLayout(item)) {
@@ -345,9 +347,9 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
   } else if (item.category === 'storage-rack') {
     const ru = Math.max(1, Math.round(item.formFactor?.nodeHeightUnits ?? 2));
     const requested = Math.max(1, c?.nodesPerRack ?? Math.round((item.storage?.rawTB ?? 1000) / 500));
-    const count = Math.min(Math.floor((totalU - 2) / ru), requested);
+    const count = Math.min(Math.max(0, Math.floor((totalU - 2) / ru)), requested);
     note = `planning estimate — ${count} of ${requested} storage nodes, ${ru}${unit} each`;
-    for (let i = 0; i < requested; i++) st.put(totalU - 2 - (i + 1) * ru + 1, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, nodeIndex: i, source });
+    for (let i = 0; i < requested; i++) st.put(1 + i * ru, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, ...(item.rackComposition?.nodeSpecId ? { componentRef: item.rackComposition.nodeSpecId } : {}), nodeIndex: i, source }, 1, totalU - 2);
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'mgmt-rack') {
     const count = Math.min(totalU - 2, 12);

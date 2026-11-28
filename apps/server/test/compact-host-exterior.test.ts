@@ -1,23 +1,24 @@
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
-import {createReferenceProject,analyzeProject,resolveCatalog,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackCableGroups,cableViewRows,compactHostRegions,type CatalogItem} from '../../../packages/core/src/index.ts';
+import {createReferenceProject,analyzeProject,resolveCatalog,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackCableGroups,cableViewRows,cableEditFromRow,compactHostRegions,type CatalogItem} from '../../../packages/core/src/index.ts';
 import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
 import {compactHostRelief} from '../../web/src/viewer/compactHostRelief.ts';
 
 const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
 const objects=(parts:{geometry:THREE.BufferGeometry}[])=>parts.map(p=>{const mesh=new THREE.Mesh(p.geometry,material);mesh.updateMatrixWorld();return mesh;});
 const lookup=findCatalogItem;
-for(const [id,count,ports]of [['cpu-rack-2s-20',20,{frontend:2,storage:0,oob:1}],['storage-rack-afa',8,{frontend:1,storage:2,oob:1}]] as const){
+for(const [id,count,ports]of [['cpu-rack-2s-20',20,{frontend:2,storage:0,oob:1}],['storage-rack-afa',8,{frontend:2,storage:2,oob:1}]] as const){
  const item=lookup(id)!,map=rackSlotMap(item,[],lookup),devices=rackDeviceLayout(item,map,lookup).devices.filter(d=>d.slot.nodeIndex!==undefined);
- it(`${id}: agrees on declared node count, 2U height and per-node port budget`,()=>{
+ it(`${id}: agrees on declared node count, 2U mounting space and physical ports`,()=>{
   expect(item.compute!.nodesPerRack).toBe(count);expect(devices).toHaveLength(count);
   for(const d of devices){
-   expect(d.heightM).toBeCloseTo(.0889,8);expect(d.slot.units).toBe(2);expect(d.widthM).toBe(.445);
+   expect(d.heightM).toBeCloseTo(id === 'storage-rack-afa' ? .087 : .0889,8);expect(d.slot.units).toBe(2);expect(d.widthM).toBe(.445);
    const panel=rackDevicePortPanel(item,d,lookup);expect(panel.chassis).toBe('compact-host/1');
    for(const [role,n]of Object.entries(ports))expect(panel.ports.filter(p=>p.role===role)).toHaveLength(n);
    for(const p of panel.ports){expect(p.face).toBe('rear');expect(Math.abs(p.x)+p.widthM/2).toBeLessThan(d.widthM/2-.003);expect(Math.abs(p.z)+p.heightM/2).toBeLessThan(d.heightM/2-.003);expect(rackDeviceSocket(d,p).y).toBeCloseTo(d.frontM-d.depthM-.001,10);}
   }
-  expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='frontend')).toHaveLength(item.compute!.frontendPorts);
+  expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='frontend')).toHaveLength(count*ports.frontend);
+  expect(item.compute!.frontendPorts).toBe(id==='storage-rack-afa'?8:count*ports.frontend);
   expect(devices.flatMap(d=>rackDevicePortPanel(item,d,lookup).ports).filter(p=>p.role==='storage')).toHaveLength(item.compute!.storagePorts);
  });
  for(const detailed of [false,true])it(`${id} / detail ${detailed}: leaves all assembled rear connector mouths open`,()=>{
@@ -53,6 +54,23 @@ it('conserves logical CPU/storage port totals, spreads them over all nodes and r
   expect(view.unknown).toBe(2);expect(view.groups).toHaveLength(ends.length-2);expect(view.omitted).toBe(0);
   expect(new Set(view.groups.map(g=>g.uStart)).size).toBe(item.compute!.nodesPerRack);
  }
+});
+
+it('shows bottom-up U positions for automatic storage cables and saved logical port edits', () => {
+ const project=createReferenceProject({pods:1,racksPerRow:3,calibrate:false}).project;
+ const storage=project.equipment.find(e=>e.catalogId==='storage-rack-afa')!;
+ const rows=cableViewRows(project,analyzeProject(project)).filter(r=>r.fromEndpoint.equipmentId===storage.id && r.fabricKey==='storage');
+ expect(rows).toHaveLength(16);
+ for (const row of rows) {
+  const node=Number(/^N(\d+):st[01]$/.exec(row.fromEndpoint.port)?.[1]);
+  expect(row.fromU).toBe(2*node-1);
+  expect(JSON.parse(row.connectionKey)[2]).toBeNull(); // Existing edits address this node by name.
+ }
+ const first=rows.find(r=>r.fromEndpoint.port==='N01:st0')!;
+ project.network.cableEdits=[cableEditFromRow(first,'storage-edit')];
+ expect(cableViewRows(project,analyzeProject(project)).find(r=>r.editId==='storage-edit')).toMatchObject({
+  state:'active',fromU:1,fromEndpoint:first.fromEndpoint,connectionKey:first.connectionKey,
+ });
 });
 
 it('honours an explicit 1U host configuration without overlapping USB, VGA or addressed rear sockets',()=>{

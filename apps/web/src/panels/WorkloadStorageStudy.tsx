@@ -3,6 +3,7 @@ import { hallStorageAccess, inferenceWeightGB, simulateStorageIo, workloadComput
   type Project, type ProjectAnalysis, type WorkloadBlueprint } from '@aidc/core';
 import { useI18n } from '../i18n/index.ts';
 import { useApp } from '../store/appStore.ts';
+import { StorageTrafficStudy } from './StorageTrafficStudy.tsx';
 
 export function WorkloadStorageStudy({ project, analysis, workload, hallIds, readOnly }: {
   project: Project; analysis: ProjectAnalysis; workload: WorkloadBlueprint; hallIds?: string[]; readOnly: boolean;
@@ -10,18 +11,22 @@ export function WorkloadStorageStudy({ project, analysis, workload, hallIds, rea
   const { t, num } = useI18n();
   const update = useApp(state => state.update);
   const libraryVersion = useApp(state => state.libraryVersion);
-  const rackIds = useMemo(() => new Set(workloadComputeNodes(project, analysis, workload).map(node => node.rackId)),
+  const nodes = useMemo(() => workloadComputeNodes(project, analysis, workload),
     [project, analysis, workload, libraryVersion]);
+  const rackIds = useMemo(() => new Set(nodes.map(node => node.rackId)), [nodes]);
   const halls = project.halls.filter(hall => !hallIds?.length || hallIds.includes(hall.id));
   const [selected, setSelected] = useState('');
   const hall = halls.find(item => item.id === selected) ?? halls[0];
   if (!hall) return null;
-  return <StorageStudyForHall key={hall.id} project={project} workload={workload} hall={hall} halls={halls}
+  return <><StorageStudyForHall key={hall.id} project={project} workload={workload} hall={hall} halls={halls}
     onHall={setSelected} structureVersion={libraryVersion} rackIds={rackIds}
     onApply={readOnly || !workload.training ? undefined : seconds => update(draft => {
       const training = draft.workloads.find(item => item.id === workload.id)?.training;
       if (training) training.checkpointDurationS = seconds;
-    })} t={t} num={num} />;
+    })} t={t} num={num} />
+    <StorageTrafficStudy key={JSON.stringify([project.id, workload.id, hall.id])} project={project} workload={workload}
+      hall={hall} nodes={nodes} network={analysis.network} readOnly={readOnly} />
+  </>;
 }
 
 function StorageStudyForHall({ project, workload, hall, halls, onHall, onApply, structureVersion, rackIds, t, num }: {

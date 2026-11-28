@@ -44,9 +44,9 @@ function designDocumentHtml(project: Project, analysis: ProjectAnalysis | null):
 function usdReadme(): string {
   return `# AIDC Studio — USD export
 
-\`stage.usda\` is a Z-up, metersPerUnit=1 OpenUSD stage. Equipment with an AIDC-generated USD asset (\`usd/…\`) is
-**payloaded** from \`../apps/web/public/assets\`; everything else is a sized \`Cube\` with a display color. No third-party
-asset library is referenced.
+\`stage.usda\` uses metres and a Z-up coordinate system. For 24-bay NVMe storage racks it embeds the cabinet and a
+shared server model at the project's rack-unit positions, so these racks can be inspected offline. Other equipment
+with generated USD geometry loads its payload from \`../apps/web/public/assets\`. Remaining items use a sized cube.
 
 - Hierarchy: \`/World/Site/<Hall>/{Shell, Keepouts, Containment, Equipment/<Pod>/<Tag>}\`
 - Attributes use AIDC Studio's own \`aidc:\` namespace: equipment Xforms carry \`aidc:id\`, \`aidc:tag\`, \`aidc:catalogId\`,
@@ -97,7 +97,7 @@ export function buildExportFiles(project: Project, analysis: ProjectAnalysis | n
   switch (format) {
     case 'usd':
       return {
-        'stage.usda': exportUsda(project, { hallId: opts.hallId }),
+        'stage.usda': exportUsda(project, { hallId: opts.hallId, rackLoads: analysis?.network.rackLoads }),
         'layout.json': layout(),
         'README.md': usdReadme(),
       };

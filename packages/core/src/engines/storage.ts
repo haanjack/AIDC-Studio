@@ -14,7 +14,7 @@ export interface StorageRequirements {
 
 export const DEFAULT_STORAGE_REQUIREMENTS:StorageRequirements={datasetTB:0,checkpointTB:0,retainedCheckpoints:1,replicas:1,concurrentJobs:1,readGBpsPerJob:0,checkpointWindowS:60};
 
-function storagePorts(item:CatalogItem,fabric:'storage'|'frontend'){
+export function storagePorts(item:CatalogItem,fabric:'storage'|'frontend'){
  const ports=item.compute;
  return fabric==='storage'?{count:ports?.storagePorts??0,rate:ports?.storagePortGbps??0}:{count:ports?.frontendPorts??0,rate:ports?.frontendPortGbps??0};
 }
