@@ -30,6 +30,31 @@ describe('retrieval', () => {
     const known = HELP_PAGE_IDS.flatMap((p) => PAGE_HELP_DOCS[p].terms).filter((id) => findTerm(id));
     expect(known.length).toBeGreaterThan(60);
   });
+
+  it('grounds document language guidance in the project settings path', () => {
+    const cases = [
+      { locale: 'ko' as const, question: '기술 설계서의 한국어 언어 설정은 어디에 있나요?', path: '설정 → 프로젝트 → 산출물 언어' },
+      { locale: 'en' as const, question: 'Where do I change the language for the technical design document?', path: 'Settings → Project → Output language' },
+    ];
+    for (const { locale, question, path } of cases) {
+      const prompt = buildAssistantPrompt({ locale, question, page: 'docs', includePage: true });
+      expect(prompt.blocks.find((block) => block.id === 'help:docs')?.text).toContain(path);
+    }
+  });
+
+  it('retrieves specific screen guidance from public help without sharing project data', () => {
+    const cases = [
+      ['산출물 언어는 어디서 바꿔?', 'help:output-language'],
+      ['장비 검색 입력칸은 어디에 있어?', 'help:catalog-search'],
+      ['전력 계통 N-1은 어디서 실행해?', 'help:power-failure'],
+      ['CDU 장애 정비 리허설은 어디서 설정해?', 'help:maintenance-rehearsal'],
+    ];
+    for (const [question, id] of cases) {
+      const prompt = buildAssistantPrompt({ locale: 'ko', question, includePage: false });
+      expect(prompt.blocks.find(block => block.id === id)?.trust).toBe('trusted');
+      expect(offlineAnswer(question, 'ko').text).toContain('[' + id + ']');
+    }
+  });
 });
 
 describe('assistant prompt hygiene and citations', () => {

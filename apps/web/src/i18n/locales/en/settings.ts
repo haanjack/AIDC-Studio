@@ -77,7 +77,7 @@ const settings: Record<string, string> = {
   "settings.unitsHint": "Sets drawing output units. The interactive 2D view has its own display-unit control. Engineering values stay unchanged.",
   "settings.readOnly": "Another collaborator is editing this project. Project settings are read-only.",
   "settings.savedHint": "Choices apply immediately. The display name has its own save button.",
-  "settings.aiSaveHint": "Save or test the connection to apply server settings.",
+  "settings.aiSaveHint": "Save to apply changes. A connection test generates a short response with the model you enter.",
   "settings.search": "Search commands or keys",
   "settings.restoreAll": "Restore all defaults",
   "settings.restore": "Restore",

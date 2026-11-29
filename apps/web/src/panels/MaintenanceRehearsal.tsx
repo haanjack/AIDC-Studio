@@ -124,7 +124,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
     label: string, unit: string, min: number, max: number) =>
     <NumberField label={t('maintenance.' + label)} unit={unit} min={min} max={max} value={settings[key]} onChange={value => change({ [key]: value })} />;
 
-  return <div className="maintenance-workspace" data-cdu-rehearsal data-ro-allow>
+  return <div className="maintenance-workspace" data-cdu-rehearsal data-assistant-region="maintenance-rehearsal" data-ro-allow>
     <Section title={t('maintenance.title')}>
       <p className="task-help">{t('maintenance.intro', { hall: hall.name })}</p>
       {activeCdus.length > 0 ? <>

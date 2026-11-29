@@ -18,7 +18,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    proxy: { '/api': { target: API, changeOrigin: true } },
+    // Preserve the browser's authority for the assistant's same-origin check.
+    proxy: { '/api': { target: API } },
   },
   preview: { host: '127.0.0.1' },
   build: {

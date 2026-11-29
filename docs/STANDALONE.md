@@ -91,9 +91,12 @@ Default writable locations should follow operating-system conventions:
 | Host | `127.0.0.1` by default; use an explicit LAN bind only when sharing is intended |
 | Port | Stable configured port, default `8787`; allow an override through `PORT` |
 | Data directory | OS-specific user profile; override through `AIDC_DATA_DIR` |
-| LLM endpoint | `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY`, or the in-app server settings |
-| LAN protection | Require `AIDC_SHARED_SECRET` when exposed beyond loopback |
+| LLM endpoint | `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY`, or Settings → AI connection. A key belongs to the full base URL it was configured for. |
+| External model endpoint | Use HTTPS. To set an external URL in the app, enable `LLM_ALLOW_REMOTE=1` on the AIDC server. Setting an HTTPS `LLM_BASE_URL` directly also opts in to that specific address. |
+| LAN protection | Set `AIDC_SHARED_SECRET` to use AI routes from another machine. Open the app from the same origin as its API. |
 | Browser launch | Enabled by default; provide a `--no-open` option |
+
+**Test connection** generates a short reply with the draft settings. Select **Save** to make the draft active. The assistant asks for confirmation before sharing project context with a model server on another machine.
 
 ## Release targets
 

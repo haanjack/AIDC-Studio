@@ -1,4 +1,16 @@
-import {create} from 'zustand';
-import {useApp} from '../store/appStore.ts';
-export const useCatalogNav=create<{itemId:string|null;choose:(itemId:string|null)=>void}>(set=>({itemId:null,choose:itemId=>set({itemId})}));
-export function openCatalogItem(id:string){useCatalogNav.getState().choose(id);useApp.getState().setPage('catalog');}
+import { create } from 'zustand';
+import { useApp } from '../store/appStore.ts';
+
+type CatalogRequest = { kind: 'item'; id: string } | { kind: 'search' };
+
+export const useCatalogNav = create<{ request: CatalogRequest | null }>(() => ({ request: null }));
+
+export function openCatalogItem(id: string) {
+  useCatalogNav.setState({ request: { kind: 'item', id } });
+  useApp.getState().setPage('catalog');
+}
+
+export function openCatalogSearch() {
+  useCatalogNav.setState({ request: { kind: 'search' } });
+  useApp.getState().setPage('catalog');
+}

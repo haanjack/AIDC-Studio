@@ -82,7 +82,7 @@ export function DataCenterOverview({ storage }: { storage: ReturnType<typeof sum
         <button type="button" className="btn" data-ro-allow onClick={() => setPage('docs')}><Icon name="docs" />{t('shell.nav.docs')}</button>
       </header>
 
-      <dl className="design-metrics">
+      <dl className="design-metrics" data-assistant-region="design-metrics">
         <div><dt>{t('overview.hero.totalGpus')}</dt><dd>{num(summary.gpus)}</dd>
           {!!summary.acceleratorChips && <dd className="design-metric-note">{t('overview.extraChips', { n: num(summary.acceleratorChips) })}</dd>}
         </div>

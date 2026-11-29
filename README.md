@@ -2,7 +2,7 @@
 
 **An open-source design simulator for AI data centres.** Lay out GPU racks and connect their power, cooling and network systems. Add a workload to estimate how much capacity the design needs and how it might perform. Open AIDC Studio in a browser or use the Electron desktop app.
 
-[한국어](README.ko.md) · [Download v0.1.9](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.9) · [What's new](#whats-new-in-019) · [User guide](docs/guides/USER-MANUAL.md)
+[한국어](README.ko.md) · [Download v0.1.10](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.10) · [What's new](#whats-new-in-0110) · [User guide](docs/guides/USER-MANUAL.md)
 
 [![CDU rehearsal in AIDC Studio showing GPU availability, coolant return temperature and job wait times](docs/images/v0.1.8-rehearsal-en.png)](docs/media/v0.1.8-walkthrough-en.mp4)
 
@@ -37,7 +37,12 @@ The models are for feasibility studies and design coordination. Simulation resul
 
 Open **Tutorial** on Home for a guided MI355X exercise, or select **Example project** to choose a design and scale. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) · [AMD sample guide](docs/guides/AMD-GPU-SAMPLES.ko.md)
 
-## What's new in 0.1.9
+## What's new in 0.1.10
+
+- **Find the right control.** Select **Show on screen** in an assistant answer to open the relevant page or settings tab and highlight the area. The app also offers this guidance from its built-in help.
+- **Model connections.** Settings can test answer generation before you save a connection. API keys are tied to their endpoint, and sharing project context with another machine requires confirmation for that project and connection.
+
+### What's new in 0.1.9
 
 - **Prefill and decode sizing.** Compare the smallest estimated configuration with the effect of adding one node. Apply the replica counts from the workload results.
 - **Project overview.** See accelerator, rack, power and storage totals. Open a validation finding to review the relevant equipment or workload.
@@ -55,12 +60,12 @@ Open **Tutorial** on Home for a guided MI355X exercise, or select **Example proj
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.10/aidc-studio-0.1.10-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.10/aidc-studio-0.1.10-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.10/aidc-studio-0.1.10-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.10/aidc-studio-0.1.10-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
 
-The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.9) · [Package instructions](tools/release/README-RELEASE.md)
+The release also includes portable ZIPs and checksums. See the package instructions for installation and data locations. [Release downloads](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.10) · [Package instructions](tools/release/README-RELEASE.md)
 
 ### Run from source
 

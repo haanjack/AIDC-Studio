@@ -67,26 +67,29 @@ export interface DiffResponse {
   changedFields: Record<string, string[]>;
 }
 
-export interface LlmStatus {
-  configured: boolean;
-  available: boolean;
+export interface LlmSettingsView {
   baseUrl: string | null;
   host: string;
   locality: 'loopback' | 'lan' | 'remote' | 'invalid';
   model: string | null;
-  models: { id: string; maxModelLen?: number }[];
-  maxModelLen: number | null;
+  connectionId: string | null;
   hasApiKey: boolean;
   source: { baseUrl: string; model: string; apiKey: string };
+}
+
+export interface LlmStatus extends LlmSettingsView {
+  configured: boolean;
+  available: boolean;
+  models: { id: string; maxModelLen?: number }[];
+  maxModelLen: number | null;
   error?: string;
 }
 
-export interface LlmSettingsView {
-  baseUrl: string | null;
-  model: string | null;
-  hasApiKey: boolean;
-  source: { baseUrl: string; model: string; apiKey: string };
-  locality: LlmStatus['locality'];
+export interface LlmSettingsPatch {
+  expectedConnectionId: string | null;
+  baseUrl?: string | null;
+  model?: string | null;
+  apiKey?: string | null;
 }
 
 export const collabApi = {
@@ -107,8 +110,10 @@ export const collabApi = {
   diff: (id: string, from: string, to: string) => http<DiffResponse & { error?: string }>(`/api/projects/${enc(id)}/diff?from=${enc(from)}&to=${enc(to)}`, {}, 60_000),
   llmStatus: () => http<LlmStatus>('/api/llm/status', {}, 6000),
   llmSettings: () => http<LlmSettingsView>('/api/llm/settings', {}, 5000),
-  saveLlmSettings: (patch: { baseUrl?: string | null; model?: string | null; apiKey?: string | null }) =>
+  saveLlmSettings: (patch: LlmSettingsPatch) =>
     http<LlmSettingsView & { error?: string }>('/api/llm/settings', { method: 'PUT', body: JSON.stringify(patch) }, 5000),
+  testLlmSettings: (patch: LlmSettingsPatch) =>
+    http<{ model: string; error?: string }>('/api/llm/test', { method: 'POST', body: JSON.stringify(patch) }, 65_000),
 };
 
 // ─────────── lock + session store ───────────

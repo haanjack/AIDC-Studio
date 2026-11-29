@@ -1,120 +1,43 @@
-// LLM Q&A proxy (stream T8, DECISIONS-v2-2 §B/§C, r2-platform.md §3).
-//
-// Endpoint: any OpenAI-compatible server (for example a local vLLM instance; base URL and model are deployment settings).
-// Configuration: env LLM_BASE_URL / LLM_MODEL / LLM_API_KEY, overridden field by field by <dataDir>/../settings/llm.json
-// (editable from the UI through PUT /api/llm/settings; the API key is stored server-side only and never returned).
-//
-// Data policy: the browser never calls the model. This server sends the question, the retrieved glossary/help blocks
-// and — only when the client ticks "include current screen" — the page context and a compact analysis summary, to the
-// configured endpoint and nowhere else. Prompts are not logged. /api/llm/status reports whether the endpoint is
-// loopback, LAN or remote so the UI can warn before project data leaves the network.
-//
-// Routes:
-//   GET  /api/llm/status    → { configured, available, baseUrl, host, locality, model, models[], maxModelLen, hasApiKey, source, error? }
-//   GET  /api/llm/settings  → { baseUrl, model, hasApiKey, source, env: {…} }
-//   PUT  /api/llm/settings  { baseUrl?, model?, apiKey? } (null/'' clears the override)
-//   POST /api/chat          { question, locale, page?, history?, includePage?, pageContext?, analysisBlocks? } → text/event-stream
-//   POST /api/llm/ask       alias of /api/chat (contract route)
-// SSE events: `meta` { mode: 'live'|'offline', model?, reason?, labels } · `delta` { text } · `error` { status?, message }
-//             · `done` { mode, text, citations, invalid, labels, usage?, finishReason? }
+// The server owns the model connection. Chat binds to the active connection; the
+// settings test uses the draft connection and a fixed prompt with no project data.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import {
-  ASSISTANT_LIMITS, buildAssistantPrompt, offlineAnswer, validateCitations, type AssistantRequest, type Locale,
+  ASSISTANT_LIMITS, buildAssistantPrompt, offlineAnswer, validateCitations, type AssistantPrompt, type AssistantRequest, type Locale,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
+import { isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
+import { acquireMutex } from './versions.ts';
 
-export interface LlmConfig {
-  baseUrl?: string;
-  model?: string;
-  apiKey?: string;
-}
+export { endpointLocality, llmConfigFromEnv } from './llmSettings.ts';
 
-export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig {
-  return { baseUrl: env.LLM_BASE_URL || undefined, model: env.LLM_MODEL || undefined, apiKey: env.LLM_API_KEY || undefined };
-}
+const LLM_PROBE_TIMEOUT_MS = 3_000;
+const LLM_HEADERS_TIMEOUT_MS = 60_000;
+const LLM_STREAM_TIMEOUT_MS = 5 * 60_000;
+const LLM_TEMPERATURE = 0.3;
+const SETTINGS_BODY_BYTES = 16 * 1024;
 
-/** Probe timeout for GET {base}/models (DECISIONS task: 3 s). */
-export const LLM_PROBE_TIMEOUT_MS = 3_000;
-/** Time allowed until the upstream answers with headers (long prompts on a busy server) — estimate. */
-export const LLM_HEADERS_TIMEOUT_MS = 60_000;
-/** Hard cap for one streamed answer — estimate. */
-export const LLM_STREAM_TIMEOUT_MS = 5 * 60_000;
-/** Sampling temperature for grounded Q&A (lower than Gemma's 1.0 chat default to reduce invented numbers) — estimate. */
-export const LLM_TEMPERATURE = 0.3;
-
-export type Locality = 'loopback' | 'lan' | 'remote' | 'invalid';
-
-/** Classify an endpoint host (loopback / private LAN / remote) for the data-egress warning. */
-export function endpointLocality(baseUrl: string | undefined): Locality {
-  if (!baseUrl) return 'invalid';
-  let host: string;
-  try {
-    host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  } catch {
-    return 'invalid';
-  }
-  if (host === 'localhost' || host === '::1' || /^127\./.test(host) || host === '0.0.0.0') return 'loopback';
-  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host)) return 'lan';
-  if (/^(fc|fd)[0-9a-f]{2}:/.test(host) || /^fe80:/.test(host) || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.internal') || !host.includes('.')) return 'lan';
-  return 'remote';
-}
-
-export function normalizeBaseUrl(url: string): string | null {
-  const u = url.trim().replace(/\/+$/, '');
-  try {
-    const parsed = new URL(u);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return u;
-  } catch {
-    return null;
-  }
-}
-
-interface SettingsFile {
-  baseUrl?: string;
-  model?: string;
-  apiKey?: string;
-  updatedAt?: string;
-}
-
-interface Effective {
-  cfg: LlmConfig;
-  source: { baseUrl: 'settings' | 'env' | 'none'; model: 'settings' | 'env' | 'auto'; apiKey: 'settings' | 'env' | 'none' };
-}
-
-class LlmSettings {
-  constructor(readonly file: string) {}
-
-  async read(): Promise<SettingsFile> {
-    try {
-      const json = JSON.parse(await readFile(this.file, 'utf8')) as SettingsFile;
-      return json && typeof json === 'object' ? json : {};
-    } catch {
-      return {};
+/** Install before CORS so cross-origin preflight requests are rejected as well. */
+export function registerLlmAccess(app: FastifyInstance) {
+  const sharedSecretConfigured = !!process.env.AIDC_SHARED_SECRET;
+  app.addHook('onRequest', async (req, reply) => {
+    const path = req.url.split('?')[0];
+    if (path !== '/api/chat' && !path.startsWith('/api/llm/')) return;
+    const host = req.headers.host;
+    const loopbackClient = isLoopbackHost(req.ip);
+    const tlsProxy = sharedSecretConfigured && loopbackClient && req.headers['x-forwarded-proto'] === 'https';
+    const self = `${tlsProxy ? 'https' : req.protocol}://${host ?? ''}`;
+    if (!host || /[/?#@\s\\]/.test(host) || !URL.canParse(self)) return reply.code(403).send({ error: 'Invalid AI request host' });
+    const authority = new URL(self);
+    const site = req.headers['sec-fetch-site'];
+    if ((req.headers.origin && req.headers.origin !== authority.origin) || (site && site !== 'same-origin' && site !== 'none')) {
+      return reply.code(403).send({ error: 'Open AIDC Studio on the same origin to use its AI connection' });
     }
-  }
-
-  async write(s: SettingsFile): Promise<void> {
-    await mkdir(dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmp, JSON.stringify(s, null, 2), { encoding: 'utf8', mode: 0o600 });
-    await rename(tmp, this.file);
-  }
-
-  async effective(): Promise<Effective> {
-    const env = llmConfigFromEnv();
-    const file = await this.read();
-    return {
-      cfg: { baseUrl: file.baseUrl || env.baseUrl, model: file.model || env.model, apiKey: file.apiKey || env.apiKey },
-      source: {
-        baseUrl: file.baseUrl ? 'settings' : env.baseUrl ? 'env' : 'none',
-        model: file.model ? 'settings' : env.model ? 'env' : 'auto',
-        apiKey: file.apiKey ? 'settings' : env.apiKey ? 'env' : 'none',
-      },
-    };
-  }
+    // When configured, the shared-secret hook authenticates these routes too.
+    if ((!loopbackClient || !isLoopbackHost(authority.hostname)) && !sharedSecretConfigured) {
+      return reply.code(401).send({ error: 'AI access from the LAN requires AIDC_SHARED_SECRET' });
+    }
+  });
 }
 
 const authHeaders = (cfg: LlmConfig): Record<string, string> => (cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {});
@@ -125,11 +48,14 @@ interface ProbeResult {
   error?: string;
 }
 
-async function probeModels(cfg: LlmConfig, timeoutMs = LLM_PROBE_TIMEOUT_MS): Promise<ProbeResult> {
-  if (!cfg.baseUrl) return { ok: false, models: [], error: 'not configured' };
+async function probeModels(cfg: LlmConfig): Promise<ProbeResult> {
+  if (!cfg.baseUrl) return { ok: false, models: [], error: 'No model endpoint configured' };
   try {
-    const res = await fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/models`, { headers: authHeaders(cfg), signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) return { ok: false, models: [], error: `HTTP ${res.status}` };
+    const res = await fetch(`${cfg.baseUrl}/models`, { headers: authHeaders(cfg), redirect: 'error', signal: AbortSignal.timeout(LLM_PROBE_TIMEOUT_MS) });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return { ok: false, models: [], error: `HTTP ${res.status}` };
+    }
     const body = (await res.json()) as { data?: { id?: unknown; max_model_len?: unknown }[] | null };
     const models = (body.data ?? [])
       .filter((m) => typeof m?.id === 'string')
@@ -137,15 +63,7 @@ async function probeModels(cfg: LlmConfig, timeoutMs = LLM_PROBE_TIMEOUT_MS): Pr
     return { ok: true, models };
   } catch (e) {
     const err = e as Error & { cause?: { code?: string } };
-    return { ok: false, models: [], error: err.name === 'TimeoutError' ? `timeout after ${timeoutMs} ms` : err.cause?.code ?? err.message };
-  }
-}
-
-function hostOf(url?: string): string {
-  try {
-    return url ? new URL(url).host : '';
-  } catch {
-    return '';
+    return { ok: false, models: [], error: err.name === 'TimeoutError' ? 'Model list timed out' : err.cause?.code ?? err.message };
   }
 }
 
@@ -165,27 +83,25 @@ function parseChatBody(body: unknown): AssistantRequest | string {
     pageContext: typeof b.pageContext === 'string' ? b.pageContext : undefined,
     history: history
       .map((h) => h as { role?: unknown; content?: unknown })
-      .filter((h) => (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+      .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
       .map((h) => ({ role: h.role as 'user' | 'assistant', content: h.content as string })),
     analysisBlocks: analysisBlocks
       .map((x) => x as { id?: unknown; title?: unknown; text?: unknown })
-      .filter((x) => typeof x.id === 'string' && typeof x.text === 'string')
+      .filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string')
       .map((x) => ({ id: x.id as string, title: typeof x.title === 'string' ? x.title : (x.id as string), text: x.text as string })),
   };
 }
 
 type Send = (event: string, data: unknown) => void;
 
-function startSse(req: FastifyRequest, reply: FastifyReply): { send: Send; end: () => void; closed: () => boolean; onClose: (fn: () => void) => void } {
+function startSse(reply: FastifyReply): { send: Send; end: () => void; closed: () => boolean; onClose: (fn: () => void) => void } {
   reply.hijack();
   const raw = reply.raw;
-  const origin = req.headers.origin;
   raw.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache, no-transform',
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
-    ...(origin ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}),
   });
   let ended = false;
   let closed = false;
@@ -216,86 +132,229 @@ function sendOffline(send: Send, parsed: AssistantRequest, reason: string) {
   send('done', { mode: 'offline', reason, text: ans.text, citations: ans.citations, invalid: [], labels: ans.labels });
 }
 
+async function startCompletion(cfg: LlmConfig, model: string, messages: AssistantPrompt['messages'], signal: AbortSignal): Promise<Response> {
+  const baseUrl = cfg.baseUrl!;
+  // The public OpenAI API uses the newer completion budget and instruction role.
+  // OpenAI-compatible local servers use the traditional request format.
+  const openai = new URL(baseUrl).hostname === 'api.openai.com';
+  return fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...authHeaders(cfg) },
+    redirect: 'error',
+    body: JSON.stringify({
+      model,
+      messages: openai ? messages.map((message) => message.role === 'system' ? { ...message, role: 'developer' } : message) : messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      ...(openai ? { max_completion_tokens: ASSISTANT_LIMITS.maxTokens } : { max_tokens: ASSISTANT_LIMITS.maxTokens, temperature: LLM_TEMPERATURE }),
+    }),
+    signal,
+  });
+}
+
+function safeModelError(cfg: LlmConfig, message: string) {
+  return (cfg.apiKey ? message.replaceAll(cfg.apiKey, '[redacted]') : message).slice(0, 500);
+}
+
+async function completionHttpError(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } | string; message?: unknown };
+    const message = typeof body?.error === 'string' ? body.error : body?.error?.message ?? body?.message;
+    if (typeof message === 'string' && message) return message;
+  } catch {
+    // Some gateways return plain text or no error body.
+  }
+  return `HTTP ${res.status}`;
+}
+
+async function readCompletion(res: Response, onDelta?: (piece: string) => void) {
+  let text = '';
+  let usage: unknown;
+  let finishReason: string | undefined;
+  let error: string | undefined;
+  if (!res.body || !res.headers.get('content-type')?.includes('text/event-stream')) {
+    await res.body?.cancel();
+    return { text, error: 'The model did not return a streaming chat response' };
+  }
+  const decoder = new TextDecoder();
+  const reader = res.body.getReader();
+  let buffer = '';
+  let finished = false;
+  const handleEvent = (chunk: string) => {
+    const data = chunk.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n').trim();
+    if (!data) return;
+    if (data === '[DONE]') {
+      finished = true;
+      return;
+    }
+    let event: {
+      error?: { message?: unknown } | string;
+      choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+      usage?: unknown;
+    };
+    try {
+      event = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (event?.error) {
+      const message = typeof event.error === 'string' ? event.error : event.error.message;
+      error = typeof message === 'string' && message ? message : 'Model generation failed';
+      return;
+    }
+    const choice = event?.choices?.[0];
+    const piece = choice?.delta?.content;
+    if (typeof piece === 'string' && piece) {
+      text += piece;
+      onDelta?.(piece);
+    }
+    if (choice?.finish_reason) finishReason = choice.finish_reason;
+    if (event?.usage) usage = event.usage;
+  };
+  try {
+    while (!finished && !error) {
+      const part = await reader.read();
+      if (part.done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) handleEvent(buffer);
+        break;
+      }
+      buffer += decoder.decode(part.value, { stream: true });
+      let boundary: number;
+      while (!finished && !error && (boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
+        handleEvent(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary).replace(/^\r?\n\r?\n/, '');
+      }
+    }
+  } catch (e) {
+    error = (e as Error).message;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  if (!error && !finished && !finishReason) error = 'The model stream ended before completion';
+  text = text.replace(/^\s*<\|channel>thought[\s\S]*?<channel\|>/, '');
+  if (!error && !text.trim()) error = 'The model returned no answer text';
+  return { text, usage, finishReason, error };
+}
+
 export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
   const settings = new LlmSettings(resolve(ctx.dataDir, '..', 'settings', 'llm.json'));
 
-  app.get('/api/llm/status', async () => {
-    const { cfg, source } = await settings.effective();
-    const probe = await probeModels(cfg);
+  app.get('/api/llm/status', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const { cfg, view, error } = settings.resolve(await settings.read(), llmConfigFromEnv());
+    const probe: ProbeResult = error ? { ok: false, models: [], error } : await probeModels(cfg);
     const model = cfg.model ?? probe.models[0]?.id;
     const served = probe.models.find((m) => m.id === model);
     const modelMissing = probe.ok && !!cfg.model && !served;
     return {
+      ...view,
       configured: !!cfg.baseUrl,
       available: probe.ok && !!model && !modelMissing,
-      baseUrl: cfg.baseUrl ?? null,
-      host: hostOf(cfg.baseUrl),
-      locality: endpointLocality(cfg.baseUrl),
       model: model ?? null,
       models: probe.models,
       maxModelLen: served?.maxModelLen ?? null,
-      hasApiKey: !!cfg.apiKey,
-      source,
-      ...(probe.error ? { error: probe.error } : modelMissing ? { error: `model '${cfg.model}' is not served by the endpoint` } : {}),
+      ...(probe.error ? { error: probe.error } : modelMissing ? { error: `Model '${cfg.model}' is not listed at the endpoint` } : {}),
     };
   });
 
-  app.get('/api/llm/settings', async () => {
+  app.get('/api/llm/settings', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const file = await settings.read();
     const env = llmConfigFromEnv();
-    const { cfg, source } = await settings.effective();
+    const { view } = settings.resolve(file, env);
     return {
-      baseUrl: cfg.baseUrl ?? null,
-      model: cfg.model ?? null,
-      hasApiKey: !!cfg.apiKey,
-      source,
+      ...view,
       override: { baseUrl: file.baseUrl ?? null, model: file.model ?? null, hasApiKey: !!file.apiKey, updatedAt: file.updatedAt ?? null },
       env: { baseUrl: env.baseUrl ?? null, model: env.model ?? null, hasApiKey: !!env.apiKey },
-      locality: endpointLocality(cfg.baseUrl),
     };
   });
 
-  app.put('/api/llm/settings', { bodyLimit: 16 * 1024 }, async (req, reply) => {
-    // fix v2 2차 (QA security): repointing the assistant sends every user's page context to that host — only a loopback client, a
-    // client carrying the LAN shared secret (AIDC_SHARED_SECRET, checked for all /api/* in locks.ts), or LLM_SETTINGS_WRITABLE=1
-    // may change it; remote endpoints additionally need LLM_ALLOW_REMOTE=1
-    const secretSet = !!process.env.AIDC_SHARED_SECRET;
-    const loopbackClient = endpointLocality(`http://${String(req.ip ?? '').replace(/^::ffff:/, '').replace(/^::1$/, '[::1]')}/`) === 'loopback';
-    if (process.env.LLM_SETTINGS_WRITABLE !== '1' && !secretSet && !loopbackClient) {
-      return reply.code(403).send({ error: 'LLM settings are read-only from the LAN: set AIDC_SHARED_SECRET (and send x-aidc-secret) or LLM_SETTINGS_WRITABLE=1 on the server' });
+  const draftConnection = async (req: FastifyRequest, reply: FastifyReply) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      reply.code(400).send({ error: 'Settings must be an object' });
+      return null;
     }
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    if (typeof body !== 'object' || Array.isArray(body)) return reply.code(400).send({ error: 'body must be an object' });
-    const next = await settings.read();
-    for (const key of ['baseUrl', 'model', 'apiKey'] as const) {
-      if (!(key in body)) continue;
-      const v = body[key];
-      if (v === null || v === '') {
-        delete next[key];
-        continue;
-      }
-      if (typeof v !== 'string' || v.length > 1000) return reply.code(400).send({ error: `${key} must be a string (≤ 1000 chars) or null` });
-      if (key === 'baseUrl') {
-        const n = normalizeBaseUrl(v);
-        if (!n) return reply.code(400).send({ error: 'baseUrl must be an http(s) URL, e.g. http://127.0.0.1:8001/v1' });
-        if (endpointLocality(n) === 'remote' && process.env.LLM_ALLOW_REMOTE !== '1') return reply.code(400).send({ error: 'remote LLM endpoints are disabled (project data would leave the network) — set LLM_ALLOW_REMOTE=1 on the server to allow them', remote: true });
-        next.baseUrl = n;
-      } else next[key] = v.trim();
+    const patch = body as Record<string, unknown>;
+    const file = await settings.read();
+    const env = llmConfigFromEnv();
+    if ('expectedConnectionId' in patch && patch.expectedConnectionId !== settings.resolve(file, env).view.connectionId) {
+      reply.code(409).send({ code: 'connection-changed', error: 'The active model connection changed. Reload settings and try again.' });
+      return null;
     }
-    next.updatedAt = new Date().toISOString();
-    await settings.write(next);
-    const { cfg, source } = await settings.effective();
-    return { baseUrl: cfg.baseUrl ?? null, model: cfg.model ?? null, hasApiKey: !!cfg.apiKey, source, locality: endpointLocality(cfg.baseUrl) };
+    const next = settings.candidate(file, env, patch);
+    if (typeof next === 'string') {
+      reply.code(400).send({ error: next });
+      return null;
+    }
+    const connection = settings.resolve(next, env);
+    if (connection.error) {
+      reply.code(400).send({ error: connection.error, remote: connection.view.locality === 'remote' });
+      return null;
+    }
+    return { file: next, ...connection };
+  };
+
+  app.put('/api/llm/settings', { bodyLimit: SETTINGS_BODY_BYTES }, async (req, reply) => {
+    const release = await acquireMutex(`llm-settings:${settings.file}`);
+    try {
+      const draft = await draftConnection(req, reply);
+      if (!draft) return reply;
+      await settings.write(draft.file);
+      return draft.view;
+    } finally {
+      release();
+    }
+  });
+
+  app.post('/api/llm/test', { bodyLimit: SETTINGS_BODY_BYTES }, async (req, reply) => {
+    const draft = await draftConnection(req, reply);
+    if (!draft) return reply;
+    const { cfg } = draft;
+    if (!cfg.baseUrl) return reply.code(400).send({ error: 'Set a model server address first' });
+    let model = cfg.model;
+    if (!model) {
+      const probe = await probeModels(cfg);
+      model = probe.models[0]?.id;
+      if (!model) return reply.code(502).send({ error: probe.error ?? 'No model listed. Enter the model ID.' });
+    }
+    try {
+      const response = await startCompletion(cfg, model, [
+        { role: 'system', content: 'This is a connection test. Answer in one short line.' },
+        { role: 'user', content: 'Reply with OK.' },
+      ], AbortSignal.timeout(LLM_HEADERS_TIMEOUT_MS));
+      const error = response.ok ? (await readCompletion(response)).error : await completionHttpError(response);
+      if (error) return reply.code(502).send({ error: safeModelError(cfg, error) });
+      return { model };
+    } catch (e) {
+      const error = e as Error;
+      return reply.code(502).send({ error: safeModelError(cfg, error.name === 'TimeoutError' ? 'Model generation timed out' : error.message) });
+    }
   });
 
   const chat = async (req: FastifyRequest, reply: FastifyReply) => {
     const parsed = parseChatBody(req.body);
     if (typeof parsed === 'string') return reply.code(400).send({ error: parsed });
-    const { cfg } = await settings.effective();
-    const sse = startSse(req, reply);
+    const input = req.body as {
+      connectionId?: unknown;
+      projectId?: unknown;
+      contextConsent?: { connectionId?: unknown; projectId?: unknown } | null;
+    };
+    const { cfg, view, error } = settings.resolve(await settings.read(), llmConfigFromEnv());
+    const offMachine = !!cfg.baseUrl && view.locality !== 'loopback';
+    if (('connectionId' in input || offMachine) && input.connectionId !== view.connectionId) {
+      return reply.code(409).send({ code: 'connection-changed', error: 'The active model connection changed. Check the destination and send again.' });
+    }
+    if (offMachine && parsed.includePage &&
+        (input.contextConsent?.connectionId !== view.connectionId ||
+         typeof input.projectId !== 'string' || !input.projectId || input.contextConsent?.projectId !== input.projectId)) {
+      return reply.code(409).send({ code: 'context-consent-required', error: 'Confirm this project and model connection before sharing project context.' });
+    }
+    const sse = startSse(reply);
     try {
-      if (!cfg.baseUrl) {
-        sendOffline(sse.send, parsed, 'not-configured');
+      if (error || !cfg.baseUrl) {
+        sendOffline(sse.send, parsed, error ?? 'not-configured');
         return;
       }
       let model = cfg.model;
@@ -307,115 +366,50 @@ export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext)
           return;
         }
       }
+      if (sse.closed()) return;
       const prompt = buildAssistantPrompt(parsed);
-      const allowed = Object.keys(prompt.labels);
       const ctrl = new AbortController();
       sse.onClose(() => ctrl.abort(new Error('client disconnected')));
       const headersTimer = setTimeout(() => ctrl.abort(new Error(`no response within ${LLM_HEADERS_TIMEOUT_MS} ms`)), LLM_HEADERS_TIMEOUT_MS);
       const streamTimer = setTimeout(() => ctrl.abort(new Error(`answer exceeded ${LLM_STREAM_TIMEOUT_MS} ms`)), LLM_STREAM_TIMEOUT_MS);
-      let res: Response;
       try {
-        res = await fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...authHeaders(cfg) },
-          body: JSON.stringify({
-            model,
-            messages: prompt.messages,
-            stream: true,
-            stream_options: { include_usage: true },
-            max_tokens: ASSISTANT_LIMITS.maxTokens,
-            temperature: LLM_TEMPERATURE,
-          }),
-          signal: ctrl.signal,
-        });
-      } catch (e) {
-        clearTimeout(headersTimer);
-        clearTimeout(streamTimer);
-        if (sse.closed()) return;
-        const err = e as Error & { cause?: { code?: string } };
-        sendOffline(sse.send, parsed, `unreachable: ${err.cause?.code ?? err.message}`);
-        return;
-      }
-      clearTimeout(headersTimer);
-      if (!res.ok || !res.body) {
-        clearTimeout(streamTimer);
-        let message = `HTTP ${res.status}`;
+        let res: Response;
         try {
-          const j = (await res.json()) as { error?: { message?: string } | string; message?: string };
-          message = typeof j.error === 'string' ? j.error : j.error?.message ?? j.message ?? message;
-        } catch {
-          /* non-JSON error body */
+          res = await startCompletion(cfg, model, prompt.messages, ctrl.signal);
+        } catch (e) {
+          if (!sse.closed()) {
+            const err = e as Error & { cause?: { code?: string } };
+            sendOffline(sse.send, parsed, `unreachable: ${safeModelError(cfg, err.cause?.code ?? err.message)}`);
+          }
+          return;
+        } finally {
+          clearTimeout(headersTimer);
         }
-        sse.send('error', { status: res.status, message: message.slice(0, 500) });
-        sendOffline(sse.send, parsed, `upstream-error ${res.status}`);
-        return;
-      }
-      sse.send('meta', { mode: 'live', model, labels: prompt.labels });
-      let text = '';
-      let usage: unknown;
-      let finishReason: string | undefined;
-      let upstreamError: string | undefined;
-      const decoder = new TextDecoder();
-      let buf = '';
-      const handleEvent = (chunk: string): boolean => {
-        for (const line of chunk.split(/\r?\n/)) {
-          if (!line.startsWith('data:')) continue;
-          const data = line.slice(5).trim();
-          if (!data) continue;
-          if (data === '[DONE]') return true;
-          let obj: { error?: { message?: string } | string; choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[]; usage?: unknown };
-          try {
-            obj = JSON.parse(data);
-          } catch {
-            continue;
-          }
-          if (obj.error) {
-            upstreamError = typeof obj.error === 'string' ? obj.error : obj.error.message ?? 'upstream error';
-            continue;
-          }
-          const choice = obj.choices?.[0];
-          const piece = choice?.delta?.content;
-          if (piece) {
-            text += piece;
-            sse.send('delta', { text: piece });
-          }
-          if (choice?.finish_reason) finishReason = choice.finish_reason;
-          if (obj.usage) usage = obj.usage;
+        if (!res.ok || !res.body) {
+          sse.send('error', { status: res.status, message: safeModelError(cfg, await completionHttpError(res)) });
+          sendOffline(sse.send, parsed, `upstream-error ${res.status}`);
+          return;
         }
-        return false;
-      };
-      try {
-        const reader = res.body.getReader();
-        let done = false;
-        while (!done) {
-          const r = await reader.read();
-          if (r.done) break;
-          buf += decoder.decode(r.value, { stream: true });
-          let idx: number;
-          while ((idx = buf.search(/\r?\n\r?\n/)) >= 0) {
-            const chunk = buf.slice(0, idx);
-            buf = buf.slice(idx).replace(/^\r?\n\r?\n/, '');
-            if (handleEvent(chunk)) {
-              done = true;
-              break;
-            }
-          }
-        }
-        if (!done && buf.trim()) handleEvent(buf);
-        if (done) await reader.cancel().catch(() => undefined);
-      } catch (e) {
+        sse.send('meta', { mode: 'live', model, labels: prompt.labels });
+        const result = await readCompletion(res, (text) => sse.send('delta', { text }));
         if (sse.closed()) return;
-        upstreamError = (e as Error).message;
+        if (result.error) {
+          sse.send('error', { message: safeModelError(cfg, result.error) });
+          if (!result.text.trim()) {
+            sendOffline(sse.send, parsed, 'empty-model-response');
+            return;
+          }
+        }
+        const checked = validateCitations(result.text, Object.keys(prompt.labels));
+        sse.send('done', {
+          mode: 'live', model, text: checked.text, citations: checked.valid, invalid: checked.invalid, labels: prompt.labels,
+          usage: result.usage, finishReason: result.finishReason,
+        });
       } finally {
         clearTimeout(streamTimer);
       }
-      if (upstreamError) sse.send('error', { message: upstreamError.slice(0, 500) });
-      // defensive: drop a leading thought channel if a reasoning template leaked into content
-      const visible = text.replace(/^\s*<\|channel>thought[\s\S]*?<channel\|>/, '');
-      const checked = validateCitations(visible, allowed);
-      sse.send('done', { mode: 'live', model, text: checked.text, citations: checked.valid, invalid: checked.invalid, labels: prompt.labels, usage, finishReason });
     } catch (e) {
-      sse.send('error', { message: (e as Error).message });
+      sse.send('error', { message: safeModelError(cfg, (e as Error).message) });
     } finally {
       sse.end();
     }

@@ -1,19 +1,20 @@
 // Stream T8: /api/llm/* and /api/chat against a mock OpenAI-compatible server (vLLM wire format, r2-platform.md §3.2).
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildServer } from '../src/app.ts';
 import { endpointLocality } from '../src/llm.ts';
 
-interface Captured { url: string; auth?: string; body: { model: string; messages: { role: string; content: string }[]; stream: boolean } }
+interface Captured { url: string; auth?: string; body: { model: string; messages: { role: string; content: string }[]; stream: boolean; max_tokens?: number; max_completion_tokens?: number; temperature?: number } }
 let mock: Server;
 let mockUrl = '';
 let captured: Captured[] = [];
-let mode: 'ok' | 'http-400' | 'stream-error' = 'ok';
+let modelProbes: { url: string; auth?: string }[] = [];
+let mode: 'ok' | 'http-400' | 'stream-error' | 'tool-only' | 'incomplete' = 'ok';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   let s = '';
@@ -26,12 +27,17 @@ let dir: string;
 
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
-    if (req.method === 'GET' && req.url === '/v1/models') {
+    if (req.url?.startsWith('/redirect/')) {
+      res.writeHead(307, { location: mockUrl + req.url.slice('/redirect/v1'.length) }).end();
+      return;
+    }
+    if (req.method === 'GET' && req.url?.endsWith('/v1/models')) {
+      modelProbes.push({ url: req.url, auth: req.headers.authorization });
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-gemma', object: 'model', max_model_len: 32768 }] }));
       return;
     }
-    if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+    if (req.method === 'POST' && req.url?.endsWith('/v1/chat/completions')) {
       const body = JSON.parse(await readBody(req));
       captured.push({ url: req.url, auth: req.headers.authorization, body });
       if (mode === 'http-400') {
@@ -41,8 +47,14 @@ beforeAll(async () => {
       }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const chunk = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      if (mode === 'tool-only') {
+        chunk({ choices: [{ delta: { tool_calls: [{ function: { name: 'applyConfiguration', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       chunk({ id: 'c1', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }] });
       chunk({ id: 'c1', choices: [{ index: 0, delta: { content: 'Oversubscription is the ratio of downlink to uplink capacity ' }, finish_reason: null }] });
+      if (mode === 'incomplete') { res.end(); return; }
       if (mode === 'stream-error') {
         chunk({ error: { message: 'generation failed', type: 'InternalServerError', code: 500 } });
       } else {
@@ -70,9 +82,16 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   captured = [];
+  modelProbes = [];
   mode = 'ok';
+  await rm(join(dir, 'settings', 'llm.json'), { force: true });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function parseSse(text: string): { event: string; data: Record<string, unknown> }[] {
@@ -84,6 +103,8 @@ function parseSse(text: string): { event: string; data: Record<string, unknown> 
 }
 
 const ask = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/chat', payload });
+const save = (payload: Record<string, unknown>) => app.inject({ method: 'PUT', url: '/api/llm/settings', payload });
+const testConnection = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/llm/test', payload });
 
 describe('LLM settings and status', () => {
   it('not configured → status unavailable, chat answers offline from the glossary', async () => {
@@ -119,7 +140,150 @@ describe('LLM settings and status', () => {
     expect(endpointLocality('http://192.168.0.20:8000/v1')).toBe('lan');
     expect(endpointLocality('http://gpu-box:8000/v1')).toBe('lan');
     expect(endpointLocality('https://api.example.com/v1')).toBe('remote');
+    expect(endpointLocality('https://10.example.com/v1')).toBe('remote');
+    expect(endpointLocality('https://[2001:db8::1]/v1')).toBe('remote');
+    expect(endpointLocality('http://[fe90::1]/v1')).toBe('lan');
+    expect(endpointLocality('http://[::ffff:127.0.0.1]/v1')).toBe('loopback');
+    expect(endpointLocality('http://[::ffff:192.168.1.20]/v1')).toBe('lan');
     expect(endpointLocality(undefined)).toBe('invalid');
+  });
+});
+
+describe('connection identity and settings tests', () => {
+  it('scopes file and environment keys to their own normalized URL, including the path', async () => {
+    const alternate = mockUrl.replace('/v1', '/alternate/v1');
+    vi.stubEnv('LLM_BASE_URL', mockUrl);
+    vi.stubEnv('LLM_MODEL', 'mock-gemma');
+    vi.stubEnv('LLM_API_KEY', 'environment-fixture');
+    expect((await save({ apiKey: 'stored-fixture' })).statusCode).toBe(200);
+    await app.inject('/api/llm/status');
+    expect(modelProbes.at(-1)?.auth).toBe('Bearer stored-fixture');
+    expect((await save({ baseUrl: alternate })).json()).toMatchObject({ baseUrl: alternate, hasApiKey: false, model: null });
+    await app.inject('/api/llm/status');
+    await ask({ question: 'What is a CDU?' });
+    expect(modelProbes.at(-1)).toEqual({ url: '/alternate/v1/models', auth: undefined });
+    expect(captured.at(-1)?.auth).toBeUndefined();
+    await save({ baseUrl: null });
+    await app.inject('/api/llm/status');
+    expect(modelProbes.at(-1)?.auth).toBe('Bearer environment-fixture');
+    expect((await save({ apiKey: null })).json().hasApiKey).toBe(false);
+    await app.inject('/api/llm/status');
+    expect(modelProbes.at(-1)?.auth).toBeUndefined();
+  });
+
+  it('continues to use legacy keys alongside their saved address and skips unbound legacy keys', async () => {
+    const file = join(dir, 'settings', 'llm.json');
+    await mkdir(join(dir, 'settings'), { recursive: true });
+    await writeFile(file, JSON.stringify({ baseUrl: mockUrl + '/', apiKey: 'legacy-fixture', model: 'mock-gemma' }));
+    await app.inject('/api/llm/status');
+    expect(modelProbes.at(-1)?.auth).toBe('Bearer legacy-fixture');
+    await writeFile(file, JSON.stringify({ apiKey: 'unbound-fixture' }));
+    vi.stubEnv('LLM_BASE_URL', mockUrl);
+    await app.inject('/api/llm/status');
+    expect(modelProbes.at(-1)?.auth).toBeUndefined();
+  });
+
+  it('generates with draft settings and the chosen model without saving or sending project data', async () => {
+    const view = (await save({ baseUrl: mockUrl, apiKey: 'active-fixture' })).json();
+    const snapshot = await readFile(join(dir, 'settings', 'llm.json'), 'utf8');
+    const alternate = mockUrl.replace('/v1', '/alternate/v1');
+    const draft = { expectedConnectionId: view.connectionId, baseUrl: alternate, model: 'explicit-model', pageContext: 'PROJECT DATA' };
+    const ok = await testConnection(draft);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ model: 'explicit-model' });
+    expect(modelProbes).toHaveLength(0);
+    expect(captured.at(-1)).toMatchObject({ url: '/alternate/v1/chat/completions', auth: undefined, body: { model: 'explicit-model', stream: true, max_tokens: 1024 } });
+    expect(captured.at(-1)?.body.messages.map((message) => message.role)).toEqual(['system', 'user']);
+    expect(captured.at(-1)?.body.messages.at(-1)?.content).toBe('Reply with OK.');
+    expect(JSON.stringify(captured)).not.toContain('PROJECT DATA');
+    expect(await readFile(join(dir, 'settings', 'llm.json'), 'utf8')).toBe(snapshot);
+    expect((await app.inject('/api/llm/status')).json().available).toBe(true);
+    mode = 'http-400';
+    const rejected = await testConnection(draft);
+    expect(rejected.statusCode).toBe(502);
+    expect(rejected.json().error).toContain('maximum context length');
+    mode = 'incomplete';
+    expect((await testConnection(draft)).statusCode).toBe(502);
+    expect(await readFile(join(dir, 'settings', 'llm.json'), 'utf8')).toBe(snapshot);
+  });
+
+  it('rejects a stale settings form before saving or testing a different connection', async () => {
+    const initial = (await save({ baseUrl: mockUrl, model: 'mock-gemma' })).json();
+    const concurrent = await Promise.all([
+      save({ expectedConnectionId: initial.connectionId, apiKey: 'first-fixture' }),
+      save({ expectedConnectionId: initial.connectionId, apiKey: 'second-fixture' }),
+    ]);
+    expect(concurrent.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+    expect((await testConnection({ expectedConnectionId: initial.connectionId })).statusCode).toBe(409);
+    expect(captured).toHaveLength(0);
+  });
+
+  it('uses OpenAI completion parameters and requires consent for the current off-machine project and connection', async () => {
+    const directFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      directFetch(String(input).replace('https://api.openai.com/v1', mockUrl), init));
+    vi.stubEnv('LLM_ALLOW_REMOTE', '1');
+    const local = (await save({ baseUrl: mockUrl, model: 'mock-gemma' })).json();
+    const cloud = (await save({ baseUrl: 'https://api.openai.com/v1', model: 'mock-gemma' })).json();
+    const project = { question: 'Describe the rack layout', includePage: true, page: 'layout', projectId: 'hall-project', pageContext: 'PRIVATE FIXTURE' };
+    expect((await ask({ ...project, connectionId: local.connectionId })).json().code).toBe('connection-changed');
+    expect((await ask({ ...project, connectionId: cloud.connectionId })).json().code).toBe('context-consent-required');
+    const consent = { connectionId: cloud.connectionId, projectId: 'different-project' };
+    expect((await ask({ ...project, connectionId: cloud.connectionId, contextConsent: consent })).statusCode).toBe(409);
+    expect(captured).toHaveLength(0);
+    expect((await testConnection({})).statusCode).toBe(200);
+    expect(captured[0].body).toMatchObject({ max_completion_tokens: 1024, messages: [{ role: 'developer' }, { role: 'user' }] });
+    expect(captured[0].body).not.toHaveProperty('max_tokens');
+    expect(captured[0].body).not.toHaveProperty('temperature');
+    const allowed = await ask({ ...project, connectionId: cloud.connectionId, contextConsent: { ...consent, projectId: project.projectId } });
+    expect(allowed.statusCode).toBe(200);
+    expect(captured.at(-1)?.body.messages[0].content).toContain('PRIVATE FIXTURE');
+    expect(captured.at(-1)?.body).toHaveProperty('max_completion_tokens', 1024);
+  });
+
+  it('checks HTTPS and external permission at use time and refuses upstream redirects', async () => {
+    vi.stubEnv('LLM_ALLOW_REMOTE', '1');
+    expect((await save({ baseUrl: 'http://external.example/v1' })).statusCode).toBe(400);
+    expect((await save({ baseUrl: 'https://external.example/v1' })).statusCode).toBe(200);
+    vi.stubEnv('LLM_ALLOW_REMOTE', '');
+    expect((await app.inject('/api/llm/status')).json()).toMatchObject({ available: false, error: expect.stringContaining('disabled') });
+    const redirectUrl = mockUrl.replace('/v1', '/redirect/v1');
+    await save({ baseUrl: redirectUrl, model: 'mock-gemma', apiKey: 'redirect-fixture' });
+    expect((await app.inject('/api/llm/status')).json().available).toBe(false);
+    expect((await testConnection({})).statusCode).toBe(502);
+    expect(modelProbes).toHaveLength(0);
+    expect(captured).toHaveLength(0);
+  });
+});
+
+describe('AI route access', () => {
+  it('rejects different browser origins and unauthenticated LAN requests before model access', async () => {
+    const headers = { origin: 'https://unrelated.example', 'access-control-request-method': 'POST' };
+    const preflight = await app.inject({ method: 'OPTIONS', url: '/api/chat', headers });
+    expect(preflight.statusCode).toBe(403);
+    expect(preflight.headers['access-control-allow-origin']).toBeUndefined();
+    expect((await app.inject({ method: 'POST', url: '/api/llm/ask', headers, payload: { question: 'test' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/llm/status', headers: { 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/chat', remoteAddress: '192.168.1.25', payload: { question: 'test' } })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/llm/settings', headers: { host: 'other.example' } })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/llm/settings', headers: { host: '127.0.0.1:8787', origin: 'http://127.0.0.1:8787' } })).statusCode).toBe(200);
+    expect(captured).toHaveLength(0);
+  });
+
+  it('requires the shared secret on the same-origin LAN route when LAN access is configured', async () => {
+    vi.stubEnv('AIDC_SHARED_SECRET', 'lan-fixture');
+    const lanApp = await buildServer({ dataDir: join(dir, 'projects'), webDist: join(dir, 'no-dist'), logger: false, seed: false });
+    try {
+      const opts = { method: 'POST' as const, url: '/api/chat', remoteAddress: '192.168.1.25', payload: { question: 'test' } };
+      const headers = { host: '192.168.1.30:8787', origin: 'http://192.168.1.30:8787' };
+      expect((await lanApp.inject({ ...opts, headers })).statusCode).toBe(401);
+      expect((await lanApp.inject({ ...opts, headers: { ...headers, 'x-aidc-secret': 'lan-fixture' } })).statusCode).toBe(200);
+      const proxyHeaders = { host: 'studio.example', origin: 'https://studio.example', 'x-forwarded-proto': 'https', 'x-aidc-secret': 'lan-fixture' };
+      expect((await lanApp.inject({ ...opts, headers: proxyHeaders, remoteAddress: '127.0.0.1' })).statusCode).toBe(200);
+      expect((await lanApp.inject({ ...opts, headers: proxyHeaders })).statusCode).toBe(403);
+    } finally {
+      await lanApp.close();
+    }
   });
 });
 
@@ -189,5 +353,21 @@ describe('POST /api/chat (streaming proxy)', () => {
     expect((await ask({ question: 'x'.repeat(2001) })).statusCode).toBe(400);
     const huge = await app.inject({ method: 'POST', url: '/api/chat', payload: { question: 'hi', pageContext: 'x'.repeat(300 * 1024) } });
     expect(huge.statusCode).toBe(413);
+  });
+
+  it('keeps a tool-only response in the question-and-answer path', async () => {
+    const created = await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Tool response test', template: 'empty' } });
+    expect(created.statusCode).toBe(201);
+    const projectUrl = '/api/projects/' + created.json().id;
+    const before = await app.inject(projectUrl);
+    await save({ baseUrl: mockUrl, model: 'mock-gemma' });
+    mode = 'tool-only';
+    const events = parseSse((await ask({ question: 'Apply a new GPU configuration to this project' })).body);
+    expect(captured[0].body).not.toHaveProperty('tools');
+    expect(events.find((event) => event.event === 'done')?.data.mode).toBe('offline');
+    expect(events.filter((event) => event.event === 'delta').map((event) => event.data.text).join('')).not.toContain('applyConfiguration');
+    const after = await app.inject(projectUrl);
+    expect(after.statusCode).toBe(200);
+    expect(after.body).toBe(before.body);
   });
 });

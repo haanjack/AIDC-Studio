@@ -29,7 +29,7 @@ import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
 import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
-import { registerLlmRoutes } from './llm.ts';
+import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
 import { registerSettingsRoutes } from './settings.ts';
 import { registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
@@ -120,6 +120,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   // polish v2 2차: request logs never carry secrets / lock tokens from query strings
   const logger = opts.logger ? { serializers: { req: (r: { method: string; url: string; hostname?: string; ip?: string }) => ({ method: r.method, url: redactUrl(r.url), hostname: r.hostname, remoteAddress: r.ip }) } } : false;
   const app = Fastify({ logger, bodyLimit: 256 * 1024 * 1024, routerOptions: { maxParamLength: PROJECT_ROUTE_PARAM_LENGTH } });
+  registerLlmAccess(app);
   await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
