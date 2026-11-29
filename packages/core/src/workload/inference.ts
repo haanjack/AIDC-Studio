@@ -31,6 +31,13 @@ export const INFERENCE_HBM_UTILIZATION = 0.9;
 
 export const DEFAULT_INFERENCE_PARALLELISM: InferenceParallelism = { tp: 1, pp: 1, ep: 1, cp: 1, expertMapping: 'shared' };
 
+/** The topology the inference simulator uses when a blueprint has no explicit parallelism. */
+export function defaultInferenceParallelism(workload: WorkloadBlueprint, gpuMemoryGB: number, scaleUpDomain: number): InferenceParallelism {
+  const base = DEFAULT_INFERENCE_PARALLELISM;
+  const tp = inferenceMemoryEstimate(workload, 'aggregated', base, gpuMemoryGB, scaleUpDomain)?.minimumTp ?? Math.max(1, scaleUpDomain);
+  return { ...base, tp };
+}
+
 /** Split the logical prompt from the portion that needs new prefill work. */
 export function inferencePromptTokens(inference: NonNullable<WorkloadBlueprint['inference']>): {
   input: number;

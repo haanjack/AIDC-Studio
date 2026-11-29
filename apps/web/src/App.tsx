@@ -30,7 +30,7 @@ import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useRead
 import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
-import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar } from './ui/ProjectMenu.tsx';
+import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
 import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
@@ -265,7 +265,8 @@ export function App() {
         <span className="spacer" />
         {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
         {summary && (
-          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} style={{ cursor: 'pointer' }} onClick={() => s.setPage('overview')} title={t('shell.topbar.analysisMs', { ms: s.analysisMs.toFixed(0) })}>
+          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} style={{ cursor: 'pointer' }} data-open-design-review aria-haspopup="dialog"
+            onClick={() => useProjectDialog.getState().open({ kind: 'validation', projectId: project.id })} title={t('overview.review.title')}>
             <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
           </button>
         )}
@@ -301,11 +302,11 @@ export function App() {
             <div className="panel-head">
               <div style={{ minWidth: 0 }}>
                 <h1>{t(current.title)}</h1>
-                {!comparingDesigns && <div className="sub">{t(current.sub)}</div>}
-                <div className="panel-scope">{t(`shell.scope.${PANEL_SCOPE[page] ?? 'project'}`, { name: project.halls[activeHallIndex]?.name ?? '' })}</div>
+                {!comparingDesigns && page !== 'overview' && <div className="sub">{t(current.sub)}</div>}
+                {page !== 'overview' && <div className="panel-scope">{t(`shell.scope.${PANEL_SCOPE[page] ?? 'project'}`, { name: project.halls[activeHallIndex]?.name ?? '' })}</div>}
               </div>
               <span className="spacer" style={{ flex: 1 }} />
-              {!comparingDesigns && <><PanelCollapseButton />
+              {!comparingDesigns && <>{(!narrow || page !== 'overview') && <PanelCollapseButton />}
               <button className="btn ghost sm" onClick={() => { if (narrow) { s.setPanelCollapsed(true); return; } writePanelLocal(PANEL_WIDE_KEY(page), panelWide ? '0' : '1'); s.setPanelWide(!panelWide); }} title={t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}>
                 <Icon name={narrow || panelWide ? 'layout' : 'expand'} size={15} />{t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
               </button></>}

@@ -29,6 +29,7 @@
 - Under **Select a job**, choose a training or inference workload. Check GPU shares when running several workloads. Place compute equipment before evaluating memory fit and performance.
 - Under **Edit conditions**, set precision, sequence lengths, training tokens or request rate, and parallelism. Use **Edit model structure** to change the preset's architecture.
 - Under **Estimated results**, compare HBM use and predicted training duration or inference GPU demand. In **Measurement & calibration**, apply a benchmark with comparable conditions or enter your measurements. Send an expansion suggestion to **Layout** when needed.
+- For P/D serving, open **Estimated results → Prefill and decode sizing** and select **Recommend counts**. The comparison uses the current parallelism, request rate, token lengths and cache settings within the assigned GPU pool. It shows the smallest configuration predicted to meet your targets and the effect of using one more node. **Apply configuration** pins both replica counts and recalculates the simulation.
 - In **Simulations → Workload performance → Placement and storage**, check whether the replicas fit in the selected compute pool. Choose a placement boundary, such as one rack, and compare normal placement with a rack or CDU offline. The storage study estimates read and write demand for the selected workload.
 - For a training workload, open the bandwidth study in the network simulation. Compare the accelerator-side and network-side assumptions before using the estimated training time.
 

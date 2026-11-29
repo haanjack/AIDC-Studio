@@ -2,7 +2,7 @@
 
 **AI 데이터센터 설계를 검토하는 오픈소스 시뮬레이터입니다.** GPU 랙을 놓고 전력·냉각·네트워크를 연결합니다. 이 설계에서 워크로드를 실행한다고 가정해 필요한 용량과 예상 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행합니다.
 
-[English](README.md) · [0.1.8 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.8) · [0.1.8에서 달라진 점](#018에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
+[English](README.md) · [0.1.9 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.9) · [0.1.8에서 달라진 점](#019에서-달라진-점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
 [![CDU 정비 리허설에서 가용 GPU, 랙 환수온도, 작업 대기 시간을 확인한 v0.1.8 화면](docs/images/v0.1.8-rehearsal-ko.png)](docs/media/v0.1.8-walkthrough-ko.mp4)
 
@@ -37,7 +37,12 @@ GB300 랙 검색부터 케이블 CSV 다운로드, CDU 정비와 작업 대기�
 
 처음에는 홈의 **튜토리얼**에서 MI355X 실습을 따라 해 보세요. 다른 설계나 규모는 **예시 프로젝트**에서 고를 수 있습니다. 장비 수량과 공개 사양의 적용 범위는 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)와 [AMD GPU 샘플 가이드](docs/guides/AMD-GPU-SAMPLES.ko.md)를 참고하세요.
 
-## 0.1.8에서 달라진 점
+## 0.1.9에서 달라진 점
+
+- **Prefill·Decode 대수 추천.** 워크로드 결과에서 최소 예상 구성과 노드 한 대를 더 쓸 때의 효과를 비교하고, 선택한 복제본 수를 적용합니다.
+- **프로젝트 개요.** GPU, 랙, 전력과 스토리지 규모를 봅니다. 설계 검증 결과에서 해당 장비나 워크로드를 바로 엽니다.
+
+### 0.1.8에서 달라진 점
 
 - **정비 리허설.** 정지할 CDU와 정지 시간을 고릅니다. 복구까지 랙 환수온도와 가용 GPU가 어떻게 바뀌는지 확인합니다. 작업별 대기 시간도 비교합니다. [예시 따라 하기](docs/guides/USER-MANUAL.ko.md#cdu-정비-리허설-실행)
 - **검색.** 장비 카탈로그에 `GB-300 NVIDIA`, 케이블 탭에 `400G DAC`를 입력해 보세요. **문서·내보내기**에서 `케이블 CSV`를 검색하면 다운로드 버튼이 표시됩니다. 비용 BOM에서도 품목명으로 검색할 수 있습니다.
@@ -50,12 +55,12 @@ GB300 랙 검색부터 케이블 CSV 다운로드, CDU 정비와 작업 대기�
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.8/aidc-studio-0.1.8-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.8/aidc-studio-0.1.8-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.8/aidc-studio-0.1.8-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.8/aidc-studio-0.1.8-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.9/aidc-studio-0.1.9-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
 
-포터블 ZIP과 체크섬도 릴리스에서 받을 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.8) · [패키지 안내](tools/release/README-RELEASE.md)
+포터블 ZIP과 체크섬도 릴리스에서 받을 수 있습니다. [배포 파일 다운로드](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.9) · [패키지 안내](tools/release/README-RELEASE.md)
 
 ### 소스에서 실행
 

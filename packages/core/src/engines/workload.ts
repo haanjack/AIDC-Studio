@@ -3,7 +3,7 @@ import { clamp, type Ctx, hash32, mulberry32 } from './context.ts';
 import type { NetworkResult } from './network.ts';
 import { kvSeqEffective, moeLayerCount, peakFlopsFor } from './traffic.ts';
 import { effectiveShare, shareState } from '../workload/shares.ts';
-import { inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
+import { defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
 import { trainingMemoryEstimate } from '../workload/training.ts';
 import { calibrationMatchesHardware, inferenceCalibrationApplies } from '../workload/calibration.ts';
 import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
@@ -47,6 +47,8 @@ const WINDOW_S = 600;
 export interface WorkloadEnv {
   benchmarkBaseline?: InferenceXBaseline;
   regressionModel?: InferenceXRegressionModel;
+  /** Include per-replica capacity bounds for the P/D sizing search. */
+  includePdSizingBounds?: boolean;
   gpuRack: CatalogItem | undefined;
   clusterId?: string;
   computeFabricId?: string;
@@ -291,9 +293,7 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   const weightBytes = inf.weightPrecision === 'fp16' || inf.weightPrecision === 'bf16' ? 2 : inf.weightPrecision === 'fp4' ? 0.5 : 1;
   const weightsGB = w.model.paramsB * weightBytes;
   const activeGB = w.model.activeParamsB * weightBytes;
-  const baseTopology: InferenceParallelism = { tp: 1, pp: 1, ep: 1, cp: 1 };
-  const autoTp = inferenceMemoryEstimate(w, 'aggregated', baseTopology, c.gpuMemoryGB, c.scaleUp.domainSize)?.minimumTp ?? Math.max(1, c.scaleUp.domainSize);
-  const fallback: InferenceParallelism = { ...baseTopology, tp: autoTp };
+  const fallback = defaultInferenceParallelism(w, c.gpuMemoryGB, c.scaleUp.domainSize);
   const aggregated = inferenceParallelismFor(inf, 'aggregated', fallback);
   const prefill = inferenceParallelismFor(inf, 'prefill', fallback);
   const decode = inferenceParallelismFor(inf, 'decode', fallback);
@@ -471,8 +471,9 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   }
   let prefillRequiredInstances = prefillInstances;
   let decodeRequiredInstances = inf.disaggregated ? decodeInstances : aggregatedInstances;
+  const analyticalPrefillCapacityRps = prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Infinity;
   const prefillCapacityRps = Math.min(
-    prompt.uncached > 0 ? (prefillRate * 0.7) / prompt.uncached : Infinity,
+    analyticalPrefillCapacityRps,
     benchmark?.prefillRequestsPerSecPerGpu ? benchmark.prefillRequestsPerSecPerGpu * prefillGpus : Infinity,
   );
   const decodeCapacityRps = (outputPerGpu ? outputPerGpu * decodeGpus : decodeRate) / inf.outputTokens;
@@ -506,6 +507,10 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   const fabricLimitRps = worstNetworkUtilization > 0 ? inf.requestsPerSec / worstNetworkUtilization : Infinity;
   const regressionModel = qualifiedCapacity && !calTok && !benchmark && !prompt.cached
     ? env.regressionModel ?? inferenceXRegressionForBaseline(env.benchmarkBaseline) : undefined;
+  // A direct benchmark can choose a different curve for each fixed pool size. In its absence,
+  // the regression is bounded by bStar slots per replica running at no faster than tpot(1).
+  const decodeReplicaCapacityCeiling = calTok ? decodeCapacityRps : env.benchmarkBaseline?.datasets[w.presetId ?? ''] ? undefined
+    : regressionModel ? Math.max(decodeCapacityRps, bStar / (tpot(1) * inf.outputTokens)) : decodeCapacityRps;
   const evaluatePool = ({ p, d }: { p: number; d: number }) => {
     const prefillPoolGpus = p * prefillGpus;
     const decodePoolGpus = d * decodeGpus;
@@ -688,6 +693,10 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
       placedPoolGpus,
       ...(qualifiedCapacity ? { computeCapacityRequestsPerSec: poolCapacityRps } : {}),
       ...(Number.isFinite(prefillPoolCapacityRps) ? { prefillCapacityRequestsPerSec: prefillPoolCapacityRps } : {}),
+      ...(env.includePdSizingBounds && inf.disaggregated ? {
+        ...(Number.isFinite(analyticalPrefillCapacityRps) ? { analyticalPrefillCapacityPerReplica: analyticalPrefillCapacityRps } : {}),
+        ...(decodeReplicaCapacityCeiling !== undefined && Number.isFinite(decodeReplicaCapacityCeiling) ? { decodeReplicaCapacityCeiling } : {}),
+      } : {}),
       networkCapacityRequestsPerSec: networkCapacityRps,
       networkCapacityEstimated: worstNetworkUtilization > 0 ? 1 : 0,
       calibrationApplied: calTok ? 1 : 0,

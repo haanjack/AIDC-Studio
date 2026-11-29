@@ -32,7 +32,7 @@ const withoutNotice = (s: string) =>
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', '.venv', '__pycache__', '.godot', '.vite', '__screenshots__']);
 // Match root-only private folders from .gitignore; local tools/caches are outside the published tree.
-const PRIVATE_PREFIXES = ['data/', 'assets/', 'docs/research/', 'docs/legal/', '_workspace/'];
+const PRIVATE_PREFIXES = ['data/', 'assets/', 'docs/research/', 'docs/legal/', '_workspace/', '.release/'];
 const TERM_ALLOWED_FILES = new Set(['README.md']);
 
 function repoFiles(dir = REPO, out: string[] = []): string[] {

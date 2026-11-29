@@ -35,6 +35,6 @@ Change the app and manual language under **Settings → General → Screen langu
 
 ## 4. Save and export
 
-1. Use **Back** to return to the workspace and check **Overview** for errors or warnings. Click **Save project** in the top bar.
+1. Use **Back**, then open **Design validation results** in **Overview** to check errors and warnings. The validation indicator in the top bar opens the same results from other pages. For a finding tied to a specific workload, choose **View workload results** to open that workload. Click **Save project** in the top bar.
 2. Open **Documents** and type `cable CSV` into **Search deliverables**. Click **CSV** beside the cable schedule. Use **Drawings** for engineering sheets and **Settings → Project** for the output language and drawing units. [Cable CSV search example](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-exports-en.png)
 3. To keep a separate editable copy, use **Save project JSON**. You can load the downloaded `.aidc.json` with **Open project file** on Home.

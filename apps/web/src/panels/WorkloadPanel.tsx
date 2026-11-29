@@ -23,6 +23,7 @@ import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
 import { WorkloadTrial, WorkloadTrialHistory } from './WorkloadTrial.tsx';
 import { WorkloadRehearsal } from './WorkloadRehearsal.tsx';
 import { WorkloadStorageStudy } from './WorkloadStorageStudy.tsx';
+import { PdSizingStudy } from './PdSizingStudy.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
 import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
@@ -438,13 +439,15 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const setPage = useApp((s) => s.setPage);
   const { t, locale } = useI18n();
   const readOnly = useReadOnly();
-  const editRequested=useWorkloadNav(s=>s.projectId===project.id&&s.editConditions);
-  const [section,setSection]=useState(mode==='configuration'?(editRequested?'parameters':'jobs'):mode==='planning'?'sizing':'results');
-  useEffect(()=>{
-    if(mode!=='configuration'||!editRequested)return;
-    setSection('parameters');
-    useWorkloadNav.getState().clearEditorRequest();
-  },[mode,editRequested]);
+  const request = useWorkloadNav(s => s.projectId === project.id ? s.requestedSection : null);
+  const requestedSection = (mode === 'configuration' && request === 'parameters') || (mode === 'simulation' && request === 'results') ? request : null;
+  const [section, setSection] = useState(requestedSection ?? (mode === 'configuration' ? 'jobs' : mode === 'planning' ? 'sizing' : 'results'));
+  useEffect(() => {
+    if (requestedSection) {
+      setSection(requestedSection);
+      useWorkloadNav.getState().clearRequest();
+    }
+  }, [requestedSection]);
   const selId=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:project.workloads[0]?.id??'');
   const setSelId=(id:string)=>useWorkloadNav.getState().choose(project.id,id);
   const [tpl, setTpl] = useState(WORKLOAD_TEMPLATES[0].key);
@@ -1157,6 +1160,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               {t('workload.sim.inferenceXRun', { date: wa.inferenceXBasis.measuredAt ?? wa.inferenceXBasis.fetchedAt.slice(0, 10) })}
             </a>
           </p>}
+          {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
           {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={wl.id} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (

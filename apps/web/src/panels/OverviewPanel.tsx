@@ -1,4 +1,5 @@
-import {DataCenterOverview} from './DataCenterOverview.tsx';
+import { useMemo, useState } from 'react';
+import { DataCenterOverview } from './DataCenterOverview.tsx';
 import { useApp } from '../store/appStore.ts';
 import {summarizeStorage} from '@aidc/core';
 import { fmt2, fmtDate, fmtDuration, fmtInt, fmtMoney, fmtPower, fmtPct } from '../app/format.ts';
@@ -23,18 +24,24 @@ export function OverviewPanel() {
   const setPage = useApp((s) => s.setPage);
   const t = useT();
   const uiLocale = useApp((s) => s.uiLocale);
-  const storage=summarizeStorage(project);
-
-  const counts = new Map<string, number>();
-  project.equipment.forEach((e) => {
-    const c = itemOf(e.catalogId)?.category ?? 'other';
-    counts.set(c, (counts.get(c) ?? 0) + 1);
-  });
+  const libraryVersion = useApp(s => s.libraryVersion);
+  const [detailsProject, setDetailsProject] = useState<string | null>(null);
+  const storage = useMemo(() => summarizeStorage(project), [project, libraryVersion]);
+  const counts = useMemo(() => {
+    const categories = new Map<string, number>();
+    for (const equipment of project.equipment) {
+      const category = itemOf(equipment.catalogId)?.category ?? 'other';
+      categories.set(category, (categories.get(category) ?? 0) + 1);
+    }
+    return categories;
+  }, [project, libraryVersion]);
 
   if (!analysis)
     return (
       <div>
-        <p className="hint">{analysisError ? t('overview.engineError', { error: analysisError }) : t('overview.analyzing')}</p>
+        <h2>{project.name}</h2>
+        <p className="hint" role="status">{analysisError ? t('overview.engineError', { error: analysisError }) : t('overview.analyzing')}</p>
+        {analysisError && <button type="button" className="btn sm" data-ro-allow onClick={useApp.getState().runAnalysis}>{t('shell.loading.retry')}</button>}
         <Section title={t('overview.composition')}>
           {[...counts].map(([k, v]) => (
             <div key={k} className="row"><span className="grow secondary">{hasKey(`layout.cat.${k}`) ? t(`layout.cat.${k}`) : k}</span><span>{v}</span></div>
@@ -51,27 +58,13 @@ export function OverviewPanel() {
 
   return (
     <div>
-      <DataCenterOverview/>
-      <details className="dc-technical-details"><summary>{t('overview.task.information',{n:analysis.issues.length})}</summary>
+      <DataCenterOverview storage={storage} />
+      <details key={project.id} className="dc-technical-details" onToggle={event => {
+        if (event.currentTarget.open) setDetailsProject(project.id);
+      }}>
+      <summary>{t('overview.technicalDetails')}</summary>
+      {detailsProject === project.id && <>
       <DataChangeNotice />
-      <div className="card overview-review" data-task-primary="overview">
-        <div>
-          <div className="secondary" style={{ fontSize: 12 }}>{t('overview.hero.totalGpus')}</div>
-          <div className="overview-gpu-count">{fmtInt(s.gpus)}</div>
-          <div className="muted" style={{ marginTop: 4 }}>
-            {t('overview.hero.line', { gpuRacks: t('overview.hero.gpuRacks', { n: fmtInt(s.gpuRacks) }), racks: t('overview.hero.racks', { n: fmtInt(s.racks) }), halls: t('overview.hero.halls', { n: s.halls }), location: project.site.location })}
-            {(s.acceleratorChips ?? 0) > 0 && t('overview.hero.accelerators', { n: fmtInt(s.acceleratorChips ?? 0) })}
-          </div>
-        </div>
-        <div className="overview-review-actions">
-          <p className="task-help">{t('overview.task.review')}</p>
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button className="btn primary sm" onClick={() => setPage('layout')}>{t('overview.task.layout')}</button>
-            <button className="btn sm" onClick={() => setPage('workload')}>{t('overview.task.workload')}</button>
-            <button className="btn sm" onClick={() => document.getElementById('overview-design-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('overview.task.issues', { n: s.errors + s.warnings })}</button>
-          </div>
-        </div>
-      </div>
       <PlanningContext />
       {storage.racks>0&&<section data-storage-summary>
         <Section title={t('overview.storage.title')}>
@@ -101,14 +94,12 @@ export function OverviewPanel() {
       </div>
 
 
-<div id="overview-design-issues">      <Section title={t('overview.issues.title')} actions={<button className="btn ghost sm" onClick={() => setPage('layout')}>{t('overview.issues.goLayout')}</button>}>
+      <div id="overview-design-issues"><Section title={t('overview.issues.title')} actions={<button className="btn ghost sm" data-ro-allow onClick={() => setPage('layout')}>{t('overview.issues.goLayout')}</button>}>
         <div className="card">
           {/* autosize v2 2차: issues with a one-click remedy first ("Fix all" for the safe ones), then the rest with the reason there is none */}
           <IssueFixes issues={analysis.issues.filter((issue) => issue.severity !== 'info')} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
         </div>
-      </Section>
-
-</div>
+      </Section></div>
       <Section title={<><Term id="n-1-feed">{t('overview.headroom.utility')}</Term> · <Term id="white-space">{t('overview.headroom.whiteSpace')}</Term> {t('overview.headroom.suffix')}</>}>
         <div className="card">
           <div className="row"><span className="grow"><Term id="n-1-feed">{t('overview.headroom.utilityCapacity')}</Term> {t('overview.headroom.reqAvail')}</span><span className="secondary nowrap">{fmt2(p.utilityRequiredMVA)} / {fmt2(p.utilityAvailableMVA)} MVA · {fmtPct(utilRatio)}</span></div>
@@ -168,6 +159,7 @@ export function OverviewPanel() {
           <div className="caption">{t('overview.config.caption', { switches: fmtInt(analysis.network.fabrics[0]?.totalSwitches), cables: fmtInt(analysis.network.cablesByType.reduce((a, c) => a + c.count, 0)), cdus: analysis.cooling.cdus.units, crahs: analysis.cooling.crahs.units })}</div>
         </div>
       </Section>
+      </>}
       </details>
     </div>
   );

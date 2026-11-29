@@ -210,7 +210,9 @@ const DOMAIN_KEY: Record<Issue['domain'], string> = {
   schedule: 'ui.domain.schedule', cost: 'ui.domain.cost', workload: 'ui.domain.workload', layout: 'ui.domain.layout',
 };
 
-export function IssueList({ issues, onRefs, limit }: { issues: Issue[]; onRefs?: (ids: string[]) => void; limit?: number }) {
+export function IssueList({ issues, onRefs, limit, renderAction }: {
+  issues: Issue[]; onRefs?: (ids: string[]) => void; limit?: number; renderAction?: (issue: Issue) => ReactNode;
+}) {
   const tr = useT();
   const order: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
   const { msg, sug } = useIssueText();
@@ -231,7 +233,7 @@ export function IssueList({ issues, onRefs, limit }: { issues: Issue[]; onRefs?:
             <div className="dom">{DOMAIN_KEY[i.domain] ? tr(DOMAIN_KEY[i.domain]) : i.domain} · {tr(i.severity === 'error' ? 'ui.severity.error' : i.severity === 'warning' ? 'ui.severity.warning' : 'ui.severity.info')}</div>
             <div className="msg">{msg(i)}</div>
             {sug(i) && <div className="sug">→ {sug(i)}</div>}
-            {((onRefs && i.refs && i.refs.length > 0) || isCoolingPlacementIssue(i)) && (
+            {((onRefs && i.refs && i.refs.length > 0) || renderAction || isCoolingPlacementIssue(i)) && (
               <div className="row wrap" style={{ gap: 10, marginTop: 4 }}>
                 {onRefs && i.refs && i.refs.length > 0 && (
                   <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => onRefs(i.refs!)}>
@@ -239,7 +241,7 @@ export function IssueList({ issues, onRefs, limit }: { issues: Issue[]; onRefs?:
                   </button>
                 )}
                 {/* T4 (F8): "install more CDUs / CRAHs" warnings link to the cooling-equipment placement controls */}
-                {isCoolingPlacementIssue(i) && (
+                {renderAction ? renderAction(i) : isCoolingPlacementIssue(i) && (
                   <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={openCoolingPlacement} data-cooling-goto>
                     {tr('cooling.place.goto')}
                   </button>

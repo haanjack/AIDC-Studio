@@ -1233,6 +1233,8 @@ export interface Issue {
   id: string;
   severity: Severity;
   domain: 'space' | 'power' | 'cooling' | 'network' | 'thermal' | 'schedule' | 'cost' | 'workload' | 'layout';
+  /** The individual workload that produced this finding, when applicable. */
+  workloadId?: Id;
   message: string;
   /** equipment/hall ids involved */
   refs?: Id[];

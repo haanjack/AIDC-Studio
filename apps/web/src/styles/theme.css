@@ -154,11 +154,6 @@ button.brand:hover { color: var(--accent); }
 #layout-add-equipment, #site-shared-conditions { scroll-margin-top: 12px; }
 .task-reference { margin: 16px 0; }
 .task-reference > summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; padding: 8px 0; border-top: 1px solid var(--border); }
-.overview-review { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.overview-gpu-count { font-size: 30px; line-height: 1.2; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.overview-review-actions { max-width: 520px; }
-.overview-review-actions .task-help { margin-bottom: 8px; }
-@media (max-width: 1100px) { .overview-review { flex-wrap: wrap; gap: 12px; } }
 @media (max-width: 800px) {
   .hall-tabs-label, .hall-tabs-add .lbl { display: none; }
   .hall-tabs-bar { gap: 4px; padding: 0 6px; }
@@ -1466,7 +1461,6 @@ input.dwg-search { width: 100%; }
 .su-preview>.seg{margin-bottom:8px}
 .su-service{border:0;border-top:1px solid var(--border);margin:16px 0;padding:12px 0}.su-service legend{padding:0 8px 0 0;font-weight:600}.su-server-spec{padding:12px 0;border-bottom:1px solid var(--border)}
 .su-total{border-top:1px solid var(--border);padding:14px 0}.workflow-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 0;background:var(--bg-panel)}
-.dc-overview table{width:100%;table-layout:fixed;border-collapse:collapse}.dc-overview th,.dc-overview td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.dc-overview th:first-child{width:20%}.dc-overview thead th:last-child{width:120px}.dc-overview small{display:block;color:var(--text-muted);margin-top:5px}
 .dc-whatif,.dc-technical-details{border-top:1px solid var(--border);padding:18px 0;margin-top:18px}.dc-whatif>summary,.dc-technical-details>summary{cursor:pointer;font-weight:600;margin-bottom:14px}
 .energy-assumptions-notice,.catalog-provenance-notice,.hydraulic-remedies{padding:10px 0;line-height:1.6;border-top:1px solid var(--border)}
 .workload-workspace:not([data-workload-view=jobs]) #workload-jobs,.workload-workspace:not([data-workload-view=parameters]) #workload-parameters,.workload-workspace:not([data-workload-view=results]) #workload-results,.workload-workspace:not([data-workload-view=calibration]) #workload-calibration,.workload-workspace:not([data-workload-view=sizing]) #workload-sizing{display:none}
@@ -1475,20 +1469,6 @@ input.dwg-search { width: 100%; }
 @media (max-width: 700px) {
   [data-compute-platform-picker] .field { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; }
   [data-compute-platform-picker] select { width: 100%; min-height: 36px; }
-  .dc-overview thead { display: none; }
-  .dc-overview table, .dc-overview tbody { display: block; }
-  .dc-overview tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 8px;
-    align-items: center;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .dc-overview tbody tr > * { padding: 0; border: 0; }
-  .dc-overview tbody th:first-child { width: auto; }
-  .dc-overview tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-  .dc-overview tbody td:last-child { grid-column: 2; grid-row: 1; }
 }
 .energy-actions{gap:8px;margin:12px 0}
 .energy-inputs{padding:12px 0;border-top:1px solid var(--border)}
