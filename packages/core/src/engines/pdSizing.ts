@@ -94,7 +94,8 @@ export function analyzePdSizing(project: Project, workload: WorkloadBlueprint, b
         ...input, prefillParallelism: { ...prefill, dp: prefillReplicas }, decodeParallelism: { ...decode, dp: decodeReplicas },
       } };
       const traffic = analyzeTraffic({ project, workload: candidate, ctx, network });
-      return simulateWorkload(candidate, workloadEnv(ctx, network, power, candidate, traffic, benchmarkBaseline));
+      const env = workloadEnv(ctx, network, power, candidate, traffic, benchmarkBaseline);
+      return simulateWorkload(candidate, { ...env, includePdSizingBounds: prefillReplicas === undefined });
     };
     const auto = simulate();
     if (!auto.details) return report;
@@ -147,6 +148,7 @@ export function analyzePdSizing(project: Project, workload: WorkloadBlueprint, b
     // under the same placement rules, even when benchmark curves change by size.
     evaluate(Number(auto.details.prefillReplicas), Number(auto.details.decodeReplicas));
     const step = greatestCommonDivisor(pGpus, dGpus);
+    // For a fixed GPU count, advancing prefill by this step leaves a whole number of decode replicas.
     const prefillStep = dGpus / step;
     const ceiling = () => best ? Math.min(gpuBudget, (best.nodes + 1) * maxNodeGpus) : gpuBudget;
     scan: for (let total = pFloor * pGpus + dFloor * dGpus; total <= ceiling(); total += step) {

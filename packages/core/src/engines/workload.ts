@@ -47,6 +47,8 @@ const WINDOW_S = 600;
 export interface WorkloadEnv {
   benchmarkBaseline?: InferenceXBaseline;
   regressionModel?: InferenceXRegressionModel;
+  /** Include per-replica capacity bounds for the P/D sizing search. */
+  includePdSizingBounds?: boolean;
   gpuRack: CatalogItem | undefined;
   clusterId?: string;
   computeFabricId?: string;
@@ -691,7 +693,7 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
       placedPoolGpus,
       ...(qualifiedCapacity ? { computeCapacityRequestsPerSec: poolCapacityRps } : {}),
       ...(Number.isFinite(prefillPoolCapacityRps) ? { prefillCapacityRequestsPerSec: prefillPoolCapacityRps } : {}),
-      ...(inf.disaggregated ? {
+      ...(env.includePdSizingBounds && inf.disaggregated ? {
         ...(Number.isFinite(analyticalPrefillCapacityRps) ? { analyticalPrefillCapacityPerReplica: analyticalPrefillCapacityRps } : {}),
         ...(decodeReplicaCapacityCeiling !== undefined && Number.isFinite(decodeReplicaCapacityCeiling) ? { decodeReplicaCapacityCeiling } : {}),
       } : {}),
