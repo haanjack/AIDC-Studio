@@ -42,10 +42,10 @@ export function nextProjectRevision(previous?: string): string {
   return new Date(Math.max(Date.now(), (Date.parse(previous ?? '') || 0) + 1)).toISOString();
 }
 
-export async function writeFileAtomically(file: string, text: string): Promise<void> {
+export async function writeFileAtomically(file: string, text: string, mode?: number): Promise<void> {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, text, 'utf8');
+    await writeFile(temp, text, { encoding: 'utf8', mode });
     await rename(temp, file);
   } catch (error) {
     await rm(temp, { force: true }).catch(() => undefined);

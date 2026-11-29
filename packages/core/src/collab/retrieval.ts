@@ -2,10 +2,10 @@
 // Hangul as character bigrams (no morphological analyser), glossary alias boost. No embeddings, no network.
 import { GLOSSARY } from '../glossary/index.ts';
 import type { GlossaryTerm, Locale } from '../model/types.ts';
-import { HELP_PAGE_IDS, PAGE_HELP_DOCS, pageHelpText, type HelpPageId } from './help.ts';
+import { HELP_PAGE_IDS, PAGE_HELP_DOCS, SCREEN_GUIDES, pageHelpText, type HelpPageId } from './help.ts';
 
 export interface RetrievalDoc {
-  /** stable citation id: `term:<id>` · `help:<page>` · `page:<page>` · `analysis:<domain>` */
+  /** stable citation id: `term:<id>` · `help:<topic>` · `page:<page>` · `analysis:<domain>` */
   id: string;
   title: string;
   text: string;
@@ -113,6 +113,9 @@ export function builtinCorpus(locale: Locale): RetrievalDoc[] {
   }));
   for (const page of HELP_PAGE_IDS) {
     docs.push({ id: `help:${page}`, title: PAGE_HELP_DOCS[page].title[locale], text: `${pageHelpText(page, locale)}\n${PAGE_HELP_DOCS[page].title[other]}`, domain: page });
+  }
+  for (const [id, guide] of Object.entries(SCREEN_GUIDES)) {
+    docs.push({ id: `help:${id}`, title: guide.title[locale], text: guide.text[locale], keys: guide.aliases, domain: guide.page });
   }
   return docs;
 }

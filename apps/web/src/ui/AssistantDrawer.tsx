@@ -4,13 +4,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { analysisContextBlocks, findCatalogItem, offlineAnswer, type Locale } from '@aidc/core';
-import { useApp, type PageId } from '../store/appStore.ts';
+import { useApp } from '../store/appStore.ts';
 import { t as tNow, useI18n } from '../i18n/index.ts';
-import { collabApi, PAGE_IDS, type LlmStatus } from '../app/collab.ts';
+import { collabApi, type LlmSettingsPatch, type LlmSettingsView, type LlmStatus } from '../app/collab.ts';
+import { assistantScreenTargets, citationPage, revealAssistantTarget } from '../app/assistantNav.ts';
 import { commonHeaders } from '../app/session.ts';
 import { Markdown } from './markdown.tsx';
 import { openHelpTerm, useHelp } from './HelpDrawer.tsx';
 import { useSettings } from '../app/settings.ts';
+import { Icon } from './icons.tsx';
 
 interface Msg {
   id: number;
@@ -27,47 +29,81 @@ interface Msg {
 
 interface AssistantState {
   messages: Msg[];
-  includePage: boolean;
+  projectId: string | null;
+  contextConsent: { projectId: string; connectionId: string } | null;
+  connection: LlmSettingsView | null;
   status: LlmStatus | null;
   statusLoading: boolean;
   push(m: Msg): void;
   patch(id: number, p: Partial<Msg> | ((m: Msg) => Partial<Msg>)): void;
   clear(): void;
   setIncludePage(v: boolean): void;
+  selectProject(projectId: string): void;
+  setConnection(connection: LlmSettingsView | null): void;
   refreshStatus(): Promise<void>;
 }
 
-const INCLUDE_KEY = 'aidc:assistantIncludePage';
+let nextId = 1;
+let controller: AbortController | null = null;
+let statusRequest = 0;
 
 export const useAssistant = create<AssistantState>((set, get) => ({
   messages: [],
-  // fix v2 2차 (QA security): opt-in — the page context and analysis blocks are not sent unless the user enables it
-  includePage: (() => { try { return localStorage.getItem(INCLUDE_KEY) === '1'; } catch { return false; } })(),
+  projectId: null,
+  contextConsent: null,
+  connection: null,
   status: null,
   statusLoading: false,
   push: (m) => set({ messages: [...get().messages, m] }),
-  patch: (id, p) => set({ messages: get().messages.map((m) => (m.id === id ? { ...m, ...(typeof p === 'function' ? p(m) : p) } : m)) }),
-  clear: () => set({ messages: [] }),
-  setIncludePage: (v) => {
-    try { localStorage.setItem(INCLUDE_KEY, v ? '1' : '0'); } catch { /* storage blocked */ }
-    set({ includePage: v });
+  patch(id, update) {
+    const messages = get().messages.map((message) => message.id === id
+      ? { ...message, ...(typeof update === 'function' ? update(message) : update) }
+      : message);
+    set({ messages });
+  },
+  clear() {
+    controller?.abort();
+    set({ messages: [] });
+  },
+  setIncludePage(v) {
+    const { connection, projectId } = get();
+    const connectionId = connection?.connectionId;
+    get().clear();
+    set({ contextConsent: v && projectId && connectionId ? { projectId, connectionId } : null });
+  },
+  selectProject(projectId) {
+    if (projectId === get().projectId) return;
+    get().clear();
+    set({ projectId, contextConsent: null });
+  },
+  setConnection(connection) {
+    if ((connection?.connectionId ?? null) === (get().connection?.connectionId ?? null)) {
+      set({ connection });
+      return;
+    }
+    get().clear();
+    set({ connection, contextConsent: null, status: null });
   },
   async refreshStatus() {
-    if (!useApp.getState().serverOnline) return set({ status: null, statusLoading: false });
+    const request = ++statusRequest;
+    if (!useApp.getState().serverOnline) {
+      get().setConnection(null);
+      set({ status: null, statusLoading: false });
+      return;
+    }
     set({ statusLoading: true });
+    let status: LlmStatus | null = null;
     try {
       const r = await collabApi.llmStatus();
-      set({ status: r.status === 200 ? r.body : null, statusLoading: false });
+      if (r.status === 200) status = r.body;
     } catch {
-      set({ status: null, statusLoading: false });
+      // The local glossary remains available when the app server cannot be reached.
     }
+    if (request !== statusRequest) return;
+    get().setConnection(status);
+    set({ status, statusLoading: false });
   },
 }));
-
-let nextId = 1;
-/** host of a remote LLM endpoint the user explicitly allowed to receive the page context (this session only) */
-let remoteConfirmedHost: string | undefined;
-let controller: AbortController | null = null;
 
 /** Text description of the active screen (sent only with "include current screen"). */
 function pageContextText(locale: Locale): string {
@@ -104,8 +140,9 @@ function parseSseBlock(block: string): { event: string; data: Record<string, unk
   }
 }
 
-export async function askAssistant(question: string): Promise<void> {
+export async function askAssistant(question: string): Promise<boolean> {
   const app = useApp.getState();
+  useAssistant.getState().selectProject(app.project.id);
   const st = useAssistant.getState();
   const locale = app.uiLocale;
   const history = st.messages.filter((m) => !m.streaming && m.text && !m.error).slice(-8).map((m) => ({ role: m.role, content: m.text }));
@@ -113,26 +150,35 @@ export async function askAssistant(question: string): Promise<void> {
   const botId = nextId++;
   st.push({ id: botId, role: 'assistant', text: '', streaming: true });
 
-  if (!app.serverOnline) {
+  if (!app.serverOnline || !st.connection) {
     const ans = offlineAnswer(question, locale, app.page);
     useAssistant.getState().patch(botId, { text: ans.text, citations: ans.citations, labels: ans.labels, mode: 'offline', streaming: false });
-    return;
+    return true;
   }
   controller?.abort();
-  controller = new AbortController();
-  // a remote endpoint never receives the page context unless the user confirmed that host in this session
-  const remote = st.status?.locality === 'remote';
-  const sendPage = st.includePage && (!remote || remoteConfirmedHost === st.status?.host);
+  const request = new AbortController();
+  controller = request;
+  const consent = st.contextConsent;
+  const sendPage = consent?.projectId === app.project.id && consent.connectionId === st.connection.connectionId;
   const body = {
     question,
     locale,
     page: app.page,
+    projectId: app.project.id,
+    connectionId: st.connection.connectionId,
     history,
     includePage: sendPage,
-    ...(sendPage ? { pageContext: pageContextText(locale), analysisBlocks: analysisContextBlocks(app.project, app.analysis, locale) } : {}),
+    ...(sendPage ? { contextConsent: consent, pageContext: pageContextText(locale), analysisBlocks: analysisContextBlocks(app.project, app.analysis, locale) } : {}),
   };
   try {
-    const res = await fetch('/api/chat', { method: 'POST', headers: { ...commonHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
+    const res = await fetch('/api/chat', { method: 'POST', headers: { ...commonHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body), signal: request.signal });
+    if (res.status === 409) {
+      const assistant = useAssistant.getState();
+      assistant.setIncludePage(false);
+      void assistant.refreshStatus();
+      useApp.getState().notify(tNow('shell.assistant.connectionChanged'), 'info');
+      return false;
+    }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');
       throw new Error(`${res.status} ${text.slice(0, 200)}`);
@@ -171,34 +217,39 @@ export async function askAssistant(question: string): Promise<void> {
     const aborted = (e as Error).name === 'AbortError';
     useAssistant.getState().patch(botId, (m) => ({ streaming: false, error: aborted ? undefined : (e as Error).message, text: m.text || (aborted ? '…' : '') }));
   } finally {
-    controller = null;
+    if (controller === request) controller = null;
+  }
+  return true;
+}
+
+export function openCitation(id: string): void {
+  const [kind, rest] = id.split(':');
+  const app = useApp.getState();
+  if (kind === 'term') {
+    openHelpTerm(rest);
+    return;
+  }
+  const page = citationPage(id);
+  if (!page) return;
+  app.setPage(page);
+  if (kind === 'help') {
+    useHelp.getState().openPage();
+    app.setAssistantOpen(false);
   }
 }
 
-const ANALYSIS_PAGE: Record<string, PageId> = { summary: 'overview', issues: 'overview', power: 'power', cooling: 'cooling', network: 'network', workload: 'workload', schedule: 'schedule' };
-
-export function openCitation(id: string): void {
-  const [kind, rest] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
-  const app = useApp.getState();
-  if (kind === 'term') openHelpTerm(rest);
-  else if (kind === 'help' && PAGE_IDS.includes(rest as PageId)) {
-    app.setPage(rest as PageId);
-    useHelp.getState().openPage();
-    app.setAssistantOpen(false);
-  } else if (kind === 'page' && PAGE_IDS.includes(rest as PageId)) app.setPage(rest as PageId);
-  else if (kind === 'analysis' && ANALYSIS_PAGE[rest]) app.setPage(ANALYSIS_PAGE[rest]);
-}
-
 /** Replace `[term:x]` citations by `[n]` markers (numbered by first appearance) and return the order. */
-function numberCitations(text: string, extra: string[] = []): { text: string; order: string[] } {
+function numberCitations(text: string, verified?: string[]): { text: string; order: string[] } {
   const order: string[] = [];
+  const allowed = verified && new Set(verified);
   const out = text.replace(/\[((?:term|help|page|analysis):[a-z0-9._-]+)\]/gi, (_w, id: string) => {
     const k = id.toLowerCase();
+    if (allowed && !allowed.has(k)) return '';
     let n = order.indexOf(k);
     if (n < 0) n = order.push(k) - 1;
     return ` ⁽${n + 1}⁾`;
   });
-  for (const c of extra) if (!order.includes(c)) order.push(c);
+  for (const c of verified ?? []) if (!order.includes(c)) order.push(c);
   return { text: out.replace(/ +⁽/g, ' ⁽'), order };
 }
 
@@ -219,17 +270,26 @@ export function AssistantButton() {
 
 export function AssistantDrawer() {
   const open = useApp((s) => s.assistantOpen);
+  const atHome = useApp((s) => s.atHome);
   const serverOnline = useApp((s) => s.serverOnline);
+  const projectId = useApp((s) => s.project.id);
+  const projectLoading = useApp((s) => s.projectLoading !== null);
   const helpOpen = useHelp((s) => s.open);
   const { t } = useI18n();
   const a = useAssistant();
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const streaming = a.messages.some((m) => m.streaming);
+  const waiting = projectLoading || a.statusLoading;
 
   useEffect(() => {
-    if (open) void useAssistant.getState().refreshStatus();
-  }, [open, serverOnline]);
+    useAssistant.getState().selectProject(projectId);
+    setInput('');
+  }, [projectId]);
+
+  useEffect(() => {
+    if (open && !atHome) void useAssistant.getState().refreshStatus();
+  }, [open, atHome, serverOnline]);
 
   useEffect(() => {
     if (open && helpOpen) useApp.getState().setAssistantOpen(false);
@@ -246,9 +306,12 @@ export function AssistantDrawer() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!open) return null;
+  if (!open || atHome) return null;
 
   const st = a.status;
+  const connection = a.connection;
+  const offMachine = !!connection?.baseUrl && connection.locality !== 'loopback';
+  const includePage = a.contextConsent?.projectId === projectId && a.contextConsent.connectionId === connection?.connectionId;
   const live = !!st?.available;
   const statusText = !serverOnline
     ? t('shell.assistant.statusServerOffline')
@@ -262,9 +325,11 @@ export function AssistantDrawer() {
 
   const send = () => {
     const q = input.trim();
-    if (!q || streaming) return;
+    if (!q || streaming || waiting || useApp.getState().projectLoading) return;
     setInput('');
-    void askAssistant(q);
+    void askAssistant(q).then((sent) => {
+      if (!sent && useApp.getState().project.id === projectId) setInput((draft) => draft || q);
+    });
   };
 
   return (
@@ -275,10 +340,10 @@ export function AssistantDrawer() {
         </div>
         <span className="grow" />
         <button className="btn ghost sm" onClick={() => useSettings.getState().show('ai')} title={t('shell.assistant.settings')} aria-label={t('shell.assistant.settings')} data-assistant-settings>⚙</button>
-        <button className="btn ghost sm" onClick={() => { controller?.abort(); a.clear(); }} disabled={!a.messages.length}>{t('shell.assistant.clear')}</button>
+        <button className="btn ghost sm" onClick={a.clear} disabled={!a.messages.length}>{t('shell.assistant.clear')}</button>
         <button className="btn ghost sm" onClick={() => useApp.getState().setAssistantOpen(false)} aria-label={t('shell.help.close')}>✕</button>
       </div>
-      {st?.locality === 'remote' && <div className="assistant-warn" data-remote-warning>{t('shell.assistant.remoteWarning', { host: st.host })}</div>}
+      {offMachine && <div className="assistant-warn" data-remote-warning>{t('shell.assistant.remoteWarning', { host: connection.host })}</div>}
       <div className="help-body" ref={listRef}>
         {!a.messages.length ? <div className="hint" style={{ lineHeight: 1.6 }}>{t('shell.assistant.empty')}</div> : (
           <div className="assistant-msgs">
@@ -288,12 +353,9 @@ export function AssistantDrawer() {
       </div>
       <div className="assistant-input">
         <label className="row" style={{ gap: 6, fontSize: 12 }} title={t('shell.assistant.includePageTitle')}>
-          <input type="checkbox" checked={a.includePage && (st?.locality !== 'remote' || remoteConfirmedHost === st?.host)} onChange={(e) => {
-            if (e.target.checked && st?.locality === 'remote') {
-              if (!window.confirm(t('shell.assistant.remoteConfirm', { host: st.host ?? '' }))) return;
-              remoteConfirmedHost = st.host;
-            }
-            a.setIncludePage(e.target.checked);
+          <input type="checkbox" checked={includePage} disabled={!connection?.connectionId || waiting || streaming} onChange={(e) => {
+            const checked = e.target.checked;
+            if (!checked || !offMachine || window.confirm(t('shell.assistant.remoteConfirm', { host: connection.baseUrl ?? connection.host }))) a.setIncludePage(checked);
           }} data-include-page />
           {t('shell.assistant.includePage')}
           <span className="grow" />
@@ -304,7 +366,7 @@ export function AssistantDrawer() {
           <span className="hint" style={{ flex: 1, fontSize: 11 }}>{t('shell.assistant.dataNote')}</span>
           {streaming
             ? <button className="btn sm" onClick={() => controller?.abort()}>{t('shell.assistant.stop')}</button>
-            : <button className="btn sm primary" disabled={!input.trim()} onClick={send} data-assistant-send>{t('shell.assistant.send')}</button>}
+            : <button className="btn sm primary" disabled={!input.trim() || waiting} onClick={send} data-assistant-send>{t('shell.assistant.send')}</button>}
         </div>
       </div>
     </aside>
@@ -313,7 +375,8 @@ export function AssistantDrawer() {
 
 function MessageView({ m }: { m: Msg }) {
   const { t } = useI18n();
-  const numbered = useMemo(() => numberCitations(m.text, m.streaming ? [] : m.citations ?? []), [m.text, m.citations, m.streaming]);
+  const numbered = useMemo(() => numberCitations(m.text, m.streaming ? undefined : m.citations ?? []), [m.text, m.citations, m.streaming]);
+  const targets = m.streaming || m.error ? [] : assistantScreenTargets(numbered.order);
   if (m.role === 'user') return <div className="assistant-msg user">{m.text}</div>;
   return (
     <div className="assistant-msg bot" data-assistant-msg={m.mode ?? 'pending'}>
@@ -331,79 +394,120 @@ function MessageView({ m }: { m: Msg }) {
           ))}
         </div>
       )}
+      {!!targets.length && <div className="assistant-screen-links">
+        {targets.map(target => (
+          <button key={target.region ?? target.page} type="button" className="btn sm ghost assistant-screen-link" data-assistant-target={target.region ?? target.page}
+            onClick={() => revealAssistantTarget(target)}>
+            {t('shell.assistant.showOnScreen', { target: t(target.labelKey) })}<Icon name="chevron" size={14} />
+          </button>
+        ))}
+      </div>}
       {!m.streaming && !!m.invalid?.length && <div className="hint" style={{ fontSize: 11 }}>{t('shell.assistant.invalidCitations', { n: m.invalid.length })}</div>}
     </div>
   );
 }
 
+function comparableBaseUrl(value: string): string {
+  const text = value.trim();
+  return URL.canParse(text) ? new URL(text).href.replace(/\/+$/, '') : text;
+}
+
 export function AssistantSettings() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
+  const [saved, setSaved] = useState<LlmSettingsView | null>(null);
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [hasKey, setHasKey] = useState(false);
-  const [source, setSource] = useState('');
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'test' | 'save' | 'clear' | null>(null);
 
   useEffect(() => {
     if (!serverOnline) return;
+    let current = true;
+    setSaved(null);
     void collabApi.llmSettings().then((r) => {
-      if (r.status !== 200) return;
+      if (!current) return;
+      if (r.status !== 200) throw new Error(String(r.status));
+      setSaved(r.body);
       setBaseUrl(r.body.baseUrl ?? '');
       setModel(r.body.model ?? '');
-      setHasKey(r.body.hasApiKey);
-      setSource(`${r.body.source.baseUrl} / ${r.body.source.model}`);
-    }).catch(() => undefined);
+      setApiKey('');
+      setResult(null);
+    }).catch((error: Error) => {
+      if (current) setResult({ ok: false, text: tNow('shell.assistant.testFail', { error: error.message }) });
+    });
+    return () => { current = false; };
   }, [serverOnline]);
 
   if (!serverOnline) return <div className="assistant-settings hint">{t('shell.assistant.settingsNeedServer')}</div>;
+  if (!saved) return <div className="assistant-settings hint" role="status">{result?.text ?? t('shell.assistant.statusChecking')}</div>;
 
-  const save = async (): Promise<boolean> => {
-    const patch: { baseUrl: string | null; model: string | null; apiKey?: string } = { baseUrl: baseUrl.trim() || null, model: model.trim() || null };
-    if (apiKey) patch.apiKey = apiKey;
-    const r = await collabApi.saveLlmSettings(patch);
-    if (r.status !== 200) {
-      setResult({ ok: false, text: r.body.error ?? String(r.status) });
-      return false;
-    }
-    setApiKey('');
-    setHasKey(r.body.hasApiKey);
-    setSource(`${r.body.source.baseUrl} / ${r.body.source.model}`);
-    return true;
-  };
+  const urlChanged = comparableBaseUrl(baseUrl) !== (saved.baseUrl ?? '');
+  const hasKey = saved.hasApiKey && !urlChanged;
+  const patch: LlmSettingsPatch = { expectedConnectionId: saved.connectionId };
+  if (urlChanged) patch.baseUrl = baseUrl.trim() || null;
+  if (urlChanged || model.trim() !== (saved.model ?? '')) patch.model = model.trim() || null;
+  if (apiKey.trim()) patch.apiKey = apiKey.trim();
 
-  const test = async () => {
-    setBusy(true);
+  const run = async (action: 'test' | 'save' | 'clear') => {
+    setBusy(action);
     setResult(null);
-    if (await save()) {
-      await useAssistant.getState().refreshStatus();
-      const st = useAssistant.getState().status;
-      setResult(st?.available
-        ? { ok: true, text: t('shell.assistant.testOk', { models: st.models.map((m) => `${m.id}${m.maxModelLen ? ` (${m.maxModelLen.toLocaleString()} ctx)` : ''}`).join(', ') }) }
-        : { ok: false, text: t('shell.assistant.testFail', { error: st?.error ?? 'not configured' }) });
+    try {
+      if (action === 'test') {
+        const r = await collabApi.testLlmSettings(patch);
+        setResult(r.status === 200
+          ? { ok: true, text: t('shell.assistant.testOk', { model: r.body.model }) }
+          : { ok: false, text: t('shell.assistant.testFail', { error: r.body.error ?? String(r.status) }) });
+        return;
+      }
+      const r = await collabApi.saveLlmSettings(action === 'clear' ? { expectedConnectionId: saved.connectionId, apiKey: null } : patch);
+      if (r.status !== 200) {
+        setResult({ ok: false, text: r.body.error ?? String(r.status) });
+        return;
+      }
+      setSaved(r.body);
+      if (action === 'save') {
+        setBaseUrl(r.body.baseUrl ?? '');
+        setModel(r.body.model ?? '');
+      }
+      setApiKey('');
+      const assistant = useAssistant.getState();
+      assistant.setConnection(r.body);
+      void assistant.refreshStatus();
+      useApp.getState().notify(t('shell.assistant.settingsSaved'), 'ok');
+    } catch (error) {
+      setResult({ ok: false, text: t('shell.assistant.testFail', { error: (error as Error).message }) });
+    } finally {
+      setBusy(null);
     }
-    setBusy(false);
   };
 
   return (
     <div className="assistant-settings" data-assistant-settings-panel>
-      <label>{t('shell.assistant.baseUrl')}<input type="text" value={baseUrl} placeholder="http://127.0.0.1:8001/v1" onChange={(e) => setBaseUrl(e.target.value)} /></label>
-      <label>{t('shell.assistant.model')}<input type="text" value={model} placeholder="lokeshe09/gemma-4-26B-A4B-it-INT8" onChange={(e) => setModel(e.target.value)} /></label>
-      <label>{t('shell.assistant.apiKey')}<input type="password" value={apiKey} autoComplete="off" placeholder={hasKey ? '••••••••' : ''} onChange={(e) => setApiKey(e.target.value)} /></label>
+      <label>{t('shell.assistant.baseUrl')}<input type="text" value={baseUrl} disabled={!!busy} placeholder="http://127.0.0.1:8001/v1" onChange={(e) => {
+        const next = e.target.value;
+        setBaseUrl(next);
+        setResult(null);
+        if (comparableBaseUrl(next) !== comparableBaseUrl(baseUrl)) setApiKey('');
+        if (comparableBaseUrl(next) !== saved.baseUrl && model === saved.model) setModel('');
+      }} /></label>
+      <label>{t('shell.assistant.model')}<input type="text" value={model} disabled={!!busy} onChange={(e) => { setModel(e.target.value); setResult(null); }} /></label>
+      <label>{t('shell.assistant.apiKey')}<input type="password" value={apiKey} disabled={!!busy} autoComplete="off" placeholder={hasKey ? '••••••••' : ''} onChange={(e) => { setApiKey(e.target.value); setResult(null); }} /></label>
       {hasKey && (
         <div className="row" style={{ gap: 6 }}>
           <span className="hint" style={{ flex: 1 }}>{t('shell.assistant.apiKeySet')}</span>
-          <button className="btn sm ghost" onClick={() => void collabApi.saveLlmSettings({ apiKey: null }).then(() => setHasKey(false))}>{t('shell.assistant.clearKey')}</button>
+          <button className="btn sm ghost" disabled={!!busy} onClick={() => void run('clear')}>{t('shell.assistant.clearKey')}</button>
         </div>
       )}
       <div className="row" style={{ gap: 6 }}>
-        <span className="hint" style={{ flex: 1 }}>{source ? t('shell.assistant.settingsSource', { source }) : ''}</span>
-        <button className="btn sm" disabled={busy} onClick={() => void save().then((ok) => ok && useApp.getState().notify(t('shell.assistant.settingsSaved'), 'ok'))}>{t('shell.assistant.saveSettings')}</button>
-        <button className="btn sm primary" disabled={busy} onClick={() => void test()} data-assistant-test>{t('shell.assistant.test')}</button>
+        <span className="hint" style={{ flex: 1 }}>{t('shell.assistant.settingsSource', { source: `${saved.source.baseUrl} / ${saved.source.model}` })}</span>
+        <button className="btn sm" disabled={!!busy} onClick={() => void run('save')} data-assistant-save>{t('shell.assistant.saveSettings')}</button>
+        <button className="btn sm primary" disabled={!!busy} onClick={() => void run('test')} data-assistant-test>{t('shell.assistant.test')}</button>
       </div>
-      {result && <div className="hint" style={{ color: result.ok ? 'var(--good)' : 'var(--critical)' }} data-assistant-test-result>{result.text}</div>}
+      {(busy === 'test' || result) && <div className="hint" role="status" style={{ color: result ? (result.ok ? 'var(--good)' : 'var(--critical)') : undefined }} data-assistant-test-result>
+        {result?.text ?? t('shell.assistant.testRunning')}
+      </div>}
     </div>
   );
 }

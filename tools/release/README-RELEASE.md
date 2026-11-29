@@ -97,7 +97,7 @@ The server listens on localhost by default. For access from another computer:
 sh start.sh                              # http://localhost:8787
 sh start.sh --remote                     # http://<server-IP>:8787
 sh start.sh --remote --port 9000          # http://<server-IP>:9000
-sh start.sh --host 192.168.50.75          # bind a specific local interface
+sh start.sh --host 192.168.1.10           # replace with the server's interface address
 # After install.sh, the installed command accepts the same options:
 aidc-studio --remote
 ```

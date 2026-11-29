@@ -198,7 +198,7 @@ function SettingsBody() {
             <p className="settings-project-name">{app.project.name}</p>
             {readOnly && <p className="hint" role="status">{t('settings.readOnly')}</p>}
             <fieldset className="settings-project-fields" disabled={readOnly}>
-              <label className="settings-field"><span>{t('settings.outputLanguage')}</span>
+              <label className="settings-field" data-assistant-region="output-language"><span>{t('settings.outputLanguage')}</span>
                 <select value={app.project.locale ?? 'en'} data-doc-locale-select onChange={(e) => app.setLocale(e.target.value as 'ko' | 'en')}>
                   <option value="ko">한국어</option>{/* i18n-allow: endonym */}
                   <option value="en">English</option>

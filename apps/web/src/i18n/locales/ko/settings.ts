@@ -77,7 +77,7 @@ const settings: Record<string, string> = {
   "settings.unitsHint": "도면 산출물의 단위입니다. 대화형 2D 화면의 표시 단위는 해당 화면에서 별도로 선택합니다. 설계 수치는 유지됩니다.",
   "settings.readOnly": "다른 사용자가 편집 중이므로 프로젝트 설정은 읽기 전용입니다.",
   "settings.savedHint": "선택한 설정은 바로 적용됩니다. 표시 이름은 저장 버튼을 눌러주세요.",
-  "settings.aiSaveHint": "저장 또는 연결 테스트를 눌러 서버 설정을 적용하세요.",
+  "settings.aiSaveHint": "저장을 눌러 설정을 적용하세요. 연결 테스트는 입력한 모델에서 짧은 답변을 생성합니다.",
   "settings.search": "명령 또는 단축키 검색",
   "settings.restoreAll": "전체 기본값 복원",
   "settings.restore": "복원",

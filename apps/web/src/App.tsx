@@ -299,7 +299,7 @@ export function App() {
         <HallTabs />
         <div className="hall-workspace-content" id="hall-workspace-content" role="tabpanel" aria-labelledby={`hall-tab-${activeHallIndex}`}>
           <section className="panel" style={panelWide || comparingDesigns ? undefined : { width: panelWidth }}>
-            <div className="panel-head">
+            <div className="panel-head" data-assistant-region={`page-${page}`}>
               <div style={{ minWidth: 0 }}>
                 <h1>{t(current.title)}</h1>
                 {!comparingDesigns && page !== 'overview' && <div className="sub">{t(current.sub)}</div>}

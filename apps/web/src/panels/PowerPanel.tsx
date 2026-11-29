@@ -102,7 +102,7 @@ export function PowerSimulationPanel(){
  const tr=useT(),{project,analysis,powerScenario}=useApp(),scenario=powerScenario??NORMAL;
  const result=useMemo(()=>analysis?cachedPowerScenario(project,analysis,scenario):null,[project,analysis,scenario]);
  if(!analysis||!result)return null;
- return <div className="grid-auto" data-power-simulation><PowerPlaneCard project={project} analysis={analysis} scenario={scenario} result={result} tr={tr}/><MaxQCard project={project} maxq={analysis.power.maxq} tr={tr}/><OneLineCard analysis={analysis} result={result} tr={tr}/></div>;
+ return <div className="grid-auto" data-power-simulation data-assistant-region="power-failure"><PowerPlaneCard project={project} analysis={analysis} scenario={scenario} result={result} tr={tr}/><MaxQCard project={project} maxq={analysis.power.maxq} tr={tr}/><OneLineCard analysis={analysis} result={result} tr={tr}/></div>;
 }
 function PowerDesignPanel() {
   const tr = useT();
@@ -152,7 +152,7 @@ function PowerDesignPanel() {
       ) : (
         <>
 
-          <div className="card">
+          <div className="card" data-assistant-region="power-load">
             <h3>{tr('power.load.title')}</h3>
             <div className="grid-3">
               <Stat label={<Term id="nameplate">{tr('power.load.nameplate')}</Term>} value={fmtPower(a.itNameplateKW)} delta={tr('power.load.design', { v: fmtPower(a.itDesignKW) })} />

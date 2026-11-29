@@ -17,8 +17,8 @@ export function Section({ title, actions, children }: { title: ReactNode; action
   );
 }
 
-export function SearchField({ label, placeholder, value, onChange }: {
-  label: string; placeholder: string; value: string; onChange: (value: string) => void;
+export function SearchField({ label, placeholder, value, onChange, guideRegion }: {
+  label: string; placeholder: string; value: string; onChange: (value: string) => void; guideRegion?: string;
 }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -27,7 +27,7 @@ export function SearchField({ label, placeholder, value, onChange }: {
     input.current?.focus();
   };
 
-  return <div className="row search-field" role="search" aria-label={label}>
+  return <div className="row search-field" role="search" aria-label={label} data-assistant-region={guideRegion}>
     <input ref={input} type="search" aria-label={label} placeholder={placeholder} value={value}
       autoComplete="off" onChange={e => onChange(e.target.value)} onKeyDown={e => {
         if (e.key !== 'Escape' || e.nativeEvent.isComposing || !value) return;

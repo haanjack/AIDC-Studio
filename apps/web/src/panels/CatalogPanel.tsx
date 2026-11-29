@@ -175,8 +175,13 @@ export function CatalogPanel() {
   useEffect(()=>{if(composerRequest.projectId===project.id&&composerRequest.nonce){setTab('composer');setTarget('project');setComposerSeedId(composerRequest.catalogId);}},[composerRequest.nonce,project.id]);
   const [target, setTarget] = useState<Target>('project');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const requestedItem=useCatalogNav(s=>s.itemId);
-  useEffect(()=>{if(requestedItem){setTab('items');setSelectedId(requestedItem);useCatalogNav.getState().choose(null);}},[requestedItem]);
+  const catalogRequest = useCatalogNav(s => s.request);
+  useEffect(() => {
+    if (!catalogRequest) return;
+    setTab('items');
+    if (catalogRequest.kind === 'item') setSelectedId(catalogRequest.id);
+    useCatalogNav.setState({ request: null });
+  }, [catalogRequest]);
   const [draft, setDraft] = useState<CatalogItem | null>(null);
   const [cableDraft, setCableDraft] = useState<string | null>(null);
   const [originFilter, setOriginFilter] = useState<Origin | 'all'>('all');
@@ -471,7 +476,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
     <div className="catalog-list-layout">
       <div>
         <Section title={t('catalog.filter.title')} actions={<button className="btn sm" onClick={onNew}><Icon name="plus" size={13} />{t('catalog.newItem')}</button>}>
-          <SearchField label={t('catalog.filter.searchLabel')} placeholder={t('catalog.filter.search')} value={q} onChange={setQ} />
+          <SearchField guideRegion="catalog-search" label={t('catalog.filter.searchLabel')} placeholder={t('catalog.filter.search')} value={q} onChange={setQ} />
           <div className="row wrap" style={{ gap: 6 }}>
             <div style={{ flex: '1 1 140px' }}><Select value={cat} options={[{ value: 'all' as const, label: t('catalog.filter.categoryAll') }, ...categoryOptions(t)]} onChange={setCat} /></div>
             <div style={{ flex: '1 1 140px' }}><Select value={vendor} options={[{ value: 'all', label: t('catalog.filter.vendorAll') }, ...vendors.map((v) => ({ value: v, label: v }))]} onChange={setVendor} /></div>

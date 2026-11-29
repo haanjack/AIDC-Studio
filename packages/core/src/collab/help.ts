@@ -18,6 +18,61 @@ export const HELP_PAGE_IDS: HelpPageId[] = ['overview', 'simulation', 'compariso
 
 const l = (en: string, ko: string): L => ({ en, ko });
 
+const OUTPUT_LANGUAGE_HELP = l(
+  'Set the generated document language in Settings → Project → Output language (project.locale).',
+  '생성 문서의 언어는 설정 → 프로젝트 → 산출물 언어(project.locale)에서 바꿉니다.',
+);
+
+interface ScreenGuide {
+  page: HelpPageId;
+  title: L;
+  text: L;
+  aliases: string[];
+}
+
+/** Specific help topics whose controls the app can locate from a citation. */
+export const SCREEN_GUIDES = {
+  'output-language': {
+    page: 'docs',
+    title: l('Output language', '산출물 언어'),
+    text: OUTPUT_LANGUAGE_HELP,
+    aliases: ['output language', 'document language', '산출물 언어', '문서 언어', '한글로 내보내', '한글로 출력'],
+  },
+  'catalog-search': {
+    page: 'catalog',
+    title: l('Search equipment', '장비 검색'),
+    text: l(
+      'Open Equipment catalog and use Search equipment on the equipment tab. Enter the model, manufacturer, category, or ID to filter the catalog.',
+      '장비 카탈로그의 장비 탭에서 장비 검색을 사용합니다. 모델명, 제조사, 분류 또는 ID로 목록을 좁힐 수 있습니다.',
+    ),
+    aliases: ['search equipment', 'catalog search', 'find in the catalog', '장비 검색', '카탈로그 검색', '카탈로그에서 찾'],
+  },
+  'power-failure': {
+    page: 'simulation',
+    title: l('Power circuits / N-1', '전력 계통·N-1'),
+    text: l(
+      'Open Simulations → Power failures and operations → Power circuits / N-1 to check how a power component outage affects circuit loads and service.',
+      '시뮬레이션 → 전력 장애·운영 → 전력 계통·N-1에서 전력 설비 장애가 회로 부하와 공급에 미치는 영향을 확인합니다.',
+    ),
+    aliases: ['power failure', 'power outage', 'power circuits', 'N-1', '전력 장애', '전력 계통'],
+  },
+  'maintenance-rehearsal': {
+    page: 'simulation',
+    title: l('Failure and maintenance rehearsal', '장애·정비 리허설'),
+    text: l(
+      'Open Simulations → Power failures and operations → Failure and maintenance rehearsal to select a CDU and configure the outage and recovery inputs.',
+      '시뮬레이션 → 전력 장애·운영 → 장애·정비 리허설에서 CDU를 선택하고 중단·복구 조건을 설정합니다.',
+    ),
+    aliases: ['maintenance rehearsal', 'CDU outage', '장애 리허설', '정비 리허설', '장애·정비', 'CDU 장애', 'CDU 중단'],
+  },
+} satisfies Record<string, ScreenGuide>;
+
+export type ScreenGuideId = keyof typeof SCREEN_GUIDES;
+
+export function isScreenGuideId(id: string): id is ScreenGuideId {
+  return Object.hasOwn(SCREEN_GUIDES, id);
+}
+
 export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
   comparison: {
     title: l('Design comparison', '설계안 비교'),
@@ -198,8 +253,8 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
   schedule: {
     title: l('Quantities · installation schedule', '도입 수량 · 설치 일정'),
     computes: l(
-      'Long-lead items are ordered at kick-off, durations come from work quantity / crew capacity, and CPM gives the critical path and the ready-for-service date (RFS). The cumulative GPU ramp per wave is shown as well.',
-      '장납기 품목은 착수일 발주, 작업량/작업조 역량으로 기간을 산정하고 CPM으로 크리티컬 패스와 서비스 개시일(RFS)을 냅니다. 웨이브별 GPU 누적 램프도 보여줍니다.',
+      'The plan assumes long-lead orders at kick-off. Durations come from work quantity and crew capacity. CPM gives the critical path and estimated ready-for-service date (RFS). The page also shows GPU totals by wave. Check supplier delivery commitments against the purchase order or the supplier’s confirmation.',
+      '장납기 품목은 착수일에 발주한다고 가정합니다. 작업량과 작업조 역량으로 기간을 산정하고, CPM으로 크리티컬 패스와 예상 서비스 개시일(RFS)을 계산합니다. 웨이브별 누적 GPU 수량도 표시합니다. 공급사가 확약한 납품일은 발주서나 공급사 확인서에서 확인합니다.',
     ),
     inputs: [l('Start date, working days/hours, crews and crew size', '착수일, 작업일/시간, 작업조 수·인원'), l('Deployment waves (DU groups, target go-live)', '배포 웨이브(DU 묶음, 목표 가동일)'), l('Feeder energization date (energization constraint)', '피더 공급 개시일(에너자이징 제약)')],
     terms: ['wave', 'rfs', 'critical-path', 'lead-time', 'acceptance', 'du'],
@@ -207,8 +262,8 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
   docs: {
     title: l('Technical documents · export', '기술 문서 · 내보내기'),
     computes: l(
-      'Generates the technical design document from the analysis (chapter order common to public vendor data-center design guides: brief → floor → layout & cooling → network → control plane → storage → power → resilience → BOM → deployment & acceptance) and exports the deployment bundle (BOM per wave, rack plan) and USD/Godot/Unreal/JSON. The language follows the Docs select in the top bar (project.locale).',
-      '분석 결과로 기술 설계서(공개된 벤더 데이터센터 설계 가이드에 공통인 챕터 순서: 과제 → 바닥 → 배치·냉각 → 네트워크 → 컨트롤 플레인 → 스토리지 → 전력 → 회복력 → BOM → 배포·인수)를 생성하고, 배포 번들(웨이브별 BOM, 랙 플랜)과 USD/Godot/Unreal/JSON을 내보냅니다. 언어는 상단 문서 언어 드롭다운(project.locale)을 따릅니다.',
+      'Generates the technical design document from the analysis (brief → floor → layout & cooling → network → control plane → storage → power → resilience → BOM → deployment & acceptance). Exports the deployment bundle (BOM per wave, rack plan) and USD/Godot/Unreal/JSON. ' + OUTPUT_LANGUAGE_HELP.en,
+      '분석 결과로 기술 설계서(과제 → 바닥 → 배치·냉각 → 네트워크 → 컨트롤 플레인 → 스토리지 → 전력 → 회복력 → BOM → 배포·인수)를 생성합니다. 배포 번들(웨이브별 BOM, 랙 플랜)과 USD/Godot/Unreal/JSON을 내보낼 수 있습니다. ' + OUTPUT_LANGUAGE_HELP.ko,
     ),
     inputs: [l('project.locale (EN default / KO)', 'project.locale (EN 기본 / KO)'), l('Design notes (free text per chapter)', '설계 노트(챕터별 자유 서술)'), l('Thermal simulation results (included when present)', '열 시뮬레이션 결과(있으면 문서에 포함)')],
     terms: ['bom', 'rack-plan', 'cable-schedule', 'ip-plan', 'digital-twin', 'simready', 'acceptance'],
