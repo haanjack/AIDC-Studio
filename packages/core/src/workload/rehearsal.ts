@@ -23,26 +23,29 @@ export interface PlacementTrial {
   assignedHosts: number;
   byRack: { id: string; gpus: number; hosts: number }[];
   hosts: { id: string; hostname: string; rackId: string; gpus: number }[];
-  prefill?: { placed: number; waiting: number };
-  primary: { placed: number; waiting: number };
+  prefill?: { placed: number; waiting: number; hosts: number };
+  primary: { placed: number; waiting: number; hosts: number };
   reason?: 'topology' | 'capacity';
   servedRequestsPerSec?: number;
 }
 
-function groupKey(node: ComputeNode, topology: RehearsalRequest['topology']): string {
+type ReplicaPlacement = Omit<RehearsalRequest, 'topology'> & { topology: RehearsalRequest['topology'] | 'node' };
+
+function groupKey(node: ComputeNode, topology: ReplicaPlacement['topology']): string {
+  if (topology === 'node') return node.id;
   if (topology === 'rack') return node.rackId;
   if (topology === 'su') return JSON.stringify([node.hallId, node.fabricId, node.podId ?? node.rackId]);
   return node.fabricScope;
 }
 
-export function placeReplicas(nodes: ComputeNode[], request: RehearsalRequest): PlacementTrial {
+export function placeReplicas(nodes: ComputeNode[], request: ReplicaPlacement): PlacementTrial {
   const tasks = [
     { id: 'primary' as const, replicas: request.replicas, gpusPerReplica: request.gpusPerReplica },
     ...(request.prefill ? [{ id: 'prefill' as const, ...request.prefill }] : []),
   ].sort((a, b) => b.gpusPerReplica - a.gpusPerReplica);
   if (!tasks.every(task => [task.replicas, task.gpusPerReplica].every(value => Number.isSafeInteger(value) && value > 0))
     || !Number.isSafeInteger(request.reservedGpusPerNode) || request.reservedGpusPerNode < 0
-    || !['rack', 'su', 'cluster'].includes(request.topology)) throw new Error('rehearsal-input');
+    || !['node', 'rack', 'su', 'cluster'].includes(request.topology)) throw new Error('rehearsal-input');
 
   type Host = { node: ComputeNode; free: number };
   type Group = { hosts: Host[]; free: number; cursor: number };
@@ -60,10 +63,11 @@ export function placeReplicas(nodes: ComputeNode[], request: RehearsalRequest): 
   }
 
   const hostLoads = new Map<string, { node: ComputeNode; gpus: number }>();
-  const stageLoads = new Map<string, { placed: number; waiting: number }>();
+  const stageLoads = new Map<string, { placed: number; waiting: number; hosts: number }>();
   let assignedGpus = 0;
   for (const task of tasks) {
     let placed = 0;
+    const stageHosts = new Set<string>();
     const candidates = [...groups.values()].sort((a, b) => a.free - b.free);
     for (const group of candidates) {
       while (placed < task.replicas && group.free >= task.gpusPerReplica) {
@@ -74,6 +78,7 @@ export function placeReplicas(nodes: ComputeNode[], request: RehearsalRequest): 
           const load = hostLoads.get(host.node.id) ?? { node: host.node, gpus: 0 };
           load.gpus += assigned;
           hostLoads.set(host.node.id, load);
+          stageHosts.add(host.node.id);
           host.free -= assigned;
           needed -= assigned;
           if (host.free === 0) group.cursor++;
@@ -84,7 +89,7 @@ export function placeReplicas(nodes: ComputeNode[], request: RehearsalRequest): 
       }
       if (placed === task.replicas) break;
     }
-    stageLoads.set(task.id, { placed, waiting: task.replicas - placed });
+    stageLoads.set(task.id, { placed, waiting: task.replicas - placed, hosts: stageHosts.size });
   }
   const byRack = new Map<string, { id: string; gpus: number; hosts: number }>();
   for (const { node, gpus } of hostLoads.values()) {

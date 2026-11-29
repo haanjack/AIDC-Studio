@@ -23,6 +23,7 @@ import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
 import { WorkloadTrial, WorkloadTrialHistory } from './WorkloadTrial.tsx';
 import { WorkloadRehearsal } from './WorkloadRehearsal.tsx';
 import { WorkloadStorageStudy } from './WorkloadStorageStudy.tsx';
+import { PdSizingStudy } from './PdSizingStudy.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
 import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
@@ -1159,6 +1160,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               {t('workload.sim.inferenceXRun', { date: wa.inferenceXBasis.measuredAt ?? wa.inferenceXBasis.fetchedAt.slice(0, 10) })}
             </a>
           </p>}
+          {inf?.disaggregated && <PdSizingStudy key={wl.id} project={project} workload={wl} readOnly={readOnly} />}
           {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={wl.id} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (

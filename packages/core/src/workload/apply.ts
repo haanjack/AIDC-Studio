@@ -25,12 +25,7 @@ export interface WorkloadPatchProvenance {
   basis: string;
 }
 
-/**
- * Adopt a serving topology. The sweep evaluates every candidate with DP unset so the engine fills the placed pool,
- * so applying one CLEARS any explicit DP rather than writing the replica count the report displayed — writing it
- * would pin a pool the sweep never assumed, and leaving a pre-existing DP in place would silently diverge from the
- * point the user picked.
- */
+/** Adopt a serving topology. The Pareto sweep uses automatic replica sizing. */
 export interface InferenceTopologyPatch {
   kind: 'inference-topology';
   workloadId: Id;
@@ -41,6 +36,8 @@ export interface InferenceTopologyPatch {
   /** prefill / decode replica topologies for P/D disaggregated serving */
   prefill?: InferenceParallelism;
   decode?: InferenceParallelism;
+  /** Replica counts from a P/D sizing run evaluated with both counts fixed. */
+  fixedReplicas?: { prefill: number; decode: number };
   /** TPOT SLO the point was evaluated at; applied only when the caller opts in, since it restates the commitment */
   tpotSloMs?: number;
 }
@@ -71,20 +68,16 @@ export interface WorkloadPatchChange {
   to: string;
 }
 
-const topology = (p: InferenceParallelism): InferenceParallelism => {
-  const n = normalizeInferenceParallelism({ ...p, dp: undefined });
-  delete n.dp;
-  return n;
-};
+const topology = (p: InferenceParallelism, dp?: number): InferenceParallelism => normalizeInferenceParallelism({ ...p, dp });
 
 const label = (p: InferenceParallelism | undefined): string => (p
   ? `TP${p.tp}/PP${p.pp}/EP${p.ep}/CP${p.cp}${p.expertMapping === 'orthogonal' ? ' orthogonal' : ''}`
   : '–');
 
-function stageChanges(stage: string, current: InferenceParallelism | undefined, next: InferenceParallelism | undefined): WorkloadPatchChange[] {
+function stageChanges(stage: string, current: InferenceParallelism | undefined, next: InferenceParallelism | undefined, dp?: number): WorkloadPatchChange[] {
   if (!next) return [];
   const before = current ? topology(current) : undefined;
-  const after = topology(next);
+  const after = topology(next, dp);
   const out: WorkloadPatchChange[] = [];
   for (const key of ['tp', 'pp', 'ep', 'cp'] as const) {
     if (before?.[key] !== after[key]) out.push({ field: `${stage}.${key}`, from: before ? String(before[key]) : '–', to: String(after[key]) });
@@ -92,9 +85,7 @@ function stageChanges(stage: string, current: InferenceParallelism | undefined, 
   const beforeMapping = before?.expertMapping ?? 'shared';
   const afterMapping = after.expertMapping ?? 'shared';
   if (beforeMapping !== afterMapping) out.push({ field: `${stage}.expertMapping`, from: beforeMapping, to: afterMapping });
-  // An explicit DP that the patch clears is a real, user-visible change: the pool stops being pinned and the engine
-  // re-derives it, which is what the swept point assumed.
-  if (current?.dp !== undefined) out.push({ field: `${stage}.dp`, from: String(current.dp), to: 'auto' });
+  if (current?.dp !== after.dp) out.push({ field: `${stage}.dp`, from: String(current?.dp ?? 'auto'), to: String(after.dp ?? 'auto') });
   return out;
 }
 
@@ -119,8 +110,8 @@ export function workloadPatchChanges(ws: readonly WorkloadBlueprint[], patch: Wo
     out.push({ field: 'servingMode', from: inf.disaggregated ? 'disaggregated' : 'aggregated', to: patch.disaggregated ? 'disaggregated' : 'aggregated' });
   }
   if (patch.disaggregated) {
-    out.push(...stageChanges('prefill', inf.prefillParallelism, patch.prefill));
-    out.push(...stageChanges('decode', inf.decodeParallelism, patch.decode));
+    out.push(...stageChanges('prefill', inf.prefillParallelism, patch.prefill, patch.fixedReplicas?.prefill));
+    out.push(...stageChanges('decode', inf.decodeParallelism, patch.decode, patch.fixedReplicas?.decode));
   } else {
     out.push(...stageChanges('aggregated', inf.parallelism, patch.aggregated));
   }
@@ -165,8 +156,8 @@ export function applyWorkloadPatch(ws: WorkloadBlueprint[], patch: WorkloadPatch
     if (w.id !== patch.workloadId || !w.inference) return w;
     const inference = { ...w.inference, disaggregated: patch.disaggregated };
     if (patch.disaggregated) {
-      if (patch.prefill) inference.prefillParallelism = topology(patch.prefill);
-      if (patch.decode) inference.decodeParallelism = topology(patch.decode);
+      if (patch.prefill) inference.prefillParallelism = topology(patch.prefill, patch.fixedReplicas?.prefill);
+      if (patch.decode) inference.decodeParallelism = topology(patch.decode, patch.fixedReplicas?.decode);
     } else if (patch.aggregated) {
       inference.parallelism = topology(patch.aggregated);
     }
