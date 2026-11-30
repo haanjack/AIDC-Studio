@@ -28,7 +28,7 @@ const DOCUMENTS = {
   en: { workflow: chapters(workflowEn), features: chapters(featuresEn), reference: referenceEn },
   ko: { workflow: chapters(workflowKo), features: chapters(featuresKo), reference: referenceKo },
 };
-const STEP_PAGES: readonly ('home' | PageId)[] = ['home', 'site', 'layout', 'workload', 'power', 'cooling', 'docs'];
+const STEP_PAGES: readonly ('home' | PageId)[] = ['home', 'layout', 'simulation', 'docs'];
 
 export function UserManual({ locale, position, onChange, onClose }: {
   locale: Locale;

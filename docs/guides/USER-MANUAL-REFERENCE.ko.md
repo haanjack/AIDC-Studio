@@ -2,28 +2,24 @@
 
 ## 전력 소비·외부 방열
 
-**소비·열수지**는 [EnergyPlus 24.2 공식 칠러 모델](https://github.com/NatLabRockies/EnergyPlus/blob/v24.2.0/doc/engineering-reference/src/simulation-models-encyclopedic-reference/chillers.tex)의 냉각량·전력·응축기 열수지, [LBNL 2013 에너지 예측 실증](https://bies.lbl.gov/publications/demonstration-data-center-energy-use)의 보정 절차, [DOE/LBNL 2017 계측 가이드](https://datacenters.lbl.gov/resources/data-center-metering-and-resource-guide)의 전력 경계를 참고합니다. 엔진 연동이나 실측 보정을 완료했다는 뜻은 아닙니다. 적용한 식·추정한 계수·미구현 범위를 [통합 모델 안내](ENERGY-THERMAL-STUDY.ko.md)에 구분했습니다.
+전력·열수지 모델은 칠러의 냉각량·전력·응축기 열수지에 EnergyPlus 24.2를 참고합니다. 보정 절차는 LBNL의 2013년 연구, 전력 계측 범위는 DOE/LBNL의 2017년 가이드를 참고합니다. 적용한 식과 추정 계수는 모델 안내에 정리했습니다. [EnergyPlus 칠러 모델](https://github.com/NatLabRockies/EnergyPlus/blob/v24.2.0/doc/engineering-reference/src/simulation-models-encyclopedic-reference/chillers.tex) · [LBNL 에너지 예측 연구](https://bies.lbl.gov/publications/demonstration-data-center-energy-use) · [DOE/LBNL 계측 가이드](https://datacenters.lbl.gov/resources/data-center-metering-and-resource-guide) · [전력·열수지 모델](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/ENERGY-THERMAL-STUDY.ko.md)
 
 ## 수랭 배관망 해석
 
-유량·압력은 [EPANET 2.2 네트워크 모델](https://github.com/USEPA/EPANET2.2/blob/master/User_Manual/docs/3_network_model.rst), CDU 정상 열수지는 [LBNL Modelica Buildings 14.0.0 CDU](https://simulationresearch.lbl.gov/modelica/releases/v14.0.0/help/Buildings_Fluid_DataCenters_CDUs_BaseClasses.html), 난류 마찰은 [Haaland (1983)](https://doi.org/10.1115/1.3240948)을 참고했습니다. 독립 구현이며 원본 엔진 연동은 아닙니다. [수랭 배관망 모델·가정·검증](LIQUID-COOLING-MODEL.ko.md)에 적용 범위를 정리했습니다.
+수랭 배관망은 AIDC Studio의 해석기로 계산합니다. 유량과 압력은 EPANET 2.2, CDU의 정상상태 열수지는 LBNL Modelica Buildings 14.0.0, 난류 마찰은 Haaland(1983)를 참고했습니다. [EPANET 배관망 모델](https://github.com/USEPA/EPANET2.2/blob/master/User_Manual/docs/3_network_model.rst) · [LBNL CDU 모델](https://simulationresearch.lbl.gov/modelica/releases/v14.0.0/help/Buildings_Fluid_DataCenters_CDUs_BaseClasses.html) · [Haaland(1983)](https://doi.org/10.1115/1.3240948) · [수랭 모델의 가정과 검증 범위](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/LIQUID-COOLING-MODEL.ko.md)
 
 ## 예시 프로젝트의 GPU 규모
 
-예시 프로젝트에서 GPU 모델을 고르면 해당 제조사 자료에 맞는 수량이 표시됩니다. 선택한 GPU 수에 따라 서버와 컴퓨트 랙 수가 계산됩니다.
+**예시 프로젝트**의 **클러스터 구성** 목록에는 공개 GPU·대체 가속기 클러스터, GPU 사양 기반 배치, 배치 계획 예제가 있습니다. 구성을 고르고 **GPU 수** 또는 **가속기 수**를 선택하면 배치할 서버 또는 컴퓨트 트레이 수와 랙 수가 표시됩니다.
 
-- **GB300 NVL72**에서는 72·144·288·576 GPU를 선택할 수 있습니다. 각각 1·2·4·8랙입니다. [NVIDIA NVL72 AI Factory](https://docs.nvidia.com/enterprise-reference-architectures/nvl72-ai-factory/latest/network-logical-architecture.html)
-- **DGX B300**은 8 GPU 서버 한 대부터 시작할 수 있습니다. 32 GPU는 4서버를 넣은 랙 하나입니다. AC 전원·Quantum-X800 SuperPOD의 1 SU는 72서버·576 GPU이며 1,152 GPU와 2,304 GPU도 선택할 수 있습니다. [NVIDIA DGX B300 AC SuperPOD](https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300-xdr/latest/dgx-superpod-architecture.html)
-- **MI355X**는 서버당 8 GPU입니다. 예시 프로젝트에서는 8·128·256·512·1,024·2,048 GPU를 선택할 수 있습니다. 수량은 MI3XX 네트워크 레퍼런스의 노드 및 클러스터 예시를 따릅니다. [AMD Instinct MI3XX Reference Design](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples)
-
-DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인이 반영됩니다. 홀의 통로·지원 설비·워크로드 요청량은 시뮬레이션 입력값입니다. 생성한 프로젝트의 설계 메모에도 선택한 규모와 출처가 저장됩니다.
+프로젝트 생성 창에서 예제의 출처를 열 수 있습니다. 생성한 프로젝트의 설계 메모에도 출처와 선택한 규모가 남습니다. 예제별 랙 배치, 패브릭, 시뮬레이션 가정은 클러스터 레퍼런스에서 확인하세요. [클러스터 레퍼런스](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/CLUSTER-REFERENCES.ko.md)
 
 ## 입력과 결과의 적용 범위
 
-- **프로젝트 공통** · 부지와 기후, 수전 조건, 전력·냉각 계통 설정, 장비 카탈로그와 산출물 언어입니다.
+- **프로젝트 공통** · 부지와 기후, 수전 조건, 전력·냉각 계통, 장비 카탈로그가 프로젝트에 적용됩니다. **설정 → 프로젝트**에서 설계서·도면·BOM의 **산출물 언어**와 도면 산출물의 **도면 단위**를 정합니다. 2D 평면 보기에서 사용하는 표시 단위는 해당 화면에서 따로 고릅니다.
 - **선택한 홀** · 치수, 배치, 전력·냉각 한도, 2D·3D 화면과 열 해석입니다. 화면 위 홀 탭에서 대상을 확인합니다.
 - **분석 클러스터** · 워크로드의 하드웨어 기준입니다. 클러스터를 선택하면 포함된 홀과 배치된 플랫폼을 화면에서 확인할 수 있습니다.
-- **이 브라우저** · 화면 언어, 테마, 메뉴 표시, 단축키입니다. **AI 연결** 설정은 연결한 서버에 적용됩니다.
+- **이 브라우저** · **설정 → 일반 → 화면 언어**는 메뉴와 도움말, 어시스턴트 답변에 적용됩니다. 테마, 메뉴 표시와 단축키도 이 브라우저에 저장됩니다. **AI 연결** 설정은 같은 AIDC 서버에 접속한 사용자가 공유합니다.
 
 ## 자주 보는 지표
 
@@ -47,7 +43,7 @@ DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인�
 - **Layout JSON·OpenUSD·GLB** · 장비 배치와 공간을 다른 도구에서 활용하기 위한 모델 파일입니다. GLB는 분석 창에서 선택한 홀을 저장합니다.
 - **PNG·SVG** · PNG는 3D 보기 화면의 이미지입니다. 도면은 시트 내보내기에서 SVG로 받을 수 있습니다.
 - **CSV·HTML** · 케이블 스케줄, BOM, 설계서 등 검토하거나 공유할 산출물에 사용됩니다. 서버에서 관리하는 버전과 시설 관측값은 해당 화면에서 따로 확인합니다.
-- **케이블 CSV**에는 포트별 연결이 들어갑니다. 화면에 케이블 구간 CSV가 제공되면 배선 구간과 수량을 확인할 수 있습니다. 대형 설계의 포트와 라벨은 서버에 연결해 배포 ZIP으로 받습니다.
+- **케이블 CSV**는 상세 케이블 스케줄을 쓸 때 포트별 연결을 담습니다. 케이블 구간 CSV를 제공하는 화면에서는 배선 구간과 수량을 볼 수 있습니다. 대형 설계의 포트와 라벨은 서버에 연결해 배포 ZIP으로 받습니다.
 - **CDU 정비 리허설 JSON**에는 입력 조건, GPU·온도 시계열과 대기열 결과가 들어갑니다. 리허설 화면에서 **결과 JSON**을 눌러 받습니다.
 - **인수시험 결과 JSON**에는 시험 실행 정보가 들어갑니다. 해당 프로젝트를 연 뒤 **문서·내보내기 → 인수시험 결과**에서 가져옵니다.
 
@@ -59,11 +55,17 @@ DGX B300 예시에는 10U 공랭 서버와 서버 안의 8-GPU NVLink 도메인�
 - **Shift** 3D 이동의 속도나 높이 조절 · **Space** 2D·도면에서 누른 채 드래그해 임시 이동
 - 변경한 키는 **설정 → 키보드 단축키**와 **이 페이지** 도움말에서 확인합니다.
 
+## 프로젝트 저장 위치와 업데이트
+
+- 홈의 **저장 위치**에서 서버가 쓰는 프로젝트 폴더를 확인합니다. 변경한 폴더는 서버를 다시 시작하면 적용됩니다. 데스크톱 앱은 로컬 서버를 다시 시작한 뒤 창을 새로 엽니다. 기존 프로젝트와 버전 기록은 이전 폴더에 남습니다.
+- 프로젝트 메뉴의 **브라우저 보관함**에서 이 브라우저에 남은 사본과 초안을 찾을 수 있습니다. 현재 프로젝트를 편집용 파일로 보관하려면 **문서·내보내기 → 프로젝트 JSON 저장**을 누릅니다. 앱을 교체할 때 서버 데이터와 버전 기록도 보존하려면 사용 중인 데이터 폴더를 먼저 백업하세요. [설치 방식별 데이터 위치](https://github.com/haanjack/AIDC-Studio/blob/main/tools/release/README-RELEASE.md)
+- **설정 → 앱 정보 → 업데이트 확인**에서 현재 배포판과 운영체제에 맞는 파일을 찾습니다. **GitHub 릴리스 열기**를 누르면 브라우저에서 파일을 볼 수 있습니다. 비공개 릴리스라면 GitHub에 로그인하세요. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest)
+
 ## 결과가 비어 있을 때
 
 - 워크로드에 배치된 가속기가 없으면 **장비 배치**에서 컴퓨트 랙을 놓고 분석 클러스터를 확인합니다.
-- 열 분포가 없으면 대상 홀을 고르고 **냉각·열**에서 해석을 실행합니다. 3D를 열면 해당 홀의 결과를 볼 수 있습니다.
+- 열 분포가 없으면 대상 홀을 고르고 **시뮬레이션 → 공기·열분포**에서 해석을 실행합니다. 해당 홀의 3D 화면에서 결과를 확인합니다.
 - 공개 측정값 갱신이 실패하면 서버 연결과 선택한 모델을 확인합니다. 저장한 보정값과 가져온 원본의 실행 조건을 비교합니다.
-- 읽기 전용 표시가 있으면 편집 잠금 상태를 확인합니다. 오프라인으로 작업한 프로젝트는 브라우저에 저장되므로 **프로젝트 JSON 저장**으로 사본을 남길 수 있습니다.
+- 읽기 전용 표시가 있으면 편집 잠금을 누가 갖고 있는지 확인합니다.
 
 설계 결과는 입력과 모델 가정에 따른 추정치입니다. 발주, 시공, 최종 냉각 및 전력 설계에는 해당 프로젝트의 엔지니어링 검증이 필요합니다.

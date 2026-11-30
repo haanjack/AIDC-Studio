@@ -1,40 +1,47 @@
 # AIDC Studio user manual
 
-Start with an example project and see what changes when you adjust its layout or workload. **Home → Tutorial** walks you through an AMD Instinct MI355X design with two racks. You can also keep these instructions open in the app under **? → User manual**. [Design workflow and modelling scope](DESIGN-WORKFLOW.ko.md)
+Plan a hall, review its layout and network, then see how it handles a workload or an outage. Open **Help (?) → User manual** to follow the steps alongside the app. [한국어](USER-MANUAL.ko.md) · [Feature guide](USER-MANUAL-FEATURES.md) · [Reference](USER-MANUAL-REFERENCE.md)
 
 ## 1. Open an example project
 
-1. Click the **AIDC Studio** logo to go Home, then choose **Example project**.
-2. Choose **GB300 NVL72** and **72 GPU** for this walkthrough. Review the server and rack counts before creating the project. The source link lists the reference design.
-3. Name and create the project. To continue an existing design, choose **Recent projects** or **Open project file**.
-4. Check the project name in the top bar and select a **Data halls** tab that contains equipment.
+1. Select the **AIDC Studio** logo to go Home. Choose **Tutorial** for a guided exercise with two compute racks, or choose **Example project** to pick the equipment and scale.
+2. Check the estimated server and rack counts before you create the project. The cited reference describes the equipment or the cluster assumptions used in that example.
+3. Create the project and choose an equipped hall under **Data halls**. Use **Recent projects** or **Open project file** to resume a design.
 
-Change the app and manual language under **Settings → General → Screen language**.
+The walkthrough stays in one practice hall from layout review to results and export. [Watch the English walkthrough](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-walkthrough-en.mp4) · [Project overview](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-overview-en.jpg)
 
 ## 2. Review the hall and layout
 
-1. In **Site and spaces**, check the selected hall's dimensions, clear height and IT power budget. Climate and utility settings apply to the project.
-2. In **Layout → Review plan**, check the hall and equipment quantities. Changing the racks per row or the pod count in **Configure** also changes the GPU count.
-3. Choose **Build to scale → Apply layout settings** to update the layout. To check the proposed dimensions and warnings first, use **Prepare layout preview** and then **Apply proposal** once you are ready.
-4. Open **3D view → Show with 2D** and click a rack on the plan. The same rack is highlighted in 3D and its details open beside the scene. If the layer controls are open, press `Esc` once to close them and again to return to the editor.
+1. In **Site and spaces**, confirm the hall dimensions, clear height and IT power budget. Climate and utility settings apply to the project.
+2. Open **Layout → Review plan**. Review installed equipment and the proposed layout separately. If you change racks per row or the pod count, check the new GPU total and any clearance or cable warnings.
+3. Use **Prepare layout preview** to inspect the proposal first. Select **Apply proposal** to update the design.
+4. Open **3D view → Show with 2D**. Select a rack on the plan to locate the same equipment in 3D and open its inspector. Use **Back** to return to the editor.
+
+[Linked plan and 3D view](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-layout-en.jpg)
 
 ## 3. Run workload and infrastructure studies
 
-1. In **Workload**, select an inference job and note its request rate. Add an inference template if there is no job yet.
-2. Double the request rate and revisit the estimated results in **Simulations**. Compare the GPU requirement with the capacity of the placed cluster. GPU demand is rounded to whole devices, so try a larger increase if the result stays the same. Restore the request rate you want when you are finished.
-3. Open **Simulations → Power failures and operations**. Compare a utility-feed loss with normal operation, then open the power paths in 3D.
-4. Open **Simulations → Air and temperature**. Check the hall name and run the solver. Review rack inlet temperatures and convergence before opening the thermal field in 3D. The simulation menu also contains the liquid flow and power-and-heat studies.
+1. In **Workload**, select an inference job or add one from a template. Review the model, input and output lengths, request rate and latency targets in the job settings.
+2. In **Simulations → Workload performance**, check estimated performance against your targets and the capacity of the placed cluster. When the workload uses separate prefill and decode pools, review the suggested server counts before applying them. [Workload settings](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.md#workload)
+3. Open **Placement and storage → Storage network scenarios** within workload performance to study checkpoint transfers, dataset reads or KV cache offload. Enter the available link and storage throughput for your design. [Storage network scenarios](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios)
+4. Use **Air and temperature** to review rack inlet temperatures and solver convergence before opening the 3D result. Use the liquid hydraulics and power and heat balance studies to check the coolant path and facility demand.
 
 ### Rehearse a CDU outage
 
-1. Open a separate **AMD Instinct MI355X** example with **128 GPU**. Choose its hall, then open **Simulations → Power failures and operations → Outage and maintenance rehearsal**.
-2. Check the CDU, outage duration and recovery settings. Click **Add example jobs** to include two jobs in the comparison, then choose **Run rehearsal**.
-3. Read the GPU capacity and return temperature charts. Scroll to the job results to compare wait times under normal operation and during the outage. Use **Results JSON** to keep the inputs and time series.
+1. Select a liquid-cooled hall with a connected cooling distribution unit (CDU). The tutorial's two-rack project works for this exercise. Open **Simulations → Power failures and operations → Outage and maintenance rehearsal**.
+2. Select the CDU and confirm the shutdown and recovery times. Click **Add example jobs**, then **Run rehearsal**.
+3. Compare available GPUs and return temperatures through recovery. In the job table, compare wait times during normal operations and the rehearsal. Use **Results JSON** to save the inputs and time series.
 
-[Watch the walkthrough recorded in v0.1.8](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/v0.1.8-walkthrough-en.mp4)
+[Outage rehearsal results](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-rehearsal-en.jpg)
 
 ## 4. Save and export
 
-1. Use **Back**, then open **Design validation results** in **Overview** to check errors and warnings. The validation indicator in the top bar opens the same results from other pages. For a finding tied to a specific workload, choose **View workload results** to open that workload. Click **Save project** in the top bar.
-2. Open **Documents** and type `cable CSV` into **Search deliverables**. Click **CSV** beside the cable schedule. Use **Drawings** for engineering sheets and **Settings → Project** for the output language and drawing units. [Cable CSV search example](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/v0.1.8-exports-en.png)
-3. To keep a separate editable copy, use **Save project JSON**. You can load the downloaded `.aidc.json` with **Open project file** on Home.
+1. In **Overview → Design validation results**, review errors and warnings. Use a finding's link to inspect the related equipment or workload. Select **Save project** in the top bar.
+2. In **Documents**, enter **cable CSV** in **Search deliverables** and select **CSV** next to the cable schedule. Use **Drawings** for engineering sheets. **Settings → Project** holds the output language and drawing units.
+3. Select **Save project JSON** for a separate editable copy. Open the downloaded .aidc.json file with **Open project file** on Home.
+
+[Cable CSV search](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-exports-en.jpg)
+
+### Find a setting from an assistant answer
+
+Ask “Where do I change the output language?” in the assistant and select **Show on screen**. It opens **Settings → Project** and highlights **Output language**. The built-in help can answer this question with no model connection. To change the app's interface language, use **Settings → General → Screen language**. [Highlighted output language setting](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-en.jpg)
