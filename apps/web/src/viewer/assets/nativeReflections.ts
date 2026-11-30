@@ -62,7 +62,8 @@ export function nativeReflectionVolumes(root:THREE.Object3D,hall:Hall,containmen
     const runs:Face[][]=[];
     for(const f of row){const run=runs.at(-1);if(!run||f.a>run.at(-1)!.b+.3)runs.push([f]);else run.push(f);}
     for(const run of runs) {
-      const start=run[0].a,end=Math.max(...run.map(f=>f.b)),count=Math.ceil((end-start)/4),bottom=Math.max(0,face.bottom),top=hall.clearHeight;
+      const first=run[0];
+      const start=first.a,end=Math.max(...run.map(f=>f.b)),count=Math.ceil((end-start)/4),bottom=Math.max(0,face.bottom),top=hall.clearHeight;
       if(top-bottom<.6)continue;
       const eye=Math.min(bottom+1.5,top-.3);
       for(let i=0;i<count;i++) {
@@ -80,7 +81,7 @@ export function nativeReflectionVolumes(root:THREE.Object3D,hall:Hall,containmen
         const capture=at(t,width*.55),center=at(t,(width-.12)/2).setY((bottom+top-.08)/2);
         // Opposing rows may describe the same open corridor; retain one capture when origins coincide.
         if(volumes.some(v=>new THREE.Vector3().fromArray(v.capture).distanceTo(capture)<.5))continue;
-        add({id:`service:${face.id}:${face.front.x.toFixed(4)}:${face.front.z.toFixed(4)}:${i}`,kind:'service',sourceIds:[...new Set(run.filter(f=>f.b>=a&&f.a<=b).map(f=>f.id))],
+        add({id:`service:${first.id}:${face.front.x.toFixed(4)}:${face.front.z.toFixed(4)}:${i}`,kind:'service',sourceIds:[...new Set(run.filter(f=>f.b>=a&&f.a<=b).map(f=>f.id))],
           center:center.toArray(),size:[b-a+.2,top-bottom+.08,width+.12],rotationYRad:Math.atan2(-face.front.x,-face.front.z),capture:capture.toArray()});
       }
     }

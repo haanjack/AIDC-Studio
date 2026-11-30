@@ -74,3 +74,19 @@ it('splits long rows into bounded metric regions while retaining the source rack
     expect(regions.every(v=>v.capture[1]>1.69&&v.capture[1]<1.71)).toBe(true);
   } finally {geometry.dispose();material.dispose();mesh.dispose();}
 });
+
+it('assigns distinct reflection IDs to separated runs on the same row', () => {
+  const f = fixture();
+  try {
+    for (const [index, x] of [2, 2.6, 3.2, 8, 8.6, 9.2].entries()) {
+      f.mesh.setMatrixAt(index, new THREE.Matrix4().makeTranslation(x, 0, -6));
+    }
+    const { volumes } = nativeReflectionVolumes(f.root, f.hall);
+    expect(volumes).toHaveLength(4);
+    expect(new Set(volumes.map(volume => volume.id)).size).toBe(volumes.length);
+    expect(volumes.filter(volume => volume.sourceIds.includes('a0'))).toHaveLength(2);
+    expect(volumes.filter(volume => volume.sourceIds.includes('b0'))).toHaveLength(2);
+  } finally {
+    f.dispose();
+  }
+});
