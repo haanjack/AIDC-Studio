@@ -2,8 +2,8 @@
 #
 # Stage "build" installs all dependencies, builds the web bundle and precompiles the API server (TypeScript → JS).
 # Stage "runtime" contains production dependencies of @aidc/server only: no TypeScript, Vite, Vitest, tsx, esbuild or
-# other build tools (LICENSE-AUDIT M9 / R-1.6). The build context excludes data/, assets/, docs/, tools/, tests and
-# screenshots (.dockerignore); no third-party asset pack is copied into or expected by the image.
+# other build tools (LICENSE-AUDIT M9 / R-1.6). The build context includes the web user manuals and excludes
+# other docs, data/, assets/, tools/, tests and screenshots (.dockerignore). The image needs no third-party asset pack.
 # Licence files: /app/LICENSE, /app/NOTICE, /app/THIRD_PARTY_NOTICES.md, /app/TRADEMARKS.md
 # (the web notices also ship as /app/apps/web/dist/THIRD_PARTY_NOTICES.txt).
 
