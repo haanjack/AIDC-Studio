@@ -12,7 +12,15 @@
 # private data, local third-party downloads, research and audit papers
 data
 assets
-docs
+docs/**
+# The web bundle imports these manuals as raw Markdown.
+!docs/guides/
+!docs/guides/USER-MANUAL.md
+!docs/guides/USER-MANUAL.ko.md
+!docs/guides/USER-MANUAL-FEATURES.md
+!docs/guides/USER-MANUAL-FEATURES.ko.md
+!docs/guides/USER-MANUAL-REFERENCE.md
+!docs/guides/USER-MANUAL-REFERENCE.ko.md
 tools
 screenshots
 **/__screenshots__
