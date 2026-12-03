@@ -88,8 +88,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
     if(gpu){
      // A cubic with equal outward handles stays within max(endpoint depth)
      // + 3/4 handle. Reserve 2 mm to the cabinet instead of clipping the arc.
-     const port=local(j.points[0]),entry=Math.max(port.d*bin.face,depth*bin.face+r+.003);
-     const room=item.dims.d/2-j.radiusM-.002-entry;
+     const port=local(j.points[0]),entry=Math.max(port.d*bin.face,depth*bin.face+r+.003),room=item.dims.d/2-j.radiusM-.002-entry;
      j.serviceArcHandleM=Math.max(.005,Math.min(.14,room*4/3));
      j.serviceFits&&=room>0;
     }

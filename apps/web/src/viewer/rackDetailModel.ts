@@ -24,6 +24,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const {w,d,h}=item.dims,layout=rackDeviceLayout(item,map,lookup),parts:ModelPart[]=[];
  const rackBlanking=rackBlankingLayout(item,map,lookup,blanking);
  const mounting=rackMountingModel(layout,rackBlanking,detailed);
+ const coolantParts=rackCoolantModel(item,layout.devices,lookup,detailed);
  const wideUaloeRack = item.compute?.scaleUp.kind === 'ualink' && map.unit === 'OU';
  const helios = wideUaloeRack && item.asset?.parametricDetail === 'helios-rack';
  const heliosClose = helios && detailed;
@@ -69,7 +70,9 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   parts.push(...wideRackFrame(item.dims,detailed,true).parts);
  } else {
  // No opaque front door or center bar in the inspection representation.
- for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-.02])add('frame','#27323c',.024,h-.06,.035,x,h/2,z,.25);
+ // Keep the rear uprights ahead of the liquid manifold and its mounting channel.
+ const rearPostInset=coolantParts.length?.052:.02;
+ for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-rearPostInset])add('frame','#27323c',.024,h-.06,.035,x,h/2,z,.25);
  for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
  if(layout.frame.mounting?.fits)add('frame','#27323c',w,.002,d,0,layout.frame.mounting.deckTopM-.001,0,.25);
  else add('frame','#27323c',w,.035,d,0,.04,0,.25);
@@ -342,7 +345,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text,aspect),toneMapped:false}),tint:false,castShadow:false});
  }
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
- parts.push(...rackCoolantModel(item,layout.devices,lookup,detailed));
+ parts.push(...coolantParts);
  parts.push(...mounting.parts);
  return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{})};
 }
