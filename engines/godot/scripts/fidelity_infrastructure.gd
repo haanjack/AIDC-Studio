@@ -1,6 +1,9 @@
 extends RefCounted
 ## Read-only planning information. No installed connectivity or new solver inputs.
 const KINDS=["tray","drop","busway","tapoff","pipe","fitting","service"]
+const COOLANT_FLOW := preload("res://shaders/fidelity_coolant_flow.gdshader")
+const COOLANT_OVERVIEW := preload("res://shaders/fidelity_coolant_overview.gdshader")
+const CoolingRoute := preload("res://scripts/fidelity_cooling_route.gd")
 
 static func _number(value:Variant)->bool:
 	return (value is int or value is float) and is_finite(float(value))
@@ -49,12 +52,14 @@ static func valid(record:Variant)->bool:
 		if not run.get("cduIds") is Array or run.cduIds.size()>10000:return false
 		for id:Variant in run.cduIds:
 			if not _text(id):return false
+		if run.has("medium") and (run.medium != "hose" or run.kind != "branch" or
+			run.cduIds.size() != 1 or not _text(run.get("equipmentId"))): return false
 		for key:String in ["loopId","rowId","podId","part"]:
 			if run.has(key) and not _text(run[key]):return false
 		ids[run.id]=run
 	for fitting:Variant in record.fittings:
 		if not fitting is Dictionary or not _text(fitting.get("id")) or not _point(fitting.get("at")):return false
-		if fitting.get("kind") not in ["epiv","isolation-valve","strainer","qd-manifold"]:return false
+		if fitting.get("kind") not in ["epiv","isolation-valve","strainer","qd-manifold","hose-coupling"]:return false
 		if fitting.has("runId") and not ids.has(fitting.runId):return false
 	if record.has("rackConnections"):
 		if not record.rackConnections is Array or record.rackConnections.size()>10000:return false
@@ -74,6 +79,23 @@ static func valid(record:Variant)->bool:
 			var last:Dictionary=branch.points.back();var first:Dictionary=c.points[0]
 			for axis:String in ["x","y","z"]:
 				if absf(float(last[axis])-float(first[axis]))>.000001:return false
+			if c.has("manifoldPoints"):
+				if not c.manifoldPoints is Array or c.manifoldPoints.size() < 2 or c.manifoldPoints.size() > 64: return false
+				for p: Variant in c.manifoldPoints:
+					if not _point(p): return false
+				if CoolingRoute.point(c.manifoldPoints[0]).distance_to(CoolingRoute.point(c.points.back())) > CoolingRoute.JOIN_M: return false
+		if record.has("coolingUnits"):
+			if not record.coolingUnits is Array or record.coolingUnits.size() > 10000: return false
+			var assigned: Dictionary = {}
+			var units: Dictionary = {}
+			var racks := rack_cooling(record)
+			for unit: Variant in record.coolingUnits:
+				if not unit is Dictionary or not _text(unit.get("id")) or units.has(unit.id) or not _text(unit.get("label")): return false
+				if not unit.get("rackIds") is Array or unit.rackIds.is_empty() or unit.rackIds.size() > racks.size(): return false
+				units[unit.id] = true
+				for rack_id: Variant in unit.rackIds:
+					if not _text(rack_id) or not racks.has(rack_id) or assigned.has(rack_id): return false
+					assigned[rack_id] = true
 	return true
 
 static func read(nodes:Array,hall_id:String="")->Dictionary:
@@ -107,6 +129,192 @@ static func grouped_items(record:Dictionary,kind:String)->Array:
 			target.envelope.min[axis]=minf(float(target.envelope.min[axis]),float(item.envelope.min[axis]))
 			target.envelope.max[axis]=maxf(float(target.envelope.max[axis]),float(item.envelope.max[axis]))
 	return items
+
+static func rack_cooling(record: Dictionary) -> Dictionary:
+	var runs: Dictionary = {}
+	for run: Dictionary in record.get("pipeRuns", []):
+		runs[run.id] = run
+	var racks: Dictionary = {}
+	for connection: Dictionary in record.get("rackConnections", []):
+		var branch: Dictionary = runs[connection.branchRunId]
+		if not racks.has(connection.equipmentId): racks[connection.equipmentId] = []
+		racks[connection.equipmentId].append({"connection": connection, "branch": branch})
+	for run: Dictionary in runs.values():
+		if run.get("medium") != "hose": continue
+		var id: String = run.equipmentId
+		if not racks.has(id): racks[id] = []
+		if racks[id].any(func(path: Dictionary) -> bool: return path.branch.id == run.id): continue
+		racks[id].append({"branch": run, "connection": {"equipmentId": id, "circuit": String(run.system).trim_prefix("tcs-"),
+			"radiusM": float(run.dnMM) / 2000.0, "points": [run.points.back()]}})
+	return racks
+
+static func cooling_units(record: Dictionary, racks: Dictionary) -> Array:
+	if record.has("coolingUnits"): return record.coolingUnits
+	# Earlier exports carry the applied layout pod, even without explicit SU membership.
+	var groups: Dictionary = {}
+	var tag_pattern := RegEx.create_from_string("^(.*?)(?:SU|DU)([0-9]+)-")
+	for id: String in racks:
+		var branch: Dictionary = racks[id][0].branch
+		var pod: String = branch.get("podId", "")
+		var tag := tag_pattern.search(String(branch.id).get_slice(":", 1))
+		if pod.is_empty() or tag == null: continue
+		if not groups.has(pod):
+			groups[pod] = {"label": tag.get_string(1) + "SU" + tag.get_string(2), "rackIds": []}
+		groups[pod].rackIds.append(id)
+	return groups.values()
+
+static func add_cooling_controls(parent: VBoxContainer, record: Dictionary, show_paths: Callable, frame_paths: Callable) -> void:
+	var racks := rack_cooling(record)
+	if racks.is_empty() or not show_paths.is_valid() or not frame_paths.is_valid(): return
+	var toggle := CheckButton.new()
+	toggle.text = "Rack cooling paths"
+	toggle.tooltip_text = "Review cooling paths for an entire scalable unit or a single rack."
+	parent.add_child(toggle)
+	var panel := VBoxContainer.new()
+	panel.hide()
+	parent.add_child(panel)
+	var choices := OptionButton.new()
+	choices.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	panel.add_child(choices)
+	var frame := Button.new()
+	frame.text = "Frame cooling selection"
+	panel.add_child(frame)
+	var ids := racks.keys()
+	ids.sort()
+	var scopes: Array = []
+	for unit: Dictionary in cooling_units(record, racks):
+		scopes.append(unit.rackIds)
+		choices.add_item("SU · " + unit.label)
+	for id: String in ids:
+		var paths: Array = racks[id]
+		var tag: String = str(paths[0].branch.id).get_slice(":", 1)
+		scopes.append([id])
+		choices.add_item("Rack · " + (tag if not tag.is_empty() else id))
+	var detail := Label.new()
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(detail)
+	var current: Dictionary = {}
+	var load_paths := func(index: int) -> Array:
+		if current.get("index", -1) != index:
+			current.index = index
+			var result: Array = []
+			for id: String in scopes[index]:
+				result.append_array(CoolingRoute.complete(record, racks[id]))
+			current.paths = result
+		return current.paths
+	var select_rack := func(index: int) -> void:
+		var paths: Array = load_paths.call(index)
+		var circuits: Array[String] = []
+		for path: Dictionary in paths:
+			if not circuits.has(path.connection.circuit): circuits.append(path.connection.circuit)
+		var complete := paths.all(func(path: Dictionary) -> bool:
+			return (path.has("upstream") or path.branch.get("medium") == "hose") and path.connection.has("manifoldPoints")
+		)
+		detail.text = "Planned path · CDU to lower rack manifold" if complete else "Partial cooling path · available planning geometry"
+		detail.text += "\n%d rack(s) in view" % scopes[index].size()
+		if circuits.has("supply"): detail.text += "\nBlue · Supply toward rack"
+		if circuits.has("return"): detail.text += "\nOrange · Return away from rack"
+		detail.text += "\nAnimation shows direction only."
+		show_paths.call(paths)
+	choices.item_selected.connect(select_rack)
+	frame.pressed.connect(func() -> void: frame_paths.call(load_paths.call(choices.selected)))
+	toggle.toggled.connect(func(enabled: bool) -> void:
+		panel.visible = enabled
+		if enabled: select_rack.call(choices.selected)
+		else: show_paths.call([])
+	)
+
+static func cooling_overlay(paths: Array) -> Node3D:
+	var overlay := Node3D.new()
+	overlay.name = "RackCoolingOverlay"
+	var racks: Dictionary = {}
+	for path: Dictionary in paths: racks[path.connection.equipmentId] = true
+	for circuit: String in ["supply", "return"]:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var vertex_count := 0
+		var drawn: Dictionary = {}
+		for path: Dictionary in paths:
+			if path.connection.circuit != circuit: continue
+			vertex_count = _append_cooling_route(surface, path, vertex_count, drawn)
+		if vertex_count == 0: continue
+		var material := ShaderMaterial.new()
+		material.shader = COOLANT_OVERVIEW if racks.size() > 1 else COOLANT_FLOW
+		var color := Color("31cfff") if circuit == "supply" else Color("ff8f3c")
+		material.set_shader_parameter("flow_color", color)
+		material.set_shader_parameter("flow_direction", 1.0 if circuit == "supply" else -1.0)
+		if racks.size() > 1: material.render_priority = 2
+		surface.set_material(material)
+		var node := MeshInstance3D.new()
+		node.name = circuit.capitalize()
+		node.mesh = surface.commit()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		overlay.add_child(node)
+	return overlay
+
+static func _append_section(points: PackedVector3Array, radii: PackedFloat32Array, source: Array, radius: float) -> void:
+	for p: Dictionary in source:
+		_append_point(points, radii, CoolingRoute.point(p), radius)
+
+static func _append_point(points: PackedVector3Array, radii: PackedFloat32Array, p: Vector3, radius: float) -> void:
+	if not points.is_empty() and points[-1].distance_squared_to(p) < 0.0000000001:
+		radii[-1] = maxf(radii[-1], radius)
+		return
+	points.append(p)
+	radii.append(radius)
+
+static func _append_cooling_route(surface: SurfaceTool, path: Dictionary, start_index: int, drawn: Dictionary) -> int:
+	const SIDES := 12
+	var points := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	for segment: Dictionary in path.get("upstream", []):
+		_append_point(points, radii, segment.a, segment.radius)
+		_append_point(points, radii, segment.b, segment.radius)
+	var hose: bool = path.branch.get("medium") == "hose"
+	var branch_radius := maxf(0.02, float(path.branch.dnMM) / 2000.0 + (0.0054 if hose else 0.008))
+	_append_section(points, radii, path.branch.points, branch_radius)
+	_append_section(points, radii, path.connection.points, float(path.connection.radiusM) + 0.004)
+	_append_section(points, radii, path.connection.get("manifoldPoints", []), float(path.connection.radiusM) + 0.004)
+	if points.size() < 2: return start_index
+	var distance := 0.0
+	var previous_tangent := Vector3.ZERO
+	var radial := Vector3.ZERO
+	for index: int in points.size():
+		var incoming := Vector3.ZERO
+		var draw_span := false
+		if index > 0:
+			var delta := points[index] - points[index - 1]
+			distance += delta.length()
+			incoming = delta.normalized()
+			var span := [points[index - 1], points[index]]
+			draw_span = not drawn.has(span)
+			drawn[span] = true
+			drawn[[span[1], span[0]]] = true
+		var outgoing := (points[index + 1] - points[index]).normalized() if index + 1 < points.size() else incoming
+		var tangent := (incoming + outgoing).normalized()
+		if tangent.length_squared() < 0.5: tangent = outgoing
+		if index > 0:
+			radial = Quaternion(previous_tangent, tangent) * radial
+		else:
+			var reference := Vector3.UP if absf(tangent.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+			radial = tangent.cross(reference).normalized()
+		var binormal := tangent.cross(radial).normalized()
+		radial = binormal.cross(tangent).normalized()
+		previous_tangent = tangent
+		for side: int in SIDES:
+			var angle := TAU * float(side) / SIDES
+			var normal := radial * cos(angle) + binormal * sin(angle)
+			surface.set_normal(normal)
+			surface.set_uv(Vector2(distance, 0.0))
+			surface.add_vertex(points[index] + normal * radii[index])
+			if not draw_span: continue
+			var current := start_index + index * SIDES
+			var previous := current - SIDES
+			var next := (side + 1) % SIDES
+			for vertex: int in [previous + side, current + side, previous + next, previous + next, current + side, current + next]:
+				surface.add_index(vertex)
+	return start_index + points.size() * SIDES
 
 static func describe(record:Dictionary,item:Dictionary)->String:
 	var text:String="%s\n%s · %s"%[item.id,str(item.kind).capitalize(),item.system]

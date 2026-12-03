@@ -110,10 +110,10 @@ export function planViewports(scene: HallScene, plan: PlanResult, _area: { x: nu
 }
 
 /** column letters A..Z, AA..AZ, ... */
-/** 'pod-01' → 'DU01' (generator naming; other ids are returned unchanged) */
+/** 'pod-01' → 'SU01' (generator naming; other ids are returned unchanged) */
 function podName(podId: string): string {
   const m = /^pod-(\d+)$/.exec(podId);
-  return m ? `DU${m[1]}` : podId;
+  return m ? `SU${m[1]}` : podId;
 }
 
 export function colLetter(i: number): string {
@@ -317,7 +317,7 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
       out.push(line(x + (f.x > 0 ? -tick / 2 : tick / 2), r.y + 0.2, x + (f.x > 0 ? -tick / 2 : tick / 2), r.y + r.h - 0.2, { stroke: st.stroke, sw: tick }));
     }
     // tag text (rotated along the longer paper side)
-    // tag at the 1.8 mm A1 minimum (ISO 3098); inside a pod the pod prefix is dropped (DU01-A-01 → A-01, the pod is labelled once
+    // tag at the 1.8 mm A1 minimum (ISO 3098); inside a pod the pod prefix is dropped (SU01-A-01 → A-01, the pod is labelled once
     // on its outline) and a tag that still does not fit is omitted rather than shrunk below the minimum
     const full = it.e.tag;
     const pn = it.e.podId ? podName(it.e.podId) : '';
@@ -563,11 +563,11 @@ export function positionTagsByEquipment(rows: readonly PrimRowSlots[]): Map<stri
   return m;
 }
 
-/** 'pod-01' → 'DU01' */
+/** 'pod-01' → 'SU01' */
 export function duName(podId: string | undefined): string {
   if (!podId) return '';
   const m = /^pod-(\d+)$/.exec(podId);
-  if (m) return `DU${m[1].padStart(2, '0')}`;
+  if (m) return `SU${m[1].padStart(2, '0')}`;
   if (podId.startsWith('pod-services')) return 'SV';
   return podId.replace(/^pod-/, '').toUpperCase();
 }

@@ -6,7 +6,7 @@ import {
   type FitOptions, type HallLayoutOptions, type PodAccelerator, type Project,
 } from '../src/index.ts';
 
-/** DECISIONS-v2-2 §E: DU template compute slots ↔ compute platform registry. */
+/** DECISIONS-v2-2 §E: SU template compute slots ↔ compute platform registry. */
 
 afterEach(() => setActiveCatalog(null));
 
@@ -129,8 +129,8 @@ describe('platform registry (§E3 / §E5)', () => {
   });
 });
 
-describe('heterogeneous DU generation (§E2)', () => {
-  it('EIA air DU + 2 NPU racks per DU: counts per DU / row, tags, clean analysis, options round-trip', () => {
+describe('heterogeneous SU generation (§E2)', () => {
+  it('EIA air SU + 2 NPU racks per SU: counts per SU / row, tags, clean analysis, options round-trip', () => {
     const accelerators = [{ slotId: 'npu', catalogId: 'intel-gaudi3-air-4x', racksPerDu: 2 }];
     const { p, hall, layout } = generate('custom', 2, { accelerators });
     const acc = layout.equipment.filter(isAcc);
@@ -152,12 +152,12 @@ describe('heterogeneous DU generation (§E2)', () => {
     expect(o.template.accelerators).toEqual(accelerators);
   });
 
-  it('an odd optional-accelerator count is split row-wise in a two-row custom DU', () => {
+  it('an odd optional-accelerator count is split row-wise in a two-row custom SU', () => {
     const two = generate('custom', 1, { accelerators: [{ slotId: 'npu', catalogId: 'rebellions-rebel-quad-4x', racksPerDu: 3 }] }).layout.equipment.filter(isAcc);
     expect([two.filter((e) => e.rowId === 'pod-01-a').length, two.filter((e) => e.rowId === 'pod-01-b').length]).toEqual([2, 1]);
   });
 
-  it('racksPerDu 0 or a missing catalog id keeps the DU homogeneous', () => {
+  it('racksPerDu 0 or a missing catalog id keeps the SU homogeneous', () => {
     expect(generate('custom', 1, { accelerators: [{ slotId: 'npu', catalogId: 'intel-gaudi3-air-4x', racksPerDu: 0 }] }).layout.equipment.filter(isAcc)).toEqual([]);
     expect(generate('custom', 1, { accelerators: [{ slotId: 'npu', catalogId: 'no-such-rack', racksPerDu: 2 }] }).layout.equipment.filter(isAcc)).toEqual([]);
   });

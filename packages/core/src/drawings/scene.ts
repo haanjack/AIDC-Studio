@@ -133,7 +133,7 @@ function unionRect(rects: Rect[]): Rect {
 function podName(id: string, index: number): string {
   if (id.startsWith('pod-services')) return 'Services';
   const m = /^pod-(\d+)$/.exec(id);
-  if (m) return `DU${pad2(Number(m[1]))}`;
+  if (m) return `SU${pad2(Number(m[1]))}`;
   return id.length > 10 ? `POD${pad2(index + 1)}` : id.toUpperCase();
 }
 

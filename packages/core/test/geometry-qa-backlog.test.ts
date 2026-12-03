@@ -44,7 +44,7 @@ const refBase = () => {
 };
 
 describe('QA backlog geometry: site conflicts of auto-sized halls', () => {
-  it('halls added first and sized afterwards (16 DU next to 4 DU) end with no hall or room overlap', () => {
+  it('halls added first and sized afterwards (16 SU next to 4 SU) end with no hall or room overlap', () => {
     let p = refBase();
     const ids: string[] = [];
     for (let k = 0; k < 2; k++) {
@@ -59,7 +59,7 @@ describe('QA backlog geometry: site conflicts of auto-sized halls', () => {
     expect(a.issues.filter((i) => i.id.startsWith('site-hall-overlap-'))).toEqual([]);
   }, 240_000);
 
-  it('a 16-DU hall whose rooms stand on CRAH walls is moved clear of the hall before it', () => {
+  it('a 16-SU hall whose rooms stand on CRAH walls is moved clear of the hall before it', () => {
     const { project: p, hallId } = addHall(structuredClone(createNvidiaReferenceProject().project), {});
     const r = size(p, hallId, 'std-orw-liquid-sidecar-du', 16, 'auto', 1, 'amd-helios-mi455x');
     const a = analyzeProject(p);

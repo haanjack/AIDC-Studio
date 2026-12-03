@@ -50,7 +50,7 @@ export type { WaveBom, WaveBomLine, BomGroup, BomReconciliation, BomReconRow, Bo
 export { buildRackPlan, rackPlanCsv, rackPlanMarkdown, umapFor } from './rackplan.ts';
 export type { RackPlan, RackPlanRow, RackUMap, RackUMapEntry } from './rackplan.ts';
 export { deployStrings } from './strings.ts';
-// D2: per-DU rack elevations (contents resolver data, HTML, CSV)
+// D2: per-SU rack elevations (contents resolver data, HTML, CSV)
 export { buildRackContents, rackContents, rackRowGroups, inletStatus, zoneOfPod, worstStatus, SENSOR_HEIGHTS, INLET_RECOMMENDED_C, SPACE_THRESHOLDS, WEIGHT_THRESHOLDS } from './rackElevationsData.ts';
 export type { RackContents, RackContentsOptions, RackRowGroup, RackSensor, RackStatus, RackUnitRow, RackZeroU, RackZone } from './rackElevationsData.ts';
 export { rackElevationsHtmlFiles, rackContentsCsv, rackSummaryCsv, rackElevationDeployFiles, rackRowFigureSvg, RACK_CONTENTS_COLUMNS, RACK_SUMMARY_COLUMNS, type RackElevationDocOptions } from './rackElevations.ts';
@@ -122,7 +122,7 @@ export function buildDeployBundle(project: Project, analysis: ProjectAnalysis | 
     ...(cableRuns ? { 'cable-runs.csv': [N.runCount, cableRuns.length], 'cable-schedule.html': [N.cableCount, undefined] } as Record<string, [string, number | undefined]> : {}),
     'ip-plan.csv': [F.ipCsv, IP_PLAN_SECTIONS.reduce((n, s) => n + (ipPlan[s] as unknown[]).length, 0) + (ipPlan.ipv6Blocks?.length ?? 0)], 'ip-plan.html': [F.ipHtml, undefined],
     'switch-inventory.csv': [F.inventory, devices.length],
-    ...Object.fromEntries(rackElev.map((f) => [f.path, [locale === 'ko' ? (f.path.endsWith('.html') ? '랙 입면도 (DU별 전면·후면, 인쇄용)' : f.path === 'rack-contents.csv' ? '랙 구성 — 슬롯마다 한 행' : '랙 요약 — 랙마다 한 행') : f.path.endsWith('.html') ? 'Rack elevations (front / rear per DU row, printable)' : f.path === 'rack-contents.csv' ? 'Rack contents — one row per slot' : 'Rack summary — one row per rack', f.rows] as [string, number | undefined]])),
+    ...Object.fromEntries(rackElev.map((f) => [f.path, [locale === 'ko' ? (f.path.endsWith('.html') ? '랙 입면도 (SU별 전면·후면, 인쇄용)' : f.path === 'rack-contents.csv' ? '랙 구성 — 슬롯마다 한 행' : '랙 요약 — 랙마다 한 행') : f.path.endsWith('.html') ? 'Rack elevations (front / rear per SU row, printable)' : f.path === 'rack-contents.csv' ? 'Rack contents — one row per slot' : 'Rack summary — one row per rack', f.rows] as [string, number | undefined]])),
   };
   const rows = files.map((f) => {
     const [desc, count] = describe[f.path] ?? [F.ipSectionCsv, undefined];

@@ -132,6 +132,67 @@ interface LiquidRack {
   loop?: string;
 }
 
+const distance3 = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+function roundHoseBends(vertices: Vec3[]): Vec3[] {
+  const points = vertices.filter((point, i) => i === 0 || distance3(point, vertices[i - 1]) > 1e-6);
+  const mix = (a: Vec3, b: Vec3, t: number): Vec3 => ({
+    x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t,
+  });
+  const curved = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, corner, b] = points.slice(i - 1, i + 2);
+    const before = distance3(a, corner), after = distance3(corner, b);
+    if (distance3(a, b) >= before + after - 1e-6) continue;
+    const trim = Math.min(.20, before * .45, after * .45);
+    const start = mix(corner, a, trim / before), end = mix(corner, b, trim / after);
+    for (let step = 0; step <= 6; step++) {
+      const t = step / 6;
+      curved.push(mix(mix(start, corner, t), mix(corner, end, t), t));
+    }
+  }
+  curved.push(points.at(-1)!);
+  return curved;
+}
+
+/** Find an overhead planning route without returning a line clipped short of either fitting. */
+function directHosePath(hall: Hall, source: Vec3, target: Vec3, z: number, radius: number,
+  axis: RowGroup['axis']): Vec3[] | undefined {
+  const margin = radius + TCS_PIPE_CLEARANCE_M.value;
+  if (z < target.z || Math.max(z, source.z) + margin > hall.clearHeight) return;
+  const rect = { x: margin, y: margin, w: hall.width - 2 * margin, d: hall.depth - 2 * margin };
+  if (rect.w <= 0 || rect.d <= 0) return;
+  const blockers = blockingKeepouts(hall.keepouts, margin);
+  const a = { ...source, z }, b = { ...target, z };
+  const routed = (bends: Vec3[]): Vec3[] | undefined => {
+    const clipped = clipPolyline(roundHoseBends([source, a, ...bends, b, target]), rect, blockers);
+    if (clipped.length !== 1 || distance3(source, clipped[0][0]) > 1e-5 || distance3(target, clipped[0].at(-1)!) > 1e-5) return;
+    return [source, ...clipped[0].slice(1, -1), target];
+  };
+  const cross = axis === 'x' ? 'y' : 'x';
+  const run = target[axis] - source[axis];
+  const approach = target[axis] - Math.sign(run) * Math.min(.18, Math.abs(run) / 3);
+  const individual = routed([V(axis, approach, source[cross], z)]);
+  if (individual) return individual;
+  const candidates = [[{ x: b.x, y: a.y, z }], [{ x: a.x, y: b.y, z }]];
+  for (const obstacle of blockers) {
+    for (const x of [obstacle.x - .01, obstacle.x + obstacle.w + .01]) candidates.push([{ ...a, x }, { ...b, x }]);
+    for (const y of [obstacle.y - .01, obstacle.y + obstacle.d + .01]) candidates.push([{ ...a, y }, { ...b, y }]);
+  }
+  let best: Vec3[] | undefined;
+  let bestLength = Infinity;
+  for (const bends of candidates) {
+    const points = [source, a, ...bends, b, target];
+    const length = points.slice(1).reduce((sum, p, i) => sum + distance3(p, points[i]), 0);
+    if (length >= bestLength) continue;
+    const candidate = routed(bends);
+    if (!candidate) continue;
+    best = candidate;
+    bestLength = length;
+  }
+  return best;
+}
+
 interface RowPlan {
   row: RowGroup;
   racks: LiquidRack[];
@@ -206,6 +267,87 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   const vendorFlanges = cdus.some(c => c.hallId === hall.id && findCatalogItem(c.catalogId)?.cdu?.pipeConnections);
   const flangeAllowance = vendorFlanges && !verticals?.tiers?.length ? TCS_CDU_FLANGE_TIER_ALLOWANCE_M : 0;
   const zS = round6(standardPipeZ + flangeAllowance);
+  if (hall.tcsRouting?.mode === 'direct-hose') {
+    const assigned = new Map(cdus.filter(cdu => cdu.hallId === hall.id).map(cdu => [cdu.id, cdu]));
+    const rackCdu = (rack: LiquidRack) => assigned.get(hall.tcsRouting?.rackCdus?.[rack.e.id] ?? '');
+    const served = new Map<string, LiquidRack[]>();
+    for (const plan of plans) for (const rack of plan.racks) {
+      const cdu = rackCdu(rack);
+      if (!cdu) continue;
+      const group = served.get(cdu.id) ?? [];
+      group.push(rack);
+      served.set(cdu.id, group);
+    }
+    const hoseLanes = new Map<string, { index: number; count: number; spacing: number; rackTop: number }>();
+    for (const [cduId, group] of served) {
+      const cdu = assigned.get(cduId)!;
+      const position = cdu.position;
+      const reach = (rack: LiquidRack) => Math.hypot(rack.e.position.x - position.x, rack.e.position.y - position.y);
+      const spacing = Math.max(...group.map(rack => pipeOdM(diameter(rack.flow)))) + .018;
+      const rackTop = Math.max(...group.map(rack => rack.top));
+      group.sort((a, b) => reach(a) - reach(b) || a.e.id.localeCompare(b.e.id))
+        .forEach((rack, index) => hoseLanes.set(rack.e.id, { index, count: group.length, spacing, rackTop }));
+    }
+    for (const plan of plans) for (const rack of plan.racks) {
+      const cdu = rackCdu(rack);
+      const model = cdu && findCatalogItem(cdu.catalogId);
+      if (!cdu || model?.category !== 'cdu') continue;
+      const ports = cduWorldPorts(cdu, model.dims, model.cdu?.pipeConnections);
+      const dnMM = diameter(rack.flow);
+      const radius = pipeOdM(dnMM) / 2;
+      const spacing = 2 * radius + TCS_PIPE_CLEARANCE_M.value;
+      const proposed = (['supply', 'return'] as const).flatMap(circuit => {
+        const system = `tcs-${circuit}` as const;
+        const port = ports.find(candidate => candidate.id === system);
+        if (!port) return [];
+        const supply = circuit === 'supply';
+        const track = hoseLanes.get(rack.e.id)!;
+        const axis = plan.row.axis;
+        const cross = axis === 'x' ? 'y' : 'x';
+        const rear = -plan.row.frontSign;
+        const rackDepth = findCatalogItem(rack.e.catalogId)?.dims.d ?? 1.2;
+        const angle = rack.e.rotationDeg * Math.PI / 180;
+        const rackRight = Math.sign(axis === 'x' ? Math.cos(angle) : Math.sin(angle));
+        const end = V(axis, rack.a + rackRight * (supply ? -1 : 1) * (radius + .13),
+          rack.e.position[cross] + rear * (rackDepth / 2 - (supply ? .13 : .055)), rack.top + .05);
+        const direction = Math.sign(rack.a - cdu.position[axis]) || Math.sign(end[axis] - cdu.position[axis]) || 1;
+        const tier = Math.floor(track.index / 2), tiers = Math.ceil(track.count / 2);
+        const column = track.count === 1 ? 0 : (track.index % 2 === 0 ? .5 : -.5) * track.spacing;
+        const roofZ = Math.min((cdu.elevation ?? 0) + model.dims.h, ...ports.map(candidate => candidate.base.z));
+        const roofMargin = radius + TCS_PIPE_CLEARANCE_M.value;
+        const [alongMin, alongMax] = footAlong(cdu, axis)!;
+        const [crossMin, crossMax] = footAlong(cdu, cross)!;
+        const alongHalf = (tiers - 1) * track.spacing / 2;
+        const crossHalf = track.count > 1 ? track.spacing / 2 : 0;
+        if (2 * (alongHalf + roofMargin) > alongMax - alongMin || 2 * (crossHalf + roofMargin) > crossMax - crossMin) return [];
+        const alongCenter = Math.max(alongMin + alongHalf + roofMargin, Math.min(alongMax - alongHalf - roofMargin, port.tip[axis]));
+        const spread = rear * (supply ? -1 : 1) * (port.radiusM + track.spacing);
+        const crossCenter = Math.max(crossMin + crossHalf + roofMargin, Math.min(crossMax - crossHalf - roofMargin, port.tip[cross] + spread));
+        // Leave the cabinet as two compact columns. The shorter routes turn
+        // first, so longer hoses can clear the nearer vertical legs.
+        const start = V(axis, alongCenter + direction * (alongHalf - tier * track.spacing),
+          crossCenter + rear * column, roofZ);
+        const level = Math.max(zS, track.rackTop + .12, roofZ + .18);
+        const routingHeight = level + (tier + (supply ? .5 : 2.5)) * track.spacing;
+        const points = directHosePath(hall, start, end, routingHeight, radius, axis);
+        if (!points) return [];
+        const id = `tcs-${supply ? 'S' : 'R'}:${safe(rack.e.tag || rack.e.id)}:hose:${rack.e.id}`;
+        const run: PipeRun = {
+          id, hallId: hall.id, equipmentId: rack.e.id, system, kind: 'branch', medium: 'hose',
+          points, dnMM, cduPort: port.tip, cduIds: [cdu.id], rowId: plan.row.id, podId: plan.row.podId, loopId: cdu.id, flowLpm: rack.flow,
+        };
+        return [run];
+      });
+      // A rack with only one viable leg cannot circulate coolant.
+      if (proposed.length !== 2) continue;
+      for (const run of proposed) {
+        runs.push(run);
+        fittings.push({ id: `iv:${run.id}`, kind: 'isolation-valve', at: run.points.at(-1)!, equipmentId: rack.e.id, runId: run.id });
+        fittings.push({ id: `qd:${run.id}`, kind: 'hose-coupling', at: run.points[0], equipmentId: cdu.id, runId: run.id });
+      }
+    }
+    return { hallId: hall.id, runs, fittings };
+  }
   // T1b routing rule (backlog-T1b §3): headers, links and risers of both systems run at the pipe tier; only the return cross header
   // jumps above the supply, and only in the cross zone beyond the rows' busways, tap-offs and containment; the jump stays under T1
   const trayTiers = tiers.filter((t) => t.kind === 'tray').sort((p, q) => p.z - q.z);

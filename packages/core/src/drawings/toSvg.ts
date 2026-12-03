@@ -444,7 +444,7 @@ export function drawListToSvg(list: DrawList2D, ann: readonly Annotation2D[], ma
         const [x, y] = P(a.pts[0], a.pts[1]);
         if (!inPaper(x, y) || !t) break;
         const pt = positionTag(x, y, t, { rot: a.rot || undefined, size: a.size });
-        // backlog T2 #2: when the tag spot is taken (a DU label or pod text on hall plans), try further out, one step in, then along the row
+        // backlog T2 #2: when the tag spot is taken (a SU label or pod text on hall plans), try further out, one step in, then along the row
         let fallbacks: { box: PaperBox; svg: string }[] | undefined;
         if (a.pts.length >= 4) {
           const [qx, qy] = P(a.pts[0] + a.pts[2], a.pts[1] + a.pts[3]);

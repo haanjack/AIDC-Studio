@@ -30,7 +30,7 @@ export const DLC_UBB8_RACKS = [MI355X_DLC_DEFAULT_RACK, 'amd-mi355x-dlc-4x', 'am
 /** Wide-rack rack-scale vendor instance. */
 export const WIDE_RACK_SCALE = ['amd-helios-mi455x', 'amd-helios-mi455x-2nic'];
 /**
- * Pod of the vendor sample (the pre-P4 reference deployment unit): 2 × 12 rack-scale systems, 24 ft DU pitch, row-start CDUs,
+ * Pod of the vendor sample (the pre-P4 reference scalable unit): 2 × 12 rack-scale systems, 24 ft SU pitch, row-start CDUs,
  * vendor scale-out switch. Kept byte-identical so the vendor sample project and its goldens do not move.
  */
 export const VENDOR_RACKSCALE_POD: PodTemplate = {

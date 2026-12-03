@@ -1,4 +1,4 @@
-// autosize v2 2차 (DECISIONS-v2-2 §F): a freshly auto-sized hall has zero sizing issues for every DU template × registered compute platform
+// autosize v2 2차 (DECISIONS-v2-2 §F): a freshly auto-sized hall has zero sizing issues for every SU template × registered compute platform
 // (and accelerator slot), a binding budget raises ONE budget-limited issue with the shortfall, and every one-click remedy removes its issue.
 import { describe, expect, it } from 'vitest';
 import {
@@ -65,7 +65,7 @@ describe('autosize: fresh generation has zero sizing issues', () => {
     const def = resolveLayoutTemplate(t.id)!.pod;
     for (const s of t.computeSlots.slice(1)) for (const id of registeredPlatformIds(t.id, s.id)) combos.push([t.id, def.gpuRackCatalogId, { slotId: s.id, catalogId: id, racksPerDu: acceleratorRacksPerDu(s, def.racksPerRow * (def.rowsPerPod ?? 2)) }]);
   }
-  it(`every template × registered platform / accelerator (${combos.length} combos, 1 DU)`, () => {
+  it(`every template × registered platform / accelerator (${combos.length} combos, 1 SU)`, () => {
     const failures: string[] = [];
     for (const [tpl, gpu, acc] of combos) {
       const { p, hallId, a } = generate(tpl, gpu, 1, { accelerators: acc ? [acc] : [] });
@@ -82,7 +82,7 @@ describe('autosize: fresh generation has zero sizing issues', () => {
     ['custom', 'rebellions-atom-max-8x'],
     ['rack-scale-liquid-du', 'nvidia-vr-nvl72'],
     ['rcu-row', 'nvidia-vr-nvl72'],
-  ])('%s %s at 4 DU (budgets raised to the design)', (tpl, gpu) => {
+  ])('%s %s at 4 SU (budgets raised to the design)', (tpl, gpu) => {
     const { p, hallId, a, r } = generate(tpl, gpu, 4);
     expect(sizing(p, a, hallId)).toEqual([]);
     if (r.ok) expect(r.report.budgets.it.after).toBeGreaterThanOrEqual(r.report.budgets.it.before);
@@ -268,7 +268,7 @@ describe('autosize: every remedy removes its issue', () => {
   it('single-mode: offered only when single-mode optics reach the run (a 100G run past every 100G type has no automatic fix)', () => {
     const { p, a } = base();
     const fake: Issue = { id: 'network-unreachable-0', severity: 'error', domain: 'network', message: 'x' };
-    const a100: ProjectAnalysis = { ...a, network: { ...a.network, unreachableRuns: ['DU06-B-NET1→SVC-FEN02 109 m @100G'] } };
+    const a100: ProjectAnalysis = { ...a, network: { ...a.network, unreachableRuns: ['SU06-B-NET1→SVC-FEN02 109 m @100G'] } };
     expect(issueRemedy(p, a100, fake)).toBeUndefined();
     expect(noRemedyReason(p, fake)).toBe('geometry');
     // the remedy itself still switches the preference when offered
@@ -287,7 +287,7 @@ describe('autosize: every remedy removes its issue', () => {
     expect(ids(res.analysis).some((i) => /^power-utility-(firm|total)$/.test(i))).toBe(true);
   }, 120_000);
 
-  it('regenerate-hall keeps budgets that fitted the design fitted (qa perturbation: Helios 4 DU after a switch change raised layout-budget-limited)', () => {
+  it('regenerate-hall keeps budgets that fitted the design fitted (qa perturbation: Helios 4 SU after a switch change raised layout-budget-limited)', () => {
     const { p, hallId } = generate('std-orw-liquid-sidecar-du', 'amd-helios-mi455x', 4);
     p.network.scaleOut.switchCatalogId = 'nvidia-sn5600';
     const a = analyzeProject(p);
@@ -308,8 +308,8 @@ describe('autosize: every remedy removes its issue', () => {
   }, 180_000);
 });
 
-describe('autosize: cable reach at 16 DU (qa-autosize-v2-2 §1 leftovers)', () => {
-  it('rack-scale liquid DU, VR NVL72 phased: overflow front-end leaves sit in the pod rack nearest the aggregation zone — no run beyond reach on the chosen grid', () => {
+describe('autosize: cable reach at 16 SU (qa-autosize-v2-2 §1 leftovers)', () => {
+  it('rack-scale liquid SU, VR NVL72 phased: overflow front-end leaves sit in the pod rack nearest the aggregation zone — no run beyond reach on the chosen grid', () => {
     const { p, hallId, a, r } = generate('rack-scale-liquid-du', 'nvidia-vr-nvl72', 16);
     expect(hallUnreachableRuns(p, a, hallId)).toEqual([]);
     // backlog T1a: the grid probes now place the calibrated CRAH count, so the first grid may differ and R3 may keep the next one ('reach');
@@ -318,7 +318,7 @@ describe('autosize: cable reach at 16 DU (qa-autosize-v2-2 §1 leftovers)', () =
     expect(sizing(p, a, hallId)).toEqual([]);
   }, 240_000);
 
-  it('rack-scale liquid DU, GB200 single-build: a tray route the geometric check cannot see (109 m) makes autoSizeHall keep the next grid, deterministically', () => {
+  it('rack-scale liquid SU, GB200 single-build: a tray route the geometric check cannot see (109 m) makes autoSizeHall keep the next grid, deterministically', () => {
     const one = generate('rack-scale-liquid-du', 'nvidia-gb200-nvl72', 16, { growth: 'single-build' });
     expect(hallUnreachableRuns(one.p, one.a, one.hallId)).toEqual([]);
     // backlog T1a: with the calibrated CRAH count in the grid probes the first grid is already in reach for this hall (no 'reach' retry);
@@ -332,7 +332,7 @@ describe('autosize: cable reach at 16 DU (qa-autosize-v2-2 §1 leftovers)', () =
 });
 
 describe('autosize: electrical-room walls (qa-autosize-v2-2 §3)', () => {
-  it('rooms keep opposite walls when the row-end walls hold every CRAH (1 DU): no shared-wall note', () => {
+  it('rooms keep opposite walls when the row-end walls hold every CRAH (1 SU): no shared-wall note', () => {
     const { hallId, a } = generate('custom', 'amd-mi300x-air-4x', 1);
     expect(ids(a).filter((i) => i.startsWith(`power-elec-room-shared-wall-${hallId}`) || i.startsWith(`power-elec-room-wall-elec-${hallId}`))).toEqual([]);
     const rooms = (a.power.rooms ?? []).filter((r) => r.hallId === hallId);

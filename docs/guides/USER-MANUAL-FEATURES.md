@@ -20,7 +20,7 @@
 ## Compute and SUs
 
 - In **Compute and SUs**, compare accelerator memory, GPUs per server and cooling requirements. Check the scale-up domain before assigning a workload across servers and racks.
-- Choose a server or rack platform, a layout template and the number of deployment units. Each unit groups compute racks and supporting equipment. Send the configuration to **Layout** to review and apply a proposal.
+- Choose a server or rack platform, a layout template and the number of scalable units. Each unit groups compute racks and supporting equipment. Send the configuration to **Layout** to review and apply a proposal.
 
 ## Layout and 2D views
 

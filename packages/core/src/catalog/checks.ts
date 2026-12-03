@@ -50,7 +50,7 @@ export function computeCountsOf(e: Pick<EquipmentInstance, 'meta'>, item: Pick<C
   return isAcceleratorSlotRack(e) ? { gpus: 0, accelerators: n } : { gpus: n, accelerators: 0 };
 }
 
-/** GPU and accelerator-slot chip totals per DU id (placed equipment with a `podId`). */
+/** GPU and accelerator-slot chip totals per SU id (placed equipment with a `podId`). */
 export function computeCountsByPod(equipment: readonly EquipmentInstance[], find: (id: string) => CatalogItem | undefined): Map<string, { gpus: number; accelerators: number }> {
   const out = new Map<string, { gpus: number; accelerators: number }>();
   for (const e of equipment) {

@@ -72,7 +72,7 @@ describe('services zone — a full-width band, never an island (F3b)', () => {
     expect(above + below).toBe(ys.length);
   });
 
-  it('reference DU 4 keeps its rack positions: 2 band rows, core and services in their own rows, reserve recorded', () => {
+  it('reference SU 4 keeps its rack positions: 2 band rows, core and services in their own rows, reserve recorded', () => {
     const { project } = createNvidiaReferenceProject();
     const z = project.servicesZones?.find((x) => x.hallId === 'hall-a');
     expect(z?.mode).toBe('end-band');
@@ -140,7 +140,7 @@ describe('services zone — a full-width band, never an island (F3b)', () => {
 });
 
 describe('orientation and pod-grid columns (F3a)', () => {
-  it.each([16, 40])('DU %i auto-size: hall aspect within 2:1 and selected-area policy', (du) => {
+  it.each([16, 40])('SU %i auto-size: hall aspect within 2:1 and selected-area policy', (du) => {
     const { opts } = base(du);
     const c = chooseLayoutGrid(opts, { mode: 'auto-size' });
     expect(c.chosen.aspect).toBeLessThanOrEqual(2 + 1e-6);
@@ -157,7 +157,7 @@ describe('orientation and pod-grid columns (F3a)', () => {
     expect(gridReasonText(c)).toMatch(/aspect|within 2:1/);
   });
 
-  it('DU 8 auto grid in the reference hall: the keepout notch never removes wall CRAHs (door / egress clearance matches)', () => {
+  it('SU 8 auto grid in the reference hall: the keepout notch never removes wall CRAHs (door / egress clearance matches)', () => {
     const { project } = createNvidiaReferenceProject();
     const hall = project.halls[0];
     const base = layoutOptionsFromProject(project, hall, { pods: 8 });
@@ -171,7 +171,7 @@ describe('orientation and pod-grid columns (F3a)', () => {
     expect(before).toBe(l.crah.required);
   });
 
-  it('DU 4 into the existing reference hall keeps 1 column with rows along X (no growth)', () => {
+  it('SU 4 into the existing reference hall keeps 1 column with rows along X (no growth)', () => {
     const { project } = createNvidiaReferenceProject();
     const hall = project.halls[0];
     const o = layoutOptionsFromProject(project, hall);

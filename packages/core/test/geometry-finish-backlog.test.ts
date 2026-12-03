@@ -26,7 +26,7 @@ function sized(templateId: string, pods: number, gpuRackCatalogId?: string): { p
 }
 
 describe('backlog finish — main trays and chimney transoms', () => {
-  it('Helios-class 4 DU: one main tray at the pod column end, clear of every end transom', () => {
+  it('Helios-class 4 SU: one main tray at the pod column end, clear of every end transom', () => {
     const { p, hallId } = sized('std-orw-liquid-sidecar-du', 4, 'amd-helios-mi455x');
     const mains = (p.trays ?? []).filter((t) => t.hallId === hallId && t.kind === 'main');
     const lines = mains.map((t) => ({ id: t.id, a: t.points[0].x, vertical: t.points.every((q) => q.x === t.points[0].x) })).filter((m) => m.vertical);

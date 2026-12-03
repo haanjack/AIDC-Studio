@@ -32,7 +32,7 @@ export interface PlacementOptions {
   candidates?: SpinePlacement[];
   hallId?: string;
   /** regenerate tray polylines for every candidate and route on the tray graph (default false: Manhattan model for all
-   *  candidates — a few ms per variant; with trays ≈ +0.4 s per variant at DU 24 after the heap router) */
+   *  candidates — a few ms per variant; with trays ≈ +0.4 s per variant at SU 24 after the heap router) */
   trays?: boolean;
 }
 
@@ -201,7 +201,7 @@ function metrics(g: Geometry, placement: SpinePlacement, fill: number): Placemen
   const alongY = (() => {
     const pts = runs.map((r) => eq.get(r.fromId)?.position).filter((p): p is { x: number; y: number } => !!p);
     if (pts.length < 2) return true;
-    // loop, not Math.max(...spread): 6,912+ runs at DU 40 × 36 racks/row overflow the argument stack
+    // loop, not Math.max(...spread): 6,912+ runs at SU 40 × 36 racks/row overflow the argument stack
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;

@@ -16,6 +16,7 @@ import {
   inferenceXApiUrl,
   inferenceXModelName,
   resolveCatalog,
+  upgradeProject,
   withCatalog,
   type CatalogLibrary,
   type InferenceXBaseline,
@@ -247,7 +248,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const body = req.body as Record<string, unknown> | undefined;
     const project = isProjectLike(body) ? body : isProjectLike(body?.project) ? (body!.project as Project) : null;
     if (!project) return reply.code(400).send({ error: 'body must be a Project or { project }' });
-    const out = analyze(project);
+    const out = analyze(upgradeProject(project));
     return out.ok ? out.analysis : reply.code(out.status).send({ error: out.message });
   });
 
@@ -268,7 +269,9 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const body = req.body as Record<string, unknown> | undefined;
     const project = isProjectLike(body?.project) ? (body!.project as Project) : isProjectLike(body) ? body : null;
     if (!project) return reply.code(400).send({ error: 'body must be { project, analysis? } or a Project' });
-    return exportHandler(project, (body?.analysis as ProjectAnalysis | undefined) ?? null, req.params.format, reply);
+    const upgraded = upgradeProject(project);
+    const analysis = upgraded === project ? body?.analysis as ProjectAnalysis | undefined : undefined;
+    return exportHandler(upgraded, analysis, req.params.format, reply);
   });
 
   app.get<{ Params: { id: string; format: string } }>('/api/projects/:id/export/:format', async (req, reply) => {

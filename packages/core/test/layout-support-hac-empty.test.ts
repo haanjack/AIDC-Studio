@@ -6,7 +6,7 @@ import { generateHallLayout, resolveLayoutTemplate, type HallLayoutOptions, type
  *
  * `placeSupport` (layout/generate.ts) used to emit the containment, the services pod and the row stride that reserves its
  * depth even when no services rack was planned for it, so a hall grew around a box holding zero racks and the zone reported
- * rows / reserve positions that do not exist. Reported from the viewer: an empty hot aisle next to a populated DU.
+ * rows / reserve positions that do not exist. Reported from the viewer: an empty hot aisle next to a populated SU.
  */
 function base(pods: number, extra: Partial<HallLayoutOptions> = {}): { project: Project; opts: HallLayoutOptions } {
   const { project } = createNvidiaReferenceProject({ pods: 1, calibrate: false });

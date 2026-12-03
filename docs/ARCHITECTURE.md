@@ -65,7 +65,7 @@ The core package contains:
 - project types, upgrades, coordinate geometry, and aliases;
 - built-in and extensible catalog registries;
 - standards registry, profiles, parameter checks, and provenance;
-- deployment-unit templates, platform-slot eligibility, layout generation, fit-to-space, right-size, reservations, and cooling placement;
+- scalable unit (SU) templates, platform-slot eligibility, layout generation, fit-to-space, right-size, reservations, and cooling placement;
 - power, cooling, network, traffic, workload, cost, schedule, validation, and facility-precheck engines;
 - cable, IP/ASN, NOS, rack-plan, inventory, and acceptance-test outputs;
 - scene primitives and 2D projection;
@@ -134,7 +134,7 @@ Catalog definitions are reusable descriptions. Equipment instances hold project 
 
 ## Template and platform model
 
-A layout template declares one or more compute slots. Each slot defines a role, eligible catalog IDs, default platform, and count or ratio per deployment unit. Eligibility is evaluated from the template registry and standards/interface constraints.
+A layout template declares one or more compute slots. Each slot defines a role, eligible catalog IDs, default platform, and count or ratio per scalable unit. Eligibility is evaluated from the template registry and standards/interface constraints.
 
 This separates four concepts that must not be conflated:
 

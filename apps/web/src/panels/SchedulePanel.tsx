@@ -18,7 +18,7 @@ export function SchedulePanel() {
   const set = <K extends keyof ScheduleSettings>(k: K, v: ScheduleSettings[K]) => update((d) => { d.schedule[k] = v; });
   const setCrew = (k: keyof ScheduleSettings['crews'], v: number) => update((d) => { d.schedule.crews[k] = v; });
 
-  // stream T4 (#6): GPU and accelerator-slot chip counts per DU from catalog data (accelerator-slot racks are not GPUs)
+  // stream T4 (#6): GPU and accelerator-slot chip counts per SU from catalog data (accelerator-slot racks are not GPUs)
   const countsByPod = computeCountsByPod(project.equipment, findCatalogItem);
   const hasAccelerators = [...countsByPod.values()].some((c) => c.accelerators > 0);
 

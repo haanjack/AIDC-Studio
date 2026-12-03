@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeProject, createNvidiaReferenceProject, getCatalogItem, l2l3Verdict, leafSwitchesFor, podSizing, radixCapacity, sizeFabricFromCounts, REF_POD_TEMPLATE } from '../src/index.ts';
 
 describe('radix.ts (v2 contract)', () => {
-  it('reproduces the reference DU sizing (GB300 + Q3400, 4 DUs): 24 leaves/DU, 96 leaves, 48 spines, 2 tiers', () => {
+  it('reproduces the reference SU sizing (GB300 + Q3400, 4 SUs): 24 leaves/SU, 96 leaves, 48 spines, 2 tiers', () => {
     const r = sizeFabricFromCounts({ portsPerPod: 1728, pods: 4, rails: 4, k: 144, oversubscription: 1 });
     expect(r).toMatchObject({ downPerLeaf: 72, upPerLeaf: 72, leavesPerPod: 24, leaves: 96, spines: 48, cores: 0, tiers: 2, feasible: true });
     const a = analyzeProject(createNvidiaReferenceProject().project);

@@ -93,10 +93,10 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
   box('asset-tag','#89949c',.030,.005,.020,w*.30,-h/2+.004,.013,.4);
   box('asset-tag-inset','#26313a',.022,.002,.001,w*.30,-h/2+.004,.024,.1);
   for(const port of hybridGpuCoolantPorts(device,cooling)){
-    const {x,z:y,outM}=port,body=new THREE.CylinderGeometry(.0064,.0064,.032,12,1,true);body.rotateX(Math.PI/2);add('coolant-qd','#b3bdc2',place(body,x,y,outM-.017,'front'),.75);
-    for(const out of [outM-.016,outM]){const ring=new THREE.TorusGeometry(.008,.0014,5,16);add('coolant-collar','#8a959e',place(ring,x,y,out,'front'),.7);}
-    const ring=new THREE.TorusGeometry(.0073,.0013,5,16);add('coolant-band',port.circuit==='supply'?'#467899':'#965652',place(ring,x,y,outM-.006,'front'),.2);
-    const valve=new THREE.CylinderGeometry(.0045,.0045,.002,12);valve.rotateX(Math.PI/2);add('coolant-valve','#25343e',place(valve,x,y,outM-.003,'front'),.25);
+    const {x,z:y,outM}=port,body=new THREE.CylinderGeometry(.0064,.0064,.032,12,1,true);body.rotateX(Math.PI/2);add('coolant-qd','#b3bdc2',place(body,x,y,outM-.017,'rear'),.75,'rear');
+    for(const out of [outM-.016,outM]){const ring=new THREE.TorusGeometry(.008,.0014,5,16);add('coolant-collar','#8a959e',place(ring,x,y,out,'rear'),.7,'rear');}
+    const ring=new THREE.TorusGeometry(.0073,.0013,5,16);add('coolant-band',port.circuit==='supply'?'#467899':'#965652',place(ring,x,y,outM-.006,'rear'),.2,'rear');
+    const valve=new THREE.CylinderGeometry(.0045,.0045,.002,12);valve.rotateX(Math.PI/2);add('coolant-valve','#25343e',place(valve,x,y,outM-.003,'rear'),.25,'rear');
   }
   // Supermicro-like removable fan trays at the rear, with impeller behind a real perforated grille.
   for(const fan of regions.rearFans){

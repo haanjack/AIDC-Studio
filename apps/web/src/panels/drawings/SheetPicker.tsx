@@ -1,4 +1,4 @@
-// r4 stream D — stacked-mode picker (panel < 640 px): search · series / hall / DU / face filters, then ◀ sheet select ▶.
+// r4 stream D — stacked-mode picker (panel < 640 px): search · series / hall / SU / face filters, then ◀ sheet select ▶.
 import { useMemo } from 'react';
 import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
 import { currentUiLocale, useT } from '../../i18n/index.ts';

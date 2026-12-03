@@ -7,16 +7,16 @@ export type ServerCoolingProfile='liquid'|'air';
 export type CoolantCircuit='supply'|'return';
 
 /** Original exterior couplings, not a manufacturer QD rating or an installed hydraulic circuit.
- * Chassis-local x / vertical z; outM is forward of the common device face. */
+ * Chassis-local x / vertical z; outM is measured outward from the rear face. */
 export function hybridGpuCoolantPorts(device:Pick<RackDevice,'widthM'|'heightM'>,cooling:ServerCoolingProfile='liquid') {
   if(cooling!=='liquid')return [];
   const gpu=hybridGpuRegions(device,cooling).gpuTray;
-  return (['supply','return'] as const).map((circuit,i)=>({circuit,x:(i===0?-1:1)*device.widthM*.30,z:gpu.z,outM:.044,basis:'generic-exterior-estimate' as const}));
+  return (['supply','return'] as const).map((circuit,i)=>({circuit,x:(i===0?-1:1)*device.widthM*.30,z:gpu.z,outM:.028,basis:'generic-exterior-estimate' as const}));
 }
 
 /** Rack-local planning coordinates (+y front, +z up), shared by the coupling and its mating hose. */
-export function rackCoolantSocket(device:Pick<RackDevice,'frontM'|'centerM'>,port:ReturnType<typeof hybridGpuCoolantPorts>[number]) {
-  return {x:port.x,y:device.frontM+port.outM,z:device.centerM+port.z};
+export function rackCoolantSocket(device:Pick<RackDevice,'frontM'|'depthM'|'centerM'>,port:ReturnType<typeof hybridGpuCoolantPorts>[number]) {
+  return {x:port.x,y:device.frontM-device.depthM-port.outM,z:device.centerM+port.z};
 }
 /** Module cooling takes precedence: a rear-door heat exchanger does not make air-cooled GPUs DLC. */
 export function serverCoolingProfile(item:CatalogItem):ServerCoolingProfile{

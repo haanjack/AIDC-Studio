@@ -114,9 +114,9 @@ function failures(p: Project) {
 const ref = () => createNvidiaReferenceProject().project;
 const cases: [string, () => Project][] = [
   ['reference (rows X, CRAH on W / E → rooms S / N)', () => ({ ...clone(ref()), halls: clone(ref()).halls.filter((h) => h.id === 'hall-a') })],
-  ['rows Y, 4 DU', () => gen(ref(), { pods: 4, force: { orientation: 'y', columns: 1 } })],
-  ['12 DU auto (3 pod columns)', () => gen(ref(), { pods: 12 })],
-  ['NEC profile, 6 DU (more circuits → deeper approach stack)', () => { const p = gen(ref(), { pods: 6 }); p.site.powerProfile = 'nec'; return p; }],
+  ['rows Y, 4 SU', () => gen(ref(), { pods: 4, force: { orientation: 'y', columns: 1 } })],
+  ['12 SU auto (3 pod columns)', () => gen(ref(), { pods: 12 })],
+  ['NEC profile, 6 SU (more circuits → deeper approach stack)', () => { const p = gen(ref(), { pods: 6 }); p.site.powerProfile = 'nec'; return p; }],
   ['separate room, rows X', () => { const s = clone(ref()); s.network.scaleOut.spinePlacement = 'separate-room'; return gen(s, { pods: 4, zone: 'separate-room', force: { orientation: 'x', columns: 1 } }); }],
   ['separate room, rows Y', () => { const s = clone(ref()); s.network.scaleOut.spinePlacement = 'separate-room'; return gen(s, { pods: 4, zone: 'separate-room', force: { orientation: 'y', columns: 1 } }); }],
   ['fixed 90 × 40 m with perimeter and end-aisle columns', () => gen(ref(), { pods: 8, width: 90, depth: 40, keepouts: wallColumns(90, 40, 'x') })],

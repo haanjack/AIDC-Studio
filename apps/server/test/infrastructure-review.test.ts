@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {analyzeProject,buildHallPrims,createReferenceProject,resolveCatalog,withCatalog} from '../../../packages/core/src/index.ts';
+import {analyzeProject,buildHallPrims,createGpuExampleProject,createReferenceProject,resolveCatalog,scalableUnitDraft,withCatalog} from '../../../packages/core/src/index.ts';
 import {infrastructureReview} from '../../web/src/viewer/infrastructureReview.ts';
 
 it('retains exact planning roles, extents, pipe sizing and loop/CDU identifiers without mutating the geometry source',()=>{
@@ -21,6 +21,27 @@ it('retains exact planning roles, extents, pipe sizing and loop/CDU identifiers 
 
 it('omits unavailable records instead of manufacturing an installed network',()=>{
  expect(infrastructureReview(null)).toBeUndefined();
+});
+
+it('groups cooled racks by applied SU membership, including SUs spanning several layout pods', () => {
+ const project = createGpuExampleProject('mi355x', 128);
+ const hallId = project.halls[0].id;
+ const prims = buildHallPrims(project, analyzeProject(project), { hallId, detail: 'pod' });
+ const rackIds = [...new Set(prims.pipes?.rackConnections?.map(connection => connection.equipmentId))];
+ expect(rackIds).toHaveLength(2);
+ expect(infrastructureReview(prims, project)?.coolingUnits).toEqual([
+  { id: 'layout:pod-01', label: 'SU01', rackIds },
+ ]);
+ const plan = { ...scalableUnitDraft(project, hallId), name: 'Compute' };
+ project.scalableUnits = [plan];
+ rackIds.forEach((id, index) => {
+  const rack = project.equipment.find(e => e.id === id)!;
+  rack.podId = `pod-${index + 1}`;
+  rack.meta = { ...rack.meta, suDefinitionId: plan.id, suInstance: 1 };
+ });
+ expect(infrastructureReview(prims, project)?.coolingUnits).toEqual([
+  { id: `instance:${plan.id}:1`, label: 'Compute · 1', rackIds },
+ ]);
 });
 
 it('transfers catalog service volumes and identifies footprint obstructions without editing the project',()=>{

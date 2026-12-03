@@ -24,7 +24,7 @@ function setup(pods: number, growth: GrowthPattern, size?: { w: number; d: numbe
 
 describe('polish v2 2차 — layout', () => {
   // tolerance: 0.5 % of area (the chooser now predicts with growHallToFit itself; measured worst excess 0.03 % with calibration)
-  it('auto-size growth matches the chooser: grown area ≤ chosen candidate + 0.5 % and ≤ minimum-area candidate within 2:1 + 1.5 % (1 % chooser tie), DU 1–40 × phased / single-build', { timeout: 120_000 }, () => {
+  it('auto-size growth matches the chooser: grown area ≤ chosen candidate + 0.5 % and ≤ minimum-area candidate within 2:1 + 1.5 % (1 % chooser tie), SU 1–40 × phased / single-build', { timeout: 120_000 }, () => {
     const bad: string[] = [];
     for (const growth of ['phased', 'single-build'] as const)
       for (let du = 1; du <= 40; du++) {
@@ -39,12 +39,12 @@ describe('polish v2 2차 — layout', () => {
         // growth = the chosen candidate's predicted hall (+0.5 %), and the chosen candidate is inside the chooser's 1 % area tie (auto-min-area)
         // qa-autosize v2 2차 (§3): a grid that leaves a wall free for the electrical rooms may cost up to FREE_WALL_AREA_TOLERANCE extra area
         const tol = choice.reason === 'auto-free-wall' ? 1 + FREE_WALL_AREA_TOLERANCE.value + 0.005 : 1.015;
-        if (area > choice.chosen.areaM2 * 1.005 + 1e-6 || area > minA * tol + 1e-6) bad.push(`${growth} DU ${du}: ${hall.width}×${hall.depth} = ${area.toFixed(0)} m² vs chosen ${choice.chosen.areaM2} / min ${minA}`);
+        if (area > choice.chosen.areaM2 * 1.005 + 1e-6 || area > minA * tol + 1e-6) bad.push(`${growth} SU ${du}: ${hall.width}×${hall.depth} = ${area.toFixed(0)} m² vs chosen ${choice.chosen.areaM2} / min ${minA}`);
       }
     expect(bad).toEqual([]);
   });
 
-  it('grid chooser flags out-of-reach grids and selects an in-reach alternative when available; DU 8 remains in reach', () => {
+  it('grid chooser flags out-of-reach grids and selects an in-reach alternative when available; SU 8 remains in reach', () => {
     for (const [growth, du] of [['phased', 16], ['phased', 24]] as const) {
       const { base } = setup(du, growth);
       const choice = chooseLayoutGrid(base, { mode: 'auto-size' });
@@ -61,7 +61,7 @@ describe('polish v2 2차 — layout', () => {
     expect(chooseLayoutGrid(base, { mode: 'auto-size' }).chosen.reachOk).toBe(true);
   });
 
-  it('fixed 60 × 40 m hall, DU 6: row-end CRAHs stand on the pod-area edge line (worst gap ≤ 6 m, was 15.8 m) with a measured issue', () => {
+  it('fixed 60 × 40 m hall, SU 6: row-end CRAHs stand on the pod-area edge line (worst gap ≤ 6 m, was 15.8 m) with a measured issue', () => {
     const { hall, base } = setup(6, 'phased', { w: 60, d: 40 });
     const choice = chooseLayoutGrid(base, { mode: 'fixed' });
     const L = generateHallLayout({ ...base, hall, orientation: choice.orientation, columns: choice.columns, crahWalls: rowEndWalls(choice.orientation) });

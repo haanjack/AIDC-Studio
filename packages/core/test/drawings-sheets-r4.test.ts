@@ -214,7 +214,7 @@ describe('r4 B0 drawListToSvg', () => {
     const st = svgStructure(r.svg);
     expect(st.layers.racks).toBe(12);
     expect(st.layers['cdu-crah']).toBe(2);
-    expect(st.tags).toEqual(expect.arrayContaining(['A01', 'B06', 'DU01-A-01']));
+    expect(st.tags).toEqual(expect.arrayContaining(['A01', 'B06', 'SU01-A-01']));
     expect(st.minTextMm).toBeGreaterThanOrEqual(1.8);
     const widths = new Set([...r.svg.matchAll(/stroke-width="([\d.]+)"/g)].map((m) => Number(m[1])));
     for (const w of widths) expect([0.15, 0.18, 0.25, 0.35, 0.5]).toContain(w);
@@ -222,8 +222,8 @@ describe('r4 B0 drawListToSvg', () => {
     expect(order.indexOf('walls')).toBeLessThan(order.indexOf('racks'));
     expect(order.indexOf('racks')).toBeLessThan(order.indexOf('busway-a'));
     // a rack rect maps back to its prim AABB within 1 mm (T3c convention)
-    const rack = hp.prims.find((p) => p.id === 'rack:DU01-A-01')!;
-    const m = new RegExp(`<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"[^>]*data-prim="rack:DU01-A-01"`).exec(r.svg)!;
+    const rack = hp.prims.find((p) => p.id === 'rack:SU01-A-01')!;
+    const m = new RegExp(`<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"[^>]*data-prim="rack:SU01-A-01"`).exec(r.svg)!;
     const [wx, wy] = viewportPaperToWorld(viewport, Number(m[1]), Number(m[2]) + Number(m[4]));
     expect(Math.abs(wx - rack.a.x)).toBeLessThan(0.001);
     expect(Math.abs(wy - rack.a.y)).toBeLessThan(0.001);
@@ -252,7 +252,7 @@ describe('r4 B0 drawListToSvg', () => {
     expect(st.datums.join(' ')).toContain('+2.40 TOP OF CONTAINMENT');
     // beyond items (the containment roof over the aisle, depth > 0) come before the cut racks
     const firstBeyond = r.svg.indexOf('data-prim="containment-roof:hac-du01"');
-    const firstCut = r.svg.indexOf('data-prim="rack:DU01-A-01"');
+    const firstCut = r.svg.indexOf('data-prim="rack:SU01-A-01"');
     expect(firstBeyond).toBeGreaterThan(-1);
     expect(firstBeyond).toBeLessThan(firstCut);
     expect(r.suppressed).toBeGreaterThanOrEqual(0);
@@ -268,12 +268,12 @@ describe('r4 B0 drawListToSvg', () => {
   it('annotations only: callout + section marker render with bubbles and reserve their space', () => {
     const vp = fitViewport({ x: 0, y: 0, w: 20, d: 14 }, { x: 0, y: 0, w: 400, h: 280 }, { hallId: 'h', space: 'plan', scaleDen: 50 }).viewport;
     const ann: Annotation2D[] = [
-      { kind: 'callout', pts: [2, 2, 6, 4], text: '1', target: '121-DU01', priority: 45, layer: 'notes', lodMin: 1 },
+      { kind: 'callout', pts: [2, 2, 6, 4], text: '1', target: '121-SU01', priority: 45, layer: 'notes', lodMin: 1 },
       { kind: 'section-marker', pts: [1, 10, 19, 10], text: 'A', look: 1, target: '301', priority: 50, layer: 'notes', lodMin: 1 },
       { kind: 'tag', pts: [0.75, 10], text: 'COLLIDES', priority: 10, layer: 'tags', lodMin: 2 }, // on the left marker bubble
     ];
     const r = drawListToSvg(emptyDrawList('plan', 'h', { x: 0, y: 0, w: 20, d: 14 }), ann, vp);
-    expect(r.svg).toContain('>121-DU01<');
+    expect(r.svg).toContain('>121-SU01<');
     expect(r.svg).toContain('stroke-dasharray="4 1 0.8 1"');
     expect((r.svg.match(/>A</g) ?? []).length).toBe(2);
     expect(r.culled).toBe(1);

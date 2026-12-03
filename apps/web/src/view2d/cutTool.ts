@@ -165,7 +165,7 @@ export function crossSectionThroughRow(row: RowGroup, rows: readonly RowGroup[],
   return { hallId: row.hallId, kind: 'pod-transverse', refId: scopeId, axis: 'y', at: y, look, depthM: DEFAULT_CUT_DEPTH_M, window: { u0: us[0], u1: us[1] } };
 }
 
-/** Selected rack/unit → its exact bay station, spanning every row in the same DU/pod. */
+/** Selected rack/unit → its exact bay station, spanning every row in the same SU/pod. */
 export function crossSectionThroughEquipment(equipment: EquipmentInstance, rows: readonly RowGroup[], look: 1 | -1 = 1): Omit<DrawingCut, 'id' | 'label'> | null {
   const row = rows.find((r) => r.id === equipment.rowId && r.memberIds.includes(equipment.id));
   if (!row) return null;

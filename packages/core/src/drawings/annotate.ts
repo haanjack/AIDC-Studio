@@ -46,7 +46,7 @@ export interface Annotation2D {
    */
   pts: number[];
   text?: string;
-  /** label culling priority, higher wins: tag (10) < position tag (12) < DU label (20) < datum (30) < grid bubble (35) < keynote (40) < marker (50) */
+  /** label culling priority, higher wins: tag (10) < position tag (12) < SU label (20) < datum (30) < grid bubble (35) < keynote (40) < marker (50) */
   priority: number;
   layer: LayerId;
   lodMin: 0 | 1 | 2 | 3;
@@ -648,7 +648,7 @@ function itemExtent(it: DrawItem2D): Rect | null {
 }
 
 export function drawingPodLabel(podId: string, locale: Locale, fallback = podId.toUpperCase()): string {
-  const m = /^(?:pod-|DU)(\d+)$/i.exec(podId);
+  const m = /^(?:pod-|SU)(\d+)$/i.exec(podId);
   if (m) return `${locale === 'ko' ? '팟' : 'Pod'} ${m[1].padStart(2, '0')}`;
   return fallback;
 }
@@ -711,7 +711,7 @@ export function annotate(project: Project, hp: HallPrims, list: DrawList2D, opts
           const mid = (s.item.a0 + s.item.a1) / 2;
           const off = row.center + row.frontSign * (row.depth / 2 + 0.3);
           // backlog T2 #2: pts[2..3] = world unit vector away from the rack (front side), so the sheet renderer can move a tag that a
-          // DU label or another higher-priority text covers further out instead of dropping it
+          // SU label or another higher-priority text covers further out instead of dropping it
           const [ox, oy] = P(0, row.frontSign);
           out.push({ kind: 'position-tag', pts: [...P(mid, off), ox, oy], text: s.positionTag, priority: 12, layer: 'position-tags', lodMin: 3, size: ANN_TEXT.position, rot: row.axis === 'y' ? -90 : 0, primId: p.id, ...(p.refId ? { refId: p.refId } : {}) });
         }
@@ -761,7 +761,7 @@ export function annotate(project: Project, hp: HallPrims, list: DrawList2D, opts
         out.push({ kind: 'dim-chain', pts, texts: [len(f1 - f0)], axis: axis === 'x' ? 'v' : 'h', priority: 26, layer: 'dimensions', lodMin: 2, size: ANN_TEXT.dim, refId: `${a.rowId}|${b.rowId}` });
       }
     }
-    // DU labels
+    // SU labels
     const pods = new Map<string, Rect>();
     for (const p of hp.prims) {
       if (p.emitter !== 'rack' || !p.podId) continue;

@@ -121,7 +121,7 @@ export function buildExportFiles(project: Project, analysis: ProjectAnalysis | n
       const files: ExportFileMap = {};
       // finish v2 2차 (QA rack-elevations M4): the cable schedule marks cabled switch ports (without it every port glyph was drawn hollow)
       const cableSchedule = analysis && !usesCableRunExport(analysis) ? buildCableSchedule(project, analysis) : undefined;
-      for (const sheet of generateDrawings(project, analysis, { hallId: opts.hallId, rackRows: 'all', cableSchedule })) files[rackElevationFileName(sheet)] = sheet.svg; // D2: per-DU rack row sheets under 200-rack-elevations/<DU>/
+      for (const sheet of generateDrawings(project, analysis, { hallId: opts.hallId, rackRows: 'all', cableSchedule })) files[rackElevationFileName(sheet)] = sheet.svg; // D2: per-SU rack row sheets under 200-rack-elevations/<SU>/
       return files;
     }
     case 'deploy':

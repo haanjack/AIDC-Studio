@@ -3,7 +3,7 @@
 // Hall-shared services (storage, CPU, mgmt, network core) are a ZONE, never an island:
 //   'end-band'      band of rows spanning the full pod-grid width at the phase-1 end (default for phased growth)
 //   'center-band'   band between pod rows floor(R/2) and floor(R/2)+1 (default for single-build)
-//   'support-hac'   one support HAC per user-defined deployment unit
+//   'support-hac'   one support HAC per user-defined scalable unit
 //   'separate-room' dedicated room outside the white space
 // Unused positions inside a band are reserve / expansion positions.
 //

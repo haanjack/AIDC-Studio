@@ -1,7 +1,7 @@
 // rack-elevations.html · rack-contents.csv · rack-summary.csv (area D2, DECISIONS-v2-2 §D, r3-rack-diagrams.md §4.6).
 // Printable single-file HTML (A3 landscape print CSS, inline SVG, no external assets): cover + scope summary, one chapter
-// per DU / services / network-core / unassigned group with the FRONT and REAR row figures, a row table and rack contents
-// tables grouped by identical configuration. Above 16 DUs the HTML splits into rack-elevations/<DU>.html + an index.
+// per SU / services / network-core / unassigned group with the FRONT and REAR row figures, a row table and rack contents
+// tables grouped by identical configuration. Above 16 SUs the HTML splits into rack-elevations/<SU>.html + an index.
 import { announcedSpec } from '../catalog/checks.ts';
 import { findCatalogItem as findItemT4 } from '../catalog/catalog.ts';
 import type { CableScheduleRow, Locale, Project, ProjectAnalysis, ThermalSnapshot } from '../model/types.ts';
@@ -16,7 +16,7 @@ export interface RackElevationDocOptions {
   thermal?: ThermalSnapshot[] | null;
   cableSchedule?: CableScheduleRow[];
   generatedAt?: string;
-  /** DU count above which the HTML is split per DU (D-10 default 16) */
+  /** SU count above which the HTML is split per SU (D-10 default 16) */
   splitAboveDu?: number;
 }
 
@@ -133,7 +133,7 @@ function scopeTable(chapters: Chapter[], L: Locale): string {
   }), { caption: X.scope, numericCols: [1, 2, 3, 4, 5, 6, 7] });
 }
 
-/** rack-elevations.html (or index + per-DU files above `splitAboveDu` DUs). Paths relative to the deploy bundle. */
+/** rack-elevations.html (or index + per-SU files above `splitAboveDu` SUs). Paths relative to the deploy bundle. */
 export function rackElevationsHtmlFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions = {}): { path: string; content: string }[] {
   const L: Locale = opts.locale ?? project.locale ?? 'en';
   const X = T[L === 'ko' ? 'ko' : 'en'];
@@ -190,7 +190,7 @@ export function rackSummaryCsv(contents: RackContents[]): string {
   })), RACK_SUMMARY_COLUMNS);
 }
 
-/** Deploy-bundle files: rack-elevations.html (+ per-DU split) · rack-contents.csv · rack-summary.csv. */
+/** Deploy-bundle files: rack-elevations.html (+ per-SU split) · rack-contents.csv · rack-summary.csv. */
 export function rackElevationDeployFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions = {}): { path: string; content: string; rows?: number }[] {
   const contents = buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
   return [

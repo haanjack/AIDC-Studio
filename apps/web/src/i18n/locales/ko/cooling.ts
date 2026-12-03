@@ -1,5 +1,16 @@
 // Cooling panel strings — Korean (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  'cooling.routing.title': '홀 수냉 배관',
+  'cooling.routing.mode': '배관 방식',
+  'cooling.routing.shared': '공용 헤더',
+  'cooling.routing.direct': 'CDU–랙 개별 호스',
+  'cooling.routing.sharedHint': '같은 배치 그룹의 랙과 CDU가 공급·환수 헤더를 공유합니다.',
+  'cooling.routing.directHint': '각 랙의 공급·환수 호스는 지정한 CDU에 연결됩니다. 미지정 랙은 유량 없이 계산됩니다.',
+  'cooling.routing.unassigned': '미지정',
+  'cooling.routing.noRacks': '이 홀에 수냉 랙이 없습니다.',
+  'cooling.routing.rack': '수냉 랙',
+  'cooling.routing.assigned': '담당 CDU',
+  'cooling.routing.forRack': '{rack} 담당 CDU',
   "cooling.task.inputs": "시설수·장비수 온도와 냉각 장비, 이중화 조건을 정합니다. 공통 설계 조건을 정한 뒤 아래에서 선택한 홀에 장비를 배치하고 온도를 해석하세요.",
   // design
   "cooling.design.title": "냉각 장비와 운전 조건",

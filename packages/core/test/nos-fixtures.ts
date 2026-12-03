@@ -33,9 +33,9 @@ export function nosFixture(): NosFixture {
     plan.loopbacks.push({ deviceId: l.id, ip: `10.0.0.${li}` });
     plan.asns.push({ deviceId: l.id, asn: 4_200_300_000 + li });
     for (let n = 0; n < 2; n++) {
-      const node = `H1.DU0${li + 1}-A-01-U40:N0${n + 1}`;
+      const node = `H1.SU0${li + 1}-A-01-U40:N0${n + 1}`;
       const cableId = id();
-      rows.push({ cableId, fabric: 'Generic RoCEv2 Ethernet 800G', fromRack: `H1.DU0${li + 1}-A-01`, fromU: 40, fromPort: `${node}:be0`, toRack: l.tia.replace(/-U\d+$/, ''), toU: Number(/-U(\d+)$/.exec(l.tia)![1]), toPort: `${l.tia}:P1/${n + 1}`, cableTypeId: 'aoc-400', lengthM: 12.5, labelA: `${cableId} BSN 0001 | THIS ${node}:be0 | FAR ${l.tia}:P1/${n + 1}, "AOC"`, labelB: `${cableId} | THIS ${l.tia}:P1/${n + 1}`, wave: 'wave-01', tier: 'endpoint-leaf', speedGbps: 400 });
+      rows.push({ cableId, fabric: 'Generic RoCEv2 Ethernet 800G', fromRack: `H1.SU0${li + 1}-A-01`, fromU: 40, fromPort: `${node}:be0`, toRack: l.tia.replace(/-U\d+$/, ''), toU: Number(/-U(\d+)$/.exec(l.tia)![1]), toPort: `${l.tia}:P1/${n + 1}`, cableTypeId: 'aoc-400', lengthM: 12.5, labelA: `${cableId} BSN 0001 | THIS ${node}:be0 | FAR ${l.tia}:P1/${n + 1}, "AOC"`, labelB: `${cableId} | THIS ${l.tia}:P1/${n + 1}`, wave: 'wave-01', tier: 'endpoint-leaf', speedGbps: 400 });
       const sw = 0x0a400000 + li * 16 + 2 * n; // 10.64.x.y
       const ip = (v: number) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join('.');
       plan.hosts.push({ nodeId: node, nic: 'be0', ip: `${ip(sw + 1)}/31`, gw: ip(sw) });

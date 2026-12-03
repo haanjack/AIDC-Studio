@@ -17,7 +17,7 @@ import { CORRIDOR_DEFAULTS, generateHallLayout, type HallLayout, type HallLayout
  * so the checks are reported as warnings only.
  *
  * The auto-size hall never shrinks (growHallToFit), so area and aspect are evaluated on the grown hall: an existing hall
- * keeps the orientation that needs no growth (the reference DU 4 hall stays 1 column, rows along X).
+ * keeps the orientation that needs no growth (the reference SU 4 hall stays 1 column, rows along X).
  */
 
 export interface SourcedValue {
@@ -80,7 +80,7 @@ export type GridReasonCode = 'auto-min-area' | 'auto-free-wall' | 'auto-min-aspe
 export const FREE_WALL_AREA_TOLERANCE: SourcedValue = {
   value: 0.1,
   sourceType: 'estimate',
-  citation: 'qa-autosize-v2-2.md §3 — 128 auto-sized 8 / 16-DU combos whose minimum-area grid put CRAHs on all four walls: a grid within 2:1 that frees a wall costs ≤ +7.9 % area in 110 of them; keeping every CRAH on the two row-end walls instead needs ×1.2–2.2 area within 2:1',
+  citation: 'qa-autosize-v2-2.md §3 — 128 auto-sized 8 / 16-SU combos whose minimum-area grid put CRAHs on all four walls: a grid within 2:1 that frees a wall costs ≤ +7.9 % area in 110 of them; keeping every CRAH on the two row-end walls instead needs ×1.2–2.2 area within 2:1',
 };
 
 export interface GridWarning {
@@ -125,7 +125,7 @@ export const TRAY_DROP_M = 3;
  * Worst network run of a pod grid (fix v2 2차, QA): Manhattan route from the network-core band to the farthest compute row end, plus
  * the tray drops. End band (beyond the last pod row): podW − segLen/2 + podD + band depth; centre band: podW − segLen/2 + podD/2.
  * segLen = one column's row length (the band sits at a column centre); a separate room adds its offset. Was max(podW, podD) ≤ 100 m,
- * which passed DU 21–40 grids that produced 100–143 m runs.
+ * which passed SU 21–40 grids that produced 100–143 m runs.
  */
 export function networkReachRunM(g: { podW: number; podD: number; segLen: number; bandDepthM: number; centre: boolean; roomOffsetM?: number; farRowsDepthM?: number }): number {
   const along = Math.max(0, g.podW - g.segLen / 2);
@@ -170,7 +170,7 @@ export const REACH_CABLING_DEFAULT: ReachCabling = { routeFactor: 1.25, slackPer
 const isComputePodId = (podId?: string) => !!podId && !podId.startsWith('pod-services') && !podId.startsWith('pod-network-core');
 const CORE_ROLES = new Set<EquipmentInstance['networkRole']>(['scale-out-spine', 'scale-out-core', 'inter-hall-core']);
 /** aggregation racks whose links are reach-limited to 100 m (100G front-end / storage / OOB-aggregation MMF); scale-out spines use 800G optics with SMF options.
- *  qa-autosize v2 2차: the OOB aggregation rack was missing — Helios DU 16 pod leaves uplinked to C-SVC-OOB01 at 100G over 103.5 m */
+ *  qa-autosize v2 2차: the OOB aggregation rack was missing — Helios SU 16 pod leaves uplinked to C-SVC-OOB01 at 100G over 103.5 m */
 const REACH_LIMITED_ROLES = new Set<EquipmentInstance['networkRole']>(['frontend', 'storage', 'oob']);
 
 /**
@@ -178,7 +178,7 @@ const REACH_LIMITED_ROLES = new Set<EquipmentInstance['networkRole']>(['frontend
  * F3): every in-pod network rack (scale-out / front-end leaves) against every network-core / services-zone network rack (spines, FE / storage
  * / OOB aggregation, band-end services leaves) and the distributed spine racks. Leaves are Clos-connected to every aggregation switch, so the
  * maximum pair is the run the cable schedule will contain. Was a closed-form band estimate without route factor or band-end racks, which
- * missed phased DU 16 and single-build DU 24 / DU 32 (analysis runs 100.5–117 m).
+ * missed phased SU 16 and single-build SU 24 / SU 32 (analysis runs 100.5–117 m).
  */
 export function layoutReachRunM(layout: Pick<HallLayout, 'equipment'>, cabling: ReachCabling = REACH_CABLING_DEFAULT): { runM: number; from?: string; to?: string } {
   const leaves: EquipmentInstance[] = [];

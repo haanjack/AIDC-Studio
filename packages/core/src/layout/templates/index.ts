@@ -14,7 +14,7 @@ export { AMD_UBB8_RACKS, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE } from '
  * OCP-DESIGN-PROPOSAL §4, DECISIONS-v2-2 §I DO-1 … DO-10).
  *
  * Each template is a `PodTemplate` (row composition, catalog ids of the network / storage / CPU / management racks,
- * network-rack air heat) plus default policy values and **compute slots**: a `primary` slot (the DU's main compute
+ * network-rack air heat) plus default policy values and **compute slots**: a `primary` slot (the SU's main compute
  * racks) and optional `accelerator` slots. Every slot carries its **registered platform list** (curated suggestions — the
  * Layout panel lists only those, fit-to-space only enumerates them) and, for standard templates, an **eligibility rule**
  * (`accepts`: rack class, rack form, rack power interface, cooling class, liquid connector, density) that any catalog item —
@@ -26,16 +26,16 @@ export { AMD_UBB8_RACKS, NPU_RACKS, NVIDIA_HGX_RACKS, NVIDIA_RACK_SCALE } from '
  *  - `standard` — pods built from standard profiles with generic class defaults: 21-inch OU high-power liquid pod (8-module DLC
  *    node racks, 5 nodes per rack, DO-2 / DO-10), 21-inch OU rack-scale liquid pod (72-accelerator domain, DO-2 second preset),
  *    wide-rack liquid pod (±400 VDC sidecar option behind the drafts toggle, DO-4 / DO-9), 19-inch air pod, 19-inch liquid pod.
- *  - `vendor-sample` — row shapes estimated for vendor rack-scale systems (rack-scale DU, cited NVIDIA facilities SU, RCU row).
+ *  - `vendor-sample` — row shapes estimated for vendor rack-scale systems (rack-scale SU, cited NVIDIA facilities SU, RCU row).
  *  - `custom` — free row shape; generic PCIe accelerator racks by default, known NPU racks registered.
  *
- * Accelerator-slot racks are placed **in the DU rows** next to the network racks (generate.ts `PodTemplate.accelerators`):
+ * Accelerator-slot racks are placed **in the SU rows** next to the network racks (generate.ts `PodTemplate.accelerators`):
  * row-end templates put them between the compute racks and the network racks, row-centre templates left of the centre
  * network block; they are split over the pod's rows like the network racks and tagged `…-ACCnn` (`meta.computeSlot`).
  *
- * Row geometry of every template is an AIDC Studio estimate (editable). Standard pods compute the DU pitch from the declared
+ * Row geometry of every template is an AIDC Studio estimate (editable). Standard pods compute the SU pitch from the declared
  * rack depth and the aisle minimums of the facility pre-check basis (`duPitchM`), not from a fixed 24 ft pitch. Vendor-sample
- * sources: rack-scale DU (2 × 12 HAC, AIDC Studio default); NVIDIA Facilities Infrastructure Reference Design v2.0
+ * sources: rack-scale SU (2 × 12 HAC, AIDC Studio default); NVIDIA Facilities Infrastructure Reference Design v2.0
  * (one SU = one compute HAC + one support HAC; its 250 MW / 96-SU example has 1,536 GPU racks, or 16 per SU, and no more
  * than eight racks per compute row). The exact aisle, CDU and services-rack geometry remains an editable planning estimate.
  */
@@ -72,7 +72,7 @@ export interface ComputeSlot {
   platforms: string[];
   /** default platform; absent on an accelerator slot = the slot starts off */
   defaultPlatform?: string;
-  /** racks per DU when the slot is on: a count, or one accelerator rack per `perPrimaryRacks` primary racks */
+  /** racks per SU when the slot is on: a count, or one accelerator rack per `perPrimaryRacks` primary racks */
   perDu: number | { perPrimaryRacks: number };
   /** accelerator slots are optional (a "None" choice) */
   optional?: boolean;
@@ -145,7 +145,7 @@ export function standardCorridors(precheck?: FacilityPrecheckKey | string): Layo
   return { ...CORRIDOR_DEFAULTS, ...standardAisles(precheck) };
 }
 
-/** DU pitch (m) from the rack depth and the pod aisles: 2 rows → 2 × depth + inner + outer aisle; 1 row → depth + outer aisle. */
+/** SU pitch (m) from the rack depth and the pod aisles: 2 rows → 2 × depth + inner + outer aisle; 1 row → depth + outer aisle. */
 export function duPitchM(pod: Pick<PodTemplate, 'innerAisleM' | 'outerAisleM' | 'rowsPerPod'>, rackDepthM: number): number {
   return (pod.rowsPerPod ?? 2) === 2 ? 2 * rackDepthM + pod.innerAisleM + pod.outerAisleM : rackDepthM + pod.outerAisleM;
 }
@@ -181,7 +181,7 @@ const ACCEPTS_EIA_LIQUID: SlotAccepts = { rackClasses: ['accel-node-8x'], rackFo
 const ACCEPTS_ORV3_AIR: SlotAccepts = { rackClasses: ['accel-node-8x'], rackForms: ['orv3'], rackPower: ['dc-busbar-48-54v'], cooling: ['air', 'hybrid'], maxRackKW: RACK_KW_CAP.air };
 const ACCEPTS_ACCELERATOR: SlotAccepts = { rackClasses: ['accel-node-pcie', 'accelerator-appliance', 'accel-node-8x'] };
 
-/** Optional NPU accelerator racks next to UBB8 nodes — 2 racks per DU is an estimate. */
+/** Optional NPU accelerator racks next to UBB8 nodes — 2 racks per SU is an estimate. */
 const NPU_SLOT: ComputeSlot = {
   id: 'npu', role: 'accelerator', label: 'NPU accelerator racks', rackClass: ['npu'], platforms: [...NPU_RACKS], perDu: 2, optional: true, placement: 'du-rows',
   accepts: ACCEPTS_ACCELERATOR,
@@ -496,7 +496,7 @@ export function platformRackClass(item: CatalogItem): RackClass | undefined {
   return 'npu';
 }
 
-/** Accelerator racks per DU for a slot (`override` = the user's count). */
+/** Accelerator racks per SU for a slot (`override` = the user's count). */
 export function acceleratorRacksPerDu(slot: ComputeSlot, primaryRacksPerDu: number, override?: number): number {
   if (override !== undefined) return Math.max(0, Math.round(override));
   return typeof slot.perDu === 'number' ? slot.perDu : Math.ceil(primaryRacksPerDu / Math.max(1, slot.perDu.perPrimaryRacks));

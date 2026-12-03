@@ -515,6 +515,12 @@ export interface Hall {
   holes?: Vec2[][];
   /** v2 2차 (T1/T4): cooling-equipment placement options used by "regenerate cooling only" (DECISIONS-v2-2 F8) */
   coolingPlacement?: CoolingPlacementOptions;
+  /** Optional technology cooling circuit for this hall. Existing halls use a shared header. */
+  tcsRouting?: {
+    mode: 'shared-header' | 'direct-hose';
+    /** Equipment IDs for installed racks and their assigned CDU. */
+    rackCdus: Record<Id, Id>;
+  };
   // ── r4 (2D drawings contract) ──
   /** vertical stack: slab, stack order, overhead service tiers, top clearance. Absent = today's heights. */
   verticals?: HallVerticals;
@@ -685,12 +691,12 @@ export interface EquipmentInstance {
   id: Id;
   catalogId: string;
   hallId: Id;
-  /** human tag e.g. "DU01-A-07" */
+  /** human tag e.g. "SU01-A-07" */
   tag: string;
   position: Vec2; // footprint center, hall-local m
   elevation?: number; // z of the base (default 0)
   rotationDeg: 0 | 90 | 180 | 270;
-  /** logical grouping (deployment unit / pod) */
+  /** logical grouping (scalable unit / pod) */
   podId?: Id;
   rowId?: Id;
   /** deployment wave (schedule) */
@@ -1192,7 +1198,7 @@ export interface DeploymentWave {
   utilityFeedIds?: Id[];
   id: Id;
   name: string;
-  /** pods (DUs) included in this wave */
+  /** pods (SUs) included in this wave */
   podIds: Id[];
   targetReadyDate?: ISODate;
 }
@@ -1840,7 +1846,7 @@ export interface SizingSuggestion {
   gpuRackCatalogId: string;
   gpus: number;
   racks: number;
-  /** user-defined hall deployment units of `racksPerPod` racks (not vendor SUs) */
+  /** user-defined hall scalable units of `racksPerPod` racks (not vendor SUs) */
   pods: number;
   racksPerPod: number;
   itMW: number;
@@ -1896,7 +1902,7 @@ export interface DrawingCut {
   hallId: Id;
   /** semantic purpose; absent on old/free cuts */
   kind?: 'free' | 'pod-transverse' | 'row-longitudinal' | 'aisle-longitudinal';
-  /** pod/DU id for a transverse cut, row id for a row-longitudinal cut */
+  /** pod/SU id for a transverse cut, row id for a row-longitudinal cut */
   refId?: Id;
   /** equipment that established the cut station (normally the selected rack) */
   anchorId?: Id;
@@ -2001,6 +2007,10 @@ export interface PipeRun {
   hallId: Id;
   system: 'tcs-supply' | 'tcs-return';
   kind: 'header' | 'riser' | 'branch' | 'drop';
+  /** A dedicated CDU-to-rack line. */
+  medium?: 'hose';
+  /** Hydraulic feed inside the CDU for a hose emerging separately at the cabinet roof. */
+  cduPort?: Vec3;
   /** hall-local centre-line (m, Z-up) */
   points: Vec3[];
   /** nominal diameter (mm, estimate: smallest DN with v ≤ 2.4 m/s at 1.5 LPM/kW) */
@@ -2012,14 +2022,14 @@ export interface PipeRun {
   loopId?: string;
   /** r4 B2: design flow carried by the run (L/min, derived from 1.5 LPM/kW) */
   flowLpm?: number;
-  /** r4 B2: header role — 'cross' (pod distribution across the rows) · 'row' (along a row / RCU loop) · 'link' (CDU riser top → cross header) */
+  /** Header role. */
   part?: 'cross' | 'row' | 'link';
 }
 
 /** Derived pipe fitting (valve / strainer / manifold) at a point of a PipeRun. */
 export interface PipeFitting {
   id: string;
-  kind: 'epiv' | 'isolation-valve' | 'strainer' | 'qd-manifold';
+  kind: 'epiv' | 'isolation-valve' | 'strainer' | 'qd-manifold' | 'hose-coupling';
   at: Vec3;
   equipmentId?: Id;
   runId?: string;
@@ -2044,6 +2054,8 @@ export interface RackCoolantConnection {
   clearance: 'not-verified';
   radiusM: number;
   points: Vec3[];
+  /** Rack manifold centerline, from the handoff endpoint down to its lower cap. */
+  manifoldPoints?: Vec3[];
 }
 
 export interface GlossaryTerm {

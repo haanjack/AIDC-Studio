@@ -1,4 +1,4 @@
-// r4 stream B1 sheets (spec §4.4 T5 / T7): 002 site key plan, 101 plan upgrade, 111 overhead services plan, 121 enlarged DU plan,
+// r4 stream B1 sheets (spec §4.4 T5 / T7): 002 site key plan, 101 plan upgrade, 111 overhead services plan, 121 enlarged SU plan,
 // 611 power one-line per hall. Own file (the B0 file stays B0's); helpers from drawings-r4-helpers.ts.
 import { describe, expect, it } from 'vitest';
 import { annotate, buildDrawing, buildPowerPlane, buildHallPrims, emptyDrawList, listDrawings, openDrawingSet, svgStructure, viewportPaperToWorld, viewportWorldToPaper, type DrawingSheet, type Project, type ProjectAnalysis } from '../src/index.ts';
@@ -186,8 +186,8 @@ describe('r4 B1 111 overhead services plan (T7)', () => {
     expect(t1.size).toBeGreaterThan(0);
     expect(t2.size).toBeGreaterThan(0);
     expect([...t1].some((d) => t2.has(d))).toBe(false);
-    expect(s.svg).toMatch(/>BW-A-DU01-A · c1–c\d · SWBD A</);
-    expect(s.svg).toMatch(/>BW-B-DU01-A · c1–c\d · SWBD B</);
+    expect(s.svg).toMatch(/>BW-A-SU01-A · c1–c\d · SWBD A</);
+    expect(s.svg).toMatch(/>BW-B-SU01-A · c1–c\d · SWBD B</);
     expect(s.svg).toContain('fill="#dfe2e5"'); // ghost fill
     expect(s.svg).toMatch(/data-circuit="bus-A-pod-01-a\/c1"/);
   });
@@ -202,7 +202,7 @@ describe('r4 B1 111 overhead services plan (T7)', () => {
   });
 });
 
-describe('r4 B1 121 enlarged DU plan (T7)', () => {
+describe('r4 B1 121 enlarged SU plan (T7)', () => {
   const id = `enlarged-${hallA.id}-pod-01`;
   const s = refSet.build(id);
   const hp = buildHallPrims(ref, refA, { hallId: hallA.id, detail: 'pod' });
@@ -212,11 +212,11 @@ describe('r4 B1 121 enlarged DU plan (T7)', () => {
     expect(w.x).toBeLessThanOrEqual(3.9 + 1e-9);
     expect(w.x + w.w).toBeGreaterThanOrEqual(17.1 - 1e-9);
     expect(w.y).toBeLessThanOrEqual(-0.3 + 1e-9); // the aisle reaches the south wall (3.7 m) → wall slab included
-    expect(w.y + w.d).toBeGreaterThan(11.0104); // the facing DU02-A front edge
+    expect(w.y + w.d).toBeGreaterThan(11.0104); // the facing SU02-A front edge
     expect(s.scale).toBe('1:50');
     const st = svgStructure(s.svg);
-    expect(st.tags).toContain('DU01-A-01');
-    expect(st.tags.some((t) => t.startsWith('DU02'))).toBe(false);
+    expect(st.tags).toContain('SU01-A-01');
+    expect(st.tags.some((t) => t.startsWith('SU02'))).toBe(false);
     expect(st.tags).toContain('Pod 01');
     const vp = s.viewports![0];
     for (const p of hp.prims.filter((x) => x.emitter === 'rack' && x.podId === 'pod-01')) {

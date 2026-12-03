@@ -211,6 +211,7 @@ export function pipePrimsFromNetwork(net: PipeNetwork): Prim[] {
         tag: run.system === 'tcs-supply' ? 'TCS-S' : 'TCS-R',
         meta: {
           kind: run.kind,
+          ...(run.medium ? { medium: run.medium } : {}),
           ...(run.part ? { part: run.part } : {}),
           runId: run.id,
           dnMM: run.dnMM,
@@ -232,7 +233,8 @@ export function pipePrimsFromNetwork(net: PipeNetwork): Prim[] {
     })) : undefined;
     if (!attached) continue;
     const sys = attached.system;
-    out.push({ id: `fitting:${f.id}`, emitter: 'fitting', cls: 'IN-overhead', shape: 'point', a: V(f.at.x, f.at.y, f.at.z), b: V(f.at.x, f.at.y, f.at.z), halfW: 0.06, halfH: 0.06, layer: 'pipe-fittings', system: sys === 'tcs-return' ? 'cdu-return' : 'cdu-supply', ...(f.equipmentId ? { refId: f.equipmentId } : {}), meta: { kind: f.kind, ...(f.runId ? { runId: f.runId } : {}), source: 'estimate' } });
+    const halfSize = (f.kind === 'hose-coupling' || f.kind === 'qd-manifold') && attached.medium === 'hose' ? attached.dnMM / 2000 + .007 : .06;
+    out.push({ id: `fitting:${f.id}`, emitter: 'fitting', cls: 'IN-overhead', shape: 'point', a: V(f.at.x, f.at.y, f.at.z), b: V(f.at.x, f.at.y, f.at.z), halfW: halfSize, halfH: halfSize, layer: 'pipe-fittings', system: sys === 'tcs-return' ? 'cdu-return' : 'cdu-supply', ...(f.equipmentId ? { refId: f.equipmentId } : {}), meta: { kind: f.kind, ...(f.runId ? { runId: f.runId } : {}), source: 'estimate' } });
   }
   return out;
 }
@@ -447,7 +449,7 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
 
   // ── pipes: layout/pipes.ts derived network (G2; integration r4 — the viewer, plans, sections and 411 read this one derivation) ──
   const pipes = planRackCoolantNetwork(project, analysis, buildHallPipes(project, hall, rows));
-  prims.push(...pipePrimsFromNetwork(pod ? pipes : { ...pipes, runs: pipes.runs.filter((r) => r.kind !== 'branch'), fittings: [] }));
+  prims.push(...pipePrimsFromNetwork(pod ? pipes : { ...pipes, runs: pipes.runs.filter((r) => r.kind !== 'branch' || r.medium === 'hose'), fittings: [] }));
   if(pod)for(const connection of pipes.rackConnections??[])for(let i=1;i<connection.points.length;i++){
     prims.push({id:`${connection.id}/s${i}`,emitter:'pipe',cls:'IN-overhead',shape:'tube',
       a:{...connection.points[i-1]},b:{...connection.points[i]},halfW:connection.radiusM,halfH:connection.radiusM,

@@ -104,7 +104,7 @@ const layout: Record<string, string> = {
   'layout.field.crah': 'CRAH',
   'layout.field.scaleOutSwitch': 'Scale-out switch',
   'layout.field.oversubscription': 'Oversubscription',
-  'layout.field.podsPerWave': 'DUs per wave',
+  'layout.field.podsPerWave': 'SUs per wave',
   'layout.field.waveStart': 'First wave number',
   'layout.field.margin': 'Wall margin',
   'layout.toggle.services': 'Services racks (spine · core · storage · CPU)',

@@ -30,7 +30,7 @@ export type DrawingsWorkerResponse =
   | { type: 'zip'; jobId: number; blob: Blob; files: number }
   | { type: 'zip-error'; jobId: number; message: string };
 
-/** every sheet kind of this round (new kinds fill in as their streams land); per-DU rack rows for all DUs — listing is metadata only */
+/** every sheet kind of this round (new kinds fill in as their streams land); per-SU rack rows for all SUs — listing is metadata only */
 export function drawingOptions(project: Project): DrawingOptions {
   return {
     locale: project.locale ?? 'en',
@@ -40,7 +40,7 @@ export function drawingOptions(project: Project): DrawingOptions {
   };
 }
 
-/** per-DU rack row sheets are the only consumer of the cable schedule (switch ports drawn filled when cabled, QA rack-elevations M4) */
+/** per-SU rack row sheets are the only consumer of the cable schedule (switch ports drawn filled when cabled, QA rack-elevations M4) */
 const needsCableSchedule = (m: DrawingSheetMeta | undefined) => !!m && m.kind === 'rack-elevation' && !!m.group && m.group.zone !== 'type';
 
 interface Session {

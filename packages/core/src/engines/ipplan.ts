@@ -202,7 +202,7 @@ const NET_BITS: Record<FabricKey, number> = { 'scale-out': 0, frontend: 5, stora
 /** scaled layout (5+ halls): the four fabrics in a 2-bit network field */
 const NET_CODE_SCALED: Record<FabricKey, number> = { 'scale-out': 0, frontend: 1, storage: 2, oob: 3 };
 
-/** `H1.DU01-A-07-U33:P12/2` → { device: 'H1.DU01-A-07-U33', port: 12, lane: 2 } */
+/** `H1.SU01-A-07-U33:P12/2` → { device: 'H1.SU01-A-07-U33', port: 12, lane: 2 } */
 function parsePort(p: string): { device: string; port?: number; lane?: number; tail: string } {
   const i = p.lastIndexOf(':');
   const device = i >= 0 ? p.slice(0, i) : p;

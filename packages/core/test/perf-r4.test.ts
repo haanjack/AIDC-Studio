@@ -1,4 +1,4 @@
-// r4 stream A0 — T8 (spec §3.4 / §4.4): CI performance limits (3 × target) on the 48-pod synthetic hall (162 MW, 406 m) and DU 40,
+// r4 stream A0 — T8 (spec §3.4 / §4.4): CI performance limits (3 × target) on the 48-pod synthetic hall (162 MW, 406 m) and SU 40,
 // without analysis. Best of n runs after a warm-up so a busy CI worker does not flake; timings are logged for the stream report.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildDrawing, createNvidiaReferenceProject, listDrawings, R4_DRAWING_SHEETS, type Project } from '../src/index.ts';
@@ -42,7 +42,7 @@ afterAll(() => {
   console.info(`[perf-r4] best-of-n ms: ${JSON.stringify(timings)} (limits ${JSON.stringify(LIMIT)})`);
 });
 
-describe('perf r4 (T8): 162 MW hall, DU 40', () => {
+describe('perf r4 (T8): 162 MW hall, SU 40', () => {
   it('buildHallPrims at pod detail (48 pods, ≈ 16 k prims)', () => {
     expect(hp.prims.length).toBeGreaterThan(12_000);
     expect(best('buildHallPrims', () => buildHallPrims(big, null, { hallId: big.halls[0].id, detail: 'pod' }))).toBeLessThan(LIMIT.buildHallPrims);
@@ -64,12 +64,12 @@ describe('perf r4 (T8): 162 MW hall, DU 40', () => {
     expect(best('sectionToWall', () => projectSection(hp, { id: 'W', label: 'W', hallId: hall.id, axis: 'x', at: 3, look: 1, depthM: 0 }, { depth: 'wall' }), 2)).toBeLessThan(LIMIT.sectionToWall);
   }, 60_000);
 
-  it('worker DrawList for DU 40: buildHallPrims (pod) + projectPlan + packDrawList', () => {
+  it('worker DrawList for SU 40: buildHallPrims (pod) + projectPlan + packDrawList', () => {
     const id = du40.halls[0].id;
     expect(best('workerDrawList', () => packDrawList(projectPlan(buildHallPrims(du40, null, { hallId: id, detail: 'pod' }))))).toBeLessThan(LIMIT.workerDrawList);
   }, 60_000);
 
-  it('listDrawings for DU 40 with every r4 sheet kind (metadata only)', () => {
+  it('listDrawings for SU 40 with every r4 sheet kind (metadata only)', () => {
     const opts = { sheets: [...R4_DRAWING_SHEETS] };
     expect(listDrawings(du40, null, opts).length).toBeGreaterThan(150);
     expect(best('listDrawings', () => listDrawings(du40, null, opts))).toBeLessThan(LIMIT.listDrawings);

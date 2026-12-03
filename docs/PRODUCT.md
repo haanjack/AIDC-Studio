@@ -2,7 +2,7 @@
 
 ## Purpose
 
-AIDC Studio is a simulator for exploring AI data centre designs. Equipment layout, power, cooling, networking, and workloads share one model. A change in compute platform, deployment-unit count, network fabric, power topology, cooling method, or delivery date propagates into the related capacity, space, cost, schedule, and document outputs.
+AIDC Studio is a simulator for exploring AI data centre designs. Equipment layout, power, cooling, networking, and workloads share one model. A change in compute platform, scalable unit (SU) count, network fabric, power topology, cooling method, or delivery date propagates into the related capacity, space, cost, schedule, and document outputs.
 
 Use it for feasibility studies, consulting, option comparison, concept design, coordinated layout development, and delivery planning. NVIDIA, AMD, and NPU systems are supported compute platforms within the simulation model.
 
@@ -10,8 +10,8 @@ Use it for feasibility studies, consulting, option comparison, concept design, c
 
 | User | Typical question | Primary workspaces |
 |---|---|---|
-| Infrastructure consultant | How many deployment units fit within the available power, floor, and schedule constraints? | Site, Overview, Layout, Schedule |
-| Compute architect | Which platform and deployment-unit pattern satisfy the workload and scale-up requirements? | Architecture, Catalog, Workload |
+| Infrastructure consultant | How many scalable units fit within the available power, floor, and schedule constraints? | Site, Overview, Layout, Schedule |
+| Compute architect | Which platform and SU layout satisfy the workload and scale-up requirements? | Architecture, Catalog, Workload |
 | Network architect | Where are the rail, radix, cable-reach, oversubscription, or IP-plan bottlenecks? | Network, IP Map, Workload |
 | Mechanical engineer | How are rack heat, liquid capture, room air, containment, and return-air paths coordinated? | Cooling & Thermal, Layout, Drawings |
 | Electrical engineer | How do redundancy, voltage profile, distribution, and failure scenarios affect capacity? | Power, Site, Drawings |

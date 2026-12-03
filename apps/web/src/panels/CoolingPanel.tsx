@@ -14,6 +14,7 @@ import {
   regenerateCooling,
   regenerateCoolingReport,
   regenerateHallWithCooling,
+  resolveCatalog,
   stripRdhxDoors,
   tcsLoopBudget,
   topologyPlacementOptions,
@@ -40,7 +41,7 @@ import { libraryCache, useApp } from '../store/appStore.ts';
 import { catalogOptions } from '../app/derived.ts';
 import { fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
-import { DataTable, Field, Meter, NumberField, Section, Seg, SelectField, Stat, StatusLabel, Toggle } from '../ui/controls.tsx';
+import { DataTable, Field, Meter, NumberField, Section, Seg, Select, SelectField, Stat, StatusLabel, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { redundancyOptions } from './PowerPanel.tsx';
 import { Term } from '../ui/Term.tsx';
@@ -115,6 +116,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
       </Section>
 
       </div>
+      <TcsRoutingSection hall={hall} />
       <PlacementSection hall={hall} draft={draft} setDraft={setDraft} topoOption={topoOption} />
 
       {ca && (
@@ -169,6 +171,60 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
 
     </div>
   );
+}
+
+function TcsRoutingSection({ hall }: { hall: Hall }) {
+  const t = useT();
+  const project = useApp(s => s.project);
+  const update = useApp(s => s.update);
+  const libraryVersion = useApp(s => s.libraryVersion);
+  const { racks, cdus } = useMemo(() => {
+    const catalog = resolveCatalog(project, libraryCache);
+    const equipment = project.equipment.filter(item => item.hallId === hall.id)
+      .sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+    return {
+      racks: equipment.filter(item => {
+        const spec = catalog.items.get(item.catalogId);
+        return spec?.category.endsWith('-rack') && (spec.cooling?.liquidFraction ?? 0) > 0;
+      }),
+      cdus: equipment.filter(item => catalog.items.get(item.catalogId)?.category === 'cdu'),
+    };
+  }, [project, hall.id, libraryVersion]);
+  const mode = hall.tcsRouting?.mode ?? 'shared-header';
+  const rackCdus = hall.tcsRouting?.rackCdus ?? {};
+  const available = new Set(cdus.map(cdu => cdu.id));
+  const options = [{ value: '', label: t('cooling.routing.unassigned') },
+    ...cdus.map(cdu => ({ value: cdu.id, label: cdu.tag }))];
+  const changeMode = (nextMode: typeof mode) => update(draft => {
+    const target = draft.halls.find(item => item.id === hall.id);
+    if (target) target.tcsRouting = { mode: nextMode, rackCdus: target.tcsRouting?.rackCdus ?? {} };
+  });
+  const assign = (rackId: string, cduId: string) => update(draft => {
+    const target = draft.halls.find(item => item.id === hall.id);
+    if (target?.tcsRouting?.mode !== 'direct-hose') return;
+    const next = { ...target.tcsRouting.rackCdus };
+    if (cduId && available.has(cduId)) next[rackId] = cduId;
+    else delete next[rackId];
+    target.tcsRouting.rackCdus = next;
+  });
+  return <div data-tcs-routing>
+    <Section title={t('cooling.routing.title')}>
+      <SelectField label={t('cooling.routing.mode')} value={mode}
+        options={[
+          { value: 'shared-header', label: t('cooling.routing.shared') },
+          { value: 'direct-hose', label: t('cooling.routing.direct') },
+        ]} onChange={changeMode} />
+      <p className="hint">{t(mode === 'direct-hose' ? 'cooling.routing.directHint' : 'cooling.routing.sharedHint')}</p>
+      {mode === 'direct-hose' && (racks.length === 0 ? <p className="hint">{t('cooling.routing.noRacks')}</p> :
+        <DataTable rows={racks} rowKey={rack => rack.id} columns={[
+          { key: 'rack', header: t('cooling.routing.rack'), render: rack => rack.tag },
+          { key: 'cdu', header: t('cooling.routing.assigned'), render: rack =>
+            <Select ariaLabel={t('cooling.routing.forRack', { rack: rack.tag })}
+              value={available.has(rackCdus[rack.id]) ? rackCdus[rack.id] : ''}
+              options={options} onChange={value => assign(rack.id, value)} /> },
+        ]} />)}
+    </Section>
+  </div>;
 }
 
 // ───────────────────────────── 냉각 설비 배치 (F8) ─────────────────────────────
@@ -284,9 +340,10 @@ function PlacementSection({ hall, draft, setDraft, topoOption }: { hall: Hall; d
   };
 
   const tcs = useMemo(() => {
+    if (hall.tcsRouting?.mode === 'direct-hose') return [];
     if (report.ok && report.rep.loops.length) return report.rep.loops.map((l) => ({ podId: l.podId, trunkM: l.trunkM, headerM: l.headerM, equivalentM: l.equivalentM, status: l.status }));
     return tcsLoopBudget(project, hall.id, draft.cduPlacement);
-  }, [report, project, hall.id, draft.cduPlacement]);
+  }, [report, project, hall.id, hall.tcsRouting?.mode, draft.cduPlacement]);
   const tcsMax = tcs.reduce((m, p) => Math.max(m, p.equivalentM), 0);
   const issues = (analysis?.issues ?? []).filter(isCoolingPlacementIssue).filter((i) => i.id.includes(hall.id) || [...pods].some((p) => i.id.endsWith(p)) || !/pod-|hall-/.test(i.id));
   const severityOf = (s: string) => (s === 'over' ? 'error' : s === 'warn' ? 'warning' : 'good') as 'error' | 'warning' | 'good';

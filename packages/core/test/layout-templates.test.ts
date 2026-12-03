@@ -94,7 +94,7 @@ describe('layout templates', () => {
     }
   });
 
-  it('the wide-rack interface template registers Helios without calling the physical DU an AMD SU', () => {
+  it('the wide-rack interface template registers Helios without calling the physical SU an AMD SU', () => {
     const t = resolveLayoutTemplate('std-orw-liquid-sidecar-du')!;
     expect(t.computeSlots[0].platforms).toContain('amd-helios-mi455x');
     expect(findCatalogItem('amd-helios-mi455x')?.compute?.scaleUp).toMatchObject({ kind: 'ualink', domainSize: 72 });

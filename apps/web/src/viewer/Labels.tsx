@@ -44,7 +44,7 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
       const r = footprintRect(item.dims, e.position, e.rotationDeg);
       let p = pods.get(key);
       if (!p) {
-        const podNumber = /^pod-(\d+)(?:-|$)/.exec(key)?.[1] ?? /^DU(\d+)(?:-|$)/i.exec(e.tag)?.[1];
+        const podNumber = /^pod-(\d+)(?:-|$)/.exec(key)?.[1] ?? /^SU(\d+)(?:-|$)/i.exec(e.tag)?.[1];
         let name = e.tag.split('-')[0];
         if (member) {
           const number=String(member.instance).padStart(2,'0');

@@ -30,7 +30,7 @@ export function comparisonHallView(project: Project, hall: Hall, library: Catalo
     });
     if (item.category === 'cdu') cdus.push({
       id: equipment.id,
-      tag: /^DU\d+-/.test(equipment.tag) ? `CDU-${String(cdus.length + 1).padStart(2, '0')}` : equipment.tag,
+      tag: /^SU\d+-/.test(equipment.tag) ? `CDU-${String(cdus.length + 1).padStart(2, '0')}` : equipment.tag,
     });
   }
   return { hall, objects, cdus, gpuCount, aisles: project.containments.filter(aisle => aisle.hallId === hall.id) };

@@ -170,7 +170,7 @@ describe('r4 B2 content (T7)', () => {
     expect(ko).toContain('(뒤쪽');
   });
 
-  it('411: one EPIV symbol per liquid rack of the DU, every derived run drawn, (TYP.) leaders, sizes marked estimate; POD without CDU says so; RCU loops', () => {
+  it('411: one EPIV symbol per liquid rack of the SU, every derived run drawn, (TYP.) leaders, sizes marked estimate; POD without CDU says so; RCU loops', () => {
     const net = buildHallPipes(ref, hall, hp.rows);
     const s = buildDrawing(ref, null, `mep-iso-${hall.id}-pod-01`, { sheets: ['mep-iso'] }).svg;
     const podRuns = net.runs.filter((r) => r.podId === 'pod-01' && r.kind !== 'riser');

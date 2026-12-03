@@ -17,7 +17,8 @@ function metadataEqual(actual,expected){
   }else assert.equal(actual,expected);
 }
 
-const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},'render-scale':{type:'string',default:'1'},'mesh-lod':{type:'string',default:'adaptive'},'tone-map':{type:'string',default:'auto'},'exposure-ev':{type:'string',default:'0'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+const { values } = parseArgs({ options: { engine: { type: 'string' }, handoff: { type: 'string' }, matrix: {type:'boolean',default:false}, quality: { type: 'string', default: 'all' }, gi:{type:'string',default:'auto'},ssr:{type:'string',default:'auto'},ssil:{type:'string',default:'auto'},'gi-cache':{type:'string'},'gi-subdivisions':{type:'string',default:'128'},'light-gain':{type:'string',default:'1'},'light-model':{type:'string',default:'auto'},'render-scale':{type:'string',default:'1'},'mesh-lod':{type:'string',default:'adaptive'},'tone-map':{type:'string',default:'auto'},'exposure-ev':{type:'string',default:'0'},driver: { type: 'string' }, output: { type: 'string', default: '_workspace/godot-review' } } });
+for (const effect of ['ssr','ssil']) assert.ok(['auto','on','off'].includes(values[effect]), `Invalid --${effect} mode`);
 assert.ok(values.engine && values.handoff, 'Pass --engine <Godot executable> --handoff <handoff.json>');
 assert.ok(['normal', 'high', 'all'].includes(values.quality));
 assert.ok(['adaptive','full'].includes(values['mesh-lod']));
@@ -69,6 +70,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   args.push('--', `--handoff=${handoffPath}`, `--quality=${quality}`, `--capture=${capture}`,`--gi=${values.gi}`,`--gi-subdivisions=${values['gi-subdivisions']}`);
   if(values['gi-cache'])args.push(`--gi-cache=${resolve(values['gi-cache'])}`);
   args.push(`--light-gain=${values['light-gain']}`);
+  args.push(`--ssr=${values.ssr}`,`--ssil=${values.ssil}`);
   args.push(`--light-model=${values['light-model']}`);
   args.push(`--render-scale=${values['render-scale']}`);
   args.push(`--mesh-lod=${values['mesh-lod']}`);
@@ -128,6 +130,11 @@ if (!testedDrivers.has(driver ?? 'default')) {
   }
   assert.equal(report.features.gi_requested,values.gi);
   assert.equal(report.features.requested_profile,quality);
+  assert.deepEqual(report.features.render_effect_modes, {ssr: values.ssr, ssil: values.ssil});
+  for (const effect of ['ssr','ssil']) {
+    assert.equal(report.features[effect], report.features.renderer === 'forward_plus' &&
+      (values[effect] === 'on' || (values[effect] === 'auto' && quality === 'high')));
+  }
   assert.equal(report.features.geometry_detail,values['mesh-lod']);
   assert.equal(report.features.display.requested,values['tone-map']);
   assert.equal(report.features.display.exposure_ev,Number(values['exposure-ev']));

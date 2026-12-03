@@ -51,7 +51,7 @@ const NET_CODE: Record<string, string> = { 'scale-out-leaf': 'LF', 'scale-out-sp
 function duLabel(podId: string | undefined, fallback: string): string {
   if (!podId) return fallback;
   const m = /^pod-(\d+)$/.exec(podId);
-  if (m) return `DU${m[1].padStart(2, '0')}`;
+  if (m) return `SU${m[1].padStart(2, '0')}`;
   if (podId.startsWith('pod-services')) return 'SV';
   return podId.replace(/^pod-/, '').toUpperCase();
 }
@@ -444,7 +444,7 @@ export function drawRowSchematics(ctx: SheetContext, hall: Hall, meta: SheetMeta
     // leaf groups
     if (r.leafGroups.length) {
       r.leafGroups.forEach((lg, k) => {
-        const short = lg.leaves.map((t) => t.replace(/^DU\d+-/, '')).join(', ');
+        const short = lg.leaves.map((t) => t.replace(/^SU\d+-/, '')).join(', ');
         g.push(bracket(xs[lg.from].x0 + 0.5, xs[lg.to].x1 - 0.5, ly + 1.4, `LG${k + 1} → ${short}`, LEAF_INK, `data-leaf-group="${k + 1}"`));
       });
       ly += 5.5;

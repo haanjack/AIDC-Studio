@@ -34,6 +34,7 @@ it('mates both ends axially at the common coupling coordinates, preserving GPU/N
     for(let y=.18;y<item.dims.h-.08;y+=.18)managers.push(box(x,y,z,.025,.012,.055));
   }
   for(const manifold of exterior.manifolds){
+    expect(manifold.y).toBeLessThan(0);
     expect(Math.abs(manifold.y)+manifold.radiusM).toBeLessThan(item.dims.d/2);
     for(let i=0;i<=100;i++){
       const point=three({x:manifold.x,y:manifold.y,z:manifold.bottomM+(manifold.topM-manifold.bottomM)*i/100});
@@ -56,7 +57,7 @@ it('mates both ends axially at the common coupling coordinates, preserving GPU/N
       expect(Math.abs(p.x)+hose.radiusM).toBeLessThan(item.dims.w/2);
       expect(Math.abs(p.z)+hose.radiusM).toBeLessThan(item.dims.d/2);
       for(const box of managers)expect(box.distanceToPoint(p)).toBeGreaterThan(hose.radiusM);
-      expect(-p.z-hose.radiusM).toBeGreaterThan(device.frontM);
+      expect(-p.z+hose.radiusM).toBeLessThan(device.frontM-device.depthM);
     }
     // A geometric tube-quality guard, not a manufacturer's hose bend-radius rating.
     const [a,b,c,d]=[curve.v0,curve.v1,curve.v2,curve.v3];

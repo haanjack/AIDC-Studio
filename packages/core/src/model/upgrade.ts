@@ -17,6 +17,9 @@ import { STANDARDS_PRESETS } from '../standards/registry.ts';
 import type { AirSideKey, CduClassKey, HallStandardsOverride, LiquidProfile, RackFormKey, RackPowerKey, StandardFamily, StandardsProfile } from '../standards/types.ts';
 import type { CatalogItem, Hall, Project } from './types.ts';
 
+/** Update the visible scalable-unit prefix while preserving project keys. */
+export const scalableUnitTag = (tag: string): string => tag.replace(/(^|-)DU(?=\d+(?:-|$))/g, '$1SU');
+
 /**
  * Stored-project upgrade (stream A / P1; OCP-DESIGN-PROPOSAL §2.5).
  *
@@ -52,6 +55,16 @@ export function upgradeProject(p: Project): Project {
   const heliosRackId = catalogAliasTarget(RETIRED_HELIOS_RACK_TOP_ID)!;
   if (p.equipment.some(e => e.catalogId === RETIRED_HELIOS_RACK_TOP_ID)) {
     patch({ equipment: p.equipment.map(e => e.catalogId === RETIRED_HELIOS_RACK_TOP_ID ? { ...e, catalogId: heliosRackId } : e) });
+  }
+  if (out.equipment.some(e => scalableUnitTag(e.tag) !== e.tag ||
+      (typeof e.meta?.rcu === 'string' && scalableUnitTag(e.meta.rcu) !== e.meta.rcu))) {
+    patch({ equipment: out.equipment.map(e => {
+      const tag = scalableUnitTag(e.tag);
+      const rcu = typeof e.meta?.rcu === 'string' ? scalableUnitTag(e.meta.rcu) : undefined;
+      return tag !== e.tag || (rcu !== undefined && rcu !== e.meta?.rcu)
+        ? { ...e, tag, ...(rcu !== undefined ? { meta: { ...e.meta, rcu } } : {}) }
+        : e;
+    }) });
   }
   if (p.scalableUnits?.some(unit => unit.platformId === RETIRED_HELIOS_RACK_TOP_ID)) {
     patch({ scalableUnits: p.scalableUnits.map(unit => unit.platformId === RETIRED_HELIOS_RACK_TOP_ID ? { ...unit, platformId: heliosRackId } : unit) });

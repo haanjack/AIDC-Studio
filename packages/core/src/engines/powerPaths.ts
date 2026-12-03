@@ -294,7 +294,7 @@ export function occupiedHallWalls(project: Project, hall: Hall): Map<Wall, 'crah
     const tag = isAir ? 'crah' : 'cdu-gallery';
     // the unit's own wall only (a corner unit belongs to the wall it faces, not to both). autosize v2 2차: a wall unit (no row) is
     // attributed by its facing — generate.ts placeCrahs / placeWallUnits: W 270°, E 90°, S 0°, N 180° — because a unit on a pod-edge
-    // cooling line can stand nearer a side wall than its own wall (a 1-DU hall blocked the free electrical-room wall that way)
+    // cooling line can stand nearer a side wall than its own wall (a 1-SU hall blocked the free electrical-room wall that way)
     const dist: [Wall, number][] = [['W', r.x], ['E', hall.width - (r.x + r.w)], ['S', r.y], ['N', hall.depth - (r.y + r.d)]];
     const faced = !e.rowId ? ({ 0: 'S', 90: 'E', 180: 'N', 270: 'W' } as const)[e.rotationDeg] : undefined;
     const [w, d] = faced ? dist.find((x) => x[0] === faced)! : dist.reduce((a, b) => (b[1] < a[1] - 1e-9 ? b : a));
@@ -1089,7 +1089,7 @@ export function sizeUpsBlocks(plane: PowerPlane, inp: UpsBlockSizingInput): UpsB
   const normal = evalRacks(plane, none);
   // incremental contingencies: only racks on the failed circuits change state, so each case stores the diversity-weighted cord-kW
   // deltas per circuit index (last slot = cords without a circuit → first block, as upsLoads does). Block sums are then exact and
-  // O(changed cords) per case instead of a full plane evaluation (polish v2 2차: DU 40 × 36 racks/row stays fast).
+  // O(changed cords) per case instead of a full plane evaluation (polish v2 2차: SU 40 × 36 racks/row stays fast).
   const cIndex = new Map(plane.circuits.map((c, i) => [c.id, i]));
   const NC = plane.circuits.length;
   const rackById = new Map(plane.racks.map((r) => [r.id, r]));

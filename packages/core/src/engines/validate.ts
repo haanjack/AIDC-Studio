@@ -199,8 +199,8 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
       refs: [hallId],
       message: `${hall.name}: 설계 부하가 ${utilityPart ? '홀 예산과 수전 용량' : '홀 예산'}을 넘습니다 — 필요 / 예산 (부족): ${ko}.`,
       messageEn: `${hall.name}: the design exceeds the hall budgets${utilityPart ? ' and the utility capacity' : ''} — required / budget (shortfall): ${en}.`,
-      suggestion: utilityPart ? '홀 예산과 수전 회선 용량을 필요값으로 올리거나(자동 해결, 확인 후 적용) DU 수를 줄여 다시 생성하세요.' : '홀 예산을 필요값으로 올리거나(자동 해결) DU 수를 줄여 다시 생성하세요.',
-      suggestionEn: utilityPart ? 'Raise the hall budgets and the utility feeds to the required values (auto-fix, review first) or regenerate with fewer DUs.' : 'Raise the hall budgets to the required values (auto-fix) or regenerate with fewer DUs.',
+      suggestion: utilityPart ? '홀 예산과 수전 회선 용량을 필요값으로 올리거나(자동 해결, 확인 후 적용) SU 수를 줄여 다시 생성하세요.' : '홀 예산을 필요값으로 올리거나(자동 해결) SU 수를 줄여 다시 생성하세요.',
+      suggestionEn: utilityPart ? 'Raise the hall budgets and the utility feeds to the required values (auto-fix, review first) or regenerate with fewer SUs.' : 'Raise the hall budgets to the required values (auto-fix) or regenerate with fewer SUs.',
     });
   }
   if (!budgetShort.size) for (const i of utilityIssues) add(i);

@@ -64,10 +64,21 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
   const heights=gpu&&heightFits?serviceShelfHeights(desired,diameters,shelfGap,{min:lower,max:upper}):unbounded;
   const shift=!gpu&&heightFits?Math.max(lower-heights.at(-1)!,Math.min(0,upper-heights[0])):0;
   let cursor=item.dims.d/2-.16;
+  let pairedDepth:number|undefined;
   for(const [i,row]of rows.entries()){
-   const depth=(cursor-row.diameter/2)*bin.face,height=heights[i]+shift;let innerCursor=item.dims.w/2-.045+.0007;
+   const next=rows[i+1];
+   const pair=gpu&&bin.face>0&&pairedDepth===undefined&&next&&
+    row.members[0].j.group.fabricKey==='scale-out'&&next.members[0].j.group.fabricKey==='scale-out'&&
+    row.diameter+next.diameter+laneGap<=.0145;
+   const laneDiameter=pair?Math.max(row.diameter,next.diameter):row.diameter;
+   const depth=pairedDepth??((cursor-laneDiameter/2)*bin.face),height=heights[i]+shift;
+   // Two neighbouring scale-out shelves can share one depth slot. Keep the
+   // higher lead on the inside so the lower lead can sweep out underneath it.
+   const offset=pairedDepth!==undefined?(rows[i-1].diameter+laneGap)/2:pair?-(next.diameter+laneGap)/2:0;
+   const approachOffset=pairedDepth!==undefined?offset+(row.diameter+laneGap)/2:0;
+   let innerCursor=item.dims.w/2-.045+.0007;
    for(const {j,x}of row.members){
-    const inner=(innerCursor+j.radiusM)*bin.side,outer=(item.dims.w/2-.022+x-row.width/2)*bin.side,r=.045,rise=.08;
+    const inner=(innerCursor+j.radiusM+approachOffset)*bin.side,outer=(item.dims.w/2-.022+x-row.width/2+offset)*bin.side,r=.045,rise=.08;
     innerCursor+=2*j.radiusM+.00035;
     const source=local(j.points[1]),outsideDepth=Math.max(source.d*bin.face,depth*bin.face+r+.04)*bin.face;
     j.serviceFits=heightFits&&Math.abs(inner)+j.radiusM<item.dims.w/2-.03&&Math.abs(outsideDepth)+j.radiusM<item.dims.d/2-.001;
@@ -82,7 +93,8 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
      j.serviceFits&&=room>0;
     }
    }
-   cursor-=row.diameter+.0005;
+   if(pairedDepth===undefined)cursor-=laneDiameter+laneGap;
+   pairedDepth=pair?depth:undefined;
   }
   const key=JSON.stringify([rack.id,bin.side]),used=item.dims.d/2-.16-cursor,prior=occupiedDepth.get(key)??{used:0,jackets:[]},all=[...prior.jackets,...bin.jackets];
   if(used+prior.used>item.dims.d-.32)for(const j of all)j.managerFits=false;

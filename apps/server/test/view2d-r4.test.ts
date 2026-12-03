@@ -144,7 +144,7 @@ describe('screen label culling (T10)', () => {
     const cands: LabelCandidate[] = [];
     for (let i = 0; i < 400; i++) {
       const size = 4 + r() * 10;
-      const text = r() < 0.5 ? 'DU03-A-07' : '컨테인먼트 상단';
+      const text = r() < 0.5 ? 'SU03-A-07' : '컨테인먼트 상단';
       cands.push({ box: centredBox(r() * 1200, r() * 800, measure(text, size), size, r() < 0.3 ? -90 : 0), priority: Math.floor(r() * 5), size, force: i < 3 });
     }
     const kept = cullScreenLabels(cands, new ScreenOccupancy());
@@ -172,7 +172,7 @@ describe('screen label culling (T10)', () => {
     const latin = fitFontPx(measure, 'ABCDEFG', 60, 20);
     const hangul = fitFontPx(measure, '가나다라마바사', 60, 20);
     expect(latin).toBeGreaterThan(hangul);
-    expect(fitFontPx(measure, 'DU03-A-07', 20, 20)).toBe(0); // cannot reach 7 px
+    expect(fitFontPx(measure, 'SU03-A-07', 20, 20)).toBe(0); // cannot reach 7 px
     expect(fitFontPx(measure, 'A', 500, 500, 12)).toBe(12);
   });
 

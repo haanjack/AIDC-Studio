@@ -97,6 +97,9 @@ export function wideRackFrame(dims: Dims, detailed: boolean, enclosed = false): 
     if (detailed) metricSurfaceUV(geometry);
     const material = detailed ? industrialMaterial(component==='mounting-rails' ? 'brushed' : 'powder', batch.color, batch.metalness)
       : new THREE.MeshStandardMaterial({ color: batch.color, roughness: .58, metalness: batch.metalness });
+    if (['outer-uprights', 'side-skin', 'top-side-members', 'top-cross-members', 'roof'].includes(component)) {
+      material.name = 'aidc-demo-rack-frame';
+    }
     parts.push({ geometry, material, tint: false, castShadow: true });
   }
   return { dims, parts, source: 'procedural', ownsMaterials: true };

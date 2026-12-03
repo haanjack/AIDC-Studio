@@ -4,7 +4,7 @@ import type { DrawingSheetMeta } from '@aidc/core';
 import { useT } from '../../i18n/index.ts';
 import { seriesOf } from './model.ts';
 
-/** compact rail label: '2-DU01-A-F' → 'DU01A·F', '301-H1-T02' → '301·T02', '101' → '101' */
+/** compact rail label: '2-SU01-A-F' → 'SU01A·F', '301-H1-T02' → '301·T02', '101' → '101' */
 export function railLabel(number: string): string {
   const p = number.split('-');
   if (p[0] === '2' && p.length >= 3) {

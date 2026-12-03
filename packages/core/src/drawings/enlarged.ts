@@ -1,4 +1,4 @@
-// r4 sheet 121-DUnn — enlarged DU plan at 1:50 (spec §1.1). Owner: stream B1.
+// r4 sheet 121-SUnn — enlarged SU plan at 1:50 (spec §1.1). Owner: stream B1.
 // Window = pod racks + units + containment, one aisle each side and the row-end doors (plan.ts enlargedWindow). buildHallPrims('pod')
 // → projectPlan(window, floor cut 1.20 m) → clipped to the window → annotate (tags, position tags, per-rack chains, aisle widths,
 // keynotes, section markers → 301 / 302) → drawListToSvg, plus RCU enclosures + gaps, containment / room doors, tap-off tags,

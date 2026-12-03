@@ -29,7 +29,7 @@ function textBoxes(svg: string): { box: PaperBox; s: string; match: boolean; lay
 const hit = (a: PaperBox, b: PaperBox) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.3 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.3;
 
 describe('QA backlog drawings: split plan parts', () => {
-  // 40 DU in one hall: 21.6 × 340 m → 101-a… at 1:200 and 121-Services-a / -b / -c at 1:50
+  // 40 SU in one hall: 21.6 × 340 m → 101-a… at 1:200 and 121-Services-a / -b / -c at 1:50
   const p: Project = createNvidiaReferenceProject({ pods: 40 }).project;
   const set = openDrawingSet(p, null, { locale: 'en', sheets: [...R4_DRAWING_SHEETS] });
   const parts = set.sheets.filter((m) => /^(101-[a-z]|121-(?:H\d+-)?Services-[a-z])$/.test(m.number));

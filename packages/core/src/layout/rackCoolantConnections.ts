@@ -58,17 +58,19 @@ function collectRackCoolantConnections(project:Project,analysis:ProjectAnalysis|
       const prior=branch.points.at(-2)!,length=Math.hypot(start.x-prior.x,start.y-prior.y,start.z-prior.z);
       if(!Number.isFinite(length)||length<1e-6||![start.x,start.y,start.z,end.x,end.y,end.z].every(Number.isFinite))continue;
       // Complete the horizontal move above the roof before entering its open side gutter.
-      const landing={...end,z:Math.max((rack.elevation??0)+item.dims.h+(manifold.circuit==='supply'?.015:.17),end.z+.06)};
-      // Cross the roof on its centre, then turn across the front service strip.
+      const landing={...end,z:branch.medium==='hose'?start.z:
+        Math.max((rack.elevation??0)+item.dims.h+(manifold.circuit==='supply'?.015:.17),end.z+.06)};
+      // Cross the roof on its centre, then turn across the rear service strip.
       // A diagonal would cut through the network side risers.
       const middle={x:end.x-Math.cos(angle)*manifold.topX,y:end.y-Math.sin(angle)*manifold.topX,z:landing.z};
       const offset=(start.x-rack.position.x)*Math.cos(angle)+(start.y-rack.position.y)*Math.sin(angle);
-      const detour=manifold.circuit==='return'?.18:0;
+      const detour=branch.medium!=='hose'&&manifold.circuit==='return'?.18:0;
       const behind={x:start.x-Math.sin(angle)*detour,y:start.y+Math.cos(angle)*detour,z:landing.z};
       const back={x:behind.x-Math.cos(angle)*offset,y:behind.y-Math.sin(angle)*offset,z:landing.z};
-      // Move the return hose to the front service strip before raising it.
+      // Move the shared return branch clear of the cable collector before raising it.
       // A riser at the branch end would occupy the cable collector's height range.
-      const vertices=[{...start},...(detour?[{...behind,z:start.z},behind]:[{...start,z:landing.z}]),back,middle,landing,{...end}];
+      const vertices=branch.medium==='hose'?[start,landing,end]:
+        [{...start},...(detour?[{...behind,z:start.z},behind]:[{...start,z:landing.z}]),back,middle,landing,{...end}];
       const distance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
       const mix=(a:Vec3,b:Vec3,t:number):Vec3=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
       const points:Vec3[]=[{...start}];
@@ -91,8 +93,26 @@ function collectRackCoolantConnections(project:Project,analysis:ProjectAnalysis|
         return lo<=hi;
       }));
       if(blocked)continue;
+      const world=(x:number,z:number):Vec3=>({
+        x:rack.position.x+Math.cos(angle)*x-Math.sin(angle)*manifold.y,
+        y:rack.position.y+Math.sin(angle)*x+Math.cos(angle)*manifold.y,
+        z:(rack.elevation??0)+z,
+      });
+      const manifoldPoints:Vec3[]=[end];
+      const neckHeight=manifold.topM-manifold.neckStartM;
+      if(neckHeight>1e-6){
+        const handle=Math.min(.03,neckHeight/3);
+        const control=[end,world(manifold.topX,manifold.topM-handle),
+          world(manifold.x,manifold.neckStartM+handle),world(manifold.x,manifold.neckStartM)];
+        for(let i=1;i<=12;i++){
+          const t=i/12;
+          manifoldPoints.push(mix(mix(mix(control[0],control[1],t),mix(control[1],control[2],t),t),
+            mix(mix(control[1],control[2],t),mix(control[2],control[3],t),t),t));
+        }
+      }
+      manifoldPoints.push(world(manifold.x,manifold.bottomM));
       result.push({id:`rack-coolant:${rack.id}:${manifold.circuit}`,equipmentId:rack.id,circuit:manifold.circuit,
-        branchRunId:branch.id,status:'planned',basis:'equipment-reference-and-circuit',clearance:'not-verified',radiusM:.012,points});
+        branchRunId:branch.id,status:'planned',basis:'equipment-reference-and-circuit',clearance:'not-verified',radiusM:.012,points,manifoldPoints});
     }
   }
   return result;
@@ -108,7 +128,9 @@ export function planRackCoolantNetwork(project:Project,analysis:ProjectAnalysis|
   const branches=new Map(network.runs.map(branch=>[branch.id,branch]));
   for(const connection of selected){
     const rack=racks.get(connection.equipmentId)!,angle=rack.rotationDeg*Math.PI/180;
-    const branch=branches.get(connection.branchRunId)!,start=branch.points[0],end=branch.points.at(-1)!;
+    const branch=branches.get(connection.branchRunId)!;
+    if(branch.medium==='hose')continue;
+    const start=branch.points[0],end=branch.points.at(-1)!;
     const sign=connection.circuit==='supply'?-1:1;
     offsets.set(branch.id,{x:Math.cos(angle)*sign*.045,y:Math.sin(angle)*sign*.045,start,end});
   }

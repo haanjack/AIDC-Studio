@@ -1,5 +1,5 @@
 {
-  "input": "8936c61986d5ca936de59d38852c38d04de8ab828dc6267b435983c9eeedfa39",
+  "input": "2f5909903b6d942ad1bd626de5de1e7e5418ea8e5d8188ba750bb638a723898f",
   "structure": {
     "number": "311-H1-C1",
     "kind": "elevation",
@@ -35,8 +35,8 @@
       "panel-notes": 7
     },
     "tags": [
-      "DU01-A-CDU1",
-      "DU01-B-CDU1"
+      "SU01-A-CDU1",
+      "SU01-B-CDU1"
     ],
     "dimensions": [
       "2.20",

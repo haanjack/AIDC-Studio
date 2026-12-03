@@ -263,8 +263,8 @@ export function ipMapPath(root: IpMapNode, id: string): IpMapNode[] {
 
 // ───────────── review views (IP map review v2 2차, docs/research/ipmap-review-v2-2.md) ─────────────
 // One flat list of every addressed item (host NIC, in-band mgmt, OOB port, switch loopback, fabric link, and InfiniBand NICs that carry
-// no IP) joined with its location (hall → DU / pod → rack → device), its switch, rail and subnet — then grouped three ways:
-//   groupIpPlanByLocation  hall → DU → rack → device → addresses
+// no IP) joined with its location (hall → SU / pod → rack → device), its switch, rail and subnet — then grouped three ways:
+//   groupIpPlanByLocation  hall → SU → rack → device → addresses
 //   groupIpPlanByRail      network → [hall] → rail → leaf → NICs (+ leaf uplinks) · FE / storage / in-band / OOB → access switch →
 //                          addresses, fabric links per tier · loopbacks / ASNs → tier → switches
 //   groupIpPlanBySubnet    block → hall → subnet (members, free space) · no-IP InfiniBand NICs · unnumbered links
@@ -306,7 +306,7 @@ export interface IpReviewEntry {
   /** cable tier of a link; loopback role label of a switch */
   role?: string;
   hallId?: string;
-  /** DU / pod group id inside the hall */
+  /** SU / pod group id inside the hall */
   pod?: string;
   rackTag?: string;
   /** leaf / access switch serving the address (device name) */
@@ -424,7 +424,7 @@ export function buildIpReviewFromDetailed(project: Project, detailed: IpPlanDeta
     unitByDevice.set(d, u);
     deviceOfUnit.set(u.id, d);
   }
-  // DU / pod of a rack: equipment pod id, else row id; label = first segment of the pod's first rack tag ("DU01", "SVC")
+  // SU / pod of a rack: equipment pod id, else row id; label = first segment of the pod's first rack tag ("SU01", "SVC")
   const eqByTag = new Map<string, { podId?: string; rowId?: string }>();
   for (const e of project.equipment) eqByTag.set(`${e.hallId}|${e.tag}`, e);
   const podLabel = new Map<string, string>();
@@ -827,7 +827,7 @@ const deviceExtra = (review: IpReview, device: string, deviceType: IpReviewDevic
   return { device, deviceType: sw ? 'switch' : deviceType === 'link' ? 'switch' : deviceType, ...(sw ? { loopback: sw.loopback, ipv6Loopback: sw.ipv6Loopback, asn: sw.asn, rail: sw.rail } : {}) };
 };
 
-/** hall → DU / pod → rack → device → addresses. */
+/** hall → SU / pod → rack → device → addresses. */
 export function groupIpPlanByLocation(review: IpReview, entries: IpReviewEntry[] = review.entries): IpReviewGroup {
   return buildTree(review, 'location', entries, (e) => {
     const pod = review.pods.find((p) => p.hallId === e.hallId && p.id === e.pod);

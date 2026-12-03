@@ -91,7 +91,7 @@ export function DocsPanel() {
       const r = await job(analysis, { kind: 'file', path });
       const f = r.type === 'file' ? r.file : undefined;
       if (!f) return;
-      // finish v2 2차 (QA rack-elevations M5): above 16 DUs rack-elevations.html is an index whose chapters live in rack-elevations/ —
+      // finish v2 2차 (QA rack-elevations M5): above 16 SUs rack-elevations.html is an index whose chapters live in rack-elevations/ —
       // download index + chapters together so the links work
       if (path.endsWith('.html') && typeof f.content === 'string' && f.content.includes(`href="${path.replace(/\.html$/, '')}/`)) {
         const root = `${project.id}-${path.replace(/\.html$/, '')}-${locale}`;

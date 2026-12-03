@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import * as T from 'three';
-import {createReferenceProject,analyzeProject,rackCableGroups,findCatalogItem,rackSlotMap,rackDeviceLayout,cableViewRows} from '../../../packages/core/src/index.ts';
+import {createGpuExampleProject,createReferenceProject,analyzeProject,rackCableGroups,findCatalogItem,rackSlotMap,rackDeviceLayout,cableViewRows} from '../../../packages/core/src/index.ts';
 import {physicalRackJackets,physicalJacketKey} from '../../web/src/viewer/physicalRackJackets.ts';
 import {physicalJacketPath,physicalJacketLead,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
@@ -123,6 +123,27 @@ it('gives each GPU cage a distinct service shelf with connected ends and separat
  expect(shelves.size).toBe(jackets.length);expect([...shelves.values()].every(shelf=>shelf.length===1)).toBe(true);
  const separation=auditCableClearance(jackets.map(j=>({key:j.key,rackId:j.group.rackId,radiusM:j.radiusM,path:pathFor(j)})),{curveStepM:.0015,toleranceM:0});
  expect(separation.jackets).toBe(jackets.length);expect(separation.witnesses).toEqual([]);expect(separation.sampledSeparationPass).toBe(true);
+});
+
+it('packs GPU scale-out leads in two columns at the front corners without moving their plugs',()=>{
+ const sample=createGpuExampleProject('mi355x',512),rack=sample.equipment.find(e=>e.tag==='SU01-A-01')!;
+ const view=rackCableGroups(sample,analyzeProject(sample),rack.hallId,{rackIds:[rack.id],detail:true});
+ const leads=[...physicalRackJackets(sample,view.groups).values()].filter(j=>j.group.fabricKey==='scale-out');
+ expect(leads).toHaveLength(64);
+ const angle=rack.rotationDeg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+ for(const side of [-1,1]){
+  const frontDepths=new Set<string>();
+  const bundle=leads.filter(j=>Math.sign(c*(j.points[3].x-rack.position.x)+s*(j.points[3].y-rack.position.y))===side);
+  expect(bundle).toHaveLength(32);
+  for(const lead of bundle){
+   const manager=lead.points[3],depth=-s*(manager.x-rack.position.x)+c*(manager.y-rack.position.y);
+   expect(depth).toBeGreaterThan(.29);
+   frontDepths.add(depth.toFixed(6));
+   expect(physicalJacketLead(lead).getPoint(0).distanceTo(v(lead.group.points[0]))).toBeLessThan(1e-9);
+   expect(lead.managerFits&&lead.roofFits).toBe(true);
+  }
+  expect(frontDepths.size).toBe(bundle.length/2);
+ }
 });
 
 it('reports an overfilled synthetic manager without deleting or shrinking its jackets',()=>{

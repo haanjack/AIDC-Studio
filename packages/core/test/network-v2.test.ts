@@ -115,7 +115,7 @@ describe('network.ts v2 — DDC (DriveNets FSE) and single cable-length model', 
     const so = a.network.fabrics.find((f) => f.name.startsWith('Scale-out'))!;
     expect(so.fabric).toBe('drivenets-fse');
     expect(so.tiers[0].name).toMatch(/NCP/);
-    expect(so.tiers[0].switches).toBe(4 * Math.ceil(1728 / 18)); // 96 NCP per DU
+    expect(so.tiers[0].switches).toBe(4 * Math.ceil(1728 / 18)); // 96 NCP per SU
     expect(so.tiers[1].name).toMatch(/NCF/);
     expect(so.tiers[1].switches).toBe(Math.ceil((384 * 20) / 128)); // beyond AI-4608-800 → extrapolated
     // 384 NCP / 60 NCF exceed the 2-tier FSE cap (256 × 40): flagged, not silently feasible (QA-network-v2 #2)
@@ -133,8 +133,8 @@ describe('network.ts v2 — DDC (DriveNets FSE) and single cable-length model', 
   it('cableLengthM routes along the tray graph when project.trays exists and falls back to Manhattan otherwise', () => {
     const p: Project = { ...ref(), trays: undefined }; // the layout engine may already emit trays — start from the Manhattan model
     const ctx = buildContext(p);
-    const a = ctx.placed.find((x) => x.e.tag === 'DU01-A-01')!;
-    const b = ctx.placed.find((x) => x.e.tag === 'DU02-B-12')!;
+    const a = ctx.placed.find((x) => x.e.tag === 'SU01-A-01')!;
+    const b = ctx.placed.find((x) => x.e.tag === 'SU02-B-12')!;
     const manhattanLen = cableLengthM(p, a, b);
     expect(manhattanLen).toBeGreaterThan(0);
     expect(manhattanLen % 0.5).toBe(0);

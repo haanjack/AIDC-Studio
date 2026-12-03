@@ -2,6 +2,7 @@ import {findCatalogItem,interpCurve} from '../catalog/catalog.ts';
 import {buildHallPipes,TCS_FLUIDS} from '../layout/pipes.ts';
 import {rowGroupsFromEquipment} from '../layout/rows.ts';
 import {cduWorldPorts} from '../layout/cduPorts.ts';
+import {planRackCoolantNetwork} from '../layout/rackCoolantConnections.ts';
 import type {EquipmentInstance,PipeNetwork,Project,Vec3} from '../model/types.ts';
 import type {HydraulicEdge,HydraulicFluid,HydraulicGraph,HydraulicSettings} from './types.ts';
 export const DEFAULT_HYDRAULIC_SETTINGS:Required<HydraulicSettings>={fluid:'treated-water',viscosityMPaS:.8,roughnessMM:.015,headerDnMM:0,branchDnMM:0,rackDpKPa:40,minorLossK:2,pumpSpeedPct:40,pumpEfficiency:.65,shutoffRatio:1.33,offlineCduIds:[],closedRackIds:[]};
@@ -25,16 +26,24 @@ export function rackReference(project:Project,equipmentId:string,fluid:Hydraulic
 const length=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 export function buildHydraulicGraph(project:Project,hallId:string,settings:Required<HydraulicSettings>):{graph:HydraulicGraph;network:PipeNetwork;unmappedRackIds:string[]} {
  const hall=project.halls.find(h=>h.id===hallId);if(!hall)throw new Error('Unknown hydraulic hall');
- const equipment=project.equipment.filter(e=>e.hallId===hallId),rows=rowGroupsFromEquipment(hallId,equipment),network=buildHallPipes(project,hall,rows),fluid=hydraulicFluid(settings);
+ const equipment=project.equipment.filter(e=>e.hallId===hallId),rows=rowGroupsFromEquipment(hallId,equipment),fluid=hydraulicFluid(settings);
+ const base=buildHallPipes(project,hall,rows);
+ const network=hall.tcsRouting?.mode==='direct-hose'?planRackCoolantNetwork(project,undefined,base):base;
+ if(network.rackConnections?.length){
+  const handoffs=new Map(network.rackConnections.map(connection=>[connection.branchRunId,connection.points.slice(1)]));
+  for(const run of network.runs)if(run.medium==='hose'&&handoffs.has(run.id))run.points=[...run.points,...handoffs.get(run.id)!];
+ }
  const parent=new Map<string,string>();const root=(id:string):string=>{if(!parent.has(id))parent.set(id,id);const p=parent.get(id)!;if(p===id)return id;const r=root(p);parent.set(id,r);return r;};
  for(const run of network.runs)for(const id of run.cduIds)parent.set(root(id),root(run.cduIds[0]));
  const graph:HydraulicGraph={nodes:[],edges:[]},keys=new Map<string,number>(),nodeGroup:string[]=[];
  const group=(run:PipeNetwork['runs'][number])=>run.cduIds.length?root(run.cduIds[0]):`unserved:${run.podId??run.id}`;
  const node=(p:Vec3,g:string,system:string)=>{const key=`${g}|${system}|${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;let index=keys.get(key);if(index===undefined){index=graph.nodes.length;keys.set(key,index);graph.nodes.push({id:key,position:p});nodeGroup.push(`${g}|${system}`);}return index;};
- for(const run of network.runs)for(const p of run.points)node(p,group(run),run.system);
+ const sharedRuns=network.runs.filter(run=>run.medium!=='hose');
+ const hoseGroup=(run:PipeNetwork['runs'][number])=>JSON.stringify([group(run),run.id]);
+ for(const run of sharedRuns)for(const p of run.points)node(p,group(run),run.system);
  const grouped=new Map<string,number[]>();nodeGroup.forEach((g,i)=>grouped.set(g,[...(grouped.get(g)??[]),i]));
  const duplicate=new Map<string,HydraulicEdge>();
- for(const run of network.runs){
+ for(const run of sharedRuns){
   const g=group(run),dn=run.kind==='branch'?(settings.branchDnMM||run.dnMM):(settings.headerDnMM||run.dnMM);
   run.dnMM=dn;
   for(let i=1;i<run.points.length;i++){
@@ -51,17 +60,38 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
    }
   }
  }
+ // Dedicated hose spans stay separate even where their planned centerlines cross or overlap.
+ for(const run of network.runs.filter(run=>run.medium==='hose')){
+  const dn=settings.branchDnMM||run.dnMM;
+  run.dnMM=dn;
+  let from=node(run.points[0],run.cduPort?hoseGroup(run):group(run),run.system);
+  if(run.cduPort){
+   const feed=node(run.cduPort,group(run),run.system);
+   graph.edges.push({id:`feed:${run.id}`,from:feed,to:from,kind:'pipe',
+    lengthM:length(run.cduPort,run.points[0]),dnMM:dn,minorK:settings.minorLossK});
+  }
+  for(let i=1;i<run.points.length;i++){
+   const span=length(run.points[i-1],run.points[i]);
+   if(span<1e-7)continue;
+   const to=node(run.points[i],hoseGroup(run),run.system);
+   graph.edges.push({id:`hose:${run.id}:${i}`,from,to,kind:'pipe',lengthM:span,dnMM:dn,
+    minorK:settings.minorLossK/Math.max(1,run.points.length-1),runIds:[run.id]});
+   from=to;
+  }
+ }
+ const rackEnd=(run:PipeNetwork['runs'][number])=>node(run.points.at(-1)!,run.medium==='hose'?hoseGroup(run):group(run),run.system);
  const connected=new Set<string>();
  for(const e of equipment){const item=findCatalogItem(e.catalogId);if(!item)continue;
   if((item.cooling?.liquidFraction??0)>0 && item.category.endsWith('-rack')){
    const supply=network.runs.find(r=>r.kind==='branch'&&r.system==='tcs-supply'&&r.equipmentId===e.id),ret=network.runs.find(r=>r.kind==='branch'&&r.system==='tcs-return'&&r.equipmentId===e.id);
    if(!supply||!ret)continue;connected.add(e.id);const ref=rackReference(project,e.id,fluid);
    const declared=Number(item.meta?.rackDpKPa);
-   graph.edges.push({id:`rack:${e.id}`,from:node(supply.points.at(-1)!,group(supply),supply.system),to:node(ret.points.at(-1)!,group(ret),ret.system),kind:'rack',equipmentId:e.id,referenceFlowLpm:ref.referenceFlowLpm,referenceDpKPa:Number.isFinite(declared)&&declared>0?declared:settings.rackDpKPa,disabled:settings.closedRackIds.includes(e.id)});
+   graph.edges.push({id:`rack:${e.id}`,from:rackEnd(supply),to:rackEnd(ret),kind:'rack',equipmentId:e.id,referenceFlowLpm:ref.referenceFlowLpm,referenceDpKPa:Number.isFinite(declared)&&declared>0?declared:settings.rackDpKPa,disabled:settings.closedRackIds.includes(e.id)});
   }else if(item.category==='cdu'&&parent.has(e.id)){
    const ports=cduWorldPorts(e,item.dims,item.cdu?.pipeConnections),sPort=ports.find(p=>p.id==='tcs-supply')!,rPort=ports.find(p=>p.id==='tcs-return')!;
    const connectedAt=(port:typeof sPort)=>network.runs.some(run=>
-    (run.kind==='riser'||run.kind==='drop')&&run.equipmentId===e.id&&run.system===port.id&&length(run.points[0],port.tip)<1e-5);
+    (run.medium==='hose'?run.cduIds[0]===e.id:(run.kind==='riser'||run.kind==='drop')&&run.equipmentId===e.id)&&
+    run.system===port.id&&length(run.cduPort??run.points[0],port.tip)<1e-5);
    const blocked=!connectedAt(sPort)||!connectedAt(rPort);
    const nominalFlow=item.capacity?.liquidFlowLpm??(item.cdu?.ratedKW??item.capacity?.coolingKW??1000)*1.5,head=item.cdu?.availableDpKPa??100;
    const loop=root(e.id);

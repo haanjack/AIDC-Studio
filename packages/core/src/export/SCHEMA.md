@@ -55,7 +55,7 @@ usd (AIDC-generated `usd/…` path | null), nameplateKW, weightKg`.
 ### LayoutEquipment
 ```jsonc
 {
-  "id": "eq-du01-a-01", "tag": "DU01-A-01", "catalogId": "nvidia-gb300-nvl72", "category": "gpu-rack",
+  "id": "eq-du01-a-01", "tag": "SU01-A-01", "catalogId": "nvidia-gb300-nvl72", "category": "gpu-rack",
   "hallId": "hall-a", "podId": "pod-01", "rowId": "pod-01-a", "waveId": "wave-01", "networkRole": null,
   "plan": { "x": 7.55, "y": 4.3, "elevation": 0, "rotationDeg": 180 },
   "transform": {

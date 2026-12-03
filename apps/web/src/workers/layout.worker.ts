@@ -2,7 +2,7 @@
 import { autoSizeHall, resolveCatalog, setActiveCatalog, type AutoSizeRequest, type AutoSizeResult, type CatalogLibrary, type Project } from '@aidc/core';
 
 /**
- * Layout worker (stream T4 #8): runs the engine-verified hall generation (`autoSizeHall`) off the UI thread. A 16-DU hall takes
+ * Layout worker (stream T4 #8): runs the engine-verified hall generation (`autoSizeHall`) off the UI thread. A 16-SU hall takes
  * up to ~9 s, which froze the panel when it ran on the main thread. Same pattern as fit.worker.ts: the worker has its own module
  * instance of core, so the project's effective catalog is activated per job. Cancel = the panel terminates the worker (the
  * posted project is a copy, so nothing is applied).

@@ -69,7 +69,7 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
           {dressing.sleeves && <mesh geometry={dressing.sleeves} material={materials.sleeves} castShadow />}
           {dressing.hardware.map(p=><mesh key={p.kind} geometry={p.geometry} material={materials[p.kind as 'dark'|'optic'|'copper'|'contact']} castShadow />)}
         </group>
-        <mesh position={[0,2.22,-item.dims.d/2-.022]} rotation={[0,Math.PI,0]}><planeGeometry args={[.24,.038]}/><meshBasicMaterial map={rackDeviceLabelTexture(`${row.id}-${String(rack+1).padStart(2,'0')} · REFERENCE`)} toneMapped={false}/></mesh>
+        <mesh position={[0,2.22,-item.dims.d/2-.022]} rotation={[0,Math.PI,0]}><planeGeometry args={[.24,.038]}/><meshBasicMaterial map={rackDeviceLabelTexture(`${row.id}-${String(rack+1).padStart(2,'0')} · REFERENCE`, .24/.038)} toneMapped={false}/></mesh>
       </group>)}
       <group position={[0,REFERENCE_TRAY_HEIGHT_M,trayZ]} name="open-ladder-tray" dispose={null}>{tray.map(p => <mesh key={p.material} geometry={p.geometry} material={materials[p.material]} castShadow receiveShadow />)}</group>
       <group name="wire-basket-elbow" dispose={null}>{basket.map(p => <mesh key={p.material} geometry={p.geometry} material={materials.tray} castShadow receiveShadow />)}</group>

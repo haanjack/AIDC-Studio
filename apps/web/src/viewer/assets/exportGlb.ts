@@ -31,6 +31,10 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
   if (options.interior) root.visible = true;
   const copy = (material: THREE.Material) => { if (!materials.has(material)) materials.set(material, material.clone()); return materials.get(material)!; };
   root.traverse(node => {
+    if (options.interior && node.userData.aidcRackCaption) {
+      node.visible = false;
+      return;
+    }
     if (node.userData.pick) {
       if (node.visible && node instanceof THREE.InstancedMesh) pickEnvelopes.push(node);
       node.visible = false;
@@ -62,6 +66,9 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
       const node=new THREE.Group();node.name=`equipment-envelope-${i}`;
       batch.getMatrixAt(i,node.matrix);node.matrixAutoUpdate=false;
       node.userData={aidcCollision:{size,center,...(batch.userData.equipmentIds?.[i]?{equipmentId:batch.userData.equipmentIds[i]}:{})}};
+      if(options.interior && batch.userData.inspectionSlots?.length){
+        node.userData.aidcRackInspection={rackName:batch.userData.inspectionRackNames[i],slots:batch.userData.inspectionSlots};
+      }
       group.add(node);
     }
     batch.parent.add(group);

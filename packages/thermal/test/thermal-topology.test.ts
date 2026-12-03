@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createNvidiaReferenceProject, fanWallSeed, SEED_INROW_CRV050 } from '../../core/src/index.ts';
 import { buildThermalCase, buildThermalVariant, runThermal, type ThermalOptions, type ThermalResult } from '../src/index.ts';
 
-// Cooling-topology boundary conditions (T4, r2-platform.md §2.3) on the reference hall cropped to DU01 plus the two
+// Cooling-topology boundary conditions (T4, r2-platform.md §2.3) on the reference hall cropped to SU01 plus the two
 // wall CRAHs next to it (0.4 m cells: ~2–4 s per run).
 const { project } = createNvidiaReferenceProject();
 const region = { x: 0, y: 0, w: 21.6, d: 9.6 };
@@ -99,8 +99,8 @@ describe('liquid-to-air sidecars: rack liquid heat rejected to room air', () => 
   const b6: ThermalOptions = { ...base, loadFactor: lf };
   let none: ThermalResult;
   let side: ThermalResult;
-  const coLocated = [idOf('DU01-A-01'), idOf('DU01-A-02')];
-  const cabinetRack = idOf('DU01-B-12');
+  const coLocated = [idOf('SU01-A-01'), idOf('SU01-A-02')];
+  const cabinetRack = idOf('SU01-B-12');
   const sc = {
     rackIds: [...coLocated, cabinetRack],
     airflowPerKW: 10_100 / 3600 / 70,

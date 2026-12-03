@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {CABLE_APPEARANCE,cableVisualKind} from '../../web/src/viewer/cableAppearance.ts';
 it('uses role precedence so RoCE, general Ethernet, storage and management cannot collapse into one color',()=>{
- expect(cableVisualKind('Scale-out · DU01','scale-out','roce-generic-400')).toBe('roce');
+ expect(cableVisualKind('Scale-out · SU01','scale-out','roce-generic-400')).toBe('roce');
  expect(cableVisualKind('Ethernet','oob','roce-generic-400')).toBe('oob');
  expect(cableVisualKind('Front-end · RoCE','frontend','roce-generic-400')).toBe('ethernet');
  expect(cableVisualKind('Storage','storage','roce-generic-400')).toBe('storage');

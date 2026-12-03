@@ -23,7 +23,7 @@ export interface PlanDevice {
   rackTag?: string;
   u?: number;
   podId?: string;
-  /** TIA-606-style device id used by the cable schedule ports (`H1.DU01-B-NET2-U24`) */
+  /** TIA-606-style device id used by the cable schedule ports (`H1.SU01-B-NET2-U24`) */
   tia?: string;
   ports?: number;
   portGbps?: number;

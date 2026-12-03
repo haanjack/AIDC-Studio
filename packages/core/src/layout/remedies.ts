@@ -215,7 +215,7 @@ export function issueRemedy(project: Project, analysis: ProjectAnalysis, issue: 
 
 /**
  * qa-autosize v2 2차: the single-mode preference only removes multimode / AOC choices, so it helps a run only when the cable chooser WITH the
- * preference finds a type that reaches it (16-DU halls offered it for 100G front-end runs past every 100G type: nothing changed and the extra
+ * preference finds a type that reaches it (16-SU halls offered it for 100G front-end runs past every 100G type: nothing changed and the extra
  * optics power broke the fitted budgets).
  */
 function singleModeReaches(project: Project, analysis: ProjectAnalysis, issueId: string): boolean {
@@ -276,7 +276,7 @@ function issueHallPair(project: Project, analysis: ProjectAnalysis, issue: Issue
   if (issue.id.startsWith('site-hall-overlap-') && issue.refs && issue.refs.length >= 2) return [issue.refs[0], issue.refs[1]];
   const m = /^power-elec-room-wall-(.+)$/.exec(issue.id);
   const room = m ? (analysis.power.rooms ?? []).find((r) => r.id === m[1]) : undefined;
-  // QA backlog geometry: by geometry, whatever the recorded conflict — a room pushed onto a CRAH wall (conflict 'crah', 16 DU) reached the
+  // QA backlog geometry: by geometry, whatever the recorded conflict — a room pushed onto a CRAH wall (conflict 'crah', 16 SU) reached the
   // neighbouring hall 20–27 m away and offered no shift
   if (!room) return undefined;
   const hall = project.halls.find((h) => h.id === room.hallId);
@@ -369,7 +369,7 @@ export function fanWallPlan(project: Project, analysis: ProjectAnalysis, hallId:
   const extra = Math.max(0, ch.crahsRequired - Math.ceil(ch.airKW / crah.capacity!.coolingKW! - 1e-9));
   const n = Math.ceil(ch.airKW / fan.capacity!.coolingKW! - 1e-9) + extra;
   // QA backlog geometry: the remedy exists to free a wall for the electrical rooms, so the fan walls must fit the two row-end walls (1 m wall
-  // margin at each end, as the wall-unit placer). 16-DU halls needed more wall than that and the fan walls went back onto all four walls.
+  // margin at each end, as the wall-unit placer). 16-SU halls needed more wall than that and the fan walls went back onto all four walls.
   const orientation = hall.layoutPolicy?.orientation ?? 'x';
   const rowEndLen = orientation === 'x' ? hall.depth : hall.width;
   if (n * fan.dims.w > 2 * Math.max(0, rowEndLen - 2) + 1e-6) return null;
@@ -443,7 +443,7 @@ export function regenerateHall(project: Project, hallId: string): Project {
 
 /**
  * qa-autosize v2 2차 (perturbation suite): regenerating a hall re-sizes its network / services racks for the current project switch, so the
- * hall can draw more than before (Helios 4 DU after a switch change: layout-budget-limited appeared as a NEW error). When the hall budgets
+ * hall can draw more than before (Helios 4 SU after a switch change: layout-budget-limited appeared as a NEW error). When the hall budgets
  * fitted the design before (the auto-size default), they are raised to the regenerated design (never lowered); budgets that were already
  * binding stay as they are (the existing budget issue keeps the shortfall).
  */
@@ -534,7 +534,7 @@ export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
     case 'fan-wall': {
       if (!hall) return project;
       // QA backlog geometry: row-end walls first (the placer adds a wall only when they are full) — the hall's own crahWalls were all four
-      // walls in the 16-DU halls this remedy is offered for, so the rooms never got a free wall
+      // walls in the 16-SU halls this remedy is offered for, so the rooms never got a free wall
       const orientation = hall.layoutPolicy?.orientation ?? 'x';
       const opts: CoolingPlacementOptions = { ...coolingPlacementFor(hall), crahStrategy: 'gallery-fan-wall', crahCatalogId: String(remedy.params.fanId), crahCount: 'auto', crahWalls: rowEndWalls(orientation) };
       const rep = regenerateCoolingReport(project, hall.id, opts);

@@ -134,7 +134,7 @@ describe('cooling topology comparison (T4, r2-platform.md §2.2)', () => {
       expect(post.units, option).toBe(r.units);
       expect(post.installedKW, option).toBeCloseTo(r.installedKW, 6);
       // racks never move
-      for (const e of project.equipment.filter((x) => x.hallId === 'hall-a' && x.tag.startsWith('DU'))) {
+      for (const e of project.equipment.filter((x) => x.hallId === 'hall-a' && x.tag.startsWith('SU'))) {
         const q = placed.equipment.find((x) => x.id === e.id);
         if (q && !/CDU|CRAH/.test(e.tag)) expect(q.position, e.tag).toEqual(e.position);
       }

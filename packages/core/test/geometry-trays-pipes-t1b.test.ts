@@ -142,9 +142,9 @@ describe('T1b §3 derived-pipe routing rule', () => {
   it('pipe clearance audit is clean for REF, Helios-class, RCU, 16-pod and rows-Y halls (was 52 / 52 / 50 / 208 clashes before the rule)', () => {
     const cases: [string, () => { p: Project; hallId: string; a?: ReturnType<typeof analyzeProject> }][] = [
       ['REF', () => ({ p: refHallA(), hallId: 'hall-a' })],
-      ['Helios 4 DU', () => autoSized('std-orw-liquid-sidecar-du', 'amd-helios-mi455x', 4)],
-      ['RCU 4 DU', () => autoSized('rcu-row', undefined, 4)],
-      ['16 DU', () => autoSized('rack-scale-liquid-du', undefined, 16)],
+      ['Helios 4 SU', () => autoSized('std-orw-liquid-sidecar-du', 'amd-helios-mi455x', 4)],
+      ['RCU 4 SU', () => autoSized('rcu-row', undefined, 4)],
+      ['16 SU', () => autoSized('rack-scale-liquid-du', undefined, 16)],
     ];
     for (const [name, mk] of cases) {
       const { p, hallId, a } = mk();

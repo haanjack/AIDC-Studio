@@ -16,7 +16,27 @@ export function infrastructureReview(prims:HallPrims|null,project?:Project){
    ...(p.rowId?{rowId:p.rowId}:{}),...(p.podId?{podId:p.podId}:{}),
    a:{...p.a},b:{...p.b},envelope:primAabb(p),meta:{...p.meta}}));
  const hall=project?.halls.find(h=>h.id===prims.hallId);
+ const rackConnections=prims.pipes?.rackConnections??[];
+ const cooledRackIds=new Set([
+  ...rackConnections.map(connection=>connection.equipmentId),
+  ...(prims.pipes?.runs??[]).flatMap(run=>run.medium==='hose'&&run.equipmentId?[run.equipmentId]:[]),
+ ]);
+ const coolingUnits=new Map<string,{id:string;label:string;rackIds:string[]}>();
  if(project&&hall){
+  const unitPlans=new Map(project.scalableUnits?.filter(plan=>plan.hallId===hall.id).map(plan=>[plan.id,plan]));
+  for(const rack of project.equipment){
+   if(rack.hallId!==hall.id||!cooledRackIds.has(rack.id))continue;
+   const definition=unitPlans.get(String(rack.meta?.suDefinitionId??''));
+   const instance=rack.meta?.suInstance;
+   const tag=rack.tag?.match(/^(.*?)SU\d+(?=-)/)?.[0];
+   const explicit=definition&&typeof instance==='number'&&Number.isInteger(instance)&&instance>0;
+   const unit=explicit?{id:`instance:${definition.id}:${instance}`,label:`${definition.name||'SU'} · ${instance}`}
+    : rack.podId&&tag?{id:`layout:${rack.podId}`,label:tag}:undefined;
+   if(!unit)continue;
+   const group=coolingUnits.get(unit.id)??{...unit,rackIds:[]};
+   group.rackIds.push(rack.id);
+   coolingUnits.set(unit.id,group);
+  }
   const catalog=resolveCatalog(project),placed=project.equipment.filter(e=>e.hallId===hall.id).flatMap(e=>{const item=catalog.items.get(e.catalogId);return item&&item.category!=='switch'?[{e,item,hall}]:[];});
   for(const p of placed)for(const [i,zone] of clearanceZones(p).entries()){
    const low=p.e.elevation??0,high=low+p.item.dims.h;
@@ -33,7 +53,8 @@ export function infrastructureReview(prims:HallPrims|null,project?:Project){
   basis:'planning-primitives-not-installed-system',
   items,
   pipeRuns:structuredClone(prims.pipes?.runs??[]),fittings:structuredClone(prims.pipes?.fittings??[]),
-  rackConnections:structuredClone(prims.pipes?.rackConnections??[]),
+  rackConnections:structuredClone(rackConnections),
+  coolingUnits:[...coolingUnits.values()],
   limits:{pipeSizing:'planning-estimate',rackManifoldHandoff:'not-verified',cablePopulation:'representative-samples',supportRatings:'not-verified'},
  };
 }

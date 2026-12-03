@@ -81,7 +81,7 @@ export function View2DTools() {
     const existing = hallCuts.find((c) => c.kind === 'pod-transverse' && c.anchorId === selectedEquipment.id);
     const cut = existing ?? v.addCut(input);
     if (v.activeCutId !== cut.id) v.set({ activeCutId: cut.id });
-    // Selecting a rack in the 3D half of Split intentionally opens its DU/SU transverse cut.
+    // Selecting a rack in the 3D half of Split intentionally opens its SU/SU transverse cut.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [space, selectedEquipment?.id, hallId]);
 

@@ -332,7 +332,7 @@ export function accessPlacementImpacts(before: Project, after: Project, analysis
  * small, else the report and the analysis of the written project.
  *
  * qa-autosize v2 2차: the grid chooser measures reach on rack positions (Manhattan × route factor); the analysis routes cables along the
- * generated trays, which can be longer (single-build GB200 DU 16: services-row trays joined the pod trays only at the far end, 109 m).
+ * generated trays, which can be longer (single-build GB200 SU 16: services-row trays joined the pod trays only at the far end, 109 m).
  * When the written hall still has a run beyond reach, the chooser's next grids are generated on a copy of the untouched project and the
  * first without one (else the fewest) is kept — deterministic, at most REACH_GRID_RETRIES extra generations, only in that case.
  */

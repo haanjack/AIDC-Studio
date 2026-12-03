@@ -114,6 +114,7 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
   if (!opts.withLayout) {
     delete hall.mixedScalableUnitLayout;
     delete hall.installedSuFabrics;
+    if (hall.tcsRouting) hall.tcsRouting.rackCdus = {};
     hall.keepouts = structuredClone(src.keepouts);
     return { project: out, hallId: id };
   }
@@ -141,6 +142,10 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
     return c;
   });
   out.equipment = [...project.equipment, ...newEq];
+  if (hall.tcsRouting) {
+    hall.tcsRouting.rackCdus = Object.fromEntries(Object.entries(hall.tcsRouting.rackCdus ?? {}).flatMap(([rack, cdu]) =>
+      eqMap.has(rack) && eqMap.has(cdu) ? [[eqMap.get(rack)!, eqMap.get(cdu)!]] : []));
+  }
   const takenC = new Set(project.containments.map((c) => c.id));
   out.containments = [
     ...project.containments,

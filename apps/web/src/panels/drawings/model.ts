@@ -1,5 +1,5 @@
 // r4 stream D — pure helpers of the two-column Drawings panel (no React, no DOM, no core runtime import, so the node
-// vitest run can import them): series / hall / DU grouping with F·R pairing, Hangul-normalised search, fit-page math from
+// vitest run can import them): series / hall / SU grouping with F·R pairing, Hangul-normalised search, fit-page math from
 // sheet.paper, selection by id with nearest-sibling fallback, an LRU for built sheets and the panel-width breakpoints.
 // Spec: docs/research/r4-2d-drawings-spec.md §3.1, docs/research/r4-ux-2d.md Part A.
 import type { DrawingSheetMeta } from '@aidc/core';
@@ -88,7 +88,7 @@ export function screenScale(scale: string | undefined, z: number): string | null
   return `1:${den >= 100 ? Math.round(den / 10) * 10 : Math.round(den)}`;
 }
 
-// ───────────── series · hall · DU grouping ─────────────
+// ───────────── series · hall · SU grouping ─────────────
 
 export type SeriesId = '000' | '100' | '200' | '300' | '400' | '500' | '600' | '900';
 export const SERIES_ORDER: SeriesId[] = ['000', '100', '200', '300', '400', '500', '600', '900'];
@@ -101,10 +101,10 @@ export function seriesOf(meta: Pick<DrawingSheetMeta, 'number'>): SeriesId {
 }
 /** hall of a sheet (listed hallId, else the rack-row group hall) */
 export const hallOf = (m: DrawingSheetMeta): string | undefined => m.hallId ?? m.group?.hallId;
-/** DU / row-group key: rack-row group key, else a 'DUnn' token in the sheet number (121-DU03, 411-H1-DU03) */
+/** SU / row-group key: rack-row group key, else a 'SUnn' token in the sheet number (121-SU03, 411-H1-SU03) */
 export function duOf(m: DrawingSheetMeta): string | undefined {
   if (m.group && m.group.zone !== 'type') return m.group.groupKey ?? m.group.podId;
-  const tok = /(?:^|-)(DU\d+)(?:-|$)/.exec(m.number);
+  const tok = /(?:^|-)(SU\d+)(?:-|$)/.exec(m.number);
   return tok?.[1];
 }
 /** F / R face of a rack-row sheet */
@@ -113,7 +113,7 @@ export function faceOf(m: DrawingSheetMeta): 'F' | 'R' | undefined {
   if (m.group?.face === 'rear') return 'R';
   return undefined;
 }
-/** row id shared by the F and R sheet of one rack row segment ('2-DU01-A-F' → '2-DU01-A') */
+/** row id shared by the F and R sheet of one rack row segment ('2-SU01-A-F' → '2-SU01-A') */
 export function pairKey(m: DrawingSheetMeta): string {
   const f = faceOf(m);
   return f ? m.number.replace(/-[FR](?=$|\.)/, '') : m.number;
@@ -180,7 +180,7 @@ export interface ListRowGroup {
   key: string;
   depth: number;
   level: 'series' | 'hall' | 'du';
-  /** series id, hall id or DU key */
+  /** series id, hall id or SU key */
   value: string;
   count: number;
   expanded: boolean;
@@ -196,7 +196,7 @@ export interface TreeNode {
   ids: string[];
 }
 
-/** group key of a sheet (series / hall / DU path) — the "sibling" scope of the selection fallback */
+/** group key of a sheet (series / hall / SU path) — the "sibling" scope of the selection fallback */
 export function groupPath(m: DrawingSheetMeta, multiHall: boolean): string {
   const s = seriesOf(m);
   const h = multiHall ? hallOf(m) ?? '' : '';
@@ -227,7 +227,7 @@ function pairRows(sheets: DrawingSheetMeta[], depth: number, face: FaceFilter): 
 }
 
 /**
- * Build the grouped tree: series → hall (only when the sheets span more than one hall) → DU (only when a DU bucket holds
+ * Build the grouped tree: series → hall (only when the sheets span more than one hall) → SU (only when a SU bucket holds
  * at least two list rows). F / R sheets of one row segment share one list row.
  */
 export function buildTree(sheets: readonly DrawingSheetMeta[], face: FaceFilter = 'both'): { nodes: TreeNode[]; multiHall: boolean } {
@@ -327,7 +327,7 @@ export function pathTo(nodes: TreeNode[], id: string): string[] {
   return out;
 }
 
-/** default open state: series with ≤ 24 sheets, every hall node, DU nodes closed */
+/** default open state: series with ≤ 24 sheets, every hall node, SU nodes closed */
 export function defaultOpen(level: 'series' | 'hall' | 'du', count: number): boolean {
   if (level === 'series') return count <= 24;
   return level === 'hall';
@@ -342,8 +342,8 @@ export interface SelectionResult {
 }
 
 /**
- * Keep the selection by sheet id. When the id disappears (a DU removed, a filter change), pick the nearest remaining sheet
- * of the same group (series · hall · DU), in previous-list distance order; then the nearest of the same series; then the
+ * Keep the selection by sheet id. When the id disappears (a SU removed, a filter change), pick the nearest remaining sheet
+ * of the same group (series · hall · SU), in previous-list distance order; then the nearest of the same series; then the
  * first sheet of `next`.
  */
 export function resolveSelection(prev: readonly DrawingSheetMeta[], next: readonly DrawingSheetMeta[], selectedId: string | null): SelectionResult {
@@ -367,7 +367,7 @@ export function resolveSelection(prev: readonly DrawingSheetMeta[], next: readon
   };
   const sib = byDistance((m) => groupPath(m, multiHall) === gp) ?? next.find((m) => groupPath(m, multiHall) === gp);
   if (sib) return { id: sib.id, reason: 'sibling' };
-  // same series and the same sort of sheet first (a removed DU's rack-row sheet → another DU's rack-row sheet, not the 201 type sheet)
+  // same series and the same sort of sheet first (a removed SU's rack-row sheet → another SU's rack-row sheet, not the 201 type sheet)
   const like = (m: DrawingSheetMeta) => seriesOf(m) === series && m.kind === was.kind && !!duOf(m) === !!duOf(was) && !!faceOf(m) === !!faceOf(was);
   const kin = byDistance(like) ?? next.find(like);
   if (kin) return { id: kin.id, reason: 'series' };
@@ -459,7 +459,7 @@ export function parseFilters(raw: string | null): SheetFilters {
     return {
       series: typeof o.series === 'string' && (o.series === 'all' || SERIES_ORDER.includes(o.series as SeriesId)) ? (o.series as SheetFilters['series']) : 'all',
       hall: typeof o.hall === 'string' ? o.hall : 'all',
-      du: typeof o.du === 'string' ? o.du : 'all',
+      du: typeof o.du === 'string' ? o.du.replace(/^DU(?=\d+$)/, 'SU') : 'all',
       face: o.face === 'F' || o.face === 'R' ? o.face : 'both',
       q: typeof o.q === 'string' ? o.q.slice(0, 80) : '',
     };

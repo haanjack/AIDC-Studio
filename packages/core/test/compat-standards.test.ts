@@ -27,6 +27,7 @@ import {
   LEGACY_KEYS,
   neutralRackClass,
   rackFormFromMeta,
+  scalableUnitTag,
   upgradeProject,
   type Project,
   type ProjectAnalysis,
@@ -57,7 +58,7 @@ function fingerprint(a: ProjectAnalysis) {
   const { generatedAt: _g, issues, ...rest } = a;
   void _g;
   return {
-    rest: JSON.stringify(rest),
+    rest: JSON.stringify(rest, (_key,value) => typeof value === 'string' ? value.replace(/\bDU(?=\d+)/g,'SU') : value),
     issues: issues
       .filter((i) => i.severity !== 'info')
       .map((i) => `${i.severity}|${i.id}|${(i as { equipmentIds?: string[] }).equipmentIds?.join(',') ?? ''}`)
@@ -92,6 +93,11 @@ describe('compat: stored projects (read-only copies of data/projects)', () => {
     expect(upRest).toEqual({
       ...rawRest,
       name: rawRest.name === 'NVIDIA reference' ? 'GB300 NVL72 cluster' : rawRest.name,
+      equipment: rawRest.equipment.map(e=>({
+        ...e,
+        tag:scalableUnitTag(e.tag),
+        ...(typeof e.meta?.rcu==='string'?{meta:{...e.meta,rcu:scalableUnitTag(e.meta.rcu)}}:{}),
+      })),
     });
     // listed change (QA ui-wording): the unedited retired seed note becomes the neutral seed note; every other note is untouched
     expect(upNotes).toEqual(rawNotes.map((n) => canonicalSeedNote(n)));

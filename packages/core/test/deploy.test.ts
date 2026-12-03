@@ -146,7 +146,7 @@ describe('deployment bundle — files (HTML + CSV, no Markdown)', () => {
       const paths = files.map((f) => f.path);
       expect(paths).toEqual([
         'bom-by-wave.csv', 'bom-by-wave.html', 'rack-plan.csv', 'rack-plan.html',
-        // D2 (DECISIONS-v2-2 §D): per-DU rack elevations added to the deploy bundle
+        // D2 (DECISIONS-v2-2 §D): per-SU rack elevations added to the deploy bundle
         'rack-elevations.html', 'rack-contents.csv', 'rack-summary.csv', 'cable-schedule.csv', 'cable-schedule.html', 'topology.dot',
         'ip-plan.csv', 'ip-plan.html', ...IP_PLAN_SECTIONS.map((s) => `ip-plan/${s}.csv`), 'switch-inventory.csv', 'README.html',
       ]);
@@ -214,7 +214,7 @@ describe('deployment bundle — files (HTML + CSV, no Markdown)', () => {
     // r4 (spec §4.2 item 2): the deploy bundle requests the new sheet kinds explicitly under drawings/ (the 'drawings' export is unchanged)
     const sheets = deploy.filter((p) => p.startsWith('drawings/'));
     expect(sheets.every((p) => p.endsWith('.svg'))).toBe(true);
-    for (const num of ['001-', '002-', '101-', '111-', '121-DU01-', '301-H1-T01-', '302-H1-L01-', '311-H1-C1-', '411-DU01-', '601-H1-', '611-H1-']) expect(sheets.some((p) => p.startsWith(`drawings/${num}`)), num).toBe(true);
+    for (const num of ['001-', '002-', '101-', '111-', '121-SU01-', '301-H1-T01-', '302-H1-L01-', '311-H1-C1-', '411-SU01-', '601-H1-', '611-H1-']) expect(sheets.some((p) => p.startsWith(`drawings/${num}`)), num).toBe(true);
     expect(sheets.some((p) => p.includes('200-rack-elevations') || /^drawings\/[24]0\d-/.test(p))).toBe(false);
     expect(new Set(sheets).size).toBe(sheets.length);
     expect(Object.keys(buildExportFiles(project, a, 'drawings')).some((p) => /^(111|121|30[12]|311|411|60\d|611|00\d)-/.test(p))).toBe(false);

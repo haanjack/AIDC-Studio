@@ -47,7 +47,7 @@ const S = {
   levels: { en: 'Service levels', ko: '설비 레벨' },
   stack: { en: 'stack order', ko: '적층 순서' },
   noteEstimate: { en: 'Pipe routes and sizes are estimates (derived); tray tiers T1 row / T2 main — explicit tiers and T3 emission pending (P1).', ko: '배관 경로·규격은 추정값(파생)입니다. 트레이 단: T1 열 / T2 메인 — 명시적 단 및 T3 생성 예정 (P1).' },
-  noteTags: { en: 'Busway tag BW-<side>-<DU>-<row> · circuits · source switchboard; tap-off tags <position>-<side>.', ko: '버스웨이 태그 BW-<계통>-<DU>-<열> · 회로 · 급전 배전반; 탭오프 태그 <위치>-<계통>.' },
+  noteTags: { en: 'Busway tag BW-<side>-<SU>-<row> · circuits · source switchboard; tap-off tags <position>-<side>.', ko: '버스웨이 태그 BW-<계통>-<SU>-<열> · 회로 · 급전 배전반; 탭오프 태그 <위치>-<계통>.' },
   noteGhost: { en: 'Racks and CRAH are drawn ghosted for reference; CDUs below the services.', ko: '랙과 CRAH는 참고용으로 흐리게, CDU는 설비 아래에 표시합니다.' },
   noteUnsleeved: { en: '{n} feeder crossing(s) of the hall wall without a declared sleeve (red ×).', ko: '선언된 슬리브 없이 홀 벽을 지나는 피더 {n}곳 (빨간 ×).' },
   noteSleevesOk: { en: 'Every feeder crossing of the hall wall lies inside a declared sleeve.', ko: '홀 벽을 지나는 모든 피더가 선언된 슬리브 안에 있습니다.' },
@@ -324,7 +324,7 @@ export function drawServicesPlan(ctx: SheetContext, hall: Hall, meta: SheetMeta)
   for (const p of hp.prims) {
     if (p.emitter !== 'unit' || p.meta?.category !== 'cdu' || !p.tag) continue;
     const r = vpBox(vp, rectOf(p));
-    const short = p.tag.replace(/^DU\d+-/, '');
+    const short = p.tag.replace(/^SU\d+-/, '');
     const et = equipmentTag(r, short);
     if (et.box && culler.tryPlace(et.box)) labels.push(et.svg);
   }

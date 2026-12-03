@@ -3,7 +3,7 @@
   "name": "NVIDIA reference",
   "legacyName": "Reference AI Factory — GB300 NVL72",
   "id": "ref-gb300-hall",
-  "projectSha": "406535a012b83cf626eb9e8f8bb50da87a57d05eb161308ecdb451743e2e77b0",
+  "projectSha": "0a975c871dcee2b7d432da622c5ad5b225fc2b3b4981fe039293fac65dc91cc5",
   "pods": 6,
   "equipment": 157,
   "gpus": 6912,

@@ -1,7 +1,7 @@
 // Shared rack U-map resolver (area D2, DECISIONS-v2-2 §D "랙 입면도").
 //
 // ONE function decides where every device sits in a rack. drawings/elevation.ts (rackUMap), deploy/rackplan.ts
-// (umapFor), engines/links.ts (nodeU / buildSwitchUnits → cable-schedule fromU/toU) and the per-DU rack elevation
+// (umapFor), engines/links.ts (nodeU / buildSwitchUnits → cable-schedule fromU/toU) and the per-SU rack elevation
 // sheets + CSVs are views over `rackSlotMap`. Precedence:
 //   1. composer `meta.umap` (explicit U, source 'user')
 //   2. public rack composition: NVIDIA NVL72 class = NVIDIA DGX GB rack scale systems user guide, Hardware

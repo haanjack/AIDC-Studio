@@ -9,7 +9,7 @@ export interface ReferenceOptions {
   pods?: number;
   gpuRackCatalogId?: string;
   name?: string;
-  /** GPU racks per row (default 12, reference deployment unit) */
+  /** GPU racks per row (default 12, reference scalable unit) */
   racksPerRow?: number;
   /** pod columns across the row axis (default 1) */
   columns?: number;
@@ -254,7 +254,7 @@ export function createReferenceProject(opts: ReferenceOptions = {}): { project: 
         section: 'overview',
         title: '설계 기준',
         body:
-          `- 배치 단위(DU)는 표준 템플릿 "${tpl.name}"을 따른다: 2열 × 12랙, 고온 통로 격리, 냉통로 ${corridors.coldAisleM} m · 고온 통로 ${corridors.hotAisleM} m(시설 사전점검 기준의 최소값), DU 피치는 랙 깊이 1068 mm와 통로 폭에서 계산.\n` +
+          `- 확장 단위(SU)는 표준 템플릿 "${tpl.name}"을 따른다: 2열 × 12랙, 고온 통로 격리, 냉통로 ${corridors.coldAisleM} m · 고온 통로 ${corridors.hotAisleM} m(시설 사전점검 기준의 최소값), SU 피치는 랙 깊이 1068 mm와 통로 폭에서 계산.\n` +
           '- 랙: 고전력 21인치 OU 랙(프레임 구현 하나로 풋프린트·정격 통일: 600 × 1068 mm, 44 OU, 페이로드 1400 kg, IT 선반 세트당 80 kg) + 제네릭 8모듈 DLC 노드 5대(모듈 1000 W 상한, 노드 6 OU·자체 레일). 랙당 ≈53 kW(추정)로 33 kW 셸프 3대 N+1 한도 82.5 kW 이하.\n' +
           `- 냉각: 행 액체-액체 CDU(L-LCDU 정격 기준 5 K), 노드당 블라인드메이트 커넥터 2쌍, PG25, FWS 30 °C / TCS 35 °C. 랙 매니폴드 설계 압력 ${NEUTRAL_REFERENCE_FACILITY.tcsManifoldPsig} psig(행 감압 스테이션 가정, 추정).\n` +
           `- 전력: 415 V 버스웨이, 랙 내 BBU 셸프, 발전기 부하 인수 시간 ${NEUTRAL_REFERENCE_FACILITY.generatorAcceptanceS} s(추정 입력).\n` +

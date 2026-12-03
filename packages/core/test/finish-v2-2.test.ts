@@ -73,7 +73,7 @@ describe('rack elevations (QA rack-elevations M1–M6)', () => {
   });
 
   it('M2: run labels start with the U range and keep kW; the model moves to a second line', () => {
-    const sheet = generateDrawings(ref, refAnalysis, { rackRows: ['DU01'], locale: 'en' }).find((s) => /2-DU01-A-F/.test(s.svg))!;
+    const sheet = generateDrawings(ref, refAnalysis, { rackRows: ['SU01'], locale: 'en' }).find((s) => /2-SU01-A-F/.test(s.svg))!;
     expect(sheet).toBeDefined();
     expect(sheet.svg).toContain('U29–38 · 10 × CT · ');
     expect(sheet.svg).not.toContain('Comput…');
@@ -81,9 +81,9 @@ describe('rack elevations (QA rack-elevations M1–M6)', () => {
 
   it('M4: the drawings export marks cabled switch ports (cable schedule passed)', () => {
     const files = buildExportFiles(ref, refAnalysis, 'drawings');
-    const key = Object.keys(files).find((k) => /2-DU01-A-F/.test(k))!;
-    const withSchedule = generateDrawings(ref, refAnalysis, { rackRows: 'all', cableSchedule: buildCableSchedule(ref, refAnalysis) }).find((s) => /2-DU01-A-F/.test(s.svg))!.svg;
-    const without = generateDrawings(ref, refAnalysis, { rackRows: 'all' }).find((s) => /2-DU01-A-F/.test(s.svg))!.svg;
+    const key = Object.keys(files).find((k) => /2-SU01-A-F/.test(k))!;
+    const withSchedule = generateDrawings(ref, refAnalysis, { rackRows: 'all', cableSchedule: buildCableSchedule(ref, refAnalysis) }).find((s) => /2-SU01-A-F/.test(s.svg))!.svg;
+    const without = generateDrawings(ref, refAnalysis, { rackRows: 'all' }).find((s) => /2-SU01-A-F/.test(s.svg))!.svg;
     expect(files[key]).toBe(withSchedule);
     expect(withSchedule).not.toBe(without);
   });
@@ -136,7 +136,7 @@ describe('templates × compute slots (QA templates majors)', () => {
     const a = analyzeProject(p);
     const primary = p.equipment.filter((e) => e.catalogId === 'amd-mi355x-air-2x').reduce((s, e) => s + (findCatalogItem(e.catalogId)?.compute?.gpus ?? 0), 0);
     expect(a.summary.gpus).toBe(primary);
-    // The inference workload may be capacity-limited on this small two-DU plan; NPU racks still must not inflate its GPU allocation.
+    // The inference workload may be capacity-limited on this small two-SU plan; NPU racks still must not inflate its GPU allocation.
     expect(a.workloads.find((w) => w.workloadId === 'wl-infer-moe')!.gpus).toBe(Math.floor(primary * 0.2));
   });
 
@@ -164,7 +164,7 @@ describe('templates × compute slots (QA templates majors)', () => {
     expect(rackSlotMap(getCatalogItem('nvidia-gb300-nvl72'), undefined, findCatalogItem).slots.some((s) => s.category === 'scaleup-switch-tray')).toBe(true);
   });
 
-  it('#4: a liquid NPU in a heterogeneous custom DU gets CDUs', () => {
+  it('#4: a liquid NPU in a heterogeneous custom SU gets CDUs', () => {
     const { p } = generate('custom', 2, { accelerators: [{ slotId: 'npu', catalogId: 'cerebras-cs3-2x', racksPerDu: 2 }] });
     expect(p.equipment.filter((e) => findCatalogItem(e.catalogId)?.category === 'cdu').length).toBeGreaterThan(0);
     const a = analyzeProject(p);

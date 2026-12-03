@@ -52,7 +52,7 @@ describe('links.ts — per-cable schedule', () => {
   it('ids, labels, U positions and waves follow the documented scheme', () => {
     const r = rows.find((x) => x.tier === 'endpoint-leaf' && x.fabricKey === 'scale-out')!;
     expect(r.cableId).toMatch(/^IB-H1-\d{6}$/); // InfiniBand XDR reference
-    expect(r.fromPort).toMatch(/^H1\.DU\d{2}-[AB]-\d{2}-U\d+:N\d{2}:be\d+$/);
+    expect(r.fromPort).toMatch(/^H1\.SU\d{2}-[AB]-\d{2}-U\d+:N\d{2}:be\d+$/);
     expect(r.toPort).toMatch(/^H1\.[\w-]+-U\d+:P\d+$/);
     expect(r.labelA.startsWith(`${r.cableId} BSN `)).toBe(true);
     expect(r.labelA).toContain(`THIS ${r.fromPort} | FAR ${r.toPort}`);

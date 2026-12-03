@@ -27,7 +27,7 @@ export interface DrawingOptions {
   thermal?: ThermalSnapshot[] | null;
   /** D2: cable-schedule rows for port / cable counts on the rack elevation sheets (default: none) */
   cableSchedule?: CableScheduleRow[];
-  /** D2: per-DU rack row sheets (opt-in) — 'all', 'none' (default when omitted), or DU labels / row-group keys (DU01, SV, NC, XX …) */
+  /** D2: per-SU rack row sheets (opt-in) — 'all', 'none' (default when omitted), or SU labels / row-group keys (SU01, SV, NC, XX …) */
   rackRows?: 'all' | 'none' | string[];
 }
 

@@ -43,7 +43,7 @@ describe('D2 rack elevations', () => {
   const sheets = generateDrawings(project, analysis, { rackRows: 'all' });
   const relev = sheets.filter((s) => s.id.startsWith('relev-'));
 
-  it('sheet count = DUs × rows × sides + services / network-core groups × sides', () => {
+  it('sheet count = SUs × rows × sides + services / network-core groups × sides', () => {
     const duGroups = groups.filter((g) => g.zone === 'du');
     const dus = new Set(duGroups.map((g) => g.du));
     const rowsPerDu = Math.max(...[...dus].map((d) => duGroups.filter((g) => g.du === d).length));
@@ -55,8 +55,8 @@ describe('D2 rack elevations', () => {
     expect(other.length).toBeGreaterThanOrEqual(1);
     expect(relev.length).toBe(segs * 2);
     if (segs === groups.length) expect(relev.length).toBe(dus.size * rowsPerDu * 2 + other.length * 2);
-    expect(relev.map((s) => s.number)).toContain('2-DU01-A-F');
-    expect(relev.map((s) => s.number)).toContain('2-DU01-B-R');
+    expect(relev.map((s) => s.number)).toContain('2-SU01-A-F');
+    expect(relev.map((s) => s.number)).toContain('2-SU01-B-R');
     expect(sheets.map((s) => s.number)).toContain('201'); // rack-type catalogue sheet kept
     // every rack on exactly one front and one rear sheet
     const ids = new Map<string, number>();
@@ -179,14 +179,14 @@ describe('D2 rack elevations', () => {
     expect(contents.every((c) => c.thermal.state === 'none' && c.sensors.every((s) => s.valueC === undefined))).toBe(true);
   });
 
-  it('40-DU performance (synthetic project, no analysis)', () => {
+  it('40-SU performance (synthetic project, no analysis)', () => {
     const big: Project = structuredClone(project);
     const pod1 = project.equipment.filter((e) => e.podId === 'pod-01');
     const span = Math.max(...pod1.map((e) => e.position.y)) - Math.min(...pod1.map((e) => e.position.y)) + 4;
     big.equipment = [];
     for (let k = 0; k < 40; k++) {
       const pid = `pod-${String(k + 1).padStart(2, '0')}`;
-      for (const e of pod1) big.equipment.push({ ...e, id: `${e.id}-k${k}`, podId: pid, rowId: e.rowId?.replace('pod-01', pid), tag: e.tag.replace('DU01', `DU${String(k + 1).padStart(2, '0')}`), position: { ...e.position, y: e.position.y + k * span } });
+      for (const e of pod1) big.equipment.push({ ...e, id: `${e.id}-k${k}`, podId: pid, rowId: e.rowId?.replace('pod-01', pid), tag: e.tag.replace('SU01', `SU${String(k + 1).padStart(2, '0')}`), position: { ...e.position, y: e.position.y + k * span } });
     }
     big.halls = [{ ...big.halls[0], depth: big.halls[0].depth + 40 * span }];
     for (const e of big.equipment) e.hallId = big.halls[0].id;
@@ -197,9 +197,9 @@ describe('D2 rack elevations', () => {
     const t2 = performance.now();
     const docs = rackElevationDeployFiles(big, null, {});
     const t3 = performance.now();
-    console.log(`[D2] 40 DU: ${c.length} racks · contents ${(t1 - t0).toFixed(0)} ms · ${sh.length} sheets ${(t2 - t1).toFixed(0)} ms · docs ${docs.length} files ${(t3 - t2).toFixed(0)} ms (${(docs.reduce((s, f) => s + f.content.length, 0) / 1e6).toFixed(1)} MB)`);
+    console.log(`[D2] 40 SU: ${c.length} racks · contents ${(t1 - t0).toFixed(0)} ms · ${sh.length} sheets ${(t2 - t1).toFixed(0)} ms · docs ${docs.length} files ${(t3 - t2).toFixed(0)} ms (${(docs.reduce((s, f) => s + f.content.length, 0) / 1e6).toFixed(1)} MB)`);
     expect(new Set(c.map((r) => r.rack.du)).size).toBe(40);
-    expect(docs.some((f) => f.path.startsWith('rack-elevations/'))).toBe(true); // > 16 DU → per-DU split
+    expect(docs.some((f) => f.path.startsWith('rack-elevations/'))).toBe(true); // > 16 SU → per-SU split
     expect(t2 - t0).toBeLessThan(60000);
   });
 });

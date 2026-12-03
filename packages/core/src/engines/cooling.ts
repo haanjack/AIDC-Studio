@@ -174,7 +174,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     placedAirflow += hPlacedFlow;
   }
 
-  // CDUs per pod (deployment unit)
+  // CDUs per pod (scalable unit)
   const perPod: NonNullable<CoolingAnalysis['perPod']> = [];
   let cduUnits = 0;
   for (const [pod, items] of ctx.byPod) {

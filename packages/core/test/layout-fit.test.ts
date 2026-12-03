@@ -89,7 +89,7 @@ describe('fitToSpace', () => {
     expect(new Set(draft.containments.map((x) => x.id)).size).toBe(draft.containments.length);
     expect(new Set(draft.trays!.map((x) => x.id)).size).toBe(draft.trays!.length);
     expect(new Set(draft.busways!.map((x) => x.id)).size).toBe(draft.busways!.length);
-    // tags are the generator's own (DU05-…), not prefixed from the hall name
+    // tags are the generator's own (SU05-…), not prefixed from the hall name
     expect(draft.equipment.filter((e) => e.hallId === hallId).every((e) => !/^2-/.test(e.tag))).toBe(true);
     const a = analyzeProject({ ...draft, trays: undefined, busways: undefined });
     expect(a.summary.gpus).toBe(6912 + c.gpus);

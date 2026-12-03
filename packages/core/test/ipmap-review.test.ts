@@ -142,9 +142,9 @@ describe('ipmap.ts — review views (location · rail / fabric · subnet)', () =
     for (const view of [groupIpPlanByLocation(review), groupIpPlanByRail(review), groupIpPlanBySubnet(review)]) checkView(review, view);
   });
 
-  it('filters and search: hall / DU / rack / fabric / rail / device type, IP, CIDR, text; CSV per selection', () => {
+  it('filters and search: hall / SU / rack / fabric / rail / device type, IP, CIDR, text; CSV per selection', () => {
     const review = buildIpReview(sx, sxa, { numberedFabric: true });
-    const rack = review.racks.find((r) => r.tag.startsWith('DU01-A-0'))!;
+    const rack = review.racks.find((r) => r.tag.startsWith('SU01-A-0'))!;
     const inRack = filterIpReview(review, { rackTag: rack.tag });
     expect(inRack.length).toBeGreaterThan(0);
     expect(inRack.every((e) => e.rackTag === rack.tag)).toBe(true);

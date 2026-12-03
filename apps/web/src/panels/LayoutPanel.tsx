@@ -311,7 +311,7 @@ export function LayoutPanel() {
     ...f,
     template: { ...f.template, containment },
   }));
-  /** accelerator slot: '' = off; racks per DU default from the slot rule */
+  /** accelerator slot: '' = off; racks per SU default from the slot rule */
   const setAcc = (slot: ComputeSlot, catalogId: string, racks?: number) =>
     setForm((f) => {
       const list = f.template.accelerators ?? [];
@@ -395,7 +395,7 @@ export function LayoutPanel() {
     notify(t('layout.toast.growth', { growth: t(`layout.growth.${g}`), placement: placementLabel(defaultSpinePlacement(g)), zone: zoneLabel(defaultServicesZone(g)) }), 'info');
   };
 
-  /** Workload panel sizing box → prefill DU count, racks per row and the GPU rack; the pill below shows what was taken. */
+  /** Workload panel sizing box → prefill SU count, racks per row and the GPU rack; the pill below shows what was taken. */
   const appliedSuggestion = useRef<string | null>(null);
   const applySuggestion = (sg: SizingSuggestion) => {
     setMode('grow');

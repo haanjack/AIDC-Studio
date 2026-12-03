@@ -511,7 +511,7 @@ const fits = (l: HallLayout, hall: Hall) => l.requiredWidth <= hall.width + 1e-6
  */
 export function growHallToFit(hall: Hall, opts: HallLayoutOptions, maxIter = 4): HallLayout {
   // fix v2 2차 (QA): remember the caller's size — intermediate iterations can add row-end CRAH units or N/S walls while the hall is
-  // too small, and those extra metres used to stay (DU 37 hall larger than DU 40). Never shrinks below the caller's size.
+  // too small, and those extra metres used to stay (SU 37 hall larger than SU 40). Never shrinks below the caller's size.
   const W0 = hall.width;
   const D0 = hall.depth;
   let layout = generateHallLayout({ ...opts, hall, noCrahLine: true });

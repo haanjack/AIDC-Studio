@@ -5,6 +5,7 @@ extends Node3D
 
 const Contract = preload("res://scripts/fidelity_contract.gd")
 const Batching = preload("res://scripts/fidelity_batching.gd")
+const RackCutaway = preload("res://scripts/fidelity_rack_cutaway.gd")
 const LOD = preload("res://scripts/fidelity_lod.gd")
 const GI = preload("res://scripts/fidelity_gi.gd")
 const Navigation = preload("res://scripts/fidelity_navigation.gd")
@@ -19,6 +20,8 @@ const Antialiasing = preload("res://scripts/fidelity_antialiasing.gd")
 const Textures = preload("res://scripts/fidelity_textures.gd")
 const Infrastructure = preload("res://scripts/fidelity_infrastructure.gd")
 const Appearance = preload("res://scripts/fidelity_appearance.gd")
+const EquipmentFinish = preload("res://scripts/fidelity_equipment_finish.gd")
+const RackInspection = preload("res://scripts/fidelity_rack_inspection.gd")
 const Flow = preload("res://scripts/fidelity_flow.gd")
 const GPUFlow = preload("res://scripts/fidelity_gpu_flow.gd")
 
@@ -47,6 +50,16 @@ var _gpu_ms: Array[float] = []
 var _cpu_ms: Array[float] = []
 var _initial_camera: Dictionary = {}
 var _gi_requested: String = "auto"
+const EFFECT_MODES = ["auto", "on", "off"]
+var _effect_modes: Dictionary = {"ssr": "auto", "ssil": "auto"}
+var _equipment_finish := EquipmentFinish.new()
+var _demo_finish := true
+var _rack_leds := true
+var _rack_interior_lights := false
+var _demo_finish_control: CheckButton
+var _rack_led_control: CheckButton
+var _rack_interior_control: CheckButton
+var _rack_inspection: PanelContainer
 var _gi_subdivisions: int = 128
 var _gi_cache_directory: String = "user://gi-cache"
 var _gi_preparing: bool = false
@@ -137,6 +150,11 @@ func _ready() -> void:
 		elif argument.begins_with("--quality="): profile = argument.trim_prefix("--quality=")
 		elif argument.begins_with("--capture="): _capture_path = argument.trim_prefix("--capture=")
 		elif argument.begins_with("--gi="): _gi_requested = argument.trim_prefix("--gi=")
+		elif argument.begins_with("--ssr="): _effect_modes.ssr = argument.trim_prefix("--ssr=")
+		elif argument.begins_with("--ssil="): _effect_modes.ssil = argument.trim_prefix("--ssil=")
+		elif argument == "--original-finish": _demo_finish = false
+		elif argument == "--rack-leds-off": _rack_leds = false
+		elif argument == "--rack-interior-lights": _rack_interior_lights = true
 		elif argument.begins_with("--gi-subdivisions="): _gi_subdivisions = argument.trim_prefix("--gi-subdivisions=").to_int()
 		elif argument.begins_with("--gi-cache="): _gi_cache_directory = argument.trim_prefix("--gi-cache=")
 		elif argument.begins_with("--light-gain="): _light_gain = argument.trim_prefix("--light-gain=").to_float(); _light_gain_explicit=true
@@ -196,6 +214,8 @@ func _ready() -> void:
 		_failure("Tracer density must be 1000, 4000, 10000 or 20000"); return
 	if _flow_backend not in ["auto","cpu","gpu"]:
 		_failure("Flow backend must be auto, cpu or gpu"); return
+	if _effect_modes.ssr not in EFFECT_MODES or _effect_modes.ssil not in EFFECT_MODES:
+		_failure("SSR and SSIL modes must be auto, on or off"); return
 	_gi_cache_directory = ProjectSettings.globalize_path(_gi_cache_directory)
 	var read: Dictionary = Contract.read_handoff(handoff_path)
 	if not read.ok:
@@ -239,6 +259,8 @@ func _ready() -> void:
 	statistics = _inspect(imported)
 	statistics.equipment_identity_nodes = identities
 	var materials: Array[Material] = state.get_materials()
+	_equipment_finish.bind(read.gltf.get("materials", []), materials)
+	_equipment_finish.apply(_demo_finish, _rack_leds)
 	for source_node: Dictionary in read.gltf.get("nodes", []):
 		var role: String = str(source_node.get("extras", {}).get("aidcCableRole", ""))
 		if role.is_empty() or not source_node.has("mesh"): continue
@@ -281,6 +303,8 @@ func _ready() -> void:
 	var initial_pose: Dictionary = _initial_camera.duplicate(true)
 	if not _view_requested.is_empty(): initial_pose.merge(manifest.review.views[_view_requested],true)
 	_apply_camera(initial_pose)
+	_equipment_finish.configure_interior_lights(imported)
+	_equipment_finish.set_interior_lights(_rack_interior_lights, camera.global_position)
 	world = WorldEnvironment.new(); environment = Environment.new(); world.environment = environment
 	add_child(world)
 	_appearance=Appearance.new();_appearance.configure(imported,manifest.review,_appearance_directory,_capture_path.is_empty())
@@ -533,6 +557,7 @@ func _set_profile(value: String) -> void:
 	if _appearance:_appearance.set_locked(true)
 	if _quality_options: _quality_options.disabled = true
 	if _gi_options: _gi_options.disabled = true
+	_lock_equipment_finish(true)
 	if _light_model_options: _light_model_options.disabled = true
 	profile = value
 	_build_lights(value)
@@ -550,8 +575,8 @@ func _set_profile(value: String) -> void:
 	_display_record = Display.apply(environment,_tone_map,_exposure_ev,RenderingServer.get_current_rendering_method())
 	environment.ssao_enabled = advanced
 	environment.ssao_radius = 0.20; environment.ssao_intensity = 1.4
-	environment.ssil_enabled = high; environment.ssil_radius = 2.0; environment.ssil_intensity = 0.5
-	environment.ssr_enabled = high; environment.ssr_max_steps = 48
+	environment.ssil_enabled = _effect_enabled("ssil", advanced, high); environment.ssil_radius = 2.0; environment.ssil_intensity = 0.5
+	environment.ssr_enabled = _effect_enabled("ssr", advanced, high); environment.ssr_max_steps = 48
 	environment.sdfgi_enabled = effective == "sdfgi"; environment.sdfgi_use_occlusion = true
 	environment.sdfgi_read_sky_light = false
 	environment.sdfgi_bounce_feedback = 0.3; environment.sdfgi_cascades = 4
@@ -559,6 +584,10 @@ func _set_profile(value: String) -> void:
 	var input: Dictionary = GI.descriptor(manifest.scene.sha256, _resolved_lights, _gi_bounds, _gi_subdivisions, Engine.get_version_info())
 	input.asset_texture_signature=_texture_record.signature
 	if _appearance and not _appearance.gi_signature().is_empty():input.room_surface_override=_appearance.gi_signature()
+	var equipment_look := _equipment_finish.summary(_demo_finish, _rack_leds)
+	if not _equipment_finish.paint.is_empty() or not _equipment_finish.indicators.is_empty():
+		input.equipment_finish = equipment_look.duplicate()
+		if _demo_finish: input.equipment_finish.palette = _equipment_finish.FINISHES
 	if effective == "voxel" and (not _voxel or _gi_record.get("key") != GI.cache_key(input)):
 		if _voxel: _voxel.free(); _voxel = null
 		if status_label: status_label.text = "Preparing static VoxelGI…"
@@ -573,6 +602,7 @@ func _set_profile(value: String) -> void:
 	_texture_record.sampling=_textures.apply_quality(get_viewport(),value,RenderingServer.get_current_rendering_method())
 	features = {"requested_profile": value, "renderer": RenderingServer.get_current_rendering_method(), "advanced_available": advanced, "fallback": (not advanced and (value == "high" or _gi_requested in ["sdfgi", "voxel"])) or bool(_display_record.fallback), "tone_mapper": "AgX" if _display_record.effective == "agx" else "ACES", "display":_display_record, "glow": environment.glow_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "ssr": environment.ssr_enabled, "sdfgi": environment.sdfgi_enabled, "voxelgi": effective == "voxel", "gi_requested": _gi_requested, "gi_effective": effective, "reflection_probe": true, "gi_bake": _gi_record.get("state", "not-required") if effective == "voxel" else "not-required"}
 	features.texture_sampling=_texture_record
+	features.render_effect_modes = _effect_modes.duplicate()
 	features.reflection_ambient=reflection_ambient
 	features.light_model_requested = _light_model_requested
 	features.port_speed_issues = _port_speed_issues.duplicate(true)
@@ -580,6 +610,7 @@ func _set_profile(value: String) -> void:
 	features.tray_routing = _tray_routing.duplicate(true)
 	features.infrastructure = Infrastructure.summary(manifest.get("infrastructure",{}))
 	features.room_appearance=_appearance.summary()
+	features.equipment_finish = equipment_look
 	features.display_fallback = _display_record.fallback
 	features.area_lights = _resolved_lights.filter(func(light: Dictionary) -> bool: return light.type == "area").size()
 	features.spot_lights = _resolved_lights.size() - int(features.area_lights)
@@ -597,6 +628,7 @@ func _set_profile(value: String) -> void:
 	if _quality_options: _quality_options.disabled = not _capture_path.is_empty()
 	if _light_model_options: _light_model_options.disabled = not _capture_path.is_empty()
 	if _gi_options: _gi_options.disabled = not advanced or not _capture_path.is_empty()
+	_lock_equipment_finish(not _capture_path.is_empty())
 	_ready_usec = Time.get_ticks_usec(); _previous_usec = _ready_usec
 	_warmup_frames = 0; _sample_started_usec = 0
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
@@ -665,6 +697,91 @@ func _apply_focus() -> void:
 	_wall_ms.clear(); _gpu_ms.clear(); _cpu_ms.clear()
 
 var _infrastructure_outline: MeshInstance3D
+var _cooling_overlay: Node3D
+var _rack_cutaway: RefCounted
+
+func _show_rack_cooling(paths: Array) -> void:
+	if is_instance_valid(_cooling_overlay):
+		_cooling_overlay.hide()
+		_cooling_overlay.queue_free()
+		_cooling_overlay = null
+	if paths.is_empty():
+		if _rack_cutaway: _rack_cutaway.clear()
+		return
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		if not _rack_cutaway:
+			_rack_cutaway = RackCutaway.new()
+			_rack_cutaway.index(imported)
+		var rack_ids: Dictionary = {}
+		for path: Dictionary in paths: rack_ids[path.connection.equipmentId] = true
+		_rack_cutaway.show_racks(imported, rack_ids)
+	_cooling_overlay = Infrastructure.cooling_overlay(paths)
+	add_child(_cooling_overlay)
+
+func _frame_rack_cooling(paths: Array) -> void:
+	var bounds := AABB()
+	var initialized := false
+	var racks: Dictionary = {}
+	for path: Dictionary in paths:
+		racks[path.connection.equipmentId] = true
+		for segment: Dictionary in path.get("upstream", []):
+			if not initialized:
+				bounds = AABB(segment.a, Vector3.ZERO)
+				initialized = true
+			bounds = bounds.expand(segment.a).expand(segment.b)
+		for points: Array in [path.branch.points, path.connection.points, path.connection.get("manifoldPoints", [])]:
+			for point: Dictionary in points:
+				var world_point := Vector3(point.x, point.z, -point.y)
+				bounds = bounds.expand(world_point) if initialized else AABB(world_point, Vector3.ZERO)
+				initialized = true
+	if initialized: _frame_infrastructure_bounds(bounds, true, Vector3(0.14, 1.0, -0.66) if racks.size() > 1 else Vector3.ZERO)
+
+func _effect_enabled(effect: String, advanced: bool, high: bool) -> bool:
+	var mode: String = _effect_modes[effect]
+	return advanced and (mode == "on" or (mode == "auto" and high))
+
+func _set_render_effect(effect: String, mode: String) -> void:
+	_effect_modes[effect] = mode
+	var enabled := _effect_enabled(effect, RenderingServer.get_current_rendering_method() == "forward_plus", profile == "high")
+	environment.set(effect + "_enabled", enabled)
+	features[effect] = enabled
+	features.render_effect_modes = _effect_modes.duplicate()
+
+func _add_render_effect_control(parent: VBoxContainer, label_text: String, effect: String) -> void:
+	var options := OptionButton.new()
+	for label: String in ["Automatic", "On", "Off"]: options.add_item(label_text + " · " + label)
+	options.select(EFFECT_MODES.find(_effect_modes[effect]))
+	options.disabled = RenderingServer.get_current_rendering_method() != "forward_plus" or not _capture_path.is_empty()
+	options.item_selected.connect(func(index: int) -> void: _set_render_effect(effect, EFFECT_MODES[index]))
+	parent.add_child(options)
+
+func _lock_equipment_finish(locked: bool) -> void:
+	if _demo_finish_control: _demo_finish_control.disabled = locked
+	if _rack_led_control: _rack_led_control.disabled = locked
+	if _rack_interior_control: _rack_interior_control.disabled = locked
+
+func _set_equipment_finish(demo_finish: bool, rack_leds: bool) -> void:
+	_demo_finish = demo_finish
+	_rack_leds = rack_leds
+	_equipment_finish.apply(demo_finish, rack_leds)
+	await _set_profile(profile)
+
+func _add_tray_preview_control(parent: VBoxContainer) -> void:
+	var previews: Array[Node3D] = []
+	for node: Node3D in imported.find_children("*", "Node3D", true, false):
+		var extras: Variant = node.get_meta("extras", {})
+		if extras is Dictionary and extras.has("aidcTrayRouting") and node.visible:
+			previews.append(node)
+	if previews.is_empty(): return
+	var toggle := CheckButton.new()
+	toggle.text = "Tray route preview"
+	toggle.tooltip_text = "Show representative overhead routes. Handoffs to individual rack cables require a breakout map."
+	toggle.button_pressed = true
+	toggle.toggled.connect(func(on: bool) -> void:
+		for node: Node3D in previews: node.visible = on
+	)
+	parent.add_child(toggle)
+
 func _locate_infrastructure(item:Dictionary)->void:
 	if is_instance_valid(_infrastructure_outline):
 		_infrastructure_outline.queue_free();_infrastructure_outline=null
@@ -682,13 +799,17 @@ func _locate_infrastructure(item:Dictionary)->void:
 		for bit:int in [1,2,4]:
 			if (i&bit)==0:mesh.surface_add_vertex(corners[i]);mesh.surface_add_vertex(corners[i|bit])
 	mesh.surface_end();_infrastructure_outline=MeshInstance3D.new();_infrastructure_outline.mesh=mesh;_infrastructure_outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(_infrastructure_outline)
-	var center:Vector3=(low+high)/2;var direction:Vector3=(camera.global_position-center).normalized()
+	_frame_infrastructure_bounds(AABB(low,high-low),item.kind in ["pipe","tray","busway","drop","fitting"])
+
+func _frame_infrastructure_bounds(bounds: AABB, overhead: bool, preferred := Vector3.ZERO) -> void:
+	var center:Vector3=bounds.get_center();var direction:Vector3=(camera.global_position-center).normalized()
+	if preferred != Vector3.ZERO: direction = preferred.normalized()
 	if direction.length_squared()<.1:direction=Vector3(1,.6,1).normalized()
 	# Inspect overhead services from above the cabinet instead of behind its front fascia.
-	if item.kind in ["pipe","tray","busway","drop","fitting"] and center.y>1.5:
+	if overhead and center.y>1.5:
 		direction.y=maxf(.55,absf(direction.y));direction=direction.normalized()
 	if _navigation:_navigation.set_walk(false)
-	var distance:float=maxf(1.2,(high-low).length()*.5/sin(deg_to_rad(25.0))*1.15)
+	var distance:float=maxf(1.2,bounds.size.length()*.5/sin(deg_to_rad(25.0))*1.15)
 	_apply_camera({"position":[center.x+direction.x*distance,center.y+direction.y*distance,center.z+direction.z*distance],"target":[center.x,center.y,center.z],"up":[0,1,0],"verticalFovDeg":50,"nearM":.02,"farM":3000})
 
 func _build_ui() -> void:
@@ -701,12 +822,23 @@ func _build_ui() -> void:
 	resize_panel.call(); get_viewport().size_changed.connect(resize_panel)
 	var box := VBoxContainer.new(); box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(box)
 	var title := Label.new(); title.text = "AIDC · Godot native scene review"; box.add_child(title)
+	if _capture_path.is_empty():
+		Infrastructure.add_cooling_controls(box, manifest.get("infrastructure", {}), _show_rack_cooling, _frame_rack_cooling)
+		_add_tray_preview_control(box)
 	Infrastructure.add_controls(box,manifest.get("infrastructure",{}),_locate_infrastructure if _capture_path.is_empty() else Callable())
 	if not _port_speed_issues.is_empty():
 		var port_warning := Label.new(); port_warning.text = "%d links exceed their declared port speed.\nCheck the network design." % _port_speed_issues.size()
 		port_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; port_warning.add_theme_color_override("font_color",Color("ffbc70")); box.add_child(port_warning)
 	if not _unresolved_local_collectors.is_empty():
 		var collector_warning := Label.new(); collector_warning.text = "%d local cable ends remain unverified.\nCheck the breakout configuration." % _unresolved_local_collectors.size()
+		var endpoints := PackedStringArray()
+		for index: int in mini(_unresolved_local_collectors.size(), 12):
+			var issue: Dictionary = _unresolved_local_collectors[index]
+			endpoints.append("%s · %s" % [issue.rackId, issue.port])
+		if _unresolved_local_collectors.size() > 12:
+			endpoints.append("… %d more" % (_unresolved_local_collectors.size() - 12))
+		collector_warning.tooltip_text = "\n".join(endpoints)
+		collector_warning.mouse_filter = Control.MOUSE_FILTER_PASS
 		collector_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; collector_warning.add_theme_color_override("font_color",Color("ffbc70")); box.add_child(collector_warning)
 	if int(_tray_routing.get("fallbackPaths",0))>0:
 		var tray_warning:=Label.new();tray_warning.text="%d overhead routes use schematic paths.\nCheck the tray coverage."%int(_tray_routing.fallbackPaths)
@@ -729,6 +861,31 @@ func _build_ui() -> void:
 	_light_model_options.tooltip_text = "Automatic uses spots in Normal and area fixtures in High.\nSpots reduce GPU cost; area fixtures give broader source-shaped highlights.\nGI, reflections, geometry and 3D resolution keep their own settings.\nArea fixtures require Forward+. An unavailable requested mode falls back to spots."
 	_light_model_options.item_selected.connect(func(index: int): _request_light_model(LIGHT_MODELS[index]))
 	box.add_child(_light_model_options)
+	if not _equipment_finish.indicators.is_empty():
+		_rack_led_control = CheckButton.new()
+		_rack_led_control.text = "Equipment indicators"
+		_rack_led_control.button_pressed = _rack_leds
+		_rack_led_control.tooltip_text = "Toggle the server status LEDs and CDU control screens."
+		_rack_led_control.toggled.connect(func(on: bool) -> void: _set_equipment_finish(_demo_finish, on))
+		box.add_child(_rack_led_control)
+	if _equipment_finish.has_interior_lights():
+		_rack_interior_control = CheckButton.new()
+		_rack_interior_control.text = "Rack interior lights"
+		_rack_interior_control.button_pressed = _rack_interior_lights
+		_rack_interior_control.tooltip_text = "Light equipment inside nearby compute racks with recessed white fixtures."
+		_rack_interior_control.toggled.connect(func(on: bool) -> void:
+			_rack_interior_lights = on
+			_equipment_finish.set_interior_lights(on, camera.global_position))
+		box.add_child(_rack_interior_control)
+	if not _equipment_finish.paint.is_empty():
+		_demo_finish_control = CheckButton.new()
+		_demo_finish_control.text = "Demo equipment finish"
+		_demo_finish_control.button_pressed = _demo_finish
+		_demo_finish_control.tooltip_text = "Use charcoal cabinets and a satin steel chassis palette in this view."
+		_demo_finish_control.toggled.connect(func(on: bool) -> void: _set_equipment_finish(on, _rack_leds))
+		box.add_child(_demo_finish_control)
+	_add_render_effect_control(box, "Screen-space reflections", "ssr")
+	_add_render_effect_control(box, "Screen-space indirect light", "ssil")
 	_appearance.add_controls(box,_request_room_appearance)
 	_tone_options = OptionButton.new()
 	for name_: String in ["Tone · automatic", "Tone · AgX", "Tone · ACES"]: _tone_options.add_item(name_)
@@ -863,6 +1020,10 @@ func _build_ui() -> void:
 			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
 	for label: Node in box.find_children("*", "Label", true, false):
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _capture_path.is_empty():
+		_rack_inspection = RackInspection.new()
+		ui.add_child(_rack_inspection)
+		_rack_inspection.configure(imported)
 
 func _sync_temperature_ui() -> void:
 	if not _temperature or not _section_position: return
@@ -883,6 +1044,9 @@ func _sync_temperature_ui() -> void:
 
 func _process(_delta: float) -> void:
 	_bridge_poll(_delta)
+	if camera: _equipment_finish.update_interior_lights(_delta, camera.global_position)
+	if _rack_inspection and camera:
+		_rack_inspection.update_hover(_delta, camera, ui.visible and not _gi_preparing and not _bridge_stale and get_window().has_focus())
 	if not camera or _capturing or _gi_preparing: return
 	if _focus:
 		_focus.tick(_navigation.target,_navigation.walking); features.focus = _focus.summary()

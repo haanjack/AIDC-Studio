@@ -72,8 +72,8 @@ describe('drawings (S5)', () => {
     // racks + mech + keepouts + containment + pods + legend swatches ≥ rack count
     expect(r.counts.rect).toBeGreaterThanOrEqual(racksA);
     const tags = project.equipment.filter((e) => e.hallId === hallA.id).map((e) => e.tag);
-    // tags are drawn at the 1.8 mm A1 minimum; inside a pod the pod prefix is dropped when the full tag does not fit (DU01-A-01 → A-01)
-    const found = tags.filter((t) => plan.svg.includes(`>${t}<`) || plan.svg.includes(`>${t.replace(/^DU\d+-/, '')}<`)).length;
+    // tags are drawn at the 1.8 mm A1 minimum; inside a pod the pod prefix is dropped when the full tag does not fit (SU01-A-01 → A-01)
+    const found = tags.filter((t) => plan.svg.includes(`>${t}<`) || plan.svg.includes(`>${t.replace(/^SU\d+-/, '')}<`)).length;
     expect(found).toBe(tags.length);
     expect(plan.svg).toContain('HOT AISLE');
     expect(plan.svg).toContain('Overall');
@@ -150,9 +150,9 @@ describe('drawings export format (files.ts append)', () => {
     const files = buildExportFiles(project, null, 'drawings');
     const names = Object.keys(files);
     expect(EXPORT_FORMATS).toContain('drawings');
-    // D2 (DECISIONS-v2-2 §D): the drawings export also carries the per-DU rack row sheets (opt-in in generateDrawings)
+    // D2 (DECISIONS-v2-2 §D): the drawings export also carries the per-SU rack row sheets (opt-in in generateDrawings)
     expect(names.length).toBe(generateDrawings(project, null, { rackRows: 'all' }).length);
-    expect(names.some((n) => n.startsWith('200-rack-elevations/DU01/2-DU01-A-F'))).toBe(true);
+    expect(names.some((n) => n.startsWith('200-rack-elevations/SU01/2-SU01-A-F'))).toBe(true);
     expect(names.every((n) => n.endsWith('.svg'))).toBe(true);
     expect(names.some((n) => n.startsWith('101-'))).toBe(true);
     expect(names.some((n) => n.startsWith('401-'))).toBe(true);

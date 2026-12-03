@@ -1,9 +1,9 @@
 import {findCatalogItem,rackSlotMap,type CatalogItem,type EquipmentInstance,type ProjectAnalysis,type RackSlotMap} from '@aidc/core';
 type ReferenceExterior = NonNullable<CatalogItem['asset']>['referenceExterior'];
-export interface EquipmentModelGroup {key:string;item:CatalogItem;instances:EquipmentInstance[];rackMap?:RackSlotMap;detail:boolean;blanking:boolean;reference?:ReferenceExterior}
+export interface EquipmentModelGroup {key:string;item:CatalogItem;instances:EquipmentInstance[];rackMap?:RackSlotMap;detail:boolean;blanking:boolean;directHose:boolean;reference?:ReferenceExterior}
 const analysisMaps=new WeakMap<ProjectAnalysis,Map<string,{item:CatalogItem;map:RackSlotMap}>>(),defaultMaps=new WeakMap<CatalogItem,RackSlotMap>();
 /** Equipment determines its model. Cable overlays, focus and selection never replace the chassis. */
-export function equipmentModelGroups(items:EquipmentInstance[],analysis:ProjectAnalysis|null|undefined,blankingOverride?:boolean,compact=false){
+export function equipmentModelGroups(items:EquipmentInstance[],analysis:ProjectAnalysis|null|undefined,blankingOverride?:boolean,compact=false,directHoseCdus?:ReadonlySet<string>){
  const loads=new Map(analysis?.network.rackLoads?.map(l=>[l.rackId,l])),groups=new Map<string,EquipmentModelGroup>();
  const maps=analysis?(analysisMaps.get(analysis)??new Map<string,{item:CatalogItem;map:RackSlotMap}>()):undefined;
  if(analysis&&maps)analysisMaps.set(analysis,maps);
@@ -23,8 +23,9 @@ export function equipmentModelGroups(items:EquipmentInstance[],analysis:ProjectA
    const count = switches.reduce((sum, device) => sum + ('count' in device ? device.count : 1), 0);
    if (!blanking || count !== switchCount || switches.some(device => device.catalogId !== switchCatalogId)) reference = undefined;
   }
-  const key=JSON.stringify([item.id,detail,rackMap,detail?blanking:null,reference?.glb]);
-  const group=groups.get(key)??{key,item,instances:[],rackMap,detail,blanking,reference};group.instances.push(e);groups.set(key,group);
+  const directHose=item.category==='cdu'&&!!directHoseCdus?.has(e.id);
+  const key=JSON.stringify([item.id,detail,rackMap,detail?blanking:null,directHose,reference?.glb]);
+  const group=groups.get(key)??{key,item,instances:[],rackMap,detail,blanking,directHose,reference};group.instances.push(e);groups.set(key,group);
  }
  return [...groups.values()];
 }

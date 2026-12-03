@@ -93,7 +93,7 @@ export const EN = {
     topoRail: 'Rail-optimized: NIC k of every node in a pod connects to leaf k, so GPU-k ↔ GPU-k traffic stays one hop away and PXN keeps most collectives inside the NVLink domain plus one rail.',
     topoTree: 'Fat tree / Clos: every leaf connects to every spine; capacity is preserved toward the root so any permutation can be routed.',
     suTitle: '4.3 Scalable units',
-    suIntro: (pods: number, gpuRacks: number, gpus: number) => `${pods} deployment units (pods), ${gpuRacks} GPU racks, ${gpus} GPUs. Each pod carries its own leaves; spines/cores are shared.`,
+    suIntro: (pods: number, gpuRacks: number, gpus: number) => `${pods} scalable units (pods), ${gpuRacks} GPU racks, ${gpus} GPUs. Each pod carries its own leaves; spines/cores are shared.`,
     osTitle: '4.4 Oversubscription',
     osIntro: 'Oversubscription at a tier = bandwidth toward servers ÷ bandwidth toward spines (written down:up = N:1). A 64 × 800G leaf with 32 server / 32 spine ports is 1:1 (non-blocking by capacity); with 48 / 16 it is 3:1. NVIDIA writes the same 3:1 as "1:3 blocking"; AMD\'s "1:1.16" is an undersubscription (uplink = 1.16 × downlink).',
     osProject: (so: number, fe: number, st: number) => `This design: scale-out ${so}:1, front-end ${fe}:1, storage ${st}:1.`,

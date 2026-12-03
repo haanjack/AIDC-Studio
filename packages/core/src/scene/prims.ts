@@ -21,7 +21,7 @@ export type PrimClass = 'IN-overhead' | 'IN-floor' | 'PEN' | 'EXEMPT';
 export type PrimShape = 'box' | 'bar' | 'tube' | 'point' | 'plane';
 
 export interface Prim {
-  /** stable: 'rack:DU01-A-07', 'tray:tray-pod-01-a#T1', 'busway:bw-A-r3', 'pipe:DU01-A#S' */
+  /** stable: 'rack:SU01-A-07', 'tray:tray-pod-01-a#T1', 'busway:bw-A-r3', 'pipe:SU01-A#S' */
   id: string;
   emitter: PrimEmitter;
   cls: PrimClass;

@@ -1,5 +1,16 @@
 // Cooling panel strings — English (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  'cooling.routing.title': 'Hall liquid cooling routing',
+  'cooling.routing.mode': 'Piping layout',
+  'cooling.routing.shared': 'Shared headers',
+  'cooling.routing.direct': 'Dedicated CDU–rack hoses',
+  'cooling.routing.sharedHint': 'Racks and CDUs in the same layout group share supply and return headers.',
+  'cooling.routing.directHint': 'Each rack has its own supply and return hoses to the assigned CDU. Unassigned racks have zero flow.',
+  'cooling.routing.unassigned': 'Unassigned',
+  'cooling.routing.noRacks': 'This hall has no liquid-cooled racks.',
+  'cooling.routing.rack': 'Liquid-cooled rack',
+  'cooling.routing.assigned': 'Assigned CDU',
+  'cooling.routing.forRack': 'Assigned CDU for {rack}',
   "cooling.task.inputs": "Set facility and technology water temperatures, cooling equipment and redundancy. After these shared inputs, place equipment and analyze temperatures in the selected hall below.",
   // design
   "cooling.design.title": "Cooling equipment and operating conditions",

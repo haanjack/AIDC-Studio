@@ -195,6 +195,32 @@ are candidates, not a claim of equivalence to the reference videos. The capture 
 four seconds and 120 frames of warmup followed by at least three seconds of measurements.
 Use `--driver opengl3` to exercise the explicit compatibility route.
 
+In Forward+, **Screen-space reflections** and **Screen-space indirect light** each support
+Automatic, On and Off. Automatic enables them in High. The render and walking review tools
+accept `--ssr auto|on|off` and `--ssil auto|on|off`; GI can be controlled separately with
+`--gi`. Use the same hall and camera route to compare visual stability and frame timings.
+
+**Equipment indicators** is on by default. It controls server status LEDs and CDU
+control screens independently of the room lights. **Rack interior lights** switches
+on the recessed white fixtures and lights the equipment inside nearby compute racks.
+The rack interior lights are off by default. **Demo equipment finish** is on by default and applies a charcoal finish to the CDU and rack
+frame with satin steel tones on supported chassis. Turn the switch off to restore
+the original finish. These controls use material roles in new exports and apply
+to the current Godot session.
+
+In freshly exported scenes, point at a mounted device within 3 m to see its rack tag
+and slot in a screen-space label. In walk mode, aim the center of the view at the
+device. The label uses the same slot layout as the rack elevation.
+
+**Rack cooling paths** opens the first scalable unit when the scene has SU membership. The menu
+also lists individual racks. **Frame cooling selection** fits the planned paths from the CDU ports
+to the lower rack manifolds. Forward+ fades the selected racks. In a multi-rack SU, the colored
+paths stay opaque and visible through trays and containment. Blue pulses show supply and orange pulses show return.
+The animation uses a fixed speed to show the planned direction.
+
+**Tray route preview** toggles the representative overhead cable routes independently
+of the modeled rack jackets. A physical handoff requires a verified breakout map.
+
 The reference rig aims paired ceiling fixtures across the aisle at rack fronts and includes two
 end-walkway sources. Imported fixture geometry, light positions and targets agree across renderers.
 On the verified 4.7.2 runtime, high quality uses `AreaLight3D` for sources with explicit dimensions;

@@ -74,7 +74,7 @@ export function DrawingsPanel() {
       return n;
     });
   }, []);
-  // remembered hall / DU values that this project does not have are ignored (not cleared: another project may have them)
+  // remembered hall / SU values that this project does not have are ignored (not cleared: another project may have them)
   const eff = useMemo<SheetFilters>(() => {
     if (!all.length) return filters;
     const hall = filters.hall !== 'all' && !all.some((m) => hallOf(m) === filters.hall) ? 'all' : filters.hall;

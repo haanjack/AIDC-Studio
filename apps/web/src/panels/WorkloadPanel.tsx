@@ -29,7 +29,7 @@ import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloa
 
 /** Network + services share of IT power on top of the GPU racks (estimate). */
 const NETWORK_SHARE = 0.08;
-/** Perimeter CRAH zone on both row ends (CRAH depth + service clearance + aisle, DU generator) and margins (estimate). */
+/** Perimeter CRAH zone on both row ends (CRAH depth + service clearance + aisle, SU generator) and margins (estimate). */
 const CRAH_ZONE_M = 3.65;
 const MARGIN_M = 1.0;
 const SERVICES_ROW_M = 4.0;

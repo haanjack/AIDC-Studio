@@ -1350,7 +1350,7 @@ function IpTab() {
   const hallName = (id?: string) => review.halls.find((h) => h.id === id)?.name ?? id ?? '';
   const displayPod = (id: string, label: string) => {
     if (id === 'unassigned') return t('network.ipr.unassigned');
-    const number = /^DU(\d+)$/i.exec(label)?.[1];
+    const number = /^SU(\d+)$/i.exec(label)?.[1];
     return number ? t('shell.label.pod',{n:number}) : label;
   };
   const podName = (hallId?: string, pod?: string) => pod ? displayPod(pod,review.pods.find((p) => p.hallId === hallId && p.id === pod)?.label ?? pod) : '';
@@ -1412,7 +1412,7 @@ function IpTab() {
   };
   const hq = isIpQuery(needle) && needle.includes('/') ? '' : needle;
   const hqIp = !!hq && isIpQuery(hq);
-  // list names drop the hall prefix (shortDev), so `H1.DU05-B-01-U38:N01:fe0` is marked as `DU05-B-01-U38:N01:fe0`; the location view names
+  // list names drop the hall prefix (shortDev), so `H1.SU05-B-01-U38:N01:fe0` is marked as `SU05-B-01-U38:N01:fe0`; the location view names
   // an entry by its port under its device row, so a `device:port` query marks the device row and the port
   const hqShort = hq.replace(/^h\d+\./, '');
   const hqCut = hqShort.lastIndexOf(':');

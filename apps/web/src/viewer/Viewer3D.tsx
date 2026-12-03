@@ -1,4 +1,5 @@
-import {cableAppearance} from './cableAppearance.ts';
+import {cableAppearance,cableVisualKind} from './cableAppearance.ts';
+import {connectedRackCable} from './connectedRackCable.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
@@ -347,7 +348,13 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const largeHall=items.length>=1000,compact=largeHall&&!fullDetail&&!preparingNative;
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
   const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: compact?'hall':'pod' }) : null), [project, analysis, hall?.id,compact]);
+  const directHoseCdus = useMemo(() => new Set(hallPrims?.pipes?.runs.flatMap(run => run.cduPort ? run.cduIds : [])), [hallPrims]);
   const focusedRow = useMemo(() => props.focusedCableKey&&analysis ? cableViewRows(project,analysis).find(r => r.state==='active'&&r.connectionKey === props.focusedCableKey) : undefined, [props.focusedCableKey, project, analysis]);
+  const connected = useMemo(() => {
+    if (!hall || !analysis || !focusedRow) return;
+    const route = connectedRackCable(project,analysis,hall,focusedRow);
+    if (route) return {...route,key:focusedRow.connectionKey,kind:cableVisualKind(focusedRow.fabric,focusedRow.fabricKey,project.network.scaleOut.fabric)};
+  }, [project,analysis,hall,focusedRow]);
   const needsRaster = !!field && !field.solid;
 
   // field buffers/textures persist across solver snapshots with the same grid (updated in place)
@@ -456,15 +463,15 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
-          <EquipmentLayer hall={hall} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
+          <EquipmentLayer hall={hall} directHoseCdus={directHoseCdus} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
-          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={runs.filter(r=>r.fromId!==r.toId)} lineMode={!preparingNative && !focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
+          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={connected&&!preparingNative?[]:runs.filter(r=>r.fromId!==r.toId)} lineMode={!preparingNative && !focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
           {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?undefined:selection}/>}
-          {analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative}/>}
+          {analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative} connected={connected}/>}
           </group>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (

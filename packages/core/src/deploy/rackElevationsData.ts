@@ -1,4 +1,4 @@
-// Per-rack contents for the per-DU rack elevation sheets and documents (area D2, DECISIONS-v2-2 §D, r3-rack-diagrams.md §4).
+// Per-rack contents for the per-SU rack elevation sheets and documents (area D2, DECISIONS-v2-2 §D, r3-rack-diagrams.md §4).
 //
 // `buildRackContents(project, analysis, opts)` → one RackContents per rack instance: U slots from the shared resolver
 // (layout/rackContents.ts), switch positions from the network analysis (same order as engines/links.ts buildSwitchUnits),
@@ -150,7 +150,7 @@ export function zoneOfPod(podId: string | undefined): RackZone {
 
 function duLabel(zone: RackZone, podId: string | undefined, tag: string): string {
   const num = podId ? /(\d+)$/.exec(podId)?.[1] : undefined;
-  if (zone === 'du') return num ? `DU${pad2(Number(num))}` : (/^([A-Z]+\d+)-/.exec(tag)?.[1] ?? 'DU');
+  if (zone === 'du') return num ? `SU${pad2(Number(num))}` : (/^([A-Z]+\d+)-/.exec(tag)?.[1] ?? 'SU');
   if (zone === 'services') return num ? `SV${pad2(Number(num))}` : 'SV';
   if (zone === 'network-core') return num ? `NC${pad2(Number(num))}` : 'NC';
   return 'XX';
@@ -431,7 +431,7 @@ export interface RackRowGroup {
 const ZONE_ORDER: Record<RackZone, number> = { du: 0, services: 1, 'network-core': 2, unassigned: 3 };
 
 /**
- * Row groups (hall → DU → row, then services, network core, unassigned). Front viewing order (r3 §4.1): front faces +Y
+ * Row groups (hall → SU → row, then services, network core, unassigned). Front viewing order (r3 §4.1): front faces +Y
  * (0°) → decreasing x; −Y (180°) → increasing x; +X (90°) → increasing y; −X (270°) → decreasing y.
  */
 export function rackRowGroups(contents: RackContents[], project: Project): RackRowGroup[] {

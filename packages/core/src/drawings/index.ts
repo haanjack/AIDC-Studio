@@ -29,7 +29,7 @@ import { listOneLineSheets } from './oneLineSheet.ts';
  *   400-series  exploded-layer isometric systems sheet per hall (ceiling plenum / overhead / floor / underfloor)
  *               with the systems legend × construction-phase matrix and the BIM-style title-block column.
  * r4 (docs/research/r4-2d-drawings-spec.md) adds opt-in kinds through a registry: 001 index · 002 site key · 111 services ·
- * 121 enlarged DU · 301/302 sections · 311 aisle-end elevation · 411 MEP iso · 601 row schematics · 611 one-line, plus the
+ * 121 enlarged SU · 301/302 sections · 311 aisle-end elevation · 411 MEP iso · 601 row schematics · 611 one-line, plus the
  * 101 'plan-upgrade' layers. `listDrawings` returns metadata only; `buildDrawing(id)` builds one sheet (lazy panel / worker).
  * Pure string generation — engine-neutral, deterministic (no Date.now(); the date comes from the options or
  * project.updatedAt). Text follows project.locale ('en' default / 'ko').
@@ -199,7 +199,7 @@ const listRackTypeElevations: SheetLister = (ctx) => {
   }));
 };
 
-// 2-DUnn-<row>-F/R — per-DU rack row elevations (area D2): one A1-landscape sheet per row group, segment and face.
+// 2-SUnn-<row>-F/R — per-SU rack row elevations (area D2): one A1-landscape sheet per row group, segment and face.
 // The 201 per-rack-type sheet above stays as the rack-type catalogue ("2-TYP") reference sheet.
 const listRackRowElevations: SheetLister = (ctx) => {
   const { project, analysis, opts, locale: L } = ctx;
@@ -299,13 +299,13 @@ export const DRAWING_REGISTRY: readonly DrawingRegistryEntry[] = [
   { key: 'site', list: listSiteKeySheets }, // 002 (B1)
   { key: 'plan', list: listPlans }, // 101+ (+ 'plan-upgrade' hook in plan.ts, B1)
   { key: 'services-plan', list: listServicesPlans }, // 111+ (B1)
-  { key: 'enlarged-plan', list: listEnlargedPlans }, // 121-DUnn (B1)
+  { key: 'enlarged-plan', list: listEnlargedPlans }, // 121-SUnn (B1)
   { key: 'rack-elevation', list: listRackTypeElevations }, // 201+
-  { key: 'rack-elevation', list: listRackRowElevations }, // 2-DUnn-<row>-F/R
+  { key: 'rack-elevation', list: listRackRowElevations }, // 2-SUnn-<row>-F/R
   { key: 'section', list: listSections }, // 301 / 302 (B2)
   { key: 'elevation', list: listContainmentElevations }, // 311 (B2)
   { key: 'iso-systems', list: listIsoSystems }, // 401+
-  { key: 'mep-iso', list: listMepIsos }, // 411-DUnn (B2)
+  { key: 'mep-iso', list: listMepIsos }, // 411-SUnn (B2)
   { key: 'row-schematic', list: listRowSchematics }, // 601 (B0)
   { key: 'one-line', list: listOneLineSheets }, // 611 (B1)
 ];
@@ -398,9 +398,9 @@ export function sheetFileName(sheet: DrawingSheet): string {
   return `${sheet.number}-${slug || sheet.kind}.svg`;
 }
 
-/** Folder-aware file name: per-DU rack row sheets go to 200-rack-elevations/<DU>/<number>.svg (multi-hall: <H#>/<DU>/). */
+/** Folder-aware file name: per-SU rack row sheets go to 200-rack-elevations/<SU>/<number>.svg (multi-hall: <H#>/<SU>/). */
 export function rackElevationFileName(sheet: DrawingSheet): string {
-  // integration r4: 121 / 301 / 302 / 411 sheets carry a DU group too — only rack-row sheets go under 200-rack-elevations/<DU>/
+  // integration r4: 121 / 301 / 302 / 411 sheets carry a SU group too — only rack-row sheets go under 200-rack-elevations/<SU>/
   if (sheet.kind !== 'rack-elevation' || !sheet.group || sheet.group.zone === 'type') return sheetFileName(sheet);
   const parts = sheet.number.split('-');
   const folder = parts.slice(1, Math.max(2, parts.length - 2)).join('/');

@@ -75,7 +75,7 @@ describe('standard templates: registry', () => {
     for (const id of ['rack-scale-liquid-du', 'wide-rackscale-liquid-du', 'nvidia-facilities-su', 'rcu-row', 'custom']) expect(standardTemplateOf(id), id).toBeUndefined();
   });
 
-  it('DU pitch follows rack depth and the facility aisle minimums (no fixed 24 ft pitch on standard pods)', () => {
+  it('SU pitch follows rack depth and the facility aisle minimums (no fixed 24 ft pitch on standard pods)', () => {
     const hpr = findLayoutTemplate('std-orv3-hpr-liquid-du')!;
     expect(duPitchM(hpr.pod, get(hpr.pod.gpuRackCatalogId).dims.d)).toBeCloseTo(2 * 1.068 + 1.2 + 1.4, 6);
     const air = findLayoutTemplate('std-eia-air-du')!;

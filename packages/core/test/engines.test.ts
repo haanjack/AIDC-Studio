@@ -71,7 +71,7 @@ describe('power', () => {
       expect(ids.has(e.from), e.from).toBe(true);
       expect(ids.has(e.to), e.to).toBe(true);
     }
-    expect(a.power.oneLine.nodes.filter((n) => n.kind === 'load')).toHaveLength(5); // 4 DUs + services
+    expect(a.power.oneLine.nodes.filter((n) => n.kind === 'load')).toHaveLength(5); // 4 SUs + services
   });
 
   it('flags single-substation supply and insufficient firm capacity', () => {
@@ -162,7 +162,7 @@ describe('network & cabling', () => {
 describe('space validation', () => {
   it('flags overlaps, out-of-hall and unknown catalog items', () => {
     const p = ref();
-    const rack = p.equipment.find((e) => e.tag === 'DU01-A-01')!;
+    const rack = p.equipment.find((e) => e.tag === 'SU01-A-01')!;
     p.equipment.push({ ...rack, id: 'dup', tag: 'DUP' });
     p.equipment.push({ ...rack, id: 'far', tag: 'FAR', position: { x: 500, y: 500 } });
     p.equipment.push({ ...rack, id: 'ghost', tag: 'GHOST', catalogId: 'does-not-exist', position: { x: 1, y: 1 } });

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { analyzeProject, createNvidiaReferenceProject, findCatalogItem, instanceRect, polylineInside, rectContains, type Project } from '../src/index.ts';
 
 /**
- * Layout engine v2 sweep (PROPOSAL-v2 §1.3 / §3.1 Phase A, stream S1): DU 1–40 × racks-per-row 12/24/36 on a hall
- * whose power / cooling / utility budgets scale with the DU count, so only geometry and network placement are
+ * Layout engine v2 sweep (PROPOSAL-v2 §1.3 / §3.1 Phase A, stream S1): SU 1–40 × racks-per-row 12/24/36 on a hall
+ * whose power / cooling / utility budgets scale with the SU count, so only geometry and network placement are
  * asserted: no space / layout errors, no unplaced / unconnected network switches, and every footprint, tray and
  * busway inside the hall rectangle.
  */
@@ -21,7 +21,7 @@ function build(pods: number, racksPerRow: number): Project {
 interface Check { space: string[]; layout: string[]; network: string[] }
 
 /** Space / layout / network-placement error ids from the full pipeline (analyzeProject must not throw at any size — the
- *  placement comparator's argument-spread overflow at DU 40 × 36 racks/row was fixed in integration). Trays are stripped so
+ *  placement comparator's argument-spread overflow at SU 40 × 36 racks/row was fixed in integration). Trays are stripped so
  *  the sweep asserts geometry with the Manhattan cable model (the tray-graph router is exercised by the reference tests). */
 function check(project: Project): Check {
   const scratch: Project = { ...project, trays: undefined, busways: undefined };
@@ -51,23 +51,23 @@ function geometryInside(project: Project): string[] {
 
 const DUS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-describe.each([12, 24, 36])('DU sweep — %i racks per row', (rpr) => {
-  it('DU 1–40: no space / layout / network-placement errors, everything inside the hall', () => {
+describe.each([12, 24, 36])('SU sweep — %i racks per row', (rpr) => {
+  it('SU 1–40: no space / layout / network-placement errors, everything inside the hall', () => {
     const failures: string[] = [];
     for (const du of DUS) {
       const project = build(du, rpr);
       const inside = geometryInside(project);
-      if (inside.length) failures.push(`DU ${du}: outside ${inside.slice(0, 3).join(', ')} (+${Math.max(0, inside.length - 3)})`);
-      expect(project.trays?.length ?? 0, `DU ${du}: trays generated`).toBeGreaterThan(0);
-      expect(project.busways?.length ?? 0, `DU ${du}: busways generated`).toBeGreaterThan(0);
+      if (inside.length) failures.push(`SU ${du}: outside ${inside.slice(0, 3).join(', ')} (+${Math.max(0, inside.length - 3)})`);
+      expect(project.trays?.length ?? 0, `SU ${du}: trays generated`).toBeGreaterThan(0);
+      expect(project.busways?.length ?? 0, `SU ${du}: busways generated`).toBeGreaterThan(0);
       const c = check(project);
-      for (const [k, ids] of Object.entries(c)) if (ids.length) failures.push(`DU ${du}: ${k} ${ids.slice(0, 3).join(', ')} (+${Math.max(0, ids.length - 3)})`);
+      for (const [k, ids] of Object.entries(c)) if (ids.length) failures.push(`SU ${du}: ${k} ${ids.slice(0, 3).join(', ')} (+${Math.max(0, ids.length - 3)})`);
     }
     expect(failures).toEqual([]);
   }, 300_000); // 40 layout sweeps: > 120 s on busy desktop machines (the default cap was tuned for quiet CI boxes)
 });
 
-describe('reference project (4 DU) — v2 layout', () => {
+describe('reference project (4 SU) — v2 layout', () => {
   const { project } = createNvidiaReferenceProject();
   it('keeps 96 GB300 racks / 6,912 GPUs and grows the services block to what the network engine needs', () => {
     const a = analyzeProject({ ...project, trays: undefined, busways: undefined });

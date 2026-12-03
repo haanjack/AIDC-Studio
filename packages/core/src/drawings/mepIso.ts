@@ -1,5 +1,5 @@
-// r4 sheet 411-[Hn-]DUnn — assembled MEP piping isometric per DU (NTS A1L). Stream B2.
-// Content: CDUs serving the DU, risers, supply / return distribution (cross) headers, row headers split per RCU loop, branches, EPIV
+// r4 sheet 411-[Hn-]SUnn — assembled MEP piping isometric per SU (NTS A1L). Stream B2.
+// Content: CDUs serving the SU, risers, supply / return distribution (cross) headers, row headers split per RCU loop, branches, EPIV
 // and isolation valves per rack, loop isolation valves, strainers; racks, containment roof outline and row ladders as context.
 // Leader labels with "(TYP.)"; every DN is marked estimate. Right panel: pipe schedule (DN, flow, quantity, length), fittings count,
 // legend, basis notes with source tags, cross-reference notes. Geometry from layout/pipes.ts buildPipes (derived, never stored).
@@ -50,7 +50,7 @@ const S = {
     notes: 'NOTES',
     kind: { riser: 'Riser', link: 'CDU link', cross: 'Distribution hdr', row: 'Row header', branch: 'Branch' } as Record<string, string>,
     sys: { 'tcs-supply': 'S', 'tcs-return': 'R' } as Record<string, string>,
-    fit: { epiv: 'EPIV', 'isolation-valve': 'Isolation valve', strainer: 'Strainer', 'qd-manifold': 'QD manifold' } as Record<string, string>,
+    fit: { epiv: 'EPIV', 'isolation-valve': 'Isolation valve', strainer: 'Strainer', 'qd-manifold': 'QD manifold', 'hose-coupling': 'Hose coupling' } as Record<string, string>,
     basis: [
       `Flow ${TCS_LPM_PER_KW.value} L/min per kW of rack liquid load (derived, typical TCS design flow); rack liquid kW = nameplate × liquid fraction (catalog).`,
       `Pipe size: smallest DN with velocity ≤ ${TCS_MAX_VELOCITY_MS.value} m/s (typical), Sch 40 bore. All sizes are estimates.`,
@@ -91,7 +91,7 @@ const S = {
     notes: '주기',
     kind: { riser: '입상관', link: 'CDU 연결', cross: '분배 헤더', row: '열 헤더', branch: '분기관' } as Record<string, string>,
     sys: { 'tcs-supply': 'S', 'tcs-return': 'R' } as Record<string, string>,
-    fit: { epiv: 'EPIV', 'isolation-valve': '차단 밸브', strainer: '스트레이너', 'qd-manifold': 'QD 매니폴드' } as Record<string, string>,
+    fit: { epiv: 'EPIV', 'isolation-valve': '차단 밸브', strainer: '스트레이너', 'qd-manifold': 'QD 매니폴드', 'hose-coupling': '호스 커플링' } as Record<string, string>,
     basis: [
       `유량 ${TCS_LPM_PER_KW.value} L/min / 랙 액체 부하 kW (파생, 일반적인 TCS 설계 유량); 랙 액체 kW = 정격 × 액체 비율 (카탈로그).`,
       `관경: 유속 ≤ ${TCS_MAX_VELOCITY_MS.value} m/s 인 최소 DN (일반 관행), Sch 40 내경. 모든 관경은 추정치.`,
@@ -99,9 +99,9 @@ const S = {
       '랙에 RCU 그룹이 있으면 열 헤더를 RCU 루프별로 분할.',
       `조립 등각도, 축척 없음. 환수 배관은 공급보다 ${TCS_RETURN_RAISE_M.value} m 위에 표현 (배관 규칙, 추정).`,
     ],
-    noCdu: '모델에 이 DU를 담당하는 CDU가 없음: 입상관과 CDU 연결관 생략.',
+    noCdu: '모델에 이 SU를 담당하는 CDU가 없음: 입상관과 CDU 연결관 생략.',
     subtitle: (runs: number, racks: number) => `배관 ${runs}개 · 액체 냉각 랙 ${racks}개 · 축척 없음`,
-    noLiquid: '이 DU에 액체 냉각 랙이 없음',
+    noLiquid: '이 SU에 액체 냉각 랙이 없음',
   },
 } as const;
 

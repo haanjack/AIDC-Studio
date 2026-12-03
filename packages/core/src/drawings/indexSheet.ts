@@ -182,7 +182,7 @@ function symbols(hatchId: string): SymbolCell[] {
       label: { en: 'Rack with equipment tag; heavy edge = front', ko: '장비 태그가 있는 랙, 굵은 변 = 전면' },
       draw: (x, y) => {
         const st = categoryPlanStyle('gpu-rack');
-        return rect(x + 2, y + 2, 22, 5, { fill: st.fill, stroke: st.stroke, sw: PAPER_LW.thin }) + line(x + 2, y + 7, x + 24, y + 7, { stroke: INK, sw: PAPER_LW.heavy }) + equipmentTag({ x: x + 2, y: y + 2, w: 22, h: 5 }, 'DU01-A-07').svg;
+        return rect(x + 2, y + 2, 22, 5, { fill: st.fill, stroke: st.stroke, sw: PAPER_LW.thin }) + line(x + 2, y + 7, x + 24, y + 7, { stroke: INK, sw: PAPER_LW.heavy }) + equipmentTag({ x: x + 2, y: y + 2, w: 22, h: 5 }, 'SU01-A-07').svg;
       },
     },
     { label: { en: 'Busway with tap-off box', ko: '탭오프 박스가 있는 버스웨이' }, draw: (x, y) => rect(x + 1, y + 4, 24, 1.7, { fill: bwA, fillOpacity: 0.35, stroke: bwA, sw: PAPER_LW.thin }) + rect(x + 10, y + 2.6, 3.2, 4.5, { fill: '#fde5c8', stroke: '#c96f00', sw: PAPER_LW.thin }) },

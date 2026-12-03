@@ -219,7 +219,7 @@
       "id": "eq-du01-a-cdu1-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-CDU1",
+      "tag": "DECODE-SU01-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 3.1
@@ -234,7 +234,7 @@
       "id": "eq-du01-a-cdu2-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-CDU2",
+      "tag": "DECODE-SU01-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 3.1
@@ -249,7 +249,7 @@
       "id": "eq-du01-a-01-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-01",
+      "tag": "DECODE-SU01-A-01",
       "position": {
         "x": 7.5,
         "y": 3.1
@@ -264,7 +264,7 @@
       "id": "eq-du01-a-02-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-02",
+      "tag": "DECODE-SU01-A-02",
       "position": {
         "x": 8.1,
         "y": 3.1
@@ -279,7 +279,7 @@
       "id": "eq-du01-a-03-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-03",
+      "tag": "DECODE-SU01-A-03",
       "position": {
         "x": 8.7,
         "y": 3.1
@@ -294,7 +294,7 @@
       "id": "eq-du01-a-04-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-04",
+      "tag": "DECODE-SU01-A-04",
       "position": {
         "x": 9.3,
         "y": 3.1
@@ -309,7 +309,7 @@
       "id": "eq-du01-a-05-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-05",
+      "tag": "DECODE-SU01-A-05",
       "position": {
         "x": 9.9,
         "y": 3.1
@@ -324,7 +324,7 @@
       "id": "eq-du01-a-06-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-06",
+      "tag": "DECODE-SU01-A-06",
       "position": {
         "x": 10.5,
         "y": 3.1
@@ -339,7 +339,7 @@
       "id": "eq-du01-a-07-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-07",
+      "tag": "DECODE-SU01-A-07",
       "position": {
         "x": 11.1,
         "y": 3.1
@@ -354,7 +354,7 @@
       "id": "eq-du01-a-08-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-08",
+      "tag": "DECODE-SU01-A-08",
       "position": {
         "x": 11.7,
         "y": 3.1
@@ -369,7 +369,7 @@
       "id": "eq-du01-a-09-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-09",
+      "tag": "DECODE-SU01-A-09",
       "position": {
         "x": 12.3,
         "y": 3.1
@@ -384,7 +384,7 @@
       "id": "eq-du01-a-10-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-10",
+      "tag": "DECODE-SU01-A-10",
       "position": {
         "x": 12.9,
         "y": 3.1
@@ -399,7 +399,7 @@
       "id": "eq-du01-a-net1-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-NET1",
+      "tag": "DECODE-SU01-A-NET1",
       "position": {
         "x": 13.5,
         "y": 3.1
@@ -415,7 +415,7 @@
       "id": "eq-du01-a-net2-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-A-NET2",
+      "tag": "DECODE-SU01-A-NET2",
       "position": {
         "x": 14.1,
         "y": 3.1
@@ -431,7 +431,7 @@
       "id": "eq-du01-b-cdu1-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-CDU1",
+      "tag": "DECODE-SU01-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 5.5
@@ -446,7 +446,7 @@
       "id": "eq-du01-b-01-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-01",
+      "tag": "DECODE-SU01-B-01",
       "position": {
         "x": 7.5,
         "y": 5.5
@@ -461,7 +461,7 @@
       "id": "eq-du01-b-02-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-02",
+      "tag": "DECODE-SU01-B-02",
       "position": {
         "x": 8.1,
         "y": 5.5
@@ -476,7 +476,7 @@
       "id": "eq-du01-b-03-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-03",
+      "tag": "DECODE-SU01-B-03",
       "position": {
         "x": 8.7,
         "y": 5.5
@@ -491,7 +491,7 @@
       "id": "eq-du01-b-04-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-04",
+      "tag": "DECODE-SU01-B-04",
       "position": {
         "x": 9.3,
         "y": 5.5
@@ -506,7 +506,7 @@
       "id": "eq-du01-b-05-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-05",
+      "tag": "DECODE-SU01-B-05",
       "position": {
         "x": 9.9,
         "y": 5.5
@@ -521,7 +521,7 @@
       "id": "eq-du01-b-06-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-06",
+      "tag": "DECODE-SU01-B-06",
       "position": {
         "x": 10.5,
         "y": 5.5
@@ -536,7 +536,7 @@
       "id": "eq-du01-b-07-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-07",
+      "tag": "DECODE-SU01-B-07",
       "position": {
         "x": 11.1,
         "y": 5.5
@@ -551,7 +551,7 @@
       "id": "eq-du01-b-08-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-08",
+      "tag": "DECODE-SU01-B-08",
       "position": {
         "x": 11.7,
         "y": 5.5
@@ -566,7 +566,7 @@
       "id": "eq-du01-b-09-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-09",
+      "tag": "DECODE-SU01-B-09",
       "position": {
         "x": 12.3,
         "y": 5.5
@@ -581,7 +581,7 @@
       "id": "eq-du01-b-10-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-10",
+      "tag": "DECODE-SU01-B-10",
       "position": {
         "x": 12.9,
         "y": 5.5
@@ -596,7 +596,7 @@
       "id": "eq-du01-b-net1-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU01-B-NET1",
+      "tag": "DECODE-SU01-B-NET1",
       "position": {
         "x": 13.5,
         "y": 5.5
@@ -612,7 +612,7 @@
       "id": "eq-du02-a-cdu1-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-CDU1",
+      "tag": "DECODE-SU02-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 8.2
@@ -627,7 +627,7 @@
       "id": "eq-du02-a-cdu2-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-CDU2",
+      "tag": "DECODE-SU02-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 8.2
@@ -642,7 +642,7 @@
       "id": "eq-du02-a-01-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-01",
+      "tag": "DECODE-SU02-A-01",
       "position": {
         "x": 7.5,
         "y": 8.2
@@ -657,7 +657,7 @@
       "id": "eq-du02-a-02-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-02",
+      "tag": "DECODE-SU02-A-02",
       "position": {
         "x": 8.1,
         "y": 8.2
@@ -672,7 +672,7 @@
       "id": "eq-du02-a-03-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-03",
+      "tag": "DECODE-SU02-A-03",
       "position": {
         "x": 8.7,
         "y": 8.2
@@ -687,7 +687,7 @@
       "id": "eq-du02-a-04-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-04",
+      "tag": "DECODE-SU02-A-04",
       "position": {
         "x": 9.3,
         "y": 8.2
@@ -702,7 +702,7 @@
       "id": "eq-du02-a-05-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-05",
+      "tag": "DECODE-SU02-A-05",
       "position": {
         "x": 9.9,
         "y": 8.2
@@ -717,7 +717,7 @@
       "id": "eq-du02-a-06-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-06",
+      "tag": "DECODE-SU02-A-06",
       "position": {
         "x": 10.5,
         "y": 8.2
@@ -732,7 +732,7 @@
       "id": "eq-du02-a-07-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-07",
+      "tag": "DECODE-SU02-A-07",
       "position": {
         "x": 11.1,
         "y": 8.2
@@ -747,7 +747,7 @@
       "id": "eq-du02-a-08-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-08",
+      "tag": "DECODE-SU02-A-08",
       "position": {
         "x": 11.7,
         "y": 8.2
@@ -762,7 +762,7 @@
       "id": "eq-du02-a-09-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-09",
+      "tag": "DECODE-SU02-A-09",
       "position": {
         "x": 12.3,
         "y": 8.2
@@ -777,7 +777,7 @@
       "id": "eq-du02-a-10-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-10",
+      "tag": "DECODE-SU02-A-10",
       "position": {
         "x": 12.9,
         "y": 8.2
@@ -792,7 +792,7 @@
       "id": "eq-du02-a-net1-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-NET1",
+      "tag": "DECODE-SU02-A-NET1",
       "position": {
         "x": 13.5,
         "y": 8.2
@@ -808,7 +808,7 @@
       "id": "eq-du02-a-net2-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-A-NET2",
+      "tag": "DECODE-SU02-A-NET2",
       "position": {
         "x": 14.1,
         "y": 8.2
@@ -824,7 +824,7 @@
       "id": "eq-du02-b-cdu1-hall-decode",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-CDU1",
+      "tag": "DECODE-SU02-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 10.6
@@ -839,7 +839,7 @@
       "id": "eq-du02-b-01-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-01",
+      "tag": "DECODE-SU02-B-01",
       "position": {
         "x": 7.5,
         "y": 10.6
@@ -854,7 +854,7 @@
       "id": "eq-du02-b-02-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-02",
+      "tag": "DECODE-SU02-B-02",
       "position": {
         "x": 8.1,
         "y": 10.6
@@ -869,7 +869,7 @@
       "id": "eq-du02-b-03-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-03",
+      "tag": "DECODE-SU02-B-03",
       "position": {
         "x": 8.7,
         "y": 10.6
@@ -884,7 +884,7 @@
       "id": "eq-du02-b-04-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-04",
+      "tag": "DECODE-SU02-B-04",
       "position": {
         "x": 9.3,
         "y": 10.6
@@ -899,7 +899,7 @@
       "id": "eq-du02-b-05-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-05",
+      "tag": "DECODE-SU02-B-05",
       "position": {
         "x": 9.9,
         "y": 10.6
@@ -914,7 +914,7 @@
       "id": "eq-du02-b-06-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-06",
+      "tag": "DECODE-SU02-B-06",
       "position": {
         "x": 10.5,
         "y": 10.6
@@ -929,7 +929,7 @@
       "id": "eq-du02-b-07-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-07",
+      "tag": "DECODE-SU02-B-07",
       "position": {
         "x": 11.1,
         "y": 10.6
@@ -944,7 +944,7 @@
       "id": "eq-du02-b-08-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-08",
+      "tag": "DECODE-SU02-B-08",
       "position": {
         "x": 11.7,
         "y": 10.6
@@ -959,7 +959,7 @@
       "id": "eq-du02-b-09-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-09",
+      "tag": "DECODE-SU02-B-09",
       "position": {
         "x": 12.3,
         "y": 10.6
@@ -974,7 +974,7 @@
       "id": "eq-du02-b-10-hall-decode",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-10",
+      "tag": "DECODE-SU02-B-10",
       "position": {
         "x": 12.9,
         "y": 10.6
@@ -989,7 +989,7 @@
       "id": "eq-du02-b-net1-hall-decode",
       "catalogId": "network-rack-48u",
       "hallId": "hall-decode",
-      "tag": "DECODE-DU02-B-NET1",
+      "tag": "DECODE-SU02-B-NET1",
       "position": {
         "x": 13.5,
         "y": 10.6
@@ -1287,7 +1287,7 @@
       "id": "eq-du01-a-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-CDU1",
+      "tag": "SU01-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 3.1
@@ -1302,7 +1302,7 @@
       "id": "eq-du01-a-cdu2",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-CDU2",
+      "tag": "SU01-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 3.1
@@ -1317,7 +1317,7 @@
       "id": "eq-du01-a-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-01",
+      "tag": "SU01-A-01",
       "position": {
         "x": 7.5,
         "y": 3.1
@@ -1332,7 +1332,7 @@
       "id": "eq-du01-a-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-02",
+      "tag": "SU01-A-02",
       "position": {
         "x": 8.1,
         "y": 3.1
@@ -1347,7 +1347,7 @@
       "id": "eq-du01-a-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-03",
+      "tag": "SU01-A-03",
       "position": {
         "x": 8.7,
         "y": 3.1
@@ -1362,7 +1362,7 @@
       "id": "eq-du01-a-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-04",
+      "tag": "SU01-A-04",
       "position": {
         "x": 9.3,
         "y": 3.1
@@ -1377,7 +1377,7 @@
       "id": "eq-du01-a-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-05",
+      "tag": "SU01-A-05",
       "position": {
         "x": 9.9,
         "y": 3.1
@@ -1392,7 +1392,7 @@
       "id": "eq-du01-a-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-06",
+      "tag": "SU01-A-06",
       "position": {
         "x": 10.5,
         "y": 3.1
@@ -1407,7 +1407,7 @@
       "id": "eq-du01-a-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-07",
+      "tag": "SU01-A-07",
       "position": {
         "x": 11.1,
         "y": 3.1
@@ -1422,7 +1422,7 @@
       "id": "eq-du01-a-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-08",
+      "tag": "SU01-A-08",
       "position": {
         "x": 11.7,
         "y": 3.1
@@ -1437,7 +1437,7 @@
       "id": "eq-du01-a-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-09",
+      "tag": "SU01-A-09",
       "position": {
         "x": 12.3,
         "y": 3.1
@@ -1452,7 +1452,7 @@
       "id": "eq-du01-a-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-10",
+      "tag": "SU01-A-10",
       "position": {
         "x": 12.9,
         "y": 3.1
@@ -1467,7 +1467,7 @@
       "id": "eq-du01-a-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-NET1",
+      "tag": "SU01-A-NET1",
       "position": {
         "x": 13.5,
         "y": 3.1
@@ -1483,7 +1483,7 @@
       "id": "eq-du01-a-net2",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU01-A-NET2",
+      "tag": "SU01-A-NET2",
       "position": {
         "x": 14.1,
         "y": 3.1
@@ -1499,7 +1499,7 @@
       "id": "eq-du01-b-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-CDU1",
+      "tag": "SU01-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 5.5
@@ -1514,7 +1514,7 @@
       "id": "eq-du01-b-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-01",
+      "tag": "SU01-B-01",
       "position": {
         "x": 7.5,
         "y": 5.5
@@ -1529,7 +1529,7 @@
       "id": "eq-du01-b-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-02",
+      "tag": "SU01-B-02",
       "position": {
         "x": 8.1,
         "y": 5.5
@@ -1544,7 +1544,7 @@
       "id": "eq-du01-b-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-03",
+      "tag": "SU01-B-03",
       "position": {
         "x": 8.7,
         "y": 5.5
@@ -1559,7 +1559,7 @@
       "id": "eq-du01-b-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-04",
+      "tag": "SU01-B-04",
       "position": {
         "x": 9.3,
         "y": 5.5
@@ -1574,7 +1574,7 @@
       "id": "eq-du01-b-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-05",
+      "tag": "SU01-B-05",
       "position": {
         "x": 9.9,
         "y": 5.5
@@ -1589,7 +1589,7 @@
       "id": "eq-du01-b-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-06",
+      "tag": "SU01-B-06",
       "position": {
         "x": 10.5,
         "y": 5.5
@@ -1604,7 +1604,7 @@
       "id": "eq-du01-b-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-07",
+      "tag": "SU01-B-07",
       "position": {
         "x": 11.1,
         "y": 5.5
@@ -1619,7 +1619,7 @@
       "id": "eq-du01-b-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-08",
+      "tag": "SU01-B-08",
       "position": {
         "x": 11.7,
         "y": 5.5
@@ -1634,7 +1634,7 @@
       "id": "eq-du01-b-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-09",
+      "tag": "SU01-B-09",
       "position": {
         "x": 12.3,
         "y": 5.5
@@ -1649,7 +1649,7 @@
       "id": "eq-du01-b-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-10",
+      "tag": "SU01-B-10",
       "position": {
         "x": 12.9,
         "y": 5.5
@@ -1664,7 +1664,7 @@
       "id": "eq-du01-b-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU01-B-NET1",
+      "tag": "SU01-B-NET1",
       "position": {
         "x": 13.5,
         "y": 5.5
@@ -1680,7 +1680,7 @@
       "id": "eq-du02-a-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-CDU1",
+      "tag": "SU02-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 8.2
@@ -1695,7 +1695,7 @@
       "id": "eq-du02-a-cdu2",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-CDU2",
+      "tag": "SU02-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 8.2
@@ -1710,7 +1710,7 @@
       "id": "eq-du02-a-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-01",
+      "tag": "SU02-A-01",
       "position": {
         "x": 7.5,
         "y": 8.2
@@ -1725,7 +1725,7 @@
       "id": "eq-du02-a-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-02",
+      "tag": "SU02-A-02",
       "position": {
         "x": 8.1,
         "y": 8.2
@@ -1740,7 +1740,7 @@
       "id": "eq-du02-a-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-03",
+      "tag": "SU02-A-03",
       "position": {
         "x": 8.7,
         "y": 8.2
@@ -1755,7 +1755,7 @@
       "id": "eq-du02-a-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-04",
+      "tag": "SU02-A-04",
       "position": {
         "x": 9.3,
         "y": 8.2
@@ -1770,7 +1770,7 @@
       "id": "eq-du02-a-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-05",
+      "tag": "SU02-A-05",
       "position": {
         "x": 9.9,
         "y": 8.2
@@ -1785,7 +1785,7 @@
       "id": "eq-du02-a-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-06",
+      "tag": "SU02-A-06",
       "position": {
         "x": 10.5,
         "y": 8.2
@@ -1800,7 +1800,7 @@
       "id": "eq-du02-a-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-07",
+      "tag": "SU02-A-07",
       "position": {
         "x": 11.1,
         "y": 8.2
@@ -1815,7 +1815,7 @@
       "id": "eq-du02-a-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-08",
+      "tag": "SU02-A-08",
       "position": {
         "x": 11.7,
         "y": 8.2
@@ -1830,7 +1830,7 @@
       "id": "eq-du02-a-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-09",
+      "tag": "SU02-A-09",
       "position": {
         "x": 12.3,
         "y": 8.2
@@ -1845,7 +1845,7 @@
       "id": "eq-du02-a-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-10",
+      "tag": "SU02-A-10",
       "position": {
         "x": 12.9,
         "y": 8.2
@@ -1860,7 +1860,7 @@
       "id": "eq-du02-a-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-NET1",
+      "tag": "SU02-A-NET1",
       "position": {
         "x": 13.5,
         "y": 8.2
@@ -1876,7 +1876,7 @@
       "id": "eq-du02-a-net2",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU02-A-NET2",
+      "tag": "SU02-A-NET2",
       "position": {
         "x": 14.1,
         "y": 8.2
@@ -1892,7 +1892,7 @@
       "id": "eq-du02-b-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-CDU1",
+      "tag": "SU02-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 10.6
@@ -1907,7 +1907,7 @@
       "id": "eq-du02-b-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-01",
+      "tag": "SU02-B-01",
       "position": {
         "x": 7.5,
         "y": 10.6
@@ -1922,7 +1922,7 @@
       "id": "eq-du02-b-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-02",
+      "tag": "SU02-B-02",
       "position": {
         "x": 8.1,
         "y": 10.6
@@ -1937,7 +1937,7 @@
       "id": "eq-du02-b-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-03",
+      "tag": "SU02-B-03",
       "position": {
         "x": 8.7,
         "y": 10.6
@@ -1952,7 +1952,7 @@
       "id": "eq-du02-b-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-04",
+      "tag": "SU02-B-04",
       "position": {
         "x": 9.3,
         "y": 10.6
@@ -1967,7 +1967,7 @@
       "id": "eq-du02-b-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-05",
+      "tag": "SU02-B-05",
       "position": {
         "x": 9.9,
         "y": 10.6
@@ -1982,7 +1982,7 @@
       "id": "eq-du02-b-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-06",
+      "tag": "SU02-B-06",
       "position": {
         "x": 10.5,
         "y": 10.6
@@ -1997,7 +1997,7 @@
       "id": "eq-du02-b-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-07",
+      "tag": "SU02-B-07",
       "position": {
         "x": 11.1,
         "y": 10.6
@@ -2012,7 +2012,7 @@
       "id": "eq-du02-b-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-08",
+      "tag": "SU02-B-08",
       "position": {
         "x": 11.7,
         "y": 10.6
@@ -2027,7 +2027,7 @@
       "id": "eq-du02-b-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-09",
+      "tag": "SU02-B-09",
       "position": {
         "x": 12.3,
         "y": 10.6
@@ -2042,7 +2042,7 @@
       "id": "eq-du02-b-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-10",
+      "tag": "SU02-B-10",
       "position": {
         "x": 12.9,
         "y": 10.6
@@ -2057,7 +2057,7 @@
       "id": "eq-du02-b-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU02-B-NET1",
+      "tag": "SU02-B-NET1",
       "position": {
         "x": 13.5,
         "y": 10.6
@@ -2073,7 +2073,7 @@
       "id": "eq-du03-a-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-CDU1",
+      "tag": "SU03-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 13.3
@@ -2088,7 +2088,7 @@
       "id": "eq-du03-a-cdu2",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-CDU2",
+      "tag": "SU03-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 13.3
@@ -2103,7 +2103,7 @@
       "id": "eq-du03-a-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-01",
+      "tag": "SU03-A-01",
       "position": {
         "x": 7.5,
         "y": 13.3
@@ -2118,7 +2118,7 @@
       "id": "eq-du03-a-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-02",
+      "tag": "SU03-A-02",
       "position": {
         "x": 8.1,
         "y": 13.3
@@ -2133,7 +2133,7 @@
       "id": "eq-du03-a-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-03",
+      "tag": "SU03-A-03",
       "position": {
         "x": 8.7,
         "y": 13.3
@@ -2148,7 +2148,7 @@
       "id": "eq-du03-a-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-04",
+      "tag": "SU03-A-04",
       "position": {
         "x": 9.3,
         "y": 13.3
@@ -2163,7 +2163,7 @@
       "id": "eq-du03-a-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-05",
+      "tag": "SU03-A-05",
       "position": {
         "x": 9.9,
         "y": 13.3
@@ -2178,7 +2178,7 @@
       "id": "eq-du03-a-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-06",
+      "tag": "SU03-A-06",
       "position": {
         "x": 10.5,
         "y": 13.3
@@ -2193,7 +2193,7 @@
       "id": "eq-du03-a-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-07",
+      "tag": "SU03-A-07",
       "position": {
         "x": 11.1,
         "y": 13.3
@@ -2208,7 +2208,7 @@
       "id": "eq-du03-a-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-08",
+      "tag": "SU03-A-08",
       "position": {
         "x": 11.7,
         "y": 13.3
@@ -2223,7 +2223,7 @@
       "id": "eq-du03-a-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-09",
+      "tag": "SU03-A-09",
       "position": {
         "x": 12.3,
         "y": 13.3
@@ -2238,7 +2238,7 @@
       "id": "eq-du03-a-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-10",
+      "tag": "SU03-A-10",
       "position": {
         "x": 12.9,
         "y": 13.3
@@ -2253,7 +2253,7 @@
       "id": "eq-du03-a-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-NET1",
+      "tag": "SU03-A-NET1",
       "position": {
         "x": 13.5,
         "y": 13.3
@@ -2269,7 +2269,7 @@
       "id": "eq-du03-a-net2",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU03-A-NET2",
+      "tag": "SU03-A-NET2",
       "position": {
         "x": 14.1,
         "y": 13.3
@@ -2285,7 +2285,7 @@
       "id": "eq-du03-b-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-CDU1",
+      "tag": "SU03-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 15.7
@@ -2300,7 +2300,7 @@
       "id": "eq-du03-b-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-01",
+      "tag": "SU03-B-01",
       "position": {
         "x": 7.5,
         "y": 15.7
@@ -2315,7 +2315,7 @@
       "id": "eq-du03-b-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-02",
+      "tag": "SU03-B-02",
       "position": {
         "x": 8.1,
         "y": 15.7
@@ -2330,7 +2330,7 @@
       "id": "eq-du03-b-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-03",
+      "tag": "SU03-B-03",
       "position": {
         "x": 8.7,
         "y": 15.7
@@ -2345,7 +2345,7 @@
       "id": "eq-du03-b-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-04",
+      "tag": "SU03-B-04",
       "position": {
         "x": 9.3,
         "y": 15.7
@@ -2360,7 +2360,7 @@
       "id": "eq-du03-b-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-05",
+      "tag": "SU03-B-05",
       "position": {
         "x": 9.9,
         "y": 15.7
@@ -2375,7 +2375,7 @@
       "id": "eq-du03-b-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-06",
+      "tag": "SU03-B-06",
       "position": {
         "x": 10.5,
         "y": 15.7
@@ -2390,7 +2390,7 @@
       "id": "eq-du03-b-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-07",
+      "tag": "SU03-B-07",
       "position": {
         "x": 11.1,
         "y": 15.7
@@ -2405,7 +2405,7 @@
       "id": "eq-du03-b-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-08",
+      "tag": "SU03-B-08",
       "position": {
         "x": 11.7,
         "y": 15.7
@@ -2420,7 +2420,7 @@
       "id": "eq-du03-b-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-09",
+      "tag": "SU03-B-09",
       "position": {
         "x": 12.3,
         "y": 15.7
@@ -2435,7 +2435,7 @@
       "id": "eq-du03-b-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-10",
+      "tag": "SU03-B-10",
       "position": {
         "x": 12.9,
         "y": 15.7
@@ -2450,7 +2450,7 @@
       "id": "eq-du03-b-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU03-B-NET1",
+      "tag": "SU03-B-NET1",
       "position": {
         "x": 13.5,
         "y": 15.7
@@ -2466,7 +2466,7 @@
       "id": "eq-du04-a-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-CDU1",
+      "tag": "SU04-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 18.4
@@ -2481,7 +2481,7 @@
       "id": "eq-du04-a-cdu2",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-CDU2",
+      "tag": "SU04-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 18.4
@@ -2496,7 +2496,7 @@
       "id": "eq-du04-a-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-01",
+      "tag": "SU04-A-01",
       "position": {
         "x": 7.5,
         "y": 18.4
@@ -2511,7 +2511,7 @@
       "id": "eq-du04-a-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-02",
+      "tag": "SU04-A-02",
       "position": {
         "x": 8.1,
         "y": 18.4
@@ -2526,7 +2526,7 @@
       "id": "eq-du04-a-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-03",
+      "tag": "SU04-A-03",
       "position": {
         "x": 8.7,
         "y": 18.4
@@ -2541,7 +2541,7 @@
       "id": "eq-du04-a-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-04",
+      "tag": "SU04-A-04",
       "position": {
         "x": 9.3,
         "y": 18.4
@@ -2556,7 +2556,7 @@
       "id": "eq-du04-a-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-05",
+      "tag": "SU04-A-05",
       "position": {
         "x": 9.9,
         "y": 18.4
@@ -2571,7 +2571,7 @@
       "id": "eq-du04-a-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-06",
+      "tag": "SU04-A-06",
       "position": {
         "x": 10.5,
         "y": 18.4
@@ -2586,7 +2586,7 @@
       "id": "eq-du04-a-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-07",
+      "tag": "SU04-A-07",
       "position": {
         "x": 11.1,
         "y": 18.4
@@ -2601,7 +2601,7 @@
       "id": "eq-du04-a-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-08",
+      "tag": "SU04-A-08",
       "position": {
         "x": 11.7,
         "y": 18.4
@@ -2616,7 +2616,7 @@
       "id": "eq-du04-a-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-09",
+      "tag": "SU04-A-09",
       "position": {
         "x": 12.3,
         "y": 18.4
@@ -2631,7 +2631,7 @@
       "id": "eq-du04-a-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-10",
+      "tag": "SU04-A-10",
       "position": {
         "x": 12.9,
         "y": 18.4
@@ -2646,7 +2646,7 @@
       "id": "eq-du04-a-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-NET1",
+      "tag": "SU04-A-NET1",
       "position": {
         "x": 13.5,
         "y": 18.4
@@ -2662,7 +2662,7 @@
       "id": "eq-du04-a-net2",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU04-A-NET2",
+      "tag": "SU04-A-NET2",
       "position": {
         "x": 14.1,
         "y": 18.4
@@ -2678,7 +2678,7 @@
       "id": "eq-du04-b-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-CDU1",
+      "tag": "SU04-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 20.8
@@ -2693,7 +2693,7 @@
       "id": "eq-du04-b-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-01",
+      "tag": "SU04-B-01",
       "position": {
         "x": 7.5,
         "y": 20.8
@@ -2708,7 +2708,7 @@
       "id": "eq-du04-b-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-02",
+      "tag": "SU04-B-02",
       "position": {
         "x": 8.1,
         "y": 20.8
@@ -2723,7 +2723,7 @@
       "id": "eq-du04-b-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-03",
+      "tag": "SU04-B-03",
       "position": {
         "x": 8.7,
         "y": 20.8
@@ -2738,7 +2738,7 @@
       "id": "eq-du04-b-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-04",
+      "tag": "SU04-B-04",
       "position": {
         "x": 9.3,
         "y": 20.8
@@ -2753,7 +2753,7 @@
       "id": "eq-du04-b-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-05",
+      "tag": "SU04-B-05",
       "position": {
         "x": 9.9,
         "y": 20.8
@@ -2768,7 +2768,7 @@
       "id": "eq-du04-b-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-06",
+      "tag": "SU04-B-06",
       "position": {
         "x": 10.5,
         "y": 20.8
@@ -2783,7 +2783,7 @@
       "id": "eq-du04-b-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-07",
+      "tag": "SU04-B-07",
       "position": {
         "x": 11.1,
         "y": 20.8
@@ -2798,7 +2798,7 @@
       "id": "eq-du04-b-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-08",
+      "tag": "SU04-B-08",
       "position": {
         "x": 11.7,
         "y": 20.8
@@ -2813,7 +2813,7 @@
       "id": "eq-du04-b-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-09",
+      "tag": "SU04-B-09",
       "position": {
         "x": 12.3,
         "y": 20.8
@@ -2828,7 +2828,7 @@
       "id": "eq-du04-b-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-10",
+      "tag": "SU04-B-10",
       "position": {
         "x": 12.9,
         "y": 20.8
@@ -2843,7 +2843,7 @@
       "id": "eq-du04-b-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU04-B-NET1",
+      "tag": "SU04-B-NET1",
       "position": {
         "x": 13.5,
         "y": 20.8
@@ -2859,7 +2859,7 @@
       "id": "eq-du05-a-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-CDU1",
+      "tag": "SU05-A-CDU1",
       "position": {
         "x": 5.4,
         "y": 23.5
@@ -2874,7 +2874,7 @@
       "id": "eq-du05-a-cdu2",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-CDU2",
+      "tag": "SU05-A-CDU2",
       "position": {
         "x": 6.6,
         "y": 23.5
@@ -2889,7 +2889,7 @@
       "id": "eq-du05-a-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-01",
+      "tag": "SU05-A-01",
       "position": {
         "x": 7.5,
         "y": 23.5
@@ -2904,7 +2904,7 @@
       "id": "eq-du05-a-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-02",
+      "tag": "SU05-A-02",
       "position": {
         "x": 8.1,
         "y": 23.5
@@ -2919,7 +2919,7 @@
       "id": "eq-du05-a-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-03",
+      "tag": "SU05-A-03",
       "position": {
         "x": 8.7,
         "y": 23.5
@@ -2934,7 +2934,7 @@
       "id": "eq-du05-a-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-04",
+      "tag": "SU05-A-04",
       "position": {
         "x": 9.3,
         "y": 23.5
@@ -2949,7 +2949,7 @@
       "id": "eq-du05-a-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-05",
+      "tag": "SU05-A-05",
       "position": {
         "x": 9.9,
         "y": 23.5
@@ -2964,7 +2964,7 @@
       "id": "eq-du05-a-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-06",
+      "tag": "SU05-A-06",
       "position": {
         "x": 10.5,
         "y": 23.5
@@ -2979,7 +2979,7 @@
       "id": "eq-du05-a-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-07",
+      "tag": "SU05-A-07",
       "position": {
         "x": 11.1,
         "y": 23.5
@@ -2994,7 +2994,7 @@
       "id": "eq-du05-a-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-08",
+      "tag": "SU05-A-08",
       "position": {
         "x": 11.7,
         "y": 23.5
@@ -3009,7 +3009,7 @@
       "id": "eq-du05-a-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-09",
+      "tag": "SU05-A-09",
       "position": {
         "x": 12.3,
         "y": 23.5
@@ -3024,7 +3024,7 @@
       "id": "eq-du05-a-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-10",
+      "tag": "SU05-A-10",
       "position": {
         "x": 12.9,
         "y": 23.5
@@ -3039,7 +3039,7 @@
       "id": "eq-du05-a-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-NET1",
+      "tag": "SU05-A-NET1",
       "position": {
         "x": 13.5,
         "y": 23.5
@@ -3055,7 +3055,7 @@
       "id": "eq-du05-a-net2",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU05-A-NET2",
+      "tag": "SU05-A-NET2",
       "position": {
         "x": 14.1,
         "y": 23.5
@@ -3071,7 +3071,7 @@
       "id": "eq-du05-b-cdu1",
       "catalogId": "cdu-row-l2l-1400",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-CDU1",
+      "tag": "SU05-B-CDU1",
       "position": {
         "x": 5.4,
         "y": 25.9
@@ -3086,7 +3086,7 @@
       "id": "eq-du05-b-01",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-01",
+      "tag": "SU05-B-01",
       "position": {
         "x": 7.5,
         "y": 25.9
@@ -3101,7 +3101,7 @@
       "id": "eq-du05-b-02",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-02",
+      "tag": "SU05-B-02",
       "position": {
         "x": 8.1,
         "y": 25.9
@@ -3116,7 +3116,7 @@
       "id": "eq-du05-b-03",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-03",
+      "tag": "SU05-B-03",
       "position": {
         "x": 8.7,
         "y": 25.9
@@ -3131,7 +3131,7 @@
       "id": "eq-du05-b-04",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-04",
+      "tag": "SU05-B-04",
       "position": {
         "x": 9.3,
         "y": 25.9
@@ -3146,7 +3146,7 @@
       "id": "eq-du05-b-05",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-05",
+      "tag": "SU05-B-05",
       "position": {
         "x": 9.9,
         "y": 25.9
@@ -3161,7 +3161,7 @@
       "id": "eq-du05-b-06",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-06",
+      "tag": "SU05-B-06",
       "position": {
         "x": 10.5,
         "y": 25.9
@@ -3176,7 +3176,7 @@
       "id": "eq-du05-b-07",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-07",
+      "tag": "SU05-B-07",
       "position": {
         "x": 11.1,
         "y": 25.9
@@ -3191,7 +3191,7 @@
       "id": "eq-du05-b-08",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-08",
+      "tag": "SU05-B-08",
       "position": {
         "x": 11.7,
         "y": 25.9
@@ -3206,7 +3206,7 @@
       "id": "eq-du05-b-09",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-09",
+      "tag": "SU05-B-09",
       "position": {
         "x": 12.3,
         "y": 25.9
@@ -3221,7 +3221,7 @@
       "id": "eq-du05-b-10",
       "catalogId": "amd-mi355x-dlc-8x",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-10",
+      "tag": "SU05-B-10",
       "position": {
         "x": 12.9,
         "y": 25.9
@@ -3236,7 +3236,7 @@
       "id": "eq-du05-b-net1",
       "catalogId": "network-rack-48u",
       "hallId": "hall-prefill",
-      "tag": "DU05-B-NET1",
+      "tag": "SU05-B-NET1",
       "position": {
         "x": 13.5,
         "y": 25.9

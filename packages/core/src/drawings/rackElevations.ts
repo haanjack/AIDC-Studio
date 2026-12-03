@@ -1,6 +1,6 @@
-// Per-DU rack row elevation sheets (area D2, DECISIONS-v2-2 §D "랙 입면도", docs/research/r3-rack-diagrams.md §4.1–4.5).
+// Per-SU rack row elevation sheets (area D2, DECISIONS-v2-2 §D "랙 입면도", docs/research/r3-rack-diagrams.md §4.1–4.5).
 //
-// For every row group (DU row, services row, network-core row, unassigned row) and each face, one A1-landscape sheet:
+// For every row group (SU row, services row, network-core row, unassigned row) and each face, one A1-landscape sheet:
 // racks side by side in floor order (front = viewed from the cold aisle, rear = viewed from the hot aisle, mirrored),
 // per-rack header block (tag badge in the worst status colour, model, U used / free, design and peak kW vs rack capacity,
 // A/B circuits, weight vs rack static rating, wave, status chips), U rulers on both sides of each rack, device blocks to
@@ -32,7 +32,7 @@ const RETURN = '#d7302a';
 type Dict = Record<string, string>;
 const EN: Dict = {
   front: 'FRONT', rear: 'REAR', frontView: 'viewed from the cold aisle', rearView: 'viewed from the hot aisle — order mirrored', title: 'Rack elevations', row: 'row',
-  du: 'DU', services: 'Services zone', 'network-core': 'Network core', unassigned: 'Unassigned racks', used: 'used', free: 'free', design: 'Design', peak: 'Peak', cap: 'cap',
+  du: 'SU', services: 'Services zone', 'network-core': 'Network core', unassigned: 'Unassigned racks', used: 'used', free: 'free', design: 'Design', peak: 'Peak', cap: 'cap',
   noCap: 'cap —', rating: 'rating', wave: 'wave', noSim: 'no simulation', stale: 'stale', sim: 'sim', legend: 'Legend', notes: 'Notes', summary: 'Row summary', keyPlan: 'Key plan',
   tag: 'Tag', model: 'Rack model', uUsed: 'U used / total', kw: 'Design / peak kW', capacity: 'Capacity kW', weight: 'Weight / rating kg', circuits: 'A / B circuits', inlet: 'Inlet B / M / T °C', status: 'Status',
   statusSpace: 'space', statusPower: 'power', statusWeight: 'weight', statusThermal: 'inlet',
@@ -52,7 +52,7 @@ const EN: Dict = {
 };
 const KO: Dict = {
   front: '전면', rear: '후면', frontView: '냉복도에서 본 모습', rearView: '열복도에서 본 모습 — 순서 좌우 반전', title: '랙 입면도', row: '열',
-  du: 'DU', services: '서비스 구역', 'network-core': '네트워크 코어', unassigned: '미할당 랙', used: '사용', free: '여유', design: '설계', peak: '피크', cap: '용량',
+  du: 'SU', services: '서비스 구역', 'network-core': '네트워크 코어', unassigned: '미할당 랙', used: '사용', free: '여유', design: '설계', peak: '피크', cap: '용량',
   noCap: '용량 —', rating: '정격', wave: '웨이브', noSim: '시뮬레이션 없음', stale: '오래됨', sim: '시뮬', legend: '범례', notes: '주석', summary: '열 요약', keyPlan: '키 플랜',
   tag: '태그', model: '랙 모델', uUsed: 'U 사용 / 전체', kw: '설계 / 피크 kW', capacity: '용량 kW', weight: '중량 / 정격 kg', circuits: 'A / B 회로', inlet: '흡기 하 / 중 / 상 °C', status: '상태',
   statusSpace: '공간', statusPower: '전력', statusWeight: '중량', statusThermal: '흡기',
@@ -86,7 +86,7 @@ export function groupTitle(g: RackRowGroup, L: Locale): string {
   return `${zone} · ${S.row} ${g.row}`;
 }
 
-/** Sheet number: 2-DU01-A-F, 2-SV-A-R, 2-NC-A.2-F, 2-XX-<row>-F; multi-hall → 2-H2-… */
+/** Sheet number: 2-SU01-A-F, 2-SV-A-R, 2-NC-A.2-F, 2-XX-<row>-F; multi-hall → 2-H2-… */
 export function rackSheetNumber(g: RackRowGroup, face: RackFace, segment: number, segments: number, multiHall: boolean): string {
   // finish v2 2차 (QA m12): keep one separator inside compound row names (A-C2 → 2-SV-A-C2.1-F, not AC2.1)
   const row = g.row.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

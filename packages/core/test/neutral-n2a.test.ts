@@ -57,7 +57,7 @@ describe('N2a: neutral labels, stored ids unchanged', () => {
     expect(project.halls[0].layoutPolicy?.templateId).toBe('rack-scale-liquid-du');
   });
 
-  it("physical DU template ids resolve with neutral labels and non-vendor sources", () => {
+  it("physical SU template ids resolve with neutral labels and non-vendor sources", () => {
     for (const id of ['rack-scale-liquid-du', 'rcu-row']) {
       const t = findLayoutTemplate(id)!;
       expect(t, id).toBeTruthy();

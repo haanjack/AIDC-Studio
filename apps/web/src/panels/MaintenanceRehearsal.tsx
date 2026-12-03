@@ -39,6 +39,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
   const workerRef = useRef<Worker | undefined>(undefined);
   const jobSequence = useRef(0);
   const result = run?.source === project && run.libraryVersion === libraryVersion ? run.result : undefined;
+  const direct = hall.tcsRouting?.mode === 'direct-hose';
 
   const { cdus, activeCdus, poolGpus } = useMemo(() => {
     const catalog = resolveCatalog(project, libraryCache);
@@ -49,8 +50,12 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
       const spec = catalog.items.get(item.catalogId);
       return sum + (spec?.category.endsWith('-rack') && (spec.cooling?.liquidFraction ?? 0) > 0 ? spec.compute?.gpus ?? 0 : 0);
     }, 0);
-    return { cdus, activeCdus: cdus.filter(item => !offline.has(item.id)), poolGpus };
-  }, [project, hall.id, libraryVersion]);
+    const assignedCdus = new Set(inHall.filter(item => {
+      const spec = catalog.items.get(item.catalogId);
+      return spec?.category.endsWith('-rack') && (spec.cooling?.liquidFraction ?? 0) > 0;
+    }).map(item => hall.tcsRouting?.rackCdus?.[item.id]));
+    return { cdus, activeCdus: cdus.filter(item => !offline.has(item.id) && (!direct || assignedCdus.has(item.id))), poolGpus };
+  }, [project, hall, direct, libraryVersion]);
 
   useEffect(() => {
     setBusy(false);
@@ -65,7 +70,8 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
   const cduId = settings.cduId || activeCdus[0]?.id || '';
   const selectedCdu = activeCdus.some(item => item.id === cduId);
   const reserves = cdus.filter(item => item.id !== cduId);
-  const reserveAvailable = !settings.reserveCduId || reserves.some(item => item.id === settings.reserveCduId);
+  const reserveId = direct ? '' : settings.reserveCduId;
+  const reserveAvailable = !reserveId || reserves.some(item => item.id === reserveId);
   const invalidate = () => {
     workerRef.current?.terminate();
     workerRef.current = undefined;
@@ -97,7 +103,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
   };
   const start = () => {
     invalidate();
-    const input: CduRehearsalInput = { ...settings, hallId: hall.id, cduId, reserveCduId: settings.reserveCduId || undefined, jobs };
+    const input: CduRehearsalInput = { ...settings, hallId: hall.id, cduId, reserveCduId: reserveId || undefined, jobs };
     try {
       const worker = new Worker(new URL('../workers/cduRehearsal.worker.ts', import.meta.url), { type: 'module' });
       workerRef.current = worker;
@@ -132,11 +138,11 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
           <SelectField label={t('maintenance.cdu')} value={selectedCdu ? cduId : ''}
             options={[...(!selectedCdu ? [{ value: '', label: '—' }] : []), ...activeCdus.map(item => ({ value: item.id, label: item.tag }))]}
             onChange={value => change({ cduId: value, ...(settings.reserveCduId === value ? { reserveCduId: '' } : {}) })} />
-          <SelectField label={t('maintenance.reserve')} value={settings.reserveCduId}
+          {!direct && <SelectField label={t('maintenance.reserve')} value={reserveId}
             options={[{ value: '', label: t('maintenance.restart') },
               ...(!reserveAvailable ? [{ value: settings.reserveCduId, label: t('maintenance.unknown') }] : []),
               ...reserves.map(item => ({ value: item.id, label: item.tag }))]}
-            onChange={value => change({ reserveCduId: value })} />
+            onChange={value => change({ reserveCduId: value })} />}
           {parameter('beforeSec', 'before', 's', 0, CDU_REHEARSAL_MAX_SECONDS)}
           {parameter('outageSec', 'outage', 's', 1, CDU_REHEARSAL_MAX_SECONDS)}
           {parameter('recoverySec', 'recovery', 's', 0, CDU_REHEARSAL_MAX_SECONDS)}
@@ -144,7 +150,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
           {parameter('returnLimitC', 'returnLimit', '°C', 1, 100)}
           {parameter('outageLoadPct', 'load', '%', 0, 100)}
         </div>
-        <p className="hint">{t('maintenance.inputsHint')} {settings.reserveCduId && t('maintenance.reserveHint')}</p>
+        <p className="hint">{t('maintenance.inputsHint')} {reserveId && t('maintenance.reserveHint')}</p>
         {!reserveAvailable && <p role="alert" className="hint">{t('maintenance.error.reserve')}</p>}
       </> : <Empty>{t('maintenance.noCdu')}</Empty>}
     </Section>
@@ -180,11 +186,11 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
       </div>
       {error && <p role="alert" className="project-name-error">{t('maintenance.error.' + error)}</p>}
     </>}
-    {result && <RehearsalResults result={result} />}
+    {result && <RehearsalResults result={result} direct={direct} />}
   </div>;
 }
 
-function RehearsalResults({ result }: { result: CduRehearsalResult }) {
+function RehearsalResults({ result, direct }: { result: CduRehearsalResult; direct: boolean }) {
   const { t, num } = useI18n();
   const restoreSec = result.input.beforeSec + result.input.outageSec;
   const [cursor, setCursor] = useState(() => result.points.findIndex(point => point.second === result.input.beforeSec));
@@ -237,9 +243,12 @@ function RehearsalResults({ result }: { result: CduRehearsalResult }) {
       </label>
       <p className="hint">{t('maintenance.modelHint')}</p>
       <details className="maintenance-racks">
-        <summary>{t('maintenance.rackResults')}</summary>
-        <DataTable rows={affectedRacks} rowKey={rack => rack.id} maxHeight={340} columns={[
+        <summary>{t(direct ? 'maintenance.hallRackResults' : 'maintenance.rackResults')}</summary>
+        <DataTable rows={direct ? [...affectedRacks, ...result.racks.filter(rack => !rack.onSelectedLoop)] : affectedRacks}
+          rowKey={rack => rack.id} maxHeight={340} columns={[
           { key: 'rack', header: t('maintenance.rack'), render: rack => rack.tag },
+          ...(direct ? [{ key: 'loop', header: t('maintenance.rackLoop'), render: (rack: CduRehearsalResult['racks'][number]) =>
+            t(rack.onSelectedLoop ? 'maintenance.stoppedLoop' : 'maintenance.otherLoop') }] : []),
           { key: 'normal', header: t('maintenance.normalFlow'), num: true, render: rack => flow(rack.normalFlowLpm) },
           { key: 'outage', header: t('maintenance.outageFlow'), num: true, render: rack => flow(rack.outageFlowLpm) },
           { key: 'recovery', header: t('maintenance.recoveryFlow'), num: true, render: rack => flow(rack.recoveredFlowLpm) },

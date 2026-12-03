@@ -183,10 +183,10 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
   layout: {
     title: l('Equipment layout', '장비 배치'),
     computes: l(
-      'The deployment-unit (DU) generator and its vendor-neutral templates place GPU rack rows, in-row CDUs, leaf/spine racks, containment and service rows. Fit-to-space finds the largest number of SUs within the power envelope, then the area; the spine placement comparator compares hall-end / centre / distributed candidates by optical run length and tray load.',
-      '배포 단위(DU) 생성기와 벤더 중립 템플릿이 GPU 랙 열, 인로우 CDU, 리프/스파인 랙, 컨테인먼트, 서비스 열을 배치합니다. 상면 맞춤(fit-to-space)은 전력 범위 → 면적 순으로 최대 계획 단위 수를 찾고, 스파인 배치 비교기는 홀 끝/중앙/분산 후보의 광 경로 길이와 트레이 부하를 비교합니다.',
+      'The scalable unit (SU) generator and its vendor-neutral templates place GPU rack rows, in-row CDUs, leaf/spine racks, containment and service rows. Fit-to-space finds the largest number of SUs within the power envelope, then the area; the spine placement comparator compares hall-end / centre / distributed candidates by optical run length and tray load.',
+      '확장 단위(SU) 생성기와 벤더 중립 템플릿이 GPU 랙 열, 인로우 CDU, 리프/스파인 랙, 컨테인먼트, 서비스 열을 배치합니다. 상면 맞춤(fit-to-space)은 전력 범위 → 면적 순으로 최대 SU 수를 찾고, 스파인 배치 비교기는 홀 끝/중앙/분산 후보의 광 경로 길이와 트레이 부하를 비교합니다.',
     ),
-    inputs: [l('Compute platform and DU count', '컴퓨트 플랫폼과 DU 수'), l('Containment type (HAC/CAC)', '컨테인먼트 종류(HAC/CAC)'), l('Leaf/spine placement policy', '리프/스파인 배치 정책'), l('Corridor width profile', '복도 폭 프로파일')],
+    inputs: [l('Compute platform and SU count', '컴퓨트 플랫폼과 SU 수'), l('Containment type (HAC/CAC)', '컨테인먼트 종류(HAC/CAC)'), l('Leaf/spine placement policy', '리프/스파인 배치 정책'), l('Corridor width profile', '복도 폭 프로파일')],
     terms: ['du', 'su', 'hac', 'cac', 'eor', 'tor', 'spine-placement', 'corridor', 'tray', 'mechanical-gallery', 'link-budget'],
     tips: [l('In the 3D view, Shift/Ctrl-click selects multiple modules; dragging any selected module moves the group, and R rotates it.', '3D 뷰에서 Shift/Ctrl+클릭으로 모듈을 다중 선택하고 선택된 모듈 하나를 드래그하면 그룹이 함께 이동하며, R 키로 함께 회전합니다.'), l('W/A/S/D pans horizontally in orbit mode and walks in walkthrough mode. Q/E turns the view in both modes. F frames the camera on one selected item.', 'W/A/S/D는 궤도 모드에서 수평 이동하고 워크스루 모드에서 보행합니다. Q/E는 두 모드에서 시점을 회전합니다. 하나를 선택한 뒤 F 키로 카메라를 맞춥니다.')],
   },
@@ -256,7 +256,7 @@ export const PAGE_HELP_DOCS: Record<HelpPageId, PageHelpDoc> = {
       'The plan assumes long-lead orders at kick-off. Durations come from work quantity and crew capacity. CPM gives the critical path and estimated ready-for-service date (RFS). The page also shows GPU totals by wave. Check supplier delivery commitments against the purchase order or the supplier’s confirmation.',
       '장납기 품목은 착수일에 발주한다고 가정합니다. 작업량과 작업조 역량으로 기간을 산정하고, CPM으로 크리티컬 패스와 예상 서비스 개시일(RFS)을 계산합니다. 웨이브별 누적 GPU 수량도 표시합니다. 공급사가 확약한 납품일은 발주서나 공급사 확인서에서 확인합니다.',
     ),
-    inputs: [l('Start date, working days/hours, crews and crew size', '착수일, 작업일/시간, 작업조 수·인원'), l('Deployment waves (DU groups, target go-live)', '배포 웨이브(DU 묶음, 목표 가동일)'), l('Feeder energization date (energization constraint)', '피더 공급 개시일(에너자이징 제약)')],
+    inputs: [l('Start date, working days/hours, crews and crew size', '착수일, 작업일/시간, 작업조 수·인원'), l('Deployment waves (SU groups, target go-live)', '배포 웨이브(SU 묶음, 목표 가동일)'), l('Feeder energization date (energization constraint)', '피더 공급 개시일(에너자이징 제약)')],
     terms: ['wave', 'rfs', 'critical-path', 'lead-time', 'acceptance', 'du'],
   },
   docs: {

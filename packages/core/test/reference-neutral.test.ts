@@ -72,7 +72,7 @@ describe('neutral reference project (§7.1)', () => {
       expect(findCatalogItem(id)?.vendor, id).toBe('Generic');
   });
 
-  it('hall A: 4 DUs of 2 × 12 racks × 5 DLC nodes = 3,840 accelerators; every rack ≤ 82.5 kW (PW-01 N+1 clean)', () => {
+  it('hall A: 4 SUs of 2 × 12 racks × 5 DLC nodes = 3,840 accelerators; every rack ≤ 82.5 kW (PW-01 N+1 clean)', () => {
     const gpuRacks = project.equipment.filter((e) => findCatalogItem(e.catalogId)?.category === 'gpu-rack');
     expect(gpuRacks.length).toBe(96);
     expect(new Set(gpuRacks.map((e) => e.catalogId))).toEqual(new Set(['ubb8-oam-dlc-hpr-5x']));

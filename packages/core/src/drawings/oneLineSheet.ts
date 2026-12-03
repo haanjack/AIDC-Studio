@@ -1,7 +1,7 @@
 // r4 sheet 611-Hn — power one-line per hall (spec §1.1, P1; DECISIONS-v2-2 §G). Owner: stream B1. NTS, A1L.
 //   site one-line filtered to the hall (docs/svg/oneLine.ts filterOneLine): utility → transformers → LV switchgear A / B (+ generators)
 //   → hall switchboards A / B (electrical rooms of the power plane) → UPS blocks (engines/powerPaths.ts upsSystems + assignBlocks;
-//   2N by side, N on UPS A) → busway circuits folded by row ("DU01-A · A c1–c3 · 14 racks") with connected kW and loading %
+//   2N by side, N on UPS A) → busway circuits folded by row ("SU01-A · A c1–c3 · 14 racks") with connected kW and loading %
 //   → rack A / B cords (table per row). Ratings "<ampacity> A @ <V>"; breaker settings are not modelled.
 // analysis = null: no site one-line and no UPS blocks (note); switchboards → circuits → cords still drawn from buildPowerPlane.
 import { assignBlocks, buildPowerPlane, upsSystems, type PowerPlane, type UpsSystem } from '../engines/powerPaths.ts';
@@ -20,7 +20,7 @@ const TITLE = { en: 'Power one-line diagram', ko: '전력 단선도' };
 const S = {
   sub: { en: 'NTS · site one-line filtered to the hall → switchboards → UPS blocks → busway circuits (folded by {fold}) → rack cords', ko: 'NTS · 홀 기준 사이트 단선도 → 배전반 → UPS 블록 → 버스웨이 회로 ({fold} 단위 묶음) → 랙 코드' },
   foldRow: { en: 'row', ko: '열' },
-  foldPod: { en: 'DU', ko: 'DU' },
+  foldPod: { en: 'SU', ko: 'SU' },
   foldSide: { en: 'side', ko: '계통' },
   utility: { en: 'Utility', ko: '수전' },
   xfmr: { en: 'Transformers', ko: '변압기' },

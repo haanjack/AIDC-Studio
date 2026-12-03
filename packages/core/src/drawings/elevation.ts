@@ -56,7 +56,7 @@ const SLOT_KIND: Record<RackSlotCategory, UKind> = {
 
 /**
  * Catalogue U-map of a rack type (200-series reference sheet, catalog schematic). Area D2: a view over the shared resolver
- * layout/rackContents.ts (same U positions as the rack plan, the cable schedule and the per-DU elevation sheets).
+ * layout/rackContents.ts (same U positions as the rack plan, the cable schedule and the per-SU elevation sheets).
  * `leafTor` is kept for signature compatibility — ToR positions come from the network analysis switches.
  */
 export function rackUMap(item: CatalogItem, locale: Locale, load?: NetworkRackLoad, leafTor = false): UMap {

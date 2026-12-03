@@ -18,7 +18,7 @@ export function serviceAssetKind(category: string): ServiceAssetKind | null {
  * Footprint-centred, base Y=0, front -Z. Doors/fans/ports have actual recesses and openings.
  * Material buckets bound draw calls independently of the number of screws, blades and grille holes.
  */
-export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number; d: number; h: number }, detailed = true, connections?:NonNullable<CatalogItem['cdu']>['pipeConnections']): EquipmentModel {
+export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number; d: number; h: number }, detailed = true, connections?:NonNullable<CatalogItem['cdu']>['pipeConnections'], directHose = false): EquipmentModel {
   const { w, d } = dims;
   const ports = kind === 'cdu' ? cduLocalPorts(dims, connections) : [];
   const h = connections && ports.length ? Math.min(dims.h, ...ports.map(port => port.base.z)) : dims.h;
@@ -100,9 +100,28 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
       for (const x of [-w * .24, w * .24]) box('latch', '#3b4853', .025, .012, .018, x, h * (.42 + slot * .11), front - .023, .8);
     }
   }
-  box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
-  box('control-glass', '#101b23', w * .20, h * .055, .002, -w * .18, h * .85, front - .021, .05);
+  if (kind === 'cdu') {
+    // Pale blue industrial display with a generic table and no process readings.
+    const x = -w * .225, y = h * .76;
+    const width = w * .34, height = Math.min(h * .11, width / 1.76);
+    box('control-frame', '#20252b', width + .026, height + .026, .014, x, y, front - .012, .25);
+    box('cdu-screen-background', '#79bae8', width, height, .002, x, y, front - .021, 0);
+    for (let row = 0; row < 9; row++) {
+      const rowY = y + height * (.33 - row * .092);
+      if (row % 2 === 0) box('cdu-screen-band', '#a1d5f6', width * .95, height * .072, .001, x, rowY, front - .023, 0);
+      for (const [column, markWidth] of [[.33, .13], [.06, .07], [-.16, .08], [-.36, .06]]) {
+        box('cdu-screen-mark', '#528eb7', width * markWidth, height * .010, .001, x + width * column, rowY, front - .024, 0);
+      }
+    }
+    for (const offset of [-.36, -.23, -.10]) {
+      tube('control-key', '#878f94', Math.min(.007, width * .022), .006, [x + width * offset, y - height / 2 - .029, front - .011], true);
+    }
+  } else {
+    box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
+    box('control-glass', '#101b23', w * .20, h * .055, .002, -w * .18, h * .85, front - .021, .05);
+  }
   for(const port of ports){
+    if(directHose && port.circuit==='tcs')continue;
     const key=port.circuit==='fws'?'fws-ports':port.id,color=port.circuit==='fws'?'#7d8993':port.direction==='supply'?'#216dcc':'#c52f32',height=port.tip.z-port.base.z;
     tube(key,color,port.radiusM,height,[port.base.x,port.base.z+height/2,-port.base.y]);
     tube(key,color,port.radiusM*1.25,.016,[port.tip.x,port.tip.z-.008,-port.tip.y]);
@@ -115,7 +134,13 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
     const geometry = metricSurfaceUV(mergeGeometries(prepared, false)!);
     new Set([...prepared, ...bucket.geometry]).forEach(g => g.dispose());
     geometry.userData = { asset: `generic-${kind}`, component: key, nominalDimensions: dims };
-    return { geometry, material: detailed ? industrialMaterial(key === 'shell' || key === 'doors' ? 'powder' : 'brushed', bucket.color, bucket.metalness) : new THREE.MeshStandardMaterial({ color: bucket.color, roughness: .6, metalness: bucket.metalness }), tint: bucket.tint, castShadow: true };
+    const illuminated = key.startsWith('cdu-screen-');
+    const material = illuminated
+      ? new THREE.MeshStandardMaterial({ color: '#111b23', emissive: bucket.color, emissiveIntensity: .27, roughness: .65 })
+      : detailed ? industrialMaterial(key === 'shell' || key === 'doors' ? 'powder' : 'brushed', bucket.color, bucket.metalness) : new THREE.MeshStandardMaterial({ color: bucket.color, roughness: .6, metalness: bucket.metalness });
+    if (illuminated) material.name = 'aidc-cdu-display';
+    if (kind === 'cdu' && (key === 'shell' || key === 'doors')) material.name = 'aidc-demo-cdu';
+    return { geometry, material, tint: bucket.tint, castShadow: !illuminated };
   });
   return { parts, dims: { ...dims }, source: 'procedural', ownsMaterials: true };
 }

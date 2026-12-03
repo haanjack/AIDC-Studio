@@ -110,7 +110,9 @@ function validInput(input: CduRehearsalInput): boolean {
 /** A first-order mixed coolant volume per rack, driven by routed steady flow in each CDU state. */
 export function rehearseCduOutage(project: Project, input: CduRehearsalInput, library?: CatalogLibrary): CduRehearsalResult {
   if (!validInput(input)) throw new Error('maintenance-input');
-  if (!project.halls.some(hall => hall.id === input.hallId)) throw new Error('maintenance-hall');
+  const hall = project.halls.find(item => item.id === input.hallId);
+  if (!hall) throw new Error('maintenance-hall');
+  if (hall.tcsRouting?.mode === 'direct-hose' && input.reserveCduId) throw new Error('maintenance-reserve');
   const catalog = resolveCatalog(project, library);
 
   return withCatalog(catalog, () => {

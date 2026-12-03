@@ -14,7 +14,7 @@ const { project, pods } = createNvidiaReferenceProject();
 describe('thermal case builder', () => {
   it('rasterizes GB300 racks, CRAH returns and the ducted HAC into one connected air volume', () => {
     const c = buildThermalCase(project, { hallId: 'hall-a', cellSize: 0.3, loadFactor: 1 });
-    const rack = c.racks.find((r) => r.tag === 'DU01-A-01');
+    const rack = c.racks.find((r) => r.tag === 'SU01-A-01');
     expect(rack).toBeDefined();
     // 0.6 m × 2.3 m face at 0.3 m cells → 2 × 8 faces
     expect(rack!.inlet.faces.length).toBe(16);

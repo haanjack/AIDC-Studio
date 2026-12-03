@@ -11,6 +11,11 @@ it('joins referenced supply/return endpoints exactly and preserves hydraulic run
   expect(net.rackConnections!.length).toBeGreaterThan(0);
   const original=JSON.stringify({runs:net.runs,fittings:net.fittings});
   expect(rackCoolantConnections(project,analysis,net)).toEqual(net.rackConnections);
+  for (const connection of net.rackConnections!) {
+    const centerline = connection.manifoldPoints!;
+    expect(centerline[0]).toEqual(connection.points.at(-1));
+    expect(centerline[0].z - centerline.at(-1)!.z).toBeGreaterThan(1);
+  }
   expect(JSON.stringify({runs:net.runs,fittings:net.fittings})).toBe(original);
   const report=connectivityReview(project,analysis,hallId,prims);
   for(const c of net.rackConnections!){

@@ -293,7 +293,7 @@ export function buildTrays(hall: Hall, rows: readonly RowGroup[], equipment: rea
       }
       // QA backlog geometry (qa-backlog-geometry.md §4): a junction at EVERY row tray the main passes over, also within the feed zone of a
       // short row (the zone only limits the J1 extension above). A rack under such a main attached to the main tray (0.15 m) instead of its
-      // row tray (0.30 m) and the run went round the main tray's far end: 101–114 m between neighbouring racks of one row (HGX-class 16 DU).
+      // row tray (0.30 m) and the run went round the main tray's far end: 101–114 m between neighbouring racks of one row (HGX-class 16 SU).
       const passes = ax.filter((r) => !m.list.includes(r) && r.a0 + 2 * JUNCTION_STUB_M < m.am && m.am < r.a1 - 2 * JUNCTION_STUB_M);
       crossing.set(m.id, passes.filter((r) => trayC(r) >= m.span[0] && trayC(r) <= m.span[1]));
       leadIn.set(m.id, []);

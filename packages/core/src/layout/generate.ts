@@ -9,9 +9,9 @@ import { buildBusways, buildTrays, RACK_CATEGORIES_FOR_ROWS } from './rows.ts';
 import { DEFAULT_RACK_HEIGHT_M, resolveVerticals } from '../scene/datums.ts';
 
 /**
- * Deployment-unit ("pod") generator — v2 (PROPOSAL-v2 §3.1 Phase A, §1.3).
+ * Scalable unit layout generator — v2 (PROPOSAL-v2 §3.1 Phase A, §1.3).
  *
- * Default deployment unit (REF_POD_TEMPLATE — AIDC Studio reference parameters, editable per template):
+ * Default scalable unit (REF_POD_TEMPLATE — AIDC Studio reference parameters, editable per template):
  * two rows of contiguous rack-scale systems on a 0.6 m pitch, rows 3.42 m apart
  * (center-to-center) forming a contained hot aisle, pods repeated on a 7.3152 m (24 ft) pitch. Templates
  * (layout/templates) change the row composition (network racks mid-row, CDUs at both ends, service racks at
@@ -51,14 +51,14 @@ export interface PodTemplate {
   scaleOutSwitchCatalogId: string;
   oversubscription: number;
   networkRacksPerPod: number | 'auto';
-  // ── v2 (optional; the defaults reproduce the v0.1 reference deployment unit) ──
+  // ── v2 (optional; the defaults reproduce the v0.1 reference scalable unit) ──
   /** rows per pod (2 = facing rows around a contained aisle, 1 = single row e.g. an RCU row). Default 2. */
   rowsPerPod?: 1 | 2;
   /** Leave the final compute slot in the second row clear for an odd-size rack group. */
   shortSecondRow?: boolean;
-  /** where the pod's network (leaf) racks sit in the row. Default 'row-end' (reference DU); 'row-center' = single-row vendor sample (estimate). */
+  /** where the pod's network (leaf) racks sit in the row. Default 'row-end' (reference SU); 'row-center' = single-row vendor sample (estimate). */
   networkPlacement?: 'row-end' | 'row-center';
-  /** CDU slot positions. Default 'row-start' (reference DU); 'row-ends' / 'ends+center' = single-row vendor sample shapes (estimate). */
+  /** CDU slot positions. Default 'row-start' (reference SU); 'row-ends' / 'ends+center' = single-row vendor sample shapes (estimate). */
   cduPlacement?: 'row-start' | 'row-ends' | 'ends+center';
   /** service racks (management at the row start, storage at the row end) per row end — single-row vendor sample (estimate). Default 0. */
   endServiceRacks?: number;
@@ -73,21 +73,21 @@ export interface PodTemplate {
   /** air-side heat of a populated network rack (switches + optics), kW. Default 45 (estimate). */
   networkRackAirKW?: number;
   /**
-   * Accelerator compute-slot racks per DU (e.g. Groq 3 LPX beside Vera Rubin NVL72 or NPU racks in a custom heterogeneous DU).
-   * Placed inside the DU rows next to the network racks (row-end templates: between the compute racks and the network racks;
+   * Accelerator compute-slot racks per SU (e.g. Groq 3 LPX beside Vera Rubin NVL72 or NPU racks in a custom heterogeneous SU).
+   * Placed inside the SU rows next to the network racks (row-end templates: between the compute racks and the network racks;
    * row-centre templates: left of the centre network block), split over the pod rows like the network racks. Tagged `…-ACCnn`
-   * with `meta.computeSlot`. Absent / empty = homogeneous DU.
+   * with `meta.computeSlot`. Absent / empty = homogeneous SU.
    */
   accelerators?: PodAccelerator[];
   /** autosize v2 2차: `cdusPerPod` is an exact count (manual cooling placement / gallery) instead of a minimum raised to the engine rule */
   cdusExact?: boolean;
 }
 
-/** One accelerator compute slot of a DU (resolved from the template's `computeSlots`). */
+/** One accelerator compute slot of a SU (resolved from the template's `computeSlots`). */
 export interface PodAccelerator {
   slotId: string;
   catalogId: string;
-  /** racks per DU (0 = slot off) */
+  /** racks per SU (0 = slot off) */
   racksPerDu: number;
 }
 
@@ -199,7 +199,7 @@ export const CORRIDOR_DEFAULTS: LayoutPolicy['corridors'] = { coldAisleM: 1.2, h
 export const SEPARATE_ROOM_OFFSET_M = 3;
 
 /**
- * @deprecated vendor-sample pod (the pre-P4 reference deployment unit). Standard templates use generic class ids
+ * @deprecated vendor-sample pod (the pre-P4 reference scalable unit). Standard templates use generic class ids
  * (layout/templates/index.ts); the vendor instances live in layout/samples/platforms.ts.
  */
 export const REF_POD_TEMPLATE: PodTemplate = VENDOR_RACKSCALE_POD;
@@ -255,7 +255,8 @@ function place(
   extra: Partial<EquipmentInstance> = {},
 ): EquipmentInstance {
   const e: EquipmentInstance = {
-    id: `eq-${tag.toLowerCase()}`,
+    // Preserve regeneration identity for existing cabling, placements and saved references.
+    id: `eq-${tag.replace(/^SU(?=\d+-)/, 'DU').toLowerCase()}`,
     catalogId: item.id,
     hallId: hall.id,
     tag,
@@ -346,7 +347,7 @@ export function podSizing(template: PodTemplate, fabrics: FabricOptions = {}): P
   const st = fabrics.storage ?? DEFAULT_FABRICS.storage;
   const oob = fabrics.oob ?? DEFAULT_FABRICS.oob;
   const racks = t.racksPerRow * t.rowsPerPod - (t.shortSecondRow && t.rowsPerPod===2 && t.racksPerRow>1 ? 1 : 0);
-  // §E2 accelerator compute-slot racks (in the DU rows, split over the rows like the network racks)
+  // §E2 accelerator compute-slot racks (in the SU rows, split over the rows like the network racks)
   const accelerators = (t.accelerators ?? [])
     .map((a) => ({ slotId: a.slotId, item: findCatalogItem(a.catalogId), perPod: Math.max(0, Math.round(a.racksPerDu)) }))
     .filter((a): a is { slotId: string; item: CatalogItem; perPod: number } => !!a.item && a.perPod > 0);
@@ -354,7 +355,7 @@ export function podSizing(template: PodTemplate, fabrics: FabricOptions = {}): P
   const liquidKW = racks * liquidHeatKW(gpu) + accelerators.reduce((k, a) => k + a.perPod * liquidHeatKW(a.item), 0);
   // autosize v2 2차 (DECISIONS-v2-2 F): CDU count = the cooling engine's per-pod rule (engines/context.ts unitsFor: ⌈pod liquid kW ÷ CDU kW⌉
   // + redundancy) for every template. A template's fixed count is a minimum (row-end pairs), never a cap: a liquid-cooled primary
-  // (for example, a DLC platform selected in an air-oriented custom DU with cdusPerPod 0) or a longer RCU row used to get fewer CDUs than validate.ts requires. Only an
+  // (for example, a DLC platform selected in an air-oriented custom SU with cdusPerPod 0) or a longer RCU row used to get fewer CDUs than validate.ts requires. Only an
   // explicit count (hall.coolingPlacement manual count or a gallery strip, `cdusExact`) is taken as given.
   const cduCap = cdu.capacity?.coolingKW ?? 1000;
   const cduRule = liquidKW > 0 && cduCap > 0 ? redundantCount(Math.ceil(liquidKW / cduCap - 1e-9), t.cduRedundancy) : 0;
@@ -539,7 +540,7 @@ function rowSlots(s: PodSizing, rowIndex: number, extras: { spineRacks: number; 
   };
   pushCdus(cduStart);
   for (let i = 0; i < t.endServiceRacks; i++) slots.push({ kind: 'svc', w: mgmt.dims.w, item: mgmt, prefix: 'MGT' });
-  // network racks: at the row end (reference DU) or split around centre equipment (single-row vendor sample)
+  // network racks: at the row end (reference SU) or split around centre equipment (single-row vendor sample)
   const netIdxBase = t.rowsPerPod === 2 && rowIndex === 1 ? Math.ceil(s.netRacks / 2) : 0;
   let netIdx = 0;
   const pushNets = (n: number) => {
@@ -964,7 +965,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   const coreHome: Home = placement === 'distributed' ? (distributed ? 'pods' : 'end') : placement === 'separate-room' ? 'room' : placement === 'central-center' ? 'center' : 'end';
   const svcHome: Home = zoneMode === 'row-ends' ? 'pods' : zoneMode === 'separate-room' ? 'room' : zoneMode === 'center-band' ? 'center' : zoneMode === 'support-hac' ? 'su' : 'end';
 
-  // support HAC: services racks dealt round-robin over the user-defined deployment units;
+  // support HAC: services racks dealt round-robin over the user-defined scalable units;
   // what does not fit a unit's support pair goes to the end band (with the shared network core)
   const suD = Math.max(posD, ...plan.services.map((r) => r.item.dims.d));
   const suSvc: PlannedRack[][] = Array.from({ length: nPods }, () => []);
@@ -1159,7 +1160,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
     }
     const podNo = start + p;
     const podId = `pod-${pad(podNo)}`;
-    const podName = `DU${pad(podNo)}`;
+    const podName = `SU${pad(podNo)}`;
     const waveId = `wave-${pad(Math.floor(p / Math.max(1, opts.podsPerWave)) + 1)}`;
     const px = x0 + col * colPitch;
     const py = y;
@@ -1663,7 +1664,7 @@ export function placeWallUnits(
 /**
  * Pod columns for a grow-hall layout when the user has not fixed them: the column count that makes the pod area roughly square
  * (C = round(√(R · podPitch / rowLength))), raised until the pod-area depth stays under `maxDepthM` (default 100 m — the OOB / 1G copper and 100G MMF reach, beyond which the network
- * engine raises `network-unreachable`). Returns 1 for small halls (the reference DU 4 stays 1 × 4).
+ * engine raises `network-unreachable`). Returns 1 for small halls (the reference SU 4 stays 1 × 4).
  */
 export function autoColumns(template: PodTemplate, pods: number, opts: { fabrics?: FabricOptions; corridors?: LayoutPolicy['corridors']; maxDepthM?: number; maxColumns?: number } = {}): number {
   const n = Math.max(1, Math.floor(pods));

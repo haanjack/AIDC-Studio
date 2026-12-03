@@ -78,7 +78,7 @@ describe('T1a: crahWalls bookkeeping and calibrated grid probe', () => {
     ['std-orw-liquid-sidecar-du', 'amd-helios-mi455x', 4],
   ];
   for (const [tid, gpu, pods] of combos) {
-    it(`${tid} ${gpu} ${pods} DU: every wall holding a wall unit is in crahWalls; the probe's free walls match generation`, () => {
+    it(`${tid} ${gpu} ${pods} SU: every wall holding a wall unit is in crahWalls; the probe's free walls match generation`, () => {
       if (!resolveLayoutTemplate(tid, { project: createNvidiaReferenceProject().project }) || !findCatalogItem(gpu)) return;
       const { p, hallId, r, req } = newHall(tid, gpu, pods);
       const hall = p.halls.find((h) => h.id === hallId)!;
@@ -112,7 +112,7 @@ describe('T1a: electrical rooms of neighbouring halls', () => {
   });
 
   let shared: { p: Project; hallId: string; a: ProjectAnalysis } | undefined;
-  it('Y-row 16 DU hall with rooms side by side: the sized rooms no longer reach the neighbouring hall (auto shift of the new hall)', () => {
+  it('Y-row 16 SU hall with rooms side by side: the sized rooms no longer reach the neighbouring hall (auto shift of the new hall)', () => {
     const { p, hallId, r, a } = newHall('rcu-row', 'nvidia-vr-nvl72', 16);
     const hall = p.halls.find((h) => h.id === hallId)!;
     expect(roomBlocked(a)).toEqual([]);

@@ -26,16 +26,16 @@ describe('projectPlan', () => {
     const role = (l: DrawList2D, id: string) => l.items.find((it) => it.primId === id)?.role;
     const floor = projectPlan(hp);
     expect(planCutZ(hp)).toBe(PLAN_CUT_Z_M);
-    expect(role(floor, 'rack:DU01-A-01')).toBe('cut');
+    expect(role(floor, 'rack:SU01-A-01')).toBe('cut');
     expect(role(floor, 'busway:bw-A-row-A')).toBe('overhead');
     expect(role(floor, 'door:door-1')).toBe('cut');
     expect(floor.items.some((it) => it.layer === 'slab' || it.layer === 'ceiling')).toBe(false);
     const high = projectPlan(hp, { cutZ: 2.5 });
-    expect(role(high, 'rack:DU01-A-01')).toBe('below');
-    expect(role(high, 'pipe:DU01-A#S')).toBe('cut'); // 2.52 ± 0.08
+    expect(role(high, 'rack:SU01-A-01')).toBe('below');
+    expect(role(high, 'pipe:SU01-A#S')).toBe('cut'); // 2.52 ± 0.08
     expect(role(high, 'busway:bw-A-row-A')).toBe('overhead');
     const services = projectPlan(hp, { mode: 'services' });
-    expect(role(services, 'rack:DU01-A-01')).toBe('ghost');
+    expect(role(services, 'rack:SU01-A-01')).toBe('ghost');
     expect(planCutZ(hp, 'services')).toBeLessThan(2.44);
     const rcp = projectPlan(hp, { mode: 'rcp' });
     expect(planCutZ(hp, 'rcp')).toBeCloseTo(4.19, 9);
@@ -138,7 +138,7 @@ describe('projectSection', () => {
     const l = projectSection(fx, aisle, { depth: 'next-row' });
     const beyond = l.items.filter((it) => it.role === 'beyond');
     expect(beyond.every((it) => it.depth! <= 0.6 + 1e-9)).toBe(true);
-    expect(beyond.some((it) => it.primId!.startsWith('rack:DU01-B-'))).toBe(true);
+    expect(beyond.some((it) => it.primId!.startsWith('rack:SU01-B-'))).toBe(true);
     expect(l.items.some((it) => it.primId === 'busway:bw-A-row-B')).toBe(false);
     expect(projectSection(fx, aisle, { depth: 'cut' }).items.every((it) => it.role === 'cut')).toBe(true);
     const hall = ref.halls[0];

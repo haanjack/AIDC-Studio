@@ -8,7 +8,8 @@ import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from '.
 import {industrialMaterial,cableJacketMaterial} from './assets/surfaceMaps.ts';
 import {useT} from '../i18n/index.ts';
 import {useDetailedGraphics} from './GraphicsDetail.tsx';
-import {cableRadialSegments} from './cableGeometry.ts';
+import {cableRadialSegments,cableTubeGeometry} from './cableGeometry.ts';
+import type {connectedRackCable} from './connectedRackCable.ts';
 export interface RackCableSummary {groups:number;unknown:number;omitted:number;unrouted?:number;roles?:CableVisualKind[]}
 function PortPositionMarkers({markers}:{markers:ReturnType<typeof buildRackCableGeometry>['markers']}) {
  const mesh=useRef<InstancedMesh>(null);
@@ -29,11 +30,18 @@ function PortPositionMarkers({markers}:{markers:ReturnType<typeof buildRackCable
 }
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
  * visible cage through the manager. Installed plugs live in RackPortHardware. */
-export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean}){
+export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind}}){
  const t=useT();
  const detailed=useDetailedGraphics();
  const palette=useMemo(()=>cableAppearance(project,hall.id),[project.cableColorCodes,project.halls,hall.id]);
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview,detailed}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
+ const connectedMesh=useMemo(()=>{
+  if(!connected)return;
+  const material=cableJacketMaterial(palette[connected.kind].color,true);
+  material.emissiveIntensity=.95;
+  return {geometry:cableTubeGeometry(connected.path,connected.radiusM,cableRadialSegments(detailed)),material};
+ },[connected,detailed,palette]);
+ useEffect(()=>()=>{connectedMesh?.geometry.dispose();connectedMesh?.material.dispose();},[connectedMesh]);
  const materials=useMemo(()=>new Map((Object.keys(palette) as CableVisualKind[]).map(kind=>[kind,{tube:cableJacketMaterial(palette[kind].color,!physicalOverview),boot:cableJacketMaterial(palette[kind].color)}])),[palette,physicalOverview]);
  useEffect(()=>()=>{for(const pair of materials.values()){pair.tube.dispose();pair.boot.dispose();}},[materials]);
  const hardwareMaterials=useMemo(()=>Object.fromEntries(Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>[kind,portHardwareMaterial(kind as PortHardwareKind,color)])),[]);
@@ -51,6 +59,7 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
   {data.supports&&<group name="rack-cable-supports" userData={{aidcCableSupports:data.supports.record}}>{data.supports.parts.map(p=><mesh key={`${p.rackId}-${p.kind}`} name={`cable-support-${p.rackId}-${p.kind}`} geometry={p.geometry} material={supportMaterials[p.kind]} castShadow receiveShadow raycast={()=>null}/>)}</group>}
   {connectionKey&&data.groups.map((g,i)=><Html key={i} position={[g.points[0].x,g.points[0].z+.04,-g.points[0].y]} zIndexRange={[19,0]} style={{pointerEvents:'none'}}><div className="cable-port-label" style={{borderColor:palette[cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)].color}}>{g.label} · {g.port} · {g.termination.form.toUpperCase()} / {g.termination.attachment.toUpperCase()}{g.termination.logicalLanes>1&&<small>{t('cabling.visual.sharedCage',{n:g.termination.logicalLanes})}</small>}</div></Html>)}
   <PortPositionMarkers markers={data.markers}/>
+  {connected&&connectedMesh&&<mesh name="connected-port-to-port-cable" {...connectedMesh} raycast={()=>null} userData={{aidcCableRole:connected.kind,aidcConnectedCable:{connectionKey:connected.key,trayIds:connected.trayIds,lengthM:connected.lengthM,basis:'planned-port-to-port'}}}/>}
   {data.buckets.map(b=><group key={b.id}>
    {b.lines.length>0&&<Line points={b.lines} segments lineWidth={1.35} color={palette[b.kind].color} toneMapped={false} raycast={()=>null}/>}
    {b.trunks.length>0&&<Line points={b.trunks} segments lineWidth={2.2} color={palette[b.kind].color} toneMapped={false} raycast={()=>null}/>}

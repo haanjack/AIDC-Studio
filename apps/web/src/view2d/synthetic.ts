@@ -31,7 +31,7 @@ export function syntheticPlan(o: SyntheticOptions = {}): { list: DrawList2D; pri
     for (let k = 0; k < perRow && n < racks; k++, n++) {
       const id = `rack:R${r}-${k}`;
       const cat = cats[(r + k) % cats.length];
-      prims[id] = { emitter: 'rack', category: cat, tag: `DU${String(Math.floor(r / 2) + 1).padStart(2, '0')}-${r % 2 ? 'B' : 'A'}-${String(k + 1).padStart(2, '0')}`, refId: `eq-${r}-${k}`, rowId: `row-${r}` };
+      prims[id] = { emitter: 'rack', category: cat, tag: `SU${String(Math.floor(r / 2) + 1).padStart(2, '0')}-${r % 2 ? 'B' : 'A'}-${String(k + 1).padStart(2, '0')}`, refId: `eq-${r}-${k}`, rowId: `row-${r}` };
       items.push({ kind: 'rect', pts: [x0 + k * 0.6, y, 0.6, 1.2], role: 'cut', layer: 'racks', lodMin: 1, style: 'rack', primId: id, refId: `eq-${r}-${k}` });
     }
   }

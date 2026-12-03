@@ -1213,8 +1213,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const inCompute = (h: Host) => computePods.has(podKey(h.rack.e));
   const CENTRAL_ROLES = ['scale-out-spine', 'scale-out-core', 'storage', 'mixed'];
   // qa-autosize v2 2차: overflow hosts are taken nearest the hall's aggregation zone (centroid of the network racks outside compute pods),
-  // not in rack-list order — 16-DU halls put front-end leaves into the far-corner scale-out leaf rack of the first pod (DU05-A-NET1 →
-  // SVC-FEN17 100.5 m) and, with full central racks, front-end spines into that pod (DU20-B-NET3 → DU05-B-NET3 107.5 m). Deterministic (tag tie-break).
+  // not in rack-list order — 16-SU halls put front-end leaves into the far-corner scale-out leaf rack of the first pod (SU05-A-NET1 →
+  // SVC-FEN17 100.5 m) and, with full central racks, front-end spines into that pod (SU20-B-NET3 → SU05-B-NET3 107.5 m). Deterministic (tag tie-break).
   const aggAnchor = new Map<string, { x: number; y: number; n: number }>();
   for (const h of hosts) {
     if (h.tor || inCompute(h)) continue;
@@ -1423,7 +1423,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         // nearest leaf with free downlinks (ToR keeps links inside the rack; aux fabrics keep them in the row)
         const cap = plan.key === 'oob' ? oobCap : new Map<Host, number>();
         // backlog T3 (1): front-end / storage capacity counts only this pod's leaves in the host. A rack holding leaves of two pods
-        // (Spectrum-X reference hall: DU02-B-NET2 = 5 pod-01 + 1 pod-02 front-end leaves) was otherwise filled once per pod — 432 links on
+        // (Spectrum-X reference hall: SU02-B-NET2 = 5 pod-01 + 1 pod-02 front-end leaves) was otherwise filled once per pod — 432 links on
         // 252 downlink ports, 180 cable ends 'NET2:?'. The cable schedule lands pod links on the pod's own leaves first (links.ts).
         for (const x of leafHosts) if (!cap.has(x.h)) cap.set(x.h, (plan.key === 'oob' ? hostsWith(plan, 'leaf').filter((y) => y.h === x.h).reduce((t, y) => t + y.n, 0) : x.n) * plan.downPerLeaf);
         for (const ep of sorted) {
@@ -1441,7 +1441,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
           }
           if (left > 0 && plan.key === 'oob' && !podless && !pod.startsWith('rack-access:')) {
             // qa-autosize v2 2차: pod-less facility endpoints (CRAHs / CDUs) take the nearest OOB leaf first, which can use up the last ports
-            // of a pod's own leaves (1–5 links left over in 8 / 16-DU halls) — spill the rest to the nearest other OOB leaf of the scope
+            // of a pod's own leaves (1–5 links left over in 8 / 16-SU halls) — spill the rest to the nearest other OOB leaf of the scope
             const own = new Set(leafHosts.map((x) => x.h));
             const others = hostsWith(plan, 'leaf').filter((x) => !own.has(x.h));
             for (const x of others) if (!cap.has(x.h)) cap.set(x.h, x.n * plan.downPerLeaf);

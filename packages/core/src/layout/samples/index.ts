@@ -34,7 +34,7 @@ export function createVendorSampleProject(sample: VendorSampleId, opts: Omit<Ref
 
 /**
  * Vendor sample: a GB300 NVL72 rack-scale AI factory hall built from AIDC Studio's own reference parameters.
- *   Hall A — 4 deployment units (96 × GB300 NVL72, 6,912 GPUs) + services row, HAC ducted to plenum.
+ *   Hall A — 4 scalable units (96 × GB300 NVL72, 6,912 GPUs) + services row, HAC ducted to plenum.
  *   Hall B — empty white space reserved for phase 2 (shows 상면/수전 availability).
  */
 export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sample'> = {}): { project: Project; pods: PodInfo[] } {
@@ -105,7 +105,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
     id: 'ref-gb300-hall',
     name: opts.name ?? VENDOR_SAMPLE_NAMES['nvidia-reference'],
     description:
-      'GB300 NVL72 AI factory reference design: 2 × 12-rack liquid-cooled deployment units, 0.6 m rack pitch, hot-aisle containment ducted to the ceiling plenum (AIDC Studio defaults, editable).',
+      'GB300 NVL72 AI factory reference design: 2 × 12-rack liquid-cooled scalable units, 0.6 m rack pitch, hot-aisle containment ducted to the ceiling plenum (AIDC Studio defaults, editable).',
     client: 'Sample Client',
     author: 'AIDC Studio',
     createdAt: now,
@@ -241,7 +241,7 @@ export function createNvidiaReferenceProject(opts: Omit<ReferenceOptions, 'sampl
         section: 'overview',
         title: '설계 기준',
         body:
-          '- 배치 단위(DU)는 AIDC Studio 기본값을 따른다: 2열 × 12랙(연속 배치), 랙 피치 0.6 m, 열 간격 3.42 m, DU 피치 7.3152 m.\n' +
+          '- 확장 단위(SU)는 AIDC Studio 기본값을 따른다: 2열 × 12랙(연속 배치), 랙 피치 0.6 m, 열 간격 3.42 m, SU 피치 7.3152 m.\n' +
           '- GB300 NVL72 전력/냉각 사양은 카탈로그 값을 사용한다(출처는 카탈로그 항목 참조): 명판 136 kW, 액체 116 kW / 공기 19.3 kW.\n' +
           '- 가격, 리드타임, 네트워크 스위치 전력은 추정치이며 견적 확정 시 갱신한다.',
       },

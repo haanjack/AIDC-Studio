@@ -30,12 +30,18 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const goldNvl = item.id === 'nvidia-gb200-nvl72' || item.id === 'nvidia-gb300-nvl72' || item.id.startsWith('nvidia-vr-nvl72');
  const heliosManagementBay = layout.devices.find(device => helios && device.slot.category === 'reserved' && device.slot.label === 'MGMT');
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
- const labelParts=new Map<string,THREE.BufferGeometry[]>();
+ const labelParts=new Map<string,{text:string;aspect:number;geometries:THREE.BufferGeometry[]}>();
  const ventGeometries:THREE.BufferGeometry[]=[];
  const goldVentGeometries:THREE.BufferGeometry[]=[];
  const hostExteriors:{slotU:number;kind:string;units:number;widthM:number;heightM:number;profile:string;ports:ReturnType<typeof rackDevicePortPanel>['ports'];carrierFaces:number;powerServiceCovers:number}[]=[];
  const managedSwitches:{slotU:number;catalogId?:string;centerM:number;frontM:number;widthM:number;heightM:number;ports:ReturnType<typeof rackDevicePortPanel>['ports']}[]=[];
- const label=(text:string,geometry:THREE.BufferGeometry)=>{const list=labelParts.get(text)??[];list.push(geometry);labelParts.set(text,list);};
+ const label=(text:string,geometry:THREE.PlaneGeometry)=>{
+  const aspect=geometry.parameters.width/geometry.parameters.height;
+  const key=JSON.stringify([text,aspect]);
+  const batch=labelParts.get(key)??{text,aspect,geometries:[]};
+  batch.geometries.push(geometry);
+  labelParts.set(key,batch);
+ };
  const add=(key:string,color:string,width:number,height:number,depth:number,x:number,y:number,z:number,metalness=.35)=>{
   const bucket=buckets.get(key)??{geometries:[],color,metalness};buckets.set(key,bucket);
   const g=detailed&&(!wideUaloeRack||key!=='port-frame'&&key!=='port-socket')?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
@@ -86,6 +92,14 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
  }
+ }
+ if(detailed&&item.category==='gpu-rack'){
+  // Recess the diffusers along the inner edge of each front upright.
+  for(const [side,name] of [[-1,'left'],[1,'right']] as const){
+   const x=side*(w/2-(helios?.045:.036)),z=-d/2+.032;
+   add('interior-light-housing','#19232a',.010,h-.28,.020,x,h/2,z,.2);
+   add('interior-light-'+name,'#26343c',.003,h-.31,.012,x-side*.006,h/2,z,0);
+  }
  }
  const cartridgeVents: THREE.BufferGeometry[] = [];
  if (wideUaloeRack) {
@@ -309,13 +323,24 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   if(geometry&&key.startsWith('blanking-'))geometry.userData.aidcRackBlanking={...rackBlanking,component:key};
   if(geometry&&detailed)metricSurfaceUV(geometry);
   if(geometry){
-   const status=/^server-(carrier-status|nic-link-led|power-indicator)/.test(key);
+   const status=key==='tray-status'||/^server-(carrier-status|nic-link-led|power-indicator)/.test(key);
+   const interiorLight=key==='interior-light-left'||key==='interior-light-right';
    const fastener=key==='blanking-fastener'||key.startsWith('blanking-mount-');
-   const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
-   parts.push({geometry,material,tint:key.startsWith('body-')&&!key.startsWith('body-gold-'),castShadow:!status});
+   const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed&&!interiorLight?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
+   if(status) material.name='aidc-rack-status-led';
+   else if(interiorLight) material.name='aidc-rack-'+key;
+   else if(key==='frame'||key==='shell') material.name='aidc-demo-rack-frame';
+   else if(key.startsWith('body-')&&!key.startsWith('body-gold-')) material.name='aidc-demo-chassis';
+   parts.push({geometry,material,tint:key.startsWith('body-')&&!key.startsWith('body-gold-'),castShadow:!status&&!interiorLight});
   }
  }
- for(const [text,geometries] of labelParts){const geometry=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(geometry)parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text),toneMapped:false}),tint:false,castShadow:false});}
+ for(const {text,aspect,geometries} of labelParts.values()){
+  const geometry=mergeGeometries(geometries,false);
+  geometries.forEach(g=>g.dispose());
+  if(!geometry)continue;
+  geometry.userData.aidcRackCaption=true;
+  parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text,aspect),toneMapped:false}),tint:false,castShadow:false});
+ }
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
  parts.push(...rackCoolantModel(item,layout.devices,lookup,detailed));
  parts.push(...mounting.parts);

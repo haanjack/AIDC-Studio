@@ -1,4 +1,4 @@
-// r4 stream D — grouped, virtualised sheet list (series → hall → DU; F · R pills; search with '/' focus; tree keyboard).
+// r4 stream D — grouped, virtualised sheet list (series → hall → SU; F · R pills; search with '/' focus; tree keyboard).
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
 import { currentUiLocale, useT } from '../../i18n/index.ts';

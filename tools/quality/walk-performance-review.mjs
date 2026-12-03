@@ -5,7 +5,8 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 
-const {values}=parseArgs({options:{engine:{type:'string'},handoff:{type:'string'},field:{type:'string'},'live-field':{type:'boolean',default:false},quality:{type:'string',default:'normal'},'review-aa':{type:'string',default:'current'},'render-scale':{type:'string',default:'1'},'batch-cell-m':{type:'string',default:'2'},'compare-cells':{type:'boolean',default:false},compatibility:{type:'boolean',default:false},matrix:{type:'boolean',default:false},quick:{type:'boolean',default:false},output:{type:'string',default:'_workspace/walk-performance'}}});
+const {values}=parseArgs({options:{engine:{type:'string'},handoff:{type:'string'},field:{type:'string'},'live-field':{type:'boolean',default:false},quality:{type:'string',default:'normal'},gi:{type:'string',default:'auto'},ssr:{type:'string',default:'auto'},ssil:{type:'string',default:'auto'},'review-aa':{type:'string',default:'current'},'render-scale':{type:'string',default:'1'},'batch-cell-m':{type:'string',default:'2'},'compare-cells':{type:'boolean',default:false},compatibility:{type:'boolean',default:false},matrix:{type:'boolean',default:false},quick:{type:'boolean',default:false},output:{type:'string',default:'_workspace/walk-performance'}}});
+for (const effect of ['ssr','ssil']) assert.ok(['auto','on','off'].includes(values[effect]), `Invalid --${effect} mode`);
 assert.ok(values.engine&&values.handoff,'Pass --engine and --handoff (a project GLB)');
 assert.ok(['normal','high'].includes(values.quality));
 assert.ok(['current','taa','fsr2','msaa4'].includes(values['review-aa']));
@@ -35,6 +36,7 @@ for(const job of jobs){
   const args=['--path',resolve('engines/godot'),'--audio-driver','Dummy','--script','res://tests/fidelity_walkthrough_performance.gd'];
   if(job.compatibility)args.push('--rendering-method','gl_compatibility','--rendering-driver','opengl3');
   args.push('--',`--handoff=${handoff}`,`--quality=${job.quality}`,`--render-scale=${job.scale}`,`--batch-cell-m=${job.cell}`,`--review-aa=${values['review-aa']}`,`--output=${directory}`);
+  args.push(`--ssr=${values.ssr}`,`--ssil=${values.ssil}`,`--gi=${values.gi}`);
   if(values.field)args.push(`--field=${resolve(values.field)}`,'--flow-backend=auto');
   if(values['live-field'])args.push('--live-field');
   if(values.quick)args.push('--quick');
@@ -54,6 +56,7 @@ for(const job of jobs){
   assert.equal(report.quality,job.quality);assert.equal(report.render_scale,job.scale);assert.equal(report.batching.spatial_cell_m,job.cell);
   assert.deepEqual(report.output_pixels,[review.output.width,review.output.height]);
   assert.equal(report.renderer,job.compatibility?'gl_compatibility':'forward_plus');
+  assert.deepEqual(report.features.render_effect_modes, {ssr: values.ssr, ssil: values.ssil});
   assert.equal(report.records.length,2);assert.ok(report.records.every(r=>r.legs.length>=2&&r.legs.every(l=>l.arrived)&&r.wall_ms.samples>20));
   for(const record of report.records){
     assert.equal(record.snapshots.length,3);

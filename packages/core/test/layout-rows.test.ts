@@ -79,8 +79,8 @@ describe('rows, trays and busways of the reference hall', () => {
   it('tray-graph cable lengths stay close to the Manhattan model for same-pod links (no detour along the main tray)', () => {
     const ctx = buildContext(project);
     const find = (tag: string) => ctx.placed.find((p) => p.e.tag === tag)!;
-    const a = find('DU02-A-01');
-    const b = find('DU02-B-NET1');
+    const a = find('SU02-A-01');
+    const b = find('SU02-B-NET1');
     const viaTrays = cableLengthM(project, a, b);
     const manhattan = cableLengthM({ ...project, trays: undefined }, a, b);
     expect(viaTrays).toBeLessThan(manhattan * 1.5 + 5);
