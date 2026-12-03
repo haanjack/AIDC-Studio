@@ -18,8 +18,8 @@ export function rackCoolantExterior(item:CatalogItem,devices:readonly RackDevice
     const topM=Math.min(item.dims.h-.008,Math.max(item.dims.h-.075,Math.max(...heights)+.020));
     const neckStartM=Math.max(topM-.09,Math.max(...heights)+.015),offsetFits=topM-neckStartM>=.025;
     const side=i===0?-1:1;
-    const x=side*(item.dims.w/2-.047);
-    return {circuit,side,x,topX:offsetFits?side*(item.dims.w/2-.0575):x,neckStartM:offsetFits?neckStartM:topM,y:servicePlane,
+    const x=side*(item.dims.w/2-.031);
+    return {circuit,side,x,topX:offsetFits?side*(item.dims.w/2-.0415):x,neckStartM:offsetFits?neckStartM:topM,y:servicePlane,
     bottomM:Math.max(.012,Math.min(.07,Math.min(...heights)-.020)),
     topM,
     radiusM:COOLANT_EXTERIOR.manifoldRadiusM,upstream:'unbound' as const,
