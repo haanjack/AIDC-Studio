@@ -7,6 +7,33 @@ import { perforatedPanel } from './perforatedPanel.ts';
 import {cduLocalPorts,type CatalogItem} from '@aidc/core';
 
 export type ServiceAssetKind = 'cdu' | 'crah' | 'ups';
+let cduScreenTexture: THREE.DataTexture | undefined;
+function cduScreenMap(): THREE.DataTexture {
+  if (cduScreenTexture) return cduScreenTexture;
+  const width = 352, height = 200;
+  const pixels = new Uint8Array(width * height * 4);
+  const stripe = (left: number, bottom: number, w: number, h: number, color: readonly number[]) => {
+    for (let y = bottom; y < bottom + h; y++) {
+      for (let x = left; x < left + w; x++) pixels.set(color, (y * width + x) * 4);
+    }
+  };
+  stripe(0, 0, width, height, [121, 186, 232, 255]);
+  for (let row = 0; row < 9; row++) {
+    const y = 166 - row * 18;
+    if (row % 2 === 0) stripe(9, y - 7, 334, 14, [161, 213, 246, 255]);
+    for (const [x, length] of [[37, 46], [143, 25], [218, 28], [292, 21]]) {
+      stripe(x, y, length, 2, [82, 142, 183, 255]);
+    }
+  }
+  cduScreenTexture = new THREE.DataTexture(pixels, width, height);
+  cduScreenTexture.colorSpace = THREE.SRGBColorSpace;
+  cduScreenTexture.magFilter = THREE.LinearFilter;
+  cduScreenTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  cduScreenTexture.generateMipmaps = true;
+  cduScreenTexture.needsUpdate = true;
+  return cduScreenTexture;
+}
+
 export function serviceAssetKind(category: string): ServiceAssetKind | null {
   if (category === 'cdu') return 'cdu';
   if (category === 'crah' || category === 'fan-wall') return 'crah';
@@ -105,16 +132,11 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
     const x = -w * .225, y = h * .76;
     const width = w * .34, height = Math.min(h * .11, width / 1.76);
     box('control-frame', '#20252b', width + .026, height + .026, .014, x, y, front - .012, .25);
-    box('cdu-screen-background', '#79bae8', width, height, .002, x, y, front - .021, 0);
-    for (let row = 0; row < 9; row++) {
-      const rowY = y + height * (.33 - row * .092);
-      if (row % 2 === 0) box('cdu-screen-band', '#a1d5f6', width * .95, height * .072, .001, x, rowY, front - .023, 0);
-      for (const [column, markWidth] of [[.33, .13], [.06, .07], [-.16, .08], [-.36, .06]]) {
-        box('cdu-screen-mark', '#528eb7', width * markWidth, height * .010, .001, x + width * column, rowY, front - .024, 0);
-      }
-    }
+    const screen = new THREE.PlaneGeometry(width, height);
+    screen.rotateY(Math.PI);
+    add('cdu-screen', '#111b23', screen.translate(x, y, front - .022), 0);
     for (const offset of [-.36, -.23, -.10]) {
-      tube('control-key', '#878f94', Math.min(.007, width * .022), .006, [x + width * offset, y - height / 2 - .029, front - .011], true);
+      tube('latch', '#3b4853', Math.min(.007, width * .022), .006, [x + width * offset, y - height / 2 - .029, front - .011], true);
     }
   } else {
     box('control-frame', '#455564', w * .24, h * .075, .014, -w * .18, h * .85, front - .012, .5);
@@ -131,12 +153,13 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
 
   const parts = [...buckets.entries()].map(([key, bucket]) => {
     const prepared = bucket.geometry.map(geometry => geometry.index ? geometry.toNonIndexed() : geometry);
-    const geometry = metricSurfaceUV(mergeGeometries(prepared, false)!);
+    const illuminated = key === 'cdu-screen';
+    const geometry = mergeGeometries(prepared, false)!;
+    if (!illuminated) metricSurfaceUV(geometry);
     new Set([...prepared, ...bucket.geometry]).forEach(g => g.dispose());
     geometry.userData = { asset: `generic-${kind}`, component: key, nominalDimensions: dims };
-    const illuminated = key.startsWith('cdu-screen-');
     const material = illuminated
-      ? new THREE.MeshStandardMaterial({ color: '#111b23', emissive: bucket.color, emissiveIntensity: .27, roughness: .65 })
+      ? new THREE.MeshStandardMaterial({ color: bucket.color, emissive: '#ffffff', emissiveMap: cduScreenMap(), emissiveIntensity: .27, roughness: .65 })
       : detailed ? industrialMaterial(key === 'shell' || key === 'doors' ? 'powder' : 'brushed', bucket.color, bucket.metalness) : new THREE.MeshStandardMaterial({ color: bucket.color, roughness: .6, metalness: bucket.metalness });
     if (illuminated) material.name = 'aidc-cdu-display';
     if (kind === 'cdu' && (key === 'shell' || key === 'doors')) material.name = 'aidc-demo-cdu';

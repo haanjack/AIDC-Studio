@@ -3,7 +3,7 @@ import type {RackDevice} from './rackPortPanel.ts';
 import {rackDevicePortPanel} from './rackPortPanel.ts';
 import {hybridGpuCoolantPorts,rackCoolantSocket,type CoolantCircuit} from './serverChassis.ts';
 
-export const COOLANT_EXTERIOR = {hoseRadiusM:.0055,mateLengthM:.026,manifoldRadiusM:.012} as const;
+export const COOLANT_EXTERIOR = {hoseRadiusM:.0055,mateLengthM:.026,manifoldRadiusM:.012,rearManifoldInsetM:.015} as const;
 
 /** Representative rack-local exterior only. It does not add flow, pressure, DN, BOM items or upstream connectivity. */
 export function rackCoolantExterior(item:CatalogItem,devices:readonly RackDevice[],lookup:(id:string)=>CatalogItem|undefined) {
@@ -13,7 +13,7 @@ export function rackCoolantExterior(item:CatalogItem,devices:readonly RackDevice
   });
   const heights=servers.flatMap(device=>hybridGpuCoolantPorts(device).map(port=>rackCoolantSocket(device,port).z+.012));
   // Keep the vertical pipe behind the rear manager hooks.
-  const servicePlane=-(item.dims.d/2-.023);
+  const servicePlane=-(item.dims.d/2-COOLANT_EXTERIOR.rearManifoldInsetM);
   const manifolds=servers.length?(['supply','return'] as const).map((circuit,i)=>{
     const topM=Math.min(item.dims.h-.008,Math.max(item.dims.h-.075,Math.max(...heights)+.020));
     const neckStartM=Math.max(topM-.09,Math.max(...heights)+.015),offsetFits=topM-neckStartM>=.025;

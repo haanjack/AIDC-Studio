@@ -41,7 +41,11 @@ describe('portable industrial assets', () => {
   it('retains every chassis material group when mixing bevelled boxes and perforated faces', () => {
     const item = findCatalogItem('ubb8-oam-dlc-hpr-5x')!, map = rackSlotMap(item, undefined, findCatalogItem);
     const standard = rackDetailModel(item, map, findCatalogItem), detailed = rackDetailModel(item, map, findCatalogItem, true);
-    expect(detailed.parts.length).toBe(standard.parts.length);
+    const fixtures = detailed.parts.filter(p => p.geometry.userData.component?.startsWith('interior-light-'));
+    expect(fixtures.map(p => p.geometry.userData.component).sort()).toEqual([
+      'interior-light-housing', 'interior-light-left', 'interior-light-right',
+    ]);
+    expect(detailed.parts.length - fixtures.length).toBe(standard.parts.length);
     expect(detailed.parts.every(p => p.geometry.attributes.position.count > 0)).toBe(true);
     for (const model of [standard, detailed]) for (const part of model.parts) {
       part.geometry.dispose(); (Array.isArray(part.material) ? part.material : [part.material]).forEach(m => m.dispose());

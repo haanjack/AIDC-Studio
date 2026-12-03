@@ -1,4 +1,4 @@
-import {resolveCatalog,type Project} from '@aidc/core';
+import {COOLANT_EXTERIOR,resolveCatalog,type Project} from '@aidc/core';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
 
 /** Least-squares ordered heights with a metric separation between shelves.
@@ -51,7 +51,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
    const x=row.width+(row.members.length?laneGap:0)+j.radiusM;row.members.push({j,x});row.width=x+j.radiusM;row.diameter=Math.max(row.diameter,diameter);
   }
   // Keep GPU front service loops close to their NIC/host tier, above the next
-  // drawer's quick disconnects. Rear management leads have no coolant branches.
+  // drawer's quick disconnects.
   const drop=gpu?(bin.face>0?.010:.035):.075;
   const desired=rows.map(row=>row.members.reduce((sum,m)=>sum+m.j.points[0].z,0)/row.members.length-drop),diameters=rows.map(row=>row.diameter),shelfGap=gpu?.006:.0005;
   const unbounded=serviceShelfHeights(desired,diameters,shelfGap);
@@ -88,7 +88,10 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
     if(gpu){
      // A cubic with equal outward handles stays within max(endpoint depth)
      // + 3/4 handle. Reserve 2 mm to the cabinet instead of clipping the arc.
-     const port=local(j.points[0]),entry=Math.max(port.d*bin.face,depth*bin.face+r+.003),room=item.dims.d/2-j.radiusM-.002-entry;
+     const port=local(j.points[0]),entry=Math.max(port.d*bin.face,depth*bin.face+r+.003);
+     const coolantReserve=bin.face<0&&(item.cooling?.liquidFraction??0)>0
+       ? COOLANT_EXTERIOR.rearManifoldInsetM+COOLANT_EXTERIOR.manifoldRadiusM+.008 : 0;
+     const room=item.dims.d/2-coolantReserve-j.radiusM-.002-entry;
      j.serviceArcHandleM=Math.max(.005,Math.min(.14,room*4/3));
      j.serviceFits&&=room>0;
     }
