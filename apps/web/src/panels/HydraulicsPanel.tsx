@@ -80,6 +80,16 @@ export function HydraulicsPanel(){
       </div>:<><p>{t('workflow.hydraulics.diagnosis')}</p><button className="btn" onClick={openCoolingPlacement}>{t('workflow.hydraulics.fix')}</button></>}
     </div>}
     <details className="hydraulic-inputs"><summary>{t('hydraulics.calculationDetails')}</summary><p className="hint">{t(result.converged?'hydraulics.converged':'hydraulics.notConverged')} · {t('hydraulics.residual',{n:result.iterations,residual:number(result.maxMassResidualLpm,5),ms:number(study.elapsedMs,0)})}</p></details>
+    {result.pumps.length>0&&<details className="hydraulic-inputs" data-hydraulic-pump-results>
+      <summary>{t('hydraulics.pumpResults')}</summary>
+      <p className="hint">{t('hydraulics.pumpResultBasis',{speed:result.settings.pumpSpeedPct,head:result.settings.shutoffRatio,dp:result.settings.rackDpKPa})}</p>
+      <DataTable rows={result.pumps} rowKey={pump=>pump.equipmentId} maxHeight={320} columns={[
+        {key:'cdu',header:'CDU',render:pump=>pump.tag},
+        {key:'flow',header:t('hydraulics.pumpFlow'),num:true,render:pump=>number(pump.flowLpm)},
+        {key:'dp',header:t('hydraulics.pumpDp'),num:true,render:pump=>number(pump.externalDpKPa)},
+        {key:'power',header:t('hydraulics.pumpPower'),num:true,render:pump=>number(pump.estimatedInputKW,2)},
+      ]}/>
+    </details>}
     {!!pipes.length&&<details className="hydraulic-inputs" data-hydraulic-pipe-results>
      <summary>{t('hydraulics.pipeWarnings',{n:pipes.length})}</summary>
      <DataTable rows={pipes} rowKey={p=>p.runId} maxHeight={300} columns={[

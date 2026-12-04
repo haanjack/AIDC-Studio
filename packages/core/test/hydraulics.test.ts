@@ -1,6 +1,6 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {describe,expect,it} from 'vitest';
-import {analyzeHydraulics,buildHydraulicGraph,DEFAULT_HYDRAULIC_SETTINGS,heatExchangerConductance,hydraulicFluid,hydraulicSettings,pipePressureDropKPa,solveHydraulicGraph,type HydraulicGraph} from '../src/index.ts';
+import {analyzeHydraulics,buildHydraulicGraph,createGpuExampleProject,DEFAULT_HYDRAULIC_SETTINGS,heatExchangerConductance,hydraulicFluid,hydraulicSettings,pipePressureDropKPa,solveHydraulicGraph,type HydraulicGraph} from '../src/index.ts';
 import {transportTemperatures} from '../src/hydraulics/thermal.ts';
 const fluid=hydraulicFluid(hydraulicSettings());
 const simple=(resistances=[100]):HydraulicGraph=>({nodes:[{id:'return',position:{x:0,y:0,z:0}},{id:'supply',position:{x:1,y:0,z:0}}],edges:[
@@ -105,4 +105,37 @@ describe('routed Helios study',()=>{
   const spans=graph.edges.filter(e=>e.kind==='pipe').map(e=>[e.from,e.to].sort((a,b)=>a-b).join('|'));
   expect(new Set(spans).size).toBe(spans.length); // retraced CDU links must not add parallel hydraulic capacity
  });
+});
+
+describe('Helios example cooling zones', () => {
+ it.each([{gpus: 1008, zones: 1, racksPerZone: 14}, {gpus: 6912, zones: 8, racksPerZone: 12}])(
+  'uses the generated operating and reserve layout at $gpus GPUs', ({gpus, zones, racksPerZone}) => {
+   const project = createGpuExampleProject('helios-mi455x', gpus);
+   const hall = project.halls[0].id;
+   const normal = analyzeHydraulics(project, hall);
+   expect(normal.loops).toHaveLength(zones);
+   expect(normal.settings.offlineCduIds).toHaveLength(zones);
+   expect(normal.pumps).toHaveLength(zones * 4);
+   const equipment = new Map(project.equipment.map(item => [item.id, item]));
+   const zoneByCdu = (id: string) => equipment.get(id)?.meta?.coolingZone;
+   for (const loop of normal.loops) {
+    expect(loop.rackIds).toHaveLength(racksPerZone);
+    expect(loop.cduIds).toHaveLength(3);
+    expect(normal.settings.offlineCduIds.filter(id => zoneByCdu(id) === zoneByCdu(loop.cduIds[0]))).toHaveLength(1);
+   }
+   const stopped = normal.loops[0].cduIds[0];
+   const standby = normal.settings.offlineCduIds.find(id => zoneByCdu(id) === zoneByCdu(stopped));
+   const transferred = analyzeHydraulics(project, hall, {
+    offlineCduIds: [...normal.settings.offlineCduIds.filter(id => id !== standby), stopped],
+   });
+   for (const study of [normal, transferred]) {
+    expect(study.converged).toBe(true);
+    expect(study.warnings).toEqual([]);
+    expect(study.racks.every(rack => rack.flowRatio >= 1)).toBe(true);
+    expect(study.loops.every(loop => loop.uncooledHeatKW === 0)).toBe(true);
+   }
+   expect(transferred.pumps.find(pump => pump.equipmentId === stopped)?.offline).toBe(true);
+   expect(transferred.pumps.find(pump => pump.equipmentId === standby)?.flowLpm).toBeGreaterThan(0);
+  }, 20_000,
+ );
 });

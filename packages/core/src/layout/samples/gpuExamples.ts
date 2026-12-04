@@ -192,6 +192,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const planes=cluster?.planes??example.planes;
   const podRacks=cluster?.podRacks??example.networkRacksPerPod;
   const project = createEmptyProject({ preset: example.preset });
+  if (id === 'helios-mi455x') project.cooling.tcsPlanningMode = 'helios-duty-zones';
   const acceleratorName = example.accelerator ? 'accelerators' : 'GPU';
   project.name = `${example.name} · ${gpuCount} ${acceleratorName}`;
   const planningBasis = example.referenceKind === 'equipment-spec' ? 'Planning configuration from public equipment specifications'
@@ -275,12 +276,11 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   }));
   if (!result.ok || result.analysis.summary.gpus !== gpuCount) throw new Error('GPU example generation did not preserve the selected quantity');
   if(id==='tenstorrent-galaxy-torus')applyGalaxyTorus(project,example.reference.url);
-  if((rack.cooling?.liquidFraction??0)>0){
+  if(id!=='helios-mi455x'&&(rack.cooling?.liquidFraction??0)>0){
     const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
     const standby=sizing.racks===1?cdus.slice(1).map(e=>e.id):[];
     if(standby.length)project.cooling.tcsReserveCdusPerLoop=standby.length;
-    const pumpSpeedPct=id==='helios-mi455x'?(cluster?.planes===8?55:34)
-      :id.startsWith('mi355x')?(sizing.racks===1?40:46)
+    const pumpSpeedPct=id.startsWith('mi355x')?(sizing.racks===1?40:46)
       :id==='vr-nvl72-xdr'&&(gpuCount===2304||gpuCount===10368)?58
       :sizing.racks===1?65:60;
     if(id==='mi355x-ese'||id==='mi355x-fse'||id==='mi355x'&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;

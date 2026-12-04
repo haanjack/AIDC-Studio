@@ -51,6 +51,24 @@ describe('portable industrial assets', () => {
       part.geometry.dispose(); (Array.isArray(part.material) ? part.material : [part.material]).forEach(m => m.dispose());
     }
   });
+  it.each([false, true])('retains both inward-facing Helios LED strips in the rack model (detail %s)', detailed => {
+    const item = findCatalogItem('amd-helios-mi455x')!;
+    const model = rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed);
+    try {
+      for (const [side, name] of [[-1, 'left'], [1, 'right']] as const) {
+        const fixture = model.parts.find(part => part.geometry.userData.component === `interior-light-${name}`)!;
+        expect(fixture.material).toMatchObject({ name: `aidc-rack-interior-light-${name}`, emissive: { r: 0, g: 0, b: 0 } });
+        fixture.geometry.computeBoundingBox();
+        const bounds = fixture.geometry.boundingBox!;
+        expect(bounds.getCenter(new THREE.Vector3()).x).toBeCloseTo(side * (item.dims.w / 2 - .058), 5);
+        expect(bounds.min.z).toBeGreaterThan(-item.dims.d / 2);
+      }
+    } finally {
+      for (const { geometry, material } of model.parts) {
+        geometry.dispose(); (Array.isArray(material) ? material : [material]).forEach(entry => entry.dispose());
+      }
+    }
+  });
   it('leaves the tray deck open between rungs and retains its nominal envelope in both quality modes', () => {
     for (const detailed of [false, true]) {
       const parts = ladderTrayGeometry({ length: 2, width: .45, height: .12 }, detailed);

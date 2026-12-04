@@ -21,6 +21,7 @@ import { switchesPerNetworkRack } from './estimates.ts';
 import { defaultServicesZone } from './zones.ts';
 import { compatibleAccelerators } from './templates/index.ts';
 import { applyHallShift, hallBudgetTargets, issueHallId, roomConflictShift, SIZING_ISSUE_RE, unplacedSwitchHalls, utilityTargets } from './remedies.ts';
+import { applyHeliosCoolingZones, heliosCduSlots, heliosCoolingModels } from './samples/heliosCooling.ts';
 
 export interface AutoSizeRequest {
   templateId: string;
@@ -91,8 +92,10 @@ const zoneOf = (project: Project, req: AutoSizeRequest): ServicesZoneMode => (re
 export function autoSizeBaseOptions(project: Project, hall: Project['halls'][number], req: AutoSizeRequest): HallLayoutOptions {
   const sw = fabricSwitchFor(project, hall.id, req.template.scaleOutSwitchCatalogId);
   if ('accessPlacement' in req) project = { ...project, network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: req.accessPlacement } } };
+  const models = heliosCoolingModels(project, hall, req.template);
   return layoutOptionsFromProject(project, hall, {
     template: { ...req.template, scaleOutSwitchCatalogId: sw.switchCatalogId,
+      ...(models ? { cdusPerPod: heliosCduSlots(project, models.rack, models.cdu, podSizing(req.template).racks) } : {}),
       accelerators: compatibleAccelerators(req.templateId, req.template.gpuRackCatalogId, req.template.accelerators, { project }) },
     pods: req.pods,
     podIndexStart: nextPodIndex(project, hall.id),
@@ -433,6 +436,8 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     if(cur.servicesZone==='row-ends'){d.network.scaleOut.spinePlacement='distributed';d.network.scaleOut.separateRoom=false;}
     d.cooling.cduCatalogId = cur.template.cduCatalogId;
     d.cooling.crahCatalogId = cur.crahCatalogId;
+    const models = heliosCoolingModels(d, hall, cur.template);
+    if (models) applyHeliosCoolingZones(d, models.rack, models.cdu);
     d.network.scaleOut.switchCatalogId = sw.switchCatalogId;
     d.network.scaleOut.oversubscription = cur.template.oversubscription;
   };
@@ -470,7 +475,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     if (changed) a = analyzeProject(d);
   }
   const perHall = a.cooling.perHall?.find((h) => h.hallId === hallId);
-  const pods = new Set(d.equipment.filter((e) => e.hallId === hallId && e.podId).map((e) => e.podId!));
+  const pods = new Set(d.equipment.filter(e => e.hallId === hallId).flatMap(e => [e.podId, String(e.meta?.coolingZone ?? '')]));
   const perPod = (a.cooling.perPod ?? []).filter((p) => pods.has(p.podId));
   const remaining = a.issues.filter((i) => i.severity !== 'info' && (issueHallId(d, i) === hallId || (!issueHallId(d, i) && SIZING_ISSUE_RE.test(i.id))));
   const report: AutoSizeReport = {

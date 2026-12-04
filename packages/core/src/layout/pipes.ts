@@ -420,14 +420,28 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   const hallCdus = cdus.filter((c) => c.hallId === hall.id);
   const riserFlow = new Map<string, number>();
   const riserDesignFlow = new Map<string, number>();
+  const sharedCduPods = new Map<string, Set<string>>();
   const riserPods = new Map<string, string[]>();
   const cduTargets=new Map<string,{system:'tcs-supply'|'tcs-return';point:Vec3;flow:number}[]>();
+  const servesPod = (cdu: EquipmentInstance, podId: string) => cdu.podId === podId || String(cdu.meta?.pods ?? '').split(',').includes(podId);
+  for (const podRows of pods.values()) {
+    const podId = podRows[0].row.podId ?? podRows[0].row.id;
+    const serving = hallCdus.filter(cdu => servesPod(cdu, podId));
+    const flow = podRows.reduce((total, row) => total + row.racks.reduce((sum, rack) => sum + rack.flow, 0), 0);
+    const share = flow / Math.max(1, serving.length - reserve);
+    for (const cdu of serving) {
+      riserDesignFlow.set(cdu.id, (riserDesignFlow.get(cdu.id) ?? 0) + share);
+      const members = sharedCduPods.get(cdu.id) ?? new Set<string>();
+      members.add(podId);
+      sharedCduPods.set(cdu.id, members);
+    }
+  }
 
   for (const [key, prs] of [...pods.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const podId = prs[0].row.podId ?? prs[0].row.id;
     const axis = prs[0].row.axis;
     const pod = safe(podId);
-    const serving = hallCdus.filter((c) => c.podId === podId || String(c.meta?.pods ?? '').split(',').includes(podId)).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const serving = hallCdus.filter(cdu => servesPod(cdu, podId)).sort((a, b) => (a.id < b.id ? -1 : 1));
     const cduIds = serving.map((c) => c.id);
     const A0 = Math.min(...prs.flatMap((p) => p.racks.map((r) => r.a0)));
     const A1 = Math.max(...prs.flatMap((p) => p.racks.map((r) => r.a1)));
@@ -524,15 +538,15 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
 
     // links (one per serving CDU and system; flow shared evenly between the pod's CDUs)
     const share=serving.length?round6(podFlow/serving.length):0;
-    const designShare=podFlow/Math.max(1,serving.length-reserve);
     for (const c of serving) {
       const t = safe(c.tag || c.id);
       riserFlow.set(c.id, (riserFlow.get(c.id) ?? 0) + share);
-      riserDesignFlow.set(c.id,(riserDesignFlow.get(c.id)??0)+designShare);
       riserPods.set(c.id, [...(riserPods.get(c.id) ?? []), podId]);
       const ca = aCdu(c);
       const cc = cCdu(c);
-      const dn = diameter(designShare);
+      // Links to multiple pods can share a physical span. Size it for the CDU's combined failover flow.
+      const dn = diameter(riserDesignFlow.get(c.id) ?? share);
+      const shared = (sharedCduPods.get(c.id)?.size ?? 0) > 1;
       const lb = { hallId: hall.id, cduIds: [c.id], podId, loopId: loopBase, flowLpm: share, dnMM: dn, kind: 'header' as const, part: 'link' as const };
       const half = (pipeOdM(dn) + TCS_PIPE_CLEARANCE_M.value * 2.5) / 2;
       const item=findCatalogItem(c.catalogId),connections=item?.cdu?.pipeConnections;
@@ -550,7 +564,7 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         const along=port?alongOf(port.tip)+(sys==='S'?-landingShift:landingShift):ca+aOff;
         const lane = plans.find((q) => q.row.memberIds.includes(c.id));
         const c0 = lane ? (sys === 'S' ? lane.cS : lane.cR) : cc + dc;
-        const zLink = lane?.stacked && sys === 'R' ? zR : zS;
+        const zLink = (lane?.stacked || shared) && sys === 'R' ? zR : zS;
         const cNear = Math.min(Math.max(c0, lo), hi);
         const pts = [V(axis, along, c0, zLink)];
         cduTargets.set(c.id,[...(cduTargets.get(c.id)??[]),{system,point:pts[0],flow:share}]);

@@ -25,6 +25,12 @@ func _run()->void:
 	var connections:Array=Infrastructure.grouped_items(record,"pipe").filter(func(i:Dictionary)->bool:return i.meta.get("kind")=="rack-handoff")
 	var services:Array=Infrastructure.grouped_items(record,"service")
 	var checks:Dictionary={"actual_renderer":DisplayServer.get_name()!="headless","record_valid":Infrastructure.valid(record),"logical_connections":connections.size()==record.rackConnections.size(),"service_volumes":not services.is_empty()}
+	var branch_only := record.duplicate()
+	branch_only.rackConnections = []
+	branch_only.coolingUnits = []
+	var branch_racks := Infrastructure.rack_cooling(branch_only)
+	checks.branch_only_cooling = not branch_racks.is_empty() and branch_racks.size() == Infrastructure.rack_cooling(record).size()
+	checks.branch_only_units = not Infrastructure.cooling_units(branch_only, branch_racks).is_empty()
 	if not checks.values().all(func(v:bool)->bool:return v):print(JSON.stringify(checks));quit(1);return
 	var source:String=viewer.manifest.scene.sha256
 	var handoff:Dictionary=connections[0]

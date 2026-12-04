@@ -1,12 +1,20 @@
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {resolveCatalog,withCatalog} from '../catalog/registry.ts';
 import {pipeVelocityMs} from '../layout/pipes.ts';
-import type {Project} from '../model/types.ts';
+import type {CatalogItem,Project} from '../model/types.ts';
 import {buildHydraulicGraph,hydraulicFluid,hydraulicSettings,rackReference} from './network.ts';
 import {transportTemperatures} from './thermal.ts';
 import {pipePressureDropKPa,solveHydraulicGraph} from './solver.ts';
 import type {HydraulicResult,HydraulicSettings,HydraulicLoopResult} from './types.ts';
 export * from './references.ts';export * from './types.ts';export * from './solver.ts';export {DEFAULT_HYDRAULIC_SETTINGS,hydraulicSettings,hydraulicFluid,buildHydraulicGraph} from './network.ts';
+const cduRatedKW = (item: CatalogItem) => item.cdu?.ratedKW ?? item.capacity?.coolingKW ?? 0;
+const cduNominalPrimaryLpm = (item: CatalogItem) => item.capacity?.liquidFlowLpm ?? cduRatedKW(item) * 1.5;
+const primaryCapacityKWK = (flowLpm: number) => flowLpm * .997 * 4.18 / 60;
+
+/** Facility-side heat limit at the specified water temperature rise. */
+export function cduPrimaryCapacityKW(item: CatalogItem, cooling: Pick<Project['cooling'], 'fwsSupplyC' | 'fwsReturnC'>, flowLpm = cduNominalPrimaryLpm(item)) {
+ return Math.min(cduRatedKW(item), primaryCapacityKWK(flowLpm) * Math.max(0, cooling.fwsReturnC - cooling.fwsSupplyC));
+}
 /** Counter-flow epsilon-NTU conductance (kW/K). UA inferred from catalogue Q / rated approach at equal nominal capacities. */
 export function heatExchangerConductance(uaKWK:number,hotCapacityKWK:number,coldCapacityKWK:number):number {
  if(Math.min(uaKWK,hotCapacityKWK,coldCapacityKWK)<=0)return 0;
@@ -47,13 +55,13 @@ export function evaluateHydraulics(project:Project,prepared:ReturnType<typeof pr
   const heatKW=rackEdges.reduce((sum,e)=>sum+reference(e.equipmentId!).heatKW,0);
   const pumpHeatKW=loopPumps.reduce((sum,p)=>sum+p.hydraulicKW,0),transportedHeatKW=rackHeat+pumpHeatKW;
   const flowLpm=loopPumps.reduce((sum,p)=>sum+p.flowLpm,0),capacity=flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
-  let ratedKW=0,conductance=0,primaryCapacity=0;
+  let capacityKW=0,conductance=0;
   for(const pump of loopPumps){if(pump.flowLpm<1e-4)continue;const item=findCatalogItem(equipment.get(pump.equipmentId)!.catalogId)!;
-   const rated=item.cdu?.ratedKW??item.capacity?.coolingKW??0,approach=item.cdu?.ratedApproachK??5;
-   const primary=(primaryFlows?primaryFlows.get(pump.equipmentId)??0:item.capacity?.liquidFlowLpm??rated*1.5)*.997*4.18/60,secondary=pump.flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
-   ratedKW+=rated;primaryCapacity+=primary;conductance+=heatExchangerConductance(rated/Math.max(.1,approach),secondary,primary);
+   const rated=cduRatedKW(item),approach=item.cdu?.ratedApproachK??5;
+   const primaryFlow=primaryFlows ? primaryFlows.get(pump.equipmentId) ?? 0 : cduNominalPrimaryLpm(item);
+   const primary=primaryCapacityKWK(primaryFlow),secondary=pump.flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
+   capacityKW+=cduPrimaryCapacityKW(item,project.cooling,primaryFlow);conductance+=heatExchangerConductance(rated/Math.max(.1,approach),secondary,primary);
   }
-  const primaryLimit=primaryCapacity*Math.max(0,project.cooling.fwsReturnC-project.cooling.fwsSupplyC),capacityKW=Math.min(ratedKW,primaryLimit);
   const noFlow=capacity<1e-8||conductance<1e-8,over=transportedHeatKW>capacityKW+1e-6;
   const minimumSupply=noFlow?null:project.cooling.fwsSupplyC+transportedHeatKW/conductance-transportedHeatKW/capacity;
   const supplyC=noFlow||over?null:Math.max(project.cooling.tcsSupplyC,minimumSupply!),returnC=supplyC===null?null:supplyC+transportedHeatKW/capacity;

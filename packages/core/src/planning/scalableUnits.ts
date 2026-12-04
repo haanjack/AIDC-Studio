@@ -6,6 +6,7 @@ import {compatibleAccelerators,resolveLayoutTemplate} from '../layout/templates/
 import {podSizing,type PodTemplate} from '../layout/generate.ts';
 import {hasHeliosRackLayout,rackSlotMap} from '../layout/rackContents.ts';
 import {rackDeviceDepthIssues,rackMountingFrame} from '../layout/rackDevices.ts';
+import { heliosCduSlots, heliosCoolingModels } from '../layout/samples/heliosCooling.ts';
 
 export interface ScalableUnitPlan {
  id:string;hallId:string;name:string;count:number;templateId:string;platformId:string;computeRacks:number;
@@ -73,7 +74,16 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
   template.cdusPerPod=plan.cooling.unitsPerSU/blocks;template.cdusExact=true;
  }else{template.cdusPerPod='auto';template.cdusExact=false;}
  const n=podSizing(template),total=(key:keyof ScalableUnitPlan['services'])=>plan.services[key].perUnit*plan.count+plan.services[key].shared;
- return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit:n.cdus*blocks,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
+ const models=heliosCoolingModels(project,hall,template);
+ const podsPerZone=networkPodRacks===3?4:1;
+ let cdusPerUnit=n.cdus*blocks;
+ if(models){
+  cdusPerUnit=0;
+  for(let start=0;start<blocks;start+=podsPerZone){
+   cdusPerUnit+=heliosCduSlots(project,models.rack,models.cdu,n.racks*Math.min(podsPerZone,blocks-start));
+  }
+ }
+ return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
   services:{spineRacks:'auto' as const,storageRacks:total('storage'),cpuRacks:total('cpu'),mgmtRacks:total('management')}};
 }
 export function saveScalableUnit(project:Project,plan:ScalableUnitPlan){

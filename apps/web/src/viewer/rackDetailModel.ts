@@ -96,12 +96,12 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
  }
  }
- if(detailed&&item.category==='gpu-rack'){
+ if(item.category==='gpu-rack'&&(detailed||helios)){
   // Recess the diffusers along the inner edge of each front upright.
   for(const [side,name] of [[-1,'left'],[1,'right']] as const){
-   const x=side*(w/2-(helios?.045:.036)),z=-d/2+.032;
+   const x=side*(w/2-(helios?.052:.036)),z=-d/2+.032;
    add('interior-light-housing','#19232a',.010,h-.28,.020,x,h/2,z,.2);
-   add('interior-light-'+name,'#26343c',.003,h-.31,.012,x-side*.006,h/2,z,0);
+   add('interior-light-'+name,'#26343c',.003,h-.31,helios?.018:.012,x-side*.006,h/2,z,0);
   }
  }
  const cartridgeVents: THREE.BufferGeometry[] = [];

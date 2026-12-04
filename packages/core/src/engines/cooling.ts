@@ -8,6 +8,7 @@ import { clamp, type Ctx, IT_LOAD_CATEGORIES, type Placed, podKey, unitsFor } fr
 import type { NetworkResult } from './network.ts';
 import { RDHX_DOOR_META, rdhxDoorDuty, rdhxRoomUnits } from './coolingTopology.ts';
 import { type CheckBasis, fmt, hallProfile, makeResult, num, type ResultInput, type StandardsCheckResult } from './standardsBasis.ts';
+import { cduPrimaryCapacityKW } from '../hydraulics/index.ts';
 
 /**
  * Cooling heat balance and plant sizing.
@@ -174,20 +175,37 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     placedAirflow += hPlacedFlow;
   }
 
-  // CDUs per pod (scalable unit)
+  // Explicit cooling zones can serve several network pods.
+  const zoneForPod = new Map<string, string>();
+  for (const { e, item } of ctx.placed) {
+    if (item.category !== 'cdu' || typeof e.meta?.coolingZone !== 'string') continue;
+    for (const pod of String(e.meta.pods ?? '').split(',').filter(Boolean)) zoneForPod.set(`${e.hallId}/${pod}`, e.meta.coolingZone);
+  }
+  const coolingGroups = new Map<string, Placed[]>();
+  for (const [pod, items] of ctx.byPod) {
+    for (const p of items) {
+      const key = zoneForPod.get(`${p.e.hallId}/${p.e.podId ?? ''}`) ?? pod;
+      const members = coolingGroups.get(key);
+      if (members) members.push(p);
+      else coolingGroups.set(key, [p]);
+    }
+  }
   const perPod: NonNullable<CoolingAnalysis['perPod']> = [];
   let cduUnits = 0;
-  for (const [pod, items] of ctx.byPod) {
+  for (const [pod, items] of coolingGroups) {
     const podLiquid = items.reduce((s, p) => s + (IT_LOAD_CATEGORIES.has(p.item.category) ? (p.item.power?.nameplateKW ?? 0) * (p.item.cooling?.liquidFraction ?? 0) : 0), 0);
     const cdus = items.filter((p) => p.item.category === 'cdu');
     if (podLiquid <= 0 && cdus.length === 0) continue;
     const cduItem = cdus[0]?.item ?? cduDesign;
-    const cap = cduItem?.capacity?.coolingKW ?? 0;
-    const req = unitsFor(podLiquid, cap, cd.cduRedundancy);
+    const zoned = cdus.some(p => p.e.meta?.coolingZone === pod);
+    const cap = cduItem ? (zoned ? cduPrimaryCapacityKW(cduItem, cd) : cduItem.capacity?.coolingKW ?? 0) : 0;
+    const rackFlow = zoned ? items.reduce((sum, p) => sum + interpCurve(p.item.cooling?.liquidFlowCurve, cd.tcsSupplyC, p.item.cooling?.liquidFlowLpm ?? 0), 0) : 0;
+    const unitFlow = cduItem?.capacity?.liquidFlowLpm ?? 0;
+    const req = unitsFor(Math.max(podLiquid, unitFlow > 0 ? cap * rackFlow / unitFlow : 0), cap, cd.cduRedundancy);
     cduUnits += Math.max(req.units, cdus.length);
     const active = cdus.length > 0 ? Math.min(cdus.length, req.n) : req.n;
     cduPumpKW += active * (cduItem?.power?.typicalKW ?? 0);
-    perPod.push({ podId: pod, liquidKW: podLiquid, cdusPlaced: cdus.length, cdusRequired: req.units, cduCapacityKW: cdus.reduce((s, p) => s + (p.item.capacity?.coolingKW ?? 0), 0) });
+    perPod.push({ podId: pod, liquidKW: podLiquid, cdusPlaced: cdus.length, cdusRequired: req.units, cduCapacityKW: cdus.reduce((s, p) => s + (zoned ? cduPrimaryCapacityKW(p.item, cd) : p.item.capacity?.coolingKW ?? 0), 0) });
   }
 
   const crahRequired = perHall.reduce((s, h) => s + h.crahsRequired, 0);

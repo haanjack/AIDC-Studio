@@ -56,6 +56,7 @@ static func valid(record:Variant)->bool:
 			run.cduIds.size() != 1 or not _text(run.get("equipmentId"))): return false
 		for key:String in ["loopId","rowId","podId","part"]:
 			if run.has(key) and not _text(run[key]):return false
+		if run.has("equipmentId") and not _text(run.equipmentId):return false
 		ids[run.id]=run
 	for fitting:Variant in record.fittings:
 		if not fitting is Dictionary or not _text(fitting.get("id")) or not _point(fitting.get("at")):return false
@@ -139,8 +140,9 @@ static func rack_cooling(record: Dictionary) -> Dictionary:
 		var branch: Dictionary = runs[connection.branchRunId]
 		if not racks.has(connection.equipmentId): racks[connection.equipmentId] = []
 		racks[connection.equipmentId].append({"connection": connection, "branch": branch})
+	# A branch can name its rack even when the asset has no manifold handoff.
 	for run: Dictionary in runs.values():
-		if run.get("medium") != "hose": continue
+		if run.get("kind") != "branch" or not _text(run.get("equipmentId")): continue
 		var id: String = run.equipmentId
 		if not racks.has(id): racks[id] = []
 		if racks[id].any(func(path: Dictionary) -> bool: return path.branch.id == run.id): continue
@@ -149,7 +151,7 @@ static func rack_cooling(record: Dictionary) -> Dictionary:
 	return racks
 
 static func cooling_units(record: Dictionary, racks: Dictionary) -> Array:
-	if record.has("coolingUnits"): return record.coolingUnits
+	if not record.get("coolingUnits", []).is_empty(): return record.coolingUnits
 	# Earlier exports carry the applied layout pod, even without explicit SU membership.
 	var groups: Dictionary = {}
 	var tag_pattern := RegEx.create_from_string("^(.*?)(?:SU|DU)([0-9]+)-")

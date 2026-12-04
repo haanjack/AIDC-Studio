@@ -779,6 +779,8 @@ export interface CoolingDesign {
   tcsDesignVelocityMs?: number;
   /** Reserve units whose risers are sized to take over a TCS loop's duty flow. */
   tcsReserveCdusPerLoop?: number;
+  /** Size Helios CDU zones from facility-water duty and rack flow rather than network-pod count. */
+  tcsPlanningMode?: 'helios-duty-zones';
   /** supply air to cold aisle °C */
   supplyAirC: number;
   cduCatalogId: string;
