@@ -204,6 +204,26 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  if (helios) heliosPowerBankSurround(layout.devices, w, add);
  for(const device of layout.devices){
   const slot=device.slot;if(['blank','reserved'].includes(slot.category))continue;
+  if(slot.catalogId && lookup(slot.catalogId)?.meta?.rackVisual === 'in-rack-cdu'){
+   const {widthM:width, heightM:height, depthM:depth, centerM:y, frontM:front}=device;
+   const face=-front, rear=face+depth;
+   add('in-rack-cdu-chassis','#959fa7',width,height-.003,depth,0,y,face+depth/2,.46);
+   add('in-rack-cdu-control-panel','#28323b',width-.023,height-.019,.006,0,y,face-.003);
+   add('in-rack-cdu-screen-bezel','#10181f',.104,.061,.004,-.149,y+.019,face-.007,.24);
+   add('in-rack-cdu-screen','#366989',.093,.049,.002,-.149,y+.019,face-.010,.09);
+   for(const center of [.022,.141]){
+    add('in-rack-cdu-pump-panel','#54616a',.106,.101,.004,center,y,face-.007,.42);
+    for(let i=0;i<7;i++)add('in-rack-cdu-vent','#161b20',.081,.003,.001,center,y-.034+i*.009,face-.010,.06);
+    add('in-rack-cdu-latch','#a1acb4',.035,.008,.007,center,y+.052,face-.012,.53);
+   }
+   if(typeof document!=='undefined'){
+    const name=new THREE.PlaneGeometry(.085,.018);
+    name.rotateY(Math.PI).translate(-.149,y-.036,face-.008);
+    label('CDU',name);
+   }
+   add('in-rack-cdu-rear-panel','#4a5760',width-.018,height-.020,.008,0,y,rear+.004,.35);
+   continue;
+  }
   if (slot.category === 'power-shelf' && (helios || goldNvl)
    && rackPowerShelf(device, helios ? 'helios' : item.rackComposition?.powerShelf?.units === 3 ? 'rubin' : 'gb', detailed, add)) continue;
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;

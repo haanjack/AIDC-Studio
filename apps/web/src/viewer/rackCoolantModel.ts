@@ -16,6 +16,7 @@ export function coolantHoseCurve(hose:Exterior['hoses'][number]) {
 export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],lookup:(id:string)=>CatalogItem|undefined,detailed:boolean):ModelPart[] {
   const exterior=rackCoolantExterior(item,devices,lookup);
   if(!exterior.hoses.length)return [];
+  const rackCdu = devices.find(device => device.slot.catalogId && lookup(device.slot.catalogId)?.meta?.rackVisual === 'in-rack-cdu');
   const buckets=new Map<string,THREE.BufferGeometry[]>();
   const add=(kind:string,g:THREE.BufferGeometry)=>{const list=buckets.get(kind)??[];list.push(g);buckets.set(kind,list);};
   const cylinder=(kind:string,radius:number,length:number,p:Vec3,n:Vec3,segments=16,open=false)=>{
@@ -44,7 +45,7 @@ export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],
     }
     for(const z of [bottomM,topM]){
       const capX=z===topM?topX:x;
-      cylinder('metal',radiusM+.002,.010,{x:capX,y,z},{x:0,y:0,z:1},6,z===topM);
+      cylinder('metal',radiusM+.002,.010,{x:capX,y,z},{x:0,y:0,z:1},6,rackCdu ? z===bottomM : z===topM);
       ring(manifold.circuit,radiusM+.0005,.0013,{x:capX,y,z:z+(z===bottomM?.008:-.008)},{x:0,y:0,z:1});
     }
     for(const t of [.12,.5,.88]){
@@ -53,22 +54,38 @@ export function rackCoolantModel(item:CatalogItem,devices:readonly RackDevice[],
       const bracket=detailed?bevelBox(.030,.022,.060,.001):new THREE.BoxGeometry(.030,.022,.060);
       bracket.translate(x,z,-y+.040);add('support',bracket);
     }
+    if(rackCdu){
+      const side=manifold.side, portY=rackCdu.frontM-rackCdu.depthM-.009;
+      const port={x:side*rackCdu.widthM*.34,y:portY,z:rackCdu.centerM-.014};
+      const rear={x:0,y:-1,z:0};
+      const end=offset(port,rear,.027);
+      const start={x,y,z:bottomM-.004};
+      const curve=new THREE.CubicBezierCurve3(three(start),three({...start,z:Math.max(.04,start.z-.038)}),
+        three({...end,y:end.y-.087,z:end.z-.055}),three(end));
+      const tube=new THREE.TubeGeometry(curve,32,.016,detailed?12:8,false);
+      const uv=tube.getAttribute('uv');
+      for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*curve.getLength()/RIBBED_HOSE_REPEAT_M);
+      add(`${manifold.circuit}-hose`,tube);
+      mate(port,rear,manifold.circuit);
+      cylinder('metal',.021,.018,offset(port,rear,.011),rear,10);
+    }
   }
   for(const hose of exterior.hoses){
     const curve=coolantHoseCurve(hose),length=curve.getLength();
     const g=new THREE.TubeGeometry(curve,Math.min(96,Math.max(24,Math.ceil(length/.004))),hose.radiusM,detailed?12:6,false);
     const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*length/RIBBED_HOSE_REPEAT_M);
-    add('hose',g);mate(hose.server,hose.serverNormal,hose.circuit);mate(hose.tap,hose.tapNormal,hose.circuit);
+    add(rackCdu ? `${hose.circuit}-hose` : 'hose',g);mate(hose.server,hose.serverNormal,hose.circuit);mate(hose.tap,hose.tapNormal,hose.circuit);
     // The branch stem extends inward from the vertical manifold to this exact mating socket.
     cylinder('metal',.0068,.030,offset(hose.tap,hose.tapNormal,-.015),hose.tapNormal,12);
   }
   return [...buckets].map(([kind,geometries])=>{
     const prepared=geometries.map(g=>g.index?g.toNonIndexed():g),geometry=mergeGeometries(prepared,false)!;
     new Set([...prepared,...geometries]).forEach(g=>g.dispose());
-    if(kind!=='hose')metricSurfaceUV(geometry);
-    geometry.userData={component:'coolant-'+kind,aidcCoolantExterior:{schema:exterior.schema,representation:exterior.representation,component:kind,...(kind==='hose'?{layout:exterior}:{})}};
-    const rubber=['hose','boot'].includes(kind),color=kind==='hose'?'#1b2023':kind==='boot'?'#161b1e':kind==='support'?'#333d43':kind==='supply'?'#427fa3':kind==='return'?'#a85c55':'#9da9ad';
-    const material=detailed?industrialMaterial(kind==='hose'?'ribbed-rubber':rubber||kind==='support'?'powder':'brushed',color,rubber?0:kind==='metal'?.72:.18):new THREE.MeshStandardMaterial({color,roughness:rubber?.78:.4,metalness:rubber?0:.6});
+    const isHose = kind.endsWith('hose');
+    if(!isHose)metricSurfaceUV(geometry);
+    geometry.userData={component:'coolant-'+kind,aidcCoolantExterior:{schema:exterior.schema,representation:exterior.representation,component:kind,...(isHose?{layout:exterior}:{})}};
+    const rubber=isHose||kind==='boot',color=kind==='hose'?'#1b2023':kind==='supply-hose'?'#235a83':kind==='return-hose'?'#934638':kind==='boot'?'#161b1e':kind==='support'?'#333d43':kind==='supply'?'#427fa3':kind==='return'?'#a85c55':'#9da9ad';
+    const material=detailed?industrialMaterial(isHose?'ribbed-rubber':rubber||kind==='support'?'powder':'brushed',color,rubber?0:kind==='metal'?.72:.18):new THREE.MeshStandardMaterial({color,roughness:rubber?.78:.4,metalness:rubber?0:.6});
     material.name='aidc-coolant-'+kind;
     return {geometry,material,tint:false,castShadow:true};
   });

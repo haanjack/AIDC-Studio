@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type {ServerCoolingProfile} from '@aidc/core';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
@@ -10,7 +9,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { exportSceneGlb } from './assets/exportGlb.ts';
 import JSZip from 'jszip';
 import { ReferenceAisle } from './assets/ReferenceAisle.tsx';
-import {referenceServerSpec,referenceViewpoints} from './assets/referenceServers.ts';
+import {referenceServerSpec,referenceViewpoints,type RackCoolingReference} from './assets/referenceServers.ts';
 import { REVIEW_VIEWS as views, reviewRecipe, type ReviewView, type ReviewCamera } from './assets/reviewRecipe.ts';
 import { sceneHandoff, type ReferenceRequest } from './assets/sceneHandoff.ts';
 import { ReferenceCompareControls, ReferencePlayer } from './ReferenceCompare.tsx';
@@ -62,7 +61,10 @@ function AssetLab() {
   const locale = useApp(s => s.uiLocale);
   const [preset, setPreset] = useState<GraphicsPreset>('presentation');
   const [view, setView] = useState<ReviewView>(()=>{const requested=new URLSearchParams(window.location.search).get('view');return requested&&Object.hasOwn(views,requested)?requested as ReviewView:'aisle';});
-  const [referenceCooling,setReferenceCooling]=useState<ServerCoolingProfile>(()=>new URLSearchParams(window.location.search).get('cooling')==='air'?'air':'liquid');
+  const [referenceCooling,setReferenceCooling]=useState<RackCoolingReference>(() => {
+    const cooling = new URLSearchParams(window.location.search).get('cooling');
+    return cooling === 'air' || cooling === 'liquid-in-rack' ? cooling : 'liquid';
+  });
   const serverReference=useMemo(()=>referenceServerSpec(referenceCooling),[referenceCooling]),viewpoints=useMemo(()=>referenceViewpoints(referenceCooling),[referenceCooling]);
   const [stats, setStats] = useState({ fps: 0, triangles: 0 });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -105,10 +107,12 @@ function AssetLab() {
       <label>{t('settings.graphics.preset')}<select value={preset} disabled={busy} data-lab-preset onChange={e => setPreset(e.target.value as GraphicsPreset)}>
         {(Object.keys(GRAPHICS_PRESETS) as GraphicsPreset[]).map(key => <option key={key} value={key}>{t(`settings.graphics.${key}`)}</option>)}
       </select></label>
-      <label>{t('assetLab.referenceServer')}<select data-lab-cooling value={referenceCooling} disabled={busy} onChange={e=>setReferenceCooling(e.target.value as ServerCoolingProfile)}><option value="liquid">{t('assetLab.liquid')}</option><option value="air">{t('assetLab.air')}</option></select></label>
+      <label>{t('assetLab.referenceServer')}<select data-lab-cooling value={referenceCooling} disabled={busy} onChange={e=>setReferenceCooling(e.target.value as RackCoolingReference)}>
+        <option value="liquid">{t('assetLab.liquid')}</option><option value="liquid-in-rack">{t('assetLab.inRackCdu')}</option><option value="air">{t('assetLab.air')}</option>
+      </select></label>
       <small data-lab-reference-size>{t('assetLab.nodeHeight')}: {serverReference.summary.units}{serverReference.summary.unit} · {(serverReference.summary.nodeHeightM*1000).toFixed(1)} mm · {t('assetLab.nodesPerRack')}: {serverReference.summary.nodesPerRack}</small>
       <small>{t('assetLab.planningPreset')}</small>
-      <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(`assetLab.${key}`)}</button>)}</div>
+      <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(key === 'serverRear' && referenceCooling === 'liquid-in-rack' ? 'assetLab.rackRear' : `assetLab.${key}`)}</button>)}</div>
       {view==='gpu'&&<p role="status" data-lab-gpu-hint>{t('assetLab.gpuHint')}</p>}
       <ReferenceCompareControls enabled={comparing} onEnabled={setComparing} reference={reference} onChange={setReference} disabled={busy} />
       <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Godot / Blender</dd></dl>

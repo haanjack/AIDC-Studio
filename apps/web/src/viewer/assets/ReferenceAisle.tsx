@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { findCatalogItem, rackSlotMap, resolveCableColorCodes,type ServerCoolingProfile } from '@aidc/core';
+import { resolveCableColorCodes } from '@aidc/core';
 import { rackDetailModel } from '../rackDetailModel.ts';
 import { rackDeviceLabelTexture } from '../textures.ts';
 import { roundedPath } from '../cableGeometry.ts';
@@ -10,17 +10,17 @@ import { wireBasketGeometry } from './wireBasket.ts';
 import { serviceEquipmentModel, type ServiceAssetKind } from './serviceEquipment.ts';
 import { referenceRackDressing } from './rackDressing.ts';
 import { REFERENCE_LIGHTING, REFERENCE_ROOM, REFERENCE_TRAY_HEIGHT_M, referenceRows, referenceReflections } from './referenceAisle.ts';
-import {referenceServerSpec} from './referenceServers.ts';
+import {referenceServerSpec,type RackCoolingReference} from './referenceServers.ts';
 import {AisleLuminaires} from './AisleLuminaires.tsx';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS} from '../portHardwareMaterial.ts';
 import {PLUGGABLE_EXTERIOR_MODEL} from '../cablePlugGeometry.ts';
 
 const palette = resolveCableColorCodes({ halls: [] });
 
-export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolean;cooling?:ServerCoolingProfile }) {
+export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolean;cooling?:RackCoolingReference }) {
   const reference=useMemo(()=>referenceServerSpec(cooling),[cooling]),{item}=reference,rows=referenceRows(item.dims.d);
-  const model = useMemo(() => rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, detailed), [detailed,item]);
-  const dressing = useMemo(() => referenceRackDressing(item, findCatalogItem, detailed), [detailed,item]);
+  const model = useMemo(() => rackDetailModel(item, reference.map, reference.lookup, detailed), [detailed,reference,item]);
+  const dressing = useMemo(() => referenceRackDressing(item, reference.lookup, detailed), [detailed,reference,item]);
   const tray = useMemo(() => ladderTrayGeometry({ length: 3.4, width: .45, height: .12 }, detailed), [detailed]);
   const trayZ = -item.dims.d / 2 - .18;
   const basketPath = useMemo(() => roundedPath([new THREE.Vector3(1.7, REFERENCE_TRAY_HEIGHT_M, trayZ), new THREE.Vector3(2.65, REFERENCE_TRAY_HEIGHT_M, trayZ), new THREE.Vector3(2.65, REFERENCE_TRAY_HEIGHT_M, .4)], .30), [trayZ]);
@@ -39,7 +39,8 @@ export function ReferenceAisle({ detailed,cooling='liquid' }: { detailed: boolea
     { kind: 'cdu' as ServiceAssetKind, dims: { w: .9, d: .8, h: 2.1 }, position: [2.8, 0, 2.1] as [number,number,number], rotation: 0 },
     { kind: 'ups' as ServiceAssetKind, dims: { w: .65, d: .9, h: 2 }, position: [2.8, 0, -2.1] as [number,number,number], rotation: Math.PI },
     { kind: 'crah' as ServiceAssetKind, dims: { w: 1.6, d: .85, h: 2.15 }, position: [-2.7, 0, 2.65] as [number,number,number], rotation: 0 },
-  ]).map(asset => ({ ...asset, model: serviceEquipmentModel(asset.kind, asset.dims, detailed) })), [detailed]);
+  ]).filter(asset => asset.kind !== 'cdu' || cooling !== 'liquid-in-rack')
+    .map(asset => ({ ...asset, model: serviceEquipmentModel(asset.kind, asset.dims, detailed) })), [cooling,detailed]);
   const materials = useMemo(() => ({
     tray: industrialMaterial('galvanized', '#a8b2b9', .7), fastener: industrialMaterial('brushed', '#aeb7bd', .8),
     support: industrialMaterial('powder', '#454e55', .3), floor: industrialMaterial('epoxy', '#8a9094', .02),

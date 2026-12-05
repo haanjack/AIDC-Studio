@@ -31,7 +31,7 @@ export interface ReviewRecipe {
   quality: ReviewGraphicsOptions & { effectiveDpr: number };
   representation: 'generic-visual-reference' | 'project-hall';
   project?: ProjectReviewContext;
-  referenceServer?: {catalogId:string;cooling:'air'|'liquid';units:number;unit:string;nodeHeightM:number;nodesPerRack:number;gpusPerNode:number};
+  referenceServer?: {catalogId:string;cooling:'air'|'liquid';units:number;unit:string;nodeHeightM:number;nodesPerRack:number;gpusPerNode:number;inRackCdu?:string};
 }
 
 /** Stored in GLB node extras so offline renders can use the actual inspection camera, not a guess. */
