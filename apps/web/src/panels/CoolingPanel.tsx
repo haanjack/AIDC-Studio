@@ -1,3 +1,5 @@
+import {HeliosCduLayouts} from './HeliosCduLayouts.tsx';
+import {ThermalSections} from './ThermalSections.tsx';
 import {HydraulicsPanel} from './HydraulicsPanel.tsx';
 // stream E (P5, proposal §6.1): liquid / air standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
@@ -117,6 +119,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
 
       </div>
       <TcsRoutingSection hall={hall} />
+      <HeliosCduLayouts hallId={hall.id}/>
       <PlacementSection hall={hall} draft={draft} setDraft={setDraft} topoOption={topoOption} />
 
       {ca && (
@@ -894,6 +897,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
 
 function CfdSection({ hall }: { hall: Hall }) {
   const t = useT();
+  const sectionRange = useApp(s=>s.overlays.thermal.rangeC);
   const experimentsRunning = useThermalExperiments(s => !!s.session?.running);
   const project = useApp((s) => s.project);
   const thermal = useApp((s) => s.thermal);
@@ -910,8 +914,27 @@ function CfdSection({ hall }: { hall: Hall }) {
   const c = project.cooling;
   const m = thermal.metrics;
   const o = thermal.options;
+  const rackInletLimits = useMemo(() => {
+    const catalog = resolveCatalog(project, libraryCache);
+    return new Map(project.equipment.filter(e => e.hallId === hall.id)
+      .map(e => [e.id, catalog.items.get(e.catalogId)?.cooling?.maxInletC]));
+  }, [project, hall.id]);
   const running = thermal.status === 'running';
   const returnMode = o.includePlenum !== false && o.coolerReturn !== 'top' && hall.ceilingPlenumHeight > 0 ? 'plenum' : 'top';
+  const aisleDomains = project.containments.filter(aisle => aisle.hallId === hall.id).map((aisle, index) => {
+    const { x, y, w, d } = aisle.rect;
+    const padding = 3;
+    const left = Math.max(0, x - padding), top = Math.max(0, y - padding);
+    const region = { x: left, y: top, w: Math.min(hall.width, x + w + padding) - left,
+      d: Math.min(hall.depth, y + d + padding) - top };
+    const kind = t(aisle.kind === 'hot-aisle' ? 'cooling.sections.hotAisle' : 'cooling.sections.coldAisle');
+    return { value: aisle.id, region, label: `${kind} ${index+1} · (${fmt1(x+w/2)}, ${fmt1(y+d/2)}) m` };
+  });
+  const selectedAisle = aisleDomains.find(({region}) => region.x===o.region?.x && region.y===o.region.y
+    && region.w===o.region.w && region.d===o.region.d);
+  const gridCells = [o.region?.w ?? hall.width, o.region?.d ?? hall.depth,
+    hall.clearHeight + (o.includePlenum===false ? 0 : hall.ceilingPlenumHeight)]
+    .reduce((count, length) => count * Math.max(4, Math.round(length / o.cellSize)), 1);
   const inletSeverity = m ? (m.maxInletC > ASHRAE_ALLOW ? 'error' : m.maxInletC > ASHRAE_REC ? 'warning' : 'good') : 'info';
 
   return (
@@ -919,7 +942,20 @@ function CfdSection({ hall }: { hall: Hall }) {
       <div className="card">
         <div className="fields-2">
           <div>
-            <div className="field"><label>{t('cooling.cfd.grid')}</label><Seg value={o.cellSize} options={[0.2, 0.3, 0.4, 0.5].map((v) => ({ value: v, label: `${v} m` }))} onChange={(v) => setThermalOptions({ cellSize: v })} /></div>
+            {aisleDomains.length > 0 && <SelectField label={t('cooling.sections.domain')}
+              value={selectedAisle?.value ?? ''}
+              options={[{ value: '', label: t('cooling.sections.hall') }, ...aisleDomains]}
+              onChange={value => {
+                const region = aisleDomains.find(aisle => aisle.value === value)?.region;
+                setThermalOptions({ region, cellSize: region ? 0.15 : Math.max(0.2,o.cellSize) });
+              }}
+              hint={o.region ? t('cooling.sections.localBoundary') : undefined} />}
+            <div className="field">
+              <label>{t('cooling.cfd.grid')}</label>
+              <Seg value={o.cellSize} options={(o.region ? [0.1, 0.15, 0.2, 0.3, 0.4, 0.5] : [0.2, 0.3, 0.4, 0.5])
+                .map(v => ({ value: v, label: `${v} m` }))} onChange={v => setThermalOptions({ cellSize: v })} />
+              <p className="hint">{t('cooling.sections.cells',{n:fmtInt(gridCells)})}</p>
+            </div>
             <NumberField label={t('cooling.cfd.loadFactor')} step={0.05} min={0.1} max={1.2} value={o.loadFactor} onChange={(v) => setThermalOptions({ loadFactor: v })} hint={t('cooling.cfd.loadFactorHint')} />
             <NumberField label={t('cooling.supplyAir')} unit="°C" step={0.5} digits={1} value={o.supplyAirC ?? c.supplyAirC} onChange={(v) => setThermalOptions({ supplyAirC: v })} />
           </div>
@@ -978,6 +1014,7 @@ function CfdSection({ hall }: { hall: Hall }) {
       </div>
 
       {!!thermal.result?.warnings?.length && <details data-cfd-notes style={{marginTop:10}}><summary>{t('site.height.notes',{n:thermal.result.warnings.length})}</summary><ul>{thermal.result.warnings.map((note,i)=><li key={i}>{note}</li>)}</ul></details>}
+      {thermal.completed?.result.options.hallId === hall.id && <ThermalSections result={thermal.completed.result} range={sectionRange}/>}
       {m && (
         <>
           <div className="grid-3" style={{ marginTop: 10 }}>
@@ -995,7 +1032,7 @@ function CfdSection({ hall }: { hall: Hall }) {
               className="btn"
               disabled={thermal.status !== 'done' || !thermal.result}
               onClick={() => {
-                saveScenario(scenarioName || `${o.overrides?.containment === 'none' ? t('cooling.cfd.scenarioNoContainment') : t('cooling.cfd.scenarioDesign')} · ${Math.round(o.loadFactor * 100)}%`);
+                saveScenario(scenarioName || `${selectedAisle ? `${selectedAisle.label} · ` : ''}${o.overrides?.containment === 'none' ? t('cooling.cfd.scenarioNoContainment') : t('cooling.cfd.scenarioDesign')} · ${Math.round(o.loadFactor * 100)}%`);
                 setScenarioName('');
               }}
             >
@@ -1008,7 +1045,12 @@ function CfdSection({ hall }: { hall: Hall }) {
               columns={[
                 { key: 'tag', header: t('cooling.cfd.col.rackTop'), render: (r: RackThermal) => <span className="mono">{r.tag}</span> },
                 { key: 'avg', header: t('cooling.cfd.col.avg'), num: true, render: (r) => fmt1(r.inletAvgC), sortValue: (r) => r.inletAvgC },
-                { key: 'max', header: t('cooling.cfd.col.max'), num: true, render: (r) => <StatusLabel severity={r.inletMaxC > ASHRAE_ALLOW ? 'error' : r.inletMaxC > ASHRAE_REC ? 'warning' : 'good'}>{fmt1(r.inletMaxC)}</StatusLabel>, sortValue: (r) => r.inletMaxC },
+                { key: 'max', header: t('cooling.sections.airLimit'), num: true, render: (r) => {
+                  const limit = rackInletLimits.get(r.id);
+                  return <StatusLabel severity={r.inletMaxC > (limit ?? ASHRAE_ALLOW) ? 'error' : r.inletMaxC > ASHRAE_REC ? 'warning' : 'good'}>
+                    {fmt1(r.inletMaxC)} / {limit === undefined ? '—' : fmt1(limit)} °C
+                  </StatusLabel>;
+                }, sortValue: (r) => r.inletMaxC },
                 { key: 'ex', header: t('cooling.cfd.col.exhaust'), num: true, render: (r) => fmt1(r.exhaustC), sortValue: (r) => r.exhaustC },
                 { key: 'kw', header: t('cooling.cfd.col.airKW'), num: true, render: (r) => fmt1(r.airKW), sortValue: (r) => r.airKW },
               ]}

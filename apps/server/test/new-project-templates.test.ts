@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { analyzeProject, NEUTRAL_REFERENCE_NAME, type Project } from '../../../packages/core/src/index.ts';
+import { analyzeHydraulics, analyzeProject, findCatalogItem, NEUTRAL_REFERENCE_NAME, type Project } from '../../../packages/core/src/index.ts';
 import { heliosCapacityFixture } from '../../../packages/core/test/fixtures/heliosCapacity.ts';
 import { buildServer } from '../src/app.ts';
 
@@ -64,6 +64,28 @@ describe('POST /api/projects starting points', () => {
     expect(saved.statusCode).toBe(200);
     expect(analyzeProject(saved.json() as Project).summary).toMatchObject({gpus: 8192, gpuRacks: 128, errors: 0});
   });
+
+  it.each([4,6,8])('configures %i independent Helios SU cooling zones from the GPU example', async count => {
+    const gpus=count*1008;
+    const res=await create({template:'gpu-example',gpuExampleId:'helios-mi455x',gpuCount:gpus});
+    expect(res.statusCode).toBe(201);
+    const p=res.json() as Project;
+    expect(p.scalableUnits?.[0]).toMatchObject({count,computeRacks:14});
+    expect(p.network.scaleOut).toMatchObject({planes:8,planesPerNic:4,closWiring:{racksPerLeafGroup:14}});
+    const cdus=p.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
+    expect(cdus).toHaveLength(count*4);
+    const standby=new Set(p.cooling.hydraulics?.offlineCduIds);
+    for(let su=1;su<=count;su++){
+      const members=cdus.filter(unit=>unit.meta?.suInstance===su);
+      expect(members).toHaveLength(4);
+      expect(new Set(members.map(unit=>unit.meta?.coolingZone)).size).toBe(1);
+      expect(members.filter(unit=>standby.has(unit.id))).toHaveLength(1);
+    }
+    expect(analyzeProject(p).summary).toMatchObject({gpus,gpuRacks:count*14,errors:0});
+    const hydraulics=analyzeHydraulics(p,p.halls[0].id);
+    expect(hydraulics.warnings).toEqual([]);
+    expect(hydraulics.racks.every(rack=>rack.flowLpm>=rack.requiredFlowLpm)).toBe(true);
+  },20000);
 
   it('rejects missing, invalid and cross-model GPU quantities before saving', async () => {
     const unknown = await create({ template: 'gpu-example', gpuExampleId: 'unknown', gpuCount: 8 });

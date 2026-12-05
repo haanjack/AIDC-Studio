@@ -33,6 +33,19 @@ describe('AMD–Arista Helios cluster references',()=>{
     const project=createGpuExampleProject('helios-mi455x',1008),analysis=analyzeProject(project);
     expect(project.network.scaleOut).toMatchObject({planes:8,planesPerNic:4});
     expect(analysis.summary).toMatchObject({gpus:1008,gpuRacks:14,errors:0});
+    const racks=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='gpu-rack');
+    const aisles=project.containments.filter(c=>c.kind==='hot-aisle');
+    expect(aisles).toHaveLength(2);
+    const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
+    expect(cdus).toHaveLength(4);
+    expect(new Set(cdus.map(e=>e.rowId)).size).toBe(cdus.length);
+    const placement=project.notes.find(note=>note.id==='reference-hydraulic-basis');
+    expect(placement?.body).toContain('reduced modeled TCS pipe centerline length');
+    for (const aisle of aisles) {
+      const members=racks.filter(rack=>rack.podId===aisle.podId);
+      const rows=new Set(members.map(rack=>rack.rowId));
+      expect([...rows].map(row=>members.filter(rack=>rack.rowId===row).length).sort()).toEqual([3,4]);
+    }
     const rows=buildCableSchedule(project,analysis),units=buildSwitchUnits(project,analysis);
     expect(summarizeCableSchedule(rows,units)).toMatchObject({unresolvedEnds:0,overflowPorts:0});
     const ends=rows.flatMap(row=>[row.fromPort,row.toPort]);
@@ -56,6 +69,7 @@ describe('AMD–Arista Helios cluster references',()=>{
     expect([...nicChannels.values()].every(channels=>channels.size===4)).toBe(true);
     const fabrics=analysis.network.fabrics.filter(f=>f.plane);
     expect(fabrics).toHaveLength(8);
+    expect(fabrics.every(f=>f.tiers.map(t=>t.switches).join(',')==='4,2')).toBe(true);
     expect(fabrics.reduce((sum,f)=>sum+f.links!*f.linkGbps!,0)).toBe(1008*2*800);
     const ip=buildIpPlan(project,analysis),backend=ip.hosts.filter(h=>h.network==='backend');
     expect(backend).toHaveLength(1008*8);

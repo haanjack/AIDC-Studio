@@ -48,7 +48,14 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
   run.dnMM=dn;
   for(let i=1;i<run.points.length;i++){
    const a=run.points[i-1],b=run.points[i],span=length(a,b);if(span<1e-7)continue;
-   const candidates=(grouped.get(`${g}|${run.system}`)??[]).filter(index=>Math.abs(length(a,graph.nodes[index].position)+length(graph.nodes[index].position,b)-span)<1e-5).sort((x,y)=>length(a,graph.nodes[x].position)-length(a,graph.nodes[y].position));
+   const dx=(b.x-a.x)/span,dy=(b.y-a.y)/span,dz=(b.z-a.z)/span;
+   const tolerance=1e-5;
+   const candidates=(grouped.get(`${g}|${run.system}`)??[]).flatMap(index=>{
+    const p=graph.nodes[index].position,x=p.x-a.x,y=p.y-a.y,z=p.z-a.z;
+    const along=x*dx+y*dy+z*dz;
+    return along>=-tolerance&&along<=span+tolerance&&Math.hypot(x-along*dx,y-along*dy,z-along*dz)<tolerance
+     ? [{index,along}] : [];
+   }).sort((x,y)=>x.along-y.along).map(candidate=>candidate.index);
    for(let j=1;j<candidates.length;j++){
     const from=candidates[j-1],to=candidates[j],segment=length(graph.nodes[from].position,graph.nodes[to].position);if(segment<1e-6)continue;
     const key=`${Math.min(from,to)}|${Math.max(from,to)}`;

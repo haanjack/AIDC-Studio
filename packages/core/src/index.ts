@@ -29,6 +29,7 @@ export * from './layout/templates/index.ts';
 export * from './layout/templates/eligibility.ts'; // stream D (P4): slot eligibility by declared standards, draft visibility, sidecar sizing
 export * from './layout/samples/index.ts'; // stream D (P4): vendor sample projects ("NVIDIA reference")
 export * from './layout/samples/gpuExamples.ts';
+export * from './layout/samples/heliosPerimeter.ts';
 export { MI355X_DLC_DEFAULT_RACK } from './layout/samples/platforms.ts';
 export * from './engines/index.ts';
 export * from './engines/trainingBandwidth.ts';
@@ -99,6 +100,7 @@ export * from './facility/spaces.ts';
 export * from './facility/placements.ts';
 export * from './operations/simulation.ts';
 export * from './operations/cduRehearsal.ts';
+export * from './operations/trayThermal.ts';
 export * from './operations/gpuQueue.ts';
 export * from './operations/assets.ts';
 export * from './operations/monitoring.ts';

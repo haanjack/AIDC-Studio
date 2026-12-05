@@ -47,7 +47,7 @@ func _run()->void:
 	var cooling_toggles: Array[Node] = viewer.ui.find_children("*", "CheckButton", true, false)
 	var cooling_toggle: CheckButton
 	for control: CheckButton in cooling_toggles:
-		if control.text == "Rack cooling paths": cooling_toggle = control
+		if control.text == "Rack cooling routes (plan)": cooling_toggle = control
 	checks.cooling_control = is_instance_valid(cooling_toggle)
 	if cooling_toggle:
 		var cooling_panel := cooling_toggle.get_parent().get_child(cooling_toggle.get_index()+1)

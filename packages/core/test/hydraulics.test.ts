@@ -73,6 +73,16 @@ describe('routed Helios study',()=>{
   const row=result.pipes.find(pipe=>pipe.runId.endsWith(':row'))!;
   expect(new Set(row.segments.map(s=>Math.round(s.flowLpm))).size).toBeGreaterThan(1);
  });
+ it('flags a rack coolant supply above the catalog ceiling while return remains below its ceiling',()=>{
+  const p=project();
+  p.cooling.tcsSupplyC=41;
+  const result=analyzeHydraulics(p,p.halls[0].id);
+  expect(result.racks.every(rack=>rack.maxSupplyC===40 && rack.supplyC!>40 && rack.returnC!<65)).toBe(true);
+  expect(result.racks.every(rack=>rack.status==='thermal-limit')).toBe(true);
+  expect(result.warnings.find(warning=>warning.code==='temperature')?.count).toBe(result.racks.length);
+  expect(result.pipes.flatMap(pipe=>pipe.segments).filter(segment=>segment.flowLpm>1e-4)
+   .every(segment=>segment.status==='check')).toBe(true);
+ });
  it('isolates a failed CDU group without affecting other groups',()=>{
   const p=project(),hall=p.halls[0].id,normal=analyzeHydraulics(p,hall),first=normal.loops[0];
   const failed=analyzeHydraulics(p,hall,{offlineCduIds:first.cduIds});
@@ -85,6 +95,7 @@ describe('routed Helios study',()=>{
   const p=project(),hall=p.halls[0].id,normal=analyzeHydraulics(p,hall);
   const off=analyzeHydraulics(p,hall,{offlineCduIds:normal.pumps.map(p=>p.equipmentId)});
   expect(off.totalFlowLpm).toBe(0);expect(off.racks.every(r=>r.supplyC===null&&r.returnC===null)).toBe(true);
+  expect(new Set(off.pipes.flatMap(pipe=>pipe.segments.map(segment=>segment.status)))).toEqual(new Set(['no-flow']));
   p.cooling.fwsReturnC=p.cooling.fwsSupplyC+.01;const limited=analyzeHydraulics(p,hall);
   expect(limited.loops.every(l=>l.thermalStatus==='over-capacity'&&l.returnC===null&&l.uncooledHeatKW>0)).toBe(true);
  });

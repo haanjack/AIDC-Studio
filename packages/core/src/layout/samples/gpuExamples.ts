@@ -33,6 +33,9 @@ export const HELIOS_CLUSTER_SCALES = [
   {gpus:580608,podRacks:14,planes:8,planesPerNic:4,leafSwitchId:'generic-th6-512x200',spineSwitchId:'generic-ai-spine-2304x200',figure:'12',extension:true},
 ] as const;
 
+const HELIOS_SU_GPU_COUNT = 1008;
+const HELIOS_SU_STUDY_SIZES = [4,6,8].map(count=>count*HELIOS_SU_GPU_COUNT);
+
 export interface GpuExample {
   id: GpuExampleId;
   name: string;
@@ -58,7 +61,7 @@ export interface GpuExample {
   reference: { title: string; url: string; checkedAt: string };
 }
 
-/** GPU quantities are taken from the linked vendor design. Floor layouts use the simulator's planning models. */
+/** Vendor quantities and clearly labeled SU planning studies use the simulator’s floor-layout models. */
 export const GPU_EXAMPLES: readonly GpuExample[] = [
   {
     id: 'gb300-nvl72',
@@ -140,7 +143,7 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     templateId: 'wide-rackscale-liquid-du',
     preset: 'orw-liquid-sidecar',
     scaleOutSwitchId: 'broadcom-th6-128x800',
-    sizes: [72, 216, 1008, 6912, 31104, 129024],
+    sizes: [72, 216, HELIOS_SU_GPU_COUNT, ...HELIOS_SU_STUDY_SIZES, 6912, 31104, 129024].sort((a,b)=>a-b),
     networkRacksPerPod: 3,
     planes: 2,
     reference: {
@@ -174,12 +177,14 @@ export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
   const rack = findCatalogItem(catalogId);
   if (!rack?.compute?.gpus) throw new Error('GPU example rack is unavailable');
   const racks=gpuCount/rack.compute.gpus;
+  const suStudy=id==='helios-mi455x'&&HELIOS_SU_STUDY_SIZES.includes(gpuCount);
   return {
     catalogId,
     nodes: gpuCount / example.gpusPerNode,
     racks,
-    clusterScale: id==='helios-mi455x' ? HELIOS_CLUSTER_SCALES.find(scale=>scale.gpus===gpuCount) : undefined,
-    scalableUnits: example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
+    clusterScale: id==='helios-mi455x' ? HELIOS_CLUSTER_SCALES.find(scale=>scale.gpus===(suStudy?HELIOS_SU_GPU_COUNT:gpuCount)) : undefined,
+    ...(suStudy?{suStudy:true as const}:{}),
+    scalableUnits: suStudy?gpuCount/HELIOS_SU_GPU_COUNT:example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
   };
 }
 
@@ -191,11 +196,13 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const scaleOutSwitchId=cluster?.leafSwitchId??example.scaleOutSwitchId;
   const planes=cluster?.planes??example.planes;
   const podRacks=cluster?.podRacks??example.networkRacksPerPod;
+  const splitHeliosAisle = id === 'helios-mi455x' && (sizing.racks === 14||sizing.suStudy) && podRacks === 14;
+  const aisleRacks = splitHeliosAisle ? podRacks / 2 : podRacks;
   const project = createEmptyProject({ preset: example.preset });
   if (id === 'helios-mi455x') project.cooling.tcsPlanningMode = 'helios-duty-zones';
   const acceleratorName = example.accelerator ? 'accelerators' : 'GPU';
   project.name = `${example.name} · ${gpuCount} ${acceleratorName}`;
-  const planningBasis = example.referenceKind === 'equipment-spec' ? 'Planning configuration from public equipment specifications'
+  const planningBasis = sizing.suStudy?'Planning study using repeated 1,008-GPU Helios scalable units':example.referenceKind === 'equipment-spec' ? 'Planning configuration from public equipment specifications'
     : example.referenceKind === 'planning-study' ? 'Planning study inspired by ' + example.reference.title
     : 'Configuration based on ' + example.reference.title;
   project.description = `${planningBasis}. Facility and workload inputs are editable.`;
@@ -212,8 +219,9 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     ...project.network.scaleOut,
     switchCatalogId: scaleOutSwitch.id,
     ...(example.closWiring ? {closWiring: {...example.closWiring}} : {}),
+    ...(splitHeliosAisle ? {closWiring: {...example.closWiring, racksPerLeafGroup: podRacks}} : {}),
     fabric: scaleOutSwitch.switch!.fabric,
-    spinePlacement: 'central-end',
+    spinePlacement: sizing.suStudy?'central-center':'central-end',
     separateRoom: false,
     ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
     ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??example.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
@@ -250,8 +258,8 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const template = findLayoutTemplate(example.templateId)!;
   const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;
   const singleNetworkPod=!!podRacks&&sizing.racks===podRacks&&podRacks>1;
-  const rowsPerPod = racksPerSU===1 || sizing.racks===1 || (podRacks&&!singleNetworkPod) ? 1 : 2;
-  const racksPerRow = racksPerSU ? Math.ceil(racksPerSU/rowsPerPod) : id==='mi355x-fse'?Math.min(8,sizing.racks/2):podRacks ? Math.ceil(Math.min(sizing.racks, podRacks)/rowsPerPod)
+  const rowsPerPod = splitHeliosAisle?2:racksPerSU===1 || sizing.racks===1 || (podRacks&&!singleNetworkPod) ? 1 : 2;
+  const racksPerRow = splitHeliosAisle?Math.ceil(aisleRacks!/rowsPerPod):racksPerSU ? Math.ceil(racksPerSU/rowsPerPod) : id==='mi355x-fse'?Math.min(8,sizing.racks/2):aisleRacks ? Math.ceil(Math.min(sizing.racks, aisleRacks)/rowsPerPod)
     : [12, 9, 8, 6, 4, 3, 2, 1].find((n) => sizing.racks % (rowsPerPod * n) === 0)!;
   const result = withCatalog(resolveCatalog(project),()=>autoSizeHall(project, hall.id, {
     templateId: template.id,
@@ -263,16 +271,16 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
       rowsPerPod,
       ...(example.companionRack ? { accelerators: [{ ...example.companionRack }] } : {}),
       ...(example.oversubscription ? { oversubscription: example.oversubscription } : {}),
-      ...(rowsPerPod===2&&(racksPerSU??(singleNetworkPod?sizing.racks:0))%2?{shortSecondRow:true}:{}),
+      ...(rowsPerPod===2&&((splitHeliosAisle?aisleRacks:racksPerSU)??(singleNetworkPod?aisleRacks??sizing.racks:0))%2?{shortSecondRow:true}:{}),
     },
-    pods: sizing.scalableUnits ?? (singleNetworkPod?1:sizing.racks / (rowsPerPod * racksPerRow)),
+    pods: sizing.suStudy?sizing.scalableUnits!*2:sizing.scalableUnits ?? (singleNetworkPod ? sizing.racks / aisleRacks! : sizing.racks / (rowsPerPod * racksPerRow)),
     services: { spineRacks: 'auto', storageRacks, cpuRacks: 1, mgmtRacks: 1 },
     crahCatalogId: 'crah-generic-400',
     facilityAirAllowanceKW:sizing.racks>=96?sizing.racks*(rack.power?.nameplateKW??0)*.07:0,
-    marginM: 1, podsPerWave: 2,
+    marginM: sizing.suStudy?2:1, podsPerWave: 2,
     autoSize: true, rightSize: true, budgets: 'fit',
     crahStrategy: 'perimeter', crahWalls: 'auto', servicesZone: 'row-ends', reserveServicePositions: false,
-    grid: { auto: true, orientation: 'x', columns: 1 },
+    grid: { auto: !splitHeliosAisle, orientation: 'x', columns: sizing.suStudy?4:1 },
   }));
   if (!result.ok || result.analysis.summary.gpus !== gpuCount) throw new Error('GPU example generation did not preserve the selected quantity');
   if(id==='tenstorrent-galaxy-torus')applyGalaxyTorus(project,example.reference.url);
@@ -311,7 +319,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   });
   if (id==='helios-mi455x') project.notes.push({
     id: 'helios-planning-basis', section: 'overview', title: 'Helios power capacity and network assumptions',
-    body: `Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs). ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
+    body: `Each network rail pod has up to ${podRacks} compute racks (${podRacks!*72} GPUs). ${planes} independent planes at ${800/(cluster?.planesPerNic??1)}G use two physical NICs per GPU, ${cluster?.planesPerNic??1} plane(s) per NIC, four rails per plane per 4-GPU tray. ${cluster ? `AMD–Arista Figure ${cluster.figure}${sizing.suStudy?' 1,008-GPU SU fabric as a planning basis':''}${cluster.extension?' extension limit (derived modular spine port budget)':''}. `:''}Switch classes approximate the reference port budget, not a validated OEM/optic BOM. Shared NIC, cabinet and power failures and MRC performance are not simulated. Rack power (245 kW nameplate / 225 kW typical), cooling, price and spatial parameters are editable planning assumptions. Public reference validation was ongoing; simulated throughput is not a measured Helios benchmark.`,
   });
   if (example.companionRack) project.notes.push({
     id: 'rubin-lpx-study-basis', section: 'overview', title: 'Rubin and LPX inference planning study',

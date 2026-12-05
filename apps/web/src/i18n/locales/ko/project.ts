@@ -54,6 +54,8 @@ const project: Record<string, string> = {
   'project.browser.recoveryFailed': '서버 프로젝트가 삭제되었고 브라우저에 복구 사본을 저장하지 못했습니다. 열린 프로젝트를 파일로 내보내 편집 내용을 보관하세요.',
   'project.browser.publishConflict': '서버 사본에 더 새로운 편집이 있습니다. 브라우저 편집을 보관하려면 새 프로젝트로 저장하세요.',
   'project.new.extensionLimit':'확장 한도',
+  'project.new.heliosSuStudyHint': '1,008 GPU SU 하나는 복도 2개, 컴퓨트 랙 14대, 전용 냉각 구역 하나로 구성됩니다. 4·6·8 SU는 이 구성을 반복한 배치 검토용입니다.',
+  'project.new.heliosSuStudy': 'SU 배치 검토',
   'project.new.heliosClusterHint':'Arista Fig. 10–12의 6,912·31,104·129,024 GPU 구성을 선택할 수 있습니다. 문서의 580,608 GPU는 모듈러 Spine을 사용한 추가 확장 용량 참조이며, 전체 상면 샘플에는 포함하지 않습니다. 스토리지 랙은 계획용 데이터·대역폭 수요에 따라 배치합니다.',
   'project.select.label': '프로젝트',
   'project.option.new': '<새로 만들기…>',

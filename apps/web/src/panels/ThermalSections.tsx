@@ -1,0 +1,134 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import type {ThermalResult} from '@aidc/thermal';
+import {useT} from '../i18n/index.ts';
+import {sampleColormap} from '../viewer/colormap.ts';
+
+type Image = {width:number;height:number;cells:(x:number,y:number)=>number};
+function interpolateAir(image: Image, values: Float32Array, solid: Uint8Array | undefined, x: number, y: number) {
+ const left=Math.floor(x),bottom=Math.floor(y);
+ let sum=0,totalWeight=0;
+ for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
+  const cx=left+dx,cy=bottom+dy;
+  if(cx<0||cy<0||cx>=image.width||cy>=image.height)continue;
+  const index=image.cells(cx,cy);
+  const value=values[index];
+  if(solid?.[index]||!Number.isFinite(value))continue;
+  const weight=(1-Math.abs(x-cx))*(1-Math.abs(y-cy));
+  sum+=value*weight;
+  totalWeight+=weight;
+ }
+ return totalWeight>0?sum/totalWeight:NaN;
+}
+
+function SliceImage({image,values,solid,range,label,line,depth,onPick,raw}:{
+ image:Image;values:Float32Array;solid?:Uint8Array;range:[number,number];label:string;
+ line?:{axis:'x'|'y';fraction:number};depth?:number;onPick?:(x:number,y:number)=>void;raw:boolean;
+}){
+ const ref=useRef<HTMLCanvasElement>(null);
+ const scale=raw?1:Math.min(8,Math.max(1,Math.ceil(1400/Math.max(image.width,image.height))));
+ const width=image.width*scale,height=image.height*scale;
+ useEffect(()=>{
+  const ctx=ref.current?.getContext('2d');
+  if(!ctx)return;
+  const frame=ctx.createImageData(width,height);
+  const rgb:[number,number,number,number]=[0,0,0,1];
+  const span=Math.max(.01,range[1]-range[0]);
+  for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+   const x=(col+.5)/scale,y=(height-row-.5)/scale;
+   const index=image.cells(Math.floor(x),Math.floor(y));
+   const offset=4*(row*width+col);
+   if(solid?.[index]||!Number.isFinite(values[index])){
+    frame.data.set([38,48,58,255],offset);
+   }else{
+    const value=raw?values[index]:interpolateAir(image,values,solid,x-.5,y-.5);
+    sampleColormap((value-range[0])/span,rgb);
+    frame.data[offset]=rgb[0]*255;
+    frame.data[offset+1]=rgb[1]*255;
+    frame.data[offset+2]=rgb[2]*255;
+    frame.data[offset+3]=255;
+   }
+  }
+  ctx.putImageData(frame,0,0);
+ },[image,values,solid,range,width,height,scale,raw]);
+ return <figure style={{margin:0,minWidth:0,maxWidth:depth===undefined?undefined:depth*image.width/image.height}}>
+  <figcaption style={{fontWeight:600,marginBottom:6}}>{label}</figcaption>
+  <div style={{position:'relative',lineHeight:0}}>
+   <canvas ref={ref} width={width} height={height} role="img" aria-label={label}
+    style={{display:'block',width:'100%',imageRendering:raw?'pixelated':'auto',cursor:onPick?'crosshair':undefined}}
+    onPointerDown={onPick?event=>{
+     const rect=event.currentTarget.getBoundingClientRect();
+     onPick((event.clientX-rect.left)/rect.width,1-(event.clientY-rect.top)/rect.height);
+    }:undefined}/>
+   {line&&<div aria-hidden style={{position:'absolute',pointerEvents:'none',
+    ...(line.axis==='x'?{left:`${100*line.fraction}%`,top:0,bottom:0,borderLeft:'2px dashed white'}:
+     {top:`${100*(1-line.fraction)}%`,left:0,right:0,borderTop:'2px dashed white'}),
+    filter:'drop-shadow(1px 1px 1px #000)'}}/>}
+  </div>
+ </figure>;
+}
+
+const gradient=`linear-gradient(90deg,${Array.from({length:12},(_,i)=>{
+ const color=sampleColormap(i/11);return `rgb(${color.slice(0,3).map(c=>Math.round(c*255)).join(',')})`;
+}).join(',')})`;
+
+function Legend({range,unit}:{range:[number,number];unit:string}){
+ return <div className="row" style={{gap:8,marginTop:6}}>
+  <span>{range[0].toFixed(1)} {unit}</span>
+  <div style={{height:8,background:gradient,flex:1,minWidth:24}}/>
+  <span>{range[1].toFixed(1)} {unit}</span>
+ </div>;
+}
+
+export function ThermalSections({result,range}:{result:ThermalResult;range:[number,number]}){
+ const t=useT();
+ const {nx,ny,nz,cellSize,origin}=result.grid;
+ const [axis,setAxis]=useState<'x'|'y'>('x');
+ const [cut,setCut]=useState<number|null>(null);
+ const [height,setHeight]=useState(1.25);
+ const [raw,setRaw]=useState(false);
+ const count=axis==='x'?nx:ny;
+ const index=Math.min(count-1,Math.max(0,cut??Math.floor(count/2)));
+ const level=Math.min(nz-1,Math.max(0,Math.floor((height-origin.z)/cellSize)));
+ const cutM=(origin[axis]+(index+.5)*cellSize).toFixed(2);
+ const heightM=(origin.z+(level+.5)*cellSize).toFixed(2);
+ const plan=useMemo<Image>(()=>({width:nx,height:ny,cells:(i,j)=>i+nx*(j+ny*level)}),[nx,ny,level]);
+ const section=useMemo<Image>(()=>({width:axis==='x'?ny:nx,height:nz,cells:(i,k)=>
+  axis==='x'?index+nx*(i+ny*k):i+nx*(index+ny*k)}),[nx,ny,nz,axis,index]);
+ const speed=useMemo(()=>{
+  const magnitude=new Float32Array(result.temperature.length);
+  let max=0;
+  for(let i=0;i<magnitude.length;i++){
+   if(result.solid?.[i])continue;
+   const value=Math.hypot(result.velocity[i*3],result.velocity[i*3+1],result.velocity[i*3+2]);
+   magnitude[i]=value;
+   if(Number.isFinite(value))max=Math.max(max,value);
+  }
+  return {magnitude,range:[0,Math.max(1,Math.ceil(max))] as [number,number]};
+ },[result]);
+ return <section className="card" data-cfd-sections style={{marginTop:12}}>
+  <h3>{t('cooling.sections.title')}</h3>
+  <div className="row wrap" style={{gap:12,marginBottom:10}}>
+   <label>{t('cooling.viz.axis')} <select value={axis} onChange={event=>{setAxis(event.target.value==='y'?'y':'x');setCut(null);}}>
+    <option value="x">X</option><option value="y">Y</option>
+   </select></label>
+   <label>{t('cooling.sections.cut',{axis:axis.toUpperCase(),m:cutM})} <input type="range" min={0} max={count-1} value={index}
+    onChange={event=>setCut(Number(event.target.value))}/></label>
+   <label>{t('cooling.sections.height',{m:heightM})} <input type="range" min={origin.z+cellSize/2} max={origin.z+(nz-.5)*cellSize} step={cellSize}
+    value={origin.z+(level+.5)*cellSize} onChange={event=>setHeight(Number(event.target.value))}/></label>
+  </div>
+  <label className="check"><input type="checkbox" checked={raw} onChange={event=>setRaw(event.target.checked)}/>{t('cooling.sections.raw')}</label>
+  <p className="hint">{t('cooling.sections.help',{cell:cellSize})} {!raw&&t('cooling.sections.smoothHelp')}</p>
+  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 355px),1fr))',gap:16}}>
+   <div><SliceImage raw={raw} image={plan} values={result.temperature} solid={result.solid} range={range} label={t('cooling.sections.plan')}
+    line={{axis,fraction:(index+.5)/count}} onPick={(x,y)=>setCut(Math.floor((axis==='x'?x:y)*count))}/>
+    <Legend range={range} unit="°C"/>
+   </div>
+   <div style={{display:'grid',gap:12,alignContent:'start'}}>
+    <div><SliceImage raw={raw} image={section} values={result.temperature} solid={result.solid} range={range}
+     label={t('cooling.sections.temperature')} depth={320}/><Legend range={range} unit="°C"/></div>
+    <div><SliceImage raw={raw} image={section} values={speed.magnitude} solid={result.solid} range={speed.range}
+     label={t('cooling.sections.speed')} depth={320}/><Legend range={speed.range} unit="m/s"/></div>
+   </div>
+  </div>
+ </section>;
+}

@@ -54,6 +54,8 @@ const project: Record<string, string> = {
   'project.import.noBrowserStorage': 'The browser could not store the copy. Reconnect to the server and try again.',
   'project.import.browserCopy': '{name} is saved in this browser. Use Save to sync it when the server is online.',
   'project.new.extensionLimit':'extension limit',
+  'project.new.heliosSuStudyHint': 'Each 1,008-GPU SU has 14 compute racks in two aisles and a dedicated cooling zone. The 4, 6 and 8 SU options repeat the reference fabric for planning.',
+  'project.new.heliosSuStudy': 'SU planning study',
   'project.new.heliosClusterHint':'Arista Figures 10–12: 6,912, 31,104 and 129,024 GPU floor samples. The stated 580,608-GPU modular-spine extension is a capacity reference, without a full floor sample. Storage racks are sized for the example dataset and bandwidth assumptions.',
   'project.select.label': 'Project',
   'project.option.new': '<New…>',

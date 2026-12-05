@@ -5,5 +5,5 @@ render_mode unshaded, cull_back, shadows_disabled;
 
 void fragment() {
 	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	ALBEDO = coolant_color(UV.x, TIME, facing);
+	ALBEDO = coolant_color(facing);
 }

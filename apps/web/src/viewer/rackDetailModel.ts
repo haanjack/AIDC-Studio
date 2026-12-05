@@ -114,19 +114,35 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const width = w * .15, pitch = w * .178;
    for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * pitch, number = String(i + 1).padStart(2, '0');
-    add(`ualoe-cartridge-${number}`, '#606d77', width, height, HELIOS_REAR_CARTRIDGE.depthM, x, center, rear);
-    add('ualoe-rear-cover', heliosClose ? '#18232b' : '#26343e', width - .021, height - .048, .014, x, center, rear + .067);
+    add(`ualoe-cartridge-${number}`, heliosClose ? '#29343c' : '#606d77', width, height, HELIOS_REAR_CARTRIDGE.depthM, x, center, rear);
     if (heliosClose) {
      const ventWidth = width - .018, ventHeight = height - .041;
-     const vent = new THREE.PlaneGeometry(ventWidth,ventHeight), uv=vent.getAttribute('uv');
-     for (let v=0;v<uv.count;v++) uv.setXY(v,uv.getX(v)*ventWidth/.0055,uv.getY(v)*ventHeight/.0055);
-     cartridgeVents.push(vent.translate(x,center,rear+.077));
+     // The metal screen is separate from the recessed cartridge body so its holes survive GLB export.
+     cartridgeVents.push(perforatedPanel(ventWidth,ventHeight,.0055,1_200).translate(x,center,rear+.077));
      for (const side of [-1,1]) add('ualoe-cover-fold','#a2aab0',.008,ventHeight,.006,x+side*(width/2-.006),center,rear+.077,.73);
+    } else {
+     add('ualoe-rear-cover', '#26343e', width - .021, height - .048, .014, x, center, rear + .067);
     }
     const latchYs = heliosClose ? [low+.043,center,high-.043] : [low+.036,high-.036];
     for (const y of latchYs) {
-     add('ualoe-latch-base', '#99a7ae', width * .69, .023, .016, x, y, rear + .079);
-     add('ualoe-latch-grip', heliosClose ? '#236184' : '#1e2930', width * .61, .014, .025, x, y, rear + .084);
+     if (!helios) {
+      add('ualoe-latch-base', '#99a7ae', width * .69, .023, .016, x, y, rear + .079);
+      add('ualoe-latch-grip', '#1e2930', width * .61, .014, .025, x, y, rear + .084);
+      continue;
+     }
+     // The blue grip stands off the panel on two end mounts, leaving a finger gap.
+     const faceZ = rear + (heliosClose ? .077 : .074);
+     const gripWidth = width * .66, gripDepth = .016, gripZ = faceZ + .027;
+     const grip = heliosClose ? bevelBox(gripWidth,.022,gripDepth,.005) : new THREE.BoxGeometry(gripWidth,.022,gripDepth);
+     put('ualoe-latch-grip','#3c75bf',grip.translate(x,y,gripZ),0);
+     for (const end of [-1,1]) {
+      const mountX = x + end * gripWidth * .39;
+      add('ualoe-latch-base','#8c979e',.020,.025,.022,mountX,y,faceZ + .010,.62);
+      if (heliosClose) {
+       const fastener = new THREE.CylinderGeometry(.0032,.0032,.0014,10).rotateX(Math.PI / 2);
+       put('ualoe-latch-fastener','#192530',fastener.translate(mountX,y,gripZ + gripDepth / 2),.25);
+      }
+     }
     }
     if (!heliosClose) for (const tray of trays) {
      add('ualoe-seams', '#485963', width - .032, .0025, .004, x, tray.baseM + .012, rear + .075);
@@ -313,7 +329,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const geometry=mergeGeometries(cartridgeVents,false)!;
   cartridgeVents.forEach(g=>g.dispose());
   geometry.userData.component='ualoe-perforation';
-  parts.push({geometry,material:perforatedVentMaterial(),tint:false,castShadow:false});
+  const material=new THREE.MeshStandardMaterial({color:'#cbd0d3',metalness:.48,roughness:.46});
+  parts.push({geometry,material,tint:false,castShadow:false});
  }
  for(const [key,bucket] of buckets){
   const prepared=bucket.geometries.map(g=>g.index?g.toNonIndexed():g);
@@ -329,7 +346,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const status=key==='tray-status'||/^server-(carrier-status|nic-link-led|power-indicator)/.test(key);
    const interiorLight=key==='interior-light-left'||key==='interior-light-right';
    const fastener=key==='blanking-fastener'||key.startsWith('blanking-mount-');
-   const material=status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed&&!interiorLight?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
+   const pullHandle=helios&&key==='ualoe-latch-grip';
+   const material=pullHandle?new THREE.MeshStandardMaterial({color:bucket.color,roughness:.44}):status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed&&!interiorLight?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
    if(status) material.name='aidc-rack-status-led';
    else if(interiorLight) material.name='aidc-rack-'+key;
    else if(key==='frame'||key==='shell') material.name='aidc-demo-rack-frame';

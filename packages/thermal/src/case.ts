@@ -69,6 +69,8 @@ export interface ThermalCooler {
   catalogId: string;
   capacityKW: number;
   maxAirflowM3s: number;
+  /** Commissioned supply airflow, capped at the model's available airflow. */
+  supplyAirflowM3s?: number;
   supply: FaceSet;
   /** plenum cells the return duct draws from (volumetric sinks) */
   sinkCells: Int32Array;
@@ -232,6 +234,11 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     const k1 = ceilingK > 0 && ks[1] >= ceilingK ? ceilingK - 1 : ks[1];
     return { i0: is[0], i1: is[1], j0: js[0], j1: js[1], k0: ks[0], k1 };
   };
+  for(const reservation of project.reservations??[]){
+    if(reservation.hallId!==hall.id||reservation.kind!=='room-partition'||reservation.dividerHeightM===undefined)continue;
+    const box=unitBox(reservation.rect,reservation.dividerHeightM);
+    if(box)fillSolid(box);
+  }
   const inRowBoxes: { spec: NonNullable<ThermalOptions['inRowCoolers']>[number]; box: CellBox }[] = [];
   for (const spec of options.inRowCoolers ?? []) {
     const box = unitBox(spec.rect, spec.heightM ?? 2.0);
@@ -246,10 +253,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     fillSolid(box);
     sidecarBoxes.push({ spec, box });
   }
-  // CRAH return ducts: solid column from the unit top to the ceiling
+  // Plenum-fed coolers have a duct above the unit. Gallery recirculators return locally.
   if (ceilingK > 0 && options.coolerReturn !== 'top') {
     for (const p of placed) {
-      if (!COOLER_CATEGORIES.has(p.item.category)) continue;
+      if (!COOLER_CATEGORIES.has(p.item.category) || p.inst.meta?.airReturn === 'room-top') continue;
       if (p.box.k1 < ceilingK - 1) fillSolid({ ...p.box, k0: p.box.k1 + 1, k1: ceilingK - 1 });
     }
   }
@@ -522,19 +529,21 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       const supply = makeFaceSet(box, fa.axis, fa.sign, box.k0, box.k0 + Math.max(0, Math.ceil(SUPPLY_FRACTION * nk) - 1));
       let sinkCells = new Int32Array(0);
       let returnFaces: FaceSet | null = null;
-      if (ceilingK > 0 && options.coolerReturn !== 'top') {
+      if (ceilingK > 0 && options.coolerReturn !== 'top' && inst.meta?.airReturn !== 'room-top') {
         const out: number[] = [];
         for (let j = box.j0; j <= box.j1; j++) for (let i = box.i0; i <= box.i1; i++) out.push(cell(i, j, ceilingK));
         sinkCells = Int32Array.from(out);
       } else {
         returnFaces = makeFaceSet(box, 2, 1, 0, 0);
       }
+      const airflow = inst.meta?.supplyAirflowM3s;
       coolers.push({
         id: inst.id,
         tag: inst.tag,
         catalogId: item.id,
         capacityKW: (item.capacity?.coolingKW ?? 0) * Math.max(0, options.roomCoolerScale ?? 1),
         maxAirflowM3s: (item.capacity?.airflowM3s ?? 0) * Math.max(0, options.roomCoolerScale ?? 1),
+        supplyAirflowM3s: typeof airflow === 'number' && Number.isFinite(airflow) && airflow > 0 ? airflow : undefined,
         supply,
         sinkCells,
         returnFaces,

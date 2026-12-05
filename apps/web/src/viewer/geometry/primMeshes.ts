@@ -8,6 +8,7 @@
 // parts per material and own the materials.
 import * as THREE from 'three';
 import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
+import { pipeTubeParts } from './pipeTubes.ts';
 import { ladderTrayGeometry,verticalCableLadderGeometry } from '../assets/industrialGeometry.ts';
 
 export interface MeshPart {
@@ -158,32 +159,21 @@ export function buswayParts(prims: readonly Prim[]): MeshPart[] {
   return out;
 }
 
-/** radial segments of pipe tubes: a multiple of 4 puts vertices on both cross-section axes (vertex AABB = ±r) */
-export const PIPE_RADIAL_SEGMENTS = 16;
-
-/** TCS pipes (closed tubes, radius halfW) and fittings (valve bodies). Materials: 'supply', 'return', 'fitting'. */
 export function pipeParts(prims: readonly Prim[]): MeshPart[] {
-  const out: MeshPart[] = [];
-  for (const p of byEmitter(prims, 'pipe', 'fitting')) {
-    if (p.emitter === 'fitting') {
-      out.push({ mat: 'fitting', g: aabbBox(primAabb(p)), primId: p.id });
-      continue;
-    }
-    const len = Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z);
-    if (len < EPS) continue;
-    const g = new THREE.CylinderGeometry(p.halfW, p.halfW, len, PIPE_RADIAL_SEGMENTS, 1, false);
-    const axis = barAxis(p);
-    if (axis === 'x') g.rotateZ(Math.PI / 2);
-    else if (axis === 'y') g.rotateX(Math.PI / 2);
-    else {
-      const dir = new THREE.Vector3(p.b.x - p.a.x, p.b.z - p.a.z, -(p.b.y - p.a.y)).normalize();
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-    }
-    g.translate((p.a.x + p.b.x) / 2, (p.a.z + p.b.z) / 2, -(p.a.y + p.b.y) / 2);
-    out.push({ mat: p.system === 'cdu-return' ? 'return' : 'supply', g: g.toNonIndexed(), primId: p.id });
-    g.dispose();
-  }
-  return out;
+  const pipePrims=byEmitter(prims,'pipe');
+  const hoses=new Set(pipePrims.flatMap(prim=>prim.meta?.medium==='hose'&&typeof prim.meta.runId==='string'?[prim.meta.runId]:[]));
+  const pipes = pipePrims.map(prim => ({
+    prim, radius: prim.halfW, circuit: prim.system === 'cdu-return' ? 'cdu-return' : 'cdu-supply',
+    separate: typeof prim.meta?.runId==='string'&&hoses.has(prim.meta.runId) ? prim.meta.runId : undefined,
+    a: new THREE.Vector3(prim.a.x, prim.a.z, -prim.a.y),
+    b: new THREE.Vector3(prim.b.x, prim.b.z, -prim.b.y),
+  }));
+  return [
+    ...pipeTubeParts(pipes).map(({span,geometry}) => ({
+      mat: span.circuit === 'cdu-return' ? 'return' : 'supply', g: geometry, primId: span.prim.id,
+    })),
+    ...byEmitter(prims,'fitting').map(p => ({mat:'fitting',g:aabbBox(primAabb(p)),primId:p.id})),
+  ];
 }
 
 // ───────────────────────────── power plane ─────────────────────────────
@@ -510,7 +500,7 @@ export function shellParts(prims: readonly Prim[]): MeshPart[] {
     } else if (p.emitter === 'column') {
       out.push({ mat: 'column', g: aabbBox(b), primId: p.id });
     } else if (p.emitter === 'partition') {
-      out.push({ mat: 'partition', g: aabbBox(b), primId: p.id });
+      out.push({ mat: p.meta?.cduDivider?'cdu-divider':'partition', g: aabbBox(b), primId: p.id });
     } else if (p.emitter === 'door' && p.layer === 'doors') {
       const side = String(p.meta?.wall ?? 'S');
       const alongY = side === 'W' || side === 'E';

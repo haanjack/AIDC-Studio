@@ -200,6 +200,8 @@ describe('T3 (d) viewer mesh adapters = prim AABBs (±1 mm)', () => {
         let checked = 0;
         for (const p of hp.prims) {
           if (!drawn(p)) continue;
+          // Joined elbows and merged pipe spans no longer have per-segment box bounds.
+          if (p.emitter === 'pipe') continue;
           if (isObliquePrim(p)) {
             oblique++;
             continue;

@@ -169,7 +169,7 @@ static func add_cooling_controls(parent: VBoxContainer, record: Dictionary, show
 	var racks := rack_cooling(record)
 	if racks.is_empty() or not show_paths.is_valid() or not frame_paths.is_valid(): return
 	var toggle := CheckButton.new()
-	toggle.text = "Rack cooling paths"
+	toggle.text = "Rack cooling routes (plan)"
 	toggle.tooltip_text = "Review cooling paths for an entire scalable unit or a single rack."
 	parent.add_child(toggle)
 	var panel := VBoxContainer.new()
@@ -216,7 +216,7 @@ static func add_cooling_controls(parent: VBoxContainer, record: Dictionary, show
 		detail.text += "\n%d rack(s) in view" % scopes[index].size()
 		if circuits.has("supply"): detail.text += "\nBlue · Supply toward rack"
 		if circuits.has("return"): detail.text += "\nOrange · Return away from rack"
-		detail.text += "\nAnimation shows direction only."
+		detail.text += "\nPlanned connectivity. Run Liquid hydraulics for solved flow."
 		show_paths.call(paths)
 	choices.item_selected.connect(select_rack)
 	frame.pressed.connect(func() -> void: frame_paths.call(load_paths.call(choices.selected)))
@@ -244,7 +244,6 @@ static func cooling_overlay(paths: Array) -> Node3D:
 		material.shader = COOLANT_OVERVIEW if racks.size() > 1 else COOLANT_FLOW
 		var color := Color("31cfff") if circuit == "supply" else Color("ff8f3c")
 		material.set_shader_parameter("flow_color", color)
-		material.set_shader_parameter("flow_direction", 1.0 if circuit == "supply" else -1.0)
 		if racks.size() > 1: material.render_priority = 2
 		surface.set_material(material)
 		var node := MeshInstance3D.new()
@@ -279,7 +278,6 @@ static func _append_cooling_route(surface: SurfaceTool, path: Dictionary, start_
 	_append_section(points, radii, path.connection.points, float(path.connection.radiusM) + 0.004)
 	_append_section(points, radii, path.connection.get("manifoldPoints", []), float(path.connection.radiusM) + 0.004)
 	if points.size() < 2: return start_index
-	var distance := 0.0
 	var previous_tangent := Vector3.ZERO
 	var radial := Vector3.ZERO
 	for index: int in points.size():
@@ -287,7 +285,6 @@ static func _append_cooling_route(surface: SurfaceTool, path: Dictionary, start_
 		var draw_span := false
 		if index > 0:
 			var delta := points[index] - points[index - 1]
-			distance += delta.length()
 			incoming = delta.normalized()
 			var span := [points[index - 1], points[index]]
 			draw_span = not drawn.has(span)
@@ -308,7 +305,6 @@ static func _append_cooling_route(surface: SurfaceTool, path: Dictionary, start_
 			var angle := TAU * float(side) / SIDES
 			var normal := radial * cos(angle) + binormal * sin(angle)
 			surface.set_normal(normal)
-			surface.set_uv(Vector2(distance, 0.0))
 			surface.add_vertex(points[index] + normal * radii[index])
 			if not draw_span: continue
 			var current := start_index + index * SIDES

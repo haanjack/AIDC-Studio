@@ -32,10 +32,17 @@ export function partitionWalls(hall: Hall, reservations: readonly LayoutReservat
   const out: PartitionWall[] = [];
   for (const r of reservations ?? []) {
     if (r.hallId !== hall.id || r.kind !== 'room-partition') continue;
-    const axis: 'x' | 'y' = r.rect.w >= r.rect.d ? 'x' : 'y';
+    const axis: 'x' | 'y' = r.dividerHeightM!==undefined?r.axis:r.rect.w >= r.rect.d ? 'x' : 'y';
     const c0 = axis === 'x' ? r.rect.y : r.rect.x;
     const c1 = axis === 'x' ? r.rect.y + r.rect.d : r.rect.x + r.rect.w;
     const L = axis === 'x' ? hall.width : hall.depth;
+    if(r.dividerHeightM!==undefined){
+      const from=Math.max(0,r.rect[axis]);
+      const to=Math.min(L,r.rect[axis]+(axis==='x'?r.rect.w:r.rect.d));
+      if(to>from&&r.dividerHeightM>0)out.push({id:`partition-${r.id}`,reservationId:r.id,hallId:hall.id,axis,
+        c0,c1,spans:[[from,to]],height:Math.min(hall.clearHeight,r.dividerHeightM)});
+      continue;
+    }
     const cuts: [number, number][] = [];
     for (const e of equipment) {
       if (e.hallId !== hall.id) continue;

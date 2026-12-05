@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildHallPipes, buildPipes, detectRowGroups, findCatalogItem, pipeVelocityMs, sizePipeDn, TCS_LPM_PER_KW, TCS_MAX_VELOCITY_MS, type PipeNetwork, type PipeRun, type Project } from '../src/index.ts';
 import { podProject, rcuProject, refProject } from './drawings-r4-helpers.ts';
+import { galleryInspectionPoints, galleryServiceAccess } from '../src/layout/galleryServiceAccess.ts';
+import { mergeSharedRowHeaders } from '../src/layout/sharedRowHeaders.ts';
 
 const baseId = (id: string) => id.replace(/#\d+$/, '');
 const liquidRacks = (p: Project, hallId: string) =>
@@ -10,6 +12,35 @@ const liquidRacks = (p: Project, hallId: string) =>
     const it = findCatalogItem(e.catalogId);
     return !!it && ['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack'].includes(it.category) && (it.cooling?.liquidFraction ?? 0) > 0 && !!e.rowId;
   });
+
+it('checks access to feed junctions and elbows separately from pipe-to-tray clearance', () => {
+  const hall={...refProject().halls[0],width:10,depth:10,outline:undefined,holes:undefined,layoutPolicy:undefined};
+  const points=[{x:2,y:2,z:3.4},{x:4,y:2,z:3.4},{x:5,y:2,z:3.4},
+    {x:5,y:2,z:3.4},{x:5,y:5,z:3.4}];
+  const run:PipeRun={id:'feed',hallId:hall.id,system:'tcs-supply',kind:'header',loopId:'zone-1',points,dnMM:65,cduIds:[]};
+  expect(galleryInspectionPoints(points)).toEqual([points[0],points[2],points[4]]);
+  const tray={min:{x:4.2,y:1.2,z:2.8},max:{x:5.8,y:2.8,z:3}};
+  const equipment={x:4.4,y:4.4,w:1.2,d:1.2};
+  const inspect=galleryServiceAccess(hall,[equipment],[tray]);
+  expect(inspect([run],()=>.05)).toEqual({total:3,blocked:[
+    {at:points[2],zone:'zone-1',system:'tcs-supply',blocker:'overhead'},
+    {at:points[4],zone:'zone-1',system:'tcs-supply',blocker:'floor'},
+  ]});
+  const narrowTray={...tray,min:{...tray.min,y:1.9},max:{...tray.max,y:2.1}};
+  expect(galleryServiceAccess(hall,[],[narrowTray])([run],()=>.05)).toEqual({total:3,blocked:[]});
+});
+
+it('sizes an overlapping row header from both loads only while it serves both rows', () => {
+  const point=(x:number)=>({x,y:1,z:3});
+  const row=(id:string,last:number,flowLpm:number):PipeRun=>({id,rowId:id,hallId:'hall',system:'tcs-supply',
+    kind:'header',part:'row',points:[point(0),point(last)],dnMM:50,flowLpm,cduIds:['cdu']});
+  const [near,far]=[row('near',2,400),row('far',5,300)];
+  const branches=[{...near,id:'drop',part:undefined,kind:'branch' as const,points:[point(2),{...point(2),z:2}]}];
+  const result=mergeSharedRowHeaders([near,far,...branches],()=> 'zone',flow=>flow>400?80:50);
+  expect(result.filter(run=>run.part==='row').map(run=>[run.points,run.flowLpm,run.dnMM])).toEqual([
+    [[point(0),point(2)],700,80],[[point(2),point(5)],300,50],
+  ]);
+});
 
 /** one entry per logical run (column cuts split a run into `#k` parts carrying the same flow) */
 function logical(net: PipeNetwork): PipeRun[] {
@@ -22,13 +53,11 @@ function checkConservation(net: PipeNetwork) {
   const runs = logical(net);
   for (const sys of ['tcs-supply', 'tcs-return'] as const) {
     const S = runs.filter((r) => r.system === sys);
-    const pods = new Set(S.filter((r) => r.part === 'cross').map((r) => r.podId!));
+    const pods = new Set(S.filter((r) => r.part === 'row').map((r) => r.podId!));
     expect(pods.size).toBeGreaterThan(0);
     for (const pod of pods) {
       const cross = S.filter((r) => r.part === 'cross' && r.podId === pod);
-      const crossFlow = cross.reduce((s, r) => s + r.flowLpm!, 0);
       const links = S.filter((r) => r.part === 'link' && r.podId === pod);
-      if (links.length) expect(links.reduce((s, r) => s + r.flowLpm!, 0)).toBeCloseTo(crossFlow, 3);
       const rowsOfPod = [...new Set(S.filter((r) => r.part === 'row' && r.podId === pod).map((r) => r.rowId!))];
       let firstSum = 0;
       for (const rowId of rowsOfPod) {
@@ -42,7 +71,9 @@ function checkConservation(net: PipeNetwork) {
           expect(seg.flowLpm! - downstream, `${seg.id}`).toBeCloseTo(loopBranches.reduce((s, b) => s + b.flowLpm!, 0), 3);
         });
       }
-      expect(firstSum).toBeCloseTo(crossFlow, 3);
+      // A single takeoff has no separate cross header to carry its flow.
+      if (cross.length) expect(cross.reduce((s, r) => s + r.flowLpm!, 0)).toBeCloseTo(firstSum, 3);
+      if (links.length) expect(links.reduce((s, r) => s + r.flowLpm!, 0)).toBeCloseTo(firstSum, 3);
     }
     // per CDU: riser = Σ links
     for (const riser of S.filter((r) => r.kind === 'riser')) {

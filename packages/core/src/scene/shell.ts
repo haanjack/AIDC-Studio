@@ -14,8 +14,9 @@
 import { regionCells, regionOutline, regionContainsPoint, regionContainsPolyline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintRect } from '../model/geometry.ts';
-import type { Containment, EquipmentInstance, Hall, Keepout, KeepoutDoor, Project } from '../model/types.ts';
+import type { Containment, EquipmentInstance, Hall, Keepout, KeepoutDoor, Project, Vec3 } from '../model/types.ts';
 import { partitionWalls } from '../layout/geometry3d.ts';
+import {galleryDoor,galleryPipeOpening,galleryWallPanels,type GalleryOpening} from '../layout/galleryEnclosure.ts';
 import { blockingKeepouts, rowGroupsFromEquipment } from '../layout/rows.ts';
 import type { Prim } from './prims.ts';
 
@@ -262,7 +263,8 @@ export function containmentPrims(c: Containment, hall: Hall, equipment: readonly
 }
 
 /** Shell prims of one hall (walls, slab, ceiling, columns, doors, partitions, containment, lights, floor marks). */
-export function shellPrims(hall: Hall, project: Project): Prim[] {
+export function shellPrims(hall: Hall, project: Pick<Project,'equipment'|'containments'|'reservations'>,
+  pipeSleeves:readonly {a:Vec3;b:Vec3;clearance:number}[]=[]): Prim[] {
   const out: Prim[] = [];
   const W = hall.width;
   const D = hall.depth;
@@ -286,14 +288,15 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
   const doorsByWall: Record<'N' | 'S' | 'E' | 'W', { k: Keepout; s0: number; s1: number; zh: number }[]> = { N: [], S: [], E: [], W: [] };
   for (const k of hall.keepouts) {
     if (k.kind !== 'door') continue;
-    const wall = keepoutWall(hall, k);
+    const interior=k.id.startsWith('cdu-gallery-door:');
+    const wall = interior?(k.rect.w>=k.rect.d?'S':'W'):keepoutWall(hall, k);
     const dd = keepoutDoor(k);
     const alongY = wall === 'W' || wall === 'E';
     const s0 = Math.max(0, alongY ? k.rect.y : k.rect.x);
     const s1 = Math.min(alongY ? D : W, alongY ? k.rect.y + k.rect.d : k.rect.x + k.rect.w);
     if (s1 - s0 < 0.05) continue;
     const zh = Math.min(dd.clearHeightM, Ht);
-    doorsByWall[wall].push({ k, s0, s1, zh });
+    if(!interior)doorsByWall[wall].push({ k, s0, s1, zh });
     const [x0, x1] = wall === 'W' ? [-T, 0] : wall === 'E' ? [W, W + T] : [s0, s1];
     const [y0, y1] = wall === 'S' ? [-T, 0] : wall === 'N' ? [D, D + T] : [s0, s1];
     out.push({
@@ -302,8 +305,8 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
       emitter: 'door',
       cls: 'PEN',
       shape: 'box',
-      a: v(r6(x0), r6(y0), 0),
-      b: v(r6(x1), r6(y1), r6(zh)),
+      a: v(r6(interior?k.rect.x:x0), r6(interior?k.rect.y:y0), 0),
+      b: v(r6(interior?k.rect.x+k.rect.w:x1), r6(interior?k.rect.y+k.rect.d:y1), r6(zh)),
       layer: 'doors',
       refId: k.id,
       ...(k.label ? { tag: k.label } : {}),
@@ -349,12 +352,33 @@ export function shellPrims(hall: Hall, project: Project): Prim[] {
   }
 
   const eq = project.equipment.filter((e) => e.hallId === hid);
+  const galleryWalls=new Map((project.reservations??[]).filter(r=>r.hallId===hid&&r.galleryBoundary).map(r=>[r.id,r]));
   // separate-room partitions (to the clear height, closed against both walls)
   for (const pw of partitionWalls(hall, project.reservations, eq)) {
-    pw.spans.forEach(([a0, a1], i) => {
-      const a = pw.axis === 'x' ? v(r6(a0), r6(pw.c0), 0) : v(r6(pw.c0), r6(a0), 0);
-      const b = pw.axis === 'x' ? v(r6(a1), r6(pw.c1), r6(pw.height)) : v(r6(pw.c1), r6(a1), r6(pw.height));
-      out.push({ ...arch, id: `partition:${pw.id}#${i + 1}`, emitter: 'partition', cls: 'EXEMPT', shape: 'box', a, b, layer: 'partitions', refId: pw.reservationId, meta: { axis: pw.axis } });
+    const gallery=galleryWalls.get(pw.reservationId);
+    const openings:GalleryOpening[]=[];
+    if(gallery?.galleryBoundary==='front'){
+      const door=galleryDoor(hall,gallery),along=pw.axis==='x'?'w':'d';
+      if(door)openings.push({lo:door.rect[pw.axis],hi:door.rect[pw.axis]+door.rect[along],bottom:0,top:keepoutDoor(door).clearHeightM});
+      const normal=pw.axis==='x'?'y':'x',depth=normal==='x'?'w':'d';
+      for(const unit of eq){
+        const item=findCatalogItem(unit.catalogId);
+        if(item?.category!=='fan-wall')continue;
+        const body=footprintRect(item.dims,unit.position,unit.rotationDeg);
+        if(body[normal]>pw.c0+1e-6||body[normal]+body[depth]<pw.c1-1e-6)continue;
+        const bottom=unit.elevation??0;
+        openings.push({lo:body[pw.axis],hi:body[pw.axis]+body[along],bottom,top:bottom+item.dims.h});
+      }
+      for(const sleeve of pipeSleeves){
+        const opening=galleryPipeOpening(pw.axis,gallery.rect,pw.height,sleeve.a,sleeve.b,sleeve.clearance,door?openings[0]:undefined);
+        if(opening)openings.push(opening);
+      }
+    }
+    const panels=pw.spans.flatMap(([lo,hi])=>galleryWallPanels({lo,hi,bottom:0,top:pw.height},openings));
+    panels.forEach(({lo,hi,bottom,top}, i) => {
+      const a = pw.axis === 'x' ? v(r6(lo), r6(pw.c0), r6(bottom)) : v(r6(pw.c0), r6(lo), r6(bottom));
+      const b = pw.axis === 'x' ? v(r6(hi), r6(pw.c1), r6(top)) : v(r6(pw.c1), r6(hi), r6(top));
+      out.push({ ...arch, id: `partition:${pw.id}#${i + 1}`, emitter: 'partition', cls: 'EXEMPT', shape: 'box', a, b, layer: 'partitions', refId: pw.reservationId, meta: { axis: pw.axis, ...(pw.reservationId.startsWith('cdu-gallery-wall:')?{cduDivider:true}:{}) } });
     });
   }
   // reserve positions (floor marks)

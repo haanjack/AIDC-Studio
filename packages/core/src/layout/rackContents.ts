@@ -429,5 +429,9 @@ export function hallLayoutHash(project: Project, hallId: string): string {
   // finish v2 2차 (QA rack-elevations m2): the cooling inputs of the run are part of the hash (a changed supply air temperature used to keep
   // the old simulated values current)
   eat(`cooling|${project.cooling.supplyAirC}|${project.cooling.cduCatalogId ?? ''}`);
+  for(const wall of (project.reservations??[]).filter(r=>r.hallId===hallId&&r.dividerHeightM!==undefined)){
+    const {x,y,w,d}=wall.rect;
+    eat(`divider|${x}|${y}|${w}|${d}|${wall.dividerHeightM}`);
+  }
   return h.toString(16).padStart(8, '0');
 }

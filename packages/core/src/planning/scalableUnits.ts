@@ -27,8 +27,13 @@ export function scalableUnitFabric(project:Project,plan:ScalableUnitPlan):Projec
 export function scalableUnitDraft(project:Project,hallId:string):ScalableUnitPlan {
  const saved=project.scalableUnits?.find(s=>s.hallId===hallId);if(saved)return structuredClone(saved);
  const hall=project.halls.find(h=>h.id===hallId)!;const o=layoutOptionsFromProject(project,hall),t=o.template;
- const service=(category:string,fallback:string)=>{const eq=project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category===category),local=eq.filter(e=>!e.meta?.sharedService&&!e.podId?.startsWith('pod-services'));const count=Math.max(1,o.pods),perUnit=Math.floor(local.length/count);return {catalogId:eq[0]?.catalogId??fallback,perUnit,shared:eq.length-perUnit*count};};
- return {id:`su-${hallId}`,hallId,name:'SU 1',count:Math.max(1,o.pods),templateId:o.templateId??'custom',platformId:t.gpuRackCatalogId,computeRacks:podSizing(t).racks,basis:'user-defined',
+ const racksPerBlock=podSizing(t).racks;
+ const splitAisles=racksPerBlock===7&&o.pods%2===0&&project.network.scaleOut.closWiring?.racksPerLeafGroup===14
+  &&hasHeliosRackLayout(findCatalogItem(t.gpuRackCatalogId)!);
+ const blocks=splitAisles?2:1;
+ const count=Math.max(1,o.pods)/blocks;
+ const service=(category:string,fallback:string)=>{const eq=project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category===category),local=eq.filter(e=>!e.meta?.sharedService&&!e.podId?.startsWith('pod-services'));const perUnit=Math.floor(local.length/count);return {catalogId:eq[0]?.catalogId??fallback,perUnit,shared:eq.length-perUnit*count};};
+ return {id:`su-${hallId}`,hallId,name:'SU 1',count,templateId:o.templateId??'custom',platformId:t.gpuRackCatalogId,computeRacks:racksPerBlock*blocks,basis:'user-defined',
   services:{storage:service('storage-rack',t.storageRackCatalogId??'storage-rack-afa'),cpu:service('cpu-rack',t.cpuRackCatalogId??'cpu-rack-2s-20'),management:service('mgmt-rack',t.mgmtRackCatalogId??'mgmt-rack-42u')},
   cooling:{catalogId:project.cooling.cduCatalogId,unitsPerSU:'auto'},network:{switchCatalogId:project.network.scaleOut.switchCatalogId,topology:project.network.scaleOut.topology}};
 }
@@ -55,7 +60,8 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
  const networkPodRacks=heliosReference?(referencePlanes===8?14:referencePlanes===2?3:undefined):undefined;
  const standalone=networkPodRacks===3&&plan.computeRacks===1&&plan.count===1;
  if(networkPodRacks&&!standalone&&plan.computeRacks%networkPodRacks!==0)throw Error('su-helios-pod');
- const blockRacks=standalone?1:networkPodRacks??podSizing(base).racks;
+ const splitAisles=networkPodRacks===14&&project.network.scaleOut.closWiring?.racksPerLeafGroup===networkPodRacks;
+ const blockRacks=standalone?1:splitAisles?networkPodRacks/2:networkPodRacks??podSizing(base).racks;
  const blocks=plan.computeRacks%blockRacks===0?plan.computeRacks/blockRacks:1;
  const template:PodTemplate={...base,endServiceRacks:0,gpuRackCatalogId:plan.platformId,cduCatalogId:plan.cooling.catalogId,scaleOutSwitchCatalogId:plan.network.switchCatalogId,
   accelerators:compatibleAccelerators(plan.templateId,plan.platformId,base.accelerators,{project}),
@@ -75,7 +81,7 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
  }else{template.cdusPerPod='auto';template.cdusExact=false;}
  const n=podSizing(template),total=(key:keyof ScalableUnitPlan['services'])=>plan.services[key].perUnit*plan.count+plan.services[key].shared;
  const models=heliosCoolingModels(project,hall,template);
- const podsPerZone=networkPodRacks===3?4:1;
+ const podsPerZone=networkPodRacks===3?4:splitAisles?2:1;
  let cdusPerUnit=n.cdus*blocks;
  if(models){
   cdusPerUnit=0;

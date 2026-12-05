@@ -10,9 +10,9 @@
     "scale": "NTS",
     "layers": {
       "view-title": 2,
-      "pipes": 532,
-      "notes": 45,
-      "schedule": 88,
+      "pipes": 528,
+      "notes": 39,
+      "schedule": 78,
       "panel-fittings": 5,
       "legend": 14,
       "panel-notes": 7
@@ -25,7 +25,7 @@
     "doorTypes": [],
     "openBeyond": 0,
     "breaks": [],
-    "runs": 54,
+    "runs": 52,
     "fittings": {
       "isolation-valve": 44,
       "strainer": 3,

@@ -302,14 +302,14 @@ function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onC
             <select id="project-new-gpu-count" value={gpuCount} disabled={busy} onChange={(event) => pickGpuCount(Number(event.target.value))}>
               {example.sizes.map((count) => {
                 const size = gpuExampleSizing(example.id, count);
-                return <option key={count} value={count}>{`${num(count)} ${example.accelerator?t('project.new.acceleratorUnit'):'GPU'}${size.clusterScale ? ` · Arista ${size.clusterScale.extension?t('project.new.extensionLimit'):`Fig. ${size.clusterScale.figure}`} · ${size.clusterScale.planes}×${800/size.clusterScale.planesPerNic}G` : ''}${size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}`}</option>;
+                return <option key={count} value={count}>{`${num(count)} ${example.accelerator?t('project.new.acceleratorUnit'):'GPU'}${size.clusterScale ? ` · ${size.suStudy?t('project.new.heliosSuStudy'):size.clusterScale.extension?`Arista ${t('project.new.extensionLimit')}`:`Arista Fig. ${size.clusterScale.figure}`} · ${size.clusterScale.planes}×${800/size.clusterScale.planesPerNic}G` : ''}${size.scalableUnits ? ` · ${size.scalableUnits} SU` : ''}`}</option>;
               })}
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
           {example.companionRack&&<p className="hint" data-project-companion-hint>{t('project.new.lpxStudyHint',{racks:num(example.companionRack.racksPerDu)})}</p>}
           {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
-          {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t('project.new.heliosClusterHint')}</p>}
+          {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t(sizing.suStudy?'project.new.heliosSuStudyHint':'project.new.heliosClusterHint')}</p>}
           <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
           <p className="hint">{t('project.new.gpuExampleHint')}</p>
         </div>

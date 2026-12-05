@@ -1,6 +1,7 @@
 import { standardsBasisLine } from '../docs/standardsBasis.ts';
 import { drawListHash } from '../scene/drawList.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { galleryDoor } from '../layout/galleryEnclosure.ts';
 import type { DrawingUnits, DrawingViewport, Hall, Locale, Project, Rect } from '../model/types.ts';
 import { emptyDrawList, type DrawItem2D, type DrawList2D } from '../scene/drawList.ts';
 import { primAabb, type HallPrims, type Prim } from '../scene/prims.ts';
@@ -279,8 +280,17 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
     const r = R(res.rect);
     if (res.kind === 'room-partition') {
       // partition wall between the separate room and the pod area (thin rect → heavy line along its long axis)
-      if (r.h <= r.w) out.push(line(r.x, r.y + r.h / 2, r.x + r.w, r.y + r.h / 2, { stroke: INK, sw: 0.7 }));
-      else out.push(line(r.x + r.w / 2, r.y, r.x + r.w / 2, r.y + r.h, { stroke: INK, sw: 0.7 }));
+      const door=res.galleryBoundary==='front'?galleryDoor(hall,res):undefined;
+      const horizontal=res.galleryBoundary?res.axis==='x':r.h<=r.w;
+      const from=horizontal?r.x:r.y,to=from+(horizontal?r.w:r.h);
+      const opening=door?R(door.rect):undefined;
+      const doorFrom=opening?(horizontal?opening.x:opening.y):to;
+      const doorTo=opening?doorFrom+(horizontal?opening.w:opening.h):to;
+      for(const [a,b] of [[from,doorFrom],[doorTo,to]]){
+        if(b<=a)continue;
+        if(horizontal)out.push(line(a,r.y+r.h/2,b,r.y+r.h/2,{stroke:INK,sw:.7}));
+        else out.push(line(r.x+r.w/2,a,r.x+r.w/2,b,{stroke:INK,sw:.7}));
+      }
       out.push(text(r.x + 1, r.y - 1, tr(L, 'roomPartition'), { size: 1.9, fill: INK }));
       continue;
     }

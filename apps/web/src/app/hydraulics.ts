@@ -1,7 +1,8 @@
 import {create} from 'zustand';
 import type {HydraulicResult,Project} from '@aidc/core';
 import {libraryCache,useApp} from '../store/appStore.ts';
-export type HydraulicColorMode='flow'|'pressure'|'temperature';
+export const HYDRAULIC_COLOR_MODES = ['status', 'temperature', 'flow', 'pressure'] as const;
+export type HydraulicColorMode = typeof HYDRAULIC_COLOR_MODES[number];
 interface HydraulicStudyState {
  status:'idle'|'running'|'done'|'stale'|'error';result:HydraulicResult|null;error:string|null;elapsedMs:number;
  source:Project|null;sourceHallId:string;sourceLibrary:number;overlay:boolean;colorMode:HydraulicColorMode;
@@ -12,7 +13,7 @@ interface HydraulicStudyState {
 }
 let task:Worker|null=null,revision=0;
 export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
- status:'idle',result:null,error:null,elapsedMs:0,source:null,sourceHallId:'',sourceLibrary:0,overlay:false,colorMode:'temperature',origin:null,
+ status:'idle',result:null,error:null,elapsedMs:0,source:null,sourceHallId:'',sourceLibrary:0,overlay:false,colorMode:'flow',origin:null,
  run(){
   task?.terminate();const job=++revision,{project,hallId,libraryVersion}=useApp.getState();
   set({status:'running',result:null,error:null,overlay:false,source:project,sourceHallId:hallId,sourceLibrary:libraryVersion,origin:null});
@@ -25,7 +26,7 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
   }catch(error){task?.terminate();task=null;set({status:'error',error:String(error)});}
  },
  cancel(){++revision;task?.terminate();task=null;set({status:'idle',result:null,overlay:false,error:null});},
- show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||s.source!==app.project||s.sourceHallId!==app.hallId)return;set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays({trays:false,containment:false,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}});app.openAnalysis3D();},
+ show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||s.source!==app.project||s.sourceHallId!==app.hallId)return;set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays({trays:false,containment:true,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}});app.openAnalysis3D();},
  hide(){set({overlay:false});},
  adopt(result,origin){++revision;task?.terminate();task=null;const app=useApp.getState();set({status:'done',result,origin,source:app.project,sourceHallId:result.hallId,sourceLibrary:app.libraryVersion,error:null});get().show();},
 }));

@@ -400,6 +400,7 @@ export class ThermalSolver {
       } else if (cap > 0) {
         target = Math.min(cap, Math.max(0.15 * cap, target));
       }
+      if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
       const q = first ? target : this.coolQ[k] + 0.2 * (target - this.coolQ[k]);
       this.coolQ[k] = q;
       let tRet = this.coolTret[k];

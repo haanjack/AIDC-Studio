@@ -975,7 +975,7 @@ export const useApp = create<AppState>((set, get) => ({
       view2d: { ...view, ...(saved?.view ?? { activeCutId: null, elevation: null }),
         activeCutId: activeCutId && view.cuts.some((cut) => cut.id === activeCutId && cut.hallId === hallId) ? activeCutId : null,
         frameRequest: null },
-      thermal: { ...state.thermal, options: { ...state.thermal.options, hallId, includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
+      thermal: { ...state.thermal, completed: null, options: { ...state.thermal.options, hallId, region: undefined, cellSize: Math.max(0.2, state.thermal.options.cellSize), includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
     });
   },
   select(id, additive = false) {
@@ -1056,7 +1056,7 @@ export const useApp = create<AppState>((set, get) => ({
           try {
             const hId = t.options.hallId ?? get().hallId;
             const res = msg.result;
-            if (hId) get().update((d) => { d.thermalSnapshots = appendThermalSnapshot(d.thermalSnapshots, thermalSnapshotFromResult(d, hId, res, new Date().toISOString())); }, { history: false });
+            if (hId && !res.options.region) get().update((d) => { d.thermalSnapshots = appendThermalSnapshot(d.thermalSnapshots, thermalSnapshotFromResult(d, hId, res, new Date().toISOString())); }, { history: false });
           } catch { /* snapshot is optional */ }
           get().notify(tUi('shell.toast.thermalDone', { c: msg.result.metrics.maxInletC.toFixed(1) }), 'ok');
         } else if (msg.type === 'error') {

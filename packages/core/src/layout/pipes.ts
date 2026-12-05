@@ -12,7 +12,8 @@
 //
 // Levels: supply network at the resolved 'pipe' tier z (Hall.verticals, default rackH + 0.22 existing); the return cross header,
 // links and risers sit 0.25 m higher (estimate) so the two cross headers never meet the other system's row headers; the return row
-// header drops back to the tier z at its start. Row headers keep the existing centre-line: row centre − frontSign·0.32 ∓ 0.1 m.
+// header drops back to the supply tier where lateral separation allows it. Narrow lanes and oversized shared CDU risers
+// keep the return row header at the upper tier.
 //
 // Sizing (all `estimate` on sheets): rack liquid kW = kwByRack ?? nameplate kW × liquidFraction (catalog, existing);
 // flow = 1.5 LPM/kW (derived, typical TCS design flow); DN = smallest nominal size (ASME B36.10 Sch 40 bore, typical) with v ≤ 2.4 m/s (typical),
@@ -21,11 +22,15 @@
 // Keepout-aware: every horizontal run is clipped to the hall (0.05 m inset) and cut at column / shaft keepouts grown by the pipe
 // radius + 0.02 m (rows.ts clipPolyline), so no pipe enters a column (a cut run keeps its flow; parts get a `-k` suffix).
 import { findCatalogItem } from '../catalog/catalog.ts';
-import { round6 } from '../model/geometry.ts';
-import type { Containment, EquipmentInstance, Hall, HallVerticals, PipeFitting, PipeNetwork, PipeRun, Project, RowGroup, Vec3 } from '../model/types.ts';
+import { footprintRect, rectsOverlap, round6 } from '../model/geometry.ts';
+import type { Containment, EquipmentInstance, Hall, HallVerticals, PipeFitting, PipeNetwork, PipeRun, Project, RowGroup, TcsRoutePlan, Vec3 } from '../model/types.ts';
 import { resolveVerticals } from '../scene/datums.ts';
-import { blockingKeepouts, clipPolyline, RACK_CATEGORIES_FOR_ROWS } from './rows.ts';
+import { blockingKeepouts, buildBusways, clipPolyline, RACK_CATEGORIES_FOR_ROWS } from './rows.ts';
 import {cduWorldPorts} from './cduPorts.ts';
+import {fallbackTrays} from './fallbackTrays.ts';
+import {shellPrims} from '../scene/shell.ts';
+import {bridgeGalleryLeg,clearsGalleryObstacles,flatGalleryHeights,galleryObstacles,singleRiseGalleryPaths} from './galleryElevation.ts';
+import {mergeSharedRowHeaders} from './sharedRowHeaders.ts';
 
 export interface PipeSourcedValue {
   value: number;
@@ -109,6 +114,7 @@ export function sizePipeDn(flowLpm: number, maxV = TCS_MAX_VELOCITY_MS.value, mi
 }
 
 export interface BuildPipesOptions {
+  services?: Pick<Project,'trays'|'busways'|'reservations'>;
   /** equipment of the hall (rack members of `rows` are resolved from it); default: the CDUs only (no racks → empty network) */
   equipment?: readonly EquipmentInstance[];
   /** design liquid kW per rack id (flow sizing); absent = catalog nameplate kW × liquidFraction */
@@ -262,6 +268,37 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   if (!plans.length) return { hallId: hall.id, runs, fittings };
 
   const tiers = resolveVerticals(hall, rackH || undefined, verticals).tiers;
+  const route=hall.tcsZoneRouting;
+  const singleTransition=route?.feedProfile==='single-transition';
+  const hasLocalElevation=!!(singleTransition||route?.elevation||route?.zoneElevations||route?.straightFeed||route?.zones);
+  const obstacles=hasLocalElevation?hallGalleryObstacles(hall,rows,[...eqById.values()],
+    opts.containments??[],opts.services??{}):[];
+  const floorEquipment=hasLocalElevation?[...eqById.values()].flatMap(unit=>{
+    const item=findCatalogItem(unit.catalogId);
+    return item&&item.category!=='switch'?[{category:item.category,rect:footprintRect(item.dims,unit.position,unit.rotationDeg)}]:[];
+  }):[];
+  const serviceWidth=hall.layoutPolicy?.corridors?.egressM??1.2;
+  const serviceAisles=(axis:'x'|'y')=>{
+    const normal=axis==='x'?'y':'x',extent=axis==='x'?'d':'w';
+    const bands=floorEquipment.filter(({category})=>RACK_CATEGORIES_FOR_ROWS.has(category))
+      .map(({rect})=>[rect[normal],rect[normal]+rect[extent]] as const).sort((a,b)=>a[0]-b[0]);
+    const centers:number[]=[];
+    let edge=bands[0]?.[1]??0;
+    for(const [start,end] of bands.slice(1)){
+      if(start-edge>=serviceWidth-1e-6)centers.push(round6((start+edge)/2));
+      edge=Math.max(edge,end);
+    }
+    return centers;
+  };
+  const aisleClear=(axis:'x'|'y',from:number,to:number,center:number)=>{
+    const start=Math.min(from,to),width=Math.abs(to-from),side=center-serviceWidth/2;
+    if(width<1e-6)return false;
+    const strip=axis==='x'?{x:start,y:side,w:width,d:serviceWidth}:{x:side,y:start,w:serviceWidth,d:width};
+    return !floorEquipment.some(({rect})=>rectsOverlap(strip,rect))
+      &&!blockingKeepouts(hall.keepouts).some(rect=>rectsOverlap(strip,rect))
+      &&!(opts.containments??[]).some(containment=>containment.hallId===hall.id&&rectsOverlap(strip,containment.rect));
+  };
+  const hallAisles=hasLocalElevation?{x:serviceAisles('x'),y:serviceAisles('y')}:{x:[],y:[]};
   const standardPipeZ = tiers.find((t) => t.kind === 'pipe')?.z ?? rackH + 0.22;
   // Leave a clearance on each side of the roof-level crossover in the automatic tier.
   const vendorFlanges = cdus.some(c => c.hallId === hall.id && findCatalogItem(c.catalogId)?.cdu?.pipeConnections);
@@ -352,10 +389,10 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   // jumps above the supply, and only in the cross zone beyond the rows' busways, tap-offs and containment; the jump stays under T1
   const trayTiers = tiers.filter((t) => t.kind === 'tray').sort((p, q) => p.z - q.z);
   const t1Bottom = trayTiers.length ? trayTiers[0].z - trayTiers[0].heightM / 2 : Infinity;
-  const returnLevel = (odS: number, odR: number) => {
+  const returnLevel = (odS: number, odR: number, supply=zS) => {
     const need = (odS + odR) / 2 + TCS_PIPE_CLEARANCE_M.value;
-    const room = t1Bottom - TCS_PIPE_CLEARANCE_M.value - odR / 2 - zS;
-    return round6(zS + Math.max(need, Math.min(TCS_RETURN_RAISE_M.value, room)));
+    const room = t1Bottom - TCS_PIPE_CLEARANCE_M.value - odR / 2 - supply;
+    return round6(supply + Math.max(need, Math.min(TCS_RETURN_RAISE_M.value, room)));
   };
   const hallAlong = (axis: 'x' | 'y') => (axis === 'x' ? hall.width : hall.depth);
   // QA backlog geometry (qa-backlog-geometry.md §5): the along-row leg of a link from a CDU off the rows ran at the CDU's own cross coordinate.
@@ -437,6 +474,90 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
     }
   }
 
+  // Four single-row rail pods in two facing rows can share a single
+  // perpendicular trunk. Each CDU taps its own row instead of linking to every pod.
+  const central = new Map<string,{id:string; a:number; z:number; flow:number; dn:number; first:string; rows:RowPlan[]; units:EquipmentInstance[]; perimeter:boolean; supplyZ:number; routing?:TcsRoutePlan}>();
+  const zoneCdus = new Map<string, EquipmentInstance[]>();
+  for (const cdu of hallCdus) {
+    if ((cdu.meta?.headerRouting!=='zone-tree' && cdu.meta?.perimeter!==true) || typeof cdu.meta.coolingZone!=='string') continue;
+    const id=cdu.meta.coolingZone;
+    zoneCdus.set(id,[...(zoneCdus.get(id)??[]),cdu]);
+  }
+  for (const [id,units] of zoneCdus) {
+    const memberIds=new Set(String(units[0].meta?.pods??'').split(','));
+    const memberRows=plans.filter(plan=>plan.row.podId && memberIds.has(plan.row.podId));
+    const perimeter=units.every(unit=>unit.meta?.perimeter===true);
+    const rackAxis=memberRows[0]?.row.axis;
+    if(!rackAxis || new Set(memberRows.map(plan=>plan.row.axis)).size!==1
+      || [...memberIds].some(id=>!memberRows.some(plan=>plan.row.podId===id))
+      || (!perimeter && units.some(unit=>!memberRows.some(plan=>plan.row.memberIds.includes(unit.id))))
+      || hallCdus.some(unit=>!units.includes(unit)&&[...memberIds].some(pod=>servesPod(unit,pod)))) continue;
+    const ordered=[...memberRows].sort((a,b)=>a.racks[0].a-b.racks[0].a);
+    const flow=ordered.reduce((total,plan)=>total+plan.racks.reduce((sum,rack)=>sum+rack.flow,0),0);
+    const dn=diameter(flow), od=pipeOdM(dn);
+    const routing=route?.zones?.[id]??route;
+    const aboveTray=(tray:typeof trayTiers[number])=>tray.z+tray.heightM+od/2+TCS_PIPE_CLEARANCE_M.value+.001;
+    const supplyTray=routing?.rackSupplyTier==='above-trays'?trayTiers.at(-1):trayTiers[0];
+    const supplyZ=perimeter&&routing?.rackSupplyTier&&supplyTray?round6(Math.max(zS,aboveTray(supplyTray))):zS;
+    const normalReturn=returnLevel(od,od,supplyZ);
+    const selectedTray=routing?.rackReturnTier==='above-first-tray'?trayTiers[0]:trayTiers.at(-1);
+    const z=perimeter&&routing?.rackReturnTier&&selectedTray
+      ?round6(Math.max(normalReturn,aboveTray(selectedTray)))
+      :normalReturn;
+    if(z+od/2>hall.clearHeight)continue;
+    const pad=od+2*TCS_PIPE_CLEARANCE_M.value;
+    const low=Math.max(...ordered.slice(0,2).map(plan=>plan.row.a1));
+    const high=Math.min(...ordered.slice(2).map(plan=>plan.row.a0));
+    const hasMiddle=(perimeter||units[0].meta?.headerRouting==='zone-tree')&&ordered.length===4
+      &&high-low>=pad&&new Set(ordered.map(plan=>plan.row.center)).size===2;
+    if(!hasMiddle&&!perimeter)continue;
+    const start=Math.min(...ordered.map(plan=>plan.row.a0))-pad;
+    const end=Math.max(...ordered.map(plan=>plan.row.a1))+pad;
+    const bankA=units.reduce((sum,unit)=>sum+unit.position[rackAxis],0)/units.length;
+    const ends=[start,end].filter(value=>value>=pad/2&&value<=hallAlong(rackAxis)-pad/2);
+    if(!hasMiddle&&!ends.length)continue;
+    ends.sort((x,y)=>Math.abs(x-bankA)-Math.abs(y-bankA));
+    const original=hasMiddle?(low+high)/2:ends[0];
+    const gapStart=hasMiddle?low+pad/2:original;
+    const gapEnd=hasMiddle?high-pad/2:original;
+    const validEnd=(value:number)=>value>=pad/2&&value<=hallAlong(rackAxis)-pad/2?value:original;
+    const positions={
+      center:original,
+      'gap-start':gapStart,
+      'gap-end':gapEnd,
+      'outer-start':validEnd(start),
+      'outer-end':validEnd(end),
+      bank:hasMiddle?Math.min(gapEnd,Math.max(gapStart,bankA)):original,
+    };
+    const a=round6(positions[routing?.trunk??'center']??original);
+    if(singleTransition&&perimeter){
+      // Two rows on the same side of a trunk can share their first span. Widen the
+      // return lane enough for its rack drops to clear that larger supply bore.
+      const parallel=new Map<string,RowPlan[]>();
+      for(const plan of ordered){
+        const lo=plan.racks[0].a,hi=plan.racks.at(-1)!.a;
+        if(a>lo&&a<hi)continue;
+        const key=JSON.stringify([plan.cS,plan.cR,a>=hi]);
+        parallel.set(key,[...(parallel.get(key)??[]),plan]);
+      }
+      for(const group of parallel.values()){
+        if(group.length<2)continue;
+        const racks=group.flatMap(plan=>plan.racks);
+        const supplyRadius=pipeOdM(diameter(racks.reduce((sum,rack)=>sum+rack.flow,0)))/2;
+        const dropRadius=Math.max(...racks.map(rack=>pipeOdM(diameter(rack.flow))/2));
+        const gap=supplyRadius+dropRadius+TCS_PIPE_CLEARANCE_M.value;
+        for(const plan of group){
+          const offset=plan.cR-plan.cS;
+          if(Math.abs(offset)>=gap)continue;
+          plan.cR=round6(plan.cS+(Math.sign(offset)||-plan.row.frontSign)*gap);
+        }
+      }
+    }
+    const first=[...memberIds].sort()[0];
+    const zone={id,a,z,flow,dn,first,rows:memberRows,units,perimeter,routing,supplyZ};
+    for(const pod of memberIds)central.set(pod,zone);
+  }
+
   for (const [key, prs] of [...pods.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const podId = prs[0].row.podId ?? prs[0].row.id;
     const axis = prs[0].row.axis;
@@ -446,7 +567,10 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
     const A0 = Math.min(...prs.flatMap((p) => p.racks.map((r) => r.a0)));
     const A1 = Math.max(...prs.flatMap((p) => p.racks.map((r) => r.a1)));
     const cduAlong = serving.map((c) => (axis === 'x' ? c.position.x : c.position.y));
-    const far = cduAlong.length > 0 && cduAlong.reduce((s, v) => s + v, 0) / cduAlong.length > (A0 + A1) / 2;
+    const centralZone=central.get(podId);
+    const supplyZ=centralZone?.supplyZ??zS;
+    const far = centralZone ? centralZone.a>(A0+A1)/2
+      : cduAlong.length > 0 && cduAlong.reduce((s, v) => s + v, 0) / cduAlong.length > (A0 + A1) / 2;
     // cross zone: beyond the pod's rows (busway / tap-off extent, in-row CDUs included) and its containment, else the old liquid-rack end
     const conts = (opts.containments ?? []).filter((c) => c.hallId === hall.id && c.podId === podId);
     const Z0 = Math.min(A0, ...prs.map((p) => p.row.a0), ...conts.map((c) => (axis === 'x' ? c.rect.x : c.rect.y)));
@@ -454,12 +578,12 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
     const zoneOk = far ? Z1 + 0.45 + 0.15 <= hallAlong(axis) - 0.05 : Z0 - 0.45 - 0.15 >= 0.05;
     const E0 = zoneOk ? Z0 : A0;
     const E1 = zoneOk ? Z1 : A1;
-    const aS = far ? E1 + 0.45 : E0 - 0.45;
-    const aR = far ? E1 + 0.25 : E0 - 0.25;
+    const aS = centralZone?.a ?? (far ? E1 + 0.45 : E0 - 0.45);
+    const aR = centralZone?.a ?? (far ? E1 + 0.25 : E0 - 0.25);
     const loopBase = podId + (pods.size > 1 && [...pods.keys()].filter((k) => k.startsWith(`${podId}|`)).length > 1 ? `/${axis}` : '');
     let podFlow = 0;
     const podFlowPre = prs.reduce((s, p) => s + p.racks.reduce((t, r) => t + r.flow, 0), 0);
-    const zR = returnLevel(pipeOdM(diameter(podFlowPre)), pipeOdM(diameter(podFlowPre)));
+    const zR = centralZone?.z ?? returnLevel(pipeOdM(diameter(podFlowPre)), pipeOdM(diameter(podFlowPre)));
 
     // row headers (split per RCU loop) + branches
     for (const p of prs) {
@@ -474,6 +598,14 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         else groups.push({ loop: r.loop, racks: [r] });
       }
       const rowFlow = racks.reduce((s, r) => s + r.flow, 0);
+      // An oversized shared riser can sit under the adjacent return lane even
+      // when the two row headers fit side by side. Keep the return header at
+      // the upper tier through that row, above the supply riser's handoff.
+      const rowOd = pipeOdM(diameter(rowFlow));
+      const raisedReturn = !!centralZone || p.stacked || serving.some(cdu =>
+        row.memberIds.includes(cdu.id) && (sharedCduPods.get(cdu.id)?.size ?? 0) > 1
+        && (rowOd + pipeOdM(diameter(riserDesignFlow.get(cdu.id)!))) / 2
+          + TCS_PIPE_CLEARANCE_M.value > Math.abs(p.cR - p.cS) + 1e-6);
       podFlow += rowFlow;
       let remaining = rowFlow;
       let startS = aS;
@@ -485,18 +617,23 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         const last = gi === groups.length - 1;
         const next = groups[gi + 1];
         // segment end: the far end of the group, or the midpoint of the break to the next loop
-        const endA = last ? (far ? gA0 + 0.05 : gA1 - 0.05) : far ? (gA0 + Math.max(...next.racks.map((r) => r.a1))) / 2 : (gA1 + Math.min(...next.racks.map((r) => r.a0))) / 2;
+        const terminal = g.racks.at(-1)!;
+        const endA = last ? terminal.a : far ? (gA0 + Math.max(...next.racks.map((r) => r.a1))) / 2 : (gA1 + Math.min(...next.racks.map((r) => r.a0))) / 2;
         const flow = round6(remaining);
         const dn = diameter(flow);
+        // Stacked return taps shift along the row to clear the supply header.
+        const returnTap = (r: LiquidRack) => p.stacked
+          ? Math.min(r.a1 - 0.03, r.a + (pipeOdM(dn) + pipeOdM(diameter(r.flow))) / 2 + TCS_PIPE_CLEARANCE_M.value) : r.a;
+        const endR = last ? returnTap(terminal) : endA;
         const suffix = groups.length > 1 ? `:L${gi + 1}` : '';
         const base = { hallId: hall.id, cduIds, rowId: row.id, podId, loopId, flowLpm: flow, dnMM: dn, kind: 'header' as const, part: 'row' as const };
-        const sPts = [V(axis, startS, p.cS, zS), V(axis, endA, p.cS, zS)];
-        const zRow = p.stacked ? zR : zS;
-        const rPts = gi === 0 && !p.stacked ? [V(axis, startR, p.cR, zR), V(axis, startR, p.cR, zS), V(axis, endA, p.cR, zS)] : [V(axis, startR, p.cR, zRow), V(axis, endA, p.cR, zRow)];
+        const sPts = [V(axis, startS, p.cS, supplyZ), V(axis, endA, p.cS, supplyZ)];
+        const zRow = raisedReturn ? zR : supplyZ;
+        const rPts = gi === 0 && !raisedReturn ? [V(axis, startR, p.cR, zR), V(axis, startR, p.cR, supplyZ), V(axis, endR, p.cR, supplyZ)] : [V(axis, startR, p.cR, zRow), V(axis, endR, p.cR, zRow)];
         push({ ...base, id: `tcs-S:${rid}:row${suffix}`, system: 'tcs-supply', points: sPts });
         push({ ...base, id: `tcs-R:${rid}:row${suffix}`, system: 'tcs-return', points: rPts });
         if (!last) {
-          fittings.push({ id: `iv:${rid}:L${gi + 1}-${gi + 2}:S`, kind: 'isolation-valve', at: V(axis, endA, p.cS, zS), runId: `tcs-S:${rid}:row${suffix}` });
+          fittings.push({ id: `iv:${rid}:L${gi + 1}-${gi + 2}:S`, kind: 'isolation-valve', at: V(axis, endA, p.cS, supplyZ), runId: `tcs-S:${rid}:row${suffix}` });
           fittings.push({ id: `iv:${rid}:L${gi + 1}-${gi + 2}:R`, kind: 'isolation-valve', at: V(axis, endA, p.cR, zRow), runId: `tcs-R:${rid}:row${suffix}` });
         }
         for (const r of g.racks) {
@@ -504,11 +641,11 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
           const bdn = diameter(r.flow);
           const bb = { hallId: hall.id, equipmentId:r.e.id, cduIds, rowId: row.id, podId, loopId, flowLpm: r.flow, dnMM: bdn, kind: 'branch' as const };
           const zTop = r.top + 0.05;
-          runs.push({ ...bb, id: `tcs-S:${tag}:branch`, system: 'tcs-supply', points: [V(axis, r.a, p.cS, zS), V(axis, r.a, p.cS, zTop)] });
+          runs.push({ ...bb, id: `tcs-S:${tag}:branch`, system: 'tcs-supply', points: [V(axis, r.a, p.cS, supplyZ), V(axis, r.a, p.cS, zTop)] });
           // stacked: the return branch drops beside the supply header (along the row), inside the rack footprint
-          const aR = p.stacked ? Math.min(r.a1 - 0.03, r.a + (pipeOdM(dn) + pipeOdM(bdn)) / 2 + TCS_PIPE_CLEARANCE_M.value) : r.a;
+          const aR = returnTap(r);
           runs.push({ ...bb, id: `tcs-R:${tag}:branch`, system: 'tcs-return', points: [V(axis, aR, p.cR, zRow), V(axis, aR, p.cR, zTop)] });
-          const zIv = Math.max(zTop + 0.02, zS - 0.15);
+          const zIv = Math.max(zTop + 0.02, supplyZ - 0.15);
           fittings.push({ id: `iv:${tag}:S`, kind: 'isolation-valve', at: V(axis, r.a, p.cS, zIv), equipmentId: r.e.id, runId: `tcs-S:${tag}:branch` });
           fittings.push({ id: `iv:${tag}:R`, kind: 'isolation-valve', at: V(axis, aR, p.cR, zIv), equipmentId: r.e.id, runId: `tcs-R:${tag}:branch` });
           fittings.push({ id: `epiv:${tag}`, kind: 'epiv', at: V(axis, r.a, p.cS, Math.min(zTop + 0.01, zIv)), equipmentId: r.e.id, runId: `tcs-S:${tag}:branch` });
@@ -533,12 +670,11 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
     const rMin = Math.min(...csR);
     const rMax = Math.max(...csR);
     // the return cross header rises at each row header start; its span is drawn at zR
-    push({ ...cross, id: `tcs-S:${pod}${key.endsWith('|y') && loopBase !== podId ? '-y' : ''}:cross`, system: 'tcs-supply', points: sMax - sMin > 1e-6 ? [V(axis, aS, sMin, zS), V(axis, aS, sMax, zS)] : [V(axis, aS, sMin, zS), V(axis, aS, sMin, zS + 1e-3)] });
-    push({ ...cross, id: `tcs-R:${pod}${key.endsWith('|y') && loopBase !== podId ? '-y' : ''}:cross`, system: 'tcs-return', points: rMax - rMin > 1e-6 ? [V(axis, aR, rMin, zR), V(axis, aR, rMax, zR)] : [V(axis, aR, rMin, zR), V(axis, aR, rMin, zR + 1e-3)] });
+    const crossTaps = { S: prs.map(p => p.cS), R: prs.map(p => p.cR) };
 
     // links (one per serving CDU and system; flow shared evenly between the pod's CDUs)
-    const share=serving.length?round6(podFlow/serving.length):0;
-    for (const c of serving) {
+    const share=serving.length?round6((centralZone?.flow??podFlow)/serving.length):0;
+    for (const c of (centralZone ? centralZone.perimeter ? [] : inPod : serving)) {
       const t = safe(c.tag || c.id);
       riserFlow.set(c.id, (riserFlow.get(c.id) ?? 0) + share);
       riserPods.set(c.id, [...(riserPods.get(c.id) ?? []), podId]);
@@ -564,8 +700,9 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         const along=port?alongOf(port.tip)+(sys==='S'?-landingShift:landingShift):ca+aOff;
         const lane = plans.find((q) => q.row.memberIds.includes(c.id));
         const c0 = lane ? (sys === 'S' ? lane.cS : lane.cR) : cc + dc;
-        const zLink = (lane?.stacked || shared) && sys === 'R' ? zR : zS;
-        const cNear = Math.min(Math.max(c0, lo), hi);
+        const zLink = (lane?.stacked || shared) && sys === 'R' ? zR : supplyZ;
+        const cNear = centralZone ? c0 : Math.min(Math.max(c0, lo), hi);
+        crossTaps[sys].push(cNear);
         const pts = [V(axis, along, c0, zLink)];
         cduTargets.set(c.id,[...(cduTargets.get(c.id)??[]),{system,point:pts[0],flow:share}]);
         // a CDU off the rows (gallery, perimeter) runs along the row axis to the cross zone first, so it never crosses a busway band — in
@@ -577,9 +714,179 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         } else if (Math.abs(cNear - c0) > 1e-6) pts.push(V(axis, along, cNear, zLink));
         pts.push(V(axis, aX, cNear, zLink));
         if (zEnd - zLink > 1e-6) pts.push(V(axis, aX, cNear, zEnd));
-        if (pts.length >= 2 && (Math.abs(pts[pts.length - 1].x - pts[0].x) > 1e-6 || Math.abs(pts[pts.length - 1].y - pts[0].y) > 1e-6)) push({ ...lb, id: `tcs-${sys}:${t}:link:${pod}`, system: sys === 'S' ? 'tcs-supply' : 'tcs-return', points: pts });
-        else push({ ...lb, id: `tcs-${sys}:${t}:link:${pod}`, system: sys === 'S' ? 'tcs-supply' : 'tcs-return', points: [pts[0], V(axis, along, c0, zEnd + 1e-3)] });
+        if (pts.some(point=>Math.hypot(point.x-pts[0].x,point.y-pts[0].y,point.z-pts[0].z)>1e-6)) {
+          push({ ...lb, id: `tcs-${sys}:${t}:link:${pod}`, system, points: pts });
+        }
       }
+    }
+    // Ends terminate at the outermost real takeoffs, not at unused CDU centerlines.
+    for (const [sys, a, z, system] of [['S', aS, supplyZ, 'tcs-supply'], ['R', aR, zR, 'tcs-return']] as const) {
+      if(centralZone){
+        if(podId===centralZone.first){
+          const taps=centralZone.rows.map(plan=>sys==='S'?plan.cS:plan.cR);
+          const low=Math.min(...taps), high=Math.max(...taps);
+          const addTrunk=(from:number,to:number)=>{
+            if(to-from<=1e-6)return;
+            push({...cross,id:`tcs-${sys}:${safe(centralZone.id)}:trunk`,podId:undefined,loopId:centralZone.id,system,
+              part:'zone-trunk',dnMM:centralZone.dn,flowLpm:round6(centralZone.flow),
+              points:[V(axis,a,from,z),V(axis,a,to,z)]});
+          };
+          if(!centralZone.perimeter)addTrunk(low,high);
+          if(centralZone.perimeter){
+            const routing=centralZone.routing;
+            const gallery=centralZone.units;
+            const normal=axis==='x'?'y':'x';
+            const depth=normal==='y'?hall.depth:hall.width;
+            const compact=gallery[0].meta?.compactGallery===true;
+            const isNorth=gallery[0].position[normal]<depth/2;
+            const returnPipe=sys==='R', radius=pipeOdM(centralZone.dn)/2;
+            const tierClearance=TCS_PIPE_CLEARANCE_M.value;
+            const carried=tiers.reduce((top,tier)=>Math.max(top,tier.z+tier.heightM/2),zR);
+            const raisedZ=round6(carried+radius+2*tierClearance+(returnPipe?2*radius+2*tierClearance:0));
+            const fromEdge=radius+.11+(returnPipe?0:2*radius+2*tierClearance);
+            const bankC=gallery[0].position[normal];
+            const bankCenter=gallery.reduce((sum,unit)=>sum+unit.position[axis],0)/gallery.length;
+            const offset=radius+2*tierClearance;
+            const direction=returnPipe?1:-1;
+            const middle=Math.min(high,Math.max(low,(low+high)/2+direction*offset));
+            const near=bankC<(low+high)/2;
+            const feedsAtLow=routing?.feed==='far'?!near:near;
+            const allTaps=centralZone.rows.flatMap(plan=>[plan.cS,plan.cR]);
+            const outerTap=feedsAtLow?Math.min(...allTaps):Math.max(...allTaps);
+            // Set the descending supply leg beyond the return trunk and its first tee.
+            // The short extension between the landing and tee carries flow.
+            const landingGap=2*radius+2*tierClearance;
+            const side=feedsAtLow?-1:1;
+            const endLanding=(routing?.straightFeed==='setback'||routing?.straightFeed==='aisle')?outerTap+side*landingGap*(returnPipe?1:2):
+              returnPipe?(feedsAtLow?low:high):outerTap+side*landingGap;
+            const meetY=round6(!routing||routing.feed==='center'
+              ||endLanding<radius||endLanding>depth-radius?middle:endLanding);
+            addTrunk(Math.min(meetY,low),Math.max(meetY,high));
+            const feed={...cross,system,dnMM:centralZone.dn,loopId:centralZone.id,
+              flowLpm:round6(centralZone.flow),podId:undefined,part:'link' as const};
+            const ports=gallery.flatMap(unit=>{
+              const item=findCatalogItem(unit.catalogId);
+              const port=item&&cduWorldPorts(unit,item.dims,item.cdu?.pipeConnections).find(port=>port.id===system);
+              return port?[{unit,tip:port.tip}]:[];
+            });
+            const alongPorts=ports.map(({tip})=>tip[axis]);
+            const takeoff=routing?.alignFeed
+              ?Math.min(Math.max(...alongPorts),Math.max(Math.min(...alongPorts),a)):bankCenter;
+            const feedX=round6(takeoff+direction*offset);
+            const portC=ports.reduce((sum,{tip})=>sum+tip[normal],0)/Math.max(1,ports.length);
+            const galleryY=compact?round6(portC+Math.sign(portC-bankC)*(radius+.12)):
+              isNorth?fromEdge:depth-fromEdge;
+            const useLocalElevation=route?.zoneElevations?.[centralZone.id]??routing?.elevation;
+            const local=useLocalElevation==='local'||useLocalElevation===(returnPipe?'return-local':'supply-local');
+            const atElevation=(height:number,bypass:boolean,alongFeed=feedX,aisle?:number)=>{
+              const start=V(axis,alongFeed,galleryY,height),end=V(axis,alongFeed,meetY,height);
+              const feedPoints=aisle===undefined?[
+                ...(bypass?bridgeGalleryLeg(start,end,obstacles,radius+tierClearance):[start,end]),
+                V(axis,alongFeed,meetY,z),V(axis,a,meetY,z),
+              ]:[start,V(axis,alongFeed,aisle,z),V(axis,a,aisle,z),V(axis,a,meetY,z)];
+              const tapsX=[alongFeed,...alongPorts];
+              const header=[V(axis,Math.min(...tapsX),galleryY,height),V(axis,Math.max(...tapsX),galleryY,height)];
+              const risers=ports.map(({unit,tip})=>{
+                const dnMM=diameter(riserDesignFlow.get(unit.id)??centralZone.flow/gallery.length);
+                return {unit,tip,dnMM,points:[tip,V(axis,tip[axis],tip[normal],height),V(axis,tip[axis],galleryY,height)]};
+              });
+              return {feedPoints,header,risers,height};
+            };
+            if(ports.length!==gallery.length||galleryY<radius||galleryY>depth-radius)continue;
+            let selected=atElevation(raisedZ,false);
+            const feedFits=(points:Vec3[])=>points.every(point=>point.z+radius<=hall.clearHeight)
+              &&clearsGalleryObstacles(points,obstacles,radius+tierClearance,true);
+            const manifoldFits=(candidate:ReturnType<typeof atElevation>)=>
+              clearsGalleryObstacles(candidate.header,obstacles,radius+tierClearance)
+              &&candidate.risers.every(riser=>clearsGalleryObstacles(riser.points,obstacles,pipeOdM(riser.dnMM)/2+tierClearance));
+            const fits=(candidate:ReturnType<typeof atElevation>)=>feedFits(candidate.feedPoints)&&manifoldFits(candidate);
+            const minimum=round6(Math.max(z,...ports.map(({tip})=>tip.z+.035)));
+            if(local&&!singleTransition){
+              const low=atElevation(minimum,true);
+              if(fits(low))selected=low;
+            }
+            let serviceAisle=false;
+            if(routing?.straightFeed==='aisle'&&!singleTransition&&minimum<=z+1e-6){
+              const available=hallAisles[axis].filter(aisle=>aisle>Math.min(galleryY,meetY)&&aisle<Math.max(galleryY,meetY));
+              // Use the nearest clear working aisle to the trunk. No vertical turn is
+              // added in the corridor, and the takeoff stays on the CDU manifold.
+              available.sort((a,b)=>Math.abs(a-meetY)-Math.abs(b-meetY));
+              for(const aisle of available){
+                if(!aisleClear(axis,feedX,a,aisle))continue;
+                const horizontal=atElevation(z,false,feedX,aisle);
+                if(!fits(horizontal))continue;
+                selected=horizontal;
+                serviceAisle=true;
+                break;
+              }
+            }
+            if(routing?.straightFeed&&!singleTransition&&!serviceAisle){
+              // Connect at the rack trunk's along-axis coordinate, eliminating the
+              // final lateral jog. The two levels remain subject to pipe clearance.
+              const floor=routing.straightFeed==='stacked'&&returnPipe
+                ?Math.max(minimum,z+2*radius+tierClearance):minimum;
+              for(const height of flatGalleryHeights(floor,Math.min(raisedZ,hall.clearHeight-radius),obstacles,radius+tierClearance)){
+                const straight=atElevation(height,false,a);
+                if(!fits(straight))continue;
+                selected=straight;
+                break;
+              }
+            }
+            if(singleTransition){
+              const minBankZ=round6(Math.max(...ports.map(({tip})=>tip.z+.1)));
+              const requestedAlong=routing?.straightFeed&&routing.straightFeed!=='aisle'?a:feedX;
+              const front=obstacles.find(box=>box.front?.axis===axis&&box.min[normal]>Math.min(galleryY,meetY)
+                &&box.max[normal]<Math.max(galleryY,meetY));
+              const sleeveMargin=radius+tierClearance+.001;
+              // Leave the bank through its front wall. The lateral leg meets a trunk outside the bank's span.
+              const along=front?round6(Math.min(front.max[axis]-sleeveMargin,Math.max(front.min[axis]+sleeveMargin,requestedAlong))):requestedAlong;
+              const plans:{along:number;aisle?:number;path:Vec3[]}[]=[];
+              if(routing?.straightFeed==='aisle'){
+                const available=hallAisles[axis].filter(aisle=>aisle>Math.min(galleryY,meetY)&&aisle<Math.max(galleryY,meetY));
+                available.sort((a,b)=>Math.abs(a-meetY)-Math.abs(b-meetY));
+                for(const aisle of available){
+                  if(aisleClear(axis,along,a,aisle))plans.push({along,aisle,path:atElevation(z,false,along,aisle).feedPoints});
+                }
+              }
+              plans.push({along,path:atElevation(z,false,along).feedPoints});
+              const bankHeights=z>=minBankZ?[z,...flatGalleryHeights(minBankZ,z,obstacles,radius+tierClearance)]:[];
+              let found=false;
+              for(const height of new Set(bankHeights)){
+                for(const plan of plans){
+                  const candidate=atElevation(height,false,plan.along,plan.aisle);
+                  if(!manifoldFits(candidate))continue;
+                  for(const feedPoints of singleRiseGalleryPaths(plan.path,height,z)){
+                    if(!feedFits(feedPoints))continue;
+                    selected={...candidate,feedPoints};
+                    serviceAisle=plan.aisle!==undefined;
+                    found=true;
+                    break;
+                  }
+                  if(found)break;
+                }
+                if(found)break;
+              }
+              if(!found)continue;
+            }
+            if(selected.height+radius>hall.clearHeight)continue;
+            const {feedPoints,header,risers}=selected;
+            push({...feed,id:`tcs-${sys}:${safe(centralZone.id)}:gallery-feed`,points:feedPoints,...(serviceAisle?{serviceAisle:true}:{})});
+            push({...feed,id:`tcs-${sys}:${safe(centralZone.id)}:gallery-header`,points:header});
+            for(const {unit,tip,dnMM,points} of risers){
+              const riserId=`tcs-${sys}:${safe(unit.tag||unit.id)}:riser`;
+              push({...feed,id:riserId,kind:'riser',part:undefined,equipmentId:unit.id,cduIds:[unit.id],dnMM,points});
+              fittings.push({id:`iv:${riserId}`,kind:'isolation-valve',at:V(axis,tip[axis],tip[normal],tip.z+.1),
+                equipmentId:unit.id,runId:riserId});
+            }
+          }
+        }
+        continue;
+      }
+      const lo = Math.min(...crossTaps[sys]), hi = Math.max(...crossTaps[sys]);
+      // A single takeoff has no cross span. Its pipes meet at the same node.
+      if (hi-lo>1e-6) push({ ...cross, id: `tcs-${sys}:${pod}${key.endsWith('|y') && loopBase !== podId ? '-y' : ''}:cross`,
+        system,points:[V(axis,a,lo,z),V(axis,a,hi,z)] });
+
     }
   }
 
@@ -622,14 +929,28 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
       });
     }
   }
+  if(singleTransition){
+    const zones=new Map([...central.values()].filter(zone=>zone.perimeter).flatMap(zone=>zone.units.map(unit=>[unit.id,zone.id] as const)));
+    return {hallId:hall.id,runs:mergeSharedRowHeaders(runs,run=>zones.get(run.cduIds[0]),diameter),fittings};
+  }
   return { hallId: hall.id, runs, fittings };
 }
 
+export function hallGalleryObstacles(hall:Hall,rows:readonly RowGroup[],equipment:EquipmentInstance[],
+  containments:readonly Containment[],services:Pick<Project,'trays'|'busways'|'reservations'>){
+  const storedTrays=services.trays?.filter(tray=>tray.hallId===hall.id&&tray.points.length>=2);
+  const storedBars=services.busways?.filter(bar=>bar.hallId===hall.id);
+  return galleryObstacles(hall,storedTrays?.length?storedTrays:fallbackTrays(hall,rows),
+    storedBars?.length?storedBars:buildBusways(hall,rows,equipment),
+    containments,services.reservations??[],shellPrims(hall,{equipment,
+      containments:[...containments],reservations:services.reservations}).filter(prim=>prim.emitter==='light'));
+}
+
 /** buildPipes for a project hall: rows from rows.ts, CDUs + equipment of the hall. */
-export function buildHallPipes(project: { equipment: readonly EquipmentInstance[]; containments?: readonly Containment[]; cooling?:Pick<Project['cooling'],'tcsReserveCdusPerLoop'|'tcsDesignVelocityMs'> }, hall: Hall, rows: readonly RowGroup[]): PipeNetwork {
+export function buildHallPipes(project: { equipment: readonly EquipmentInstance[]; containments?: readonly Containment[]; cooling?:Pick<Project['cooling'],'tcsReserveCdusPerLoop'|'tcsDesignVelocityMs'> } & Pick<Project,'trays'|'busways'|'reservations'>, hall: Hall, rows: readonly RowGroup[]): PipeNetwork {
   const eq = project.equipment.filter((e) => e.hallId === hall.id);
   const cdus = eq.filter((e) => findCatalogItem(e.catalogId)?.category === 'cdu');
   const velocity=project.cooling?.tcsDesignVelocityMs;
-  return buildPipes(hall, rows, cdus, hall.verticals, { equipment:eq,containments:project.containments??[],
+  return buildPipes(hall, rows, cdus, hall.verticals, { equipment:eq,containments:project.containments??[],services:project,
     maxVelocityMs:velocity&&Number.isFinite(velocity)&&velocity>0?velocity:undefined,reserveCdusPerLoop:project.cooling?.tcsReserveCdusPerLoop });
 }

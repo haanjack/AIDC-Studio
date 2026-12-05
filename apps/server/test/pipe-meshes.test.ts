@@ -61,3 +61,25 @@ it('keeps fittings on retained clipped segments and omits those in the removed g
   expect(fittings.map(p => p.id)).toEqual(['fitting:attached', 'fitting:far-side']);
   expect(fittings.every(p => p.system === 'cdu-return')).toBe(true);
 });
+
+it('joins a two-way corner with no internal cap and one shared ring', () => {
+  const a = {x: 0, y: 0, z: 0}, b = {x: 1, y: 0, z: 0}, c = {x: 1, y: 1, z: 0};
+  const prim: Prim = {id:'pipe:first', emitter:'pipe', cls:'IN-overhead', shape:'tube', a,b,halfW:.06,halfH:.06,layer:'pipes',system:'cdu-supply'};
+  const [first,second] = pipeParts([prim,{...prim,id:'pipe:second',a:b,b:c}]);
+  const elbowCenter = view({x:.976,y:.024,z:0});
+  const core = (geometry: THREE.BufferGeometry) => {
+    const points = geometry.getAttribute('position'), matches = new Set<string>();
+    for (let i=0;i<points.count;i++) {
+      const point = new THREE.Vector3().fromBufferAttribute(points,i);
+      const relative = point.clone().sub(elbowCenter);
+      if (Math.abs(relative.x-relative.z)<1e-6 && relative.length()<.061) {
+        matches.add(point.toArray().map(v=>Math.round(v*1e5)).join(','));
+      }
+    }
+    return matches;
+  };
+  try {
+    expect(core(first.g)).toHaveLength(16);
+    expect(core(first.g)).toEqual(core(second.g));
+  } finally {first.g.dispose();second.g.dispose();}
+});

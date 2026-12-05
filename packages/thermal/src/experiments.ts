@@ -2,7 +2,7 @@ import { resolveCatalog, type CatalogLibrary, type Project } from '../../core/sr
 import type { ThermalMetrics, ThermalOptions, ThermalResult } from './types.ts';
 
 /** Bump when the solver, boundaries or experiment interpretation changes. */
-export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-11-13.2';
+export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-12-05.1';
 export type ExperimentKind = 'baseline' | 'load' | 'supply' | 'containment' | 'cooling-loss';
 export type ExperimentStatus = 'pending' | 'running' | 'done' | 'cancelled' | 'error' | 'unavailable';
 export interface ExperimentInputs {
@@ -51,7 +51,7 @@ export async function experimentDigest(inputs: ExperimentInputs): Promise<string
  * snapshots and project timestamps cannot make an otherwise identical solve stale. */
 export function thermalContextKey(project: Project, options: ThermalOptions, library?: CatalogLibrary | null): string {
   const halls = project.halls.map(({ cableColorCodes: _displayOnly, ...hall }) => hall);
-  return canonicalJSON({ solverVersion: THERMAL_SOLVER_VERSION, projectId: project.id, halls, equipment: project.equipment, containments: project.containments, cooling: project.cooling, options, catalog: catalogSnapshot(project, library) });
+  return canonicalJSON({ solverVersion: THERMAL_SOLVER_VERSION, projectId: project.id, halls, equipment: project.equipment, containments: project.containments, dividers: project.reservations?.filter(r=>r.dividerHeightM!==undefined), cooling: project.cooling, options, catalog: catalogSnapshot(project, library) });
 }
 
 export function buildExperimentCases(baseline: ExperimentInputs): ExperimentCase[] {

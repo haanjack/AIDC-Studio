@@ -108,12 +108,12 @@ describe('project starting points', () => {
     })));
   });
 
-  it('offers the rack and network reference sizes for Helios', () => {
+  it('offers reference sizes and scalable-unit studies for Helios', () => {
     useProjectDialog.getState().open({ kind: 'newWith', start: 'example' });
     const { container } = render(<ProjectDialogs />);
     fireEvent.change(container.querySelector('#project-new-example')!, {target: {value: 'helios-mi455x'}});
     const quantity = container.querySelector<HTMLSelectElement>('#project-new-gpu-count')!;
-    expect([...quantity.options].map(option => Number(option.value))).toEqual([72, 216, 1008, 6912, 31104, 129024]);
+    expect([...quantity.options].map(option => Number(option.value))).toEqual([72, 216, 1008, 4032, 6048, 6912, 8064, 31104, 129024]);
   });
 
   it('pre-fills the practice sample and advances the tutorial after creation', async () => {

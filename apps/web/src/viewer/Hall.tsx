@@ -186,6 +186,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
       curb: merged('curb'),
       cols: merged('column'),
       partitions: merged('partition'),
+      cduDividers: merged('cdu-divider'),
       doorFrame: merged('doorFrame'),
       doorLeaf: merged('doorLeaf'),
       doorDecal: merged('doorDecal', true),
@@ -210,7 +211,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
   useEffect(
     () => () => {
       shell.walls.forEach((w) => w.geometry.dispose());
-      [shell.curb, shell.cols, shell.partitions, shell.doorFrame, shell.doorLeaf, shell.doorDecal, shell.egress, shell.reserves].forEach((g) => g?.dispose());
+      [shell.curb, shell.cols, shell.partitions, shell.cduDividers, shell.doorFrame, shell.doorLeaf, shell.doorDecal, shell.egress, shell.reserves].forEach((g) => g?.dispose());
     },
     [shell],
   );
@@ -300,6 +301,11 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
       {shell.partitions && (
         <mesh geometry={shell.partitions} raycast={() => null}>
           <meshStandardMaterial color="#9aa5b1" roughness={0.9} transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+      )}
+      {shell.cduDividers && (
+        <mesh geometry={shell.cduDividers} raycast={() => null}>
+          <meshStandardMaterial color="#65727e" roughness={0.88} />
         </mesh>
       )}
       <group visible={overlays.ceiling} userData={{aidcInterior:"ceiling"}}>

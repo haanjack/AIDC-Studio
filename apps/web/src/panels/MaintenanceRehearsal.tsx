@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CDU_REHEARSAL_MAX_SECONDS, MAX_GPU_QUEUE_JOBS, resolveCatalog,
+import { CDU_REHEARSAL_MAX_SECONDS, MAX_GPU_QUEUE_JOBS, resolveCatalog, type CduPumpRamp,
   type CduRehearsalInput, type CduRehearsalResult, type GpuQueueJob, type Hall, type Project } from '@aidc/core';
 import { downloadText } from '../app/api.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -7,6 +7,7 @@ import { libraryCache, useApp } from '../store/appStore.ts';
 import { LineChart } from '../ui/charts.tsx';
 import { DataTable, Empty, NumberField, Section, SelectField, Stat, TextField } from '../ui/controls.tsx';
 import type { CduRehearsalJob, CduRehearsalReply } from '../workers/cduRehearsal.worker.ts';
+import { TrayThermalStudy } from './TrayThermalStudy.tsx';
 import './maintenanceRehearsal.css';
 
 const defaults = {
@@ -32,6 +33,7 @@ export function MaintenanceRehearsal() {
 function RehearsalCase({ project, hall, libraryVersion }: { project: Project; hall: Hall; libraryVersion: number }) {
   const { t } = useI18n();
   const [settings, setSettings] = useState(defaults);
+  const [rampOverrides, setRampOverrides] = useState<Partial<CduPumpRamp>>({});
   const [jobs, setJobs] = useState<GpuQueueJob[]>([]);
   const [run, setRun] = useState<{ source: Project; libraryVersion: number; result: CduRehearsalResult }>();
   const [busy, setBusy] = useState(false);
@@ -72,6 +74,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
   const reserves = cdus.filter(item => item.id !== cduId);
   const reserveId = direct ? '' : settings.reserveCduId;
   const reserveAvailable = !reserveId || reserves.some(item => item.id === reserveId);
+  const pumpRamp = !direct && !reserveId && hall.cduPumpRamp ? { ...hall.cduPumpRamp, ...rampOverrides } : undefined;
   const invalidate = () => {
     workerRef.current?.terminate();
     workerRef.current = undefined;
@@ -103,7 +106,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
   };
   const start = () => {
     invalidate();
-    const input: CduRehearsalInput = { ...settings, hallId: hall.id, cduId, reserveCduId: reserveId || undefined, jobs };
+    const input: CduRehearsalInput = { ...settings, hallId: hall.id, cduId, reserveCduId: reserveId || undefined, pumpRamp, jobs };
     try {
       const worker = new Worker(new URL('../workers/cduRehearsal.worker.ts', import.meta.url), { type: 'module' });
       workerRef.current = worker;
@@ -138,8 +141,8 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
           <SelectField label={t('maintenance.cdu')} value={selectedCdu ? cduId : ''}
             options={[...(!selectedCdu ? [{ value: '', label: '—' }] : []), ...activeCdus.map(item => ({ value: item.id, label: item.tag }))]}
             onChange={value => change({ cduId: value, ...(settings.reserveCduId === value ? { reserveCduId: '' } : {}) })} />
-          {!direct && <SelectField label={t('maintenance.reserve')} value={reserveId}
-            options={[{ value: '', label: t('maintenance.restart') },
+          {!direct && <SelectField label={t(hall.cduPumpRamp ? 'maintenance.ramp.action' : 'maintenance.reserve')} value={reserveId}
+            options={[{ value: '', label: t(hall.cduPumpRamp ? 'maintenance.rampThenRestart' : 'maintenance.restart') },
               ...(!reserveAvailable ? [{ value: settings.reserveCduId, label: t('maintenance.unknown') }] : []),
               ...reserves.map(item => ({ value: item.id, label: item.tag }))]}
             onChange={value => change({ reserveCduId: value })} />}
@@ -149,6 +152,13 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
           {parameter('coolantLitersPerRack', 'liters', 'L', 1, 10_000)}
           {parameter('returnLimitC', 'returnLimit', '°C', 1, 100)}
           {parameter('outageLoadPct', 'load', '%', 0, 100)}
+          {pumpRamp && ([
+            { key: 'detectionSec', unit: 's', min: 0, max: CDU_REHEARSAL_MAX_SECONDS },
+            { key: 'rampSec', unit: 's', min: 0.1, max: CDU_REHEARSAL_MAX_SECONDS },
+            { key: 'targetSpeedPct', unit: '%', min: 0.1, max: 120 },
+          ] as const).map(field => <NumberField key={field.key} label={t(`maintenance.ramp.${field.key}`)}
+            unit={field.unit} min={field.min} max={field.max} step="any" value={pumpRamp[field.key]}
+            onChange={value => { invalidate(); setRampOverrides(previous => ({ ...previous, [field.key]: value })); }} />)}
         </div>
         <p className="hint">{t('maintenance.inputsHint')} {reserveId && t('maintenance.reserveHint')}</p>
         {!reserveAvailable && <p role="alert" className="hint">{t('maintenance.error.reserve')}</p>}
@@ -186,11 +196,11 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
       </div>
       {error && <p role="alert" className="project-name-error">{t('maintenance.error.' + error)}</p>}
     </>}
-    {result && <RehearsalResults result={result} direct={direct} />}
+    {result && <RehearsalResults result={result} direct={direct} project={project} />}
   </div>;
 }
 
-function RehearsalResults({ result, direct }: { result: CduRehearsalResult; direct: boolean }) {
+function RehearsalResults({ result, direct, project }: { result: CduRehearsalResult; direct: boolean; project: Project }) {
   const { t, num } = useI18n();
   const restoreSec = result.input.beforeSec + result.input.outageSec;
   const [cursor, setCursor] = useState(() => result.points.findIndex(point => point.second === result.input.beforeSec));
@@ -216,8 +226,28 @@ function RehearsalResults({ result, direct }: { result: CduRehearsalResult; dire
   const baseline = new Map(result.queue.normal.map(job => [job.id, job]));
   const limitTime = (initial: number | null, limit: number | null) =>
     limit !== null ? time(limit) : t(initial === null ? 'maintenance.unknown' : 'maintenance.noLimit');
+  const ramp = result.pumpRecovery;
+  const boostedTags = ramp?.boostCduIds.map(id => project.equipment.find(item => item.id === id)?.tag ?? id);
 
   return <div data-rehearsal-result>
+    {ramp && <Section title={t('maintenance.ramp.title')}>
+      <div data-rehearsal-pump-ramp>
+        <div className="maintenance-stats">
+          <Stat label={t('maintenance.ramp.lowestFlow')} value={flow(ramp.lowestRack.flowLpm)}
+            delta={t('maintenance.ramp.lowestRack', { rack: ramp.lowestRack.tag, flow: flow(ramp.lowestRack.normalFlowLpm) })} />
+          <Stat label={t('maintenance.ramp.recoveryTime')} value={ramp.recoverySec === null
+            ? t('maintenance.ramp.notRecovered') : time(ramp.recoverySec)} />
+          <Stat label={t('maintenance.ramp.pumps')} value={num(ramp.boostCduIds.length)} delta={boostedTags?.join(' · ')} />
+        </div>
+        <LineChart title={t('maintenance.ramp.chart')} xFormat={time} showPoints
+          yMin={Math.floor(Math.min(1, ...ramp.points.map(point => point.minimumFlowRatio)) * 10) * 10}
+          yFormat={value => num(value, 0) + '%'} refLines={[{ y: 100, label: t('maintenance.ramp.requirement') }]}
+          series={[{ key: 'flow-ratio', name: t('maintenance.ramp.flowRatio'),
+            points: ramp.points.map(point => ({ x: point.second, y: point.minimumFlowRatio * 100 })) }]} />
+        <p className="hint">{t('maintenance.ramp.modelHint')}</p>
+      </div>
+    </Section>}
+    <TrayThermalStudy result={result} />
     <Section title={t('maintenance.result')}>
       <div className="maintenance-stats">
         <Stat label={t('maintenance.baselineGpu')} value={num(result.normalGpus)} delta={num(result.normalITKW) + ' kW'} />
@@ -251,6 +281,12 @@ function RehearsalResults({ result, direct }: { result: CduRehearsalResult; dire
             t(rack.onSelectedLoop ? 'maintenance.stoppedLoop' : 'maintenance.otherLoop') }] : []),
           { key: 'normal', header: t('maintenance.normalFlow'), num: true, render: rack => flow(rack.normalFlowLpm) },
           { key: 'outage', header: t('maintenance.outageFlow'), num: true, render: rack => flow(rack.outageFlowLpm) },
+          ...(ramp ? [
+            { key: 'requirement', header: t('maintenance.ramp.requiredFlow'), num: true,
+              render: (rack: CduRehearsalResult['racks'][number]) => flow(rack.requiredFlowLpm) },
+            { key: 'boosted', header: t('maintenance.ramp.boostedFlow'), num: true,
+              render: (rack: CduRehearsalResult['racks'][number]) => rack.rampFlowLpm === undefined ? '—' : flow(rack.rampFlowLpm) },
+          ] : []),
           { key: 'recovery', header: t('maintenance.recoveryFlow'), num: true, render: rack => flow(rack.recoveredFlowLpm) },
           { key: 'limit', header: t('maintenance.returnLimit'), num: true, render: rack => num(rack.returnLimitC, 1) + ' °C' },
           { key: 'time', header: t('maintenance.limitAt'), num: true, render: rack => limitTime(rack.initialReturnC, rack.temperatureLimitSec) },

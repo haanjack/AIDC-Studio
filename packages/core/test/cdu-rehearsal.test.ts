@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeHydraulics, rehearseCduOutage, replayGpuQueue, type CduRehearsalInput, type GpuQueueJob } from '../src/index.ts';
+import { analyzeHydraulics, createGpuExampleProject, rehearseCduOutage, replayGpuQueue, type CduRehearsalInput, type GpuQueueJob } from '../src/index.ts';
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 
 function setup() {
@@ -65,6 +65,31 @@ describe('CDU outage rehearsal', () => {
       expect(rack.recoveredFlowLpm).toBeGreaterThan(0);
     }
     expect(() => rehearseCduOutage(project, { ...input, reserveCduId: normal.loops[1].cduIds[0] })).toThrow('maintenance-reserve');
+  });
+
+  it('ramps only the surviving pumps and measures recovery before the failed CDU returns', () => {
+    const project = createGpuExampleProject('helios-mi455x', 1008);
+    const hall = project.halls[0];
+    project.cooling.hydraulics = { ...project.cooling.hydraulics, offlineCduIds: [], pumpSpeedPct: 52.42 };
+    hall.cduPumpRamp = { detectionSec: 0.5, rampSec: 2, targetSpeedPct: 61 };
+    const normal = analyzeHydraulics(project, hall.id);
+    const [cduId, ...survivors] = normal.loops[0].cduIds;
+    const input = { ...setup().input, hallId: hall.id, cduId, beforeSec: 0, outageSec: 10 };
+    const result = rehearseCduOutage(project, input);
+    const ramp = result.pumpRecovery!;
+    expect(ramp.boostCduIds).toEqual(survivors);
+    expect(ramp.boostCduIds).toHaveLength(3);
+    expect(ramp.lowestRack.flowLpm).toBeLessThan(ramp.lowestRack.requiredFlowLpm);
+    expect(ramp.points.find(point => point.second === 0.5)?.speedPct).toBe(52.42);
+    expect(ramp.points.at(-1)).toMatchObject({ second: 2.5, speedPct: 61 });
+    expect(ramp.points.at(-1)!.minimumFlowRatio).toBeGreaterThan(1);
+    expect(ramp.recoverySec).toBeGreaterThan(1);
+    expect(ramp.recoverySec).toBeLessThan(1.25);
+    const coolant = ramp.lowestRack.coolant;
+    expect(coolant.points[0]).toMatchObject({ second: 0, returnC: coolant.normalReturnC });
+    expect(coolant.points.find(point => point.second === ramp.recoverySec)?.returnC).toBeGreaterThan(coolant.normalReturnC!);
+    expect(result.points.find(point => point.second === 2)?.phase).toBe('outage');
+    expect(rehearseCduOutage(project, { ...input, outageSec: 1 }).pumpRecovery?.recoverySec).toBeNull();
   });
 
   it('keeps unverified normal temperatures out of the reported capacity', () => {

@@ -3,9 +3,9 @@ import {openCoolingPlacement} from '../app/coolingNav.ts';
 import {useMemo,useState} from 'react';
 import {DEFAULT_HYDRAULIC_SETTINGS,findCatalogItem,findStandard,HYDRAULIC_REFERENCE_IDS,type HydraulicResult,type HydraulicSettings} from '@aidc/core';
 import {useApp} from '../store/appStore.ts';
-import {useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
+import {HYDRAULIC_COLOR_MODES,useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
 import {useT} from '../i18n/index.ts';
-import {DataTable,NumberField,Section,SelectField,Stat} from '../ui/controls.tsx';
+import {DataTable,NumberField,Section,SelectField,Stat,StatusLabel} from '../ui/controls.tsx';
 import {downloadText} from '../app/api.ts';
 import {useReadOnly} from '../ui/Collab.tsx';
 export function HydraulicsPanel(){
@@ -100,16 +100,17 @@ export function HydraulicsPanel(){
       {key:'loss',header:'ΔP kPa',num:true,render:p=>`${priorPipes.has(p.runId)?`${number(priorPipes.get(p.runId)!.frictionDpKPa)} → `:''}${number(p.frictionDpKPa)}`},
      ]}/>
     </details>}
-    <div className="row wrap" style={{margin:'14px 0'}}><SelectField label={t('hydraulics.color')} value={study.colorMode} options={(['temperature','flow','pressure'] as const).map(value=>({value,label:t(`hydraulics.color.${value}`)}))} onChange={value=>useHydraulics.setState({colorMode:value as HydraulicColorMode})}/><label className="check"><input type="checkbox" checked={onlyProblems} onChange={event=>{setOnlyProblems(event.target.checked);setPage(0);}}/>{t('hydraulics.onlyProblems')}</label></div>
+    <div className="row wrap" style={{margin:'14px 0'}}><SelectField label={t('hydraulics.color')} value={study.colorMode} options={HYDRAULIC_COLOR_MODES.map(value=>({value,label:t(`hydraulics.color.${value}`)}))} onChange={value=>useHydraulics.setState({colorMode:value as HydraulicColorMode})}/><label className="check"><input type="checkbox" checked={onlyProblems} onChange={event=>{setOnlyProblems(event.target.checked);setPage(0);}}/>{t('hydraulics.onlyProblems')}</label></div>
     <DataTable rows={rows.slice(current*40,(current+1)*40)} rowKey={r=>r.equipmentId} maxHeight={380} columns={[
      {key:'tag',header:t('hydraulics.rack'),render:r=><button className="btn ghost sm" onClick={()=>{study.show();useApp.getState().openAnalysis3D({focus:{equipmentId:r.equipmentId}});}}>{r.tag}</button>},
      {key:'flow',header:'L/min',num:true,render:r=>`${number(r.flowLpm)} / ${number(r.requiredFlowLpm)}`},
      {key:'dp',header:'ΔP kPa',num:true,render:r=>number(r.dpKPa)},
-     {key:'temperature',header:t('hydraulics.rackTemperatures'),num:true,render:r=>`${number(r.supplyC)} / ${number(r.returnC)}`},
+     {key:'supply-temperature',header:t('hydraulics.supplyLimit'),num:true,render:r=><StatusLabel severity={r.supplyC!==null&&r.maxSupplyC!==undefined&&r.supplyC>r.maxSupplyC?'error':'info'}>{number(r.supplyC)} / {number(r.maxSupplyC)} °C</StatusLabel>},
+     {key:'return-temperature',header:t('hydraulics.returnLimit'),num:true,render:r=><StatusLabel severity={r.returnC!==null&&r.maxReturnC!==undefined&&r.returnC>r.maxReturnC?'error':'info'}>{number(r.returnC)} / {number(r.maxReturnC)} °C</StatusLabel>},
      {key:'status',header:t('hydraulics.state'),render:r=>t(`hydraulics.status.${r.status}`)},
      {key:'valve',header:t('hydraulics.valve'),render:r=><input aria-label={t('hydraulics.closeRack',{name:r.tag})} type="checkbox" checked={settings.closedRackIds.includes(r.equipmentId)} onChange={event=>patch({closedRackIds:event.target.checked?[...settings.closedRackIds,r.equipmentId]:settings.closedRackIds.filter(id=>id!==r.equipmentId)})}/>},
     ]}/>
-    <p className="hint">{t('hydraulics.flowLegend')}</p>
+    <p className="hint">{t('hydraulics.flowLegend')} {t('hydraulics.temperatureLimitsHint')}</p>
     {pages>1&&<div className="row"><button className="btn sm" disabled={current===0} onClick={()=>setPage(current-1)}>←</button><span>{current+1} / {pages}</span><button className="btn sm" disabled={current===pages-1} onClick={()=>setPage(current+1)}>→</button></div>}
     <details className="hydraulic-inputs"><summary>{t('hydraulics.loopResults')}</summary><DataTable rows={result.loops} rowKey={r=>r.id} maxHeight={280} columns={[
      {key:'id',header:t('hydraulics.loop'),render:r=>r.id},{key:'heat',header:'kW',num:true,render:r=>`${number(r.heatKW,0)} / ${number(r.capacityKW,0)}`},

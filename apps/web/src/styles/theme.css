@@ -355,6 +355,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 table.data th { position: sticky; top: 0; background: var(--table-head); color: var(--text-muted); font-weight: 600; text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; z-index: 1; }
 table.data td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-cdu-comparison-results] table.data th { white-space: normal; }
 table.data tr:hover td { background: var(--table-row-hover); }
 table.data tr.selected td { background: var(--accent-soft); }
 table.data tr.clickable { cursor: pointer; }

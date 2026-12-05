@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import * as T from 'three';
-import {createReferenceProject,analyzeProject,rackCableGroups,cableViewRows,findCatalogItem} from '../../../packages/core/src/index.ts';
+import {createGpuExampleProject,createReferenceProject,analyzeProject,rackCableGroups,cableViewRows,findCatalogItem} from '../../../packages/core/src/index.ts';
 import type {Project,RackCableGroup} from '../../../packages/core/src/index.ts';
 import {physicalJacketKey,type PhysicalRackJacket} from '../../web/src/viewer/physicalRackJackets.ts';
 import {packRackLocalCords} from '../../web/src/viewer/rackLocalCords.ts';
@@ -61,6 +61,26 @@ it('rotates and elevates complete local cords with their cabinets',()=>{
   }
  }
  const original=resolve(source);expect(baseline.size).toBe(expectedLocal(source,original.analysis,original.groups).simple.length);
+});
+
+it('dresses all Helios BMC cords through the side channel in both aisle orientations',()=>{
+ const project=createGpuExampleProject('helios-mi455x',1008),analysis=analyzeProject(project);
+ const racks=project.equipment.filter(e=>e.catalogId==='amd-helios-mi455x-2nic');
+ for (const rotation of [0,180]) {
+  const rack=racks.find(e=>e.rotationDeg===rotation)!;
+  const {groups}=rackCableGroups(project,analysis,rack.hallId,{detail:true,rackIds:[rack.id],limit:65536});
+  const jackets=sourceJackets(groups);packRackLocalCords(project,jackets);
+  const cords=[...physicalRackCords(jackets).values()].filter(c=>c.ends.some(j=>j.group.port?.endsWith(':bmc')));
+  expect(cords).toHaveLength(18);
+  for(const cord of cords){
+   expect(cord.ends).toHaveLength(2);
+   const [a,b]=[...cord.ends].sort((a,b)=>a.localCord!.end.localeCompare(b.localCord!.end));
+   expect(a.localCord?.clearanceFits).toBe(true);
+   expect(a.localCord?.segments?.length).toBeGreaterThan(1);
+   expect(cord.path.getPoint(0).distanceTo(v(a.points[0]))).toBeLessThan(1e-9);
+   expect(cord.path.getPoint(1).distanceTo(v(b.points[0]))).toBeLessThan(1e-9);
+  }
+ }
 });
 
 it('draws one complete local cord when its addressed connection is selected',()=>{

@@ -480,6 +480,32 @@ export interface UtilityFeed {
   availableFrom: ISODate;
 }
 
+export type TcsGalleryElevation = 'local' | 'supply-local' | 'return-local';
+
+/** Candidate positions for the shared TCS trunk and its perimeter intake. */
+export interface TcsRoutePlan {
+  trunk: 'center' | 'gap-start' | 'gap-end' | 'outer-start' | 'outer-end' | 'bank';
+  feed: 'center' | 'near' | 'far';
+  alignFeed: boolean;
+  elevation?: TcsGalleryElevation;
+  straightFeed?: 'level' | 'stacked' | 'setback' | 'aisle';
+  rackSupplyTier?: 'above-first-tray' | 'above-trays';
+  rackReturnTier?: 'above-first-tray' | 'above-trays';
+}
+
+export interface TcsZoneRouting extends TcsRoutePlan {
+  feedProfile?: 'single-transition';
+  zoneElevations?: Record<string,TcsGalleryElevation>;
+  zones?: Record<string,TcsRoutePlan>;
+}
+
+/** Rehearsal assumptions for the remaining pumps in the affected circuit. */
+export interface CduPumpRamp {
+  targetSpeedPct: number;
+  detectionSec: number;
+  rampSec: number;
+}
+
 /** A white-space (상면) area. */
 export interface Hall {
   mixedScalableUnitLayout?: true;
@@ -515,6 +541,10 @@ export interface Hall {
   holes?: Vec2[][];
   /** v2 2차 (T1/T4): cooling-equipment placement options used by "regenerate cooling only" (DECISIONS-v2-2 F8) */
   coolingPlacement?: CoolingPlacementOptions;
+  /** Selected connection positions for a hydraulically checked shared-header layout. */
+  tcsZoneRouting?: TcsZoneRouting;
+  /** Local pump ramp to use in the CDU outage rehearsal. */
+  cduPumpRamp?: CduPumpRamp;
   /** Optional technology cooling circuit for this hall. Existing halls use a shared header. */
   tcsRouting?: {
     mode: 'shared-header' | 'direct-hose';
@@ -558,6 +588,10 @@ export interface LayoutReservation {
   id: Id;
   hallId: Id;
   kind: 'reserve' | 'room-partition';
+  /** Bounded service divider; absent keeps the original full-height hall partition. */
+  dividerHeightM?: number;
+  /** Enclosure face; only its rack-side wall accepts routed pipe sleeves. */
+  galleryBoundary?: 'front' | 'end';
   /** plan rectangle (hall-local); for 'reserve' it covers `positions` rack positions along `axis` */
   rect: Rect;
   positions: number;
@@ -721,6 +755,8 @@ export interface Containment {
   /** HAC: exhaust ducted to ceiling plenum through chimney */
   ductedToPlenum: boolean;
   podId?: Id;
+  /** Saved footprint while the Helios CDU gallery is active, for restoring the in-row layout. */
+  centralLayoutRect?: Rect;
   /** r4: aisle end door type. Absent = 'sliding' (existing viewer); 'swing-double' is the alternative. */
   doorType?: 'sliding' | 'swing-double';
 }
@@ -2025,7 +2061,9 @@ export interface PipeRun {
   /** r4 B2: design flow carried by the run (L/min, derived from 1.5 LPM/kW) */
   flowLpm?: number;
   /** Header role. */
-  part?: 'cross' | 'row' | 'link';
+  part?: 'cross' | 'row' | 'link' | 'zone-trunk';
+  /** Gallery takeoff routed horizontally along a clear rack-aisle gap. */
+  serviceAisle?: boolean;
 }
 
 /** Derived pipe fitting (valve / strainer / manifold) at a point of a PipeRun. */

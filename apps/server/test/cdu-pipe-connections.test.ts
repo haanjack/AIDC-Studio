@@ -1,7 +1,9 @@
+import {bridgeGalleryLeg,clearsGalleryObstacles,galleryFeedProfile,singleRiseGalleryPaths} from '../../../packages/core/src/layout/galleryElevation.ts';
+import {galleryPipeOpening,galleryWallPanels} from '../../../packages/core/src/layout/galleryEnclosure.ts';
 import { heliosCapacityFixture } from '../../../packages/core/test/fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
-import {buildHallPipes,buildHydraulicGraph,cduLocalPorts,cduWorldPorts,createGpuExampleProject,createNvidiaReferenceProject,findCatalogItem,hydraulicSettings,rowGroupsFromEquipment,analyzeHydraulics,pipeOdM,type PipeRun} from '../../../packages/core/src/index.ts';
+import {buildHallPipes,buildHydraulicGraph,cduLocalPorts,cduWorldPorts,createGpuExampleProject,createNvidiaReferenceProject,findCatalogItem,hydraulicSettings,rowGroupsFromEquipment,analyzeHydraulics,pipeOdM,TCS_PIPE_CLEARANCE_M,compareHeliosCduLayouts,withHeliosCduLayout,partitionWalls,shellPrims,type PipeRun} from '../../../packages/core/src/index.ts';
 import {primaryCircuit} from '../../../packages/core/src/energy/primary.ts';
 import {energySettings} from '../../../packages/core/src/energy/settings.ts';
 import {serviceEquipmentModel} from '../../web/src/viewer/assets/serviceEquipment.ts';
@@ -49,8 +51,8 @@ it.each([864,3456,1008] as const)('%i GPU: each CDU is connected from its render
   const tcsNodes=[graph.nodes[pump.from].position,graph.nodes[pump.to].position];
   expect(ports.filter(p=>p.circuit==='fws').some(p=>tcsNodes.some(n=>JSON.stringify(n)===JSON.stringify(p.tip)))).toBe(false);
  }
- for(const riser of net.runs.filter(r=>r.kind==='riser'))for(const other of net.runs.filter(r=>r.system!==riser.system)){
-  expect(pipeSurfaceGap(riser,other),`${riser.id} / ${other.id}`).toBeGreaterThanOrEqual(.02-1e-5);
+ for(const riser of net.runs.filter(r=>r.kind==='riser'||r.kind==='drop'))for(const other of net.runs.filter(r=>r.system!==riser.system)){
+  expect(pipeSurfaceGap(riser,other),`${riser.id} / ${other.id}`).toBeGreaterThanOrEqual(TCS_PIPE_CLEARANCE_M.value-1e-5);
  }
  const result=analyzeHydraulics(project,hall.id);expect(result.converged).toBe(true);expect(result.racks.every(r=>r.flowLpm>0)).toBe(true);expect(result.maxMassResidualLpm).toBeLessThan(.005);
 });
@@ -120,3 +122,214 @@ it.each([
  expect(result.converged).toBe(true);
  expect(result.pumps.every(pump=>pump.flowLpm>0)).toBe(true);
 });
+
+it('solves every Helios shared-header leg while the disconnected pump risers stay idle', () => {
+ const project=createGpuExampleProject('helios-mi455x',1008);
+ const hall=project.halls[0],offline=project.cooling.hydraulics!.offlineCduIds!;
+ const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
+ const network=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment));
+ const runs=new Map(network.runs.map(run=>[run.id,run]));
+ const scenarios=[offline,...cdus.filter(cdu=>!offline.includes(cdu.id)).map(cdu=>[cdu.id])];
+ for(const offlineCduIds of scenarios){
+  const result=analyzeHydraulics(project,hall.id,{offlineCduIds});
+  expect(result.converged).toBe(true);
+  expect(result.maxMassResidualLpm).toBeLessThan(.001);
+  expect(result.racks).toHaveLength(14);
+  expect(result.racks.every(rack=>rack.flowLpm>=rack.requiredFlowLpm)).toBe(true);
+  for(const pipe of result.pipes){
+   const run=runs.get(pipe.runId);
+   const idleRiser=run?.kind==='riser'&&offlineCduIds.includes(run.equipmentId!);
+   if(run?.kind==='header')expect(pipe.segments.every(segment=>segment.flowLpm>.0001&&!segment.offlineCduConnection),pipe.runId).toBe(true);
+   if(idleRiser){
+    const [port]=run.points;
+    const atPort=pipe.segments.find(segment=>[segment.a,segment.b].some(point=>
+     Math.hypot(point.x-port.x,point.y-port.y,point.z-port.z)<1e-5));
+    expect(atPort?.flowLpm,pipe.runId).toBeLessThan(.0001);
+    expect(atPort?.offlineCduConnection,pipe.runId).toBe(true);
+    expect(atPort?.status,pipe.runId).toBe('offline-cdu');
+   }else if(run?.kind==='riser'){
+    expect(pipe.segments.every(segment=>!segment.offlineCduConnection),pipe.runId).toBe(true);
+    expect(pipe.segments.every(segment=>segment.status==='normal'),pipe.runId).toBe(true);
+   }
+  }
+ }
+});
+
+it('routes each 6,912 GPU cooling zone as two separate clearance-checked trees', () => {
+ const project=createGpuExampleProject('helios-mi455x',6912);
+ const hall=project.halls[0];
+ const {graph,network}=buildHydraulicGraph(project,hall.id,hydraulicSettings(project.cooling.hydraulics));
+ const trunks=network.runs.filter(run=>run.part==='zone-trunk');
+ expect(trunks).toHaveLength(16);
+ expect(new Set(trunks.map(run=>run.loopId)).size).toBe(8);
+ expect(trunks.every(run=>run.cduIds.length===4)).toBe(true);
+ const supply=network.runs.filter(run=>run.system==='tcs-supply');
+ const returns=network.runs.filter(run=>run.system==='tcs-return');
+ for(const a of supply)for(const b of returns){
+  expect(pipeSurfaceGap(a,b),`${a.id} / ${b.id}`).toBeGreaterThanOrEqual(TCS_PIPE_CLEARANCE_M.value-1e-5);
+ }
+ // Closing a pump does not remove a header path. Within each pipe circuit,
+ // every new segment should extend a tree, with no same-circuit back edges.
+ const parent=graph.nodes.map((_,index)=>index);
+ const root=(index:number):number=>parent[index]===index?index:root(parent[index]);
+ for(const edge of graph.edges.filter(edge=>edge.kind==='pipe')){
+  const a=root(edge.from),b=root(edge.to);
+  expect(a,`${edge.id} closes a same-circuit loop`).not.toBe(b);
+  parent[a]=b;
+ }
+ const result=analyzeHydraulics(project,hall.id);
+ expect(result.converged).toBe(true);
+ expect(result.racks).toHaveLength(96);
+ expect(result.racks.every(rack=>rack.flowLpm>=rack.requiredFlowLpm)).toBe(true);
+},20000);
+
+it('preserves cooling assignments when switching between central and perimeter CDU layouts', () => {
+ const project=createGpuExampleProject('helios-mi455x',6912);
+ const hallId=project.halls[0].id;
+ const perimeter=withHeliosCduLayout(project,hallId,'perimeter');
+ const units=perimeter.equipment.filter(unit=>unit.meta?.perimeter===true);
+ expect(units).toHaveLength(32);
+ expect(new Set(units.map(unit=>unit.meta?.coolingZone)).size).toBe(8);
+ expect(perimeter.cooling).toEqual(project.cooling);
+ expect(perimeter.equipment.filter(unit=>unit.meta?.perimeter!==true)).toEqual(
+  project.equipment.filter(unit=>unit.meta?.headerRouting!=='zone-tree'),
+ );
+ expect(withHeliosCduLayout(perimeter,hallId,'central')).toEqual(project);
+ const [central,outer]=compareHeliosCduLayouts(project,hallId);
+ for(const comparison of [central,outer]){
+  expect(comparison.verifies).toBe(true);
+  expect(comparison.racks).toBe(96);
+  expect(comparison.failoverCount).toBe(24);
+  expect(comparison.minimumFailoverLpm).toBeGreaterThanOrEqual(comparison.requiredFlowLpm!);
+  expect(comparison.minClearanceMm).toBeGreaterThanOrEqual(20-1e-5);
+ }
+ expect(outer.pipeM).toBeGreaterThan(central.pipeM!);
+ expect(outer.farthestRouteM).toBeGreaterThan(central.farthestRouteM!);
+ expect(outer.farthestRackDpKPa).toBeLessThan(central.farthestRackDpKPa!);
+ expect(outer.minimumFailoverLpm).toBeLessThan(central.minimumFailoverLpm!);
+ expect(analyzeHydraulics(perimeter,hallId).racks.every(rack=>rack.maxSupplyC===40)).toBe(true);
+},20000);
+
+
+it.each([72,216,1008,6912])('sizes and verifies a compact CDU bank with an enclosure for %s GPUs',gpu=>{
+ const project=createGpuExampleProject('helios-mi455x',gpu),hall=project.halls[0];
+ const comparison=compareHeliosCduLayouts(project,hall.id);
+ const compact=comparison.find(row=>row.mode==='compact')!;
+ const screened=comparison.find(row=>row.mode==='partitioned')!;
+ for(const row of [compact,screened]){
+  expect(row.verifies).toBe(true);
+  expect(row.racks).toBe(gpu/72);
+  expect(row.minClearanceMm).toBeGreaterThanOrEqual(20-1e-5);
+  expect(row.minimumFailoverLpm).toBeGreaterThanOrEqual(row.requiredFlowLpm!);
+  expect(row.totalM2).toBeLessThan(hall.width*hall.depth);
+ }
+ expect(screened.itM2).toBeLessThan(screened.totalM2!);
+ const alternate=withHeliosCduLayout(project,hall.id,'partitioned'),smaller=alternate.halls[0];
+ const dividers=partitionWalls(smaller,alternate.reservations,alternate.equipment);
+ expect(dividers.length).toBeGreaterThan(0);
+ expect(dividers.every(divider=>divider.height===smaller.clearHeight)).toBe(true);
+ const galleries=alternate.reservations?.filter(r=>r.galleryBoundary)??[];
+ const fronts=galleries.filter(r=>r.galleryBoundary==='front');
+ const ends=galleries.filter(r=>r.galleryBoundary==='end');
+ expect(ends).toHaveLength(fronts.length*2);
+ expect(ends.every(({axis,rect})=>axis==='y'?rect.y===0||Math.abs(rect.y+rect.d-smaller.depth)<1e-6:
+   rect.x===0||Math.abs(rect.x+rect.w-smaller.width)<1e-6)).toBe(true);
+ const shell=shellPrims(smaller,alternate);
+ expect(shell.some(prim=>prim.id.startsWith('door:cdu-gallery-door:'))).toBe(true);
+ expect(shell.some(prim=>prim.meta?.cduDivider&&prim.a.z>0&&prim.b.z===smaller.clearHeight)).toBe(true);
+ expect(withHeliosCduLayout(alternate,hall.id,'central')).toEqual(project);
+},30000);
+
+it('ends each 8,064 GPU hot aisle at the occupied racks when the CDUs move into enclosed galleries', () => {
+  const project = createGpuExampleProject('helios-mi455x', 8064);
+  const hallId = project.halls[0].id;
+  const gallery = withHeliosCduLayout(project, hallId, 'partitioned');
+  const original = new Map(project.containments.map(aisle => [aisle.id, aisle.rect]));
+  expect(gallery.containments).toHaveLength(16);
+  for (const aisle of gallery.containments) {
+    expect(aisle.rect.w).toBeLessThan(original.get(aisle.id)!.w);
+    expect(aisle.rect.d).toBe(original.get(aisle.id)!.d);
+    expect(aisle.centralLayoutRect).toEqual(original.get(aisle.id));
+  }
+  expect(withHeliosCduLayout(gallery, hallId, 'partitioned')).toEqual(gallery);
+  expect(withHeliosCduLayout(gallery, hallId, 'central')).toEqual(project);
+});
+
+it('cuts a pipe sleeve only at a straight crossing and models a solid lintel above the service door',()=>{
+ const wall={x:0,y:4,w:8,d:.2};
+ const a={x:2,y:3,z:3},b={x:2,y:5,z:3};
+ const sleeve=galleryPipeOpening('x',wall,6,a,b,.2)!;
+ expect(sleeve).toEqual({lo:1.8,hi:2.2,bottom:2.8,top:3.2});
+ expect(galleryPipeOpening('x',wall,6,a,{...b,x:3},.2)).toBeUndefined();
+ expect(galleryPipeOpening('x',wall,6,a,{...b,z:4},.2)).toBeUndefined();
+ expect(galleryPipeOpening('x',wall,6,a,b,.2,{lo:1,hi:3,bottom:0,top:3})).toBeUndefined();
+ const panels=galleryWallPanels({lo:0,hi:8,bottom:0,top:6},[sleeve,{lo:4,hi:5.2,bottom:0,top:2.4}]);
+ expect(panels.filter(panel=>panel.lo===1.8)).toEqual([{lo:1.8,hi:2.2,bottom:0,top:2.8},{lo:1.8,hi:2.2,bottom:3.2,top:6}]);
+ expect(panels.filter(panel=>panel.lo===4)).toEqual([{lo:4,hi:5.2,bottom:2.4,top:6}]);
+});
+
+it.each([1008,6912])('verifies the single-rise rule for the %s-GPU outer CDU bank',gpu=>{
+ const project=createGpuExampleProject('helios-mi455x',gpu),hallId=project.halls[0].id;
+ const chosen=compareHeliosCduLayouts(project,hallId,true).find(row=>row.mode==='partitioned')!;
+ expect(chosen.verifies).toBe(true);
+ expect(chosen.route?.feedProfile).toBe('single-transition');
+ if(gpu===1008){
+  expect(chosen.feedHeights?.return).toBeLessThan(3.2);
+  expect(chosen.route?.rackReturnTier).toBe('above-first-tray');
+  expect(chosen.feedBends).toBe(0);
+  expect(chosen.pipeM).toBeLessThan(chosen.baselinePipeM!);
+ }
+ expect(chosen.minimumFailoverLpm).toBeGreaterThanOrEqual(chosen.requiredFlowLpm!);
+ expect(chosen.minClearanceMm).toBeGreaterThanOrEqual(20-1e-5);
+ const applied=withHeliosCduLayout(project,hallId,'partitioned');
+ applied.halls[0].tcsZoneRouting=chosen.route;
+ const {network}=buildHydraulicGraph(applied,hallId,hydraulicSettings(applied.cooling.hydraulics));
+ const feeds=network.runs.filter(run=>run.id.includes(':gallery-feed'));
+ expect(feeds.length).toBeGreaterThan(0);
+ expect(feeds.every(feed=>galleryFeedProfile(feed.points).valid)).toBe(true);
+ const actual=compareHeliosCduLayouts(applied,hallId).find(row=>row.mode==='partitioned')!;
+ expect(actual.pipeM).toBeCloseTo(chosen.pipeM!,6);
+ expect(actual.minimumFailoverLpm).toBeCloseTo(chosen.minimumFailoverLpm!,6);
+ expect(withHeliosCduLayout(applied,hallId,'central')).toEqual(project);
+},90000);
+
+it('stays level below a high tray and bridges only the service crossing its bore',()=>{
+ const from={x:0,y:0,z:2.6},to={x:10,y:0,z:2.6};
+ const upper={min:{x:2,y:-.3,z:3.4},max:{x:2.5,y:.3,z:3.5}};
+ const crossing={min:{x:6,y:-.3,z:2.6},max:{x:6.5,y:.3,z:2.7}};
+ expect(bridgeGalleryLeg(from,to,[upper],.1)).toEqual([from,to]);
+ const pipe=bridgeGalleryLeg(from,to,[upper,crossing],.1);
+ expect(pipe.filter(p=>p.z>2.6)).toHaveLength(2);
+ expect(pipe.filter(p=>p.z>2.6).every(p=>p.x>5&&p.x<7&&p.z<2.81)).toBe(true);
+ expect(clearsGalleryObstacles(pipe,[upper,crossing],.1)).toBe(true);
+});
+
+it('makes a single 30° or 45° rise and rejects vertical jogs and descents',()=>{
+ const a={x:0,y:0,z:2.6},b={x:4,y:0,z:2.6},c={x:4,y:6,z:2.6};
+ const plan=[a,b,c];
+ expect([...singleRiseGalleryPaths(plan,2.6,2.6)]).toEqual([plan]);
+ const slopes=[...singleRiseGalleryPaths(plan,2.6,3.2)];
+ expect(slopes).toHaveLength(8);
+ expect(slopes.every(points=>galleryFeedProfile(points).valid)).toBe(true);
+ expect(galleryFeedProfile([a,{...a,z:3.2},b]).valid).toBe(false);
+ expect(galleryFeedProfile([a,{x:.6,y:0,z:3.2},{x:1.2,y:0,z:2.6},b]).valid).toBe(false);
+ expect([...singleRiseGalleryPaths(plan,3.2,2.6)]).toEqual([]);
+ const lowBox={min:{x:1.5,y:-.2,z:2.5},max:{x:1.9,y:.2,z:2.68}};
+ const slope=[{...a,z:2.6},{x:2,y:0,z:3.7547}];
+ expect(clearsGalleryObstacles(slope,[lowBox],.1)).toBe(true);
+ expect(clearsGalleryObstacles([a,b],[lowBox],.1)).toBe(false);
+});
+
+it('can select a longer CDU feed when that removes verified maintenance obstructions',()=>{
+ const project=createGpuExampleProject('helios-mi455x',1008),hallId=project.halls[0].id;
+ const id='compact';
+ const shortest=compareHeliosCduLayouts(project,hallId,true,'length').find(row=>row.mode===id)!;
+ const accessible=compareHeliosCduLayouts(project,hallId,true,'aisle').find(row=>row.mode===id)!;
+ expect(shortest.verifies).toBe(true);
+ expect(shortest.access?.blocked.length).toBeGreaterThan(0);
+ expect(accessible.verifies).toBe(true);
+ expect(accessible.access?.total).toBe(shortest.access?.total);
+ expect(accessible.access?.blocked).toEqual([]);
+ expect(accessible.pipeM).toBeGreaterThan(shortest.pipeM!);
+ expect(accessible.minimumFailoverLpm).toBeGreaterThanOrEqual(accessible.requiredFlowLpm!);
+},30000);

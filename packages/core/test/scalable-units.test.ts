@@ -37,7 +37,8 @@ it.each([[864,5000,1],[3456,20000,4]] as const)('groups %i Helios GPUs into 12-r
 });
 it('preserves AMD–Arista pod size when editing a Helios reference SU',()=>{
  const project=createGpuExampleProject('helios-mi455x',1008),hall=project.halls[0],plan=scalableUnitDraft(project,hall.id);
- expect(scalableUnitLayout(project,plan)).toMatchObject({blocksPerUnit:1,networkPodRacks:14});
+ expect(scalableUnitLayout(project,plan)).toMatchObject({pods:2,blocksPerUnit:2,networkPodRacks:14,cdusPerUnit:4,
+  template:{rowsPerPod:2,racksPerRow:4,shortSecondRow:true}});
  expect(()=>scalableUnitLayout(project,{...plan,computeRacks:12})).toThrow('su-helios-pod');
 });
 it('rejects invalid component categories and fractional quantities before storing a plan',()=>{

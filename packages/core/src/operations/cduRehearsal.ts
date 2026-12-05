@@ -1,15 +1,17 @@
 import { resolveCatalog, withCatalog, type CatalogLibrary } from '../catalog/registry.ts';
-import { evaluateHydraulics, prepareHydraulics, type HydraulicRackResult, type HydraulicResult } from '../hydraulics/index.ts';
-import type { Project } from '../model/types.ts';
+import { evaluateHydraulics, prepareHydraulics, solveHydraulicGraph, type HydraulicRackResult, type HydraulicResult } from '../hydraulics/index.ts';
+import type { CduPumpRamp, Project } from '../model/types.ts';
 import { replayGpuQueue, type GpuQueueJob, type GpuQueueOutcome } from './gpuQueue.ts';
+import type { TrayThermalRack } from './trayThermal.ts';
 
-export const CDU_REHEARSAL_MODEL = 'cdu-rehearsal/1';
+export const CDU_REHEARSAL_MODEL = 'cdu-rehearsal/3';
 export const CDU_REHEARSAL_MAX_SECONDS = 86_400;
 
 export interface CduRehearsalInput {
   hallId: string;
   cduId: string;
   reserveCduId?: string;
+  pumpRamp?: CduPumpRamp;
   beforeSec: number;
   outageSec: number;
   recoverySec: number;
@@ -40,6 +42,8 @@ export interface CduRehearsalRack {
   normalFlowLpm: number;
   outageFlowLpm: number;
   recoveredFlowLpm: number;
+  rampFlowLpm?: number;
+  requiredFlowLpm: number;
   temperatureLimitSec: number | null;
   fullLoadLimitSec: number | null;
 }
@@ -53,6 +57,21 @@ export interface CduRehearsalResult {
   normalITKW: number;
   points: CduRehearsalPoint[];
   racks: CduRehearsalRack[];
+  trayThermalRacks: TrayThermalRack[];
+  pumpRecovery?: {
+    boostCduIds: string[];
+    recoverySec: number | null;
+    lowestRack: {
+      tag: string; flowLpm: number; normalFlowLpm: number; requiredFlowLpm: number;
+      coolant: {
+        normalSupplyC: number | null;
+        normalReturnC: number | null;
+        returnLimitC: number;
+        points: { second: number; supplyC: number | null; returnC: number | null }[];
+      };
+    };
+    points: { second: number; speedPct: number; minimumFlowLpm: number; minimumFlowRatio: number }[];
+  };
   queue: { normal: GpuQueueOutcome[]; rehearsed: GpuQueueOutcome[] };
 }
 
@@ -107,12 +126,29 @@ function validInput(input: CduRehearsalInput): boolean {
     && Number.isFinite(input.outageLoadPct) && input.outageLoadPct >= 0 && input.outageLoadPct <= 100;
 }
 
+function recoveryAt(points: NonNullable<CduRehearsalResult['pumpRecovery']>['points'], outageSec: number): number | null {
+  // Report the final crossing so a brief pass earlier in the ramp does not count as recovery.
+  let lastBelow = points.length - 1;
+  while (lastBelow >= 0 && points[lastBelow].minimumFlowRatio >= 1) lastBelow--;
+  if (lastBelow < 0) return 0;
+  const after = points[lastBelow + 1];
+  if (!after) return null;
+  const before = points[lastBelow];
+  const crossing = before.second + (after.second - before.second) *
+    (1 - before.minimumFlowRatio) / (after.minimumFlowRatio - before.minimumFlowRatio);
+  return crossing < outageSec ? crossing : null;
+}
+
 /** A first-order mixed coolant volume per rack, driven by routed steady flow in each CDU state. */
 export function rehearseCduOutage(project: Project, input: CduRehearsalInput, library?: CatalogLibrary): CduRehearsalResult {
   if (!validInput(input)) throw new Error('maintenance-input');
   const hall = project.halls.find(item => item.id === input.hallId);
   if (!hall) throw new Error('maintenance-hall');
   if (hall.tcsRouting?.mode === 'direct-hose' && input.reserveCduId) throw new Error('maintenance-reserve');
+  const ramp = !input.reserveCduId && hall.tcsRouting?.mode !== 'direct-hose' ? input.pumpRamp ?? hall.cduPumpRamp : undefined;
+  if (ramp && (!Number.isFinite(ramp.targetSpeedPct) || ramp.targetSpeedPct <= 0 || ramp.targetSpeedPct > 120
+    || !Number.isFinite(ramp.detectionSec) || ramp.detectionSec < 0 || ramp.detectionSec > CDU_REHEARSAL_MAX_SECONDS
+    || !Number.isFinite(ramp.rampSec) || ramp.rampSec <= 0 || ramp.rampSec > CDU_REHEARSAL_MAX_SECONDS)) throw new Error('maintenance-input');
   const catalog = resolveCatalog(project, library);
 
   return withCatalog(catalog, () => {
@@ -131,10 +167,30 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
     if (!loop || !normal.pumps.some(pump => pump.equipmentId === input.cduId && pump.flowLpm > 1e-4)) throw new Error('maintenance-cdu');
     const affected = new Set(loop.rackIds);
     const outageState = prepare([...offline, input.cduId]);
-    const fullLoad = evaluate(project, outageState);
     const load = input.outageLoadPct / 100;
-    const adjusted = load === 1 ? fullLoad : evaluate({ ...project, equipment: project.equipment.map(item => affected.has(item.id)
-      ? { ...item, loadFactor: (item.loadFactor ?? 1) * load } : item) }, outageState);
+    const outageDesign = load === 1 ? project : { ...project, equipment: project.equipment.map(item => affected.has(item.id)
+      ? { ...item, loadFactor: (item.loadFactor ?? 1) * load } : item) };
+    const boostIds = ramp ? loop.cduIds.filter(id => id !== input.cduId && normal.pumps.some(pump =>
+      pump.equipmentId === id && pump.flowLpm > 1e-4)) : [];
+    const baseSpeed = normal.settings.pumpSpeedPct;
+    const targetSpeed = Math.max(baseSpeed, ramp?.targetSpeedPct ?? baseSpeed);
+    const offsets = [0];
+    if (ramp && boostIds.length && targetSpeed > baseSpeed && ramp.detectionSec < input.outageSec) {
+      const end = Math.min(input.outageSec, ramp.detectionSec + ramp.rampSec);
+      if (ramp.detectionSec > 0) offsets.push(ramp.detectionSec);
+      for (let i = 1; i <= 8; i++) offsets.push(ramp.detectionSec + (end - ramp.detectionSec) * i / 8);
+    }
+    const outage = offsets.map(offset => {
+      const speedPct = ramp && boostIds.length
+        ? baseSpeed + (targetSpeed - baseSpeed) * Math.min(1, Math.max(0, (offset - ramp.detectionSec) / ramp.rampSec))
+        : baseSpeed;
+      const graph = speedPct === baseSpeed ? outageState.graph : { ...outageState.graph, edges: outageState.graph.edges.map(edge =>
+        edge.kind === 'pump' && boostIds.includes(edge.equipmentId!) ? { ...edge, speed: speedPct / 100 } : edge) };
+      const state = graph === outageState.graph ? outageState : { ...outageState, graph, solution: solveHydraulicGraph(graph, outageState.fluid) };
+      const full = evaluate(project, state);
+      const actual = load === 1 ? full : evaluate(outageDesign, state);
+      return { offset, speedPct, full, actual };
+    });
 
     let recovered = normal;
     if (input.reserveCduId) {
@@ -144,14 +200,26 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
         || !recovered.pumps.some(pump => pump.equipmentId === reserve && pump.flowLpm > 1e-4)) throw new Error('maintenance-reserve');
     }
 
-    const [outageRacks, recoveredRacks, fullLoadRacks] = [adjusted, recovered, fullLoad].map(result =>
-      new Map(result.racks.map(rack => [rack.equipmentId, rack])));
     const equipment = new Map(project.equipment.map(item => [item.id, item]));
     const { densityKgM3, cpKJkgK } = normal.fluid;
     const heatCapacity = input.coolantLitersPerRack * densityKgM3 / 1000 * cpKJkgK;
     const durationSec = input.beforeSec + input.outageSec + input.recoverySec;
     const restoreSec = input.beforeSec + input.outageSec;
-    const durations = [input.beforeSec, input.outageSec, input.recoverySec];
+    const steps = [
+      { start: 0, phase: 'normal' as const, actual: normal, full: normal },
+      ...outage.filter(step => step.offset < input.outageSec).map(step => ({
+        start: input.beforeSec + step.offset, phase: 'outage' as const, actual: step.actual, full: step.full,
+      })),
+      ...(input.recoverySec > 0 ? [{ start: restoreSec, phase: 'recovery' as const, actual: recovered, full: recovered }] : []),
+    ].map(step => ({
+      start: step.start, phase: step.phase,
+      actual: new Map(step.actual.racks.map(rack => [rack.equipmentId, rack])),
+      full: new Map(step.full.racks.map(rack => [rack.equipmentId, rack])),
+    }));
+    const durations = steps.map((step, i) => (steps[i + 1]?.start ?? durationSec) - step.start);
+    const initialOutage = new Map(outage[0].actual.racks.map(rack => [rack.equipmentId, rack]));
+    const finalOutage = new Map(outage.at(-1)!.actual.racks.map(rack => [rack.equipmentId, rack]));
+    const restored = new Map(recovered.racks.map(rack => [rack.equipmentId, rack]));
     const tracks = normal.racks.map(rack => {
       const id = rack.equipmentId;
       const placed = equipment.get(id)!;
@@ -168,13 +236,16 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
             && state.supplyC <= (item.cooling?.maxCoolantSupplyC ?? Infinity) };
       };
       const onSelectedLoop = affected.has(id);
-      const phases = [phase(rack), phase(outageRacks.get(id), onSelectedLoop ? load : 1), phase(recoveredRacks.get(id))];
-      const unchanged = [phases[0], phase(fullLoadRacks.get(id)), phases[2]];
+      const phases = steps.map(step => phase(step.actual.get(id), onSelectedLoop && step.phase === 'outage' ? load : 1));
+      const unchanged = steps.map(step => phase(step.full.get(id)));
       const profile = temperatureProfile(phases, durations, rack.returnC, limitC);
       const reference = load === 1 ? profile : temperatureProfile(unchanged, durations, rack.returnC, limitC);
       const row: CduRehearsalRack = { id, tag: rack.tag, gpus, onSelectedLoop, initialReturnC: rack.returnC,
-        returnLimitC: limitC, normalFlowLpm: rack.flowLpm, outageFlowLpm: outageRacks.get(id)?.flowLpm ?? 0,
-        recoveredFlowLpm: recoveredRacks.get(id)?.flowLpm ?? 0, temperatureLimitSec: profile.limitSec, fullLoadLimitSec: reference.limitSec };
+        returnLimitC: limitC, requiredFlowLpm: initialOutage.get(id)?.requiredFlowLpm ?? rack.requiredFlowLpm,
+        normalFlowLpm: rack.flowLpm, outageFlowLpm: initialOutage.get(id)?.flowLpm ?? 0,
+        recoveredFlowLpm: restored.get(id)?.flowLpm ?? 0,
+        ...(ramp && onSelectedLoop ? { rampFlowLpm: finalOutage.get(id)?.flowLpm ?? 0 } : {}),
+        temperatureLimitSec: profile.limitSec, fullLoadLimitSec: reference.limitSec };
       return { row, phases, profile, reference };
     });
 
@@ -203,11 +274,57 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
     for (const { row } of tracks) {
       for (const limit of [row.temperatureLimitSec, row.fullLoadLimitSec]) if (limit !== null) seconds.add(Math.ceil(limit));
     }
-    const points = [...seconds].sort((a, b) => a - b).map(second => second < input.beforeSec ? collect(second, 0, second, 'normal')
-      : second < restoreSec || input.recoverySec === 0 ? collect(second, 1, second - input.beforeSec, 'outage')
-        : collect(second, 2, second - restoreSec, 'recovery'));
+    for (const step of steps) seconds.add(Math.ceil(step.start));
+    let index = 0;
+    const points = [...seconds].sort((a, b) => a - b).map(second => {
+      while (steps[index + 1] && steps[index + 1].start <= second) index++;
+      const step = steps[index];
+      return collect(second, index, second - step.start, step.phase);
+    });
     const capacity = points.filter((point, index) => index === 0 || point.gpus !== points[index - 1].gpus);
-    return { model: CDU_REHEARSAL_MODEL, input, sampleStepSec, durationSec, points,
+    const trayThermalRacks = normal.racks.flatMap(rack => {
+      if (!affected.has(rack.equipmentId)) return [];
+      const item = catalog.items.get(equipment.get(rack.equipmentId)!.catalogId);
+      const trayCount = item?.compute?.nodesPerRack ?? 0;
+      if (!Number.isSafeInteger(trayCount) || trayCount < 1 || trayCount > (item?.compute?.gpus ?? 0)) return [];
+      const sample = (second: number, state: HydraulicRackResult | undefined) => ({
+        second, flowLpm: state?.flowLpm ?? 0, heatKW: state?.heatKW ?? 0, supplyC: state?.supplyC ?? null,
+      });
+      return [{
+        id: rack.equipmentId, tag: rack.tag, trayCount, fluidCapacityKJPerLiterK: densityKgM3 * cpKJkgK / 1000,
+        normal: sample(0, rack), durationSec: durationSec - input.beforeSec,
+        states: steps.slice(1).map(step => sample(step.start - input.beforeSec, step.actual.get(rack.equipmentId))),
+      }];
+    });
+    let pumpRecovery: CduRehearsalResult['pumpRecovery'];
+    if (ramp) {
+      const selected = outage.map(({ actual }) => actual.racks.filter(rack => affected.has(rack.equipmentId)));
+      const points = outage.map(({ offset, speedPct }, i) => ({
+        second: offset, speedPct,
+        minimumFlowLpm: Math.min(...selected[i].map(rack => rack.flowLpm)),
+        minimumFlowRatio: Math.min(...selected[i].map(rack => rack.flowRatio)),
+      }));
+      const lowest = selected.flat().reduce((a, b) => a.flowLpm <= b.flowLpm ? a : b);
+      const rack = tracks.find(track => track.row.id === lowest.equipmentId)!;
+      const recoverySec = recoveryAt(points, input.outageSec);
+      const sampleOffsets = new Set([...offsets, input.outageSec]);
+      if (recoverySec !== null) sampleOffsets.add(recoverySec);
+      let stepIndex = 1;
+      const coolantPoints = [...sampleOffsets].sort((a, b) => a - b).map(second => {
+        const absoluteSec = input.beforeSec + second;
+        while (steps[stepIndex + 1]?.phase === 'outage' && steps[stepIndex + 1].start <= absoluteSec) stepIndex++;
+        const step = steps[stepIndex];
+        return { second, supplyC: step.actual.get(rack.row.id)?.supplyC ?? null,
+          returnC: rack.profile.at(stepIndex, absoluteSec - step.start, absoluteSec) };
+      });
+      pumpRecovery = { boostCduIds: boostIds, recoverySec, points,
+        lowestRack: { tag: lowest.tag, flowLpm: lowest.flowLpm, normalFlowLpm: rack.row.normalFlowLpm,
+          requiredFlowLpm: lowest.requiredFlowLpm, coolant: {
+            normalSupplyC: steps[0].actual.get(rack.row.id)?.supplyC ?? null,
+            normalReturnC: rack.row.initialReturnC, returnLimitC: rack.row.returnLimitC, points: coolantPoints,
+          } } };
+    }
+    return { model: CDU_REHEARSAL_MODEL, input: { ...input, pumpRamp: ramp }, sampleStepSec, durationSec, points, pumpRecovery, trayThermalRacks,
       normalGpus: baseline.gpus, normalITKW: baseline.availableITKW, racks: tracks.map(track => track.row),
       queue: { normal: replayGpuQueue(input.jobs, [{ second: 0, gpus: baseline.gpus }], durationSec),
         rehearsed: replayGpuQueue(input.jobs, capacity, durationSec) } };

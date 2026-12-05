@@ -96,6 +96,30 @@ describe('portable industrial assets', () => {
     geometry.dispose(); material.dispose();
   });
 
+  it('exports open Helios cartridge screens in front of a recessed body', () => {
+    const item = findCatalogItem('amd-helios-mi455x-2nic')!;
+    const model = rackDetailModel(item, rackSlotMap(item, undefined, findCatalogItem), findCatalogItem, true);
+    const screen = model.parts.find(part => part.geometry.userData.component === 'ualoe-perforation')!;
+    expect(model.parts.some(part => part.geometry.userData.component === 'ualoe-rear-cover')).toBe(false);
+    const material = new THREE.MeshBasicMaterial({side: THREE.DoubleSide});
+    const mesh = new THREE.Mesh(screen.geometry, material);
+    mesh.updateMatrixWorld();
+    const positions = screen.geometry.getAttribute('position');
+    const ray = new THREE.Raycaster();
+    let through = 0;
+    for (let sample = 0; sample < 32; sample++) {
+      ray.set(new THREE.Vector3(positions.getX(0) + (sample - 16) * .0005, positions.getY(5), item.dims.d), new THREE.Vector3(0, 0, -1));
+      if (!ray.intersectObject(mesh).length) through++;
+    }
+    expect(through).toBeGreaterThan(0);
+    expect(through).toBeLessThan(32);
+    for (const part of model.parts) {
+      part.geometry.dispose();
+      for (const mat of Array.isArray(part.material) ? part.material : [part.material]) mat.dispose();
+    }
+    material.dispose();
+  });
+
   it('shares portable ORM maps with a full blue metalness multiplier and non-color normal data', () => {
     const material = industrialMaterial('galvanized', '#bfc8cf', .85);
     expect(material.roughnessMap).toBe(material.metalnessMap);

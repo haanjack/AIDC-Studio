@@ -212,11 +212,11 @@ In freshly exported scenes, point at a mounted device within 3 m to see its rack
 and slot in a screen-space label. In walk mode, aim the center of the view at the
 device. The label uses the same slot layout as the rack elevation.
 
-**Rack cooling paths** opens the first scalable unit when the scene has SU membership. The menu
+**Rack cooling routes (plan)** opens the first scalable unit when the scene has SU membership. The menu
 also lists individual racks. **Frame cooling selection** fits the planned paths from the CDU ports
 to the lower rack manifolds. Forward+ fades the selected racks. In a multi-rack SU, the colored
-paths stay opaque and visible through trays and containment. Blue pulses show supply and orange pulses show return.
-The animation uses a fixed speed to show the planned direction.
+paths stay opaque and visible through trays and containment. Blue marks the planned supply route and orange marks the planned return route.
+Run Liquid hydraulics in the main application for calculated flow and pressure.
 
 **Tray route preview** toggles the representative overhead cable routes independently
 of the modeled rack jackets. A physical handoff requires a verified breakout map.

@@ -3,6 +3,7 @@ import { cduPrimaryCapacityKW, DEFAULT_HYDRAULIC_SETTINGS } from '../../hydrauli
 import type { CatalogItem, EquipmentInstance, Project } from '../../model/types.ts';
 import { liquidHeatKW } from '../estimates.ts';
 import type { PodTemplate } from '../generate.ts';
+import { optimizeHeliosCduPlacement } from './heliosCduPlacement.ts';
 
 const rackPressureDropKPa = 80;
 const pipePressureBudgetKPa = 45;
@@ -48,8 +49,10 @@ export function applyHeliosCoolingZones(project: Project, rack: CatalogItem, cdu
   const ys = [...new Set(centers.map(pod => pod.y))].sort((a, b) => a - b);
   const zones = new Map<string, typeof centers>();
   for (const pod of centers) {
-    // A small rail pod may share a cooling zone with its neighbors within a two-by-two area.
-    const key = pod.racks <= 3 ? `${Math.floor(xs.indexOf(pod.x) / 2)}:${Math.floor(ys.indexOf(pod.y) / 2)}` : pod.id;
+    const x = xs.indexOf(pod.x), y = ys.indexOf(pod.y);
+    // Keep adjacent 3-rack rail pods and the two 7-rack aisle pairs on their shared headers.
+    const key = pod.racks <= 3 ? `${Math.floor(x / 2)}:${Math.floor(y / 2)}`
+      : pod.racks === 7 ? `aisles:${xs.length === 1 ? Math.floor(y / 2) : `${y}:${Math.floor(x / 2)}`}` : pod.id;
     zones.set(key, [...(zones.get(key) ?? []), pod]);
   }
   const retained = new Set<string>();
@@ -75,8 +78,9 @@ export function applyHeliosCoolingZones(project: Project, rack: CatalogItem, cdu
   project.cooling.tcsReserveCdusPerLoop = reserve;
   project.cooling.tcsDesignVelocityMs = 1.4;
   project.cooling.hydraulics = {...project.cooling.hydraulics, rackDpKPa: rackPressureDropKPa, pumpSpeedPct: speed, offlineCduIds: standby};
+  const placement = project.halls[0].coolingPlacement ? undefined : optimizeHeliosCduPlacement(project, rack, cdu);
   const id = 'reference-hydraulic-basis';
   project.notes = [...project.notes.filter(note => note.id !== id), {id,section:'cooling',title:'Helios cooling-zone duty and standby',
-    body: `${zones.size} cooling zone(s), with ${standby.length} CDU(s) on standby. CDU count uses facility-side heat rejection and rack flow demand. Pump speed ${speed}% uses the estimated curve with an 80 kPa rack allowance and a 45 kPa piping allowance. Confirm vendor pump curves and physical pipe clearance at shared CDU risers.`}];
+    body: `${zones.size} cooling zone(s), with ${standby.length} CDU(s) on standby. CDU count uses facility-side heat rejection and rack flow demand. Pump speed ${speed}% uses the estimated curve with an 80 kPa rack allowance and a 45 kPa piping allowance. Confirm vendor pump curves and physical pipe clearance at shared CDU risers.${placement ? ` The automatic placement reduced modeled TCS pipe centerline length from ${placement.beforeM.toFixed(1)} m to ${placement.afterM.toFixed(1)} m.` : ''}`}];
   return {pumpSpeedPct: speed, zones: zones.size, standby: standby.length};
 }

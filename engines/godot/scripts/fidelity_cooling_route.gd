@@ -34,18 +34,19 @@ static func _upstream(runs: Array, branch: Dictionary, cdu: String) -> Dictionar
 	var spans: Array = []
 	var ports: Array[Vector3] = []
 	var target := point(branch.points[0])
+	var shared_trunk := runs.any(func(run: Dictionary) -> bool: return run.get("part") == "zone-trunk" and cdu in run.cduIds)
 	graph[target] = {}
 	for run: Dictionary in runs:
 		if run.system != branch.system or cdu not in run.cduIds: continue
 		if run.kind == "branch":
 			# Split shared headers at each rack tap so the SU view can draw each span once.
-			if run.get("podId", "") == branch.get("podId", ""): graph[point(run.points[0])] = {}
+			if shared_trunk or run.get("podId", "") == branch.get("podId", ""): graph[point(run.points[0])] = {}
 			continue
 		if run.kind in ["riser", "drop"]:
 			# A clipped fragment beginning after the CDU socket cannot serve as a source.
 			if run.get("part", "") != "adapter-tap" and not String(run.id).contains("#"):
 				ports.append(point(run.points[0]))
-		elif run.get("podId", "") != branch.get("podId", ""):
+		elif not shared_trunk and run.get("podId", "") != branch.get("podId", ""):
 			continue
 		var prior := point(run.points[0])
 		graph[prior] = {}

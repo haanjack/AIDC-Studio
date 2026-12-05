@@ -9,6 +9,32 @@ const region = { x: 0, y: 0, w: 21.6, d: 9.6 };
 const base: ThermalOptions = { hallId: 'hall-a', cellSize: 0.4, loadFactor: 1, maxSteps: 700, region };
 const idOf = (tag: string) => project.equipment.find((e) => e.tag === tag)!.id;
 
+it('keeps a gallery cooler on local top return while other units take plenum air', () => {
+  const draft=structuredClone(project);
+  const original=buildThermalCase(draft,base);
+  const unit=original.coolers.find(c=>!c.virtual&&c.sinkCells.length)!;
+  const equipment=draft.equipment.find(e=>e.id===unit.id)!;
+  equipment.meta={...equipment.meta,airReturn:'room-top'};
+  const mixed=buildThermalCase(draft,base);
+  const local=mixed.coolers.find(c=>c.id===unit.id)!;
+  expect(local.sinkCells).toHaveLength(0);
+  expect(local.returnFaces?.faces.length).toBeGreaterThan(0);
+  expect(mixed.coolers.some(c=>c.id!==local.id&&c.sinkCells.length)).toBe(true);
+});
+
+it('holds explicit fan airflow without exceeding available airflow', async () => {
+  const draft = structuredClone(project);
+  const coolers = buildThermalCase(draft, base).coolers.filter(cooler => !cooler.virtual);
+  const [adjusted, capped] = coolers;
+  for (const [cooler, fraction] of [[adjusted, 0.65], [capped, 1.2]] as const) {
+    const equipment = draft.equipment.find(unit => unit.id === cooler.id)!;
+    equipment.meta = { ...equipment.meta, supplyAirflowM3s: cooler.maxAirflowM3s * fraction };
+  }
+  const { metrics } = await runThermal(draft, { ...base, maxSteps: 2 });
+  expect(metrics.coolers.find(cooler => cooler.id === adjusted.id)?.airflowM3s).toBeCloseTo(adjusted.maxAirflowM3s * 0.65);
+  expect(metrics.coolers.find(cooler => cooler.id === capped.id)?.airflowM3s).toBeCloseTo(capped.maxAirflowM3s);
+});
+
 describe('RDHx: heat removal at the rack exhaust face', () => {
   let none: ThermalResult;
   let full: ThermalResult;
