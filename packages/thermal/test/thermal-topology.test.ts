@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createNvidiaReferenceProject, fanWallSeed, SEED_INROW_CRV050 } from '../../core/src/index.ts';
+import { createGpuExampleProject, createNvidiaReferenceProject, fanWallSeed, SEED_INROW_CRV050, withHeliosCduLayout } from '../../core/src/index.ts';
 import { buildThermalCase, buildThermalVariant, runThermal, type ThermalOptions, type ThermalResult } from '../src/index.ts';
 
 // Cooling-topology boundary conditions (T4, r2-platform.md §2.3) on the reference hall cropped to SU01 plus the two
@@ -34,6 +34,24 @@ it('holds explicit fan airflow without exceeding available airflow', async () =>
   expect(metrics.coolers.find(cooler => cooler.id === adjusted.id)?.airflowM3s).toBeCloseTo(adjusted.maxAirflowM3s * 0.65);
   expect(metrics.coolers.find(cooler => cooler.id === capped.id)?.airflowM3s).toBeCloseTo(capped.maxAirflowM3s);
 });
+
+it('closes the heat balance of an enclosed Helios CDU gallery with an independent air handler', async () => {
+  const initial = createGpuExampleProject('helios-mi455x', 216);
+  const hallId = initial.halls[0].id;
+  const enclosed = withHeliosCduLayout(initial, hallId, 'partitioned');
+  const options = { hallId, cellSize: .5, loadFactor: 1, supplyAirC: 24, includePlenum: true, maxSteps: 250 };
+  const model = buildThermalCase(enclosed, options);
+  const gallery = model.coolers.find(cooler => cooler.galleryAir)!;
+  expect(gallery.supply.faces.length).toBeGreaterThan(0);
+  expect(gallery.returnFaces?.faces.length).toBeGreaterThan(0);
+  expect(gallery.sinkCells).toHaveLength(0);
+  expect(model.racks.filter(rack => rack.galleryAir)).toHaveLength(2);
+  expect(withHeliosCduLayout(enclosed, hallId, 'central')).toEqual(initial);
+  const { metrics } = await runThermal(enclosed, options);
+  expect(metrics.converged).toBe(true);
+  expect(Math.abs(metrics.balanceError)).toBeLessThan(.02);
+  expect(metrics.coolers.find(cooler => cooler.id === gallery.id)?.loadKW).toBeGreaterThan(20);
+}, 20_000);
 
 describe('RDHx: heat removal at the rack exhaust face', () => {
   let none: ThermalResult;

@@ -513,7 +513,9 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
 
   // pods (podId + axis)
   const pods = new Map<string, RowPlan[]>();
+  const heliosRows = new Set<RowPlan>();
   for (const p of plans) {
+    if (p.racks.every(rack => findCatalogItem(rack.e.catalogId)?.asset?.parametricDetail === 'helios-rack')) heliosRows.add(p);
     const key = `${p.row.podId ?? p.row.id}|${p.row.axis}`;
     pods.set(key, [...(pods.get(key) ?? []), p]);
   }
@@ -665,7 +667,9 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
       // when the two row headers fit side by side. Keep the return header at
       // the upper tier through that row, above the supply riser's handoff.
       const rowOd = pipeOdM(diameter(rowFlow));
-      const raisedReturn = !!centralZone || p.stacked || serving.some(cdu =>
+      // The cross header and the Helios row return share one elevation. The
+      // return only drops after the rack takeoff, at the rack connection.
+      const raisedReturn = !!centralZone || heliosRows.has(p) || p.stacked || serving.some(cdu =>
         row.memberIds.includes(cdu.id) && (sharedCduPods.get(cdu.id)?.size ?? 0) > 1
         && (rowOd + pipeOdM(diameter(riserDesignFlow.get(cdu.id)!))) / 2
           + TCS_PIPE_CLEARANCE_M.value > Math.abs(p.cR - p.cS) + 1e-6);
@@ -778,7 +782,8 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         const along=port?alongOf(port.tip)+(sys==='S'?-landingShift:landingShift):ca+aOff;
         const lane = plans.find((q) => q.row.memberIds.includes(c.id));
         const c0 = lane ? (sys === 'S' ? lane.cS : lane.cR) : cc + dc;
-        const zLink = (lane?.stacked || shared) && sys === 'R' ? zR : supplyZ;
+        const raisedLink = shared || (lane && (lane.stacked || heliosRows.has(lane)));
+        const zLink = raisedLink && sys === 'R' ? zR : supplyZ;
         const cNear = centralZone ? c0 : Math.min(Math.max(c0, lo), hi);
         crossTaps[sys].push(cNear);
         const pts = [V(axis, along, c0, zLink)];

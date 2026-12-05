@@ -56,6 +56,7 @@ export interface ThermalRack {
   fallbackCells: Int32Array;
   /** auxiliary in-row unit (e.g. CDU cabinet): contributes heat & airflow, excluded from IT inlet metrics */
   aux?: boolean;
+  galleryAir?: boolean;
   /** T4 RDHx: rated door capacity (kW) and/or removed fraction of airKW */
   doorKW?: number;
   doorFraction?: number;
@@ -71,6 +72,7 @@ export interface ThermalCooler {
   maxAirflowM3s: number;
   /** Commissioned supply airflow, capped at the model's available airflow. */
   supplyAirflowM3s?: number;
+  galleryAir?: boolean;
   supply: FaceSet;
   /** plenum cells the return duct draws from (volumetric sinks) */
   sinkCells: Int32Array;
@@ -483,6 +485,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const racks: ThermalRack[] = [];
   const coolers: ThermalCooler[] = [];
   const disabledCoolers = new Set(options.disabledCoolerIds ?? []);
+  const galleryAirZones = new Set(placed.filter(p => p.inst.meta?.mechanicalGalleryAir === true)
+    .map(p => p.inst.meta?.galleryAirZone));
   let disabledPlaced = 0;
   const heatSources: ThermalHeatSource[] = [];
   const overrides = options.airHeatOverridesKW ?? {};
@@ -544,6 +548,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
         capacityKW: (item.capacity?.coolingKW ?? 0) * Math.max(0, options.roomCoolerScale ?? 1),
         maxAirflowM3s: (item.capacity?.airflowM3s ?? 0) * Math.max(0, options.roomCoolerScale ?? 1),
         supplyAirflowM3s: typeof airflow === 'number' && Number.isFinite(airflow) && airflow > 0 ? airflow : undefined,
+        ...(inst.meta?.mechanicalGalleryAir === true ? { galleryAir: true } : {}),
         supply,
         sinkCells,
         returnFaces,
@@ -571,6 +576,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
             exhaust,
             fallbackCells: new Int32Array(0),
             aux: true,
+            ...(typeof inst.meta?.galleryAirZone === 'string' && galleryAirZones.has(inst.meta.galleryAirZone)
+              ? { galleryAir: true } : {}),
           });
         } else {
           const cells = neighborCells(box);

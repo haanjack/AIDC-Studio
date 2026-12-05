@@ -65,10 +65,12 @@ export function withHeliosCduLayout(project: Project, hallId: string, mode: Heli
     if (mode === 'partitioned') {
       if (!hasHeliosCduEnclosure(draft, hallId)) closeCduGallery(draft, hall);
       fitHeliosGalleryHotAisles(draft, hallId);
+      placeGalleryAirHandlers(draft, hall);
     }
     return draft;
   }
   delete hall.tcsZoneRouting;
+  draft.equipment=draft.equipment.filter(unit=>unit.hallId!==hallId||unit.meta?.mechanicalGalleryAir!==true);
   const equipment=draft.equipment.filter(e=>e.hallId===hallId);
   const cdus=equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
   if(current!=='central'){
@@ -78,7 +80,7 @@ export function withHeliosCduLayout(project: Project, hallId: string, mode: Heli
       delete aisle.centralLayoutRect;
     }
     for(const unit of cdus){
-      const {centralX,centralY,centralRotation,centralRow,perimeter,compactGallery,partitionedGallery,centralDepth,centralWidth,...meta}=unit.meta!;
+      const {centralX,centralY,centralRotation,centralRow,perimeter,compactGallery,partitionedGallery,centralDepth,centralWidth,galleryAirZone,...meta}=unit.meta!;
       if(typeof centralX!=='number'||typeof centralY!=='number'||typeof centralRotation!=='number')
         throw new Error('The central CDU positions are missing.');
       unit.position={x:centralX,y:centralY};
@@ -100,6 +102,7 @@ export function withHeliosCduLayout(project: Project, hallId: string, mode: Heli
     if (mode === 'partitioned') {
       closeCduGallery(draft, hall);
       fitHeliosGalleryHotAisles(draft, hallId);
+      placeGalleryAirHandlers(draft, hall);
     }
     return draft;
   }
@@ -151,6 +154,59 @@ export function withHeliosCduLayout(project: Project, hallId: string, mode: Heli
     }
   }
   return draft;
+}
+
+/** Plan separate elevated recirculation air handlers for newly enclosed CDU banks. */
+function placeGalleryAirHandlers(project: Project, hall: Hall): void {
+  const model = findCatalogItem('crah-gallery-100')!;
+  const maxAirflow = model.capacity!.airflowM3s!;
+  const airflowPerCduM3s = 1.4;
+  const units = project.equipment.filter(unit => unit.hallId === hall.id &&
+    unit.meta?.partitionedGallery === true && findCatalogItem(unit.catalogId)?.category === 'cdu');
+  for (const wall of project.reservations ?? []) {
+    if (wall.hallId !== hall.id || wall.galleryBoundary !== 'front') continue;
+    const along = wall.axis;
+    const normal = along === 'x' ? 'y' : 'x';
+    const low = wall.id.endsWith(':0:front');
+    const outer = normal === 'x' ? hall.width : hall.depth;
+    const edge = wall.rect[normal] + (low ? 0 : wall.rect[normal === 'x' ? 'w' : 'd']);
+    const start = wall.rect[along];
+    const end = start + wall.rect[along === 'x' ? 'w' : 'd'];
+    const inside = (unit: EquipmentInstance) => unit.position[along] >= start && unit.position[along] <= end &&
+      (low ? unit.position[normal] < edge : unit.position[normal] > edge);
+    if (project.equipment.some(unit => unit.hallId === hall.id && unit.meta?.airReturn === 'room-top' && inside(unit) &&
+      findCatalogItem(unit.catalogId)?.category === 'crah')) continue;
+    const bank = units.filter(inside)
+      .sort((a, b) => a.position[along] - b.position[along]);
+    if (!bank.length) continue;
+    // Reserve a return-air layer above the terminal and keep the tray/header layers below it.
+    const elevation = hall.clearHeight - model.dims.h - .6;
+    if (elevation < Math.max(...bank.map(unit =>
+      (unit.elevation ?? 0) + findCatalogItem(unit.catalogId)!.dims.h)) + .5 || end - start < model.dims.w + .2 ||
+      Math.abs(edge - (low ? 0 : outer)) < model.dims.d + .65) {
+      throw new Error('The enclosed CDU bank has insufficient room for its independent air handlers.');
+    }
+    const cdusPerHandler = Math.floor(maxAirflow / airflowPerCduM3s);
+    const count = Math.ceil(bank.length / cdusPerHandler);
+    for (let i = 0; i < count; i++) {
+      const group = bank.slice(Math.floor(i * bank.length / count), Math.floor((i + 1) * bank.length / count));
+      const midpoint = (group[0].position[along] + group.at(-1)!.position[along]) / 2;
+      const clearance = model.dims.w / 2 + .1;
+      const station = Math.max(start + clearance, Math.min(end - clearance, midpoint));
+      const setback = model.dims.d / 2 + .15;
+      const position = along === 'x' ? { x: station, y: low ? setback : outer - setback }
+        : { x: low ? setback : outer - setback, y: station };
+      const rotationDeg = normal === 'x' ? low ? 270 : 90 : low ? 0 : 180;
+      const tag = `MG-${low ? 'A' : 'B'}-AC${i + 1}`;
+      project.equipment.push({
+        id: `${wall.id}:air:${i + 1}`, hallId: hall.id, tag, catalogId: model.id, position,
+        rotationDeg, elevation: round6(elevation),
+        meta: { mechanicalGalleryAir: true, galleryAirZone: wall.id, airReturn: 'room-top',
+          supplyAirflowM3s: group.length * airflowPerCduM3s },
+      });
+      for (const unit of group) unit.meta = { ...unit.meta, galleryAirZone: wall.id };
+    }
+  }
 }
 
 /** Close existing divider bands against the shell while preserving their door positions. */

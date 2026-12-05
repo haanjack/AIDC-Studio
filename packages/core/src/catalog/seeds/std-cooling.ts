@@ -358,6 +358,14 @@ const ups = (kw: number, dims: { w: number; d: number; h: number }, weightKg: nu
 
 export const AIR_UPS_BLOCKS: CatalogItem[] = [
   crah(100, { w: 2.5, d: 0.9, h: 1.9 }, 750, 42_000),
+  {
+    ...crah(100, { w: 2.5, d: 0.9, h: .65 }, 350, 42_000),
+    id: 'crah-gallery-100', model: 'Overhead gallery air handler class, 100 kW',
+    name: 'Overhead gallery air handler class (100 kW)',
+    description: 'Planning envelope for a ducted supply and return terminal serving a dedicated CDU-gallery air handler.',
+    notes: 'The compact envelope represents the room-side terminal. The coil, support, chilled water and service access require mechanical design.',
+    meta: { placement: 'overhead' },
+  },
   crah(250, { w: 3.1, d: 1.1, h: 2.4 }, 1_250, 88_000),
   crah(400, { w: 3.1, d: 1.2, h: 2.4 }, 1_700, 128_000),
   fanWall(300, 2.0, 1_400, 88_000),

@@ -374,7 +374,7 @@ export class ThermalSolver {
         this.setFaces(rk.exhaust, sEx * rk.exhaust.sign, tEx);
         if (sIn > maxSpeed) maxSpeed = sIn;
         if (sEx > maxSpeed) maxSpeed = sEx;
-        demand += q;
+        if (!rk.galleryAir) demand += q;
       } else if (hasFaces) {
         this.setFaces(rk.inlet, 0, tIn);
         this.setFaces(rk.exhaust, 0, tIn);
@@ -382,25 +382,33 @@ export class ThermalSolver {
     }
     const nC = c.coolers.length;
     let totalSupplyFaces = 0;
-    for (const o of c.coolers) totalSupplyFaces += o.supply.faces.length;
+    // Independent gallery returns recirculate their own air. Adding a gallery
+    // terminal must not reduce the commissioned airflow of the IT room.
+    let roomCoolerCount = 0;
+    for (const o of c.coolers) if (!o.galleryAir) {
+      roomCoolerCount++;
+      totalSupplyFaces += o.supply.faces.length;
+    }
     const ratio = c.options.coolerAirflowRatio ?? 1.1;
     // T4: with in-row coolers in the mix the demand is shared by rated airflow (room-only cases keep equal shares)
     let weighted = false;
     let capSum = 0;
     for (const o of c.coolers) {
+      if (o.galleryAir) continue;
       if (o.kind === 'in-row') weighted = true;
       if (!o.virtual) capSum += o.maxAirflowM3s;
     }
     for (let k = 0; k < nC; k++) {
       const co = c.coolers[k];
       const cap = co.maxAirflowM3s;
-      let target = weighted && capSum > 0 ? (ratio * demand * cap) / capSum : (ratio * demand) / Math.max(1, nC);
+      let target = weighted && capSum > 0 ? (ratio * demand * cap) / capSum : (ratio * demand) / Math.max(1, roomCoolerCount);
       if (co.virtual) {
         target = totalSupplyFaces > 0 ? (ratio * demand * co.supply.faces.length) / totalSupplyFaces : 0;
       } else if (cap > 0) {
         target = Math.min(cap, Math.max(0.15 * cap, target));
       }
-      if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
+      if (co.galleryAir) target = Math.min(cap, co.supplyAirflowM3s ?? cap);
+      else if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
       const q = first ? target : this.coolQ[k] + 0.2 * (target - this.coolQ[k]);
       this.coolQ[k] = q;
       let tRet = this.coolTret[k];

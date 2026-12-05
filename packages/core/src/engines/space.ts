@@ -5,7 +5,8 @@ import { type Ctx, IT_LOAD_CATEGORIES, type Placed, RACK_CATEGORIES } from './co
 
 /** Floor-standing equipment (switches live inside racks). */
 export function floorItems(items: readonly Placed[]): Placed[] {
-  return items.filter((p) => p.item.category !== 'switch');
+  return items.filter((p) => p.item.category !== 'switch' &&
+    !(p.e.meta?.mechanicalGalleryAir === true && (p.e.elevation ?? 0) > 0));
 }
 
 /** Service clearance zones (front / rear / sides) as separate rects, excluding the footprint. */

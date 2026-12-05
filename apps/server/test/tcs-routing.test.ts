@@ -171,6 +171,33 @@ describe('hall cooling routing', () => {
     }
   });
 
+  it.each(['shared-header', 'header-hose'] as const)(
+    'keeps the in-hall Helios return row headers at the cross-header elevation in %s mode',
+    mode => {
+      const project = createGpuExampleProject('helios-mi455x', 216);
+      const [hall] = project.halls;
+      hall.tcsRouting = { mode, rackCdus: {} };
+      const prepared = prepareHydraulics(project, hall.id);
+      const returns = prepared.network.runs.filter(run => run.system === 'tcs-return');
+      const rows = returns.filter(run => run.part === 'row');
+      const links = returns.filter(run => run.part === 'link');
+      const cross = returns.find(run => run.part === 'cross')!;
+      const elevation = cross.points[0].z;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(links.length).toBeGreaterThan(0);
+      for (const run of [...rows, ...links]) {
+        expect(run.points.every(point => point.z === elevation)).toBe(true);
+      }
+      for (const branch of returns.filter(run => run.kind === 'branch')) {
+        expect(branch.points[0].z).toBe(elevation);
+        expect(branch.points.at(-1)!.z).toBeLessThan(elevation);
+      }
+      const result = evaluateHydraulics(project, prepared);
+      expect(result.converged).toBe(true);
+      expect(result.racks.every(rack => rack.flowLpm >= rack.requiredFlowLpm)).toBe(true);
+    },
+  );
+
   it('keeps hoses independent when two racks share one assigned CDU', () => {
     const { project, hall, aRack, bRack, aCdu } = sample();
     hall.tcsRouting!.rackCdus[bRack.id] = aCdu.id;
