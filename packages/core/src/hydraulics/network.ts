@@ -28,7 +28,8 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
  const hall=project.halls.find(h=>h.id===hallId);if(!hall)throw new Error('Unknown hydraulic hall');
  const equipment=project.equipment.filter(e=>e.hallId===hallId),rows=rowGroupsFromEquipment(hallId,equipment),fluid=hydraulicFluid(settings);
  const base=buildHallPipes(project,hall,rows);
- const network=hall.tcsRouting?.mode==='direct-hose'?planRackCoolantNetwork(project,undefined,base):base;
+ const hoseMode = hall.tcsRouting?.mode === 'direct-hose' || hall.tcsRouting?.mode === 'header-hose';
+ const network = hoseMode ? planRackCoolantNetwork(project,undefined,base) : base;
  if(network.rackConnections?.length){
   const handoffs=new Map(network.rackConnections.map(connection=>[connection.branchRunId,connection.points.slice(1)]));
   for(const run of network.runs)if(run.medium==='hose'&&handoffs.has(run.id))run.points=[...run.points,...handoffs.get(run.id)!];
@@ -41,6 +42,8 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
  const sharedRuns=network.runs.filter(run=>run.medium!=='hose');
  const hoseGroup=(run:PipeNetwork['runs'][number])=>JSON.stringify([group(run),run.id]);
  for(const run of sharedRuns)for(const p of run.points)node(p,group(run),run.system);
+ // Register flexible branch takeoffs before subdividing the shared header spans.
+ for(const run of network.runs)if(run.medium==='hose'&&!run.cduPort)node(run.points[0],group(run),run.system);
  const grouped=new Map<string,number[]>();nodeGroup.forEach((g,i)=>grouped.set(g,[...(grouped.get(g)??[]),i]));
  const duplicate=new Map<string,HydraulicEdge>();
  for(const run of sharedRuns){
@@ -97,7 +100,7 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
   }else if(item.category==='cdu'&&parent.has(e.id)){
    const ports=cduWorldPorts(e,item.dims,item.cdu?.pipeConnections),sPort=ports.find(p=>p.id==='tcs-supply')!,rPort=ports.find(p=>p.id==='tcs-return')!;
    const connectedAt=(port:typeof sPort)=>network.runs.some(run=>
-    (run.medium==='hose'?run.cduIds[0]===e.id:(run.kind==='riser'||run.kind==='drop')&&run.equipmentId===e.id)&&
+    (run.cduPort?run.cduIds[0]===e.id:(run.kind==='riser'||run.kind==='drop')&&run.equipmentId===e.id)&&
     run.system===port.id&&length(run.cduPort??run.points[0],port.tip)<1e-5);
    const blocked=!connectedAt(sPort)||!connectedAt(rPort);
    const nominalFlow=item.capacity?.liquidFlowLpm??(item.cdu?.ratedKW??item.capacity?.coolingKW??1000)*1.5,head=item.cdu?.availableDpKPa??100;

@@ -1,9 +1,14 @@
-import type {CatalogItem,Vec3} from '../model/types.ts';
+import type {CatalogItem,Dims,Vec3} from '../model/types.ts';
 import type {RackDevice} from './rackPortPanel.ts';
 import {rackDevicePortPanel} from './rackPortPanel.ts';
 import {hybridGpuCoolantPorts,rackCoolantSocket,type CoolantCircuit} from './serverChassis.ts';
 
 export const COOLANT_EXTERIOR = {hoseRadiusM:.0055,mateLengthM:.026,manifoldRadiusM:.012} as const;
+
+/** Supply and return inlet coordinates on the modeled Helios rear manifolds. */
+export function heliosManifoldInlet(dims: Dims, circuit: CoolantCircuit): Vec3 {
+  return { x: (circuit === 'supply' ? -1 : 1) * (dims.w / 2 - .069), y: .113 - dims.d / 2, z: dims.h - .041 };
+}
 
 /** Representative rack-local exterior only. It does not add flow, pressure, DN, BOM items or upstream connectivity. */
 export function rackCoolantExterior(item:CatalogItem,devices:readonly RackDevice[],lookup:(id:string)=>CatalogItem|undefined) {

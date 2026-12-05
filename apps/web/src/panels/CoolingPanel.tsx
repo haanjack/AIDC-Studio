@@ -215,9 +215,10 @@ function TcsRoutingSection({ hall }: { hall: Hall }) {
       <SelectField label={t('cooling.routing.mode')} value={mode}
         options={[
           { value: 'shared-header', label: t('cooling.routing.shared') },
+          { value: 'header-hose', label: t('cooling.routing.headerHose') },
           { value: 'direct-hose', label: t('cooling.routing.direct') },
         ]} onChange={changeMode} />
-      <p className="hint">{t(mode === 'direct-hose' ? 'cooling.routing.directHint' : 'cooling.routing.sharedHint')}</p>
+      <p className="hint">{t({ 'shared-header': 'cooling.routing.sharedHint', 'header-hose': 'cooling.routing.headerHoseHint', 'direct-hose': 'cooling.routing.directHint' }[mode])}</p>
       {mode === 'direct-hose' && (racks.length === 0 ? <p className="hint">{t('cooling.routing.noRacks')}</p> :
         <DataTable rows={racks} rowKey={rack => rack.id} columns={[
           { key: 'rack', header: t('cooling.routing.rack'), render: rack => rack.tag },

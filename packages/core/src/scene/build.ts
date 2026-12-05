@@ -442,7 +442,7 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
   }
 
   // ── shell ──
-  const sleeves=pipes.runs.filter(run=>run.id.includes(':gallery-feed')).flatMap(run=>run.points.slice(1).map((b,i)=>
+  const sleeves=pipes.runs.filter(run=>run.medium==='hose'||run.id.includes(':gallery-feed')).flatMap(run=>run.points.slice(1).map((b,i)=>
     ({a:run.points[i],b,clearance:pipeOdM(run.dnMM)/2+TCS_PIPE_CLEARANCE_M.value})));
   prims.push(...shellPrims(hall, project, sleeves));
 

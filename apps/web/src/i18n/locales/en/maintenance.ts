@@ -68,6 +68,7 @@ export default {
   'maintenance.returnLimit': 'Rack coolant return limit',
   'maintenance.load': 'Affected-loop IT load during outage',
   'maintenance.inputsHint': 'Coolant volume and the return limit are example values. Adjust them using the design or measurements.',
+  'maintenance.directCircuitHint': 'A direct hose supplies its rack from the assigned CDU. Stopping that CDU stops circulation to those racks until it restarts.',
   'maintenance.run': 'Run rehearsal',
   'maintenance.running': 'Running rehearsal…',
   'maintenance.cancel': 'Cancel',

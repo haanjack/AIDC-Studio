@@ -23,14 +23,17 @@
 // radius + 0.02 m (rows.ts clipPolyline), so no pipe enters a column (a cut run keeps its flow; parts get a `-k` suffix).
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { footprintRect, rectsOverlap, round6 } from '../model/geometry.ts';
-import type { Containment, EquipmentInstance, Hall, HallVerticals, PipeFitting, PipeNetwork, PipeRun, Project, RowGroup, TcsRoutePlan, Vec3 } from '../model/types.ts';
+import type { Containment, EquipmentInstance, Hall, HallVerticals, LayoutReservation, PipeFitting, PipeNetwork, PipeRun, Project, RowGroup, TcsRoutePlan, Vec3 } from '../model/types.ts';
 import { resolveVerticals } from '../scene/datums.ts';
 import { blockingKeepouts, buildBusways, clipPolyline, RACK_CATEGORIES_FOR_ROWS } from './rows.ts';
 import {cduWorldPorts} from './cduPorts.ts';
 import {fallbackTrays} from './fallbackTrays.ts';
-import {shellPrims} from '../scene/shell.ts';
+import {keepoutDoor,shellPrims} from '../scene/shell.ts';
 import {bridgeGalleryLeg,clearsGalleryObstacles,flatGalleryHeights,galleryObstacles,singleRiseGalleryPaths} from './galleryElevation.ts';
 import {mergeSharedRowHeaders} from './sharedRowHeaders.ts';
+import {galleryDoor,galleryPipeOpening} from './galleryEnclosure.ts';
+import {bundleGalleryHoses,type GalleryHose} from './galleryHoses.ts';
+import { heliosManifoldInlet } from './rackCoolantExterior.ts';
 
 export interface PipeSourcedValue {
   value: number;
@@ -163,7 +166,7 @@ function roundHoseBends(vertices: Vec3[]): Vec3[] {
 
 /** Find an overhead planning route without returning a line clipped short of either fitting. */
 function directHosePath(hall: Hall, source: Vec3, target: Vec3, z: number, radius: number,
-  axis: RowGroup['axis']): Vec3[] | undefined {
+  axis: RowGroup['axis'], walls: readonly LayoutReservation[]): Vec3[] | undefined {
   const margin = radius + TCS_PIPE_CLEARANCE_M.value;
   if (z < target.z || Math.max(z, source.z) + margin > hall.clearHeight) return;
   const rect = { x: margin, y: margin, w: hall.width - 2 * margin, d: hall.depth - 2 * margin };
@@ -173,7 +176,8 @@ function directHosePath(hall: Hall, source: Vec3, target: Vec3, z: number, radiu
   const routed = (bends: Vec3[]): Vec3[] | undefined => {
     const clipped = clipPolyline(roundHoseBends([source, a, ...bends, b, target]), rect, blockers);
     if (clipped.length !== 1 || distance3(source, clipped[0][0]) > 1e-5 || distance3(target, clipped[0].at(-1)!) > 1e-5) return;
-    return [source, ...clipped[0].slice(1, -1), target];
+    const path = [source, ...clipped[0].slice(1, -1), target];
+    return clearsHoseWalls(hall,path,margin,walls) ? path : undefined;
   };
   const cross = axis === 'x' ? 'y' : 'x';
   const run = target[axis] - source[axis];
@@ -197,6 +201,27 @@ function directHosePath(hall: Hall, source: Vec3, target: Vec3, z: number, radiu
     bestLength = length;
   }
   return best;
+}
+
+function clearsHoseWalls(hall: Hall, path: Vec3[], margin: number, walls: readonly LayoutReservation[]): boolean {
+  for (const wall of walls) {
+    const { x, y, w, d } = wall.rect;
+    const height = Math.min(hall.clearHeight, wall.dividerHeightM ?? hall.clearHeight);
+    const bounds = { x: x - margin, y: y - margin, w: w + margin * 2, d: d + margin * 2 };
+    const door = wall.galleryBoundary === 'front' ? galleryDoor(hall, wall) : undefined;
+    const doorOpening = door ? {
+      lo: door.rect[wall.axis], hi: door.rect[wall.axis] + door.rect[wall.axis === 'x' ? 'w' : 'd'],
+      bottom: 0, top: keepoutDoor(door).clearHeightM,
+    } : undefined;
+    const blocked = path.slice(1).some((end, index) => {
+      const start = path[index];
+      if (Math.min(start.z, end.z) - margin >= height) return false;
+      return clipPolyline([start, end], bounds, []).length > 0 && (wall.galleryBoundary !== 'front' ||
+        !galleryPipeOpening(wall.axis, wall.rect, height, start, end, margin, doorOpening));
+    });
+    if (blocked) return false;
+  }
+  return true;
 }
 
 interface RowPlan {
@@ -270,7 +295,8 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   const tiers = resolveVerticals(hall, rackH || undefined, verticals).tiers;
   const route=hall.tcsZoneRouting;
   const singleTransition=route?.feedProfile==='single-transition';
-  const hasLocalElevation=!!(singleTransition||route?.elevation||route?.zoneElevations||route?.straightFeed||route?.zones);
+  const hasLocalElevation=hall.tcsRouting?.mode!=='direct-hose'
+    && !!(singleTransition||route?.elevation||route?.zoneElevations||route?.straightFeed||route?.zones);
   const obstacles=hasLocalElevation?hallGalleryObstacles(hall,rows,[...eqById.values()],
     opts.containments??[],opts.services??{}):[];
   const floorEquipment=hasLocalElevation?[...eqById.values()].flatMap(unit=>{
@@ -305,6 +331,8 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   const flangeAllowance = vendorFlanges && !verticals?.tiers?.length ? TCS_CDU_FLANGE_TIER_ALLOWANCE_M : 0;
   const zS = round6(standardPipeZ + flangeAllowance);
   if (hall.tcsRouting?.mode === 'direct-hose') {
+    const walls = (opts.services?.reservations ?? []).filter(wall => wall.hallId === hall.id
+      && wall.kind === 'room-partition' && wall.galleryBoundary);
     const assigned = new Map(cdus.filter(cdu => cdu.hallId === hall.id).map(cdu => [cdu.id, cdu]));
     const rackCdu = (rack: LiquidRack) => assigned.get(hall.tcsRouting?.rackCdus?.[rack.e.id] ?? '');
     const served = new Map<string, LiquidRack[]>();
@@ -316,6 +344,8 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
       served.set(cdu.id, group);
     }
     const hoseLanes = new Map<string, { index: number; count: number; spacing: number; rackTop: number }>();
+    const galleryHoses = new Map<string, GalleryHose>();
+    const rackBranches: PipeRun[][] = [];
     for (const [cduId, group] of served) {
       const cdu = assigned.get(cduId)!;
       const position = cdu.position;
@@ -366,9 +396,29 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
           crossCenter + rear * column, roofZ);
         const level = Math.max(zS, track.rackTop + .12, roofZ + .18);
         const routingHeight = level + (tier + (supply ? .5 : 2.5)) * track.spacing;
-        const points = directHosePath(hall, start, end, routingHeight, radius, axis);
-        if (!points) return [];
         const id = `tcs-${supply ? 'S' : 'R'}:${safe(rack.e.tag || rack.e.id)}:hose:${rack.e.id}`;
+        const wall = walls.find(wall => {
+          if (wall.galleryBoundary !== 'front') return false;
+          const normal = wall.axis === 'x' ? 'y' : 'x';
+          const lo = wall.rect[normal], hi = lo + wall.rect[normal === 'x' ? 'w' : 'd'];
+          return Math.min(cdu.position[normal], end[normal]) < lo && Math.max(cdu.position[normal], end[normal]) > hi;
+        });
+        let points: Vec3[] | undefined;
+        if (wall) {
+          const along = wall.axis, normal = along === 'x' ? 'y' : 'x';
+          const facing = Math.sign(end[normal] - cdu.position[normal]);
+          const pitch = track.spacing + .006;
+          const width = (2 * track.count - 1) * pitch + 2 * roofMargin;
+          const [lo, hi] = footAlong(cdu, along)!;
+          if (width > hi - lo) return [];
+          const index = (supply ? 0 : track.count) + track.index;
+          const [normalMin, normalMax] = footAlong(cdu, normal)!;
+          const outlet = V(along,cdu.position[along] + (index - track.count + .5) * pitch,
+            facing > 0 ? normalMax - roofMargin : normalMin + roofMargin,roofZ);
+          galleryHoses.set(id,{ id, wall, start:outlet, end, radius });
+          points = [outlet,end];
+        } else points = directHosePath(hall, start, end, routingHeight, radius, axis, walls);
+        if (!points) return [];
         const run: PipeRun = {
           id, hallId: hall.id, equipmentId: rack.e.id, system, kind: 'branch', medium: 'hose',
           points, dnMM, cduPort: port.tip, cduIds: [cdu.id], rowId: plan.row.id, podId: plan.row.podId, loopId: cdu.id, flowLpm: rack.flow,
@@ -376,11 +426,24 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         return [run];
       });
       // A rack with only one viable leg cannot circulate coolant.
-      if (proposed.length !== 2) continue;
+      if (proposed.length === 2) rackBranches.push(proposed);
+      else for (const run of proposed) galleryHoses.delete(run.id);
+    }
+    const bundled = bundleGalleryHoses(hall, [...galleryHoses.values()], Math.max(zS, rackH + .30), TCS_PIPE_CLEARANCE_M.value,
+      roundHoseBends, (hose,path) => {
+        const margin = hose.radius + TCS_PIPE_CLEARANCE_M.value;
+        const bbox = {x:margin,y:margin,w:hall.width-2*margin,d:hall.depth-2*margin};
+        const clipped = clipPolyline(path,bbox,blockingKeepouts(hall.keepouts,margin));
+        return clipped.length === 1 && distance3(path[0],clipped[0][0]) < 1e-5 &&
+          distance3(path.at(-1)!,clipped[0].at(-1)!) < 1e-5 && clearsHoseWalls(hall,path,margin,walls);
+      });
+    for (const proposed of rackBranches) {
+      if (proposed.some(run=>galleryHoses.has(run.id)&&!bundled.has(run.id))) continue;
       for (const run of proposed) {
+        run.points=bundled.get(run.id)??run.points;
         runs.push(run);
-        fittings.push({ id: `iv:${run.id}`, kind: 'isolation-valve', at: run.points.at(-1)!, equipmentId: rack.e.id, runId: run.id });
-        fittings.push({ id: `qd:${run.id}`, kind: 'hose-coupling', at: run.points[0], equipmentId: cdu.id, runId: run.id });
+        fittings.push({ id: `iv:${run.id}`, kind: 'isolation-valve', at: run.points.at(-1)!, equipmentId: run.equipmentId, runId: run.id });
+        fittings.push({ id: `qd:${run.id}`, kind: 'hose-coupling', at: run.points[0], equipmentId: run.cduIds[0], runId: run.id });
       }
     }
     return { hallId: hall.id, runs, fittings };
@@ -636,15 +699,30 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
           fittings.push({ id: `iv:${rid}:L${gi + 1}-${gi + 2}:S`, kind: 'isolation-valve', at: V(axis, endA, p.cS, supplyZ), runId: `tcs-S:${rid}:row${suffix}` });
           fittings.push({ id: `iv:${rid}:L${gi + 1}-${gi + 2}:R`, kind: 'isolation-valve', at: V(axis, endA, p.cR, zRow), runId: `tcs-R:${rid}:row${suffix}` });
         }
+        const branchMedium = hall.tcsRouting?.mode === 'header-hose' ? { medium: 'hose' as const } : {};
         for (const r of g.racks) {
           const tag = safe(r.e.tag || r.e.id);
           const bdn = diameter(r.flow);
-          const bb = { hallId: hall.id, equipmentId:r.e.id, cduIds, rowId: row.id, podId, loopId, flowLpm: r.flow, dnMM: bdn, kind: 'branch' as const };
+          const bb = { ...branchMedium, hallId: hall.id, equipmentId:r.e.id, cduIds, rowId: row.id, podId, loopId, flowLpm: r.flow, dnMM: bdn, kind: 'branch' as const };
           const zTop = r.top + 0.05;
-          runs.push({ ...bb, id: `tcs-S:${tag}:branch`, system: 'tcs-supply', points: [V(axis, r.a, p.cS, supplyZ), V(axis, r.a, p.cS, zTop)] });
+          const model = branchMedium.medium ? findCatalogItem(r.e.catalogId) : undefined;
+          const branchPoints = (tap: Vec3, circuit: 'supply' | 'return') => {
+            if (model?.asset?.parametricDetail !== 'helios-rack') return [tap, { ...tap, z: zTop }];
+            const inlet = heliosManifoldInlet(model.dims, circuit);
+            const angle = r.e.rotationDeg * Math.PI / 180;
+            const target = {
+              x: r.e.position.x + Math.cos(angle) * inlet.x - Math.sin(angle) * inlet.y,
+              y: r.e.position.y + Math.sin(angle) * inlet.x + Math.cos(angle) * inlet.y,
+              z: (r.e.elevation ?? 0) + inlet.z,
+            };
+            const shoulder = r.top + pipeOdM(bdn) / 2 + TCS_PIPE_CLEARANCE_M.value;
+            const turn = V(axis, target[axis], tap[axis === 'x' ? 'y' : 'x'], shoulder);
+            return roundHoseBends([tap, { ...tap, z: shoulder }, turn, { ...target, z: shoulder }, target]);
+          };
+          runs.push({ ...bb, id: `tcs-S:${tag}:branch`, system: 'tcs-supply', points: branchPoints(V(axis, r.a, p.cS, supplyZ), 'supply') });
           // stacked: the return branch drops beside the supply header (along the row), inside the rack footprint
           const aR = returnTap(r);
-          runs.push({ ...bb, id: `tcs-R:${tag}:branch`, system: 'tcs-return', points: [V(axis, aR, p.cR, zRow), V(axis, aR, p.cR, zTop)] });
+          runs.push({ ...bb, id: `tcs-R:${tag}:branch`, system: 'tcs-return', points: branchPoints(V(axis, aR, p.cR, zRow), 'return') });
           const zIv = Math.max(zTop + 0.02, supplyZ - 0.15);
           fittings.push({ id: `iv:${tag}:S`, kind: 'isolation-valve', at: V(axis, r.a, p.cS, zIv), equipmentId: r.e.id, runId: `tcs-S:${tag}:branch` });
           fittings.push({ id: `iv:${tag}:R`, kind: 'isolation-valve', at: V(axis, aR, p.cR, zIv), equipmentId: r.e.id, runId: `tcs-R:${tag}:branch` });

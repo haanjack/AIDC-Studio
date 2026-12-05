@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Line3, Plane, Vector3 } from 'three';
 import {
   analyzeProject, buildHallPrims, cduWorldPorts, createGpuExampleProject, duplicateHall,
-  evaluateHydraulics, findCatalogItem, pipeOdM, prepareHydraulics, rehearseCduOutage, type PipeRun,
+  estimateTrayThermals, evaluateHydraulics, EXAMPLE_TRAY_THERMAL_ASSUMPTIONS, findCatalogItem, heliosManifoldInlet, pipeOdM, prepareHydraulics, rehearseCduOutage, type PipeRun,
 } from '../../../packages/core/src/index.ts';
 
 function sample() {
@@ -16,14 +16,14 @@ function sample() {
   return { project, hall, aRack, bRack, aCdu, bCdu };
 }
 
-function expectSeparatedHoses(hoses: PipeRun[]) {
+function expectSeparatedHoses(hoses: PipeRun[], minGapM = 0) {
   const segments = hoses.map(hose => {
     const points = hose.points.map(point => new Vector3(point.x, point.y, point.z));
     return points.slice(1).map((point, index) => new Line3(points[index], point));
   });
   const a = new Vector3(), b = new Vector3();
   for (const [i, hose] of hoses.entries()) for (let j = i + 1; j < hoses.length; j++) {
-    const clearance = (pipeOdM(hose.dnMM) + pipeOdM(hoses[j].dnMM)) / 2;
+    const clearance = (pipeOdM(hose.dnMM) + pipeOdM(hoses[j].dnMM)) / 2 + minGapM - 1e-7;
     const overlap = segments[i].some(p => segments[j].some(q => p.distanceSqToLine3(q, a, b) < clearance ** 2));
     expect(overlap, `${hose.id} / ${hoses[j].id}`).toBe(false);
   }
@@ -70,10 +70,46 @@ describe('hall cooling routing', () => {
     expect(a.recoveredFlowLpm).toBeCloseTo(a.normalFlowLpm);
     expect(b.onSelectedLoop).toBe(false);
     expect(b.outageFlowLpm).toBeCloseTo(b.normalFlowLpm);
+    expect(run.trayThermalRacks.map(rack => rack.id)).toEqual([aRack.id]);
+    const trays = estimateTrayThermals(run.trayThermalRacks[0], EXAMPLE_TRAY_THERMAL_ASSUMPTIONS);
+    expect(trays.length).toBeGreaterThan(0);
+    expect(trays.every(tray => tray.minimumFlowLpm === 0 && tray.thermal === null)).toBe(true);
+    expect(trays.every(tray => tray.flowPoints.some(point => point.second === input.outageSec && point.flowLpm > 0))).toBe(true);
     expect(() => rehearseCduOutage(project, { ...input, reserveCduId: bCdu.id })).toThrow('maintenance-reserve');
     hall.tcsRouting!.mode = 'shared-header';
     const shared = rehearseCduOutage(project, input);
     expect(shared.racks.every(rack => rack.onSelectedLoop && rack.outageFlowLpm > 0)).toBe(true);
+  });
+
+  it('uses actual hose crossings to sleeve a mechanical gallery divider', () => {
+    const { project, hall, aRack, bRack, aCdu } = sample();
+    hall.tcsRouting!.rackCdus = { [aRack.id]: aCdu.id, [bRack.id]: aCdu.id };
+    aCdu.position.y = 2;
+    const id = `cdu-gallery-wall:${hall.id}:0:front`;
+    const wall = {
+      id, hallId: hall.id, kind: 'room-partition', axis: 'x', rect: { x: 0, y: 3.7, w: hall.width, d: 0.2 },
+      galleryBoundary: 'front', dividerHeightM: hall.clearHeight, positions: 0, zone: 'separate-room',
+    } satisfies NonNullable<typeof project.reservations>[number];
+    project.reservations = [wall];
+    const scene = buildHallPrims(project, null, { hallId: hall.id });
+    const hoses = scene.pipes!.runs.filter(run => run.medium === 'hose');
+    expect(hoses).toHaveLength(4);
+    expectSeparatedHoses(hoses, .02);
+    const launchXs = [...hoses].sort((a, b) => a.points[0].x - b.points[0].x);
+    expect(launchXs.map(hose => hose.system)).toEqual(['tcs-supply', 'tcs-supply', 'tcs-return', 'tcs-return']);
+    const panels = scene.prims.filter(prim => prim.refId === id && prim.emitter === 'partition');
+    expect(panels.length).toBeGreaterThan(1);
+    for (const hose of hoses) {
+      const j = hose.points.findIndex(point => point.y > 3.9);
+      const start = hose.points[j - 1], end = hose.points[j];
+      expect(start.y).toBeLessThan(3.7);
+      expect(start.x).toBeCloseTo(end.x, 6);
+      expect(start.z).toBeCloseTo(end.z, 6);
+      expect(panels.some(panel => panel.a.x < start.x && panel.b.x > start.x
+        && panel.a.z < start.z && panel.b.z > start.z)).toBe(false);
+    }
+    project.reservations = [{ ...wall, galleryBoundary: 'end' }];
+    expect(prepareHydraulics(project, hall.id).network.runs).toHaveLength(0);
   });
 
   it('keeps missing assignments isolated and remaps valid assignments on hall duplication', () => {
@@ -88,6 +124,51 @@ describe('hall cooling routing', () => {
     const clonedRack = copied.project.equipment.find(item => item.hallId === copied.hallId && item.tag === aRack.tag)!;
     const clonedCdu = copied.project.equipment.find(item => item.hallId === copied.hallId && item.tag === aCdu.tag)!;
     expect(copiedHall.tcsRouting?.rackCdus).toEqual({ [clonedRack.id]: clonedCdu.id });
+  });
+
+  it('feeds individual rack hoses from the shared header and keeps the remaining CDU connected during an outage', () => {
+    const { project, hall, aCdu } = sample();
+    hall.tcsRouting = { mode: 'header-hose', rackCdus: {} };
+    const prepared = prepareHydraulics(project, hall.id);
+    const scene = buildHallPrims(project, analyzeProject(project), { hallId: hall.id });
+    const hoses = prepared.network.runs.filter(run => run.medium === 'hose');
+    expect(hoses).toHaveLength(4);
+    for (const hose of hoses) {
+      expect(hose.cduPort).toBeUndefined();
+      const drawn = scene.pipes!.runs.find(run => run.id === hose.id)!;
+      expect(hose.points.slice(0, drawn.points.length)).toEqual(drawn.points);
+      const branchStart = prepared.graph.edges.find(edge => edge.runIds?.includes(hose.id))!.from;
+      expect(prepared.graph.edges.some(edge => edge.runIds?.some(id => id.endsWith(':row')) &&
+        (edge.to === branchStart || edge.from === branchStart))).toBe(true);
+    }
+    expect(evaluateHydraulics(project, prepared).racks.every(rack => rack.flowLpm > 0)).toBe(true);
+    const rehearsal = rehearseCduOutage(project, { hallId: hall.id, cduId: aCdu.id, beforeSec: 20,
+      outageSec: 90, recoverySec: 60, coolantLitersPerRack: 120, returnLimitC: 55, outageLoadPct: 100, jobs: [] });
+    expect(rehearsal.racks.every(rack => rack.onSelectedLoop && rack.outageFlowLpm > 0)).toBe(true);
+  });
+
+  it('lands Helios header hoses on the two modeled rear manifold inlets', () => {
+    const project = createGpuExampleProject('helios-mi455x', 216);
+    const [hall] = project.halls;
+    hall.tcsRouting = { mode: 'header-hose', rackCdus: {} };
+    const { network } = prepareHydraulics(project, hall.id);
+    const hoses = network.runs.filter(run => run.medium === 'hose');
+    expect(hoses).toHaveLength(6);
+    for (const rackId of new Set(hoses.map(hose => hose.equipmentId))) {
+      expectSeparatedHoses(hoses.filter(hose => hose.equipmentId === rackId), .02);
+    }
+    for (const hose of hoses) {
+      const rack = project.equipment.find(item => item.id === hose.equipmentId)!;
+      const model = findCatalogItem(rack.catalogId)!;
+      const angle = rack.rotationDeg * Math.PI / 180;
+      const circuit = hose.system === 'tcs-supply' ? 'supply' : 'return';
+      const local = heliosManifoldInlet(model.dims, circuit);
+      expect(hose.points.at(-1)).toEqual({
+        x: rack.position.x + Math.cos(angle) * local.x - Math.sin(angle) * local.y,
+        y: rack.position.y + Math.sin(angle) * local.x + Math.cos(angle) * local.y,
+        z: (rack.elevation ?? 0) + local.z,
+      });
+    }
   });
 
   it('keeps hoses independent when two racks share one assigned CDU', () => {

@@ -68,6 +68,7 @@ export default {
   'maintenance.returnLimit': '랙 환수온도 한계',
   'maintenance.load': '영향 회로의 정지 중 IT 부하율',
   'maintenance.inputsHint': '냉각수량과 환수온도 한계는 예시값입니다. 설계 자료나 실측값으로 조정하세요.',
+  'maintenance.directCircuitHint': '개별 호스는 지정한 CDU에서 랙으로 냉각수를 보냅니다. 해당 CDU가 정지하면 연결된 랙은 재기동할 때까지 순환이 멈춥니다.',
   'maintenance.run': '리허설 실행',
   'maintenance.running': '리허설 계산 중…',
   'maintenance.cancel': '취소',

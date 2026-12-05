@@ -547,7 +547,7 @@ export interface Hall {
   cduPumpRamp?: CduPumpRamp;
   /** Optional technology cooling circuit for this hall. Existing halls use a shared header. */
   tcsRouting?: {
-    mode: 'shared-header' | 'direct-hose';
+    mode: 'shared-header' | 'header-hose' | 'direct-hose';
     /** Equipment IDs for installed racks and their assigned CDU. */
     rackCdus: Record<Id, Id>;
   };
@@ -2045,7 +2045,7 @@ export interface PipeRun {
   hallId: Id;
   system: 'tcs-supply' | 'tcs-return';
   kind: 'header' | 'riser' | 'branch' | 'drop';
-  /** A dedicated CDU-to-rack line. */
+  /** A flexible rack branch fed by a shared header or a dedicated CDU. */
   medium?: 'hose';
   /** Hydraulic feed inside the CDU for a hose emerging separately at the cabinet roof. */
   cduPort?: Vec3;

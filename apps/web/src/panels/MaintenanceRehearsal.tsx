@@ -161,6 +161,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
             onChange={value => { invalidate(); setRampOverrides(previous => ({ ...previous, [field.key]: value })); }} />)}
         </div>
         <p className="hint">{t('maintenance.inputsHint')} {reserveId && t('maintenance.reserveHint')}</p>
+        {direct && <p className="hint">{t('maintenance.directCircuitHint')}</p>}
         {!reserveAvailable && <p role="alert" className="hint">{t('maintenance.error.reserve')}</p>}
       </> : <Empty>{t('maintenance.noCdu')}</Empty>}
     </Section>

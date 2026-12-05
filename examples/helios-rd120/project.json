@@ -148,6 +148,10 @@
         "readGBpsPerJob": 4,
         "checkpointWindowS": 60
       },
+      "tcsRouting": {
+        "mode": "header-hose",
+        "rackCdus": {}
+      },
       "tcsZoneRouting": {
         "feedProfile": "single-transition",
         "trunk": "center",
@@ -12651,8 +12655,8 @@
     {
       "id": "reference-hydraulic-basis",
       "section": "cooling",
-      "title": "Parallel CDU operation and pump ramp rehearsal",
-      "body": "All four CDUs run in each zone at 52.42%. The rehearsal isolates the failed CDU and raises only the remaining pumps on that circuit to 61%. Detection delay of 0.5 s and linear ramp time of 2.0 s are modeling assumptions. Adjust them using the commissioned sequence. The model samples steady flow during the ramp."
+      "title": "Shared headers, rack hoses, and parallel CDU operation",
+      "body": "Each zone's shared supply and return headers cross the gallery wall. A short hose pair connects the row headers to each modeled rear rack manifold. All four CDUs run in each zone at 52.42%. The rehearsal isolates the failed CDU and raises only the remaining pumps on that circuit to 61%. Detection delay of 0.5 s and linear ramp time of 2.0 s are modeling assumptions. Adjust them using the commissioned sequence. The model samples steady flow during the ramp."
     }
   ],
   "planning": {

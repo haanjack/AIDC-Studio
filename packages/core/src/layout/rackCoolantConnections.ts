@@ -17,6 +17,7 @@ function collectRackCoolantConnections(project:Project,analysis:ProjectAnalysis|
   const result:RackCoolantConnection[]=[];
   const hall=project.halls.find(h=>h.id===net.hallId);
   if(!hall)return result;
+  const direct = hall.tcsRouting?.mode === 'direct-hose';
   const keepouts=blockingKeepouts(hall.keepouts??[],.032);
   const loads=new Map(analysis?.network.rackLoads?.map(load=>[load.rackId,load]));
   const refsByRack=new Map<string,Set<string>>();
@@ -58,18 +59,18 @@ function collectRackCoolantConnections(project:Project,analysis:ProjectAnalysis|
       const prior=branch.points.at(-2)!,length=Math.hypot(start.x-prior.x,start.y-prior.y,start.z-prior.z);
       if(!Number.isFinite(length)||length<1e-6||![start.x,start.y,start.z,end.x,end.y,end.z].every(Number.isFinite))continue;
       // Complete the horizontal move above the roof before entering its open side gutter.
-      const landing={...end,z:branch.medium==='hose'?start.z:
+      const landing={...end,z:direct ? start.z:
         Math.max((rack.elevation??0)+item.dims.h+(manifold.circuit==='supply'?.015:.17),end.z+.06)};
       // Cross the roof on its centre, then turn across the rear service strip.
       // A diagonal would cut through the network side risers.
       const middle={x:end.x-Math.cos(angle)*manifold.topX,y:end.y-Math.sin(angle)*manifold.topX,z:landing.z};
       const offset=(start.x-rack.position.x)*Math.cos(angle)+(start.y-rack.position.y)*Math.sin(angle);
-      const detour=branch.medium!=='hose'&&manifold.circuit==='return'?.18:0;
+      const detour=!direct && manifold.circuit==='return'?.18:0;
       const behind={x:start.x-Math.sin(angle)*detour,y:start.y+Math.cos(angle)*detour,z:landing.z};
       const back={x:behind.x-Math.cos(angle)*offset,y:behind.y-Math.sin(angle)*offset,z:landing.z};
       // Move the shared return branch clear of the cable collector before raising it.
       // A riser at the branch end would occupy the cable collector's height range.
-      const vertices=branch.medium==='hose'?[start,landing,end]:
+      const vertices=direct ?[start,landing,end]:
         [{...start},...(detour?[{...behind,z:start.z},behind]:[{...start,z:landing.z}]),back,middle,landing,{...end}];
       const distance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
       const mix=(a:Vec3,b:Vec3,t:number):Vec3=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
@@ -129,7 +130,7 @@ export function planRackCoolantNetwork(project:Project,analysis:ProjectAnalysis|
   for(const connection of selected){
     const rack=racks.get(connection.equipmentId)!,angle=rack.rotationDeg*Math.PI/180;
     const branch=branches.get(connection.branchRunId)!;
-    if(branch.medium==='hose')continue;
+    if(branch.cduPort)continue;
     const start=branch.points[0],end=branch.points.at(-1)!;
     const sign=connection.circuit==='supply'?-1:1;
     offsets.set(branch.id,{x:Math.cos(angle)*sign*.045,y:Math.sin(angle)*sign*.045,start,end});

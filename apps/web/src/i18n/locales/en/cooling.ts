@@ -3,6 +3,8 @@ const cooling: Record<string, string> = {
   'cooling.routing.title': 'Hall liquid cooling routing',
   'cooling.routing.mode': 'Piping layout',
   'cooling.routing.shared': 'Shared headers',
+  'cooling.routing.headerHose': 'Shared headers with rack hoses',
+  'cooling.routing.headerHoseHint': 'Supply and return headers run through the server area. Each rack connects to them with a short hose pair.',
   'cooling.routing.direct': 'Dedicated CDU–rack hoses',
   'cooling.routing.sharedHint': 'Racks and CDUs in the same layout group share supply and return headers.',
   'cooling.routing.directHint': 'Each rack has its own supply and return hoses to the assigned CDU. Unassigned racks have zero flow.',

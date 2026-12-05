@@ -3,6 +3,8 @@ const cooling: Record<string, string> = {
   'cooling.routing.title': '홀 수냉 배관',
   'cooling.routing.mode': '배관 방식',
   'cooling.routing.shared': '공용 헤더',
+  'cooling.routing.headerHose': '공용 헤더 + 랙별 분기 호스',
+  'cooling.routing.headerHoseHint': '서버 구역의 공용 공급·환수 헤더에서 각 랙으로 짧은 호스 한 쌍을 연결합니다.',
   'cooling.routing.direct': 'CDU–랙 개별 호스',
   'cooling.routing.sharedHint': '같은 배치 그룹의 랙과 CDU가 공급·환수 헤더를 공유합니다.',
   'cooling.routing.directHint': '각 랙의 공급·환수 호스는 지정한 CDU에 연결됩니다. 미지정 랙은 유량 없이 계산됩니다.',

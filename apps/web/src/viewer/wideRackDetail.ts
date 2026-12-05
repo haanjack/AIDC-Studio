@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { findRackModel, type DeviceFacePort, type Dims, type RackDevice } from '@aidc/core';
+import { findRackModel, heliosManifoldInlet, type DeviceFacePort, type Dims, type RackDevice } from '@aidc/core';
 import { bevelBox, metricSurfaceUV } from './assets/industrialGeometry.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import type { EquipmentModel, ModelPart } from './models.ts';
@@ -145,13 +145,13 @@ export function heliosFaceRelief(device: RackDevice, ports: readonly DeviceFaceP
 
 /** Exterior manifold and clamps visible alongside the removable scale-up cartridges. */
 export function heliosRearManifolds(dims: Dims, baseM: number, topM: number, box: FaceBox) {
-  const { w, d, h } = dims;
-  const rear = d / 2 - .113, top = h - .041;
+  const supply = heliosManifoldInlet(dims, 'supply');
+  const rear = -supply.y, top = supply.z;
   const tubes: THREE.BufferGeometry[] = [];
   const cylinder = (radius: number, height: number, x: number, y: number) =>
     tubes.push(new THREE.CylinderGeometry(radius,radius,height,16).translate(x,y,rear));
   for (const side of [-1,1]) {
-    const x = side*(w/2-.069);
+    const x = side * -supply.x;
     cylinder(.023,top-baseM,x,(baseM+top)/2);
     for (const y of [baseM+.038,topM+.028,top-.018]) {
       cylinder(.033,.021,x,y);
