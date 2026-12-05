@@ -229,16 +229,26 @@ it.each([72,216,1008,6912])('sizes and verifies a compact CDU bank with an enclo
  expect(dividers.length).toBeGreaterThan(0);
  expect(dividers.every(divider=>divider.height===smaller.clearHeight)).toBe(true);
  const galleries=alternate.reservations?.filter(r=>r.galleryBoundary)??[];
- const fronts=galleries.filter(r=>r.galleryBoundary==='front');
- const ends=galleries.filter(r=>r.galleryBoundary==='end');
- expect(ends).toHaveLength(fronts.length*2);
- expect(ends.every(({axis,rect})=>axis==='y'?rect.y===0||Math.abs(rect.y+rect.d-smaller.depth)<1e-6:
-   rect.x===0||Math.abs(rect.x+rect.w-smaller.width)<1e-6)).toBe(true);
+ expect(galleries).toHaveLength(dividers.length);
+ expect(galleries.length).toBeGreaterThan(0);
+ expect(galleries.every(({axis,rect,galleryBoundary})=>galleryBoundary==='front'&&
+   (axis==='x'?rect.x===0&&rect.w===smaller.width:rect.y===0&&rect.d===smaller.depth))).toBe(true);
  const shell=shellPrims(smaller,alternate);
  expect(shell.some(prim=>prim.id.startsWith('door:cdu-gallery-door:'))).toBe(true);
  expect(shell.some(prim=>prim.meta?.cduDivider&&prim.a.z>0&&prim.b.z===smaller.clearHeight)).toBe(true);
  expect(withHeliosCduLayout(alternate,hall.id,'central')).toEqual(project);
 },30000);
+
+it('replaces end walls when reapplying a saved enclosed Helios layout', () => {
+  const project=createGpuExampleProject('helios-mi455x',1008),hallId=project.halls[0].id;
+  const straight=withHeliosCduLayout(project,hallId,'partitioned');
+  const previous=structuredClone(straight);
+  const front=previous.reservations!.find(wall=>wall.galleryBoundary==='front')!;
+  const span=front.axis==='x'?'w':'d';
+  front.rect={...front.rect,[front.axis]:1,[span]:front.rect[span]-2};
+  previous.reservations!.push({...front,id:front.id.replace(/:front$/,':end-0'),galleryBoundary:'end'});
+  expect(withHeliosCduLayout(previous,hallId,'partitioned')).toEqual(straight);
+});
 
 it('ends each 8,064 GPU hot aisle at the occupied racks when the CDUs move into enclosed galleries', () => {
   const project = createGpuExampleProject('helios-mi455x', 8064);
@@ -252,6 +262,31 @@ it('ends each 8,064 GPU hot aisle at the occupied racks when the CDUs move into 
     expect(aisle.centralLayoutRect).toEqual(original.get(aisle.id));
   }
   expect(withHeliosCduLayout(gallery, hallId, 'partitioned')).toEqual(gallery);
+  expect(withHeliosCduLayout(gallery, hallId, 'central')).toEqual(project);
+});
+
+it.each([4032, 6048])('distributes the %s-GPU CDU zones across both outer banks near their rack rows', gpu => {
+  const project = createGpuExampleProject('helios-mi455x', gpu);
+  const hallId = project.halls[0].id;
+  const gallery = withHeliosCduLayout(project, hallId, 'partitioned');
+  const cdus = gallery.equipment.filter(unit => findCatalogItem(unit.catalogId)?.category === 'cdu');
+  const racks = gallery.equipment.filter(unit => findCatalogItem(unit.catalogId)?.category === 'gpu-rack');
+  const rows = rowGroupsFromEquipment(hallId, racks);
+  const north = cdus.filter(unit => unit.rotationDeg === 270);
+  const south = cdus.filter(unit => unit.rotationDeg === 90);
+  expect(north.length).toBe(cdus.length / 2);
+  expect(south.length).toBe(cdus.length / 2);
+
+  const zones = new Set(cdus.map(unit => unit.meta?.coolingZone));
+  for (const zone of zones) {
+    const units = cdus.filter(unit => unit.meta?.coolingZone === zone);
+    expect(new Set(units.map(unit => unit.rotationDeg)).size).toBe(1);
+    const pods = new Set(String(units[0].meta?.pods).split(','));
+    const served = rows.filter(row => row.podId && pods.has(row.podId));
+    const bankCenter = units.reduce((sum, unit) => sum + unit.position.x, 0) / units.length;
+    expect(bankCenter).toBeGreaterThan(Math.min(...served.map(row => row.a0)));
+    expect(bankCenter).toBeLessThan(Math.max(...served.map(row => row.a1)));
+  }
   expect(withHeliosCduLayout(gallery, hallId, 'central')).toEqual(project);
 });
 

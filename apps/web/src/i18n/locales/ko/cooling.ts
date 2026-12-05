@@ -281,7 +281,7 @@ const cooling: Record<string, string> = {
   'cooling.cduLayout.title': 'CDU 배치 비교',
   'cooling.cduLayout.current': '현재 배치 {mode}',
   'cooling.cduLayout.basis': '외곽 CDU 별도실은 외벽에 연결되는 벽, 정비 출입문, 배관 관통부를 포함합니다.',
-  'cooling.cduLayout.upgradeEnclosure': '현재 배치의 가림벽을 CDU 별도실로 바꾸려면 배치를 비교하고 외곽 CDU 별도실을 적용하세요.',
+  'cooling.cduLayout.upgradeEnclosure': '배치를 비교한 뒤 외곽 CDU 별도실을 적용하면 기존 칸막이를 직선으로 갱신합니다.',
   'cooling.cduLayout.central': '기존 CDU 배치',
   'cooling.cduLayout.perimeter': '외곽 CDU 배치',
   'cooling.cduLayout.compare': '배치 비교',

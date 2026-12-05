@@ -13,7 +13,8 @@ export type CduRouteObjective = 'length' | 'bends' | 'aisle';
 export type HeliosCduLayout = 'central' | 'perimeter' | 'compact' | 'partitioned';
 
 export function hasHeliosCduEnclosure(project:Project,hallId:string){
-  return project.reservations?.some(r=>r.hallId===hallId&&r.galleryBoundary==='front')??false;
+  const walls=project.reservations?.filter(r=>r.hallId===hallId&&r.id.startsWith(`cdu-gallery-wall:${hallId}:`))??[];
+  return walls.some(wall=>wall.galleryBoundary==='front')&&walls.every(wall=>wall.galleryBoundary==='front');
 }
 
 export function heliosCduLayoutFor(project: Project, hallId: string): HeliosCduLayout | undefined {
@@ -74,6 +75,14 @@ export function withHeliosCduLayout(project: Project, hallId: string, mode: Heli
   const equipment=draft.equipment.filter(e=>e.hallId===hallId);
   const cdus=equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
   if(current!=='central'){
+    for(const unit of equipment){
+      const {galleryOriginalX,galleryOriginalY,galleryOriginalRotation,...meta}=unit.meta??{};
+      if(typeof galleryOriginalX!=='number'||typeof galleryOriginalY!=='number')continue;
+      unit.position={x:galleryOriginalX,y:galleryOriginalY};
+      if(typeof galleryOriginalRotation==='number')unit.rotationDeg=galleryOriginalRotation as EquipmentInstance['rotationDeg'];
+      if(Object.keys(meta).length)unit.meta=meta;
+      else delete unit.meta;
+    }
     for (const aisle of draft.containments) {
       if (aisle.hallId !== hallId || !aisle.centralLayoutRect) continue;
       aisle.rect = aisle.centralLayoutRect;
@@ -209,54 +218,92 @@ function placeGalleryAirHandlers(project: Project, hall: Hall): void {
   }
 }
 
-/** Close existing divider bands against the shell while preserving their door positions. */
+/** Close each gallery with one straight divider between the perpendicular hall walls. */
 function closeCduGallery(project:Project,hall:Hall){
   const prefix=`cdu-gallery-wall:${hall.id}:`;
   const previous=(project.reservations??[]).filter(r=>r.hallId===hall.id&&r.id.startsWith(prefix));
   const bands=groupBy(previous,r=>r.id.slice(prefix.length).split(':')[0]);
   if(!bands.size)throw new Error('The CDU enclosure is missing its service divider.');
-  const equipment=project.equipment.filter(e=>e.hallId===hall.id);
-  const rows=rowGroupsFromEquipment(hall.id,equipment);
-  const bankHeaders=buildHallPipes(project,hall,rows).runs.filter(run=>run.id.includes(':gallery-header'));
-  const occupied=equipment.flatMap(unit=>{
-    const item=findCatalogItem(unit.catalogId);
-    return item&&item.category!=='switch'?[instanceRect(unit,item)]:[];
+  const occupied=project.equipment.filter(unit=>unit.hallId===hall.id).flatMap(unit=>{
+    const model=findCatalogItem(unit.catalogId);
+    return model&&model.category!=='switch'?[{unit,model,body:instanceRect(unit,model)}]:[];
   });
-  const walls=[...bands].flatMap(([side,band])=>{
-    const {axis,rect}=band[0];
-    const normal:'x'|'y'=axis==='x'?'y':'x';
-    const along=axis==='x'?'w':'d',across=axis==='x'?'d':'w';
-    const width=rect[across],depth=axis==='x'?hall.depth:hall.width,length=axis==='x'?hall.width:hall.depth;
-    const door=hall.keepouts.find(k=>k.id===`cdu-gallery-door:${hall.id}:${side}`);
-    if(!door)throw new Error('The CDU enclosure is missing its service door.');
-    const boundary=side==='0'?0:depth;
-    const galleryEdge=side==='0'?rect[normal]:rect[normal]+width;
-    const bankPipes=bankHeaders.filter(run=>run.points.every(p=>side==='0'?p[normal]<=galleryEdge:p[normal]>=galleryEdge));
-    const clearance=(run:PipeRun)=>pipeOdM(run.dnMM)/2+TCS_PIPE_CLEARANCE_M.value+.001;
-    let left=Math.min(door.rect[axis],...band.map(r=>r.rect[axis]),...bankPipes.flatMap(run=>run.points.map(p=>p[axis]-clearance(run))));
-    let right=Math.max(door.rect[axis]+door.rect[along],...band.map(r=>r.rect[axis]+r.rect[along]),...bankPipes.flatMap(run=>run.points.map(p=>p[axis]+clearance(run))));
-    const makeEnd=(start:number):Rect=>({...rect,[axis]:start,[along]:width,
-      [normal]:Math.min(rect[normal],boundary),[across]:Math.max(rect[normal]+width,boundary)-Math.min(rect[normal],boundary)});
-    const fits=(wall:Rect)=>regionContainsRect(hall,wall)&&occupied.every(body=>!rectsOverlap(wall,body));
-    if(!hall.tcsZoneRouting&&bankPipes.length){
-      // A new room must leave space for end-feed candidates before the pipe route is selected.
-      const cduIds=new Set(bankPipes.flatMap(run=>run.cduIds));
-      const pods=new Set(equipment.filter(unit=>cduIds.has(unit.id)).flatMap(unit=>String(unit.meta?.pods??'').split(',')));
-      const served=rows.filter(row=>row.axis===axis&&row.podId&&pods.has(row.podId));
-      const margin=3*Math.max(...bankPipes.map(clearance));
-      const lo=Math.max(width,Math.min(left,...served.map(row=>row.a0-margin)));
-      const hi=Math.min(length-width,Math.max(right,...served.map(row=>row.a1+margin)));
-      if(lo<left&&fits(makeEnd(lo-width))&&fits({...rect,[axis]:lo,[along]:right-lo}))left=lo;
-      if(hi>right&&fits(makeEnd(hi))&&fits({...rect,[axis]:left,[along]:hi-left}))right=hi;
+  const walls=[...bands].map(([side,band])=>{
+    const base=band.find(wall=>wall.galleryBoundary==='front')??band[0];
+    const {axis,rect}=base;
+    const span=axis==='x'?'w':'d';
+    const length=axis==='x'?hall.width:hall.depth;
+    const front={...rect,[axis]:0,[span]:length};
+    if(!hall.keepouts.some(k=>k.id===`cdu-gallery-door:${hall.id}:${side}`))
+      throw new Error('The CDU enclosure is missing its service door.');
+    if(!regionContainsRect(hall,front))
+      throw new Error('The straight CDU divider cannot reach both hall walls.');
+    return {...base,id:`${prefix}${side}:front`,galleryBoundary:'front' as const,rect:front,dividerHeightM:hall.clearHeight};
+  });
+  const blockers=[
+    ...walls.map(wall=>wall.rect),
+    ...blockingKeepouts(hall.keepouts),
+    ...project.containments.filter(aisle=>aisle.hallId===hall.id).map(aisle=>aisle.rect),
+    ...(project.reservations??[]).filter(r=>r.hallId===hall.id&&r.kind==='room-partition'&&!r.id.startsWith(prefix)).map(r=>r.rect),
+  ];
+  for(const wall of walls){
+    const cross=wall.axis==='x'?'y':'x';
+    const depth=cross==='x'?hall.width:hall.depth;
+    const direction=wall.id.endsWith(':0:front')?1:-1;
+    const span=cross==='x'?'w':'d';
+    const itStart=walls.filter(wall=>wall.id.endsWith(':0:front'))
+      .reduce((max,wall)=>Math.max(max,wall.rect[cross]+wall.rect[span]),0);
+    const itEnd=walls.filter(wall=>wall.id.endsWith(':1:front'))
+      .reduce((min,wall)=>Math.min(min,wall.rect[cross]),depth);
+    const intersected=occupied.filter(item=>rectsOverlap(wall.rect,item.body));
+    if(intersected.some(({unit,model})=>model.category!=='crah'||unit.meta?.mechanicalGalleryAir===true))
+      throw new Error('The straight CDU divider intersects stationary equipment.');
+    const banks=groupBy(occupied.filter(({unit,model})=>model.category==='crah'&&unit.meta?.mechanicalGalleryAir!==true),
+      ({unit})=>`${unit.rotationDeg}:${unit.position[wall.axis]}`);
+    for(const bank of banks.values()){
+      if(!bank.some(item=>intersected.includes(item)))continue;
+      const fixed=occupied.filter(item=>!bank.includes(item));
+      const placed:Rect[]=[];
+      // Pack from the divider toward the IT room, keeping the original order.
+      for(const item of bank.sort((a,b)=>direction*(a.unit.position[cross]-b.unit.position[cross]))){
+        const {unit,model}=item;
+        const start=unit.position[cross];
+        let placement:Pick<EquipmentInstance,'position'|'rotationDeg'>|undefined;
+        const inward=frontVector(unit.rotationDeg)[wall.axis];
+        const service=clearanceRect(unit,model);
+        const laneWidth=wall.axis==='x'?service.w:service.d;
+        // Try the existing wall, then nearby perimeter space for overflow units.
+        const options=[{lane:0,rotationDeg:unit.rotationDeg}];
+        for(const lane of [inward*laneWidth,-inward*laneWidth/2,inward*laneWidth*1.5]){
+          for(const turn of [0,90,270]){
+            const rotationDeg=((unit.rotationDeg+turn)%360) as EquipmentInstance['rotationDeg'];
+            options.push({lane,rotationDeg});
+          }
+        }
+        for(const {lane,rotationDeg} of options){
+          for(let step=0;step<Math.ceil(depth/.05)*(lane?2:1);step++){
+            const offset=lane?Math.ceil(step/2)*.05*(step%2===0?1:-1):step*.05;
+            const position={...unit.position,[cross]:round6(start+direction*offset),[wall.axis]:round6(unit.position[wall.axis]+lane)};
+            const candidate={...unit,position,rotationDeg};
+            const body=instanceRect(candidate,model),clearance=clearanceRect(candidate,model);
+            if(clearance[cross]<itStart-1e-6||clearance[cross]+clearance[span]>itEnd+1e-6
+              ||!regionContainsRect(hall,clearance)||[...blockers,...placed].some(rect=>rectsOverlap(clearance,rect))
+              ||fixed.some(other=>rectsOverlap(clearance,other.body)||rectsOverlap(body,clearanceRect(other.unit,other.model))))continue;
+            placement={position,rotationDeg};
+            item.body=body;
+            placed.push(clearance);
+            break;
+          }
+          if(placement)break;
+        }
+        if(!placement)throw new Error('The air handler bank cannot be moved clear of the straight CDU divider.');
+        if(placement.position.x===unit.position.x&&placement.position.y===unit.position.y&&placement.rotationDeg===unit.rotationDeg)continue;
+        unit.meta={...unit.meta,galleryOriginalX:unit.meta?.galleryOriginalX??unit.position.x,
+          galleryOriginalY:unit.meta?.galleryOriginalY??unit.position.y,galleryOriginalRotation:unit.meta?.galleryOriginalRotation??unit.rotationDeg};
+        Object.assign(unit,placement);
+      }
     }
-    const ends=[makeEnd(left-width),makeEnd(right)];
-    const front={...rect,[axis]:left,[along]:right-left};
-    if([front,...ends].some(wall=>!fits(wall)))
-      throw new Error('The CDU enclosure cannot reach the exterior clear of equipment.');
-    const base={...band[0],dividerHeightM:hall.clearHeight};
-    return [{...base,id:`${prefix}${side}:front`,galleryBoundary:'front' as const,rect:front},
-      ...ends.map((end,i)=>({...base,id:`${prefix}${side}:end-${i}`,galleryBoundary:'end' as const,axis:normal,rect:end}))];
-  });
+  }
   project.reservations=[...(project.reservations??[]).filter(r=>r.hallId!==hall.id||!r.id.startsWith(prefix)),...walls];
 }
 
@@ -289,9 +336,19 @@ function placeCompactGallery(project:Project,hall:Hall,cdus:EquipmentInstance[],
     Math.min(depth-margin-maxWidth/2,highRack+aisle+maxWidth/2+(partitioned?wallDepth:0))];
   const occupied=[...fixed];
   const walls:{side:number;position:number;left:number;right:number;door:number}[]=[];
+  const rackCenter=(lowRack+highRack)/2;
   const banks=zoneGroups.length===1
     ?lowRack>=depth-highRack?[zoneGroups,[]]:[[],zoneGroups]
-    :[zoneGroups.filter(zone=>zone.c<depth/2),zoneGroups.filter(zone=>zone.c>=depth/2)];
+    :[zoneGroups.filter(zone=>zone.c<rackCenter-1e-6),zoneGroups.filter(zone=>zone.c>rackCenter+1e-6)];
+  if(zoneGroups.length>1){
+    const middle=zoneGroups.filter(zone=>Math.abs(zone.c-rackCenter)<=1e-6).sort((a,b)=>a.a-b.a);
+    const counts=banks.map(bank=>bank.reduce((total,zone)=>total+zone.units.length,0));
+    for(const zone of middle){
+      const side=counts[0]<=counts[1]?0:1;
+      banks[side].push(zone);
+      counts[side]+=zone.units.length;
+    }
+  }
   for(const [side,zones] of banks.entries()){
     if(!zones.length)continue;
     const rotationDeg=axis==='x'?(side===0?270:90):(side===0?0:180);
@@ -305,7 +362,20 @@ function placeCompactGallery(project:Project,hall:Hall,cdus:EquipmentInstance[],
     }
     const run=offsets.at(-1)!;
     if(run+(items[0].dims.d+items.at(-1)!.dims.d)/2>length)throw new Error('There is insufficient outer wall length for the CDU bank.');
-    const target=zones.reduce((sum,zone)=>sum+zone.a*zone.units.length,0)/units.length-run/2;
+    // Space neighboring groups to follow the rack columns they serve, then
+    // progressively close those gaps if a wall has less usable length.
+    const zoneGaps:number[]=[];
+    let first=0,extra=0;
+    let previous:{rackCenter:number;bankCenter:number}|undefined;
+    for(const zone of zones){
+      const end=first+zone.units.length;
+      const bankCenter=(offsets[first]+offsets[end-1])/2;
+      if(previous)extra+=Math.max(0,zone.a-previous.rackCenter-(bankCenter-previous.bankCenter));
+      for(let i=first;i<end;i++)zoneGaps.push(extra);
+      previous={rackCenter:zone.a,bankCenter};
+      first=end;
+    }
+    const desired=zones.reduce((sum,zone)=>sum+zone.a*zone.units.length,0)/units.length;
     const edge=side===0?margin+maxWidth/2:depth-margin-maxWidth/2;
     const step=.15;
     const offsetSteps=Math.ceil(length/step);
@@ -314,18 +384,24 @@ function placeCompactGallery(project:Project,hall:Hall,cdus:EquipmentInstance[],
     for(let cStep=0;cStep<=normalSteps&&!selected;cStep++){
       const c=boundaries[side]+Math.sign(edge-boundaries[side])*Math.min(cStep*step,Math.abs(edge-boundaries[side]));
       if(side===0?c+maxWidth/2+aisle+(partitioned?wallDepth:0)>lowRack+1e-6:c-maxWidth/2-aisle-(partitioned?wallDepth:0)<highRack-1e-6)continue;
-      for(let i=0;i<=offsetSteps&&!selected;i++){
-        const a=target+(i%2===0?-1:1)*Math.ceil(i/2)*step;
-        const placed=units.map((unit,index)=>{
-          const position=axis==='x'?{x:round6(a+offsets[index]),y:round6(c)}:{x:round6(c),y:round6(a+offsets[index])};
-          const candidate:EquipmentInstance={...unit,position,rotationDeg};
-          return {candidate,body:instanceRect(candidate,items[index]),service:clearanceRect(candidate,items[index])};
-        });
-        if(placed.some(({body,service})=>!regionContainsRect(hall,service)
-          ||hall.keepouts.some(k=>rectsOverlap(service,k.rect))
-          ||project.containments.some(conf=>conf.hallId===hall.id&&rectsOverlap(service,conf.rect))
-          ||occupied.some(other=>rectsOverlap(other.body,service)||rectsOverlap(other.service,body))))continue;
-        selected=placed;
+      for(const scale of extra>0?[1,.75,.5,.25,0]:[0]){
+        const stations=offsets.map((offset,i)=>offset+zoneGaps[i]*scale);
+        if(stations.at(-1)!+(items[0].dims.d+items.at(-1)!.dims.d)/2>length)continue;
+        const target=desired-stations.reduce((sum,position)=>sum+position,0)/units.length;
+        for(let i=0;i<=offsetSteps&&!selected;i++){
+          const a=target+(i%2===0?-1:1)*Math.ceil(i/2)*step;
+          const placed=units.map((unit,index)=>{
+            const position=axis==='x'?{x:round6(a+stations[index]),y:round6(c)}:{x:round6(c),y:round6(a+stations[index])};
+            const candidate:EquipmentInstance={...unit,position,rotationDeg};
+            return {candidate,body:instanceRect(candidate,items[index]),service:clearanceRect(candidate,items[index])};
+          });
+          if(placed.some(({body,service})=>!regionContainsRect(hall,service)
+            ||hall.keepouts.some(k=>rectsOverlap(service,k.rect))
+            ||project.containments.some(conf=>conf.hallId===hall.id&&rectsOverlap(service,conf.rect))
+            ||occupied.some(other=>rectsOverlap(other.body,service)||rectsOverlap(other.service,body))))continue;
+          selected=placed;
+        }
+        if(selected)break;
       }
     }
     if(!selected)throw new Error('The CDU bank and its service aisle do not fit against the outer wall.');

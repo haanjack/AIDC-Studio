@@ -281,7 +281,7 @@ const cooling: Record<string, string> = {
   'cooling.cduLayout.title': 'CDU layout comparison',
   'cooling.cduLayout.current': 'Current layout: {mode}',
   'cooling.cduLayout.basis': 'Enclosed perimeter rooms include walls to the building shell, service doors and pipe sleeves.',
-  'cooling.cduLayout.upgradeEnclosure': 'Compare layouts and apply the enclosed perimeter rooms to replace the existing screens.',
+  'cooling.cduLayout.upgradeEnclosure': 'Compare layouts, then apply the enclosed perimeter rooms to update the existing partitions to straight walls.',
   'cooling.cduLayout.central': 'Original CDU layout',
   'cooling.cduLayout.perimeter': 'Perimeter CDU banks',
   'cooling.cduLayout.compare': 'Compare layouts',
