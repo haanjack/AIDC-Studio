@@ -10,7 +10,8 @@ import { analyzeCoolingCtx } from './cooling.ts';
 import { analyzeNetworkCtx } from './network.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
-import { analysedBlueprint, simulateWorkload, workloadEnv } from './workload.ts';
+import { analysedBlueprint, simulateControlledPd, simulateWorkload, workloadEnv } from './workload.ts';
+import type { ControlledPdReport } from './controlledPd.ts';
 import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
 
 export interface PdSizingCandidate {
@@ -45,6 +46,36 @@ export interface PdSizingReport {
 const TOLERANCE = 1e-6;
 // Bound the number of full performance evaluations for large or weakly constrained layouts.
 const EVALUATION_LIMIT = 4096;
+
+export function analyzeControlledPdComparison(project: Project, workload: WorkloadBlueprint, concurrentRequests: number): ControlledPdReport | undefined {
+  const inf = workload.inference;
+  if (workload.kind !== 'llm-inference' || !inf?.disaggregated || !inferenceInputValid(inf)) return undefined;
+  return withCatalog(resolveCatalog(project), () => {
+    const ctx = buildContext(project);
+    const network = analyzeNetworkCtx(ctx);
+    const scope = workloadScope(ctx, network, workload);
+    const compute = scope.rack?.compute;
+    if (!compute || scope.readiness) return undefined;
+    const scoped = analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, workload), workload);
+    const fallback = defaultInferenceParallelism(workload, compute.gpuMemoryGB, compute.scaleUp.domainSize);
+    const prefill = inferenceParallelismFor(inf, 'prefill', fallback);
+    const decode = inferenceParallelismFor(inf, 'decode', fallback);
+    const trafficAtUnitRate = (p?: number, d?: number) => analyzeTraffic({ project, ctx, network, workload: {
+      ...scoped, calibration: undefined, inference: {
+        ...inf, requestsPerSec: 1, prefillParallelism: { ...prefill, dp: p }, decodeParallelism: { ...decode, dp: d },
+      },
+    } });
+    const env = workloadEnv(ctx, network, { pue: 1 }, scoped, trafficAtUnitRate());
+    return simulateControlledPd(scoped, env, {
+      concurrentRequests,
+      fabricCapacity: (p, d) => {
+        const report = trafficAtUnitRate(p, d);
+        const utilization = Math.max(0, ...(report?.perTier.map(tier => tier.utilization) ?? []));
+        return report ? (utilization > 0 ? 1 / utilization : Infinity) : 0;
+      },
+    });
+  });
+}
 
 function minimumReplicas(demand: number, capacity?: string | number) {
   return typeof capacity === 'number' && demand > TOLERANCE

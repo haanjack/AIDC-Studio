@@ -10,6 +10,7 @@ import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
 import { assessInferenceXSimulation, inferenceXLatencies, type InferenceXBaseline } from '../workload/inferencex.ts';
 import { inferenceXRegressionForBaseline, predictInferenceXRegression, type InferenceXRegressionModel } from '../workload/inferencexRegression.ts';
 import { commEfficiency } from './network.ts';
+import { solveControlledPd, type ControlledPdReport } from './controlledPd.ts';
 
 /**
  * Workload blueprint simulation (analytical).
@@ -275,6 +276,23 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
 }
 
 export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis {
+  return runInference(w, env);
+}
+
+interface ControlledPdInput {
+  concurrentRequests: number;
+  fabricCapacity: (p: number, d: number) => number;
+}
+
+export function simulateControlledPd(w: WorkloadBlueprint, env: WorkloadEnv, study: ControlledPdInput): ControlledPdReport | undefined {
+  if (!w.inference?.disaggregated || !Number.isSafeInteger(study.concurrentRequests) || study.concurrentRequests < 1) return undefined;
+  const result = runInference(w, env, study);
+  return 'points' in result ? result : undefined;
+}
+
+function runInference(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis;
+function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study: ControlledPdInput): WorkloadAnalysis | ControlledPdReport;
+function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: ControlledPdInput): WorkloadAnalysis | ControlledPdReport {
   const rack = env.gpuRack;
   const c = rack?.compute;
   const inf = w.inference;
@@ -408,6 +426,10 @@ export function simulateInference(w: WorkloadBlueprint, env: WorkloadEnv): Workl
   let aggregatedReplicaCapacityRps = 0;
   const cacheTransferGbps = soGbps * Math.max(1, Math.min(prefillGpus, decodeGpus));
   const kvTransfer = cacheTransferGbps > 0 ? (kvPerTokenGB * prompt.transfer * 8) / cacheTransferGbps : 0;
+  if (study) return solveControlledPd({
+    ...study, allocatedGpus: gpus, prefillGpus, decodeGpus, outputTokens: inf.outputTokens,
+    prefillSeconds: service, transferSeconds: kvTransfer, maxBatch: bStar, tokenSeconds: tpot,
+  });
   if (inf.disaggregated) {
     prefillInstances = Math.max(1, Math.ceil(prefillDemand / (prefillRate * 0.7)));
     decodeInstances = Math.max(1, Math.ceil(decodeDemand / decodeRate));

@@ -71,7 +71,9 @@ No InferenceX or InferenceX-app implementation code is embedded in AIDC Studio. 
 
 ## Exact model mappings
 
-AIDC Studio maps only model generations that have an exact public InferenceX display name. It does not silently treat a related generation as equivalent. Current mappings include DeepSeek-R1-0528, DeepSeek-V4-Pro, GLM-5.2, Kimi-K2.5, Kimi-K3, MiniMax-M3, and gpt-oss-120b.
+AIDC Studio maps model generations by their exact public InferenceX display names. Current mappings include DeepSeek-R1-0528, DeepSeek-V4-Pro, GLM-5.2, Kimi-K2.5, Kimi-K3, Kimi-K3.1-Pro, MiniMax-M3, and gpt-oss-120b.
+
+When comparable AgentX disaggregated measurements exist for the selected accelerator, the calibration view compares their P/D worker counts within a GPU budget. It projects output by repeating whole measured serving groups and displays p90 latency, concurrency, and cache hit rate from each original operating point.
 
 If a preset has no exact mapping, the UI keeps benchmark import disabled and still permits a user measurement. Update `packages/core/src/workload/inferencex.ts` when the public API adds an exact model.
 
@@ -258,6 +260,12 @@ new prefill tokens   = inputTokens - GPU-cached tokens - remote-cached tokens
 The remote rate is capped so total hit does not exceed 100%. CPU and external counters are not added because a serving backend may expose overlapping views of the same host-side reuse. Remote-cache KV retrieval is included as a conservative scale-out traffic proxy in both aggregated and P/D serving. P/D serving additionally transfers KV for newly computed prompt tokens. Actual PCIe/CXL/NIC routing, cache eviction, object-store protocol, contention, and retrieval latency still require deployment-specific measurement.
 
 AgentX concurrency is a concurrent-user point, not the workload request rate. AIDC Studio therefore shows the concurrency curve for explicit selection and never silently chooses a point. Trace calibration and output-throughput calibration are independent: applying one does not overwrite the other. Some mapped models currently have no public AgentX rows; the UI reports that absence instead of borrowing another model generation.
+
+## Fixed-load prefill and decode comparison
+
+In **Simulations → Workload performance**, the fixed-load comparison varies only the number of prefill and decode replicas. Each split uses the entire workload GPU allocation and the same input and output token lengths, cache assumptions, replica topology, and precision. A completed request immediately starts the next one, so the concurrent request count is held fixed across splits. Request rate is a model output.
+
+The comparison uses the analytical stage and fabric models. It reports output tokens per second, mean request time including waiting, time per output token, and the mean number of additional requests queued at the capacity limit. Benchmark throughput from a different AgentX concurrency or cache point is kept out of the calculation. The cache share is a percentage of input tokens reused, and the latency estimates do not establish tail-latency targets.
 
 ## Reproducibility and limits
 

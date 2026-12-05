@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
+  analyzeControlledPdComparison, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
   findModelPreset, pdSizingPatch, workloadPatchChanges, type InferenceXBaseline,
 } from '../src/index.ts';
 
@@ -13,6 +13,29 @@ function servingExample(gpus = 512) {
 }
 
 describe('Prefill and decode sizing', () => {
+  it('holds the GPU pool and active request population constant across P/D splits', () => {
+    const { project, workload, inference } = servingExample(128);
+    workload.gpuShare = 0.75;
+    inference.cachedPrefixTokens = 1536;
+    const before = structuredClone(project);
+    const report = analyzeControlledPdComparison(project, workload, 128)!;
+    expect(project).toEqual(before);
+    expect(report).toMatchObject({ allocatedGpus: 96, concurrentRequests: 128, sampled: false });
+    expect(report.points).toHaveLength(11);
+    for (const row of report.points) {
+      expect(row.prefillReplicas * report.prefillGpus + row.decodeReplicas * report.decodeGpus).toBe(96);
+      expect(row.requestsPerSec * row.cycleSeconds).toBeCloseTo(128);
+      expect(row.outputTokensPerSec).toBeCloseTo(row.requestsPerSec * inference.outputTokens);
+      expect(row.queuedRequests).toBeGreaterThanOrEqual(0);
+    }
+    expect(new Set(report.points.map(row => row.outputTokensPerSec)).size).toBeGreaterThan(1);
+    inference.requestsPerSec *= 10;
+    expect(analyzeControlledPdComparison(project, workload, 128)).toEqual(report);
+    const small = analyzeControlledPdComparison(project, workload, 1)!;
+    expect(small.points.every(row => row.queuedRequests < 1e-6)).toBe(true);
+    expect(small.points[0].outputTokensPerSec).toBeLessThan(report.points[0].outputTokensPerSec);
+  });
+
   it('reuses the simulation at the real demand and applies the same fixed replica counts', () => {
     const { project, workload, inference } = servingExample();
     const before = structuredClone(project);

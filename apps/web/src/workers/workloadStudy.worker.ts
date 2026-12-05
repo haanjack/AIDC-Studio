@@ -1,13 +1,15 @@
-import { analyzeInferenceWorkloadPareto, analyzePdSizing, analyzeWorkloadScenarios, resolveCatalog, setActiveCatalog, type CatalogLibrary, type InferenceWorkloadParetoReport, type InferenceXBaseline, type PdSizingReport, type Project, type WorkloadBlueprint } from '@aidc/core';
+import { analyzeControlledPdComparison, analyzeInferenceWorkloadPareto, analyzePdSizing, analyzeWorkloadScenarios, resolveCatalog, setActiveCatalog, type CatalogLibrary, type ControlledPdReport, type InferenceWorkloadParetoReport, type InferenceXBaseline, type PdSizingReport, type Project, type WorkloadBlueprint } from '@aidc/core';
 
 type StudyContext = { project: Project; library: CatalogLibrary; benchmarkBaseline?: InferenceXBaseline };
 export type WorkloadStudyRequest = StudyContext & (
   { kind: 'trial'; alternatives: WorkloadBlueprint[] }
   | { kind: 'pareto'; workload: WorkloadBlueprint }
   | { kind: 'pd-sizing'; workload: WorkloadBlueprint }
+  | { kind: 'controlled-pd'; workload: WorkloadBlueprint; concurrentRequests: number }
 );
 export type ParetoStudyResult = { report?: InferenceWorkloadParetoReport; error?: string };
 export type PdSizingStudyResult = { report?: PdSizingReport; error?: string };
+export type ControlledPdStudyResult = { report?: ControlledPdReport; error?: string };
 
 self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
   try {
@@ -20,6 +22,9 @@ self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
     } else if (data.kind === 'pd-sizing') {
       const report = analyzePdSizing(data.project, data.workload, data.benchmarkBaseline);
       self.postMessage({ report } satisfies PdSizingStudyResult);
+    } else if (data.kind === 'controlled-pd') {
+      const report = analyzeControlledPdComparison(data.project, data.workload, data.concurrentRequests);
+      self.postMessage({ report } satisfies ControlledPdStudyResult);
     } else {
       self.postMessage({ results: analyzeWorkloadScenarios(data.project, data.alternatives, data.benchmarkBaseline) });
     }

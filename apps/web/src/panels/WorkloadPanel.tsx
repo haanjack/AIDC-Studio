@@ -24,6 +24,8 @@ import { WorkloadTrial, WorkloadTrialHistory } from './WorkloadTrial.tsx';
 import { WorkloadRehearsal } from './WorkloadRehearsal.tsx';
 import { WorkloadStorageStudy } from './WorkloadStorageStudy.tsx';
 import { PdSizingStudy } from './PdSizingStudy.tsx';
+import { AgenticPdComparison } from './AgenticPdComparison.tsx';
+import { ControlledPdComparison } from './ControlledPdComparison.tsx';
 import { useReadOnly } from '../ui/Collab.tsx';
 import type { ParetoStudyResult, WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
@@ -1161,6 +1163,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             </a>
           </p>}
           {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
+          {inf?.disaggregated && <ControlledPdComparison key={`controlled-pd-${wl.id}`} project={project}
+            workload={wl} allocatedGpus={wa.gpus} accelerator={gpuRack?.compute?.gpuModel} />}
           {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={wl.id} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (
@@ -1802,6 +1806,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
           {cacheError && <p className="caption"><StatusIcon severity="warning" /> {t('workload.cal.inferenceXError', { error: cacheError })}</p>}
           {cacheRows.length > 0 && (
             <>
+              <AgenticPdComparison rows={cacheRows} rack={gpuRack} allocatedGpus={wa?.gpus}/>
               <DataTable
                 maxHeight={260}
                 columns={[

@@ -26,10 +26,13 @@ describe('v2 2차 contract', () => {
   });
 
   it('keeps the model presets and benchmarks tied to published values', () => {
-    expect(MODEL_PRESETS).toHaveLength(25);
+    expect(MODEL_PRESETS).toHaveLength(26);
     expect(BENCHMARKS).toHaveLength(15);
     const ds = findModelPreset('deepseek-v3')!;
     expect(ds).toMatchObject({ kind: 'moe', paramsB: 671, activeParamsB: 37, layers: 61, hiddenSize: 7168, vocab: 129280, moe: { experts: 256, topK: 8, shared: 1, denseLayers: 3 }, mla: { dLatent: 512, dRope: 64 } });
+    expect(findModelPreset('kimi-k3.1-pro')).toMatchObject({
+      sourceType: 'official-config', layers: 93, contextLen: 1048576, kvCacheLayerFraction: 24 / 93,
+    });
     expect(findModelPreset('qwen3-235b-a22b')?.headDim).toBe(128);
     expect(findModelPreset('qwen3-30b-a3b-thinking-2507')).toMatchObject({
       paramsB: 30.5, activeParamsB: 3.3, numHeads: 32, kvHeads: 4, headDim: 128, contextLen: 262144,

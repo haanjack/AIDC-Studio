@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeProject, analyzeWorkloadScenarios, applyModelPreset, createGpuExampleProject, findCatalogItem, findModelPreset, fitInferenceXRegression, inferenceXApiUrl, inferenceXBaselineRows, inferenceXHardwareKey, inferenceXLatencies, inferenceXSimulationBasis, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, inferenceXRowsFromMcp, predictInferenceXPerformance, predictInferenceXRegression, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks, type InferenceXPublicRow, type WorkloadBlueprint } from '../src/index.ts';
+import { analyzeProject, analyzeWorkloadScenarios, applyModelPreset, createGpuExampleProject, findCatalogItem, findModelPreset, fitInferenceXRegression, inferenceXApiUrl, inferenceXBaselineRows, inferenceXHardwareKey, inferenceXLatencies, inferenceXSimulationBasis, inferenceXModelName, inferenceXPerformanceCurves, inferenceXPredictionBenchmark, inferenceXRowsFromMcp, predictInferenceXPerformance, predictInferenceXRegression, projectAgenticPdCapacity, rankInferenceXBenchmarks, rankInferenceXCacheBenchmarks, type InferenceXPublicRow, type WorkloadBlueprint } from '../src/index.ts';
 
 const workload: WorkloadBlueprint = {
   id: 'ix', name: 'Kimi serving', kind: 'llm-inference', gpuShare: 1, durationDays: 1, presetId: 'kimi-k2.5',
@@ -21,6 +21,7 @@ const row = (id: string, output: number, p99Tpot: number, overrides: Partial<Inf
 describe('InferenceX public API adapter', () => {
   it('maps only exact local model generations and known accelerator names', () => {
     expect(inferenceXModelName('kimi-k2.5')).toBe('Kimi-K2.5');
+    expect(inferenceXModelName('kimi-k3.1-pro')).toBe('Kimi-K3.1-Pro');
     expect(inferenceXModelName('kimi-k2')).toBeUndefined();
     expect(inferenceXHardwareKey('Instinct MI355X')).toBe('mi355x');
     expect(inferenceXHardwareKey('HGX B200 8-GPU')).toBe('b200');
@@ -139,6 +140,25 @@ describe('InferenceX public API adapter', () => {
     const traces = rankInferenceXCacheBenchmarks([row('single', 100, 0.02), agentic], { presetId: workload.presetId, gpuRack: rack, inference: workload.inference! });
     expect(traces).toHaveLength(1);
     expect(traces[0]).toMatchObject({ benchmarkId: 'ix-agentx-441517', concurrency: 32, gpuHitRate: 0.28635, cpuHitRate: 0.66811, externalHitRate: 0.65764, offloadMode: 'on' });
+  });
+
+  it('repeats whole AgentX P/D groups and retains measured p90 latency in imported rows', () => {
+    const source = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/12345';
+    const measured = row('agentx-pd', 125, .02, {
+      model: 'kimik3.1', disagg: true, benchmark_type: 'agentic_traces', run_url: source,
+      prefill_num_workers: 1, decode_num_workers: 2, num_prefill_gpu: 8, num_decode_gpu: 16,
+      metrics: { server_gpu_cache_hit_rate: .42, output_tput_per_gpu: 125, p90_ttft: 5, p90_tpot: .01 },
+    });
+    const rows = inferenceXBaselineRows([measured], 'agentic_traces');
+    expect(inferenceXBaselineRows([measured])).toEqual([]);
+    const [trace] = rankInferenceXCacheBenchmarks(rows, {
+      presetId: 'kimi-k3.1-pro', gpuRack: findCatalogItem('amd-mi355x-dlc-4x')!, inference: workload.inference!,
+    });
+    expect(trace.pd).toMatchObject({ outputTokensPerSec: 2000, ttftP90Ms: 5000, tpotP90Ms: 10 });
+    expect(projectAgenticPdCapacity(trace.pd!, 95)).toEqual({
+      cells: 3, usedGpus: 72, prefillWorkers: 3, decodeWorkers: 6, outputTokensPerSec: 6000,
+    });
+    expect(projectAgenticPdCapacity(trace.pd!, 23).usedGpus).toBe(0);
   });
 
   it('predicts each GPU only from comparable measured conditions and validates by held-out condition', () => {

@@ -10,6 +10,7 @@ export const INFERENCEX_MODELS: Readonly<Record<string, string>> = {
   'glm-5.2': 'GLM-5.2',
   'kimi-k2.5': 'Kimi-K2.5',
   'kimi-k3': 'Kimi-K3',
+  'kimi-k3.1-pro': 'Kimi-K3.1-Pro',
   'minimax-m3': 'MiniMax-M3',
   'gpt-oss-120b': 'gpt-oss-120b',
 };
@@ -65,7 +66,8 @@ export function inferenceXBaselineRows(payload: unknown, kind: 'single_turn' | '
       || !/^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/actions\/runs\/\d+(?:\/|$)/.test(row.run_url)
       || typeof row.hardware !== 'string' || !row.metrics || typeof row.metrics !== 'object') return [];
     const metrics = Object.fromEntries(Object.entries(row.metrics).filter(([key, v]) =>
-      /^(?:p99_(?:ttft|tpot)|median_(?:ttft|tpot|intvty|interactivity)|[a-z_]*cache_hit[a-z_]*|output_(?:tput|throughput)_per_gpu)$/.test(key) && number(v) !== undefined));
+      (/^(?:p99_(?:ttft|tpot)|median_(?:ttft|tpot|intvty|interactivity)|[a-z_]*cache_hit[a-z_]*|output_(?:tput|throughput)_per_gpu)$/.test(key)
+        || (kind === 'agentic_traces' && /^(?:p90_(?:ttft|tpot)|output_tput_tps)$/.test(key))) && number(v) !== undefined));
     if (kind === 'single_turn' && !(Number(metrics.output_tput_per_gpu ?? metrics.output_throughput_per_gpu) > 0)) return [];
     const { id, hardware, framework, model, precision, spec_method, disagg, prefill_tp, prefill_ep, prefill_dp_attention,
       prefill_num_workers, decode_tp, decode_ep, decode_dp_attention, decode_num_workers, num_prefill_gpu, num_decode_gpu,
@@ -1060,6 +1062,47 @@ export interface InferenceXCacheBenchmark extends InferencePrefixCacheTrace {
   medianE2eMs?: number;
   medianItlMs?: number;
   medianInteractivity?: number;
+  pd?: {
+    prefillWorkers: number;
+    decodeWorkers: number;
+    prefillGpus: number;
+    decodeGpus: number;
+    outputTokensPerSec: number;
+    ttftP90Ms: number;
+    tpotP90Ms: number;
+    cohort: string;
+  };
+}
+
+function agenticPdPoint(row: InferenceXPublicRow): InferenceXCacheBenchmark['pd'] {
+  const p = number(row.num_prefill_gpu), d = number(row.num_decode_gpu);
+  const pw = number(row.prefill_num_workers), dw = number(row.decode_num_workers);
+  const ttft = metric(row, 'p90_ttft'), tpot = metric(row, 'p90_tpot');
+  const perDecodeGpu = metric(row, 'output_tput_per_gpu', 'output_throughput_per_gpu');
+  if (row.disagg !== true || !p || !d || !pw || !dw || !ttft || !tpot || !row.run_url
+    || ![p,d,pw,dw].every(n => Number.isSafeInteger(n) && n > 0) || p % pw || d % dw
+    || !/^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/actions\/runs\/\d+(?:\/|$)/.test(row.run_url)
+    || !(ttft > 0 && tpot > 0)) return undefined;
+  const output = metric(row, 'output_tput_tps') ?? (perDecodeGpu === undefined ? 0 : perDecodeGpu * d);
+  if (!(output > 0)) return undefined;
+  return {
+    prefillWorkers: pw, decodeWorkers: dw, prefillGpus: p, decodeGpus: d,
+    outputTokensPerSec: output, ttftP90Ms: ttft * 1000, tpotP90Ms: tpot * 1000,
+    cohort: JSON.stringify([row.hardware, row.run_url, row.image, row.framework, row.precision, row.spec_method, row.offload_mode]),
+  };
+}
+
+/** Replicate a measured cell without changing its serving recipe or load. This estimates aggregate output, not tail latency at scale. */
+export function projectAgenticPdCapacity(point: NonNullable<InferenceXCacheBenchmark['pd']>, gpuBudget: number) {
+  const cellGpus = point.prefillGpus + point.decodeGpus;
+  const cells = Number.isSafeInteger(gpuBudget) && gpuBudget > 0 ? Math.floor(gpuBudget / cellGpus) : 0;
+  return {
+    cells,
+    usedGpus: cells * cellGpus,
+    prefillWorkers: cells * point.prefillWorkers,
+    decodeWorkers: cells * point.decodeWorkers,
+    outputTokensPerSec: cells * point.outputTokensPerSec,
+  };
 }
 
 function toCacheBenchmark(row: InferenceXPublicRow, publicModel: string): InferenceXCacheBenchmark | undefined {
@@ -1093,6 +1136,7 @@ function toCacheBenchmark(row: InferenceXPublicRow, publicModel: string): Infere
     medianInteractivity: metric(row, 'median_intvty', 'median_interactivity'),
     disaggregated: !!row.disagg,
     measuredAt: date,
+    pd: agenticPdPoint(row),
   };
 }
 
