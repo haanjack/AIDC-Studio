@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { mi355xCoolingStudy, type Mi355xCoolingMode, type Mi355xCoolingStudy } from '../../../../packages/core/src/planning/mi355xCoolingStudy.ts';
+import { detectUiLocale } from '../i18n/locale.ts';
+import en from '../i18n/locales/en/mi355xCooling.ts';
+import ko from '../i18n/locales/ko/mi355xCooling.ts';
 import './mi355xCoolingStudy.css';
 
 type StudyCase = Mi355xCoolingStudy['row'];
@@ -101,7 +104,18 @@ function CoolingScene({study,camera,circuit,outage}: {study:StudyCase;camera:Cam
   </Canvas>;
 }
 
-const number = (value:number,places=1) => value.toLocaleString('ko-KR',{minimumFractionDigits:places,maximumFractionDigits:places});
+const storedLocale = localStorage.getItem('aidc:uiLocale');
+const locale = storedLocale === 'en' || storedLocale === 'ko' ? storedLocale : detectUiLocale(navigator.language);
+const strings = locale === 'ko' ? ko : en;
+type StudyLabel = typeof strings extends Record<infer Key, string> ? Key extends `mi355xCooling.${infer Label}` ? Label : never : never;
+
+function t(label: StudyLabel, values: Record<string, string | number> = {}) {
+  return strings[`mi355xCooling.${label}`].replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
+}
+
+const number = (value:number,places=1) => value.toLocaleString(locale,{minimumFractionDigits:places,maximumFractionDigits:places});
+document.documentElement.lang = locale;
+document.title = t('title');
 
 function CoolingStudyPage() {
   const [comparison,setComparison]=useState<Mi355xCoolingStudy>();
@@ -117,53 +131,53 @@ function CoolingStudyPage() {
     },0);
     return ()=>window.clearTimeout(task);
   },[]);
-  if(!comparison)return <main className="cooling-study" role="status">{failed?'비교 구성을 불러오지 못했습니다.':'배치와 냉각 회로를 계산하고 있습니다…'}</main>;
+  if(!comparison)return <main className="cooling-study" role="status">{failed?t('error'):t('loading')}</main>;
   const {row,rack,envelope}=comparison, chosen=comparison[mode];
   const rows: [string,number,number,string,number][] = [
-    ['CDU 수',row.cduCount,rack.cduCount,'대',0],
-    ['상면 면적',row.areaM2,rack.areaM2,'m²',2],
-    ['시설수 배관',row.fwsM,rack.fwsM,'m',1],
-    ['서버 냉각수 배관',row.tcsM,rack.tcsM,'m',1],
-    ['배관 합계',row.fwsM+row.tcsM,rack.fwsM+rack.tcsM,'m',1],
-    ['정상 시 최저 랙 유량',row.normalLpm,rack.normalLpm,'L/min',1],
-    ['최저 유량 랙의 차압',row.rackDpKPa,rack.rackDpKPa,'kPa',1],
-    ['CDU 펌프 양정 (최대 / 요구)',row.pumpHeadKPa,rack.pumpHeadKPa,'kPa',1],
-    ['시설수 최원단 배관 압력손실',row.fwsWorstKPa,rack.fwsWorstKPa,'kPa',1],
-    ['CDU 1대 정지 시 유량 미달 랙',row.outageRackCount,rack.outageRackCount,'랙',0],
-    ['CDU 1대 정지 시 최저 유량',row.outageLpm,rack.outageLpm,'L/min',1],
+    [t('count'),row.cduCount,rack.cduCount,t('units'),0],
+    [t('area'),row.areaM2,rack.areaM2,'m²',2],
+    [t('fwsLength'),row.fwsM,rack.fwsM,'m',1],
+    [t('tcsLength'),row.tcsM,rack.tcsM,'m',1],
+    [t('totalLength'),row.fwsM+row.tcsM,rack.fwsM+rack.tcsM,'m',1],
+    [t('minFlow'),row.normalLpm,rack.normalLpm,'L/min',1],
+    [t('rackDp'),row.rackDpKPa,rack.rackDpKPa,'kPa',1],
+    [t('pumpHead'),row.pumpHeadKPa,rack.pumpHeadKPa,'kPa',1],
+    [t('fwsLoss'),row.fwsWorstKPa,rack.fwsWorstKPa,'kPa',1],
+    [t('affected'),row.outageRackCount,rack.outageRackCount,t('rackUnits'),0],
+    [t('outageFlow'),row.outageLpm,rack.outageLpm,'L/min',1],
   ];
   return <main className="cooling-study">
     <header>{location.protocol!=='file:' && <a className="study-back" href="./" onClick={event=>{
       if(document.referrer && new URL(document.referrer).origin===location.origin){event.preventDefault();history.back();}
-    }}>← AIDC Studio</a>}<h1>MI355X 6,912 GPU 냉각 비교</h1><p>컴퓨트 랙 108대 · 랙당 서버 8대 · 랙 요구 유량 {chosen.requiredLpm} L/min</p></header>
-    <section aria-label="3D 비교">
+    }}>← AIDC Studio</a>}<h1>{t('title')}</h1><p>{t('intro',{flow:chosen.requiredLpm})}</p></header>
+    <section aria-label={t('scene')}>
       <div className="study-toolbar">
-        <div className="study-choices" role="group" aria-label="CDU 구성">
-          <button type="button" aria-pressed={mode==='row'} onClick={()=>setMode('row')}>외부 CDU 18대</button>
-          <button type="button" aria-pressed={mode==='rack'} onClick={()=>setMode('rack')}>랙별 CDU 108대</button>
+        <div className="study-choices" role="group" aria-label={t('configuration')}>
+          <button type="button" aria-pressed={mode==='row'} onClick={()=>setMode('row')}>{t('rowMode')}</button>
+          <button type="button" aria-pressed={mode==='rack'} onClick={()=>setMode('rack')}>{t('rackMode')}</button>
         </div>
-        <label>배관 <select value={circuit} onChange={e=>setCircuit(e.target.value as Circuit)}>
-          <option value="both">전체</option><option value="FWS">시설수</option><option value="TCS">서버 냉각수</option>
+        <label>{t('piping')} <select value={circuit} onChange={e=>setCircuit(e.target.value as Circuit)}>
+          <option value="both">{t('all')}</option><option value="FWS">{t('fws')}</option><option value="TCS">{t('tcs')}</option>
         </select></label>
-        <button type="button" onClick={()=>setCamera(camera==='hall'?'rack':'hall')}>{camera==='hall'?'랙 후면 확대':'상면 전체'}</button>
-        <label><input type="checkbox" checked={outage} onChange={e=>setOutage(e.target.checked)}/> CDU 한 대 정지</label>
+        <button type="button" onClick={()=>setCamera(camera==='hall'?'rack':'hall')}>{camera==='hall'?t('rear'):t('hall')}</button>
+        <label><input type="checkbox" checked={outage} onChange={e=>setOutage(e.target.checked)}/> {t('stop')}</label>
       </div>
       <div className="study-viewport"><CoolingScene study={chosen} camera={camera} circuit={circuit} outage={outage}/></div>
-      {camera==='rack' && mode==='rack' && <p className="study-camera-note">랙 후면 · 하단 4U CDU · 서버 8대 · 양쪽 공급·환수 매니폴드</p>}
-      {outage && <p className="study-camera-note" role="status">CDU 한 대 전체 정지 · 유량 미달 {chosen.outageRackCount}랙 · 최저 {number(chosen.outageLpm)} L/min</p>}
+      {camera==='rack' && mode==='rack' && <p className="study-camera-note">{t('rearNote')}</p>}
+      {outage && <p className="study-camera-note" role="status">{t('outage',{racks:chosen.outageRackCount,flow:number(chosen.outageLpm)})}</p>}
       <div className="study-legend">
-        {([['#64dfbd','시설수 공급'],['#bf9df8','시설수 환수'],['#60baff','서버 냉각수 공급'],['#fd9266','서버 냉각수 환수'],['#efad60','CDU'],...(outage?[['#a24b43','유량 미달 랙']]:[])]).map(([color,label])=>
+        {([['#64dfbd',t('facilitySupply')],['#bf9df8',t('facilityReturn')],['#60baff',t('coolantSupply')],['#fd9266',t('coolantReturn')],['#efad60','CDU'],...(outage?[['#a24b43',t('belowFlow')]]:[])]).map(([color,label])=>
           <span key={label}><i style={{background:color}}/>{label}</span>)}
       </div>
     </section>
-    <section aria-label="수치 비교" className="study-data">
-      <table><thead><tr><th scope="col">항목</th><th scope="col">외부 CDU</th><th scope="col">인랙 CDU</th><th scope="col">차이</th></tr></thead>
+    <section aria-label={t('metrics')} className="study-data">
+      <table><thead><tr><th scope="col">{t('metric')}</th><th scope="col">{t('external')}</th><th scope="col">{t('integrated')}</th><th scope="col">{t('delta')}</th></tr></thead>
         <tbody>
-          <tr><th scope="row">랙 외형 (폭 × 깊이)</th>
+          <tr><th scope="row">{t('dimensions')}</th>
             <td>{number(row.rack.w*1000,0)} × {number(row.rack.d*1000,0)} mm</td>
             <td>{number(rack.rack.w*1000,0)} × {number(rack.rack.d*1000,0)} mm</td>
             <td>+{number((rack.rack.w-row.rack.w)*1000,0)} × +{number((rack.rack.d-row.rack.d)*1000,0)} mm</td></tr>
-          <tr><th scope="row">랙 열 사이 최소 통로 (전면 / 후면)</th>
+          <tr><th scope="row">{t('aisles')}</th>
             <td>{number(row.clearances.front,2)} / {number(row.clearances.rear,2)} m</td>
             <td>{number(rack.clearances.front,2)} / {number(rack.clearances.rear,2)} m</td><td>—</td></tr>
           {rows.map(([label,a,b,unit,precision])=><tr key={label}><th scope="row">{label}</th><td>{number(a,precision)} {unit}</td>
@@ -171,12 +185,12 @@ function CoolingStudyPage() {
         </tbody>
       </table>
       <div className="study-notes">
-        <h2>랙과 배관의 계산 범위</h2>
-        <p>19인치 레일 안에 들어가는 서버 섀시는 폭 449 mm, 인랙 CDU는 480 mm입니다. 인랙형은 양쪽에 배관·피팅 공간 {envelope.sideLaneM*1000} mm씩과 프레임 여유를 두었습니다. 후면 내부 작업 공간은 {envelope.rearBayM*1000} mm입니다. {number(envelope.width*1000,0)} × {number(envelope.depth*1000,0)} mm 외함은 8노드 MI355X 액체냉각 랙의 공개 치수와 이 공간 예산을 참고한 계획값입니다.</p>
-        <p>시설수는 같은 공급/환수 온도 30/40°C와 랙 열부하에서 {number(row.facilityFlowLpm,0)} L/min으로 계산했습니다. 표의 시설수 압력손실은 상면 인입점부터 CDU 포트까지의 공급·환수 배관 합계입니다. CDU 내부 열교환기와 중앙 냉각 설비는 범위 밖입니다.</p>
-        <p>시설수 분기는 열부하를 기준으로 유량을 배분하고 관경을 산정했습니다. 현장 밸브 밸런싱과 배관·전기·덕트 종합 간섭 검토가 필요합니다.</p>
-        <p>서버 냉각수 길이는 공용 배관·랙 매니폴드·CDU 접속을 포함합니다. 양쪽에서 공통인 서버별 짧은 호스는 제외했습니다. 외부 CDU는 펌프 속도 {comparison.pumpSpeedPct}%에서 계산했습니다. 인랙형의 160 L/min과 양정은 설계 목표와 요구치이며, 실제 장비의 펌프 곡선이 필요합니다. 정지 시나리오는 CDU 전체 정지입니다.</p>
-        <p><a href="https://www.supermicro.com/en/products/system/gpu/4u/as-4126gs-nmr-lcc">서버 제원</a> · <a href="https://www.supermicro.com/datasheet/datasheet_In_Rack_CDU.pdf#page=2">4U CDU 제원</a> · <a href="https://pub-mediabox-storage.rxweb-prd.com/exhibitor/document/exh-7956d174-e1bf-4f51-9526-9f227bb8a1d7/9b9a8f91-66fd-47af-9805-82aff24e18b8.pdf#page=12">8노드 MI355X 랙 제원</a></p>
+        <h2>{t('scope')}</h2>
+        <p>{t('envelope',{side:envelope.sideLaneM*1000,rear:envelope.rearBayM*1000,width:number(envelope.width*1000,0),depth:number(envelope.depth*1000,0)})}</p>
+        <p>{t('facility',{flow:number(row.facilityFlowLpm,0)})}</p>
+        <p>{t('balance')}</p>
+        <p>{t('server',{speed:comparison.pumpSpeedPct})}</p>
+        <p><a href="https://www.supermicro.com/en/products/system/gpu/4u/as-4126gs-nmr-lcc">{t('serverSource')}</a> · <a href="https://www.supermicro.com/datasheet/datasheet_In_Rack_CDU.pdf#page=2">{t('cduSource')}</a> · <a href="https://pub-mediabox-storage.rxweb-prd.com/exhibitor/document/exh-7956d174-e1bf-4f51-9526-9f227bb8a1d7/9b9a8f91-66fd-47af-9805-82aff24e18b8.pdf#page=12">{t('rackSource')}</a></p>
       </div>
     </section>
   </main>;
