@@ -1,7 +1,7 @@
 const settings: Record<string, string> = {
   'settings.colors': '색상 코드',
   'settings.colors.saveHint': '적용을 누르면 색상과 의미를 프로젝트에 저장합니다. 초기화하면 기본값 상속이 복원됩니다.',
-  'settings.colorsHint': '케이블 색상과 표시 의미를 프로젝트에 저장합니다. 상면마다 다른 색상 규약을 사용할 수 있습니다.',
+  'settings.colorsHint': '케이블 용도 색은 3D 용도 보기, 범례와 양끝 라벨에 적용됩니다. 상면마다 다르게 설정할 수 있습니다. 외피 색은 케이블 카탈로그를 따릅니다.',
   'settings.colors.scope': '적용 범위',
   'settings.colors.scopeHint': '별도로 적용하지 않은 케이블 종류는 프로젝트 기본값을 따릅니다. 상면의 설정을 초기화하면 이후 기본값 변경도 반영됩니다.',
   'settings.colors.projectDefault': '프로젝트 기본값',

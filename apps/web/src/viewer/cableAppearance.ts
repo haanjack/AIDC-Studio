@@ -10,11 +10,17 @@ export function cableAppearance(project: Pick<Project, 'cableColorCodes' | 'hall
 }
 export type CablePalette = Record<CableVisualKind,{color:string;meaning?:string}>;
 export function cableVisualKind(fabric:string,fabricKey?:string,scaleOutFabric=''):CableVisualKind{
- const name=fabric.toLowerCase(),scaleOut=fabricKey==='scale-out'||/scale.?out/.test(name);
- if(fabricKey==='oob'||/oob|mgmt|management/.test(name))return 'oob';
- if(fabricKey==='storage'||/storage/.test(name))return 'storage';
- if(fabricKey==='frontend'||/front.?end/.test(name))return 'ethernet';
- if(/infiniband|\bib\b/.test(name)||scaleOut&&/^ib-/.test(scaleOutFabric))return 'ib';
- if(/roce|spectrum|uec/.test(name)||scaleOut&&/roce|spectrum|uec/.test(scaleOutFabric))return 'roce';
- if(/ethernet/.test(name))return 'ethernet';return 'other';
+ const name=fabric.toLowerCase();
+ const isInfiniBand=/infiniband|\bib\b/.test(name);
+ if(fabricKey==='oob')return 'oob';
+ if(fabricKey==='storage')return 'storage';
+ if(fabricKey==='frontend')return 'ethernet';
+ if(fabricKey==='scale-out'||/scale.?out/.test(name))return isInfiniBand||/^ib-/.test(scaleOutFabric)?'ib':'roce';
+ if(/oob|mgmt|management/.test(name))return 'oob';
+ if(/storage/.test(name))return 'storage';
+ if(/front.?end/.test(name))return 'ethernet';
+ if(isInfiniBand)return 'ib';
+ if(/roce|spectrum|uec/.test(name))return 'roce';
+ if(/ethernet/.test(name))return 'ethernet';
+ return 'other';
 }

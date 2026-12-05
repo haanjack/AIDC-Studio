@@ -31,7 +31,7 @@ try {
   assert.equal(created.statusCode, 201, created.body);
   const id = created.json().id, hallId = project.halls[0].id;
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
-  browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
+  browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'], ...(values.channel ? { channel: values.channel } : {}) });
   page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -53,9 +53,16 @@ try {
   await page.locator('[data-open-analysis]').click();
   console.log('[colours] Opened real project view');
   const cables = page.locator('[data-analysis-window] [data-overlay="cables"]');
-  if (await cables.getAttribute('aria-pressed') !== 'true') await cables.click();
+  if (await cables.getAttribute('aria-pressed') !== 'true') {
+    const layers = page.locator('[data-analysis-window] [data-layers-toggle]');
+    if (!await cables.isVisible()) await layers.click();
+    await cables.click();
+    await layers.click();
+  }
   await page.waitForFunction(() => document.querySelectorAll('[data-cable-legend]').length > 0);
   const role = await page.locator('[data-cable-legend]').first().getAttribute('data-cable-legend');
+  const more = page.locator('[data-analysis-window] .analysis-menu > summary');
+  await more.click();
   await page.locator('[data-graphics-open]').click();
   await page.locator('[data-graphics-preset]').selectOption('presentation');
   await page.locator('[data-settings-tab="colors"]').click();
@@ -77,6 +84,7 @@ try {
   await page.waitForFunction(() => window.__viewerStatus?.quality === 'presentation' && window.__viewerStatus?.glbPending === 0);
   await page.screenshot({ path: resolve(output, 'colour-view.png') });
   const ready = page.waitForEvent('download', { timeout: 120_000 });
+  await more.click();
   await page.locator('[data-analysis-glb]').click();
   const download = await Promise.race([ready, page.locator('.analysis-export-error').waitFor({ timeout: 120_000 }).then(async () => { throw new Error(await page.locator('.analysis-export-error').textContent()); })]);
   await download.saveAs(resolve(output, 'scene.glb'));
@@ -93,10 +101,14 @@ try {
   assert.deepEqual(convention.codes[role], { color: '#bd30ff', meaning: 'Hall A · compute uplink', label: `cabling.visual.${role}` });
   const cableNodes = gltf.nodes.filter(node => node.extras?.aidcCableRole === role && node.mesh !== undefined);
   assert.ok(cableNodes.length > 0, 'No tagged detailed cable geometry');
-  const expected = new Color('#bd30ff').toArray();
+  const roleHighlights = gltf.nodes.find(node => node.extras?.aidcCableHighlights)?.extras.aidcCableHighlights;
+  assert.deepEqual(roleHighlights[role].ends.map(end=>end.side), ['A','B']);
   for (const node of cableNodes) for (const primitive of gltf.meshes[node.mesh].primitives) {
+    const jacket=node.extras.aidcCableJacket.color;
+    assert.notEqual(jacket,'#bd30ff', 'Cable role labels unexpectedly change the exported jacket');
+    const expected = new Color(jacket).toArray();
     const rgb = gltf.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
-    for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(rgb[axis] - expected[axis]) < 1e-6, 'Exported cable material disagrees with legend');
+    for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(rgb[axis] - expected[axis]) < 1e-6, 'Exported cable material disagrees with jacket metadata');
   }
   await page.waitForFunction(async ({ id, hallId, role }) => {
     const p = await fetch(`/api/projects/${id}`).then(r => r.json());

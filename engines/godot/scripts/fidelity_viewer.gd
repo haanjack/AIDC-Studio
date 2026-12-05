@@ -37,6 +37,10 @@ var features: Dictionary = {}
 var statistics: Dictionary = {}
 var cable_colors: Dictionary = {}
 var cable_materials: Array[Dictionary] = []
+var _cable_highlights: Dictionary = {}
+var _cable_role_meshes: Dictionary = {}
+var _cable_color_overrides: Array[Dictionary] = []
+var _cable_end_tags: Array[Label3D] = []
 var _capture_path: String = ""
 var _validate_only: bool = false
 var _capturing: bool = false
@@ -256,6 +260,8 @@ func _ready() -> void:
 		var extras: Variant = source_node.get_meta("extras", {})
 		if extras is Dictionary and extras.has("equipmentId"): source_node.set_meta("equipmentId", str(extras.equipmentId))
 		if source_node.has_meta("equipmentId"): identities += 1
+		if extras is Dictionary and extras.get("aidcCableHighlights") is Dictionary:
+			_cable_highlights = extras.aidcCableHighlights
 	statistics = _inspect(imported)
 	statistics.equipment_identity_nodes = identities
 	var materials: Array[Material] = state.get_materials()
@@ -312,6 +318,12 @@ func _ready() -> void:
 	_light_gain=float(_appearance.settings.light_gain)
 	_lighting()
 	var batching: Dictionary = Batching.apply(imported,_batch_cell_m)
+	for mesh: MeshInstance3D in imported.find_children("*", "MeshInstance3D", true, false):
+		var extras: Dictionary = mesh.get_meta("extras", {}) if mesh.get_meta("extras", {}) is Dictionary else {}
+		var role: String = str(extras.get("aidcCableRole", ""))
+		if role.is_empty() or not mesh.visible: continue
+		if not _cable_role_meshes.has(role): _cable_role_meshes[role] = []
+		_cable_role_meshes[role].append(mesh)
 	statistics.merge(_inspect(imported), true); statistics.batching = batching
 	_navigation = Navigation.new(); add_child(_navigation)
 	_navigation.configure(camera, imported, manifest)
@@ -782,6 +794,74 @@ func _add_tray_preview_control(parent: VBoxContainer) -> void:
 	)
 	parent.add_child(toggle)
 
+func _prepare_cable_purpose_colors() -> void:
+	var materials: Dictionary = {}
+	for role: String in _cable_role_meshes:
+		if not cable_colors.has(role): continue
+		var color := Color(cable_colors[role].color)
+		for mesh: MeshInstance3D in _cable_role_meshes[role]:
+			for surface in mesh.mesh.get_surface_count():
+				var jacket := mesh.get_active_material(surface) as BaseMaterial3D
+				if jacket == null: continue
+				var key := "%s:%s" % [role, jacket.get_instance_id()]
+				if not materials.has(key):
+					var material := jacket.duplicate() as BaseMaterial3D
+					material.albedo_color = color
+					materials[key] = material
+				_cable_color_overrides.append({"mesh": mesh, "surface": surface,
+					"jacket": mesh.get_surface_override_material(surface), "purpose": materials[key]})
+
+func _set_cable_purpose_colors(enabled: bool) -> void:
+	for entry in _cable_color_overrides:
+		(entry.mesh as MeshInstance3D).set_surface_override_material(
+			entry.surface, entry.purpose if enabled else entry.jacket)
+
+func _set_cable_highlight(role: String) -> void:
+	for kind: String in _cable_role_meshes:
+		for mesh: MeshInstance3D in _cable_role_meshes[kind]:
+			mesh.visible = role.is_empty() or role == kind
+	for label: Label3D in _cable_end_tags: label.queue_free()
+	_cable_end_tags.clear()
+	var example: Dictionary = _cable_highlights.get(role, {})
+	for endpoint: Dictionary in example.get("ends", []):
+		var p: Dictionary = endpoint.position
+		var label := Label3D.new()
+		label.text = "%s · %s\n%s · %s" % [endpoint.side, example.label, endpoint.rack, endpoint.port]
+		if not str(endpoint.get("cableId", "")).is_empty(): label.text += "\n" + str(endpoint.cableId)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.font_size = 32
+		label.outline_size = 9
+		label.pixel_size = .009
+		label.modulate = Color(cable_colors[role].color) if cable_colors.has(role) else Color.WHITE
+		imported.add_child(label)
+		label.position = Vector3(float(p.x), float(p.z), -float(p.y))
+		_cable_end_tags.append(label)
+
+func _add_cable_highlight_control(parent: VBoxContainer) -> void:
+	if _cable_role_meshes.is_empty(): return
+	_prepare_cable_purpose_colors()
+	if not _cable_color_overrides.is_empty():
+		var coloring := OptionButton.new()
+		coloring.add_item("Cable colors · by purpose")
+		coloring.add_item("Cable colors · by jacket")
+		coloring.select(0)
+		coloring.item_selected.connect(func(index: int): _set_cable_purpose_colors(index == 0))
+		_set_cable_purpose_colors(true)
+		parent.add_child(coloring)
+	if _cable_highlights.is_empty(): return
+	var roles: Array[String] = [""]
+	var picker := OptionButton.new()
+	picker.add_item("Highlight cable purpose · all")
+	for role: String in _cable_highlights:
+		if not _cable_role_meshes.has(role): continue
+		picker.add_item(str(_cable_highlights[role].label))
+		roles.append(role)
+	picker.select(0)
+	picker.disabled = not _capture_path.is_empty()
+	picker.item_selected.connect(func(index: int): _set_cable_highlight(roles[index]))
+	parent.add_child(picker)
+
 func _locate_infrastructure(item:Dictionary)->void:
 	if is_instance_valid(_infrastructure_outline):
 		_infrastructure_outline.queue_free();_infrastructure_outline=null
@@ -1012,12 +1092,13 @@ func _build_ui() -> void:
 		_section_opacity.value_changed.connect(func(value: float): _temperature.set_opacity(value); _sync_temperature_ui())
 		_section_label = Label.new(); box.add_child(_section_label); _sync_temperature_ui()
 	if not cable_colors.is_empty():
-		var legend := Label.new(); legend.text = "Cable colour convention"; box.add_child(legend)
+		var legend := Label.new(); legend.text = "Cable purpose colors"; box.add_child(legend)
 		for role: String in cable_colors:
 			var row := HBoxContainer.new(); box.add_child(row)
-			# Canvas colours are the unlit sRGB code; scene jackets remain lit PBR surfaces.
+			# The swatch is the unlit color used in purpose view.
 			var swatch := ColorRect.new(); swatch.color = Color(cable_colors[role].color); swatch.custom_minimum_size = Vector2(18, 12); row.add_child(swatch)
-			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else role.capitalize(); row.add_child(label)
+			var label := Label.new(); label.text = cable_colors[role].meaning if not cable_colors[role].meaning.is_empty() else str(_cable_highlights.get(role, {}).get("label", role.capitalize())); row.add_child(label)
+	_add_cable_highlight_control(box)
 	for label: Node in box.find_children("*", "Label", true, false):
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if _capture_path.is_empty():

@@ -1,7 +1,7 @@
 const settings: Record<string, string> = {
   'settings.colors': 'Colour codes',
   'settings.colors.saveHint': 'Use Apply to save a colour and meaning to this project. Reset restores the inherited convention.',
-  'settings.colorsHint': 'Cable colours and their display meanings are saved with the project. Each data hall can use its own convention.',
+  'settings.colorsHint': 'Cable purpose colours are used in the 3D purpose view, legend and endpoint labels. Each hall can use its own convention. Jacket colours come from the cable catalog.',
   'settings.colors.scope': 'Apply to',
   'settings.colors.scopeHint': 'A hall inherits project defaults until you apply an override for a cable role. Reset a hall role to inherit future project changes.',
   'settings.colors.projectDefault': 'Project defaults',

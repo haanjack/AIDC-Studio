@@ -397,13 +397,15 @@ const BUILTIN_CATALOG: CatalogItem[] = [
 
 const BUILTIN_CABLE_TYPES: CableType[] = [
   { id: 'dac-100', kind: 'dac', name: '100G passive DAC', gbps: 100, minReachM: 0.5, maxReachM: 5, cableUSD: 60, cableUSDPerM: 18, transceiverUSD: 0, transceiverW: 0.1, latencyNsPerM: 4.3, source: 'estimate' },
-  { id: 'aoc-100', kind: 'aoc', name: '100G active optical cable', gbps: 100, minReachM: 3, maxReachM: 100, cableUSD: 220, cableUSDPerM: 5, transceiverUSD: 0, transceiverW: 2.5, latencyNsPerM: 4.9, source: 'estimate' },
+  // Representative jacket for the generic catalog item. Black Box QSFP-100G-AOC3M-BB lists an aqua jacket.
+  { id: 'aoc-100', kind: 'aoc', jacketColor: '#55c8c5', name: '100G active optical cable', gbps: 100, minReachM: 3, maxReachM: 100, cableUSD: 220, cableUSDPerM: 5, transceiverUSD: 0, transceiverW: 2.5, latencyNsPerM: 4.9, source: 'estimate' },
   { id: 'mmf-100-sr4', kind: 'mmf', name: '100G SR4 + OM4 MPO-12', gbps: 100, minReachM: 1, maxReachM: 100, cableUSD: 60, cableUSDPerM: 2.5, transceiverUSD: 180, transceiverW: 2.5, latencyNsPerM: 4.9, source: 'estimate' },
   { id: 'dac-400', kind: 'dac', name: '400G passive DAC', gbps: 400, minReachM: 0.5, maxReachM: 3, cableUSD: 150, cableUSDPerM: 55, transceiverUSD: 0, transceiverW: 0.1, latencyNsPerM: 4.3, source: 'estimate' },
   { id: 'dac-800', kind: 'dac', name: '800G passive DAC', gbps: 800, minReachM: 0.5, maxReachM: 2.5, cableUSD: 260, cableUSDPerM: 90, transceiverUSD: 0, transceiverW: 0.1, latencyNsPerM: 4.3, source: 'estimate' },
   { id: 'aec-400', kind: 'aec', name: '400G active electrical cable', gbps: 400, minReachM: 1, maxReachM: 7, cableUSD: 450, cableUSDPerM: 70, transceiverUSD: 0, transceiverW: 10, latencyNsPerM: 4.5, source: 'estimate' },
   { id: 'aec-800', kind: 'aec', name: '800G active electrical cable', gbps: 800, minReachM: 1, maxReachM: 7, cableUSD: 850, cableUSDPerM: 110, transceiverUSD: 0, transceiverW: 12, latencyNsPerM: 4.5, source: 'estimate' },
-  { id: 'aoc-400', kind: 'aoc', name: '400G active optical cable', gbps: 400, minReachM: 3, maxReachM: 30, cableUSD: 650, cableUSDPerM: 14, transceiverUSD: 0, transceiverW: 8, latencyNsPerM: 4.9, source: 'estimate' },
+  // Representative jacket for the generic catalog item. Centera 5400AQDM001A-R01 lists an aqua jacket.
+  { id: 'aoc-400', kind: 'aoc', jacketColor: '#55c8c5', name: '400G active optical cable', gbps: 400, minReachM: 3, maxReachM: 30, cableUSD: 650, cableUSDPerM: 14, transceiverUSD: 0, transceiverW: 8, latencyNsPerM: 4.9, source: 'estimate' },
   { id: 'mmf-400-sr4', kind: 'mmf', name: '400G SR4 + OM4 MPO-12', gbps: 400, minReachM: 1, maxReachM: 100, cableUSD: 70, cableUSDPerM: 2.5, transceiverUSD: 650, transceiverW: 8, latencyNsPerM: 4.9, source: 'estimate' },
   { id: 'mmf-800-sr8', kind: 'mmf', name: '800G 2×SR4 twin-port + OM4 MPO', gbps: 800, minReachM: 1, maxReachM: 50, cableUSD: 120, cableUSDPerM: 4.5, transceiverUSD: 1_250, transceiverW: 15, latencyNsPerM: 4.9, source: 'estimate' },
   { id: 'smf-400-dr4', kind: 'smf', name: '400G DR4 + SMF MPO-12', gbps: 400, minReachM: 1, maxReachM: 500, cableUSD: 60, cableUSDPerM: 1.6, transceiverUSD: 900, transceiverW: 9, latencyNsPerM: 4.9, source: 'estimate' },

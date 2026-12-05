@@ -38,6 +38,12 @@ if (direct) manifest = { scene: { sha256: createHash('sha256').update(source).di
 assert.ok(manifest.review, 'Source GLB must include its actual camera/output recipe');
 const codes = gltf.nodes.find(node => node.extras?.aidcCableColors)?.extras.aidcCableColors.codes;
 const expectedColors = codes ? Object.fromEntries(Object.entries(codes).map(([role, code]) => [role, { color: code.color, meaning: code.meaning }])) : {};
+const expectedJackets = new Map();
+for (const node of gltf.nodes) {
+  const role=node.extras?.aidcCableRole, color=node.extras?.aidcCableJacket?.color;
+  if (!role || !color || node.mesh===undefined) continue;
+  for (const primitive of gltf.meshes[node.mesh].primitives) expectedJackets.set(JSON.stringify([role,primitive.material]),color);
+}
 const output = resolve(values.output, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
 const reports = [];
@@ -94,7 +100,7 @@ if (!testedDrivers.has(driver ?? 'default')) {
   assert.deepEqual(report.cable_color_codes, expectedColors, 'Native colour convention differs from source');
   if (gltf.nodes.some(node => node.extras?.aidcCableRole)) assert.ok(report.cable_materials.length > 0, 'Coded cable materials were not inspected');
   for (const material of report.cable_materials) {
-    const hex = expectedColors[material.role]?.color;
+    const hex = expectedJackets.get(JSON.stringify([material.role,material.material_index])) ?? expectedColors[material.role]?.color;
     assert.ok(hex, 'Cable material has no matching convention');
     const expected = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
     for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(material.albedo_srgb[axis] - expected[axis]) < 1e-4, `Native jacket colour differs for ${material.role}`);

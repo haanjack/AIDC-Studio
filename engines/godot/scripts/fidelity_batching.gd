@@ -11,6 +11,8 @@ static func apply(root: Node3D, cell_size_m: float = 2.0) -> Dictionary:
 		before += 1
 		# Floor style overrides must remain isolated from materials on equipment.
 		if Appearance.is_floor(node):continue
+		var extras: Variant = node.get_meta("extras", {})
+		if extras is Dictionary and extras.has("aidcCableRole"): continue
 		if not node.mesh or node.skin or not node.visible or node.get_child_count() > 0: continue
 		var eligible: bool = true
 		for surface in range(node.mesh.get_surface_count()):

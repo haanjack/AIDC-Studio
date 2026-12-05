@@ -1,9 +1,9 @@
-import {cableAppearance,cableVisualKind} from './cableAppearance.ts';
+import {cableAppearance,cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {connectedRackCable} from './connectedRackCable.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
-import { cableViewRuns, cableViewRows } from '@aidc/core';
+import { cableJacket, cableViewRuns, cableViewRows, rackCableGroups, resolveCatalog, type CablePlanRow } from '@aidc/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
@@ -32,6 +32,8 @@ import { FloorHeatmap, ThermalSlice, ThermalVolume } from './Thermal.tsx';
 import { Trays } from './Trays.tsx';
 import {HydraulicOverlay,HydraulicLegend} from './HydraulicOverlay.tsx';
 import {useHydraulics} from '../app/hydraulics.ts';
+import { cableEndLabels, CableEndLabels } from './CableEndLabels.tsx';
+import { libraryCache, useApp } from '../store/appStore.ts';
 import { CableRuns } from './CableRuns.tsx';
 import { PowerPathOverlay } from './PowerPath.tsx';
 import { Penetrations } from './Penetrations.tsx';
@@ -343,18 +345,52 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const [preparingNative, setPreparingNative] = useState(false);
   const [fullDetail,setFullDetail]=useState(false);
+  const [cableRole,setCableRole]=useState<CableVisualKind>();
+  const [cableColorMode,setCableColorMode]=useState<"purpose" | "jacket">("purpose");
+  const libraryVersion=useApp(state=>state.libraryVersion);
+  const cableTypes=useMemo(()=>resolveCatalog(project,libraryCache).cables,[project.cableExtensions,libraryVersion]);
   const palette = useMemo(() => cableAppearance(project, hall?.id), [project.cableColorCodes, project.halls, hall?.id]);
+  const purposeColors=preparingNative||cableColorMode==="jacket"?undefined:palette;
   const items = useMemo(() => project.equipment.filter((e) => e.hallId === hall?.id), [project.equipment, hall?.id]);
   const largeHall=items.length>=1000,compact=largeHall&&!fullDetail&&!preparingNative;
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
   const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: compact?'hall':'pod' }) : null), [project, analysis, hall?.id,compact]);
   const directHoseCdus = useMemo(() => new Set(hallPrims?.pipes?.runs.flatMap(run => run.cduPort ? run.cduIds : [])), [hallPrims]);
-  const focusedRow = useMemo(() => props.focusedCableKey&&analysis ? cableViewRows(project,analysis).find(r => r.state==='active'&&r.connectionKey === props.focusedCableKey) : undefined, [props.focusedCableKey, project, analysis]);
+  const showCables=overlays.cables||preparingNative;
+  const cableRows=useMemo(()=>analysis&&showCables ? cableViewRows(project,analysis) : [],[showCables,project,analysis]);
+  const focusedRow=useMemo(()=>props.focusedCableKey ? cableRows.find(row=>row.state==='active'&&row.connectionKey===props.focusedCableKey) : undefined,[props.focusedCableKey,cableRows]);
+  const {highlights,localEquipment}=useMemo(()=>{
+    const localEquipment=new Map(items.map(item=>[item.id,item]));
+    const examples=new Map<CableVisualKind,{ row:CablePlanRow; distance:number }>();
+    for(const row of cableRows) {
+      if(row.state!=='active')continue;
+      const from=localEquipment.get(row.fromEndpoint.equipmentId),to=localEquipment.get(row.toEndpoint.equipmentId);
+      if(!from||!to)continue;
+      const role=cableVisualKind(row.fabric,row.fabricKey,project.network.scaleOut.fabric);
+      const distance=(from.position.x-to.position.x)**2+(from.position.y-to.position.y)**2;
+      const previous=examples.get(role);
+      // A separated pair keeps both end labels readable in a hall view.
+      if(!previous||distance>previous.distance)examples.set(role,{row,distance});
+    }
+    return {highlights:new Map([...examples].map(([role,example])=>[role,example.row])),localEquipment};
+  },[items,cableRows,project.network.scaleOut.fabric]);
+  const focusPoints=useMemo(()=>{
+    if(!focusedRow||!hall||!analysis)return;
+    const view=rackCableGroups(project,analysis,hall.id,{connectionKey:focusedRow.connectionKey,detail:true,portsOnly:true});
+    return new Map(view.groups.map(group=>[JSON.stringify([group.rackId,group.port]),group.points[0]]));
+  },[focusedRow,hall,project,analysis]);
+  const roleName=(role:CableVisualKind)=>palette[role].meaning||t(palette[role].label);
+  const highlightRole=!preparingNative&&!focusedRow&&cableRole&&highlights.has(cableRole)?cableRole:undefined;
+  const labelRow=preparingNative?undefined:focusedRow??(highlightRole&&highlights.get(highlightRole))??undefined;
+  const labelRole=labelRow&&cableVisualKind(labelRow.fabric,labelRow.fabricKey,project.network.scaleOut.fabric);
+  const cableHighlights=useMemo(()=>Object.fromEntries([...highlights].map(([role,row])=>[
+    role,{label:palette[role].meaning||t(palette[role].label),ends:cableEndLabels(row,localEquipment)},
+  ])),[highlights,localEquipment,palette,t]);
   const connected = useMemo(() => {
     if (!hall || !analysis || !focusedRow) return;
     const route = connectedRackCable(project,analysis,hall,focusedRow);
-    if (route) return {...route,key:focusedRow.connectionKey,kind:cableVisualKind(focusedRow.fabric,focusedRow.fabricKey,project.network.scaleOut.fabric)};
-  }, [project,analysis,hall,focusedRow]);
+    if (route) return {...route,key:focusedRow.connectionKey,kind:cableVisualKind(focusedRow.fabric,focusedRow.fabricKey,project.network.scaleOut.fabric),color:cableJacket(cableTypes.get(focusedRow.cableTypeId)).color};
+  }, [project,analysis,hall,focusedRow,cableTypes]);
   const needsRaster = !!field && !field.solid;
 
   // field buffers/textures persist across solver snapshots with the same grid (updated in place)
@@ -438,6 +474,8 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
     equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r) });
 
   const runs = useMemo(()=>analysis&&(overlays.cables||preparingNative)?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):[],[project,analysis,props.focusedCableKey,preparingNative,overlays.cables]);
+  const interRackRuns=useMemo(()=>runs.filter(run=>run.fromId!==run.toId),[runs]);
+
 
   if (!hall) return <div style={{ color: '#ccc', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
   const thermalOn = !!prepared && overlays.thermal.mode !== 'off';
@@ -461,7 +499,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <SceneSetup items={items} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
-        <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette}}}>
+        <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette},aidcCableHighlights:cableHighlights}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
           <EquipmentLayer hall={hall} directHoseCdus={directHoseCdus} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
@@ -469,9 +507,14 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
-          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items} runs={connected&&!preparingNative?[]:runs.filter(r=>r.fromId!==r.toId)} lineMode={!preparingNative && !focusedRow && !graphics.detailed} highlight={!!focusedRow} endLabels={focusedRow?[{id:focusedRow.fromEndpoint.equipmentId,text:`A · ${focusedRow.fromRack} · ${focusedRow.fromEndpoint.port}`},{id:focusedRow.toEndpoint.equipmentId,text:`B · ${focusedRow.toRack} · ${focusedRow.toEndpoint.port}`}]:undefined} trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments} palette={palette} />}
+          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
+            runs={connected&&!preparingNative?[]:interRackRuns} lineMode={!preparingNative && !focusedRow && !graphics.detailed}
+            trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments}
+            cables={cableTypes} highlightedRole={highlightRole} purposeColors={purposeColors} />}
+          {labelRow&&labelRole&&<CableEndLabels ends={cableEndLabels(labelRow,localEquipment,focusPoints)} role={roleName(labelRole)} color={palette[labelRole].color}/>}
+
           {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?undefined:selection}/>}
-          {analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative} connected={connected}/>}
+          {analysis&&<RackCableDrops project={project} analysis={analysis} connectionKey={preparingNative?undefined:props.focusedCableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative} connected={preparingNative?undefined:connected} highlightedRole={highlightRole} purposeColors={purposeColors}/>}
           </group>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (
@@ -502,7 +545,21 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
       </Canvas>
       {largeHall&&!preparingNative&&<button className="btn sm" style={{position:'absolute',top:12,right:12}} onClick={()=>setFullDetail(v=>!v)}>{t(compact?'shell.analysis.fullDetail':'shell.analysis.compact')}</button>}
       {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
-      {overlays.cables&&analysis&&<div className="rack-cable-status" role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}<div className="cable-role-legend">{rackCableSummary.roles?.map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{palette[role].meaning || t(palette[role].label)}</span>)}</div><small>{t('cabling.rack.sceneHint')}</small></div>}
+      {overlays.cables&&analysis&&<div className="rack-cable-status">
+        <div role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}</div>
+        <label>{t('cabling.visual.colorMode')} <select data-cable-color-mode value={cableColorMode}
+          onChange={event=>setCableColorMode(event.target.value==='jacket'?'jacket':'purpose')}>
+          <option value="purpose">{t('cabling.visual.purposeColors')}</option>
+          <option value="jacket">{t('cabling.visual.jacketColors')}</option>
+        </select></label>
+        <label>{t('cabling.visual.highlightRole')} <select data-cable-role-highlight value={highlightRole??''} disabled={!!focusedRow}
+          onChange={event=>setCableRole((event.target.value || undefined) as CableVisualKind | undefined)}>
+          <option value="">{t('cabling.visual.allRoles')}</option>
+          {[...highlights.keys()].sort().map(role=><option key={role} value={role}>{roleName(role)}</option>)}
+        </select></label>
+        <div className="cable-role-legend">{cableColorMode==='purpose'&&[...highlights.keys()].sort().map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{roleName(role)}</span>)}</div>
+        <small>{t(highlightRole?'cabling.visual.highlightHint':cableColorMode==='purpose'?'cabling.visual.purposeHint':'cabling.visual.jacketHint')}</small>
+      </div>}
       {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
       {hydraulicResult&&!preparingNative&&<HydraulicLegend result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}

@@ -40,7 +40,7 @@ it('keeps detailed routing tubes while avoiding duplicate module geometry in the
 
 it('places shared module templates at the exact socket and orientation used by detailed plugs',()=>{
   for(const rotationDeg of [0,90,180,270]) {
-    const group={...base,rotationDeg,socketPoint:{x:3.4,y:9.1,z:1.6}},hardware=portHardwareInstances([group],project.network.scaleOut.fabric),direct=cablePlugGeometry(group);
+    const group={...base,rotationDeg,socketPoint:{x:3.4,y:9.1,z:1.6}},hardware=portHardwareInstances([group]),direct=cablePlugGeometry(group);
     for(const batch of hardware.batches) {
       batch.geometry.computeBoundingBox();const actual=batch.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().fromArray(batch.matrices));
       const expected=new THREE.Box3();for(const geometry of direct[batch.kind]){geometry.computeBoundingBox();expected.union(geometry.boundingBox!);}
@@ -51,18 +51,18 @@ it('places shared module templates at the exact socket and orientation used by d
 });
 
 it('shares geometry across a thousand ports and counts a breakout cage once',()=>{
-  const one=portHardwareInstances([base],project.network.scaleOut.fabric),many=portHardwareInstances(Array.from({length:1000},(_,i)=>({...base,socketPoint:{...base.socketPoint,x:i*.04}})),project.network.scaleOut.fabric);
+  const one=portHardwareInstances([base]),many=portHardwareInstances(Array.from({length:1000},(_,i)=>({...base,socketPoint:{...base.socketPoint,x:i*.04}})));
   expect(many.opticalModules).toBe(1000);expect(many.batches.length).toBe(one.batches.length);
   expect(many.batches.reduce((n,b)=>n+b.geometry.attributes.position.count,0)).toBe(one.batches.reduce((n,b)=>n+b.geometry.attributes.position.count,0));
-  const duplicate=portHardwareInstances([base,{...base,port:'second-logical-lane',termination:{...base.termination,logicalLanes:2}}],project.network.scaleOut.fabric);
+  const duplicate=portHardwareInstances([base,{...base,port:'second-logical-lane',termination:{...base.termination,logicalLanes:2}}]);
   expect(duplicate.endpoints).toBe(1);expect(duplicate.opticalModules).toBe(1);
   for(const result of [one,many,duplicate])disposePortHardware(result.batches);
 });
 
 it('does not invent a transceiver for an unknown medium or treat an integrated AOC as a detachable optic',()=>{
-  const unknown=portHardwareInstances([{...base,termination:{...base.termination,attachment:'unknown'}}],project.network.scaleOut.fabric);
+  const unknown=portHardwareInstances([{...base,termination:{...base.termination,attachment:'unknown'}}]);
   expect(unknown.endpoints).toBe(0);expect(unknown.unknown).toBe(1);expect(unknown.batches).toHaveLength(0);
-  const aoc=portHardwareInstances([{...base,termination:cableTermination({name:'be0',role:'scale-out',form:'osfp',x:0,z:0,widthM:.025,heightM:.015,basis:'generic'},{...optic,id:'test-aoc',kind:'aoc',name:'AOC'})}],project.network.scaleOut.fabric);
+  const aoc=portHardwareInstances([{...base,termination:cableTermination({name:'be0',role:'scale-out',form:'osfp',x:0,z:0,widthM:.025,heightM:.015,basis:'generic'},{...optic,id:'test-aoc',kind:'aoc',name:'AOC'})}]);
   expect(aoc.endpoints).toBe(1);expect(aoc.opticalModules).toBe(0);expect(aoc.batches.some(b=>b.kind==='metal')).toBe(true);expect(aoc.batches.some(b=>b.kind==='optic')).toBe(false);disposePortHardware(aoc.batches);
 });
 
@@ -71,7 +71,7 @@ it('uses the same selected connection scope as the visible cable leads',()=>{
   const row=analysis.network.cablePlan!.rows.find(r=>r.fabricKey==='scale-out')!;
   const options={connectionKey:row.connectionKey,rackIds:[rack.id]};
   const visible=rackCableGroups(project,analysis,rack.hallId,{...options,detail:true,limit:1024,portsOnly:true});
-  const expected=portHardwareInstances(visible.groups,project.network.scaleOut.fabric);
+  const expected=portHardwareInstances(visible.groups);
   const actual=buildRackPortHardware(project,analysis,rack.hallId,options);
   expect(actual.endpoints).toBe(expected.endpoints);expect(actual.endpoints).toBeGreaterThan(0);
   expect(actual.opticalModules).toBe(expected.opticalModules);

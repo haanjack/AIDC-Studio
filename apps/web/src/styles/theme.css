@@ -1276,6 +1276,8 @@ input.dwg-search { width: 100%; }
 @container cabling (max-width:550px) { .rack-cable-pair { grid-template-columns:1fr; } }
 
 .rack-cable-status { position:absolute;right:12px;bottom:12px;max-width:min(360px,85%);pointer-events:none;background:rgba(10,14,18,.9);border:1px solid #33434a;border-radius:4px;padding:8px 10px;color:#dfe6ee;font:12px/1.5 var(--font); }
+.rack-cable-status label { display:block; }
+.rack-cable-status select { pointer-events:auto; max-width:100%; }
 .rack-cable-status small { display:block;font-size:11px;color:#a4abb4; }
 
 /* Resource inspector stays beside the scene; only its content scrolls. */

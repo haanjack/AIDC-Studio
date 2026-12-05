@@ -95,6 +95,8 @@ export function cableTypeErrors(v: unknown, path = 'cable'): string[] {
   if (!c || typeof c !== 'object') return [`${path}: not an object`];
   if (typeof c.id !== 'string' || !ID_RE.test(c.id)) errs.push(`${path}.id: invalid`);
   if (typeof c.kind !== 'string') errs.push(`${path}.kind: required`);
+  if (c.jacketColor != null && (typeof c.jacketColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(c.jacketColor))) errs.push(`${path}.jacketColor: expected #RRGGBB`);
+  if (c.fiberGrade != null && !/^(?:OM[1-5]|OS[12])$/.test(c.fiberGrade)) errs.push(`${path}.fiberGrade: expected OM1–OM5 or OS1–OS2`);
   if (typeof c.name !== 'string' || !c.name.trim()) errs.push(`${path}.name: required`);
   for (const k of ['gbps', 'maxReachM', 'minReachM', 'cableUSD', 'cableUSDPerM', 'transceiverUSD', 'transceiverW', 'latencyNsPerM'] as const) {
     if (!isNum(c[k])) errs.push(`${path}.${k}: number required`);

@@ -849,6 +849,8 @@ function validateCable(c: CableType, t: T): string[] {
   if (!ID_RE.test(c.id ?? '')) e.push(t('catalog.cable.val.id'));
   if (!c.name?.trim()) e.push(t('catalog.cable.val.name'));
   if (!CABLE_KINDS.includes(c.kind)) e.push('kind');
+  if (c.jacketColor != null && (typeof c.jacketColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(c.jacketColor))) e.push('jacketColor: #RRGGBB');
+  if (c.fiberGrade != null && !/^(?:OM[1-5]|OS[12])$/.test(c.fiberGrade)) e.push('fiberGrade: OM1–OM5 / OS1–OS2');
   for (const k of ['gbps', 'maxReachM', 'minReachM', 'cableUSD', 'cableUSDPerM', 'transceiverUSD', 'transceiverW', 'latencyNsPerM'] as const) if (!num(c[k])) e.push(t('catalog.cable.val.number', { field: k }));
   if (num(c.minReachM) && num(c.maxReachM) && c.minReachM > c.maxReachM) e.push('minReachM > maxReachM');
   if (!SOURCES.includes(c.source)) e.push(t('catalog.val.source'));

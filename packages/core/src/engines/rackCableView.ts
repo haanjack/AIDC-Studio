@@ -1,6 +1,7 @@
 import type {CableEndpoint,CablePlanRow,CatalogItem,EquipmentInstance,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
 import {cablePhysicalEvidence,portPositionMarker} from './cablePhysicalEvidence.ts';
 import {cableEndpointKey} from './cabling.ts';
+import {cableJacket} from '../model/cableColors.ts';
 import {resolveCatalog} from '../catalog/registry.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
@@ -63,7 +64,7 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis,evidence?: R
 export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:CablePlanRow){
  const resolve=rackCableResolver(project,analysis,project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
 }
-export interface RackCableGroup {rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>;localConnectionKey?:string}
+export interface RackCableGroup {jacket?:ReturnType<typeof cableJacket>;rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>;localConnectionKey?:string}
 /** Shared initial lead coordinates. Packing refines these seeds using all the
  * cabinet's ports; the seed alone is not a clearance or connection certificate. */
 export function rackCableLeadSeed({rack,dims,socketPoint,portX,rotationDeg,exitM,sideSign,entryZ}:{rack:Pick<EquipmentInstance,'position'|'rotationDeg'>;dims:CatalogItem['dims'];socketPoint:Vec3;portX:number;rotationDeg:number;exitM:number;sideSign:number;entryZ:number}){
@@ -96,7 +97,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   if(end.marker)markers.set(cableEndpointKey(endpoint),end.marker);
   if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){unknown.add(cableEndpointKey(endpoint));continue;}
   const deviceKey=JSON.stringify([endpoint.equipmentId,end.slot.uStart]);
-  const key=JSON.stringify([deviceKey,row.fabricKey??row.fabric,...(options.detail?[endpoint.port]:[])]),group=groups.get(key)??{end,ports:new Set<string>(),row};group.ports.add(endpoint.port);groups.set(key,group);
+  const key=JSON.stringify([deviceKey,row.fabricKey??row.fabric,row.cableTypeId,...(options.detail?[endpoint.port]:[])]),group=groups.get(key)??{end,ports:new Set<string>(),row};group.ports.add(endpoint.port);groups.set(key,group);
  }
  const catalog=resolveCatalog(project),limit=Math.max(0,options.limit??4096);
  const face=(end:ReturnType<typeof resolve>)=>{
@@ -110,7 +111,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
  const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
   const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
   const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!;
-  const termination=cableTermination(portFace.bank,catalog.cables.get(row.cableTypeId)),socketPoint=portFace.point;
+  const cable=catalog.cables.get(row.cableTypeId),termination=cableTermination(portFace.bank,cable),socketPoint=portFace.point;
   const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
   const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
   const peerX=peerPoint?(peerPoint.x-rack.position.x)*right.x+(peerPoint.y-rack.position.y)*right.y:portFace.bank.x;
@@ -129,7 +130,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   const oppositeFace=peer?.panel&&peer.device?(face(peer)?.bank.face==='rear')!==(portFace.bank.face==='rear'):false;
   const junction=peerPoint?{x:side.x,y:side.y,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.025}:undefined;
   const points=junction?[port,out,sag,side,...(oppositeFace?[top]:[]),junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
-  const group:RackCableGroup={rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey}:{})};
+  const group:RackCableGroup={jacket:cableJacket(cable),rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey}:{})};
   group.deviceEnvelope={centerZ:(rack.elevation??0)+end.device!.centerM,heightM:end.device!.heightM};
   if(portFace.bank.portGbps!==undefined){group.portGbps=portFace.bank.portGbps;group.linkGbps=row.speedGbps;}
   const role=row.fabricKey??row.fabric,key=JSON.stringify([rack.id,sideSign,role,local]);

@@ -1,4 +1,4 @@
-import type { CableColorCodes, CableColorRole, Project } from './types.ts';
+import type { CableColorCodes, CableColorRole, CableType, Project } from './types.ts';
 
 export const CABLE_COLOR_ROLES = ['roce', 'ethernet', 'oob', 'storage', 'ib', 'other'] as const satisfies readonly CableColorRole[];
 export const DEFAULT_CABLE_COLORS: Record<CableColorRole, string> = {
@@ -37,4 +37,29 @@ export function setCableColorCode(project: Project, hallId: string | null, role:
   else delete codes[role];
   if (Object.keys(codes).length) scope.cableColorCodes = codes;
   else delete scope.cableColorCodes;
+}
+
+const FIBER_JACKET_COLORS = {
+  OM1: '#f58220', OM2: '#f58220', OM3: '#55c8c5', OM4: '#55c8c5', OM5: '#a6ce39',
+  OS1: '#ffda28', OS2: '#ffda28',
+} as const;
+
+export type CableFiberGrade = keyof typeof FIBER_JACKET_COLORS;
+export const UNSPECIFIED_CABLE_JACKET = '#4b535a';
+
+/** Indoor patch-cord convention. A catalog jacket color takes precedence. */
+export function cableJacket(cable?: CableType) {
+  const medium = cable?.medium ?? cable?.kind ?? 'unknown';
+  const fiberGrade = cable?.fiberGrade ?? (/\b(OM[1-5]|OS[12])\b/i.exec(cable?.name ?? '')?.[1].toUpperCase() as CableFiberGrade | undefined);
+  if (typeof cable?.jacketColor === 'string' && /^#[0-9a-f]{6}$/i.test(cable.jacketColor)) {
+    return { color: cable.jacketColor.toLowerCase(), medium, fiberGrade, basis: 'catalog' as const };
+  }
+  if (medium === 'smf') {
+    const grade = fiberGrade === 'OS1' || fiberGrade === 'OS2' ? fiberGrade : undefined;
+    return { color: FIBER_JACKET_COLORS.OS2, medium, fiberGrade: grade, basis: 'indoor-fiber' as const };
+  }
+  if (medium === 'mmf' && fiberGrade?.startsWith('OM') && Object.hasOwn(FIBER_JACKET_COLORS, fiberGrade)) {
+    return { color: FIBER_JACKET_COLORS[fiberGrade], medium, fiberGrade, basis: 'indoor-fiber' as const };
+  }
+  return { color: UNSPECIFIED_CABLE_JACKET, medium, basis: 'unspecified' as const };
 }

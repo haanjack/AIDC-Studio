@@ -322,6 +322,10 @@ export interface CableType {
   // ── v2 (optional; the engine keeps using the fields above when absent) ──
   /** physical medium (copper twinax, OM4 multimode, single-mode, active optical) */
   medium?: 'copper' | 'mmf' | 'smf' | 'aoc';
+  /** Optical fibre grade, when specified by the cable catalog. */
+  fiberGrade?: import('./cableColors.ts').CableFiberGrade;
+  /** Catalog outer jacket colour in sRGB hex, representative for generic items. */
+  jacketColor?: string;
   /** power per cable end incl. optics/retimers (W) — alias for transceiverW when optics are integrated */
   wattsPerEnd?: number;
   /** fixed price per cable (USD) — alias for cableUSD */

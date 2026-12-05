@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {rackCableGroups,type Project,type ProjectAnalysis} from '@aidc/core';
+import {rackCableGroups,UNSPECIFIED_CABLE_JACKET,type Project,type ProjectAnalysis} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {physicalCordKey,physicalCordPath,rackPatchLead,roundedPath,cableTubeGeometry,cableRadialSegments} from './cableGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
@@ -8,7 +8,7 @@ import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '.
 import {rackCableSupportGeometry} from './rackCableSupports.ts';
 
 type Point = [number,number,number];
-type Bucket = {id:string;kind:CableVisualKind;rackId?:string;lines:Point[];trunks:Point[];tubes:THREE.BufferGeometry[];boots:THREE.BufferGeometry[];leads:number;risers:number;bundledCords:number;jackets:number;sharedCages:number;managerOverflows:number;roofOverflows:number;serviceOverflows:number;roofPlannedCount:number;serviceArcCount:number;cords:number;localCords:number;reservedLocalCords:number;localRouteFailures:number;unresolvedLocalConnections:Set<string>;unresolvedLocalCollectors:{port:string;connectionKeys:string[];reason:string;handoff:string}[];plannedFans:number;fanFailures:number;maximumServiceColumns:number;networkRoutes:number;networkRouteFailures:number;networkBandWidthM:number;portSpeedIssues:{port:string;linkGbps:number;portGbps:number}[]};
+type Bucket = {id:string;kind:CableVisualKind;color:string;rackId?:string;lines:Point[];trunks:Point[];tubes:THREE.BufferGeometry[];boots:THREE.BufferGeometry[];leads:number;risers:number;bundledCords:number;jackets:number;sharedCages:number;managerOverflows:number;roofOverflows:number;serviceOverflows:number;roofPlannedCount:number;serviceArcCount:number;cords:number;localCords:number;reservedLocalCords:number;localRouteFailures:number;unresolvedLocalConnections:Set<string>;unresolvedLocalCollectors:{port:string;connectionKeys:string[];reason:string;handoff:string}[];plannedFans:number;fanFailures:number;maximumServiceColumns:number;networkRoutes:number;networkRouteFailures:number;networkBandWidthM:number;portSpeedIssues:{port:string;linkGbps:number;portGbps:number}[]};
 /** Each visible cage retains its source/radius. A resolved local pair shares one
  * continuous cord; other jackets run to cabinet collectors. Tray trunks remain
  * representative, with no asserted physical breakout map. */
@@ -23,9 +23,11 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const risers=new Map<string,{bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>;highestEntry:number;roofY:number;stemKey?:string}>();
  const sample=(curve:THREE.Curve<THREE.Vector3>,steps:number,out:Point[])=>{const p=curve.getPoints(steps);for(let i=1;i<p.length;i++)out.push(p[i-1].toArray() as Point,p[i].toArray() as Point);};
  for(const group of view.groups){
-  const kind=cableVisualKind(group.fabric,group.fabricKey,project.network.scaleOut.fabric),key=physicalOverview?JSON.stringify([group.rackId,kind]):kind;
+  const kind=cableVisualKind(group.fabric,group.fabricKey,project.network.scaleOut.fabric);
+  const color=group.jacket?.color??UNSPECIFIED_CABLE_JACKET;
+  const key=JSON.stringify([physicalOverview?group.rackId:null,kind,color]);
   let bucket=buckets.get(key);
-  if(!bucket){bucket={id:key,kind,...(physicalOverview?{rackId:group.rackId}:{}),lines:[],trunks:[],tubes:[],boots:[],leads:0,risers:0,bundledCords:0,jackets:0,sharedCages:0,managerOverflows:0,roofOverflows:0,serviceOverflows:0,roofPlannedCount:0,serviceArcCount:0,cords:0,localCords:0,reservedLocalCords:0,localRouteFailures:0,unresolvedLocalConnections:new Set(),unresolvedLocalCollectors:[],plannedFans:0,fanFailures:0,maximumServiceColumns:0,networkRoutes:0,networkRouteFailures:0,networkBandWidthM:0,portSpeedIssues:[]};buckets.set(key,bucket);}
+  if(!bucket){bucket={id:key,kind,color,...(physicalOverview?{rackId:group.rackId}:{}),lines:[],trunks:[],tubes:[],boots:[],leads:0,risers:0,bundledCords:0,jackets:0,sharedCages:0,managerOverflows:0,roofOverflows:0,serviceOverflows:0,roofPlannedCount:0,serviceArcCount:0,cords:0,localCords:0,reservedLocalCords:0,localRouteFailures:0,unresolvedLocalConnections:new Set(),unresolvedLocalCollectors:[],plannedFans:0,fanFailures:0,maximumServiceColumns:0,networkRoutes:0,networkRouteFailures:0,networkBandWidthM:0,portSpeedIssues:[]};buckets.set(key,bucket);}
   if(group.portGbps!==undefined&&group.linkGbps!==undefined&&group.linkGbps>group.portGbps)bucket.portSpeedIssues.push({port:group.port??group.label,linkGbps:group.linkGbps,portGbps:group.portGbps});
   const points=group.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
   const guides=group.leadGuides?.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
@@ -40,7 +42,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
    const cordKey=physicalCordKey(jacket);if(!drawnCords.has(cordKey)){drawnCords.add(cordKey);bucket.cords++;if(jacket.localCord){bucket.localCords++;if(jacket.localCord.routingProfile)bucket.reservedLocalCords++;if(jacket.localCord.clearanceFits===false)bucket.localRouteFailures++;}if(!options.connectedJackets?.has(jacket.key))bucket.tubes.push(cableTubeGeometry(physicalCordPath(jacket),jacket.radiusM,cableRadialSegments(!!options.detailed)));}
   }
   if(!detail){
-   const fanKey=JSON.stringify([group.rackId,group.socketPoint,points[0].toArray(),kind]),newFan=!fans.has(fanKey);
+   const fanKey=JSON.stringify([group.rackId,group.socketPoint,points[0].toArray(),key]),newFan=!fans.has(fanKey);
    if(newFan){
     fans.add(fanKey);
     if(physicalOverview){bucket.leads++;}
@@ -53,10 +55,10 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
     if(!physicalOverview)sample(curve,8,bucket.trunks);
    }else{
     if(!bundledFans.has(fanKey)){bundledFans.add(fanKey);bucket.bundledCords++;}
-    const stemKey=JSON.stringify([group.rackId,kind,group.managerChannelId]);
+    const stemKey=JSON.stringify([group.rackId,key,group.managerChannelId]);
     const sections:{id:string;points:THREE.Vector3[];stemKey?:string}[]=group.managerChannelId&&tail.length>2?[{id:group.managerChannelId,points:tail.slice(0,2).map(p=>p.clone())},{id:JSON.stringify(tail.slice(1).map(p=>p.toArray())),points:tail.slice(1).map(p=>p.clone()),stemKey}]:[{id:group.managerChannelId??JSON.stringify(tail.map((p,i)=>i===0?[p.x,p.z]:p.toArray())),points:tail}];
     for(const section of sections){
-     const riserKey=JSON.stringify([group.rackId,kind,section.id]),prior=risers.get(riserKey);
+     const riserKey=JSON.stringify([group.rackId,key,section.id]),prior=risers.get(riserKey);
      if(!prior)risers.set(riserKey,{bucket,points:section.points,radiusSquared:group.termination.radiusM**2,fans:new Set([fanKey]),highestEntry:tail[0].y,roofY:tail[1].y,stemKey:section.stemKey});
      else{
       prior.points[0].y=Math.min(prior.points[0].y,section.points[0].y);
@@ -86,6 +88,6 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  }
  const merge=(parts:THREE.BufferGeometry[])=>{if(!parts.length)return null;const g=mergeGeometries(parts,false);parts.forEach(p=>p.dispose());return g;};
  const supports=jackets?rackCableSupportGeometry(project,[...jackets.values()]):undefined;
- return {...view,physicalOverview,supports,buckets:[...buckets.values()].map(bucket=>({id:bucket.id,kind:bucket.kind,rackId:bucket.rackId,lines:bucket.lines,trunks:bucket.trunks,tubes:merge(bucket.tubes),boots:merge(bucket.boots),
+ return {...view,physicalOverview,supports,buckets:[...buckets.values()].map(bucket=>({id:bucket.id,kind:bucket.kind,color:bucket.color,rackId:bucket.rackId,lines:bucket.lines,trunks:bucket.trunks,tubes:merge(bucket.tubes),boots:merge(bucket.boots),
   ...(physicalOverview?{physical:{schema:'aidc.patch-cable-geometry/3',geometryModel:RACK_CABLE_GEOMETRY_MODEL,rackId:bucket.rackId,role:bucket.kind,representation:'per-cage-leads;joined-local-cords;cabinet-collectors',managerRouting:'internal-side-channel',serviceRouting:bucket.networkRoutes?'source-row-grid;elliptic-fans':'inner-return+outer-riser;row-separated-exits',serviceFan:bucket.networkRoutes?'elliptic-source-grid':bucket.plannedFans?'capsule-reserved-fillets':bucket.serviceArcCount?'row-preserving-cubic':'filleted-polyline+joined-local-cords',serviceArcCount:bucket.serviceArcCount,networkRouteCount:bucket.networkRoutes,networkRouteFailures:bucket.networkRouteFailures,plannedFanCount:bucket.plannedFans,fanReservationFailures:bucket.fanFailures,maximumServiceColumns:bucket.maximumServiceColumns,serviceOverflows:bucket.serviceOverflows,leadCount:bucket.leads,jacketCount:bucket.jackets,cordCount:bucket.cords,localCordCount:bucket.localCords,reservedLocalCordCount:bucket.reservedLocalCords,localRouteFailures:bucket.localRouteFailures,unresolvedLocalConnectionCount:bucket.unresolvedLocalConnections.size,unresolvedLocalCollectorCount:bucket.unresolvedLocalCollectors.length,unresolvedLocalCollectors:bucket.unresolvedLocalCollectors,portSpeedIssues:bucket.portSpeedIssues,sharedCageCount:bucket.sharedCages,managerOverflows:bucket.managerOverflows,roofOverflows:bucket.roofOverflows,roofPlannedCount:bucket.roofPlannedCount,roofRouting:bucket.networkRoutes?'concentric-side-grid':'capsule-reserved-bends+service-face-collectors',collectorHandoff:'unbound-representative-route',riserCount:bucket.risers,routeSectionCount:bucket.risers,bundledCordCount:bucket.bundledCords,managerPacking:bucket.networkRoutes?'source-row-grid':bucket.plannedFans?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights',managerWidthM:bucket.networkBandWidthM||.0145,anchorPacking:'metric-face-bays+source-bands',diameterBasis:'termination-jacket-radius',upstreamRepresentation:'representative-tray-trunks;breakout-map-unverified'}}:{})})),connectorLines,fanCount:fans.size,riserCount:risers.size,sockets:merge(sockets),collars:merge(collars),optics:merge(optics),copper:merge(copper),contacts:merge(contacts),jackets};
 }
