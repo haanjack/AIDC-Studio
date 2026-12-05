@@ -1,5 +1,6 @@
 export default {
   'comparison.conditions': '공통 조건',
+  'comparison.mi355xCooling': 'MI355X 6,912 GPU · CDU 구성 비교',
   'comparison.workload': 'A안의 부하',
   'comparison.designLoad': 'IT 설계 부하 100%',
   'comparison.demand': '초당 요청 수',

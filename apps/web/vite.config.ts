@@ -30,6 +30,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         viewer: resolve(__dirname, 'viewer-harness.html'),
         assets: resolve(__dirname, 'asset-lab.html'),
+        mi355xCooling: resolve(__dirname, 'mi355x-cooling.html'),
       },
     },
   },

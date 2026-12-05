@@ -1,5 +1,6 @@
 export default {
   'comparison.conditions': 'Shared conditions',
+  'comparison.mi355xCooling': 'MI355X 6,912 GPU cooling study',
   'comparison.workload': 'Load from design A',
   'comparison.designLoad': 'Full IT design load',
   'comparison.demand': 'Demand (req/s)',

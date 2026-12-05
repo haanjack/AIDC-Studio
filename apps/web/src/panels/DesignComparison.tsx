@@ -359,6 +359,9 @@ function ComparisonStudy({ active }: { active: Project }) {
   </>;
 
   return <div className="design-comparison" data-design-comparison data-ro-allow>
+    <div><a className="btn sm" href="./mi355x-cooling.html">
+      {t('comparison.mi355xCooling')}
+    </a></div>
     {!record && setup}
     <section className="comparison-results" aria-labelledby="comparison-results-title">
       <div className="comparison-section-head">
