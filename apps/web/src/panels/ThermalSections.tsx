@@ -20,9 +20,9 @@ function interpolateAir(image: Image, values: Float32Array, solid: Uint8Array | 
  return totalWeight>0?sum/totalWeight:NaN;
 }
 
-function SliceImage({image,values,solid,range,label,line,depth,onPick,raw}:{
- image:Image;values:Float32Array;solid?:Uint8Array;range:[number,number];label:string;
- line?:{axis:'x'|'y';fraction:number};depth?:number;onPick?:(x:number,y:number)=>void;raw:boolean;
+function SliceImage({image,values,solid,range,label,unit,line,maxHeight,onPick,raw}:{
+ image:Image;values:Float32Array;solid?:Uint8Array;range:[number,number];label:string;unit:string;
+ line?:{axis:'x'|'y';fraction:number};maxHeight:number;onPick?:(x:number,y:number)=>void;raw:boolean;
 }){
  const ref=useRef<HTMLCanvasElement>(null);
  const scale=raw?1:Math.min(8,Math.max(1,Math.ceil(1400/Math.max(image.width,image.height))));
@@ -50,7 +50,7 @@ function SliceImage({image,values,solid,range,label,line,depth,onPick,raw}:{
   }
   ctx.putImageData(frame,0,0);
  },[image,values,solid,range,width,height,scale,raw]);
- return <figure style={{margin:0,minWidth:0,maxWidth:depth===undefined?undefined:depth*image.width/image.height}}>
+ return <figure style={{margin:0,minWidth:0,maxWidth:maxHeight*image.width/image.height}}>
   <figcaption style={{fontWeight:600,marginBottom:6}}>{label}</figcaption>
   <div style={{position:'relative',lineHeight:0}}>
    <canvas ref={ref} width={width} height={height} role="img" aria-label={label}
@@ -64,6 +64,7 @@ function SliceImage({image,values,solid,range,label,line,depth,onPick,raw}:{
      {top:`${100*(1-line.fraction)}%`,left:0,right:0,borderTop:'2px dashed white'}),
     filter:'drop-shadow(1px 1px 1px #000)'}}/>}
   </div>
+  <Legend range={range} unit={unit}/>
  </figure>;
 }
 
@@ -118,16 +119,17 @@ export function ThermalSections({result,range}:{result:ThermalResult;range:[numb
   </div>
   <label className="check"><input type="checkbox" checked={raw} onChange={event=>setRaw(event.target.checked)}/>{t('cooling.sections.raw')}</label>
   <p className="hint">{t('cooling.sections.help',{cell:cellSize})} {!raw&&t('cooling.sections.smoothHelp')}</p>
-  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 355px),1fr))',gap:16}}>
-   <div><SliceImage raw={raw} image={plan} values={result.temperature} solid={result.solid} range={range} label={t('cooling.sections.plan')}
+  <div style={{display:'flex',flexWrap:'wrap',gap:16}}>
+   <div style={{width:`min(100%, ${Math.min(780,520*plan.width/plan.height)}px)`}}>
+    <SliceImage raw={raw} image={plan} values={result.temperature} solid={result.solid} range={range}
+    label={t('cooling.sections.plan')} unit="°C" maxHeight={520}
     line={{axis,fraction:(index+.5)/count}} onPick={(x,y)=>setCut(Math.floor((axis==='x'?x:y)*count))}/>
-    <Legend range={range} unit="°C"/>
    </div>
-   <div style={{display:'grid',gap:12,alignContent:'start'}}>
-    <div><SliceImage raw={raw} image={section} values={result.temperature} solid={result.solid} range={range}
-     label={t('cooling.sections.temperature')} depth={320}/><Legend range={range} unit="°C"/></div>
-    <div><SliceImage raw={raw} image={section} values={speed.magnitude} solid={result.solid} range={speed.range}
-     label={t('cooling.sections.speed')} depth={320}/><Legend range={speed.range} unit="m/s"/></div>
+   <div style={{display:'grid',gap:12,alignContent:'start',flex:'1 1 min(100%, 355px)',minWidth:0}}>
+    <SliceImage raw={raw} image={section} values={result.temperature} solid={result.solid} range={range}
+     label={t('cooling.sections.temperature')} unit="°C" maxHeight={220}/>
+    <SliceImage raw={raw} image={section} values={speed.magnitude} solid={result.solid} range={speed.range}
+     label={t('cooling.sections.speed')} unit="m/s" maxHeight={220}/>
    </div>
   </div>
  </section>;
