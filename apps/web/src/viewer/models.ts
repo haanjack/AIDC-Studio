@@ -1,3 +1,4 @@
+import { finishGb300ReferenceMetal } from './assets/nvidiaMetalFinishes.ts';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -308,6 +309,7 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
     const std = material as THREE.MeshStandardMaterial;
     if ('envMapIntensity' in std) std.envMapIntensity = 0.7;
     if (std.isMeshStandardMaterial && std.metalness > 0.4) std.roughness = Math.max(std.roughness, 0.38);
+    if (item.id === 'nvidia-gb300-nvl72' && std.isMeshStandardMaterial) finishGb300ReferenceMetal(std);
     const emissiveLike = /screen|led|emis/i.test(material.name);
     if (emissiveLike && 'emissive' in std) {
       std.emissive = new THREE.Color(0x3aa0ff);

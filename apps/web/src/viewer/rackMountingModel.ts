@@ -56,7 +56,7 @@ export function rackMountingModel(layout:ReturnType<typeof rackDeviceLayout>,bla
  for(const [key,geometries]of buckets){
   const prepared=geometries.map(g=>g.index?g.toNonIndexed():g),geometry=mergeGeometries(prepared,false);new Set([...geometries,...prepared]).forEach(g=>g.dispose());if(!geometry)continue;
   if(detailed)metricSurfaceUV(geometry);geometry.userData.component='mounting-'+key;geometry.userData.aidcRackMounting={...state,component:key,holesPerU:3,holeCount:holes.length*4,nutCount:nuts.size};
-  const color=key==='unit-mark'?'#b9c3ca':key.startsWith('cage')?'#a0adb5':'#5e6e79';
+  const color=key==='unit-mark'?'#c1c1bd':key.startsWith('cage')?'#a9a9a4':'#797976';
   parts.push({geometry,material:detailed?industrialMaterial('brushed',color,.65):new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.55}),tint:false,castShadow:key!=='unit-mark'});
  }
  const texture=unitAtlas(profile.units);

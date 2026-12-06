@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
-import {analyzeProject,createShowcaseProject,rackDeviceLayout,rackCableGroups,rackDevicePortPanel,portAddressName} from '../../../packages/core/src/index.ts';
+import {analyzeProject,createShowcaseProject,rackDeviceLayout,rackCableGroups,rackDevicePortPanel,portAddressName,rackSlotMap} from '../../../packages/core/src/index.ts';
 import {equipmentModelGroups} from '../../web/src/viewer/equipmentModelGroups.ts';
 import {rackDetailModel} from '../../web/src/viewer/rackDetailModel.ts';
 import {rackPatchPath} from '../../web/src/viewer/cableGeometry.ts';
@@ -17,6 +17,8 @@ it('gives placed leaf switches to the render model and keeps unchanged rack maps
  expect(equipmentModelGroups(project.equipment,analysis).find(g=>g.instances.some(e=>e.id===gpu.id))!.detail).toBe(true);
  const model=rackDetailModel(group.item,group.rackMap!,findCatalogItem);
  expect(model.parts.length).toBeGreaterThan(5);
+ const switchFace = model.parts.find(part => part.geometry.userData.component === 'body-network')!;
+ expect((switchFace.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('383838');
  // Cast through the generated central roof, independently of the path guard's
  // box envelope. A deep solid slab would occupy the upper equipment space.
  const frame=model.parts.find(p=>p.geometry.userData.component==='frame')!,probeMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),probe=new THREE.Mesh(frame.geometry,probeMaterial);
@@ -50,8 +52,14 @@ it('keeps the DGX B300 gold bezel above its front-facing ports', () => {
  const group = equipmentModelGroups([{id:'b300',catalogId:item.id,hallId:'hall-a',tag:'B300',position:{x:0,y:0},rotationDeg:0}], null)[0];
  const devices = rackDeviceLayout(item, group.rackMap!, findCatalogItem).devices.filter(device => device.kind === 'server');
  const model = rackDetailModel(item, group.rackMap!, findCatalogItem);
+ const body = model.parts.find(part => part.geometry.userData.component === 'body-server')!;
+ const fascia = model.parts.find(part => part.geometry.userData.component === 'dgx-front-fascia')!;
+ expect((body.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('9c9c99');
+ expect((fascia.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('272727');
+ expect((fascia.material as THREE.MeshStandardMaterial).name).toBe('aidc-demo-coated-panel');
  const mesh = model.parts.find(part => part.geometry.userData.component === 'dgx-bezel-screen')!;
  expect(mesh.geometry.attributes.position.count).toBe(4 * devices.length);
+ expect((mesh.material as THREE.MeshStandardMaterial).map?.name).toBe('aidc-dgx-b300-bezel-weave');
  const ray = new THREE.Raycaster();
  const probe = new THREE.Mesh(mesh.geometry, mesh.material);
  for (const device of devices) {
@@ -67,5 +75,74 @@ it('keeps the DGX B300 gold bezel above its front-facing ports', () => {
  for (const part of model.parts) {
   part.geometry.dispose();
   for (const material of Array.isArray(part.material)?part.material:[part.material]) material.dispose();
+ }
+});
+
+it('limits the procedural GB300 gold finish to the tray faces and trim', () => {
+ const item = findCatalogItem('nvidia-gb300-nvl72')!;
+ const group = equipmentModelGroups([{id:'gb300',catalogId:item.id,hallId:'hall-a',tag:'GB300',position:{x:0,y:0},rotationDeg:0}], null)[0];
+ const model = rackDetailModel(item, group.rackMap!, findCatalogItem);
+ const parts = new Map(model.parts.map(part => [part.geometry.userData.component, part]));
+ for (const key of ['gb300-compute-face','gb300-nvlink-face','nvl-gold-trim']) {
+  const part = parts.get(key)!;
+  expect(part.tint).toBe(false);
+  expect((part.material as THREE.MeshStandardMaterial).metalness).toBeGreaterThan(.6);
+ }
+ const body = parts.get('body-gold-server')!.material as THREE.MeshStandardMaterial;
+ expect(body.color.getHexString()).toBe('2e2e2d');
+ for (const part of model.parts) {
+  part.geometry.dispose();
+  for (const material of Array.isArray(part.material)?part.material:[part.material]) material.dispose();
+ }
+});
+
+it.each([
+ ['nvidia-q3400', 72, 'ib-xdr-800'],
+ ['nvidia-sn5600-128x400', 64, 'spectrumx-400'],
+ ['generic-roce-400', 64, 'roce-generic-400'],
+ ['broadcom-th6-128x800', 128, 'roce-generic-800'],
+] as const)('keeps all %s data cage apertures distinct and open through the rendered face', (catalogId, count, fabric) => {
+ const item = findCatalogItem('network-rack-48u')!;
+ const slots = rackSlotMap(item,[{catalogId,fabric,fabricKey:'scale-out',count:1,role:'leaf'}],findCatalogItem);
+ const device = rackDeviceLayout(item,slots,findCatalogItem).devices.find(d => d.slot.catalogId === catalogId)!;
+ const panel = rackDevicePortPanel(item,device,findCatalogItem);
+ const ports = panel.ports.filter(port => port.logicalLane === 0);
+ expect(ports).toHaveLength(count);
+ if (catalogId === 'nvidia-q3400') {
+  const rowSizes = new Map<number,number>();
+  for (const port of ports) rowSizes.set(port.z,(rowSizes.get(port.z)??0)+1);
+  expect([...rowSizes.values()]).toEqual([12,12,12,12,12,12]);
+  expect(ports[0].x).toBeGreaterThan(ports[24].x);
+  expect(ports[0].z).toBeGreaterThan(ports[5].z);
+ }
+ const model = rackDetailModel(item,slots,findCatalogItem);
+ const neutral = !catalogId.startsWith('nvidia-');
+ const face = model.parts.find(part => part.geometry.userData.component === (neutral?'neutral-switch-face':'body-network'))!;
+ if (neutral) {
+  const rows=new Map<number,number>();
+  for (const port of ports) rows.set(port.z,(rows.get(port.z)??0)+1);
+  expect([...rows.values()]).toEqual(Array(count/16).fill(16));
+  expect(ports[8].x-ports[7].x).toBeGreaterThan(ports[7].x-ports[6].x+.005);
+  expect(model.parts.some(part => String(part.geometry.userData.component).startsWith('role-'))).toBe(false);
+ }
+ const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+ const probe = new THREE.Mesh(face.geometry,material);
+ const ray = new THREE.Raycaster(undefined,undefined,0,.015);
+ const forward = new THREE.Vector3(0,0,1);
+ for (const [i,port] of ports.entries()) {
+  for (const peer of ports.slice(i+1)) {
+   const horizontalGap = Math.abs(port.x-peer.x)-(port.widthM+peer.widthM)/2;
+   const verticalGap = Math.abs(port.z-peer.z)-(port.heightM+peer.heightM)/2;
+   expect(Math.max(horizontalGap,verticalGap),`${port.cage} and ${peer.cage}`).toBeGreaterThan(0);
+  }
+  for (const corner of [-.4,0,.4]) {
+   ray.set(new THREE.Vector3(port.x+port.widthM*corner,device.centerM+port.z+port.heightM*corner,-device.frontM-.010),forward);
+   expect(ray.intersectObject(probe),port.cage).toHaveLength(0);
+  }
+ }
+ material.dispose();
+ for (const part of model.parts) {
+  part.geometry.dispose();
+  for (const finish of Array.isArray(part.material)?part.material:[part.material]) finish.dispose();
  }
 });

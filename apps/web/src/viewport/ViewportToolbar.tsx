@@ -34,7 +34,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
   const focused = focusId ? s.project.equipment.find(e => e.id === focusId) : undefined;
   const canViewRear = focused && findCatalogItem(focused.catalogId)?.category.endsWith('-rack');
 
-  const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow', label: string, available=true) => (
+  const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow' | 'equipmentLeds', label: string, available=true) => (
     <button data-overlay={key} disabled={!available} aria-pressed={available&&!!overlays[key]} className={`btn sm ${available&&overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
   );
 
@@ -70,6 +70,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
               {overlayBtn('ceiling', t('shell.overlay.ceiling'))}
               {overlayBtn('trays', t('shell.overlay.trays'))}
               {overlayBtn('cables', t('shell.overlay.cables'))}
+              {overlayBtn('equipmentLeds', t('shell.overlay.equipmentLeds'))}
               {overlayBtn('labels', t('shell.overlay.labels'))}
               <PowerOverlayButton />
             </div>

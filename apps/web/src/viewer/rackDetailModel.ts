@@ -8,6 +8,7 @@ import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
 import {serverFaceRelief} from './serverFaceRelief.ts';
 import {serverVentZones,perforatedVentMaterial} from './serverVentilation.ts';
 import { bevelBox, metricSurfaceUV } from './assets/industrialGeometry.ts';
+import { DGX_B300_BEZEL_WEAVE_TILE_M, dgxB300BezelMaterial } from './assets/nvidiaMetalFinishes.ts';
 import { industrialMaterial } from './assets/surfaceMaps.ts';
 import { perforatedPanel } from './assets/perforatedPanel.ts';
 import { rackCoolantModel } from './rackCoolantModel.ts';
@@ -28,7 +29,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const wideUaloeRack = item.compute?.scaleUp.kind === 'ualink' && map.unit === 'OU';
  const helios = wideUaloeRack && item.asset?.parametricDetail === 'helios-rack';
  const heliosClose = helios && detailed;
- const goldNvl = item.id === 'nvidia-gb200-nvl72' || item.id === 'nvidia-gb300-nvl72' || item.id.startsWith('nvidia-vr-nvl72');
+ const gb300 = item.id === 'nvidia-gb300-nvl72';
+ const goldNvl = item.id === 'nvidia-gb200-nvl72' || gb300 || item.id.startsWith('nvidia-vr-nvl72');
  const heliosManagementBay = layout.devices.find(device => helios && device.slot.category === 'reserved' && device.slot.label === 'MGMT');
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
  const labelParts=new Map<string,{text:string;aspect:number;geometries:THREE.BufferGeometry[]}>();
@@ -50,20 +52,21 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const put=(key:string,color:string,geometry:THREE.BufferGeometry,metalness=.65)=>{const bucket=buckets.get(key)??{geometries:[],color,metalness};bucket.geometries.push(geometry);buckets.set(key,bucket);};
  const networkBand=networkServiceBand(item);
  if (goldNvl) {
+  const trimColor = gb300 ? '#c8b38d' : '#c4a375';
   const trays = layout.devices.filter(device => device.slot.category === 'compute-tray' || device.slot.category === 'scaleup-switch-tray');
   if (trays.length) {
    const low = Math.min(...trays.map(tray => tray.baseM)), high = Math.max(...trays.map(tray => tray.baseM + tray.heightM));
    const front = -Math.max(...trays.map(tray => tray.frontM)) - .015;
-   for (const side of [-1, 1]) add('nvl-gold-trim', '#c4a375', .015, high-low+.016, .022, side*(w/2-.036), (high+low)/2, front, .64);
-   for (const y of [low-.004, high+.004]) add('nvl-gold-trim', '#c4a375', w-.062, .009, .022, 0, y, front, .64);
+   for (const side of [-1, 1]) add('nvl-gold-trim', trimColor, .015, high-low+.016, .022, side*(w/2-.036), (high+low)/2, front, .64);
+   for (const y of [low-.004, high+.004]) add('nvl-gold-trim', trimColor, w-.062, .009, .022, 0, y, front, .64);
   }
   const management = layout.devices.filter(device => device.slot.category === 'switch' && device.slot.fabricKey === 'oob');
   if (management.length) {
    const low = Math.min(...management.map(device => device.baseM)), high = Math.max(...management.map(device => device.baseM + device.heightM));
    const halfWidth = Math.max(...management.map(device => device.widthM)) / 2;
    const front = -Math.max(...management.map(device => device.frontM)) - .012;
-   for (const side of [-1, 1]) add('nvl-gold-trim', '#c4a375', .012, high-low-.006, .018, side*(halfWidth+.006), (high+low)/2, front, .64);
-   for (const y of [low+.003, high-.003]) add('nvl-gold-trim', '#c4a375', 2*halfWidth+.025, .005, .018, 0, y, front, .64);
+   for (const side of [-1, 1]) add('nvl-gold-trim', trimColor, .012, high-low-.006, .018, side*(halfWidth+.006), (high+low)/2, front, .64);
+   for (const y of [low+.003, high-.003]) add('nvl-gold-trim', trimColor, 2*halfWidth+.025, .005, .018, 0, y, front, .64);
   }
  }
  if(helios) {
@@ -72,18 +75,18 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // No opaque front door or center bar in the inspection representation.
  // Keep the rear uprights ahead of the liquid manifold and its mounting channel.
  const rearPostInset=coolantParts.length?.052:.02;
- for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-rearPostInset])add('frame','#27323c',.024,h-.06,.035,x,h/2,z,.25);
+ for(const x of [-w/2+.018,w/2-.018])for(const z of [-d/2+.02,d/2-rearPostInset])add('frame','#292929',.024,h-.06,.035,x,h/2,z,.25);
  for(const x of [-w/2+.04,w/2-.04])for(const z of [-d/2+.04,d/2-.04])add('feet','#171b1f',.04,.022,.04,x,.011,z,.02);
- if(layout.frame.mounting?.fits)add('frame','#27323c',w,.002,d,0,layout.frame.mounting.deckTopM-.001,0,.25);
- else add('frame','#27323c',w,.035,d,0,.04,0,.25);
+ if(layout.frame.mounting?.fits)add('frame','#292929',w,.002,d,0,layout.frame.mounting.deckTopM-.001,0,.25);
+ else add('frame','#292929',w,.035,d,0,.04,0,.25);
  // Roof side entries align with the internal cable gutters instead of a solid plate over the risers.
  // A separate thin roof skin sits above the top equipment space. The deep
  // perimeter folds carry the frame; a 35 mm solid centre slab intersected the
  // uppermost populated device and its connector exits.
- add('frame','#27323c',networkBand?.roofPlateWidthM??w-.09,.002,d,0,h-.0085,0,.25);
- for(const x of [-w/2+.007,w/2-.007])add('frame','#27323c',.014,.035,d,x,h-.025,0,.25);
- for(const z of [-d/2+.0175,d/2-.0175])add('frame','#27323c',w,.035,.035,0,h-.025,z,.25);
- for(const x of [-w/2+.008,w/2-.008])add('shell','#202830',.012,h-.12,d-.08,x,h/2,0);
+ add('frame','#292929',networkBand?.roofPlateWidthM??w-.09,.002,d,0,h-.0085,0,.25);
+ for(const x of [-w/2+.007,w/2-.007])add('frame','#292929',.014,.035,d,x,h-.025,0,.25);
+ for(const z of [-d/2+.0175,d/2-.0175])add('frame','#292929',w,.035,.035,0,h-.025,z,.25);
+ for(const x of [-w/2+.008,w/2-.008])add('shell','#232323',.012,h-.12,d-.08,x,h/2,0);
  // Rear inspection is open too: an opaque cabinet back would bury rear service sockets/cables.
  // Internal front/rear side managers; no management rail projects into the service aisle.
  // EIA network stems use the full reserved side grid. Fixed corner bars/fingers
@@ -169,16 +172,16 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   if (panel.unit === heliosManagementBay?.slot.uStart) continue;
   const {widthM:bw,heightM:bh,centerM:y}=panel,z=-panel.frontM;
   if(panel.mounting){
-   const plate=mountingPlate(bw,bh-.001,panel.boltXs!.map(x=>({x,y:0})));plate.translate(0,y,z-.005);put('blanking-panel','#28323b',plate,.25);
+   const plate=mountingPlate(bw,bh-.001,panel.boltXs!.map(x=>({x,y:0})));plate.translate(0,y,z-.005);put('blanking-panel','#292929',plate,.25);
    add('blanking-gasket','#0c1319',panel.returnWidthM!,bh,.001,0,y,z-.0025,.02);
-   for(const dy of [-bh/2+.002,bh/2-.002])add('blanking-fold','#43505b',panel.returnWidthM!,.003,.007,0,y+dy,z+.0005,.35);
+   for(const dy of [-bh/2+.002,bh/2-.002])add('blanking-fold','#454544',panel.returnWidthM!,.003,.007,0,y+dy,z+.0005,.35);
    for(const x of panel.boltXs!)for(const p of mountingBolt(x,y,z-.005,detailed))put('blanking-'+p.kind,p.color,p.geometry,p.metalness);
   }else{
-   add('blanking-panel','#28323b',bw,bh-.001,.002,0,y,z-.001,.25);
+   add('blanking-panel','#292929',bw,bh-.001,.002,0,y,z-.001,.25);
    add('blanking-gasket','#0c1319',bw,bh,.001,0,y,z+.0007,.02);
-   for(const dy of [-bh/2+.002,bh/2-.002])add('blanking-fold','#43505b',bw,.003,.007,0,y+dy,z+.0035,.35);
+   for(const dy of [-bh/2+.002,bh/2-.002])add('blanking-fold','#454544',bw,.003,.007,0,y+dy,z+.0035,.35);
    for(const x of [-bw/2+.011,bw/2-.011]){
-   const g=new THREE.CylinderGeometry(.0023,.0023,.0015,8);g.rotateX(Math.PI/2);g.translate(x,y,z-.003);const bucket=buckets.get('blanking-fastener')??{geometries:[],color:'#8c989f',metalness:.7};bucket.geometries.push(g);buckets.set('blanking-fastener',bucket);
+   const g=new THREE.CylinderGeometry(.0023,.0023,.0015,8);g.rotateX(Math.PI/2);g.translate(x,y,z-.003);const bucket=buckets.get('blanking-fastener')??{geometries:[],color:'#999995',metalness:.7};bucket.geometries.push(g);buckets.set('blanking-fastener',bucket);
    add('blanking-screw-slot','#1b252d',.0028,.0005,.0004,x,y,z-.0039,.05);
    }
   }
@@ -189,7 +192,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   for (const side of [-1, 1]) {
    const x = side * (faceWidth + sideWidth) / 2;
    add('wide-access-carrier', '#37434d', sideWidth - .002, .018, .14, x, center - height / 2 + .01, front + .06, .35);
-   add('wide-access-blanking', '#28323b', sideWidth - .004, height, .009, x, center, front - .002, .25);
+   add('wide-access-blanking', '#292929', sideWidth - .004, height, .009, x, center, front - .002, .25);
   }
  };
  if (heliosManagementBay && blanking) {
@@ -208,7 +211,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const {widthM:width, heightM:height, depthM:depth, centerM:y, frontM:front}=device;
    const face=-front, rear=face+depth;
    add('in-rack-cdu-chassis','#959fa7',width,height-.003,depth,0,y,face+depth/2,.46);
-   add('in-rack-cdu-control-panel','#28323b',width-.023,height-.019,.006,0,y,face-.003);
+   add('in-rack-cdu-control-panel','#292929',width-.023,height-.019,.006,0,y,face-.003);
    add('in-rack-cdu-screen-bezel','#10181f',.104,.061,.004,-.149,y+.019,face-.007,.24);
    add('in-rack-cdu-screen','#366989',.093,.049,.002,-.149,y+.019,face-.010,.09);
    for(const center of [.022,.141]){
@@ -228,18 +231,30 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    && rackPowerShelf(device, helios ? 'helios' : item.rackComposition?.powerShelf?.units === 3 ? 'rubin' : 'gb', detailed, add)) continue;
   const mh=Math.max(.006,device.heightM-.006),faceZ=-device.frontM;
   const network=device.kind==='network',goldTray=goldNvl&&(slot.category==='compute-tray'||slot.category==='scaleup-switch-tray');
-  const bodyColor=goldTray?'#a98b62':network?'#536879':device.kind==='power'?'#58616a':device.kind==='server'?'#8b949c':'#36424d';
+  const gb300GoldFace=gb300&&goldTray;
+  const bareServerMetal=device.kind==='server'&&!goldTray;
+  const bodyColor=gb300GoldFace?'#2e2e2d':goldTray?'#a98b62':network?'#383838':device.kind==='power'?'#50504e':bareServerMetal?'#9c9c99':'#353535';
+  const shellMetalness=bareServerMetal?.58:.35;
   const bodyKey=goldTray?`body-gold-${device.kind}`:`body-${device.kind}`;
   const panel=rackDevicePortPanel(item,device,lookup),wall=.002,bodyWidth=device.mounting?.bodyWidthM??device.widthM,faceWidth=device.mounting?.faceWidthM??device.widthM;
+  const neutralSwitch=slot.category==='switch'&&/^Generic(?:\s|$)/.test(slot.catalogId?lookup(slot.catalogId)?.vendor??'':'');
+  const mgmt=neutralSwitch?panel.ports.find(port=>port.name==='mgmt0'):undefined;
+  const serviceVents:{x:number;z:number;widthM:number;heightM:number}[]=[];
+  if(mgmt)for(const side of [-1,1]){
+   const edge=mgmt.z+side*mgmt.heightM/2;
+   for(let z=edge+side*.006;Math.abs(z)<mh/2-.006;z+=side*.0035){
+    serviceVents.push({x:mgmt.x,z,widthM:.012,heightM:.0014});
+   }
+  }
   if (heliosClose) heliosFaceRelief(device,panel.ports,item.compute?.gpusPerNode ?? 4,add);
   if (helios && slot.category === 'switch') heliosSwitchCarrier(faceWidth, mh, device.centerM, faceZ);
   // Chassis walls surround a hollow volume. The front plate is perforated using the same port map as the cables.
-  for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add(bodyKey,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2);
-  for(const y of [-mh/2+wall/2,mh/2-wall/2])add(bodyKey,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2);
+  for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add(bodyKey,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2,shellMetalness);
+  for(const y of [-mh/2+wall/2,mh/2-wall/2])add(bodyKey,bodyColor,bodyWidth,wall,device.depthM,0,device.centerM+y,faceZ+device.depthM/2,shellMetalness);
   const hybrid=panel.chassis==='hybrid-gpu/1',compact=panel.chassis==='compact-host/1',regions=hybrid?hybridGpuRegions(device,panel.chassisCooling):undefined,host=compact?compactHostRegions(device):undefined;
   if(panel.chassis==='managed-copper/1')managedSwitches.push({slotU:slot.uStart,catalogId:slot.catalogId,centerM:device.centerM,frontM:device.frontM,widthM:device.widthM,heightM:device.heightM,ports:panel.ports});
   if(host)hostExteriors.push({slotU:slot.uStart,kind:device.kind,units:slot.units,widthM:device.widthM,heightM:device.heightM,profile:panel.chassis!,ports:panel.ports,carrierFaces:host.bays.length,powerServiceCovers:host.powerBays.length});
-  if(!hybrid&&!compact)add(bodyKey,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2);
+  if(!hybrid&&!compact)add(bodyKey,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2,shellMetalness);
   const ventZones=serverVentZones(device,panel);
   const frontPorts=panel.ports.filter(p=>p.face!=='rear'),brackets=new Map<string,{x:number;z:number;widthM:number;heightM:number}>();
   if (panel.frontBezel === 'dgx-b300') {
@@ -247,17 +262,26 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const bottom = Math.max(-mh*.27, ...frontPorts.map(port => port.z+port.heightM/2+.012));
    const width = faceWidth*.88, height = top-bottom, center = device.centerM+(top+bottom)/2;
    if (height > .03) {
-    add('dgx-gold-bezel', '#c5a878', width, height, .009, 0, center, faceZ-.034, .64);
+    add('dgx-gold-bezel', '#c8b497', width, height, .009, 0, center, faceZ-.034, .64);
     const screen = new THREE.PlaneGeometry(width-.018, height-.017);
     const uv = screen.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*(width-.018)/.0023, uv.getY(i)*(height-.017)/.0023);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*(width-.018)/DGX_B300_BEZEL_WEAVE_TILE_M, uv.getY(i)*(height-.017)/DGX_B300_BEZEL_WEAVE_TILE_M);
     screen.rotateY(Math.PI).translate(0, center, faceZ-.040);
     goldVentGeometries.push(screen);
    }
   }
   if(hybrid)for(const p of frontPorts){const group=frontPorts.filter(other=>(other.bracket??other.name)===(p.bracket??p.name)),r=hybridNicBracket(device,group,panel.chassisCooling);brackets.set(p.bracket??p.name,{...r,widthM:r.widthM-.002,heightM:r.heightM-.002});}
-  const face=rackFrontPanelGeometry(faceWidth,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:compact?host!.bays:frontPorts),...ventZones]);face.translate(0,device.centerM,faceZ-.002);
-  const faceBucket=buckets.get(bodyKey)!;faceBucket.geometries.push(face);
+  const face=rackFrontPanelGeometry(faceWidth,mh,[...(hybrid?[...brackets.values(),...regions!.drives]:compact?host!.bays:frontPorts),...ventZones,...serviceVents]);face.translate(0,device.centerM,faceZ-.002);
+  const faceBucket=buckets.get(bodyKey)!;
+  if(gb300GoldFace) {
+   const compute=slot.category==='compute-tray';
+   put(compute?'gb300-compute-face':'gb300-nvlink-face',compute?'#bba47e':'#c4ae88',face,.67);
+  } else if(panel.frontBezel==='dgx-b300') {
+   put('dgx-front-fascia','#272727',face,.22);
+  } else if(neutralSwitch&&panel.chassis!=='managed-copper/1'){
+   put('neutral-switch-face','#343635',face,.36);
+   for(const vent of serviceVents) add('neutral-switch-vent-recess','#111416',vent.widthM+.002,vent.heightM+.001,.001,vent.x,device.centerM+vent.z,faceZ+.004,.03);
+  } else faceBucket.geometries.push(face);
   if(hybrid){
    // Recessed/perforated cassettes need an open body behind them. Nested fan
    // holes inside a larger service aperture would produce overlapping polygons.
@@ -286,8 +310,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   for(const piece of [...relief,...rackDeviceMountingRelief(device,detailed)]){
    piece.geometry.translate(0,device.centerM,faceZ+(piece.face==='rear'?device.depthM:0));const key='server-'+piece.kind+piece.color,bucket=buckets.get(key)??{geometries:[],color:piece.color,metalness:piece.metalness};bucket.geometries.push(piece.geometry);buckets.set(key,bucket);
   }
-  if(!hybrid&&!compact&&!device.mounting?.fits){add('ears','#8c969e',.022,Math.min(.08,mh),.018,-device.widthM/2+.008,device.centerM,faceZ-.006,.65);
-  add('ears','#8c969e',.022,Math.min(.08,mh),.018,device.widthM/2-.008,device.centerM,faceZ-.006,.65);}
+  if(!hybrid&&!compact&&!device.mounting?.fits){add('ears','#999994',.022,Math.min(.08,mh),.018,-device.widthM/2+.008,device.centerM,faceZ-.006,.65);
+  add('ears','#999994',.022,Math.min(.08,mh),.018,device.widthM/2-.008,device.centerM,faceZ-.006,.65);}
   if(typeof document!=='undefined'){
    const text=`${slot.role?slot.role[0].toUpperCase()+slot.role.slice(1):slot.label} · ${map.unit}${slot.uStart}${slot.units>1?'–'+slot.uEnd:''}`;
    const height=Math.min(.008,mh*.10),width=Math.min(.17,device.widthM*.42),geometry=new THREE.PlaneGeometry(width,height);
@@ -309,16 +333,25 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const cage=port.cage??port.name;if(cages.has(cage))continue;cages.add(cage);
    const x=port.x,y=device.centerM+port.z,pw=port.widthM,ph=port.heightM,rear=port.face==='rear',mouth=faceZ+(rear?device.depthM:0),inward=rear?-1:1;
    // Four cage walls extend into the open chassis; the dark pocket is recessed, not a block on the face.
-   for(const dx of [-pw/2+.0006,pw/2-.0006])add('port-frame','#a6b2bd',.0012,ph,.030,x+dx,y,mouth+inward*.014,.6);
-   for(const dy of [-ph/2+.0006,ph/2-.0006])add('port-frame','#a6b2bd',pw,.0012,.030,x,y+dy,mouth+inward*.014,.6);
-   add('port-socket','#090f15',pw-.002,ph-.002,.001,x,y,mouth+inward*.030,.1);
+   const frameKey=neutralSwitch?'neutral-port-frame':'port-frame',frameColor=neutralSwitch?'#3c4142':'#aaa9a5';
+   const throatDepth=neutralSwitch?.016:.030;
+   const throatCenter=mouth+inward*(throatDepth/2-.001);
+   for(const dx of [-pw/2+.0006,pw/2-.0006])add(frameKey,frameColor,.0012,ph,throatDepth,x+dx,y,throatCenter,neutralSwitch?.04:.6);
+   for(const dy of [-ph/2+.0006,ph/2-.0006])add(frameKey,frameColor,pw,.0012,throatDepth,x,y+dy,throatCenter,neutralSwitch?.04:.6);
+   if(neutralSwitch){
+    for(const dx of [-pw/2+.00035,pw/2-.00035])add('neutral-port-rim','#787c7a',.0007,ph,.0016,x+dx,y,mouth-inward*.0006,.43);
+    for(const dy of [-ph/2+.00035,ph/2-.00035])add('neutral-port-rim','#787c7a',pw,.0007,.0016,x,y+dy,mouth-inward*.0006,.43);
+   }
+   add('port-socket','#090f15',pw-.002,ph-.002,.001,x,y,mouth+inward*throatDepth,.1);
    if((hybrid||compact)&&port.form==='rj45'){
     for(let pin=0;pin<8;pin++)add('rj45-contact','#bfa774',.0007,.0006,.006,x+(pin-3.5)*.0012,y-.004,mouth+inward*.008,.75);
    }
   }
   if(network&&slot.ports){
-   const role=cableVisualKind(slot.fabric??'',slot.fabricKey),color=palette[role].color;
-   add('role-'+role,color,device.widthM*.8,.004,.004,0,device.centerM-mh/2+.006,faceZ-.006,.1);
+   if(!neutralSwitch){
+    const role=cableVisualKind(slot.fabric??'',slot.fabricKey),color=palette[role].color;
+    add('role-'+role,color,device.widthM*.8,.004,.004,0,device.centerM-mh/2+.006,faceZ-.006,.1);
+   }
   }else if(panel.ports.length&&!hybrid&&!compact){
    // Separate front service decks; RDMA cards are centered independently from the host/storage/BMC connectors.
    for(let i=1;i<panel.bands.length;i++){
@@ -340,9 +373,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   const geometry = mergeGeometries(goldVentGeometries, false)!;
   goldVentGeometries.forEach(g => g.dispose());
   geometry.userData.component = 'dgx-bezel-screen';
-  const material = perforatedVentMaterial();
-  material.color.set('#d1ae76');
-  material.metalness = .48;
+  const material = dgxB300BezelMaterial();
   parts.push({geometry, material, tint: false, castShadow: false});
  }
  if(cartridgeVents.length){
@@ -367,12 +398,22 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const interiorLight=key==='interior-light-left'||key==='interior-light-right';
    const fastener=key==='blanking-fastener'||key.startsWith('blanking-mount-');
    const pullHandle=helios&&key==='ualoe-latch-grip';
-   const material=pullHandle?new THREE.MeshStandardMaterial({color:bucket.color,roughness:.44}):status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed&&!interiorLight?industrialMaterial(key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
+   const goldEdge=key==='dgx-gold-bezel'||gb300&&key==='nvl-gold-trim';
+   const goldFace=key==='gb300-compute-face'||key==='gb300-nvlink-face';
+   const bareMetal=key==='body-server';
+   const coatedBody=key==='neutral-switch-face'||key==='dgx-front-fascia'||key.startsWith('body-')&&!bareMetal&&!key.startsWith('body-gold-');
+   const material=key==='neutral-port-frame'
+    ? new THREE.MeshStandardMaterial({color:bucket.color,metalness:bucket.metalness,roughness:.86})
+    : goldEdge||goldFace||bareMetal
+    ? detailed?industrialMaterial('brushed',bucket.color,bucket.metalness)
+      :new THREE.MeshStandardMaterial({color:bucket.color,metalness:bucket.metalness,roughness:goldEdge?.32:.43})
+    :pullHandle?new THREE.MeshStandardMaterial({color:bucket.color,roughness:.44}):status?new THREE.MeshStandardMaterial({color:bucket.color,emissive:bucket.color,emissiveIntensity:.65,roughness:.4,metalness:0}):detailed&&!interiorLight?industrialMaterial(coatedBody||key.startsWith('body-')||['shell','frame','manager','feet'].includes(key)||key.startsWith('blanking-')&&!fastener?'powder':'brushed',bucket.color,bucket.metalness):new THREE.MeshStandardMaterial({color:bucket.color,roughness:.55,metalness:bucket.metalness});
    if(status) material.name='aidc-rack-status-led';
    else if(interiorLight) material.name='aidc-rack-'+key;
    else if(key==='frame'||key==='shell') material.name='aidc-demo-rack-frame';
-   else if(key.startsWith('body-')&&!key.startsWith('body-gold-')) material.name='aidc-demo-chassis';
-   parts.push({geometry,material,tint:key.startsWith('body-')&&!key.startsWith('body-gold-'),castShadow:!status&&!interiorLight});
+   else if(bareMetal) material.name='aidc-demo-chassis';
+   else if(coatedBody) material.name='aidc-demo-coated-panel';
+   parts.push({geometry,material,tint:bareMetal||coatedBody,castShadow:!status&&!interiorLight});
   }
  }
  for(const {text,aspect,geometries} of labelParts.values()){
@@ -382,7 +423,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   geometry.userData.aidcRackCaption=true;
   parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text,aspect),toneMapped:false}),tint:false,castShadow:false});
  }
- if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#9da8b0',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
+ if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#a3a39f',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
  parts.push(...coolantParts);
  parts.push(...mounting.parts);
  return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{})};

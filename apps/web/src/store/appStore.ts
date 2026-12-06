@@ -36,6 +36,7 @@ export type AppTheme = 'dark' | 'light';
 export type { CameraPreset, CameraMode } from '../viewer/index.ts';
 
 export const DEFAULT_VIEW_OVERLAYS: ViewerOverlays = {
+  equipmentLeds: true,
   containment: false,
   ceiling: false,
   labels: true,

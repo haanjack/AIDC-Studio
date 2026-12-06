@@ -3,12 +3,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { findCatalogItem, footprintSize, rackDeviceLayout, scalableUnitTag, type CatalogItem, type EquipmentInstance, type Hall,type ProjectAnalysis,type RackSlotMap } from '@aidc/core';
+import { findCatalogItem, footprintSize, rackDeviceLayout, scalableUnitTag, type CatalogItem, type EquipmentInstance, type Hall,type Project,type ProjectAnalysis,type RackSlotMap } from '@aidc/core';
 import { equipmentMatrix, planToThree } from './coords.ts';
 import { fetchGltf, modelFromGltf, modelUrl, proceduralModel, tintMaterial, type EquipmentModel } from './models.ts';
 import { viewerStatus } from './status.ts';
 import {rackDetailModel} from './rackDetailModel.ts';
 import {equipmentModelGroups, type EquipmentModelGroup} from './equipmentModelGroups.ts';
+import {EquipmentStatusLeds} from './EquipmentStatusLeds.tsx';
 import {useEquipmentDetail} from './equipmentDetail.ts';
 import {useGraphics} from '../app/graphics.ts';
 import {loadUsdExterior} from './usdExterior.ts';
@@ -26,6 +27,7 @@ export interface HoverInfo {
 
 interface GroupProps {
   directHose:boolean;
+  statusLeds:boolean;
   compact?:boolean;
   blanking:boolean;
   palette?: CablePalette;
@@ -57,7 +59,7 @@ function disposeProcedural(model: EquipmentModel, ownsMaterials: boolean) {
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ directHose, item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette, compact, reference, near, detailLimit }: GroupProps) {
+function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette, compact, reference, near, detailLimit }: GroupProps) {
   const t = useT();
   const detailed = useDetailedGraphics();
   const parametricDetail = item.asset?.parametricDetail;
@@ -179,8 +181,8 @@ function EquipmentGroup({ directHose, item, rackMap, detail, blanking, instances
 
   return (
     <group userData={{...(model.rackBlanking?{aidcRackBlanking:{...model.rackBlanking,component:'state',equipmentIds:instances.map(e=>e.id)}}:{}),...(model.rackMounting?{aidcRackMounting:{...model.rackMounting,component:'state',equipmentIds:instances.map(e=>e.id)}}:{})}}>
-      <EquipmentMeshes parts={model.parts} instances={baseInstances} capacity={count} catalogId={item.id} colors={colors} />
-      {nearParts && <EquipmentMeshes parts={nearParts} instances={nearInstances} capacity={Math.min(detailLimit, count)} catalogId={item.id} colors={colors} nearby usd={needsUsd} />}
+      <EquipmentMeshes parts={model.parts} instances={baseInstances} capacity={count} catalogId={item.id} colors={colors} statusLeds={statusLeds} />
+      {nearParts && <EquipmentMeshes parts={nearParts} instances={nearInstances} capacity={Math.min(detailLimit, count)} catalogId={item.id} colors={colors} statusLeds={statusLeds} nearby usd={needsUsd} />}
       <primitive
         object={pick}
         onPointerMove={(e: ThreeEvent<PointerEvent>) => {
@@ -250,12 +252,13 @@ const EQUIPMENT_MESH_METADATA = [
   'aidcManagedSwitchExterior', 'aidcNetworkCableEntries', 'aidcRackMounting', 'aidcRackCaption',
 ];
 
-function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, nearby, usd }: {
+function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, statusLeds, nearby, usd }: {
   parts: EquipmentModel['parts'];
   instances: EquipmentInstance[];
   capacity: number;
   catalogId: string;
   colors: Map<string, THREE.Color> | null;
+  statusLeds: boolean;
   nearby?: boolean;
   usd?: boolean;
 }) {
@@ -273,6 +276,12 @@ function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, nearby
     }
     return mesh;
   }), [parts, capacity, nearby, usd]);
+  useLayoutEffect(() => {
+    meshes.forEach((mesh, i) => {
+      const { material } = parts[i];
+      if (!Array.isArray(material) && material.name === 'aidc-rack-status-led') mesh.visible = statusLeds;
+    });
+  }, [meshes, parts, statusLeds]);
   useLayoutEffect(() => {
     const ids = instances.map(e => e.id);
     const matrices = instances.map(e => equipmentMatrix(e.position.x, e.position.y, e.rotationDeg, e.elevation ?? 0));
@@ -330,9 +339,12 @@ export interface EquipmentLayerProps {
   directHoseCdus?:ReadonlySet<string>;
   compact?:boolean;
   adaptiveDetail?: boolean;
+  statusLeds?: boolean;
+  animateStatusLeds?: boolean;
   blankingOverride?:boolean;
   palette?: CablePalette;
   hall: Hall;
+  project: Project;
   analysis?:ProjectAnalysis|null;
   items: EquipmentInstance[];
   colors: Map<string, THREE.Color> | null;
@@ -344,7 +356,7 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, directHoseCdus, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette, blankingOverride, compact, adaptiveDetail = true }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette, blankingOverride, compact, adaptiveDetail = true, statusLeds = true, animateStatusLeds = true }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
   const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride,compact,directHoseCdus),[items,analysis,blankingOverride,compact,directHoseCdus]);
   const configuredLimit = useGraphics(state => state.options.openUsdRackLimit);
@@ -454,8 +466,9 @@ export function EquipmentLayer({ hall, directHoseCdus, items, analysis, colors, 
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} directHose={g.directHose} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} statusLeds={statusLeds} directHose={g.directHose} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
+      {statusLeds && <EquipmentStatusLeds groups={groups} compact={!!compact} animate={animateStatusLeds} project={project} analysis={analysis} />}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
       {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}
       {drag && drag.members.map((m) => (

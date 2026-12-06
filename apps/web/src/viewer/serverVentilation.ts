@@ -39,7 +39,7 @@ export function serverVentZones(device:RackDevice,panel:ReturnType<typeof rackDe
  * Pixel derivatives fade fine holes into their average tone at distance to reduce moiré.
  */
 export function perforatedVentMaterial(){
-  const material=new THREE.MeshStandardMaterial({color:'#9da8b0',roughness:.58,metalness:.65,side:THREE.DoubleSide});
+  const material=new THREE.MeshStandardMaterial({color:'#a3a39f',roughness:.58,metalness:.65,side:THREE.DoubleSide});
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 vVentCell;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvVentCell = uv;');

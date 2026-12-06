@@ -1,13 +1,17 @@
 extends RefCounted
 
 const FINISHES := {
-	"aidc-demo-cdu": Color("#39444e"),
-	"aidc-demo-rack-frame": Color("#28343d"),
-	"aidc-demo-chassis": Color("#6f7b85"),
+	"aidc-demo-cdu": Color("#363636"),
+	"aidc-demo-rack-frame": Color("#292929"),
+	"aidc-demo-chassis": Color("#a3a39f"),
+	"aidc-demo-coated-panel": Color("#303030"),
 }
 const LED := "aidc-rack-status-led"
 const CDU_DISPLAY := "aidc-cdu-display"
 const LED_GAIN := 2.2
+const STATUS_LED_PREFIX := "aidc-equipment-status-led-"
+const STATUS_LED_PHASES := 8
+const PORT_LED_PHASE_START := STATUS_LED_PHASES * 2
 const INTERIOR_STRIPS := {
 	"aidc-rack-interior-light-left": 1.0,
 	"aidc-rack-interior-light-right": -1.0,
@@ -17,6 +21,9 @@ const MAX_ACTIVE_STRIPS := 8
 const INSPECTION_RANGE_M := 8.0
 var paint: Array[Dictionary] = []
 var indicators: Array[Dictionary] = []
+var _status_time := 0.0
+var _status_step := -1
+var _leds_enabled := true
 var _strip_sides: Dictionary = {}
 var _fixtures: Array[Dictionary] = []
 var _lights: Array[Light3D] = []
@@ -31,20 +38,41 @@ func bind(source_materials: Array, imported_materials: Array[Material]) -> void:
 		if not material: continue
 		if FINISHES.has(name_):
 			paint.append({"material": material, "role": name_, "original": material.albedo_color})
-		elif name_ == LED or name_ == CDU_DISPLAY:
+		elif name_ == LED or name_ == CDU_DISPLAY or name_.begins_with(STATUS_LED_PREFIX):
+			var phase := -1
+			if name_ == LED: phase = index % STATUS_LED_PHASES
+			elif name_.begins_with(STATUS_LED_PREFIX):
+				phase = name_.trim_prefix(STATUS_LED_PREFIX).to_int() % (3 * STATUS_LED_PHASES)
 			var gain := LED_GAIN if name_ == LED else 1.0
-			indicators.append({"material": material, "enabled": material.emission_enabled, "energy": material.emission_energy_multiplier * gain})
+			indicators.append({"material": material, "enabled": material.emission_enabled, "energy": material.emission_energy_multiplier * gain, "phase": phase})
 		elif INTERIOR_STRIPS.has(name_):
 			material.emission = RACK_LIGHT_COLOR
 			material.emission_energy_multiplier = 0.45
 			_strip_sides[material] = INTERIOR_STRIPS[name_]
 
 func apply(demo_finish: bool, rack_leds: bool) -> void:
+	_leds_enabled = rack_leds
+	_status_step = -1
 	for binding: Dictionary in paint:
 		binding.material.albedo_color = FINISHES[binding.role] if demo_finish else binding.original
 	for binding: Dictionary in indicators:
 		binding.material.emission_enabled = rack_leds and binding.enabled
 		binding.material.emission_energy_multiplier = binding.energy
+
+func update_status_leds(delta: float) -> void:
+	if not _leds_enabled or indicators.is_empty(): return
+	_status_time += delta
+	var step := int(_status_time * 20.0)
+	if step == _status_step: return
+	_status_step = step
+	for binding: Dictionary in indicators:
+		var phase: int = binding.phase
+		if phase < 0 or not binding.enabled: continue
+		var port_led := phase >= PORT_LED_PHASE_START
+		var period := 0.8 if port_led else (1.75 if phase < STATUS_LED_PHASES else 3.2)
+		var t := fposmod(float(step) / (20.0 * period) + float(phase % STATUS_LED_PHASES) / STATUS_LED_PHASES, 1.0)
+		var pulse := 1.0 - smoothstep(0.14, 0.29, t)
+		binding.material.emission_energy_multiplier = binding.energy * ((0.33 if port_led else 0.11) + 2.06 * pulse)
 
 func configure_interior_lights(imported: Node3D) -> void:
 	if _strip_sides.is_empty(): return

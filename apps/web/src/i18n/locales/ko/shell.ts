@@ -195,6 +195,7 @@ const shell: Record<string, string> = {
   'shell.color.wave': '배포 웨이브',
   'shell.color.networkRole': '네트워크 역할',
   'shell.overlay.containment': '컨테인먼트',
+  'shell.overlay.equipmentLeds': '장비 상태등',
   'shell.overlay.ceiling': '천장',
   'shell.overlay.trays': '트레이',
   'shell.overlay.cables': '케이블',

@@ -199,6 +199,7 @@ const shell: Record<string, string> = {
   'shell.color.wave': 'Deployment wave',
   'shell.color.networkRole': 'Network role',
   'shell.overlay.containment': 'Containment',
+  'shell.overlay.equipmentLeds': 'Equipment LEDs',
   'shell.overlay.ceiling': 'Ceiling',
   'shell.overlay.trays': 'Trays',
   'shell.overlay.cables': 'Cables',

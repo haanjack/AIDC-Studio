@@ -1,12 +1,11 @@
 import type {CatalogItem,CableType} from '../model/types.ts';
 import type {rackDeviceLayout} from './rackDevices.ts';
-import {rackPortLayout} from './rackPorts.ts';
 import {findNodeSpec} from '../catalog/seeds/index.ts';
 import {applyHybridGpuPorts,HYBRID_GPU_CHASSIS,serverCoolingProfile} from './serverChassis.ts';
 import {applyCompactHostPorts,COMPACT_HOST_CHASSIS} from './compactServerChassis.ts';
 export type PortForm='rj45'|'sfp'|'qsfp'|'osfp'|'pluggable';
 export type PortRole='scale-out'|'frontend'|'storage'|'oob'|'network';
-export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number;portGbps?:number}
+export interface DeviceFacePort {name:string;role:PortRole;form:PortForm;x:number;z:number;widthM:number;heightM:number;basis:'generic';face?:'front'|'rear';bracket?:string;cage?:string;logicalLane?:number;logicalLanes?:number;portGbps?:number;indicator?:{x:number;z:number}}
 export type RackDevice=ReturnType<typeof rackDeviceLayout>['devices'][number];
 const prefix={ 'scale-out':'be',frontend:'fe',storage:'st',oob:'oob',network:'P'} as const;
 export function portAddressName(address:string){return address.replace(/^U\d+:/,'').replace(/^N\d+:/,'').replace(/\/\d+$/,'');}
@@ -36,6 +35,40 @@ function managedCopperPorts(device:RackDevice,count:number,uplinks:number,uplink
  }
  return ports;
 }
+/** Populate a centered bank with positive metal webs between adjacent cages. */
+function switchBank(device:RackDevice,count:number,maxColumns:number,opening:ReturnType<typeof portOpening>,hasMgmt:boolean,splitBank=false){
+ const gap=.002,bankGap=splitBank?.006:0;
+ const width=device.widthM-.012-(hasMgmt?.020:0),height=device.heightM-.014;
+ let best={columns:1,rows:count,scale:0,unused:0};
+ for(let columns=splitBank?16:1;columns<=Math.min(maxColumns,count);columns++){
+  const rows=Math.ceil(count/columns);
+  const scale=Math.max(0,Math.min(1,(width-(columns-1)*gap-bankGap)/(columns*opening.widthM),(height-(rows-1)*gap)/(rows*opening.heightM)));
+  const unused=columns*rows-count;
+  if(scale>best.scale||scale===best.scale&&(unused<best.unused||unused===best.unused&&columns>best.columns)){
+   best={columns,rows,scale,unused};
+  }
+ }
+ const widthM=opening.widthM*best.scale,heightM=opening.heightM*best.scale;
+ return (cage:number)=>{
+  const row=Math.floor(cage/best.columns),column=cage%best.columns;
+  const rowLength=Math.min(best.columns,count-row*best.columns);
+  return {x:(column-(rowLength-1)/2)*(widthM+gap)-(hasMgmt?.010:0)+(column<rowLength/2?-bankGap/2:bankGap/2),
+   z:(row-(best.rows-1)/2)*(heightM+gap),widthM,heightM};
+ };
+}
+
+/** Q3400-RA manual, pp. 9 and 40. Positions are measured fractions of the illustrated face. */
+function q3400Cage(device:RackDevice,cage:number){
+ const bank=Math.floor(cage/24),column=Math.floor(cage%24/6),row=cage%6;
+ const x=(1-bank)*.25*device.widthM+(1.5-column)*.054*device.widthM;
+ const z=(1-Math.floor(row/2))*.328*device.heightM+(.5-row%2)*.102*device.heightM;
+ const withinSide=cage%36,ledColumn=Math.floor(withinSide/6),ledRow=withinSide%6;
+ const indicator={
+  x:device.widthM*(cage<36?.433-ledColumn*.0085-(ledColumn>=4?.009:0):-.392-ledColumn*.0085-(ledColumn>=2?.009:0)),
+  z:device.heightM*(.452-Math.floor(ledRow/2)*.104-ledRow%2*.044),
+ };
+ return {x,z,widthM:device.widthM*.052,heightM:device.heightM*.082,indicator};
+}
 /** Original planning profile: separate NIC, host/front-end, storage-network and BMC bands.
  * OCP defines building blocks, not a single enclosure face; these coordinates are explicitly generic.
  */
@@ -49,12 +82,21 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
    const separate=Number.isSafeInteger(count)&&count>=0?managedCopperPorts(device,slot.ports,count,validSpeed!==undefined?formFor(validSpeed):'pluggable',validSpeed):undefined;
    if(separate)return {profile:'switch-bank' as const,ports:separate,bands:[],chassis:'managed-copper/1' as const,chassisCooling:undefined};
   }
-  const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows,lanes=component?.switch?.portsPerCage??Math.max(1,Math.ceil(slot.ports/capacity)),cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
-  for(let p=1;p<=slot.ports;p++){const cage=Math.floor((p-1)/lanes),pos=rackPortLayout(device.widthM,device.heightM,[],`P${cage+1}`,cages,cols);
-   ports.push({name:`P${p}`,role:(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole,form,x:hasMgmt?pos.x*.90-device.widthM*.035:pos.x,z:pos.z-(device.heightM>=.07?.003:.002),...opening,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});
+  const q3400=component?.id==='nvidia-q3400'&&slot.ports===144&&device.heightM>=.17;
+  const opening=portOpening(form),rows=Math.max(1,Math.floor((device.heightM-.012)/(opening.heightM+.002))),capacity=cols*rows;
+  const lanes=component?.switch?.portsPerCage??Math.max(1,Math.ceil(slot.ports/capacity));
+  const cages=Math.ceil(slot.ports/lanes),hasMgmt=slot.fabricKey!=='oob';
+  // Dense merchant Ethernet faces use two flat, equal banks with a narrow divider.
+  const splitBank=/^Generic(?:\s|$)/.test(component?.vendor??'')&&hasMgmt&&cols===16&&(cages===64||cages===128);
+  const bank=switchBank(device,cages,cols,opening,hasMgmt,splitBank);
+  const role=(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole;
+  for(let p=1;p<=slot.ports;p++){
+   const cage=Math.floor((p-1)/lanes),position=q3400?q3400Cage(device,cage):bank(cage);
+   ports.push({name:`P${p}`,role,form,...position,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});
   }
-  // The generic switch BMC is distinct from data cages. Dense logical radices share estimated cages; this is not a verified breakout map.
-  if(hasMgmt)ports.push({name:'mgmt0',role:'oob',form:'rj45',x:device.widthM*.42,z:0,...portOpening('rj45'),basis:'generic',cage:'mgmt'});
+  // Management and fabric management use sockets separate from the data bank.
+  if(hasMgmt)ports.push({name:'mgmt0',role:'oob',form:'rj45',x:device.widthM*(q3400?-.439:.5)-(q3400?0:.013),z:q3400?-device.heightM*.085:0,...portOpening('rj45'),basis:'generic',cage:'mgmt'});
+  if(q3400)ports.push({name:'fnm',role:'network',form:'osfp',x:device.widthM*.413,z:-device.heightM*.058,...portOpening('osfp'),basis:'generic',cage:'fnm'});
   return {profile:'switch-bank' as const,ports,bands:[],chassis:undefined,chassisCooling:undefined};
  }
  if(!['server','storage'].includes(device.kind))return {profile:'none' as const,ports,bands:[],chassis:undefined,chassisCooling:undefined};

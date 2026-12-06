@@ -66,7 +66,7 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
   };
   const ring = (radius: number, x: number, y: number, z: number) => {
     const geometry = new THREE.TorusGeometry(radius, .0022, 5, detailed ? 32 : 16);
-    geometry.translate(x, y, z); add('guard', '#a4afb8', geometry, .8);
+    geometry.translate(x, y, z); add('guard', '#aaa9a6', geometry, .8);
   };
   const front = -d / 2, wall = Math.min(.012, w * .03);
   // Hollow case. The top/front edge highlights are actual small bevels.
@@ -94,11 +94,11 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
       }
       for (let spoke = 0; spoke < 8; spoke++) {
         const angle = spoke * Math.PI / 4, geometry = new THREE.CylinderGeometry(.0018, .0018, fanRadius * 2, 5);
-        geometry.rotateZ(angle); geometry.translate(x, fanY, front - .012); add('guard', '#a4afb8', geometry, .8);
+        geometry.rotateZ(angle); geometry.translate(x, fanY, front - .012); add('guard', '#aaa9a6', geometry, .8);
       }
     }
     const panel = new THREE.ExtrudeGeometry(shape, { depth: .003, bevelEnabled: false, curveSegments: detailed ? 24 : 12 });
-    panel.translate(0, 0, front); add('fan-panel', '#687886', panel, .55);
+    panel.translate(0, 0, front); add('fan-panel', '#40403f', panel, .28);
     const doors = Math.max(1, Math.min(4, Math.ceil(w / .65)));
     for (let door = 0; door < doors; door++) {
       const width = (w - .06) / doors, x = (door - (doors - 1) / 2) * width;

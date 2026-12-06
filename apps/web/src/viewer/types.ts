@@ -3,6 +3,7 @@ import type { NativeAnalysisContext, PowerScenarioResult, Project, ProjectAnalys
 export interface ViewerOverlays {
   containment: boolean;
   ceiling: boolean;
+  equipmentLeds: boolean;
   labels: boolean;
   cables: boolean;
   trays: boolean;
@@ -113,6 +114,7 @@ export interface Viewer3DProps {
 export const DEFAULT_OVERLAYS: ViewerOverlays = {
   containment: true,
   ceiling: false,
+  equipmentLeds: true,
   labels: true,
   cables: false,
   trays: true,

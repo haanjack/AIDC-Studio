@@ -945,7 +945,7 @@ func _build_ui() -> void:
 		_rack_led_control = CheckButton.new()
 		_rack_led_control.text = "Equipment indicators"
 		_rack_led_control.button_pressed = _rack_leds
-		_rack_led_control.tooltip_text = "Toggle the server status LEDs and CDU control screens."
+		_rack_led_control.tooltip_text = "Toggle equipment status LEDs and CDU control screens."
 		_rack_led_control.toggled.connect(func(on: bool) -> void: _set_equipment_finish(_demo_finish, on))
 		box.add_child(_rack_led_control)
 	if _equipment_finish.has_interior_lights():
@@ -1129,6 +1129,7 @@ func _process(_delta: float) -> void:
 	if _rack_inspection and camera:
 		_rack_inspection.update_hover(_delta, camera, ui.visible and not _gi_preparing and not _bridge_stale and get_window().has_focus())
 	if not camera or _capturing or _gi_preparing: return
+	if _capture_path.is_empty(): _equipment_finish.update_status_leds(_delta)
 	if _focus:
 		_focus.tick(_navigation.target,_navigation.walking); features.focus = _focus.summary()
 	if _ambience: features.ambience = _ambience.summary()
