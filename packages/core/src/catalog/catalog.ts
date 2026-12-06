@@ -216,7 +216,7 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     dims: { w: 0.44, d: 0.8, h: 0.178 }, weightKg: 45, clearance: { front: 0, rear: 0, sides: 0 },
     power: { nameplateKW: 4.2, typicalKW: 3.2, idleKW: 1.5, peakKW: 4.4, feeds: 2, voltageV: 230 },
     cooling: { liquidFraction: 0, airflowM3s: 0.28, liquidFlowLpm: 0, maxInletC: 35 },
-    switch: { fabric: 'ib-xdr-800', ports: 144, portGbps: 800, rackUnits: 4, role: 'any', portsPerCage: 2,
+    switch: { fabric: 'ib-xdr-800', ports: 144, portGbps: 800, rackUnits: 4, role: 'any', portsPerCage: 2, frontPanel: 'osfp-3x3-banks/1',
       consecutiveCageSource: 'https://docs.nvidia.com/networking/display/nvidia-q32xx-and-q34xx-xdr-800gb-s-infiniband-switch-systems-user-manual.pdf' },
     cost: { capexUSD: 190_000, installHours: 6, leadTimeWeeks: 20 }, source: 'estimate', notes: 'Estimate. Port count, speed and height describe the product class; power, airflow, mass and price are planning estimates, not datasheet values.',
   },

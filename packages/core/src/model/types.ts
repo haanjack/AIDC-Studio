@@ -151,6 +151,8 @@ export interface NetworkSwitchSpec {
   portsPerCage?: number;
   /** Source documenting consecutive port pairs in numbered cages. */
   consecutiveCageSource?: string;
+  /** Documented connector face, including side activity indicators. */
+  frontPanel?: 'osfp-3x3-banks/1';
 }
 
 /** Network adapter (category 'nic') — used by the node → rack composer and the BOM, never placed on the floor. */
