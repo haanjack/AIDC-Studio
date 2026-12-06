@@ -38,7 +38,7 @@ function managedCopperPorts(device:RackDevice,count:number,uplinks:number,uplink
 /** Populate a centered bank with positive metal webs between adjacent cages. */
 function switchBank(device:RackDevice,count:number,maxColumns:number,opening:ReturnType<typeof portOpening>,hasMgmt:boolean,splitBank=false){
  const gap=.002,bankGap=splitBank?.006:0;
- const width=device.widthM-.012-(hasMgmt?.020:0),height=device.heightM-.014;
+ const width=device.widthM-(splitBank?.060:.012)-(hasMgmt?.020:0),height=device.heightM-.014;
  let best={columns:1,rows:count,scale:0,unused:0};
  for(let columns=splitBank?16:1;columns<=Math.min(maxColumns,count);columns++){
   const rows=Math.ceil(count/columns);

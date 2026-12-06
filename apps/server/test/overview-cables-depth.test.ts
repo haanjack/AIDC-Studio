@@ -1,11 +1,11 @@
 import {expect,it} from 'vitest';
 import * as THREE from 'three';
-import {createShowcaseProject,analyzeProject,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel} from '../../../packages/core/src/index.ts';
+import {createShowcaseProject,analyzeProject,findCatalogItem,rackSlotMap,rackDeviceLayout,rackDevicePortPanel,UNSPECIFIED_CABLE_JACKET} from '../../../packages/core/src/index.ts';
 import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
 import {cableVisualKind} from '../../web/src/viewer/cableAppearance.ts';
 import {serverFaceRelief} from '../../web/src/viewer/serverFaceRelief.ts';
 import {physicalRackCords} from '../../web/src/viewer/cableGeometry.ts';
-import {RACK_CABLE_GEOMETRY_MODEL} from '../../web/src/viewer/physicalRackJackets.ts';
+import {physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from '../../web/src/viewer/physicalRackJackets.ts';
 
 it('exports per-port round jackets and bounded rack/role risers without changing addressed connections',()=>{
  const project=createShowcaseProject({nodesPerRack:4}),rack=project.equipment.find(e=>e.catalogId==='amd-mi355x-dlc-4x')!;
@@ -30,7 +30,12 @@ it('exports per-port round jackets and bounded rack/role risers without changing
   expect(native.buckets.every(b=>b.physical!.representation==='per-cage-leads;joined-local-cords;cabinet-collectors'&&b.physical!.collectorHandoff==='unbound-representative-route')).toBe(true);
   expect(native.buckets.reduce((sum,b)=>sum+b.physical!.roofPlannedCount,0)).toBe([...native.jackets!.values()].filter(j=>j.group.routing==='overhead').length);
   for(const bucket of native.buckets){
-   const cords=native.groups.filter(g=>g.rackId===bucket.rackId&&g.routing!=='local'&&cableVisualKind(g.fabric,g.fabricKey,project.network.scaleOut.fabric)===bucket.kind);
+   const cords=native.groups.filter(g=>{
+    const jacket=native.jackets!.get(physicalJacketKey(g))!.group;
+    return g.rackId===bucket.rackId&&g.routing!=='local'&&
+     cableVisualKind(jacket.fabric,jacket.fabricKey,project.network.scaleOut.fabric)===bucket.kind&&
+     (jacket.jacket?.color??UNSPECIFIED_CABLE_JACKET)===bucket.color;
+   });
    const unique=new Set(cords.map(g=>JSON.stringify([g.socketPoint,g.points[0]])));
    expect(bucket.physical!.managerRouting).toBe('internal-side-channel');
    expect(bucket.physical!.bundledCordCount).toBe(unique.size);

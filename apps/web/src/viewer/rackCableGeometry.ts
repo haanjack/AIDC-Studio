@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {rackCableGroups,UNSPECIFIED_CABLE_JACKET,type Project,type ProjectAnalysis} from '@aidc/core';
+import {rackCableGroups,UNSPECIFIED_CABLE_JACKET,type Project,type ProjectAnalysis,type RackCableGroup} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {physicalCordKey,physicalCordPath,rackPatchLead,roundedPath,cableTubeGeometry,cableRadialSegments} from './cableGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
@@ -17,21 +17,27 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const view=rackCableGroups(project,analysis,hallId,{connectionKey,rackIds,detail:true,limit:detail?1024:65536});
  const packingView=detail&&view.groups.length?rackCableGroups(project,analysis,hallId,{rackIds:[...new Set(view.groups.map(g=>g.rackId))],detail:true,limit:65536}):view;
  const jackets=detail||physicalOverview?physicalRackJackets(project,packingView.groups):undefined;
+ const visualGroups=new Map<string,RackCableGroup>();
+ for(const group of packingView.groups){
+  const key=physicalJacketKey(group);
+  if(!visualGroups.has(key))visualGroups.set(key,group);
+ }
  const buckets=new Map<string,Bucket>(),sockets:THREE.BufferGeometry[]=[],collars:THREE.BufferGeometry[]=[],optics:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],contacts:THREE.BufferGeometry[]=[];
  const plugged=new Set<string>(),fans=new Set<string>(),bundledFans=new Set<string>(),connectorLines:Point[]=[];
  const drawnJackets=new Set<string>(),drawnCords=new Set<string>();
  const risers=new Map<string,{bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>;highestEntry:number;roofY:number;stemKey?:string}>();
  const sample=(curve:THREE.Curve<THREE.Vector3>,steps:number,out:Point[])=>{const p=curve.getPoints(steps);for(let i=1;i<p.length;i++)out.push(p[i-1].toArray() as Point,p[i].toArray() as Point);};
  for(const group of view.groups){
-  const kind=cableVisualKind(group.fabric,group.fabricKey,project.network.scaleOut.fabric);
-  const color=group.jacket?.color??UNSPECIFIED_CABLE_JACKET;
+  const jacketKey=physicalJacketKey(group),jacket=jackets?.get(jacketKey);
+  const visualGroup=visualGroups.get(jacketKey)??group;
+  const kind=cableVisualKind(visualGroup.fabric,visualGroup.fabricKey,project.network.scaleOut.fabric);
+  const color=visualGroup.jacket?.color??UNSPECIFIED_CABLE_JACKET;
   const key=JSON.stringify([physicalOverview?group.rackId:null,kind,color]);
   let bucket=buckets.get(key);
   if(!bucket){bucket={id:key,kind,color,...(physicalOverview?{rackId:group.rackId}:{}),lines:[],trunks:[],tubes:[],boots:[],leads:0,risers:0,bundledCords:0,jackets:0,sharedCages:0,managerOverflows:0,roofOverflows:0,serviceOverflows:0,roofPlannedCount:0,serviceArcCount:0,cords:0,localCords:0,reservedLocalCords:0,localRouteFailures:0,unresolvedLocalConnections:new Set(),unresolvedLocalCollectors:[],plannedFans:0,fanFailures:0,maximumServiceColumns:0,networkRoutes:0,networkRouteFailures:0,networkBandWidthM:0,portSpeedIssues:[]};buckets.set(key,bucket);}
   if(group.portGbps!==undefined&&group.linkGbps!==undefined&&group.linkGbps>group.portGbps)bucket.portSpeedIssues.push({port:group.port??group.label,linkGbps:group.linkGbps,portGbps:group.portGbps});
   const points=group.points.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
   const guides=group.leadGuides?.map(p=>new THREE.Vector3(p.x,p.z,-p.y));
-  const jacket=jackets?.get(physicalJacketKey(group));
   if(jacket&&group.localConnectionKey&&jacket.localCord?.id!==JSON.stringify([group.rackId,group.localConnectionKey]))bucket.unresolvedLocalConnections.add(group.localConnectionKey);
   if(jacket&&!drawnJackets.has(jacket.key)){
    drawnJackets.add(jacket.key);
