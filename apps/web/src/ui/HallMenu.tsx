@@ -160,7 +160,7 @@ function nameTaken(halls: { id: string; name: string }[], name: string, selfId?:
 
 function NameTakenHint({ show, id }: { show: boolean; id?: string }) {
   const t = useT();
-  return show ? <span id={id} className="hint" role="alert" data-hall-name-taken style={{ margin: 0, color: 'var(--danger, #d64545)' }}>{t('halls.field.nameTaken')}</span> : null;
+  return show ? <span id={id} className="hint" role="alert" data-hall-name-taken style={{ margin: 0, color: 'var(--error-text)' }}>{t('halls.field.nameTaken')}</span> : null;
 }
 
 /** Quick sizes for a new hall (m): typical white-space footprints, from a single-pod extension to a full training hall. */

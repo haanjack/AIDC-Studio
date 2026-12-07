@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { useApp, type PageId, type NavigationMode } from './store/appStore.ts';
+import { useWorkspaceReview } from './app/workspaceReview.ts';
 import { useRackDeviceFocus } from './app/resourceNav.ts';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { OverviewPanel } from './panels/OverviewPanel.tsx';
@@ -50,6 +51,7 @@ const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: st
   ] as [PageId, () => ReactNode][]
 ).map(([id, render]) => ({ id, label: `shell.nav.${id}`, icon: (id==='simulation'?'workload':id) as IconName, title: `shell.page.${id}.title`, sub: `shell.page.${id}.sub`, bodyMode: (id === 'drawings' ? 'fill' : 'scroll') as PageBodyMode, render }));
 
+const PAGE_ORDER = PAGES.map(({ id }) => id);
 const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
 const NARROW_NAV_LABELS: PageId[] = ['architecture', 'site', 'power', 'network', 'cooling', 'comparison', 'cost', 'docs', 'catalog'];
 const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'overview', architecture: 'configuration', simulation: 'simulation', cost: 'results', catalog: 'library' };
@@ -141,6 +143,15 @@ export function App() {
   const dragging = useRef(false);
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0];
   const comparingDesigns = page === 'comparison';
+  const review = useWorkspaceReview(project.id, page, s.bootStatus === 'ready' && !s.atHome && !s.projectLoading, PAGE_ORDER);
+  const goToWorkspace = (destination: PageId, focusHeading = false) => {
+    s.setPage(destination);
+    if (narrow) s.setPanelCollapsed(false);
+    const savedWide = readPanelWide(destination);
+    if (savedWide !== null) s.setPanelWide(savedWide);
+    if (focusHeading) requestAnimationFrame(() => document.querySelector<HTMLElement>('.panel-head h2')?.focus({ preventScroll: true }));
+  };
+
   const activeHallIndex = Math.max(0, project.halls.findIndex((hall) => hall.id === hallId));
 
   useEffect(()=>{s.view2d.set({theme:theme==='dark'?'dark':'paper'});},[theme]);
@@ -287,10 +298,13 @@ export function App() {
           {PAGES.map((p) => <Fragment key={p.id}>
             {NAV_GROUPS[p.id] && <div className="nav-group" data-nav-group={NAV_GROUPS[p.id]}>{t(`shell.nav.group.${NAV_GROUPS[p.id]}`)}</div>}
             <button data-nav-page={p.id} className={page === p.id ? 'active' : ''} aria-current={page === p.id ? 'page' : undefined}
-              aria-label={t(p.label)} aria-describedby={`nav-hint-${p.id}`}
-              onClick={() => { s.setPage(p.id); if (narrow) s.setPanelCollapsed(false); const w = readPanelWide(p.id); if (w !== null) s.setPanelWide(w); }}
-              title={`${t(p.label)} — ${t(`shell.nav.hint.${p.id}`)}`}>
+              aria-label={t(p.label)} aria-describedby={`nav-hint-${p.id} nav-review-${p.id}`}
+              data-review-state={review.pages[p.id]}
+              onClick={() => goToWorkspace(p.id)}
+              title={`${t(p.label)} — ${t(`shell.nav.hint.${p.id}`)} · ${t(`shell.journey.${review.pages[p.id] ?? 'unopened'}`)}`}>
               <Icon name={p.icon} size={22} />
+              <span className="workspace-review-mark" aria-hidden="true">{review.pages[p.id] === 'reviewed' && <Icon name="check" size={13} />}</span>
+              <span id={`nav-review-${p.id}`} hidden>{t(`shell.journey.${review.pages[p.id] ?? 'unopened'}`)}</span>
               <span className="nav-copy"><span className="nav-label">{t(narrow && NARROW_NAV_LABELS.includes(p.id) ? `shell.nav.short.${p.id}` : p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
             </button>
           </Fragment>)}
@@ -301,7 +315,8 @@ export function App() {
           <section className="panel" style={panelWide || comparingDesigns ? undefined : { width: panelWidth }}>
             <div className="panel-head" data-assistant-region={`page-${page}`}>
               <div style={{ minWidth: 0 }}>
-                <h1>{t(current.title)}</h1>
+                <h1 className="visually-hidden">AIDC Studio: {project.name}</h1>
+                <h2 tabIndex={-1}>{t(current.title)}</h2>
                 {!comparingDesigns && page !== 'overview' && <div className="sub">{t(current.sub)}</div>}
                 {page !== 'overview' && <div className="panel-scope">{t(`shell.scope.${PANEL_SCOPE[page] ?? 'project'}`, { name: project.halls[activeHallIndex]?.name ?? '' })}</div>}
               </div>
@@ -311,6 +326,43 @@ export function App() {
                 <Icon name={narrow || panelWide ? 'layout' : 'expand'} size={15} />{t(narrow || panelWide ? 'shell.panel.show2d' : 'shell.panel.hide2d')}
               </button></>}
             </div>
+            <nav className="workspace-journey" aria-label={t('shell.journey.label')}>
+              <details key={`${project.id}/${page}`} className="workspace-journey-menu" onKeyDown={event => {
+                if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }}>
+                <summary className="workspace-journey-status">
+                  <span role="status">{t('shell.journey.position', { n: review.position, total: PAGES.length })} · {t('shell.journey.count', { n: review.reviewed, total: PAGES.length })}</span>
+                </summary>
+                <ol aria-label={t('shell.journey.label')}>
+                  {PAGES.map(item => <li key={item.id}>
+                    <button type="button" aria-current={item.id === page ? 'step' : undefined} onClick={event => {
+                      const menu = event.currentTarget.closest('details');
+                      if (menu) menu.open = false;
+                      goToWorkspace(item.id, true);
+                    }}>
+                      <span>{t(item.label)}</span>
+                      <span className="workspace-journey-page-state">{t(`shell.journey.${review.pages[item.id] ?? 'unopened'}`)}</span>
+                    </button>
+                  </li>)}
+                </ol>
+              </details>
+              <div className="workspace-journey-actions">
+                <button type="button" className="btn ghost sm" aria-pressed={review.pages[page] === 'reviewed'} onClick={review.toggleReviewed}>
+                  {review.pages[page] === 'reviewed' && <Icon name="check" size={14} />}
+                  {t('shell.journey.mark')}
+                </button>
+                {review.resume && review.resume !== review.next && <button type="button" className="btn ghost sm" onClick={() => goToWorkspace(review.resume!, true)}>
+                  {t('shell.journey.resume', { name: t(`shell.nav.${review.resume}`) })}
+                </button>}
+                {review.next && <button type="button" className="btn sm" onClick={() => goToWorkspace(review.next!, true)}>
+                  {t('shell.journey.next', { name: t(`shell.nav.${review.next}`) })}
+                </button>}
+              </div>
+            </nav>
             {/* polish v2 2차: read-only while another holder has the edit lock — navigation, view toggles, downloads and the assistant stay usable */}
             <div key={page} className="panel-body" data-fill={current.bodyMode === 'fill' ? '' : undefined}>
               <ReadOnlyBanner />

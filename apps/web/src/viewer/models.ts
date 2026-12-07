@@ -25,10 +25,18 @@ export interface EquipmentModel {
   rackBlanking?:RackBlankingLayout;
   rackMounting?:RackMountingState;
   parts: ModelPart[];
+  /** Caption plates the model placed; they become geometry once the caption font is loaded (rackLabelText.ts). */
+  labels?: RackLabelPlacement[];
   source: 'glb' | 'procedural';
   dims: { w: number; d: number; h: number };
   /** Custom per-model materials are disposed with this model; shared material-cache entries are not. */
   ownsMaterials?: boolean;
+}
+
+/** A caption plate: an unsegmented plane whose own vertices carry where it sits and which way it faces. */
+export interface RackLabelPlacement {
+  text: string;
+  plane: THREE.PlaneGeometry;
 }
 
 const matCache = new Map<string, THREE.Material>();

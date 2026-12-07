@@ -82,6 +82,11 @@ function entriesFromItem(item: CatalogItem): RackBlueprintEntry[] {
 }
 
 const colorOf = (kind?: string) => (SCHEMATIC_COLORS as Record<string, string>)[kind ?? 'other'] ?? SCHEMATIC_COLORS.other;
+const linear = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+/** WCAG relative luminance of a `#rrggbb` fill. */
+const relLum = (hex: string) => { const c = (i: number) => linear(parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * c(1) + 0.7152 * c(3) + 0.0722 * c(5); };
+/** Label ink for a block fill: near-black clears 4.5:1 on the light categorical slots and white on the dark ones; neither clears it on both. */
+const inkFor = (fill: string) => (relLum(fill) > 0.18 ? '#0b0d10' : '#ffffff');
 const f = (x: number) => Math.round(x * 10) / 10;
 
 export function RackBlueprint(props: RackBlueprintProps) {
@@ -123,64 +128,64 @@ export function RackBlueprint(props: RackBlueprintProps) {
 
   return (
     <div className="rack-blueprint" style={{ position: 'relative', width: SVG_W, height: SVG_H, flex: `0 0 ${SVG_W}px` }} data-rack-blueprint={frame.form} data-rack-catalog-id={props.item?.id}>
-      <svg width={SVG_W} height={SVG_H} viewBox={`0 0 ${SVG_W} ${SVG_H}`} role="img" aria-label={t('catalog.bp.aria', { name: frame.name })} style={{ display: 'block', background: '#0f1216', borderRadius: 8, border: '1px solid var(--border)' }} onClick={() => props.onSelect?.(null)}>
+      <svg width={SVG_W} height={SVG_H} viewBox={`0 0 ${SVG_W} ${SVG_H}`} role="img" aria-label={t('catalog.bp.aria', { name: frame.name })} style={{ display: 'block', background: 'var(--viewport-bg)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }} onClick={() => props.onSelect?.(null)}>
         <defs>
           <pattern id="bp-blank" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#1b1f24" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#2a2f36" strokeWidth="2" />
+            <rect width="6" height="6" fill="var(--surface-2)" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--grid)" strokeWidth="2" />
           </pattern>
           <pattern id="bp-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#161a1f" strokeWidth="1" />
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--grid)" strokeWidth="1" />
           </pattern>
         </defs>
         <rect x="0" y="0" width={SVG_W} height={SVG_H} fill="url(#bp-grid)" />
         {/* title + dimension text */}
-        <text x={SVG_W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight={600} fill="#f2f3f4">{frame.name}</text>
-        <text x={SVG_W / 2} y={33} textAnchor="middle" fontSize="10" fill="#b3b8bf">
+        <text x={SVG_W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight={600} fill="var(--text-primary)">{frame.name}</text>
+        <text x={SVG_W / 2} y={33} textAnchor="middle" fontSize="10" fill="var(--text-secondary)">
           {t('catalog.bp.dims', { w: Math.round(frame.wMm), d: Math.round(frame.dMm), h: Math.round(frame.hMm), ru: frame.ru, unit: frame.unit, pitch: frame.pitchMm })}
         </text>
         {/* width dimension line */}
-        <line x1={x0} y1={y0 - 8} x2={x0 + fw} y2={y0 - 8} stroke="#6da7ec" strokeWidth="0.8" />
-        <line x1={x0} y1={y0 - 12} x2={x0} y2={y0 - 4} stroke="#6da7ec" strokeWidth="0.8" />
-        <line x1={x0 + fw} y1={y0 - 12} x2={x0 + fw} y2={y0 - 4} stroke="#6da7ec" strokeWidth="0.8" />
-        <text x={x0 + fw / 2} y={y0 - 11} textAnchor="middle" fontSize="8.5" fill="#6da7ec">{Math.round(frame.wMm)} mm</text>
+        <line x1={x0} y1={y0 - 8} x2={x0 + fw} y2={y0 - 8} stroke="var(--info-text)" strokeWidth="0.8" />
+        <line x1={x0} y1={y0 - 12} x2={x0} y2={y0 - 4} stroke="var(--info-text)" strokeWidth="0.8" />
+        <line x1={x0 + fw} y1={y0 - 12} x2={x0 + fw} y2={y0 - 4} stroke="var(--info-text)" strokeWidth="0.8" />
+        <text x={x0 + fw / 2} y={y0 - 11} textAnchor="middle" fontSize="8.5" fill="var(--info-text)">{Math.round(frame.wMm)} mm</text>
         {/* height dimension line (right) */}
-        <line x1={SVG_W - 14} y1={y0} x2={SVG_W - 14} y2={y0 + fh} stroke="#6da7ec" strokeWidth="0.8" />
-        <text x={SVG_W - 18} y={y0 + fh / 2} textAnchor="middle" fontSize="8.5" fill="#6da7ec" transform={`rotate(-90 ${SVG_W - 18} ${y0 + fh / 2})`}>{Math.round(frame.hMm)} mm</text>
+        <line x1={SVG_W - 14} y1={y0} x2={SVG_W - 14} y2={y0 + fh} stroke="var(--info-text)" strokeWidth="0.8" />
+        <text x={SVG_W - 18} y={y0 + fh / 2} textAnchor="middle" fontSize="8.5" fill="var(--info-text)" transform={`rotate(-90 ${SVG_W - 18} ${y0 + fh / 2})`}>{Math.round(frame.hMm)} mm</text>
 
         {/* overflow bar above the frame */}
         {overflowU > 0 && (
           <g>
-            <rect x={Math.min(bayX, SVG_W / 2 - 90)} y={40} width={Math.max(bayW, 180)} height={16} fill="rgba(208,59,59,0.25)" stroke="#d03b3b" strokeDasharray="4 3" />
-            <text x={SVG_W / 2} y={51} textAnchor="middle" fontSize="9" fill="#ff8a8a" fontWeight={600}>{t('catalog.bp.overflow', { n: overflowU, unit: frame.unit })}</text>
+            <rect x={Math.min(bayX, SVG_W / 2 - 90)} y={40} width={Math.max(bayW, 180)} height={16} fill="var(--error-soft)" stroke="var(--critical)" strokeDasharray="4 3" />
+            <text x={SVG_W / 2} y={51} textAnchor="middle" fontSize="9" fill="var(--error-text)" fontWeight={600}>{t('catalog.bp.overflow', { n: overflowU, unit: frame.unit })}</text>
           </g>
         )}
 
         {/* zero-U zones: EIA side channels for vertical PDUs; OCP rear busbar (drawn beside the frame) */}
         {open ? (
           <g>
-            <rect x={x0 + fw + 36} y={stackTop} width={10} height={stackBottom - stackTop} fill="none" stroke="#199e70" strokeDasharray="3 3" />
-            <text x={x0 + fw + 41} y={stackTop + (stackBottom - stackTop) / 2} textAnchor="middle" fontSize="8" fill="#5cc49b" transform={`rotate(-90 ${x0 + fw + 41} ${stackTop + (stackBottom - stackTop) / 2})`}>{zeroULabel}</text>
+            <rect x={x0 + fw + 36} y={stackTop} width={10} height={stackBottom - stackTop} fill="none" stroke="var(--good)" strokeDasharray="3 3" />
+            <text x={x0 + fw + 41} y={stackTop + (stackBottom - stackTop) / 2} textAnchor="middle" fontSize="8" fill="var(--success-text)" transform={`rotate(-90 ${x0 + fw + 41} ${stackTop + (stackBottom - stackTop) / 2})`}>{zeroULabel}</text>
           </g>
         ) : (
           [x0 - 34, x0 + fw + 24].map((zx, i) => (
             <g key={i}>
-              <rect x={zx} y={stackTop} width={10} height={stackBottom - stackTop} fill="none" stroke="#199e70" strokeDasharray="3 3" />
-              <text x={zx + 5} y={stackTop + (stackBottom - stackTop) / 2} textAnchor="middle" fontSize="8" fill="#5cc49b" transform={`rotate(-90 ${zx + 5} ${stackTop + (stackBottom - stackTop) / 2})`}>{`${zeroULabel} ${i ? 'B' : 'A'}`}</text>
+              <rect x={zx} y={stackTop} width={10} height={stackBottom - stackTop} fill="none" stroke="var(--good)" strokeDasharray="3 3" />
+              <text x={zx + 5} y={stackTop + (stackBottom - stackTop) / 2} textAnchor="middle" fontSize="8" fill="var(--success-text)" transform={`rotate(-90 ${zx + 5} ${stackTop + (stackBottom - stackTop) / 2})`}>{`${zeroULabel} ${i ? 'B' : 'A'}`}</text>
             </g>
           ))
         )}
 
         {/* frame, caps, posts */}
-        <rect x={x0} y={y0} width={fw} height={fh} fill="#14171b" stroke="#b3b8bf" strokeWidth="1.4" />
-        <rect x={x0} y={y0} width={fw} height={capMm * s} fill="#23282f" />
-        <rect x={x0} y={stackBottom} width={fw} height={y0 + fh - stackBottom} fill="#23282f" />
-        <text x={x0 + fw / 2} y={y0 + (capMm * s) / 2 + 3} textAnchor="middle" fontSize="7.5" fill="#858b93">{t('catalog.bp.topCap')}</text>
-        <text x={x0 + fw / 2} y={stackBottom + (y0 + fh - stackBottom) / 2 + 3} textAnchor="middle" fontSize="7.5" fill="#858b93">{t('catalog.bp.base')}</text>
-        <rect x={x0} y={stackTop} width={bayX - x0} height={stackBottom - stackTop} fill="#3a4048" />
-        <rect x={bayX + bayW} y={stackTop} width={x0 + fw - bayX - bayW} height={stackBottom - stackTop} fill="#3a4048" />
+        <rect x={x0} y={y0} width={fw} height={fh} fill="var(--surface-1)" stroke="var(--text-secondary)" strokeWidth="1.4" />
+        <rect x={x0} y={y0} width={fw} height={capMm * s} fill="var(--surface-3)" />
+        <rect x={x0} y={stackBottom} width={fw} height={y0 + fh - stackBottom} fill="var(--surface-3)" />
+        <text x={x0 + fw / 2} y={y0 + (capMm * s) / 2 + 3} textAnchor="middle" fontSize="7.5" fill="var(--text-muted)">{t('catalog.bp.topCap')}</text>
+        <text x={x0 + fw / 2} y={stackBottom + (y0 + fh - stackBottom) / 2 + 3} textAnchor="middle" fontSize="7.5" fill="var(--text-muted)">{t('catalog.bp.base')}</text>
+        <rect x={x0} y={stackTop} width={bayX - x0} height={stackBottom - stackTop} fill="var(--axis)" />
+        <rect x={bayX + bayW} y={stackTop} width={x0 + fw - bayX - bayW} height={stackBottom - stackTop} fill="var(--axis)" />
         {/* rails (mounting hole column) */}
-        {[bayX - 2.5, bayX + bayW + 0.5].map((rx, i) => <rect key={i} x={rx} y={stackTop} width={2} height={stackBottom - stackTop} fill="#6b7280" />)}
+        {[bayX - 2.5, bayX + bayW + 0.5].map((rx, i) => <rect key={i} x={rx} y={stackTop} width={2} height={stackBottom - stackTop} fill="var(--text-muted)" />)}
 
         {/* U ruler on both sides: tick every U, major tick + bold label each 5 U */}
         {Array.from({ length: frame.ru }, (_, i) => i + 1).map((u) => {
@@ -189,18 +194,18 @@ export function RackBlueprint(props: RackBlueprintProps) {
           const tl = major ? 9 : 4;
           return (
             <g key={u}>
-              <line x1={x0 - tl} y1={yOfU(u)} x2={x0} y2={yOfU(u)} stroke={major ? '#b3b8bf' : '#4a5058'} strokeWidth={major ? 0.9 : 0.6} />
-              <line x1={x0 + fw} y1={yOfU(u)} x2={x0 + fw + tl} y2={yOfU(u)} stroke={major ? '#b3b8bf' : '#4a5058'} strokeWidth={major ? 0.9 : 0.6} />
-              <text x={x0 - (open ? 12 : 11)} y={yc + 2.4} textAnchor="end" fontSize={major ? 7.5 : 6.2} fontWeight={major ? 700 : 400} fill={major ? '#f2f3f4' : '#858b93'}>{u}</text>
-              <text x={x0 + fw + (open ? 12 : 11)} y={yc + 2.4} textAnchor="start" fontSize={major ? 7.5 : 6.2} fontWeight={major ? 700 : 400} fill={major ? '#f2f3f4' : '#858b93'}>{u}</text>
+              <line x1={x0 - tl} y1={yOfU(u)} x2={x0} y2={yOfU(u)} stroke={major ? 'var(--text-secondary)' : 'var(--axis)'} strokeWidth={major ? 0.9 : 0.6} />
+              <line x1={x0 + fw} y1={yOfU(u)} x2={x0 + fw + tl} y2={yOfU(u)} stroke={major ? 'var(--text-secondary)' : 'var(--axis)'} strokeWidth={major ? 0.9 : 0.6} />
+              <text x={x0 - (open ? 12 : 11)} y={yc + 2.4} textAnchor="end" fontSize={major ? 7.5 : 6.2} fontWeight={major ? 700 : 400} fill={major ? 'var(--text-primary)' : 'var(--text-muted)'}>{u}</text>
+              <text x={x0 + fw + (open ? 12 : 11)} y={yc + 2.4} textAnchor="start" fontSize={major ? 7.5 : 6.2} fontWeight={major ? 700 : 400} fill={major ? 'var(--text-primary)' : 'var(--text-muted)'}>{u}</text>
             </g>
           );
         })}
-        <line x1={x0} y1={stackTop} x2={x0 + fw} y2={stackTop} stroke="#4a5058" strokeWidth="0.6" />
+        <line x1={x0} y1={stackTop} x2={x0 + fw} y2={stackTop} stroke="var(--axis)" strokeWidth="0.6" />
 
         {/* blank plates */}
         {blanks.map((u) => (
-          <rect key={`bl${u}`} x={bayX} y={yOfU(u) - pu + 0.4} width={bayW} height={pu - 0.8} fill="url(#bp-blank)" stroke="#2a2f36" strokeWidth="0.5" />
+          <rect key={`bl${u}`} x={bayX} y={yOfU(u) - pu + 0.4} width={bayW} height={pu - 0.8} fill="url(#bp-blank)" stroke="var(--grid)" strokeWidth="0.5" />
         ))}
 
         {/* components */}
@@ -211,6 +216,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
           const h = (u1 - u0 + 1) * pu;
           const bad = !!e.conflict;
           const isSel = selected && e.id === selected.id;
+          const ink = bad ? 'var(--text-primary)' : inkFor(colorOf(e.kind));
           const fontSize = h >= 14 ? 8.5 : 7;
           const maxChars = Math.max(4, Math.floor((bayW - 26) / (fontSize * .52)));
           const label = e.label.length > maxChars ? `${e.label.slice(0, maxChars - 1)}…` : e.label;
@@ -226,26 +232,26 @@ export function RackBlueprint(props: RackBlueprintProps) {
               onMouseLeave={() => setHover(null)}
               onClick={(ev) => { ev.stopPropagation(); if (e.id) props.onSelect?.(e.id); }}
             >
-              <rect x={bayX + 0.5} y={yTop + 0.5} width={bayW - 1} height={Math.max(1, h - 1)} rx={1.5} fill={colorOf(e.kind)} fillOpacity={bad ? 0.35 : 0.88} stroke={bad ? '#ff4d4d' : isSel ? '#ffffff' : 'rgba(0,0,0,0.45)'} strokeWidth={bad ? 1.8 : isSel ? 1.6 : 0.6} />
+              <rect x={bayX + 0.5} y={yTop + 0.5} width={bayW - 1} height={Math.max(1, h - 1)} rx={1.5} fill={colorOf(e.kind)} fillOpacity={bad ? 0.35 : 1} stroke={bad ? '#ff4d4d' : isSel ? '#ffffff' : 'rgba(0,0,0,0.45)'} strokeWidth={bad ? 1.8 : isSel ? 1.6 : 0.6} />
               {h >= 8 && (
-                <text x={bayX + 6} y={yTop + h / 2 + 3} fontSize={fontSize} fill={bad ? '#ffd0d0' : '#ffffff'} pointerEvents="none">{label}</text>
+                <text x={bayX + 6} y={yTop + h / 2 + 3} fontSize={fontSize} fill={ink} pointerEvents="none">{label}</text>
               )}
               {h >= 8 && (
-                <text x={bayX + bayW - 5} y={yTop + h / 2 + 3} fontSize={7} textAnchor="end" fill="rgba(255,255,255,0.75)" pointerEvents="none">{`${e.heightU}${frame.unit}`}</text>
+                <text x={bayX + bayW - 5} y={yTop + h / 2 + 3} fontSize={7} textAnchor="end" fill={ink} pointerEvents="none">{`${e.heightU}${frame.unit}`}</text>
               )}
             </g>
           );
         })}
 
         {/* bottom line: depth + legend */}
-        <text x={SVG_W / 2} y={SVG_H - 26} textAnchor="middle" fontSize="9" fill="#b3b8bf">{t('catalog.bp.footer', { d: Math.round(frame.dMm), used: frame.ru - blanks.length, ru: frame.ru, unit: frame.unit, blank: blanks.length })}</text>
+        <text x={SVG_W / 2} y={SVG_H - 26} textAnchor="middle" fontSize="9" fill="var(--text-secondary)">{t('catalog.bp.footer', { d: Math.round(frame.dMm), used: frame.ru - blanks.length, ru: frame.ru, unit: frame.unit, blank: blanks.length })}</text>
         {(['node', 'switch', 'power-shelf', 'mgmt', 'blank'] as const).map((k, i) => (
           <g key={k} transform={`translate(${SVG_W / 2 - 170 + i * 72}, ${SVG_H - 14})`}>
-            <rect x={0} y={-7} width={9} height={9} fill={k === 'blank' ? 'url(#bp-blank)' : colorOf(k)} stroke="#4a5058" strokeWidth="0.5" />
-            <text x={13} y={1} fontSize="8" fill="#858b93">{t(`catalog.bp.kind.${k}`)}</text>
+            <rect x={0} y={-7} width={9} height={9} fill={k === 'blank' ? 'url(#bp-blank)' : colorOf(k)} stroke="var(--axis)" strokeWidth="0.5" />
+            <text x={13} y={1} fontSize="8" fill="var(--text-muted)">{t(`catalog.bp.kind.${k}`)}</text>
           </g>
         ))}
-        {badCount > 0 && <text x={SVG_W / 2} y={SVG_H - 40} textAnchor="middle" fontSize="9" fill="#ff8a8a" fontWeight={600}>{t('catalog.bp.conflicts', { n: badCount })}</text>}
+        {badCount > 0 && <text x={SVG_W / 2} y={SVG_H - 40} textAnchor="middle" fontSize="9" fill="var(--error-text)" fontWeight={600}>{t('catalog.bp.conflicts', { n: badCount })}</text>}
       </svg>
 
       {/* move controls for the selected block */}
@@ -266,7 +272,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
       )}
       {props.issues && props.issues.length > 0 && (
         <div style={{ position: 'absolute', left: 8, right: 8, bottom: 52, display: 'flex', flexDirection: 'column', gap: 2, pointerEvents: 'none' }}>
-          {props.issues.slice(0, 4).map((m, i) => <div key={i} className="status error" style={{ background: 'rgba(40,10,10,0.9)', padding: '2px 6px', borderRadius: 4, fontSize: 11 }}>{m}</div>)}
+          {props.issues.slice(0, 4).map((m, i) => <div key={i} className="status error" style={{ background: 'var(--error-soft)', color: 'var(--error-text)', padding: '2px 6px', borderRadius: 'var(--radius-sm)', fontSize: 11 }}>{m}</div>)}
         </div>
       )}
     </div>

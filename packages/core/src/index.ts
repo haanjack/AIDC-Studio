@@ -70,6 +70,7 @@ export * from './engines/ipmap.ts';
 export * from './layout/autosize.ts';
 export * from './layout/remedies.ts';
 export * from './workload/presets.ts';
+export * from './workload/defaults.ts';
 export * from './workload/calibration.ts';
 export * from './workload/shares.ts';
 export * from './workload/rehearsal.ts';

@@ -1,5 +1,9 @@
 // Cooling panel strings — Korean (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  "cooling.place.adjust": "장비 수량·위치 조정",
+  "cooling.design.equipment": "냉각 장비 선택",
+  "cooling.design.redundancy": "이중화·외기 냉방",
+  "cooling.design.routing": "수냉 배관·CDU 상세",
   'cooling.routing.title': '홀 수냉 배관',
   'cooling.routing.mode': '배관 방식',
   'cooling.routing.shared': '공용 헤더',

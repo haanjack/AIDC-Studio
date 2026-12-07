@@ -103,7 +103,7 @@ export function DataCenterOverview({ storage }: { storage: ReturnType<typeof sum
       <div className="design-columns">
         <section className="design-configuration" aria-labelledby="design-configuration-heading">
           <h3 id="design-configuration-heading">{t('overview.configuration')}</h3>
-          <table className="dc-design-table" role="table" aria-labelledby="design-configuration-heading">
+          <table className="data dc-design-table" role="table" aria-labelledby="design-configuration-heading">
             <thead><tr><th scope="col">{t('workflow.overview.domain')}</th><th scope="col">{t('workflow.overview.current')}</th><th scope="col">{t('workflow.overview.action')}</th></tr></thead>
             <tbody role="rowgroup">{rows.map(row => {
               const area = t('workflow.overview.' + row.id);

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rackDeviceLayout,rackDevicePortPanel,hybridGpuRegions,hybridNicBracket,compactHostRegions,serverCoolingProfile,HELIOS_REAR_CARTRIDGE,type CatalogItem,type RackSlotMap} from '@aidc/core';
-import type {EquipmentModel,ModelPart} from './models.ts';
+import type {EquipmentModel,ModelPart,RackLabelPlacement} from './models.ts';
 import {CABLE_APPEARANCE,cableVisualKind,type CablePalette} from './cableAppearance.ts';
-import {rackDeviceLabelTexture} from './textures.ts';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
 import {serverFaceRelief} from './serverFaceRelief.ts';
 import {serverVentZones,perforatedVentMaterial} from './serverVentilation.ts';
@@ -33,18 +32,12 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  const goldNvl = item.id === 'nvidia-gb200-nvl72' || gb300 || item.id.startsWith('nvidia-vr-nvl72');
  const heliosManagementBay = layout.devices.find(device => helios && device.slot.category === 'reserved' && device.slot.label === 'MGMT');
  const buckets=new Map<string,{geometries:THREE.BufferGeometry[];color:string;metalness:number}>();
- const labelParts=new Map<string,{text:string;aspect:number;geometries:THREE.BufferGeometry[]}>();
+ const labels:RackLabelPlacement[]=[];
  const ventGeometries:THREE.BufferGeometry[]=[];
  const goldVentGeometries:THREE.BufferGeometry[]=[];
  const hostExteriors:{slotU:number;kind:string;units:number;widthM:number;heightM:number;profile:string;ports:ReturnType<typeof rackDevicePortPanel>['ports'];carrierFaces:number;powerServiceCovers:number}[]=[];
  const managedSwitches:{slotU:number;catalogId?:string;centerM:number;frontM:number;widthM:number;heightM:number;ports:ReturnType<typeof rackDevicePortPanel>['ports']}[]=[];
- const label=(text:string,geometry:THREE.PlaneGeometry)=>{
-  const aspect=geometry.parameters.width/geometry.parameters.height;
-  const key=JSON.stringify([text,aspect]);
-  const batch=labelParts.get(key)??{text,aspect,geometries:[]};
-  batch.geometries.push(geometry);
-  labelParts.set(key,batch);
- };
+ const label=(text:string,plane:THREE.PlaneGeometry)=>{labels.push({text,plane});};
  const add=(key:string,color:string,width:number,height:number,depth:number,x:number,y:number,z:number,metalness=.35)=>{
   const bucket=buckets.get(key)??{geometries:[],color,metalness};buckets.set(key,bucket);
   const g=detailed&&(!wideUaloeRack||key!=='port-frame'&&key!=='port-socket')?bevelBox(width,height,depth,.0012):new THREE.BoxGeometry(width,height,depth);g.translate(x,y,z);bucket.geometries.push(g);
@@ -416,15 +409,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    parts.push({geometry,material,tint:bareMetal||coatedBody,castShadow:!status&&!interiorLight});
   }
  }
- for(const {text,aspect,geometries} of labelParts.values()){
-  const geometry=mergeGeometries(geometries,false);
-  geometries.forEach(g=>g.dispose());
-  if(!geometry)continue;
-  geometry.userData.aidcRackCaption=true;
-  parts.push({geometry,material:new THREE.MeshBasicMaterial({map:rackDeviceLabelTexture(text,aspect),toneMapped:false}),tint:false,castShadow:false});
- }
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#a3a39f',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
  parts.push(...coolantParts);
  parts.push(...mounting.parts);
- return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{})};
+ return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{}),...(labels.length?{labels}:{})};
 }

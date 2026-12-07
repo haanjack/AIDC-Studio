@@ -1,6 +1,15 @@
 // Shell namespace (stream T8): topbar, navigation, page titles, viewport toolbar, help drawer, glossary popover,
 // assistant drawer, collaboration (lock badge · versions · share link). Keys: 'shell.<area>.<element>'.
 const shell: Record<string, string> = {
+  "shell.journey.label": "Project workflow",
+  "shell.journey.position": "Page {n} of {total}",
+  "shell.journey.count": "{n} of {total} reviewed",
+  "shell.journey.mark": "Reviewed",
+  "shell.journey.reviewed": "Reviewed",
+  "shell.journey.opened": "Opened",
+  "shell.journey.unopened": "Not opened",
+  "shell.journey.resume": "Resume {name}",
+  "shell.journey.next": "Next · {name}",
   'shell.view.camera': 'Camera view',
   'shell.view.color': 'Equipment colors',
   'shell.view.preset': '3D view task',

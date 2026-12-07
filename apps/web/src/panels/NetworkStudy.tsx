@@ -61,10 +61,16 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
   const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
   const canInspect=JSON.stringify(draft)===JSON.stringify(project.network.scaleOut);
   if(!active)return null;
+  const applyButton = !direct && <button className={valid ? 'btn primary' : 'btn'} disabled={!valid||running} onClick={()=>apply()} data-network-study-apply>{t('network.study.apply')}</button>;
+
   return <div data-network-study>
     <h2>{t('network.study.title')}</h2><p className="hint">{t('network.study.hint')}</p>
-    <div className="row wrap" style={{marginBottom:16,gap:8}}><button className="btn primary" disabled={running} onClick={calculate} data-network-study-run>{t(running?'network.study.running':'network.study.calculate')}</button>
-      {!direct&&<><button className="btn" disabled={!valid||running} onClick={()=>apply()} data-network-study-apply>{t('network.study.apply')}</button><button className="btn" disabled={!valid||running} onClick={()=>apply(true)}>{t('network.study.layout')}</button><button className="btn ghost" onClick={reset}>{t('network.study.reset')}</button></>}
+    <div className="section-actions" style={{ marginBottom: 16 }}>
+      {!direct && <button className="btn ghost" onClick={reset}>{t('network.study.reset')}</button>}
+      {!direct && <button className="btn" disabled={!valid||running} onClick={()=>apply(true)}>{t('network.study.layout')}</button>}
+      {!valid && applyButton}
+      <button className={valid && !direct ? 'btn' : 'btn primary'} disabled={running} onClick={calculate} data-network-study-run>{t(running?'network.study.running':'network.study.calculate')}</button>
+      {valid && applyButton}
     </div>
     <p className="caption" role="status">{t(valid?'network.study.current':'network.study.pending')}</p>
     <PanelTabs label={t('network.study.navigation')} value={tab} options={(direct?['topology','test']:['topology','placement','test']).map(value=>({value,label:t(`network.study.tab.${value}`)}))} onChange={setTab}>

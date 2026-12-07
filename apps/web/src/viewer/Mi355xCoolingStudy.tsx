@@ -7,6 +7,7 @@ import { mi355xCoolingStudy, type Mi355xCoolingMode, type Mi355xCoolingStudy } f
 import { detectUiLocale } from '../i18n/locale.ts';
 import en from '../i18n/locales/en/mi355xCooling.ts';
 import ko from '../i18n/locales/ko/mi355xCooling.ts';
+import '../styles/theme.css';
 import './mi355xCoolingStudy.css';
 
 type StudyCase = Mi355xCoolingStudy['row'];

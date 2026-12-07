@@ -424,13 +424,13 @@ function ItemImage({ item, size }: { item: CatalogItem; size: 'sm' | 'lg' }) {
   // a missing thumbnail file degrades to the schematic
   const shown = failed && img.kind === 'thumbnail' ? catalogImage({ ...item, asset: undefined, image: undefined })! : img;
   if (size === 'sm') {
-    return <img src={shown.src} alt="" loading="lazy" onError={() => setFailed(true)} data-image-kind={shown.kind} style={{ width: 34, height: 34, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 4, display: 'block' }} />;
+    return <img src={shown.src} alt="" loading="lazy" onError={() => setFailed(true)} data-image-kind={shown.kind} style={{ width: 34, height: 34, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'block' }} />;
   }
   return (
     <figure style={{ margin: '0 0 10px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
       <div style={{ position: 'relative', flex: '0 0 220px' }}>
-        <img src={shown.src} alt={item.name} onError={() => setFailed(true)} data-image-kind={shown.kind} style={{ width: 220, height: 260, objectFit: 'contain', background: '#1b1f24', borderRadius: 8, border: '1px solid var(--border)', display: 'block' }} />
-        <span className="badge" data-image-badge={shown.kind} style={{ position: 'absolute', left: 8, top: 8, background: shown.kind === 'schematic' ? 'rgba(201,133,0,0.9)' : shown.kind === 'user' ? 'rgba(25,158,112,0.9)' : 'rgba(57,135,229,0.9)', color: '#fff' }}>{t(`catalog.image.kind.${shown.kind}`)}</span>
+        <img src={shown.src} alt={item.name} onError={() => setFailed(true)} data-image-kind={shown.kind} style={{ width: 220, height: 260, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)', display: 'block' }} />
+        <span className="badge" data-image-badge={shown.kind} style={{ position: 'absolute', left: 8, top: 8 }}>{t(`catalog.image.kind.${shown.kind}`)}</span>
       </div>
       <figcaption className="hint" style={{ margin: 0, fontSize: 11.5 }}>
         <div>{t(`catalog.image.credit.${shown.kind}`)}</div>
@@ -540,7 +540,7 @@ function MfuBasisTable({ item }: { item: CatalogItem }) {
   return (
     <div style={{ marginTop: 10 }} data-mfu-basis>
       <div className="secondary" style={{ fontSize: 12, marginBottom: 4 }}>{t('catalog.mfu.title')}</div>
-      <table className="data" style={{ fontSize: 11.5 }}>
+      <table className="data">
         <thead><tr><th>{t('catalog.mfu.precision')}</th><th className="num">{t('catalog.mfu.peak')}</th><th>{t('catalog.mfu.sourceType')}</th><th>{t('catalog.mfu.citation')}</th></tr></thead>
         <tbody>
           {MFU_PRECISIONS.map((p) => {
@@ -584,7 +584,7 @@ function StandardsDetail({ item }: { item: CatalogItem }) {
       <div className="secondary" style={{ fontSize: 12, marginBottom: 4 }}>{t('standards.ui.cat.detail')}</div>
       {!entries.length ? <p className="hint" style={{ margin: 0 }}>{t('standards.ui.cat.none')}</p> : (
         <div style={{ overflowX: 'auto' }}>
-          <table className="data" style={{ fontSize: 11.5 }}>
+          <table className="data">
             <thead><tr><th>{t('standards.ui.col.document')}</th><th>{t('standards.ui.col.version')}</th><th>{t('standards.ui.col.date')}</th><th>{t('standards.ui.col.status')}</th><th>{t('standards.ui.col.licence')}</th><th>{t('standards.ui.cat.col.level')}</th><th>{t('standards.ui.cat.col.scope')}</th><th>{t('standards.ui.cat.col.verification')}</th><th>{t('standards.ui.col.link')}</th></tr></thead>
             <tbody>
               {entries.map((s, i) => {
@@ -615,7 +615,7 @@ function StandardsDetail({ item }: { item: CatalogItem }) {
         <details style={{ marginTop: 6 }} data-item-provenance={prov.length}>
           <summary className="secondary" style={{ cursor: 'pointer', fontSize: 12 }}>{t('standards.ui.cat.provenance')} ({prov.length})</summary>
           <div style={{ overflowX: 'auto' }}>
-            <table className="data" style={{ fontSize: 11.5 }}>
+            <table className="data">
               <thead><tr><th>{t('standards.ui.cat.col.field')}</th><th>{t('standards.ui.col.document')}</th><th>{t('standards.ui.cat.col.clause')}</th><th>{t('standards.ui.cat.col.verification')}</th><th>{t('standards.ui.cat.col.note')}</th></tr></thead>
               <tbody>
                 {prov.map(([k, v]) => (
@@ -712,7 +712,7 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
         )}
         <details style={{ marginTop: 10 }}>
           <summary className="secondary" style={{ cursor: 'pointer', fontSize: 12 }}>JSON</summary>
-          <pre className="mono" style={{ fontSize: 11, maxHeight: 260, overflow: 'auto', background: 'var(--surface-2)', padding: 8, borderRadius: 6 }}>{JSON.stringify(stripOrigin({ ...item, ...(item.image?.dataUrl ? { image: { ...item.image, dataUrl: `${item.image.dataUrl.slice(0, 48)}…` } } : {}) }), null, 2)}</pre>
+          <pre className="mono" style={{ fontSize: 11, maxHeight: 260, overflow: 'auto', background: 'var(--surface-2)', padding: 8, borderRadius: 'var(--radius)' }}>{JSON.stringify(stripOrigin({ ...item, ...(item.image?.dataUrl ? { image: { ...item.image, dataUrl: `${item.image.dataUrl.slice(0, 48)}…` } } : {}) }), null, 2)}</pre>
         </details>
       </div>
     </Section>
@@ -737,7 +737,7 @@ function ImageUploadField({ draft, setDraft }: { draft: CatalogItem; setDraft: (
   return (
     <Field label={t('catalog.image.upload')} hint={t('catalog.image.uploadHint')}>
       <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-        {img && <img src={img.src} alt="" style={{ width: 64, height: 64, objectFit: 'contain', background: '#1b1f24', borderRadius: 6, border: '1px solid var(--border)' }} />}
+        {img && <img src={img.src} alt="" style={{ width: 64, height: 64, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }} />}
         <div>
           <span className="badge">{img ? t(`catalog.image.kind.${img.kind}`) : '—'}</span>
           <div className="row" style={{ gap: 6, marginTop: 4 }}>

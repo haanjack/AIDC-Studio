@@ -3,10 +3,11 @@ import {
   analyzeControlledPdComparison, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
   findModelPreset, pdSizingPatch, workloadPatchChanges, type InferenceXBaseline,
 } from '../src/index.ts';
+import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
 
 function servingExample(gpus = 512) {
   const project = createGpuExampleProject('mi355x', gpus);
-  const workload = project.workloads[0];
+  const workload = llamaInferenceWorkload(project);
   const inference = workload.inference!;
   Object.assign(inference, { disaggregated: true, requestsPerSec: 64, inputTokens: 3072, outputTokens: 1024 });
   return { project, workload, inference };

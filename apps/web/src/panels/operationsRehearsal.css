@@ -7,7 +7,7 @@
 .rehearsal-results { display: grid; gap: 8px; margin-top: 16px; min-width: 0; }
 .rehearsal-results > .table-wrap { overflow-x: auto; }
 .rehearsal-results > .table-wrap table { width: 100%; min-width: 33rem; }
-.rehearsal-results > .table-wrap :is(th, td) { padding: 7px 10px; text-align: end; }
+.rehearsal-results > .table-wrap :is(th, td) { text-align: end; }
 .rehearsal-results > .table-wrap :is(th, td):first-child { text-align: start; }
 .rehearsal-results button[aria-pressed='true'], .acceptance-results button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text-primary); border-color: var(--accent); }
 .rehearsal-layout { min-width: 0; display: grid; gap: 8px; }

@@ -6,7 +6,7 @@ import {DEFAULT_STORAGE_REQUIREMENTS,sizeStorage} from '../../engines/storage.ts
 import { NVL72_ENTERPRISE_WIRING } from '../../model/referenceWiring.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
-import { findModelPreset, presetModelFields } from '../../workload/presets.ts';
+import { defaultInferenceWorkload } from '../../workload/defaults.ts';
 import { autoSizeHall } from '../autosize.ts';
 import { findLayoutTemplate } from '../templates/index.ts';
 import { MI355X_DLC_DEFAULT_RACK } from './platforms.ts';
@@ -239,22 +239,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const storageRequirements={...DEFAULT_STORAGE_REQUIREMENTS,datasetTB:100,replicas:2,concurrentJobs:Math.ceil(gpuCount/576),readGBpsPerJob:4};
   const storageFabric=(rack.compute?.storagePorts??0)>0?'storage':'frontend';
   const storageRacks=sizeStorage(storageRequirements,undefined,storageFabric)!.racks;
-  const model = findModelPreset(example.accelerator?'llama3.1-8b':'llama3.1-70b')!;
-  const modelFields={...presetModelFields(model),seqLen:4096};
-  project.workloads = [{
-    id: 'wl-reference-inference',
-    name: example.accelerator ? `${modelFields.name} inference` : example.companionRack ? 'Llama 3.1 70B inference (Rubin GPUs)' : 'Llama 3.1 70B inference',
-    presetId: model.id,
-    kind: 'llm-inference',
-    gpuShare: 1,
-    durationDays: 30,
-    model: modelFields,
-    inference: {
-      requestsPerSec: 1, inputTokens: 2048, outputTokens: 256, ttftSloMs: 2000, tpotSloMs: 50,
-      weightPrecision: 'bf16', kvPrecision: 'fp16', disaggregated: false,
-      parallelism: { tp: example.accelerator?1:8, pp: 1, ep: 1, cp: 1, expertMapping: 'shared' },
-    },
-  }];
+  project.workloads = [defaultInferenceWorkload('wl-reference-inference')];
   const template = findLayoutTemplate(example.templateId)!;
   const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;
   const singleNetworkPod=!!podRacks&&sizing.racks===podRacks&&podRacks>1;

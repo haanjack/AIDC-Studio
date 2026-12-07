@@ -674,7 +674,7 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
           )}
           <div className="field">
             <label htmlFor="project-storage-dir">{t('project.storage.field')}</label>
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row">
               <input id="project-storage-dir" type="text" value={value} spellCheck={false} data-storage-dir disabled={phase === 'loading'}
                 onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
               <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={phase === 'loading'} title={t('project.storage.browse.title')} onClick={() => setBrowsing(true)} data-storage-browse>

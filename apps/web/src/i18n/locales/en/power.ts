@@ -1,6 +1,7 @@
 // Stream T3 — power panel, power plane, Max-Q, one-line diagram (English).
 const power: Record<string, string> = {
-  "power.task.inputs": "Set voltage, distribution and redundancy, then choose equipment. Compare capacity and normal or failure scenarios below.",
+  "power.params.equipment": "Select power equipment",
+  "power.params.loadSettings": "Battery and load settings",
   // Power-budget solver (available MW in, a configuration out)
   'power.budget.title': 'Power budget solver',
   'power.budget.hint': 'Enter the megawatts the site can actually get. The solver writes the utility feeds so the firm N-1 capacity is exactly that figure, then grows the hall to the largest pod count whose facility load still fits.',

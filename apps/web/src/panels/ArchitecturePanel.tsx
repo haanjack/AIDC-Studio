@@ -167,7 +167,7 @@ export function ArchitecturePanel() {
                 hint={t('architecture.field.platformHint')}
               />
               {platform && (
-                <div className="small" style={{ padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 6, marginBottom: 8 }}>
+                <div className="small" style={{ padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 'var(--radius)', marginBottom: 8 }}>
                   <div className="row wrap"><strong>{platform.vendor} · {platform.model}</strong><SourceBadge source={platform.source} /></div>
                   {psum && <div>{psum.plain}</div>}
                   <details><summary>{t('architecture.task.specs')}</summary>
@@ -222,10 +222,10 @@ export function ArchitecturePanel() {
             </div>
           )}
 
-          <div className="row wrap" style={{ marginTop: 12 }}>
-            <button className="btn primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
+          <div className="section-actions" style={{ marginTop: 12 }}>
             <button className="btn" disabled={!valid || !sizing} onClick={() => handoff('site')}><Icon name="site" size={14} />{t('architecture.action.site')}</button>
-            <span className="hint">{t('architecture.action.hint')}</span>
+            <span className="hint section-action-context">{t('architecture.action.hint')}</span>
+            <button className="btn workflow-primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
           </div>
           {scaleUp && scaleUp.kind !== 'none' && (
             <div

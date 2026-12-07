@@ -1,8 +1,9 @@
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createNvidiaReferenceProject, findCatalogItem, type CableRun, type Hall, type Project, type ProjectAnalysis, type SpinePlacement } from '@aidc/core';
+import { analyzeProject, createNvidiaReferenceProject, findCatalogItem, type CableRun, type Hall, type Project, type ProjectAnalysis, type SpinePlacement } from '@aidc/core';
 import { DEFAULT_OVERLAYS, Viewer3D, type CameraPreset, type ColorMode, type ScalarField, type ViewerApi, type ViewerOverlays } from './index.ts';
 import { useT } from '../i18n/index.ts';
+import '../styles/theme.css';
 
 /** Synthetic analytic field (hot aisles in containment, cold aisles, warm plenum) for overlay testing. */
 function buildSyntheticField(project: Project, hall: Hall, cs = 0.3): ScalarField {
@@ -97,7 +98,8 @@ function synthesizeAnalysis(project: Project): ProjectAnalysis {
       for (const c of cpus) runs.push({ id: `cp-${f.id}-${c.id}`, fabric: 'frontend', fromId: c.id, toId: f.id, lengthM: 0, cableTypeId: 'smf-400-dr4', count: 6 });
     }
   }
-  return { network: { fabrics: [], cableRuns: runs, cablesByType: [], transceiverKW: 0, commEfficiency: 1, costUSD: 0 } } as unknown as ProjectAnalysis;
+  const analysis = analyzeProject(project);
+  return { ...analysis, network: { ...analysis.network, cableRuns: runs } };
 }
 
 const q = new URLSearchParams(location.search);
@@ -174,11 +176,11 @@ function Harness() {
         }}
       />
       {!hideUi && (
-        <div style={{ position: 'absolute', top: 10, right: 10, width: 250, background: 'rgba(12,16,22,0.9)', color: '#dfe6ee', font: '12px system-ui, sans-serif', padding: 10, borderRadius: 8, border: '1px solid #26303a', maxHeight: '95vh', overflow: 'auto' }}>
-          <div style={{ fontWeight: 700, color: '#9be15d', marginBottom: 6 }}>AIDC Viewer Harness</div>
-          <div style={row}>
+        <div style={{ position: 'absolute', top: 10, right: 10, width: 250, background: 'var(--floating-bg)', color: 'var(--text-primary)', font: '12px system-ui, sans-serif', padding: 10, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', maxHeight: '95vh', overflow: 'auto' }}>
+          <div style={{ fontWeight: 700, color: 'var(--info-text)', marginBottom: 6 }}>AIDC Viewer Harness</div>
+          <div style={{ ...row, flexWrap: 'wrap' }}>
             {(['iso', 'top', 'aisle', 'hot-aisle', 'overview'] as CameraPreset[]).map((p) => (
-              <button key={p} onClick={() => (setPreset(p), setNonce((n) => n + 1))} style={{ fontSize: 11 }}>
+              <button key={p} className="btn sm" onClick={() => (setPreset(p), setNonce((n) => n + 1))}>
                 {p}
               </button>
             ))}
@@ -230,8 +232,9 @@ function Harness() {
             <input type="checkbox" checked={stats} onChange={(e) => setStats(e.target.checked)} /> stats
           </label>
           <div style={row}>
-            <button onClick={() => api && selection[0] && api.focusEquipment(selection[0])}>focus sel</button>
+            <button className="btn sm" onClick={() => api && selection[0] && api.focusEquipment(selection[0])}>focus sel</button>
             <button
+              className="btn sm"
               onClick={async () => {
                 if (!api) return;
                 const buf = await api.exportGlb();

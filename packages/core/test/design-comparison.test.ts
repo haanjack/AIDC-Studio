@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, createGpuExampleProject, evaluateDesignComparison, instanceRect, resolveCatalog } from '../src/index.ts';
+import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
 
 describe('design comparison', () => {
   it('uses each design’s supply limit by default and accepts a deliberate shared limit', () => {
@@ -21,11 +22,12 @@ describe('design comparison', () => {
 
   it('recalculates shared workload and CDU scenarios without writing to the design or subtracting the installed fabric', () => {
     const project = createGpuExampleProject('mi355x', 512);
+    const workload = llamaInferenceWorkload(project);
     const original = structuredClone(project);
     const hallId = project.halls[0].id;
     const catalog = resolveCatalog(project, null);
     const cdu = project.equipment.find(item => catalog.items.get(item.catalogId)?.category === 'cdu')!;
-    const conditions = { outdoorC: 32, facilityLimitKW: 1100, workload: project.workloads[0], requestsPerSec: 20 };
+    const conditions = { outdoorC: 32, facilityLimitKW: 1100, workload, requestsPerSec: 20 };
     const normal = evaluateDesignComparison({ project, hallId }, conditions);
     const peak = evaluateDesignComparison({ project, hallId }, { ...conditions, requestsPerSec: 40 });
     const maintenance = evaluateDesignComparison({ project, hallId, offlineCduId: cdu.id }, conditions);

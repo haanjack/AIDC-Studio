@@ -26,7 +26,7 @@ describe('v2 2차 contract', () => {
   });
 
   it('keeps the model presets and benchmarks tied to published values', () => {
-    expect(MODEL_PRESETS).toHaveLength(26);
+    expect(MODEL_PRESETS).toHaveLength(27);
     expect(BENCHMARKS).toHaveLength(15);
     const ds = findModelPreset('deepseek-v3')!;
     expect(ds).toMatchObject({ kind: 'moe', paramsB: 671, activeParamsB: 37, layers: 61, hiddenSize: 7168, vocab: 129280, moe: { experts: 256, topK: 8, shared: 1, denseLayers: 3 }, mla: { dLatent: 512, dRope: 64 } });
@@ -37,7 +37,7 @@ describe('v2 2차 contract', () => {
     expect(findModelPreset('qwen3-30b-a3b-thinking-2507')).toMatchObject({
       paramsB: 30.5, activeParamsB: 3.3, numHeads: 32, kvHeads: 4, headDim: 128, contextLen: 262144,
     });
-    for (const id of ['glm-5.2', 'kimi-k2.5', 'kimi-k3', 'minimax-m3', 'deepseek-v4-pro', 'deepseek-v4-flash', 'qwen3.5-122b-a10b', 'qwen3.5-35b-a3b', 'deepseek-r1', 'llama3.1-70b']) {
+    for (const id of ['glm-5.2', 'glm-5.3', 'kimi-k2.5', 'kimi-k3', 'minimax-m3', 'deepseek-v4-pro', 'deepseek-v4-flash', 'qwen3.5-122b-a10b', 'qwen3.5-35b-a3b', 'deepseek-r1', 'llama3.1-70b']) {
       expect(findModelPreset(id), id).toBeDefined();
     }
     expect(new Set(MODEL_PRESETS.map((p) => p.id)).size).toBe(MODEL_PRESETS.length);

@@ -335,7 +335,7 @@ export function DocsPanel() {
             title={t('docs.preview.title')}
             sandbox="allow-same-origin allow-modals"
             srcDoc={html}
-            style={{ flex: 1, width: '100%', minHeight: 'calc(100vh - 160px)', border: 0, background: '#fff' }}
+            style={{ flex: 1, width: '100%', minHeight: 'calc(100vh - 160px)', border: 0, background: 'var(--paper)' }}
           />
         ) : (
           <p className="hint" style={{ padding: 12 }}>{t('docs.design.waiting')}</p>

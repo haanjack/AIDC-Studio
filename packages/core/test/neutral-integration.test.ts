@@ -9,7 +9,7 @@ import { isGeneratedUsdAssetPath, USD_ASSET_INFO } from '../src/export/usd.ts';
 
 const ASSETS = join(__dirname, '../../../apps/web/public/assets');
 const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8')) as AssetManifest;
-const credits = JSON.parse(readFileSync(join(ASSETS, 'CREDITS.json'), 'utf8')) as { assets: { path: string; license: string; licenseUrl?: string; authors?: string[]; sourcePage?: string; sha256: string; bytes: number }[] };
+const credits = JSON.parse(readFileSync(join(ASSETS, 'CREDITS.json'), 'utf8')) as { assets: { path: string; kind?: string; license: string; licenseUrl?: string; authors?: string[]; sourcePage?: string; sourceSha256?: string; sha256: string; bytes: number }[] };
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
@@ -68,6 +68,16 @@ describe('neutralization integration: catalog ↔ manifest ↔ files ↔ credits
         expect(a.sourcePage).toBe(model?.sourceUrl);
         expect(a.licenseUrl).toBe('https://creativecommons.org/licenses/by/4.0/');
         expect(a.authors?.length).toBeGreaterThan(0);
+      } else if (a.kind === 'font') {
+        // A bundled font ships under the SIL Open Font License only, with its provenance in the entry and its copyright
+        // notice and the full licence text inside the file, so every copy of the glyph data carries its licence.
+        expect(a.license, a.path).toBe('SIL-OFL-1.1');
+        expect(a.licenseUrl).toBe('https://openfontlicense.org/');
+        expect(a.authors?.length).toBeGreaterThan(0);
+        expect(a.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
+        const font = JSON.parse(buf.toString('utf8'));
+        expect(font.copyright).toBeTruthy();
+        expect(font.licenseText).toContain('SIL OPEN FONT LICENSE Version 1.1');
       } else expect(a.license, a.path).toMatch(/^(MIT \(AIDC Studio original\)|CC0-1\.0)$/);
     }
   });

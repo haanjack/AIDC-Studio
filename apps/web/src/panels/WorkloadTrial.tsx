@@ -84,7 +84,7 @@ export function WorkloadTrial({ project, workload, current, peers, readOnly }: {
 function TrialTable({ rows }: { rows: WorkloadTrialRow[] }) {
   const t = useT();
   return <div className="workload-trial-table" role="region" aria-label={t('workload.trial.compare')} tabIndex={0}>
-    <table className="workload-targets">
+    <table className="data workload-targets">
       <thead><tr>{['target', 'served', 'status', 'basis', 'ttft', 'tpot', 'gpus', 'compute', 'network', 'power'].map(key => <th scope="col" key={key}>{t(`workload.trial.column.${key}`)}</th>)}</tr></thead>
       <tbody>{rows.map((row, index) => {
         const status = workloadTargetStatus(row.input, row);

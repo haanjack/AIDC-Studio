@@ -72,6 +72,7 @@ manifest.
 | `usd/Generic/<name>.usd`, `.usda` | parametric source USD (Z-up, front +X, `aidc:*` provenance: form-factor tags, pinned standard ids) | AIDC-authored |
 | `thumbs/<model>.png` | 512 × 512 3/4-front renders of the generated GLBs | AIDC-rendered |
 | `env/sky_1k.hdr` | 1024 × 512 equirect sky | derived from Poly Haven "Autumn Field (Pure Sky)", **CC0-1.0** (below) |
+| `fonts/rack-label.typeface.json` | glyph outlines of Noto Sans SemiBold for the 3D viewer's rack captions (printable ASCII + six punctuation marks), read by three's `FontLoader` | derived from **Noto Sans** 2.008, **SIL-OFL-1.1** (below) |
 | `manifest.json` | index of the above | — |
 | `CREDITS.json` | machine-readable credits: path, source URL, licence, sha256 per asset | — |
 
@@ -82,6 +83,25 @@ manifest.
 - Licence: **CC0 1.0** (<https://polyhaven.com/license>) — no attribution required; credited anyway
 - Source file sha256 `52e13951317a14f74d9c04d687368d702f1c0648b48265f17831310a95eba2e9` (16,984,221 bytes, retrieved 2026-09-15; pinned in `env_map.py`)
 - Output `env/sky_1k.hdr` sha256 `17a4d48afa22c6a903f1c33223bfe09d15931198243131637a7e212625b06a21` (1,113,306 bytes)
+
+### Rack caption font
+
+The 3D viewer draws rack captions (`UP · 400G`, `MGMT`, `FAN 1`, the reference rack signs) as glyph outlines, so they stay
+sharp at any zoom and export with the model. `rack_label_font.mjs` converts the TrueType file into the `typeface.json`
+subset the viewer loads; the copyright notice and the full licence text travel inside the JSON.
+
+- Title: **Noto Sans SemiBold** — Copyright 2015-2021 Google LLC (font name table); Copyright 2018 The Noto Project Authors (licence text)
+- Page: <https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf/NotoSans> · licence: **SIL Open Font License 1.1** (<https://openfontlicense.org/>)
+- Input: `NotoSans-SemiBold.ttf`, sha256 `87a8b90ece1e89746b544e4e086f85a3710e41485a8078f9be874837dfad45d5` (572,924 bytes, retrieved 2026-12-07)
+- Output `fonts/rack-label.typeface.json` sha256 `e1798121e7e0fd3ea4e2f56b0f8ff07ad63f7adf0de5e1b8afb767221d7d851d` (40,695 bytes, 101 glyphs)
+
+```sh
+npm install --no-save opentype.js
+node tools/asset-pipeline/rack_label_font.mjs NotoSans-SemiBold.ttf --license-file OFL.txt \
+  --source-page https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf/NotoSans
+```
+
+Then update `path: fonts/rack-label.typeface.json` in `CREDITS.json` with the new `sha256` and `bytes`.
 
 ## Conventions
 

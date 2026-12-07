@@ -43,9 +43,9 @@ export function MixedScalableUnitLayout({hallId}:{hallId:string}){
  return <section className="card" data-mixed-su-layout>
   <h3>{t('workflow.integration.su.mixed')}</h3>
   <p className="hint">{t('workflow.integration.su.mixedHint')}</p>
-  <div className="row wrap">
-   <button className="btn" onClick={start} disabled={!!current&&!result&&!current.error}>{t(!current||result||current.error?'workflow.integration.su.preview':'workflow.integration.su.preparing')}</button>
-   {result&&<button className="btn primary" disabled={!!blocking.length} onClick={apply}>{t('workflow.integration.su.apply')}</button>}
+  <div className="section-actions">
+   <button className={result?'btn':'btn workflow-primary'} onClick={start} disabled={!!current&&!result&&!current.error}>{t(!current||result||current.error?'workflow.integration.su.preview':'workflow.integration.su.preparing')}</button>
+   {result&&<button className="btn workflow-primary" disabled={!!blocking.length} onClick={apply}>{t('workflow.integration.su.apply')}</button>}
   </div>
   {current?.error&&<p role="alert">{t((['su-rack-fit','su-helios-pod'].includes(current.error)?'workflow.su.error.':'workflow.integration.su.error.')+current.error)}</p>}
   {result&&hall&&<p role="status">{t('workflow.integration.su.previewResult',{racks:num(result.analysis.summary.gpuRacks,0),gpus:num(result.analysis.summary.gpus,0),w:num(hall.width,1),d:num(hall.depth,1),errors:errors.length})}</p>}

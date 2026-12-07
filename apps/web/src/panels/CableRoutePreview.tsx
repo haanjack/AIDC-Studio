@@ -39,11 +39,11 @@ function framePoints(points: Vec2[], width: number, height: number, aroundRoute:
   return { x: (maxX + minX - w) / 2, y: (maxY + minY - h) / 2, w, h, scale };
 }
 
-export function CableRoutePreview({ project, analysis, row, onShowPath }: {
+export function CableRoutePreview({ project, analysis, row, heading }: {
   project: Project;
   analysis: ProjectAnalysis;
   row: CablePlanRow;
-  onShowPath?: () => void;
+  heading?: string;
 }) {
   const { t, num } = useI18n();
   const descId = useId();
@@ -159,12 +159,11 @@ export function CableRoutePreview({ project, analysis, row, onShowPath }: {
   return <section data-keyscope="cable-review" className="optical-route-preview" aria-label={t('cabling.optical.preview')}>
     <div className="cable-heading">
       <div>
-        <h3>{row.cableId}</h3>
+        <h3>{heading ?? row.cableId}</h3>
         <p className="hint">{[type?.name ?? row.cableTypeId,
           speed ? `${num(speed)} Gb/s` : undefined,
           `${num(row.lengthM, 1)} m`].filter(Boolean).join(' · ')}</p>
       </div>
-      {onShowPath && <button className="btn sm" data-ro-allow onClick={onShowPath}>{t('cabling.route.openViewer')}</button>}
     </div>
     <div className="cable-route-ends">
       {ends.map(end => <div key={end.letter}>

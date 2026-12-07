@@ -34,11 +34,11 @@ export function HydraulicsPanel(){
  return <section data-hydraulics>
   <Section title={t('hydraulics.title')} actions={<span className="badge">{t('hydraulics.model')}</span>}>
    <p className="task-help">{t('hydraulics.intro')}</p>
-   <div className="row wrap" style={{gap:8,marginBottom:12}}>
-    <button className="btn primary" data-hydraulics-run disabled={!cdus.length||study.status==='running'} onClick={()=>{setPage(0);study.run();}}>{t(study.status==='running'?'hydraulics.running':'hydraulics.run')}</button>
+   <div className="section-actions" style={{gap:8,marginBottom:12}}>
     <button className="btn" onClick={()=>openSimulation('energy')}>{t('energy.open')}</button>
     {study.status==='running'&&<button className="btn" onClick={study.cancel}>{t('hydraulics.cancel')}</button>}
     {result&&<><button className="btn" data-hydraulics-3d onClick={()=>study.show()}>{t('hydraulics.show3d')}</button><button className="btn" onClick={()=>downloadText(JSON.stringify({projectId:project.id,projectUpdatedAt:project.updatedAt,references:HYDRAULIC_REFERENCE_IDS,result},null,2),`${project.id}-${hallId}-hydraulics.json`,'application/json')}>{t('hydraulics.export')}</button></>}
+    <button className="btn workflow-primary" data-hydraulics-run disabled={!cdus.length||study.status==='running'} onClick={()=>{setPage(0);study.run();}}>{t(study.status==='running'?'hydraulics.running':'hydraulics.run')}</button>
    </div>
    {!cdus.length&&<p className="hint">{t('hydraulics.noCdu')}</p>}
    {study.status==='stale'&&<p role="status" data-hydraulics-stale>{t('hydraulics.stale')}</p>}

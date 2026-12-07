@@ -1,5 +1,14 @@
 // Shell 네임스페이스 (스트림 T8). 키 목록은 en/shell.ts와 같아야 합니다 (apps/server/test/i18n-keys.test.ts).
 const shell: Record<string, string> = {
+  "shell.journey.label": "작업 진행",
+  "shell.journey.position": "현재 {n}/{total}",
+  "shell.journey.count": "검토 {n}/{total}",
+  "shell.journey.mark": "검토 완료",
+  "shell.journey.reviewed": "검토 완료",
+  "shell.journey.opened": "열어 봄",
+  "shell.journey.unopened": "아직 열지 않음",
+  "shell.journey.resume": "이어서 {name}",
+  "shell.journey.next": "다음 · {name}",
   'shell.view.camera': '카메라 시점',
   'shell.view.color': '장비 표시 색상',
   'shell.view.preset': '3D 보기 목적',

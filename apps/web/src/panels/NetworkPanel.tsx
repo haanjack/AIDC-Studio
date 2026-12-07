@@ -55,8 +55,8 @@ function EvidenceBadge({ type, title }: { type?: string; title?: string }) {
   return <span className={`badge ${BADGE_CLASS[type] ?? ''}`} title={title}>{t(`network.src.${type}`)}</span>;
 }
 
-const monoArea: React.CSSProperties = { width: '100%', minHeight: 110, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', color: 'inherit', border: '1px solid var(--surface-3)', borderRadius: 4, padding: 6, boxSizing: 'border-box' };
-const codeBlock: React.CSSProperties = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', border: '1px solid var(--surface-3)', borderRadius: 4, padding: 8, overflowX: 'auto', whiteSpace: 'pre' };
+const monoArea: React.CSSProperties = { width: '100%', minHeight: 110, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', color: 'inherit', border: '1px solid var(--surface-3)', borderRadius: 'var(--radius-sm)', padding: 6, boxSizing: 'border-box' };
+const codeBlock: React.CSSProperties = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', border: '1px solid var(--surface-3)', borderRadius: 'var(--radius-sm)', padding: 8, overflowX: 'auto', whiteSpace: 'pre' };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const gib = (b: number) => (b >= 2 ** 30 ? `${+(b / 2 ** 30).toFixed(2)} GiB` : `${+(b / 2 ** 20).toFixed(0)} MiB`);
@@ -145,7 +145,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
 
   return (
     <PanelTabs label={t('network.tab.fabric')} value={tab} options={TABS.filter(x=>allowed.includes(x.value))} onChange={v=>{setTab(v as Tab);useApp.getState().setPanelWide(true);}}><div>
-      <style>{NET_PANEL_CSS}{`.network-workspace-nav{position:sticky;top:0;z-index:25;background:var(--surface-1,#101418);padding-bottom:8px}[data-network-study]>.tabs{position:sticky;top:48px;z-index:24;background:var(--surface-1,#101418)}[data-network-path-result]{scroll-margin-top:110px}`}</style>
+      <style>{NET_PANEL_CSS}{`.network-workspace-nav{position:sticky;top:0;z-index:25;background:var(--surface-1);padding-bottom:8px}[data-network-study]>.tabs{position:sticky;top:48px;z-index:24;background:var(--surface-1)}[data-network-path-result]{scroll-margin-top:110px}`}</style>
       <p className="task-help" data-network-task={tab}>{t(`network.task.${tab}`)}</p>
       <NetworkStudy active={tab==='design'}/>
       {tab === 'fabric' && (
@@ -1066,12 +1066,12 @@ const NET_PANEL_CSS = `
 [data-ipr-views] .seg.seg-wrap button { padding: 6px 12px; min-height: 32px; font-size: 12.5px; }
 .ipr-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .ipr-overview { display: grid; grid-template-columns: repeat(6,minmax(112px,1fr)); gap: 6px; }
-.ipr-overview > div { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm,4px); background: var(--surface-1); padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
-.ipr-overview > div.warn { border-color: color-mix(in srgb,var(--warning) 55%,var(--border)); background: color-mix(in srgb,var(--warning) 7%,var(--surface-1)); }
+.ipr-overview > div { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
+.ipr-overview > div.warn { border-color: var(--warning-border); background: var(--warning-soft); }
 .ipr-overview span { color: var(--text-muted); font-size: 10.5px; }
 .ipr-overview strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .ipr-overview small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 10px; }
-.ipr-config { padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm,4px); background: var(--surface-2); }
+.ipr-config { padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .ipr-config > label { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 11px; }
 .ipr-config select,.ipr-config input { min-height: 28px; font-size: 11.5px; }
 .ipr-config select { width: 58px; }
@@ -1093,18 +1093,18 @@ const NET_PANEL_CSS = `
 .ipr-row:hover { background: var(--surface-3); }
 .ipr-row.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .ipr-chev { border: 0; background: transparent; color: var(--text-muted); width: 20px; height: 22px; padding: 0; cursor: pointer; font-size: 11px; vertical-align: middle; }
-.ipr-chip { display: inline-block; font-size: 9.5px; letter-spacing: .02em; text-transform: uppercase; color: var(--text-muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-right: 6px; line-height: 14px; font-weight: 500; vertical-align: 1px; }
+.ipr-chip { display: inline-block; font-size: 9.5px; letter-spacing: .02em; text-transform: uppercase; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 4px; margin-right: 6px; line-height: 14px; font-weight: 500; vertical-align: 1px; }
 .ipr-mono { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; }
 .ipr-address { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 15px; }
 .ipr-address > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ipr-address b { display: inline-block; width: 18px; margin-right: 3px; color: var(--text-muted); font-size: 9px; font-weight: 650; text-transform: uppercase; }
 .ipr-address.ipv4 > span,.ipr-address.ipv6 > span { line-height: 28px; }
-.ipr-family-pill { display: inline-block; min-width: 42px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 9px; font: 10px var(--mono,ui-monospace,monospace); text-align: center; }
+.ipr-family-pill { display: inline-block; min-width: 42px; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-pill); font: 10px var(--mono,ui-monospace,monospace); text-align: center; }
 .ipr-map-view > .section:first-child { margin-bottom: 10px; }
 .ipr-muted { color: var(--text-muted); font-weight: 400; }
-.ipr-meter { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.ipr-meter { display: inline-block; width: 46px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; vertical-align: middle; margin-right: 6px; }
 .ipr-meter > i { display: block; height: 100%; background: var(--accent); }
-[data-ipr] mark { background: color-mix(in srgb, var(--warning) 45%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+[data-ipr] mark { background: color-mix(in srgb, var(--warning) 45%, transparent); color: inherit; border-radius: var(--radius-sm); padding: 0 1px; }
 .ipr-detail { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); padding: 10px 12px; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; }
 .ipr-detail h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .ipr-detail h4 { margin: 2px 0 0; font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
@@ -1112,9 +1112,9 @@ const NET_PANEL_CSS = `
 .ipr-kv dt { color: var(--text-muted); }
 .ipr-kv dd { margin: 0; overflow-wrap: anywhere; }
 .ipr-sub { display: grid; column-gap: 10px; padding: 0 6px; height: 100%; align-items: center; font-size: 11.5px; border-bottom: 1px solid var(--border); white-space: nowrap; box-sizing: border-box; }
-.ipr-box { border: 1px solid var(--border); border-radius: var(--radius-sm, 4px); overflow: hidden; flex: none; }
+.ipr-box { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; flex: none; }
 .ipr-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.ipr-chips span { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+.ipr-chips span { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 5px; }
 @media (max-width: 1100px) { .ipr-overview { grid-template-columns: repeat(3,minmax(120px,1fr)); } }
 @media (max-width: 650px) { .ipr-overview { grid-template-columns: repeat(2,minmax(110px,1fr)); } }
 `;

@@ -18,18 +18,18 @@ export function ThermalExperiments() {
       {experiments.error && <p role="alert">{experiments.error}</p>}
       {session && <div data-experiments-state={session.stale ? 'stale' : session.running ? 'running' : 'finished'}>
         {session.stale && <p role="status" data-experiments-stale>{t('experiments.stale')}</p>}
-        <div style={{ overflowX: 'auto', marginTop: 12 }}>
-          <table className="data-table" style={{ width: '100%' }}><thead><tr>
-            <th>{t('experiments.case')}</th><th>{t('experiments.status')}</th><th>{t('experiments.inlet')}</th><th>Δ °C</th><th>{t('experiments.heat')}</th><th>{t('experiments.balance')}</th><th>{t('experiments.coolers')}</th><th />
+        <div className="table-wrap" style={{ marginBlockStart: 'var(--card-space)' }}>
+          <table className="data"><thead><tr>
+            <th>{t('experiments.case')}</th><th>{t('experiments.status')}</th><th className="num">{t('experiments.inlet')}</th><th className="num">Δ °C</th><th className="num">{t('experiments.heat')}</th><th className="num">{t('experiments.balance')}</th><th className="num">{t('experiments.coolers')}</th><th />
           </tr></thead><tbody>
             {session.cases.map(c => {
               const m = c.result?.metrics;
               return <tr key={c.kind} data-experiment-case={c.kind} data-experiment-status={c.status}>
                 <td>{t(`experiments.kind.${c.kind}`)}</td>
                 <td>{c.status === 'done' ? t(m?.converged ? 'experiments.converged' : 'experiments.unconverged') : t(`experiments.status.${c.status}`)}{c.status === 'running' && c.progress ? ` · ${c.progress.step}` : ''}</td>
-                <td>{m ? `${m.maxInletC.toFixed(2)} °C` : '—'}</td>
-                <td>{m && base ? `${m.maxInletC - base.maxInletC >= 0 ? '+' : ''}${(m.maxInletC - base.maxInletC).toFixed(2)}` : '—'}</td>
-                <td>{m ? `${m.airHeatKW.toFixed(1)} kW` : '—'}</td><td>{m ? `${(m.balanceError * 100).toFixed(1)}%` : '—'}</td><td>{m?.coolers.length ?? '—'}</td>
+                <td className="num">{m ? `${m.maxInletC.toFixed(2)} °C` : '—'}</td>
+                <td className="num">{m && base ? `${m.maxInletC - base.maxInletC >= 0 ? '+' : ''}${(m.maxInletC - base.maxInletC).toFixed(2)}` : '—'}</td>
+                <td className="num">{m ? `${m.airHeatKW.toFixed(1)} kW` : '—'}</td><td className="num">{m ? `${(m.balanceError * 100).toFixed(1)}%` : '—'}</td><td className="num">{m?.coolers.length ?? '—'}</td>
                 <td><button className="btn sm" data-experiment-open={c.kind} disabled={!m || session.stale} onClick={() => {
                   experiments.select(c.kind);
                   const app = useApp.getState(); app.setOverlays({ airflow: true }); app.setThermalOverlay({ mode: 'slice' }); app.openAnalysis3D();

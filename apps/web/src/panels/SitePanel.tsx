@@ -22,10 +22,75 @@ import {PlanningContext} from '../planning/PlanningContext.tsx';
 const SiteSceneEditor=lazy(()=>import('./SiteSceneEditor.tsx').then(m=>({default:m.SiteSceneEditor})));
 
 export function SitePanel() {
-  const t=useT(),[tab,setTab]=useState('spaces');
-  useEffect(()=>{useApp.getState().setPanelWide(true);},[]);
-  return <PanelTabs headerClassName="workspace-sticky-header site-workspace-header" label={t('facility.tabs')} value={tab} options={['settings','spaces','assets','scene'].map(k=>({value:k,label:t(k==='scene'?'workflow.integration.site.title':`facility.tab.${k}`)}))} onChange={k=>{setTab(k);if(k!=='settings')useApp.getState().setPanelWide(true);}}>{tab==='scene'?<Suspense fallback={null}><SiteSceneEditor/></Suspense>:tab==='spaces'?<SpaceWorkspace/>:tab==='assets'?<FacilityAssetsWorkspace onOpenSpaces={()=>setTab('spaces')}/>:<SiteSettings/>}</PanelTabs>;
+  const t = useT();
+  const [tab, setTab] = useState('spaces');
+  const tabs = [
+    { value: 'settings', label: t('facility.tab.settings') },
+    { value: 'spaces', label: t('facility.tab.spaces') },
+    { value: 'assets', label: t('facility.tab.assets') },
+    { value: 'scene', label: t('workflow.integration.site.title') },
+  ];
+  useEffect(() => { useApp.getState().setPanelWide(true); }, []);
+  return <PanelTabs headerClassName="workspace-sticky-header site-workspace-header" label={t('facility.tabs')}
+    value={tab} options={tabs} onChange={value => {
+      setTab(value);
+      if (value !== 'settings') useApp.getState().setPanelWide(true);
+    }} header={tab === 'settings' ? <SiteSettingsNavigation /> : undefined}>
+    {tab === 'scene' && <Suspense fallback={null}><SiteSceneEditor /></Suspense>}
+    {tab === 'spaces' && <SpaceWorkspace />}
+    {tab === 'assets' && <FacilityAssetsWorkspace onOpenSpaces={() => setTab('spaces')} />}
+    {tab === 'settings' && <SiteSettings />}
+  </PanelTabs>;
 }
+
+function SiteSettingsNavigation() {
+  const t = useT();
+  const sections = [
+    { id: 'site-hall-settings', label: t('site.hall.settings') },
+    { id: 'site-shared-conditions', label: t('site.section.site') },
+    { id: 'site-utility-feeds', label: t('site.feeds.title') },
+    { id: 'site-standards', label: t('site.reference.standards') },
+    { id: 'site-project', label: t('site.reference.project') },
+  ];
+  const label = t('site.settings.jump');
+
+  return <details className="site-settings-jump" data-ro-allow
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector('summary')?.focus();
+    }}>
+    <summary className="btn ghost sm">{label}</summary>
+    <nav aria-label={label}>
+      {sections.map(({ id, label }) => <a key={id} href={`#${id}`} onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        const target = document.getElementById(id);
+        const header = event.currentTarget.closest('.site-workspace-header');
+        const panel = header?.closest('.panel-body');
+        if (!target || !header || !panel) return;
+        event.preventDefault();
+        const menu = event.currentTarget.closest('details');
+        if (menu) menu.open = false;
+
+        const panelTop = panel.getBoundingClientRect().top;
+        const stickyHeight = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0;
+        panel.scrollTop += target.getBoundingClientRect().top - panelTop - stickyHeight - 8;
+        if (target instanceof HTMLDetailsElement) {
+          target.open = true;
+          target.querySelector('summary')?.focus({ preventScroll: true });
+        } else {
+          target.focus({ preventScroll: true });
+        }
+      }}>{label}</a>)}
+    </nav>
+  </details>;
+}
+
 function SiteSettings() {
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
@@ -58,15 +123,8 @@ function SiteSettings() {
   const hallPower = analysis?.power.perHall.find((h) => h.hallId === hall.id);
 
   return (
-    <div>
-      <Section
-        title={t('site.hall.settings')}
-        actions={
-          <button className="btn sm" data-ro-allow onClick={() => document.getElementById('site-shared-conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('site.section.site')}</button>
-        }
-      >
-
-
+    <div className="site-settings">
+      <Section title={t('site.hall.settings')} id="site-hall-settings">
         <p className="task-help">{t('site.task.hall')}</p>
         <div className="card" data-task-primary="site">
           <h3>{hall.name}</h3>
@@ -131,7 +189,7 @@ function SiteSettings() {
         />
         <p className="hint">{t('site.keepouts.availableFrom', { list: site.utility.map((f) => `${f.name} ${fmtDate(f.availableFrom)}`).join(' · ') })}</p>
       </Section>
-      <div id="site-shared-conditions">
+      <div id="site-shared-conditions" tabIndex={-1}>
       <PlanningContext compact />
       <Section title={t('site.section.site')}>
         <p className="task-help">{t('site.task.shared')}</p>
@@ -167,6 +225,7 @@ function SiteSettings() {
 
       <Section
         title={t('site.feeds.title')}
+        id="site-utility-feeds"
         actions={
           <button className="btn sm" onClick={() => update((d) => {
             d.site.utility.push({ id: `feed-${Date.now().toString(36)}`, name: `Feed ${String.fromCharCode(65 + d.site.utility.length)}`, voltageKV: 154, capacityMVA: 40, substation: 'New S/S', availableFrom: d.schedule.projectStart });
@@ -218,11 +277,11 @@ function SiteSettings() {
           onRowClick={(h) => setHall(h.id)}
         />
       </details>
-      <details className="task-reference">
+      <details className="task-reference" id="site-standards">
         <summary>{t('site.reference.standards')}</summary>
         <ProjectStandardsSection />
       </details>
-      <details className="task-reference">
+      <details className="task-reference" id="site-project">
         <summary>{t('site.reference.project')}</summary>
         <ProjectIdentitySection />
       </details>
@@ -258,7 +317,7 @@ function HallNameField({ hall, halls }: { hall: Hall; halls: Hall[] }) {
           if (e.key === 'Escape') setText(hall.name);
         }}
       />
-      {invalid && <span id={errId} className="hint" role="alert" data-hall-name-error={blank ? 'empty' : 'taken'} style={{ margin: 0, color: 'var(--danger, #d64545)' }}>{t(blank ? 'site.hall.nameEmpty' : 'halls.field.nameTaken')}</span>}
+      {invalid && <span id={errId} className="hint" role="alert" data-hall-name-error={blank ? 'empty' : 'taken'} style={{ margin: 0, color: 'var(--error-text)' }}>{t(blank ? 'site.hall.nameEmpty' : 'halls.field.nameTaken')}</span>}
     </div>
   );
 }

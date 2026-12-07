@@ -108,6 +108,13 @@ export function ScalableUnitWorkspace(){
   {(error||duplicateName)&&<p role="alert">{error||t('workflow.integration.su.duplicate')}</p>}
   {layout&&platform&&<section className="su-total"><h3>{t('workflow.su.total')}</h3><div className="grid-4"><Stat label={t('workflow.su.computeTotal')} value={num(plan.count*plan.computeRacks,0)} delta={`${num(plan.count*plan.computeRacks*(platform.compute?.gpus??0),0)} GPU`}/><Stat label={t('workflow.su.storage')} value={layout.services.storageRacks}/><Stat label={t('workflow.su.cpu')} value={layout.services.cpuRacks}/><Stat label="CDU" value={layout.cdusPerUnit*plan.count} delta={t('workflow.su.cduEstimate')}/></div><p className="hint">{t('workflow.su.networkScope',{racks:layout.networkRacksPerUnit*plan.count})}</p></section>}
   <SuVendorBom platformId={plan.platformId} key={plan.id} value={plan.vendorBom} onChange={vendorBom=>{setPlan(current=>current.id===plan.id?{...current,vendorBom}:current);setSaved(false);}}/>
-  <div className="workflow-actions"><button className="btn" data-su-save disabled={!layout||duplicateName||!plan.name.trim()} onClick={()=>persist(false)}>{t('workflow.su.save')}</button>{!mixed&&<button className="btn primary" data-su-layout disabled={!layout||!plan.name.trim()} onClick={()=>persist(true)}>{t('workflow.su.layout')}</button>}{saved&&<span role="status">{t('workflow.su.saved')}</span>}<span className="hint">{t('workflow.su.saveHint')}</span></div>
+  <div className="workflow-actions section-actions">
+   <div className="section-action-context">
+    {saved && <span role="status">{t('workflow.su.saved')} </span>}
+    <span className="hint">{t('workflow.su.saveHint')}</span>
+   </div>
+   <button className={mixed ? 'btn primary' : 'btn'} data-su-save disabled={!layout||duplicateName||!plan.name.trim()} onClick={()=>persist(false)}>{t('workflow.su.save')}</button>
+   {!mixed && <button className="btn primary" data-su-layout disabled={!layout||!plan.name.trim()} onClick={()=>persist(true)}>{t('workflow.su.layout')}</button>}
+  </div>
  </div>;
 }

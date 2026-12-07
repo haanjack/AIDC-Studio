@@ -22,7 +22,7 @@ export function CableSizingPanel({project,analysis}:{project:Project;analysis:Pr
   const numeric=(value:number)=>Number.isFinite(value)?value:'';
   const field=(key:'trayDepthMm'|'trayWallAllowanceMm'|'targetFillRatio'|'growthReserveRatio'|'harnessSpareRatio',name:string,scale=1,min=0,max=1000)=><label style={{display:'flex',flexDirection:'column',gap:6,minWidth:0,padding:'8px 0'}} key={key}><span>{label(name)}</span><input style={{width:'100%',minWidth:0}} type="number" data-sizing-field={key} min={min} max={max} step={scale===100?1:.1} value={numeric(draft[key]*scale)} onChange={e=>{const value=e.currentTarget.valueAsNumber/scale;setDraft(d=>({...d,[key]:value}));}}/></label>;
   const dimension=(id:string,key:'innerWidthMm'|'innerDepthMm',value:number)=><input type="number" style={{width:86}} min={1} max={key==='innerWidthMm'?10000:1000} step={1} aria-label={`${id} ${label(key)}`} data-sizing-tray={id} data-sizing-dimension={key} value={numeric(value)} onChange={e=>{const n=e.currentTarget.valueAsNumber;setDraft(d=>({...d,trayOverrides:{...d.trayOverrides,[id]:{...d.trayOverrides[id],[key]:n}}}));}}/>;
-  return <section data-cable-sizing style={{margin:'16px 0',padding:16,border:'1px solid var(--border, #334155)',borderRadius:8,scrollMarginTop:150}}>
+  return <section data-cable-sizing style={{margin:'16px 0',padding:16,border:'1px solid var(--border)',borderRadius:'var(--radius)',scrollMarginTop:150}}>
     <h3>{label('title')} · {project.halls.find(h=>h.id===hallId)?.name}</h3><p className="hint">{label('hint')}</p>
     <CablePhysicalMapPanel key={project.id} project={project} analysis={analysis} hallId={hallId} readOnly={readOnly || preview}/>
     <div className="grid-4" data-sizing-summary>
@@ -45,8 +45,11 @@ export function CableSizingPanel({project,analysis}:{project:Project;analysis:Pr
         {key:'depth',header:label('innerDepthMm'),render:r=>dimension(r.id,'innerDepthMm',draft.trayOverrides[r.id]?.innerDepthMm??draft.trayDepthMm)},
       ]}/></details>
       {!valid&&<p role="alert">{label('invalid')}</p>}
-      <div className="row wrap"><button className="btn primary" data-sizing-apply disabled={!valid||!changed} onClick={()=>useApp.getState().update(d=>{d.cablePlanning=structuredClone(draft);})}>{label('apply')}</button>
-        <button className="btn ghost" data-sizing-reset onClick={()=>{setDraft(defaultCablePlanning());if(project.cablePlanning!==undefined)useApp.getState().update(d=>{delete d.cablePlanning;});}}>{label('reset')}</button><small>{changed?label('preview'):label('saved')}</small></div>
+      <div className="section-actions">
+        <small className="section-action-context">{changed ? label('preview') : label('saved')}</small>
+        <button className="btn ghost" data-sizing-reset onClick={()=>{setDraft(defaultCablePlanning());if(project.cablePlanning!==undefined)useApp.getState().update(d=>{delete d.cablePlanning;});}}>{label('reset')}</button>
+        <button className="btn primary" data-sizing-apply disabled={!valid||!changed} onClick={()=>useApp.getState().update(d=>{d.cablePlanning=structuredClone(draft);})}>{label('apply')}</button>
+      </div>
     </fieldset></details>
     {result&&<>
       <p className="hint">{label('stockHint')}</p>
@@ -62,7 +65,7 @@ export function CableSizingPanel({project,analysis}:{project:Project;analysis:Pr
         {key:'id',header:label('tray'),render:r=>r.id},
         {key:'section',header:label('section'),render:r=>`${r.innerWidthMm} × ${r.innerDepthMm}`},
         {key:'peak',header:label('peak'),render:r=><span data-sizing-fill={r.id} data-value={r.fillRatio}>{pct(r.fillRatio)}</span>},
-        {key:'design',header:label('design'),render:r=><span data-sizing-design={r.id} data-value={r.designFillRatio} style={r.overTarget?{color:'#e2b76b'}:undefined}>{pct(r.designFillRatio)} / {pct(r.targetFillRatio)}</span>},
+        {key:'design',header:label('design'),render:r=><span data-sizing-design={r.id} data-value={r.designFillRatio} style={r.overTarget?{color:'var(--warning-text)'}:undefined}>{pct(r.designFillRatio)} / {pct(r.targetFillRatio)}</span>},
         {key:'width',header:label('requiredWidth'),render:r=>r.requiredNominalWidthMm===null?'—':`${r.requiredNominalWidthMm} / ${r.proposedNominalWidthMm}`},
       ]}/>
       <div className="row wrap"><button className="btn sm" data-ro-allow onClick={()=>downloadText(csvFile(result.quantities,['cableTypeId','kind','fanout','assemblies','legs','spares','plannedOrder','maximumLegLengthM']),'harness-plan.csv','text/csv;charset=utf-8')}>{label('harnessCsv')}</button>

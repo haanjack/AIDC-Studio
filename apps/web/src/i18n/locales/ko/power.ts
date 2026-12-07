@@ -1,6 +1,7 @@
 // Stream T3 — 전력 패널 · 전력 플레인 · Max-Q · 단선 결선도 (한국어).
 const power: Record<string, string> = {
-  "power.task.inputs": "전압·배전 방식·이중화를 정하고 사용할 설비를 선택하세요. 아래에서 용량과 정상·장애 시나리오를 비교할 수 있습니다.",
+  "power.params.equipment": "전력 장비 선택",
+  "power.params.loadSettings": "배터리·부하 계산 설정",
   // 전력 예산 솔버 (가용 MW 입력 → 구성 산출)
   'power.budget.title': '전력 예산 솔버',
   'power.budget.hint': '이 부지가 실제로 확보할 수 있는 메가와트를 입력하세요. 솔버가 N-1 확정 용량이 정확히 그 값이 되도록 수전 피드를 기록한 뒤, 시설 부하가 예산에 들어가는 최대 팟 수까지 홀을 키웁니다.',

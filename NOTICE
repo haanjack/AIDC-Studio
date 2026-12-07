@@ -32,6 +32,8 @@ Web application bundle:
   n8ao - CC0 1.0 Universal public-domain dedication (not ISC)
   Turbo colormap lookup values (Anton Mikhailov, Copyright 2019 Google LLC),
   sampled for the thermal colour scale - Apache License 2.0
+  Noto Sans SemiBold glyph subset (The Noto Project Authors; Copyright 2015-2021 Google LLC),
+  drawn as 3D rack captions - SIL Open Font License 1.1
 
 API server runtime (container image):
   Fastify, @fastify/cors, @fastify/static, JSZip and their dependencies -

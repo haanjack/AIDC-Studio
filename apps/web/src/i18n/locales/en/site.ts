@@ -31,6 +31,7 @@ const site: Record<string, string> = {
   'site.height.grid': 'Current numerical grid top: {v}; cell size: {cell}.',
   'site.height.notes': 'CFD assumptions and geometry notes ({n})',
   "site.hall.settings": "Hall dimensions and power budget",
+  "site.settings.jump": "Jump to setting",
   "site.task.hall": "Dimensions define the placement area; the IT power budget is the capacity check for this hall. Select another hall using the tabs above.",
   "site.task.shared": "Climate, tariffs and power conditions below apply to every hall.",
   "site.halls.compare": "Compare area and capacity across halls",

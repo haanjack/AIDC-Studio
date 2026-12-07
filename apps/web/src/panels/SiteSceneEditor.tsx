@@ -134,11 +134,11 @@ export function SiteSceneEditor(){
    <NumberField label="X" unit="m" value={position.x} onChange={x=>setDraft({...position,x})}/>
    <NumberField label="Y" unit="m" value={position.y} onChange={y=>setDraft({...position,y})}/>
   </div>}
-  <div className="row wrap" style={{margin:'8px 0'}}>
+  <div className="section-actions" style={{margin:'8px 0'}}>
    <button className="btn" aria-pressed={placing} disabled={!prior||readOnly} onClick={()=>setPlacing(!placing)}>{t('workflow.integration.site.pick')}</button>
-   <button className="btn primary" disabled={!draft||!analysis||readOnly} onClick={save}>{t('workflow.integration.site.save')}</button>
    {draft&&<button className="btn" onClick={()=>choose(selected)}>{t('facility.cancel')}</button>}
-   {error&&<span role="alert">{t('workflow.integration.site.invalid')}</span>}
+   {error&&<span role="alert" className="section-action-context">{t('workflow.integration.site.invalid')}</span>}
+   <button className="btn workflow-primary" disabled={!draft||!analysis||readOnly} onClick={save}>{t('workflow.integration.site.save')}</button>
   </div>
   <div style={{height:560,minWidth:0}} aria-label={t('workflow.integration.site.title')}>
    <Canvas camera={{fov:52,position:[cx+size*.9,size*.8,cy+size*1.1],near:.1,far:size*10+200}} dpr={[1,1.5]} frameloop="demand" fallback={<p>{t('workflow.integration.site.fallback')}</p>}>

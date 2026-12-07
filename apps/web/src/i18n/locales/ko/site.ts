@@ -31,6 +31,7 @@ const site: Record<string, string> = {
   'site.height.grid': '현재 수치 격자 상단: {v}, 셀 크기: {cell}.',
   'site.height.notes': 'CFD 해석 가정과 형상 참고 사항 ({n})',
   "site.hall.settings": "홀 크기와 전력 한도",
+  "site.settings.jump": "설정 위치로 이동",
   "site.task.hall": "치수는 장비를 놓을 공간을, IT 전력 한도는 이 홀의 용량 점검 기준을 정합니다. 다른 홀은 위 탭에서 선택하세요.",
   "site.task.shared": "아래 기후·요금·전력 조건은 모든 홀에 공통으로 적용합니다.",
   "site.halls.compare": "모든 홀의 면적·사용 용량 비교",

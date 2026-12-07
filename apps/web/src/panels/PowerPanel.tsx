@@ -92,6 +92,8 @@ function Pill({ tone, children }: { tone: 'good' | 'warn' | 'bad' | 'neutral'; c
 
 const SCENARIO_KINDS: PowerScenario['kind'][] = ['normal', 'busway-failure', 'rpp-failure', 'ups-module-failure', 'utility-loss', 'generator-failure'];
 const NORMAL: PowerScenario = { kind: 'normal' };
+/** Binds a number to its unit so "9,600 / 5,329 kVA" only breaks after the slash when the column is narrow. */
+const nbsp = (s: string) => s.replace(/ /g, '\u00A0');
 
 // ───────────────────────── panel ─────────────────────────
 
@@ -120,68 +122,87 @@ function PowerDesignPanel() {
   );
 
   return (
-    <div className="grid-auto">
+    <div className="grid-auto power-workspace">
+      {a && <section className="power-load-summary" data-assistant-region="power-load" aria-label={tr('power.load.title')}>
+        <h3>{tr('power.load.title')}</h3>
+        <div className="grid-4">
+          <Stat label={<Term id="nameplate">{tr('power.load.nameplate')}</Term>} value={fmtPower(a.itNameplateKW)} delta={tr('power.load.design', { v: fmtPower(a.itDesignKW) })} />
+          <Stat label={<Term id="edpp">{tr('power.load.peak')}</Term>} value={fmtPower(a.itPeakKW)} delta={tr('power.load.peakDelta')} />
+          <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {fmt2(a.pue)}</>} />
+          <Stat label={tr('site.feeds.headroom')} value={`${fmt2(a.utilityAvailableMVA - a.utilityRequiredMVA)} MVA`}
+            delta={`${tr('power.utility.reqAvail')}: ${fmt2(a.utilityRequiredMVA)} / ${fmt2(a.utilityAvailableMVA)} MVA`} />
+        </div>
+      </section>}
+
       <div className="card task-primary" style={{ gridColumn: '1 / -1' }} data-task-primary="power">
         <h3>{tr('power.params.title')}</h3>
-        <p className="task-help">{tr('power.task.inputs')}</p>
         <div className="fields-2">
           <div>
             <SelectField label={tr('power.params.voltage')} value={pw.distributionVoltageV} options={[415, 480, 400, 380].map((v) => ({ value: v as PowerDesign['distributionVoltageV'], label: `${v} V` }))} onChange={(v) => set('distributionVoltageV', v)} />
             <SelectField label={<Term id="busway">{tr('power.params.distribution')}</Term>} value={pw.distribution} options={[{ value: 'busway', label: tr('power.params.dist.busway') }, { value: 'rpp', label: 'RPP' }, { value: 'hybrid', label: tr('power.params.dist.hybrid') }]} onChange={(v) => set('distribution', v)} />
+          </div>
+          <div>
             <SelectField label={<Term id="ups-topology">{tr('power.params.upsRedundancy')}</Term>} value={pw.upsRedundancy} options={redundancy} onChange={(v) => set('upsRedundancy', v)} />
             <SelectField label={<Term id="generator">{tr('power.params.genRedundancy')}</Term>} value={pw.generatorRedundancy} options={redundancy} onChange={(v) => set('generatorRedundancy', v)} />
             <SelectField label={tr('power.params.xfmrRedundancy')} value={pw.transformerRedundancy} options={redundancy} onChange={(v) => set('transformerRedundancy', v)} />
-            <SelectField label={<Term id="power-smoothing">{tr('power.params.smoothing')}</Term>} value={pw.powerSmoothing} options={[{ value: 'none', label: tr('power.params.smoothing.none') }, { value: 'rack-level', label: tr('power.params.smoothing.rack') }, { value: 'bess', label: 'BESS' }]} onChange={(v) => set('powerSmoothing', v)} />
-          </div>
-          <div>
-            <SelectField label="UPS" value={pw.upsCatalogId} options={catalogOptions(['ups'])} onChange={(v) => set('upsCatalogId', v)} />
-            <SelectField label={tr('power.params.generator')} value={pw.generatorCatalogId} options={catalogOptions(['generator'])} onChange={(v) => set('generatorCatalogId', v)} />
-            <SelectField label={tr('power.params.transformer')} value={pw.transformerCatalogId} options={catalogOptions(['transformer'])} onChange={(v) => set('transformerCatalogId', v)} />
-            <SelectField label={<><Term id="rpp">RPP</Term>/<Term id="busway">{tr('power.params.busway')}</Term></>} value={pw.rppCatalogId} options={catalogOptions(['rpp'])} onChange={(v) => set('rppCatalogId', v)} />
-            <NumberField label={tr('power.params.battery')} unit="min" value={pw.batteryMinutes} onChange={(v) => set('batteryMinutes', v)} />
-            <NumberField label={<Term id="pf">{tr('power.params.pf')}</Term>} step={0.01} min={0.7} max={1} value={pw.powerFactor} onChange={(v) => set('powerFactor', v)} />
-            <NumberField label={<Term id="derating">{tr('power.params.derating')}</Term>} step={0.05} min={0.5} max={1} value={pw.deratingFactor} onChange={(v) => set('deratingFactor', v)} hint={tr('power.params.deratingHint')} />
-            <NumberField label={<Term id="diversity">{tr('power.params.diversity')}</Term>} step={0.05} min={0.3} max={1} value={pw.diversityFactor} onChange={(v) => set('diversityFactor', v)} hint={tr('power.params.diversityHint')} />
           </div>
         </div>
-        <Toggle label={tr('power.params.mechOnUps')} checked={pw.mechanicalOnUps} onChange={(v) => set('mechanicalOnUps', v)} />
+        <details className="power-settings-group">
+          <summary>{tr('power.params.equipment')}</summary>
+          <div className="fields-2 power-equipment">
+            <div>
+              <SelectField label="UPS" value={pw.upsCatalogId} options={catalogOptions(['ups'])} onChange={(v) => set('upsCatalogId', v)} />
+              <SelectField label={tr('power.params.generator')} value={pw.generatorCatalogId} options={catalogOptions(['generator'])} onChange={(v) => set('generatorCatalogId', v)} />
+            </div>
+            <div>
+              <SelectField label={tr('power.params.transformer')} value={pw.transformerCatalogId} options={catalogOptions(['transformer'])} onChange={(v) => set('transformerCatalogId', v)} />
+              <SelectField label={<><Term id="rpp">RPP</Term>/<Term id="busway">{tr('power.params.busway')}</Term></>} value={pw.rppCatalogId} options={catalogOptions(['rpp'])} onChange={(v) => set('rppCatalogId', v)} />
+            </div>
+          </div>
+        </details>
+        <details className="power-settings-group">
+          <summary>{tr('power.params.loadSettings')}</summary>
+          <div className="fields-2">
+            <div>
+              <SelectField label={<Term id="power-smoothing">{tr('power.params.smoothing')}</Term>} value={pw.powerSmoothing} options={[{ value: 'none', label: tr('power.params.smoothing.none') }, { value: 'rack-level', label: tr('power.params.smoothing.rack') }, { value: 'bess', label: 'BESS' }]} onChange={(v) => set('powerSmoothing', v)} />
+              <NumberField label={tr('power.params.battery')} unit="min" value={pw.batteryMinutes} onChange={(v) => set('batteryMinutes', v)} />
+              <NumberField label={<Term id="pf">{tr('power.params.pf')}</Term>} step={0.01} min={0.7} max={1} value={pw.powerFactor} onChange={(v) => set('powerFactor', v)} />
+            </div>
+            <div>
+              <NumberField label={<Term id="derating">{tr('power.params.derating')}</Term>} step={0.05} min={0.5} max={1} value={pw.deratingFactor} onChange={(v) => set('deratingFactor', v)} hint={tr('power.params.deratingHint')} />
+              <NumberField label={<Term id="diversity">{tr('power.params.diversity')}</Term>} step={0.05} min={0.3} max={1} value={pw.diversityFactor} onChange={(v) => set('diversityFactor', v)} hint={tr('power.params.diversityHint')} />
+            </div>
+          </div>
+          <Toggle label={tr('power.params.mechOnUps')} checked={pw.mechanicalOnUps} onChange={(v) => set('mechanicalOnUps', v)} />
+        </details>
       </div>
 
       {!a || !analysis || !result ? (
         <Empty>{tr('power.empty')}</Empty>
       ) : (
         <>
-
-          <div className="card" data-assistant-region="power-load">
-            <h3>{tr('power.load.title')}</h3>
-            <div className="grid-3">
-              <Stat label={<Term id="nameplate">{tr('power.load.nameplate')}</Term>} value={fmtPower(a.itNameplateKW)} delta={tr('power.load.design', { v: fmtPower(a.itDesignKW) })} />
-              <Stat label={<Term id="edpp">{tr('power.load.peak')}</Term>} value={fmtPower(a.itPeakKW)} delta={tr('power.load.peakDelta')} />
-              <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {fmt2(a.pue)}</>} />
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <BarChart
-                title={tr('power.load.chartTitle')}
-                data={[{ label: tr('power.load.chartRow'), values: { it: a.itDesignKW, net: a.networkKW, mech: a.mechanicalKW, loss: a.lossesKW } }]}
-                series={[{ key: 'it', name: 'IT' }, { key: 'net', name: tr('power.load.network') }, { key: 'mech', name: tr('power.load.mech') }, { key: 'loss', name: tr('power.load.losses') }]}
-                format={(v) => fmtPower(v)}
-                labelWidth={110}
-                rowHeight={40}
-              />
-            </div>
+          <div className="card">
+            <BarChart
+              title={tr('power.load.chartTitle')}
+              data={[{ label: tr('power.load.chartRow'), values: { it: a.itDesignKW, net: a.networkKW, mech: a.mechanicalKW, loss: a.lossesKW } }]}
+              series={[{ key: 'it', name: 'IT' }, { key: 'net', name: tr('power.load.network') }, { key: 'mech', name: tr('power.load.mech') }, { key: 'loss', name: tr('power.load.losses') }]}
+              format={(v) => fmtPower(v)}
+              labelWidth={110}
+              rowHeight={40}
+            />
           </div>
 
           <PowerBudgetCard />
 
-          <div className="card">
+          <div className="card" data-power-infra>
             <h3>{tr('power.infra.title')}</h3>
             <DataTable
               columns={[
-                { key: 'n', header: tr('power.infra.col.item'), render: (r: { n: string; units: number; unit: string; inst: string; req: string; ratio: number }) => r.n },
+                { key: 'n', header: tr('power.infra.col.item'), render: (r: { n: string; units: number; unit: string; inst: string; req: string; ratio: number }) => <span className="keep-words">{r.n}</span> },
                 { key: 'u', header: tr('power.infra.col.units'), num: true, render: (r) => fmtInt(r.units) },
                 { key: 'unit', header: tr('power.infra.col.unit'), num: true, render: (r) => r.unit },
-                { key: 'i', header: tr('power.infra.col.installed'), num: true, render: (r) => `${r.inst} / ${r.req}` },
-                { key: 'm', header: tr('power.infra.col.loading'), render: (r) => <div style={{ minWidth: 90 }}><Meter ratio={r.ratio} label={fmtPct(r.ratio)} /></div> },
+                { key: 'i', header: tr('power.infra.col.installed'), num: true, render: (r: { n: string; units: number; unit: string; inst: string; req: string; ratio: number }) => <span className="allow-wrap">{`${nbsp(r.inst)}\u00A0/`}<wbr />{nbsp(r.req)}</span> },
+                { key: 'm', header: tr('power.infra.col.loading'), render: (r) => <div style={{ minWidth: 72 }}><Meter ratio={r.ratio} label={fmtPct(r.ratio)} /></div> },
               ]}
               rows={[
                 { n: 'UPS', units: a.ups.units, unit: `${fmtInt(a.ups.unitKVA)} kVA`, inst: `${fmtInt(a.ups.installedKVA)}`, req: `${fmtInt(a.ups.requiredKVA)} kVA`, ratio: a.ups.installedKVA ? a.ups.requiredKVA / a.ups.installedKVA : 0 },

@@ -70,7 +70,7 @@ export function GenerationReportCard({ report, hallId, genIssues, proposal }: {
         <div style={{ marginTop: 6 }} data-generation-notes={genIssues.length}>
           <div className="hint">{t('autosize.report.genNotes', { n: genIssues.length })}</div>
           {genIssues.map((i) => (
-            <div key={i.id} className="hint" style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : i.severity === 'warning' ? 'var(--warn, #e0a030)' : undefined }}>
+            <div key={i.id} className="hint" style={{ color: i.severity === 'error' ? 'var(--error-text)' : i.severity === 'warning' ? 'var(--warning-text)' : undefined }}>
               {'\u00b7 '}{issueText.msg(i)}
             </div>
           ))}

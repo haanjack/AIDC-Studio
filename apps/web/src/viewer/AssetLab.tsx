@@ -31,7 +31,9 @@ function LabCamera({ view, viewpoints,pose, enabled = true }: { view: ReviewView
     pose.current = read;
     return () => { if (pose.current === read) pose.current = null; };
   }, [camera, view,viewpoints, pose]);
-  return <OrbitControls ref={controls} makeDefault enabled={enabled} minDistance={.15} maxDistance={15} maxPolarAngle={Math.PI * .49} />;
+  // Close enough to read the rack captions (plates 3–18 mm tall, drawn as geometry so they stay sharp); the main viewer's
+  // own rig lets the camera closer still.
+  return <OrbitControls ref={controls} makeDefault enabled={enabled} minDistance={.05} maxDistance={15} maxPolarAngle={Math.PI * .49} />;
 }
 
 function Environment({ onStats }: { onStats: (fps: number, triangles: number) => void }) {

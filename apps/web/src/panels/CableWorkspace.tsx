@@ -1,13 +1,13 @@
 import { CableRoutePreview } from './CableRoutePreview.tsx';
 import {CableSizingPanel} from './CableSizingPanel.tsx';
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { cableConnectionView, isOpticalCable, exportPhysicalTopology, buildCableSchedule, buildGeneratedCableSchedule, buildSwitchUnits, cableEditFromRow, cableEndpointKey, cablePortInventory, cableScheduleCsv, cableScheduleHtml,
   cableTypes, resolveCablePlan, summarizeCableSchedule, type CableEdit, type CablePlanRow } from '@aidc/core';
 import { useApp, type AnalysisFocus } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useCableFocus } from '../app/cablingNav.ts';
 import { downloadText } from '../app/api.ts';
-import { DataTable, Empty, Stat } from '../ui/controls.tsx';
+import { DataTable, Empty } from '../ui/controls.tsx';
 import { useModal } from '../ui/useModal.ts';
 
 const PAGE_SIZE = 50;
@@ -16,6 +16,7 @@ export function CableWorkspace() {
   const project = useApp(s => s.project), analysis = useApp(s => s.analysis);
   const update = useApp(s => s.update);
   const focus = useCableFocus();
+  const detailsId = useId();
   const [query, setQuery] = useState(''), [fabric, setFabric] = useState('all'), [state, setState] = useState('all'), [source, setSource] = useState('all');
   const [optical,setOptical]=useState(false);
   const [page, setPage] = useState(0), [edit, setEdit] = useState<CableEdit | null>(null);
@@ -26,6 +27,7 @@ export function CableWorkspace() {
   }, [project, analysis]);
   if (!analysis || !data) return <Empty>{t('network.common.noAnalysis')}</Empty>;
   const { plan, baseline, units } = data;
+  const conflictCount = plan.rows.filter(row => row.state === 'conflict').length;
   const types = new Map(cableTypes().map(c => [c.id, c.name]));
   const notes=new Map((project.network.cableEdits??[]).map(e=>[e.id,e.notes]));
   const q = query.trim().toLowerCase();
@@ -65,53 +67,90 @@ export function CableWorkspace() {
     s.openAnalysis3D({ focus });
   };
   return <div className="cable-workspace" data-cable-workspace>
-    <div className="cable-heading"><div><h2>{t('cabling.title')}</h2><p className="hint">{t('cabling.subtitle')}</p></div>
-      <div className="row wrap"><button className="btn" data-ro-allow onClick={() => downloadText(cableScheduleCsv(filteredActive), 'cables.csv','text/csv;charset=utf-8')}>{t('cabling.csv')}</button>
-      <button className="btn" data-ro-allow onClick={() => downloadText(cableScheduleHtml(project,filteredActive,project.locale ?? 'en',new Date().toISOString()),'cables.html','text/html')}>{t('cabling.html')}</button>
-      <button className="btn" data-ro-allow onClick={()=>downloadText(JSON.stringify(exportPhysicalTopology(project,analysis),null,2),'topology.json','application/json')}>{t('cabling.topologyJson')}</button>
-      <button className="btn primary" disabled={!selected} onClick={() => selected && setEdit({ ...cableEditFromRow(selected,crypto.randomUUID()),baseKey:undefined,disabled:false })}>{t('cabling.add')}</button></div>
+    <div className="cable-heading cable-workspace-heading">
+      <h2>{t('cabling.title')}</h2>
+      <details className="cable-exports" data-ro-allow>
+        <summary>{t('cabling.export')}</summary>
+        <div className="row wrap">
+          <button type="button" className="btn sm" data-ro-allow onClick={() => downloadText(cableScheduleCsv(filteredActive), 'cables.csv', 'text/csv;charset=utf-8')}>{t('cabling.csv')}</button>
+          <button type="button" className="btn sm" data-ro-allow onClick={() => downloadText(cableScheduleHtml(project, filteredActive, project.locale ?? 'en', new Date().toISOString()), 'cables.html', 'text/html')}>{t('cabling.html')}</button>
+          <button type="button" className="btn sm" data-ro-allow onClick={() => downloadText(JSON.stringify(exportPhysicalTopology(project, analysis), null, 2), 'topology.json', 'application/json')}>{t('cabling.topologyJson')}</button>
+        </div>
+      </details>
     </div>
-    <div className="grid-4 cable-stats"><Stat label={t('cabling.totalActive')} value={num(summary.cables)} delta={`${(active.reduce((s,r)=>s+r.lengthM,0)/1000).toFixed(1)} km`} />
-      <Stat label={t('cabling.manual')} value={num(plan.rows.filter(r=>r.source==='manual').length)} />
-      <Stat label={t('cabling.conflict')} value={num(plan.rows.filter(r=>r.state==='conflict').length)} />
-      <Stat label={t('cabling.disabled')} value={num(plan.rows.filter(r=>r.state==='disabled').length)} /></div>
     {plan.topologyChanged && <p className="hint">{t('cabling.topologyEstimate')}</p>}
-    <details className="cable-cost-output"><summary>{t('workflow.reports.installation')}</summary><CableSizingPanel project={project} analysis={analysis}/></details>
-    <div className="row wrap" data-ro-allow><button className="btn primary" onClick={()=>{setFabric('scale-out');setOptical(true);setState('active');setSource('all');setQuery('');reset();const row=plan.rows.find(r=>r.state==='active'&&r.fabricKey==='scale-out'&&isOpticalCable(project,r.cableTypeId));if(row)select(row);else useCableFocus.getState().focus(project.id,'');}}>{t('cabling.optical.preset')}</button><label className="check-row"><input type="checkbox" checked={optical} onChange={e=>{setOptical(e.target.checked);reset();}}/>{t('cabling.optical.only')}</label></div>
     <div className="cable-filters" data-ro-allow>
       <label>{t('network.sch.search')}<input type="search" value={query} data-testid="schedule-search" placeholder={t('cabling.searchHint')} onChange={e=>{setQuery(e.target.value);reset();}} /></label>
       <label>{t('cabling.fabric')}<select value={fabric} onChange={e=>{setFabric(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['scale-out','frontend','storage','oob'].map(k=><option key={k} value={k}>{k}</option>)}</select></label>
       <label>{t('cabling.source')}<select value={source} onChange={e=>{setSource(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['automatic','manual'].map(k=><option key={k} value={k}>{t(`cabling.${k}`)}</option>)}</select></label>
       <label>{t('cabling.state')}<select value={state} onChange={e=>{setState(e.target.value);reset();}}><option value="all">{t('cabling.all')}</option>{['active','disabled','conflict'].map(k=><option key={k} value={k}>{t(`cabling.${k}`)}</option>)}</select></label>
     </div>
-    <div className="cable-pagination" data-ro-allow><span aria-live="polite">{t('cabling.showing',{start:filtered.length ? current*PAGE_SIZE+1 : 0,end:Math.min((current+1)*PAGE_SIZE,filtered.length),total:num(filtered.length)})}{filtered.length!==plan.rows.length&&` · ${t('cabling.totalRows',{n:num(plan.rows.length)})}`}</span>
+    <div className="row wrap" data-ro-allow>
+      <button type="button" className="btn sm" onClick={() => {
+        setFabric('scale-out');
+        setOptical(true);
+        setState('active');
+        setSource('all');
+        setQuery('');
+        reset();
+        const row = plan.rows.find(row => row.state === 'active' && row.fabricKey === 'scale-out' && isOpticalCable(project, row.cableTypeId));
+        if (row) select(row);
+        else useCableFocus.getState().focus(project.id, '');
+      }}>{t('cabling.optical.preset')}</button>
+      <label className="check">
+        <input type="checkbox" checked={optical} onChange={event => { setOptical(event.target.checked); reset(); }} />
+        {t('cabling.optical.only')}
+      </label>
+    </div>
+    <div className="cable-pagination" data-ro-allow><div className="row wrap"><span aria-live="polite">{t('cabling.showing',{start:filtered.length ? current*PAGE_SIZE+1 : 0,end:Math.min((current+1)*PAGE_SIZE,filtered.length),total:num(filtered.length)})}{filtered.length!==plan.rows.length&&` · ${t('cabling.totalRows',{n:num(plan.rows.length)})}`}</span>
+      {conflictCount > 0 && <span className="cable-conflict-count">{t('cabling.conflict')} {num(conflictCount)}</span>}
+      {selected && <a href={`#${detailsId}`}>{t('cabling.detail')} · {selected.cableId}</a>}</div>
       <div className="row"><button className="btn sm" disabled={!current} aria-label={t('cabling.first')} onClick={()=>setPage(0)}>«</button>
       <button className="btn sm" disabled={!current} onClick={()=>setPage(current-1)}>{t('cabling.prev')}</button><span>{current+1} / {num(pages)}</span>
       <button className="btn sm" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>{t('cabling.next')}</button>
       <button className="btn sm" disabled={current+1>=pages} aria-label={t('cabling.last')} onClick={()=>setPage(pages-1)}>»</button></div></div>
-    <label className="cable-quick-selection" data-ro-allow>{t('workflow.reports.selected')}<select data-cable-quick-select value={visible.some(r=>r.connectionKey===selected?.connectionKey)?selected!.connectionKey:''} onChange={e=>{const row=visible.find(r=>r.connectionKey===e.target.value);if(row)select(row);}}><option value="">—</option>{visible.map(r=><option key={r.connectionKey} value={r.connectionKey}>{r.cableId} · {r.fromRack} → {r.toRack}</option>)}</select></label>
-    <p className="hint">{t('workflow.reports.physical')}</p>
-    {selected?.state==='active'&&<CableRoutePreview project={project} analysis={analysis} row={selected} onShowPath={()=>showPath(selected)}/>}
     <div className="cable-list-and-detail"><div className="cable-table"><DataTable columns={[
-      {key:'id',header:t('network.sch.col.id'),width:170,render:(r:CablePlanRow)=><button data-ro-allow className="cable-select" aria-pressed={selected?.connectionKey===r.connectionKey} onClick={()=>select(r)}>{r.cableId}</button>},
-      {key:'from',header:t('network.sch.col.from'),width:240,render:(r)=><span className="cable-end"><strong>{r.fromRack}</strong><code>{r.fromEndpoint.port}</code></span>},
-      {key:'to',header:t('network.sch.col.to'),width:240,render:r=><span className="cable-end"><strong>{r.toRack}</strong><code>{r.toEndpoint.port}</code></span>},
-      {key:'type',header:t('network.sch.col.type'),width:230,render:r=>types.get(r.cableTypeId)??r.cableTypeId},
-      {key:'length',header:t('network.sch.col.length'),num:true,width:90,render:r=>`${r.lengthM.toFixed(1)} m`},
-      {key:'state',header:t('cabling.state'),width:150,render:r=><span className={`cable-state ${r.state}`}>{t(`cabling.${r.source}`)} · {t(`cabling.${r.state}`)}</span>},
+      {key:'id',header:t('network.sch.col.id'),width:145,render:(r:CablePlanRow)=><button data-ro-allow className="cable-select" aria-pressed={selected?.connectionKey===r.connectionKey} onClick={()=>select(r)}>{r.cableId}</button>},
+      {key:'from',header:t('network.sch.col.from'),width:200,render:(r)=><span className="cable-end"><strong>{r.fromRack}</strong><code>{r.fromEndpoint.port}</code></span>},
+      {key:'to',header:t('network.sch.col.to'),width:200,render:r=><span className="cable-end"><strong>{r.toRack}</strong><code>{r.toEndpoint.port}</code></span>},
+      {key:'type',header:t('network.sch.col.type'),width:200,render:r=>types.get(r.cableTypeId)??r.cableTypeId},
+      {key:'length',header:t('network.sch.col.length'),num:true,width:75,render:r=>`${r.lengthM.toFixed(1)} m`},
+      {key:'state',header:t('cabling.state'),width:140,render:r=><span className={`cable-state ${r.state}`}>{t(`cabling.${r.source}`)} · {t(`cabling.${r.state}`)}</span>},
     ]} rows={visible} rowKey={r=>r.connectionKey} onRowClick={r=>select(r)} selectedKeys={selected?[selected.connectionKey]:[]} maxHeight="52vh" /></div>
     {!filtered.length && <Empty>{t('cabling.noResults')}</Empty>}
-    {selected && <section className="cable-detail" aria-label={t('cabling.detail')}>
-      <div className="cable-heading"><div><h3>{selected.cableId}</h3><p className="hint">{selected.fromPort} → {selected.toPort}</p></div><div className="row wrap">
+    <details className="task-reference cable-picker" data-ro-allow>
+      <summary>{t('workflow.reports.selected')}</summary>
+      <select aria-label={t('workflow.reports.selected')} data-cable-quick-select value={selected?.connectionKey ?? ''} onChange={e=>{const row=visible.find(r=>r.connectionKey===e.target.value);if(row)select(row);}}><option value="">—</option>{visible.map(r=><option key={r.connectionKey} value={r.connectionKey}>{r.cableId} · {r.fromRack} → {r.toRack}</option>)}</select>
+    </details>
+    {selected && <section className="cable-detail" id={detailsId} tabIndex={-1} aria-label={t('cabling.detail')}>
+      <div className="cable-heading"><div><h3>{selected.cableId}</h3>{selected.state !== 'active' && <p className="hint">{selected.fromPort} → {selected.toPort}</p>}</div><div className="row wrap">
         <button className="btn" data-ro-allow disabled={selected.state!=='active'} onClick={()=>showPath(selected)}>{t('cabling.showPath')}</button>
-        <button className="btn" onClick={()=>openEdit(selected)}>{t('cabling.edit')}</button>
+        <button className="btn" onClick={() => setEdit({ ...cableEditFromRow(selected,crypto.randomUUID()),baseKey:undefined,disabled:false })}>{t('cabling.add')}</button>
         {selected.source==='manual' && <button className="btn" onClick={()=>update(d=>{d.network.cableEdits=d.network.cableEdits?.filter(e=>e.id!==selected.editId);})}>{t('cabling.reset')}</button>}
-        <button className="btn ghost" data-ro-allow onClick={()=>{useCableFocus.getState().focus(project.id,'');useApp.getState().select(null);}}>{t('cabling.clear')}</button></div></div>
+        <button className="btn ghost" data-ro-allow onClick={()=>{useCableFocus.getState().focus(project.id,'');useApp.getState().select(null);}}>{t('cabling.clear')}</button>
+        <button className="btn primary" onClick={()=>openEdit(selected)}>{t('cabling.edit')}</button></div></div>
       {selected.problems.length>0 && <ul className="cable-problems" role="status">{selected.problems.map(p=><li key={p}>{t(`cabling.problem.${p}`)}</li>)}</ul>}
       {selected.editId&&notes.get(selected.editId)&&<p><strong>{t('cabling.notes')}: </strong>{notes.get(selected.editId)}</p>}
       <p className="hint">{t('cabling.retention')}</p>
+      {selected.state === 'active' && <>
+        <p className="hint">{t('workflow.reports.physical')}</p>
+        <CableRoutePreview project={project} analysis={analysis} row={selected} heading={t('cabling.optical.preview')} />
+      </>}
     </section>}
     </div>
+    <details className="task-reference cable-cost-output">
+      <summary>{t('workflow.reports.installation')}</summary>
+      <CableSizingPanel project={project} analysis={analysis} />
+    </details>
+    <details className="task-reference">
+      <summary>{t('cabling.summary')}</summary>
+      <dl className="cable-counts">
+        <div><dt>{t('cabling.totalActive')}</dt><dd>{num(summary.cables)} · {num(active.reduce((sum, row) => sum + row.lengthM, 0) / 1000, 1)} km</dd></div>
+        <div><dt>{t('cabling.manual')}</dt><dd>{num(plan.rows.filter(row => row.source === 'manual').length)}</dd></div>
+        <div><dt>{t('cabling.conflict')}</dt><dd>{num(conflictCount)}</dd></div>
+        <div><dt>{t('cabling.disabled')}</dt><dd>{num(plan.rows.filter(row => row.state === 'disabled').length)}</dd></div>
+      </dl>
+    </details>
     {edit && <CableEditor key={edit.id} initial={edit} baseline={baseline} units={units} onClose={()=>setEdit(null)} />}
   </div>;
 }
@@ -135,6 +174,6 @@ function CableEditor({initial,baseline,units,onClose}:{initial:CableEdit;baselin
     <label>{t('cabling.notes')}<input value={draft.notes??''} onChange={e=>setDraft({...draft,notes:e.target.value})} /></label>
     {draft.baseKey && <label className="check"><input type="checkbox" checked={!!draft.disabled} onChange={e=>setDraft({...draft,disabled:e.target.checked})} />{t('cabling.disableConnection')}</label>}
     {!draft.disabled&&problems.length>0&&<ul className="cable-problems" role="alert">{problems.map(p=><li key={p}>{t(`cabling.problem.${p}`)}</li>)}</ul>}
-    <p className="hint">{t('cabling.editorHint')}</p><div className="row"><span className="grow"/><button type="button" className="btn" onClick={onClose}>{t('cabling.cancel')}</button><button type="submit" className="btn primary" disabled={!draft.disabled&&problems.length>0}>{t('cabling.save')}</button></div>
+    <p className="hint">{t('cabling.editorHint')}</p><div className="section-actions"><button type="button" className="btn" onClick={onClose}>{t('cabling.cancel')}</button><button type="submit" className="btn primary" disabled={!draft.disabled&&problems.length>0}>{t('cabling.save')}</button></div>
   </form></div>;
 }

@@ -391,8 +391,8 @@ function ComparisonStudy({ active }: { active: Project }) {
         })}
       </div>}
       {displayedResults && <>
-        <div className="comparison-table" role="region" aria-labelledby="comparison-results-title" tabIndex={0}>
-          <table aria-labelledby="comparison-results-title">
+        <div className="table-wrap comparison-table" role="region" aria-labelledby="comparison-results-title" tabIndex={0}>
+          <table className="data" aria-labelledby="comparison-results-title">
             <thead><tr><th scope="col">{t('comparison.metricLabel')}</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead>
             <tbody>{metrics.map(row => <ResultRow key={row.key} metric={row} selected={!record && metric.key === row.key}
               onSelect={record || row.key === 'facilityLimitKW' ? undefined : () => changeDraft({ metricKey: row.key })} results={displayedResults} />)}</tbody>

@@ -910,6 +910,26 @@
       "generated": true,
       "sha256": "370d08f9205d50371665bc113024971eba24032aa0c6753b8e5c9828214822d6",
       "bytes": 29562
+    },
+    {
+      "path": "fonts/rack-label.typeface.json",
+      "kind": "font",
+      "title": "Noto Sans SemiBold (rack caption glyph subset)",
+      "authors": [
+        "The Noto Project Authors",
+        "Google LLC"
+      ],
+      "sourcePage": "https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf/NotoSans",
+      "sourceUrl": "https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-SemiBold.ttf",
+      "sourceSha256": "87a8b90ece1e89746b544e4e086f85a3710e41485a8078f9be874837dfad45d5",
+      "sourceBytes": 572924,
+      "license": "SIL-OFL-1.1",
+      "licenseUrl": "https://openfontlicense.org/",
+      "sha256": "e1798121e7e0fd3ea4e2f56b0f8ff07ad63f7adf0de5e1b8afb767221d7d851d",
+      "bytes": 40695,
+      "generator": "tools/asset-pipeline/rack_label_font.mjs",
+      "modified": true,
+      "modifications": "Glyph outlines of printable ASCII and six punctuation marks converted to three.js typeface JSON; not an installable font. Source file retrieved 2026-12-07. The copyright notice the font carries (Copyright 2015-2021 Google LLC) and the full SIL OFL 1.1 text are embedded in the file."
     }
   ],
   "note": "Provenance and licence of every file under apps/web/public/assets."

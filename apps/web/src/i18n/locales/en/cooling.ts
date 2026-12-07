@@ -1,5 +1,9 @@
 // Cooling panel strings — English (stream T4). Keys prefixed 'cooling.'.
 const cooling: Record<string, string> = {
+  "cooling.place.adjust": "Adjust equipment counts and placement",
+  "cooling.design.equipment": "Select cooling equipment",
+  "cooling.design.redundancy": "Redundancy and economizer",
+  "cooling.design.routing": "Liquid routing and CDU details",
   'cooling.routing.title': 'Hall liquid cooling routing',
   'cooling.routing.mode': 'Piping layout',
   'cooling.routing.shared': 'Shared headers',

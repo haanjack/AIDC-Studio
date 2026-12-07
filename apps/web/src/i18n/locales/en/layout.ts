@@ -1,4 +1,10 @@
 const layout: Record<string, string> = {
+  "layout.review.installedRacks": "Compute racks",
+  "layout.review.installedEquipment": "Installed equipment",
+  "layout.review.installedArea": "Hall dimensions",
+  "layout.review.aislesAndRows": "Aisle and row details",
+  "layout.review.wavesAndClearance": "Deployment waves and clearance",
+  "layout.review.servicesAndBudget": "Service equipment and hall budgets",
   'layout.review.rowGeometry': '{rows} rows × {racks} racks per row',
   'layout.review.noCdu': 'No CDU required for this layout configuration.',
   'layout.review.itCapacity': 'IT capacity {power}',

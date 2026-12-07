@@ -88,15 +88,22 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
 
   if(mode==='cfd')return <><CfdSection hall={hall}/><ThermalExperiments/><VisualSection hall={hall}/></>;
   return (
-    <div>
-      <div data-task-primary="cooling">
+    <div className="workspace-settings">
+      {ca && <section className="workspace-summary" data-cooling-summary>
+        <h3>{t('cooling.balance.title')}</h3>
+          <div className="grid-3">
+            <Stat label={<Term id="heat-capture">{t('cooling.liquidLoad')}</Term>} value={fmtPower(ca.liquidHeatKW)} delta={`TCS ${fmtInt(ca.cdus.tcsFlowLpm)} LPM`} />
+            <Stat label={t('cooling.airLoad')} value={fmtPower(ca.airHeatKW)} delta={t('cooling.airflowNeeded', { v: fmt1(ca.crahs.requiredAirflowM3s) })} />
+            <Stat label={<Term id="ppue">{t('cooling.ppue')}</Term>} value={fmt2(ca.partialPue)} delta={<><Term id="wue">WUE</Term> {fmt2(ca.wueLPerKWh)} L/kWh</>} />
+          </div>
+      </section>}
+      <div className="card" data-task-primary="cooling">
       <Section title={t('cooling.design.title')}>
-        <p className="task-help">{t('cooling.task.inputs')}</p>
         <div className="fields-2">
           <div>
-            <NumberField label={<Term id="fws">{t('cooling.fwsSupply')}</Term>} unit="°C" step={0.5} value={c.fwsSupplyC} onChange={(v) => set('fwsSupplyC', v)} hint={t('cooling.fwsSupply.hint')} />
+            <NumberField label={<Term id="fws">{t('cooling.fwsSupply')}</Term>} unit="°C" step={0.5} value={c.fwsSupplyC} onChange={(v) => set('fwsSupplyC', v)} />
             <NumberField label={t('cooling.fwsReturn')} unit="°C" step={0.5} value={c.fwsReturnC} onChange={(v) => set('fwsReturnC', v)} />
-            <NumberField label={<Term id="tcs">{t('cooling.tcsSupply')}</Term>} unit="°C" step={0.5} value={c.tcsSupplyC} onChange={(v) => set('tcsSupplyC', v)} hint={t('cooling.tcsSupply.hint')} />
+            <NumberField label={<Term id="tcs">{t('cooling.tcsSupply')}</Term>} unit="°C" step={0.5} value={c.tcsSupplyC} onChange={(v) => set('tcsSupplyC', v)} />
             <NumberField label={t('cooling.supplyAir')} unit="°C" step={0.5} value={c.supplyAirC} onChange={(v) => { set('supplyAirC', v); setThermalOptions({ supplyAirC: v }); }} />
             <SelectField
               label={<Term id="dry-cooler">{t('cooling.heatRejection')}</Term>}
@@ -104,31 +111,36 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
               options={(['air-cooled-chiller', 'water-cooled-chiller', 'dry-cooler', 'hybrid'] as const).map((v) => ({ value: v, label: t(`cooling.hr.${v}`) }))}
               onChange={(v) => set('heatRejection', v)}
             />
-            <Toggle label={<Term id="economizer">{t('cooling.economizer')}</Term>} checked={c.economizer} onChange={(v) => set('economizer', v)} />
           </div>
           <div>
+            <details className="workspace-details" data-cooling-equipment>
+              <summary>{t('cooling.design.equipment')}</summary>
             <SelectField label={<Term id="cdu">{t('cooling.cdu')}</Term>} value={c.cduCatalogId} options={catalogOptions(['cdu'])} onChange={(v) => set('cduCatalogId', v)} />
             <SelectField label={<Term id="crah">{t('cooling.crah')}</Term>} value={c.crahCatalogId} options={catalogOptions(['crah'])} onChange={(v) => set('crahCatalogId', v)} />
             <SelectField label={t('cooling.chiller')} value={c.chillerCatalogId} options={catalogOptions(['chiller', 'dry-cooler'])} onChange={(v) => set('chillerCatalogId', v)} />
+            </details>
+            <details className="workspace-details" data-cooling-redundancy>
+              <summary>{t('cooling.design.redundancy')}</summary>
+              <Toggle label={<Term id="economizer">{t('cooling.economizer')}</Term>} checked={c.economizer} onChange={(v) => set('economizer', v)} />
             <SelectField label={t('cooling.cduRedundancy')} value={c.cduRedundancy} options={redundancyOptions(t)} onChange={(v) => set('cduRedundancy', v)} />
             <SelectField label={t('cooling.crahRedundancy')} value={c.crahRedundancy} options={redundancyOptions(t)} onChange={(v) => set('crahRedundancy', v)} />
             <SelectField label={t('cooling.chillerRedundancy')} value={c.chillerRedundancy} options={redundancyOptions(t)} onChange={(v) => set('chillerRedundancy', v)} />
+            </details>
           </div>
         </div>
       </Section>
 
       </div>
-      <TcsRoutingSection hall={hall} />
-      <HeliosCduLayouts hallId={hall.id}/>
       <PlacementSection hall={hall} draft={draft} setDraft={setDraft} topoOption={topoOption} />
 
+      <details className="workspace-details" data-cooling-routing>
+        <summary>{t('cooling.design.routing')}</summary>
+        <TcsRoutingSection hall={hall} />
+        <HeliosCduLayouts hallId={hall.id} />
+      </details>
       {ca && (
-        <Section title={<Term id="heat-capture">{t('cooling.balance.title')}</Term>}>
-          <div className="grid-3">
-            <Stat label={<Term id="heat-capture">{t('cooling.liquidLoad')}</Term>} value={fmtPower(ca.liquidHeatKW)} delta={`TCS ${fmtInt(ca.cdus.tcsFlowLpm)} LPM`} />
-            <Stat label={t('cooling.airLoad')} value={fmtPower(ca.airHeatKW)} delta={t('cooling.airflowNeeded', { v: fmt1(ca.crahs.requiredAirflowM3s) })} />
-            <Stat label={<Term id="ppue">{t('cooling.ppue')}</Term>} value={fmt2(ca.partialPue)} delta={<><Term id="wue">WUE</Term> {fmt2(ca.wueLPerKWh)} L/kWh</>} />
-          </div>
+        <details className="workspace-details">
+          <summary>{t('cooling.paths.title')}</summary>
           <div className="card" style={{ marginTop: 10 }}>
             <BarChart
               title={t('cooling.paths.title')}
@@ -155,7 +167,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
             />
             <p className="hint">{t('cooling.plantLine', { pump: fmtPower(ca.pumpKW), fan: fmtPower(ca.fanKW), chiller: fmtPower(ca.chillerKW), fws: fmtInt(ca.fwsFlowLpm) })}</p>
           </div>
-        </Section>
+        </details>
       )}
 
       <TopologySection
@@ -372,6 +384,8 @@ function PlacementSection({ hall, draft, setDraft, topoOption }: { hall: Hall; d
         </div>
 
         <div className="card" style={{ marginTop: 10 }}>
+          <details className="workspace-details" data-cooling-placement-options>
+            <summary>{t('cooling.place.adjust')}</summary>
           <div className="fields-2">
             <div>
               <Field label={t('cooling.place.cduPerPod')} hint={<>{t('cooling.place.autoCdu', { n: cduPerPodAuto })}</>}>
@@ -443,6 +457,7 @@ function PlacementSection({ hall, draft, setDraft, topoOption }: { hall: Hall; d
             </div>
           </div>
 
+          </details>
           <div className="hint" style={{ marginTop: 6 }}>
             <strong>{t('cooling.place.preview')}:</strong>{' '}
             {preview.kind === 'same' && t('cooling.place.noChange')}
@@ -461,11 +476,13 @@ function PlacementSection({ hall, draft, setDraft, topoOption }: { hall: Hall; d
               </ul>
             </div>
           )}
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn primary" disabled={same || needsRegen} onClick={apply} title={needsRegen ? t('cooling.place.needsRegen') : undefined}><Icon name="play" size={14} />{t('cooling.place.apply')}</button>
-            {needsRegen && <button className="btn sm" onClick={applyRegen} data-cooling-regen-hall>{t('cooling.place.regenHall')}</button>}
+          <div className="section-actions" style={{ marginTop: 8 }}>
+            {needsRegen && <span className="hint section-action-context">{t('cooling.place.needsRegen')}</span>}
+            {appliedAt > 0 && same && <span className="secondary section-action-context">{t('cooling.place.applied')}</span>}
             <button className="btn ghost" disabled={same} onClick={() => setDraft(stored)}>{t('cooling.place.reset')}</button>
-            {appliedAt > 0 && same && <span className="secondary">{t('cooling.place.applied')}</span>}
+            {needsRegen
+              ? <button className="btn primary" onClick={applyRegen} data-cooling-regen-hall>{t('cooling.place.regenHall')}</button>
+              : <button className="btn primary" disabled={same} onClick={apply}><Icon name="play" size={14} />{t('cooling.place.apply')}</button>}
           </div>
         </div>
 
@@ -687,15 +704,15 @@ function TopologyDetail({ hall, row, onPlace }: { hall: Hall; row: CoolingTopolo
         maxHeight={220}
       />
       {row.option === 'rdhx' ? (
-        <div className="row wrap" style={{ marginTop: 8 }}>
-          <button className="btn primary sm" data-testid="topo-place-doors" disabled={!plan?.available || row.current} onClick={placeDoors}>{t('cooling.topo.placeDoors')}</button>
+        <div className="section-actions" style={{ marginTop: 8 }}>
+          <span className="hint section-action-context">{doorsNow > 0 ? t('cooling.topo.doorsPlaced', { doors: fmtInt(doorsNow) }) : plan?.reason ? t(plan.reason) : t('cooling.topo.placeDoorsHint', { doors: fmtInt(row.rackUnits ?? 0), room: fmtInt(row.units - (row.rackUnits ?? 0)) })}</span>
           {doorsNow > 0 && <button className="btn sm" onClick={() => update((d) => Object.assign(d, stripRdhxDoors(d, hall.id)))}>{t('cooling.topo.removeDoors')}</button>}
-          <span className="hint">{doorsNow > 0 ? t('cooling.topo.doorsPlaced', { doors: fmtInt(doorsNow) }) : plan?.reason ? t(plan.reason) : t('cooling.topo.placeDoorsHint', { doors: fmtInt(row.rackUnits ?? 0), room: fmtInt(row.units - (row.rackUnits ?? 0)) })}</span>
+          <button className="btn primary sm" data-testid="topo-place-doors" disabled={!plan?.available || row.current} onClick={placeDoors}>{t('cooling.topo.placeDoors')}</button>
         </div>
       ) : (
-        <div className="row wrap" style={{ marginTop: 8 }}>
+        <div className="section-actions" style={{ marginTop: 8 }}>
+          <span className="hint section-action-context">{hint}</span>
           <button className="btn primary sm" data-testid="topo-place" disabled={!plan?.available || !plan.opts || row.current} onClick={() => plan?.opts && onPlace(plan.opts as CoolingPlacementOptions, row.option)}>{t('cooling.topo.applyAs')}</button>
-          <span className="hint">{hint}</span>
         </div>
       )}
     </div>
@@ -843,18 +860,18 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
           <NumberField label={t('cooling.cmp.steps')} step={50} min={100} value={steps} onChange={(v) => setSteps(Math.round(v))} />
         </div>
       </div>
-      <div className="row" style={{ marginTop: 6 }}>
-        {running ? (
-          <button className="btn danger" onClick={cancelCompare}><Icon name="stop" size={14} />{t('cooling.cmp.stop')}</button>
-        ) : (
-          <button className="btn primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
-        )}
-        <span className="secondary">
+      <div className="section-actions" style={{ marginTop: 6 }}>
+        <span className="secondary section-action-context">
           {running && t('cooling.cmp.running', { phase: t(`cooling.cmp.phase.${st.phase ?? 'current'}`), step: st.step })}
           {st.status === 'done' && t('cooling.cmp.done')}
           {st.status === 'cancelled' && t('cooling.cmp.cancelled')}
           {st.status === 'error' && t('cooling.cmp.error', { msg: st.error ?? '' })}
         </span>
+        {running ? (
+          <button className="btn danger" onClick={cancelCompare}><Icon name="stop" size={14} />{t('cooling.cmp.stop')}</button>
+        ) : (
+          <button className="btn workflow-primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
+        )}
       </div>
       {otherHall && <p className="hint">{t('cooling.cmp.otherHall', { hall: otherHall })}</p>}
       {st.unavailable && <p className="hint">{t('cooling.cmp.unavailable', { option: optLabel(st.unavailable.option), reason: t(st.unavailable.reason) })}</p>}
@@ -976,13 +993,8 @@ function CfdSection({ hall }: { hall: Hall }) {
             <NumberField label={t('cooling.cfd.maxSteps')} step={50} min={50} value={o.maxSteps ?? 600} onChange={(v) => setThermalOptions({ maxSteps: Math.round(v) })} />
           </div>
         </div>
-        <div className="row" style={{ marginTop: 8 }}>
-          {running ? (
-            <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
-          ) : (
-            <button className="btn primary" data-cfd-run disabled={experimentsRunning} onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
-          )}
-          <span className="secondary" data-cfd-status={thermal.status}>
+        <div className="section-actions" style={{ marginTop: 8 }}>
+          <span className="secondary section-action-context" data-cfd-status={thermal.status}>
             {running
               ? t('cooling.cfd.progress', { step: m?.step ?? 0, max: o.maxSteps ?? 600, res: m ? m.residual.toExponential(2) : '–' })
               : thermal.status === 'done'
@@ -998,6 +1010,11 @@ function CfdSection({ hall }: { hall: Hall }) {
             const rack = m?.racks.find((row) => selection.includes(row.id));
             openAnalysis3D({ focus: rack ? { equipmentId: rack.id } : undefined });
           }}><Icon name="cube" size={14} />{t('shell.analysis.thermal')}</button>}
+          {running ? (
+            <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
+          ) : (
+            <button className="btn workflow-primary" data-cfd-run disabled={experimentsRunning} onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
+          )}
         </div>
         {thermal.history.length > 2 && (
           <div style={{ marginTop: 10 }}>

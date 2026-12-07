@@ -11,12 +11,13 @@ import {
   type InferenceMemoryEstimate, type InferenceParallelism, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceXCacheBenchmark, type InferenceXHardwarePrediction, type InferenceXPerformanceCurvePoint, type InferenceXPerformanceCurveReport, type InferenceXPredictionReport, type WorkloadAnalysis, type WorkloadBlueprint, type WorkloadKind,
 } from '@aidc/core';
 import { libraryCache, syncImportedBenchmarkBaseline, useApp } from '../store/appStore.ts';
-import { WORKLOAD_TEMPLATES } from '../app/derived.ts';
+import { WORKLOAD_TEMPLATES, type WorkloadTemplate } from '../app/derived.ts';
+import { WorkloadChooser } from './WorkloadChooser.tsx';
 import { api, downloadText } from '../app/api.ts';
 import { fmt1, fmt2, fmtInt, fmtMoney, fmtPct, fmtPower } from '../app/format.ts';
 import { useI18n } from '../i18n/index.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
-import { DataTable, Empty, Field, NumberField, Section, Seg, SelectField, SourceBadge, Stat, StatusIcon, StatusLabel, TextField, Toggle } from '../ui/controls.tsx';
+import { DataTable, Empty, Field, NumberField, Section, Seg, Select, SelectField, SourceBadge, Stat, StatusIcon, StatusLabel, TextField, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
@@ -35,9 +36,6 @@ const NETWORK_SHARE = 0.08;
 const CRAH_ZONE_M = 3.65;
 const MARGIN_M = 1.0;
 const SERVICES_ROW_M = 4.0;
-/** MoE efficiency evidence rows (MLPerf® Training v6.0 results 6.0-0013 / 6.0-0102, same GB300 NVL72 type, 512 GPUs, NeMo 26.04; derived by AIDC Studio). */
-const EVIDENCE_DENSE = 'mlperf-t60-llama405b-gb300-512-eth';
-const EVIDENCE_MOE = 'mlperf-t60-dsv3-gb300-512';
 
 type TargetKind = 'train-days' | 'tokens-per-s';
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -310,7 +308,7 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
         series={report.series.map((series) => ({
           key: series.servingMode,
           name: t(`workload.pred.mode.${series.servingMode}`),
-          color: series.servingMode === 'aggregated' ? '#5b8def' : '#64c78b',
+          color: series.servingMode === 'aggregated' ? 'var(--series-1)' : 'var(--series-3)',
           points: series.frontier.map((point) => ({ x: point.interactivityTokPerSecPerUser, y: point.outputCapacityTokensPerSec, tooltip: tooltip(point) })),
         })).filter((series) => series.points.length > 0)}
         height={300}
@@ -452,7 +450,10 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   }, [requestedSection]);
   const selId=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:project.workloads[0]?.id??'');
   const setSelId=(id:string)=>useWorkloadNav.getState().choose(project.id,id);
-  const [tpl, setTpl] = useState(WORKLOAD_TEMPLATES[0].key);
+  const [picker, setPicker] = useState<{ projectId: string; workloadId?: string }>();
+  const importBlueprint = useRef<HTMLInputElement>(null);
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const cancelPicker = () => { setPicker(undefined); pickerTrigger.current?.focus(); };
   const [advOpen, setAdvOpen] = useState(false);
   const [shareWant, setShareWant] = useState(0.5);
   const [paretoReport, setParetoReport] = useState<InferenceWorkloadParetoReport>();
@@ -464,6 +465,32 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
   const paretoWorker = useRef<Worker | null>(null);
   const comparisonCatalog = useApp(state => state.libraryVersion);
   const wl = project.workloads.find((w) => w.id === selId) ?? project.workloads[0];
+  const activePicker = picker?.projectId === project.id && (!picker.workloadId || project.workloads.some(job => job.id === picker.workloadId)) ? picker : undefined;
+  const chooseWorkload = (template: WorkloadTemplate) => {
+    if (readOnly || !activePicker) return;
+    const existing = project.workloads.find(job => job.id === activePicker.workloadId);
+    const next = template.make();
+    if (existing) {
+      const {id, gpuShare, clusterId, computePoolId, targetHallChoices} = existing;
+      Object.assign(next, {id, gpuShare, clusterId, computePoolId, targetHallChoices});
+    } else {
+      const peers = peerJobs(next);
+      next.gpuShare = peers.length ? Math.min(.1, next.gpuShare, shareState(peers).idle) : 1;
+    }
+    if (!update(draft => {
+      const index = draft.workloads.findIndex(job => job.id === existing?.id);
+      if (existing && index >= 0) draft.workloads[index] = next;
+      else if (!existing) draft.workloads.push(next);
+    })) return;
+    setPicker(undefined);
+    setSelId(next.id);
+    setSection('parameters');
+  };
+  const removeWorkload = (job: WorkloadBlueprint) => {
+    if (readOnly) return;
+    if (!update(draft => { draft.workloads = draft.workloads.filter(item => item.id !== job.id); })) return;
+    if (wl?.id === job.id) setSelId(project.workloads.find(item => item.id !== job.id)?.id ?? '');
+  };
   const wa = analysisPending ? undefined : analysis?.workloads.find(w => w.workloadId === wl?.id);
   const commEfficiency = wa?.details?.commEfficiencyEffective;
   const network = analysis?.network;
@@ -658,8 +685,6 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
     }
   });
 
-  const dense = findBenchmark(EVIDENCE_DENSE)?.derived?.tflopsPerGpu;
-  const moe = findBenchmark(EVIDENCE_MOE)?.derived?.tflopsPerGpu;
   const tr = wl?.training;
   const inf = wl?.kind === 'llm-inference' ? wl.inference : undefined;
   const prompt = inf ? inferencePromptTokens(inf) : undefined;
@@ -719,13 +744,18 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
 
   return (
     <div className="workload-workspace" data-workload-view={section}>
-      {mode==='simulation'&&wl&&<div className="workload-run-context" data-workload-selector data-ro-allow>
-        <SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>
+      {mode==='simulation'&&wl&&<div className="row wrap workload-run-context" data-workload-selector data-ro-allow>
+        <label title={wl.name}>
+          <span>{t('workflow.workload.selected')}</span>
+          <Select value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>
+        </label>
         <button className="btn sm" data-ro-allow onClick={openConditions}>{t('workload.flow.parameters')}</button>
       </div>}
       <PanelTabs headerClassName={mode==='simulation'?'workload-simulation-nav':'workspace-sticky-header'} label={t('workload.flow.aria')} value={section} options={(mode==='configuration'?['jobs','parameters']:mode==='planning'?['sizing']:['results','rehearsal','calibration']).map(value=>({value,label:value==='sizing'?t('workload.size.title'):t(`workload.flow.${value}`)}))} onChange={setSection}>
       {mode==='planning'&&wl&&<SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>}
-      {mode!=='simulation'&&<div className="row wrap" data-ro-allow><button className="btn sm" data-ro-allow onClick={()=>mode==='configuration'?openSimulation('workload'):openConditions()}>{t(mode==='configuration'?'workflow.overview.simulate':'workload.flow.parameters')}</button></div>}
+      {mode==='planning'&&<div className="workload-action-row" data-ro-allow>
+        <button className="btn sm" data-ro-allow disabled={!wl} onClick={openConditions}>{t('workload.flow.parameters')}</button>
+      </div>}
       <div className="grid-auto">
       {/* ── C. blueprint list + share meter ── */}
       <div id="workload-jobs" className="card" style={{ gridColumn: '1 / -1' }}>
@@ -733,7 +763,19 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         <p className="hint">{t('workload.list.help')}</p>
         <DataTable
           columns={[
-            { key: 'n', header: t('workload.col.name'), render: (w: WorkloadBlueprint) => w.name },
+            { key: 'remove', header: '', width: '1%', render: (w: WorkloadBlueprint) =>
+              <button type="button" className="btn ghost sm workload-remove" disabled={readOnly}
+                aria-label={t('workload.list.remove', { name: w.name })} title={t('workload.list.remove', { name: w.name })}
+                onClick={event => { event.stopPropagation(); removeWorkload(w); }}>−</button> },
+            { key: 'n', header: t('workload.col.name'), render: (w) =>
+              <button type="button" className="btn ghost sm workload-job-title" disabled={readOnly} data-workload-change={w.id}
+                aria-expanded={activePicker?.workloadId === w.id} aria-controls={activePicker?.workloadId === w.id ? 'workload-chooser' : undefined}
+                aria-label={t('workload.list.change', { name: w.name })}
+                onClick={event => {
+                  event.stopPropagation();
+                  pickerTrigger.current = event.currentTarget;
+                  setPicker({projectId: project.id, workloadId: w.id});
+                }}><span>{w.name}</span><Icon name="chevron" size={11} /></button> },
             { key: 'k', header: t('workload.col.kind'), render: (w) => t(`workload.kind.${w.kind}`) },
             { key: 'g', header: t('workload.col.share'), num: true, render: (w) => shareState(peerJobs(w)).state === 'over' ? <span title={t('workload.share.scaledTitle')}>{fmtPct(w.gpuShare)} → {fmtPct(effectiveShare(peerJobs(w), w), 1)}</span> : fmtPct(w.gpuShare) },
             { key: 'r', header: t('workload.col.result'), num: true, render: (w) => { const a = analysisPending ? undefined : analysis?.workloads.find((x) => x.workloadId === w.id); return a?.timeToTrainDays != null ? days(a.timeToTrainDays) : a?.gpusRequired != null ? `${fmtInt(a.gpusRequired)} GPU` : '–'; } },
@@ -747,13 +789,26 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                 </span>
               );
             } },
+            { key: 'edit', header: '', width: '1%', render: (w) =>
+              <button type="button" className="btn ghost sm" data-ro-allow data-workload-edit={w.id}
+                onClick={event => {event.stopPropagation();setSelId(w.id);setPicker(undefined);setSection('parameters');}}>
+                {t('workload.list.edit')}
+              </button> },
           ]}
           rows={project.workloads}
           rowKey={(w) => w.id}
           selectedKeys={wl ? [wl.id] : []}
-          onRowClick={(w) => {setSelId(w.id);setSection('parameters');}}
+          footer={<tr><td colSpan={7} className="workload-add-cell">
+            <button type="button" className="btn ghost sm workload-add" data-workload-add disabled={readOnly}
+              onClick={event => { pickerTrigger.current = event.currentTarget; setPicker({projectId: project.id}); }}>
+              <Icon name="plus" size={14} />{t('workload.list.add')}
+            </button>
+          </td></tr>}
         />
-        <div style={{ marginTop: 10 }}>
+        {!project.workloads.length && !activePicker && <p className="hint">{t('workload.list.empty')}</p>}
+        {activePicker && !readOnly && <WorkloadChooser key={activePicker.workloadId ?? 'new'}
+          replacing={!!activePicker.workloadId} onChoose={chooseWorkload} onCancel={cancelPicker} />}
+        {wl && <div className="workload-allocation">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="hint">{t('workload.share.title')}</span>
             <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtPct(shares.total, 1)}</strong>
@@ -770,43 +825,49 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             <button className="btn sm" disabled={shares.state !== 'over'} onClick={normalize} title={t('workload.share.normalizeTitle')}>{t('workload.share.normalize')}</button>
             {wl && <button className="btn sm" onClick={fitRest} title={t('workload.share.fillTitle')}>{t('workload.share.fill')}</button>}
           </div>
+        </div>}
+        <div className="workload-action-row">
+          {wl && <button className="btn sm" onClick={() => downloadText(JSON.stringify(wl, null, 2), `${wl.id}.blueprint.json`, 'application/json')}><Icon name="download" size={13} />{t('workload.list.exportJson')}</button>}
+          <button className="btn sm" disabled={readOnly} onClick={() => importBlueprint.current?.click()}><Icon name="upload" size={13} />{t('workload.list.import')}</button>
+          <input ref={importBlueprint} type="file" accept="application/json" hidden onChange={async (event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file) return;
+            try {
+              const job = JSON.parse(await file.text()) as WorkloadBlueprint;
+              if (!job.kind || !job.model) throw new Error(t('workload.list.importError'));
+              if (useApp.getState().project.id !== project.id) return;
+              job.id = `wl-${Math.random().toString(36).slice(2, 8)}`;
+              update(draft => { draft.workloads.push(job); });
+              setPicker(undefined);
+              setSelId(job.id);
+              setSection('parameters');
+            } catch (error) { notify((error as Error).message, 'error'); }
+          }} />
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <div className="grow"><SelectField label={t('workload.list.template')} value={tpl} options={WORKLOAD_TEMPLATES.map((x) => ({ value: x.key, label: t(x.labelKey, x.labelParams) }))} onChange={setTpl} /></div>
-          <button className="btn" onClick={() => { const w = WORKLOAD_TEMPLATES.find((x) => x.key === tpl)!.make(); update((d) => { d.workloads.push(w); }); setSelId(w.id); setSection('parameters'); }}><Icon name="plus" size={13} />{t('workload.list.add')}</button>
-        </div>
-        <p className="hint" style={{ margin: '6px 0' }}>{t('workload.list.templateHelp')}</p>
-        {wl && (
-          <div className="row wrap" style={{ marginTop: 6 }}>
-            <button className="btn sm" onClick={() => downloadText(JSON.stringify(wl, null, 2), `${wl.id}.blueprint.json`, 'application/json')}><Icon name="download" size={13} />{t('workload.list.exportJson')}</button>
-            <label className="btn sm" style={{ cursor: 'pointer' }}>
-              <Icon name="upload" size={13} />{t('workload.list.import')}
-              <input type="file" accept="application/json" style={{ display: 'none' }} onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  const w = JSON.parse(await file.text()) as WorkloadBlueprint;
-                  if (!w.kind || !w.model) throw new Error(t('workload.list.importError'));
-                  w.id = `wl-${Math.random().toString(36).slice(2, 8)}`;
-                  update((d) => { d.workloads.push(w); });
-                  setSelId(w.id);
-                } catch (err) { notify((err as Error).message, 'error'); }
-              }} />
-            </label>
-            <span className="grow" />
-            <button className="btn danger sm" onClick={() => { update((d) => { d.workloads = d.workloads.filter((x) => x.id !== wl.id); }); setSelId(''); }}><Icon name="trash" size={13} />{t('workload.list.delete')}</button>
-          </div>
-        )}
       </div>
 
+      {mode==='configuration' && section==='parameters' && wl && <section className="workspace-summary workload-summary" data-workload-summary>
+        <div className="row wrap workspace-summary-heading">
+          <h3>{wl.name}</h3>
+          <button className="btn workflow-primary sm" data-ro-allow onClick={() => openSimulation('workload')}>{t('workflow.overview.simulate')}</button>
+        </div>
+        <div className="grid-3">
+          <Stat label={t('workload.hardware.cluster')} value={clusterGpus ? t('workload.hardware.gpus', { n: fmtInt(clusterGpus) }) : '—'} />
+          <Stat label={t('workload.f.share')} value={fmtPct(wl.gpuShare, 1)}
+            delta={shares.state === 'over' ? t('workload.summary.effectiveShare', { share: fmtPct(effectiveShare(peerJobs(wl), wl), 1) }) : undefined} />
+          {isTrainingKind(wl.kind) || wa?.timeToTrainDays != null
+            ? <Stat label={t('workload.res.ttt')} value={wa?.timeToTrainDays != null ? days(wa.timeToTrainDays) : '—'} />
+            : <Stat label={t('workload.res.tput')} value={wa?.tokensPerSec != null ? `${fmtInt(wa.tokensPerSec)} tok/s` : '—'} />}
+        </div>
+      </section>}
+
       {/* ── B. placed-cluster simulation basis ── */}
-      {mode==='configuration'&&<div className="card workload-hardware" style={{ gridColumn: '1 / -1' }}>
-        <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
-          <h3 style={{ margin: 0 }}>{t('workload.hardware.title')}</h3>
-          <div className="row wrap" style={{ gap: 6 }}>
+      {mode==='configuration'&&<details className="card workload-hardware workspace-details" style={{ gridColumn: '1 / -1' }}>
+        <summary>{t('workload.hardware.title')}</summary>
+        <div className="row wrap" style={{ gap: 6 }}>
             <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('workload.hardware.changePlatform')}</button>
             <button className="btn ghost sm" onClick={() => setPage('layout')}><Icon name="layout" size={13} />{t('workload.hardware.openLayout')}</button>
-          </div>
         </div>
         {placedGpuRack?.compute ? (
           <>
@@ -828,7 +889,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         ) : (
           <p className="hint warn-text" style={{ margin: '6px 0 0' }}>{t(noHardware)}</p>
         )}
-      </div>}
+      </details>}
 
       {/* ── C. grouped parameters ── */}
       {wl ? (
@@ -839,6 +900,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           </h3>
 
           <Section title={t('workload.group.basic')}>
+            {wl.gpuShare === 0 && <p className="hint warn-text" role="status">{t('workload.share.noAllocation')}</p>}
             <div className="fields-2">
               <TextField label={t('workload.f.name')} value={wl.name} onChange={(v) => setW((w) => { w.name = v; })} hint={<Affects tags={[]} text={t('workload.h.name')} t={t} />} />
               <SelectField label={t('workload.f.kind')} value={wl.kind} options={kindOptions} hint={<Affects tags={['compute', 'memory', 'bytes']} text={t('workload.h.kind')} t={t} />} onChange={(v) => setW((w) => {
@@ -875,7 +937,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                   ...pools.map(item => ({ value: item.id, label: poolLabel(item) })),
                   ...(wl.computePoolId && !pool ? [{ value: wl.computePoolId, label: t('workload.cluster.poolUnavailable') }] : []),
                 ]} />}
-              <NumberField label={t('workload.f.share')} step={0.05} min={0.01} max={1} value={wl.gpuShare} onChange={(v) => setW((w) => { w.gpuShare = v; })} hint={<Affects tags={['compute', 'power']} text={t('workload.h.share', { gpus: fmtInt(Math.floor(effectiveShare(peerJobs(wl), wl) * clusterGpus)) })} t={t} />} />
+              <NumberField label={t('workload.f.share')} step={0.05} min={0} max={1} value={wl.gpuShare} onChange={(v) => setW((w) => { w.gpuShare = v; })} hint={<Affects tags={['compute', 'power']} text={t('workload.h.share', { gpus: fmtInt(Math.floor(effectiveShare(peerJobs(wl), wl) * clusterGpus)) })} t={t} />} />
               <Field label={t('workload.f.shareWant')} hint={<Affects tags={[]} text={t('workload.h.shareWant')} t={t} />}>
                 <div className="row" style={{ gap: 6 }}>
                   <div className="with-unit"><input type="number" style={{ width: 72 }} step={0.05} min={0} max={1} value={shareWant} onChange={(e) => setShareWant(Math.min(1, Math.max(0, Number(e.target.value) || 0)))} /></div>
@@ -918,10 +980,6 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           <Section title={t('workload.group.model')}>
             <p className="hint">{t('workload.model.help')}</p>
             <div className="fields-2">
-              <NumberField label={t('workload.f.paramsB')} unit="B" value={wl.model.paramsB} onChange={(v) => setW((w) => { w.model.paramsB = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.paramsB')} t={t} />} />
-              <NumberField label={t('workload.f.activeParamsB')} unit="B" value={wl.model.activeParamsB} onChange={(v) => setW((w) => { w.model.activeParamsB = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.activeParamsB')} t={t} />} />
-              <NumberField label={t('workload.f.layers')} value={wl.model.layers} onChange={(v) => setW((w) => { w.model.layers = v; })} hint={<Affects tags={['compute', 'bytes', 'memory']} text={t('workload.h.layers')} t={t} />} />
-              <NumberField label={t('workload.f.hidden')} value={wl.model.hiddenSize} onChange={(v) => setW((w) => { w.model.hiddenSize = v; })} hint={<Affects tags={['compute', 'bytes']} text={t('workload.h.hidden')} t={t} />} />
               <NumberField
                 label={t(inf ? 'workload.f.contextLimit' : 'workload.f.seqLen')}
                 value={wl.model.seqLen}
@@ -931,46 +989,30 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             </div>
           </Section>
 
-          <details id="workload-model-structure" open={advOpen} onToggle={(e) => setAdvOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 6 }}>
-            <summary className="section-title" style={{ cursor: 'pointer', listStyle: 'revert' }}><span>{t('workload.group.advanced')}</span><span className="line" /></summary>
-            <p className="hint" style={{ margin: '2px 0 6px' }}>{t('workload.group.advancedDesc')}</p>
-            <div className="fields-2">
-              <NumberField label={t('workload.modelField.ffnHidden')} value={wl.model.ffnHidden ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.ffnHidden = Math.round(v); else delete w.model.ffnHidden; })} hint={<span>{t('workload.h.ffnHidden')}</span>} />
-              <NumberField label={t('workload.modelField.kvCacheLayerFraction')} value={wl.model.kvCacheLayerFraction ?? 1} min={0} max={1} step={0.01} onChange={(v) => setW((w) => { w.model.kvCacheLayerFraction = Math.min(1, Math.max(0, v)); })} hint={<span>{t('workload.h.kvCacheLayerFraction')}</span>} />
-              <NumberField label={t('workload.f.numHeads')} value={wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.numHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.numHeads')} t={t} />} />
-              <NumberField label={<Term id="kv-cache">{t('workload.f.kvHeads')}</Term>} value={wl.model.kvHeads ?? wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.kvHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvHeads')} t={t} />} />
-              <NumberField label={t('workload.f.headDim')} value={wl.model.headDim ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.headDim = Math.round(v); else delete w.model.headDim; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.headDim', { def: fmt1(wl.model.hiddenSize / Math.max(1, wl.model.numHeads ?? wl.model.hiddenSize / 128)) })} t={t} />} />
-              <NumberField label={t('workload.f.vocab')} value={wl.model.vocab ?? 128256} onChange={(v) => setW((w) => { w.model.vocab = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.vocab')} t={t} />} />
-              <NumberField label={t('workload.f.attentionWindow')} value={wl.model.attentionWindow ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.attentionWindow = Math.round(v); else delete w.model.attentionWindow; })} hint={<Affects tags={['memory']} text={t('workload.h.attentionWindow')} t={t} />} />
-              <NumberField label={t('workload.f.globalLayerInterval')} value={wl.model.globalLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.globalLayerInterval = Math.round(v); else delete w.model.globalLayerInterval; })} hint={<Affects tags={['memory']} text={t('workload.h.globalLayerInterval')} t={t} />} />
-              <NumberField label={<Term id="moe">{t('workload.f.experts')}</Term>} value={wl.model.moe?.experts ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.moe; else w.model.moe = { ...w.model.moe, experts: Math.round(v), topK: w.model.moe?.topK ?? 8 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.experts')} t={t} />} />
-              {wl.model.moe && (
-                <>
-                  <NumberField label={t('workload.modelField.moe.expertFfn')} value={wl.model.moe.expertFfn ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.expertFfn = Math.round(v); else delete w.model.moe.expertFfn; })} hint={<span>{t('workload.h.expertFfn')}</span>} />
-                  <NumberField label={t('workload.f.topK')} value={wl.model.moe.topK} min={1} onChange={(v) => setW((w) => { if (w.model.moe) w.model.moe.topK = Math.round(v); })} hint={<Affects tags={['bytes']} text={t('workload.h.topK')} t={t} />} />
-                  <NumberField label={t('workload.f.nodeLimit')} value={wl.model.moe.nodeLimit ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.nodeLimit = Math.round(v); else delete w.model.moe.nodeLimit; })} hint={<Affects tags={['bytes']} text={t('workload.h.nodeLimit')} t={t} />} />
-                  <NumberField label={t('workload.f.shared')} value={wl.model.moe.shared ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.shared = Math.round(v); else delete w.model.moe.shared; })} hint={<Affects tags={['compute']} text={t('workload.h.shared')} t={t} />} />
-                  <NumberField label={t('workload.f.denseLayers')} value={wl.model.moe.denseLayers ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.denseLayers = Math.round(v); else delete w.model.moe.denseLayers; })} hint={<Affects tags={['bytes']} text={t('workload.h.denseLayers')} t={t} />} />
-                  <NumberField label={t('workload.f.moeLayerInterval')} value={wl.model.moe.moeLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.moeLayerInterval = Math.round(v); else delete w.model.moe.moeLayerInterval; })} hint={<Affects tags={['bytes']} text={t('workload.h.moeLayerInterval')} t={t} />} />
-                </>
-              )}
-              <NumberField label={t('workload.f.mlaLatent')} value={wl.model.mla?.dLatent ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.mla; else w.model.mla = { dLatent: Math.round(v), dRope: w.model.mla?.dRope ?? 64 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.mlaLatent')} t={t} />} />
-              {wl.model.mla && <NumberField label={t('workload.f.mlaRope')} value={wl.model.mla.dRope} min={0} onChange={(v) => setW((w) => { if (w.model.mla) w.model.mla.dRope = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.mlaRope')} t={t} />} />}
-              {tr && wl.kind !== 'llm-inference' && (
-                <Field label={t('workload.f.recompute')} hint={<Affects tags={['compute']} text={t('workload.h.recompute')} t={t} />}>
-                  <Toggle label={tr.activationRecompute ? t('workload.f.recomputeOn') : t('workload.f.recomputeOff')} checked={!!tr.activationRecompute} onChange={(v) => setW((w) => { w.training!.activationRecompute = v; })} />
-                  {tr.activationRecompute && <select className="input" style={{ marginTop: 4 }} value={tr.activationRecomputeMode ?? 'full'} onChange={(e) => setW((w) => { w.training!.activationRecomputeMode = e.target.value as 'full' | 'selective'; })}>
-                    <option value="full">{t('workload.recomputeMode.full')}</option>
-                    <option value="selective">{t('workload.recomputeMode.selective')}</option>
-                  </select>}
-                </Field>
-              )}
-            </div>
-          </details>
-
           {tr && wl.kind !== 'llm-inference' && (
             <>
-              <Section title={<Term id="parallelism">{t('workload.group.parallel')}</Term>}>
+              <Section title={t('workload.group.training')}>
+                <div className="fields-2">
+                  <NumberField label={t('workload.f.tokensB')} unit="B" value={tr.tokensB} onChange={(v) => setW((w) => { w.training!.tokensB = v; })} hint={<Affects tags={['compute']} text={t('workload.h.tokensB')} t={t} />} />
+                  <NumberField label={t('workload.f.globalBatch')} unit="M tok" value={tr.globalBatchTokensM} onChange={(v) => setW((w) => { w.training!.globalBatchTokensM = v; })} hint={<Affects tags={['compute', 'bytes']} text={t('workload.h.globalBatch')} t={t} />} />
+                  <SelectField label={t('workload.f.precision')} value={tr.precision} options={[{ value: 'fp4', label: 'FP4' }, { value: 'fp8', label: 'FP8' }, { value: 'bf16', label: 'BF16' }]} onChange={(v) => setW((w) => { w.training!.precision = v; })} hint={<Affects tags={['compute', 'memory', 'calib']} text={t('workload.h.precision')} t={t} />} />
+                  <details className="workspace-details workspace-details-wide">
+                    <summary>{t('workload.group.trainingAdvanced')}</summary>
+                    <div className="fields-2">
+                      <NumberField
+                        label={<Term id="mfu">{t('workload.f.mfu')}</Term>} step={0.01} min={0} max={1} value={tr.mfuAssumed ?? 0}
+                        onChange={(v) => setW((w) => { w.training!.mfuAssumed = v > 0 ? v : undefined; })}
+                        hint={<Affects tags={['calib']} text={wl.calibration?.mode === 'training' ? t('workload.h.mfuCalibrated', { src: wl.calibration.benchmarkId ?? t('workload.cal.userShort') }) : t('workload.h.mfuDefault', { v: mfuDef.value, citation: mfuDef.citation })} t={t} />}
+                      />
+                      <NumberField label={<Term id="checkpoint">{t('workload.f.ckptEvery')}</Term>} unit={t('workload.u.min')} value={tr.checkpointEveryMin} onChange={(v) => setW((w) => { w.training!.checkpointEveryMin = v; })} hint={<Affects tags={['goodput', 'power']} text={t('workload.h.ckptEvery')} t={t} />} />
+                      <NumberField label={t('workload.f.ckptDuration')} unit={t('workload.u.s')} value={tr.checkpointDurationS} onChange={(v) => setW((w) => { w.training!.checkpointDurationS = v; })} hint={<Affects tags={['goodput', 'power']} text={t('workload.h.ckptDuration')} t={t} />} />
+                      <NumberField label={t('workload.f.mtbf')} unit="h" step={1000} value={tr.mtbfHoursPerGpu} onChange={(v) => setW((w) => { w.training!.mtbfHoursPerGpu = v; })} hint={<Affects tags={['goodput']} text={t('workload.h.mtbf')} t={t} />} />
+                    </div>
+                  </details>
+                </div>
+              </Section>
+              <details className="workspace-details" data-workload-parallel>
+                <summary>{t('workload.group.parallel')}</summary>
                 <div className="fields-2">
                   <NumberField label="TP" value={tr.tp} min={1} onChange={(v) => setW((w) => { w.training!.tp = Math.round(v); })} hint={<Affects tags={['bytes']} text={t('workload.h.tp')} t={t} />} />
                   <NumberField label="CP" value={tr.cp ?? 1} min={1} onChange={(v) => setW((w) => { w.training!.cp = Math.round(v); })} hint={<Affects tags={['bytes', 'memory']} text={t('workload.h.cp')} t={t} />} />
@@ -980,22 +1022,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                   <NumberField label={t('workload.f.microBatch')} unit="seq" value={tr.microBatchSeqs ?? 1} min={1} onChange={(v) => setW((w) => { w.training!.microBatchSeqs = Math.round(v); })} hint={<Affects tags={['compute', 'bytes']} text={t('workload.h.microBatch')} t={t} />} />
                 </div>
                 {wa?.memory && <TrainingMemoryCard m={wa.memory} infeasible={wa.memoryInfeasible} t={t} onPatch={(p) => setW((w) => { Object.assign(w.training!, p); })} />}
-              </Section>
-              <Section title={t('workload.group.training')}>
-                <div className="fields-2">
-                  <NumberField label={t('workload.f.tokensB')} unit="B" value={tr.tokensB} onChange={(v) => setW((w) => { w.training!.tokensB = v; })} hint={<Affects tags={['compute']} text={t('workload.h.tokensB')} t={t} />} />
-                  <NumberField label={t('workload.f.globalBatch')} unit="M tok" value={tr.globalBatchTokensM} onChange={(v) => setW((w) => { w.training!.globalBatchTokensM = v; })} hint={<Affects tags={['compute', 'bytes']} text={t('workload.h.globalBatch')} t={t} />} />
-                  <SelectField label={t('workload.f.precision')} value={tr.precision} options={[{ value: 'fp4', label: 'FP4' }, { value: 'fp8', label: 'FP8' }, { value: 'bf16', label: 'BF16' }]} onChange={(v) => setW((w) => { w.training!.precision = v; })} hint={<Affects tags={['compute', 'memory', 'calib']} text={t('workload.h.precision')} t={t} />} />
-                  <NumberField
-                    label={<Term id="mfu">{t('workload.f.mfu')}</Term>} step={0.01} min={0} max={1} value={tr.mfuAssumed ?? 0}
-                    onChange={(v) => setW((w) => { w.training!.mfuAssumed = v > 0 ? v : undefined; })}
-                    hint={<Affects tags={['calib']} text={wl.calibration?.mode === 'training' ? t('workload.h.mfuCalibrated', { src: wl.calibration.benchmarkId ?? t('workload.cal.userShort') }) : t('workload.h.mfuDefault', { v: mfuDef.value, citation: mfuDef.citation })} t={t} />}
-                  />
-                  <NumberField label={<Term id="checkpoint">{t('workload.f.ckptEvery')}</Term>} unit={t('workload.u.min')} value={tr.checkpointEveryMin} onChange={(v) => setW((w) => { w.training!.checkpointEveryMin = v; })} hint={<Affects tags={['goodput', 'power']} text={t('workload.h.ckptEvery')} t={t} />} />
-                  <NumberField label={t('workload.f.ckptDuration')} unit={t('workload.u.s')} value={tr.checkpointDurationS} onChange={(v) => setW((w) => { w.training!.checkpointDurationS = v; })} hint={<Affects tags={['goodput', 'power']} text={t('workload.h.ckptDuration')} t={t} />} />
-                  <NumberField label={t('workload.f.mtbf')} unit="h" step={1000} value={tr.mtbfHoursPerGpu} onChange={(v) => setW((w) => { w.training!.mtbfHoursPerGpu = v; })} hint={<Affects tags={['goodput']} text={t('workload.h.mtbf')} t={t} />} />
-                </div>
-              </Section>
+              </details>
             </>
           )}
           {inf && wl.kind === 'llm-inference' && (
@@ -1004,12 +1031,17 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                 <div className="fields-2">
                   <NumberField label={t('workload.f.rps')} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="req/s" value={inf.requestsPerSec} onChange={(v) => setW((w) => { w.inference!.requestsPerSec = v; })} hint={<Affects tags={['compute']} text={t('workload.h.rps')} t={t} />} />
                   <NumberField label={t('workload.f.inputTokens')} validate={positiveInteger} validationMessage={t('workload.input.tokens')} min={1} value={inf.inputTokens} onChange={(v) => setW((w) => { w.inference!.inputTokens = v; w.inference!.cachedPrefixTokens = Math.min(v, w.inference!.cachedPrefixTokens ?? 0); })} hint={<Affects tags={['compute', 'memory']} text={t('workload.h.inputTokens')} t={t} />} />
-                  <NumberField label={t('workload.f.cachedPrefix')} value={inf.cachedPrefixTokens ?? 0} min={0} max={inf.inputTokens} disabled={!!inf.prefixCacheTrace} onChange={(v) => setW((w) => { w.inference!.cachedPrefixTokens = Math.min(w.inference!.inputTokens, Math.max(0, Math.round(v))); })} hint={<Affects tags={['compute', 'bytes']} text={t(inf.prefixCacheTrace ? 'workload.h.cachedPrefixTraceActive' : 'workload.h.cachedPrefix')} t={t} />} />
                   <NumberField label={t('workload.f.outputTokens')} validate={positiveInteger} validationMessage={t('workload.input.tokens')} min={1} value={inf.outputTokens} onChange={(v) => setW((w) => { w.inference!.outputTokens = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.outputTokens')} t={t} />} />
                   <NumberField label={<Term id="ttft">TTFT SLO</Term>} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="ms" value={inf.ttftSloMs} onChange={(v) => setW((w) => { w.inference!.ttftSloMs = v; })} hint={<Affects tags={['compute']} text={t('workload.h.ttft')} t={t} />} />
                   <NumberField label={<Term id="tpot">TPOT SLO</Term>} validate={positive} validationMessage={t('workload.input.positive')} min={0} step="any" unit="ms" value={inf.tpotSloMs} onChange={(v) => setW((w) => { w.inference!.tpotSloMs = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.tpot', { intv: fmt1(1000 / Math.max(1, inf.tpotSloMs)) })} t={t} />} />
-                  <SelectField label={t('workload.f.weightPrecision')} value={inf.weightPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.weightPrecision = v; })} hint={<Affects tags={['memory']} text={t('workload.h.weightPrecision')} t={t} />} />
-                  <SelectField label={<Term id="kv-cache">{t('workload.f.kvPrecision')}</Term>} value={inf.kvPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.kvPrecision = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvPrecision')} t={t} />} />
+                  <details className="workspace-details workspace-details-wide">
+                    <summary>{t('workload.group.inferenceAdvanced')}</summary>
+                    <div className="fields-2">
+                      <NumberField label={t('workload.f.cachedPrefix')} value={inf.cachedPrefixTokens ?? 0} min={0} max={inf.inputTokens} disabled={!!inf.prefixCacheTrace} onChange={(v) => setW((w) => { w.inference!.cachedPrefixTokens = Math.min(w.inference!.inputTokens, Math.max(0, Math.round(v))); })} hint={<Affects tags={['compute', 'bytes']} text={t(inf.prefixCacheTrace ? 'workload.h.cachedPrefixTraceActive' : 'workload.h.cachedPrefix')} t={t} />} />
+                      <SelectField label={t('workload.f.weightPrecision')} value={inf.weightPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.weightPrecision = v; })} hint={<Affects tags={['memory']} text={t('workload.h.weightPrecision')} t={t} />} />
+                      <SelectField label={<Term id="kv-cache">{t('workload.f.kvPrecision')}</Term>} value={inf.kvPrecision ?? 'fp8'} options={[{ value: 'fp16', label: 'FP16' }, { value: 'bf16', label: 'BF16' }, { value: 'fp8', label: 'FP8' }, { value: 'fp4', label: 'FP4' }]} onChange={(v) => setW((w) => { w.inference!.kvPrecision = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvPrecision')} t={t} />} />
+                    </div>
+                  </details>
                 </div>
                 <div className="card" style={{ background: 'var(--surface-2)', marginTop: 8 }}>
                   <div className="row wrap" style={{ gap: 8 }}>
@@ -1022,7 +1054,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                   <p className="caption" style={{ margin: '4px 0 0' }}>{t('workload.context.explain')}</p>
                 </div>
               </Section>
-              <Section title={<Term id="parallelism">{t('workload.group.parallel')}</Term>}>
+              <details className="workspace-details" data-workload-parallel>
+                <summary>{t('workload.group.parallel')}</summary>
                 <Field
                   label={<Term id="prefill-decode">{t('workload.f.servingMode')}</Term>}
                   hint={<Affects tags={['compute', 'memory', 'bytes']} text={t(inf.disaggregated ? 'workload.h.servingDisaggregated' : 'workload.h.servingAggregated')} t={t} />}
@@ -1074,9 +1107,50 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                     />
                   )}
                 </div>
-              </Section>
+              </details>
             </>
           )}
+
+          <details id="workload-model-structure" open={advOpen} onToggle={event => { if (event.target === event.currentTarget) setAdvOpen(event.currentTarget.open); }} className="workspace-details">
+            <summary>{t('workload.group.advanced')}</summary>
+            <p className="hint" style={{ margin: '2px 0 6px' }}>{t('workload.group.advancedDesc')}</p>
+            <div className="fields-2">
+              <NumberField label={t('workload.f.paramsB')} unit="B" value={wl.model.paramsB} onChange={(v) => setW((w) => { w.model.paramsB = v; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.paramsB')} t={t} />} />
+              <NumberField label={t('workload.f.activeParamsB')} unit="B" value={wl.model.activeParamsB} onChange={(v) => setW((w) => { w.model.activeParamsB = v; })} hint={<Affects tags={['compute', 'calib']} text={t('workload.h.activeParamsB')} t={t} />} />
+              <NumberField label={t('workload.f.layers')} value={wl.model.layers} onChange={(v) => setW((w) => { w.model.layers = v; })} hint={<Affects tags={['compute', 'bytes', 'memory']} text={t('workload.h.layers')} t={t} />} />
+              <NumberField label={t('workload.f.hidden')} value={wl.model.hiddenSize} onChange={(v) => setW((w) => { w.model.hiddenSize = v; })} hint={<Affects tags={['compute', 'bytes']} text={t('workload.h.hidden')} t={t} />} />
+              <NumberField label={t('workload.modelField.ffnHidden')} value={wl.model.ffnHidden ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.ffnHidden = Math.round(v); else delete w.model.ffnHidden; })} hint={<span>{t('workload.h.ffnHidden')}</span>} />
+              <NumberField label={t('workload.modelField.kvCacheLayerFraction')} value={wl.model.kvCacheLayerFraction ?? 1} min={0} max={1} step={0.01} onChange={(v) => setW((w) => { w.model.kvCacheLayerFraction = Math.min(1, Math.max(0, v)); })} hint={<span>{t('workload.h.kvCacheLayerFraction')}</span>} />
+              <NumberField label={t('workload.f.numHeads')} value={wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.numHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.numHeads')} t={t} />} />
+              <NumberField label={<Term id="kv-cache">{t('workload.f.kvHeads')}</Term>} value={wl.model.kvHeads ?? wl.model.numHeads ?? Math.round(wl.model.hiddenSize / 128)} onChange={(v) => setW((w) => { w.model.kvHeads = Math.round(v); })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.kvHeads')} t={t} />} />
+              <NumberField label={t('workload.f.headDim')} value={wl.model.headDim ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.headDim = Math.round(v); else delete w.model.headDim; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.headDim', { def: fmt1(wl.model.hiddenSize / Math.max(1, wl.model.numHeads ?? wl.model.hiddenSize / 128)) })} t={t} />} />
+              <NumberField label={t('workload.f.vocab')} value={wl.model.vocab ?? 128256} onChange={(v) => setW((w) => { w.model.vocab = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.vocab')} t={t} />} />
+              <NumberField label={t('workload.f.attentionWindow')} value={wl.model.attentionWindow ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.attentionWindow = Math.round(v); else delete w.model.attentionWindow; })} hint={<Affects tags={['memory']} text={t('workload.h.attentionWindow')} t={t} />} />
+              <NumberField label={t('workload.f.globalLayerInterval')} value={wl.model.globalLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (v > 0) w.model.globalLayerInterval = Math.round(v); else delete w.model.globalLayerInterval; })} hint={<Affects tags={['memory']} text={t('workload.h.globalLayerInterval')} t={t} />} />
+              <NumberField label={<Term id="moe">{t('workload.f.experts')}</Term>} value={wl.model.moe?.experts ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.moe; else w.model.moe = { ...w.model.moe, experts: Math.round(v), topK: w.model.moe?.topK ?? 8 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.experts')} t={t} />} />
+              {wl.model.moe && (
+                <>
+                  <NumberField label={t('workload.modelField.moe.expertFfn')} value={wl.model.moe.expertFfn ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.expertFfn = Math.round(v); else delete w.model.moe.expertFfn; })} hint={<span>{t('workload.h.expertFfn')}</span>} />
+                  <NumberField label={t('workload.f.topK')} value={wl.model.moe.topK} min={1} onChange={(v) => setW((w) => { if (w.model.moe) w.model.moe.topK = Math.round(v); })} hint={<Affects tags={['bytes']} text={t('workload.h.topK')} t={t} />} />
+                  <NumberField label={t('workload.f.nodeLimit')} value={wl.model.moe.nodeLimit ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.nodeLimit = Math.round(v); else delete w.model.moe.nodeLimit; })} hint={<Affects tags={['bytes']} text={t('workload.h.nodeLimit')} t={t} />} />
+                  <NumberField label={t('workload.f.shared')} value={wl.model.moe.shared ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.shared = Math.round(v); else delete w.model.moe.shared; })} hint={<Affects tags={['compute']} text={t('workload.h.shared')} t={t} />} />
+                  <NumberField label={t('workload.f.denseLayers')} value={wl.model.moe.denseLayers ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.denseLayers = Math.round(v); else delete w.model.moe.denseLayers; })} hint={<Affects tags={['bytes']} text={t('workload.h.denseLayers')} t={t} />} />
+                  <NumberField label={t('workload.f.moeLayerInterval')} value={wl.model.moe.moeLayerInterval ?? 0} min={0} onChange={(v) => setW((w) => { if (!w.model.moe) return; if (v > 0) w.model.moe.moeLayerInterval = Math.round(v); else delete w.model.moe.moeLayerInterval; })} hint={<Affects tags={['bytes']} text={t('workload.h.moeLayerInterval')} t={t} />} />
+                </>
+              )}
+              <NumberField label={t('workload.f.mlaLatent')} value={wl.model.mla?.dLatent ?? 0} min={0} onChange={(v) => setW((w) => { if (v <= 0) delete w.model.mla; else w.model.mla = { dLatent: Math.round(v), dRope: w.model.mla?.dRope ?? 64 }; })} hint={<Affects tags={['memory', 'bytes']} text={t('workload.h.mlaLatent')} t={t} />} />
+              {wl.model.mla && <NumberField label={t('workload.f.mlaRope')} value={wl.model.mla.dRope} min={0} onChange={(v) => setW((w) => { if (w.model.mla) w.model.mla.dRope = Math.round(v); })} hint={<Affects tags={['memory']} text={t('workload.h.mlaRope')} t={t} />} />}
+              {tr && wl.kind !== 'llm-inference' && (
+                <Field label={t('workload.f.recompute')} hint={<Affects tags={['compute']} text={t('workload.h.recompute')} t={t} />}>
+                  <Toggle label={tr.activationRecompute ? t('workload.f.recomputeOn') : t('workload.f.recomputeOff')} checked={!!tr.activationRecompute} onChange={(v) => setW((w) => { w.training!.activationRecompute = v; })} />
+                  {tr.activationRecompute && <select className="input" style={{ marginTop: 4 }} value={tr.activationRecomputeMode ?? 'full'} onChange={(e) => setW((w) => { w.training!.activationRecomputeMode = e.target.value as 'full' | 'selective'; })}>
+                    <option value="full">{t('workload.recomputeMode.full')}</option>
+                    <option value="selective">{t('workload.recomputeMode.selective')}</option>
+                  </select>}
+                </Field>
+              )}
+            </div>
+          </details>
 
 
         </div>
@@ -1267,14 +1341,6 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             <p className="hint" style={{ margin: '6px 0 0' }}><Term id="moe">MoE</Term> — {t('workload.intro.moe')}</p>
           </div>
         </div>
-        {dense && moe && (
-          <p className="caption" style={{ marginTop: 8 }}>
-            <strong>{t('workload.intro.evidenceTitle')}</strong> {t('workload.intro.evidence', { dense: fmtInt(dense), moe: fmtInt(moe), ratio: (moe / dense).toFixed(2) })}{' '}
-            <ExternalLink href={findBenchmark(EVIDENCE_DENSE)!.sourceUrl}>405B</ExternalLink> · <ExternalLink href={findBenchmark(EVIDENCE_MOE)!.sourceUrl}>DeepSeek-V3</ExternalLink>{' '}
-            <span className="badge src-public-spec">{t('workload.src.derivedFromMeasured')}</span>
-            <br /><span className="hint" style={{ fontSize: 11 }}>{t('workload.mlperf.notice')}</span>
-          </p>
-        )}
         </details>}
 
       {/* ── D. benchmark calibration ── */}
@@ -1618,9 +1684,8 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                   ))}
                 </ul>
               )}
-              <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
+              <div className="section-actions" style={{ marginTop: 8, gap: 8 }}>
                 {kindBlock && !hardBlock && <Toggle label={t('workload.cal.override')} checked={override} onChange={setOverride} />}
-                <span className="grow" />
                 <button className="btn primary" disabled={!canApply} onClick={apply}><Icon name="check" size={13} />{t('workload.sim.applyCalibration')}</button>
               </div>
             </>
@@ -1714,7 +1779,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                   series={performanceCurves.curves.map((curve) => ({
                     key: curve.servingMode,
                     name: t(`workload.pred.mode.${curve.servingMode}`),
-                    color: curve.servingMode === 'aggregated' ? '#5b8def' : '#64c78b',
+                    color: curve.servingMode === 'aggregated' ? 'var(--series-1)' : 'var(--series-3)',
                     points: frontierFor(curve).map((point) => ({
                       x: point.interactivityTokPerSecPerUser,
                       y: performanceValue(point),
@@ -1849,10 +1914,9 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                 </div>
               )}
               {selectedCache && (
-                <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+                <div className="section-actions" style={{ gap: 8, marginTop: 8 }}>
                   <span className="caption">{selectedCache.framework ?? '–'} · {selectedCache.precision ?? '–'} · {selectedCache.disaggregated ? t('workload.serving.disaggregated') : t('workload.serving.aggregated')}{selectedCache.offloadMode ? ` · offload ${selectedCache.offloadMode}` : ''} · <ExternalLink href={selectedCache.sourceUrl ?? ''}>{t('workload.cal.sourceLink')}</ExternalLink></span>
-                  <span className="grow" />
-                  <button className="btn primary" onClick={applyCache}><Icon name="check" size={13} />{t('workload.cache.apply')}</button>
+                    <button className="btn primary" onClick={applyCache}><Icon name="check" size={13} />{t('workload.cache.apply')}</button>
                 </div>
               )}
             </>

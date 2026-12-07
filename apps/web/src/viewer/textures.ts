@@ -4,28 +4,6 @@ import * as THREE from 'three';
 
 const cache = new Map<string, THREE.Texture>();
 
-/** A small engraved-style generic device label, driven by its actual rack placement. */
-export function rackDeviceLabelTexture(label: string, aspectRatio: number): THREE.Texture {
- const height = Math.max(1, Math.min(128, Math.floor(1536 / aspectRatio)));
- const width = Math.max(1, Math.round(height * aspectRatio));
- return cached(`device-label:${label}:${width}x${height}`, () => {
-  const [canvas, ctx] = makeCanvas(width, height);
-  ctx.fillStyle = '#18232d';
-  ctx.fillRect(0, 0, width, height);
-  const padding = height * .18;
-  const font = (size: number) => `500 ${size}px system-ui, sans-serif`;
-  const nominalSize = height * .65;
-  ctx.font = font(nominalSize);
-  const measured = ctx.measureText(label).width;
-  if (measured > width - 2 * padding) ctx.font = font(nominalSize * (width - 2 * padding) / measured);
-  ctx.fillStyle = '#e7edf3';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillText(label, width / 2, height * .52);
-  return toTexture(canvas);
- });
-}
-
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;

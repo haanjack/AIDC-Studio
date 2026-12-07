@@ -16,7 +16,7 @@ export function ElectricalRoomLabel({position,accent,children,compact=false}:{po
     ref.current.style.opacity=distance<2?'0':'1';
   });
   return <Html position={position} center zIndexRange={[compact?15:20,0]} style={{pointerEvents:'none'}}>
-    <div ref={ref} style={{whiteSpace:'nowrap',font:'11px/1.3 system-ui',color:'#e1e8ec',background:'rgba(10,14,18,.88)',borderLeft:`2px solid ${accent}`,padding:compact?'2px 5px':'3px 6px'}}>{children}</div>
+    <div ref={ref} style={{whiteSpace:'nowrap',font:'11px/1.3 system-ui',color:'var(--text-primary)',background:'var(--floating-bg)',borderLeft:`2px solid ${accent}`,padding:compact?'2px 5px':'3px 6px'}}>{children}</div>
   </Html>;
 }
 

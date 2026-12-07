@@ -8,6 +8,7 @@ import { equipmentMatrix, planToThree } from './coords.ts';
 import { fetchGltf, modelFromGltf, modelUrl, proceduralModel, tintMaterial, type EquipmentModel } from './models.ts';
 import { viewerStatus } from './status.ts';
 import {rackDetailModel} from './rackDetailModel.ts';
+import {useCaptionedParts,useRackLabelFont} from './rackLabelText.ts';
 import {equipmentModelGroups, type EquipmentModelGroup} from './equipmentModelGroups.ts';
 import {EquipmentStatusLeds} from './EquipmentStatusLeds.tsx';
 import {useEquipmentDetail} from './equipmentDetail.ts';
@@ -55,6 +56,7 @@ function disposeProcedural(model: EquipmentModel, ownsMaterials: boolean) {
       for (const material of Array.isArray(part.material) ? part.material : [part.material]) material.dispose();
     }
   }
+  for (const { plane } of model.labels ?? []) plane.dispose();
 }
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
@@ -74,6 +76,9 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
     return detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed&&!parametricDetail,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose):proceduralModel(item,rackMap);
   },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail,directHose]);
   const [model, setModel] = useState<EquipmentModel>(fallback);
+  // Captions wait for the font without rebuilding the rack: two extra parts, appended to whichever model is shown.
+  const labelFont = useRackLabelFont();
+  const shownParts = useCaptionedParts(model, labelFont);
   const referenceExterior = reference?.glb;
   const usdFile = reference?.nearUsd;
   const clickTimer=useRef<number|null>(null);
@@ -131,7 +136,8 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
     if (parametricDetail === 'helios-rack' && rackMap) return rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking);
   }, [nearby,parametricDetail,item,rackMap,palette,blanking]);
   useEffect(() => () => { if (nearModel) disposeProcedural(nearModel,true); },[nearModel]);
-  const nearParts = needsUsd && usd?.file === usdFile ? usd?.parts : nearModel?.parts;
+  const nearModelParts = useCaptionedParts(nearModel, labelFont);
+  const nearParts = needsUsd && usd?.file === usdFile ? usd?.parts : nearModelParts;
   const nearInstances = useMemo(() => nearParts ? instances.filter(instance => near.has(instance.id)) : [], [near, nearParts, instances]);
   const baseInstances = useMemo(() => nearParts ? instances.filter(instance => !near.has(instance.id)) : instances, [near, nearParts, instances]);
 
@@ -181,7 +187,7 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
 
   return (
     <group userData={{...(model.rackBlanking?{aidcRackBlanking:{...model.rackBlanking,component:'state',equipmentIds:instances.map(e=>e.id)}}:{}),...(model.rackMounting?{aidcRackMounting:{...model.rackMounting,component:'state',equipmentIds:instances.map(e=>e.id)}}:{})}}>
-      <EquipmentMeshes parts={model.parts} instances={baseInstances} capacity={count} catalogId={item.id} colors={colors} statusLeds={statusLeds} />
+      <EquipmentMeshes parts={shownParts ?? model.parts} instances={baseInstances} capacity={count} catalogId={item.id} colors={colors} statusLeds={statusLeds} />
       {nearParts && <EquipmentMeshes parts={nearParts} instances={nearInstances} capacity={Math.min(detailLimit, count)} catalogId={item.id} colors={colors} statusLeds={statusLeds} nearby usd={needsUsd} />}
       <primitive
         object={pick}
@@ -481,18 +487,18 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
         <Html position={planToThree(hovered.position.x, hovered.position.y, (hovered.elevation ?? 0) + hoveredItem.dims.h + 0.35)} center zIndexRange={[40, 30]} style={{ pointerEvents: 'none' }}>
           <div
             style={{
-              background: 'rgba(12,16,22,0.92)',
-              border: '1px solid rgba(118,185,0,0.6)',
-              borderRadius: 6,
+              background: 'var(--floating-bg)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: 'var(--radius)',
               padding: '6px 9px',
-              color: '#e6edf3',
+              color: 'var(--text-primary)',
               font: '12px/1.35 system-ui, sans-serif',
               whiteSpace: 'nowrap',
-              boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+              boxShadow: '0 4px 14px color-mix(in srgb, var(--shadow-ink) 45%, transparent)',
               transform: 'translateY(-50%)',
             }}
           >
-            <div style={{ fontWeight: 600, color: '#9be15d' }}>{tip.title}</div>
+            <div style={{ fontWeight: 600, color: 'var(--success-text)' }}>{tip.title}</div>
             {tip.lines.map((l, i) => (
               <div key={i} style={{ opacity: 0.85 }}>
                 {l}

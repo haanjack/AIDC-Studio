@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { createNvidiaReferenceProject, type Project } from '@aidc/core';
 import { PowerBudgetCard } from '../src/panels/PowerBudgetCard.tsx';
 import { useApp } from '../src/store/appStore.ts';
@@ -80,17 +80,29 @@ describe('PowerBudgetCard renders and solves', () => {
 
   it('requires a fresh solve after the available power changes', () => {
     setProject();
+    useApp.setState({ uiLocale: 'en' });
     const el = card();
-    solve(el);
-    expect(el.querySelector('button.primary')).toBeTruthy();
-    const input = el.querySelector('input')!;
-    fireEvent.focus(input);
+    const view = within(el as HTMLElement);
+    const solveButton = view.getByRole('button', { name: 'Solve' });
+    const apply = { name: 'Apply to project' };
+
+    fireEvent.click(solveButton);
+    expect(view.getByRole('button', apply)).toBeTruthy();
+    expect(view.getByText(/of 21\.05 MVA firm/)).toBeTruthy();
+
+    const input = view.getByRole('spinbutton', { name: 'Available power' });
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.blur(input);
-    expect(el.querySelector('button.primary')).toBeNull();
-    expect(el.querySelector('[role=status]')).toBeTruthy();
-    solve(el);
-    expect(el.querySelector('button.primary')).toBeTruthy();
+
+    expect(view.getByRole('status').textContent).toContain('The inputs changed');
+    expect(view.queryByRole('button', apply)).toBeNull();
+    expect(view.queryByText(/of 21\.05 MVA firm/)).toBeNull();
+    expect((solveButton as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(solveButton);
+    expect(view.queryByRole('status')).toBeNull();
+    expect(view.getByText(/of 8\.42 MVA firm/)).toBeTruthy();
+    expect(view.getByRole('button', apply)).toBeTruthy();
   });
 
   it('says so when the project has no workload, instead of inventing one', () => {

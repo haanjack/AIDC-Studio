@@ -12,7 +12,6 @@
 }
 .design-heading h2 { margin: 0; font-size: clamp(22px, 2.1cqi, 32px); line-height: 1.22; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .design-heading p, .design-review-head p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
-.design-heading .btn { min-height: 34px; }
 .design-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -55,13 +54,11 @@
 .design-text-link svg, .design-review-action svg { flex: none; color: var(--accent); }
 
 .design-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: clamp(20px, 3cqi, 44px); align-items: start; }
-.design-columns h3 { margin: 0 0 12px; font-size: 17px; line-height: 1.35; }
-.dc-design-table { width: 100%; border-collapse: collapse; text-align: start; table-layout: fixed; }
-.dc-design-table th, .dc-design-table td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: middle; overflow-wrap: anywhere; }
-.dc-design-table thead th { color: var(--text-muted); font-size: 12px; font-weight: 500; background: var(--table-head); }
+.design-columns h3 { margin: 0 0 var(--heading-space); font-size: var(--font-section); line-height: 1.35; }
+.dc-design-table { table-layout: fixed; }
+.dc-design-table :is(th, td) { overflow-wrap: anywhere; }
 .dc-design-table th:first-child { width: 22%; }
 .dc-design-table thead th:last-child { width: 126px; }
-.dc-design-table tbody { font-size: 13.5px; line-height: 1.5; }
 .dc-design-table tbody th { font-weight: 600; }
 .dc-design-table td { color: var(--text-secondary); }
 .dc-design-table td:last-child, .dc-design-table thead th:last-child { text-align: end; }

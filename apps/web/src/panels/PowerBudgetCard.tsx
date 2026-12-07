@@ -126,13 +126,15 @@ export function PowerBudgetCard() {
         <NumberField label={tr('power.budget.available')} value={availableMW} onChange={setAvailableMW} step={1} min={0} unit="MW" digits={2} disabled={!!busy} />
         <SelectField label={tr('power.budget.hall')} value={hallId} options={project.halls.map((h) => ({ value: h.id, label: h.name }))} onChange={setPickedHall} disabled={!!busy} />
       </div>
+      <div className="section-actions" style={{ marginTop: 10 }}>
+        {busy && <span className="hint section-action-context">{tr(busy.phase === 'apply' ? 'power.budget.applying' : 'power.budget.solving', { ms: fmtInt(busy.ms) })}</span>}
+        {busy && <button className="btn" onClick={cancel}>{tr('power.budget.cancel')}</button>}
+        <button className={p ? 'btn' : 'btn primary'} onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
+      </div>
+
+      {/* Committing the input on blur must keep the Solve button under the pointer. */}
       {completed && !current && <p className="hint" role="status">{tr('power.budget.recalculate')}</p>}
       {result?.kind === 'mixed-layout' && <p className="hint" role="status">{tr('power.budget.mixedLayout')}</p>}
-      <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
-        <button className="btn" onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
-        {busy && <button className="btn" onClick={cancel}>{tr('power.budget.cancel')}</button>}
-        {busy && <span className="hint">{tr(busy.phase === 'apply' ? 'power.budget.applying' : 'power.budget.solving', { ms: fmtInt(busy.ms) })}</span>}
-      </div>
 
       {result && result.kind === 'no-feeds' && <p className="hint" style={{ marginTop: 10 }}>{tr('power.budget.noFeeds')}</p>}
       {result && result.kind === 'no-hall' && (
@@ -224,7 +226,7 @@ export function PowerBudgetCard() {
           {!!p.equipmentChanges?.length && <ul className="hint">
             {p.equipmentChanges.map(({ catalogId, name, before, after }) => <li key={catalogId}>{name} · {fmtInt(before)} → {fmtInt(after)}</li>)}
           </ul>}
-          <div style={{ marginTop: 10 }}>
+          <div className="section-actions" style={{ marginTop: 10 }}>
             <button className="btn primary" onClick={() => applyProposal(p)} disabled={!!busy}>{tr('power.budget.apply')}</button>
           </div>
         </div>

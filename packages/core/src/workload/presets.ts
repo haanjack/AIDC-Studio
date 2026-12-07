@@ -740,6 +740,16 @@ export const MODEL_PRESETS: ModelPreset[] = [
     "configRetrieved": "2026-11-11"
   },
   {
+    id: 'glm-5.3', name: 'GLM-5.3', org: 'Z.ai (Zhipu)', kind: 'moe',
+    paramsB: 753, activeParamsB: 40, layers: 78, hiddenSize: 6144, numHeads: 64, kvHeads: 64, vocab: 154880,
+    moe: { experts: 256, topK: 8, shared: 1, denseLayers: 3, expertFfn: 2048, denseFfn: 12288 },
+    mla: { dLatent: 512, dRope: 64, qLatent: 2048, dNope: 192, dV: 256 },
+    contextLen: 1048576, headDim: 192, attention: { pattern: 'DeepSeek Sparse Attention with IndexShare' },
+    sourceUrl: 'https://huggingface.co/zai-org/GLM-5.3/raw/main/config.json', sourceType: 'official-config',
+    cardUrl: 'https://huggingface.co/zai-org/GLM-5.3', configRetrieved: '2026-12-06',
+    notes: 'Z.ai reports the same base model as GLM-5.2. The training workload is a planning scenario with editable inputs.',
+  },
+  {
     "id": "minimax-m3",
     "name": "MiniMax-M3",
     "org": "MiniMax AI",

@@ -1,7 +1,7 @@
 import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
 import {StorageSizing} from './StorageSizing.tsx';
 import {acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, findGpuReferenceForRack, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
-import {LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
+import {LayoutInstalledSummary,LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
 import {computePlacementTemplate} from '../app/computePlatforms.ts';
@@ -233,9 +233,19 @@ export function LayoutPanel() {
   useEffect(()=>{setProposal(p=>p&&(p.signature!==reviewSignature||p.source!==project)?null:p);setPreviewProject(null);},[reviewSignature,project,setPreviewProject]);
   useEffect(()=>{setWorkspaceTab('review');useApp.getState().setPanelWide(true);},[formKey]);
   const navigate=(tab:string)=>{if(tab!=='review')setPreviewProject(null);setWorkspaceTab(tab);useApp.getState().setPanelWide(tab==='review'||tab==='configure');};
-  const editSection=(section:LayoutReviewSection)=>{
+  const editSection = (section: LayoutReviewSection) => {
     navigate('configure');
-    requestAnimationFrame(()=>{const el=document.querySelector<HTMLElement>(`[data-layout-anchor="${section}"]`);const details=el?.closest('details');if(details)details.open=true;el?.scrollIntoView({block:'start'});(el?.querySelector<HTMLElement>('input,select,button')??el?.nextElementSibling?.querySelector<HTMLElement>('input,select,button'))?.focus({preventScroll:true});});
+    requestAnimationFrame(() => {
+      const anchor = document.querySelector<HTMLElement>(`[data-layout-anchor="${section}"]`);
+      if (!anchor) return;
+      for (let parent = anchor.closest('details'); parent; parent = parent.parentElement?.closest('details') ?? null) {
+        parent.open = true;
+      }
+      anchor.scrollIntoView({ block: 'start' });
+      const control = anchor.querySelector<HTMLElement>('input,select,button')
+        ?? (section === 'capacity' ? anchor.nextElementSibling?.querySelector<HTMLElement>('input,select,button') : null);
+      (control ?? anchor).focus({ preventScroll: true });
+    });
   };
   const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
@@ -647,19 +657,18 @@ export function LayoutPanel() {
         {id:'network',label:t('layout.review.section.network'),value:findCatalogItem(fabricSw?.switchCatalogId??form.template.scaleOutSwitchCatalogId)?.name??form.template.scaleOutSwitchCatalogId,detail:`${t(`network.fabric.access.${form.accessPlacement ?? 'saved'}`)} · ${placementLabel(form.servicesZone==='row-ends'?'distributed':spineNow)} · ${form.template.oversubscription}:1${planeMismatch ? ` · ${t('workflow.compute.networkPlanes',planeMismatch)}` : ''}`},
         {id:'budget',label:t('layout.review.section.budget'),value:t(form.fitBudgets?'layout.review.fitBudgets':'layout.review.holdBudgets'),detail:`${t('layout.review.itCapacity',{power:fmtPower(hall.itPowerBudgetKW)})} · ${t('layout.review.currentEquipment',{n:eq.length})}`},
       ]} proposal={proposalCurrent?proposal?.project:undefined} accessImpacts={proposalCurrent?proposal?.accessImpacts:undefined} previewing={!!previewProject} applyBlocked={proposalBlocker} busy={!!gen||fit.status==='running'} onEdit={editSection} onCalculate={()=>{if(mode==='grow')generate();else{navigate('configure');runFit();}}} onPreview={() => { if (proposalCurrent && proposal) { setPreviewProject(proposal.project, proposal.analysis); openAnalysis3D(); } }} onApply={applyProposal} onDiscard={()=>{setProposal(null);setPreviewProject(null);}}>{proposal?.result&&<GenerationReportCard report={proposal.result.report} hallId={hall.id} genIssues={proposal.result.issues} proposal={{project:proposal.project,analysis:proposal.result.analysis}}/>}{proposal&&!proposal.result&&<details><summary>{t('layout.review.proposalChecks',{errors:proposal.analysis.issues.filter(i=>i.severity==='error').length,warnings:proposal.analysis.issues.filter(i=>i.severity==='warning').length})}</summary><ul>{proposal.analysis.issues.filter(i=>i.severity!=='info').map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul></details>}</LayoutReview>}
-      <div hidden={workspaceTab!=='configure'}>
+      <div className="workspace-settings" hidden={workspaceTab!=='configure'}>
+      {workspaceTab==='configure' && <LayoutInstalledSummary hall={hall} />}
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
         <div className="card" data-task-primary="layout">
-          <div className="row wrap layout-task-entry">
-            <p className="task-help">{t('layout.task.inputs')}</p>
+          <div className="row wrap layout-task-entry" data-architecture-handoff>
+            <button className="btn ghost sm" onClick={() => setPage('architecture')}>
+              <Icon name="architecture" size={13} />{t('layout.architecture.edit')}
+            </button>
             <button className="btn ghost sm" data-ro-allow onClick={() => {
               navigate('equipment');
               requestAnimationFrame(() => document.getElementById('layout-add-equipment')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
             }}><Icon name="plus" size={13} />{t('layout.add.title')}</button>
-          </div>
-          <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8, marginBottom: 8, padding: '7px 9px', background: 'var(--surface-2)', borderRadius: 6 }} data-architecture-handoff>
-            <span className="small">{t('layout.task.hardware')}</span>
-            <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('layout.architecture.edit')}</button>
           </div>
           {sizingSuggestion && (
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }} data-sizing-suggestion>
@@ -690,7 +699,6 @@ export function LayoutPanel() {
               <div data-layout-anchor="compute">
                 <ComputePlatformPicker items={pickerRacks} value={selectedRack?.id ?? form.template.gpuRackCatalogId} onChange={pickPrimaryRack} scaleOut={scaleOut} />
               </div>
-              <HallStandardsSection hall={hall} />
               {(() => {
                 const hallStd = effectiveStandardsProfile(project, hall);
                 const picker = templatePickerEntries(hallStd?.rackForm, form.templateId);
@@ -751,12 +759,8 @@ export function LayoutPanel() {
                   })()}
                 </details>
               </div>
-              <div data-layout-anchor="capacity"/>
-              {mode === 'grow' && <NumberField commitOnInput label={t('layout.field.pods')} value={form.pods} min={1} max={400} onChange={(v) => setForm(f=>({ ...f, pods: Math.round(v) }))} />}
-              {mode === 'fit' && (
-                <div className="field"><label>{t('layout.field.podCap')}</label><div className="row"><Toggle label={form.limitPods ? t('layout.field.podCapOn', { n: form.pods }) : t('layout.field.podCapOff')} checked={form.limitPods} onChange={(v) => setForm({ ...form, limitPods: v })} />{form.limitPods && <input type="number" min={1} value={form.pods} style={{ width: 70 }} onChange={(e) => setForm({ ...form, pods: Math.max(1, Math.round(Number(e.target.value))) })} />}</div></div>
-              )}
-              <NumberField commitOnInput label={t('layout.field.racksPerRow')} value={form.template.racksPerRow} min={1} step={1} onChange={(v) => setT({ racksPerRow: Math.max(1, Math.round(v)) })} hint={tplInfo ? t('layout.field.racksPerRowHint', { n: tplInfo.pod.maxRacksPerRow ?? 40 }) : undefined} />
+              <details className="workspace-details">
+                <summary>{t('layout.review.aislesAndRows')}</summary>
               <NumberField label={t('layout.field.innerAisle')} unit="m" step={0.01} value={form.template.innerAisleM} onChange={(v) => setT({ innerAisleM: v })} />
               <NumberField label={t('layout.field.outerAisle')} unit="m" step={0.01} value={form.template.outerAisleM} onChange={(v) => setT({ outerAisleM: v })} />
               <SelectField label={<Term id="hac">{t('layout.field.containment')}</Term>} value={form.template.containment} options={(['hot-aisle', 'cold-aisle', 'none'] as const).map((v) => ({ value: v, label: t(`layout.containment.${v}`) }))} onChange={setContainment} hint={t('layout.field.containmentHint')} />
@@ -767,9 +771,17 @@ export function LayoutPanel() {
                   <SelectField label={t('layout.field.cduPlacement')} value={form.template.cduPlacement ?? 'row-start'} options={(['row-start', 'row-ends', 'ends+center'] as const).map((v) => ({ value: v, label: t(`layout.cduPlacement.${v}`) }))} onChange={(v) => setT({ cduPlacement: v })} />
                 </>
               )}
+              </details>
             </div>
             <div>
-              <div data-layout-anchor="geometry"/>
+              <div data-layout-anchor="capacity" tabIndex={-1} />
+              {mode === 'grow' && <NumberField commitOnInput label={t('layout.field.pods')} value={form.pods} min={1} max={400} onChange={(v) => setForm(f=>({ ...f, pods: Math.round(v) }))} />}
+              {mode === 'fit' && (
+                <div className="field"><label>{t('layout.field.podCap')}</label><div className="row"><Toggle label={form.limitPods ? t('layout.field.podCapOn', { n: form.pods }) : t('layout.field.podCapOff')} checked={form.limitPods} onChange={(v) => setForm({ ...form, limitPods: v })} />{form.limitPods && <input type="number" min={1} value={form.pods} style={{ width: 70 }} onChange={(e) => setForm({ ...form, pods: Math.max(1, Math.round(Number(e.target.value))) })} />}</div></div>
+              )}
+              <NumberField commitOnInput label={t('layout.field.racksPerRow')} value={form.template.racksPerRow} min={1} step={1} onChange={(v) => setT({ racksPerRow: Math.max(1, Math.round(v)) })} hint={tplInfo ? t('layout.field.racksPerRowHint', { n: tplInfo.pod.maxRacksPerRow ?? 40 }) : undefined} />
+              <details className="workspace-details" data-layout-anchor="geometry" tabIndex={-1}>
+                <summary>{t('layout.review.section.geometry')}</summary>
               <SelectField label={<Term id="growth">{t('layout.field.growth')}</Term>} value={growth} options={GROWTHS.map((g) => ({ value: g, label: t(`layout.growth.${g}`) }))} onChange={changeGrowth} hint={<span><Term id="spine-placement">{t('layout.field.spinePlacement')}</Term>: {placementLabel(spineNow)} {t('layout.field.spineNetworkPanel')}</span>} />
               <SelectField
                 label={t('layout.field.servicesZone')}
@@ -794,27 +806,36 @@ export function LayoutPanel() {
                   {gridReasonLine(t, gridChoice)}
                 </p>
               )}
-              <div data-layout-anchor="cooling"/>
+              </details>
+              <details className="workspace-details" data-layout-anchor="cooling" tabIndex={-1}>
+                <summary>{t('layout.review.section.cooling')}</summary>
               <SelectField label={t('layout.field.crahStrategy')} value={form.crahStrategy} options={STRATEGIES.map((s) => ({ value: s, label: t(`layout.strategy.${s}`) }))} onChange={(v) => setForm({ ...form, crahStrategy: v })} />
               {/* QA autosize v2 2차: the four wall buttons overflowed the narrow form column (EN "All 4" past the card edge) — let them wrap */}
               <style>{'[data-crah-walls] .seg { display: flex; flex-wrap: wrap; max-width: 100%; } [data-crah-walls] .seg button { flex: 1 1 auto; white-space: nowrap; }'}</style>
               <div className="field" data-crah-walls><label>{t('layout.field.crahWalls')}</label><Seg value={wallsValue} options={[{ value: 'auto', label: `${t('layout.walls.auto')} (${rowEndWalls(effOrientation).join('+')})` }, { value: 'WE', label: 'W+E' }, { value: 'NS', label: 'N+S' }, { value: 'WENS', label: t('layout.walls.all') }]} onChange={(v) => setForm(v === 'auto' ? { ...form, autoWalls: true } : { ...form, autoWalls: false, crahWalls: v.split('') as Wall[] })} /></div>
               <SelectField label={t('layout.field.cdu')} value={form.template.cduCatalogId} options={catalogOptions(['cdu'])} onChange={(v) => setT({ cduCatalogId: v })} />
               <SelectField label={t('layout.field.crah')} value={form.crahCatalogId} options={catalogOptions(['crah'])} onChange={(v) => setForm({ ...form, crahCatalogId: v })} />
-              <div data-layout-anchor="network"/>
+              </details>
+              <details className="workspace-details" data-layout-anchor="network" tabIndex={-1}>
+                <summary>{t('layout.review.section.network')}</summary>
               <SelectField label={t('network.fabric.accessPlacement')} value={form.accessPlacement ?? 'saved'} options={(['reference', 'switch-racks', 'rack-top', 'management-top', 'saved'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setForm(previous => ({ ...previous, accessPlacement: value === 'saved' ? undefined : value }))} hint={t('network.fabric.accessLayoutHint')} />
               <div style={{ display: 'contents' }} data-scaleout-switch={fabricSw?.switchCatalogId ?? form.template.scaleOutSwitchCatalogId} data-switch-inherited={fabricSw?.kept ? '1' : '0'}>
                 <SelectField label={t('layout.field.scaleOutSwitch')} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId} options={catalogOptions(['switch'])} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
                   hint={fabricSw?.kept ? <span data-switch-hint style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{t('autosize.form.switchInherited', { halls: fabricSw.halls.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ') })}</span> : undefined} />
               </div>
               <NumberField label={<Term id="oversubscription">{t('layout.field.oversubscription')}</Term>} step={0.01} min={0.1} value={form.template.oversubscription} onChange={(v) => setT({ oversubscription: v })} unit=": 1" />
+              </details>
+              <details className="workspace-details">
+                <summary>{t('layout.review.wavesAndClearance')}</summary>
               <NumberField label={t('layout.field.podsPerWave')} min={1} value={form.podsPerWave} onChange={(v) => setForm({ ...form, podsPerWave: Math.round(v) })} />
               <NumberField label={t('layout.field.waveStart')} min={1} value={form.waveStart} onChange={(v) => setForm({ ...form, waveStart: Math.round(v) })} />
               <NumberField label={t('layout.field.margin')} unit="m" step={0.1} value={form.marginM} onChange={(v) => setForm({ ...form, marginM: v })} />
-
+              </details>
             </div>
           </div>
-          <div data-layout-anchor="budget"/>
+          <details className="workspace-details" data-layout-anchor="budget" tabIndex={-1}>
+            <summary>{t('layout.review.servicesAndBudget')}</summary>
+            <HallStandardsSection hall={hall} />
           <div className="row wrap" style={{ marginTop: 8, gap: 14 }}>
             <Toggle label={t('layout.reserve.services')} checked={form.reserveServicePositions} onChange={v=>setForm({...form,reserveServicePositions:v})}/>
             <Toggle label={t('layout.toggle.services')} checked={form.services} onChange={(v) => setForm({ ...form, services: v })} />
@@ -841,6 +862,7 @@ export function LayoutPanel() {
               <NumberField label={t('layout.services.mgmt')} value={form.mgmtRacks} min={0} onChange={(v) => setForm({ ...form, mgmtRacks: Math.round(v) })} />
             </div><StorageSizing key={formKey} hall={hall} template={form.template} onUse={storageRacks=>setForm(f=>({...f,storageRacks}))}/></>
           )}
+          </details>
           {tplInfo && <p className="hint" style={{ marginTop: 8 }}><SourceBadge source={tplInfo.source} /> {tplInfo.description}</p>}
           {sizing && (
             <p className="hint" style={{ marginTop: 4 }}>
@@ -859,39 +881,39 @@ export function LayoutPanel() {
               {previewOnly && (
                 <p className="hint" style={{ marginTop: 4 }} data-layout-preview>
                   {t('layout.preview.required', { w: fmt1(previewOnly.required.width), d: fmt1(previewOnly.required.depth), cw: fmt1(hall.width), cd: fmt1(hall.depth) })}
-                  {previewOnly.shortfall.width > 0 || previewOnly.shortfall.depth > 0 ? <span style={{ color: 'var(--danger, #e57373)' }}>{t('layout.preview.short', { w: fmt1(previewOnly.shortfall.width), d: fmt1(previewOnly.shortfall.depth) })}</span> : t('layout.preview.fits')}) · {t('layout.preview.grid', { c: previewOnly.grid.columns, r: previewOnly.grid.rows })}{form.autoGrid ? t('layout.preview.autoGrid') : ''} · {t('layout.preview.central', { core: previewOnly.central.networkCoreRacks, svc: previewOnly.central.servicesRacks, rows: previewOnly.central.rows })} · {t('layout.preview.crah', { placed: previewOnly.crah.placed, required: previewOnly.crah.required, walls: previewOnly.crah.walls.join('/') || '—' })}
+                  {previewOnly.shortfall.width > 0 || previewOnly.shortfall.depth > 0 ? <span style={{ color: 'var(--error-text)' }}>{t('layout.preview.short', { w: fmt1(previewOnly.shortfall.width), d: fmt1(previewOnly.shortfall.depth) })}</span> : t('layout.preview.fits')}) · {t('layout.preview.grid', { c: previewOnly.grid.columns, r: previewOnly.grid.rows })}{form.autoGrid ? t('layout.preview.autoGrid') : ''} · {t('layout.preview.central', { core: previewOnly.central.networkCoreRacks, svc: previewOnly.central.servicesRacks, rows: previewOnly.central.rows })} · {t('layout.preview.crah', { placed: previewOnly.crah.placed, required: previewOnly.crah.required, walls: previewOnly.crah.walls.join('/') || '—' })}
                   {previewOnly.zone && (
                     <span data-zone-preview={previewOnly.zone.mode}> · {t('layout.preview.zone', { mode: zoneLabel(previewOnly.zone.mode), rows: previewOnly.zone.rows, positions: previewOnly.zone.positionsPerRow, racks: previewOnly.zone.racks, reserve: previewOnly.zone.reservePositions })}{previewOnly.zone.interHallCoreRacks ? t('layout.preview.ihc', { n: previewOnly.zone.interHallCoreRacks }) : ''}</span>
                   )}
-                  {previewOnly.lost > 0 && <span style={{ color: 'var(--warn, #e0a030)' }}> · {t('layout.preview.lost', { n: previewOnly.lost })}</span>}
-                  {previewOnly.reachRunM > CABLE_REACH_M.value && <span style={{ color: 'var(--warn, #e0a030)' }} data-reach-warning> · {t('layout.preview.reachRun', { run: fmt1(previewOnly.reachRunM), reach: CABLE_REACH_M.value, from: previewOnly.reachFrom ?? '', to: previewOnly.reachTo ?? '' })}</span>}
-                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--danger, #e57373)' : i.severity === 'warning' ? 'var(--warn, #e0a030)' : undefined }}> · {issueText.msg(i)}</span>)}
+                  {previewOnly.lost > 0 && <span style={{ color: 'var(--warning-text)' }}> · {t('layout.preview.lost', { n: previewOnly.lost })}</span>}
+                  {previewOnly.reachRunM > CABLE_REACH_M.value && <span style={{ color: 'var(--warning-text)' }} data-reach-warning> · {t('layout.preview.reachRun', { run: fmt1(previewOnly.reachRunM), reach: CABLE_REACH_M.value, from: previewOnly.reachFrom ?? '', to: previewOnly.reachTo ?? '' })}</span>}
+                  {previewOnly.issues.map((i) => <span key={i.id} style={{ color: i.severity === 'error' ? 'var(--error-text)' : i.severity === 'warning' ? 'var(--warning-text)' : undefined }}> · {issueText.msg(i)}</span>)}
                 </p>
               )}
-              <div className="row" style={{ marginTop: 8 }}>
+              <div className="section-actions" style={{ marginTop: 8 }}>
+                <span className="hint section-action-context">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
                 {gen ? (
                   <span className="row" style={{ gap: 6, alignItems: 'center' }} data-generate-running>
-                    <button className="btn primary" disabled><Icon name="refresh" size={14} />{t('layout.gen.running', { hall: hall.name, s: (gen.ms / 1000).toFixed(1) })}</button>
+                    <button className="btn workflow-primary" disabled><Icon name="refresh" size={14} />{t('layout.gen.running', { hall: hall.name, s: (gen.ms / 1000).toFixed(1) })}</button>
                     <button className="btn sm" onClick={cancelGenerate} data-generate-cancel>{t('layout.gen.cancel')}</button>
                   </span>
                 ) : (
-                  <button className="btn primary" onClick={()=>generate()} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
+                  <button className="btn workflow-primary" onClick={()=>generate()} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
                 )}
-                <span className="hint">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
               </div>
               {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} genIssues={genReport.issues} />}
-              {zoneMode === 'support-hac' && (form.template.rowsPerPod ?? 2) !== 2 && <p className="hint" style={{ color: 'var(--warn, #e0a030)' }}>{t('layout.zone.support-hac')}: {t('layout.zone.hint')}</p>}
+              {zoneMode === 'support-hac' && (form.template.rowsPerPod ?? 2) !== 2 && <p className="hint" style={{ color: 'var(--warning-text)' }}>{t('layout.zone.support-hac')}: {t('layout.zone.hint')}</p>}
             </>
           )}
 
           {mode === 'fit' && (
             <>
-              <div className="row wrap" style={{ marginTop: 8, gap: 10 }}>
+              <div className="section-actions" style={{ marginTop: 8, gap: 10 }}>
                 <div style={{ width: 220 }}><SelectField label={t('layout.fit.objective')} value={form.objective} options={OBJECTIVES.map((o) => ({ value: o, label: t(`layout.objective.${o}`) }))} onChange={(v) => setForm({ ...form, objective: v })} /></div>
-                <button className="btn primary" disabled={fit.status === 'running'} onClick={runFit}><Icon name="refresh" size={14} />{fit.status === 'running' ? t('layout.fit.running', { done: fit.done, total: fit.total || '?' }) : t('layout.fit.run')}</button>
-                <span className="hint">{t('layout.fit.hint', { w: fmt1(hall.width), d: fmt1(hall.depth), k: hall.keepouts.length, it: fmtPower(hall.itPowerBudgetKW), liq: fmtPower(hall.liquidCoolingBudgetKW), air: fmtPower(hall.airCoolingBudgetKW) })}</span>
+                <span className="hint section-action-context">{t('layout.fit.hint', { w: fmt1(hall.width), d: fmt1(hall.depth), k: hall.keepouts.length, it: fmtPower(hall.itPowerBudgetKW), liq: fmtPower(hall.liquidCoolingBudgetKW), air: fmtPower(hall.airCoolingBudgetKW) })}</span>
+                <button className="btn workflow-primary" disabled={fit.status === 'running'} onClick={runFit}><Icon name="refresh" size={14} />{fit.status === 'running' ? t('layout.fit.running', { done: fit.done, total: fit.total || '?' }) : t('layout.fit.run')}</button>
               </div>
-              {fit.status === 'error' && <p className="hint" style={{ color: 'var(--danger, #e57373)' }}>{t('layout.fit.error', { msg: fit.error ?? '' })}</p>}
+              {fit.status === 'error' && <p className="hint" style={{ color: 'var(--error-text)' }}>{t('layout.fit.error', { msg: fit.error ?? '' })}</p>}
               {fit.status === 'done' && fit.candidates.length === 0 && <p className="hint">{t('layout.fit.none')}</p>}
               {fit.candidates.length > 0 && (
                 <div style={{ marginTop: 8 }}>
@@ -908,8 +930,8 @@ export function LayoutPanel() {
                       { key: 'tray', header: t('layout.fit.col.tray'), num: true, render: (c) => t('layout.fit.trayCell', { n: fmtInt(c.trayPeakCables), mm2: fmtInt(c.trayPeakMm2) }), sortValue: (c) => c.trayPeakCables },
                       { key: 'lost', header: t('layout.fit.col.lost'), num: true, render: (c) => String(c.lostPositions) },
                       { key: 'lim', header: t('layout.fit.col.lim'), render: (c) => t(`layout.limit.${c.limitedBy}`) },
-                      { key: 'err', header: t('layout.fit.col.err'), num: true, render: (c) => (c.errors ? <span style={{ color: 'var(--danger, #e57373)' }}>{c.errors}</span> : '0') },
-                      { key: 'act', header: '', render: (c) => <span className="row" style={{ gap: 4 }}><button className={`btn sm ${previewProject && previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm primary" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
+                      { key: 'err', header: t('layout.fit.col.err'), num: true, render: (c) => (c.errors ? <span style={{ color: 'var(--error-text)' }}>{c.errors}</span> : '0') },
+                      { key: 'act', header: '', render: (c) => <span className="row" style={{ gap: 4 }}><button className={`btn sm ${previewProject && previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
                     ]}
                     rows={fit.candidates}
                     rowKey={(c) => c.id}

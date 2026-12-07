@@ -271,11 +271,11 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId, prepareNative, f
 function LegendView({ legend, thermal, airPaths }: { legend: Legend; thermal: [number, number] | null; airPaths: boolean }) {
   const t = useT();
   const box: React.CSSProperties = {
-    background: 'rgba(10,14,18,0.82)',
-    border: '1px solid rgba(255,255,255,0.08)',
-    borderRadius: 6,
+    background: 'var(--floating-bg)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: 'var(--radius)',
     padding: '8px 10px',
-    color: '#dfe6ee',
+    color: 'var(--text-primary)',
     font: '12px/1.3 system-ui, sans-serif',
     minWidth: 180,
   };
@@ -477,7 +477,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const interRackRuns=useMemo(()=>runs.filter(run=>run.fromId!==run.toId),[runs]);
 
 
-  if (!hall) return <div style={{ color: '#ccc', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
+  if (!hall) return <div style={{ color: 'var(--text-secondary)', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
   const thermalOn = !!prepared && overlays.thermal.mode !== 'off';
   const clip = clipRect;
   const returnMode = airReturnMode ?? (hall.ceilingPlenumHeight > 0 ? 'plenum' : 'top');

@@ -35,6 +35,7 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
    ||nextRoute?.feed!==currentRoute?.feed||nextRoute?.alignFeed!==currentRoute?.alignFeed||nextRoute?.rackReturnTier!==currentRoute?.rackReturnTier||nextRoute?.straightFeed!==currentRoute?.straightFeed||nextRoute?.elevation!==currentRoute?.elevation
    ||elevationByZone(nextRoute)!==elevationByZone(currentRoute)
    ||JSON.stringify(nextRoute?.zones)!==JSON.stringify(currentRoute?.zones);
+ const canApply=!busy&&!!valid&&hasChange&&!readOnly;
  const calculate=()=>{
   worker.current?.terminate();
   setBusy(true);setError('');
@@ -79,16 +80,13 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
    <p>{t('cooling.cduLayout.current',{mode:t(`cooling.cduLayout.${mode}`)})}</p>
    <p className="hint">{t('cooling.cduLayout.basis')}</p>
    {needsEnclosure&&<p className="hint">{t('cooling.cduLayout.upgradeEnclosure')}</p>}
-   <div className="row wrap" style={{gap:10}}>
+   <div className="section-actions" style={{gap:10}}>
     <select data-cdu-route-objective aria-label={t('cooling.cduLayout.objective')} value={objective}
       disabled={busy} style={{width:'auto'}} onChange={event=>{setObjective(event.target.value as CduRouteObjective);setResult(undefined);}}>
       <option value="aisle">{t('cooling.cduLayout.serviceAisle')}</option>
       <option value="bends">{t('cooling.cduLayout.minBends')}</option>
       <option value="length">{t('cooling.cduLayout.minLength')}</option>
     </select>
-    <button className="btn primary" data-compare-cdu-layouts onClick={calculate} disabled={busy}>
-     {t(busy?'cooling.cduLayout.running':'cooling.cduLayout.compare')}
-    </button>
     <select style={{width:'auto',maxWidth:'100%'}} aria-label={t('cooling.cduLayout.title')} value={selected} onChange={event=>setTarget(event.target.value as HeliosCduLayout)}>
      <option value="central">{t('cooling.cduLayout.central')}</option>
      {(mode==='perimeter'||project.equipment.some(unit=>unit.hallId===hallId&&unit.meta?.headerRouting==='zone-tree'))&&
@@ -96,7 +94,10 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
      <option value="compact">{t('cooling.cduLayout.compact')}</option>
      <option value="partitioned">{t('cooling.cduLayout.partitioned')}</option>
     </select>
-    <button className="btn" data-apply-cdu-layout disabled={busy||!valid||!hasChange||readOnly} onClick={apply}>{t('cooling.cduLayout.apply')}</button>
+    <button className={canApply?'btn':'btn workflow-primary'} data-compare-cdu-layouts onClick={calculate} disabled={busy}>
+     {t(busy?'cooling.cduLayout.running':'cooling.cduLayout.compare')}
+    </button>
+    <button className="btn workflow-primary" data-apply-cdu-layout disabled={!canApply} onClick={apply}>{t('cooling.cduLayout.apply')}</button>
    </div>
    <p className="hint">{t('cooling.cduLayout.routeHint')}</p>
    {error&&<p role="alert">{error}</p>}

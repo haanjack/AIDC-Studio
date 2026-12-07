@@ -1,4 +1,5 @@
 import {
+  DEFAULT_INFERENCE_PRESET, DEFAULT_TRAINING_PRESET, defaultInferenceWorkload, defaultTrainingWorkload,
   applyModelPreset, catalogItems, FABRIC_SWITCH, findCatalogItem, findModelPreset, footprintRect, instanceRect, MODEL_PRESETS, rectContains, rectsOverlap,
   type CatalogItem, type EquipmentCategory, type FabricTech, type Project, type Rect, type Vec2, type WorkloadBlueprint,
 } from '@aidc/core';
@@ -155,7 +156,7 @@ const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 // ── WORKLOAD_TEMPLATES (stream T6, v2 2차): the architecture comes from MODEL_PRESETS (official config.json / model card,
 //    docs/research/r2-model-presets.json); the job parameters (tokens, batch, parallelism, SLOs) are editable examples.
-//    `label` is English; the Workload panel shows t(labelKey). Throughput is never part of a template — calibrate it.
+//    Model names in the picker come from the preset. A template does not carry measured throughput.
 const presetModel = (presetId: string, seqLen: number): WorkloadBlueprint['model'] => {
   const p = findModelPreset(presetId);
   if (!p) throw new Error(`unknown model preset: ${presetId}`);
@@ -165,25 +166,21 @@ const presetModel = (presetId: string, seqLen: number): WorkloadBlueprint['model
 export interface WorkloadTemplate {
   key: string;
   label: string;
-  labelKey: string;
-  labelParams?: Record<string, string | number>;
   presetId: string;
   make: () => WorkloadBlueprint;
 }
 
 const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
   {
-    key: 'pretrain-llama3.1-405b', label: 'Pre-training — Llama 3.1 405B (dense)', labelKey: 'workload.tpl.pretrain405b', presetId: 'llama3.1-405b',
-    make: () => ({
-      id: uid('wl'), name: 'LLM Pre-training — Llama 3.1 405B', kind: 'llm-pretrain', gpuShare: 1, presetId: 'llama3.1-405b',
-      model: presetModel('llama3.1-405b', 8192),
-      // Llama 3 paper: 15T tokens, 16M tokens/step, TP8 · PP (here 4) — FP8 is this template's choice
-      training: { tokensB: 15000, globalBatchTokensM: 16, precision: 'fp8', tp: 8, pp: 4, ep: 1, cp: 1, zeroStage: 3, microBatchSeqs: 1, checkpointEveryMin: 30, checkpointDurationS: 90, mtbfHoursPerGpu: 50000 },
-      durationDays: 60,
-    }),
+    key: 'pretrain-glm-5.3', label: 'GLM-5.3', presetId: DEFAULT_TRAINING_PRESET,
+    make: () => defaultTrainingWorkload(uid('wl')),
   },
   {
-    key: 'pretrain-deepseek-v3', label: 'Pre-training — DeepSeek-V3 671B (MoE)', labelKey: 'workload.tpl.pretrainDsv3', presetId: 'deepseek-v3',
+    key: 'inference-kimi-k3.1-pro', label: 'Kimi K3.1 Pro', presetId: DEFAULT_INFERENCE_PRESET,
+    make: () => defaultInferenceWorkload(uid('wl')),
+  },
+  {
+    key: 'pretrain-deepseek-v3', label: 'Pre-training — DeepSeek-V3 671B (MoE)', presetId: 'deepseek-v3',
     make: () => ({
       id: uid('wl'), name: 'MoE Pre-training — DeepSeek-V3 671B', kind: 'llm-pretrain', gpuShare: 1, presetId: 'deepseek-v3',
       model: presetModel('deepseek-v3', 4096),
@@ -193,7 +190,7 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     }),
   },
   {
-    key: 'finetune-llama3.1-70b', label: 'Fine-tuning — Llama 3.1 70B', labelKey: 'workload.tpl.finetune70b', presetId: 'llama3.1-70b',
+    key: 'finetune-llama3.1-70b', label: 'Fine-tuning — Llama 3.1 70B', presetId: 'llama3.1-70b',
     make: () => ({
       id: uid('wl'), name: 'Fine-tuning — Llama 3.1 70B', kind: 'llm-finetune', gpuShare: 0.1, presetId: 'llama3.1-70b',
       model: presetModel('llama3.1-70b', 8192),
@@ -202,7 +199,7 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     }),
   },
   {
-    key: 'inference-deepseek-r1', label: 'Inference — DeepSeek-R1 671B (MoE)', labelKey: 'workload.tpl.inferDsr1', presetId: 'deepseek-r1',
+    key: 'inference-deepseek-r1', label: 'Inference — DeepSeek-R1 671B (MoE)', presetId: 'deepseek-r1',
     make: () => ({
       id: uid('wl'), name: 'MoE Inference — DeepSeek-R1 671B', kind: 'llm-inference', gpuShare: 0.25, presetId: 'deepseek-r1',
       model: presetModel('deepseek-r1', 32768),
@@ -216,7 +213,7 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     }),
   },
   {
-    key: 'inference-gpt-oss-120b', label: 'Inference — gpt-oss-120b (MoE)', labelKey: 'workload.tpl.inferGptOss', presetId: 'gpt-oss-120b',
+    key: 'inference-gpt-oss-120b', label: 'Inference — gpt-oss-120b (MoE)', presetId: 'gpt-oss-120b',
     make: () => ({
       id: uid('wl'), name: 'MoE Inference — gpt-oss-120b', kind: 'llm-inference', gpuShare: 0.1, presetId: 'gpt-oss-120b',
       model: presetModel('gpt-oss-120b', 8192),
@@ -226,7 +223,7 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     }),
   },
   {
-    key: 'inference-qwen3-235b', label: 'Inference — Qwen3 235B-A22B (MoE)', labelKey: 'workload.tpl.inferQwen3', presetId: 'qwen3-235b-a22b',
+    key: 'inference-qwen3-235b', label: 'Inference — Qwen3 235B-A22B (MoE)', presetId: 'qwen3-235b-a22b',
     make: () => ({
       id: uid('wl'), name: 'MoE Inference — Qwen3 235B-A22B', kind: 'llm-inference', gpuShare: 0.1, presetId: 'qwen3-235b-a22b',
       model: presetModel('qwen3-235b-a22b', 32768),
@@ -240,7 +237,7 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     }),
   },
   {
-    key: 'inference-llama3.1-70b', label: 'Chat inference — Llama 3.1 70B (dense)', labelKey: 'workload.tpl.infer70b', presetId: 'llama3.1-70b',
+    key: 'inference-llama3.1-70b', label: 'Chat inference — Llama 3.1 70B (dense)', presetId: 'llama3.1-70b',
     make: () => ({
       id: uid('wl'), name: 'Chat Inference — Llama 3.1 70B', kind: 'llm-inference', gpuShare: 0.1, presetId: 'llama3.1-70b',
       model: presetModel('llama3.1-70b', 16384),
@@ -261,8 +258,6 @@ const generatedInferenceTemplates: WorkloadTemplate[] = MODEL_PRESETS
     return {
       key: `inference-${p.id}`,
       label: `Inference — ${p.name}`,
-      labelKey: 'workload.tpl.inferGeneric',
-      labelParams: { name: p.name },
       presetId: p.id,
       make: (): WorkloadBlueprint => ({
         id: uid('wl'), name: `Inference — ${p.name}`, kind: 'llm-inference', gpuShare: 0.1, presetId: p.id,

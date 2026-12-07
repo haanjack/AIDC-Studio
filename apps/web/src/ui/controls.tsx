@@ -1,19 +1,26 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Issue, Severity, SpecSource } from '@aidc/core';
 import { Icon } from './icons.tsx';
 import { useIssueText, useT } from '../i18n/index.ts';
 import { isCoolingPlacementIssue, openCoolingPlacement } from '../app/coolingNav.ts';
 
-export function Section({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/** Heading level the next nested Section uses. The panel title is an h2 under the workspace's hidden h1, so a top-level section is an h3 like a card title, and no level is skipped. */
+const SectionLevel = createContext(2);
+
+export function Section({ title, actions, children, id }: { title: ReactNode; actions?: ReactNode; children: ReactNode; id?: string }) {
+  const level = Math.min(useContext(SectionLevel) + 1, 6);
+  const Heading = `h${level}` as 'h2';
   return (
-    <div className="section">
-      <div className="section-title">
-        <span>{title}</span>
-        <span className="line" />
-        {actions}
+    <SectionLevel.Provider value={level}>
+      <div className="section" id={id} tabIndex={id ? -1 : undefined}>
+        <div className="section-title">
+          <Heading className="section-heading">{title}</Heading>
+          <span className="line" aria-hidden="true" />
+          {actions}
+        </div>
+        {children}
       </div>
-      {children}
-    </div>
+    </SectionLevel.Provider>
   );
 }
 
@@ -35,7 +42,7 @@ export function SearchField({ label, placeholder, value, onChange, guideRegion }
         e.stopPropagation();
         clear();
       }} />
-    {value && <button type="button" className="btn sm" data-ro-allow onClick={clear}>{t('ui.search.clear')}</button>}
+    {value && <button type="button" className="btn" data-ro-allow onClick={clear}>{t('ui.search.clear')}</button>}
   </div>;
 }
 

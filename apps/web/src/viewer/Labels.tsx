@@ -130,11 +130,11 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
               refs.current[i] = el;
             }}
             style={{
-              background: 'rgba(10,14,18,0.78)',
+              background: 'var(--floating-bg)',
               borderLeft: `3px solid ${l.key.startsWith('crah') ? '#5fc3e8' : '#4fb477'}`,
-              color: '#e6edf3',
+              color: 'var(--text-primary)',
               padding: '4px 8px',
-              borderRadius: 4,
+              borderRadius: 'var(--radius-sm)',
               font: '600 13px/1.25 system-ui, sans-serif',
               whiteSpace: 'nowrap',
               letterSpacing: 0.2,
@@ -152,7 +152,10 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
         );
       })}
       <Html position={planToThree(0.2, -0.6, 0.05)} zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
-        <div style={{ color: '#9be15d', font: '600 14px system-ui, sans-serif', whiteSpace: 'nowrap', textShadow: '0 1px 3px #000' }}>
+        <div style={{
+          background: 'var(--floating-bg)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)',
+          padding: '4px 8px', font: '600 14px var(--font)', whiteSpace: 'nowrap',
+        }}>
           {hall.name} · {hall.width.toFixed(1)} × {hall.depth.toFixed(1)} m
         </div>
       </Html>

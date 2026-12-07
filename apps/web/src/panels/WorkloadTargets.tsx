@@ -31,16 +31,16 @@ export function WorkloadTargets({ inference, result }: { inference: Inference; r
   const overall = workloadTargetStatus(inference, result);
   return <>
     <p className="workload-target-verdict"><StatusLabel severity={overall === 'met' ? 'good' : overall === 'missed' || overall === 'unverified' || overall === 'evidenceUnverified' ? 'warning' : 'info'}>{t(`workload.sim.overall.${overall}`)}</StatusLabel></p>
-    <table className="workload-targets" aria-label={t('workload.sim.targets')} data-workload-targets>
-      <thead><tr><th scope="col">{t('workload.sim.metric')}</th><th scope="col">{t('workload.sim.target')}</th><th scope="col">{t('workload.sim.estimated')}</th><th scope="col">{t('workload.sim.status')}</th></tr></thead>
+    <table className="data workload-targets" aria-label={t('workload.sim.targets')} data-workload-targets>
+      <thead><tr><th scope="col">{t('workload.sim.metric')}</th><th scope="col" className="num">{t('workload.sim.target')}</th><th scope="col" className="num">{t('workload.sim.estimated')}</th><th scope="col">{t('workload.sim.status')}</th></tr></thead>
       <tbody>{targetRows(inference, result).map(({ id, expected, actual, unit, minimum }) => {
         const estimate = targetStatus(expected, actual, minimum);
         const status = result.inferenceXEvidence && !minimum && estimate !== 'unavailable' ? 'latencyEstimate' : estimate;
         const format = (value: number) => Number.isInteger(value) ? fmtInt(value) : fmt2(value);
         return <tr key={id}>
           <th scope="row">{t(`workload.sim.${id}`)}</th>
-          <td>{format(expected)} {unit}</td>
-          <td>{status !== 'unavailable' && actual != null ? `${format(actual)} ${unit}` : '–'}</td>
+          <td className="num">{format(expected)} {unit}</td>
+          <td className="num">{status !== 'unavailable' && actual != null ? `${format(actual)} ${unit}` : '–'}</td>
           <td><StatusLabel severity={status === 'met' ? 'good' : status === 'missed' ? 'warning' : 'info'}>{t(`workload.sim.${status}`)}</StatusLabel></td>
         </tr>;
       })}</tbody>
