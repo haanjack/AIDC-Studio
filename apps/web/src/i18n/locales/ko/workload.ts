@@ -828,7 +828,7 @@ const workload: Record<string, string> = {
   'workload.rehearsal.topologyQueue': '풀에 GPU가 남아 있습니다. 대기 중인 복제본에는 한 배치 그룹에 더 많은 GPU가 필요합니다.',
   'workload.rehearsal.capacityQueue': '남은 GPU 수로는 대기 중인 복제본을 하나 더 배치할 수 없습니다.',
   'workload.rehearsal.stageTotals': '디코드 {decode}개 · 프리필 {prefill}개 배치',
-  'workload.rehearsal.hall': '상면',
+  'workload.rehearsal.hall': '홀',
   'workload.rehearsal.map': '상면의 워크로드 배치',
   'workload.rehearsal.plan': '2D 평면',
   'workload.rehearsal.volume': '3D 보기',

@@ -77,7 +77,7 @@ const shell: Record<string, string> = {
   'shell.home.trash': '최근 삭제…',
   'shell.home.browser': '브라우저 보관함…',
   'shell.home.card.empty': '빈 사이트',
-  "shell.home.card.emptyHint": "장비가 없는 상면 1개. 이름과 치수를 지정하고 배치안을 구성합니다.",
+  "shell.home.card.emptyHint": "장비가 없는 홀 1개. 이름과 치수를 지정하고 배치안을 구성합니다.",
   "shell.home.card.reference": "예시 프로젝트",
   "shell.home.card.referenceHint": "공개 클러스터 설계에서 장비와 규모를 골라 프로젝트를 만듭니다.",
   'shell.home.card.nvidia': 'GB300 NVL72 cluster',

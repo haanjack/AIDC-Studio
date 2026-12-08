@@ -2,7 +2,8 @@
 // and the web UI (inline validation), id slugs, "copy" / "restored" names and the empty-site template.
 // Pure except createEmptyProject (which runs the reference generator once for its hall defaults).
 import { SHOWCASE_NAME } from '../layout/samples/showcase.ts';
-import type { Project } from '../model/types.ts';
+import { defaultHallName } from '../layout/halls.ts';
+import type { Locale, Project } from '../model/types.ts';
 import { createReferenceProject, NEUTRAL_REFERENCE_NAME } from '../layout/reference.ts';
 import { VENDOR_SAMPLE_NAMES } from '../layout/samples/index.ts';
 import { DEFAULT_TEMPLATE_ID, LAYOUT_TEMPLATES, standardCorridors, standardTemplatesFor } from '../layout/templates/index.ts';
@@ -126,11 +127,11 @@ export function templateIdForPreset(preset: StandardsPresetId): string {
  * with the reference hall defaults (size, heights, floor loading, budgets, layout policy, door + egress keep-outs).
  * No equipment, containments, trays, busways, clusters, schedule waves or thermal snapshots — generate a layout in
  * the Layout panel afterwards. `preset` sets the confirmed standards profile (default `orv3-hpr-liquid`, DO-1), the hall's
- * standard template and the aisle minimums of its facility pre-check basis.
+ * standard template and the aisle minimums of its facility pre-check basis. `locale` sets the language of the first hall's default name.
  */
-export function createEmptyProject(opts: { name?: string; gpuRackCatalogId?: string; preset?: StandardsPresetId } = {}): Project {
+export function createEmptyProject(opts: { name?: string; gpuRackCatalogId?: string; preset?: StandardsPresetId; locale?: Locale } = {}): Project {
   const ref = createReferenceProject({ gpuRackCatalogId: opts.gpuRackCatalogId }).project;
-  const hall = { ...structuredClone(ref.halls[0]), name: 'Hall 1' };
+  const hall = { ...structuredClone(ref.halls[0]), name: defaultHallName(opts.locale) };
   const preset = opts.preset ?? DEFAULT_NEW_PROJECT_PRESET;
   const standards = standardsPreset(preset);
   if (hall.layoutPolicy) hall.layoutPolicy = { ...hall.layoutPolicy, templateId: templateIdForPreset(preset), corridors: standardCorridors(standards.facilityPrecheck) };

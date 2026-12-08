@@ -65,4 +65,16 @@ describe('glossary integrity', () => {
     expect(searchTerms('rail', 'en').map((t) => t.id)).toContain('rail-optimized');
     expect(searchTerms('레일', 'ko').map((t) => t.id)).toContain('rail-optimized');
   });
+
+  it('a data hall is a space and 상면 is its floor: both resolve, and an exact name is listed first', () => {
+    expect(findTermByAlias('data hall')?.id).toBe('data-hall');
+    expect(findTermByAlias('데이터 홀')?.id).toBe('data-hall');
+    expect(findTermByAlias('상면')?.id).toBe('white-space');
+    expect(findTermByAlias('화이트 스페이스')?.id).toBe('white-space');
+    expect(termShort('data-hall', 'ko')).toContain('공간');
+    expect(termShort('white-space', 'ko')).toContain('데이터 홀의 바닥');
+    expect(searchTerms('데이터 홀', 'ko')[0].id).toBe('data-hall');
+    expect(searchTerms('상면', 'ko')[0].id).toBe('white-space');
+    expect(searchTerms('rail', 'en').map((t) => t.id)).toContain('rail-optimized');
+  });
 });

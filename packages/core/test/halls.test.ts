@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addHall, analyzeProject, createNvidiaReferenceProject, duplicateHall, hallRemovalSummary, nextHallName, removeHall, renameHall, type Project,
+  addHall, analyzeProject, createEmptyProject, createNvidiaReferenceProject, defaultHallName, duplicateHall, hallRemovalSummary, nextHallName, removeHall, renameHall, type Project,
 } from '../src/index.ts';
 
 const ref = () => structuredClone(createNvidiaReferenceProject().project);
@@ -68,6 +68,24 @@ describe('halls.ts — add / rename / duplicate / remove', () => {
     expect(nextHallName({ ...p, halls: [{ ...first, name: 'Example Hall 1' }] })).toBe('Hall 1');
     expect(nextHallName({ ...p, halls: [{ ...first, name: 'Hall 1' }, { ...first, id: 'hall-3', name: 'Hall 3' }] })).toBe('Hall 2');
     expect(nextHallName({ ...p, halls: [{ ...first, name: '상면 1' }] })).toBe('상면 2');
+    expect(nextHallName({ ...p, halls: [{ ...first, name: '홀 1' }] })).toBe('홀 2');
+  });
+
+  it('generates a default name in the UI language when no numbered hall sets the sequence', () => {
+    const p = ref(), first = p.halls[0];
+    const unnumbered = { ...p, halls: [{ ...first, name: 'Example Hall 1' }] };
+    expect(nextHallName(unnumbered, 'ko')).toBe('홀 1');
+    expect(nextHallName(unnumbered)).toBe('Hall 1');
+    // an existing numbered sequence keeps its own language
+    expect(nextHallName({ ...p, halls: [{ ...first, name: 'Hall 1' }] }, 'ko')).toBe('Hall 2');
+    expect(nextHallName({ ...p, halls: [{ ...first, name: '상면 1' }] }, 'en')).toBe('상면 2');
+    // the same default through the hall lifecycle helpers and the empty-site template
+    expect(addHall(unnumbered, { locale: 'ko' }).project.halls.at(-1)?.name).toBe('홀 1');
+    expect(addHall(unnumbered).project.halls.at(-1)?.name).toBe('Hall 1');
+    expect(duplicateHall(unnumbered, first.id, { locale: 'ko' }).project.halls.at(-1)?.name).toBe('홀 1');
+    expect(createEmptyProject().halls[0].name).toBe('Hall 1');
+    expect(createEmptyProject({ locale: 'ko' }).halls[0].name).toBe('홀 1');
+    expect(defaultHallName('ko', 3)).toBe('홀 3');
   });
 
   it('renames linked space metadata without changing ids, geometry or equipment references', () => {

@@ -320,7 +320,7 @@ const cooling: Record<string, string> = {
   'cooling.cduLayout.failed': '수배관 검증 실패',
   'cooling.cduLayout.resultBasis': 'CDU 단일 전환 {n}건. 랙 요구 유량 {flow} L/min. 최원단은 가장 가까운 가동 CDU까지의 공급 경로가 가장 긴 랙입니다.',
   'cooling.sections.domain': '계산 범위',
-  'cooling.sections.hall': '상면 전체',
+  'cooling.sections.hall': '홀 전체',
   'cooling.sections.hotAisle': '열복도',
   'cooling.sections.coldAisle': '냉복도',
   'cooling.sections.localBoundary': '복도 주변 3 m까지 계산합니다. 잘린 경계에 따라 기류 조건이 달라지며 범위 안에 CRAH가 없으면 가상 공급·환수를 사용합니다.',

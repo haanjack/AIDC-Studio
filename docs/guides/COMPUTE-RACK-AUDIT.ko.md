@@ -10,7 +10,7 @@
 - 범용 HGX B200 공랭 랙의 설명에 있던 10U 서버가 미리보기와 3D에서 8U로 표시됐다. 네 서버를 각각 10U로 맞췄다. 다른 범용 HGX 랙도 서버 규격과 랙 조합의 근거를 구분했다. [Supermicro HGX B200 공랭 섀시 예시](https://www.supermicro.com/datasheet/datasheet_SuperCluster_B200_10U_Air_Cooled.pdf) · [NVIDIA HGX 노드 구성](https://docs.nvidia.com/enterprise-reference-architectures/hgx-ai-factory-h100-h200-b200/latest/appendix-node-configurations.html)
 - Dell XE9785L, HPE XD685, Supermicro AS-4126GS-NMR-LCC의 서버 형식과 지원 가속기를 제품 자료에서 대조했다. 표의 랙당 대수는 프로그램에서 시험한 구성이다. [Dell XE9785L](https://www.dell.com/support/manuals/en-pk/poweredge-xe9785l/pexe9785l_ism_pub/system-weight?guid=d9185761-d5b3-4e2e-9c75-8cca024fa9a9&lang=en-us) · [HPE XD685](https://www.hpe.com/us/en/collaterals/collateral.a00073553enw.html) · [Supermicro AS-4126GS-NMR-LCC](https://www.supermicro.com/en/products/system/gpu/4u/as-4126gs-nmr-lcc)
 
-**스위치 배치**에서 **레퍼런스 아키텍처**는 새 상면과 현재 GPU 예제의 기본값이다. 랙 자료에 정의된 관리 장착 위치를 사용하고 스케일아웃 패브릭은 선택한 구성의 리프와 스파인을 사용한다. **전용 스위치 랙**은 액세스·관리 스위치를 컴퓨트 랙 밖으로 옮기는 선택지다. 사용자가 레퍼런스와 다른 스위치를 선택하거나 기존 프로젝트에 저장된 배치를 불러오는 경우에도 해당 설정으로 계산할 수 있다.
+**스위치 배치**에서 **레퍼런스 아키텍처**는 새 홀과 현재 GPU 예제의 기본값이다. 랙 자료에 정의된 관리 장착 위치를 사용하고 스케일아웃 패브릭은 선택한 구성의 리프와 스파인을 사용한다. **전용 스위치 랙**은 액세스·관리 스위치를 컴퓨트 랙 밖으로 옮기는 선택지다. 사용자가 레퍼런스와 다른 스위치를 선택하거나 기존 프로젝트에 저장된 배치를 불러오는 경우에도 해당 설정으로 계산할 수 있다.
 
 Helios의 6,912, 31,104, 129,024 GPU 예제도 각각 계산했다. 모델이 생성한 컴퓨트 랙 수는 96, 432, 1,792대였고 상단 관리 스위치 수가 각 랙 수와 일치했다. 배치되지 않은 스위치는 0대였다.
 

@@ -4,7 +4,7 @@ const layout: Record<string, string> = {
   "layout.review.installedArea": "홀 치수",
   "layout.review.aislesAndRows": "통로·열 상세",
   "layout.review.wavesAndClearance": "설치 순서·여유 거리",
-  "layout.review.servicesAndBudget": "서비스 장비·상면 예산",
+  "layout.review.servicesAndBudget": "서비스 장비·홀 예산",
   'layout.review.rowGeometry': '열 {rows}개 × 열당 {racks}랙',
   'layout.review.noCdu': '이 배치 설정에는 CDU가 필요하지 않습니다.',
   'layout.review.itCapacity': 'IT 수용 용량 {power}',

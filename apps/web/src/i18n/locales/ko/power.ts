@@ -100,7 +100,7 @@ const power: Record<string, string> = {
   'power.infra.row.rpp': 'RPP/버스웨이',
   'power.infra.hint': '부하율 = 필요 / 설치 용량 (이중화 포함). RPP는 Pod 내 최대 부하율(A/B 한쪽 장애 시).',
 
-  'power.utility.title': '수전 · 상면별 전력',
+  'power.utility.title': '수전 · 홀별 전력',
   'power.utility.reqAvail': '수전 필요 / 가용',
 
   'power.oneline.title': '단선 결선도 (One-line)',

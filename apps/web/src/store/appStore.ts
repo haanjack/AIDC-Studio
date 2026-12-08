@@ -7,7 +7,7 @@ import {
   type ProjectLock, type ProjectVersion, type ProjectTemplateId, type GpuExampleId,
 } from '@aidc/core';
 import { detectUiLocale, type UiLocale } from '../i18n/locale.ts';
-import { t as tUi } from '../i18n/index.ts';
+import { currentUiLocale, t as tUi } from '../i18n/index.ts';
 import type { PowerScenario } from '@aidc/core';
 import { normalizeLoadedProject, upgradeProject } from '@aidc/core';
 import { hallThermalDrop, hallThermalRestore, withHallThermal } from './hallThermalUndo.ts';
@@ -1281,7 +1281,7 @@ export const useApp = create<AppState>((set, get) => ({
   addHall(opts) {
     let id: string | null = null;
     const ok = get().update((d) => {
-      const r = addHallToProject(d, opts);
+      const r = addHallToProject(d, { locale: currentUiLocale(), ...opts });
       id = r.hallId;
       Object.assign(d, r.project);
     });
@@ -1298,7 +1298,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (!get().project.halls.some((h) => h.id === id)) return null;
     let nid: string | null = null;
     const ok = get().update((d) => {
-      const r = duplicateHallInProject(d, id, { withLayout });
+      const r = duplicateHallInProject(d, id, { withLayout, locale: currentUiLocale() });
       nid = r.hallId;
       Object.assign(d, r.project);
     });

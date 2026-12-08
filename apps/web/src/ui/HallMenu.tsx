@@ -176,7 +176,9 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
   const project = useApp((s) => s.project);
   const addHall = useApp((s) => s.addHall);
   const notify = useApp((s) => s.notify);
-  const preview = useMemo(() => makeHall(project), [project]);
+  // a default hall name is generated in the UI language
+  const locale = useApp((s) => s.uiLocale);
+  const preview = useMemo(() => makeHall(project, { locale }), [project, locale]);
   const [name, setName] = useState(preview.name);
   const [w, setW] = useState(preview.width);
   const [d, setD] = useState(preview.depth);

@@ -1,7 +1,7 @@
 // Data-hall lifecycle helpers (v2 2차 follow-up "halls"): add / rename / duplicate / remove a hall and keep every project-level
 // reference to it consistent (equipment, containments, trays, busways, reservations, services zones, clusters, schedule waves).
 // Pure: every function returns a new Project and never mutates its input.
-import type { Hall, Id, Project } from '../model/types.ts';
+import type { Hall, Id, Locale, Project } from '../model/types.ts';
 
 /** gap between halls placed side by side (m). backlog T1a (qa-autosize v2 2차 §3.3): was 12 m, sized for one 4.5–7.4 m room per facing wall;
  *  a hall whose row-end walls carry the cooling puts rooms A and B side by side on a wall parallel to the rows, each on half the wall and
@@ -11,14 +11,25 @@ export const HALL_GAP_M = 20;
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/** Next unused numbered name; retain a letter sequence for existing letter-named halls. */
-export function nextHallName(project: Project): string {
+/** Numbered names whose sequence continues ("Hall 2" after "Hall 1"): the English default and the Korean defaults (current and legacy). */
+const NUMBERED_HALL_NAME = /^(Hall |상면 |홀 )(\d+)$/i;
+/** Prefix of a default hall name when the project has no numbered hall to continue from — in the user's language. */
+const DEFAULT_HALL_NAME_PREFIX: Record<Locale, string> = { en: 'Hall ', ko: '홀 ' };
+
+/** Default name for a hall in the given language: "Hall 1" or "홀 1". */
+export function defaultHallName(locale: Locale = 'en', n = 1): string {
+  return `${DEFAULT_HALL_NAME_PREFIX[locale]}${n}`;
+}
+
+/** Next unused numbered name in the user's language; retain a letter sequence for existing letter-named halls. */
+export function nextHallName(project: Project, locale: Locale = 'en'): string {
   // "Data Hall B (Phase 2)" uses letter B too: an optional parenthetical / dash suffix after the letter is ignored
   const re = /^(.*?\s|)([A-Z])(?:\s*[(\-–—].*)?$/;
   const parsed = project.halls.map((h) => re.exec(h.name.trim())).filter((m): m is RegExpExecArray => !!m);
   if (!parsed.length) {
-    const numbered = project.halls.map(h => /^(Hall |상면 )(\d+)$/i.exec(h.name.trim())).find(Boolean);
-    const prefix = numbered?.[1] ?? 'Hall ';
+    // an existing numbered hall sets the language of the sequence; only a project without one starts in the user's language
+    const numbered = project.halls.map(h => NUMBERED_HALL_NAME.exec(h.name.trim())).find(Boolean);
+    const prefix = numbered?.[1] ?? DEFAULT_HALL_NAME_PREFIX[locale];
     const used = new Set(project.halls.map(h => h.name.trim().toLowerCase()));
     let n = 1;
     while (used.has(`${prefix}${n}`.toLowerCase())) n++;
@@ -56,6 +67,8 @@ export function nextHallOrigin(project: Project): { x: number; y: number } {
 
 export interface NewHallOptions {
   name?: string;
+  /** Language of the generated default name when `name` is empty (default: English). */
+  locale?: Locale;
   width?: number;
   depth?: number;
   clearHeight?: number;
@@ -64,7 +77,7 @@ export interface NewHallOptions {
 /** An empty hall shaped like the first hall (size, heights, tile size, budgets, layout policy) — no keep-outs, no equipment. */
 export function makeHall(project: Project, opts: NewHallOptions = {}): Hall {
   const tpl = project.halls[0];
-  const name = opts.name?.trim() || nextHallName(project);
+  const name = opts.name?.trim() || nextHallName(project, opts.locale);
   const base: Hall = tpl
     ? structuredClone(tpl)
     : {
@@ -99,10 +112,10 @@ export function renameHall(project: Project, hallId: Id, name: string): Project 
  * Copy a hall beside the others. `withLayout` also copies its equipment, containments, trays, busways, reservations and services zone
  * (new ids; pods and rows get the new hall id as suffix and join the same schedule waves as their source pods).
  */
-export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?: boolean; name?: string } = {}): { project: Project; hallId: Id } {
+export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?: boolean; name?: string; locale?: Locale } = {}): { project: Project; hallId: Id } {
   const src = project.halls.find((h) => h.id === hallId);
   if (!src) return { project, hallId };
-  const name = opts.name?.trim() || nextHallName(project);
+  const name = opts.name?.trim() || nextHallName(project, opts.locale);
   const id = nextHallId(project, name);
   const hall: Hall = { ...structuredClone(src), id, name, origin: nextHallOrigin(project) };
   const out: Project = { ...project, halls: [...project.halls, hall] };

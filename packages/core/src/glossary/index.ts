@@ -63,15 +63,24 @@ export function termsByDomain(domain: GlossaryDomain): GlossaryTerm[] {
   return GLOSSARY.filter((t) => (t.domain ?? 'general') === domain);
 }
 
-/** Simple substring search over term / short / aliases in one locale (for the help drawer search box). */
+/** Simple substring search over term / short / aliases in one locale (for the help drawer search box).
+ *  The term a query names exactly (term or alias) is listed first, then terms whose name starts with the query, then the
+ *  rest in glossary order — so searching "상면" or "데이터 홀" opens on their own definitions. */
 export function searchTerms(query: string, locale: Locale = 'en'): GlossaryTerm[] {
   const q = query.trim().toLowerCase();
   if (!q) return GLOSSARY;
-  return GLOSSARY.filter((t) =>
-    t.id.includes(q)
-    || t.term[locale].toLowerCase().includes(q)
-    || t.term.en.toLowerCase().includes(q)
-    || t.short[locale].toLowerCase().includes(q)
-    || (t.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
-  );
+  const rank = (t: GlossaryTerm): number => {
+    const names = [t.term[locale], t.term.en, ...(t.aliases ?? [])].map((name) => name.toLowerCase());
+    if (names.includes(q)) return 0;
+    return names.some((name) => name.startsWith(q)) ? 1 : 2;
+  };
+  return GLOSSARY
+    .filter((t) =>
+      t.id.includes(q)
+      || t.term[locale].toLowerCase().includes(q)
+      || t.term.en.toLowerCase().includes(q)
+      || t.short[locale].toLowerCase().includes(q)
+      || (t.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
+    )
+    .sort((a, b) => rank(a) - rank(b));
 }
