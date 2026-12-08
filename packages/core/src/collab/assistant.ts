@@ -183,7 +183,9 @@ export function offlineAnswer(question: string, locale: Locale, page?: string): 
   }
   const top = hits[0].score;
   const picked = hits.filter((h, i) => i === 0 || h.score >= top * 0.45).slice(0, 3);
-  const lines: string[] = [loc === 'ko' ? '_LLM 없이 용어집·도움말 검색으로 답합니다._' : '_Answered from the glossary and help without an LLM._', ''];
+  // Emphasis is marked with asterisks: the app's markdown renderer italicises `*…*` and leaves underscores as written
+  // (identifiers such as `project.locale` keep them).
+  const lines: string[] = [loc === 'ko' ? '*LLM 없이 용어집·도움말 검색으로 답합니다.*' : '*Answered from the glossary and help without an LLM.*', ''];
   for (const h of picked) {
     labels[h.doc.id] = h.doc.title;
     if (h.doc.id.startsWith('term:')) {
