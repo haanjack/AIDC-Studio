@@ -14,7 +14,7 @@ The walkthrough stays in one practice hall from layout review to results and exp
 
 1. In **Site and spaces**, confirm the hall dimensions, clear height and IT power budget. Climate and utility settings apply to the project.
 2. Open **Layout → Review plan**. Review installed equipment and the proposed layout separately. If you change racks per row or the pod count, check the new GPU total and any clearance or cable warnings.
-3. Use **Prepare layout preview** to inspect the proposal first. Select **Apply proposal** to update the design.
+3. Select **Calculate layout proposal**, then **Preview in 3D** to inspect it first. Select **Apply proposal** to update the design, or **Discard proposal** to keep the original.
 4. Open **3D view → Show with 2D**. Select a rack on the plan to locate the same equipment in 3D and open its inspector. Use **Back** to return to the editor.
 
 [Linked plan and 3D view](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-layout-en.jpg)

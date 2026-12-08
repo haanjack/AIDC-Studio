@@ -263,7 +263,7 @@ const shell: Record<string, string> = {
   'shell.tutorial.project.check': '개요에서 컴퓨트 랙 2대와 GPU 128개를 확인하세요.',
   'shell.tutorial.layout.title': '랙 구성과 상면 배치 살펴보기',
   'shell.tutorial.layout.first': '컴퓨트 구성에서 랙당 서버 수를 확인하세요. 장비 배치에서 현재 선택된 데이터 홀과 설치된 랙을 살펴보세요.',
-  'shell.tutorial.layout.second': '배치안 미리보기 준비를 누른 뒤 3D에서 살펴보세요. 유지할 배치안은 적용하고, 기존 배치를 유지하려면 미리보기를 폐기하세요.',
+  'shell.tutorial.layout.second': '배치안 계산을 누른 뒤 3D 미리보기로 살펴보세요. 유지할 배치안은 배치안 적용을, 기존 배치를 유지하려면 배치안 폐기를 누르세요.',
   'shell.tutorial.layout.check': '랙 열 사이의 통로와 냉각수 분배 장치(CDU)의 위치를 찾아보세요.',
   'shell.tutorial.view.title': '3D에서 랙 살펴보기',
   'shell.tutorial.view.first': '3D 보기에서 컴퓨트 랙을 선택해 랙에 들어 있는 장비를 살펴보세요.',
