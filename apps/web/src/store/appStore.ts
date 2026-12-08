@@ -370,6 +370,8 @@ function scheduleSave(get: () => AppState) {
 }
 let worker: Worker | null = null;
 let initStarted = false;
+/** How long start-up waits for the first project list; past it the start screen comes up with what it has. */
+const FIRST_PROJECT_LIST_WAIT_MS = 4000;
 let baselineRevision: string | undefined;
 let baselineSync: Promise<void> | undefined;
 
@@ -610,7 +612,13 @@ export const useApp = create<AppState>((set, get) => ({
       }, 15_000);
       set(await serverFeatures());
     }
-    void get().refreshProjects();
+    // The start screen is laid out by what there is to reopen, so the first list is part of starting up. It is read in
+    // parallel with the project to restore (below) and waited for before the screen comes up: read later, every visit of a
+    // returning user would come up as a first run and rearrange the moment the list arrived.
+    const firstList = online ? Promise.race([
+      get().refreshProjects(),
+      new Promise<void>((resolve) => setTimeout(resolve, FIRST_PROJECT_LIST_WAIT_MS)),
+    ]) : null;
     void get().loadLibrary();
     let project: Project | null = null;
     const requestedId = invalidLink ? null : linkedId ?? safeLocal(() => localStorage.getItem(LAST_ID_KEY), null);
@@ -642,6 +650,7 @@ export const useApp = create<AppState>((set, get) => ({
       set({ atHome: true, linkedProjectMissing: !!linkedId || !!invalidLink });
       get().runAnalysis();
     }
+    await firstList;
     set({bootStatus:'ready'});
   },
 

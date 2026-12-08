@@ -4,7 +4,7 @@
 // Reached on a first visit and through the brand button; a loaded project stays loaded underneath, so leaving home is instant.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useApp } from '../store/appStore.ts';
-import { useI18n } from '../i18n/index.ts';
+import { formatRelative, useI18n } from '../i18n/index.ts';
 import { useProjectDialog } from './ProjectMenu.tsx';
 import { localProjectOptions } from '../app/projectDrafts.ts';
 import { matchesShortcut } from '../app/shortcuts.ts';
@@ -22,7 +22,7 @@ const RECENT_WHEN_MANY = 5;
 const ALL_STEP = 50;
 
 export function HomeScreen() {
-  const { t, date, num } = useI18n();
+  const { t, date, num, locale } = useI18n();
   const projects = useApp((s) => s.projects);
   const browserProjects = useApp((s) => s.browserProjects);
   const online = useApp((s) => s.serverOnline);
@@ -105,11 +105,20 @@ export function HomeScreen() {
     [...(list.current?.querySelectorAll<HTMLButtonElement>('[data-home-recent]') ?? [])].find((button) => button.dataset.homeRecent === id)?.focus();
   };
 
+  // A row says how long ago its project was saved, and that reading goes stale: it is taken again every minute.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // The exact time stays with the row for assistive technology and for the pointer; the eye reads "how long ago".
   const when = (iso?: string) => (iso ? date(iso) : '');
+  const ago = (iso?: string) => (iso ? formatRelative(locale, iso, now) : '');
   // Counts an engineer scans a row for; each part is left out when the project carries nothing for it.
   const hintOf = (p: ProjectListItem) => {
     const parts = [t('project.unit.halls', { n: p.halls ?? 0 })];
-    if (p.gpus) parts.push(t('project.unit.accelerators', { n: p.gpus }));
+    if (p.gpus) parts.push(t('project.unit.accelerators', { n: num(p.gpus) }));
     if (p.itBudgetKW) parts.push(p.itBudgetKW >= 1000
       ? t('project.unit.itLimitMW', { v: num(p.itBudgetKW / 1000, p.itBudgetKW % 1000 ? 1 : 0) })
       : t('project.unit.itLimitKW', { v: num(p.itBudgetKW) }));
@@ -133,7 +142,7 @@ export function HomeScreen() {
             <strong>{p.name}{fromBrowser && <span className="badge home-badge">{browserKindLabel(p.id)}</span>}</strong>
             <span className="hint" aria-hidden="true">{hint}</span>
           </span>
-          <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt} aria-hidden="true">{savedOn}</time>
+          <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt} title={savedOn} aria-hidden="true">{ago(p.savedAt ?? p.updatedAt)}</time>
           <Icon name="chevron" size={16} className="home-card-arrow" />
         </button>
       </li>

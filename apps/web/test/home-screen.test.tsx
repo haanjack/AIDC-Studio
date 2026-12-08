@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
+import { formatDate } from '../src/i18n/index.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
 import { useProjectDialog } from '../src/ui/ProjectMenu.tsx';
 import { api } from '../src/app/api.ts';
@@ -188,10 +189,15 @@ describe('home hall plan', () => {
 
   it('a first run shows the example hall that sits under the start screen, and says it is an example', async () => {
     const { container } = render(<HomeScreen />);
-    expect(container.querySelector('[data-home-plan]')).toBeNull();          // built after the first paint
+    // The frame is part of the first paint, so the column beside it keeps its place; the plan fills the frame after it.
+    const frame = container.querySelector<HTMLElement>('.home-plan');
+    expect(frame).not.toBeNull();
+    expect(frame!.dataset.homePlanState).toBe('loading');
+    expect(frame!.querySelector('svg')).toBeNull();
     await settle();
     const plan = container.querySelector<HTMLElement>('[data-home-plan="example"]');
     expect(plan).not.toBeNull();
+    expect(plan!.dataset.homePlanState).toBe('drawn');
     expect(plan!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
     expect(plan!.querySelector('svg')?.getAttribute('role')).toBe('img');
     expect(plan!.querySelector('figcaption')?.textContent).toMatch(/^Example design — hall plan · /);
@@ -210,5 +216,29 @@ describe('home hall plan', () => {
     expect(plan).not.toBeNull();
     expect(plan!.querySelector('figcaption')?.textContent).toMatch(/^Browser only · /);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('a project at the top of the list that cannot be read leaves no empty frame beside the list', async () => {
+    useApp.setState({ projects: [item(1)] });
+    const { container } = render(<HomeScreen />);
+    expect(container.querySelector('.home-plan')).not.toBeNull();             // waiting to be read
+    await settle();
+    expect(container.querySelector('.home-plan')).toBeNull();
+  });
+});
+
+describe('home rows', () => {
+  it('counts accelerators in thousands, and says how long ago the project was saved with the exact time on the row', () => {
+    const savedAt = new Date(Date.now() - 3 * 60_000).toISOString();
+    useApp.setState({ projects: [{ ...item(1), gpus: 6912, savedAt }] });
+    const { container } = render(<HomeScreen />);
+    const row = rows(container)[0];
+    const exact = formatDate('en', savedAt);
+    expect(row.querySelector('.hint')?.textContent).toContain('6,912 accelerators');
+    const time = row.querySelector('time')!;
+    expect(time.textContent).toBe('3 minutes ago');
+    expect(time.getAttribute('title')).toBe(exact);
+    // assistive technology does not hover: the exact time stays in the row's name
+    expect(row.getAttribute('aria-label')).toContain(exact);
   });
 });

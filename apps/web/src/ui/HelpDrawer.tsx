@@ -75,6 +75,7 @@ export function HelpButton() {
 
 export function HelpDrawer({ page }: { page: PageId }) {
   const s = useHelp();
+  const atHome = useApp((state) => state.atHome);
   const { t, locale } = useI18n();
   const [manualPosition, setManualPosition] = useState<ManualPosition>({ section: 'workflow', step: 0 });
   const [tutorialStep, setTutorialStep] = useState(0);
@@ -108,23 +109,26 @@ export function HelpDrawer({ page }: { page: PageId }) {
     };
   }, [s.open]);
   if (!s.open) return null;
+  // The page help describes the workspace page on screen, and the start screen is not one: there the tab waits for a
+  // workspace, and a drawer that was opened on it shows the manual instead.
+  const tab = atHome && s.tab === 'page' ? 'manual' : s.tab;
   const help = PAGE_HELP[page];
   return (
-    <aside ref={drawer} className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer data-help-tab={s.tab}>
+    <aside ref={drawer} className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer data-help-tab={tab}>
       <div className="help-head">
         <div className="seg" role="tablist" aria-label={t('shell.help.aria')}>
-          <button role="tab" aria-selected={s.tab === 'tutorial'} className={s.tab === 'tutorial' ? 'on' : ''} onClick={() => s.setTab('tutorial')}>{t('shell.tutorial.title')}</button>
-          <button role="tab" aria-selected={s.tab === 'manual'} className={s.tab === 'manual' ? 'on' : ''} onClick={() => s.setTab('manual')}>{t('shell.help.manual')}</button>
-          <button role="tab" aria-selected={s.tab === 'page'} className={s.tab === 'page' ? 'on' : ''} onClick={() => s.setTab('page')}>{t('shell.help.thisPage')}</button>
-          <button role="tab" aria-selected={s.tab === 'glossary'} className={s.tab === 'glossary' ? 'on' : ''} onClick={() => s.setTab('glossary')}>{t('shell.help.glossary', { n: GLOSSARY.length })}</button>
+          <button role="tab" aria-selected={tab === 'tutorial'} className={tab === 'tutorial' ? 'on' : ''} onClick={() => s.setTab('tutorial')}>{t('shell.tutorial.title')}</button>
+          <button role="tab" aria-selected={tab === 'manual'} className={tab === 'manual' ? 'on' : ''} onClick={() => s.setTab('manual')}>{t('shell.help.manual')}</button>
+          {!atHome && <button role="tab" aria-selected={tab === 'page'} className={tab === 'page' ? 'on' : ''} onClick={() => s.setTab('page')}>{t('shell.help.thisPage')}</button>}
+          <button role="tab" aria-selected={tab === 'glossary'} className={tab === 'glossary' ? 'on' : ''} onClick={() => s.setTab('glossary')}>{t('shell.help.glossary', { n: GLOSSARY.length })}</button>
         </div>
         <button className="btn ghost sm" onClick={s.close} aria-label={t('shell.help.close')}>✕</button>
       </div>
-      <div className="help-body" key={s.tab}>
-        {s.tab === 'tutorial' && <Tutorial step={tutorialStep} onChange={setTutorialStep} onClose={s.close} />}
-        {s.tab === 'manual' && <UserManual locale={locale} position={manualPosition} onChange={setManualPosition} onClose={s.close} />}
-        {s.tab === 'page' && <><PageHelpView help={help} locale={locale} onTerm={(id) => s.openTerm(id)} /><ShortcutBlock page={page} /></>}
-        {s.tab === 'glossary' && (s.termId ? <TermDetail id={s.termId} onBack={() => s.setTermId(null)} onTerm={(id) => s.openTerm(id)} /> : <GlossaryList />)}
+      <div className="help-body" key={tab}>
+        {tab === 'tutorial' && <Tutorial step={tutorialStep} onChange={setTutorialStep} onClose={s.close} />}
+        {tab === 'manual' && <UserManual locale={locale} position={manualPosition} onChange={setManualPosition} onClose={s.close} />}
+        {tab === 'page' && <><PageHelpView help={help} locale={locale} onTerm={(id) => s.openTerm(id)} /><ShortcutBlock page={page} /></>}
+        {tab === 'glossary' && (s.termId ? <TermDetail id={s.termId} onBack={() => s.setTermId(null)} onTerm={(id) => s.openTerm(id)} /> : <GlossaryList />)}
       </div>
     </aside>
   );
