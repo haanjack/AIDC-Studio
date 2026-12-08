@@ -682,11 +682,22 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .term-pop-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .term-pop-foot .grow { flex: 1; }
 .help-drawer {
-  position: fixed; top: 48px; right: 0; bottom: 0; width: 400px; max-width: 90vw; z-index: 90; display: flex; flex-direction: column;
+  position: fixed; top: 48px; right: 0; bottom: 0; width: var(--help-drawer-width, 400px); max-width: 90vw; z-index: 90; display: flex; flex-direction: column;
   background: var(--bg-panel); border-left: 1px solid var(--border); box-shadow: -16px 0 40px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
+/* The drawer's width lives on the app, so the home screen can keep its column clear of it; where the two do not fit (narrow
+   window, zoom) the drawer is a full sheet instead. */
+.app:has(.help-drawer) { --help-drawer-width: 400px; }
+.app:has(.help-drawer[data-help-tab='manual']) { --help-drawer-width: 500px; }
+.app:has(.help-drawer) .home { padding-right: calc(var(--help-drawer-width) + 16px); }
+@media (max-width: 1000px) {
+  .help-drawer { width: 100%; max-width: 100%; }
+  /* A sheet is wider than a reading column: the text stays about 640px wide, centred, instead of running to the edges.
+     (Scoped under the drawer so it wins over the later .help-body padding shorthand.) */
+  [data-help-drawer] .help-body { padding-inline: max(14px, calc((100% - 640px) / 2)); }
+  .app:has(.help-drawer) .home { padding-right: 32px; }
+}
 .help-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.help-drawer[data-help-tab='manual'] { width: 500px; }
 .help-head .seg { flex-wrap: wrap; }
 .help-head .grow { flex: 1; }
 .help-drawer[data-help-drawer] .help-head .seg { display: grid; grid-template-columns: repeat(4, auto); flex: 1; }
@@ -767,8 +778,13 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .diff-table th:first-child, .diff-table td:first-child { text-align: left; }
 .diff-table td.up { color: var(--good); }
 .diff-table td.down { color: var(--critical); }
-.modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--shadow-ink) 55%, transparent); z-index: 130; display: flex; align-items: center; justify-content: center; }
-.modal { width: 380px; max-width: 92vw; background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 16px; box-shadow: 0 20px 50px color-mix(in srgb, var(--shadow-ink) 60%, transparent); display: flex; flex-direction: column; gap: 10px; }
+/* The backdrop is the dialog's scroll area: a dialog taller than the viewport (small laptop, 200% zoom) scrolls instead of being
+   cut, and stays centred while it fits (margin auto on the item, not align-items, so the top edge is never scrolled away). */
+.modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--shadow-ink) 55%, transparent); z-index: 130; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+.modal { width: 380px; min-width: 0; max-width: 100%; margin: auto; background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 16px; box-shadow: 0 20px 50px color-mix(in srgb, var(--shadow-ink) 60%, transparent); display: flex; flex-direction: column; gap: 10px; }
+/* The action row keeps its reach: while the dialog scrolls it pins to the bottom edge, and settles into place at the end.
+   Its background extends into the gap above it, so pinned buttons never sit flush against sliced text. */
+.modal > .row:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--bg-panel); margin-top: -10px; padding-top: 10px; }
 .modal h2 { font-size: 15px; margin: 0; }
 /* ── halls lifecycle menu + IP map (v2 2차 follow-up) ── */
 .seg.seg-wrap { display: flex; flex-wrap: wrap; gap: 4px; border: 0; background: transparent; overflow: visible; }
@@ -824,7 +840,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .home-card-copy .hint { font-size: 13.5px; line-height: 1.6; }
 .home-card-icon { color: var(--accent); margin-top: 1px; }
 .home-card-arrow { color: var(--text-muted); margin-top: 3px; flex-shrink: 0; }
-.home-recent { display: flex; flex-direction: column; max-height: min(390px, 43vh); overflow-y: auto; border-top: 1px solid var(--border); }
+.home-recent { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
 .home-recent > button { flex: none; }
 .home-recent-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 16px; align-items: center; gap: 14px; padding: 18px 12px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; cursor: pointer; color: var(--text-primary); text-align: left; }
 .home-recent-item:hover { background: var(--surface-2); }
@@ -851,6 +867,19 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
   .home-project-date { grid-column: 2; white-space: normal; }
   .home-recent-item > .home-card-arrow { grid-column: 3; grid-row: 1 / 3; align-self: center; }
 }
+/* Short viewports (small laptops, 200% zoom): the top bar already carries the brand, so home leads with a one-line title and
+   keeps the start cards in view. */
+@media (max-height: 860px) {
+  .home { padding-top: 24px; }
+  .home-inner { gap: 24px; }
+  .home-hero { padding-bottom: 0; }
+  .home-hero .brand-mark { display: none; }
+  .home-hero > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+  .home h1 { font-size: 24px; }
+  .home-tagline { margin: 0; font-size: 13.5px; }
+  .home-card { min-height: 104px; padding: 18px; gap: 10px; }
+  .home-recent-item { padding-block: 14px; }
+}
 .project-start { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .project-start legend { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; padding: 0; }
 .project-start label { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: start; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: 12.5px; }
@@ -865,6 +894,8 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .project-trash-list li > div { flex: 1; min-width: 0; }
 .project-trash-name { font-weight: 600; word-break: break-word; }
 .project-modal .field > .hint, .project-identity .field > .hint { grid-column: 1 / -1; margin: 0; }
+/* Standards profile: the chosen profile is a sentence-long name, so its select takes the dialog's full width. */
+.project-modal [data-project-preset] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 @media (max-width: 600px) {
   .project-modal :is([data-project-example], [data-project-gpu-count]) { grid-template-columns: minmax(0, 1fr); }
 }
