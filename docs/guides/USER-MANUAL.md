@@ -26,7 +26,7 @@ The walkthrough stays in one practice hall from layout review to results and exp
 3. Open **Placement and storage → Storage network scenarios** within workload performance to study checkpoint transfers, dataset reads or KV cache offload. Enter the available link and storage throughput for your design. [Storage network scenarios](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios)
 4. Use **Air and temperature** to review rack inlet temperatures and solver convergence before opening the 3D result. Use the liquid hydraulics and power and heat balance studies to check the coolant path and facility demand.
 
-[Run workload and infrastructure studies (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-workload-en.mp4)
+[Run workload and infrastructure studies (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-workload-en.mp4) · [Airflow and coolant flow in 3D (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-3d-en.mp4)
 
 ### Rehearse a CDU outage
 
