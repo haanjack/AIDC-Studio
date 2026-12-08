@@ -901,8 +901,9 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
   .home-project-date { grid-column: 2; white-space: normal; }
   .home-recent-item > .home-card-arrow { grid-column: 3; grid-row: 1 / 3; align-self: center; }
 }
-/* Short viewports (small laptops, 200% zoom): the same order with less air. With up to six recent projects the start row
-   is whole in the first screen from 720px up; with more, the recent projects own the screen and the start row scrolls. */
+/* Short viewports (small laptops, 200% zoom): the same order with less air. Under 960px the recent list keeps to five rows
+   (HomeScreen.tsx), so the start row is whole in the first screen from 680px up for any number of projects; below that it
+   scrolls. */
 @media (max-height: 860px) {
   .home { padding-top: 24px; --home-gap: 24px; }
   .home-card { min-height: 104px; padding: 18px; gap: 10px; }

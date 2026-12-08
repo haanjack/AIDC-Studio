@@ -242,3 +242,52 @@ describe('home rows', () => {
     expect(row.getAttribute('aria-label')).toContain(exact);
   });
 });
+
+describe('the recent list and the window height', () => {
+  const setHeight = (height: number) =>
+    (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 1600, height });
+  afterEach(() => setHeight(768));
+
+  it('on a window shorter than 960px the list keeps to five rows, and the rest wait behind "View all projects"', () => {
+    setHeight(900);
+    useApp.setState({ projects: many(8) });
+    const { container } = render(<HomeScreen />);
+    expect(rows(container)).toHaveLength(5);
+    expect(container.querySelector('[data-home-all]')?.textContent).toBe('View all projects… (8)');
+  });
+
+  it('on a taller window the eight the recent record keeps are all shown', () => {
+    setHeight(1000);
+    useApp.setState({ projects: many(8) });
+    const { container } = render(<HomeScreen />);
+    expect(rows(container)).toHaveLength(8);
+    expect(container.querySelector('[data-home-all]')).toBeNull();
+  });
+
+  it('the list follows the window while the screen is open, and the focus survives the row it was on leaving the list', async () => {
+    const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 60));
+    setHeight(1000);
+    useApp.setState({ projects: many(8) });
+    const { container } = render(<HomeScreen />);
+    const row = (index: number) => container.querySelectorAll<HTMLButtonElement>('[data-home-recent]')[index];
+    const list = container.querySelector('.home-recent')!;
+    // End moves the list's one tab stop to its last row, the eighth
+    row(0).focus();
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(document.activeElement).toBe(row(7));
+    setHeight(800);
+    await settle();
+    expect(rows(container)).toHaveLength(5);
+    // the eighth row is gone: the focus is on the row that took over the tab stop, not lost to the page
+    expect(document.activeElement).toBe(row(0));
+    expect(row(0).tabIndex).toBe(0);
+    fireEvent.keyDown(list, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row(1));
+    setHeight(1000);
+    await settle();
+    expect(rows(container)).toHaveLength(8);
+    expect(document.activeElement).toBe(row(1));
+    expect(row(1).tabIndex).toBe(0);
+    expect(container.querySelector('[data-home-all]')).toBeNull();
+  });
+});

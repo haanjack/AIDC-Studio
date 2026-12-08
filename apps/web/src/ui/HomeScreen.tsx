@@ -16,8 +16,11 @@ import type { ProjectListItem } from '../app/api.ts';
 
 /** Rows the recent list shows before "View all projects…" — the same eight the recent record keeps. */
 const RECENT_LIMIT = 8;
-/** Once there are more projects than that, the list leads with fewer rows and hands the rest to the full list. */
+/** Once there are more projects than the first screen has room for, the list leads with fewer rows and hands the rest to
+ *  the full list, so the way to start something else stays in the first screen. */
 const RECENT_WHEN_MANY = 5;
+/** …and a window this short has room for five: on it eight rows end at 954px (measured), under the start row's place. */
+const SHORT_SCREEN = '(max-height: 959px)';
 /** Rows drawn at a time in the full list, so a server with thousands of projects stays quick to open and to search. */
 const ALL_STEP = 50;
 
@@ -59,13 +62,31 @@ export function HomeScreen() {
   ), [browserCopies, projects, online, browserIds, openOrder, recentIds.length]);
   const total = all.length;
   const firstRun = total === 0;
-  const recentLimit = total > RECENT_LIMIT ? RECENT_WHEN_MANY : RECENT_LIMIT;
+  // Read at the first render, so a short window never shows the longer list for a moment; it follows the window after.
+  const [shortScreen, setShortScreen] = useState(() => window.matchMedia(SHORT_SCREEN).matches);
+  useEffect(() => {
+    const media = window.matchMedia(SHORT_SCREEN);
+    const change = () => setShortScreen(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const recentLimit = total > RECENT_LIMIT || shortScreen ? RECENT_WHEN_MANY : RECENT_LIMIT;
 
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => (q ? all.filter((p) => p.name.toLowerCase().includes(q) || (p.savedBy ?? '').toLowerCase().includes(q)) : all), [all, q]);
   const rows = showAll ? filtered.slice(0, visible) : all.slice(0, recentLimit);
   const more = showAll ? filtered.length - rows.length : total - rows.length;
   const tabStop = rows.some((p) => p.id === cursor) ? cursor : rows[0]?.id;
+  // A row can leave the list while it holds the focus: the window got shorter, or the list was read again. The focus
+  // would fall to the page, so it goes to the row that took over the tab stop.
+  const focusInList = useRef(false);
+  const cursorLeft = cursor !== null && !rows.some((p) => p.id === cursor);
+  useEffect(() => {
+    if (!cursorLeft || !focusInList.current) return;
+    focusInList.current = false; // focusing the row below raises it again
+    setCursor(tabStop ?? null);
+    list.current?.querySelector<HTMLButtonElement>('[data-home-recent][tabindex="0"]')?.focus();
+  }, [cursorLeft]);
 
   const expandAll = () => { setQuery(''); setVisible(ALL_STEP); setShowAll(true); };
   const collapseAll = () => { setShowAll(false); setQuery(''); };
@@ -165,7 +186,8 @@ export function HomeScreen() {
         </div>
       )}
       {rows.length > 0 ? (
-        <ul className="home-recent" ref={list} aria-label={t('shell.home.listLabel', { n: rows.length })} onKeyDown={onListKeyDown}>
+        <ul className="home-recent" ref={list} aria-label={t('shell.home.listLabel', { n: rows.length })} onKeyDown={onListKeyDown}
+          onFocus={() => { focusInList.current = true; }} onBlur={() => { focusInList.current = false; }}>
           {rows.map(projectRow)}
           {!showAll && more > 0 && (
             <li>
