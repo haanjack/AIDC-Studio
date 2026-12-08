@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { GLOSSARY, GLOSSARY_DOMAINS, PAGE_HELP_DOCS, findTerm, searchTerms, type GlossaryTerm, type Locale, type PageHelpDoc } from '@aidc/core';
 import { useApp, type PageId } from '../store/appStore.ts';
@@ -96,10 +96,21 @@ export function HelpDrawer({ page }: { page: PageId }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Opening the drawer takes focus into it (whatever opened it: button or shortcut), so its tabs and text are reachable
+  // at once; closing it hands the focus back to its button, including when it is closed by a pointer.
+  const drawer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!s.open) return;
+    drawer.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    return () => {
+      const nextFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => setTimeout(fn, 0);
+      nextFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('[data-help-button]')?.focus(); });
+    };
+  }, [s.open]);
   if (!s.open) return null;
   const help = PAGE_HELP[page];
   return (
-    <aside className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer data-help-tab={s.tab}>
+    <aside ref={drawer} className="help-drawer" role="dialog" aria-label={t('shell.help.aria')} data-help-drawer data-help-tab={s.tab}>
       <div className="help-head">
         <div className="seg" role="tablist" aria-label={t('shell.help.aria')}>
           <button role="tab" aria-selected={s.tab === 'tutorial'} className={s.tab === 'tutorial' ? 'on' : ''} onClick={() => s.setTab('tutorial')}>{t('shell.tutorial.title')}</button>

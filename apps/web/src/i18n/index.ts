@@ -60,6 +60,11 @@ export function hasKey(key: string): boolean {
   return key in DICTIONARIES.en;
 }
 
+/** Assistive technology reads the interface in the language it is shown in, so the document says which one that is. */
+export function applyDocumentLanguage(locale: UiLocale) {
+  if (typeof document !== 'undefined') document.documentElement.lang = locale;
+}
+
 /** The store's current UI locale (non-reactive; for formatters outside components). */
 export function currentUiLocale(): UiLocale {
   return useApp.getState().uiLocale;

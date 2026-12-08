@@ -6,7 +6,7 @@ Plan a hall, review its layout and network, then see how it handles a workload o
 
 1. Select the **AIDC Studio** logo to go Home. On Home, select the logo again to return to the open project. Choose **Tutorial** for a guided exercise with two compute racks, or choose **Example project** to pick the equipment and scale.
 2. Check the estimated server and rack counts before you create the project. The cited reference describes the equipment or the cluster assumptions used in that example.
-3. Create the project and choose an equipped hall under **Data halls**. Use **Recent projects** to resume a design, or **Create a copy from a file…** to load a design that was exported to a file.
+3. Create the project and choose an equipped hall under **Data halls**. Use **Recent projects** to resume a design, or **Create a copy from a file…** to load a design that was exported to a file. On Home, the arrow keys move through the project list, **N** starts a project and **O** opens a file.
 
 The walkthrough stays in one practice hall from layout review to results and export. [Watch the English walkthrough](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-walkthrough-en.mp4) · [Project overview](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-overview-en.jpg)
 

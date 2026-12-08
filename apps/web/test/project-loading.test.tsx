@@ -339,3 +339,14 @@ it('pins separate server projects, opens them offline and removes only the selec
   expect(await readOfflineProject(a.id)).toBeNull();
   expect((await readOfflineProject(b.id))?.id).toBe(b.id);
 });
+it('calling off an open keeps what was open, and the late result is dropped',async()=>{
+ const pending=deferred<ReturnType<typeof project>>();const get=vi.spyOn(api,'getProject').mockReturnValue(pending.promise);
+ const request=useApp.getState().openProject('a');
+ expect(useApp.getState().projectLoading?.id).toBe('a');
+ await vi.waitFor(()=>expect(get).toHaveBeenCalledTimes(1));
+ useApp.getState().cancelProjectOpen();
+ expect(useApp.getState().projectLoading).toBeNull();
+ expect(get.mock.calls[0][1]?.aborted).toBe(true);
+ pending.resolve(project('a'));await request;
+ expect(useApp.getState().project.id).toBe(initial.project.id);
+});

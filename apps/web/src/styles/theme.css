@@ -162,6 +162,7 @@ button.brand:hover { color: var(--accent); }
 .main.wide { grid-template-columns: var(--navigation-width, 208px) 1fr 0; }
 /* T5 panel collapse (F4): nav rail stays, the page panel is hidden, the viewport takes the width; slim handle re-opens */
 .main { position: relative; }
+.main:focus { outline: none; }
 /* the hidden panel leaves the grid flow, so the viewport becomes the 2nd track */
 .main.collapsed { grid-template-columns: var(--navigation-width, 208px) minmax(0, 1fr); }
 .main.collapsed .panel { display: none; }
@@ -786,6 +787,9 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
    Its background extends into the gap above it, so pinned buttons never sit flush against sliced text. */
 .modal > .row:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--bg-panel); margin-top: -10px; padding-top: 10px; }
 .modal h2 { font-size: 15px; margin: 0; }
+/* An inline confirmation that destroys something reads as a warning before it is read. */
+.callout.warn { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-sm); background: var(--warning-soft); }
+.callout.warn > p { margin: 0; }
 /* ── halls lifecycle menu + IP map (v2 2차 follow-up) ── */
 .seg.seg-wrap { display: flex; flex-wrap: wrap; gap: 4px; border: 0; background: transparent; overflow: visible; }
 .seg.seg-wrap button { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
@@ -864,6 +868,14 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .home-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: var(--error-text); }
 .home-alert > p { margin: 0; min-width: 0; }
 .home-alert-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+/* Without the server the screen says so, and what still works; the two ways of starting a project wait for it. */
+.home-banner { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-text); font-size: var(--font-label); line-height: 1.6; }
+.home-banner > svg { flex: none; margin-top: 2px; }
+.home-banner > p { margin: 0; }
+/* A browser entry keeps its counts; where it lives is a badge next to the name. */
+.home-badge { margin-inline-start: 8px; font-weight: 500; }
+.home-card:disabled { opacity: 0.55; cursor: not-allowed; }
+.home-card:disabled:hover { border-color: var(--border); background: var(--bg-panel); }
 .home-links { display: flex; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 600px) {
   .home { padding: 28px 20px; }
@@ -1206,6 +1218,8 @@ input.dwg-search { width: 100%; }
 /* Home keeps global settings and help available. */
 .topbar[data-home] > :not(.brand):not(.topbar-secondary),
 .topbar[data-home] .topbar-secondary > :not(.spacer):not([data-settings-button]):not([data-help-button]) { display: none; }
+/* The server status stays on the bar over the start screen too. Same specificity as the rule above, later, so it wins. */
+.topbar[data-home] > .topbar-save-status.pill { display: inline-flex; }
 .topbar[data-home] .brand { font-size: 15px; gap: 8px; font-weight: 650; }
 .topbar[data-home] .brand small { display: none; }
 :where(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -1708,6 +1722,8 @@ input.dwg-search { width: 100%; }
 .startup-status{display:grid;place-content:center;min-height:100vh;text-align:center;background:var(--bg-page);color:var(--text)}
 .project-loading{position:fixed;inset:48px 0 0;z-index:90;background:var(--bg-page);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
 .project-loading span{color:var(--text-muted)}
+.project-loading > [role="status"] { display: flex; flex-direction: column; gap: 4px; }
+.project-loading-elapsed { min-height: 1.5em; font-variant-numeric: tabular-nums; }
 .analysis-advanced{padding:6px 14px;border-bottom:1px solid var(--border);font-size:12px;flex-shrink:0}
 .analysis-advanced summary{cursor:pointer;color:var(--text-muted)}
 .field .hint{line-height:1.5;overflow-wrap:anywhere}

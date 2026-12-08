@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ShortcutScope = 'global' | 'viewport' | 'view2d' | 'view3d' | 'drawings';
+export type ShortcutScope = 'global' | 'home' | 'viewport' | 'view2d' | 'view3d' | 'drawings';
 const define = <T extends Record<string, { scope: ShortcutScope; keys: string[] }>>(value: T) => value;
 export const SHORTCUTS = define({
   undo: { scope: 'global', keys: ['Mod+KeyZ'] },
@@ -52,6 +52,9 @@ export const SHORTCUTS = define({
   'drawings.zoomIn': { scope: 'drawings', keys: ['Equal', 'NumpadAdd'] },
   'drawings.zoomOut': { scope: 'drawings', keys: ['Minus', 'NumpadSubtract'] },
   'drawings.search': { scope: 'drawings', keys: ['Slash'] },
+  // Home screen. The browser keeps Mod+N for itself, so these are single keys while the start screen has the focus.
+  'home.new': { scope: 'home', keys: ['KeyN'] },
+  'home.openFile': { scope: 'home', keys: ['KeyO'] },
   'drawings.collapse': { scope: 'drawings', keys: ['KeyF'] },
 });
 export type ShortcutId = keyof typeof SHORTCUTS;

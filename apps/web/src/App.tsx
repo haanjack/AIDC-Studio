@@ -26,7 +26,7 @@ import { matchesShortcut, shortcutBlocked, shortcutLabel, useShortcuts } from '.
 import { useSettings } from './app/settings.ts';
 import { AssistantButton, AssistantDrawer } from './ui/AssistantDrawer.tsx';
 // T8: UI i18n (namespace 'shell') + collaboration topbar (lock badge · versions · copy link)
-import { useT } from './i18n/index.ts';
+import { applyDocumentLanguage, useT } from './i18n/index.ts';
 import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
 import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
@@ -234,7 +234,16 @@ export function App() {
   // Keep browser-native controls and the CSS variable palette in sync before the page paints.
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    applyDocumentLanguage(s.uiLocale);
+  }, [theme, s.uiLocale]);
+
+  // Leaving home for a workspace takes focus with the view, so the keyboard continues from the workspace instead of the page top.
+  const workspace = useRef<HTMLDivElement>(null);
+  const wasHome = useRef(s.atHome);
+  useLayoutEffect(() => {
+    if (wasHome.current && !s.atHome) workspace.current?.focus();
+    wasHome.current = s.atHome;
+  }, [s.atHome]);
 
   const summary = s.projectLoading ? undefined : analysis?.summary;
   const saveLabel = s.saveStatus === 'browser' ? 'savedLocal' : s.saveStatus === 'failed' ? 'saveFailed'
@@ -295,9 +304,9 @@ export function App() {
         </div>
       </header>
 
-      {s.projectLoading && <div className="project-loading" role="status" data-project-loading><strong>{t('shell.loading.project', {name:s.projectLoading.name})}</strong><span>{t('shell.loading.wait')}</span></div>}
+      <ProjectLoadingNotice />
       {s.atHome ? <HomeScreen /> : (
-      <div className={`main ${comparingDesigns || (panelWide && !s.panelCollapsed) ? 'wide' : ''} ${!comparingDesigns && s.panelCollapsed ? 'collapsed' : ''}`}>
+      <div ref={workspace} className={`main ${comparingDesigns || (panelWide && !s.panelCollapsed) ? 'wide' : ''} ${!comparingDesigns && s.panelCollapsed ? 'collapsed' : ''}`} tabIndex={-1} role="main">
         {!comparingDesigns && <PanelCollapseHandle />}
         <nav className="nav" aria-label={t('shell.nav.aria')}>
           {PAGES.map((p) => <Fragment key={p.id}>
@@ -411,6 +420,28 @@ export function App() {
           {toast.text}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A project that takes a while to open says how long it has taken and can be called off; what was open stays. */
+function ProjectLoadingNotice() {
+  const t = useT();
+  const loading = useApp((s) => s.projectLoading);
+  const cancelProjectOpen = useApp((s) => s.cancelProjectOpen);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, [loading?.id]);
+  if (!loading) return null;
+  return (
+    <div className="project-loading" data-project-loading>
+      {/* The status region holds only the announcement; the seconds tick outside it so they are not read out every second. */}
+      <div role="status"><strong>{t('shell.loading.project', { name: loading.name })}</strong><span>{t('shell.loading.wait')}</span></div>
+      <span className="project-loading-elapsed" data-project-loading-seconds={seconds}>{seconds >= 2 ? t('shell.loading.elapsed', { s: seconds }) : ''}</span>
+      <button type="button" className="btn sm" data-project-loading-cancel onClick={cancelProjectOpen}>{t('shell.loading.cancel')}</button>
     </div>
   );
 }

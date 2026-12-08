@@ -17,7 +17,7 @@ import { CableColorSettings } from './CableColorSettings.tsx';
 import { useProjectDialog } from './ProjectMenu.tsx';
 
 const TABS: SettingsTab[] = ['general', 'graphics', 'colors', 'project', 'keyboard', 'ai', 'about'];
-const SCOPES: ShortcutScope[] = ['global', 'viewport', 'view2d', 'view3d', 'drawings'];
+const SCOPES: ShortcutScope[] = ['global', 'home', 'viewport', 'view2d', 'view3d', 'drawings'];
 
 export function SettingsButton() {
   const t = useT();

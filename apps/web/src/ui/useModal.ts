@@ -36,7 +36,12 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
-      if (opener?.isConnected) opener.focus();
+      if (!opener?.isConnected) return;
+      opener.focus();
+      // Closing by a mousedown on the backdrop moves focus to <body> after this cleanup has run (its target is gone by
+      // then). Bring it back once that is over, unless something else has taken the focus meanwhile.
+      const nextFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => setTimeout(fn, 0);
+      nextFrame(() => { if (!document.activeElement || document.activeElement === document.body) opener.focus(); });
     };
   }, [ref]);
 }

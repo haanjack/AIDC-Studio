@@ -133,6 +133,8 @@ export interface AppState {
   refreshProjects(): Promise<void>;
   /** `skipSave`: do not flush the current project first (it was deleted) */
   openProject(id: string, opts?: { skipSave?: boolean; name?: string; browser?: 'offline' | 'draft'; loaded?: Project }): Promise<void>;
+  /** Stops the project open that is in progress; whatever was open before it stays. */
+  cancelProjectOpen(): void;
   pinBrowserProject(id: string): Promise<ProjectActionResult>;
   removeBrowserProject(entry: BrowserProjectSummary): Promise<ProjectActionResult>;
   // ── v2-2 project management (apps/web/src/ui/ProjectMenu.tsx) ──
@@ -587,6 +589,13 @@ export const useApp = create<AppState>((set, get) => ({
     } finally {
       if(revision===projectOpenRevision)set({projectLoading:null});
     }
+  },
+
+  cancelProjectOpen() {
+    if (!get().projectLoading) return;
+    // The next revision makes the in-flight open drop its result; the abort only saves the work.
+    ++projectOpenRevision;projectOpenAbort?.abort();
+    set({projectLoading:null});
   },
 
   async init(linkedId, invalidLink) {

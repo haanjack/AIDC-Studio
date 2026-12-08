@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Home (start) screen: what there is to reopen decides the order, and the full list reaches every project.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
@@ -105,5 +105,73 @@ describe('home screen', () => {
     expect(search.value).toBe('');
     expect(container.querySelector('[data-home-search]')).not.toBeNull();
     expect(rows(container)).toHaveLength(50);
+  });
+
+  it('the project rows share one tab stop, the arrow keys move it, and each row names itself', () => {
+    useApp.setState({ projects: many(4) });
+    const { container } = render(<HomeScreen />);
+    const [first, second, third, fourth] = [...container.querySelectorAll<HTMLButtonElement>('.home-recent-item')];
+    expect(container.querySelector('.home-recent')?.getAttribute('aria-label')).toBe('4 projects');
+    // newest saved first: the fixture dates rise with the number
+    expect(first.getAttribute('aria-label')).toMatch(/^Open Project 04 — 1 hall · IT limit 16 MW · Client A · Campus · Kim · /);
+    expect([first, second, third, fourth].map((row) => row.tabIndex)).toEqual([0, -1, -1, -1]);
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(second);
+    expect([first, second, third, fourth].map((row) => row.tabIndex)).toEqual([-1, 0, -1, -1]);
+    fireEvent.keyDown(second, { key: 'End' });
+    expect(document.activeElement).toBe(fourth);
+    fireEvent.keyDown(fourth, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(third);
+    fireEvent.keyDown(third, { key: 'Home' });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('offline: the screen says so, the ways of starting a project wait for the server, and a browser copy keeps its counts', () => {
+    useApp.setState({
+      serverOnline: false,
+      browserProjects: [{ id: 'b1', name: 'Browser only', updatedAt: '2026-12-01T00:00:00.000Z', halls: 1, gpus: 8, kind: 'copy', savedAttempt: 's1' }],
+    });
+    const { container } = render(<HomeScreen />);
+    const banner = container.querySelector('[data-home-offline]');
+    expect(banner?.getAttribute('role')).toBe('status');
+    expect(banner?.textContent).toContain("The server can't be reached");
+    const row = container.querySelector<HTMLButtonElement>('[data-home-recent="b1"]')!;
+    expect(row.querySelector('.home-badge')?.textContent).toBe('Only in this browser');
+    expect(row.querySelector('.hint')?.textContent).toBe('1 hall · 8 accelerators');
+    expect(row.getAttribute('aria-label')).toMatch(/^Open Browser only — 1 hall · 8 accelerators · Only in this browser · /);
+    for (const action of ['empty', 'example']) {
+      const button = container.querySelector<HTMLButtonElement>(`[data-home-action="${action}"]`)!;
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-describedby')).toBe('home-offline');
+    }
+    expect(container.querySelector<HTMLButtonElement>('[data-home-action="tutorial"]')!.disabled).toBe(false);
+  });
+
+  it('offline on a first run: the tutorial and a file still work, the two project templates wait', () => {
+    useApp.setState({ serverOnline: false });
+    const { container } = render(<HomeScreen />);
+    expect(container.querySelector('[data-home-offline]')).not.toBeNull();
+    expect(container.querySelector('.home-first-run')).toBeNull();
+    const disabled = [...container.querySelectorAll<HTMLButtonElement>('[data-home-card]')].map((card) => `${card.dataset.homeCard}:${card.disabled}`);
+    expect(disabled).toEqual(['tutorial:false', 'empty:true', 'example:true']);
+  });
+
+  it('N starts a project and O opens a file while the start screen has the focus; typing in the search is left alone', () => {
+    useApp.setState({ projects: many(30) });
+    const { container } = render(<HomeScreen />);
+    const row = container.querySelector<HTMLButtonElement>('.home-recent-item')!;
+    row.focus();
+    fireEvent.keyDown(row, { code: 'KeyN' });
+    expect(useProjectDialog.getState().dialog).toMatchObject({ kind: 'newWith', start: 'empty' });
+    useProjectDialog.setState({ dialog: null });
+    const pick = vi.spyOn(container.querySelector<HTMLInputElement>('input[type="file"]')!, 'click');
+    fireEvent.keyDown(row, { code: 'KeyO' });
+    expect(pick).toHaveBeenCalledTimes(1);
+
+    useProjectDialog.setState({ dialog: null });
+    fireEvent.click(container.querySelector('[data-home-all]')!);
+    const search = container.querySelector<HTMLInputElement>('[data-home-search] input')!;
+    fireEvent.keyDown(search, { code: 'KeyN' });                      // a letter typed into the search stays a letter
+    expect(useProjectDialog.getState().dialog).toBeNull();
   });
 });
