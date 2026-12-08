@@ -1,4 +1,7 @@
 const settings: Record<string, string> = {
+  'settings.storage': '프로젝트 저장 위치',
+  'settings.storageHint': '서버가 프로젝트와 버전 기록을 저장하는 폴더를 확인하거나 바꿉니다.',
+  'settings.storageButton': '저장 위치…',
   'settings.colors': '색상 코드',
   'settings.colors.saveHint': '적용을 누르면 색상과 의미를 프로젝트에 저장합니다. 초기화하면 기본값 상속이 복원됩니다.',
   'settings.colorsHint': '케이블 용도 색은 3D 용도 보기, 범례와 양끝 라벨에 적용됩니다. 홀마다 다르게 설정할 수 있습니다. 외피 색은 케이블 카탈로그를 따릅니다.',

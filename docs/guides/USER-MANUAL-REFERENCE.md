@@ -57,7 +57,7 @@ The dialog links to the source for each example. The generated project's design 
 
 ## Project storage and updates
 
-- Open **Storage location** on Home to see the server project folder. A newly selected folder takes effect after the server restarts. The desktop app restarts its local server and reloads the window. The old folder keeps its projects and history.
+- Open **Settings → General → Storage location…** to see the server project folder. A newly selected folder takes effect after the server restarts. The desktop app restarts its local server and reloads the window. The old folder keeps its projects and history.
 - Use **Browser storage** in the project menu to find local copies and drafts. To keep an editable backup of the open project, download it with **Documents → Save project JSON**. Back up the active data directory before replacing the app if you need to keep server data and version history. [Package and data locations](https://github.com/haanjack/AIDC-Studio/blob/main/tools/release/README-RELEASE.md)
 - Open **Settings → About → Check for updates** and choose the file for your edition and platform. Use **Open GitHub release** to view release files in your browser. Sign in there if the release is private. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest)
 

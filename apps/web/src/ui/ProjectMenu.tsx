@@ -276,11 +276,6 @@ function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onC
       <h2 id="project-new-title">{t('project.new.title')}</h2>
       <NameInput id="project-new-name" value={name} onChange={(v) => { setName(v); setEdited(true); setFailed(null); }} error={err} showEmpty={edited}
         suggestion={failed?.suggestion ?? uniqueProjectName(name, taken)} onSuggestion={(v) => { setName(v); setEdited(true); setFailed(null); }} />
-      <div className="field">
-        <label htmlFor="project-new-hall-name">{t('project.new.hallName')}</label>
-        <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
-        {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
-      </div>
       <fieldset className="project-start" data-project-start disabled={busy}>
         <legend>{t('project.new.start')}</legend>
         {starts.map((s) => (
@@ -311,24 +306,45 @@ function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onC
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
-          {example.companionRack&&<p className="hint" data-project-companion-hint>{t('project.new.lpxStudyHint',{racks:num(example.companionRack.racksPerDu)})}</p>}
-          {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
-          {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t(sizing.suStudy?'project.new.heliosSuStudyHint':'project.new.heliosClusterHint')}</p>}
-          <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
-          <p className="hint">{t('project.new.gpuExampleHint')}</p>
+          <details className="modal-details" data-project-reference-details>
+            <summary>{t('project.new.referenceDetails')}</summary>
+            <div className="modal-details-body">
+              {example.companionRack&&<p className="hint" data-project-companion-hint>{t('project.new.lpxStudyHint',{racks:num(example.companionRack.racksPerDu)})}</p>}
+              {sizing.racks===1&&<p className="hint" data-project-aisle-hint>{t('project.new.singleRackAisle')}</p>}
+              {example.id==='helios-mi455x'&&<p className="hint" data-project-cluster-hint>{t(sizing.suStudy?'project.new.heliosSuStudyHint':'project.new.heliosClusterHint')}</p>}
+              <p className="hint"><a href={example.reference.url} target="_blank" rel="noreferrer">{example.reference.title}</a>{' · '}{t('project.new.referenceChecked', { date: example.reference.checkedAt })}</p>
+              <p className="hint">{t('project.new.gpuExampleHint')}</p>
+            </div>
+          </details>
         </div>
       )}
       {start === 'empty' && (
-        <label className="field" data-project-preset>
-          <span>{t('project.new.preset')}</span>
-          <select value={preset} onChange={(e) => setPreset(e.target.value as StandardsPresetId)}>
-            {STANDARDS_PRESET_IDS.map((id) => <option key={id} value={id}>{t(`project.new.preset.${id}`)}</option>)}
-          </select>
-          <span className="hint">{t('project.new.presetHint')}</span>
-        </label>
+        <>
+          <label className="field" data-project-preset>
+            <span>{t('project.new.preset')}</span>
+            <select value={preset} onChange={(e) => setPreset(e.target.value as StandardsPresetId)}>
+              {STANDARDS_PRESET_IDS.map((id) => <option key={id} value={id}>{t(`project.new.preset.${id}`)}</option>)}
+            </select>
+            <span className="hint">{t('project.new.presetHint')}</span>
+          </label>
+          <details className="modal-details" data-project-preset-details>
+            <summary>{t('standards.ui.wizard.summary')}</summary>
+            <div className="modal-details-body"><PresetSummary preset={preset} heading={false} /></div>
+          </details>
+        </>
       )}
-      {start === 'empty' && <PresetSummary preset={preset} />}
-      <p className="hint" style={{ margin: 0 }}>{t('project.new.note')}</p>
+      {/* The first hall can be named here, but nothing depends on the name yet: it is an option, not a question. */}
+      <details className="modal-details" data-project-options>
+        <summary>{t('project.new.moreOptions')}</summary>
+        <div className="modal-details-body">
+          <div className="field">
+            <label htmlFor="project-new-hall-name">{t('project.new.hallName')}</label>
+            <input id="project-new-hall-name" type="text" value={hallName} maxLength={160} data-project-hall-name aria-invalid={hallNameInvalid || undefined} aria-describedby={hallNameInvalid ? 'project-new-hall-error' : undefined} onChange={e=>{setHallName(e.target.value);setHallEdited(true);}} />
+            {hallNameInvalid && <span id="project-new-hall-error" className="hint project-name-error" role="alert">{t('project.new.hallNameError')}</span>}
+            <span className="hint">{t('project.new.note')}</span>
+          </div>
+        </div>
+      </details>
       <ServerError result={failed} />
       <Buttons onClose={onClose} label={t('project.new.confirm')} disabled={!!err || hallNameInvalid} busy={busy} />
     </form>
@@ -336,7 +352,7 @@ function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onC
 }
 
 /** stream E (P5, DO-1): what the chosen standards profile preset sets, in plain labels (no internal keys). */
-function PresetSummary({ preset }: { preset: StandardsPresetId }) {
+function PresetSummary({ preset, heading = true }: { preset: StandardsPresetId; heading?: boolean }) {
   const { t } = useI18n();
   const p = STANDARDS_PRESETS[preset];
   const rows: [string, string][] = [
@@ -349,7 +365,7 @@ function PresetSummary({ preset }: { preset: StandardsPresetId }) {
   ];
   return (
     <div className="hint" data-project-preset-summary={preset} style={{ margin: '-2px 0 4px' }}>
-      <div>{t('standards.ui.wizard.summary')}:</div>
+      {heading && <div>{t('standards.ui.wizard.summary')}:</div>}
       <ul style={{ margin: '2px 0', paddingLeft: 18 }}>{rows.map(([k, v]) => <li key={k}>{k}: {v}</li>)}</ul>
       <div>{t('standards.ui.wizard.defaults')}</div>
     </div>

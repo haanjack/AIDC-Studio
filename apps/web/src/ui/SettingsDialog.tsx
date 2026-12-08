@@ -14,6 +14,7 @@ import { Icon } from './icons.tsx';
 import { AboutContent } from './AboutDialog.tsx';
 import { GraphicsSettings } from './GraphicsSettings.tsx';
 import { CableColorSettings } from './CableColorSettings.tsx';
+import { useProjectDialog } from './ProjectMenu.tsx';
 
 const TABS: SettingsTab[] = ['general', 'graphics', 'colors', 'project', 'keyboard', 'ai', 'about'];
 const SCOPES: ShortcutScope[] = ['global', 'viewport', 'view2d', 'view3d', 'drawings'];
@@ -54,6 +55,7 @@ function SettingsBody() {
   const [query, setQuery] = useState('');
   const overrides = useShortcuts((s) => s.overrides);
   const readOnly = useReadOnly();
+  const openProjectDialog = useProjectDialog((s) => s.open);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -192,6 +194,14 @@ function SettingsBody() {
                 <button className="btn sm" type="submit">{t('settings.apply')}</button></div>
               <small>{t('settings.nameHint')}</small>
             </form>
+            {app.dataDirSettings && (
+              // Where the server keeps its projects is a setting, so the way to change it lives here and not on the start screen.
+              <div className="settings-field" data-settings-storage>
+                <span>{t('settings.storage')}</span>
+                <div><button type="button" className="btn" data-settings-storage-open onClick={() => { close(); openProjectDialog({ kind: 'storage' }); }}>{t('settings.storageButton')}</button></div>
+                <small>{t('settings.storageHint')}</small>
+              </div>
+            )}
           </>}
 
           {tab === 'project' && <>

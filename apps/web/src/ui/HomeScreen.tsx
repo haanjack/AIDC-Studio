@@ -1,106 +1,206 @@
-// Welcome / home screen (VS Code style): start from a template card, reopen a recent project, create a copy from an
-// exported project JSON, or jump to storage settings. Shown when startup has nothing to restore (first
-// visit) and via the brand button — when a project is loaded it stays loaded underneath, so leaving home is instant.
-import { useRef } from 'react';
+// Home (start) screen. What there is to reopen decides the order:
+//  · first run (nothing saved yet) — the start section leads, with the tutorial as the guided path;
+//  · returning — the recent projects lead, and starting something else is one quiet row.
+// Reached on a first visit and through the brand button; a loaded project stays loaded underneath, so leaving home is instant.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useProjectDialog } from './ProjectMenu.tsx';
 import { localProjectOptions } from '../app/projectDrafts.ts';
 import { openTutorial } from './HelpDrawer.tsx';
+import { SearchField } from './controls.tsx';
 import { Icon } from './icons.tsx';
+import type { ProjectListItem } from '../app/api.ts';
+
+/** Rows the recent list shows before "View all projects…" — the same eight the recent record keeps. */
+const RECENT_LIMIT = 8;
+/** Once there are more projects than that, the list leads with fewer rows and hands the rest to the full list. */
+const RECENT_WHEN_MANY = 5;
+/** Rows drawn at a time in the full list, so a server with thousands of projects stays quick to open and to search. */
+const ALL_STEP = 50;
 
 export function HomeScreen() {
-  const { t, date } = useI18n();
+  const { t, date, num } = useI18n();
   const projects = useApp((s) => s.projects);
   const browserProjects = useApp((s) => s.browserProjects);
   const online = useApp((s) => s.serverOnline);
   const linkedProjectMissing = useApp((s) => s.linkedProjectMissing);
   const recentIds = useApp((s) => s.recentProjectIds);
   const openProject = useApp((s) => s.openProject);
-  const dataDirSettings = useApp((s) => s.dataDirSettings);
   const openDialog = useProjectDialog((s) => s.open);
   const fileRef = useRef<HTMLInputElement>(null);
+  const allTrigger = useRef<HTMLButtonElement>(null);
+
+  // The full list: opened from the end of the recent list, searched by name or by who saved it last.
+  const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState('');
+  const [visible, setVisible] = useState(ALL_STEP);
+
+  const openOrder = useMemo(() => new Map(recentIds.map((id, index) => [id, index])), [recentIds]);
+  const browserCopies = useMemo(() => localProjectOptions(browserProjects, online), [browserProjects, online]);
+  const browserIds = useMemo(() => new Set(browserCopies.map((p) => p.id)), [browserCopies]);
+  // A browser entry is named by its kind, with the same words as the project menu and the Browser storage dialog.
+  const browserKindLabel = (id: string) => {
+    const entry = browserCopies.find((p) => p.id === id);
+    return entry?.kind ? t(`project.browser.kind.${entry.kind}`) : '';
+  };
+  // Last opened first, then last saved: the order of both the recent list and the full list.
+  const all = useMemo(() => [...browserCopies, ...(online ? projects.filter((p) => !browserIds.has(p.id)) : [])].sort((a, b) =>
+    (openOrder.get(a.id) ?? recentIds.length) - (openOrder.get(b.id) ?? recentIds.length) ||
+    (b.savedAt ?? b.updatedAt ?? '').localeCompare(a.savedAt ?? a.updatedAt ?? ''),
+  ), [browserCopies, projects, online, browserIds, openOrder, recentIds.length]);
+  const total = all.length;
+  const firstRun = total === 0;
+  const recentLimit = total > RECENT_LIMIT ? RECENT_WHEN_MANY : RECENT_LIMIT;
+
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(() => (q ? all.filter((p) => p.name.toLowerCase().includes(q) || (p.savedBy ?? '').toLowerCase().includes(q)) : all), [all, q]);
+  const rows = showAll ? filtered.slice(0, visible) : all.slice(0, recentLimit);
+  const more = showAll ? filtered.length - rows.length : total - rows.length;
+
+  const expandAll = () => { setQuery(''); setVisible(ALL_STEP); setShowAll(true); };
+  const collapseAll = () => { setShowAll(false); setQuery(''); };
+  // Opening the full list puts the cursor in its search field; closing it returns focus to the row that opened it.
+  const fullListWasOpen = useRef(false);
+  useEffect(() => {
+    if (showAll) document.querySelector<HTMLInputElement>('[data-home-search] input')?.focus();
+    else if (fullListWasOpen.current) allTrigger.current?.focus();
+    fullListWasOpen.current = showAll;
+  }, [showAll]);
 
   const when = (iso?: string) => (iso ? date(iso) : '');
-  const openOrder = new Map(recentIds.map((id,index)=>[id,index]));
-  const browserCopies = localProjectOptions(browserProjects, online);
-  const browserIds = new Set(browserCopies.map(p => p.id));
-  // A browser entry is named by its kind, with the same words as the project menu and the Browser storage dialog.
-  const browserKinds = new Map(browserCopies.map(p => [p.id, p.kind] as const));
-  const browserKindLabel = (id: string) => { const kind = browserKinds.get(id); return kind ? t(`project.browser.kind.${kind}`) : ''; };
-  const recent = [...browserCopies, ...(online ? projects.filter(p => !browserIds.has(p.id)) : [])].sort((a,b)=>
-    (openOrder.get(a.id)??recentIds.length)-(openOrder.get(b.id)??recentIds.length) ||
-    (b.savedAt??b.updatedAt??'').localeCompare(a.savedAt??a.updatedAt??'')
-  ).slice(0,8);
+  // Counts an engineer scans a row for; each part is left out when the project carries nothing for it.
+  const hintOf = (p: ProjectListItem) => {
+    const parts = [t('project.unit.halls', { n: p.halls ?? 0 })];
+    if (browserIds.has(p.id)) parts.push(browserKindLabel(p.id));
+    else if (p.gpus) parts.push(t('project.unit.accelerators', { n: p.gpus }));
+    if (p.itBudgetKW) parts.push(p.itBudgetKW >= 1000
+      ? t('project.unit.itLimitMW', { v: num(p.itBudgetKW / 1000, p.itBudgetKW % 1000 ? 1 : 0) })
+      : t('project.unit.itLimitKW', { v: num(p.itBudgetKW) }));
+    if (p.client) parts.push(p.client);
+    if (p.site) parts.push(p.site);
+    if (p.savedBy) parts.push(p.savedBy);
+    return parts.join(' · ');
+  };
+  const pickFile = () => fileRef.current?.click();
 
-  const cards: { start: 'empty' | 'example'; icon: Parameters<typeof Icon>[0]['name']; label: string; hint: string }[] = [
-    { start: 'empty', icon: 'plus', label: t('shell.home.card.empty'), hint: t('shell.home.card.emptyHint') },
-    { start: 'example', icon: 'layout', label: t('shell.home.card.reference'), hint: t('shell.home.card.referenceHint') },
-  ];
+  const projectRow = (p: ProjectListItem) => (
+    <li key={p.id}>
+      <button type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={browserIds.has(p.id) || undefined} onClick={() => void openProject(p.id, { name: p.name })}>
+        <Icon name="docs" size={20} className="home-project-icon" />
+        <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{hintOf(p)}</span></span>
+        <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
+        <Icon name="chevron" size={16} className="home-card-arrow" />
+      </button>
+    </li>
+  );
+
+  const recentSection = total > 0 && (
+    <section className="home-section" aria-labelledby="home-recent" data-home-section="recent"
+      onKeyDown={(e) => { if (e.key === 'Escape' && showAll && !query) { e.preventDefault(); e.stopPropagation(); collapseAll(); } }}>
+      <div className="home-section-head">
+        <h2 id="home-recent">{showAll ? t('shell.home.allTitle', { n: total }) : t('shell.home.recent')}</h2>
+        {showAll
+          ? <button type="button" className="btn ghost" data-home-recent-only onClick={collapseAll}>{t('shell.home.recentOnly')}</button>
+          // A file holds a design that already exists, so the way in sits with the projects to reopen.
+          : <button type="button" className="btn ghost" onClick={pickFile}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>}
+      </div>
+      {showAll && (
+        <div className="home-search" data-home-search>
+          <SearchField label={t('shell.home.search')} placeholder={t('shell.home.searchPlaceholder')} value={query} onChange={(value) => { setQuery(value); setVisible(ALL_STEP); }} />
+        </div>
+      )}
+      {rows.length > 0 ? (
+        <ul className="home-recent">
+          {rows.map(projectRow)}
+          {!showAll && more > 0 && (
+            <li>
+              <button ref={allTrigger} type="button" className="home-all" data-home-all onClick={expandAll}>
+                {t('shell.home.all', { n: total })}<Icon name="chevron" size={16} />
+              </button>
+            </li>
+          )}
+          {showAll && more > 0 && (
+            <li>
+              <button type="button" className="home-all" data-home-more onClick={() => setVisible((count) => count + ALL_STEP)}>{t('shell.home.showMore', { n: more })}</button>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="home-empty" role="status">{t('shell.home.searchEmpty', { q })}</p>
+      )}
+    </section>
+  );
+
+  const startSection = (
+    <section className="home-section" aria-labelledby="home-start" data-home-section="start">
+      <div className="home-section-head">
+        <h2 id="home-start">{t('shell.home.start')}</h2>
+        {/* With nothing to reopen yet, the way in from a file sits here instead of beside the recent list. */}
+        {firstRun && <button type="button" className="btn ghost" onClick={pickFile}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>}
+      </div>
+      {firstRun ? (
+        // First run: each way in explains itself, and the tutorial is the guided path.
+        <div className="home-cards">
+          <button type="button" className="home-card" data-home-card="tutorial" onClick={openTutorial}>
+            <Icon name="docs" size={20} className="home-card-icon" />
+            <span className="home-card-copy"><strong>{t('shell.tutorial.title')}</strong><span className="hint">{t('shell.tutorial.home')}</span></span>
+            <Icon name="chevron" size={16} className="home-card-arrow" />
+          </button>
+          <button type="button" className="home-card" data-home-card="empty" onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}>
+            <Icon name="plus" size={20} className="home-card-icon" />
+            <span className="home-card-copy"><strong>{t('shell.home.card.empty')}</strong><span className="hint">{t('shell.home.card.emptyHint')}</span></span>
+            <Icon name="chevron" size={16} className="home-card-arrow" />
+          </button>
+          <button type="button" className="home-card" data-home-card="example" onClick={() => openDialog({ kind: 'newWith', start: 'example' })}>
+            <Icon name="layout" size={20} className="home-card-icon" />
+            <span className="home-card-copy"><strong>{t('shell.home.card.reference')}</strong><span className="hint">{t('shell.home.card.referenceHint')}</span></span>
+            <Icon name="chevron" size={16} className="home-card-arrow" />
+          </button>
+        </div>
+      ) : (
+        // Returning: one row, one filled button — the recent projects above are what this screen is for.
+        <div className="home-actions">
+          <button type="button" className="btn primary" data-home-action="empty" onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}><Icon name="plus" size={16} />{t('shell.home.newProject')}</button>
+          <button type="button" className="btn" data-home-action="example" onClick={() => openDialog({ kind: 'newWith', start: 'example' })}><Icon name="layout" size={16} />{t('shell.home.example')}</button>
+          <button type="button" className="btn ghost" data-home-action="tutorial" onClick={openTutorial}>{t('shell.tutorial.title')}</button>
+        </div>
+      )}
+    </section>
+  );
 
   return (
-    <main className="home" data-home-screen aria-labelledby="home-title">
+    <main className="home" data-home-screen data-home-state={firstRun ? 'first-run' : 'returning'} aria-labelledby="home-title">
       <div className="home-inner">
-        <div className="home-hero">
-          <div className="brand-mark">AI</div>
-          <div>
-            <h1 id="home-title">AIDC Studio</h1>
-            <p className="home-tagline">{t('shell.home.tagline')}</p>
-          </div>
-        </div>
+        <header className="home-head">
+          <h1 id="home-title">AIDC Studio</h1>
+          <p className="home-tagline">{t('shell.home.tagline')}</p>
+        </header>
         {linkedProjectMissing && (
           <div className="home-empty home-alert" role="alert">
             {/* The cause depends on connectivity: only a reachable server can say the project is gone. */}
             <p>{t('shell.loading.linkUnavailable')} {t(online ? 'shell.loading.linkMissing' : 'shell.loading.linkOffline')}</p>
             <span className="home-alert-actions">
               {online && <button type="button" className="btn sm" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('shell.home.trash')}</button>}
-              <button type="button" className="btn sm ghost" onClick={() => fileRef.current?.click()}>{t('shell.home.openFile')}</button>
+              <button type="button" className="btn sm ghost" onClick={pickFile}>{t('shell.home.openFile')}</button>
             </span>
           </div>
         )}
 
-        <section aria-labelledby="home-recent">
-          <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
-          {recent.length === 0 ? (
-            <p className="home-empty">{t(online ? 'shell.home.recentEmpty' : 'shell.home.recentOffline')}</p>
-          ) : (
-            <div className="home-recent">
-              {recent.map((p) => (
-                <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={browserIds.has(p.id) || undefined} onClick={() => void openProject(p.id, { name: p.name })}>
-                  <Icon name="docs" size={20} className="home-project-icon" />
-                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {browserIds.has(p.id) ? browserKindLabel(p.id) : t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
-                  <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
-                  <Icon name="chevron" size={16} className="home-card-arrow" />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section aria-labelledby="home-start">
-          <div className="home-section-head">
-            <h2 id="home-start">{t('shell.home.start')}</h2>
-            <button type="button" className="btn home-open-file" onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>
-          </div>
-          <div className="home-cards">
-            <button type="button" className="home-card" data-home-card="tutorial" onClick={openTutorial}>
-              <Icon name="docs" size={20} className="home-card-icon" />
-              <span className="home-card-copy"><strong>{t('shell.tutorial.title')}</strong><span className="hint">{t('shell.tutorial.home')}</span></span>
-              <Icon name="chevron" size={16} className="home-card-arrow" />
-            </button>
-            {cards.map((c) => (
-              <button key={c.start} type="button" className="home-card" data-home-card={c.start} onClick={() => openDialog({ kind: 'newWith', start: c.start })}>
-                <Icon name={c.icon} size={20} className="home-card-icon" />
-                <span className="home-card-copy"><strong>{c.label}</strong><span className="hint">{c.hint}</span></span>
-                <Icon name="chevron" size={16} className="home-card-arrow" />
-              </button>
-            ))}
-          </div>
-        </section>
+        {firstRun ? (
+          <>
+            {startSection}
+            <p className="home-empty home-first-run">{t(online ? 'shell.home.firstRunHint' : 'shell.home.recentOffline')}</p>
+          </>
+        ) : (
+          <>
+            {recentSection}
+            {startSection}
+          </>
+        )}
 
         <footer className="home-links">
           <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="docs" size={15} />{t('shell.home.browser')}</button>
-          {dataDirSettings && <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'storage' })}><Icon name="save" size={15} />{t('shell.home.storage')}</button>}
           {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
           <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
         </footer>

@@ -29,7 +29,7 @@ afterAll(async () => {
 
 const USER = { 'x-aidc-user': encodeURIComponent('Consultant Kim') };
 const create = (payload: Record<string, unknown> | Project, headers: Record<string, string> = USER) => app.inject({ method: 'POST', url: '/api/projects', payload, headers });
-const list = async () => (await app.inject({ method: 'GET', url: '/api/projects' })).json() as { id: string; name: string; versions: number; savedBy?: string; gpus: number; halls: number }[];
+const list = async () => (await app.inject({ method: 'GET', url: '/api/projects' })).json() as { id: string; name: string; versions: number; savedBy?: string; gpus: number; halls: number; racks: number; client?: string; site?: string; itBudgetKW?: number }[];
 const trash = async () => (await app.inject({ method: 'GET', url: '/api/projects/trash' })).json() as { entry: string; id: string; name: string; deletedBy: string | null; versions: number; gpus: number }[];
 const del = (id: string, headers: Record<string, string> = USER) => app.inject({ method: 'DELETE', url: `/api/projects/${id}`, headers });
 
@@ -164,6 +164,15 @@ describe('create', () => {
     expect(b.name).not.toBe(a.name);
     expect(b.name.toLowerCase()).toBe(`${a.name.toLowerCase()} (2)`);
     expect(a.id).not.toBe(b.id);
+  });
+
+  it('the list carries what a start-screen row shows next to the counts: client, site and the IT power limit', async () => {
+    const created = (await create({ template: 'empty', name: 'Row summary test' })).json<Project>();
+    const entry = (await list()).find((p) => p.id === created.id)!;
+    expect(entry.racks).toBe(0);
+    expect(entry.itBudgetKW).toBe(created.halls.reduce((sum, hall) => sum + hall.itPowerBudgetKW, 0));
+    expect(entry.client).toBe(created.client?.trim());
+    expect(entry.site).toBe(created.site.name.trim());
   });
 
   it('unknown template → 400; empty / too-long names → 400; case-insensitive duplicate → 409 with a suggestion', async () => {

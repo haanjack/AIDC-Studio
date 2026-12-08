@@ -11,6 +11,11 @@ export interface ProjectSummary {
   halls: number;
   racks: number;
   gpus: number;
+  /** what a start-screen row shows next to the counts (all optional: empty sites and older files carry none) */
+  client?: string;
+  site?: string;
+  /** sum of the halls' IT power limits (kW): the size of the design at a glance, without running the analysis */
+  itBudgetKW?: number;
 }
 
 export interface StoredProject {
@@ -68,7 +73,13 @@ export function summarize(p: Project): ProjectSummary {
     if (item.category.endsWith('-rack')) racks++;
     gpus += item.compute?.gpus ?? 0;
   }
-  return { id: p.id, name: p.name, updatedAt: p.updatedAt, halls: p.halls.length, racks, gpus };
+  const client = p.client?.trim();
+  const site = p.site?.name?.trim();
+  const itBudgetKW = p.halls.reduce((sum, hall) => sum + (hall.itPowerBudgetKW ?? 0), 0);
+  return {
+    id: p.id, name: p.name, updatedAt: p.updatedAt, halls: p.halls.length, racks, gpus,
+    ...(client ? { client } : {}), ...(site ? { site } : {}), ...(itBudgetKW > 0 ? { itBudgetKW } : {}),
+  };
 }
 
 /** JSON-file project store (one file per project). */

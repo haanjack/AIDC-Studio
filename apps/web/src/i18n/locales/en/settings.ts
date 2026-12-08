@@ -1,4 +1,7 @@
 const settings: Record<string, string> = {
+  'settings.storage': 'Project storage location',
+  'settings.storageHint': 'Check or change the folder the server keeps projects and their history in.',
+  'settings.storageButton': 'Storage location…',
   'settings.colors': 'Colour codes',
   'settings.colors.saveHint': 'Use Apply to save a colour and meaning to this project. Reset restores the inherited convention.',
   'settings.colorsHint': 'Cable purpose colours are used in the 3D purpose view, legend and endpoint labels. Each hall can use its own convention. Jacket colours come from the cable catalog.',

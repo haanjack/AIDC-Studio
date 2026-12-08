@@ -13,6 +13,10 @@ export interface ProjectListItem {
   versions?: number;
   savedBy?: string;
   savedAt?: string;
+  // what a start-screen row shows next to the counts
+  client?: string;
+  site?: string;
+  itBudgetKW?: number;
 }
 
 /** v2-2: a recoverable delete (GET /api/projects/trash) */
