@@ -20,6 +20,8 @@ const FIGURE_LOD = 1;
 const MARGIN = 0.4;
 /** Plans and projects kept for the start screen: the few it shows, not every one that was ever opened. */
 const KEPT = 8;
+/** The window the frame is shown in, the same as the CSS rule of `.home-plan`: outside it nothing is read or drawn. */
+const FRAME_SHOWN = '(min-width: 1200px) and (min-height: 640px)';
 
 const fixed = (value: number) => Math.round(value * 100) / 100;
 
@@ -107,12 +109,21 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
     const drawn = plans.get(cacheKey);
     return drawn ? { cacheKey, drawn } : null;
   });
+  // A window without room for the frame shows none (CSS), so the plan behind it is not read either.
+  const [shown, setShown] = useState(() => window.matchMedia(FRAME_SHOWN).matches);
+  useEffect(() => {
+    const media = window.matchMedia(FRAME_SHOWN);
+    const change = () => setShown(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
 
   // How the project is read only matters on a miss of the caches, so the plan follows its key alone: the project's
   // identity and version, the theme and the language. The latest readers are kept for the effect below.
   const read = useRef({ target, inBrowser, online, fallback, t, theme });
   useEffect(() => { read.current = { target, inBrowser, online, fallback, t, theme }; });
   useEffect(() => {
+    if (!shown) return;
     let live = true;
     let frame = 0;
     (async () => {
@@ -128,8 +139,10 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
       setSettled((current) => (current?.cacheKey === cacheKey && current.drawn === drawn ? current : { cacheKey, drawn }));
     })();
     return () => { live = false; cancelAnimationFrame(frame); };
-  }, [cacheKey, key]);
+  }, [cacheKey, key, shown]);
 
+  // A window without room for the frame gets no frame at all (the CSS rule of `.home-plan` says the same).
+  if (!shown) return null;
   const current = settled?.cacheKey === cacheKey ? settled : null;
   // The project at the top of the list could not be read, or has no hall: there is nothing to stand beside the list.
   if (current && !current.drawn) return null;

@@ -15,8 +15,12 @@ const item = (n: number) => ({
   halls: 1, gpus: 0, itBudgetKW: 16000, client: 'Client A', site: 'Campus', savedBy: 'Kim',
 });
 const many = (count: number) => Array.from({ length: count }, (_, i) => item(i + 1));
+/** The window the tests run in (happy-dom starts them at 1024×768, which has no room for the hall plan's frame). */
+const setWindow = (width: number, height: number) =>
+  (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width, height });
 
 beforeEach(() => {
+  setWindow(1600, 1000);
   // the hall plan fetches the project at the top of the list when the server is online; there is no server here
   vi.spyOn(api, 'getProject').mockRejectedValue(new Error('no server in this test'));
   useApp.setState({
@@ -32,6 +36,7 @@ afterEach(() => {
   useProjectDialog.setState({ dialog: null });
   vi.restoreAllMocks();
   localStorage.clear();
+  setWindow(1024, 768);
 });
 
 const sections = (container: HTMLElement) => [...container.querySelectorAll('[data-home-section]')].map((s) => s.getAttribute('data-home-section'));
@@ -227,6 +232,31 @@ describe('home hall plan', () => {
   });
 });
 
+describe('the hall plan and the window', () => {
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setTimeout(resolve, 30)); };
+
+  it('on a window without room for the frame the plan is neither read nor drawn', async () => {
+    const spy = vi.mocked(api.getProject);
+    setWindow(1024, 768);
+    useApp.setState({ projects: [item(1)] });
+    const { container } = render(<HomeScreen />);
+    await settle();
+    expect(container.querySelector('.home-plan')).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('when the window grows into room, the plan is read and drawn', async () => {
+    setWindow(1024, 768);
+    const { container } = render(<HomeScreen />);
+    expect(container.querySelector('.home-plan')).toBeNull();
+    setWindow(1600, 1000);
+    await settle();
+    const plan = container.querySelector<HTMLElement>('[data-home-plan="example"]');
+    expect(plan?.dataset.homePlanState).toBe('drawn');
+    expect(plan!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
+  });
+});
+
 describe('home rows', () => {
   it('counts accelerators in thousands, and says how long ago the project was saved with the exact time on the row', () => {
     const savedAt = new Date(Date.now() - 3 * 60_000).toISOString();
@@ -244,12 +274,8 @@ describe('home rows', () => {
 });
 
 describe('the recent list and the window height', () => {
-  const setHeight = (height: number) =>
-    (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 1600, height });
-  afterEach(() => setHeight(768));
-
   it('on a window shorter than 960px the list keeps to five rows, and the rest wait behind "View all projects"', () => {
-    setHeight(900);
+    setWindow(1600, 900);
     useApp.setState({ projects: many(8) });
     const { container } = render(<HomeScreen />);
     expect(rows(container)).toHaveLength(5);
@@ -257,7 +283,7 @@ describe('the recent list and the window height', () => {
   });
 
   it('on a taller window the eight the recent record keeps are all shown', () => {
-    setHeight(1000);
+    setWindow(1600, 1000);
     useApp.setState({ projects: many(8) });
     const { container } = render(<HomeScreen />);
     expect(rows(container)).toHaveLength(8);
@@ -266,7 +292,7 @@ describe('the recent list and the window height', () => {
 
   it('the list follows the window while the screen is open, and the focus survives the row it was on leaving the list', async () => {
     const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 60));
-    setHeight(1000);
+    setWindow(1600, 1000);
     useApp.setState({ projects: many(8) });
     const { container } = render(<HomeScreen />);
     const row = (index: number) => container.querySelectorAll<HTMLButtonElement>('[data-home-recent]')[index];
@@ -275,7 +301,7 @@ describe('the recent list and the window height', () => {
     row(0).focus();
     fireEvent.keyDown(list, { key: 'End' });
     expect(document.activeElement).toBe(row(7));
-    setHeight(800);
+    setWindow(1600, 800);
     await settle();
     expect(rows(container)).toHaveLength(5);
     // the eighth row is gone: the focus is on the row that took over the tab stop, not lost to the page
@@ -283,7 +309,7 @@ describe('the recent list and the window height', () => {
     expect(row(0).tabIndex).toBe(0);
     fireEvent.keyDown(list, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(row(1));
-    setHeight(1000);
+    setWindow(1600, 1000);
     await settle();
     expect(rows(container)).toHaveLength(8);
     expect(document.activeElement).toBe(row(1));

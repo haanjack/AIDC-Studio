@@ -879,7 +879,8 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .home-card:disabled { opacity: 0.55; cursor: not-allowed; }
 .home-card:disabled:hover { border-color: var(--border); background: var(--bg-panel); }
 .home-links { display: flex; gap: 12px; flex-wrap: wrap; }
-/* The hall plan (the 2D view's scene and palette, drawn small) stands beside the list where there is room for both. */
+/* The hall plan (the 2D view's scene and palette, drawn small) stands beside the list where there is room for both.
+   HomeHallPlan.tsx reads this same window and leaves the plan unread outside it. */
 .home-plan { display: none; }
 @media (min-width: 1200px) and (min-height: 640px) {
   /* rows keep the height of their content: the column is stretched by its parent, and the free height must not be shared out */
