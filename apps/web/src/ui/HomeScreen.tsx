@@ -1,6 +1,6 @@
-// Welcome / home screen (VS Code style): start from a template card, reopen a recent project, open an
+// Welcome / home screen (VS Code style): start from a template card, reopen a recent project, create a copy from an
 // exported project JSON, or jump to storage settings. Shown when startup has nothing to restore (first
-// visit) and via the brand button — the workspace stays loaded underneath, so leaving home is instant.
+// visit) and via the brand button — when a project is loaded it stays loaded underneath, so leaving home is instant.
 import { useRef } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -25,6 +25,9 @@ export function HomeScreen() {
   const openOrder = new Map(recentIds.map((id,index)=>[id,index]));
   const browserCopies = localProjectOptions(browserProjects, online);
   const browserIds = new Set(browserCopies.map(p => p.id));
+  // A browser entry is named by its kind, with the same words as the project menu and the Browser storage dialog.
+  const browserKinds = new Map(browserCopies.map(p => [p.id, p.kind] as const));
+  const browserKindLabel = (id: string) => { const kind = browserKinds.get(id); return kind ? t(`project.browser.kind.${kind}`) : ''; };
   const recent = [...browserCopies, ...(online ? projects.filter(p => !browserIds.has(p.id)) : [])].sort((a,b)=>
     (openOrder.get(a.id)??recentIds.length)-(openOrder.get(b.id)??recentIds.length) ||
     (b.savedAt??b.updatedAt??'').localeCompare(a.savedAt??a.updatedAt??'')
@@ -45,7 +48,16 @@ export function HomeScreen() {
             <p className="home-tagline">{t('shell.home.tagline')}</p>
           </div>
         </div>
-        {linkedProjectMissing && <p className="home-empty" role="alert">{t('shell.loading.linkUnavailable')}</p>}
+        {linkedProjectMissing && (
+          <div className="home-empty home-alert" role="alert">
+            {/* The cause depends on connectivity: only a reachable server can say the project is gone. */}
+            <p>{t('shell.loading.linkUnavailable')} {t(online ? 'shell.loading.linkMissing' : 'shell.loading.linkOffline')}</p>
+            <span className="home-alert-actions">
+              {online && <button type="button" className="btn sm" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('shell.home.trash')}</button>}
+              <button type="button" className="btn sm ghost" onClick={() => fileRef.current?.click()}>{t('shell.home.openFile')}</button>
+            </span>
+          </div>
+        )}
 
         <section aria-labelledby="home-recent">
           <div className="home-section-head"><h2 id="home-recent">{t('shell.home.recent')}</h2></div>
@@ -56,7 +68,7 @@ export function HomeScreen() {
               {recent.map((p) => (
                 <button key={p.id} type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={browserIds.has(p.id) || undefined} onClick={() => void openProject(p.id, { name: p.name })}>
                   <Icon name="docs" size={20} className="home-project-icon" />
-                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {browserIds.has(p.id) ? t('project.browserCopy') : t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
+                  <span className="home-project-copy"><strong>{p.name}</strong><span className="hint">{t('project.unit.halls', { n: p.halls ?? 0 })} · {browserIds.has(p.id) ? browserKindLabel(p.id) : t('project.unit.accelerators', { n: p.gpus ?? 0 })}{p.savedBy ? ` · ${p.savedBy}` : ''}</span></span>
                   <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt}>{when(p.savedAt ?? p.updatedAt)}</time>
                   <Icon name="chevron" size={16} className="home-card-arrow" />
                 </button>
@@ -87,7 +99,7 @@ export function HomeScreen() {
         </section>
 
         <footer className="home-links">
-        <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="docs" size={15} />{t('project.browser.title')}</button>
+          <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="docs" size={15} />{t('shell.home.browser')}</button>
           {dataDirSettings && <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'storage' })}><Icon name="save" size={15} />{t('shell.home.storage')}</button>}
           {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
           <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />

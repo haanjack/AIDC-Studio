@@ -834,6 +834,10 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .home-project-copy .hint { overflow-wrap: anywhere; }
 .home-project-date { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .home-empty { margin: 0; padding: 22px 0; border-block: 1px solid var(--border); color: var(--text-muted); font-size: 14px; line-height: 1.7; }
+/* A link that leads to a missing project: name the problem in the error tone and offer the ways back. */
+.home-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: var(--error-text); }
+.home-alert > p { margin: 0; min-width: 0; }
+.home-alert-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
 .home-links { display: flex; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 600px) {
   .home { padding: 28px 20px; }

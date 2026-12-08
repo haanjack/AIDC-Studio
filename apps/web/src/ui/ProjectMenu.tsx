@@ -76,6 +76,7 @@ export function ProjectTopbar() {
     return <span className="project-name" data-project-offline title={`${projectName}\n${t('project.offlineTitle')}`}>{projectName}</span>;
   }
   const browserIds = new Set(browserCopies.map(p => p.id));
+  const browserKinds = new Map(browserCopies.map(p => [p.id, p.kind] as const));
   const available = [...browserCopies, ...(serverOnline ? projects.filter(p => !browserIds.has(p.id)) : [])];
   const options = buildProjectOptions({
     projects: available,
@@ -117,12 +118,15 @@ export function ProjectTopbar() {
           if (v !== projectId && !v.startsWith('__aidc:')) void useApp.getState().openProject(v);
         }}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} disabled={o.disabled || (o.kind === 'delete' && browserIds.has(projectId))}
-            title={browserIds.has(o.value) ? t('project.browserCopy') : o.title} data-project-option={o.kind}>
-            {browserIds.has(o.value) ? t('project.browserCopyOption', { name: o.label }) : o.label}
-          </option>
-        ))}
+        {options.map((o) => {
+          // A browser entry names its kind in the same words as the Browser storage dialog; the suffix alone would
+          // claim "only in this browser" for an offline copy of a project the server also has.
+          const browserKind = browserKinds.get(o.value);
+          return <option key={o.value} value={o.value} disabled={o.disabled || (o.kind === 'delete' && browserIds.has(projectId))}
+            title={browserKind ? t('project.browserCopy') : o.title} data-project-option={o.kind}>
+            {browserKind ? t('project.browserCopyOption', { name: o.label, kind: t(`project.browser.kind.${browserKind}`) }) : o.label}
+          </option>;
+        })}
       </select>
     </div>
   );
@@ -549,7 +553,11 @@ function BrowserProjectsDialog({ onClose }: { onClose: () => void }) {
       </li>;
     })}</ul> : <p className="hint">{t('project.browser.empty')}</p>}
     {confirm && <div className="callout warn" role="alertdialog" aria-labelledby="project-browser-remove">
-      <p id="project-browser-remove">{t('project.browser.confirm', { name: confirm.name })}</p>
+      <p id="project-browser-remove">
+        {t('project.browser.confirm', { name: confirm.name })}
+        <br />
+        {t(confirm.kind === 'offline' ? 'project.browser.confirmOffline' : confirm.kind === 'copy' ? 'project.browser.confirmCopy' : 'project.browser.confirmDraft')}
+      </p>
       <div className="row"><span className="grow" />
         <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirm(undefined)}>{t('project.cancel')}</button>
         <button type="button" className="btn danger sm" disabled={busy} data-browser-confirm-remove onClick={() => void perform(async () => {

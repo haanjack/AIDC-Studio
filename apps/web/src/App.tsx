@@ -243,13 +243,18 @@ export function App() {
 
   if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
+  // The brand is a control only when it leads somewhere: back to the loaded workspace from home, or to home from a workspace.
+  const brandLabel = s.atHome ? t('shell.topbar.backToWork', { name: s.project.name }) : t('shell.topbar.home');
+
   return (
     <div className="app" data-navigation={s.navigationMode} style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <header className="topbar" data-home={s.atHome ? '' : undefined} data-readonly={readOnly ? '' : undefined}>
-        <button type="button" className="brand" aria-label={t('shell.topbar.home')} title={t('shell.topbar.home')}
-          disabled={s.atHome && s.linkedProjectMissing} onClick={() => s.setHome(!s.atHome)}>
-          <div className="brand-mark">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
-        </button>
+        {/* On a first visit only the built-in default sits under the home screen, so the brand is not a control there. */}
+        {s.atHome && !s.workspaceOpened
+          ? <div className="brand" aria-current="page"><div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small></div>
+          : <button type="button" className="brand" aria-label={brandLabel} title={brandLabel} onClick={() => s.setHome(!s.atHome)}>
+            <div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
+          </button>}
         <ProjectTopbar />
         <span className={`pill topbar-save-status ${saveTone}`} role="status" data-save-status={saveLabel}
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>

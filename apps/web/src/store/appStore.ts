@@ -142,6 +142,8 @@ export interface AppState {
   dataDirSettings: boolean;
   /** welcome/home screen: shown on first visit (nothing to restore) and via the brand button — project stays loaded underneath */
   atHome: boolean;
+  /** a project was loaded in this session, so what sits under the home screen is the user's workspace and not the built-in default */
+  workspaceOpened: boolean;
   /** recently deleted projects (server trash) */
   trash: TrashEntry[];
   refreshTrash(): Promise<void>;
@@ -520,6 +522,7 @@ export const useApp = create<AppState>((set, get) => ({
   benchmarkImportAvailable: false,
   dataDirSettings: false,
   atHome: false,
+  workspaceOpened: false,
   trash: [],
 
   async refreshProjects() {
@@ -668,6 +671,7 @@ export const useApp = create<AppState>((set, get) => ({
       hallId,
       selection: [],
       atHome: false, // any project replacement leaves the welcome screen
+      workspaceOpened: true,
       thermal: { ...get().thermal, status: 'idle', completed: null, result: null, metrics: null, history: [], options: defaultThermalOptions(p, hallId) },
     });
     get().runAnalysis();
@@ -709,7 +713,8 @@ export const useApp = create<AppState>((set, get) => ({
       if (!stillStored) {
         get().replaceProject(initial);
         safeLocal(() => localStorage.removeItem(LAST_ID_KEY), undefined);
-        set({ atHome: true, saveOrigin: { baseRevision: null } });
+        // The built-in default now sits under the home screen, which is the first-visit state again.
+        set({ atHome: true, workspaceOpened: false, saveOrigin: { baseRevision: null } });
       } else {
         set({ projectLoading: null, dirty: state.dirty });
         if (state.dirty && state.saveStatus === 'editing') scheduleSave(get);

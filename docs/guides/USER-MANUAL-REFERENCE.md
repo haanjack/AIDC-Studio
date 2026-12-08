@@ -39,7 +39,7 @@ The dialog links to the source for each example. The generated project's design 
 
 ## File formats
 
-- **.aidc.json** contains an editable project copy. Use **Open project file** on Home to load it.
+- **.aidc.json** contains an editable project copy. Use **Create a copy from a file…** on Home to load it.
 - **Layout JSON, OpenUSD, and GLB** describe layouts or geometry for other tools. GLB from the analysis window contains the selected hall.
 - **PNG and SVG** are a screenshot from 3D analysis and an exported drawing sheet, respectively.
 - **CSV and HTML** are used for schedules, BOMs, design reports, and other review deliverables. Consult the relevant workspaces for server-managed revisions and facility observations.
