@@ -86,6 +86,8 @@ const shell: Record<string, string> = {
   'shell.home.offline': "The server can't be reached, so only projects saved in this browser can be opened. New projects need the server.",
   'shell.home.listLabel': '{n} projects',
   'shell.home.rowLabel': 'Open {name} — {details}',
+  'shell.home.plan.title': 'Hall plan',
+  'shell.home.plan.example': 'Example design — hall plan',
   'shell.home.firstRunHint': 'No saved projects yet. Projects you start will appear under Recent projects from next time.',
   'shell.home.recentOffline': 'No projects are saved in this browser. Connect to the server to view server projects.',
   'shell.home.openFile': 'Create a copy from a file…',

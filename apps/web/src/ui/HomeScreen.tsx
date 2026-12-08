@@ -9,6 +9,7 @@ import { useProjectDialog } from './ProjectMenu.tsx';
 import { localProjectOptions } from '../app/projectDrafts.ts';
 import { matchesShortcut } from '../app/shortcuts.ts';
 import { openTutorial } from './HelpDrawer.tsx';
+import { HomeHallPlan } from './HomeHallPlan.tsx';
 import { SearchField } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import type { ProjectListItem } from '../app/api.ts';
@@ -28,6 +29,8 @@ export function HomeScreen() {
   const linkedProjectMissing = useApp((s) => s.linkedProjectMissing);
   const recentIds = useApp((s) => s.recentProjectIds);
   const openProject = useApp((s) => s.openProject);
+  // the project that sits under the home screen: the figure's first source when it is the one shown
+  const open = useApp((s) => s.project);
   const openDialog = useProjectDialog((s) => s.open);
   const home = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -125,7 +128,7 @@ export function HomeScreen() {
         <button type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={fromBrowser || undefined}
           tabIndex={p.id === tabStop ? 0 : -1} onClick={() => void openProject(p.id, { name: p.name })}
           aria-label={t('shell.home.rowLabel', { name: p.name, details: [hint, fromBrowser ? browserKindLabel(p.id) : '', savedOn].filter(Boolean).join(' · ') })}>
-          <Icon name="docs" size={20} className="home-project-icon" />
+          <Icon name="layout" size={20} className="home-project-icon" />
           <span className="home-project-copy">
             <strong>{p.name}{fromBrowser && <span className="badge home-badge">{browserKindLabel(p.id)}</span>}</strong>
             <span className="hint" aria-hidden="true">{hint}</span>
@@ -187,7 +190,7 @@ export function HomeScreen() {
         // First run: each way in explains itself, and the tutorial is the guided path.
         <div className="home-cards">
           <button type="button" className="home-card" data-home-card="tutorial" onClick={openTutorial}>
-            <Icon name="docs" size={20} className="home-card-icon" />
+            <Icon name="play" size={20} className="home-card-icon" />
             <span className="home-card-copy"><strong>{t('shell.tutorial.title')}</strong><span className="hint">{t('shell.tutorial.home')}</span></span>
             <Icon name="chevron" size={16} className="home-card-arrow" />
           </button>
@@ -220,40 +223,44 @@ export function HomeScreen() {
           <h1 id="home-title">AIDC Studio</h1>
           <p className="home-tagline">{t('shell.home.tagline')}</p>
         </header>
-        {!online && (
-          <div className="home-banner" id="home-offline" role="status" data-home-offline>
-            <Icon name="warning" size={16} />
-            <p>{t('shell.home.offline')}</p>
-          </div>
-        )}
-        {linkedProjectMissing && (
-          <div className="home-empty home-alert" role="alert">
-            {/* The cause depends on connectivity: only a reachable server can say the project is gone. */}
-            <p>{t('shell.loading.linkUnavailable')} {t(online ? 'shell.loading.linkMissing' : 'shell.loading.linkOffline')}</p>
-            <span className="home-alert-actions">
-              {online && <button type="button" className="btn sm" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('shell.home.trash')}</button>}
-              <button type="button" className="btn sm ghost" onClick={pickFile}>{t('shell.home.openFile')}</button>
-            </span>
-          </div>
-        )}
+        <div className="home-main">
+          {!online && (
+            <div className="home-banner" id="home-offline" role="status" data-home-offline>
+              <Icon name="warning" size={16} />
+              <p>{t('shell.home.offline')}</p>
+            </div>
+          )}
+          {linkedProjectMissing && (
+            <div className="home-empty home-alert" role="alert">
+              {/* The cause depends on connectivity: only a reachable server can say the project is gone. */}
+              <p>{t('shell.loading.linkUnavailable')} {t(online ? 'shell.loading.linkMissing' : 'shell.loading.linkOffline')}</p>
+              <span className="home-alert-actions">
+                {online && <button type="button" className="btn sm" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('shell.home.trash')}</button>}
+                <button type="button" className="btn sm ghost" onClick={pickFile}>{t('shell.home.openFile')}</button>
+              </span>
+            </div>
+          )}
 
-        {firstRun ? (
-          <>
-            {startSection}
-            {online && <p className="home-empty home-first-run">{t('shell.home.firstRunHint')}</p>}
-          </>
-        ) : (
-          <>
-            {recentSection}
-            {startSection}
-          </>
-        )}
+          {firstRun ? (
+            <>
+              {startSection}
+              {online && <p className="home-empty home-first-run">{t('shell.home.firstRunHint')}</p>}
+            </>
+          ) : (
+            <>
+              {recentSection}
+              {startSection}
+            </>
+          )}
 
-        <footer className="home-links">
-          <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="docs" size={15} />{t('shell.home.browser')}</button>
-          {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
-          <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
-        </footer>
+          <footer className="home-links">
+            <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="copy" size={15} />{t('shell.home.browser')}</button>
+            {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
+            <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
+          </footer>
+        </div>
+        {/* The product's own artefact beside the list: the plan of the hall that was opened last (the example hall on a first run). */}
+        <HomeHallPlan target={rows[0] ?? null} inBrowser={rows[0] ? browserIds.has(rows[0].id) : false} fallback={open} />
       </div>
     </main>
   );

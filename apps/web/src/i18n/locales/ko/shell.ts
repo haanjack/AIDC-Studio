@@ -84,6 +84,8 @@ const shell: Record<string, string> = {
   'shell.home.offline': '서버에 연결할 수 없어 이 브라우저에 저장된 프로젝트만 열 수 있습니다. 새 프로젝트는 서버에 연결되면 만들 수 있습니다.',
   'shell.home.listLabel': '프로젝트 {n}개',
   'shell.home.rowLabel': '{name} 열기 — {details}',
+  'shell.home.plan.title': '홀 평면도',
+  'shell.home.plan.example': '예시 설계 평면도',
   'shell.home.firstRunHint': '아직 저장된 프로젝트가 없습니다. 시작한 프로젝트는 다음부터 최근 프로젝트에 나타납니다.',
   'shell.home.recentOffline': '이 브라우저에 저장된 프로젝트가 없습니다. 서버에 연결하면 서버 프로젝트를 볼 수 있습니다.',
   'shell.home.openFile': '파일에서 사본 만들기…',

@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
 import { useProjectDialog } from '../src/ui/ProjectMenu.tsx';
+import { api } from '../src/app/api.ts';
+import { listBrowserProjects, writeProjectDraft } from '../src/app/projectDrafts.ts';
 
 const initialState = useApp.getState();
 const item = (n: number) => ({
@@ -14,6 +16,8 @@ const item = (n: number) => ({
 const many = (count: number) => Array.from({ length: count }, (_, i) => item(i + 1));
 
 beforeEach(() => {
+  // the hall plan fetches the project at the top of the list when the server is online; there is no server here
+  vi.spyOn(api, 'getProject').mockRejectedValue(new Error('no server in this test'));
   useApp.setState({
     project: { ...initialState.project, id: 'existing-project', name: 'Existing project' },
     projects: [], browserProjects: [], recentProjectIds: [], uiLocale: 'en', serverOnline: true, atHome: true, dataDirSettings: null, linkedProjectMissing: false,
@@ -25,6 +29,8 @@ afterEach(() => {
   cleanup();
   useApp.setState(initialState);
   useProjectDialog.setState({ dialog: null });
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 const sections = (container: HTMLElement) => [...container.querySelectorAll('[data-home-section]')].map((s) => s.getAttribute('data-home-section'));
@@ -173,5 +179,36 @@ describe('home screen', () => {
     const search = container.querySelector<HTMLInputElement>('[data-home-search] input')!;
     fireEvent.keyDown(search, { code: 'KeyN' });                      // a letter typed into the search stays a letter
     expect(useProjectDialog.getState().dialog).toBeNull();
+  });
+});
+
+// The hall plan beside the list: the 2D view's scene and palette, drawn small.
+describe('home hall plan', () => {
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setTimeout(resolve, 30)); };
+
+  it('a first run shows the example hall that sits under the start screen, and says it is an example', async () => {
+    const { container } = render(<HomeScreen />);
+    expect(container.querySelector('[data-home-plan]')).toBeNull();          // built after the first paint
+    await settle();
+    const plan = container.querySelector<HTMLElement>('[data-home-plan="example"]');
+    expect(plan).not.toBeNull();
+    expect(plan!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
+    expect(plan!.querySelector('svg')?.getAttribute('role')).toBe('img');
+    expect(plan!.querySelector('figcaption')?.textContent).toMatch(/^Example design — hall plan · /);
+    expect(container.querySelector('[data-home-screen]')?.querySelector('[data-home-section="start"]')).not.toBeNull();
+  });
+
+  it('a returning user sees the plan of the project at the top of the list, read from the browser copy when the server is away', async () => {
+    const spy = vi.spyOn(api, 'getProject');
+    const copy = { ...structuredClone(initialState.project), id: 'b1', name: 'Browser only', equipment: initialState.project.equipment.slice(0, 40) };
+    await writeProjectDraft(copy, null, { pendingCreation: true, recoveryLabel: 'copy' });
+    const entry = (await listBrowserProjects()).find((item) => item.id === 'b1')!;
+    useApp.setState({ serverOnline: false, browserProjects: [entry] });
+    const { container } = render(<HomeScreen />);
+    await settle();
+    const plan = container.querySelector<HTMLElement>('[data-home-plan="b1"]');
+    expect(plan).not.toBeNull();
+    expect(plan!.querySelector('figcaption')?.textContent).toMatch(/^Browser only · /);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
