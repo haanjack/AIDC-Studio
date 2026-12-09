@@ -34,7 +34,7 @@ The line-up passes six reference racks in one hall: the Instinct MI355X in liqui
 
 ## What's new
 
-**v0.1.13** Helios shared-header examples size cooling zones from rack heat and flow demand. The layout, hydraulic study and CDU outage rehearsal use the same zone and standby assignments. The 3D view shows flow on shared headers and adds white interior lighting to Helios racks. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.13) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.14** The start screen opens on your recent projects with the hall plan beside them, and dialogs scroll with pinned actions on short viewports. Helios cooling galleries gain straight partitions, hose routing from shared headers and a clearance study, and the workload panel compares prefill and decode counts at a fixed inference load. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.14) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## Install and run
 
@@ -42,10 +42,10 @@ The line-up passes six reference racks in one hall: the Instinct MI355X in liqui
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
 
 The release also includes Windows portable ZIPs and checksums. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
 

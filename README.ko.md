@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
 
 ## 최신 변경점
 
-**v0.1.13** Helios 공용 헤더 예제는 랙의 발열량과 요구 유량으로 냉각 구역과 CDU 대수를 산정합니다. 상면 배치, 유량·차압 분석, CDU 장애 리허설은 같은 냉각 구역과 예비기 배정을 사용합니다. 3D 보기에서는 공용 헤더의 냉각수 흐름과 Helios 랙 내부 흰색 조명을 볼 수 있습니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.13) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.14** 시작 화면이 최근 프로젝트를 먼저 보여 주고 옆에 홀 평면도를 함께 보여 줍니다. 좁은 화면에서는 대화상자가 스크롤되고 동작 단추가 고정됩니다. Helios 냉각 갤러리에 곧바로 세운 격벽, 공용 헤더 호스 배치, 여유 공간 검토가 추가되고, 워크로드 패널에서 고정 추론 부하 기준으로 Prefill·Decode 대수를 비교합니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.14) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## 설치와 실행
 
@@ -42,10 +42,10 @@ https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.13/aidc-studio-0.1.13-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.14/aidc-studio-0.1.14-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
 
 릴리스에는 Windows 포터블 ZIP과 체크섬도 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 
