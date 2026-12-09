@@ -8,8 +8,6 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 영상에서는 홈 화면부터 배치, 워크로드, 시뮬레이션, 내보내기까지 한 홀을 따라 갑니다.
 
-**주제별 데모:** [워크로드 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [기류 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [수랭 냉각과 CDU 고장](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
-
 ## 주요 기능
 
 | 작업 | 확인할 수 있는 내용 |
@@ -29,6 +27,10 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 ## 예시 프로젝트 열기
 
 홈의 **튜토리얼**에서 GPU 랙 두 대로 구성한 클러스터를 실습할 수 있습니다. **예시 프로젝트**에는 AMD Instinct와 Helios, NVIDIA DGX와 NVL72, Rubin·Groq 혼합 상면, Tenstorrent Blackhole 등 여러 구성이 있습니다. 예제별로 참고한 제조사 사양과 설계 가정은 레퍼런스에 정리했습니다. [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)
+
+https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
+
+여섯 종의 참고 랙을 한 홀에 나란히 세워 카메라가 지나갑니다: 수냉(랙당 서버 8대)·공랭 Instinct MI355X, Helios MI455X, DGX B300, GB300 NVL72, Vera Rubin NVL72.
 
 ## 최신 변경점
 

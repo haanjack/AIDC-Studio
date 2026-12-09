@@ -8,8 +8,6 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 The demo follows one hall from the Home screen through layout, workload, simulations and export.
 
-**Watch by topic:** [Workload simulation](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [Airflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [Coolant path and a CDU outage](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
-
 ## What you can do
 
 | Task | What to check |
@@ -29,6 +27,10 @@ Compare options with the simulated results and check the chosen design against p
 ## Try a reference project
 
 Open **Tutorial** on Home to work through a two-rack GPU cluster. Choose **Example project** to try other layouts and scales, including AMD Instinct and Helios, NVIDIA DGX and NVL72, a Rubin–Groq hall, and Tenstorrent Blackhole. The reference guide lists the vendor specifications and planning assumptions for each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md)
+
+https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
+
+The line-up passes six reference racks in one hall: the Instinct MI355X in liquid cooling (eight servers per rack) and in air cooling, the Helios MI455X rackscale, DGX B300, GB300 NVL72 and Vera Rubin NVL72.
 
 ## What's new
 
