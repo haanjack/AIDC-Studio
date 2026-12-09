@@ -4,27 +4,27 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
-
 The demo follows one hall from the Home screen through layout, workload, simulations and export.
+
+https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 **Watch by topic** — a short pass over one part of the app.
 
-https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
-
 Workload simulation: job settings, the training estimate, inference targets, P/D placement and storage scenarios.
 
-https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
+https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
 
 Airflow: solve the hall, 20,000 tracers, the cold aisle, vertical and horizontal cuts, inlet temperatures.
 
-https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
+https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
 
 Coolant path and a CDU outage: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
 
-https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
+https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
 
 What-if: size the cluster for a target duration, five thermal cases on one camera, two designs side by side.
+
+https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
 
 ## What you can do
 
@@ -46,9 +46,9 @@ Compare options with the simulated results and check the chosen design against p
 
 Open **Tutorial** on Home to work through a two-rack GPU cluster. Choose **Example project** to try other layouts and scales, including AMD Instinct and Helios, NVIDIA DGX and NVL72, a Rubin–Groq hall, and Tenstorrent Blackhole. The reference guide lists the vendor specifications and planning assumptions for each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md)
 
-https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
-
 The line-up passes six reference racks in one hall: the Instinct MI355X in liquid cooling (eight servers per rack) and in air cooling, the Helios MI455X rackscale, DGX B300, GB300 NVL72 and Vera Rubin NVL72.
+
+https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
 
 ## What's new
 
