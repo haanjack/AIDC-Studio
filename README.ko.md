@@ -4,11 +4,11 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
+https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
-영상에서는 여러 랙 모델을 비교하고, 한 상면의 3D 배치부터 추론 워크로드와 전력·냉각 해석까지 보여 줍니다.
+영상에서는 홈 화면부터 배치, 워크로드, 시뮬레이션, 내보내기까지 한 홀을 따라 갑니다.
 
-**주제별 데모:** [전체 작업 흐름](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [워크로드 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [기류 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [수랭 냉각과 CDU 고장](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
+**주제별 데모:** [워크로드 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [기류 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [수랭 냉각과 CDU 고장](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
 
 ## 주요 기능
 

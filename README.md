@@ -4,11 +4,11 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
+https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
-The demo shows several rack designs and follows one hall from 3D layout through inference, power and cooling studies.
+The demo follows one hall from the Home screen through layout, workload, simulations and export.
 
-**Watch by topic:** [Full workflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [Workload simulation](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [Airflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [Coolant path and a CDU outage](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
+**Watch by topic:** [Workload simulation](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [Airflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [Coolant path and a CDU outage](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
 
 ## What you can do
 
