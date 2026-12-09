@@ -158,6 +158,11 @@ button.brand:hover { color: var(--accent); }
 .pill.good .dot { background: var(--good); }
 .pill.warn .dot { background: var(--warning); }
 .pill.bad .dot { background: var(--critical); }
+/* Interactive pills announce themselves at rest (chevron) and answer hover, unlike passive status pills. */
+.topbar .pill[data-interactive] { cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+.topbar .pill[data-interactive]:hover { border-color: var(--border-strong); background: var(--surface-3); }
+.topbar .pill[data-interactive]:hover .dot { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent); }
+.topbar .pill[data-interactive] > svg:last-child { opacity: .55; }
 
 .main { display: grid; grid-template-columns: var(--navigation-width, 208px) auto minmax(0, 1fr); grid-template-rows: 42px minmax(0, 1fr); min-height: 0; }
 .main.wide { grid-template-columns: var(--navigation-width, 208px) 1fr 0; }
@@ -1032,7 +1037,8 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .topbar .lock-badge .badge-hint { text-transform: none; letter-spacing: 0; }
 @media (max-width: 1320px) { .topbar .brand { font-size: 0; gap: 0; } .topbar .brand .brand-mark { font-size: 11px; } }
 /* v2-2 QA: the project select keeps room for a full name ("Reference AI Factory — GB300 NVL72" plus a suffix ≈ 300 px) — the KPI pill
-   (> 1800 px) gives way first and the brand text hides up to 1,500 px; verified 1,280–1,920 px EN/KO with the read-only badge. */
+   (> 1800 px) gives way first and the brand text hides up to 1,500 px; verified 1,100–1,920 px EN/KO, the 1,151–1,279 px band included
+   (harden F15). The read-only badge was verified at 1,280–1,920 px. */
 .topbar > .topbar-project { min-width: min(340px, 22vw); }
 .topbar-secondary > .kpi-pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1440px) { .topbar > .topbar-project { flex-basis: 340px; } }

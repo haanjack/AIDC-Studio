@@ -395,6 +395,8 @@ const shell: Record<string, string> = {
   'shell.collab.nameSkip': 'Later',
   'shell.collab.guest': 'Guest',
   'shell.collab.setNameShort': 'set name',
+  'shell.collab.freeBadgeAria': 'Display name and edit lock — unlocked. Select to set your display name.',
+  'shell.collab.mineBadgeAria': 'Edit lock held by you ({name}) — select to release it.',
   'shell.collab.changeName': 'Change display name',
   'shell.collab.copyLink': 'Copy link',
   'shell.collab.copyLinkTitle': 'Copy a link to this project, page and hall',

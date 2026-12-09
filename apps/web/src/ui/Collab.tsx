@@ -129,14 +129,16 @@ export function CollabTopbar() {
           <button className="btn sm" onClick={() => void forceRelease()} data-force-release>{t('shell.collab.forceRelease')}</button>
         </span>
       ) : mine && lock ? (
-        <button className="pill lock-badge mine" data-lock-badge="mine" title={t('shell.collab.lockMineTitle')} onClick={() => { if (window.confirm(t('shell.collab.releaseConfirm'))) void useCollab.getState().release().then(() => useApp.getState().notify(t('shell.collab.released'), 'ok')); }}>
+        <button className="pill lock-badge mine" data-interactive data-lock-badge="mine" aria-haspopup="dialog" aria-label={t('shell.collab.mineBadgeAria', { name: lock.holder })} title={t('shell.collab.lockMineTitle')} onClick={() => { if (window.confirm(t('shell.collab.releaseConfirm'))) void useCollab.getState().release().then(() => useApp.getState().notify(t('shell.collab.released'), 'ok')); }}>
           <span className="dot" />{t('shell.collab.lockMine', { name: lock.holder })}
+          <Icon name="chevron" size={12} />
         </button>
       ) : (
-        <button className="pill lock-badge" data-lock-badge="free" title={displayName ? t('shell.collab.lockFreeTitle') : `${t('shell.collab.nameBadgeTitle')}\n${t('shell.collab.lockFreeTitle')}`} onClick={() => useCollab.getState().setNamePromptOpen(true)}>
+        <button className="pill lock-badge" data-interactive data-lock-badge="free" aria-haspopup="dialog" aria-label={t('shell.collab.freeBadgeAria')} title={displayName ? t('shell.collab.lockFreeTitle') : `${t('shell.collab.nameBadgeTitle')}\n${t('shell.collab.lockFreeTitle')}`} onClick={() => useCollab.getState().setNamePromptOpen(true)}>
           <span className="dot" />{displayName
             ? <><span className="badge-name">{displayName}</span><span className="badge-state"> · {t('shell.collab.lockFree')}</span></>
             : <><span className="badge-name">{t('shell.collab.guest')}</span><span className="badge-hint"> — {t('shell.collab.setNameShort')}</span></>}
+          <Icon name="chevron" size={12} />
         </button>
       ))}
       {serverOnline && (

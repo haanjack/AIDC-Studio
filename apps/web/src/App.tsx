@@ -32,6 +32,7 @@ import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
 import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
+import { useModal } from './ui/useModal.ts';
 import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
@@ -99,6 +100,7 @@ export function App() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const moreActions = useRef<HTMLButtonElement>(null);
   const actionsPanel = useRef<HTMLDivElement>(null);
+  const [resetConfirm, setResetConfirm] = useState(false);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:600px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(max-width:600px)');
@@ -285,15 +287,16 @@ export function App() {
             }
           }}>
         <SettingsButton />
-        <button className="btn ghost sm" data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => { if (window.confirm(t('shell.topbar.resetConfirm', { name: project.name }))) void s.resetProjectToTemplate('reference'); }}><Icon name="refresh" size={15} /></button>
+        <button className="btn ghost sm" data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
         <button className="btn ghost sm" data-compact-label={t('settings.action.undo')} aria-label={t('settings.action.undo')} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
         <button className="btn ghost sm" data-compact-label={t('settings.action.redo')} aria-label={t('settings.action.redo')} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
         {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
         {summary && (
-          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} style={{ cursor: 'pointer' }} data-open-design-review aria-haspopup="dialog"
+          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} data-interactive data-open-design-review aria-haspopup="dialog"
             onClick={() => useProjectDialog.getState().open({ kind: 'validation', projectId: project.id })} title={t('overview.review.title')}>
             <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
+            <Icon name="chevron" size={12} />
           </button>
         )}
         {s.analysisError && <button className="pill bad" title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
@@ -411,6 +414,7 @@ export function App() {
       <CollabOverlays />
       <HallDialogs />
       <ProjectDialogs />
+      {resetConfirm && <ResetConfirmDialog name={project.name} onClose={() => setResetConfirm(false)} />}
       <SettingsDialog />
       {analysis3dOpen && <AnalysisWindow />}
 
@@ -425,6 +429,28 @@ export function App() {
 }
 
 /** A project that takes a while to open says how long it has taken and can be called off; what was open stays. */
+/** Reset confirm in the app's own modal (F11) — the topbar button opens it, Undo can bring the hall back. */
+function ResetConfirmDialog({ name, onClose }: { name: string; onClose: () => void }) {
+  const t = useT();
+  const resetDialogRef = useRef<HTMLFormElement>(null);
+  useModal(resetDialogRef, onClose);
+  const resetProjectToTemplate = useApp((s) => s.resetProjectToTemplate);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form className="modal" role="alertdialog" aria-label={t('shell.topbar.resetLabel')} style={{ width: 440 }} ref={resetDialogRef}
+        onSubmit={(e) => { e.preventDefault(); onClose(); void resetProjectToTemplate('reference'); }}>
+        <h2>{t('shell.topbar.resetLabel')}</h2>
+        <div className="hint">{t('shell.topbar.resetConfirm', { name })}</div>
+        <div className="row" style={{ gap: 6 }}>
+          <span className="grow" />
+          <button type="button" className="btn sm" data-autofocus onClick={onClose}>{t('halls.cancel')}</button>
+          <button type="submit" className="btn sm danger" data-reset-confirm>{t('shell.topbar.resetLabel')}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function ProjectLoadingNotice() {
   const t = useT();
   const loading = useApp((s) => s.projectLoading);

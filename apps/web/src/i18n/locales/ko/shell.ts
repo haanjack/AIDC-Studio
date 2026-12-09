@@ -388,6 +388,8 @@ const shell: Record<string, string> = {
   'shell.collab.nameSkip': '나중에',
   'shell.collab.guest': '게스트',
   'shell.collab.setNameShort': '이름 설정',
+  'shell.collab.freeBadgeAria': '표시 이름과 편집 잠금 — 잠금 해제. 선택하면 표시 이름을 설정합니다.',
+  'shell.collab.mineBadgeAria': '편집 잠금이 사용자({name})에게 있습니다 — 선택하면 해제합니다.',
   'shell.collab.changeName': '표시 이름 변경',
   'shell.collab.copyLink': '링크 복사',
   'shell.collab.copyLinkTitle': '이 프로젝트·페이지·홀로 여는 링크를 복사',
