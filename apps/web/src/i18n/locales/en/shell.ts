@@ -129,6 +129,9 @@ const shell: Record<string, string> = {
   'shell.topbar.local': 'Offline',
   'shell.topbar.saveCopyShort': 'Save as new',
   'shell.help.short': 'Help',
+  'shell.topbar.menuHistory': 'History',
+  'shell.topbar.menuCollab': 'Collaboration',
+  'shell.topbar.menuApp': 'App',
   'shell.topbar.save': 'Save (Ctrl+S)',
   // navigation + page heads
   "shell.nav.aria": "Simulation workspaces",

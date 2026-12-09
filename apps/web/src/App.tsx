@@ -286,21 +286,24 @@ export function App() {
               moreActions.current?.focus();
             }
           }}>
+        <span className="panel-label" data-panel-label="app">{t('shell.topbar.menuApp')}</span>
         <SettingsButton />
-        <button className="btn ghost sm" data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
-        <button className="btn ghost sm" data-compact-label={t('settings.action.undo')} aria-label={t('settings.action.undo')} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
-        <button className="btn ghost sm" data-compact-label={t('settings.action.redo')} aria-label={t('settings.action.redo')} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
+        <button className="btn ghost sm" data-menu-reset data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
+        <span className="panel-label" data-panel-label="history">{t('shell.topbar.menuHistory')}</span>
+        <button className="btn ghost sm" data-menu-undo data-compact-label={t('settings.action.undo')} aria-label={t('settings.action.undo')} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
+        <button className="btn ghost sm" data-menu-redo data-compact-label={t('settings.action.redo')} aria-label={t('settings.action.redo')} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
-        {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
+        {s.analysisPending && !s.projectLoading && <span className="pill" data-menu-status role="status">{t('shell.loading.analysis')}</span>}
         {summary && (
-          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} data-interactive data-open-design-review aria-haspopup="dialog"
+          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} data-menu-errors data-interactive data-open-design-review aria-haspopup="dialog"
             onClick={() => useProjectDialog.getState().open({ kind: 'validation', projectId: project.id })} title={t('overview.review.title')}>
             <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
             <Icon name="chevron" size={12} />
           </button>
         )}
-        {s.analysisError && <button className="pill bad" title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
-        {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} />{summary.gpus.toLocaleString()} GPU · {summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
+        {s.analysisError && <button className="pill bad" data-menu-analysis-retry title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
+        {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{summary.gpus.toLocaleString()} GPU · </span>{summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
+        <span className="panel-label" data-panel-label="collab">{t('shell.topbar.menuCollab')}</span>
         <CollabTopbar />
         <AssistantButton />
         <HelpButton />

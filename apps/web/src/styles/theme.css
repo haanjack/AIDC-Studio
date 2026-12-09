@@ -741,7 +741,8 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .topbar-lang select { color: var(--text-primary); font-size: 12.5px; }
 [data-ui-locale-select] select { min-width: 84px; }
 [data-doc-locale-select] > div { width: 70px !important; }
-@media (max-width: 1800px) { .topbar .kpi-pill { display: none; } }
+@media (max-width: 1800px) { .topbar .kpi-pill .kpi-gpus { display: none; } }
+@media (max-width: 1280px) { .topbar .kpi-pill { display: none; } }
 .topbar-lang .select, .topbar-lang > div { min-width: 0; }
 .assistant-drawer { width: 460px; }
 .assistant-status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); min-width: 0; }
@@ -1254,6 +1255,8 @@ input.dwg-search { width: 100%; }
 .topbar[data-home] .brand { font-size: 15px; gap: 8px; font-weight: 650; }
 .topbar[data-home] .brand small { display: none; }
 :where(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* distill F7: panel section labels exist only inside the ⋯ panel; the wide bar keeps its own order. */
+.topbar .panel-label { display: none; }
 @media (max-width: 1150px) {
   .topbar:not([data-home]) { overflow: visible; position: relative; z-index: 30; }
   .topbar:not([data-home]) > .topbar-project { flex: 1 1 auto; min-width: 0; }
@@ -1274,6 +1277,23 @@ input.dwg-search { width: 100%; }
     box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
   }
   .topbar:not([data-home]) .topbar-secondary[data-open] { display: flex; flex-direction: column; gap: 4px; }
+  /* distill F7: the panel reads in groups — status, history, collaboration, app — instead of one flat list. */
+  .topbar:not([data-home]) .topbar-secondary > [data-menu-errors] { order: 1; }
+  .topbar:not([data-home]) .topbar-secondary > [data-menu-status], .topbar:not([data-home]) .topbar-secondary > [data-menu-analysis-retry] { order: 2; }
+  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="history"] { order: 3; }
+  .topbar:not([data-home]) .topbar-secondary > [data-menu-undo] { order: 4; }
+  .topbar:not([data-home]) .topbar-secondary > [data-menu-redo] { order: 5; }
+  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="collab"] { order: 6; }
+  .topbar:not([data-home]) .topbar-secondary > [data-lock-badge], .topbar:not([data-home]) .topbar-secondary > [data-force-release] { order: 7; }
+  .topbar:not([data-home]) .topbar-secondary > [data-versions-button] { order: 8; }
+  .topbar:not([data-home]) .topbar-secondary > [data-copy-link] { order: 9; }
+  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="app"] { order: 10; }
+  .topbar:not([data-home]) .topbar-secondary > [data-settings-button] { order: 11; }
+  .topbar:not([data-home]) .topbar-secondary > [data-assistant-button] { order: 12; }
+  .topbar:not([data-home]) .topbar-secondary > [data-help-button] { order: 13; }
+  .topbar:not([data-home]) .topbar-secondary > [data-menu-reset] { order: 14; }
+  .topbar:not([data-home]) .topbar-secondary > .panel-label { display: block; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted); padding: 9px 6px 2px; border-top: 1px solid var(--border); margin-top: 2px; }
+  .topbar:not([data-home]) .topbar-secondary > .panel-label:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
   .topbar:not([data-home]) .topbar-secondary > .spacer { display: none; }
   .topbar:not([data-home]) .topbar-secondary > button:not(.btn) { min-height: 34px; }
   .topbar:not([data-home]) .topbar-secondary > button { justify-content: flex-start; text-align: left; font-size: 12.5px; gap: 7px; }
