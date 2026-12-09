@@ -8,7 +8,7 @@ Plan a hall, review its layout and network, then see how it handles a workload o
 2. Check the estimated server and rack counts before you create the project. The cited reference describes the equipment or the cluster assumptions used in that example.
 3. Create the project and choose an equipped hall under **Data halls**. Use **Recent projects** to resume a design, or **Create a copy from a file…** to load a design that was exported to a file. On Home, the arrow keys move through the project list, **N** starts a project and **O** opens a file.
 
-The walkthrough stays in one practice hall from layout review to results and export. [Watch the English walkthrough](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-walkthrough-en.mp4) · [Start or reopen a project (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-start-en.mp4) · [Project overview](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-overview-en.jpg)
+The walkthrough stays in one practice hall from layout review to results and export. [Watch the English walkthrough](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-walkthrough-en.mp4) · [The full workflow (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [Project overview](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-overview-en.jpg)
 
 ## 2. Review the hall and layout
 
@@ -17,7 +17,7 @@ The walkthrough stays in one practice hall from layout review to results and exp
 3. Select **Calculate layout proposal**, then **Preview in 3D** to inspect it first. Select **Apply proposal** to update the design, or **Discard proposal** to keep the original.
 4. Open **3D view → Show with 2D**. Select a rack on the plan to locate the same equipment in 3D and open its inspector. Use **Back** to return to the editor.
 
-[Review the hall and layout (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-layout-en.mp4) · [Linked plan and 3D view](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-layout-en.jpg)
+[The layout proposal and the 3D preview are in the workflow video](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [Linked plan and 3D view](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-layout-en.jpg)
 
 ## 3. Run workload and infrastructure studies
 
@@ -26,7 +26,7 @@ The walkthrough stays in one practice hall from layout review to results and exp
 3. Open **Placement and storage → Storage network scenarios** within workload performance to study checkpoint transfers, dataset reads or KV cache offload. Enter the available link and storage throughput for your design. [Storage network scenarios](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios)
 4. Use **Air and temperature** to review rack inlet temperatures and solver convergence before opening the 3D result. Use the liquid hydraulics and power and heat balance studies to check the coolant path and facility demand.
 
-[Run workload and infrastructure studies (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-workload-en.mp4) · [Airflow and coolant flow in 3D (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-3d-en.mp4)
+[Workload simulation (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [Airflow (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [Coolant path and a CDU outage (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
 
 ### Rehearse a CDU outage
 
@@ -34,7 +34,7 @@ The walkthrough stays in one practice hall from layout review to results and exp
 2. Select the CDU and confirm the shutdown and recovery times. Click **Add example jobs**, then **Run rehearsal**.
 3. Compare available GPUs and return temperatures through recovery. In the job table, compare wait times during normal operations and the rehearsal. Use **Results JSON** to save the inputs and time series.
 
-[Rehearse a CDU outage (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-rehearsal-en.mp4) · [Outage rehearsal results](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-rehearsal-en.jpg)
+[Rehearse a CDU outage (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [Outage rehearsal results](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-rehearsal-en.jpg)
 
 ## 4. Save and export
 
@@ -42,8 +42,8 @@ The walkthrough stays in one practice hall from layout review to results and exp
 2. In **Documents**, enter **cable CSV** in **Search deliverables** and select **CSV** next to the cable schedule. Use **Drawings** for engineering sheets. **Settings → Project** holds the output language and drawing units.
 3. Select **Save project JSON** for a separate editable copy. On Home, use **Create a copy from a file…** to open the downloaded .aidc.json file as a new project copy.
 
-[Save and export (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-export-en.mp4) · [Cable CSV search](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-exports-en.jpg)
+[Cable CSV search](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-exports-en.jpg)
 
 ### Find a setting from an assistant answer
 
-Ask “Where do I change the output language?” in the assistant and select **Show on screen**. It opens **Settings → Project** and highlights **Output language**. The built-in help can answer this question with no model connection. To change the app's interface language, use **Settings → General → Screen language**. [Find a setting from an assistant answer (video)](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/manual-assistant-en.mp4) · [Highlighted output language setting](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-en.jpg)
+Ask “Where do I change the output language?” in the assistant and select **Show on screen**. It opens **Settings → Project** and highlights **Output language**. The built-in help can answer this question with no model connection. To change the app's interface language, use **Settings → General → Screen language**. [Highlighted output language setting](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-en.jpg)
