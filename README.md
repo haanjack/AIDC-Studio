@@ -8,6 +8,8 @@ https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
 The demo shows several rack designs and follows one hall from 3D layout through inference, power and cooling studies.
 
+**Watch by topic:** [Full workflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [Workload simulation](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [Airflow](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [Coolant path and a CDU outage](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
+
 ## What you can do
 
 | Task | What to check |

@@ -8,6 +8,8 @@ https://github.com/user-attachments/assets/184e4c14-863f-4956-9ba7-ff6df1844ae7
 
 영상에서는 여러 랙 모델을 비교하고, 한 상면의 3D 배치부터 추론 워크로드와 전력·냉각 해석까지 보여 줍니다.
 
+**주제별 데모:** [전체 작업 흐름](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workflow-en.mp4) · [워크로드 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-workload-en.mp4) · [기류 시뮬레이션](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-airflow-en.mp4) · [수랭 냉각과 CDU 고장](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-liquid-cooling-en.mp4) · [What-if](https://github.com/haanjack/AIDC-Studio/blob/main/docs/media/demo-what-if-en.mp4)
+
 ## 주요 기능
 
 | 작업 | 확인할 수 있는 내용 |
