@@ -12,19 +12,19 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 워크로드 시뮬레이션: 작업 설정, 학습 추정, 추론 목표 대비 성능, P/D 배치와 스토리지 시나리오.
 
-https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
+https://github.com/user-attachments/assets/e6da53ad-c84d-4593-82d1-10b275aafb82
 
 기류 시뮬레이션: 홀 계산, 20,000 추적자, 콜드 통로, 수직·수평 단면, 입구 온도.
 
-https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
+https://github.com/user-attachments/assets/c358488a-7035-46eb-aeed-64f965dd58eb
 
 냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업, CDU 한 대 정지와 정전 리허설.
 
-https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
+https://github.com/user-attachments/assets/57391aaf-0a68-4e43-9007-a0bf70cf8e2f
 
 What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하는 다섯 열 케이스, 두 설계 나란히 비교.
 
-https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
+https://github.com/user-attachments/assets/3d845dae-82c3-4d03-a835-f4401111d748
 
 ## 주요 기능
 
@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
 
 여섯 종의 참고 랙을 한 홀에 나란히 세워 카메라가 지나갑니다: 수냉(랙당 서버 8대)·공랭 Instinct MI355X, Helios MI455X, DGX B300, GB300 NVL72, Vera Rubin NVL72.
 
-https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
+https://github.com/user-attachments/assets/1a36b7ea-3bfd-4846-8cde-e5af8598a95a
 
 ## 최신 변경점
 

@@ -12,19 +12,19 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 Workload simulation: job settings, the training estimate, inference targets, P/D placement and storage scenarios.
 
-https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
+https://github.com/user-attachments/assets/e6da53ad-c84d-4593-82d1-10b275aafb82
 
 Airflow: solve the hall, 20,000 tracers, the cold aisle, vertical and horizontal cuts, inlet temperatures.
 
-https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
+https://github.com/user-attachments/assets/c358488a-7035-46eb-aeed-64f965dd58eb
 
 Coolant path and a CDU outage: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
 
-https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
+https://github.com/user-attachments/assets/57391aaf-0a68-4e43-9007-a0bf70cf8e2f
 
 What-if: size the cluster for a target duration, five thermal cases on one camera, two designs side by side.
 
-https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
+https://github.com/user-attachments/assets/3d845dae-82c3-4d03-a835-f4401111d748
 
 ## What you can do
 
@@ -48,7 +48,7 @@ Open **Tutorial** on Home to work through a two-rack GPU cluster. Choose **Examp
 
 The line-up passes six reference racks in one hall: the Instinct MI355X in liquid cooling (eight servers per rack) and in air cooling, the Helios MI455X rackscale, DGX B300, GB300 NVL72 and Vera Rubin NVL72.
 
-https://github.com/user-attachments/assets/0e4feb94-ffae-4390-a38d-62945ddf3e33
+https://github.com/user-attachments/assets/1a36b7ea-3bfd-4846-8cde-e5af8598a95a
 
 ## What's new
 
