@@ -101,6 +101,12 @@ export function App() {
   const moreActions = useRef<HTMLButtonElement>(null);
   const actionsPanel = useRef<HTMLDivElement>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [savePulse, setSavePulse] = useState(false);
+  useEffect(() => {
+    if (!savePulse) return;
+    const id = setTimeout(() => setSavePulse(false), 1000);
+    return () => clearTimeout(id);
+  }, [savePulse]);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:600px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(max-width:600px)');
@@ -267,11 +273,11 @@ export function App() {
             <div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
           </button>}
         <ProjectTopbar />
-        <span className={`pill topbar-save-status ${saveTone}`} role="status" data-save-status={saveLabel}
+        <span className={`pill topbar-save-status ${saveTone}${savePulse ? ' save-ack' : ''}`} role="status" data-save-status={saveLabel}
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{t(`shell.topbar.${saveLabel}`)}
         </span>
-        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => void s.save('manual')}
+        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
           disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <ProjectSaveCopyButton />
