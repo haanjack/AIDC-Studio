@@ -272,6 +272,7 @@ export function App() {
         <button type="button" className="btn sm topbar-save" data-project-save onClick={() => void s.save('manual')}
           disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
+        <ProjectSaveCopyButton />
         <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}
           aria-expanded={actionsOpen} aria-controls="project-actions" aria-label={t('shell.topbar.more')} title={t('shell.topbar.more')}>
           <Icon name="more" size={18} />
@@ -298,7 +299,6 @@ export function App() {
         {s.analysisError && <button className="pill bad" title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
         {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} />{summary.gpus.toLocaleString()} GPU · {summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
         <CollabTopbar />
-        <ProjectSaveCopyButton />
         <AssistantButton />
         <HelpButton />
         </div>

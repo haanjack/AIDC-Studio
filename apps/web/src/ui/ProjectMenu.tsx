@@ -734,8 +734,8 @@ export function ProjectSaveCopyButton(){
   const {t}=useI18n();
   const available=useApp(s=>!s.atHome&&s.serverOnline&&s.projectAdmin&&!s.projectLoading);
   const open=useProjectDialog(s=>s.open);
-  return available?<button className="btn ghost sm" data-save-copy aria-label={t('project.section.saveAs')} title={t('project.section.saveAs')} data-compact-label={t('project.section.saveAs')}
-    onClick={()=>open({kind:'saveAs'})}><Icon name="copy" size={15}/></button>:null;
+  return available?<button className="btn ghost sm" data-save-copy aria-label={t('project.section.saveAs')} title={t('project.section.saveAs')} data-compact-label={t('shell.topbar.saveCopyShort')}
+    onClick={()=>open({kind:'saveAs'})}><Icon name="plus" size={15}/></button>:null;
 }
 
 /** Project name (rename, autosaved, unique) · client · description · 'Save as new project…'. */

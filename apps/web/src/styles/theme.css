@@ -1018,10 +1018,18 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 @media (max-width: 1760px) { .topbar .brand small { display: none; } .topbar { gap: 10px; } }
 @media (max-width: 1600px) { .topbar-lang-label { display: none; } .topbar { gap: 8px; } .topbar .lock-badge { max-width: 200px; } }
 @media (max-width: 1440px) {
-  .topbar [data-versions-button] { font-size: 0; gap: 0; }
   .topbar .lock-badge, .topbar .lock-badge.other { max-width: 170px; }
   .topbar > .topbar-project { flex-basis: 280px; }
 }
+@media (max-width: 1320px) { .topbar [data-versions-button] { font-size: 0; gap: 0; } }
+@media (min-width: 1441px) {
+  .topbar:not([data-home]) [data-assistant-button]::after,
+  .topbar:not([data-home]) [data-help-button]::after { content: attr(data-compact-label); }
+  .topbar:not([data-home]) [data-assistant-button], .topbar:not([data-home]) [data-help-button] { gap: 7px; }
+  .topbar:not([data-home]) .lock-badge { flex-shrink: 0; min-width: 148px; }
+}
+.topbar .lock-badge .badge-hint, .topbar .lock-badge .badge-state { opacity: .72; }
+.topbar .lock-badge .badge-hint { text-transform: none; letter-spacing: 0; }
 @media (max-width: 1320px) { .topbar .brand { font-size: 0; gap: 0; } .topbar .brand .brand-mark { font-size: 11px; } }
 /* v2-2 QA: the project select keeps room for a full name ("Reference AI Factory — GB300 NVL72" plus a suffix ≈ 300 px) — the KPI pill
    (> 1800 px) gives way first and the brand text hides up to 1,500 px; verified 1,280–1,920 px EN/KO with the read-only badge. */

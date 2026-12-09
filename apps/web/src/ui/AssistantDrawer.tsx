@@ -258,7 +258,7 @@ export function AssistantButton() {
   const setOpen = useApp((s) => s.setAssistantOpen);
   const { t } = useI18n();
   return (
-    <button className={`btn ghost sm ${open ? 'active' : ''}`} title={t('shell.assistant.button')} aria-label={t('shell.assistant.button')} data-compact-label={t('shell.assistant.button')} data-assistant-button
+    <button className={`btn ghost sm ${open ? 'active' : ''}`} title={t('shell.assistant.button')} aria-label={t('shell.assistant.button')} data-compact-label={t('shell.assistant.short')} data-assistant-button
       onClick={() => { setOpen(!open); if (!open) useHelp.getState().close(); }}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
