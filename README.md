@@ -8,6 +8,24 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 The demo follows one hall from the Home screen through layout, workload, simulations and export.
 
+**Watch by topic** — a short pass over one part of the app.
+
+https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
+
+Workload simulation: job settings, the training estimate, inference targets, P/D placement and storage scenarios.
+
+https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
+
+Airflow: solve the hall, 20,000 tracers, the cold aisle, vertical and horizontal cuts, inlet temperatures.
+
+https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
+
+Coolant path and a CDU outage: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
+
+https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
+
+What-if: size the cluster for a target duration, five thermal cases on one camera, two designs side by side.
+
 ## What you can do
 
 | Task | What to check |

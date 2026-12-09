@@ -8,6 +8,24 @@ https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
 
 영상에서는 홈 화면부터 배치, 워크로드, 시뮬레이션, 내보내기까지 한 홀을 따라 갑니다.
 
+**주제별 데모** — 앱의 한 부분씩 짧게 훑어 보는 영상입니다.
+
+https://github.com/user-attachments/assets/7955d6d3-ac0d-423a-b10f-3f512fcfa782
+
+워크로드 시뮬레이션: 작업 설정, 학습 추정, 추론 목표 대비 성능, P/D 배치와 스토리지 시나리오.
+
+https://github.com/user-attachments/assets/828d96bd-4a75-4201-9c43-d66d0f8d07a0
+
+기류 시뮬레이션: 홀 계산, 20,000 추적자, 콜드 통로, 수직·수평 단면, 입구 온도.
+
+https://github.com/user-attachments/assets/9fd87df2-6e87-40bb-99a3-b552dfbd848a
+
+냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업, CDU 한 대 정지와 정전 리허설.
+
+https://github.com/user-attachments/assets/ea361c15-cc3c-4d6c-85de-7a3636e5120a
+
+What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하는 다섯 열 케이스, 두 설계 나란히 비교.
+
 ## 주요 기능
 
 | 작업 | 확인할 수 있는 내용 |
