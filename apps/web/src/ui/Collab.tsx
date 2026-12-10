@@ -93,7 +93,7 @@ export function ReadOnlyBanner() {
   );
 }
 
-export function CollabTopbar() {
+export function CollabBadge() {
   const { t, date } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
   const lock = useCollab((s) => s.lock);
@@ -141,6 +141,28 @@ export function CollabTopbar() {
           <Icon name="chevron" size={12} />
         </button>
       ))}
+    </>
+  );
+}
+
+export function CollabMenuItems() {
+  const { t } = useI18n();
+  const serverOnline = useApp((s) => s.serverOnline);
+  const versionsOpen = useCollab((s) => s.versionsOpen);
+
+  const copyLink = async () => {
+    const s = useApp.getState();
+    const url = deepLinkUrl(s.project.id, s.page, s.hallId);
+    try {
+      await navigator.clipboard.writeText(url);
+      s.notify(t('shell.collab.linkCopied', { url }), 'ok');
+    } catch {
+      s.notify(t('shell.collab.linkCopyFailed', { url }), 'info');
+    }
+  };
+
+  return (
+    <>
       {serverOnline && (
         <button className={`btn ghost sm ${versionsOpen ? 'active' : ''}`} title={t('shell.collab.versionsTitle')} onClick={() => useCollab.getState().setVersionsOpen(!versionsOpen)} data-versions-button>
           <Icon name="layers" size={14} />{t('shell.collab.versions')}

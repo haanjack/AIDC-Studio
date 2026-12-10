@@ -3,7 +3,7 @@ import type { SVGProps } from 'react';
 type IconName =
   | 'overview' | 'site' | 'layout' | 'architecture' | 'power' | 'cooling' | 'network' | 'workload' | 'comparison' | 'cost' | 'schedule' | 'docs' | 'catalog' | 'drawings'
   | 'check' | 'warning' | 'error' | 'info' | 'play' | 'stop' | 'download' | 'undo' | 'redo' | 'save' | 'plus' | 'trash'
-  | 'camera' | 'expand' | 'collapse' | 'layers' | 'move' | 'rotate' | 'copy' | 'upload' | 'refresh' | 'cube' | 'chevron' | 'sun' | 'moon' | 'settings' | 'more';
+  | 'camera' | 'expand' | 'collapse' | 'layers' | 'move' | 'rotate' | 'copy' | 'upload' | 'refresh' | 'cube' | 'chevron' | 'sun' | 'moon' | 'settings' | 'more' | 'saveAs';
 
 const PATHS: Record<IconName, string> = {
   overview: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
@@ -40,6 +40,7 @@ const PATHS: Record<IconName, string> = {
   move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
   rotate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   copy: 'M8 8h12v12H8zM4 16V4h12',
+  saveAs: 'M13 3H6v18h12V9l-5-6zM9 13h6M12 10v6',
   refresh: 'M20 11a8 8 0 0 0-14.9-3M4 4v5h5M4 13a8 8 0 0 0 14.9 3M20 20v-5h-5',
   cube: 'M12 3 3 7.5v9L12 21l9-4.5v-9zM3 7.5 12 12l9-4.5M12 12v9',
   chevron: 'M9 6l6 6-6 6',

@@ -131,7 +131,10 @@ const shell: Record<string, string> = {
   'shell.help.short': 'Help',
   'shell.topbar.menuHistory': 'History',
   'shell.topbar.menuCollab': 'Collaboration',
+  'shell.topbar.menuProject': 'Project',
   'shell.topbar.menuApp': 'App',
+  'shell.topbar.homeConnected': 'Connected',
+  'shell.topbar.resetUndoNote': 'Undo is available afterwards.',
   'shell.topbar.save': 'Save (Ctrl+S)',
   // navigation + page heads
   "shell.nav.aria": "Simulation workspaces",

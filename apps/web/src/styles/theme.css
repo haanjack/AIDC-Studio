@@ -1010,28 +1010,19 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
    icons (save · assistant · help) never clip when the read-only badge and the force-release button show. */
 .app { grid-template-columns: minmax(0, 1fr); }
 .main { min-width: 0; }
-.topbar { min-width: 0; overflow: hidden; gap: 12px; }
+.topbar { min-width: 0; overflow: visible; position: relative; z-index: 30; gap: 12px; }
 .topbar > *, .topbar-secondary > * { flex-shrink: 0; }
-.topbar-secondary { display: contents; }
-.topbar .topbar-more { display: none; }
 .topbar > .topbar-project { flex: 0 1 auto; width: fit-content; min-width: min(280px, 21vw); max-width: min(420px, 34vw); } /* v2-2: full project names, sized to content */
-.topbar-secondary > .spacer { flex: 1 1 0; min-width: 0; }
-.topbar-secondary > [data-lock-badge="other"] { flex-shrink: 1; min-width: 0; }
+.topbar > .spacer { flex: 1 1 0; min-width: 0; }
+.topbar > [data-lock-badge="other"] { flex-shrink: 1; min-width: 0; }
 .topbar [data-lock-badge="other"] .lock-badge { flex-shrink: 1; min-width: 48px; }
-.topbar-secondary > .lock-badge { flex-shrink: 1; min-width: 64px; }
+.topbar > .lock-badge { flex-shrink: 1; min-width: 64px; }
 .topbar .lock-badge { display: inline-block; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .lock-badge .dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 @media (max-width: 1760px) { .topbar .brand small { display: none; } .topbar { gap: 10px; } }
 @media (max-width: 1600px) { .topbar-lang-label { display: none; } .topbar { gap: 8px; } .topbar .lock-badge { max-width: 200px; } }
 @media (max-width: 1440px) {
-  .topbar .lock-badge, .topbar .lock-badge.other { max-width: 170px; }
-}
-@media (max-width: 1320px) { .topbar [data-versions-button] { font-size: 0; gap: 0; } }
-@media (min-width: 1441px) {
-  .topbar:not([data-home]) [data-assistant-button]::after,
-  .topbar:not([data-home]) [data-help-button]::after { content: attr(data-compact-label); }
-  .topbar:not([data-home]) [data-assistant-button], .topbar:not([data-home]) [data-help-button] { gap: 7px; }
-  .topbar:not([data-home]) .lock-badge { flex-shrink: 0; min-width: 148px; }
+  .topbar .lock-badge, .topbar .lock-badge.other { max-width: 200px; }
 }
 .topbar .lock-badge .badge-hint, .topbar .lock-badge .badge-state { opacity: .72; }
 .topbar .lock-badge .badge-hint { text-transform: none; letter-spacing: 0; }
@@ -1039,7 +1030,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 /* v2-2 QA: the project select keeps room for a full name ("Reference AI Factory — GB300 NVL72" plus a suffix ≈ 300 px) — the KPI pill
    (> 1800 px) gives way first and the brand text hides up to 1,500 px; verified 1,100–1,920 px EN/KO, the 1,151–1,279 px band included
    (harden F15). The read-only badge was verified at 1,280–1,920 px. */
-.topbar-secondary > .kpi-pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar > .kpi-pill { white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 1500px) { .topbar .brand { font-size: 0; gap: 0; } .topbar .brand .brand-mark { font-size: 11px; } }
 @media (max-width: 1380px) { .theme-toggle-label { display: none; } }
 
@@ -1259,49 +1250,52 @@ input.dwg-search { width: 100%; }
 .topbar .topbar-save:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
 @keyframes save-ack { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 .topbar .topbar-save-status.save-ack .dot { animation: save-ack .5s ease-out 2; }
+/* distill F7 + F2: the ⋯ menu is the single home for the shell commands at every width —
+   grouped project / collaboration / app, with the status pills staying on the bar. */
+.topbar:not([data-home]) .topbar-more { display: inline-flex; }
+.topbar:not([data-home]) .topbar-secondary {
+  display: none;
+  position: absolute;
+  inset: calc(100% + 4px) 8px auto auto;
+  max-width: calc(100% - 16px);
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  width: 270px;
+  padding: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
+}
+.topbar:not([data-home]) .topbar-secondary[data-open] { display: flex; flex-direction: column; gap: 4px; }
+.topbar:not([data-home]) .topbar-secondary > [data-panel-label] { display: block; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted); padding: 9px 6px 2px; }
+.topbar:not([data-home]) .topbar-secondary > [data-panel-label="collab"], .topbar:not([data-home]) .topbar-secondary > [data-panel-label="app"] { border-top: 1px solid var(--border); margin-top: 2px; }
+.topbar:not([data-home]) .topbar-secondary > [data-panel-label="project"] { order: 1; }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-new] { order: 2; }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-save-as] { order: 3; }
+.topbar:not([data-home]) .topbar-secondary > .panel-danger-row { order: 4; border-top: 1px solid var(--border); margin-top: 2px; padding-top: 2px; color: var(--critical); }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-trash] { order: 5; }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-storage] { order: 6; }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-browser] { order: 7; }
+.topbar:not([data-home]) .topbar-secondary > [data-panel-label="collab"] { order: 8; }
+.topbar:not([data-home]) .topbar-secondary > [data-versions-button] { order: 9; }
+.topbar:not([data-home]) .topbar-secondary > [data-copy-link] { order: 10; }
+.topbar:not([data-home]) .topbar-secondary > [data-panel-label="app"] { order: 11; }
+.topbar:not([data-home]) .topbar-secondary > [data-settings-button] { order: 12; }
+.topbar:not([data-home]) .topbar-secondary > [data-assistant-button] { order: 13; }
+.topbar:not([data-home]) .topbar-secondary > [data-help-button] { order: 14; }
+.topbar:not([data-home]) .topbar-secondary > [data-menu-reset] { order: 15; }
+.topbar:not([data-home]) .topbar-secondary > button:not(.btn) { min-height: 34px; }
+.topbar:not([data-home]) .topbar-secondary > button { justify-content: flex-start; text-align: left; font-size: 12.5px; gap: 7px; }
+.topbar:not([data-home]) .topbar-secondary > .panel-danger-row { color: var(--critical); }
+.topbar .topbar-secondary > button[data-compact-label]::after { content: attr(data-compact-label); }
+.topbar .topbar-secondary .pill { border-radius: var(--radius-sm); }
+.topbar-more { position: relative; }
+.topbar-more .menu-alert-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: var(--radius-round); }
+.topbar-more .menu-alert-dot[data-alert="bad"] { background: var(--critical); }
+.topbar-more .menu-alert-dot[data-alert="warn"] { background: var(--warning); }
 @media (max-width: 1150px) {
-  .topbar:not([data-home]) { overflow: visible; position: relative; z-index: 30; }
   .topbar:not([data-home]) > .topbar-project { flex: 1 1 auto; min-width: 0; }
-  .topbar:not([data-home]) .topbar-more { display: inline-flex; }
-  .topbar .topbar-save, .topbar .topbar-more { min-width: 36px; justify-content: center; }
-  .topbar:not([data-home]) .topbar-secondary {
-    display: none;
-    position: absolute;
-    inset: calc(100% + 4px) 8px auto auto;
-    max-width: calc(100% - 16px);
-    max-height: calc(100dvh - 64px);
-    overflow: auto;
-    width: 270px;
-    padding: 6px;
-    background: var(--bg-panel);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
-    box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
-  }
-  .topbar:not([data-home]) .topbar-secondary[data-open] { display: flex; flex-direction: column; gap: 4px; }
-  /* distill F7: the panel reads in groups — status, history, collaboration, app — instead of one flat list. */
-  .topbar:not([data-home]) .topbar-secondary > [data-menu-errors] { order: 1; }
-  .topbar:not([data-home]) .topbar-secondary > [data-menu-status], .topbar:not([data-home]) .topbar-secondary > [data-menu-analysis-retry] { order: 2; }
-  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="history"] { order: 3; }
-  .topbar:not([data-home]) .topbar-secondary > [data-menu-undo] { order: 4; }
-  .topbar:not([data-home]) .topbar-secondary > [data-menu-redo] { order: 5; }
-  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="collab"] { order: 6; }
-  .topbar:not([data-home]) .topbar-secondary > [data-lock-badge], .topbar:not([data-home]) .topbar-secondary > [data-force-release] { order: 7; }
-  .topbar:not([data-home]) .topbar-secondary > [data-versions-button] { order: 8; }
-  .topbar:not([data-home]) .topbar-secondary > [data-copy-link] { order: 9; }
-  .topbar:not([data-home]) .topbar-secondary > [data-panel-label="app"] { order: 10; }
-  .topbar:not([data-home]) .topbar-secondary > [data-settings-button] { order: 11; }
-  .topbar:not([data-home]) .topbar-secondary > [data-assistant-button] { order: 12; }
-  .topbar:not([data-home]) .topbar-secondary > [data-help-button] { order: 13; }
-  .topbar:not([data-home]) .topbar-secondary > [data-menu-reset] { order: 14; }
-  .topbar:not([data-home]) .topbar-secondary > .panel-label { display: block; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted); padding: 9px 6px 2px; border-top: 1px solid var(--border); margin-top: 2px; }
-  .topbar:not([data-home]) .topbar-secondary > .panel-label:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
-  .topbar:not([data-home]) .topbar-secondary > .spacer { display: none; }
-  .topbar:not([data-home]) .topbar-secondary > button:not(.btn) { min-height: 34px; }
-  .topbar:not([data-home]) .topbar-secondary > button { justify-content: flex-start; text-align: left; font-size: 12.5px; gap: 7px; }
-  .topbar .topbar-secondary > button[data-compact-label]::after { content: attr(data-compact-label); }
-  .topbar .topbar-secondary > .lock-badge { max-width: none; }
-  .topbar .topbar-secondary .pill { border-radius: var(--radius-sm); }
 }
 @media (max-width: 600px) {
   .topbar { padding-inline: 8px; gap: 6px; }

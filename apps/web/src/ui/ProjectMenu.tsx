@@ -115,50 +115,28 @@ export function ProjectTopbar() {
 
 /** "⋯" beside the project select (F13): the select is pure navigation, the commands live here —
     new · delete · recently deleted · storage · open a copy from a file. */
-export function ProjectActionsMenu() {
+export function ProjectMenuItems() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
-  const browserProjects = useApp((s) => s.browserProjects);
   const projectAdmin = useApp((s) => s.projectAdmin);
   const dataDirSettings = useApp((s) => s.dataDirSettings);
   const trashCount = useApp((s) => s.trash.length);
+  const projectLoading = useApp((s) => s.projectLoading);
+  const atHome = useApp((s) => s.atHome);
   const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
-  const projectName = useApp((s) => s.projectLoading?.name ?? s.project.name);
+  const browserProjects = useApp((s) => s.browserProjects);
   const openDialog = useProjectDialog((s) => s.open);
-  const [open, setOpen] = useState(false);
-  // fixed position from the toggle's rect: the topbar clips overflow, so an absolutely positioned popover would be hidden
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-  const canManage = serverOnline && projectAdmin;
-  const canStorage = serverOnline && !!dataDirSettings;
-  const run = (fn: () => void) => () => { setOpen(false); fn(); };
-  const browserCopies = localProjectOptions(browserProjects, serverOnline);
-  if (!serverOnline && !browserCopies.length) return null;
+  const close = useProjectDialog((s) => s.close);
+  if (atHome) return null;
   return (
-    <div className="hall-menu" ref={ref} data-project-actions onClick={(e) => e.stopPropagation()}>
-      <button className="btn ghost sm" title={t('project.menu.actions')} aria-label={t('project.menu.actions')} aria-haspopup="menu" aria-expanded={open} data-project-actions-toggle onClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
-        setOpen(!open);
-      }}>⋯</button>
-      {open && (
-        <div className="hall-menu-pop" role="menu" style={pos ? { position: 'fixed', top: pos.top, right: pos.right } : undefined}>
-          <div className="hall-menu-head">{projectName}</div>
-          {serverOnline && canManage && <button role="menuitem" data-project-action="new" onClick={run(() => openDialog({ kind: 'new' }))}>{t('project.menu.new')}</button>}
-          {serverOnline && canManage && trashCount > 0 && <button role="menuitem" data-project-action="trash" onClick={run(() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); })}>{t('project.option.trash', { n: trashCount })}</button>}
-          {canStorage && <button role="menuitem" data-project-action="storage" onClick={run(() => openDialog({ kind: 'storage' }))}>{t('project.option.storage')}</button>}
-          <button role="menuitem" data-project-action="browser" onClick={run(() => openDialog({ kind: 'browser' }))}>{t('project.browser.title')}</button>
-          <hr />
-          {serverOnline && canManage && <button role="menuitem" className="danger" data-project-action="delete" disabled={browserProjects.some((p) => p.id === projectId)} title={browserProjects.some((p) => p.id === projectId) ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={run(() => openDialog({ kind: 'delete' }))}>{t('project.menu.delete')}</button>}
-        </div>
-      )}
-    </div>
+    <>
+      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm" data-menu-new onClick={() => { close(); openDialog({ kind: 'new' }); }}><Icon name="plus" size={14} />{t('project.menu.new')}</button>}
+      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm" data-menu-save-as onClick={() => { close(); openDialog({ kind: 'saveAs' }); }}><Icon name="saveAs" size={14} />{t('project.menu.saveAs')}</button>}
+      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserProjects.some((p) => p.id === projectId)} title={browserProjects.some((p) => p.id === projectId) ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { close(); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
+      {serverOnline && projectAdmin && trashCount > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { close(); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: trashCount })}</button>}
+      {serverOnline && dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { close(); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
+      <button className="btn ghost sm" data-menu-browser onClick={() => { close(); openDialog({ kind: 'browser' }); }}>{t('project.browser.title')}</button>
+    </>
   );
 }
 
@@ -760,15 +738,6 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
 
 // ─────────── Site panel: project identity ───────────
 
-export function ProjectSaveCopyButton(){
-  const {t}=useI18n();
-  const available=useApp(s=>!s.atHome&&s.serverOnline&&s.projectAdmin&&!s.projectLoading);
-  const open=useProjectDialog(s=>s.open);
-  return available?<button className="btn ghost sm" data-save-copy aria-label={t('project.section.saveAs')} title={t('project.section.saveAs')} data-compact-label={t('shell.topbar.saveCopyShort')}
-    onClick={()=>open({kind:'saveAs'})}><Icon name="plus" size={15}/></button>:null;
-}
-
-/** Project name (rename, autosaved, unique) · client · description · 'Save as new project…'. */
 export function ProjectIdentitySection() {
   const { t } = useI18n();
   const project = useApp((s) => s.project);

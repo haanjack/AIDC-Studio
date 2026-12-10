@@ -27,11 +27,12 @@ import { useSettings } from './app/settings.ts';
 import { AssistantButton, AssistantDrawer } from './ui/AssistantDrawer.tsx';
 // T8: UI i18n (namespace 'shell') + collaboration topbar (lock badge · versions · copy link)
 import { applyDocumentLanguage, useT } from './i18n/index.ts';
-import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
+import { CollabBadge, CollabMenuItems, CollabOverlays, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
 import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
-import { ProjectActionsMenu, ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
+import { ProjectDialogs, ProjectMenuItems, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
+import { apiErrorInfo } from './app/projectMenu.ts';
 import { useModal } from './ui/useModal.ts';
 import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
@@ -257,6 +258,14 @@ export function App() {
   const saveLabel = s.saveStatus === 'browser' ? 'savedLocal' : s.saveStatus === 'failed' ? 'saveFailed'
     : s.dirty ? 'savePending' : s.savedAt ? 'saved' : s.serverOnline ? 'server' : 'local';
   const saveTone = s.saveStatus === 'failed' ? 'bad' : s.dirty || !s.serverOnline ? 'warn' : 'good';
+  const pillLabel = s.atHome ? (s.serverOnline ? 'homeConnected' : 'local') : saveLabel;
+  const browserCopyOpen = s.browserProjects.some((p) => p.id === (s.projectLoading?.id ?? s.project.id));
+  const serverOnline = s.serverOnline;
+  const projectAdmin = s.projectAdmin;
+  const dataDirSettings = s.dataDirSettings;
+  const openDialog = useProjectDialog((s2) => s2.open);
+  const analysisInfo = s.analysisError ? apiErrorInfo(s.analysisError) : null;
+  const kpiText = summary ? `${summary.gpus.toLocaleString()} GPU · ${summary.itMW.toFixed(1)} MW IT · PUE ${summary.pue.toFixed(2)}` : '';
 
   if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
@@ -273,18 +282,31 @@ export function App() {
             <div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
           </button>}
         <ProjectTopbar />
-        <ProjectActionsMenu />
         <span className={`pill topbar-save-status ${saveTone}${savePulse ? ' save-ack' : ''}`} role="status" data-save-status={saveLabel}
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
-          <span className="dot" />{t(`shell.topbar.${saveLabel}`)}
+          <span className="dot" />{t(`shell.topbar.${pillLabel}`)}
         </span>
         <button type="button" className="btn sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
           disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
-        <ProjectSaveCopyButton />
+        <button type="button" className="btn ghost sm topbar-undo" data-menu-undo aria-label={t('settings.action.undo')} aria-disabled={readOnly || !s.past.length} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} onClick={() => { if (!readOnly && s.past.length) s.undo(); }}><Icon name="undo" size={15} /></button>
+        <button type="button" className="btn ghost sm topbar-redo" data-menu-redo aria-label={t('settings.action.redo')} aria-disabled={readOnly || !s.future.length} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} onClick={() => { if (!readOnly && s.future.length) s.redo(); }}><Icon name="redo" size={15} /></button>
+        <span className="spacer" />
+        {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
+        {s.analysisError && <button className="pill bad" title={analysisInfo?.suggestion ?? analysisInfo?.message} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
+        {summary && (
+          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} data-interactive data-open-design-review aria-haspopup="dialog"
+            onClick={() => useProjectDialog.getState().open({ kind: 'validation', projectId: project.id })} title={t('overview.review.title')}>
+            <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
+            <Icon name="chevron" size={12} />
+          </button>
+        )}
+        {summary && <span className="pill kpi-pill" title={kpiText}><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{summary.gpus.toLocaleString()} GPU · </span><span className="kpi-mw">{summary.itMW.toFixed(1)} MW IT · </span>PUE {summary.pue.toFixed(2)}</span>}
+        <CollabBadge />
         <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}
           aria-expanded={actionsOpen} aria-controls="project-actions" aria-label={t('shell.topbar.more')} title={t('shell.topbar.more')}>
           <Icon name="more" size={18} />
+          {summary && (summary.errors || summary.warnings) ? <span className="menu-alert-dot" data-alert={summary.errors ? 'bad' : 'warn'} /> : null}
         </button>
         <div id="project-actions" className="topbar-secondary" ref={actionsPanel} data-open={actionsOpen ? '' : undefined}
           onClick={event => {
@@ -293,27 +315,20 @@ export function App() {
               moreActions.current?.focus();
             }
           }}>
+        <span className="panel-label" data-panel-label="project">{t('shell.topbar.menuProject')}</span>
+        {serverOnline && projectAdmin && <button className="btn ghost sm" data-menu-new onClick={() => { setActionsOpen(false); openDialog({ kind: 'new' }); }}><Icon name="plus" size={14} />{t('project.menu.new')}</button>}
+        {serverOnline && projectAdmin && !s.projectLoading && !s.atHome && <button className="btn ghost sm" data-menu-save-as onClick={() => { setActionsOpen(false); openDialog({ kind: 'saveAs' }); }}><Icon name="saveAs" size={14} />{t('project.menu.saveAs')}</button>}
+        {serverOnline && projectAdmin && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserCopyOpen} title={browserCopyOpen ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { setActionsOpen(false); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
+        {serverOnline && projectAdmin && s.trash.length > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { setActionsOpen(false); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: s.trash.length })}</button>}
+        {dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { setActionsOpen(false); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
+        <button className="btn ghost sm" data-menu-browser onClick={() => { setActionsOpen(false); openDialog({ kind: 'browser' }); }}>{t('project.browser.title')}</button>
+        <span className="panel-label" data-panel-label="collab">{t('shell.topbar.menuCollab')}</span>
+        <CollabMenuItems />
         <span className="panel-label" data-panel-label="app">{t('shell.topbar.menuApp')}</span>
         <SettingsButton />
-        <button className="btn ghost sm" data-menu-reset data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
-        <span className="panel-label" data-panel-label="history">{t('shell.topbar.menuHistory')}</span>
-        <button className="btn ghost sm" data-menu-undo data-compact-label={t('settings.action.undo')} aria-label={t('settings.action.undo')} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} disabled={readOnly || !s.past.length} onClick={s.undo}><Icon name="undo" size={15} /></button>
-        <button className="btn ghost sm" data-menu-redo data-compact-label={t('settings.action.redo')} aria-label={t('settings.action.redo')} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} disabled={readOnly || !s.future.length} onClick={s.redo}><Icon name="redo" size={15} /></button>
-        <span className="spacer" />
-        {s.analysisPending && !s.projectLoading && <span className="pill" data-menu-status role="status">{t('shell.loading.analysis')}</span>}
-        {summary && (
-          <button className={`pill ${summary.errors ? 'bad' : summary.warnings ? 'warn' : 'good'}`} data-menu-errors data-interactive data-open-design-review aria-haspopup="dialog"
-            onClick={() => useProjectDialog.getState().open({ kind: 'validation', projectId: project.id })} title={t('overview.review.title')}>
-            <span className="dot" />{summary.errors ? t('shell.topbar.errors', { n: summary.errors }) : ''}{summary.errors && summary.warnings ? ' · ' : ''}{summary.warnings ? t('shell.topbar.warnings', { n: summary.warnings }) : ''}{!summary.errors && !summary.warnings ? t('shell.topbar.validated') : ''}
-            <Icon name="chevron" size={12} />
-          </button>
-        )}
-        {s.analysisError && <button className="pill bad" data-menu-analysis-retry title={s.analysisError} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
-        {summary && <span className="pill kpi-pill"><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{summary.gpus.toLocaleString()} GPU · </span>{summary.itMW.toFixed(1)} MW IT · PUE {summary.pue.toFixed(2)}</span>}
-        <span className="panel-label" data-panel-label="collab">{t('shell.topbar.menuCollab')}</span>
-        <CollabTopbar />
         <AssistantButton />
         <HelpButton />
+        <button className="btn ghost sm danger panel-danger-row" data-menu-reset data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
         </div>
       </header>
 
