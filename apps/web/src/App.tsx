@@ -31,7 +31,7 @@ import { CollabOverlays, CollabTopbar, ReadOnlyBanner, ReadOnlyFieldset, useRead
 import { parseDeepLink } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
-import { ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
+import { ProjectActionsMenu, ProjectDialogs, ProjectSaveCopyButton, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
 import { useModal } from './ui/useModal.ts';
 import { HomeScreen } from './ui/HomeScreen.tsx';
 // r4 contract: the viewport panes (3D today; Plan · Section · Elevation · Split next) and their toolbar live in apps/web/src/viewport
@@ -273,6 +273,7 @@ export function App() {
             <div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
           </button>}
         <ProjectTopbar />
+        <ProjectActionsMenu />
         <span className={`pill topbar-save-status ${saveTone}${savePulse ? ' save-ack' : ''}`} role="status" data-save-status={saveLabel}
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{t(`shell.topbar.${saveLabel}`)}

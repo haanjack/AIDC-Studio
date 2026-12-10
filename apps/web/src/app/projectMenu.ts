@@ -18,10 +18,11 @@ export interface ProjectOption {
 }
 
 export interface ProjectMenuLabels {
-  new: string;
-  delete: string;
+  /** action labels are optional since the F13 split: the top-bar select renders projects only, commands live in the actions menu */
+  new?: string;
+  delete?: string;
   /** "Recently deleted… (n)" */
-  trash: (n: number) => string;
+  trash?: (n: number) => string;
   /** "Storage…" (project folder settings), shown when the server supports data-dir-settings */
   storage?: string;
   browser?: string;
@@ -53,14 +54,13 @@ export function buildProjectOptions(args: {
   const named = items.map((p) => (p.id === current.id ? { ...p, name: current.name } : p));
   named.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const out: ProjectOption[] = named.map((p) => ({ value: p.id, label: p.name, title: labels.tooltip(p), kind: 'project' }));
-  if (!canManage && !labels.browser) return out;
+  const hasActions = canManage && !!(labels.new || labels.delete || labels.trash);
+  if (!hasActions && !labels.browser) return out;
   out.push({ value: PROJECT_ACTION.separator, label: '──────────', disabled: true, kind: 'separator' });
-  if (canManage) {
-    out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
-    out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
-    if (trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
-    if (canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
-  }
+  if (canManage && labels.new) out.push({ value: PROJECT_ACTION.new, label: labels.new, title: labels.newTitle, kind: 'new' });
+  if (canManage && labels.delete) out.push({ value: PROJECT_ACTION.delete, label: labels.delete, title: labels.deleteTitle, kind: 'delete' });
+  if (canManage && labels.trash && trashCount > 0) out.push({ value: PROJECT_ACTION.trash, label: labels.trash(trashCount), kind: 'trash' });
+  if (canManage && canStorage && labels.storage) out.push({ value: PROJECT_ACTION.storage, label: labels.storage, title: labels.storageTitle, kind: 'storage' });
   if (labels.browser) out.push({ value: PROJECT_ACTION.browser, label: labels.browser, kind: 'browser' });
   return out;
 }

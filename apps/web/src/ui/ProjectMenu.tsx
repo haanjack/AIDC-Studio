@@ -84,17 +84,7 @@ export function ProjectTopbar() {
     trashCount,
     canManage: serverOnline && projectAdmin,
     canStorage: dataDirSettings,
-    labels: {
-      new: t('project.option.new'),
-      newTitle: t('project.option.newTitle'),
-      delete: t('project.option.delete'),
-      deleteTitle: t('project.option.deleteTitle'),
-      trash: (n) => t('project.option.trash', { n }),
-      storage: t('project.option.storage'),
-      storageTitle: t('project.option.storageTitle'),
-      browser: t('project.browser.title'),
-      tooltip,
-    },
+    labels: { tooltip },
   });
   const current = available.find(p => p.id === projectId) ?? { id: projectId, name: projectName, updatedAt: '' };
   const title = browserIds.has(projectId) ? t('project.browserCopy') : projectAdmin
@@ -106,15 +96,6 @@ export function ProjectTopbar() {
         value={projectId}
         onChange={(e) => {
           const v = e.target.value;
-          // actions never change the selected project: put the select back before React re-renders
-          e.currentTarget.value = projectId;
-          const action = projectMenuAction(v);
-          if (action) {
-            if (useApp.getState().projectLoading) void useApp.getState().openProject(useApp.getState().project.id);
-            if (action === 'trash') void useApp.getState().refreshTrash();
-            openDialog({ kind: action });
-            return;
-          }
           if (v !== projectId && !v.startsWith('__aidc:')) void useApp.getState().openProject(v);
         }}
       >
@@ -128,6 +109,55 @@ export function ProjectTopbar() {
           </option>;
         })}
       </select>
+    </div>
+  );
+}
+
+/** "⋯" beside the project select (F13): the select is pure navigation, the commands live here —
+    new · delete · recently deleted · storage · open a copy from a file. */
+export function ProjectActionsMenu() {
+  const { t } = useI18n();
+  const serverOnline = useApp((s) => s.serverOnline);
+  const browserProjects = useApp((s) => s.browserProjects);
+  const projectAdmin = useApp((s) => s.projectAdmin);
+  const dataDirSettings = useApp((s) => s.dataDirSettings);
+  const trashCount = useApp((s) => s.trash.length);
+  const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
+  const projectName = useApp((s) => s.projectLoading?.name ?? s.project.name);
+  const openDialog = useProjectDialog((s) => s.open);
+  const [open, setOpen] = useState(false);
+  // fixed position from the toggle's rect: the topbar clips overflow, so an absolutely positioned popover would be hidden
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  const canManage = serverOnline && projectAdmin;
+  const canStorage = serverOnline && !!dataDirSettings;
+  const run = (fn: () => void) => () => { setOpen(false); fn(); };
+  const browserCopies = localProjectOptions(browserProjects, serverOnline);
+  if (!serverOnline && !browserCopies.length) return null;
+  return (
+    <div className="hall-menu" ref={ref} data-project-actions onClick={(e) => e.stopPropagation()}>
+      <button className="btn ghost sm" title={t('project.menu.actions')} aria-label={t('project.menu.actions')} aria-haspopup="menu" aria-expanded={open} data-project-actions-toggle onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+        setOpen(!open);
+      }}>⋯</button>
+      {open && (
+        <div className="hall-menu-pop" role="menu" style={pos ? { position: 'fixed', top: pos.top, right: pos.right } : undefined}>
+          <div className="hall-menu-head">{projectName}</div>
+          {serverOnline && canManage && <button role="menuitem" data-project-action="new" onClick={run(() => openDialog({ kind: 'new' }))}>{t('project.menu.new')}</button>}
+          {serverOnline && canManage && trashCount > 0 && <button role="menuitem" data-project-action="trash" onClick={run(() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); })}>{t('project.option.trash', { n: trashCount })}</button>}
+          {canStorage && <button role="menuitem" data-project-action="storage" onClick={run(() => openDialog({ kind: 'storage' }))}>{t('project.option.storage')}</button>}
+          <button role="menuitem" data-project-action="browser" onClick={run(() => openDialog({ kind: 'browser' }))}>{t('project.browser.title')}</button>
+          <hr />
+          {serverOnline && canManage && <button role="menuitem" className="danger" data-project-action="delete" disabled={browserProjects.some((p) => p.id === projectId)} title={browserProjects.some((p) => p.id === projectId) ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={run(() => openDialog({ kind: 'delete' }))}>{t('project.menu.delete')}</button>}
+        </div>
+      )}
     </div>
   );
 }
