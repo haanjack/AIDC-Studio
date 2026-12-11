@@ -4,27 +4,27 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-The demo follows one hall from the Home screen through layout, workload, simulations and export.
+The demo follows one design from the Home screen through layout, network, workload, simulations and the cost reports.
 
-https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
+https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
 
 **Watch by topic** — a short pass over one part of the app.
 
 Workload simulation: job settings, the training estimate, inference targets, P/D placement and storage scenarios.
 
-https://github.com/user-attachments/assets/e6da53ad-c84d-4593-82d1-10b275aafb82
+https://github.com/user-attachments/assets/3817edb6-61ed-408b-b043-74df823080d6
 
 Airflow: solve the hall, 20,000 tracers, the cold aisle, vertical and horizontal cuts, inlet temperatures.
 
-https://github.com/user-attachments/assets/c358488a-7035-46eb-aeed-64f965dd58eb
+https://github.com/user-attachments/assets/c2c9cd9e-42d9-4504-8fce-c242ca7ee524
 
-Coolant path and a CDU outage: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
+Coolant path and a CDU failure: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
 
-https://github.com/user-attachments/assets/57391aaf-0a68-4e43-9007-a0bf70cf8e2f
+https://github.com/user-attachments/assets/75efb7e9-2187-411a-9ba4-a47a1f475b61
 
 What-if: size the cluster for a target duration, five thermal cases on one camera, two designs side by side.
 
-https://github.com/user-attachments/assets/3d845dae-82c3-4d03-a835-f4401111d748
+https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 
 ## What you can do
 

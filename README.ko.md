@@ -4,27 +4,27 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-영상에서는 홈 화면부터 배치, 워크로드, 시뮬레이션, 내보내기까지 한 홀을 따라 갑니다.
+영상에서는 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라 갑니다.
 
-https://github.com/user-attachments/assets/df898c29-ce9e-4055-9d31-ccbbdaf51150
+https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
 
 **주제별 데모** — 앱의 한 부분씩 짧게 훑어 보는 영상입니다.
 
 워크로드 시뮬레이션: 작업 설정, 학습 추정, 추론 목표 대비 성능, P/D 배치와 스토리지 시나리오.
 
-https://github.com/user-attachments/assets/e6da53ad-c84d-4593-82d1-10b275aafb82
+https://github.com/user-attachments/assets/3817edb6-61ed-408b-b043-74df823080d6
 
 기류 시뮬레이션: 홀 계산, 20,000 추적자, 콜드 통로, 수직·수평 단면, 입구 온도.
 
-https://github.com/user-attachments/assets/c358488a-7035-46eb-aeed-64f965dd58eb
+https://github.com/user-attachments/assets/c2c9cd9e-42d9-4504-8fce-c242ca7ee524
 
 냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업, CDU 한 대 정지와 정전 리허설.
 
-https://github.com/user-attachments/assets/57391aaf-0a68-4e43-9007-a0bf70cf8e2f
+https://github.com/user-attachments/assets/75efb7e9-2187-411a-9ba4-a47a1f475b61
 
 What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하는 다섯 열 케이스, 두 설계 나란히 비교.
 
-https://github.com/user-attachments/assets/3d845dae-82c3-4d03-a835-f4401111d748
+https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 
 ## 주요 기능
 
