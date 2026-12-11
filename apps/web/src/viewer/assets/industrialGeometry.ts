@@ -24,7 +24,9 @@ export function metricSurfaceUV(geometry: THREE.BufferGeometry, repeatM = .12) {
 }
 
 export function bevelBox(w: number, h: number, d: number, radius = .0015) {
-  return new RoundedBoxGeometry(w, h, d, 1, Math.min(radius, w / 4, h / 4, d / 4));
+  const r = Math.min(radius, w / 4, h / 4, d / 4);
+  if (r < .001) return new THREE.BoxGeometry(w, h, d);
+  return new RoundedBoxGeometry(w, h, d, 1, r);
 }
 
 export function ladderTrayGeometry({ length, width, height, rungOpenings=[] }: TrayDimensions, detailed = true): IndustrialPart[] {
@@ -131,9 +133,10 @@ export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: n
 
 /** A bounded sample of actual-size jackets, never swollen stand-ins for an
  * aggregate cable count. Caller metadata distinguishes sample/population. */
-export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true){
+export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true,maxStrands?:number,radialSegments?:number){
   if(!Number.isFinite(radiusM)||radiusM<=0||!Number.isFinite(population)||population<1)throw new RangeError('Invalid tray jacket population');
-  const count=Math.max(1,Math.min(detailed?32:8,Math.floor(population))),columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns),pitch=radiusM*2+.0005,sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
+  const limit=maxStrands!==undefined?Math.max(1,Math.floor(maxStrands)):detailed?32:8;
+  const count=Math.max(1,Math.min(limit,Math.floor(population))),columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns),pitch=radiusM*2+.0005,sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=radialSegments??cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
   for(let strand=0;strand<count;strand++){
     const x=(strand%columns-(columns-1)/2)*pitch,y=(Math.floor(strand/columns)-(rows-1)/2)*pitch;
     const points=Array.from({length:steps+1},(_,i)=>sweep.curve.getPointAt(i/steps).addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y)),curve=new THREE.CatmullRomCurve3(points,false,'centripetal');

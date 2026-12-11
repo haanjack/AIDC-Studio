@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ladderTrayGeometry, verticalCableLadderGeometry, jacketBundleGeometry } from '../../web/src/viewer/assets/industrialGeometry.ts';
+import { bevelBox, ladderTrayGeometry, verticalCableLadderGeometry, jacketBundleGeometry } from '../../web/src/viewer/assets/industrialGeometry.ts';
 import { perforatedPanel } from '../../web/src/viewer/assets/perforatedPanel.ts';
 import { industrialMaterial } from '../../web/src/viewer/assets/surfaceMaps.ts';
 import { findCatalogItem, rackSlotMap } from '../../../packages/core/src/index.ts';
@@ -139,5 +139,17 @@ describe('portable industrial assets', () => {
     expect(size.y).toBeLessThanOrEqual(.04); expect(size.z).toBeLessThanOrEqual(.04);
     for (const value of geometry.attributes.position.array) expect(Number.isFinite(value)).toBe(true);
     geometry.dispose();
+  });
+
+  it('uses plain boxes for sub-millimetre bevels and keeps rounded bevels on macro cabinet members', () => {
+    const thin = bevelBox(.0012, .014, .016, .0012);
+    const macro = bevelBox(.024, .5, .035, .0012);
+    try {
+      expect((thin.index?.count ?? thin.attributes.position.count) / 3).toBe(12);
+      expect((macro.index?.count ?? macro.attributes.position.count) / 3).toBeGreaterThan(12);
+    } finally {
+      thin.dispose();
+      macro.dispose();
+    }
   });
 });

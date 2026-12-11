@@ -6,7 +6,7 @@ import {RackPortHardware} from './RackPortHardware.tsx';
 import { cableJacket, cableViewRuns, cableViewRows, rackCableGroups, resolveCatalog, type CablePlanRow } from '@aidc/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import * as THREE from 'three';
-import { Canvas, events as createPointerEvents, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, events as createPointerEvents, useFrame, useThree, type GLProps } from '@react-three/fiber';
 import { PerformanceMonitor, Stats } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { exportSceneGlb } from './assets/exportGlb.ts';
@@ -49,6 +49,21 @@ function viewerPointerEvents(store: Parameters<typeof createPointerEvents>[0]) {
   const manager = createPointerEvents(store);
   return { ...manager, connect: (target: HTMLElement) => { if (target) manager.connect?.(target); } };
 }
+
+const createViewerRenderer: Extract<GLProps, (props: never) => unknown> = (defaultProps) => {
+  const attrs = {
+    ...defaultProps,
+    antialias: false,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance' as const,
+    stencil: false,
+    alpha: false,
+  };
+  const canvas = attrs.canvas as HTMLCanvasElement;
+  const context = canvas.getContext('webgl2', attrs) as WebGL2RenderingContext | null;
+  if (!context) throw new Error('WebGL2 context is unavailable.');
+  return new THREE.WebGLRenderer({ ...attrs, canvas, context });
+};
 
 type Tr = (key: string, params?: TParams) => string;
 import type { ColorMode, ViewerApi, Viewer3DProps } from './types.ts';
@@ -144,15 +159,48 @@ function computeColors(
   };
 }
 
-function SceneSetup({ items }: { items: EquipmentInstance[] }) {
+function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContextRestored }: {
+  items: EquipmentInstance[];
+  contextLost: boolean;
+  restoreNonce: number;
+  onContextLost: () => void;
+  onContextRestored: () => void;
+}) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const shadowFrames = useRef(240);
   const graphics = useGraphics(s => s.options);
   useEffect(() => {
     viewerStatus.active = true;
+    viewerStatus.contextLost = false;
     viewerStatus.fps = 0;
     perf.t = 0; perf.n = 0;
+    const canvas = gl.domElement;
+    const handleLost = (event: Event) => {
+      event.preventDefault();
+      viewerStatus.contextLost = true;
+      onContextLost();
+    };
+    const handleRestored = () => {
+      viewerStatus.contextLost = false;
+      viewerStatus.contextRestores++;
+      gl.shadowMap.needsUpdate = true;
+      onContextRestored();
+    };
+    canvas.addEventListener('webglcontextlost', handleLost, false);
+    canvas.addEventListener('webglcontextrestored', handleRestored, false);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', handleLost, false);
+      canvas.removeEventListener('webglcontextrestored', handleRestored, false);
+      viewerStatus.active = false;
+      viewerStatus.contextLost = false;
+      viewerStatus.suspended=false;viewerStatus.suspendReason='';
+    };
+  }, [gl, onContextLost, onContextRestored]);
+  useEffect(() => {
+    if (contextLost) return;
+    const ctx = gl.getContext();
+    if (!ctx || ctx.isContextLost()) return;
     const pmrem = new THREE.PMREMGenerator(gl);
     const room = new RoomEnvironment();
     const target = pmrem.fromScene(room, 0.04);
@@ -164,26 +212,25 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
     gl.info.autoReset = false;
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
+    shadowFrames.current = Math.max(shadowFrames.current, 90);
     try {
-      const ctx = gl.getContext();
       const ext = ctx.getExtension('WEBGL_debug_renderer_info');
       viewerStatus.renderer = ext ? String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(ctx.getParameter(ctx.RENDERER));
     } catch {
       /* ignore */
     }
     return () => {
-      viewerStatus.active = false;
-      viewerStatus.suspended=false;viewerStatus.suspendReason='';
       target.dispose();
       room.dispose();
       pmrem.dispose();
       scene.environment = null;
     };
-  }, [gl, scene]);
+  }, [gl, scene, contextLost, restoreNonce]);
   useEffect(() => {
     shadowFrames.current = Math.max(shadowFrames.current, 90);
   }, [items, graphics]);
   useFrame((state, dt) => {
+    if (state.gl.getContext().isContextLost()) return;
     state.gl.info.reset();
     if (shadowFrames.current > 0 && (shadowFrames.current-- % 15 === 0 || viewerStatus.glbPending > 0)) state.gl.shadowMap.needsUpdate = true;
     viewerStatus.frames++;
@@ -196,10 +243,12 @@ function SceneSetup({ items }: { items: EquipmentInstance[] }) {
     }
   }, -1);
   useFrame((state) => {
+    const ctx = state.gl.getContext();
+    if (ctx.isContextLost()) return;
     viewerStatus.drawCalls = state.gl.info.render.calls;
     viewerStatus.triangles = state.gl.info.render.triangles;
     if (viewerStatus.frames % 120 === 30) {
-      const err = state.gl.getContext().getError();
+      const err = ctx.getError();
       if (err && !viewerStatus.glError) viewerStatus.glError = err;
     }
   }, 2);
@@ -454,6 +503,25 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const flags = (typeof window !== 'undefined' && window.__AIDC_VIEWER_FLAGS) || {};
   // 0 = full post-processing, 1 = without AO, 2 = plain render (automatic fallback on black frames)
   const [fxLevel, setFxLevel] = useState(() => (flags.postfx === false ? 2 : flags.ao === false ? 1 : 0));
+  const [contextLost, setContextLost] = useState(false);
+  const [restoreNonce, setRestoreNonce] = useState(0);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const [recoveryAttempts, setRecoveryAttempts] = useState(0);
+  const handleContextLost = useCallback(() => setContextLost(true), []);
+  const handleContextRestored = useCallback(() => {
+    setContextLost(false);
+    setRecoveryAttempts(0);
+    setRestoreNonce((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!contextLost || recoveryAttempts >= 2) return;
+    const timer = window.setTimeout(() => {
+      setRecoveryAttempts((n) => n + 1);
+      setContextLost(false);
+      setCanvasKey((k) => k + 1);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [contextLost, recoveryAttempts]);
   viewerStatus.fxLevel = compact?2:fxLevel;
   viewerStatus.dpr = dpr;
   viewerStatus.quality = graphics.preset;
@@ -485,18 +553,19 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#0a0d11', overflow: 'hidden' }}>
       <Canvas
+        key={canvasKey}
         events={viewerPointerEvents}
-        frameloop={suspended?'never':'always'}
+        frameloop={suspended || contextLost ? 'never' : 'always'}
         shadows={{ enabled: !compact&&graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
         dpr={dpr}
-        gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: false }}
+        gl={createViewerRenderer}
         camera={{ fov: 45, near: 0.05, far: 3000, position: [-10, 30, 10] }}
         onPointerMissed={(e) => {
           if (e.button === 0) onSelect(null, false);
         }}
       >
         {graphics.adaptive && !compact && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
-        <SceneSetup items={items} />
+        <SceneSetup items={items} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette},aidcCableHighlights:cableHighlights}}>
@@ -535,14 +604,24 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} count={playback.count} speed={playback.speed} paused={playback.paused} />}
         {overlays.labels && <Labels hall={hall} items={items} selection={props.selection} />}
         <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} obstacles={{ prims: hallPrims, containment: overlays.containment }} />
-        {!compact&&fxLevel < 2 ? (
-          <PostFX ao={graphics.ao && fxLevel === 0} detailed={graphics.detailed} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes ?? !graphics.detailed} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
+        {!contextLost && (!compact&&fxLevel < 2 ? (
+          <PostFX key={restoreNonce} ao={graphics.ao && fxLevel === 0} detailed={graphics.detailed} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes ?? !graphics.detailed} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />
         ) : (
           <PlainRender />
-        )}
+        ))}
         <ApiBridge onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} prepareNative={prepareNative} finishNative={finishNative} />
         {showStats && <Stats />}
       </Canvas>
+      {contextLost && (
+        <div role="status" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'rgba(10, 13, 17, 0.88)', color: 'var(--text-primary)', zIndex: 4, padding: 24, textAlign: 'center' }}>
+          <span>{t(recoveryAttempts < 2 ? 'shell.viewport.restoring' : 'shell.viewport.contextLost')}</span>
+          {recoveryAttempts >= 2 && (
+            <button className="btn sm" onClick={() => { setRecoveryAttempts(0); setContextLost(false); setCanvasKey((k) => k + 1); }}>
+              {t('shell.viewport.retry')}
+            </button>
+          )}
+        </div>
+      )}
       {largeHall&&!preparingNative&&<button className="btn sm" style={{position:'absolute',top:12,right:12}} onClick={()=>setFullDetail(v=>!v)}>{t(compact?'shell.analysis.fullDetail':'shell.analysis.compact')}</button>}
       {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
       {overlays.cables&&analysis&&<div className="rack-cable-status">

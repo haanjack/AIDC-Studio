@@ -247,6 +247,8 @@ const shell: Record<string, string> = {
   'shell.viewport.edit': '편집',
   'shell.viewport.screenshot': '스크린샷',
   'shell.viewport.error': '3D 뷰포트 오류가 발생했습니다. 분석·편집 기능은 계속 사용할 수 있습니다 (WebGL2 지원 브라우저 권장).',
+  'shell.viewport.restoring': '3D 화면을 복구하는 중…',
+  'shell.viewport.contextLost': '3D 그래픽 컨텍스트가 유실되었습니다. 분석·편집 기능은 계속 사용할 수 있습니다.',
   'shell.viewport.retry': '다시 시도',
   'shell.legend.rackPower': '랙 전력 부하 (kW)',
   'shell.legend.rackInlet': '랙 흡기 최대 온도 (°C)',

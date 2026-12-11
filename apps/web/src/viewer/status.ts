@@ -15,6 +15,8 @@ export const viewerStatus = {
   triangles: 0,
   renderer: '',
   glError: 0,
+  contextLost: false,
+  contextRestores: 0,
   postfx: true,
   ao: true,
   fxLevel: 0,

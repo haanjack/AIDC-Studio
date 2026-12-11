@@ -44,3 +44,12 @@ it('does not descend to a shared attachment and reverse through a zero-radius ha
   expect(bends.continuityPass).toBe(true);expect(bends.minimum!.insideRadiusM).toBeGreaterThan(.02);
   expect(curve.getTangent(0).y).toBeCloseTo(1,6);expect(curve.getTangent(1).y).toBeCloseTo(-1,6);
 });
+
+it('honours an explicit strand cap and radial segment count for large halls without altering the default sample size',()=>{
+  const path=new T.LineCurve3(new T.Vector3(),new T.Vector3(1,0,0)),radius=.0022;
+  const capped=trayJacketSampleGeometry(path,radius,100,true,2,8);
+  try{
+    expect(capped.userData.aidcTraySample.sampled).toBe(2);
+    expect(capped.userData.aidcTraySample.population).toBe(100);
+  }finally{capped.dispose();}
+});

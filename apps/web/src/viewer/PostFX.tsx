@@ -92,29 +92,47 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
     return () => {
       const p = probe.current;
       if (p) {
-        const ctx = gl.getContext() as WebGL2RenderingContext;
-        ctx.deleteSync(p.sync);
-        ctx.deleteBuffer(p.buf);
+        const ctx = gl.getContext() as WebGL2RenderingContext | null;
+        if (ctx && !ctx.isContextLost()) {
+          ctx.deleteSync(p.sync);
+          ctx.deleteBuffer(p.buf);
+        }
         probe.current = null;
       }
     };
   }, [composer, ao, gl]);
 
   useFrame((_, delta) => {
+    const ctx = gl.getContext() as WebGL2RenderingContext | null;
+    if (!ctx || ctx.isContextLost()) {
+      probe.current = null;
+      return;
+    }
     composer.render(delta);
+    if (ctx.isContextLost()) {
+      probe.current = null;
+      return;
+    }
+    if (viewerStatus.glbPending > 0 || viewerStatus.usdPending > 0) return;
     const f = ++frame.current;
     if (!onBlackFrame || reported.current) return;
-    const ctx = gl.getContext() as WebGL2RenderingContext;
     const pending = probe.current;
     if (pending) {
-      if (ctx.clientWaitSync(pending.sync, 0, 0) === ctx.TIMEOUT_EXPIRED) return;
+      const wait = ctx.clientWaitSync(pending.sync, 0, 0);
+      if (wait === ctx.TIMEOUT_EXPIRED) return;
       ctx.deleteSync(pending.sync);
+      if (wait === ctx.WAIT_FAILED || ctx.isContextLost()) {
+        ctx.deleteBuffer(pending.buf);
+        probe.current = null;
+        return;
+      }
       const row = new Uint8Array(pending.w * 4);
       ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, pending.buf);
       ctx.getBufferSubData(ctx.PIXEL_PACK_BUFFER, 0, row);
       ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, null);
       ctx.deleteBuffer(pending.buf);
       probe.current = null;
+      if (ctx.isContextLost()) return;
       let sum = 0;
       const stride = Math.max(1, Math.floor(pending.w / 64));
       for (let x = 0; x < pending.w; x += stride) sum += row[x * 4] + row[x * 4 + 1] + row[x * 4 + 2];
@@ -129,6 +147,7 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
     gl.setRenderTarget(null);
     const w = ctx.drawingBufferWidth;
     const h = ctx.drawingBufferHeight;
+    if (w <= 0 || h <= 0) return;
     const buf = ctx.createBuffer();
     if (!buf) return;
     ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, buf);
@@ -158,6 +177,8 @@ export function PlainRender() {
     };
   }, [gl]);
   useFrame(({ gl: r, scene, camera }) => {
+    const ctx = r.getContext();
+    if (!ctx || ctx.isContextLost()) return;
     r.setRenderTarget(null);
     r.render(scene, camera);
   }, 1);

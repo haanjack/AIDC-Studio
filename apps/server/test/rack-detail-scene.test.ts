@@ -146,3 +146,35 @@ it.each([
   for (const finish of Array.isArray(part.material)?part.material:[part.material]) finish.dispose();
  }
 });
+
+it('deduplicates visually identical racks across pods and planes while keeping distinct layouts separate', () => {
+ const helios = findCatalogItem('amd-helios-mi455x-2nic')!;
+ const net = findCatalogItem('network-rack-48u')!;
+ const makeRack = (id: string, catalogId: string, x: number) => ({ id, catalogId, hallId: 'hall-a', tag: id, position: { x, y: 0 }, rotationDeg: 0 as const });
+ const items = [
+  makeRack('h1', helios.id, 0),
+  makeRack('h2', helios.id, 2),
+  makeRack('n-p1', net.id, 4),
+  makeRack('n-p3', net.id, 6),
+  makeRack('n-spine', net.id, 8),
+ ];
+ const fakeAnalysis = {
+  network: {
+   rackLoads: [
+    { rackId: 'h1', switches: [{ catalogId: 'generic-roce-400', role: 'leaf' as const, fabric: 'Ethernet 400G', fabricKey: 'frontend', count: 1, podId: 'rack-access:h1' }] },
+    { rackId: 'h2', switches: [{ catalogId: 'generic-roce-400', role: 'leaf' as const, fabric: 'Ethernet 400G', fabricKey: 'frontend', count: 1, podId: 'rack-access:h2' }] },
+    { rackId: 'n-p1', switches: [{ catalogId: 'generic-th6-512x200', role: 'leaf' as const, fabric: 'Generic RoCEv2 Ethernet 800G · Plane 1/8', fabricKey: 'scale-out', count: 4, podId: 'leaf-group:su1', plane: 1 }] },
+    { rackId: 'n-p3', switches: [{ catalogId: 'generic-th6-512x200', role: 'leaf' as const, fabric: 'Generic RoCEv2 Ethernet 800G · Plane 3/8', fabricKey: 'scale-out', count: 4, podId: 'leaf-group:su2', plane: 3 }] },
+    { rackId: 'n-spine', switches: [{ catalogId: 'generic-th6-512x200', role: 'spine' as const, fabric: 'Generic RoCEv2 Ethernet 800G · Plane 1/8', fabricKey: 'scale-out', count: 4, plane: 1 }] },
+   ],
+  },
+ } as unknown as ReturnType<typeof analyzeProject>;
+ const groups = equipmentModelGroups(items, fakeAnalysis);
+ const heliosGroups = groups.filter(g => g.item.id === helios.id);
+ const netGroups = groups.filter(g => g.item.id === net.id);
+ expect(heliosGroups).toHaveLength(1);
+ expect(heliosGroups[0].instances.map(i => i.id)).toEqual(['h1', 'h2']);
+ expect(netGroups).toHaveLength(2);
+ expect(netGroups.find(g => g.instances.some(i => i.id === 'n-p1'))!.instances.map(i => i.id)).toEqual(['n-p1', 'n-p3']);
+ expect(netGroups.find(g => g.instances.some(i => i.id === 'n-spine'))!.instances.map(i => i.id)).toEqual(['n-spine']);
+});

@@ -251,6 +251,8 @@ const shell: Record<string, string> = {
   'shell.viewport.edit': 'Edit',
   'shell.viewport.screenshot': 'Screenshot',
   'shell.viewport.error': 'The 3D viewport hit an error. Analysis and editing keep working (a WebGL2 browser is recommended).',
+  'shell.viewport.restoring': 'Restoring the 3D view…',
+  'shell.viewport.contextLost': 'The 3D graphics context was lost. Analysis and editing keep working.',
   'shell.viewport.retry': 'Retry',
   'shell.legend.rackPower': 'Rack power load (kW)',
   'shell.legend.rackInlet': 'Max rack inlet temperature (°C)',
