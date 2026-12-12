@@ -140,16 +140,23 @@ export function createDocsWorkerClient(): DocsWorkerClient {
       const id = ++seq;
       const fresh = sentKey !== input.key;
       const msg: DocsWorkerRequest = { id, key: input.key, locale: input.locale, job: input.job, zipRoot: input.zipRoot, ...(fresh ? { project: input.project, analysis: input.analysis, library: input.library } : {}) };
-      sentKey = input.key;
       return new Promise<DocsJobResult>((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        worker!.postMessage(msg);
+        try {
+          worker!.postMessage(msg);
+          sentKey = input.key;
+        } catch (err) {
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
       });
     },
     dispose() {
+      for (const p of pending.values()) p.reject(new Error('docs worker disposed'));
+      pending.clear();
       worker?.terminate();
       worker = null;
-      pending.clear();
+      sentKey = null;
     },
   };
 }

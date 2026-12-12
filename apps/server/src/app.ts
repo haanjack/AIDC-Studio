@@ -290,16 +290,24 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   // ─────────── thermal ───────────
   app.post('/api/thermal', async (req, reply) => {
-    const body = (req.body ?? {}) as { project?: unknown; options?: Record<string, unknown>; timeoutMs?: number };
+    const body = (req.body ?? {}) as { project?: unknown; options?: Record<string, unknown>; timeoutMs?: unknown };
     if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'body must be { project, options }' });
+    if (body.timeoutMs !== undefined && (typeof body.timeoutMs !== 'number' || !Number.isFinite(body.timeoutMs) || body.timeoutMs <= 0)) {
+      return reply.code(400).send({ error: 'timeoutMs must be a positive finite number' });
+    }
     const options = { hallId: body.project.halls[0]?.id, ...(body.options ?? {}) };
+    const controller = new AbortController();
+    const onClose = () => { if (!reply.raw.writableEnded) controller.abort(); };
+    reply.raw.once('close', onClose);
     try {
       // the worker thread activates resolveCatalog(project, library) itself (thermal-worker.ts)
-      const result = await runThermalJob(body.project, options, body.timeoutMs ?? 10 * 60_000, cfg.thermalModule, library);
+      const result = await runThermalJob(body.project, options, body.timeoutMs ?? 10 * 60_000, cfg.thermalModule, library, controller.signal);
       return encodeThermalResult(result);
     } catch (e) {
       if (e instanceof ThermalNotReadyError) return reply.code(501).send({ error: e.message });
       throw e;
+    } finally {
+      reply.raw.off('close', onClose);
     }
   });
 

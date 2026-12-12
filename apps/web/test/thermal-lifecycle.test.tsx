@@ -70,3 +70,16 @@ it('preserves the running numerical field when only cable colour conventions cha
   expect(completed.inputs.library).toEqual(worker.request.library);
   expect(Object.isFrozen(completed.inputs.project)).toBe(true);
 });
+
+it('clears thermal scenarios, job state and running workers when replacing the active project', () => {
+  useApp.getState().startThermal();
+  FakeWorker.instances[0].finish();
+  useApp.getState().saveThermalScenario('project-a-case');
+  expect(useApp.getState().thermal.scenarios).toHaveLength(1);
+  useApp.getState().startThermal();
+  const running = FakeWorker.instances[1];
+  const next = { ...structuredClone(useApp.getState().project), id: 'project-b', name: 'Project B' };
+  useApp.getState().replaceProject(next);
+  expect(running.terminated).toBe(true);
+  expect(useApp.getState().thermal).toMatchObject({ status: 'idle', jobId: null, inputKey: null, error: null, scenarios: [], result: null });
+});

@@ -7,36 +7,71 @@ export class ThermalNotReadyError extends Error {
 
 type Msg = { type: 'progress'; step?: number } | { type: 'done'; result: unknown } | { type: 'not-ready' } | { type: 'error'; message: string };
 
+const MIN_THERMAL_TIMEOUT_MS = 1_000;
+const MAX_THERMAL_TIMEOUT_MS = 10 * 60_000;
+const MAX_CONCURRENT_THERMAL_JOBS = 2;
+let activeThermalJobs = 0;
+
 /** Run the thermal solver in a worker thread (tsx loader flags are inherited through execArgv). */
-export function runThermalJob(project: unknown, options: unknown, timeoutMs = 10 * 60_000, modulePath = DEFAULTS.thermalModule, library?: unknown): Promise<unknown> {
+export function runThermalJob(
+  project: unknown,
+  options: unknown,
+  timeoutMs = MAX_THERMAL_TIMEOUT_MS,
+  modulePath = DEFAULTS.thermalModule,
+  library?: unknown,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  if (signal?.aborted) {
+    return Promise.reject(Object.assign(new Error('thermal job cancelled'), { statusCode: 499 }));
+  }
+  if (activeThermalJobs >= MAX_CONCURRENT_THERMAL_JOBS) {
+    return Promise.reject(Object.assign(new Error('Too many thermal simulations are already running; try again shortly.'), { statusCode: 503 }));
+  }
+  const safeTimeout = Number.isFinite(timeoutMs) ? Math.min(MAX_THERMAL_TIMEOUT_MS, Math.max(MIN_THERMAL_TIMEOUT_MS, Math.floor(timeoutMs))) : MAX_THERMAL_TIMEOUT_MS;
+  activeThermalJobs++;
   return new Promise((resolvePromise, reject) => {
-    const worker = new Worker(new URL('./thermal-worker.ts', import.meta.url), {
-      workerData: { project, options, modulePath, library: library ?? null },
-      execArgv: process.execArgv,
-    });
-    const timer = setTimeout(() => {
-      void worker.terminate();
-      reject(Object.assign(new Error(`thermal job timed out after ${timeoutMs} ms`), { statusCode: 504 }));
-    }, timeoutMs);
+    let settled = false;
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./thermal-worker.ts', import.meta.url), {
+        workerData: { project, options, modulePath, library: library ?? null },
+        execArgv: process.execArgv,
+      });
+    } catch (e) {
+      activeThermalJobs--;
+      reject(e);
+      return;
+    }
     const finish = () => {
+      if (settled) return false;
+      settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      activeThermalJobs = Math.max(0, activeThermalJobs - 1);
       void worker.terminate();
+      return true;
     };
+    const onAbort = () => {
+      if (finish()) reject(Object.assign(new Error('thermal job cancelled'), { statusCode: 499 }));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => {
+      if (finish()) reject(Object.assign(new Error(`thermal job timed out after ${safeTimeout} ms`), { statusCode: 504 }));
+    }, safeTimeout);
     worker.on('message', (m: Msg) => {
       if (m.type === 'done') {
-        finish();
-        resolvePromise(m.result);
+        if (finish()) resolvePromise(m.result);
       } else if (m.type === 'not-ready') {
-        finish();
-        reject(new ThermalNotReadyError('thermal solver not available yet (packages/thermal exports no runThermal)'));
+        if (finish()) reject(new ThermalNotReadyError('thermal solver not available yet (packages/thermal exports no runThermal)'));
       } else if (m.type === 'error') {
-        finish();
-        reject(new Error(m.message));
+        if (finish()) reject(new Error(m.message));
       }
     });
     worker.on('error', (e) => {
-      finish();
-      reject(e);
+      if (finish()) reject(e);
+    });
+    worker.on('exit', (code) => {
+      if (finish()) reject(new Error(`thermal worker exited unexpectedly (code ${code})`));
     });
   });
 }

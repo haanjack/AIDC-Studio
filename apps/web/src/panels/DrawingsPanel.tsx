@@ -32,6 +32,7 @@ export function DrawingsPanel() {
   const shortcutBindings = useShortcuts((s) => s.overrides);
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const notify = useApp((s) => s.notify);
   const setPanelWide = useApp((s) => s.setPanelWide);
   // C → D hand-off (spec §4.2): useApp.getState().view2d.open({ mode, hallId, frame | cutId | elevation }) — feature-detected
@@ -40,7 +41,7 @@ export function DrawingsPanel() {
     return typeof v?.open === 'function' ? (v.open as View2dOpen) : undefined;
   });
   const t = useT();
-  const sheets = useSheets(project, analysis, libraryCache);
+  const sheets = useSheets(project, analysis, libraryCache, libraryVersion);
   const all = sheets.sheets ?? EMPTY;
 
   // ── layout ──

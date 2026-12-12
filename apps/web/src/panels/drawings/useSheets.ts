@@ -10,7 +10,7 @@ import { buildSheet, cancelZip, openSheets, zipSheets, type DrawingsWorkerReques
 type Listener = (m: DrawingsWorkerResponse) => void;
 
 /** a worker when module workers are available, else the same jobs inline (async, one sheet per macrotask) */
-function createTransport(onMessage: Listener): { post(m: DrawingsWorkerRequest): void; dispose(): void } {
+function createTransport(onMessage: Listener, onWorkerReset?: (reason: string) => void): { post(m: DrawingsWorkerRequest): void; dispose(): void } {
   let worker: Worker | null = null;
   try {
     worker = new Worker(new URL('../../workers/drawings.worker.ts', import.meta.url), { type: 'module' });
@@ -26,6 +26,7 @@ function createTransport(onMessage: Listener): { post(m: DrawingsWorkerRequest):
       console.warn('[drawings] worker failed, building inline:', e.message);
       w.terminate();
       worker = null;
+      onWorkerReset?.(e.message || 'drawings worker failed');
       if (lastOpen) api.post(lastOpen);
     };
   }
@@ -128,8 +129,8 @@ export interface SheetsState {
 /** debounce (ms) between an edit and the re-list while a list is already shown (drags produce many project objects) */
 const RELIST_DEBOUNCE_MS = 180;
 
-export function useSheets(project: Project, analysis: ProjectAnalysis | null, library: CatalogLibrary | null): SheetsState {
-  const wantedKey = generationKey(project, analysis);
+export function useSheets(project: Project, analysis: ProjectAnalysis | null, library: CatalogLibrary | null, libraryVersion = 0): SheetsState {
+  const wantedKey = `${generationKey(project, analysis)}:${libraryVersion}`;
   const [, force] = useState(0);
   const rerender = useCallback(() => force((n) => n + 1), []);
   const st = useRef({
@@ -210,8 +211,14 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
   }, []);
 
   useEffect(() => {
-    transport.current = createTransport(onMessage);
+    const rejectPendingZips = (reason: string) => {
+      const s = st.current;
+      for (const job of s.zips.values()) job.reject(new Error(reason));
+      s.zips.clear();
+    };
+    transport.current = createTransport(onMessage, rejectPendingZips);
     return () => {
+      rejectPendingZips('drawings worker disposed');
       transport.current?.dispose();
       transport.current = null;
     };

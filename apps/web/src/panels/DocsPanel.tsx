@@ -31,7 +31,8 @@ export function DocsPanel() {
   const update = useApp((s) => s.update);
   const openProjectDialog = useProjectDialog((s) => s.open);
   const serverOnline = useApp((s) => s.serverOnline);
-  const thermal = useApp((s) => s.thermal);
+  const completedThermalMetrics = useApp((s) => (s.thermal.status === 'done' ? s.thermal.metrics : null));
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const notify = useApp((s) => s.notify);
   const setLocale = useApp((s) => s.setLocale);
@@ -53,17 +54,17 @@ export function DocsPanel() {
   const html = useMemo(() => {
     if (!analysis) return '';
     try {
-      const m = thermal.metrics;
+      const m = completedThermalMetrics;
       return renderDesignDocumentHtml(project, analysis, { locale, includeBom: true, thermal: m ? { maxInletC: m.maxInletC, rciHi: m.rciHi, rti: m.rti } : undefined });
     } catch (e) {
       return `<!doctype html><p>${String((e as Error).message).replace(/[<&]/g, '')}</p>`;
     }
-  }, [project, analysis, thermal.metrics, locale]);
+  }, [project, analysis, completedThermalMetrics, locale]);
 
   /** deliverable jobs run in a module worker (bundle cached there per project / analysis / locale); inline fallback without Worker */
   const job = (a: ProjectAnalysis | null, j: DocsJob, zipRoot?: string): Promise<DocsJobResult> => {
     workerRef.current ??= createDocsWorkerClient();
-    const key = `${project.id}|${project.updatedAt}|${a?.generatedAt ?? 'none'}|${locale}`;
+    const key = `${project.id}|${project.updatedAt}|${a?.generatedAt ?? 'none'}|${locale}|${libraryVersion}`;
     return workerRef.current.run({ key, project, analysis: a, locale, library: libraryCache, job: j, zipRoot });
   };
 

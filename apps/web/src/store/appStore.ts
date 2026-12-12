@@ -658,6 +658,7 @@ export const useApp = create<AppState>((set, get) => ({
     ++projectOpenRevision;projectOpenAbort?.abort();
     ++analysisRevision;analysisWorker?.terminate();analysisWorker=null;
     clearTimeout(analysisTimer);clearTimeout(saveTimer);
+    worker?.terminate(); worker = null;
     resetHallViewCache();
     // finish v2 2차: drop derived records of halls that no longer exist (normalised in memory; the file changes only on the next save)
     // stream A (P1): canonical template ids / enums + inferred standards profile (pure, idempotent)
@@ -690,7 +691,7 @@ export const useApp = create<AppState>((set, get) => ({
       selection: [],
       atHome: false, // any project replacement leaves the welcome screen
       workspaceOpened: true,
-      thermal: { ...get().thermal, status: 'idle', completed: null, result: null, metrics: null, history: [], options: defaultThermalOptions(p, hallId) },
+      thermal: { ...get().thermal, status: 'idle', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: null, scenarios: [], options: defaultThermalOptions(p, hallId) },
     });
     get().runAnalysis();
   },

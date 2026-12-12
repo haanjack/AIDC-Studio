@@ -752,7 +752,28 @@ const subscribeCmp = (l: () => void) => {
 };
 let cmpWorker: Worker | null = null;
 let cmpJob: string | null = null;
+let cmpRunGen = 0;
 const cmpPending = new Map<string, { resolve: (m: ThermalMetrics) => void; reject: (e: Error) => void }>();
+
+function disposeCmpWorker(reason = 'cancelled') {
+  cmpWorker?.terminate();
+  cmpWorker = null;
+  cmpJob = null;
+  for (const [id, p] of cmpPending) {
+    cmpPending.delete(id);
+    p.reject(new Error(reason));
+  }
+}
+
+useApp.subscribe((state, prev) => {
+  if (state.project.id !== prev.project.id) {
+    cmpRunGen++;
+    disposeCmpWorker('cancelled');
+    if (cmpState.status !== 'idle' || cmpState.current || cmpState.alternative || cmpState.unavailable || cmpState.error) {
+      setCmp({ status: 'idle', step: 0, phase: undefined, hallId: undefined, current: undefined, alternative: undefined, unavailable: undefined, error: undefined });
+    }
+  }
+});
 
 function cmpRun(project: Project, options: ThermalOptions): Promise<ThermalMetrics> {
   if (!cmpWorker) {
@@ -771,10 +792,7 @@ function cmpRun(project: Project, options: ThermalOptions): Promise<ThermalMetri
       }
     };
     cmpWorker.onerror = (ev) => {
-      for (const [id, p] of cmpPending) {
-        cmpPending.delete(id);
-        p.reject(new Error(ev.message));
-      }
+      disposeCmpWorker(ev.message || 'thermal compare worker failed');
     };
   }
   const jobId = `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -782,14 +800,23 @@ function cmpRun(project: Project, options: ThermalOptions): Promise<ThermalMetri
   return new Promise((resolve, reject) => {
     cmpPending.set(jobId, { resolve, reject });
     const req: ThermalWorkerRequest = { type: 'run', jobId, project, options, library: { items: libraryCache.items, cables: libraryCache.cables } };
-    cmpWorker!.postMessage(req);
+    try {
+      cmpWorker!.postMessage(req);
+    } catch (err) {
+      cmpPending.delete(jobId);
+      disposeCmpWorker(err instanceof Error ? err.message : String(err));
+      reject(err instanceof Error ? err : new Error(String(err)));
+    }
   });
 }
 
 async function runCompare(project: Project, hall: Hall, base: ThermalOptions, alt: CoolingTopologyOption) {
+  const gen = ++cmpRunGen;
+  disposeCmpWorker('cancelled');
   setCmp({ status: 'running', phase: 'current', step: 0, hallId: hall.id, current: undefined, alternative: undefined, unavailable: undefined, error: undefined });
   try {
     const cur = await cmpRun(project, base);
+    if (gen !== cmpRunGen) return;
     setCmp({ current: { option: currentCoolingTopology(project, hall), metrics: cur, notes: [] }, phase: 'alternative', step: 0 });
     const v = buildThermalVariant(project, base, alt);
     if (!v.available) {
@@ -797,10 +824,14 @@ async function runCompare(project: Project, hall: Hall, base: ThermalOptions, al
       return;
     }
     const m = await cmpRun(v.project, v.options);
+    if (gen !== cmpRunGen) return;
     setCmp({ status: 'done', alternative: { option: alt, metrics: m, notes: v.notes } });
   } catch (e) {
+    if (gen !== cmpRunGen) return;
     const msg = e instanceof Error ? e.message : String(e);
     setCmp({ status: msg === 'cancelled' ? 'cancelled' : 'error', error: msg });
+  } finally {
+    if (gen === cmpRunGen) disposeCmpWorker('completed');
   }
 }
 
