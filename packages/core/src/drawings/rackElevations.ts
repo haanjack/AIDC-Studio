@@ -12,7 +12,7 @@ import { deviceWords } from './i18n.ts';
 import { INLET_RECOMMENDED_C, SPACE_THRESHOLDS, WEIGHT_THRESHOLDS, type RackContents, type RackRowGroup, type RackStatus, type RackUnitRow } from '../deploy/rackElevationsData.ts';
 import type { RackSlotCategory } from '../layout/rackContents.ts';
 import { INK, INK_SOFT, LINE_LIGHT, PAPER } from './palette.ts';
-import { circle, fitText, hatchDef, line, rect, text, textWidth } from './svg.ts';
+import { circle, esc, fitText, hatchDef, line, rect, text, textWidth } from './svg.ts';
 
 export type RackFace = 'front' | 'rear';
 
@@ -242,7 +242,7 @@ export function drawRowBand(racks: RackContents[], x: number, y: number, o: Band
     const top = floorY - frameH;
     const u0Y = floorY - 0.1 * s; // bottom of U1 (plinth 100 mm)
     const hw = o.pitch - 2;
-    const g: string[] = [`<g data-equipment-id="${r.rack.id}" data-face="${o.face}">`];
+    const g: string[] = [`<g data-equipment-id="${esc(r.rack.id)}" data-face="${esc(o.face)}">`];
     // header block
     const hy = y;
     g.push(rect(cx, hy, hw, HEADER_H - 1, { fill: PAPER, stroke: INK_SOFT, sw: 0.2 }));

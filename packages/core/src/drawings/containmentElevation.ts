@@ -14,7 +14,7 @@ import { tr } from './i18n.ts';
 import { CONTAINMENT_COLOR, INK, INK_SOFT, PAPER } from './palette.ts';
 import { orthoZRange, presentSystems, renderOrthoSheet, type OrthoOverlay } from './section.ts';
 import { A1L, type SheetMeta } from './sheet.ts';
-import { line, polygon, rect, text, type Pt } from './svg.ts';
+import { esc, line, polygon, rect, text, type Pt } from './svg.ts';
 import { drawingUnitsOf, fmtLength } from './units.ts';
 
 const TITLE = { en: 'Containment aisle-end elevation', ko: '컨테인먼트 통로 끝 입면도' };
@@ -210,7 +210,7 @@ export function drawContainmentElevation(ctx: SheetContext, hall: Hall, members:
           d.push(polygon([[to, ya], [to - s * 1.6, ya - 0.7], [to - s * 1.6, ya + 0.7]], { fill: INK }));
         }
       }
-      els.push(`<g data-layer="containment-doors" data-door-type="${doorType}" data-door="${doorPrim.id}">${d.join('')}</g>`);
+      els.push(`<g data-layer="containment-doors" data-door-type="${esc(doorType)}" data-door="${esc(doorPrim.id)}">${d.join('')}</g>`);
       // glazed transom / chimney hatch above the door
       if (c.roof || c.ductedToPlenum) {
         const zt = Math.min(c.ductedToPlenum ? Math.max(c.height + 0.3, hall.clearHeight) : c.height + 0.04, c.height + 1.1);

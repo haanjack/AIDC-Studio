@@ -239,7 +239,7 @@ export function drawPlan(project: Project, scene: HallScene, area: { x: number; 
     out.push(rect(r.x, r.y, r.w, r.h, { fill: col, fillOpacity: 0.07, stroke: col, sw: 0.35, dash: '1.6 0.8' }));
     const label = c.kind === 'hot-aisle' ? tr(L, 'hotAisle') : tr(L, 'coldAisle');
     const size = Math.min(2.4, Math.max(1.4, r.h * 0.45));
-    const aisleText = `${label.toUpperCase()}  ${fmtM(c.rect.d)}${c.ductedToPlenum ? '  ▲' : ''}`;
+    const aisleText = `${label.toUpperCase()}  ${fmtM(Math.min(c.rect.w, c.rect.d))}${c.ductedToPlenum ? '  ▲' : ''}`;
     // QA r4 sheets: an aisle running up the sheet (y rows) got a horizontal label wider than the aisle, drawn over the racks; rotate it
     // along the aisle when it does not fit across (horizontal aisles keep the original bytes)
     const vertical = r.h > r.w && textWidth(aisleText, size) + aisleText.length * 0.3 > r.w - 0.5;

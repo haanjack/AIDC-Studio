@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { schematicRows } from '../src/drawings/schematic.ts';
 import * as core from '../src/index.ts';
 import { analyzeProject, buildExportFiles, createNvidiaReferenceProject, exportUsda, findLayoutTemplate, LAYOUT_TEMPLATES, PROJECT_TEMPLATE_NAMES, resolveLayoutTemplate, type Project } from '../src/index.ts';
 import { createRefPodFixture } from './fixtures/ref-pod.ts';
@@ -42,6 +43,25 @@ describe('N2a: no dependency on the reference content pack', () => {
     for (const m of usda.matchAll(/prepend payload = @([^@]+)@/g)) expect(m[1]).toMatch(/\/usd\//);
     const files = buildExportFiles(project, null, 'usd');
     expect(String(files['README.md'])).not.toMatch(termRe('<T>|SimReady|Omniverse'));
+  });
+
+  it('escapes quotes and newlines in Godot/USD exports and preserves Y-oriented row schematic gaps', () => {
+    const p = structuredClone(createNvidiaReferenceProject({ pods: 1 }).project);
+    const hall = p.halls[0];
+    p.equipment = [
+      { id: 'r1', catalogId: 'network-rack-48u', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-a', tag: '19" Rack\nA1', position: { x: 4, y: 2.0 }, rotationDeg: 90 },
+      { id: 'r2', catalogId: 'network-rack-48u', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-a', tag: '19" Rack A2', position: { x: 4, y: 2.6 }, rotationDeg: 90 },
+      // 0.6 m unoccupied gap between y=2.6 (ends at 2.9) and y=3.8 (starts at 3.5)
+      { id: 'r3', catalogId: 'network-rack-48u', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-a', tag: '19" Rack A3', position: { x: 4, y: 3.8 }, rotationDeg: 90 },
+    ];
+    const godot = String(buildExportFiles(p, null, 'godot')['scene.tscn']);
+    expect(godot).toContain('metadata/aidc_tag = "19\\" Rack\\nA1"');
+    const usda = exportUsda(p);
+    expect(usda).toContain('custom string aidc:tag = "19\\" Rack\\nA1"');
+    const rows = schematicRows(p, null, hall, { powerPlane: null });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].slots.gaps).toHaveLength(1);
+    expect(rows[0].slots.gaps[0].width).toBeCloseTo(0.6, 4);
   });
 });
 

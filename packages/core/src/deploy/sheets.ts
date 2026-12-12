@@ -1,6 +1,7 @@
 // Printable HTML renderings of the BOM by wave and the rack plan (stream T7, F5). Same content as the former
 // Markdown deliverables (waveBomMarkdown / rackPlanMarkdown remain exported for compatibility but are not shipped).
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { computeCountsOf } from '../catalog/checks.ts';
 import type { Locale, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
 import { makeFormatters } from '../docs/index.ts';
 import { COMMON_WAVE, RACK_CATS, reconcileBom, waveOf, type BomGroup, type WaveBom } from './bom.ts';
@@ -19,12 +20,12 @@ export function waveBomHtml(project: Project, bom: WaveBom, locale: Locale, gene
     const ls = bom.lines.filter((l) => l.waveId === wid);
     const q = (g: BomGroup) => ls.filter((l) => l.group === g).reduce((s, l) => s + l.qty, 0);
     const eqs = project.equipment.filter((e) => waveOf(e, project) === wid);
-    const gpus = eqs.reduce((s, e) => s + (findCatalogItem(e.catalogId)?.compute?.gpus ?? 0), 0);
+    const counts = eqs.reduce((s, e) => { const c = computeCountsOf(e, findCatalogItem(e.catalogId)); return { gpus: s.gpus + c.gpus, acc: s.acc + c.accelerators }; }, { gpus: 0, acc: 0 });
     const kw = eqs.reduce((s, e) => { const it = findCatalogItem(e.catalogId); return s + (it && RACK_CATS.has(it.category) ? (it.power?.nameplateKW ?? 0) * (e.loadFactor ?? 1) : 0); }, 0);
-    return [wid === COMMON_WAVE ? S.common : bom.waves.find((w) => w.id === wid)?.name ?? wid, n(q('racks')), n(gpus), n(q('switches')), n(q('cables')), n(q('transceivers')), n(q('cooling')), n(kw)];
+    return [wid === COMMON_WAVE ? S.common : bom.waves.find((w) => w.id === wid)?.name ?? wid, n(q('racks')), n(counts.gpus), n(counts.acc), n(q('switches')), n(q('cables')), n(q('transceivers')), n(q('cooling')), n(kw)];
   });
   const toc: { id: string; label: string; level: 1 | 2 }[] = [{ id: 'summary', label: S.summaryTitle, level: 1 }];
-  parts.push(`<section class="chapter" id="summary"><h2>${escapeHtml(S.summaryTitle)}</h2>`, htmlTable([C.wave, C.racks, C.gpus, C.switches, C.cables, C.optics, C.cooling, C.kw], sumRows, { numericCols: [1, 2, 3, 4, 5, 6, 7] }), '</section>');
+  parts.push(`<section class="chapter" id="summary"><h2>${escapeHtml(S.summaryTitle)}</h2>`, htmlTable([C.wave, C.racks, C.gpus, C.accelerators, C.switches, C.cables, C.optics, C.cooling, C.kw], sumRows, { numericCols: [1, 2, 3, 4, 5, 6, 7, 8] }), '</section>');
   for (const wid of waveIds) {
     const ls = bom.lines.filter((l) => l.waveId === wid);
     if (!ls.length) continue;

@@ -15,7 +15,7 @@ import { categoryPlanStyle, CONTAINMENT_COLOR, INK, INK_SOFT, LINE_LIGHT, PAPER,
 import type { ScenePod } from './scene.ts';
 import { panelSection, wrapText } from './section.ts';
 import { A1L, sheetFrame, type SheetMeta } from './sheet.ts';
-import { circle, fitText, line, n, polygon, polyline, rect, svgDocument, text, textWidth, type Pt } from './svg.ts';
+import { circle, esc, fitText, line, n, polygon, polyline, rect, svgDocument, text, textWidth, type Pt } from './svg.ts';
 import { drawingUnitsOf } from './units.ts';
 
 const TITLE = { en: 'MEP piping isometric', ko: '기계 배관 등각도' };
@@ -264,7 +264,7 @@ export function drawMepIso(ctx: SheetContext, hall: Hall, pod: ScenePod, meta: S
         const qb = { x: a.x + (b.x - a.x) * t1, y: a.y + (b.y - a.y) * t1, z: a.z + (b.z - a.z) * t1 };
         const pa = P(qa.x, qa.y, qa.z);
         const pb = P(qb.x, qb.y, qb.z);
-        const attrs = firstPiece ? ` data-run="${r.id}" data-kind="${r.part ?? r.kind}" data-system="${r.system}" data-dn="${r.dnMM}"` : '';
+        const attrs = firstPiece ? ` data-run="${esc(r.id)}" data-kind="${esc(String(r.part ?? r.kind))}" data-system="${esc(r.system)}" data-dn="${r.dnMM}"` : '';
         firstPiece = false;
         const svg = `<g${attrs}>${polyline([pa, pb], { stroke: INK, sw: sw + 0.3, linecap: 'round' })}${polyline([pa, pb], { stroke: color, sw, linecap: 'round' })}</g>`;
         pipeScene.add((qa.x + qb.x) / 2 + (qa.y + qb.y) / 2 - (qa.z + qb.z) / 2 - 0.02, svg);
@@ -273,7 +273,7 @@ export function drawMepIso(ctx: SheetContext, hall: Hall, pod: ScenePod, meta: S
   }
   for (const ft of fittings) {
     const [x, y] = P(ft.at.x, ft.at.y, ft.at.z);
-    pipeScene.add(ft.at.x + ft.at.y - ft.at.z - 0.08, `<g data-fitting="${ft.kind}"${ft.equipmentId ? ` data-eq="${ft.equipmentId}"` : ''}>${fittingSymbol(ft.kind, x, y)}</g>`);
+    pipeScene.add(ft.at.x + ft.at.y - ft.at.z - 0.08, `<g data-fitting="${esc(ft.kind)}"${ft.equipmentId ? ` data-eq="${esc(ft.equipmentId)}"` : ''}>${fittingSymbol(ft.kind, x, y)}</g>`);
   }
 
   // ── leader labels (TYP.) ──

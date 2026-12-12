@@ -44,12 +44,13 @@ export function exportGodotScene(project: Project, opts: GodotSceneOptions = {},
   let extN = 0;
   let subN = 0;
 
+  const gdStr = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t')}"`;
   const extFor = (glb: string) => {
     let id = extId.get(glb);
     if (!id) {
       id = `${++extN}_${primName(glb.replace(/\.glb$/i, ''))}`;
       extId.set(glb, id);
-      ext.push(`[ext_resource type="PackedScene" path="${modelsDir}${glb}" id="${id}"]`);
+      ext.push(`[ext_resource type="PackedScene" path=${gdStr(`${modelsDir}${glb}`)} id="${id}"]`);
     }
     return id;
   };
@@ -86,7 +87,7 @@ export function exportGodotScene(project: Project, opts: GodotSceneOptions = {},
   const hallNamer = uniqueNamer();
   for (const hall of scene.halls) {
     const hallNode = hallNamer(hall.name);
-    nodes.push(`[node name="${hallNode}" type="Node3D" parent="."]\nmetadata/aidc_hall_id = "${hall.id}"`);
+    nodes.push(`[node name="${hallNode}" type="Node3D" parent="."]\nmetadata/aidc_hall_id = ${gdStr(hall.id)}`);
     for (const [i,floor] of (hall.floorRegions ?? [hall.floor]).entries()) {
       const floorBox = boxFor(`floor-${hall.id}-${i}`, floor.yUp.size, '#8e9296');
       nodes.push(`[node name="Floor${i || ''}" type="MeshInstance3D" parent="${hallNode}"]\ntransform = ${transformY(0, floor.yUp.center)}\nmesh = SubResource("${floorBox}")`);
@@ -109,7 +110,7 @@ export function exportGodotScene(project: Project, opts: GodotSceneOptions = {},
       const parent = `${hallNode}/Equipment/${podNode}`;
       const cat = scene.catalog[e.catalogId];
       const name = eqNamer(e.tag);
-      const meta = `metadata/aidc_id = "${e.id}"\nmetadata/aidc_tag = "${e.tag}"\nmetadata/aidc_catalog_id = "${e.catalogId}"\nmetadata/aidc_category = "${e.category}"`;
+      const meta = `metadata/aidc_id = ${gdStr(e.id)}\nmetadata/aidc_tag = ${gdStr(e.tag)}\nmetadata/aidc_catalog_id = ${gdStr(e.catalogId)}\nmetadata/aidc_category = ${gdStr(e.category)}`;
       const glb = cat?.glb;
       if (glb && available.has(glb)) {
         nodes.push(`[node name="${name}" parent="${parent}" instance=ExtResource("${extFor(glb)}")]\ntransform = ${transformY(e.transform.yUp.rotationYDeg, e.transform.yUp.position)}\n${meta}`);
@@ -125,7 +126,7 @@ export function exportGodotScene(project: Project, opts: GodotSceneOptions = {},
     for (const c of scene.containments.filter((q) => q.hallId === hall.id)) {
       const color = c.containment === 'hot-aisle' ? '#ff6a3d' : '#3da5ff';
       const bid = boxFor(`cont-${c.id}`, c.yUp.size, color, 0.22);
-      nodes.push(`[node name="${cNamer(c.id)}" type="MeshInstance3D" parent="${hallNode}/Containment"]\ntransform = ${transformY(0, c.yUp.center)}\nmesh = SubResource("${bid}")\nmetadata/aidc_kind = "${c.containment}"`);
+      nodes.push(`[node name="${cNamer(c.id)}" type="MeshInstance3D" parent="${hallNode}/Containment"]\ntransform = ${transformY(0, c.yUp.center)}\nmesh = SubResource("${bid}")\nmetadata/aidc_kind = ${gdStr(c.containment)}`);
     }
     const kNamer = uniqueNamer();
     for (const k of hall.keepouts) {

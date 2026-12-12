@@ -15,7 +15,7 @@ import { b1t, clipDrawList, containmentDoorSymbols, enlargedWindow, formFactorGr
 import type { ScenePod } from './scene.ts';
 import { longitudinalSectionLook, transverseSectionCut } from './section.ts';
 import { A1L, pickScale, sheetFrame, type SheetMeta } from './sheet.ts';
-import { circle, fitText, line, rect, svgDocument, text, textWidth as textW } from './svg.ts';
+import { circle, esc, fitText, line, rect, svgDocument, text, textWidth as textW } from './svg.ts';
 import { drawListToSvg, fitViewport, mixOnPaper, PAPER_STYLES } from './toSvg.ts';
 import { drawingUnitsOf } from './units.ts';
 
@@ -253,7 +253,7 @@ export function drawEnlargedPlan(ctx: SheetContext, hall: Hall, pod: ScenePod, m
     const col = CONTAINMENT_COLOR[cont.kind === 'hot-aisle' ? 'hot-aisle' : 'cold-aisle'];
     const rot = cont.rect.d > cont.rect.w ? -90 : 0;
     const bx = textBox(b.x + b.w / 2, b.y + b.h / 2, label, 2.6, 'middle', 'central', rot);
-    if (culler.tryPlace(bx)) aisle.push(text(b.x + b.w / 2, b.y + b.h / 2, label, { size: 2.6, anchor: 'middle', baseline: 'central', weight: 700, fill: col, letterSpacing: 0.3, rotate: rot || undefined }).replace('<text ', `<text data-containment="${cont.id}" `));
+    if (culler.tryPlace(bx)) aisle.push(text(b.x + b.w / 2, b.y + b.h / 2, label, { size: 2.6, anchor: 'middle', baseline: 'central', weight: 700, fill: col, letterSpacing: 0.3, rotate: rot || undefined }).replace('<text ', `<text data-containment="${esc(cont.id)}" `));
   }
   if (aisle.length) body.push(`<g data-layer="containment">${aisle.join('')}</g>`);
   const doors = roomDoorSymbols(hp, hall, vp, win);

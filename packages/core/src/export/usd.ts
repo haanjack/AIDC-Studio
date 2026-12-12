@@ -44,7 +44,7 @@ export function isGeneratedUsdAssetPath(usd: string): boolean {
   return /^usd\//.test(usd);
 }
 
-const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
 
 const v3 = (t: Tuple3) => `(${t.map((n) => r4(n)).join(', ')})`;
 const ind = (n: number) => '    '.repeat(n);

@@ -4,6 +4,7 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { buildPowerPlane } from '../engines/powerPaths.ts';
 import { detectRowGroups } from '../layout/rows.ts';
+import { footprintSize } from '../model/geometry.ts';
 import type { CatalogItem, EquipmentInstance, Hall, Locale, Project, ProjectAnalysis, RowGroup } from '../model/types.ts';
 import { CALLOUT_INK, PAPER_LW, rowLetter, rowSlots, type RowSlotInput } from './annotate.ts';
 import { hallCode, stubSheetSvg, type SheetBuildResult, type SheetContext, type SheetEntry } from './context.ts';
@@ -56,12 +57,13 @@ function duLabel(podId: string | undefined, fallback: string): string {
   return podId.replace(/^pod-/, '').toUpperCase();
 }
 
-function slotOf(e: EquipmentInstance): SchematicSlot {
+function slotOf(e: EquipmentInstance, axis: 'x' | 'y'): SchematicSlot {
   const item = findCatalogItem(e.catalogId);
   const category = item?.category ?? 'unknown';
   const isRack = RACK_CATEGORIES.has(category as never);
   const dims = item?.dims ?? { w: 0.6, d: 1.2, h: 2.3 };
-  const along = e.rotationDeg % 180 === 0 ? dims.w : dims.d;
+  const { sx, sy } = footprintSize(dims, e.rotationDeg);
+  const along = axis === 'x' ? sx : sy;
   let role = ROLE_CODE[category] ?? category.slice(0, 3).toUpperCase();
   let st = categoryPlanStyle(category as never);
   if (category === 'network-rack') {
@@ -124,7 +126,7 @@ export function schematicRows(project: Project, analysis: ProjectAnalysis | null
   for (const row of rows) {
     const members = row.memberIds.map((id) => eqById.get(id)).filter((e): e is EquipmentInstance => !!e);
     const items: SchematicSlot[] = members.map((e) => {
-      const s = slotOf(e);
+      const s = slotOf(e, row.axis);
       const half = (s.a1 - s.a0) / 2;
       const c = row.axis === 'x' ? e.position.x : e.position.y;
       return { ...s, a0: c - half, a1: c + half };
