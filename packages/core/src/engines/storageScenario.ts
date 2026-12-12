@@ -103,12 +103,15 @@ export function storageScenarioHall(project: Project, hall: Hall, nodes: readonl
   const storageWires = new Map<string, number>(), peerWires = new Map<string, number>();
   const unreachable = new Set(network.unreachableRuns);
   for (const run of network.cableRuns) {
-    if ((run.tier !== 'endpoint-leaf' && run.tier !== 'direct') || unreachable.has(run.id)
+    const cable = catalog.cables.get(run.cableTypeId);
+    const outOfReach = unreachable.has(run.id) || (cable !== undefined && run.lengthM > cable.maxReachM);
+    if ((run.tier !== 'endpoint-leaf' && run.tier !== 'direct') || outOfReach
       || !racks.has(run.fromId) || !racks.has(run.toId)) continue;
     const map = run.fabricKey === fabric ? storageWires : run.fabricKey === 'scale-out' ? peerWires : undefined;
     if (!map) continue;
     const gbps = run.count * (run.speedGbps ?? 0) / 8;
-    for (const id of [run.fromId, run.toId]) map.set(id, (map.get(id) ?? 0) + gbps);
+    const ends = run.fromId === run.toId ? [run.fromId] : [run.fromId, run.toId];
+    for (const id of ends) map.set(id, (map.get(id) ?? 0) + gbps);
   }
   let clientGBps = 0, scaleOutGBps = 0;
   let peerRdma = true;

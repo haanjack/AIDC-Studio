@@ -267,12 +267,12 @@ function compareFabricsInner(project: Project, fabrics: FabricTech[]): FabricCom
   return fabrics.map((fabric) => {
     const variant: Project = {
       ...project,
-      network: { ...project.network, scaleOut: { ...project.network.scaleOut, fabric, switchCatalogId: FABRIC_SWITCH[fabric] } },
+      network: { ...project.network, cableEdits: undefined, scaleOut: { ...project.network.scaleOut, fabric, switchCatalogId: FABRIC_SWITCH[fabric] } },
     };
     const ctx = buildContext(variant);
     const net = analyzeNetworkCtx(ctx);
     const plan = net.plans.find((p) => p.key === 'scale-out');
-    const soRuns = net.analysis.cableRuns.filter((r) => plan && r.fabric === plan.label && r.id.startsWith('cr-scale-out'));
+    const soRuns = net.analysis.cableRuns.filter((r) => plan && (r.fabricKey === 'scale-out' || (r.fabric === plan.label && r.id.startsWith('cr-scale-out'))));
     let cables = 0;
     let transceivers = 0;
     let cableUSD = 0;

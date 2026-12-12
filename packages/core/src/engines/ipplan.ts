@@ -661,14 +661,22 @@ export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis,
     if (pp.lane) upperLanes.set(pp.device, Math.max(upperLanes.get(pp.device) ?? 1, pp.lane));
   }
   // fix v2 2차 (QA M3): one /31 block size per (hall, tier, network) — max ports × lanes over the set's upper devices
+  // When a hall has frontend spines AND OOB uplinks spill onto frontend leaves (upper.role === 'leaf'), isolate those
+  // spill links under the 'oob' p2p netCode so they never collide with frontend leaf→spine /31 blocks sharing unitIdx 0.
+  const hasSpines = new Set<string>();
+  for (const u of units) if (u.role === 'spine') hasSpines.add(`${u.hallId}|${u.fabricKey}`);
+  const p2pNetKey = (r: CableScheduleRow, upper: SwitchUnit): FabricKey =>
+    r.tier === 'uplink' && r.fabricKey === 'oob' && upper.role === 'leaf' && hasSpines.has(`${upper.hallId}|${upper.fabricKey}`)
+      ? 'oob'
+      : upper.fabricKey;
   const blockBySet = new Map<string, number>();
-  const setKey = (tier: string | undefined, upper: SwitchUnit) => `${hallIdx.get(upper.hallId) ?? 0}|${tier === 'spine-core' ? 1 : 0}|${upper.fabricKey}`;
+  const setKey = (r: CableScheduleRow, upper: SwitchUnit) => `${hallIdx.get(upper.hallId) ?? 0}|${r.tier === 'spine-core' ? 1 : 0}|${p2pNetKey(r, upper)}`;
   for (const r of rows) {
     if (r.tier === 'endpoint-leaf' || r.tier === 'inter-hall') continue;
     const upperP = parsePort(r.toPort);
     const upper = unitByDevice.get(upperP.device);
     if (!upper) continue;
-    const k = setKey(r.tier, upper);
+    const k = setKey(r, upper);
     blockBySet.set(k, Math.max(blockBySet.get(k) ?? 1, pow2(2 * upper.ports * (upperLanes.get(upperP.device) ?? 1))));
   }
   let trunkSeq = 0;
@@ -689,16 +697,17 @@ export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis,
       } else {
         const tierBit = r.tier === 'spine-core' ? 1 : 0;
         const lanes = upperLanes.get(upperP.device) ?? 1;
-        const block = blockBySet.get(setKey(r.tier, upper)) ?? pow2(2 * upper.ports * lanes);
+        const netKey = p2pNetKey(r, upper);
+        const block = blockBySet.get(setKey(r, upper)) ?? pow2(2 * upper.ports * lanes);
         const slot = ((upperP.port ?? 1) - 1) * lanes + ((upperP.lane ?? 1) - 1);
         const idx = unitIdx.get(upper.id) ?? 0;
         if (idx * block + 2 * slot >= 2 ** L.p2pSetShift) p2pOverflow++;
-        const netCode = (L.scaled ? NET_CODE_SCALED : NET_BITS)[upper.fabricKey];
+        const netCode = (L.scaled ? NET_CODE_SCALED : NET_BITS)[netKey];
         const gStart = ip(O, 128) + h * 2 ** L.shift['backend-fabric-p2p'] + tierBit * 2 ** (L.p2pSetShift + L.p2pNetBits) + netCode * 2 ** L.p2pSetShift;
         cidr = `${ipToString(gStart + idx * block + 2 * slot)}/31`;
         use(subnet(`p2p|${gStart}|${idx}`, () => ({
           block: 'backend-fabric-p2p', label: upperP.device, start: gStart + idx * block, size: block, hall: h, hallId: upper.hallId,
-          group: `${tierBit ? 'spine–core' : 'leaf–spine'} · ${upper.fabricKey}`, groupStart: gStart, groupSize: 2 ** L.p2pSetShift, podId: upper.podId, rackTag: upper.rackTag, deviceId: upper.id,
+          group: `${tierBit ? 'spine–core' : 'leaf–spine'} · ${netKey}`, groupStart: gStart, groupSize: 2 ** L.p2pSetShift, podId: upper.podId, rackTag: upper.rackTag, deviceId: upper.id,
         })), 2, upperP.device, r.cableId, r.fromPort, r.toPort);
       }
     }

@@ -114,18 +114,40 @@ export function applyExpertCabling(project: Project, result: NetworkResult): Net
     return s + r.count * cableUnitUSD(project,t,r.lengthM);
   }, 0);
   const oldCost = cost(result.analysis.cableRuns);
+  const baseRunById = new Map(result.analysis.cableRuns.map((r) => [r.id, r]));
   const groups = new Map<string, CableRun>();
+  const runKey = (row: CablePlanRow, baseRun: CableRun | undefined) =>
+    JSON.stringify([
+      row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId, row.fabricKey, row.tier,
+      row.cableTypeId, row.lengthM, row.speedGbps,
+      baseRun?.plane ?? null, baseRun?.clusterId ?? null, baseRun?.leafGroupId ?? null,
+    ]);
   for (const row of plan.rows) if (row.state === 'active') {
-    const key = JSON.stringify([row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId, row.fabricKey, row.tier, row.cableTypeId, row.lengthM, row.speedGbps]);
+    const baseRun = row.runId ? baseRunById.get(row.runId) : undefined;
+    const key = runKey(row, baseRun);
     const existing = groups.get(key);
     if (existing) existing.count++;
-    else groups.set(key, { id: `expert-run-${groups.size + 1}`, fromId: row.fromEndpoint.equipmentId, toId: row.toEndpoint.equipmentId,
-      fabric: row.fabric, fabricKey: row.fabricKey, tier: row.tier, cableTypeId: row.cableTypeId, lengthM: row.lengthM, speedGbps: row.speedGbps, count: 1 });
+    else groups.set(key, {
+      id: `expert-run-${groups.size + 1}`,
+      fromId: row.fromEndpoint.equipmentId,
+      toId: row.toEndpoint.equipmentId,
+      fabric: baseRun?.fabric ?? row.fabric,
+      fabricKey: row.fabricKey,
+      tier: row.tier,
+      cableTypeId: row.cableTypeId,
+      lengthM: row.lengthM,
+      speedGbps: row.speedGbps,
+      count: 1,
+      ...(baseRun?.plane !== undefined ? { plane: baseRun.plane } : {}),
+      ...(baseRun?.clusterId !== undefined ? { clusterId: baseRun.clusterId } : {}),
+      ...(baseRun?.leafGroupId !== undefined ? { leafGroupId: baseRun.leafGroupId } : {}),
+    });
   }
   const runs = [...groups.values()];
   // Connect the effective port rows to the physical bundles used for geometry.
   for (const row of plan.rows) if (row.state === 'active') {
-    const k = JSON.stringify([row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId, row.fabricKey, row.tier, row.cableTypeId, row.lengthM, row.speedGbps]);
+    const baseRun = row.runId ? baseRunById.get(row.runId) : undefined;
+    const k = runKey(row, baseRun);
     row.runId = groups.get(k)!.id;
   }
   const byType = new Map<string, NetworkResult['analysis']['cablesByType'][number]>();
@@ -138,7 +160,19 @@ export function applyExpertCabling(project: Project, result: NetworkResult): Net
     opticalKW += run.count * (run.tier === 'endpoint-leaf' ? 1 : 2) * (type.wattsPerEnd ?? type.transceiverW) / 1000;
     byType.set(type.id, agg);
   }
-  result.analysis = { ...result.analysis, cablePlan: plan, cableRuns: runs, cablesByType: [...byType.values()].sort((a,b) => b.count-a.count), transceiverKW: opticalKW, costUSD: result.analysis.costUSD - oldCost + cost(runs) };
+  const updatedClusters = result.analysis.clusters?.map((c) => ({
+    ...c,
+    cables: runs.filter((r) => r.clusterId === c.id).reduce((s, r) => s + r.count, 0),
+  }));
+  result.analysis = {
+    ...result.analysis,
+    cablePlan: plan,
+    cableRuns: runs,
+    cablesByType: [...byType.values()].sort((a, b) => b.count - a.count),
+    transceiverKW: opticalKW,
+    costUSD: result.analysis.costUSD - oldCost + cost(runs),
+    ...(updatedClusters ? { clusters: updatedClusters } : {}),
+  };
   if (plan.topologyChanged) result.notes.push('Expert physical connections are in use. Fabric performance remains a topology-sizing estimate, not an emulation of the edited network.');
   return result;
 }

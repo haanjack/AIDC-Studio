@@ -380,7 +380,9 @@ export function rackTopUnits(item: CatalogItem, lookup: Lookup): number {
 
 function topSwitchesOrReserved(st: Stack, sws: RackSwitchInput[], lookup: Lookup, totalU: number, positions: number) {
   if (sws.length) {
-    stackSwitches(st, sws, lookup, totalU, totalU - positions + 1);
+    let minU = Math.max(1, totalU - positions + 1);
+    while (minU > 1 && !st.used(minU - 1)) minU--;
+    stackSwitches(st, sws, lookup, totalU, minU);
     return;
   }
   for (let i = 0; i < positions; i++) st.put(totalU - i, { units: 1, category: 'reserved', label: `TOR${i + 1}`, model: 'ToR / patch position (no switch placed by the network analysis)', source: 'estimate' });
