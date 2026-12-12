@@ -55,10 +55,22 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
     else if (item.category === 'network-rack') addItem('network', item, n);
   }
 
-  // switches
-  const switches = new Map<string, number>();
-  for (const plan of r.network.plans) switches.set(plan.sw.id, (switches.get(plan.sw.id) ?? 0) + plan.leaves + plan.spines + plan.cores);
-  for (const [id, n] of switches) addItem('network', findCatalogItem(id), n);
+  // switches (leaf, spine/core, and inter-hall super-spine billed at their own catalog items)
+  const switches = new Map<string, { item: CatalogItem; n: number }>();
+  const addSwitch = (item: CatalogItem, n: number) => {
+    if (n <= 0) return;
+    const cur = switches.get(item.id);
+    if (cur) cur.n += n;
+    else switches.set(item.id, { item, n });
+  };
+  for (const plan of r.network.plans) {
+    const ss = plan.superSpines ?? 0;
+    const localUpper = plan.spines + Math.max(0, plan.cores - ss);
+    addSwitch(plan.sw, plan.leaves);
+    addSwitch(plan.spineSw ?? plan.sw, localUpper);
+    if (ss > 0) addSwitch(plan.superSpineSw ?? plan.spineSw ?? plan.sw, ss);
+  }
+  for (const { item, n } of switches.values()) addItem('network', findCatalogItem(item.id) ?? item, n);
 
   // cables & optics
   for (const c of r.network.analysis.cablesByType) {

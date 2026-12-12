@@ -380,6 +380,9 @@ export interface FabricPlan {
   sw: CatalogItem;
   /** spine/core switch when it differs from the leaf box (DDC: NCF) */
   spineSw?: CatalogItem;
+  /** joined multi-hall clusters: inter-hall super-spine count & switch (already included in `cores`) */
+  superSpines?: number;
+  superSpineSw?: CatalogItem;
   kind: 'clos' | 'ddc';
   topology: FabricTopology;
   oversubscription: number;
@@ -426,7 +429,9 @@ function collectEndpoints(ctx: Ctx, key: Exclude<FabricKey, 'oob'>, swGbps: numb
     let ports = 0;
     let gbps = 0;
     if (key === 'scale-out' && p.item.category === 'gpu-rack') {
-      ports = c.gpus * Math.floor(c.scaleOutPortsPerGpu * breakout / planes);
+      ports = planes === 1
+        ? Math.floor(c.gpus * c.scaleOutPortsPerGpu * breakout + 1e-9)
+        : c.gpus * Math.floor((c.scaleOutPortsPerGpu * breakout) / planes + 1e-9);
       gbps = c.scaleOutPortGbps / breakout;
     } else if (key === 'frontend') {
       ports = c.frontendPorts;
@@ -987,8 +992,10 @@ export function chooseCable(project: Project, gbps: number, lengthM: number): { 
     }
     return { type: best, ok: true, unitUSD: bestUSD };
   }
-  const fallback = (pool.length ? pool : types).reduce((a, b) => (b.maxReachM > a.maxReachM ? b : a));
-  return { type: fallback, ok: fallback.maxReachM >= lengthM, unitUSD: cableUnitUSD(project, fallback, lengthM) };
+  const nonPower = types.filter((t) => t.kind !== 'power');
+  const fallbackPool = pool.length ? pool : nonPower.length ? nonPower : types;
+  const fallback = fallbackPool.reduce((a, b) => (b.maxReachM > a.maxReachM ? b : a));
+  return { type: fallback, ok: false, unitUSD: cableUnitUSD(project, fallback, lengthM) };
 }
 
 export function commEfficiency(plan: Pick<FabricPlan, 'fabric' | 'topology' | 'oversubscription' | 'tiers' | 'linkGbps'> & { kind?: 'clos' | 'ddc' }, nicGbps: number, lanes = 1): number {
@@ -1550,7 +1557,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         const coreHosts = hostsWith(plan, 'core');
         const P = Math.floor((spineSwOf(plan).switch?.ports ?? 64) / 2);
         const coreK = spineSwOf(plan).switch?.ports ?? 64;
-        const coreDown = scope.joinUplinks ? coreK - Math.floor(coreK / 2) : coreK;
+        const coreDown = scope.joinUplinks && plan.key === 'scale-out' ? coreK - Math.floor(coreK / 2) : coreK;
         const totalSpineUp = spineHosts.reduce((s, sh) => s + sh.n * P, 0);
         const coreN = coreHosts.reduce((s, x) => s + x.n, 0);
         const perCore = Math.min(coreDown, Math.ceil(totalSpineUp / Math.max(1, coreN)));
@@ -2070,6 +2077,8 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
       leaves,
       spines,
       cores: cores + superSpines,
+      superSpines,
+      superSpineSw: ssw,
       tiers: 3,
       feasible: plans.every((p) => p.feasible),
       links,

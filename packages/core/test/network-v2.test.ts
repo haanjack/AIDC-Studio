@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeProject, buildContext, cableLengthM, cableTypes, createNvidiaReferenceProject, evaluatePlacementCandidate, relayoutForPlacement, type CableTray, type Project } from '../src/index.ts';
+import { analyzeProject, buildContext, cableLengthM, cableTypes, chooseCable, createNvidiaReferenceProject, evaluatePlacementCandidate, findCatalogItem, relayoutForPlacement, type CableTray, type Project } from '../src/index.ts';
 import { analyzeNetworkCtx } from '../src/engines/network.ts';
 
 const ref = () => createNvidiaReferenceProject().project;
@@ -196,5 +196,31 @@ describe('network.ts v2 — DDC (DriveNets FSE) and single cable-length model', 
     expect(c?.basis).toBe('relayout'); // S1's relayoutForPlacement is live (was 'approximation' before it landed)
     expect(evaluatePlacementCandidate(p, 'central-end', { fillRatio: 0.4 })?.basis).toBe('current');
     expect(c?.trayPeakMm2).toBeGreaterThan(0);
+  });
+
+  it('keeps fractional scaleOutPortsPerGpu racks connected on single-plane and bills heterogeneous spines at spine price', () => {
+    const p = ref();
+    const frac = findCatalogItem('pcie-cem-8x-eia42-8x')!;
+    expect(frac.compute!.scaleOutPortsPerGpu).toBeLessThan(1);
+    for (const e of p.equipment) if (findCatalogItem(e.catalogId)?.category === 'gpu-rack') e.catalogId = frac.id;
+    const aFrac = analyzeProject(p);
+    const so = aFrac.network.fabrics.find((f) => f.name.startsWith('Scale-out'))!;
+    expect(so.endpoints).toBeGreaterThan(0);
+    expect(so.totalSwitches).toBeGreaterThan(0);
+
+    const het = ref();
+    het.network.scaleOut.fabric = 'drivenets-fse';
+    het.network.scaleOut.switchCatalogId = 'drivenets-5300r';
+    het.network.scaleOut.spineSwitchCatalogId = 'drivenets-9300f';
+    const aHet = analyzeProject(het);
+    const spineLine = aHet.cost.bom.find((l) => l.itemId === 'drivenets-9300f');
+    const leafLine = aHet.cost.bom.find((l) => l.itemId === 'drivenets-5300r');
+    expect(spineLine?.qty).toBeGreaterThan(0);
+    expect(spineLine?.unitUSD).toBe(findCatalogItem('drivenets-9300f')!.cost.capexUSD);
+    expect(leafLine?.qty).toBeGreaterThan(0);
+
+    const unmatch = chooseCable(het, 100_000, 10);
+    expect(unmatch.ok).toBe(false);
+    expect(unmatch.type.kind).not.toBe('power');
   });
 });
