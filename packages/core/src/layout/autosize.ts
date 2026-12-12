@@ -12,6 +12,7 @@
 //      what the design needs (never lowered; reported); 'hold': budgets stay binding and validate.ts raises ONE `layout-budget-limited-*`
 //      issue with the exact shortfall (plus its one-click remedy).
 import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
+import { getActiveCatalog, type CatalogIndex } from '../catalog/registry.ts';
 import { analyzeProject } from '../engines/index.ts';
 import type { Issue, LayoutPolicy, Project, ProjectAnalysis, ServicesZoneMode } from '../model/types.ts';
 import { applyHallLayout, calibrateLayout, growHallToFit, layoutOptionsFromProject, nextPodIndex, normalizePlacement, notchKeepouts, trimHallToLayout } from './fit.ts';
@@ -125,10 +126,11 @@ function calibratedCrahCount(project: Project, hall: Project['halls'][number], b
   // the remedy probes ask again with identical inputs, so the result is cached by the inputs the isolated calibration reads (options incl.
   // the hall, the project's cooling / power / network / site / standards settings and catalog extensions). Any edit changes the key.
   const key = calibrationKey(project, base);
-  const hit = CALIBRATION_CACHE.get(key);
+  const cache = activeCalibrationCache();
+  const hit = cache.get(key);
   if (hit) {
-    CALIBRATION_CACHE.delete(key);
-    CALIBRATION_CACHE.set(key, hit);
+    cache.delete(key);
+    cache.set(key, hit);
     return { ...hit };
   }
   let out: { crahCount?: number };
@@ -138,24 +140,35 @@ function calibratedCrahCount(project: Project, hall: Project['halls'][number], b
   } catch {
     out = {};
   }
-  CALIBRATION_CACHE.set(key, out);
-  while (CALIBRATION_CACHE.size > CALIBRATION_CACHE_MAX) CALIBRATION_CACHE.delete(CALIBRATION_CACHE.keys().next().value!);
+  cache.set(key, out);
+  while (cache.size > CALIBRATION_CACHE_MAX) cache.delete(cache.keys().next().value!);
   return { ...out };
 }
 
 const CALIBRATION_CACHE_MAX = 32;
-const CALIBRATION_CACHE = new Map<string, { crahCount?: number }>();
+const CALIBRATION_CACHE = new WeakMap<CatalogIndex, Map<string, { crahCount?: number }>>();
+
+function activeCalibrationCache(): Map<string, { crahCount?: number }> {
+  const cat = getActiveCatalog();
+  let map = CALIBRATION_CACHE.get(cat);
+  if (!map) {
+    map = new Map();
+    CALIBRATION_CACHE.set(cat, map);
+  }
+  return map;
+}
 
 /** Cache key of an isolated CRAH calibration: every project field the isolated analysis reads, plus the generator options. */
 function calibrationKey(project: Project, base: HallLayoutOptions): string {
-  const { site, power, cooling, network, standards, catalogExtensions, pricing, workloads } = project;
-  return JSON.stringify([base, site, power, cooling, network, standards ?? null, catalogExtensions ?? null, pricing, workloads]);
+  const { site, power, cooling, network, standards, catalogExtensions, cableExtensions, purpose, pricing, workloads } = project;
+  return JSON.stringify([base, site, power, cooling, network, standards ?? null, catalogExtensions ?? null, cableExtensions ?? null, purpose ?? null, pricing, workloads]);
 }
 
 /** Test hook: size of the calibration cache (and clear it). */
 export function calibrationCacheSize(clear = false): number {
-  const n = CALIBRATION_CACHE.size;
-  if (clear) CALIBRATION_CACHE.clear();
+  const map = activeCalibrationCache();
+  const n = map.size;
+  if (clear) map.clear();
   return n;
 }
 
@@ -422,7 +435,11 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     layout = generateHallLayout({ ...cur, hall });
     // An inward CRAH line can leave fewer slots than the wall layout used for sizing.
     // Keep the wall arrangement when its alternative would extend beyond the envelope.
-    if (!fits(layout,hall)) layout = growHallToFit(hall,cur);
+    if (!fits(layout, hall)) {
+      layout = growHallToFit(hall, cur);
+      reflowKeepouts(hall, anchors, W0, D0);
+      layout = generateHallLayout({ ...cur, hall });
+    }
   }
   const egress = (hall.layoutPolicy?.corridors ?? cur.corridors ?? CORRIDOR_DEFAULTS).egressM;
   let lost = 0;
@@ -452,7 +469,10 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     corrections.push(...fix.codes);
     cur = fix.opts;
     layout = req.autoSize ? growHallToFit(hall, cur) : generateHallLayout({ ...cur, hall });
-    if (req.autoSize) reflowKeepouts(hall, anchors, W0, D0);
+    if (req.autoSize) {
+      reflowKeepouts(hall, anchors, W0, D0);
+      layout = generateHallLayout({ ...cur, hall });
+    }
     write();
     a = analyzeProject(d);
   }

@@ -12,6 +12,7 @@
 // (workload/training.ts: one sequence · full recompute · ZeRO-3) before it is ranked — `memoryChecked: true`.
 
 import type { Project, WorkloadBlueprint } from '../model/types.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { analyzeCoolingCtx } from './cooling.ts';
 import { buildContext } from './context.ts';
 import { analyzeNetworkCtx } from './network.ts';
@@ -92,6 +93,10 @@ const axis = (limit: number, configured: number, extra: number[] = []) => [...ne
  * same report. Undefined when the blueprint has no training block or no GPU rack is placed.
  */
 export function analyzeTrainingWorkloadTopologies(project: Project, workload: WorkloadBlueprint): TrainingTopologyReport | undefined {
+  return withCatalog(resolveCatalog(project), () => analyzeTrainingWorkloadTopologiesInner(project, workload));
+}
+
+function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: WorkloadBlueprint): TrainingTopologyReport | undefined {
   const t = workload.training;
   if (!t) return undefined;
   const ctx = buildContext(project);

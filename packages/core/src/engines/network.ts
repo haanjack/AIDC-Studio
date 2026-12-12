@@ -1767,7 +1767,7 @@ function scopeContext(ctx: Ctx, hallIds: readonly string[], fabricId?:string): C
     const arr = byPod.get(k);
     if (arr) arr.push(p);
     else byPod.set(k, [p]);
-    const g = p.item.category === 'gpu-rack' ? (p.item.compute?.gpus ?? 0) : 0;
+    const g = p.item.category === 'gpu-rack' && typeof p.e.meta?.computeSlot !== 'string' ? (p.item.compute?.gpus ?? 0) : 0;
     if (g > 0) {
       gpus += g;
       const cur = gpuByModel.get(p.item.id) ?? { item: p.item, gpus: 0 };

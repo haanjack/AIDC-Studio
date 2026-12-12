@@ -1,4 +1,5 @@
 import type { InferenceParallelism, Project, WorkloadAnalysis, WorkloadBlueprint } from '../model/types.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import type { InferenceXBaseline } from '../workload/inferencex.ts';
 import { inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus, normalizeInferenceParallelism } from '../workload/inference.ts';
 import { inferenceXRegressionForBaseline, type InferenceXRegressionModel, type InferenceXRegressionPrediction } from '../workload/inferencexRegression.ts';
@@ -146,6 +147,10 @@ function paretoFrontier(points: InferenceWorkloadParetoPoint[]): InferenceWorklo
  * the current model, request shape, cache assumption and precision, then changes serving topology and TPOT target.
  */
 export function analyzeInferenceWorkloadPareto(project: Project, workload: WorkloadBlueprint, regressionModel?: InferenceXRegressionModel, benchmarkBaseline?: InferenceXBaseline): InferenceWorkloadParetoReport | undefined {
+  return withCatalog(resolveCatalog(project), () => analyzeInferenceWorkloadParetoInner(project, workload, regressionModel, benchmarkBaseline));
+}
+
+function analyzeInferenceWorkloadParetoInner(project: Project, workload: WorkloadBlueprint, regressionModel?: InferenceXRegressionModel, benchmarkBaseline?: InferenceXBaseline): InferenceWorkloadParetoReport | undefined {
   if (!workload.inference) return undefined;
   const ctx = buildContext(project);
   const network = analyzeNetworkCtx(ctx);

@@ -1,4 +1,5 @@
 import { cableTypes } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import * as fitModule from '../layout/fit.ts';
 import type { HallLayout } from '../layout/generate.ts';
 import { instanceRect } from '../model/geometry.ts';
@@ -80,7 +81,7 @@ function primaryHall(ctx: Ctx, hallId?: string): string | undefined {
   let best: string | undefined;
   let bestG = -1;
   for (const [id, list] of ctx.byHall) {
-    const g = list.reduce((s, p) => s + (p.item.category === 'gpu-rack' ? p.item.compute?.gpus ?? 0 : 0), 0);
+    const g = list.reduce((s, p) => s + (p.item.category === 'gpu-rack' && typeof p.e.meta?.computeSlot !== 'string' ? p.item.compute?.gpus ?? 0 : 0), 0);
     if (g > bestG) {
       bestG = g;
       best = id;
@@ -129,14 +130,14 @@ function approximate(project: Project, ctx: Ctx, hallId: string, placement: Spin
   let lost = 0;
   if (placement === 'central-end' || placement === 'separate-room') {
     const coord = areaMax + 1.5 + d / 2 + (placement === 'separate-room' ? SEPARATE_ROOM_OFFSET_M : 0);
-    spineRacks.forEach((p, i) => moved.set(p.e.id, { position: line(i, coord), podId: 'pod-services', rowId: 'pod-services-a', networkRole: 'scale-out-spine' }));
+    spineRacks.forEach((p, i) => moved.set(p.e.id, { position: line(i, coord), podId: 'pod-services', rowId: 'pod-services-a', networkRole: p.e.networkRole ?? 'scale-out-spine' }));
     notes.push(placement === 'separate-room' ? `별실: 코어 열을 컴퓨트 구역 끝에서 +${SEPARATE_ROOM_OFFSET_M} m(벽·문 통과) 떨어진 위치로 가정 (추정).` : '홀 끝: 코어 열을 마지막 포드 뒤 1.5 m 통로 너머에 배치 (추정).');
   } else if (placement === 'central-center') {
     const n = podList.length;
     const lo = podList[Math.max(0, Math.floor(n / 2) - 1)][1];
     const hi = podList[Math.min(n - 1, Math.floor(n / 2))][1];
     const coord = n > 1 ? ((alongY ? lo.maxY : lo.maxX) + (alongY ? hi.minY : hi.minX)) / 2 : (areaMin + areaMax) / 2;
-    spineRacks.forEach((p, i) => moved.set(p.e.id, { position: line(i, coord), podId: 'pod-services', rowId: 'pod-services-a', networkRole: 'scale-out-spine' }));
+    spineRacks.forEach((p, i) => moved.set(p.e.id, { position: line(i, coord), podId: 'pod-services', rowId: 'pod-services-a', networkRole: p.e.networkRole ?? 'scale-out-spine' }));
     notes.push('홀 중앙: 코어 열을 가운데 두 포드 사이 통로에 배치 — 실제로는 포드 1피치(코어 열)를 추가로 확보해야 합니다 (추정).');
   } else {
     // distributed: spine racks round-robin over compute pods, at each pod's row end (they displace one compute position each)
@@ -144,7 +145,7 @@ function approximate(project: Project, ctx: Ctx, hallId: string, placement: Spin
       const [podId, r] = podList[i % podList.length];
       const k = Math.floor(i / podList.length);
       const pos = alongY ? { x: r.maxX + 0.3 + k * w + w / 2, y: r.minY + d / 2 } : { x: r.minX + d / 2, y: r.maxY + 0.3 + k * w + w / 2 };
-      moved.set(p.e.id, { position: pos, podId, rowId: `${podId}-a`, networkRole: 'scale-out-spine' });
+      moved.set(p.e.id, { position: pos, podId, rowId: `${podId}-a`, networkRole: p.e.networkRole ?? 'scale-out-spine' });
     });
     lost = spineRacks.length;
     notes.push(`분산: 스파인 랙 ${spineRacks.length}대를 포드 열 끝에 순환 배치 — 포드당 컴퓨트 자리 ${Math.ceil(spineRacks.length / podList.length)}개를 잃습니다 (추정, 충돌 검사 없음).`);
@@ -173,12 +174,17 @@ function geometryFor(input: PlacementInput, hallId: string, placement: SpinePlac
     const vctx = buildContext(v);
     return { project: v, ctx: vctx, network: analyzeNetworkCtx(vctx), basis: 'current', notes: ['현재 프로젝트 배치 (후보 간 비교를 위해 맨해튼 케이블 모델로 재평가).'] };
   }
+  const hall = ctx.halls.get(hallId);
   const hook = relayoutHook();
-  if (hook) {
+  if (hook && !hall?.mixedScalableUnitLayout) {
     try {
       const variant = applyRelayout(project, hallId, hook(project, hallId, placement, { trays: useTrays }));
       if (variant) {
-        const v: Project = { ...variant, network: { ...variant.network, scaleOut: { ...variant.network.scaleOut, spinePlacement: placement } } };
+        const v: Project = {
+          ...variant,
+          ...(!useTrays ? { trays: undefined, busways: undefined } : {}),
+          network: { ...variant.network, scaleOut: { ...variant.network.scaleOut, spinePlacement: placement } },
+        };
         const vctx = buildContext(v);
         return { project: v, ctx: vctx, network: analyzeNetworkCtx(vctx), basis: 'relayout', notes: ['배치 엔진(relayoutForPlacement) 재배치 결과.'] };
       }
@@ -188,16 +194,19 @@ function geometryFor(input: PlacementInput, hallId: string, placement: SpinePlac
     }
   }
   const approx = approximate(project, ctx, hallId, placement);
-  const vctx = buildContext(approx.project);
-  return { project: approx.project, ctx: vctx, network: analyzeNetworkCtx(vctx), basis: 'approximation', lost: approx.lost, notes: approx.notes };
+  const approxProj: Project = useTrays ? approx.project : { ...approx.project, trays: undefined, busways: undefined };
+  const vctx = buildContext(approxProj);
+  return { project: approxProj, ctx: vctx, network: analyzeNetworkCtx(vctx), basis: 'approximation', lost: approx.lost, notes: approx.notes };
 }
 
 /** Metrics for one geometry (scale-out leaf→spine + spine→core links). */
-function metrics(g: Geometry, placement: SpinePlacement, fill: number): PlacementCandidate {
+function metrics(g: Geometry, hallId: string, placement: SpinePlacement, fill: number): PlacementCandidate {
   const plan = g.network.plans.find((p) => p.key === 'scale-out');
   const byId = new Map(cableTypes().map((c) => [c.id, c]));
-  const runs: CableRun[] = plan ? g.network.analysis.cableRuns.filter((r) => r.fabric === plan.label && (r.tier === 'leaf-spine' || r.tier === 'spine-core')) : [];
   const eq = new Map(g.project.equipment.map((e) => [e.id, e]));
+  const allRuns: CableRun[] = plan ? g.network.analysis.cableRuns.filter((r) => (r.fabricKey === 'scale-out' || r.fabric === plan.label) && (r.tier === 'leaf-spine' || r.tier === 'spine-core')) : [];
+  const hallRuns = allRuns.filter((r) => eq.get(r.fromId)?.hallId === hallId && eq.get(r.toId)?.hallId === hallId);
+  const runs = hallRuns.length ? hallRuns : allRuns;
   const alongY = (() => {
     const pts = runs.map((r) => eq.get(r.fromId)?.position).filter((p): p is { x: number; y: number } => !!p);
     if (pts.length < 2) return true;
@@ -273,11 +282,13 @@ function metrics(g: Geometry, placement: SpinePlacement, fill: number): Placemen
 
 /** Evaluate one placement candidate (used by the report and the UI's "what if" buttons). */
 export function evaluatePlacementCandidate(project: Project, placement: SpinePlacement, opts: PlacementOptions & { ctx?: Ctx; network?: NetworkResult } = {}): PlacementCandidate | undefined {
-  const ctx = opts.ctx ?? buildContext(project);
-  const network = opts.network ?? analyzeNetworkCtx(ctx);
-  const hallId = primaryHall(ctx, opts.hallId);
-  if (!hallId) return undefined;
-  return metrics(geometryFor({ project, ctx, network }, hallId, placement, opts.trays), placement, opts.fillRatio ?? 0.5);
+  return withCatalog(resolveCatalog(project), () => {
+    const ctx = opts.ctx ?? buildContext(project);
+    const network = opts.network ?? analyzeNetworkCtx(ctx);
+    const hallId = primaryHall(ctx, opts.hallId);
+    if (!hallId) return undefined;
+    return metrics(geometryFor({ project, ctx, network }, hallId, placement, opts.trays), hallId, placement, opts.fillRatio ?? 0.5);
+  });
 }
 
 export function analyzePlacement(input: PlacementInput, opts: PlacementOptions = {}): PlacementReport | undefined {
@@ -289,7 +300,7 @@ export function analyzePlacement(input: PlacementInput, opts: PlacementOptions =
   const fill = opts.fillRatio ?? 0.5;
   const chosen = normalizeSpinePlacement(project.network.scaleOut.spinePlacement);
   const list = opts.candidates ?? ALL;
-  const candidates = list.map((placement) => metrics(geometryFor(input, hallId, placement, opts.trays), placement, fill));
+  const candidates = list.map((placement) => metrics(geometryFor(input, hallId, placement, opts.trays), hallId, placement, fill));
   const feasible = candidates.filter((c) => c.overLimitLinks === 0);
   const pool = feasible.length ? feasible : candidates;
   const recommended = [...pool].sort((a, b) => a.interconnectUSD - b.interconnectUSD || a.maxLinkM - b.maxLinkM)[0]?.spinePlacement;

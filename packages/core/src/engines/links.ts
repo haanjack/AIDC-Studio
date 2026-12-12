@@ -22,6 +22,7 @@ import { computeNodeCount } from '../catalog/managementPorts.ts';
 import { rackSlotMap, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
 import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { nicPlaneCount, physicalPlaneCount } from './radix.ts';
 import type { CableRun, CableScheduleRow, CatalogItem, EquipmentInstance, FabricAnalysis, Project, ProjectAnalysis } from '../model/types.ts';
 
@@ -79,6 +80,10 @@ const hallCode = (project: Project, hallId: string) => `H${Math.max(0, project.h
 
 /** Every switch unit with its U position and port split, in rack-tag order. */
 export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): SwitchUnit[] {
+  return withCatalog(resolveCatalog(project), () => buildSwitchUnitsInner(project, analysis));
+}
+
+function buildSwitchUnitsInner(project: Project, analysis: ProjectAnalysis): SwitchUnit[] {
   const eq = new Map(project.equipment.map((e) => [e.id, e]));
   const loads = [...(analysis.network.rackLoads ?? [])].filter((l) => l.switches.length > 0 && eq.has(l.rackId));
   loads.sort((a, b) => a.rackId.localeCompare(b.rackId));
@@ -201,12 +206,12 @@ export function iterateCableSchedule(project: Project, analysis: ProjectAnalysis
   const plan = analysis.network.cablePlan;
   return plan ? (function* () {
     for (const row of plan.rows) if (row.state === 'active') yield row;
-  })() : generatedCableRows(project, analysis);
+  })() : withCatalog(resolveCatalog(project), () => generatedCableRows(project, analysis));
 }
 
 /** The automatic baseline is kept separate so expert changes never get applied twice. */
 export function buildGeneratedCableSchedule(project: Project, analysis: ProjectAnalysis): CableScheduleRow[] {
-  return [...generatedCableRows(project, analysis)];
+  return withCatalog(resolveCatalog(project), () => [...generatedCableRows(project, analysis)]);
 }
 
 function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterable<CableScheduleRow> {

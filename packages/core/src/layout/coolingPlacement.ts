@@ -23,6 +23,7 @@
 // `project.cooling` (catalog ids, redundancy defaults) is not modified.
 import { applyHallLayout, growHallToFit, layoutOptionsFromProject } from './fit.ts';
 import { catalogItems, findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { effectiveStandardsProfile } from '../standards/profile.ts';
 import { analyzeCooling } from '../engines/index.ts';
 import { footprintRect, footprintSize, rectsOverlap, round6 } from '../model/geometry.ts';
@@ -157,6 +158,10 @@ interface RowPlan {
  * Regenerate the cooling units of one hall and report what happened. Pure: returns a new project (the input is never mutated).
  */
 export function regenerateCoolingReport(project: Project, hallId: string, opts: CoolingPlacementOptions): CoolingPlacementReport {
+  return withCatalog(resolveCatalog(project), () => regenerateCoolingReportInner(project, hallId, opts));
+}
+
+function regenerateCoolingReportInner(project: Project, hallId: string, opts: CoolingPlacementOptions): CoolingPlacementReport {
   const empty: CoolingPlacementReport = { project, issues: [], cdu: { placement: opts.cduPlacement, required: 0, placed: 0, perPod: [] }, crah: { strategy: opts.crahStrategy, required: 0, placed: 0, walls: [] }, loops: [], shiftedRows: [] };
   if (!project.halls.some((h) => h.id === hallId)) return empty;
   const d: Project = structuredClone(project);
@@ -697,14 +702,16 @@ export function regenerateCooling(project: Project, hallId: string, opts: Coolin
  * when needed (never shrinks below its size). Returns a new project.
  */
 export function regenerateHallWithCooling(project: Project, hallId: string, opts: CoolingPlacementOptions): Project {
-  const d = structuredClone(project);
-  const hall = d.halls.find((h) => h.id === hallId);
-  if (!hall) return project;
-  hall.coolingPlacement = structuredClone(opts);
-  const o = layoutOptionsFromProject(d, hall, { crahStrategy: opts.crahStrategy, ...(opts.crahWalls ? { crahWalls: opts.crahWalls } : {}) });
-  const layout = growHallToFit(hall, o);
-  applyHallLayout(d, hallId, layout, o, { policy: { ...(hall.layoutPolicy ?? {}), crahStrategy: opts.crahStrategy, ...(opts.crahWalls ? { crahWalls: opts.crahWalls } : {}) } as NonNullable<typeof hall.layoutPolicy> });
-  if (opts.cduRedundancy) d.cooling.cduRedundancy = opts.cduRedundancy as typeof d.cooling.cduRedundancy;
-  if (opts.crahRedundancy) d.cooling.crahRedundancy = opts.crahRedundancy as typeof d.cooling.crahRedundancy;
-  return d;
+  return withCatalog(resolveCatalog(project), () => {
+    const d = structuredClone(project);
+    const hall = d.halls.find((h) => h.id === hallId);
+    if (!hall) return project;
+    hall.coolingPlacement = structuredClone(opts);
+    const o = layoutOptionsFromProject(d, hall, { crahStrategy: opts.crahStrategy, ...(opts.crahWalls ? { crahWalls: opts.crahWalls } : {}) });
+    const layout = growHallToFit(hall, o);
+    applyHallLayout(d, hallId, layout, o, { policy: { ...(hall.layoutPolicy ?? {}), crahStrategy: opts.crahStrategy, ...(opts.crahWalls ? { crahWalls: opts.crahWalls } : {}) } as NonNullable<typeof hall.layoutPolicy> });
+    if (opts.cduRedundancy) d.cooling.cduRedundancy = opts.cduRedundancy as typeof d.cooling.cduRedundancy;
+    if (opts.crahRedundancy) d.cooling.crahRedundancy = opts.crahRedundancy as typeof d.cooling.crahRedundancy;
+    return d;
+  });
 }

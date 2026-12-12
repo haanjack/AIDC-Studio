@@ -1,15 +1,16 @@
 import type {CablePlanRow,CableRun,Project,ProjectAnalysis,Vec3} from '../model/types.ts';
-import {getActiveCatalog} from '../catalog/registry.ts';
+import {getActiveCatalog,resolveCatalog,withCatalog,type CatalogIndex} from '../catalog/registry.ts';
 import {cableRunPaths} from '../layout/geometry3d.ts';
 import {buildGeneratedCableSchedule,buildSwitchUnits} from './links.ts';
 import {resolveCablePlan} from './cabling.ts';
-const rowCache=new WeakMap<ProjectAnalysis,{project:Project;rows:CablePlanRow[]}>();
+const rowCache=new WeakMap<ProjectAnalysis,{project:Project;catalog:CatalogIndex;rows:CablePlanRow[]}>();
 /** Automatic-only analyses do not store cablePlan. Resolve and cache their port rows for view selection too. */
 export function cableViewRows(project:Project,analysis:ProjectAnalysis):CablePlanRow[]{
  if(analysis.network.cablePlan)return analysis.network.cablePlan.rows;
- const previous=rowCache.get(analysis);if(previous?.project===project)return previous.rows;
- const rows=resolveCablePlan(project,buildGeneratedCableSchedule(project,analysis),buildSwitchUnits(project,analysis)).rows;
- rowCache.set(analysis,{project,rows});return rows;
+ const catalog=resolveCatalog(project);
+ const previous=rowCache.get(analysis);if(previous?.project===project&&previous.catalog===catalog)return previous.rows;
+ const rows=withCatalog(catalog,()=>resolveCablePlan(project,buildGeneratedCableSchedule(project,analysis),buildSwitchUnits(project,analysis)).rows);
+ rowCache.set(analysis,{project,catalog,rows});return rows;
 }
 export type CableViewMode='all'|'scale-out-optical';
 export function isOpticalCable(project:Project,cableTypeId:string):boolean {

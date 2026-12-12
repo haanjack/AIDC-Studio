@@ -28,6 +28,7 @@
 // rest — `ipHallLayout`. So 5–8 halls keep the /16 per numbered (tier, network) set of the fixed layout (QA ipmap review v2 2차). ASNs: with more than 10 halls the hall field widens to d = ceil(log10 halls) decimal digits and the per-role
 // index shrinks to 6 − d digits (still inside the RFC 6996 4-byte private range).
 import { ipNumberTag, ipPlanStrings } from './ipplanStrings.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { physicalPlaneCount } from './radix.ts';
 import type { CableScheduleRow, IpPlan, Locale, Project, ProjectAnalysis } from '../model/types.ts';
 import { resolveClusters } from './cluster.ts';
@@ -428,6 +429,10 @@ export function buildIpPlan(project: Project, analysis: ProjectAnalysis, opts: I
 
 /** `buildIpPlan` plus the allocated subnet records (same addresses). */
 export function buildIpPlanDetailed(project: Project, analysis: ProjectAnalysis, opts: IpPlanOptions = {}): IpPlanDetailed {
+  return withCatalog(resolveCatalog(project), () => buildIpPlanDetailedInner(project, analysis, opts));
+}
+
+function buildIpPlanDetailedInner(project: Project, analysis: ProjectAnalysis, opts: IpPlanOptions = {}): IpPlanDetailed {
   const settings = resolveIpPlanSettings(project, opts);
   const O = settings.firstOctet;
   const subnets = new Map<string, IpSubnetRecord>();

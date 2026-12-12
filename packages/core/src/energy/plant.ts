@@ -10,7 +10,8 @@ export function dryCoil(loadKW:number,flowCapacityKWK:number,targetC:number,outd
  const requiredUA=delta>0?c*Math.log1p(Math.min(q,ratedKW)/(c*delta)):Infinity;
  const fanRatio=outdoorC+s.dryApproachK>targetC?1:clamp((requiredUA/ua)**(1/.6),s.minFanPct/100,1);
  const effectiveUA=ua*fanRatio**.6;
- const supplyC=Math.max(targetC,outdoorC+s.dryApproachK,outdoorC+Math.min(q,ratedKW)/(c*Math.expm1(effectiveUA/c)));
+ const denom=c*Math.expm1(effectiveUA/c);
+ const supplyC=denom>1e-12?Math.max(targetC,outdoorC+s.dryApproachK,outdoorC+Math.min(q,ratedKW)/denom):Math.max(targetC,outdoorC+s.dryApproachK);
  return {removedKW:Math.min(q,ratedKW),capacityKW:ratedKW,supplyC,fanKW:units*unitFanKW*fanRatio**3,fanRatio};
 }
 /** Editable planning COP/derating approximation. Water-cooled mode omits dry-bulb corrections; no wet-bulb/tower model. */

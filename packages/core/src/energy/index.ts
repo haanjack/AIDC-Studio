@@ -137,7 +137,9 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  const liquidPlantUnremoved=Math.max(0,liquidPlantLoad-liquidPlantRemoved),airPlantUnremoved=Math.max(0,airCollected+chwHydraulic-airPlantRemoved);
  const unremovedKW=tcsUnremoved+Math.max(0,airRequired-airCollected)+liquidPlantUnremoved+airPlantUnremoved;
  transient.cooling={...transient.cooling,fwsSupplyC,fwsReturnC:fwsSupplyC+Math.max(0,project.cooling.fwsReturnC-project.cooling.fwsSupplyC)};
- hydraulics=prepared.hydraulics.map(h=>evaluateHydraulics(transient,h,primaryFlows,{includePipes:detail}));
+ if(detail||Math.abs(fwsSupplyC-project.cooling.fwsSupplyC)>=1e-9){
+  hydraulics=prepared.hydraulics.map(h=>evaluateHydraulics(transient,h,primaryFlows,{includePipes:detail}));
+ }
  if(liquidPlantUnremoved>1e-5)for(const h of hydraulics){for(const r of h.racks){r.supplyC=null;r.returnC=null;if(r.status==='ok')r.status='thermal-limit';}for(const l of h.loops){l.supplyC=null;l.returnC=null;l.thermalStatus='over-capacity';}for(const p of h.pipes){p.temperatureC=null;for(const segment of p.segments)segment.temperatureC=null;}}
  const tcsSupply=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.supplyC===null?[]:[r.supplyC])),tcsReturn=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.returnC===null?[]:[r.returnC]));
  const eqById=new Map(project.equipment.map(e=>[e.id,e]));

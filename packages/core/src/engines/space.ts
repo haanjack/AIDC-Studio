@@ -155,7 +155,7 @@ export function analyzeSpaceCtx(ctx: Ctx): SpaceAnalysis[] {
     const areaM2 = regionArea(hall);
     const occupiedM2 = items.reduce((s, p) => s + rectArea(instanceRect(p.e, p.item)), 0);
     const racks = items.filter((p) => RACK_CATEGORIES.has(p.item.category));
-    const gpuCount = items.reduce((s, p) => s + (p.item.category === 'gpu-rack' ? p.item.compute?.gpus ?? 0 : 0), 0);
+    const gpuCount = items.reduce((s, p) => s + (p.item.category === 'gpu-rack' && typeof p.e.meta?.computeSlot !== 'string' ? p.item.compute?.gpus ?? 0 : 0), 0);
     const itKW = items.reduce((s, p) => s + (IT_LOAD_CATEGORIES.has(p.item.category) ? p.item.power?.nameplateKW ?? 0 : 0), 0);
     const intrusions = findClearanceIntrusions(items);
     return {

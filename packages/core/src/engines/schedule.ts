@@ -159,7 +159,7 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     handovers.push({
       waveId: w.id,
       taskId: `${w.id}-handover`,
-      gpus: items.reduce((a, p) => a + (p.item.category === 'gpu-rack' ? p.item.compute?.gpus ?? 0 : 0), 0),
+      gpus: items.reduce((a, p) => a + (p.item.category === 'gpu-rack' && typeof p.e.meta?.computeSlot !== 'string' ? p.item.compute?.gpus ?? 0 : 0), 0),
       itKW: items.reduce((a, p) => a + (IT_LOAD_CATEGORIES.has(p.item.category) ? p.item.power?.nameplateKW ?? 0 : 0), 0),
     });
     prev = w.id;
