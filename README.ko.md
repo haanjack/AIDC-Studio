@@ -4,6 +4,8 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
+[![AIDC Studio 3D 뷰어에서 렌더링한 8,064 GPU AMD Helios MI455X 데이터센터 홀의 콜드 통로](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
+
 영상에서는 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라 갑니다.
 
 https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106

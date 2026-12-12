@@ -4,6 +4,8 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
+[![Cold aisle of an 8,064-GPU AMD Helios MI455X data centre hall rendered in AIDC Studio's 3D viewport](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
+
 The demo follows one design from the Home screen through layout, network, workload, simulations and the cost reports.
 
 https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
