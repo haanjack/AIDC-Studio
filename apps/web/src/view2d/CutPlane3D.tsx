@@ -2,12 +2,21 @@
 // window and a look arrow. Rendered inside the Viewer3D canvas; shown only in Split with the Section mode.
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { useShallow } from 'zustand/react/shallow';
 import type { Hall } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { cutPlanSpan } from './cutTool.ts';
 
+const NO_RAYCAST = () => null;
+
 export function CutPlane3D({ hall }: { hall: Hall }) {
-  const v = useApp((s) => s.view2d);
+  const v = useApp(useShallow((s) => ({
+    split: s.view2d.split,
+    mode: s.view2d.mode,
+    activeCutId: s.view2d.activeCutId,
+    cuts: s.view2d.cuts,
+    depth: s.view2d.depth,
+  })));
   const cut = v.split && v.mode === 'section' ? v.cuts.find((c) => c.id === v.activeCutId && c.hallId === hall.id) : undefined;
   const geo = useMemo(() => {
     if (!cut) return null;
@@ -28,15 +37,15 @@ export function CutPlane3D({ hall }: { hall: Hall }) {
   if (!cut || !geo) return null;
   return (
     <group name="aidc-cut-plane">
-      <mesh position={geo.plane.pos as [number, number, number]} renderOrder={10}>
+      <mesh position={geo.plane.pos as [number, number, number]} renderOrder={10} raycast={NO_RAYCAST}>
         <boxGeometry args={geo.plane.size as [number, number, number]} />
         <meshBasicMaterial color="#3987e5" transparent opacity={0.22} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={geo.far.pos as [number, number, number]} renderOrder={10}>
+      <mesh position={geo.far.pos as [number, number, number]} renderOrder={10} raycast={NO_RAYCAST}>
         <boxGeometry args={geo.far.size as [number, number, number]} />
         <meshBasicMaterial color="#3987e5" transparent opacity={0.08} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={geo.arrowPos as [number, number, number]} rotation={geo.arrowRot}>
+      <mesh position={geo.arrowPos as [number, number, number]} rotation={geo.arrowRot} raycast={NO_RAYCAST}>
         <coneGeometry args={[0.25, 0.7, 16]} />
         <meshBasicMaterial color="#3987e5" />
       </mesh>

@@ -9,11 +9,13 @@ import {ELECTRICAL_CABINET_COLORS,electricalRoomEquipmentGeometry,type Electrica
 /** Keep annotations readable without allowing them to grow over nearby cabinets. */
 export function ElectricalRoomLabel({position,accent,children,compact=false}:{position:[number,number,number];accent:string;children:ReactNode;compact?:boolean}) {
   const ref=useRef<HTMLDivElement>(null),anchor=useMemo(()=>new Vector3(...position),position);
+  const last=useRef({scale:'',opacity:''});
   useFrame(({camera})=>{
     if(!ref.current)return;
     const distance=camera.position.distanceTo(anchor),scale=Math.min(1,Math.max(.55,18/Math.max(1,distance)));
-    ref.current.style.transform=`scale(${scale.toFixed(3)})`;
-    ref.current.style.opacity=distance<2?'0':'1';
+    const nextScale=`scale(${scale.toFixed(3)})`,nextOpacity=distance<2?'0':'1';
+    if(last.current.scale!==nextScale){ref.current.style.transform=nextScale;last.current.scale=nextScale;}
+    if(last.current.opacity!==nextOpacity){ref.current.style.opacity=nextOpacity;last.current.opacity=nextOpacity;}
   });
   return <Html position={position} center zIndexRange={[compact?15:20,0]} style={{pointerEvents:'none'}}>
     <div ref={ref} style={{whiteSpace:'nowrap',font:'11px/1.3 system-ui',color:'var(--text-primary)',background:'var(--floating-bg)',borderLeft:`2px solid ${accent}`,padding:compact?'2px 5px':'3px 6px'}}>{children}</div>

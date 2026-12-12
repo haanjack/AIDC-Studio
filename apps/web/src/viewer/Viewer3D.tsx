@@ -3,8 +3,9 @@ import {connectedRackCable} from './connectedRackCable.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
-import { cableJacket, cableViewRuns, cableViewRows, rackCableGroups, resolveCatalog, type CablePlanRow } from '@aidc/core';
+import { cableJacket, cableViewRuns, cableViewRows, rackCableGroups, resolveCatalog, type CablePlanRow, type CableRun } from '@aidc/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree, type GLProps } from '@react-three/fiber';
 import { PerformanceMonitor, Stats } from '@react-three/drei';
@@ -394,11 +395,15 @@ function LegendView({ legend, thermal, airPaths }: { legend: Legend; thermal: [n
   );
 }
 
+const EMPTY_RUNS: CableRun[] = [];
+
 export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const { project, hallId, analysis, field, fieldAnchor, airReturnMode, overlays, colorMode, rackValues, rackValueRange, selection, onSelect, editMode, onMoveEquipment, cameraPreset, cameraNonce, cameraMode, showStats, onReady } = props;
   const t = useT();
   const playback = useFlowPlayback(s => s.options);
-  const hydraulicStudy=useHydraulics();
+  const hydraulicStudy = useHydraulics(useShallow((s) => ({
+    overlay: s.overlay, status: s.status, source: s.source, sourceHallId: s.sourceHallId, result: s.result, colorMode: s.colorMode,
+  })));
   const hydraulicResult=hydraulicStudy.overlay&&hydraulicStudy.status==='done'&&hydraulicStudy.source===project&&hydraulicStudy.sourceHallId===hallId?hydraulicStudy.result:null;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const [preparingNative, setPreparingNative] = useState(false);
@@ -553,8 +558,12 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const tooltip = (e: EquipmentInstance, item: CatalogItem) =>
     equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r) });
 
-  const runs = useMemo(()=>analysis&&(overlays.cables||preparingNative)?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):[],[project,analysis,props.focusedCableKey,preparingNative,overlays.cables]);
+  const runs = useMemo(()=>analysis&&(overlays.cables||preparingNative)?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):EMPTY_RUNS,[project,analysis,props.focusedCableKey,preparingNative,overlays.cables]);
   const interRackRuns=useMemo(()=>runs.filter(run=>run.fromId!==run.toId),[runs]);
+  const combinedPenetrations = useMemo(() => [
+    ...(overlays.powerPaths ? analysis?.power.penetrations ?? [] : []),
+    ...(overlays.cables ? analysis?.network.penetrations ?? [] : []),
+  ], [overlays.powerPaths, overlays.cables, analysis?.power.penetrations, analysis?.network.penetrations]);
 
 
   if (!hall) return <div style={{ color: 'var(--text-secondary)', padding: 16 }}>{t('shell.viewer.noHall')}</div>;
@@ -591,7 +600,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
           {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
-            runs={connected&&!preparingNative?[]:interRackRuns} lineMode={!preparingNative && !focusedRow && !graphics.detailed}
+            runs={connected&&!preparingNative?EMPTY_RUNS:interRackRuns} lineMode={!preparingNative && !focusedRow && !graphics.detailed}
             trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments}
             cables={cableTypes} highlightedRole={highlightRole} purposeColors={purposeColors} />}
           {labelRow&&labelRole&&<CableEndLabels ends={cableEndLabels(labelRow,localEquipment,focusPoints)} role={roleName(labelRole)} color={palette[labelRole].color}/>}
@@ -601,7 +610,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           </group>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (
-            <Penetrations hall={hall} prims={hallPrims} penetrations={[...(overlays.powerPaths ? analysis?.power.penetrations ?? [] : []), ...(overlays.cables ? analysis?.network.penetrations ?? [] : [])]} pathways={overlays.cables && (!focusedRow || focusedRow.tier==='inter-hall') ? analysis?.network.interHallPathways : undefined} />
+            <Penetrations hall={hall} prims={hallPrims} penetrations={combinedPenetrations} pathways={overlays.cables && (!focusedRow || focusedRow.tier==='inter-hall') ? analysis?.network.interHallPathways : undefined} />
           )}
         </group>
         </GraphicsDetailOverride.Provider>

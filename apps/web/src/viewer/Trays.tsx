@@ -20,7 +20,8 @@ const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapo
 export function Trays({ hall, prims, project, rods: showRods = false,hidePipes=false }: { hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean;hidePipes?:boolean }) {
   const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
-  const review=useMemo(()=>infrastructureReview(prims,project),[prims,project]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const review=useMemo(()=>infrastructureReview(prims,project),[prims,project.equipment,project.halls,project.scalableUnits,project.catalogExtensions]);
   const geo = useMemo(() => {
     const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...(hidePipes?[]:pipeParts(sub.prims))];
     const out: Record<string, THREE.BufferGeometry | null> = {};

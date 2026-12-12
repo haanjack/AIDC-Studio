@@ -1,7 +1,8 @@
 import { useCableFocus } from '../app/cablingNav.ts';
 // r4 stream C (spec §3.2, S2): viewport panes — 3D · Plan · Section · Elevation, and Split (3D + 2D with a Splitter). Available on
 // every page. Mode keys Digit1–5 are scoped to the viewport (a focused / hovered pane, data-keyscope view3d | view2d).
-import { Component, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useApp } from '../store/appStore.ts';
 import { Viewer3D } from '../viewer/index.ts';
 import { usePowerScenarioResult } from '../panels/PowerPanel.tsx';
@@ -46,8 +47,26 @@ export interface ViewportPanesProps {
 }
 
 function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment,blankingOverride }: ViewportPanesProps) {
-  const s = useApp();
-  const nativeActive=useNativeView(s=>!!s.session&&['starting','ready','closing'].includes(s.session.phase));
+  const s = useApp(useShallow((st) => ({
+    project: st.project,
+    hallId: st.hallId,
+    overlays: st.overlays,
+    colorMode: st.colorMode,
+    selection: st.selection,
+    editMode: st.editMode,
+    cameraPreset: st.cameraPreset,
+    cameraNonce: st.cameraNonce,
+    cameraMode: st.cameraMode,
+    analysis: st.analysis,
+    previewProject: st.previewProject,
+    previewAnalysis: st.previewAnalysis,
+    viewerApi: st.viewerApi,
+    analysisFocus: st.analysisFocus,
+    thermalOptions: st.thermal.options,
+    powerHighlight: st.powerHighlight,
+    setViewerApi: st.setViewerApi,
+  })));
+  const nativeActive=useNativeView(st=>!!st.session&&['starting','ready','closing'].includes(st.session.phase));
   const readOnly = useReadOnly();
   const cableFocus = useCableFocus();
   const powerScenarioResult = usePowerScenarioResult(); // T3 power plane scenario → 3D overlay
@@ -68,16 +87,32 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
   }, [viewerApi, analysisFocus]);
   const focusFrame=useRef<number|null>(null);
   useEffect(()=>()=>{if(focusFrame.current!==null)cancelAnimationFrame(focusFrame.current);},[]);
-  const selectResource=(id:string|null,additive:boolean)=>{
+  const selectResource=useCallback((id:string|null,additive:boolean)=>{
     if(focusFrame.current!==null){cancelAnimationFrame(focusFrame.current);focusFrame.current=null;}
     const before=useApp.getState();if(before.previewProject)return;useCableFocus.getState().focus(before.project.id,'');before.select(id,additive);
-  };
-  const focusResource=(id:string)=>{
+  },[]);
+  const focusResource=useCallback((id:string)=>{
     const before=useApp.getState(),e=(before.previewProject??before.project).equipment.find(e=>e.id===id);
     if(before.previewProject||before.editMode||!e||!findCatalogItem(e.catalogId)?.category.endsWith('-rack'))return;
     selectResource(id,false);
     focusFrame.current=requestAnimationFrame(()=>{focusFrame.current=null;const current=useApp.getState();if(current.project.id===before.project.id&&current.hallId===before.hallId&&!current.editMode&&current.selection.length===1&&current.selection[0]===id)current.viewerApi?.focusEquipment(id,'front');});
-  };
+  },[selectResource]);
+  const effectiveOverlays = useMemo(
+    () => (experiment?.result.options.overrides?.containment === 'none' ? { ...overlays, containment: false } : overlays),
+    [experiment?.result.options.overrides?.containment, overlays],
+  );
+  const handleMoveEquipment = useCallback((moves: Parameters<NonNullable<ViewerProps['onMoveEquipment']>>[0]) => {
+    const current = useApp.getState();
+    if (readOnly || experiment || !current.editMode || current.previewProject || current.project !== project || current.hallId !== hallId) return;
+    const positions = equipmentMovePositions(current.project, moves);
+    if (!positions) { current.notify(tNow('workflow.layout.invalidMove'), 'error'); return; }
+    current.update(draft => {
+      for (const equipment of draft.equipment) {
+        const position = positions.get(equipment.id);
+        if (position) equipment.position = position;
+      }
+    });
+  }, [readOnly, experiment, project, hallId]);
 
   return (
     <div
@@ -99,9 +134,9 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
           analysis={experiment ? experiment.analysis ?? null : analysis}
           field={previewProject?null:field}
           fieldAnchor={fieldAnchor}
-          airReturnMode={(experiment?.result.options ?? s.thermal.options).includePlenum !== false && (experiment?.result.options ?? s.thermal.options).coolerReturn !== 'top' ? 'plenum' : 'top'}
+          airReturnMode={(experiment?.result.options ?? s.thermalOptions).includePlenum !== false && (experiment?.result.options ?? s.thermalOptions).coolerReturn !== 'top' ? 'plenum' : 'top'}
           blankingOverride={experiment?experiment.result.options.overrides?.blanking:blankingOverride}
-          overlays={experiment?.result.options.overrides?.containment === 'none' ? { ...overlays, containment: false } : overlays}
+          overlays={effectiveOverlays}
           colorMode={colorMode}
           rackValues={previewProject?undefined:rackValues}
           rackValueRange={rackValueRange}
@@ -110,23 +145,12 @@ function View3DPane({ field, fieldAnchor, rackValues, rackValueRange, experiment
           onSelect={selectResource}
           onFocusEquipment={focusResource}
           editMode={editMode && !readOnly && !previewProject && !experiment}
-          onMoveEquipment={(moves) => {
-            const current = useApp.getState();
-            if (readOnly || experiment || !current.editMode || current.previewProject || current.project !== project || current.hallId !== hallId) return;
-            const positions = equipmentMovePositions(current.project, moves);
-            if (!positions) { current.notify(tNow('workflow.layout.invalidMove'), 'error'); return; }
-            current.update(draft => {
-              for (const equipment of draft.equipment) {
-                const position = positions.get(equipment.id);
-                if (position) equipment.position = position;
-              }
-            });
-          }}
+          onMoveEquipment={handleMoveEquipment}
           cameraPreset={cameraPreset}
           persistCamera={!previewProject}
           cameraNonce={cameraNonce}
           cameraMode={previewProject ? 'orbit' : s.cameraMode}
-          onReady={(api) => s.setViewerApi(api)}
+          onReady={s.setViewerApi}
           powerScenario={previewProject?undefined:powerScenarioResult}
           powerHighlightIds={s.powerHighlight}
         />

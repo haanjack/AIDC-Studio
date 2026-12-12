@@ -273,6 +273,8 @@ const EQUIPMENT_MESH_METADATA = [
   'aidcManagedSwitchExterior', 'aidcNetworkCableEntries', 'aidcRackMounting', 'aidcRackCaption',
 ];
 
+const NO_RAYCAST = () => {};
+
 function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, statusLeds, nearby, usd }: {
   parts: EquipmentModel['parts'];
   instances: EquipmentInstance[];
@@ -287,14 +289,12 @@ function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, status
     const mesh = new THREE.InstancedMesh(part.geometry, part.material, capacity);
     mesh.castShadow = part.castShadow;
     mesh.receiveShadow = true;
+    // Equipment already owns a 12-triangle pick box. Keep wheel and drag raycasts off all dense exteriors.
+    mesh.raycast = NO_RAYCAST;
     for (const key of EQUIPMENT_MESH_METADATA) {
       if (part.geometry.userData[key]) mesh.userData[key] = part.geometry.userData[key];
     }
-    if (nearby) {
-      if (usd) mesh.userData.aidcUsdDetail = true;
-      // Equipment already owns a pick box. Keep wheel and drag raycasts off the dense exterior.
-      mesh.raycast = () => {};
-    }
+    if (nearby && usd) mesh.userData.aidcUsdDetail = true;
     return mesh;
   }), [parts, capacity, nearby, usd]);
   useLayoutEffect(() => {

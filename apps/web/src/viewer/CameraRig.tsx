@@ -73,10 +73,10 @@ const PITCH_LIMIT = 85;
 
 const P = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
 const hallPoint = ({ x, y, z }: THREE.Vector3) => ({ x, y: -z, z: y });
-const dirFromYawPitch = (yawDeg: number, pitchDeg: number) => {
+const dirFromYawPitch = (yawDeg: number, pitchDeg: number, out = new THREE.Vector3()) => {
   const yaw = (yawDeg * Math.PI) / 180;
   const pitch = (pitchDeg * Math.PI) / 180;
-  return new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), -Math.cos(pitch) * Math.sin(yaw));
+  return out.set(Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), -Math.cos(pitch) * Math.sin(yaw));
 };
 const yawPitchFromDir = (d: THREE.Vector3) => ({ yaw: (Math.atan2(-d.z, d.x) * 180) / Math.PI, pitch: (Math.asin(Math.max(-1, Math.min(1, d.y))) * 180) / Math.PI });
 
@@ -704,7 +704,7 @@ export function CameraRig({
         camera.position.y = Math.max(0.4, Math.min(hall.clearHeight + hall.ceilingPlenumHeight + 5, camera.position.y));
       }
     }
-    const look = dirFromYawPitch(f.yaw, f.pitch);
+    const look = dirFromYawPitch(f.yaw, f.pitch, tmp.dir);
     tmp.target.copy(camera.position).addScaledVector(look, 4);
     camera.lookAt(tmp.target);
     if (c) c.target.copy(tmp.target); // hand back to orbit without a jump

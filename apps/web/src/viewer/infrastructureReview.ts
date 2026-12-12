@@ -37,11 +37,47 @@ export function infrastructureReview(prims:HallPrims|null,project?:Project){
    group.rackIds.push(rack.id);
    coolingUnits.set(unit.id,group);
   }
-  const catalog=resolveCatalog(project),placed=project.equipment.filter(e=>e.hallId===hall.id).flatMap(e=>{const item=catalog.items.get(e.catalogId);return item&&item.category!=='switch'?[{e,item,hall}]:[];});
+  const catalog=resolveCatalog(project);
+  const placed=project.equipment.filter(e=>e.hallId===hall.id).flatMap(e=>{
+   const item=catalog.items.get(e.catalogId);
+   if(!item||item.category==='switch')return [];
+   const rect=instanceRect(e,item);
+   const z0=e.elevation??0,z1=z0+item.dims.h;
+   return [{e,item,hall,rect,z0,z1}];
+  });
+  // Spatial 2 m grid avoids O(N^2) clearance-vs-equipment checks on large halls.
+  const CELL=2;
+  const grid=new Map<string,(typeof placed)[number][]>();
+  const cellRange=(r:{x:number;y:number;w:number;d:number})=>[
+   Math.floor(r.x/CELL),Math.floor((r.x+r.w)/CELL),
+   Math.floor(r.y/CELL),Math.floor((r.y+r.d)/CELL),
+  ] as const;
+  for(const p of placed){
+   const [x0,x1,y0,y1]=cellRange(p.rect);
+   for(let gx=x0;gx<=x1;gx++)for(let gy=y0;gy<=y1;gy++){
+    const k=`${gx},${gy}`;
+    let bucket=grid.get(k);
+    if(!bucket){bucket=[];grid.set(k,bucket);}
+    bucket.push(p);
+   }
+  }
+  const structuralKeepouts=(hall.keepouts??[]).filter(k=>k.kind==='column'||k.kind==='shaft');
+  const seen=new Set<string>();
   for(const p of placed)for(const [i,zone] of clearanceZones(p).entries()){
-   const low=p.e.elevation??0,high=low+p.item.dims.h;
-   const blockedBy=placed.filter(o=>o.e.id!==p.e.id&&(o.e.elevation??0)<high&&(o.e.elevation??0)+o.item.dims.h>low&&rectsOverlap(zone.rect,instanceRect(o.e,o.item),.01)).map(o=>o.e.id);
-   for(const k of hall.keepouts??[])if(['column','shaft'].includes(k.kind)&&rectsOverlap(zone.rect,k.rect,.01))blockedBy.push(k.id);
+   const low=p.z0,high=p.z1;
+   const blockedBy:string[]=[];
+   seen.clear();
+   const [x0,x1,y0,y1]=cellRange(zone.rect);
+   for(let gx=x0;gx<=x1;gx++)for(let gy=y0;gy<=y1;gy++){
+    const bucket=grid.get(`${gx},${gy}`);
+    if(!bucket)continue;
+    for(const o of bucket){
+     if(o.e.id===p.e.id||seen.has(o.e.id))continue;
+     seen.add(o.e.id);
+     if(o.z0<high&&o.z1>low&&rectsOverlap(zone.rect,o.rect,.01))blockedBy.push(o.e.id);
+    }
+   }
+   for(const k of structuralKeepouts)if(rectsOverlap(zone.rect,k.rect,.01))blockedBy.push(k.id);
    if(zone.rect.x<0||zone.rect.y<0||zone.rect.x+zone.rect.w>hall.width||zone.rect.y+zone.rect.d>hall.depth)blockedBy.push('hall-boundary');
    const a={x:zone.rect.x,y:zone.rect.y,z:low},b={x:a.x+zone.rect.w,y:a.y+zone.rect.d,z:high};
    items.push({id:`service:${p.e.id}:${zone.zone}:${i}`,kind:'service',system:'maintenance',sourceId:p.e.id,tag:p.e.tag??p.e.id,a,b,envelope:{min:{...a},max:{...b}},

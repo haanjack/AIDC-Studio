@@ -71,8 +71,7 @@ export function useEquipmentDetail(groups: readonly EquipmentModelGroup[], limit
       if (!preloaded.current.has(file)) void loadUsdExterior(file);
     }
     preloaded.current = preload;
-    const previousOrder = [...previous];
-    if (near.size !== previous.size || [...near].some((id, index) => id !== previousOrder[index])) {
+    if (near.size !== previous.size || [...near].some((id) => !previous.has(id))) {
       setSelection({ group: candidates, ids: near });
     }
   });
