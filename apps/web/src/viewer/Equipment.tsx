@@ -118,6 +118,12 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, preferLod1,detail,fallback,serviceKind,compact,referenceExterior,usdFile]);
   useEffect(()=>()=>disposeProcedural(fallback,detail),[fallback,detail]);
+  useEffect(() => {
+    if (model === fallback || model.source !== 'glb') return;
+    return () => {
+      for (const part of model.parts) part.geometry.dispose();
+    };
+  }, [model, fallback]);
 
   const [usd, setUsd] = useState<{ file: string; parts: EquipmentModel['parts'] }>();
   const nearby = instances.some(instance => near.has(instance.id));

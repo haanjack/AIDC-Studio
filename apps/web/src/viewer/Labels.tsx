@@ -85,24 +85,40 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
 
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const tmp = useMemo(() => new THREE.Vector3(), []);
-  const selectedPods=new Set(items.filter(e=>selection.includes(e.id)).map(e=>{
-    const member=scalableUnitMembership(e);
-    return member?JSON.stringify([member.definition,member.instance]):e.podId;
-  }));
+  const selectedPods = useMemo(() => new Set(items.filter((e) => selection.includes(e.id)).map((e) => {
+    const member = scalableUnitMembership(e);
+    return member ? JSON.stringify([member.definition, member.instance]) : e.podId;
+  })), [items, selection]);
+  const positions = useMemo(() => labels.map((l) => planToThree(l.x, l.y, l.z)), [labels]);
+  const lastViewKey = useRef('');
   useFrame(({ camera, size }) => {
-    const occupied:{x:number;y:number;w:number;h:number}[]=[];
-    const projected=labels.map((label,index)=>{
-      planToThree(label.x,label.y,label.z,tmp);
-      const distance=camera.position.distanceTo(tmp);tmp.project(camera);
-      return {label,index,distance,x:(tmp.x+1)*size.width/2,y:(1-tmp.y)*size.height/2,z:tmp.z};
-    }).sort((a,b)=>Number(selectedPods.has(b.label.key))-Number(selectedPods.has(a.label.key)) || Number(a.label.key.startsWith('crah'))-Number(b.label.key.startsWith('crah')) || a.distance-b.distance);
-    for(const p of projected){
-      const el=refs.current[p.index];if(!el)continue;
-      const w=el.offsetWidth||230,h=el.offsetHeight||44;
-      const rect={x:p.x-w/2-6,y:p.y-h/2-4,w:w+12,h:h+8};
-      const hidden=p.z < -1 || p.z > 1 || p.distance<6 || rect.x<4 || rect.x+rect.w>size.width-4 || rect.y<70 || rect.y+rect.h>size.height-4 || occupied.length>=12 || occupied.some(r=>rect.x<r.x+r.w&&rect.x+rect.w>r.x&&rect.y<r.y+r.h&&rect.y+rect.h>r.y);
-      el.style.visibility=hidden?'hidden':'visible';
-      if(!hidden)occupied.push(rect);
+    const e = camera.matrixWorldInverse.elements;
+    let attached = 0;
+    for (let i = 0; i < labels.length; i++) if (refs.current[i]) attached++;
+    const viewKey = `${size.width}x${size.height}|${labels.length}|${attached}|${[...selectedPods].join(',')}|${e[0].toFixed(3)},${e[4].toFixed(3)},${e[8].toFixed(3)},${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}`;
+    if (viewKey === lastViewKey.current) return;
+    lastViewKey.current = viewKey;
+    // Batch all DOM measurements before mutating styles to avoid forced synchronous reflow per label.
+    const sizes = labels.map((_, index) => {
+      const el = refs.current[index];
+      return el ? { w: el.offsetWidth || 230, h: el.offsetHeight || 44 } : null;
+    });
+    const occupied: { x: number; y: number; w: number; h: number }[] = [];
+    const projected = labels.map((label, index) => {
+      tmp.copy(positions[index]);
+      const distance = camera.position.distanceTo(tmp);
+      tmp.project(camera);
+      return { label, index, distance, x: (tmp.x + 1) * size.width / 2, y: (1 - tmp.y) * size.height / 2, z: tmp.z };
+    }).sort((a, b) => Number(selectedPods.has(b.label.key)) - Number(selectedPods.has(a.label.key)) || Number(a.label.key.startsWith('crah')) - Number(b.label.key.startsWith('crah')) || a.distance - b.distance);
+    for (const p of projected) {
+      const el = refs.current[p.index];
+      const measured = sizes[p.index];
+      if (!el || !measured) continue;
+      const rect = { x: p.x - measured.w / 2 - 6, y: p.y - measured.h / 2 - 4, w: measured.w + 12, h: measured.h + 8 };
+      const hidden = p.z < -1 || p.z > 1 || p.distance < 6 || rect.x < 4 || rect.x + rect.w > size.width - 4 || rect.y < 70 || rect.y + rect.h > size.height - 4 || occupied.length >= 12 || occupied.some((r) => rect.x < r.x + r.w && rect.x + rect.w > r.x && rect.y < r.y + r.h && rect.y + rect.h > r.y);
+      const nextVis = hidden ? 'hidden' : 'visible';
+      if (el.style.visibility !== nextVis) el.style.visibility = nextVis;
+      if (!hidden) occupied.push(rect);
     }
   });
 
@@ -123,7 +139,7 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
           power,
         ].filter(Boolean).join(' · ');
         return (
-        <Html key={l.key} position={planToThree(l.x, l.y, l.z)} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+        <Html key={l.key} position={positions[i]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
           <div
             data-hall-group-label={l.name}
             ref={(el) => {

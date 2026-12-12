@@ -159,16 +159,19 @@ function computeColors(
   };
 }
 
-function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContextRestored }: {
+function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContextRestored, onHealthy }: {
   items: EquipmentInstance[];
   contextLost: boolean;
   restoreNonce: number;
   onContextLost: () => void;
   onContextRestored: () => void;
+  onHealthy: () => void;
 }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const shadowFrames = useRef(240);
+  const healthyFrames = useRef(0);
+  const healthyNotified = useRef(false);
   const graphics = useGraphics(s => s.options);
   useEffect(() => {
     viewerStatus.active = true;
@@ -231,6 +234,10 @@ function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContext
   }, [items, graphics]);
   useFrame((state, dt) => {
     if (state.gl.getContext().isContextLost()) return;
+    if (!healthyNotified.current && ++healthyFrames.current >= 30) {
+      healthyNotified.current = true;
+      onHealthy();
+    }
     state.gl.info.reset();
     if (shadowFrames.current > 0 && (shadowFrames.current-- % 15 === 0 || viewerStatus.glbPending > 0)) state.gl.shadowMap.needsUpdate = true;
     viewerStatus.frames++;
@@ -513,6 +520,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
     setRecoveryAttempts(0);
     setRestoreNonce((n) => n + 1);
   }, []);
+  const handleHealthy = useCallback(() => setRecoveryAttempts(0), []);
   useEffect(() => {
     if (!contextLost || recoveryAttempts >= 2) return;
     const timer = window.setTimeout(() => {
@@ -556,7 +564,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         key={canvasKey}
         events={viewerPointerEvents}
         frameloop={suspended || contextLost ? 'never' : 'always'}
-        shadows={{ enabled: !compact&&graphics.shadows > 0, type: THREE.PCFSoftShadowMap }}
+        shadows={{ enabled: !compact&&graphics.shadows > 0, type: THREE.PCFShadowMap }}
         dpr={dpr}
         gl={createViewerRenderer}
         camera={{ fov: 45, near: 0.05, far: 3000, position: [-10, 30, 10] }}
@@ -565,7 +573,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         }}
       >
         {graphics.adaptive && !compact && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
-        <SceneSetup items={items} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} />
+        <SceneSetup items={items} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} onHealthy={handleHealthy} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette},aidcCableHighlights:cableHighlights}}>

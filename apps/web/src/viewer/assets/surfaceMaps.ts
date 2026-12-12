@@ -47,7 +47,10 @@ export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
     const value = Math.round(THREE.MathUtils.clamp((kind === 'ribbed-rubber' ? .92 : .75) + noise * .16 + (kind === 'galvanized' ? spangle * .14 : 0), 0, 1) * 255);
     const i = (y * resolution + x) * 4;
     // glTF-compatible packed ORM: green = roughness, blue = full metalness multiplier.
-    roughness.set([255, value, 255, 255], i);
+    roughness[i] = 255;
+    roughness[i + 1] = value;
+    roughness[i + 2] = 255;
+    roughness[i + 3] = 255;
     if (grain) {
       const u = (x + .5) / resolution, v = (y + .5) / resolution;
       const fine = grain[0](u, v), medium = grain[1](u, v), cross = grain[2](u, v);
@@ -64,12 +67,24 @@ export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
       roughness[i+1]=Math.round((.58+coarse*.10+medium*.06+extrusion*.02)*255);
     }
   }
-  for (let y = 0; y < resolution; y++) for (let x = 0; x < resolution; x++) {
-    const dx = height[y * resolution + (x + 1) % resolution] - height[y * resolution + (x + resolution - 1) % resolution];
-    const dy = height[((y + 1) % resolution) * resolution + x] - height[((y + resolution - 1) % resolution) * resolution + x];
-    const slopeScale = kind === 'brushed' ? resolution / (.12 * 2) : kind==='cable-jacket'?resolution/(CABLE_JACKET_TILE_M*2):1;
-    const n = (kind === 'ribbed-rubber' ? new THREE.Vector3(Math.cos(x/resolution*Math.PI*32)*.65,dy*.08,1) : new THREE.Vector3(-dx * slopeScale, -dy * slopeScale, 1)).normalize();
-    normal.set([Math.round((n.x * .5 + .5) * 255), Math.round((n.y * .5 + .5) * 255), Math.round((n.z * .5 + .5) * 255), 255], (y * resolution + x) * 4);
+  const slopeScale = kind === 'brushed' ? resolution / (.12 * 2) : kind === 'cable-jacket' ? resolution / (CABLE_JACKET_TILE_M * 2) : 1;
+  const isRibbed = kind === 'ribbed-rubber';
+  for (let y = 0; y < resolution; y++) {
+    const row = y * resolution;
+    const rowNext = ((y + 1) % resolution) * resolution;
+    const rowPrev = ((y + resolution - 1) % resolution) * resolution;
+    for (let x = 0; x < resolution; x++) {
+      const dx = height[row + (x + 1) % resolution] - height[row + (x + resolution - 1) % resolution];
+      const dy = height[rowNext + x] - height[rowPrev + x];
+      const nx = isRibbed ? Math.cos(x / resolution * Math.PI * 32) * .65 : -dx * slopeScale;
+      const ny = isRibbed ? dy * .08 : -dy * slopeScale;
+      const inv = 1 / Math.hypot(nx, ny, 1);
+      const i = (row + x) * 4;
+      normal[i] = Math.round((nx * inv * .5 + .5) * 255);
+      normal[i + 1] = Math.round((ny * inv * .5 + .5) * 255);
+      normal[i + 2] = Math.round((inv * .5 + .5) * 255);
+      normal[i + 3] = 255;
+    }
   }
   const texture = (data: Uint8Array, suffix: string) => {
     // GLTFExporter bakes normal-map conventions with drawImage. A canvas-backed image

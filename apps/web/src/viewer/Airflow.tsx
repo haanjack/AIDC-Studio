@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { sampleColormap } from './colormap.ts';
@@ -39,23 +39,36 @@ export function Airflow({ field, version = 0, rangeC, count = 10_000, speed = 1,
   useEffect(() => () => { viewerStatus.flowCount = 0; viewerStatus.flowElapsed = 0; }, [particles]);
   useEffect(() => () => { buffers.lines.dispose(); buffers.heads.dispose(); }, [buffers]);
   useEffect(() => () => { materials.line.dispose(); materials.head.dispose(); }, [materials]);
+  const dirtyRef = useRef(true);
+  useEffect(() => { dirtyRef.current = true; }, [particles, rangeC, version]);
   useFrame((_, delta) => {
+    if (paused && !dirtyRef.current) return;
     if (!paused) particles.step(Math.min(delta, .05) * speed);
+    dirtyRef.current = false;
     viewerStatus.flowCount = particles.count;
     viewerStatus.flowElapsed = particles.elapsed;
     const lineColors = buffers.lines.attributes.color.array as Float32Array, headColors = buffers.heads.attributes.color.array as Float32Array;
+    const invSpan = 255 / Math.max(.1, rangeC[1] - rangeC[0]);
+    const lo = rangeC[0];
     for (let p = 0; p < particles.count; p++) {
       const temperature = field.temp[particles.cells[p]], valid = Number.isFinite(temperature);
-      const index = Math.max(0, Math.min(255, Math.round((temperature - rangeC[0]) * 255 / Math.max(.1, rangeC[1] - rangeC[0])))) * 3;
-      for (let axis = 0; axis < 3; axis++) headColors[p * 4 + axis] = valid ? lut[index + axis] : 0;
+      const index = Math.max(0, Math.min(255, Math.round((temperature - lo) * invSpan))) * 3;
+      const r = valid ? lut[index] : 0, g = valid ? lut[index + 1] : 0, b = valid ? lut[index + 2] : 0;
+      headColors[p * 4] = r; headColors[p * 4 + 1] = g; headColors[p * 4 + 2] = b;
       headColors[p * 4 + 3] = valid ? particles.headAlpha[p] : 0;
+      const baseV = p * TRAIL_SEGMENTS * 2;
       for (let v = 0; v < TRAIL_SEGMENTS * 2; v++) {
-        const offset = (p * TRAIL_SEGMENTS * 2 + v) * 4;
-        lineColors[offset] = headColors[p * 4]; lineColors[offset + 1] = headColors[p * 4 + 1]; lineColors[offset + 2] = headColors[p * 4 + 2];
-        lineColors[offset + 3] = valid ? particles.lineAlpha[p * TRAIL_SEGMENTS * 2 + v] : 0;
+        const offset = (baseV + v) * 4;
+        lineColors[offset] = r; lineColors[offset + 1] = g; lineColors[offset + 2] = b;
+        lineColors[offset + 3] = valid ? particles.lineAlpha[baseV + v] : 0;
       }
     }
-    for (const geometry of [buffers.lines, buffers.heads]) { geometry.attributes.position.needsUpdate = true; geometry.attributes.color.needsUpdate = true; }
+    if (!paused) {
+      buffers.lines.attributes.position.needsUpdate = true;
+      buffers.heads.attributes.position.needsUpdate = true;
+    }
+    buffers.lines.attributes.color.needsUpdate = true;
+    buffers.heads.attributes.color.needsUpdate = true;
   });
   return <group renderOrder={20} name="velocity-field-tracers">
     <lineSegments geometry={buffers.lines} material={materials.line} frustumCulled={false} raycast={() => null} />

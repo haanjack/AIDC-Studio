@@ -133,7 +133,7 @@ function AssetLab() {
     </aside>
     <main className={`asset-lab-viewport${comparing ? ' comparing' : ''}`}>
       <div className="asset-lab-render">
-      <Canvas shadows={{ enabled: !!options.shadows, type: THREE.PCFSoftShadowMap }} dpr={dpr}
+      <Canvas shadows={{ enabled: !!options.shadows, type: THREE.PCFShadowMap }} dpr={dpr}
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', alpha: false }}
         camera={{ position: views.aisle.position, fov: 46, near: .02, far: 80 }}>
         <color attach="background" args={['#202831']} />

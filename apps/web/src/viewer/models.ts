@@ -119,8 +119,9 @@ function rackModel(item: CatalogItem,rackMap?:RackSlotMap): EquipmentModel {
     for(const x of [-module.widthM/2+.015,module.widthM/2-.015])frameParts.push(box(.022,Math.min(.12,mh*.7),.045,x,y,-d/2-.025));
   }
   parts.push({geometry:mergeGeometries(frameParts),material:mat('rack-relief-frame',()=>new THREE.MeshStandardMaterial({color:0x6c747c,roughness:.4,metalness:.65})),tint:false,castShadow:true});
-  if(deviceParts.length)parts.push({geometry:mergeGeometries(deviceParts),material:mat('rack-device-body',()=>new THREE.MeshStandardMaterial({color:0x313940,roughness:.65,metalness:.4})),tint:true,castShadow:true});
-  if(bezelParts.length)parts.push({geometry:mergeGeometries(bezelParts),material:mat('rack-relief-bezel',()=>new THREE.MeshStandardMaterial({color:0x252b31,roughness:.68,metalness:.35})),tint:true,castShadow:true});
+  frameParts.forEach((g) => g.dispose());
+  if(deviceParts.length){parts.push({geometry:mergeGeometries(deviceParts),material:mat('rack-device-body',()=>new THREE.MeshStandardMaterial({color:0x313940,roughness:.65,metalness:.4})),tint:true,castShadow:true});deviceParts.forEach((g) => g.dispose());}
+  if(bezelParts.length){parts.push({geometry:mergeGeometries(bezelParts),material:mat('rack-relief-bezel',()=>new THREE.MeshStandardMaterial({color:0x252b31,roughness:.68,metalness:.35})),tint:true,castShadow:true});bezelParts.forEach((g) => g.dispose());}
   // neutral status light bar at the top of the front door (no brand colours; QA neutral leaks)
   const accent = kind === 'network' ? 0xc9ccd0 : kind === 'storage' ? 0x9aa3ad : kind === 'mgmt' ? 0xdfe5e8 : 0x8fbf9a;
   parts.push({
@@ -131,12 +132,14 @@ function rackModel(item: CatalogItem,rackMap?:RackSlotMap): EquipmentModel {
   });
   // door handles (front and rear)
   const handle = mat('handle', () => new THREE.MeshStandardMaterial({ color: 0xc9ced4, roughness: 0.25, metalness: 0.9 }));
+  const handleParts = [box(0.012, 0.22, 0.025, w / 2 - 0.045, h * 0.52, -d / 2 - 0.012), box(0.012, 0.22, 0.025, -w / 2 + 0.045, h * 0.52, d / 2 + 0.012)];
   parts.push({
-    geometry: mergeGeometries([box(0.012, 0.22, 0.025, w / 2 - 0.045, h * 0.52, -d / 2 - 0.012), box(0.012, 0.22, 0.025, -w / 2 + 0.045, h * 0.52, d / 2 + 0.012)]),
+    geometry: mergeGeometries(handleParts),
     material: handle,
     tint: false,
     castShadow: false,
   });
+  handleParts.forEach((g) => g.dispose());
   if (kind === 'gpu-liquid') {
     // TCS supply/return hoses rising from the rear top to the overhead manifold
     const blue = mat('hose-blue', () => new THREE.MeshStandardMaterial({ color: 0x1e63c8, roughness: 0.35, metalness: 0.2 }));
@@ -194,6 +197,7 @@ function mechModel(item: CatalogItem): EquipmentModel {
     for(const x of [-w*.12,w*.12])relief.push(box(.018,.2,.05,x,h*.53,-d/2-.025));
   }
   parts.push({geometry:mergeGeometries(relief),material:mat('mech-relief',()=>new THREE.MeshStandardMaterial({color:0x8f969e,roughness:.5,metalness:.45})),tint:false,castShadow:true});
+  relief.forEach((g) => g.dispose());
   if (kind === 'cdu') {
     for(const port of cduLocalPorts(item.dims,item.cdu?.pipeConnections)){
       const height=port.tip.z-port.base.z,g=new THREE.CylinderGeometry(port.radiusM,port.radiusM,height,16);
@@ -283,10 +287,17 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
     const groups = baseGeom.groups.length > 0 && Array.isArray(mesh.material) ? baseGeom.groups : [{ start: 0, count: baseGeom.index ? baseGeom.index.count : baseGeom.attributes.position.count, materialIndex: 0 }];
     for (const grp of groups) {
       const material = materials[grp.materialIndex ?? 0];
-      let g = baseGeom.index ? baseGeom.clone() : baseGeom.clone();
-      if (groups.length > 1 && g.index) {
-        const idx = g.index.array.slice(grp.start, grp.start + grp.count);
-        g.setIndex(new THREE.BufferAttribute(idx, 1));
+      const g = baseGeom.clone();
+      if (groups.length > 1) {
+        if (g.index) {
+          const idx = g.index.array.slice(grp.start, grp.start + grp.count);
+          g.setIndex(new THREE.BufferAttribute(idx, 1));
+        } else {
+          const n = grp.count;
+          const arr = grp.start + n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+          for (let i = 0; i < n; i++) arr[i] = grp.start + i;
+          g.setIndex(new THREE.BufferAttribute(arr, 1));
+        }
       }
       g.clearGroups();
       g.applyMatrix4(m);
@@ -313,6 +324,7 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
   const parts: ModelPart[] = [];
   for (const [material, geoms] of byMaterial) {
     const merged = geoms.length === 1 ? geoms[0] : mergeGeometries(geoms.map((g) => (g.index && g.index.array instanceof Uint16Array ? toUint32Index(g) : g)));
+    if (geoms.length > 1 || !merged) geoms.forEach((g) => g.dispose());
     if (!merged) continue;
     const std = material as THREE.MeshStandardMaterial;
     if ('envMapIntensity' in std) std.envMapIntensity = 0.7;

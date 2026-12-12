@@ -406,10 +406,11 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    else if(key==='frame'||key==='shell') material.name='aidc-demo-rack-frame';
    else if(bareMetal) material.name='aidc-demo-chassis';
    else if(coatedBody) material.name='aidc-demo-coated-panel';
-   parts.push({geometry,material,tint:bareMetal||coatedBody,castShadow:!status&&!interiorLight});
+   const microShadowExempt=/^(?:port-frame|neutral-port-frame|neutral-port-rim|port-socket|neutral-switch-vent-recess|rj45-contact|vent|vent-backing|blanking-(?:fastener|screw-slot|gasket|fold|mount-)|psu-(?:grille|rear-grille|status)|tray-status|server-(?:mount-|host-(?:screw|exhaust)|rear-usb|vga))/.test(key);
+   parts.push({geometry,material,tint:bareMetal||coatedBody,castShadow:!status&&!interiorLight&&!microShadowExempt});
   }
  }
- if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#a3a39f',.65):perforatedVentMaterial(),tint:false,castShadow:detailed});}}
+ if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#a3a39f',.65):perforatedVentMaterial(),tint:false,castShadow:false});}}
  parts.push(...coolantParts);
  parts.push(...mounting.parts);
  return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{}),...(labels.length?{labels}:{})};

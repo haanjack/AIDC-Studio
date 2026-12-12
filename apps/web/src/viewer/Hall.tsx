@@ -222,7 +222,11 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
     tex.repeat.set(1, 1);
     return shell.walls.map(() => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, transparent: true, opacity: 1 }));
   }, [shell]);
-  useEffect(() => () => wallMats.forEach((m) => m.dispose()), [wallMats]);
+  useEffect(() => () => {
+    const sharedMap = wallMats[0]?.map;
+    wallMats.forEach((m) => m.dispose());
+    sharedMap?.dispose();
+  }, [wallMats]);
 
   const wallRefs = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(({ camera }) => {
@@ -242,6 +246,8 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
 
   const doorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: stripeTexture('#1b1d20', '#f2c200'), roughness: 0.6 }), []);
   const egressMat = useMemo(() => new THREE.MeshStandardMaterial({ map: stripeTexture('#10301a', '#3ddc84'), roughness: 0.6 }), []);
+  useEffect(() => () => { doorMat.map?.dispose(); doorMat.dispose(); }, [doorMat]);
+  useEffect(() => () => { egressMat.map?.dispose(); egressMat.dispose(); }, [egressMat]);
 
   useEffect(
     () => () => {
