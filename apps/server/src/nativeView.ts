@@ -50,7 +50,7 @@ async function atomicJson(path: string, value: unknown) {
 
 interface OwnedSession { value: NativeViewSession; dir: string; child?: ChildProcess; sequence: number; logs: string; stop?: ReturnType<typeof setTimeout> }
 interface TransferPart { path: string; byteLength: number; sha256: string; offset: number }
-interface SceneTransfer extends TransferPart { quality: string; scale: number; backend: string; busy: boolean; expiry: ReturnType<typeof setTimeout>; field?: TransferPart }
+interface SceneTransfer extends TransferPart { quality: string; scale: number; backend: string; busy: boolean; expired?: boolean; expiry: ReturnType<typeof setTimeout>; field?: TransferPart }
 const terminal = (value: NativeViewSession) => value.phase === 'closed' || value.phase === 'error';
 
 export async function registerNativeViewRoutes(app: FastifyInstance, defaults: { dataDir: string; templatesRoot: string }, opts: NativeViewOptions = {}) {
@@ -59,8 +59,11 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   const root = opts.sessionDir ?? join(defaults.dataDir, '.native-view');
   const sessions = new Map<string, OwnedSession>();
   const uploads = new Map<string, SceneTransfer>();
+  let pendingUploads = 0;
   let opening = false;
   let shuttingDown = false;
+  // Remove any orphaned session/upload payloads left behind by a previous crashed server process.
+  await rm(root, { recursive: true, force: true }).catch(() => undefined);
   const available = () => !shuttingDown && !!engine && existsSync(engine) && existsSync(join(projectDir, 'fidelity.tscn'));
 
   const control = async (session: OwnedSession, kind: 'stale' | 'close') => {
@@ -124,10 +127,17 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
           playback = { phase: 'loading', sha256: parsed.sha256, inputSha256: parsed.header.inputSha256, caseKind: parsed.header.caseKind, converged: parsed.header.converged };
         }
       } catch (error) { throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { statusCode: 400 }); }
-      await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, 'scene.glb'), bytes);
-      if (field) await writeFile(join(dir, 'field.aidf'), field.bytes);
-      if (shuttingDown) throw Object.assign(new Error('The desktop app is closing.'), { statusCode: 503 });
+      let sessionDirCreated = false;
+      try {
+        await mkdir(dir, { recursive: true });
+        sessionDirCreated = true;
+        await writeFile(join(dir, 'scene.glb'), bytes);
+        if (field) await writeFile(join(dir, 'field.aidf'), field.bytes);
+        if (shuttingDown) throw Object.assign(new Error('The desktop app is closing.'), { statusCode: 503 });
+      } catch (error) {
+        if (sessionDirCreated) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        throw error;
+      }
       const session: OwnedSession = { dir, logs: '', sequence: 0, value: { id, phase: 'starting', sourceSha256, project: review.project, startedAt: new Date().toISOString(), quality: quality as 'normal' | 'high', renderScale: scale, ...(analysis ? { analysis, field: playback } : {}) } };
       sessions.set(id, session);
       for (const [key, old] of sessions) if (sessions.size > 16 && terminal(old.value)) sessions.delete(key);
@@ -140,7 +150,10 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
       }); }, opts.startupTimeoutMs ?? 120000);
       const append = (data: Buffer) => { session.logs = (session.logs + data.toString()).slice(-8000); };
       child.stdout?.on('data', append); child.stderr?.on('data', append);
-      child.once('error', error => { session.value.phase = 'error'; session.value.error = error.message; clearTimeout(timer); });
+      child.once('error', error => {
+        session.value.phase = 'error'; session.value.error = error.message; clearTimeout(timer);
+        if (child.pid === undefined) void rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
+      });
       child.once('exit', code => {
         clearTimeout(timer); if (session.stop) clearTimeout(session.stop);
         if (session.value.phase !== 'error') {
@@ -148,6 +161,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
           session.value.phase = expected ? 'closed' : 'error';
           if (!expected) session.value.error = `Godot exited (${code}). ${session.logs.slice(-1500)}`;
         }
+        void rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
       });
       return session.value;
     } finally { opening = false; }
@@ -158,22 +172,36 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   });
 
   // Bounded binary parts avoid duplicating a whole detailed scene in browser/protocol buffers.
-  const discardUpload = async (id: string) => {
+  const discardUpload = async (id: string, force = false) => {
     const upload = uploads.get(id);
     if (!upload) return;
-    clearTimeout(upload.expiry); uploads.delete(id); await rm(upload.path, { force: true });
-    if (upload.field) await rm(upload.field.path, { force: true });
+    if (upload.busy && !force) {
+      upload.expired = true;
+      return;
+    }
+    clearTimeout(upload.expiry); uploads.delete(id); await rm(upload.path, { force: true }).catch(() => undefined);
+    if (upload.field) await rm(upload.field.path, { force: true }).catch(() => undefined);
   };
   app.post<{ Body: { byteLength?: number; sha256?: string; quality?: string; scale?: number; backend?: string; field?: { byteLength?: number; sha256?: string } } }>('/api/native-view/uploads', { preHandler: gate, bodyLimit: 2048 }, async (req, reply) => {
     if (!available()) return reply.code(503).send({ error: 'Godot is not configured on this PC.' });
-    if (uploads.size >= 2) return reply.code(409).send({ error: 'A scene transfer is already in progress.' });
+    if (uploads.size + pendingUploads >= 2) return reply.code(409).send({ error: 'A scene transfer is already in progress.' });
     const { byteLength, sha256, quality = 'normal', scale = 1, backend = 'forward_plus', field } = req.body ?? {};
     if (!Number.isInteger(byteLength) || byteLength! < 20 || byteLength! > NATIVE_SCENE_MAX_BYTES || !/^[a-f0-9]{64}$/.test(sha256 ?? '') || !['normal', 'high'].includes(quality) || ![.5, .75, 1, 1.25].includes(scale) || !['forward_plus', 'gl_compatibility'].includes(backend)) return reply.code(400).send({ error: 'Invalid scene transfer.' });
     if (field !== undefined && (!field || !Number.isInteger(field.byteLength) || field.byteLength! < 16 || field.byteLength! > 256 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(field.sha256 ?? ''))) return reply.code(400).send({ error: 'Invalid field transfer.' });
     const id = randomUUID(), path = join(root, `.upload-${id}.glb`);
-    await mkdir(root, { recursive: true }); await writeFile(path, Buffer.alloc(0), { flag: 'wx' });
     const fieldPart = field ? { path: `${path}.aidf`, byteLength: field.byteLength!, sha256: field.sha256!, offset: 0 } : undefined;
-    if (fieldPart) await writeFile(fieldPart.path, Buffer.alloc(0), { flag: 'wx' });
+    pendingUploads++;
+    try {
+      await mkdir(root, { recursive: true });
+      await writeFile(path, Buffer.alloc(0), { flag: 'wx' });
+      if (fieldPart) await writeFile(fieldPart.path, Buffer.alloc(0), { flag: 'wx' });
+    } catch (error) {
+      await rm(path, { force: true }).catch(() => undefined);
+      if (fieldPart) await rm(fieldPart.path, { force: true }).catch(() => undefined);
+      throw error;
+    } finally {
+      pendingUploads--;
+    }
     const expiry = setTimeout(() => { void discardUpload(id).catch(error => app.log.error(error)); }, 10 * 60 * 1000);
     expiry.unref();
     uploads.set(id, { path, byteLength: byteLength!, sha256: sha256!, quality, scale, backend, offset: 0, busy: false, expiry, field: fieldPart });
@@ -189,8 +217,12 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     if (!Buffer.isBuffer(bytes) || !bytes.length || part.offset + bytes.length > part.byteLength) return reply.code(400).send({ error: 'Invalid scene transfer part.' });
     upload.busy = true;
     try { await appendFile(part.path, bytes); part.offset += bytes.length; }
-    catch (error) { await discardUpload(req.params.id); throw error; }
-    finally { upload.busy = false; }
+    catch (error) { upload.busy = false; await discardUpload(req.params.id, true); throw error; }
+    finally {
+      upload.busy = false;
+      if (upload.expired) await discardUpload(req.params.id, true);
+    }
+    if (upload.expired) return reply.code(410).send({ error: 'Scene transfer expired.' });
     return { offset: part.offset };
   };
   app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, false));
@@ -206,7 +238,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
       if (bytes.length !== upload.byteLength || createHash('sha256').update(bytes).digest('hex') !== upload.sha256) throw Object.assign(new Error('Transferred scene SHA256 mismatch.'), { statusCode: 400 });
       const field = upload.field ? { bytes: await readFile(upload.field.path), sha256: upload.field.sha256 } : undefined;
       result = await launch(bytes, upload.quality, upload.scale, upload.backend, field);
-    } finally { await discardUpload(req.params.id); }
+    } finally { upload.busy = false; await discardUpload(req.params.id, true); }
     return reply.code(202).send(result);
   });
   app.delete<{ Params: { id: string } }>('/api/native-view/uploads/:id', { preHandler: gate }, async (req, reply) => {
@@ -227,18 +259,20 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   });
   app.addHook('onClose', async () => {
     shuttingDown = true;
-    for (const id of uploads.keys()) await discardUpload(id);
+    for (const id of [...uploads.keys()]) await discardUpload(id, true);
     await Promise.all([...sessions.values()].map(async session => {
       const child = session.child;
-      if (!child || child.exitCode !== null || child.pid === undefined) return;
-      let timeout: ReturnType<typeof setTimeout>;
-      const exited = new Promise<void>(resolve => {
-        child.once('exit', () => resolve());
-        timeout = setTimeout(() => { child.kill(); resolve(); }, 4000);
-      });
-      await control(session, 'close').catch(() => child.kill());
-      await exited;
-      clearTimeout(timeout!); if (session.stop) clearTimeout(session.stop);
+      if (child && child.exitCode === null && child.pid !== undefined) {
+        let timeout: ReturnType<typeof setTimeout>;
+        const exited = new Promise<void>(resolve => {
+          child.once('exit', () => resolve());
+          timeout = setTimeout(() => { child.kill(); resolve(); }, 4000);
+        });
+        await control(session, 'close').catch(() => child.kill());
+        await exited;
+        clearTimeout(timeout!); if (session.stop) clearTimeout(session.stop);
+      }
+      await rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
     }));
   });
 }

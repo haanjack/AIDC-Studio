@@ -28,17 +28,29 @@ interface NativeViewState {
   close(): Promise<void>;
 }
 
-function poll(id: string, run: number) {
+function poll(id: string, run: number, failures = 0) {
   if (timer) clearTimeout(timer);
+  const delay = failures === 0 ? 600 : Math.min(10_000, 600 * 2 ** failures);
   timer = setTimeout(() => { void api.nativeViewStatus(id).then(session => {
     if (run !== epoch) return;
     if (currentContext !== sourceContext && !ended(session) && session.phase !== 'closing') session = { ...session, phase: 'stale' };
-    useNativeView.setState({ session });
-    if (!ended(session)) poll(id, run);
+    useNativeView.setState({ session, error: '' });
+    if (!ended(session)) poll(id, run, 0);
   }).catch(error => {
     if (run !== epoch) return;
-    useNativeView.setState({ error: String(error) }); poll(id, run);
-  }); }, 600);
+    const message = error instanceof Error ? error.message : String(error);
+    const missing = /\b404\b|not found/i.test(message);
+    const prev = useNativeView.getState().session;
+    if (missing || failures >= 4) {
+      useNativeView.setState({
+        error: message,
+        ...(prev && prev.id === id ? { session: { ...prev, phase: 'closed' } } : {}),
+      });
+      return;
+    }
+    useNativeView.setState({ error: message });
+    poll(id, run, failures + 1);
+  }); }, delay);
 }
 
 export const useNativeView = create<NativeViewState>((set, get) => ({
@@ -111,9 +123,17 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
 }));
 
 // The desktop view remains owned and observable when the browser's analysis dialog is closed.
+let lastObservedContext: string | null = null;
 useApp.subscribe((state, previous) => {
-  if ((!ended(useNativeView.getState().session) || useNativeView.getState().preparing) && (state.project !== previous.project || state.hallId !== previous.hallId || state.libraryVersion !== previous.libraryVersion)) {
+  const nv = useNativeView.getState();
+  if (ended(nv.session) && !nv.preparing) {
+    lastObservedContext = null;
+    return;
+  }
+  if (state.project !== previous.project || state.hallId !== previous.hallId || state.libraryVersion !== previous.libraryVersion) {
     const context = nativeSceneContext(state.project, state.hallId, '', state.libraryVersion);
-    if (context !== nativeSceneContext(previous.project, previous.hallId, '', previous.libraryVersion)) useNativeView.getState().invalidate(context);
+    const prevContext = lastObservedContext ?? nativeSceneContext(previous.project, previous.hallId, '', previous.libraryVersion);
+    lastObservedContext = context;
+    if (context !== prevContext) nv.invalidate(context);
   }
 });

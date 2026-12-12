@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import Fastify from 'fastify';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -91,6 +92,9 @@ it('waits for exact scene identity, then supports stale, single-owner and gracef
   expect(command).toMatchObject({ sessionId: start.id, sequence: 1, kind: 'stale' });
   expect((await control(start.id, 'close')).json().phase).toBe('closing');
   expect((await wait(start.id, 'closed')).error).toBeUndefined();
+  const sessionDir = join(dir, '.native-view', start.id);
+  for (let i = 0; i < 40 && existsSync(sessionDir); i++) await new Promise((r) => setTimeout(r, 25));
+  expect(existsSync(sessionDir)).toBe(false);
 });
 
 it('rejects malformed, external and low-detail snapshots and invalid rendering options before launch', async () => {
