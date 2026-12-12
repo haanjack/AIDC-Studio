@@ -135,9 +135,10 @@ export function analyzeMaxQ(project: Project, analysis: ProjectAnalysis): MaxQRe
   let budgetKW: number | undefined;
   if (budgetBasis === 'hall-budget') {
     const div = project.power.diversityFactor;
+    const eqById = new Map(project.equipment.map((x) => [x.id, x]));
     const gpuByHall = new Map<string, number>();
     for (const r of racks) {
-      const e = project.equipment.find((x) => x.id === r.id);
+      const e = eqById.get(r.id);
       if (e) gpuByHall.set(e.hallId, (gpuByHall.get(e.hallId) ?? 0) + (findCatalogItem(e.catalogId)?.power?.nameplateKW ?? 0) * div);
     }
     budgetKW = 0;

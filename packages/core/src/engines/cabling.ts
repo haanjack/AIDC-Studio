@@ -4,9 +4,9 @@ import type { CableEdit, CableEndpoint, CablePlan, CablePlanRow, CableRun, Cable
 import { buildGeneratedCableSchedule, buildSwitchUnits, cablePortU, type SwitchUnit } from './links.ts';
 import type { NetworkResult } from './network.ts';
 
-export const cableEndpointKey = (e: CableEndpoint) => JSON.stringify([e.equipmentId, e.port]);
+export const cableEndpointKey = (e: CableEndpoint) => `${e.equipmentId}\0${e.port}`;
 const PREFIX = { 'scale-out': 'BE', frontend: 'FE', storage: 'ST', oob: 'OOB' } as const;
-const keyOf = (row: CableScheduleRow) => row.connectionKey ?? JSON.stringify([row.fabric, row.fromPort, row.toPort]);
+const keyOf = (row: CableScheduleRow) => row.connectionKey ?? `${row.fabric}\0${row.fromPort}\0${row.toPort}`;
 
 /** Inventory includes unused switch ports as well as the generated NIC and management endpoints. */
 export function cablePortInventory(rows: CableScheduleRow[], units: SwitchUnit[]): Map<string, { endpoint: CableEndpoint; speedGbps: number; fabrics: Set<string> }> {

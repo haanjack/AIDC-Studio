@@ -65,8 +65,9 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
 
   const perHall = project.halls.map((h) => {
     const items = ctx.byHall.get(h.id) ?? [];
+    const itemIds = new Set(items.map((p) => p.e.id));
     const racks = items.reduce((s, p) => s + (IT_LOAD_CATEGORIES.has(p.item.category) ? p.item.power?.nameplateKW ?? 0 : 0), 0);
-    const sw = (net.analysis.rackLoads ?? []).filter((r) => items.some((p) => p.e.id === r.rackId)).reduce((s, r) => s + r.kw, 0);
+    const sw = (net.analysis.rackLoads ?? []).filter((r) => itemIds.has(r.rackId)).reduce((s, r) => s + r.kw, 0);
     const itKW = racks * pd.diversityFactor + sw + (net.switchKW > 0 ? (net.analysis.transceiverKW * sw) / net.switchKW : 0);
     return { hallId: h.id, itKW, budgetKW: h.itPowerBudgetKW, utilization: h.itPowerBudgetKW > 0 ? itKW / h.itPowerBudgetKW : itKW > 0 ? Infinity : 0 };
   });

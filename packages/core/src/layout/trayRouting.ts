@@ -59,21 +59,97 @@ export class TrayRouteNetwork {
       return horizontal<=maxIntake?[{segment,t,point:p,cost:horizontal+Math.abs(p.z+above-point.z)}]:[];
     });
     const starts=attachments(from),ends=attachments(to);if(!starts.length)return{failure:'no-start-tray'};if(!ends.length)return{failure:'no-end-tray'};
-    const n=this.points.length,start=n,end=n+1,points=[...this.points,from,to],edges=this.edges.map(e=>e.filter(x=>allowed(x.segment)).map(x=>({...x}))) as {to:number;length:number;segment?:Segment;attachment?:Attachment}[][];edges.push([],[]);
-    // Virtual attachments leave the stored graph immutable across selection and runs.
-    const add=(a:number,b:number,length:number,data:{segment?:Segment;attachment?:Attachment})=>{edges[a].push({to:b,length,...data});edges[b].push({to:a,length,...data});};
-    const attach=(a:Attachment,which:number)=>{const node=points.length;points.push(a.point);edges.push([]);add(which,node,a.cost,{attachment:a});for(let i=0;i<a.segment.nodes.length;i++)add(node,a.segment.nodes[i],Math.abs(a.t-a.segment.cuts[i])*a.segment.length,{segment:a.segment});return node;};
-    const sn=starts.map(a=>attach(a,start)),en=ends.map(a=>attach(a,end));for(let i=0;i<starts.length;i++)for(let j=0;j<ends.length;j++)if(starts[i].segment===ends[j].segment)add(sn[i],en[j],Math.abs(starts[i].t-ends[j].t)*starts[i].segment.length,{segment:starts[i].segment});
-    const costs=points.map(()=>Infinity),previous=points.map(()=>-1),via:({segment?:Segment;attachment?:Attachment}|undefined)[]=points.map(()=>undefined),visited=new Set<number>();costs[start]=0;
-    for(;;){let current=-1;for(let i=0;i<costs.length;i++)if(!visited.has(i)&&(current<0||costs[i]<costs[current]))current=i;if(current<0||!Number.isFinite(costs[current]))return{failure:'disconnected-trays'};if(current===end)break;visited.add(current);for(const edge of edges[current])if(!visited.has(edge.to)&&costs[current]+edge.length<costs[edge.to]-1e-9){costs[edge.to]=costs[current]+edge.length;previous[edge.to]=current;via[edge.to]=edge;}}
-    const chain:number[]=[];for(let p=end;p!==start;p=previous[p])chain.unshift(p);chain.unshift(start);
-    const first=via[chain[1]]!.attachment!,last=via[end]!.attachment!,backbone:Vec3[]=[],widths:number[]=[],ids:string[]=[],sections:NonNullable<RegisteredTrayRoute['sections']>=[];
-    for(let i=1;i<chain.length-1;i++){
-      const p=points[chain[i]],incoming=via[chain[i]]?.segment,outgoing=via[chain[i+1]]?.segment;
-      const width=Math.min(incoming?.tray.widthM??Infinity,outgoing?.tray.widthM??Infinity);
-      if(!backbone.length||distance(backbone.at(-1)!,p)>EPS){backbone.push({...p});widths.push(width);}else widths[widths.length-1]=Math.min(widths.at(-1)!,width);
-      if(outgoing&&!ids.includes(outgoing.tray.id))ids.push(outgoing.tray.id);
-      if(outgoing){const direction=sub(outgoing.b,outgoing.a),den=outgoing.length**2,ta=clamp(dot(sub(p,outgoing.a),direction)/den),tb=clamp(dot(sub(points[chain[i+1]],outgoing.a),direction)/den);if(Math.abs(ta-tb)*outgoing.length>EPS)sections.push({trayId:outgoing.tray.id,segmentIndex:outgoing.index,from:Math.min(ta,tb),to:Math.max(ta,tb)});}
+    const n = this.points.length, start = n, end = n + 1;
+    const extraPoints: Vec3[] = [from, to];
+    const pointAt = (idx: number): Vec3 => (idx < n ? this.points[idx] : extraPoints[idx - n]);
+    type RouteEdge = { to: number; length: number; segment?: Segment; attachment?: Attachment };
+    // Virtual edges only: base graph `this.edges` stays read-only and uncloned across all route() calls.
+    const virtualAdj = new Map<number, RouteEdge[]>();
+    const add = (a: number, b: number, length: number, data: { segment?: Segment; attachment?: Attachment }) => {
+      let la = virtualAdj.get(a); if (!la) { la = []; virtualAdj.set(a, la); }
+      la.push({ to: b, length, ...data });
+      let lb = virtualAdj.get(b); if (!lb) { lb = []; virtualAdj.set(b, lb); }
+      lb.push({ to: a, length, ...data });
+    };
+    const attach = (a: Attachment, which: number) => {
+      const node = n + extraPoints.length;
+      extraPoints.push(a.point);
+      add(which, node, a.cost, { attachment: a });
+      for (let i = 0; i < a.segment.nodes.length; i++) add(node, a.segment.nodes[i], Math.abs(a.t - a.segment.cuts[i]) * a.segment.length, { segment: a.segment });
+      return node;
+    };
+    const sn = starts.map(a => attach(a, start)), en = ends.map(a => attach(a, end));
+    for (let i = 0; i < starts.length; i++) for (let j = 0; j < ends.length; j++) if (starts[i].segment === ends[j].segment) add(sn[i], en[j], Math.abs(starts[i].t - ends[j].t) * starts[i].segment.length, { segment: starts[i].segment });
+    const totalNodes = n + extraPoints.length;
+    const costs = new Float64Array(totalNodes).fill(Infinity);
+    const previous = new Int32Array(totalNodes).fill(-1);
+    const via: ({ segment?: Segment; attachment?: Attachment } | undefined)[] = new Array(totalNodes);
+    const visited = new Uint8Array(totalNodes);
+    costs[start] = 0;
+    // Binary min-heap Dijkstra: O((V + E) log V) with zero per-call graph cloning.
+    const heapNodes: number[] = [start];
+    const heapCosts: number[] = [0];
+    const pushHeap = (node: number, cost: number) => {
+      heapNodes.push(node); heapCosts.push(cost);
+      let idx = heapNodes.length - 1;
+      while (idx > 0) {
+        const parent = (idx - 1) >> 1;
+        if (heapCosts[parent] <= heapCosts[idx]) break;
+        const tn = heapNodes[parent]; heapNodes[parent] = heapNodes[idx]; heapNodes[idx] = tn;
+        const tc = heapCosts[parent]; heapCosts[parent] = heapCosts[idx]; heapCosts[idx] = tc;
+        idx = parent;
+      }
+    };
+    const popHeap = () => {
+      const top = heapNodes[0];
+      const ln = heapNodes.pop()!, lc = heapCosts.pop()!;
+      if (heapNodes.length) {
+        heapNodes[0] = ln; heapCosts[0] = lc;
+        let idx = 0;
+        for (;;) {
+          const l = 2 * idx + 1, r = l + 1;
+          let m = idx;
+          if (l < heapNodes.length && heapCosts[l] < heapCosts[m]) m = l;
+          if (r < heapNodes.length && heapCosts[r] < heapCosts[m]) m = r;
+          if (m === idx) break;
+          const tn = heapNodes[m]; heapNodes[m] = heapNodes[idx]; heapNodes[idx] = tn;
+          const tc = heapCosts[m]; heapCosts[m] = heapCosts[idx]; heapCosts[idx] = tc;
+          idx = m;
+        }
+      }
+      return top;
+    };
+    const relax = (current: number, edge: RouteEdge) => {
+      if (visited[edge.to]) return;
+      const next = costs[current] + edge.length;
+      if (next < costs[edge.to] - 1e-9) {
+        costs[edge.to] = next;
+        previous[edge.to] = current;
+        via[edge.to] = edge;
+        pushHeap(edge.to, next);
+      }
+    };
+    while (heapNodes.length) {
+      const current = popHeap();
+      if (visited[current]) continue;
+      if (current === end) break;
+      visited[current] = 1;
+      if (current < n) {
+        const base = this.edges[current];
+        for (let i = 0; i < base.length; i++) if (allowed(base[i].segment)) relax(current, base[i]);
+      }
+      const extra = virtualAdj.get(current);
+      if (extra) for (let i = 0; i < extra.length; i++) relax(current, extra[i]);
+    }
+    if (!Number.isFinite(costs[end])) return { failure: 'disconnected-trays' };
+    const chain: number[] = []; for (let p = end; p !== start; p = previous[p]) chain.unshift(p); chain.unshift(start);
+    const first = via[chain[1]]!.attachment!, last = via[end]!.attachment!, backbone: Vec3[] = [], widths: number[] = [], ids: string[] = [], sections: NonNullable<RegisteredTrayRoute['sections']> = [];
+    for (let i = 1; i < chain.length - 1; i++) {
+      const p = pointAt(chain[i]), incoming = via[chain[i]]?.segment, outgoing = via[chain[i + 1]]?.segment;
+      const width = Math.min(incoming?.tray.widthM ?? Infinity, outgoing?.tray.widthM ?? Infinity);
+      if (!backbone.length || distance(backbone.at(-1)!, p) > EPS) { backbone.push({ ...p }); widths.push(width); } else widths[widths.length - 1] = Math.min(widths.at(-1)!, width);
+      if (outgoing && !ids.includes(outgoing.tray.id)) ids.push(outgoing.tray.id);
+      if (outgoing) { const direction = sub(outgoing.b, outgoing.a), den = outgoing.length ** 2, ta = clamp(dot(sub(p, outgoing.a), direction) / den), tb = clamp(dot(sub(pointAt(chain[i + 1]), outgoing.a), direction) / den); if (Math.abs(ta - tb) * outgoing.length > EPS) sections.push({ trayId: outgoing.tray.id, segmentIndex: outgoing.index, from: Math.min(ta, tb), to: Math.max(ta, tb) }); }
     }
     const horizontal=(a:Vec3,b:Vec3)=>{const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return len<EPS?null:{x:-dy/len,y:dx/len};};
     const normals=backbone.slice(1).map((p,i)=>horizontal(backbone[i],p));

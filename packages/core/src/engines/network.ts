@@ -1409,10 +1409,33 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       id: `cr-${plan.key}-${++seq.n}`, fabric: plan.label, fromId: from.e.id, toId: to.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: gbps, tier, fabricKey: plan.key, ...(plan.plane ? { plane: plan.plane } : {}), ...(scope.clusterId ? { clusterId: scope.clusterId } : {}), ...(railCounts ? { railCounts: [...railCounts] } : {}) });
   };
 
-  const hostsWith = (plan: FabricPlan, role: Role, pod?: string) =>
-    hosts
-      .map((h) => ({ h, n: h.entries.filter((e) => e.fabric === plan.key && e.plane === plan.plane && e.role === role && (pod === undefined || e.pod === pod)).reduce((s, e) => s + e.count, 0) }))
-      .filter((x) => x.n > 0);
+  // Pre-index hosts by (fabric, plane, role[, pod]) once instead of rescanning all hosts×entries per pod and per OOB leaf.
+  const hostsByAll = new Map<string, { h: Host; n: number }[]>();
+  const hostsByPod = new Map<string, { h: Host; n: number }[]>();
+  for (const h of hosts) {
+    const allCounts = new Map<string, number>();
+    const podCounts = new Map<string, number>();
+    for (const e of h.entries) {
+      const kAll = `${e.fabric}\0${e.plane ?? ''}\0${e.role}`;
+      allCounts.set(kAll, (allCounts.get(kAll) ?? 0) + e.count);
+      const kPod = `${kAll}\0${e.pod}`;
+      podCounts.set(kPod, (podCounts.get(kPod) ?? 0) + e.count);
+    }
+    for (const [k, n] of allCounts) {
+      let arr = hostsByAll.get(k); if (!arr) { arr = []; hostsByAll.set(k, arr); }
+      arr.push({ h, n });
+    }
+    for (const [k, n] of podCounts) {
+      let arr = hostsByPod.get(k); if (!arr) { arr = []; hostsByPod.set(k, arr); }
+      arr.push({ h, n });
+    }
+  }
+  const hostsWith = (plan: FabricPlan, role: Role, pod?: string) => {
+    const kAll = `${plan.key}\0${plan.plane ?? ''}\0${role}`;
+    return (pod === undefined ? hostsByAll.get(kAll) : hostsByPod.get(`${kAll}\0${pod}`)) ?? [];
+  };
+  const sortByDistance = (ep: Placed, list: readonly { h: Host; n: number }[]) =>
+    list.map((x) => ({ x, d: cableLengthM(project, ep, x.h.rack) })).sort((a, b) => a.d - b.d).map((e) => e.x);
 
   // OOB leaf capacity shared across pods: facility endpoints without a pod (CRAHs, CDUs on the walls) take the nearest OOB leaf of the
   // hall instead of the leaves placed for their pod-less group (fix v2 2차, QA: CRAH-W01 → SVC-COR39 105.5 m at 1G)
@@ -1461,14 +1484,15 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       } else {
         // nearest leaf with free downlinks (ToR keeps links inside the rack; aux fabrics keep them in the row)
         const cap = plan.key === 'oob' ? oobCap : new Map<Host, number>();
+        const oobTotalByHost = plan.key === 'oob' ? new Map(hostsWith(plan, 'leaf').map((y) => [y.h, y.n])) : null;
         // backlog T3 (1): front-end / storage capacity counts only this pod's leaves in the host. A rack holding leaves of two pods
         // (Spectrum-X reference hall: SU02-B-NET2 = 5 pod-01 + 1 pod-02 front-end leaves) was otherwise filled once per pod — 432 links on
         // 252 downlink ports, 180 cable ends 'NET2:?'. The cable schedule lands pod links on the pod's own leaves first (links.ts).
-        for (const x of leafHosts) if (!cap.has(x.h)) cap.set(x.h, (plan.key === 'oob' ? hostsWith(plan, 'leaf').filter((y) => y.h === x.h).reduce((t, y) => t + y.n, 0) : x.n) * plan.downPerLeaf);
+        for (const x of leafHosts) if (!cap.has(x.h)) cap.set(x.h, (oobTotalByHost ? (oobTotalByHost.get(x.h) ?? 0) : x.n) * plan.downPerLeaf);
         for (const ep of sorted) {
           const portsPerLink = ep.switchPorts / ep.links;
           let left = ep.links;
-          const near = [...leafHosts].sort((a, b) => cableLengthM(project, ep.rack, a.h.rack) - cableLengthM(project, ep.rack, b.h.rack));
+          const near = sortByDistance(ep.rack, leafHosts);
           for (const x of near) {
             if (left <= 0) break;
             const can = Math.floor((cap.get(x.h) ?? 0) / portsPerLink + 1e-9);
@@ -1482,9 +1506,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
             // qa-autosize v2 2차: pod-less facility endpoints (CRAHs / CDUs) take the nearest OOB leaf first, which can use up the last ports
             // of a pod's own leaves (1–5 links left over in 8 / 16-SU halls) — spill the rest to the nearest other OOB leaf of the scope
             const own = new Set(leafHosts.map((x) => x.h));
-            const others = hostsWith(plan, 'leaf').filter((x) => !own.has(x.h));
+            const others = sortByDistance(ep.rack, hostsWith(plan, 'leaf').filter((x) => !own.has(x.h)));
             for (const x of others) if (!cap.has(x.h)) cap.set(x.h, x.n * plan.downPerLeaf);
-            others.sort((a, b) => cableLengthM(project, ep.rack, a.h.rack) - cableLengthM(project, ep.rack, b.h.rack));
             for (const x of others) {
               if (left <= 0) break;
               const take = Math.min(left, Math.floor((cap.get(x.h) ?? 0) / portsPerLink + 1e-9));

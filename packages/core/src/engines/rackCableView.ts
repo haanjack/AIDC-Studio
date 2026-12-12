@@ -158,7 +158,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
   }
   cursors.set(sideKey,cursor);
  }
- const unknownEndpoints=[...unknown].map(key=>{const [equipmentId,port]=JSON.parse(key) as [string,string];return {equipmentId,port};});
+ const unknownEndpoints=[...unknown].map(key=>{const sep=key.indexOf('\0');return {equipmentId:key.slice(0,sep),port:key.slice(sep+1)};});
  // A planning marker can locate a controller whose physical socket geometry is still unknown.
  const unlocatedEndpoints=unknownEndpoints.filter(endpoint=>!markers.has(cableEndpointKey(endpoint)));
  return {groups:result,markers:[...markers.values()].slice(0,limit),unlocatedEndpoints,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};

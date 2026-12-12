@@ -765,7 +765,9 @@ function buildTree(review: IpReview, rootLabel: string, entries: IpReviewEntry[]
   }
   const orderOf = new Map<IpReviewGroup, number | string>([...index.values()].map((n) => [n.g, n.order]));
   const rankOf = new Map<IpReviewGroup, number>([...index.values()].map((n) => [n.g, n.rank]));
-  const finish = (g: IpReviewGroup): IpReviewEntry[] => {
+  type Agg = { nodes: Set<string>; sws: Set<string>; eps: Set<string>; subnets: Set<string>; gws: Set<string>; v6s: Set<string>; v6gws: Set<string>; vlans: Set<number> };
+  const mergeSet = <T>(dst: Set<T>, src: Set<T>) => { for (const v of src) dst.add(v); };
+  const finish = (g: IpReviewGroup): Agg => {
     g.children.sort((a, b) => {
       const ra = rankOf.get(a) ?? 0, rb = rankOf.get(b) ?? 0;
       if (ra !== rb) return ra - rb;
@@ -774,33 +776,48 @@ function buildTree(review: IpReview, rootLabel: string, entries: IpReviewEntry[]
       return COLLATOR.compare(String(x), String(y));
     });
     g.entries.sort(order);
-    const all: IpReviewEntry[] = [...g.entries];
-    for (const c of g.children) for (const e of finish(c)) all.push(e);
-    const nodes = new Set<string>(), sws = new Set<string>(), eps = new Set<string>(), subnets = new Set<string>(), gws = new Set<string>(), v6s = new Set<string>(), v6gws = new Set<string>(), vlans = new Set<number>();
-    for (const e of all) {
+    const agg: Agg = { nodes: new Set(), sws: new Set(), eps: new Set(), subnets: new Set(), gws: new Set(), v6s: new Set(), v6gws: new Set(), vlans: new Set() };
+    let total = g.entries.length;
+    for (const e of g.entries) {
       if (e.kind === 'nic' || e.kind === 'mgmt' || e.kind === 'oob') g.nics++;
       else if (e.kind === 'link') g.links++;
       else g.loopbacks++;
       if (e.ip || (e.cidr && !e.unnumbered)) g.addresses++;
-      if (e.deviceType === 'node') nodes.add(e.device);
-      else if (e.deviceType === 'endpoint') eps.add(e.device);
-      else sws.add(e.device);
-      if (e.subnetKey) subnets.add(e.subnetKey);
-      if (e.gw) gws.add(e.gw);
-      if (e.ipv6Subnet) v6s.add(e.ipv6Subnet);
-      if (e.ipv6Gw) v6gws.add(e.ipv6Gw);
-      if (e.vlan !== undefined) vlans.add(e.vlan);
+      if (e.deviceType === 'node') agg.nodes.add(e.device);
+      else if (e.deviceType === 'endpoint') agg.eps.add(e.device);
+      else agg.sws.add(e.device);
+      if (e.subnetKey) agg.subnets.add(e.subnetKey);
+      if (e.gw) agg.gws.add(e.gw);
+      if (e.ipv6Subnet) agg.v6s.add(e.ipv6Subnet);
+      if (e.ipv6Gw) agg.v6gws.add(e.ipv6Gw);
+      if (e.vlan !== undefined) agg.vlans.add(e.vlan);
     }
-    g.total = all.length;
-    g.nodes = nodes.size;
-    g.switches = sws.size;
-    g.endpoints = eps.size;
-    const recs = [...subnets].map((k) => review.subnetByKey.get(k)!).filter(Boolean).sort((a, b) => a.start - b.start);
+    for (const c of g.children) {
+      const child = finish(c);
+      total += c.total;
+      g.nics += c.nics;
+      g.links += c.links;
+      g.loopbacks += c.loopbacks;
+      g.addresses += c.addresses;
+      mergeSet(agg.nodes, child.nodes);
+      mergeSet(agg.sws, child.sws);
+      mergeSet(agg.eps, child.eps);
+      mergeSet(agg.subnets, child.subnets);
+      mergeSet(agg.gws, child.gws);
+      mergeSet(agg.v6s, child.v6s);
+      mergeSet(agg.v6gws, child.v6gws);
+      mergeSet(agg.vlans, child.vlans);
+    }
+    g.total = total;
+    g.nodes = agg.nodes.size;
+    g.switches = agg.sws.size;
+    g.endpoints = agg.eps.size;
+    const recs = [...agg.subnets].map((k) => review.subnetByKey.get(k)!).filter(Boolean).sort((a, b) => a.start - b.start);
     g.subnetKeys = recs.map((r) => r.key);
-    g.gateways = [...gws].sort((a, b) => (ipNum(a) ?? 0) - (ipNum(b) ?? 0));
-    g.ipv6Prefixes = [...v6s].sort(COLLATOR.compare);
-    g.ipv6Gateways = [...v6gws].sort(COLLATOR.compare);
-    g.vlans = [...vlans].sort((a, b) => a - b);
+    g.gateways = [...agg.gws].sort((a, b) => (ipNum(a) ?? 0) - (ipNum(b) ?? 0));
+    g.ipv6Prefixes = [...agg.v6s].sort(COLLATOR.compare);
+    g.ipv6Gateways = [...agg.v6gws].sort(COLLATOR.compare);
+    g.vlans = [...agg.vlans].sort((a, b) => a - b);
     if (g.kind === 'block' && g.size > 0) g.used = recs.reduce((a, r) => a + r.used, 0);
     else if (g.kind === 'subnet' && g.size > 0) { /* used / size preset from the record */ }
     else {
@@ -808,14 +825,23 @@ function buildTree(review: IpReview, rootLabel: string, entries: IpReviewEntry[]
       g.size = recs.reduce((a, r) => a + r.size, 0);
     }
     g.utilisation = g.size ? g.used / g.size : 0;
-    return all;
+    return agg;
   };
   finish(root);
   return root;
 }
 
+const hallIndexCache = new WeakMap<IpReview, Map<string, IpReview['halls'][number]>>();
+const hallByIdOf = (review: IpReview) => {
+  let m = hallIndexCache.get(review);
+  if (!m) {
+    m = new Map(review.halls.map((h) => [h.id, h]));
+    hallIndexCache.set(review, m);
+  }
+  return m;
+};
 const hallLevel = (review: IpReview, e: IpReviewEntry, prefix: string): Level => {
-  const h = review.halls.find((x) => x.id === e.hallId);
+  const h = e.hallId ? hallByIdOf(review).get(e.hallId) : undefined;
   return { id: `${prefix}h:${e.hallId ?? '-'}`, kind: 'hall', label: h?.name ?? e.hallId ?? '—', order: h?.index ?? 999, extra: { hallId: e.hallId } };
 };
 const shortDevice = (d: string) => d.replace(/^H\d+\./, '');
@@ -829,8 +855,9 @@ const deviceExtra = (review: IpReview, device: string, deviceType: IpReviewDevic
 
 /** hall → SU / pod → rack → device → addresses. */
 export function groupIpPlanByLocation(review: IpReview, entries: IpReviewEntry[] = review.entries): IpReviewGroup {
+  const podByKey = new Map(review.pods.map((p) => [`${p.hallId}\0${p.id}`, p]));
   return buildTree(review, 'location', entries, (e) => {
-    const pod = review.pods.find((p) => p.hallId === e.hallId && p.id === e.pod);
+    const pod = podByKey.get(`${e.hallId ?? ''}\0${e.pod ?? ''}`);
     return [
       hallLevel(review, e, ''),
       { id: `p:${e.hallId}|${e.pod}`, kind: 'pod', label: pod?.label ?? e.pod ?? '—', code: e.pod === 'unassigned' ? 'unassigned' : undefined, order: e.pod === 'unassigned' ? '￿' : `${pod?.label ?? ''}|${e.pod}`, extra: { hallId: e.hallId, pod: e.pod } },

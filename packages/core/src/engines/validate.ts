@@ -46,8 +46,12 @@ const kw = (v: number) => `${Math.round(v).toLocaleString('en-US')} kW`;
 export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   const { project } = ctx;
   const issues: Issue[] = [];
+  const seenIssueIds = new Set<string>();
   const add = (i: Issue) => {
-    if (!issues.some((x) => x.id === i.id)) issues.push(i);
+    if (!seenIssueIds.has(i.id)) {
+      seenIssueIds.add(i.id);
+      issues.push(i);
+    }
   };
   const tagOf = new Map(project.equipment.map((e) => [e.id, e.tag]));
   if(project.facilityPlacements?.length)for(const {placement,problems} of facilityPlacementReview(project,{schema:'aidc.assets/1',assets:[...r.power.oneLine.nodes.map(powerNodeAsset),...facilityEquipmentAssets(project)],relationships:[]}))if(problems.length)add({

@@ -206,6 +206,7 @@ export class ThermalSolver {
   private done = false;
   private hotspotCache: ThermalMetrics['hotspots'] = [];
   private hotspotStep = -1;
+  private readonly hotspotExclude: Uint8Array;
   readonly fluidCells: number;
   /** pressure solver iterations of the last step (diagnostics) */
   lastPressureIterations = 0;
@@ -293,6 +294,14 @@ export class ThermalSolver {
       if (r.fallbackCells.length && r.airKW > 0) {
         const per = (r.airKW * 1000) / r.fallbackCells.length;
         for (let n = 0; n < r.fallbackCells.length; n++) this.heat[r.fallbackCells[n]] += per;
+      }
+    }
+    this.hotspotExclude = new Uint8Array(N);
+    if (c.options.overrides?.containment !== 'none') {
+      for (const z of c.containments) {
+        if (z.kind !== 'hot-aisle') continue;
+        for (let k = 0; k <= z.chimneyTopK; k++)
+          for (let j = z.j0; j <= z.j1; j++) for (let i = z.i0; i <= z.i1; i++) this.hotspotExclude[i + nx * (j + ny * k)] = 1;
       }
     }
     this.updateDevices(true);
@@ -841,7 +850,9 @@ export class ThermalSolver {
     const c = this.case;
     const tol = c.options.tolerance ?? 0.01;
     const tune = this.tuning;
-    for (let s = 0; s < n; s++) {
+    let lastMetrics: ThermalMetrics | undefined;
+    for (let s = 0; s < n && !this.done; s++) {
+      lastMetrics = undefined;
       const t0 = now();
       const tm = this.timings;
       const maxSpeed = this.updateDevices(false);
@@ -874,12 +885,15 @@ export class ThermalSolver {
       if (this.stepIndex >= 80 && this.streak >= 10) {
         // fix v2 2차 (QA): the drift residual alone accepted a −50 % air-side energy balance — also require |balance| < 2 %
         // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
-        const m = this.metrics();
-        if (Math.abs(m.balanceError) < BALANCE_TOL || this.streak >= 250) this.done = true;
+        lastMetrics = this.metrics();
+        if (Math.abs(lastMetrics.balanceError) < BALANCE_TOL || this.streak >= 250) {
+          this.done = true;
+          lastMetrics = { ...lastMetrics, converged: true };
+        }
       }
       this.elapsed += now() - t0;
     }
-    return this.metrics();
+    return lastMetrics ?? this.metrics();
   }
 
   /**
@@ -1053,14 +1067,7 @@ export class ThermalSolver {
     const { nx, ny, nz, cellSize: h, origin } = c.grid;
     const kMax = c.ceilingK > 0 ? c.ceilingK : nz;
     const T = this.Tavg;
-    const exclude = new Uint8Array(nx * ny * nz);
-    if (c.options.overrides?.containment !== 'none') {
-      for (const z of c.containments) {
-        if (z.kind !== 'hot-aisle') continue;
-        for (let k = 0; k <= z.chimneyTopK; k++)
-          for (let j = z.j0; j <= z.j1; j++) for (let i = z.i0; i <= z.i1; i++) exclude[i + nx * (j + ny * k)] = 1;
-      }
-    }
+    const exclude = this.hotspotExclude;
     const K = 64;
     const topT = new Float64Array(K).fill(-Infinity);
     const topC = new Int32Array(K).fill(-1);
