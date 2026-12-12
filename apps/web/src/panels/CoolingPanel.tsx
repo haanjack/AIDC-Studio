@@ -75,13 +75,13 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
   const ca = analysis?.cooling;
 
   // placement draft lives here so the topology table can pre-fill it ("이 방식으로 배치")
-  const stored = coolingPlacementFor(hall);
-  const storedKey = JSON.stringify(stored);
-  const [draft, setDraft] = useState<CoolingPlacementOptions>(stored);
+  const stored = useMemo(() => (mode === 'cfd' ? null : coolingPlacementFor(hall)), [mode, hall]);
+  const storedKey = useMemo(() => (stored ? JSON.stringify(stored) : ''), [stored]);
+  const [draft, setDraft] = useState<CoolingPlacementOptions>(() => stored ?? coolingPlacementFor(hall));
   // polish v2 2차: the topology whose "Place with this topology" filled the draft (applying it removes RDHx doors of the hall)
   const [topoOption, setTopoOption] = useState<CoolingTopologyOption | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setDraft(coolingPlacementFor(hall)), [hall.id, storedKey]);
+  useEffect(() => { if (stored) setDraft(stored); }, [hall.id, storedKey]);
   useEffect(() => {
     if (typeof location !== 'undefined' && location.hash === `#${COOLING_PLACEMENT_ANCHOR}`) setTimeout(scrollToPlacement, 120);
   }, []);

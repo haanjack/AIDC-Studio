@@ -1348,7 +1348,8 @@ function IpTab() {
     const s = review.subnetByKey.get(key);
     return s ? prefixOf(s.start, s.size) ?? rangeLabel(s.start, s.size) : '';
   };
-  const hallName = (id?: string) => review.halls.find((h) => h.id === id)?.name ?? id ?? '';
+  const hallNameMap = useMemo(() => new Map(review.halls.map((h) => [h.id, h.name])), [review.halls]);
+  const hallName = useCallback((id?: string) => (id ? hallNameMap.get(id) ?? id : ''), [hallNameMap]);
   const displayPod = (id: string, label: string) => {
     if (id === 'unassigned') return t('network.ipr.unassigned');
     const number = /^SU(\d+)$/i.exec(label)?.[1];

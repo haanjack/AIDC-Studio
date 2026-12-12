@@ -20,6 +20,7 @@ export function CableWorkspace() {
   const [query, setQuery] = useState(''), [fabric, setFabric] = useState('all'), [state, setState] = useState('all'), [source, setSource] = useState('all');
   const [optical,setOptical]=useState(false);
   const [page, setPage] = useState(0), [edit, setEdit] = useState<CableEdit | null>(null);
+  const [sizingOpen, setSizingOpen] = useState(false);
   const data = useMemo(() => {
     if (!analysis) return null;
     const baseline = analysis.network.cablePlan?.baseline ?? buildGeneratedCableSchedule(project, analysis), units = buildSwitchUnits(project, analysis);
@@ -149,9 +150,9 @@ export function CableWorkspace() {
       </>}
     </section>}
     </div>
-    <details className="task-reference cable-cost-output">
+    <details className="task-reference cable-cost-output" onToggle={(e) => setSizingOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>{t('workflow.reports.installation')}</summary>
-      <CableSizingPanel project={project} analysis={analysis} />
+      {sizingOpen && <CableSizingPanel project={project} analysis={analysis} />}
     </details>
     <details className="task-reference">
       <summary>{t('cabling.summary')}</summary>

@@ -437,12 +437,16 @@ function SaveLocationCard({ info, onClose, onShowInList, onLayoutAdd, onArchitec
 // ───────────── image ─────────────
 function ItemImage({ item, size }: { item: CatalogItem; size: 'sm' | 'lg' }) {
   const t = useT();
-  const img = catalogImage(item);
+  const img = useMemo(() => catalogImage(item), [item]);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [img?.src]);
+  const fallbackImg = useMemo(
+    () => (failed && img?.kind === 'thumbnail' ? catalogImage({ ...item, asset: undefined, image: undefined }) : null),
+    [failed, img?.kind, item],
+  );
   if (!img) return null;
   // a missing thumbnail file degrades to the schematic
-  const shown = failed && img.kind === 'thumbnail' ? catalogImage({ ...item, asset: undefined, image: undefined })! : img;
+  const shown = fallbackImg ?? img;
   if (size === 'sm') {
     return <img src={shown.src} alt="" loading="lazy" onError={() => setFailed(true)} data-image-kind={shown.kind} style={{ width: 34, height: 34, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'block' }} />;
   }
@@ -490,7 +494,13 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
       && search.matches(i.id, i.name, i.model, i.vendor, i.description, i.category, catLabel(t, i.category)));
   }, [items, cat, vendor, source, origin, q, stdFilter, drafts, t]);
   const facetLabel = (f: StandardsFacet) => t(f === 'rackPower' ? 'standards.ui.cat.rackPower' : f === 'level' ? 'standards.ui.cat.level' : f === 'specStatus' ? 'standards.ui.cat.specStatus' : f === 'verification' ? 'standards.ui.cat.verification' : `standards.ui.field.${f}`);
-  const usedCount = (id: string) => project.equipment.filter((e) => e.catalogId === id).length;
+  const facetMap = useMemo(() => Object.fromEntries(STANDARDS_FACETS.map((f) => [f, facetValues(items, f)])) as Record<StandardsFacet, string[]>, [items]);
+  const usedCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of project.equipment) m.set(e.catalogId, (m.get(e.catalogId) ?? 0) + 1);
+    return m;
+  }, [project.equipment]);
+  const usedCount = (id: string) => usedCounts.get(id) ?? 0;
 
   return (
     <div className="catalog-list-layout">
@@ -507,7 +517,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
             <span className="secondary" style={{ fontSize: 12, flex: '0 0 auto' }}>{t('standards.ui.cat.filters')}</span>
             {STANDARDS_FACETS.map((f) => (
               <div key={f} style={{ flex: '1 1 150px' }} data-std-facet={f}>
-                <Select value={stdFilter[f] ?? 'all'} options={[{ value: 'all', label: t('standards.ui.cat.all', { field: facetLabel(f) }) }, ...facetValues(items, f).map((v) => ({ value: v, label: t(`standards.${FACET_LABEL_KIND[f]}.${v}`) }))]} onChange={(v) => setStdFilter((s) => ({ ...s, [f]: v }))} />
+                <Select value={stdFilter[f] ?? 'all'} options={[{ value: 'all', label: t('standards.ui.cat.all', { field: facetLabel(f) }) }, ...facetMap[f].map((v) => ({ value: v, label: t(`standards.${FACET_LABEL_KIND[f]}.${v}`) }))]} onChange={(v) => setStdFilter((s) => ({ ...s, [f]: v }))} />
               </div>
             ))}
             <span data-std-drafts={drafts ? 'on' : 'off'}><Toggle label={t('standards.ui.drafts')} checked={drafts} onChange={setDraftsToggle} /></span>

@@ -59,7 +59,7 @@ function Tooltip({ t, width }: { t: TooltipState | null; width: number }) {
   );
 }
 
-function ChartFrame({ title, legend, children, table, actions }: { title?: ReactNode; legend?: ReactNode; children: ReactNode; table: ReactNode; actions?: ReactNode }) {
+function ChartFrame({ title, legend, children, table, actions }: { title?: ReactNode; legend?: ReactNode; children: ReactNode; table: ReactNode | (() => ReactNode); actions?: ReactNode }) {
   const [showTable, setShowTable] = useState(false);
   const t = useT();
   return (
@@ -71,7 +71,7 @@ function ChartFrame({ title, legend, children, table, actions }: { title?: React
         <button className="btn ghost sm" onClick={() => setShowTable((v) => !v)} aria-pressed={showTable}>{showTable ? t('ui.chart.showChart') : t('ui.chart.showTable')}</button>
       </div>
       {legend}
-      {showTable ? table : children}
+      {showTable ? (typeof table === 'function' ? table() : table) : children}
     </div>
   );
 }
@@ -125,7 +125,7 @@ export function BarChart({
   const height = data.length * rowHeight + axisH;
   const colorOf = (i: number) => series[i].color ?? SERIES[i % SERIES.length];
 
-  const table = (
+  const renderTable = () => (
     <DataTable
       columns={[
         { key: 'label', header: tr('ui.chart.col.item'), render: (d: BarDatum) => d.label },
@@ -139,7 +139,7 @@ export function BarChart({
   );
 
   return (
-    <ChartFrame title={title} legend={<Legend series={series} kind="rect" />} table={table} actions={actions}>
+    <ChartFrame title={title} legend={<Legend series={series} kind="rect" />} table={renderTable} actions={actions}>
       <div ref={ref} style={{ position: 'relative' }} onMouseLeave={() => setTip(null)}>
         <svg width={width} height={height} role="img">
           {ticks.map((t) => {
@@ -275,7 +275,7 @@ export function LineChart({
   const detailedHover = nearestDetailedPoint();
   const snapX = detailedHover?.point.x ?? (hoverX == null || !series[0]?.points.length ? null : nearest(series[0], hoverX)?.x ?? null);
 
-  const table = (
+  const renderTable = () => (
     <DataTable
       columns={[
         { key: 'x', header: 'X', render: (r: { x: number }) => xFormat(r.x) },
@@ -292,7 +292,7 @@ export function LineChart({
   );
 
   return (
-    <ChartFrame title={title} legend={<Legend series={series} kind="line" />} table={table} actions={actions}>
+    <ChartFrame title={title} legend={<Legend series={series} kind="line" />} table={renderTable} actions={actions}>
       <div ref={ref} style={{ position: 'relative' }}>
         <svg
           width={width} height={height}

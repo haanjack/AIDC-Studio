@@ -26,11 +26,16 @@ export function OperationsWorkspace() {
  const refresh=async()=>{if(!online)return;const [a,b]=await Promise.all([api.operationsRuns(project.id),api.operationsObservations(project.id)]);setRuns(a.runs);setObservations(b.observations);};
  useEffect(()=>{let active=true;if(online)Promise.all([api.operationsRuns(project.id),api.operationsObservations(project.id)]).then(([a,b])=>{if(active){setRuns(a.runs);setObservations(b.observations);}}).catch(()=>{if(active)setError(t('operations.databaseUnavailable'));});return()=>{active=false;};},[project.id,online,t]);
  const patch=(v:Partial<OperationsScenario>)=>{setPresetId('');setScenario(s=>({...s,...v}));};
- let valid=true;try{validateOperationsScenario(scenario);}catch{valid=false;}
+ const valid=useMemo(()=>{try{validateOperationsScenario(scenario);return true;}catch{return false;}},[scenario]);
  const run=async()=>{setBusy(true);setError('');setMessage('');try{if(online&&!readOnly){const r=await api.operationsRun(project,scenario);setSaved(r);setResult(r.result);await refresh();}else{setResult(simulateOperations(scenario));setSaved(null);}setMinute(0);}catch{setError(t('operations.runError'));}finally{setBusy(false);}};
  const sample=result?.samples[Math.min(minute,result.samples.length-1)];
- const byAsset=new Map(inventory?.assets.map(a=>[a.id,a]));
- const filteredAssets=inventory?.assets.filter(a=>!assetQuery||[a.id,a.name,a.kind].join(' ').toLowerCase().includes(assetQuery.toLowerCase()))??[];
+ const byAsset=useMemo(()=>new Map(inventory?.assets.map(a=>[a.id,a])),[inventory]);
+ const filteredAssets=useMemo(()=>{
+  if(!inventory)return [];
+  const q=assetQuery.toLowerCase();
+  if(!q)return inventory.assets;
+  return inventory.assets.filter(a=>[a.id,a.name,a.kind].join(' ').toLowerCase().includes(q));
+ },[inventory,assetQuery]);
  const event=(kind:CapacityEvent['kind'])=>patch({events:[...scenario.events,{id:crypto.randomUUID(),kind,startMin:Math.min(30,Math.max(0,scenario.durationMin-1)),endMin:Math.min(90,scenario.durationMin),valueKW:Math.round((kind==='grid-limit'?scenario.gridLimitKW:kind==='cooling-limit'?scenario.coolingLimitKW:scenario.requestedITKW)*.7)}]});
  return <div data-operations-workspace className="operations-workspace">
   <div className="cable-heading"><div><h2>{t('operations.title')}</h2><p className="hint">{t('operations.subtitle')}</p></div><div className="row wrap" data-ro-allow><button className="btn" disabled={busy} onClick={()=>{setScenario(initial());setPresetId(project.operationsScenarios?.[0]?.id??'');setError('');}}>{t('operations.reset')}</button><button className="btn primary" disabled={!valid||busy} onClick={()=>void run()}>{t(busy?'operations.running':'operations.run')}</button></div></div>
@@ -63,17 +68,43 @@ export function OperationsWorkspace() {
   </section>
  </div>;
 }
+const OPERATIONS_SERIES = [
+  { key: 'requestedITKW', color: 'var(--text-muted)', dash: '5 4', label: 'operations.requestedITKW' },
+  { key: 'admittedITKW', color: 'var(--accent)', label: 'operations.admittedIT' },
+  { key: 'gridKW', color: 'var(--series-3)', label: 'operations.grid' },
+  { key: 'gridLimitKW', color: 'var(--series-2)', dash: '7 4', label: 'operations.gridLimitKW' },
+  { key: 'coolingLimitKW', color: 'var(--series-7)', dash: '3 4', label: 'operations.coolingLimitKW' },
+] as const;
+
 function OperationsChart({result,minute}:{result:OperationsResult;minute:number}) {
  const {t,num}=useI18n(),root=useRef<HTMLDivElement>(null),[width,setWidth]=useState(1000);
  useEffect(()=>{const el=root.current;if(!el)return;const observer=new ResizeObserver(([e])=>setWidth(Math.max(320,Math.round(e.contentRect.width))));observer.observe(el);return()=>observer.disconnect();},[]);
  const samples=result.samples,w=width,h=260,left=width<600?62:85,right=36,top=15,bottom=32,cw=w-left-right,ch=h-top-bottom;
- const max=Math.max(1,...samples.flatMap(s=>[s.gridKW,s.gridLimitKW,s.coolingLimitKW,s.requestedITKW,s.admittedITKW]));
+ const { max, polylines } = useMemo(() => {
+  let m = 1;
+  for (const s of samples) {
+   if (s.gridKW > m) m = s.gridKW;
+   if (s.gridLimitKW > m) m = s.gridLimitKW;
+   if (s.coolingLimitKW > m) m = s.coolingLimitKW;
+   if (s.requestedITKW > m) m = s.requestedITKW;
+   if (s.admittedITKW > m) m = s.admittedITKW;
+  }
+  const denom = Math.max(1, samples.length - 1);
+  const px = (min: number) => left + (min / denom) * cw;
+  const py = (v: number) => top + ch - (v / m) * ch;
+  return {
+   max: m,
+   polylines: OPERATIONS_SERIES.map((s) => ({
+    ...s,
+    points: samples.map((r) => `${px(r.minute)},${py(r[s.key])}`).join(' '),
+   })),
+  };
+ }, [samples, left, cw, top, ch]);
  const x=(m:number)=>left+m/Math.max(1,samples.length-1)*cw,y=(v:number)=>top+ch-v/max*ch;
- const series=[{key:'requestedITKW',color:'var(--text-muted)',dash:'5 4',label:'operations.requestedITKW'},{key:'admittedITKW',color:'var(--accent)',label:'operations.admittedIT'},{key:'gridKW',color:'var(--series-3)',label:'operations.grid'},{key:'gridLimitKW',color:'var(--series-2)',dash:'7 4',label:'operations.gridLimitKW'},{key:'coolingLimitKW',color:'var(--series-7)',dash:'3 4',label:'operations.coolingLimitKW'}] as const;
- return <div className="operations-chart" ref={root}><div className="row wrap operations-legend">{series.map(s=><span key={s.key} style={{color:s.color}}>━ {t(s.label)}</span>)}</div><svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t('operations.chart')}>
+ return <div className="operations-chart" ref={root}><div className="row wrap operations-legend">{OPERATIONS_SERIES.map(s=><span key={s.key} style={{color:s.color}}>━ {t(s.label)}</span>)}</div><svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t('operations.chart')}>
   {[0,.25,.5,.75,1].map(f=><g key={f}><line x1={left} x2={w-right} y1={y(max*f)} y2={y(max*f)} stroke="var(--border)"/><text x={left-10} y={y(max*f)+4} textAnchor="end">{num(max*f)}</text></g>)}
   <text x="8" y="14">kW</text>{(width<600?[0,.5,1]:[0,.25,.5,.75,1]).map(f=><text key={f} x={x(f*(samples.length-1))} y={h-6} textAnchor="middle">{Math.round(f*(samples.length-1))} min</text>)}
-  {series.map(s=><polyline key={s.key} points={samples.map(r=>`${x(r.minute)},${y(r[s.key])}`).join(' ')} stroke={s.color} strokeDasharray={'dash'in s?s.dash:undefined} fill="none" strokeWidth="2"/>)}
+  {polylines.map(s=><polyline key={s.key} points={s.points} stroke={s.color} strokeDasharray={'dash'in s?s.dash:undefined} fill="none" strokeWidth="2"/>)}
   <line x1={x(minute)} x2={x(minute)} y1={top} y2={h-bottom} stroke="var(--text-primary)" strokeWidth="1"/>
  </svg></div>;
 }

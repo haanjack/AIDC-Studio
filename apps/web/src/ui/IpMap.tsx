@@ -103,10 +103,20 @@ export function IpMapView({ map }: { map: IpMap }) {
 
   const H = Math.round(Math.min(560, Math.max(320, width * 0.66)));
   // at most MAX_CELLS cells: when the selected / searched node lies beyond them, shift the window (address order kept) so its cell is drawn
-  const hitIdx = focus.children.length > MAX_CELLS ? focus.children.findIndex((c) => hit.has(c.id)) : -1;
-  const offset = hitIdx >= MAX_CELLS ? Math.min(hitIdx - Math.floor(MAX_CELLS / 2), focus.children.length - MAX_CELLS) : 0;
-  const cells = focus.children.slice(offset, offset + MAX_CELLS);
-  const boxes = squarify(cells.map(weight), 0, 0, width, H);
+  const { offset, cells, cellLayouts } = useMemo(() => {
+    const hitIdx = focus.children.length > MAX_CELLS ? focus.children.findIndex((c) => hit.has(c.id)) : -1;
+    const off = hitIdx >= MAX_CELLS ? Math.min(hitIdx - Math.floor(MAX_CELLS / 2), focus.children.length - MAX_CELLS) : 0;
+    const slice = focus.children.slice(off, off + MAX_CELLS);
+    const outerBoxes = squarify(slice.map(weight), 0, 0, width, H);
+    const layouts = slice.map((c, i) => {
+      const b = outerBoxes[i];
+      const nested = c.children.length > 0 && b.w > 150 && b.h > 96;
+      const inner = nested ? c.children.slice(0, MAX_NESTED) : [];
+      const ib = nested ? squarify(inner.map(weight), 6, 40, b.w - 12, b.h - 46) : [];
+      return { c, b, nested, inner, ib };
+    });
+    return { offset: off, cells: slice, cellLayouts: layouts };
+  }, [focus, hit, width, H]);
   const tip = (e: ReactMouseEvent, node: IpMapNode) => {
     e.stopPropagation();
     const r = boxRef.current?.getBoundingClientRect();
@@ -177,12 +187,7 @@ export function IpMapView({ map }: { map: IpMap }) {
               </svg>
             </g>
           )}
-          {cells.map((c, i) => {
-            const b = boxes[i];
-            const nested = c.children.length > 0 && b.w > 150 && b.h > 96;
-            const inner = nested ? c.children.slice(0, MAX_NESTED) : [];
-            const ib = nested ? squarify(inner.map(weight), 6, 40, b.w - 12, b.h - 46) : [];
-            return (
+          {cellLayouts.map(({ c, b, nested, inner, ib }) => (
               <g key={c.id} className={`ipmap-cell ${hit.has(c.id) ? 'hit' : ''}`} data-ipmap-node={c.id} onClick={() => open(c, focus)} onMouseMove={(e) => tip(e, c)}>
                 <svg x={b.x} y={b.y} width={b.w} height={b.h}>
                   <rect className={nested ? 'frame' : 'box'} x={1} y={1} width={Math.max(0, b.w - 2)} height={Math.max(0, b.h - 2)} rx={4} style={nested ? undefined : { fillOpacity: STEP_OPACITY[stepOf(c)] }} />
@@ -204,8 +209,7 @@ export function IpMapView({ map }: { map: IpMap }) {
                   {nested && c.children.length > MAX_NESTED && <text x={b.w - 8} y={16} textAnchor="end" className="ipmap-sub">{t('ipmap.more', { n: c.children.length - MAX_NESTED })}</text>}
                 </svg>
               </g>
-            );
-          })}
+          ))}
         </svg>
         {focus.children.length > MAX_CELLS && (
           <div className="caption" data-ipmap-window={offset}>

@@ -26,7 +26,10 @@ export function OverviewPanel() {
   const uiLocale = useApp((s) => s.uiLocale);
   const libraryVersion = useApp(s => s.libraryVersion);
   const [detailsProject, setDetailsProject] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
   const storage = useMemo(() => summarizeStorage(project), [project, libraryVersion]);
+  const actionableIssues = useMemo(() => analysis?.issues.filter((issue) => issue.severity !== 'info') ?? [], [analysis?.issues]);
+  const infoIssues = useMemo(() => analysis?.issues.filter((issue) => issue.severity === 'info') ?? [], [analysis?.issues]);
   const counts = useMemo(() => {
     const categories = new Map<string, number>();
     for (const equipment of project.equipment) {
@@ -97,7 +100,7 @@ export function OverviewPanel() {
       <div id="overview-design-issues"><Section title={t('overview.issues.title')} actions={<button className="btn ghost sm" data-ro-allow onClick={() => setPage('layout')}>{t('overview.issues.goLayout')}</button>}>
         <div className="card">
           {/* autosize v2 2차: issues with a one-click remedy first ("Fix all" for the safe ones), then the rest with the reason there is none */}
-          <IssueFixes issues={analysis.issues.filter((issue) => issue.severity !== 'info')} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
+          <IssueFixes issues={actionableIssues} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
         </div>
       </Section></div>
       <Section title={<><Term id="n-1-feed">{t('overview.headroom.utility')}</Term> · <Term id="white-space">{t('overview.headroom.whiteSpace')}</Term> {t('overview.headroom.suffix')}</>}>
@@ -121,9 +124,9 @@ export function OverviewPanel() {
         </div>
       </Section>
 
-      <details className="task-reference" data-overview-reference>
-        <summary>{t('overview.task.information', { n: analysis.issues.filter((issue) => issue.severity === 'info').length })}</summary>
-        <IssueFixes issues={analysis.issues.filter((issue) => issue.severity === 'info')} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />
+      <details className="task-reference" data-overview-reference onToggle={(e) => setInfoOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary>{t('overview.task.information', { n: infoIssues.length })}</summary>
+        {infoOpen && <IssueFixes issues={infoIssues} project={project} analysis={analysis} limit={8} onRefs={(ids) => setSelection(ids)} />}
       </details>
       <Section title={t('standards.ui.checks.title')}>
         <div className="card"><StandardsChecksView /></div>

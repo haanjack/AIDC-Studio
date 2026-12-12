@@ -22,6 +22,15 @@ import { NumberField, SelectField, Stat } from '../ui/controls.tsx';
  * should not have to pull in the one-line diagram, the standards-check view and the scenario
  * engine along with it.
  */
+function BudgetElapsedLabel({ startedAt, phase, tr }: { startedAt: number; phase: 'solve' | 'apply'; tr: (key: string, params?: Record<string, string | number>) => string }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setMs(performance.now() - startedAt), 250);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+  return <span className="hint section-action-context">{tr(phase === 'apply' ? 'power.budget.applying' : 'power.budget.solving', { ms: fmtInt(ms) })}</span>;
+}
+
 export function PowerBudgetCard() {
   const tr = useT();
   const locale = useApp((s) => s.uiLocale);
@@ -32,7 +41,7 @@ export function PowerBudgetCard() {
   const libraryVersion = useApp((s) => s.libraryVersion);
   const [availableMW, setAvailableMW] = useState(20);
   const [pickedHall, setPickedHall] = useState('');
-  const [busy, setBusy] = useState<{ phase: 'solve' | 'apply'; ms: number } | null>(null);
+  const [busy, setBusy] = useState<{ phase: 'solve' | 'apply'; startedAt: number } | null>(null);
   const [completed, setCompleted] = useState<{ result: PowerBudgetResult; project: Project; availableMW: number; hallId: string; libraryVersion: number } | null>(null);
   const job = useRef(0);
   const stopRef = useRef<(() => void) | null>(null);
@@ -57,22 +66,19 @@ export function PowerBudgetCard() {
     const id = ++job.current;
     const t0 = performance.now();
     let w: Worker | null = null;
-    let tick: number | undefined;
     const stop = () => {
-      if (tick !== undefined) { window.clearInterval(tick); tick = undefined; }
       w?.terminate(); w = null;
       if (job.current === id) { job.current++; setBusy(null); stopRef.current = null; }
     };
     try {
       w = new Worker(new URL('../workers/powerBudget.worker.ts', import.meta.url), { type: 'module' });
-      tick = window.setInterval(() => setBusy({ phase, ms: performance.now() - t0 }), 250);
       stopRef.current = stop;
-      setBusy({ phase, ms: 0 });
+      setBusy({ phase, startedAt: t0 });
       const fail = (message: string) => { if (job.current !== id) return; stop(); notify(tr('power.budget.failed', { msg: message || 'Power budget worker failed' }), 'error'); };
       w.onmessage = (ev: MessageEvent<PowerBudgetWorkerResponse>) => {
         const m = ev.data;
         if (m.id !== id || job.current !== id) return;
-        if (m.type === 'progress') { setBusy({ phase, ms: m.ms }); return; }
+        if (m.type === 'progress') return;
         stop();
         if (m.type === 'error') { notify(tr('power.budget.failed', { msg: m.message }), 'error'); return; }
         // never apply a result computed against a project the user has since edited
@@ -136,7 +142,7 @@ export function PowerBudgetCard() {
         <SelectField label={tr('power.budget.hall')} value={hallId} options={project.halls.map((h) => ({ value: h.id, label: h.name }))} onChange={setPickedHall} disabled={!!busy} />
       </div>
       <div className="section-actions" style={{ marginTop: 10 }}>
-        {busy && <span className="hint section-action-context">{tr(busy.phase === 'apply' ? 'power.budget.applying' : 'power.budget.solving', { ms: fmtInt(busy.ms) })}</span>}
+        {busy && <BudgetElapsedLabel startedAt={busy.startedAt} phase={busy.phase} tr={tr} />}
         {busy && <button className="btn" onClick={cancel}>{tr('power.budget.cancel')}</button>}
         <button className={p ? 'btn' : 'btn primary'} onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
       </div>

@@ -1428,12 +1428,23 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
   const [mode, setMode] = useState<CalMode>('row');
   const [scope, setScope] = useState<'matching' | 'all'>(wl.presetId ? 'matching' : 'all');
   const [rowId, setRowId] = useState('');
+  const gpuModel = gpuRack.compute?.gpuModel;
   const sameAccelerator = (b: BenchmarkRow) => {
     const source = acceleratorPeakSource(acceleratorCatalogId(b.accelerator));
-    return !!source&&source.gpuModel===gpuRack.compute?.gpuModel;
+    return !!source && source.gpuModel === gpuModel;
   };
-  const evidenceRank = (b: BenchmarkRow) => 4*Number(b.model===wl.presetId)+2*Number(sameAccelerator(b))+Number(b.sourceType.startsWith('measured'));
-  const visibleRows = (scope==='matching' ? rows.filter(b=>b.model===wl.presetId) : [...rows]).sort((a,b)=>evidenceRank(b)-evidenceRank(a));
+  const visibleRows = useMemo(() => {
+    const rankCache = new Map<string, number>();
+    const rank = (b: BenchmarkRow) => {
+      let r = rankCache.get(b.id);
+      if (r !== undefined) return r;
+      const source = acceleratorPeakSource(acceleratorCatalogId(b.accelerator));
+      r = 4 * Number(b.model === wl.presetId) + 2 * Number(!!source && source.gpuModel === gpuModel) + Number(b.sourceType.startsWith('measured'));
+      rankCache.set(b.id, r);
+      return r;
+    };
+    return (scope === 'matching' ? rows.filter((b) => b.model === wl.presetId) : [...rows]).sort((a, b) => rank(b) - rank(a));
+  }, [rows, scope, wl.presetId, gpuModel]);
   const [userTps, setUserTps] = useState(0);
   const [userGpus, setUserGpus] = useState(0);
   const [userAcc, setUserAcc] = useState(gpuRack.id);

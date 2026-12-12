@@ -190,6 +190,15 @@ interface FitState {
   error?: string;
 }
 
+function GenElapsedLabel({ startedAt, hallName, t }: { startedAt: number; hallName: string; t: (key: string, params?: Record<string, string | number>) => string }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setMs(performance.now() - startedAt), 250);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+  return <>{t('layout.gen.running', { hall: hallName, s: (ms / 1000).toFixed(1) })}</>;
+}
+
 export function LayoutPanel() {
   const t = useT();
   const issueText = useIssueText();
@@ -258,7 +267,7 @@ export function LayoutPanel() {
   useEffect(()=>{if(fitOrigin.current&&(fitOrigin.current.project!==project||fitOrigin.current.signature!==reviewSignature)){worker.current?.terminate();worker.current=null;jobId.current++;fitOrigin.current=null;setFit({status:'idle',done:0,total:0,candidates:[],ms:0});setPreviewId(null);}},[project,reviewSignature]);
   // stream T4 (#8): hall generation runs in workers/layout.worker.ts (progress = elapsed time, cancel = terminate)
   const setPage = useApp((s) => s.setPage);
-  const [gen, setGen] = useState<{ ms: number } | null>(null);
+  const [gen, setGen] = useState<{ startedAt: number } | null>(null);
   const genJob = useRef(0);
   const genStop = useRef<(() => void) | null>(null);
   useEffect(() => () => genStop.current?.(), []);
@@ -338,7 +347,7 @@ export function LayoutPanel() {
   const effOrientation = gridChoice?.orientation ?? form.orientation;
   const effColumns = gridChoice?.columns ?? form.columns;
   const previewOnly = useMemo(() => {
-    if (mode !== 'grow') return null;
+    if (mode !== 'grow' || (workspaceTab !== 'configure' && workspaceTab !== 'review')) return null;
     try {
       const opts = buildOptions(project, hall, form, gridChoice);
       const l = generateHallLayout(opts);
@@ -355,18 +364,25 @@ export function LayoutPanel() {
     } catch {
       return null;
     }
-  }, [mode, project, hall, form, gridChoice]);
+  }, [mode, workspaceTab, project, hall, form, gridChoice]);
   const zoneNow = project.servicesZones?.find((z) => z.hallId === hall.id);
 
-  const eq = hallEquipment(project, hall.id);
-  const rows = eq.filter((e) => {
-    const it = findCatalogItem(e.catalogId);
-    if (filter !== 'all' && it?.category !== filter) return false;
-    if (query && !`${e.tag} ${it?.name ?? ''}`.toLowerCase().includes(query.toLowerCase())) return false;
-    return true;
-  });
-  const cats = [...new Set(eq.map((e) => findCatalogItem(e.catalogId)?.category ?? 'other'))];
-  const selected = eq.filter((e) => selection.includes(e.id));
+  const eq = useMemo(() => hallEquipment(project, hall.id), [project, hall.id]);
+  const rows = useMemo(() => {
+    const q = query.toLowerCase();
+    return eq.filter((e) => {
+      const it = findCatalogItem(e.catalogId);
+      if (filter !== 'all' && it?.category !== filter) return false;
+      if (q && !`${e.tag} ${it?.name ?? ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [eq, filter, query, libraryVersion]);
+  const cats = useMemo(() => [...new Set(eq.map((e) => findCatalogItem(e.catalogId)?.category ?? 'other'))], [eq, libraryVersion]);
+  const selected = useMemo(() => {
+    if (!selection.length) return [];
+    const selSet = new Set(selection);
+    return eq.filter((e) => selSet.has(e.id));
+  }, [eq, selection]);
   const single = selected.length === 1 ? selected[0] : null;
   const singleItem = single ? findCatalogItem(single.catalogId) : undefined;
 
@@ -520,22 +536,19 @@ export function LayoutPanel() {
     const id = ++genJob.current;
     const t0 = performance.now();
     let w: Worker | null = null;
-    let tick: number | undefined;
     const stop = () => {
-      if (tick !== undefined) { window.clearInterval(tick); tick = undefined; }
       w?.terminate(); w = null;
       if (genJob.current === id) { genJob.current++; setGen(null); genStop.current = null; }
     };
     try {
       w = new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
-      tick = window.setInterval(() => setGen({ ms: performance.now() - t0 }), 250);
       genStop.current = stop;
-      setGen({ ms: 0 });
+      setGen({ startedAt: t0 });
       const fail = (msg: string) => { if (genJob.current !== id) return; stop(); notify(t('layout.gen.failed', { msg: msg || 'Layout worker failed' }), 'error'); };
       w.onmessage = (ev: MessageEvent<LayoutWorkerResponse>) => {
         const m = ev.data;
         if (m.id !== id || genJob.current !== id) return;
-        if (m.type === 'progress') { setGen({ ms: m.ms }); return; }
+        if (m.type === 'progress') return;
         stop();
         if (m.type === 'error') { notify(t('layout.gen.failed', { msg: m.message }), 'error'); return; }
         // the result replaces the whole project: never apply it over edits made while the worker ran
@@ -917,7 +930,7 @@ export function LayoutPanel() {
                 <span className="hint section-action-context">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
                 {gen ? (
                   <span className="row" style={{ gap: 6, alignItems: 'center' }} data-generate-running>
-                    <button className="btn workflow-primary" disabled><Icon name="refresh" size={14} />{t('layout.gen.running', { hall: hall.name, s: (gen.ms / 1000).toFixed(1) })}</button>
+                    <button className="btn workflow-primary" disabled><Icon name="refresh" size={14} /><GenElapsedLabel startedAt={gen.startedAt} hallName={hall.name} t={t} /></button>
                     <button className="btn sm" onClick={cancelGenerate} data-generate-cancel>{t('layout.gen.cancel')}</button>
                   </span>
                 ) : (
