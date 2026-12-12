@@ -145,7 +145,21 @@ describe('LLM settings and status', () => {
     expect(endpointLocality('http://[fe90::1]/v1')).toBe('lan');
     expect(endpointLocality('http://[::ffff:127.0.0.1]/v1')).toBe('loopback');
     expect(endpointLocality('http://[::ffff:192.168.1.20]/v1')).toBe('lan');
+    expect(endpointLocality('http://169.254.169.254/latest/meta-data')).toBe('invalid');
+    expect(endpointLocality('http://metadata.google.internal/computeMetadata/v1')).toBe('invalid');
+    expect(endpointLocality('http://0.0.0.0:8000/v1')).toBe('invalid');
+    expect(endpointLocality('http://[::]:8000/v1')).toBe('invalid');
+    expect(endpointLocality('http://[fd00:ec2::254]/v1')).toBe('invalid');
     expect(endpointLocality(undefined)).toBe('invalid');
+  });
+
+  it('rejects cloud metadata and unspecified endpoints in /api/llm/test and /api/llm/settings', async () => {
+    for (const url of ['http://169.254.169.254/v1', 'http://metadata.google.internal/v1', 'http://0.0.0.0:8000/v1']) {
+      const testRes = await app.inject({ method: 'POST', url: '/api/llm/test', payload: { baseUrl: url, model: 'x' } });
+      expect(testRes.statusCode).toBe(400);
+      const putRes = await app.inject({ method: 'PUT', url: '/api/llm/settings', payload: { baseUrl: url } });
+      expect(putRes.statusCode).toBe(400);
+    }
   });
 });
 

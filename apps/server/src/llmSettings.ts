@@ -41,6 +41,18 @@ function ipOrHost(host: string): string {
   return address.startsWith('::ffff:') && isIP(address.slice(7)) === 4 ? address.slice(7) : address;
 }
 
+const METADATA_HOSTS = new Set(['metadata.google.internal', 'metadata.goog', 'metadata.azure.com', 'instance-data', 'metadata']);
+
+export function isBlockedHost(host: string): boolean {
+  const address = ipOrHost(host);
+  if (!address || address === '0.0.0.0' || address === '::' || address === '0:0:0:0:0:0:0:0') return true;
+  if (METADATA_HOSTS.has(address) || address.endsWith('.metadata.google.internal')) return true;
+  const version = isIP(address);
+  if (version === 4 && address.startsWith('169.254.')) return true;
+  if (version === 6 && address === 'fd00:ec2::254') return true;
+  return false;
+}
+
 export function isLoopbackHost(host: string): boolean {
   const address = ipOrHost(host);
   return address === 'localhost' || address === '::1' || (isIP(address) === 4 && address.startsWith('127.'));
@@ -54,9 +66,10 @@ export function endpointLocality(baseUrl: string | undefined): Locality {
   } catch {
     return 'invalid';
   }
-  if (isLoopbackHost(host) || host === '0.0.0.0') return 'loopback';
+  if (isBlockedHost(host)) return 'invalid';
+  if (isLoopbackHost(host)) return 'loopback';
   const version = isIP(host);
-  if (version === 4) return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(host) ? 'lan' : 'remote';
+  if (version === 4) return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ? 'lan' : 'remote';
   if (version === 6) return /^(f[cd]|fe[89ab])/.test(host) ? 'lan' : 'remote';
   return !host.includes('.') || /\.(local|lan|internal)$/.test(host) ? 'lan' : 'remote';
 }
@@ -86,7 +99,10 @@ function resolveSettings(file: SettingsFile, env: LlmConfig) {
 }
 
 export function endpointError(cfg: LlmConfig, env: LlmConfig): string | undefined {
-  if (!cfg.baseUrl || endpointLocality(cfg.baseUrl) !== 'remote') return undefined;
+  if (!cfg.baseUrl) return undefined;
+  const locality = endpointLocality(cfg.baseUrl);
+  if (locality === 'invalid') return 'Endpoint address is not allowed';
+  if (locality !== 'remote') return undefined;
   if (!cfg.baseUrl.startsWith('https://')) return 'External model endpoints require HTTPS';
   if (cfg.baseUrl !== env.baseUrl && process.env.LLM_ALLOW_REMOTE !== '1') {
     return 'External model endpoints are disabled. Set LLM_ALLOW_REMOTE=1 on the AIDC server to enable them.';

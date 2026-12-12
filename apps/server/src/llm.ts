@@ -1,12 +1,14 @@
 // The server owns the model connection. Chat binds to the active connection; the
 // settings test uses the draft connection and a fixed prompt with no project data.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import {
   ASSISTANT_LIMITS, buildAssistantPrompt, offlineAnswer, validateCitations, type AssistantPrompt, type AssistantRequest, type Locale,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
-import { isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
+import { endpointLocality, isBlockedHost, isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
 import { acquireMutex } from './versions.ts';
 
 export { endpointLocality, llmConfigFromEnv } from './llmSettings.ts';
@@ -48,15 +50,63 @@ interface ProbeResult {
   error?: string;
 }
 
+const MAX_JSON_RESPONSE_BYTES = 256 * 1024;
+const MAX_SSE_BUFFER_CHARS = 256 * 1024;
+const MAX_COMPLETION_CHARS = 1024 * 1024;
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) {
+        text += decoder.decode();
+        break;
+      }
+      total += part.value.byteLength;
+      if (total > maxBytes) throw new Error(`Model response exceeded ${maxBytes} bytes`);
+      text += decoder.decode(part.value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return text;
+}
+
+async function verifyEndpointAddress(baseUrl: string): Promise<void> {
+  const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (isBlockedHost(host)) throw new Error('Endpoint address is not allowed');
+  if (isIP(host)) return;
+  const locality = endpointLocality(baseUrl);
+  let records: { address: string }[];
+  try {
+    records = await lookup(host, { all: true });
+  } catch {
+    return; // let fetch report connection/DNS errors (and keep offline mocked fetch working)
+  }
+  for (const { address } of records) {
+    if (isBlockedHost(address)) throw new Error('Endpoint resolved to a blocked address');
+    if (locality === 'lan' && process.env.LLM_ALLOW_REMOTE !== '1') {
+      const resolvedLocality = endpointLocality(`http://${isIP(address) === 6 ? `[${address}]` : address}`);
+      if (resolvedLocality === 'remote') throw new Error('LAN endpoint hostname resolved to a public address');
+    }
+  }
+}
+
 async function probeModels(cfg: LlmConfig): Promise<ProbeResult> {
   if (!cfg.baseUrl) return { ok: false, models: [], error: 'No model endpoint configured' };
   try {
+    await verifyEndpointAddress(cfg.baseUrl);
     const res = await fetch(`${cfg.baseUrl}/models`, { headers: authHeaders(cfg), redirect: 'error', signal: AbortSignal.timeout(LLM_PROBE_TIMEOUT_MS) });
     if (!res.ok) {
       await res.body?.cancel();
       return { ok: false, models: [], error: `HTTP ${res.status}` };
     }
-    const body = (await res.json()) as { data?: { id?: unknown; max_model_len?: unknown }[] | null };
+    const body = JSON.parse(await readBoundedText(res, MAX_JSON_RESPONSE_BYTES)) as { data?: { id?: unknown; max_model_len?: unknown }[] | null };
     const models = (body.data ?? [])
       .filter((m) => typeof m?.id === 'string')
       .map((m) => ({ id: m.id as string, ...(typeof m.max_model_len === 'number' ? { maxModelLen: m.max_model_len } : {}) }));
@@ -134,6 +184,7 @@ function sendOffline(send: Send, parsed: AssistantRequest, reason: string) {
 
 async function startCompletion(cfg: LlmConfig, model: string, messages: AssistantPrompt['messages'], signal: AbortSignal): Promise<Response> {
   const baseUrl = cfg.baseUrl!;
+  await verifyEndpointAddress(baseUrl);
   // The public OpenAI API uses the newer completion budget and instruction role.
   // OpenAI-compatible local servers use the traditional request format.
   const openai = new URL(baseUrl).hostname === 'api.openai.com';
@@ -158,7 +209,7 @@ function safeModelError(cfg: LlmConfig, message: string) {
 
 async function completionHttpError(res: Response): Promise<string> {
   try {
-    const body = (await res.json()) as { error?: { message?: unknown } | string; message?: unknown };
+    const body = JSON.parse(await readBoundedText(res, MAX_JSON_RESPONSE_BYTES)) as { error?: { message?: unknown } | string; message?: unknown };
     const message = typeof body?.error === 'string' ? body.error : body?.error?.message ?? body?.message;
     if (typeof message === 'string' && message) return message;
   } catch {
@@ -205,6 +256,10 @@ async function readCompletion(res: Response, onDelta?: (piece: string) => void) 
     const choice = event?.choices?.[0];
     const piece = choice?.delta?.content;
     if (typeof piece === 'string' && piece) {
+      if (text.length + piece.length > MAX_COMPLETION_CHARS) {
+        error = 'Model response exceeded maximum length';
+        return;
+      }
       text += piece;
       onDelta?.(piece);
     }
@@ -220,6 +275,10 @@ async function readCompletion(res: Response, onDelta?: (piece: string) => void) 
         break;
       }
       buffer += decoder.decode(part.value, { stream: true });
+      if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+        error = 'Model stream event exceeded maximum size';
+        break;
+      }
       let boundary: number;
       while (!finished && !error && (boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
         handleEvent(buffer.slice(0, boundary));
