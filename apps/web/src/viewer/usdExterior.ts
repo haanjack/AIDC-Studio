@@ -33,6 +33,7 @@ export function loadUsdExterior(file: string): Promise<ModelPart[] | null> {
         };
         const timeout = setTimeout(() => finish(null), 30_000);
         worker.onerror = () => finish(null);
+        worker.onmessageerror = () => finish(null);
         worker.onmessage = ({ data }: MessageEvent<UsdMeshData[] | null>) => {
           if (!data?.length) return finish(null);
           const parts = data.map(({ positions, normals, indices, color, metalness, roughness, side }) => {

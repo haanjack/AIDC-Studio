@@ -92,7 +92,7 @@ function FixturePartBatch({strips,part}:{strips:LightStrip[];part:LuminairePart}
     strips.forEach((strip,i)=>mesh.setMatrixAt(i,lightMatrix(strip).scale(new THREE.Vector3(1/strip.len,1,1))));
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
   },[strips]);
-  return <instancedMesh ref={ref} name={`linear-luminaire-${part.component}`} args={[part.geometry,part.material,strips.length]} dispose={null}
+  return <instancedMesh ref={ref} name={`linear-luminaire-${part.component}`} args={[part.geometry,part.material,strips.length]}
     userData={{aidcLuminaire:part.geometry.userData.aidcLuminaire,fixtureIds:strips.map(s=>s.primId)}} castShadow={part.castShadow} receiveShadow raycast={()=>null}/>;
 }
 
@@ -217,6 +217,7 @@ export function HallShell({ hall, overlays, prims }: { hall: Hall; overlays: Vie
   );
 
   const wallMats = useMemo(() => {
+    if (!shell.walls.length) return [];
     const tex = wallTexture().clone();
     tex.needsUpdate = true;
     tex.repeat.set(1, 1);

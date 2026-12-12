@@ -29,11 +29,13 @@ export function ElectricalRoomEquipment({rooms,showLabels=true}:{rooms:Room[];sh
     {geometry.map(part=><mesh key={part.kind} geometry={part.geometry} receiveShadow={part.kind==='floor'} castShadow={!['floor','work','access','dc','A','B'].includes(part.kind)} raycast={()=>null}>
       <meshStandardMaterial color={ELECTRICAL_CABINET_COLORS[part.kind]} metalness={part.kind==='floor'?0:part.kind.startsWith('door-')?.5:.25} roughness={part.kind==='control'?.35:.65}/>
     </mesh>)}
-    {showLabels&&rooms.flatMap(room=>(room.groups??[]).map(group=>{
-      const members=room.units.filter(u=>u.groupId===group.id),height=Math.max(...members.map(u=>u.dims.h));
-      return <ElectricalRoomLabel key={group.id} position={[group.rect.x+group.rect.w/2,height+.14,-group.rect.y-group.rect.d/2]} accent={ELECTRICAL_CABINET_COLORS[room.side]} compact>
+    {showLabels&&rooms.flatMap(room=>(room.groups??[]).flatMap(group=>{
+      const members=room.units.filter(u=>u.groupId===group.id);
+      if(!members.length)return [];
+      const height=Math.max(...members.map(u=>u.dims.h));
+      return [<ElectricalRoomLabel key={group.id} position={[group.rect.x+group.rect.w/2,height+.14,-group.rect.y-group.rect.d/2]} accent={ELECTRICAL_CABINET_COLORS[room.side]} compact>
         {group.kind==='switchboard'?`SWBD ${room.side}-${group.index}`:t('power.room.group',{side:room.side,index:group.index,batteries:members.filter(u=>u.kind==='battery').length})}
-      </ElectricalRoomLabel>;
+      </ElectricalRoomLabel>];
     }))}
   </group>;
 }

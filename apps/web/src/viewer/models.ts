@@ -158,9 +158,10 @@ function rackModel(item: CatalogItem,rackMap?:RackSlotMap): EquipmentModel {
 function mechModel(item: CatalogItem): EquipmentModel {
   const { w, d, h } = item.dims;
   const kind = item.category === 'cdu' ? 'cdu' : item.category === 'crah' || item.category === 'fan-wall' ? 'crah' : 'power';
-  const tex = mechFrontTexture(kind, w / h);
+  const aspect = Math.max(0.25, Math.min(4, Number.isFinite(w / h) && w / h > 0 ? w / h : 1));
+  const tex = mechFrontTexture(kind, aspect);
   const side = mat('mech-side', () => new THREE.MeshStandardMaterial({ map: sidePanelTexture(true), roughness: 0.45, metalness: 0.2 }));
-  const frontMat = mat(`mech-front-${kind}-${(w / h).toFixed(2)}`, () =>
+  const frontMat = mat(`mech-front-${kind}-${aspect.toFixed(2)}`, () =>
     new THREE.MeshStandardMaterial({ map: tex.map, emissiveMap: tex.emissive, emissive: 0xffffff, emissiveIntensity: 1.0, roughness: 0.45, metalness: 0.2 }),
   );
   const top =

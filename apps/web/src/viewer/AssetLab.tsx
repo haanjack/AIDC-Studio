@@ -36,9 +36,22 @@ function LabCamera({ view, viewpoints,pose, enabled = true }: { view: ReviewView
   return <OrbitControls ref={controls} makeDefault enabled={enabled} minDistance={.05} maxDistance={15} maxPolarAngle={Math.PI * .49} />;
 }
 
-function Environment({ onStats }: { onStats: (fps: number, triangles: number) => void }) {
+function Environment({ onStats, shadows }: { onStats: (fps: number, triangles: number) => void; shadows: number }) {
   const { gl, scene } = useThree();
   const elapsed = useRef(0), frames = useRef(0);
+  const lightRef = useRef<THREE.DirectionalLight>(null);
+  const [contextEpoch, setContextEpoch] = useState(0);
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const onLost = (e: Event) => { e.preventDefault(); };
+    const onRestored = () => setContextEpoch((n) => n + 1);
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+    };
+  }, [gl]);
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl), room = new RoomEnvironment();
     const target = pmrem.fromScene(room, .04);
@@ -47,10 +60,17 @@ function Environment({ onStats }: { onStats: (fps: number, triangles: number) =>
     gl.info.autoReset = false;
     RectAreaLightUniformsLib.init();
     return () => { scene.environment = null; target.dispose(); room.dispose(); pmrem.dispose(); };
-  }, [gl, scene]);
+  }, [gl, scene, contextEpoch]);
+  useEffect(() => {
+    const l = lightRef.current;
+    if (!l) return;
+    if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; }
+    l.shadow.mapSize.set(shadows || 512, shadows || 512);
+    l.shadow.needsUpdate = true;
+  }, [shadows, contextEpoch]);
   useFrame(() => gl.info.reset(), -1);
   useFrame((_, delta) => { elapsed.current += delta; frames.current++; if (elapsed.current >= 1) { onStats(frames.current / elapsed.current, gl.info.render.triangles); elapsed.current = 0; frames.current = 0; } }, 2);
-  return null;
+  return <directionalLight ref={lightRef} position={[-3, 6, -4]} intensity={2} castShadow shadow-mapSize={[shadows || 512, shadows || 512]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.008} />;
 }
 
 function download(blob: Blob, name: string) {
@@ -137,10 +157,9 @@ function AssetLab() {
         gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', alpha: false }}
         camera={{ position: views.aisle.position, fov: 46, near: .02, far: 80 }}>
         <color attach="background" args={['#202831']} />
-        <Environment onStats={(fps, triangles) => setStats({ fps, triangles })} />
+        <Environment onStats={(fps, triangles) => setStats({ fps, triangles })} shadows={options.shadows} />
         {options.adaptive && <PerformanceMonitor onDecline={() => setDpr(d => Math.max(.5, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <hemisphereLight args={['#dce8f5', '#303335', .65]} />
-        <directionalLight position={[-3, 6, -4]} intensity={2} castShadow shadow-mapSize={[options.shadows || 512, options.shadows || 512]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.008} />
         <group ref={root}><ReferenceAisle detailed={options.detailed} cooling={referenceCooling}/></group>
         <LabCamera view={view} viewpoints={viewpoints} pose={pose} enabled={!busy} />
         {fxLevel < 2 ? <PostFX detailed={options.detailed} ao={options.ao && fxLevel === 0} aoHalfRes={!options.detailed} onBlackFrame={() => setFxLevel(level => Math.min(2, level + 1))} /> : <PlainRender />}

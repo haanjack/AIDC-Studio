@@ -65,7 +65,9 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
   const t = useT();
   const detailed = useDetailedGraphics();
   const parametricDetail = item.asset?.parametricDetail;
-  const serviceKind = detailed||item.category==='cdu' ? serviceAssetKind(item.category) : null;
+  const serviceKind = (detailed || item.category === 'cdu') && item.dims.w > 0.15 && item.dims.d > 0.15 && item.dims.h > 0.15
+    ? serviceAssetKind(item.category)
+    : null;
   const fallback=useMemo<EquipmentModel>(()=>{
     if(compact){
       const {w,d,h}=item.dims,geometry=new THREE.BoxGeometry(w,h,d).translate(0,h/2,0);
@@ -73,40 +75,47 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
       return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
     }
     if (parametricDetail === 'orw-frame') return wideRackFrame(item.dims,false);
-    return detail&&rackMap?rackDetailModel(item,rackMap,findCatalogItem,detailed&&!parametricDetail,palette,blanking):serviceKind?serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose):proceduralModel(item,rackMap);
+    if (detail && rackMap) return rackDetailModel(item,rackMap,findCatalogItem,detailed&&!parametricDetail,palette,blanking);
+    if (serviceKind) {
+      try { return serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose); }
+      catch { /* slim/custom service dimensions fall back to procedural box */ }
+    }
+    return proceduralModel(item,rackMap);
   },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail,directHose]);
-  const [model, setModel] = useState<EquipmentModel>(fallback);
+  const referenceExterior = reference?.glb;
+  const usdFile = reference?.nearUsd;
+  // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
+  // a regenerate or a project switch that keeps this catalog item), not only at mount (backlog T2 #9)
+  const preferLod1 = referenceExterior ? instances.length > 8 : !detailed && instances.length > LOD1_MIN_INSTANCES;
+  const glbUrl = useMemo(() => {
+    const refItem = referenceExterior ? { ...item, asset: { glb: referenceExterior } } : undefined;
+    const source = refItem ?? item;
+    return compact || (!refItem && (serviceKind || detail)) ? undefined
+      : modelUrl(source, preferLod1) ?? modelUrl(source, false);
+  }, [item, referenceExterior, compact, serviceKind, detail, preferLod1]);
+  const [glb, setGlb] = useState<{ url: string; model: EquipmentModel } | null>(null);
+  const model = glbUrl && glb?.url === glbUrl ? glb.model : fallback;
   // Captions wait for the font without rebuilding the rack: two extra parts, appended to whichever model is shown.
   const labelFont = useRackLabelFont();
   const shownParts = useCaptionedParts(model, labelFont);
-  const referenceExterior = reference?.glb;
-  const usdFile = reference?.nearUsd;
   const clickTimer=useRef<number|null>(null);
   const cancelClick=()=>{if(clickTimer.current!==null){window.clearTimeout(clickTimer.current);clickTimer.current=null;}};
   useEffect(()=>()=>cancelClick(),[]);
 
-  // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
-  // a regenerate or a project switch that keeps this catalog item), not only at mount (backlog T2 #9)
-  const preferLod1 = referenceExterior ? instances.length > 8 : !detailed && instances.length > LOD1_MIN_INSTANCES;
   useEffect(() => {
+    if (!glbUrl) return;
     let alive = true;
-    const reference = referenceExterior ? { ...item, asset: { glb: referenceExterior } } : undefined;
-    const source = reference ?? item;
-    const url = compact || (!reference && (serviceKind || detail)) ? undefined
-      : modelUrl(source, preferLod1) ?? modelUrl(source, false);
-    setModel(fallback);
-    if (!url) {
-      return;
-    }
+    const refItem = referenceExterior ? { ...item, asset: { glb: referenceExterior } } : undefined;
+    const source = refItem ?? item;
     viewerStatus.glbPending++;
     (async () => {
-      let g = await fetchGltf(url);
+      let g = await fetchGltf(glbUrl);
       if (!g && preferLod1) {
         const u0 = modelUrl(source, false);
         if (u0) g = await fetchGltf(u0);
       }
       if (alive && g) {
-        setModel(modelFromGltf(g, item, !!usdFile));
+        setGlb({ url: glbUrl, model: modelFromGltf(g, item, !!usdFile) });
         viewerStatus.glbLoaded++;
       }
     })().finally(() => {
@@ -116,14 +125,14 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, preferLod1,detail,fallback,serviceKind,compact,referenceExterior,usdFile]);
+  }, [glbUrl, item.id, preferLod1, referenceExterior, usdFile]);
   useEffect(()=>()=>disposeProcedural(fallback,detail),[fallback,detail]);
   useEffect(() => {
-    if (model === fallback || model.source !== 'glb') return;
+    if (!glb) return;
     return () => {
-      for (const part of model.parts) part.geometry.dispose();
+      for (const part of glb.model.parts) part.geometry.dispose();
     };
-  }, [model, fallback]);
+  }, [glb]);
 
   const [usd, setUsd] = useState<{ file: string; parts: EquipmentModel['parts'] }>();
   const nearby = instances.some(instance => near.has(instance.id));

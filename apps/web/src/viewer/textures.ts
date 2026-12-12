@@ -405,10 +405,11 @@ export function sidePanelTexture(light = false): THREE.CanvasTexture {
 
 /** Light-colored mechanical cabinet fronts (CDU, CRAH, power). */
 export function mechFrontTexture(kind: 'cdu' | 'crah' | 'power', aspect: number): FaceTextures {
-  const key = `mech-${kind}-${aspect.toFixed(2)}`;
+  const clamped = Math.max(0.25, Math.min(4, Number.isFinite(aspect) && aspect > 0 ? aspect : 1));
+  const key = `mech-${kind}-${clamped.toFixed(2)}`;
   const map = cached(key, () => {
     const W = kind === 'crah' ? 512 : 256;
-    const H = Math.round(W / aspect);
+    const H = Math.max(32, Math.min(1024, Math.round(W / clamped)));
     const [c, g] = makeCanvas(W, H);
     const [ec, e] = makeCanvas(W, H);
     e.fillStyle = '#000';

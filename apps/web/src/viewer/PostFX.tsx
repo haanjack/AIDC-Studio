@@ -78,7 +78,15 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
     composer.setSize(size.width, size.height);
   }, [composer, size.width, size.height, dpr]);
 
-  useEffect(() => () => composer.dispose(), [composer]);
+  useEffect(() => () => {
+    // N8AOPostPass does not override Pass.prototype.dispose(), so its 6 FullScreenTriangle quads leak geometry & shader materials unless disposed here.
+    const quadKeys = ['copyQuad', 'accumulationQuad', 'depthDownsampleQuad', 'effectShaderQuad', 'poissonBlurQuad', 'effectCompositerQuad'] as const;
+    for (const pass of composer.passes) {
+      const rec = pass as unknown as Record<string, { dispose?: () => void } | undefined>;
+      for (const k of quadKeys) rec[k]?.dispose?.();
+    }
+    composer.dispose();
+  }, [composer]);
 
   // black-frame self check: async readback (PBO + fence sync) of one row, twice per composer lifetime
   const frame = useRef(0);

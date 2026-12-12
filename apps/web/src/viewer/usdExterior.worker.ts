@@ -22,28 +22,38 @@ worker.onmessage = async ({ data: url }) => {
     const scene = new USDLoader().parse(bytes);
     scene.updateMatrixWorld(true);
     const parts: UsdMeshData[] = [];
-    const transfer: ArrayBuffer[] = [];
+    const transfer = new Set<ArrayBuffer>();
     scene.traverseVisible(object => {
       const mesh = object as Mesh;
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
       const material = mesh.material as MeshStandardMaterial;
       if (!material.isMeshStandardMaterial) return;
-      const geometry = mesh.geometry.applyMatrix4(mesh.matrixWorld);
-      if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-      const positions = geometry.getAttribute('position').array as UsdMeshData['positions'];
-      const normals = geometry.getAttribute('normal').array as UsdMeshData['normals'];
-      const indices = geometry.index?.array as UsdMeshData['indices'];
-      // The crate writes PreviewSurface factors in linear space, just like the matching GLB.
-      // USDLoader decodes the authored constants as sRGB, so restore the linear values.
-      const { r, g, b } = material.color.clone().convertLinearToSRGB();
-      parts.push({
-        positions, normals, indices, color: [r, g, b],
-        roughness: material.roughness, metalness: material.metalness, side: material.side,
-      });
-      transfer.push(positions.buffer, normals.buffer);
-      if (indices) transfer.push(indices.buffer);
+      if (!mesh.geometry?.getAttribute('position')) return;
+      const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      try {
+        if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
+        const posAttr = geometry.getAttribute('position');
+        const normAttr = geometry.getAttribute('normal');
+        if (!posAttr || !normAttr) return;
+        const positions = new Float32Array(posAttr.array) as UsdMeshData['positions'];
+        const normals = new Float32Array(normAttr.array) as UsdMeshData['normals'];
+        const rawIdx = geometry.index?.array;
+        const indices = rawIdx ? (rawIdx instanceof Uint32Array ? new Uint32Array(rawIdx) : new Uint16Array(rawIdx)) as UsdMeshData['indices'] : undefined;
+        // The crate writes PreviewSurface factors in linear space, just like the matching GLB.
+        // USDLoader decodes the authored constants as sRGB, so restore the linear values.
+        const { r, g, b } = material.color.clone().convertLinearToSRGB();
+        parts.push({
+          positions, normals, indices, color: [r, g, b],
+          roughness: material.roughness, metalness: material.metalness, side: material.side,
+        });
+        transfer.add(positions.buffer);
+        transfer.add(normals.buffer);
+        if (indices) transfer.add(indices.buffer);
+      } finally {
+        geometry.dispose();
+      }
     });
-    worker.postMessage(parts.length ? parts : null, transfer);
+    worker.postMessage(parts.length ? parts : null, [...transfer]);
   } catch {
     worker.postMessage(null);
   }
