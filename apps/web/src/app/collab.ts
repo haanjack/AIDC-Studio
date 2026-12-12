@@ -337,6 +337,13 @@ export function startCollab(): void {
 
   session.requestSecret = () => window.prompt(t('shell.collab.secretPrompt'))?.trim() || null;
 
+  storeHooks.isReadOnly = () => {
+    const app = useApp.getState();
+    if (!app.serverOnline || app.saveOrigin.pendingCreation) return false;
+    const c = useCollab.getState();
+    return !!c.lock && !c.mine;
+  };
+
   storeHooks.beforeEdit = () => {
     const app = useApp.getState();
     if (!app.serverOnline || app.saveOrigin.pendingCreation) return true;

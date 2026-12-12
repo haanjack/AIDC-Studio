@@ -287,7 +287,7 @@ export function App() {
           <span className="dot" />{t(`shell.topbar.${pillLabel}`)}
         </span>
         <button type="button" className="btn sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
-          disabled={s.projectLoading !== null} aria-label={t('settings.action.save')}
+          disabled={s.projectLoading !== null || (readOnly && !s.saveOrigin.pendingCreation)} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <button type="button" className="btn ghost sm topbar-undo" data-menu-undo aria-label={t('settings.action.undo')} aria-disabled={readOnly || !s.past.length} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} onClick={() => { if (!readOnly && s.past.length) s.undo(); }}><Icon name="undo" size={15} /></button>
         <button type="button" className="btn ghost sm topbar-redo" data-menu-redo aria-label={t('settings.action.redo')} aria-disabled={readOnly || !s.future.length} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} onClick={() => { if (!readOnly && s.future.length) s.redo(); }}><Icon name="redo" size={15} /></button>

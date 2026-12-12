@@ -404,6 +404,14 @@ async function serverFeatures() {
   };
 }
 
+let baselineTimer: number | null = null;
+function startBaselinePolling() {
+  if (typeof window === 'undefined' || baselineTimer !== null) return;
+  baselineTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') refreshBenchmarkBaseline();
+  }, 15_000);
+}
+
 let reconnecting: Promise<boolean> | undefined;
 function reconnectServer(): Promise<boolean> {
   if (useApp.getState().serverOnline) return Promise.resolve(true);
@@ -411,7 +419,9 @@ function reconnectServer(): Promise<boolean> {
     if (!await api.health()) return false;
     useApp.setState({ ...await serverFeatures(), serverOnline: true });
     void useApp.getState().refreshProjects();
+    void useApp.getState().loadLibrary();
     refreshBenchmarkBaseline();
+    startBaselinePolling();
     return true;
   })().finally(() => { reconnecting = undefined; });
   return reconnecting;
@@ -472,7 +482,7 @@ function defaultThermalOptions(project: Project, hallId: string): ThermalOptions
  * T8 collaboration hooks (set by app/collab.ts; no import cycle): `beforeEdit` returns false to block update/undo/redo
  * while another person holds the project lock; `onSaveError` returns true when it handled a save failure (412 / 423).
  */
-export const storeHooks: { beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string) => boolean } = {};
+export const storeHooks: { isReadOnly?: () => boolean; beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string) => boolean } = {};
 
 const initial = createReferenceProject().project;
 activateCatalog(initial);
@@ -607,9 +617,7 @@ export const useApp = create<AppState>((set, get) => ({
     set({ serverOnline: online });
     if (online) {
       refreshBenchmarkBaseline();
-      if (typeof window !== 'undefined') window.setInterval(() => {
-        if (document.visibilityState === 'visible') refreshBenchmarkBaseline();
-      }, 15_000);
+      startBaselinePolling();
       set(await serverFeatures());
     }
     // The start screen is laid out by what there is to reopen, so the first list is part of starting up. It is read in
@@ -814,6 +822,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   undo() {
     if(get().projectLoading)return;
+    if (get().previewProject) { get().notify(tUi('layout.review.previewReadOnly'), 'info'); return; }
     const { past, project, future } = get();
     if (!past.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
@@ -827,6 +836,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   redo() {
     if(get().projectLoading)return;
+    if (get().previewProject) { get().notify(tUi('layout.review.previewReadOnly'), 'info'); return; }
     const { past, project, future } = get();
     if (!future.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
@@ -847,15 +857,17 @@ export const useApp = create<AppState>((set, get) => ({
         const task=new Worker(new URL('../workers/analysis.worker.ts',import.meta.url),{type:'module'});
         analysisWorker=task;
         const current=()=>revision===analysisRevision&&get().project===project;
+        const fail=(msg:string)=>{if(current()){task.terminate();analysisWorker=null;set({analysisError:msg||'Analysis worker failed',analysisPending:false});}};
         task.onmessage=event=>{
           const result=event.data;
           if(!current()||result.projectId!==project.id||result.revision!==revision)return;
           task.terminate();analysisWorker=null;
           set({analysis:result.analysis??null,analysisError:result.error??null,analysisMs:result.elapsedMs??0,analysisPending:false});
         };
-        task.onerror=event=>{if(current()){task.terminate();analysisWorker=null;set({analysisError:event.message,analysisPending:false});}};
+        task.onerror=event=>fail(event.message||'Analysis worker failed');
+        task.onmessageerror=()=>fail('Analysis worker message could not be decoded');
         task.postMessage({project,library:libraryCache,revision,benchmarkBaseline:get().benchmarkBaseline});
-      } catch(error) {analysisWorker?.terminate();analysisWorker=null;set({analysisError:String(error),analysisPending:false});}
+      } catch(error) {analysisWorker?.terminate();analysisWorker=null;set({analysisError:String(error)||'Analysis worker failed',analysisPending:false});}
       return;
     }
     const t0 = performance.now();
@@ -881,6 +893,10 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
     if (mode !== 'manual' && (!get().dirty || (!publish && saveStatus === 'browser'))) return;
+    if (mode === 'manual' && !origin.pendingCreation && storeHooks.isReadOnly?.()) {
+      storeHooks.beforeEdit?.();
+      return;
+    }
     clearTimeout(saveTimer);
     const active: PendingProjectSave = {
       project: p, publish, origin, task: Promise.resolve(), draftQueue: Promise.resolve(),
@@ -1000,7 +1016,7 @@ export const useApp = create<AppState>((set, get) => ({
       view2d: { ...view, ...(saved?.view ?? { activeCutId: null, elevation: null }),
         activeCutId: activeCutId && view.cuts.some((cut) => cut.id === activeCutId && cut.hallId === hallId) ? activeCutId : null,
         frameRequest: null },
-      thermal: { ...state.thermal, completed: null, options: { ...state.thermal.options, hallId, region: undefined, cellSize: Math.max(0.2, state.thermal.options.cellSize), includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
+      thermal: { ...state.thermal, inputKey: null, completed: null, options: { ...state.thermal.options, hallId, region: undefined, cellSize: Math.max(0.2, state.thermal.options.cellSize), includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
     });
   },
   select(id, additive = false) {
@@ -1058,13 +1074,32 @@ export const useApp = create<AppState>((set, get) => ({
 
   startThermal() {
     const { project, thermal } = get();
-    const inputs = captureExperiment(project, thermal.options, libraryCache);
-    const inputKey = thermalContextKey(project, thermal.options, libraryCache);
+    worker?.terminate(); worker = null;
+    let inputs: ReturnType<typeof captureExperiment>;
+    let inputKey: string;
+    try {
+      inputs = captureExperiment(project, thermal.options, libraryCache);
+      inputKey = thermalContextKey(project, thermal.options, libraryCache);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      set({ thermal: { ...thermal, status: 'error', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: msg } });
+      get().notify(tUi('shell.toast.thermalError', { msg }), 'error');
+      return;
+    }
     const jobId = `th-${crypto.randomUUID()}`;
-    worker?.terminate();
-    {
-      worker = new Worker(new URL('../workers/thermal.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (ev: MessageEvent<ThermalWorkerResponse>) => {
+    let nextWorker: Worker;
+    try {
+      nextWorker = new Worker(new URL('../workers/thermal.worker.ts', import.meta.url), { type: 'module' });
+      worker = nextWorker;
+      const failWorker = (msg: string) => {
+        if (get().thermal.status !== 'running' || get().thermal.jobId !== jobId || get().thermal.inputKey !== inputKey) return;
+        const message = msg || 'Thermal worker failed';
+        set({ thermal: { ...get().thermal, status: 'error', error: message } });
+        get().notify(tUi('shell.toast.thermalError', { msg: message }), 'error');
+        if (worker === nextWorker) { worker.terminate(); worker = null; }
+        else nextWorker.terminate();
+      };
+      nextWorker.onmessage = (ev: MessageEvent<ThermalWorkerResponse>) => {
         const msg = ev.data;
         const t = get().thermal;
         if (msg.jobId !== t.jobId || t.status !== 'running' || t.inputKey !== inputKey) return;
@@ -1072,7 +1107,8 @@ export const useApp = create<AppState>((set, get) => ({
           const history = [...t.history, { step: msg.metrics.step, residual: msg.metrics.residual, maxInletC: msg.metrics.maxInletC }].slice(-400);
           set({ thermal: { ...t, metrics: msg.metrics, history, result: msg.snapshot ?? t.result } });
         } else if (msg.type === 'done') {
-          worker?.terminate(); worker = null;
+          if (worker === nextWorker) { worker.terminate(); worker = null; }
+          else nextWorker.terminate();
           if (canonicalJSON(msg.result.options) !== canonicalJSON(inputs.options)) {
             set({ thermal: { ...t, status: 'error', completed: null, result: null, metrics: null, error: 'Solver returned mismatched inputs.' } }); return;
           }
@@ -1081,24 +1117,30 @@ export const useApp = create<AppState>((set, get) => ({
           try {
             const hId = t.options.hallId ?? get().hallId;
             const res = msg.result;
-            if (hId && !res.options.region) get().update((d) => { d.thermalSnapshots = appendThermalSnapshot(d.thermalSnapshots, thermalSnapshotFromResult(d, hId, res, new Date().toISOString())); }, { history: false });
+            if (hId && !res.options.region && !get().previewProject && !storeHooks.isReadOnly?.()) {
+              get().update((d) => { d.thermalSnapshots = appendThermalSnapshot(d.thermalSnapshots, thermalSnapshotFromResult(d, hId, res, new Date().toISOString())); }, { history: false });
+            }
           } catch { /* snapshot is optional */ }
           get().notify(tUi('shell.toast.thermalDone', { c: msg.result.metrics.maxInletC.toFixed(1) }), 'ok');
         } else if (msg.type === 'error') {
-          worker?.terminate(); worker = null;
+          if (worker === nextWorker) { worker.terminate(); worker = null; }
+          else nextWorker.terminate();
           set({ thermal: { ...t, status: 'error', error: msg.message } });
           get().notify(tUi('shell.toast.thermalError', { msg: msg.message }), 'error');
         }
       };
-      worker.onerror = (ev) => {
-        if (get().thermal.status !== 'running' || get().thermal.jobId !== jobId || get().thermal.inputKey !== inputKey) return;
-        set({ thermal: { ...get().thermal, status: 'error', error: ev.message } });
-        worker?.terminate(); worker = null;
-      };
+      nextWorker.onerror = (ev) => failWorker(ev.message || 'Thermal worker failed');
+      nextWorker.onmessageerror = () => failWorker('Thermal worker message could not be decoded');
+      set({ thermal: { ...thermal, status: 'running', jobId, inputKey, completed: null, result: null, metrics: null, history: [], error: null } });
+      const req: ThermalWorkerRequest = { type: 'run', jobId, project: inputs.project, options: inputs.options, snapshotEvery: 25, library: inputs.library };
+      nextWorker.postMessage(req);
+    } catch (e) {
+      worker?.terminate(); worker = null;
+      const msg = e instanceof Error ? e.message : String(e);
+      set({ thermal: { ...thermal, status: 'error', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: msg } });
+      get().notify(tUi('shell.toast.thermalError', { msg }), 'error');
+      return;
     }
-    set({ thermal: { ...thermal, status: 'running', jobId, inputKey, completed: null, result: null, metrics: null, history: [], error: null } });
-    const req: ThermalWorkerRequest = { type: 'run', jobId, project: inputs.project, options: inputs.options, snapshotEvery: 25, library: inputs.library };
-    worker.postMessage(req);
     if (get().overlays.thermal.mode === 'off') get().setThermalOverlay({ mode: 'slice' });
   },
 
@@ -1225,8 +1267,8 @@ export const useApp = create<AppState>((set, get) => ({
         setLibraryCache(saved);
         safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
         safeLocal(() => localStorage.removeItem(LIBRARY_DIRTY_KEY), undefined);
-        set({ libraryDirty: false, libraryVersion: get().libraryVersion + 1 });
         activateCatalog(get().project);
+        set({ libraryDirty: false, libraryVersion: get().libraryVersion + 1 });
         get().runAnalysis();
         get().notify(tUi('shell.toast.librarySynced', { n: (saved.items ?? []).length }), 'ok');
         return;
@@ -1276,8 +1318,10 @@ export const useApp = create<AppState>((set, get) => ({
   },
   async resetProjectToTemplate(template) {
     // integration v2 2차: a template reset replaces and re-saves the project → blocked while someone else holds the edit lock (T8)
+    if (projectOpBusy || get().projectLoading) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return;
     const current = get().project;
+    projectOpBusy = true;
     try {
       let fresh: Project;
       if (get().serverOnline && get().projectAdmin) {
@@ -1295,9 +1339,15 @@ export const useApp = create<AppState>((set, get) => ({
       get().replaceProject(fresh, { saveOrigin: get().saveOrigin });
       await get().save();
       void get().refreshProjects();
-      get().notify(tUi('shell.toast.templateReset', { name: current.name, template: tUi(template === 'reference' ? 'shell.toast.tplHall' : 'shell.toast.tplHall') }), 'ok');
+      if (get().saveStatus === 'failed') {
+        get().notify(tUi('shell.toast.templateResetFailed', { msg: tUi('shell.topbar.saveFailed') }), 'error');
+      } else {
+        get().notify(tUi('shell.toast.templateReset', { name: current.name, template: tUi(template === 'reference' ? 'shell.toast.tplHall' : 'shell.toast.tplHall') }), 'ok');
+      }
     } catch (e) {
       get().notify(tUi('shell.toast.templateResetFailed', { msg: (e as Error).message }), 'error');
+    } finally {
+      projectOpBusy = false;
     }
   },
 
@@ -1337,7 +1387,7 @@ export const useApp = create<AppState>((set, get) => ({
     const ok = get().update((d) => { Object.assign(d, removeHallFromProject(d, id)); });
     if (!ok) return false;
     const th = get().thermal;
-    const resultGone = th.result?.options.hallId === id;
+    const resultGone = th0.result?.options.hallId === id;
     // backlog T3 (7): the removed hall's thermal result / scenarios travel with the undo snapshot instead of being lost
     const before = get().past[get().past.length - 1];
     if (before) {
@@ -1348,6 +1398,8 @@ export const useApp = create<AppState>((set, get) => ({
         metrics: resultGone ? th0.metrics : null,
         history: resultGone ? th0.history : [],
         status: resultGone ? th0.status : 'idle',
+        inputKey: resultGone ? th0.inputKey : null,
+        completed: resultGone ? th0.completed : null,
       });
     }
     hallThermalDrop.set(get().project, id);
@@ -1355,7 +1407,7 @@ export const useApp = create<AppState>((set, get) => ({
       thermal: {
         ...th,
         scenarios: th.scenarios.filter((sc) => sc.options.hallId !== id),
-        ...(resultGone ? { result: null, metrics: null, history: [], status: 'idle' as const } : {}),
+        ...(resultGone ? { result: null, metrics: null, history: [], status: 'idle' as const, inputKey: null, completed: null } : {}),
       },
     });
     const halls = get().project.halls;
@@ -1384,6 +1436,7 @@ export const useApp = create<AppState>((set, get) => ({
   async newProject({ name, template, gpuExampleId, gpuCount, preset, hallName }) {
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
+    if (projectOpBusy || get().projectLoading) return { ok: false, message: tUi('project.busy') };
     projectOpBusy = true;
     try {
       const created = await api.createProject({
@@ -1392,8 +1445,10 @@ export const useApp = create<AppState>((set, get) => ({
         ...(hallName !== undefined ? { hallName } : {}),
         ...(template === 'empty' && preset ? { preset } : {}),
       });
-      set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id,{name:created.name});
+      if (get().project.id === created.id) {
+        set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
+      }
       await get().refreshProjects();
       get().notify(tUi('project.toast.created', { name: created.name }), 'ok');
       return { ok: true, id: created.id };
@@ -1406,6 +1461,7 @@ export const useApp = create<AppState>((set, get) => ({
   async saveAsNewProject(o) {
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
+    if (projectOpBusy || get().projectLoading) return { ok: false, message: tUi('project.busy') };
     projectOpBusy = true;
     try {
       // overrides go into a clone only: the open project (and its server file) keep their values
@@ -1416,10 +1472,12 @@ export const useApp = create<AppState>((set, get) => ({
       if (o.siteName !== undefined) body.site.name = o.siteName;
       if (o.siteLocation !== undefined) body.site.location = o.siteLocation;
       const created = await api.createProject(body);
-      set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
       await get().openProject(created.id,{name:created.name});
-      await get().refreshProjects();
       const opened=get().project.id===created.id;
+      if (opened) {
+        set({page:'layout',panelWide:true,selection:[],previewProject:null,previewAnalysis:null});
+      }
+      await get().refreshProjects();
       get().notify(tUi(opened?'project.toast.copyOpened':'project.toast.copySaved',{name:created.name}),opened?'ok':'info');
       return { ok: true, id: created.id };
     } catch (e) {
@@ -1431,6 +1489,7 @@ export const useApp = create<AppState>((set, get) => ({
   async deleteProject(id) {
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
+    if (projectOpBusy || get().projectLoading) return { ok: false, message: tUi('project.busy') };
     projectOpBusy = true;
     try {
       const isCurrent = id === get().project.id;
@@ -1466,6 +1525,7 @@ export const useApp = create<AppState>((set, get) => ({
   async restoreProject(entry) {
     const blocked = projectAdminBlocked(get);
     if (blocked) return blocked;
+    if (projectOpBusy || get().projectLoading) return { ok: false, message: tUi('project.busy') };
     projectOpBusy = true;
     try {
       const r = await api.restoreTrash(entry);
@@ -1543,7 +1603,13 @@ export const useApp = create<AppState>((set, get) => ({
 useApp.subscribe((state, previous) => {
   const thermal = state.thermal;
   if (!thermal.inputKey || (state.project === previous.project && thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
-  if (thermalContextKey(state.project, thermal.options, libraryCache) === thermal.inputKey) return;
+  let same = false;
+  try {
+    same = thermalContextKey(state.project, thermal.options, libraryCache) === thermal.inputKey;
+  } catch {
+    same = false;
+  }
+  if (same) return;
   worker?.terminate(); worker = null;
   useApp.setState({ thermal: { ...thermal, status: 'idle', jobId: null, inputKey: null, completed: null, result: null, metrics: null, history: [], error: null } });
 });

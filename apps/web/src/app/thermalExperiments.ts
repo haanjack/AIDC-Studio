@@ -49,7 +49,13 @@ export const useThermalExperiments = create<ExperimentState>((set, get) => ({
 useApp.subscribe((state, previous) => {
   const current = useThermalExperiments.getState(), session = current.session;
   if (!session || session.stale || (state.project === previous.project && state.thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
-  if (thermalContextKey(state.project, state.thermal.options, libraryCache) !== session.contextKey) {
+  let same = false;
+  try {
+    same = thermalContextKey(state.project, state.thermal.options, libraryCache) === session.contextKey;
+  } catch {
+    same = false;
+  }
+  if (!same) {
     session.invalidate();
     useThermalExperiments.setState({ activeKind: null, revision: current.revision + 1 });
   }

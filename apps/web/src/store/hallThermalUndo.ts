@@ -9,6 +9,8 @@ export interface ThermalLike<S extends { id: string; options: { hallId?: string 
   metrics: M | null;
   history: H[];
   status: string;
+  inputKey?: string | null;
+  completed?: unknown;
 }
 
 export interface HallThermalStash {
@@ -18,6 +20,8 @@ export interface HallThermalStash {
   metrics: unknown;
   history: unknown[];
   status: string;
+  inputKey?: string | null;
+  completed?: unknown;
 }
 
 export const hallThermalRestore = new WeakMap<Project, HallThermalStash>();
@@ -30,12 +34,29 @@ export function withHallThermal<T extends ThermalLike<{ id: string; options: { h
     const ids = new Set(th.scenarios.map((sc) => sc.id));
     const scenarios = [...th.scenarios, ...back.scenarios.filter((sc) => !ids.has(sc.id))];
     const result = th.result ?? back.result;
-    return { ...th, scenarios, ...(th.result || !back.result ? {} : { result, metrics: back.metrics, history: back.history, status: back.status } as unknown as Partial<T>) };
+    return {
+      ...th,
+      scenarios,
+      ...(th.result || !back.result
+        ? {}
+        : {
+          result,
+          metrics: back.metrics,
+          history: back.history,
+          status: back.status,
+          ...(back.inputKey !== undefined ? { inputKey: back.inputKey } : {}),
+          ...(back.completed !== undefined ? { completed: back.completed } : {}),
+        } as unknown as Partial<T>),
+    };
   }
   const drop = hallThermalDrop.get(project);
   if (drop) {
     const resultGone = th.result?.options.hallId === drop;
-    return { ...th, scenarios: th.scenarios.filter((sc) => sc.options.hallId !== drop), ...(resultGone ? { result: null, metrics: null, history: [], status: 'idle' } as unknown as Partial<T> : {}) };
+    return {
+      ...th,
+      scenarios: th.scenarios.filter((sc) => sc.options.hallId !== drop),
+      ...(resultGone ? { result: null, metrics: null, history: [], status: 'idle', inputKey: null, completed: null } as unknown as Partial<T> : {}),
+    };
   }
   return th;
 }
