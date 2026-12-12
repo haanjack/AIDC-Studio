@@ -6,36 +6,46 @@ import { replaceProject } from '../ui/IssueFixes.tsx';
 import type { MixedLayoutResponse } from '../workers/mixed-layout.worker.ts';
 
 export function MixedScalableUnitLayout({hallId}:{hallId:string}){
- const project=useApp(s=>s.project),update=useApp(s=>s.update),{t,num}=useI18n();
- const [state,setState]=useState<{source:Project;result?:Extract<MixedLayoutResponse,{result:unknown}>['result'];error?:string}|null>(null);
+ const project=useApp(s=>s.project),libraryVersion=useApp(s=>s.libraryVersion),update=useApp(s=>s.update),{t,num}=useI18n();
+ const [state,setState]=useState<{source:Project;hallId:string;libraryVersion:number;result?:Extract<MixedLayoutResponse,{result:unknown}>['result'];error?:string}|null>(null);
  const worker=useRef<Worker|null>(null);
- useEffect(()=>()=>{worker.current?.terminate();worker.current=null;},[project,hallId]);
- const current=state?.source===project?state:null;
+ useEffect(()=>{
+  setState(null);
+  return ()=>{worker.current?.terminate();worker.current=null;};
+ },[project,hallId,libraryVersion]);
+ const current=state?.source===project&&state.hallId===hallId&&state.libraryVersion===libraryVersion?state:null;
  const result=current?.result;
  const hall=result?.project.halls.find(h=>h.id===hallId);
  const errors=result?.analysis.issues.filter(issue=>issue.severity==='error')??[];
  const blocking=errors.filter(issue=>issue.domain==='space'||issue.domain==='network');
  const start=()=>{
-  worker.current?.terminate();
-  const task=new Worker(new URL('../workers/mixed-layout.worker.ts',import.meta.url),{type:'module'});
-  worker.current=task;
-  setState({source:project});
-  task.onmessage=({data}:MessageEvent<MixedLayoutResponse>)=>{
-   if(worker.current!==task)return;
-   task.terminate();
-   worker.current=null;
-   setState({source:project,...data});
-  };
-  task.onerror=()=>{
-   task.terminate();
-   if(worker.current!==task)return;
-   worker.current=null;
-   setState({source:project,error:'mixed-section'});
-  };
-  task.postMessage({project,hallId,library:libraryCache});
+  worker.current?.terminate();worker.current=null;
+  setState({source:project,hallId,libraryVersion});
+  try{
+   const task=new Worker(new URL('../workers/mixed-layout.worker.ts',import.meta.url),{type:'module'});
+   worker.current=task;
+   const fail=()=>{
+    task.terminate();
+    if(worker.current!==task)return;
+    worker.current=null;
+    setState({source:project,hallId,libraryVersion,error:'mixed-section'});
+   };
+   task.onmessage=({data}:MessageEvent<MixedLayoutResponse>)=>{
+    if(worker.current!==task)return;
+    task.terminate();
+    worker.current=null;
+    setState({source:project,hallId,libraryVersion,...data});
+   };
+   task.onerror=fail;
+   task.onmessageerror=fail;
+   task.postMessage({project,hallId,library:libraryCache});
+  }catch{
+   worker.current?.terminate();worker.current=null;
+   setState({source:project,hallId,libraryVersion,error:'mixed-section'});
+  }
  };
  const apply=()=>{
-  if(!result||blocking.length||useApp.getState().project!==project)return;
+  if(!result||blocking.length||useApp.getState().project!==project||useApp.getState().libraryVersion!==libraryVersion)return;
   if(update(draft=>replaceProject(draft,result.project))){
    setState(null);useApp.getState().setPage('layout');
   }

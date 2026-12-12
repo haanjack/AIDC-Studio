@@ -1,5 +1,6 @@
 import type { DesignComparisonScenario, DesignComparisonSummary, Project } from '@aidc/core';
 import { create } from 'zustand';
+import { useApp } from '../store/appStore.ts';
 import type { DesignComparisonRequest, DesignComparisonResponse } from '../workers/designComparison.worker.ts';
 
 export type DesignSelection = { source: string; hallId?: string; cduId?: string };
@@ -35,8 +36,23 @@ const workers = new Map<string, Worker>();
 
 export const useDesignComparison = (id: string) => studies(state => state.projects.get(id) ?? emptyStudy);
 
+const MAX_CACHED_STUDIES = 4;
+
 function updateStudy(id: string, update: (study: ComparisonStudy) => ComparisonStudy) {
-  studies.setState(({ projects }) => ({ projects: new Map(projects).set(id, update(projects.get(id) ?? emptyStudy)) }));
+  studies.setState(({ projects }) => {
+    const next = new Map(projects);
+    const updated = update(next.get(id) ?? emptyStudy);
+    next.delete(id);
+    next.set(id, updated);
+    while (next.size > MAX_CACHED_STUDIES) {
+      const oldest = next.keys().next().value!;
+      if (oldest === id) break;
+      workers.get(oldest)?.terminate();
+      workers.delete(oldest);
+      next.delete(oldest);
+    }
+    return { projects: next };
+  });
 }
 
 export function updateComparisonDraft(id: string, patch: Partial<ComparisonDraft>) {
@@ -68,8 +84,15 @@ export function startDesignComparison(id: string, key: string, input: DesignComp
     workers.set(id, worker);
     worker.onmessage = (event: MessageEvent<DesignComparisonResponse>) => receive(event.data);
     worker.onerror = event => receive({ error: event.message || 'comparison-worker' });
+    worker.onmessageerror = () => receive({ error: 'comparison-worker-decode' });
     worker.postMessage(input);
   } catch (error) {
     receive({ error: error instanceof Error ? error.message : String(error) });
   }
 }
+
+useApp.subscribe((state, prev) => {
+  if (state.project.id !== prev.project.id && workers.has(prev.project.id)) {
+    cancelDesignComparison(prev.project.id);
+  }
+});

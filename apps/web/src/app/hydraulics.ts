@@ -20,8 +20,10 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
   try{
    const worker=new Worker(new URL('../workers/hydraulics.worker.ts',import.meta.url),{type:'module'});task=worker;
    const current=()=>job===revision&&useApp.getState().project===project&&useApp.getState().hallId===hallId&&useApp.getState().libraryVersion===libraryVersion;
+   const fail=(msg:string)=>{if(current()){worker.terminate();task=null;set({status:'error',error:msg||'Hydraulics worker failed'});}};
    worker.onmessage=event=>{if(!current())return;worker.terminate();task=null;set(event.data.error?{status:'error',error:event.data.error}:{status:'done',result:event.data.result,elapsedMs:event.data.elapsedMs});};
-   worker.onerror=event=>{if(current()){worker.terminate();task=null;set({status:'error',error:event.message});}};
+   worker.onerror=event=>fail(event.message||'Hydraulics worker failed');
+   worker.onmessageerror=()=>fail('Hydraulics worker message decode failed');
    worker.postMessage({project,hallId,settings:project.cooling.hydraulics??{},library:libraryCache});
   }catch(error){task?.terminate();task=null;set({status:'error',error:String(error)});}
  },
@@ -30,9 +32,17 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
  hide(){set({overlay:false});},
  adopt(result,origin){++revision;task?.terminate();task=null;const app=useApp.getState();set({status:'done',result,origin,source:app.project,sourceHallId:result.hallId,sourceLibrary:app.libraryVersion,error:null});get().show();},
 }));
-useApp.subscribe(state=>{
+useApp.subscribe((state,prev)=>{
  const study=useHydraulics.getState();
- if(study.source&&(state.project!==study.source||state.hallId!==study.sourceHallId||state.libraryVersion!==study.sourceLibrary)&&['running','done'].includes(study.status)){
-  ++revision;task?.terminate();task=null;useHydraulics.setState({status:'stale',overlay:false});
+ if(state.project.id!==prev.project.id){
+  ++revision;task?.terminate();task=null;
+  if(study.status!=='idle'||study.result||study.error||study.overlay||study.source){
+   useHydraulics.setState({status:'idle',result:null,error:null,elapsedMs:0,source:null,sourceHallId:'',overlay:false,origin:null,focusRunId:undefined});
+  }
+  return;
+ }
+ if(study.source&&(state.project!==study.source||state.hallId!==study.sourceHallId||state.libraryVersion!==study.sourceLibrary)){
+  if(['running','done'].includes(study.status)){++revision;task?.terminate();task=null;useHydraulics.setState({status:'stale',overlay:false});}
+  else if(study.status==='error'){useHydraulics.setState({status:'idle',error:null,source:null});}
  }
 });

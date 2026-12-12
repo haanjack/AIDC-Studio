@@ -62,7 +62,8 @@ export function runWorkloadTrial(workload: WorkloadBlueprint, alternatives: Work
       } });
     };
     task.onmessage = event => finish(event.data);
-    task.onerror = event => finish({ error: event.message });
+    task.onerror = event => finish({ error: event.message || 'workload trial worker failed' });
+    task.onmessageerror = () => finish({ error: 'workload trial message decode failed' });
     task.postMessage({ kind: 'trial', project: allocation ? { ...project, workloads: allocation } : project, alternatives, library: libraryCache, benchmarkBaseline } satisfies WorkloadStudyRequest);
   } catch (cause) {
     worker?.terminate();

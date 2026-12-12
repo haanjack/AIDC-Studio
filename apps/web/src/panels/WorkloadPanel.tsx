@@ -732,7 +732,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
         else requestAnimationFrame(() => document.getElementById('workload-pareto-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       };
       task.onmessage = ({ data }: MessageEvent<ParetoStudyResult>) => finish(data);
-      task.onerror = event => finish({ error: event.message });
+      task.onerror = event => finish({ error: event.message || 'Pareto worker failed' });
+      task.onmessageerror = () => finish({ error: 'Pareto worker message decode failed' });
       task.postMessage({ kind: 'pareto', project, workload: wl, library: libraryCache, benchmarkBaseline } satisfies WorkloadStudyRequest);
     } catch (error) {
       paretoWorker.current?.terminate();

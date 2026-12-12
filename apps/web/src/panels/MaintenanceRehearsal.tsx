@@ -121,6 +121,7 @@ function RehearsalCase({ project, hall, libraryVersion }: { project: Project; ha
       };
       worker.onmessage = ({ data }: MessageEvent<CduRehearsalReply>) => finish(data);
       worker.onerror = () => finish({ error: 'maintenance-solver' });
+      worker.onmessageerror = () => finish({ error: 'maintenance-solver' });
       setBusy(true);
       worker.postMessage({ project, input, library: libraryCache } satisfies CduRehearsalJob);
     } catch {

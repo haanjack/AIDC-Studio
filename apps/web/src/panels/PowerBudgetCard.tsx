@@ -54,34 +54,43 @@ export function PowerBudgetCard() {
   const run = (msg: Omit<PowerBudgetWorkerSolve, 'id'> | Omit<PowerBudgetWorkerApply, 'id'>, phase: 'solve' | 'apply', done: (m: PowerBudgetWorkerResponse) => void) => {
     stopRef.current?.();
     const started = project;
-    const w = new Worker(new URL('../workers/powerBudget.worker.ts', import.meta.url), { type: 'module' });
     const id = ++job.current;
     const t0 = performance.now();
-    const tick = window.setInterval(() => setBusy({ phase, ms: performance.now() - t0 }), 250);
+    let w: Worker | null = null;
+    let tick: number | undefined;
     const stop = () => {
-      window.clearInterval(tick);
-      w.terminate();
+      if (tick !== undefined) { window.clearInterval(tick); tick = undefined; }
+      w?.terminate(); w = null;
       if (job.current === id) { job.current++; setBusy(null); stopRef.current = null; }
     };
-    stopRef.current = stop;
-    setBusy({ phase, ms: 0 });
-    w.onmessage = (ev: MessageEvent<PowerBudgetWorkerResponse>) => {
-      const m = ev.data;
-      if (m.id !== id || job.current !== id) return;
-      if (m.type === 'progress') { setBusy({ phase, ms: m.ms }); return; }
+    try {
+      w = new Worker(new URL('../workers/powerBudget.worker.ts', import.meta.url), { type: 'module' });
+      tick = window.setInterval(() => setBusy({ phase, ms: performance.now() - t0 }), 250);
+      stopRef.current = stop;
+      setBusy({ phase, ms: 0 });
+      const fail = (message: string) => { if (job.current !== id) return; stop(); notify(tr('power.budget.failed', { msg: message || 'Power budget worker failed' }), 'error'); };
+      w.onmessage = (ev: MessageEvent<PowerBudgetWorkerResponse>) => {
+        const m = ev.data;
+        if (m.id !== id || job.current !== id) return;
+        if (m.type === 'progress') { setBusy({ phase, ms: m.ms }); return; }
+        stop();
+        if (m.type === 'error') { notify(tr('power.budget.failed', { msg: m.message }), 'error'); return; }
+        // never apply a result computed against a project the user has since edited
+        const latest = useApp.getState();
+        if (latest.project !== started || latest.libraryVersion !== libraryVersion
+          || (phase === 'apply' && !pickedHall && storeHallId !== latest.hallId)) {
+          notify(tr('power.budget.stale'), 'error');
+          return;
+        }
+        done(m);
+      };
+      w.onerror = (e) => fail(e.message);
+      w.onmessageerror = () => fail('Power budget worker message decode failed');
+      w.postMessage({ ...msg, id } as PowerBudgetWorkerRequest);
+    } catch (err) {
       stop();
-      if (m.type === 'error') { notify(tr('power.budget.failed', { msg: m.message }), 'error'); return; }
-      // never apply a result computed against a project the user has since edited
-      const latest = useApp.getState();
-      if (latest.project !== started || latest.libraryVersion !== libraryVersion
-        || (phase === 'apply' && !pickedHall && storeHallId !== latest.hallId)) {
-        notify(tr('power.budget.stale'), 'error');
-        return;
-      }
-      done(m);
-    };
-    w.onerror = (e) => { if (job.current !== id) return; stop(); notify(tr('power.budget.failed', { msg: e.message }), 'error'); };
-    w.postMessage({ ...msg, id } as PowerBudgetWorkerRequest);
+      notify(tr('power.budget.failed', { msg: err instanceof Error ? err.message : String(err) }), 'error');
+    }
   };
 
   const solve = () => {
@@ -90,7 +99,7 @@ export function PowerBudgetCard() {
     const opts = { hallId: hall.id };
     const finish = (result: PowerBudgetResult) => setCompleted({ result, project, availableMW, hallId: hall.id, libraryVersion });
     if (typeof Worker === 'undefined') { finish(solvePowerBudget(project, availableMW, { ...opts, library: library() })); return; }
-    run({ type: 'solve', project: structuredClone(project), availableMW, opts, library: library() }, 'solve', (m) => {
+    run({ type: 'solve', project, availableMW, opts, library: library() }, 'solve', (m) => {
       if (m.type === 'solved') finish(m.result);
     });
   };
@@ -102,7 +111,7 @@ export function PowerBudgetCard() {
       notify(tr('power.budget.applied', { pods: proposal.pods, hall: hall.name }), 'ok');
     };
     if (typeof Worker === 'undefined') { commit(applyPowerBudgetProposal(project, proposal, library())); return; }
-    run({ type: 'apply', project: structuredClone(project), proposal, library: library() }, 'apply', (m) => {
+    run({ type: 'apply', project, proposal, library: library() }, 'apply', (m) => {
       if (m.type === 'applied') commit(m.project);
     });
   };

@@ -23,25 +23,35 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
   const [result,setResult]=useState<ReturnType<typeof testExperimentPath>|null>(null);
   const signature=JSON.stringify([draft,libraryVersion]),signatureRef=useRef(signature);signatureRef.current=signature;
   const worker=useRef<Worker|null>(null);
-  useEffect(()=>()=>worker.current?.terminate(),[]);
+  useEffect(()=>{
+    worker.current?.terminate();worker.current=null;setRunning(false);setStudy(null);setResult(null);
+    return ()=>{worker.current?.terminate();worker.current=null;};
+  },[project.id]);
   useEffect(()=>{setResult(null);},[from,to,failedLink,failedNode,study,fabric]);
   useEffect(()=>{setFrom('');setTo('');setFailedLink('');setFailedNode('');},[study,fabric]);
   useEffect(()=>{if(active)useApp.getState().setPanelWide(true);},[active]);
   const valid=study?.source===project&&study?.signature===signature;
   const set=(patch:Partial<ScaleOutNetwork>)=>setDraft(d=>({...d,...patch}));
   const calculate=()=>{
-    worker.current?.terminate();setRunning(true);setResult(null);
+    worker.current?.terminate();worker.current=null;setRunning(true);setResult(null);
     const probe=structuredClone(project);probe.network.scaleOut=structuredClone(draft);
     const source=project,expected=signature;
-    const w=new Worker(new URL('../workers/networkStudy.worker.ts',import.meta.url),{type:'module'});worker.current=w;
-    w.onmessage=({data}:{data:{analysis?:ProjectAnalysis;error?:string}})=>{
-      if(worker.current!==w)return;w.terminate();worker.current=null;setRunning(false);
-      if(data.error){useApp.getState().notify(data.error,'error');return;}
-      if(source!==useApp.getState().project||expected!==signatureRef.current){useApp.getState().notify(t('network.study.stale'),'info');return;}
-      setStudy({project:probe,source,signature:expected,analysis:data.analysis!});
-    };
-    w.onerror=event=>{w.terminate();worker.current=null;setRunning(false);useApp.getState().notify(event.message,'error');};
-    w.postMessage({project:probe,library:{items:libraryCache.items,cables:libraryCache.cables}});
+    try{
+      const w=new Worker(new URL('../workers/networkStudy.worker.ts',import.meta.url),{type:'module'});worker.current=w;
+      const fail=(msg:string)=>{if(worker.current!==w)return;w.terminate();worker.current=null;setRunning(false);useApp.getState().notify(msg||'Network study worker failed','error');};
+      w.onmessage=({data}:{data:{analysis?:ProjectAnalysis;error?:string}})=>{
+        if(worker.current!==w)return;w.terminate();worker.current=null;setRunning(false);
+        if(data.error){useApp.getState().notify(data.error,'error');return;}
+        if(source!==useApp.getState().project||expected!==signatureRef.current){useApp.getState().notify(t('network.study.stale'),'info');return;}
+        setStudy({project:probe,source,signature:expected,analysis:data.analysis!});
+      };
+      w.onerror=event=>fail(event.message||'Network study worker failed');
+      w.onmessageerror=()=>fail('Network study worker message decode failed');
+      w.postMessage({project:probe,library:{items:libraryCache.items,cables:libraryCache.cables}});
+    }catch(err){
+      worker.current?.terminate();worker.current=null;setRunning(false);
+      useApp.getState().notify(err instanceof Error?err.message:String(err),'error');
+    }
   };
   const graph=useMemo(()=>{
     if(!active||!valid||!study)return {nodes:[],links:[],unresolved:0} as ExperimentGraph;

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {compareHeliosCduLayouts,hasHeliosCduEnclosure,heliosCduLayoutFor,resolveCatalog,withCatalog,withHeliosCduLayout,type CduRouteObjective,type HeliosCduLayout,type Project} from '@aidc/core';
 import {libraryCache,useApp} from '../store/appStore.ts';
 import {useT} from '../i18n/index.ts';
@@ -8,21 +8,21 @@ import {DataTable,Section,StatusLabel} from '../ui/controls.tsx';
 type Comparison=ReturnType<typeof compareHeliosCduLayouts>;
 
 export function HeliosCduLayouts({hallId}:{hallId:string}){
- const project=useApp(s=>s.project),update=useApp(s=>s.update),t=useT(),readOnly=useReadOnly();
- const catalog=resolveCatalog(project,libraryCache);
- const mode=withCatalog(catalog,()=>heliosCduLayoutFor(project,hallId));
+ const project=useApp(s=>s.project),libraryVersion=useApp(s=>s.libraryVersion),update=useApp(s=>s.update),t=useT(),readOnly=useReadOnly();
+ const catalog=useMemo(()=>resolveCatalog(project,libraryCache),[project,libraryVersion]);
+ const mode=useMemo(()=>withCatalog(catalog,()=>heliosCduLayoutFor(project,hallId)),[catalog,project,hallId]);
  const worker=useRef<Worker|null>(null);
- const [result,setResult]=useState<{project:Project;hallId:string;rows:Comparison}>();
+ const [result,setResult]=useState<{project:Project;hallId:string;libraryVersion:number;rows:Comparison}>();
  const [target,setTarget]=useState<HeliosCduLayout|null>(null);
  const [objective,setObjective]=useState<CduRouteObjective>('aisle');
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
- useEffect(()=>()=>{
-  worker.current?.terminate();
-  worker.current=null;
- },[]);
+ useEffect(()=>{
+  worker.current?.terminate();worker.current=null;setBusy(false);setError('');
+  return ()=>{worker.current?.terminate();worker.current=null;};
+ },[project,hallId,libraryVersion]);
  if(!mode)return null;
- const rows=result?.project===project&&result.hallId===hallId?result.rows:undefined;
+ const rows=result?.project===project&&result.hallId===hallId&&result.libraryVersion===libraryVersion?result.rows:undefined;
  const needsEnclosure=mode==='partitioned'&&!hasHeliosCduEnclosure(project,hallId);
  const selected=target??(mode==='partitioned'&&!needsEnclosure?'central':'partitioned');
  const chosen=rows?.find(row=>row.mode===selected);
@@ -37,27 +37,30 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
    ||JSON.stringify(nextRoute?.zones)!==JSON.stringify(currentRoute?.zones);
  const canApply=!busy&&!!valid&&hasChange&&!readOnly;
  const calculate=()=>{
-  worker.current?.terminate();
+  worker.current?.terminate();worker.current=null;
   setBusy(true);setError('');
+  const snapProject=project,snapHallId=hallId,snapLib=libraryVersion;
   const accept=(data:{comparison?:Comparison;error?:string})=>{
    setBusy(false);
-   if(data.comparison)setResult({project,hallId,rows:data.comparison});
+   if(data.comparison)setResult({project:snapProject,hallId:snapHallId,libraryVersion:snapLib,rows:data.comparison});
    else setError(data.error??t('cooling.cduLayout.failed'));
   };
   try{
    if(typeof Worker==='undefined'){
-    accept({comparison:withCatalog(catalog,()=>compareHeliosCduLayouts(project,hallId,true,objective))});
+    accept({comparison:withCatalog(catalog,()=>compareHeliosCduLayouts(snapProject,snapHallId,true,objective))});
     return;
    }
    const job=new Worker(new URL('../workers/heliosCduComparison.worker.ts',import.meta.url),{type:'module'});
    worker.current=job;
-   job.onmessage=event=>{job.terminate();worker.current=null;accept(event.data);};
-   job.onerror=()=>{job.terminate();worker.current=null;accept({error:t('cooling.cduLayout.failed')});};
-   job.postMessage({project,hallId,library:libraryCache,objective});
-  }catch(err){setBusy(false);setError(err instanceof Error?err.message:String(err));}
+   const fail=()=>{if(worker.current!==job)return;job.terminate();worker.current=null;accept({error:t('cooling.cduLayout.failed')});};
+   job.onmessage=event=>{if(worker.current!==job)return;job.terminate();worker.current=null;accept(event.data);};
+   job.onerror=fail;
+   job.onmessageerror=fail;
+   job.postMessage({project:snapProject,hallId:snapHallId,library:libraryCache,objective});
+  }catch(err){worker.current?.terminate();worker.current=null;setBusy(false);setError(err instanceof Error?err.message:String(err));}
  };
  const apply=()=>{
-  if(!valid||readOnly||!hasChange||project!==useApp.getState().project||hallId!==useApp.getState().hallId)return;
+  if(!valid||readOnly||!hasChange||project!==useApp.getState().project||hallId!==useApp.getState().hallId||libraryVersion!==useApp.getState().libraryVersion)return;
   try{
    const next=withCatalog(catalog,()=>withHeliosCduLayout(project,hallId,selected));
    const hall=next.halls.find(h=>h.id===hallId)!;
@@ -69,7 +72,7 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
     if(next.reservations)draft.reservations=next.reservations;
     else delete draft.reservations;
    })){
-    setResult({project:useApp.getState().project,hallId,rows:rows!});
+    setResult({project:useApp.getState().project,hallId,libraryVersion:useApp.getState().libraryVersion,rows:rows!});
     setTarget(null);
    }
   }catch(err){setError(err instanceof Error?err.message:String(err));}

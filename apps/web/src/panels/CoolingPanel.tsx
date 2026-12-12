@@ -766,7 +766,7 @@ function disposeCmpWorker(reason = 'cancelled') {
 }
 
 useApp.subscribe((state, prev) => {
-  if (state.project.id !== prev.project.id) {
+  if (state.project !== prev.project || state.libraryVersion !== prev.libraryVersion) {
     cmpRunGen++;
     disposeCmpWorker('cancelled');
     if (cmpState.status !== 'idle' || cmpState.current || cmpState.alternative || cmpState.unavailable || cmpState.error) {
@@ -793,6 +793,9 @@ function cmpRun(project: Project, options: ThermalOptions): Promise<ThermalMetri
     };
     cmpWorker.onerror = (ev) => {
       disposeCmpWorker(ev.message || 'thermal compare worker failed');
+    };
+    cmpWorker.onmessageerror = () => {
+      disposeCmpWorker('thermal compare worker message decode failed');
     };
   }
   const jobId = `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -836,7 +839,9 @@ async function runCompare(project: Project, hall: Hall, base: ThermalOptions, al
 }
 
 function cancelCompare() {
-  if (cmpWorker && cmpJob) cmpWorker.postMessage({ type: 'cancel', jobId: cmpJob } satisfies ThermalWorkerRequest);
+  cmpRunGen++;
+  disposeCmpWorker('cancelled');
+  setCmp({ status: 'cancelled', error: undefined });
 }
 
 function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopologyRow[]; preferred: CoolingTopologyOption | null }) {

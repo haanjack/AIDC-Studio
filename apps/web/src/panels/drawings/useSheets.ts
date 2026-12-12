@@ -18,16 +18,26 @@ function createTransport(onMessage: Listener, onWorkerReset?: (reason: string) =
     worker = null;
   }
   let lastOpen: DrawingsWorkerRequest | null = null;
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
   let api: { post(m: DrawingsWorkerRequest): void; dispose(): void };
+  const resetWorker = (reason: string) => {
+    if (worker) {
+      worker.terminate();
+      worker = null;
+    }
+    onWorkerReset?.(reason);
+    if (lastOpen) api.post(lastOpen);
+  };
   if (worker) {
     const w = worker;
     w.onmessage = (ev: MessageEvent<DrawingsWorkerResponse>) => onMessage(ev.data);
     w.onerror = (e) => {
       console.warn('[drawings] worker failed, building inline:', e.message);
-      w.terminate();
-      worker = null;
-      onWorkerReset?.(e.message || 'drawings worker failed');
-      if (lastOpen) api.post(lastOpen);
+      resetWorker(e.message || 'drawings worker failed');
+    };
+    w.onmessageerror = () => {
+      console.warn('[drawings] worker message decode failed, building inline');
+      resetWorker('drawings worker message decode failed');
     };
   }
   // inline fallback
@@ -53,13 +63,20 @@ function createTransport(onMessage: Listener, onWorkerReset?: (reason: string) =
     post(m) {
       if (m.type === 'open') lastOpen = m;
       if (worker) {
-        worker.postMessage(m);
-        return;
+        try {
+          worker.postMessage(m);
+          return;
+        } catch (err) {
+          resetWorker(err instanceof Error ? err.message : String(err));
+          if (m.type === 'open') return;
+        }
       }
       switch (m.type) {
         case 'open':
           queue = [];
-          setTimeout(() => {
+          clearTimeout(openTimer);
+          openTimer = setTimeout(() => {
+            openTimer = undefined;
             try {
               const r = openSheets(m, false);
               onMessage({ type: 'list', key: m.key, ...r });
@@ -87,6 +104,7 @@ function createTransport(onMessage: Listener, onWorkerReset?: (reason: string) =
     dispose() {
       worker?.terminate();
       worker = null;
+      clearTimeout(openTimer);
       clearTimeout(timer);
     },
   };

@@ -17,22 +17,35 @@ export const useEnergy=create<EnergyState>((set,get)=>({
   try{const task=new Worker(new URL('../workers/energy.worker.ts',import.meta.url),{type:'module'});worker=task;
    const current=()=>job===revision&&useApp.getState().project===project&&useApp.getState().libraryVersion===libraryVersion
     &&(project.power.energyStudy?.loadSource!=='workloads'||useApp.getState().benchmarkBaseline===sourceBenchmark);
+   const fail=(msg:string)=>{if(current()){task.terminate();worker=null;set({status:'error',error:msg||'Energy worker failed',selecting:false});}};
    task.onmessage=event=>{if(!current())return;const data=event.data;
-    if(data.kind==='progress')set({progress:data.completed/data.total});
+    if(data.kind==='progress')set({progress:data.total>0?data.completed/data.total:0});
     else if(data.kind==='done')set({status:'done',result:data.result,progress:1,elapsedMs:data.elapsedMs});
     else if(data.kind==='selected'&&data.request===selectionRequest){const result=get().result;if(result)set({result:{...result,selected:{index:data.index,hydraulics:data.hydraulics}},index:data.index,selecting:false});}
-    else if(data.kind==='error'){task.terminate();worker=null;set({status:'error',error:data.error,selecting:false});}
+    else if(data.kind==='error'){task.terminate();worker=null;set({status:'error',error:data.error||'Energy worker failed',selecting:false});}
    };
-   task.onerror=event=>{if(current()){task.terminate();worker=null;set({status:'error',error:event.message,selecting:false});}};
+   task.onerror=event=>fail(event.message||'Energy worker failed');
+   task.onmessageerror=()=>fail('Energy worker message decode failed');
    task.postMessage({kind:'run',project,settings:project.power.energyStudy??{},network:energyNetworkInput(project,app.analysis),library:libraryCache});
   }catch(error){worker?.terminate();worker=null;set({status:'error',error:String(error)});}
  },
  cancel(){++revision;++selectionRequest;worker?.terminate();worker=null;set({status:'idle',result:null,source:null,error:null,selecting:false});},
- select(index){const r=get().result;if(get().status!=='done'||!r||!worker)return;index=Math.max(0,Math.min(r.samples.length-1,index));const request=++selectionRequest;set({index,selecting:index!==r.selected.index});if(index!==r.selected.index)worker.postMessage({kind:'select',index,request});},
+ select(index){const r=get().result;if(get().status!=='done'||!r||!worker)return;index=Math.max(0,Math.min(r.samples.length-1,index));const request=++selectionRequest;set({index,selecting:index!==r.selected.index});if(index!==r.selected.index){try{worker.postMessage({kind:'select',index,request});}catch(error){worker.terminate();worker=null;set({status:'error',error:String(error),selecting:false});}}},
  show3D(){const s=get(),app=useApp.getState();if(s.status!=='done'||!s.result||s.selecting||s.source!==app.project)return;
   const result=s.result.selected.hydraulics.find(h=>h.hallId===app.hallId);if(!result)return;
   const sample=s.result.samples[s.index];
   useHydraulics.getState().adopt(result,{hour:sample.hour,loadPct:sample.loadPct,outdoorC:sample.outdoorC});
  },
 }));
-useApp.subscribe(app=>{const s=useEnergy.getState();if(s.source&&(app.project!==s.source||app.libraryVersion!==s.sourceLibrary||(s.source.power.energyStudy?.loadSource==='workloads'&&app.benchmarkBaseline!==s.sourceBenchmark))&&['running','done'].includes(s.status)){++revision;++selectionRequest;worker?.terminate();worker=null;useEnergy.setState({status:'stale',selecting:false});}});
+useApp.subscribe((app,prev)=>{
+ const s=useEnergy.getState();
+ if(app.project.id!==prev.project.id){
+  ++revision;++selectionRequest;worker?.terminate();worker=null;
+  if(s.status!=='idle'||s.result||s.error||s.source)useEnergy.setState({status:'idle',result:null,source:null,error:null,progress:0,elapsedMs:0,index:0,selecting:false});
+  return;
+ }
+ if(s.source&&(app.project!==s.source||app.libraryVersion!==s.sourceLibrary||(s.source.power.energyStudy?.loadSource==='workloads'&&app.benchmarkBaseline!==s.sourceBenchmark))){
+  if(['running','done'].includes(s.status)){++revision;++selectionRequest;worker?.terminate();worker=null;useEnergy.setState({status:'stale',selecting:false});}
+  else if(s.status==='error'){useEnergy.setState({status:'idle',error:null,source:null});}
+ }
+});

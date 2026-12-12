@@ -133,6 +133,7 @@ export function createDocsWorkerClient(): DocsWorkerClient {
       else p.resolve(m);
     };
     worker.onerror = (e) => fail(e.message || 'docs worker failed');
+    worker.onmessageerror = () => fail('docs worker message decode failed');
   }
   return {
     run(input) {

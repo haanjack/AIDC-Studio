@@ -79,11 +79,14 @@ export function WorkloadRehearsal({ project, analysis, workload, current }: {
         worker.terminate();
         workerRef.current = undefined;
         setBusy(false);
+        const cur = useApp.getState();
+        if (cur.project !== project || cur.libraryVersion !== libraryVersion) return;
         if (reply && 'result' in reply) setResult(reply.result);
         else setError(true);
       };
       worker.onmessage = (event: MessageEvent<WorkloadRehearsalReply>) => finish(event.data);
       worker.onerror = () => finish();
+      worker.onmessageerror = () => finish();
       setBusy(true);
       worker.postMessage({ project, analysis, workload, library,
         request: { ...request, offlineRackId: outage.startsWith('rack:') ? outage.slice(5) : undefined,

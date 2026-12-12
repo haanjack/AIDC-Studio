@@ -73,9 +73,9 @@ function database(): Promise<IDBDatabase | undefined> {
         db.onclose = () => { connection = undefined; };
         resolve(db);
       };
-      request.onerror = () => resolve(undefined);
-      request.onblocked = () => { blocked = true; resolve(undefined); };
-    } catch { resolve(undefined); }
+      request.onerror = () => { connection = undefined; resolve(undefined); };
+      request.onblocked = () => { blocked = true; connection = undefined; resolve(undefined); };
+    } catch { connection = undefined; resolve(undefined); }
   });
   return connection;
 }

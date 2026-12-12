@@ -227,7 +227,7 @@ export function LayoutPanel() {
     setFormHall(formKey);
     setForm(initialForm(project, hall.id));
   }
-  const reviewSignature=JSON.stringify([hall.id,mode,form]);
+  const reviewSignature=JSON.stringify([hall.id,mode,form,libraryVersion]);
   const reviewSignatureRef=useRef(reviewSignature);reviewSignatureRef.current=reviewSignature;
   useEffect(()=>{setGenReport(null);setGenerationError(null);},[reviewSignature]);
   useEffect(()=>{setProposal(p=>p&&(p.signature!==reviewSignature||p.source!==project)?null:p);setPreviewProject(null);},[reviewSignature,project,setPreviewProject]);
@@ -511,57 +511,52 @@ export function LayoutPanel() {
     }
     setGenerationError(null);
     // autosize v2 2차: one engine-verified generation on a copy, then the copy becomes the project (one undo step)
-    const probe = structuredClone(project);
     const req = requestOf(form);
     const h = { id: hall.id, name: hall.name, width: hall.width, depth: hall.depth };
     const pods = form.pods;
-    if (typeof Worker === 'undefined') { stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods); return; }
+    if (typeof Worker === 'undefined') { const probe = structuredClone(project); stageGenerated(autoSizeHall(probe, hall.id, req), probe, h, pods); return; }
     genStop.current?.();
     const started = project;
-    const w = new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
     const id = ++genJob.current;
     const t0 = performance.now();
-    const tick = window.setInterval(() => setGen({ ms: performance.now() - t0 }), 250);
+    let w: Worker | null = null;
+    let tick: number | undefined;
     const stop = () => {
-      window.clearInterval(tick);
-      w.terminate();
+      if (tick !== undefined) { window.clearInterval(tick); tick = undefined; }
+      w?.terminate(); w = null;
       if (genJob.current === id) { genJob.current++; setGen(null); genStop.current = null; }
     };
-    genStop.current = stop;
-    setGen({ ms: 0 });
-    w.onmessage = (ev: MessageEvent<LayoutWorkerResponse>) => {
-      const m = ev.data;
-      if (m.id !== id || genJob.current !== id) return;
-      if (m.type === 'progress') { setGen({ ms: m.ms }); return; }
+    try {
+      w = new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
+      tick = window.setInterval(() => setGen({ ms: performance.now() - t0 }), 250);
+      genStop.current = stop;
+      setGen({ ms: 0 });
+      const fail = (msg: string) => { if (genJob.current !== id) return; stop(); notify(t('layout.gen.failed', { msg: msg || 'Layout worker failed' }), 'error'); };
+      w.onmessage = (ev: MessageEvent<LayoutWorkerResponse>) => {
+        const m = ev.data;
+        if (m.id !== id || genJob.current !== id) return;
+        if (m.type === 'progress') { setGen({ ms: m.ms }); return; }
+        stop();
+        if (m.type === 'error') { notify(t('layout.gen.failed', { msg: m.message }), 'error'); return; }
+        // the result replaces the whole project: never apply it over edits made while the worker ran
+        if (useApp.getState().project !== started || reviewSignatureRef.current !== reviewSignature) { notify(t('layout.gen.stale', { hall: h.name }), 'error'); return; }
+        stageGenerated(m.result, m.project, h, pods);
+      };
+      w.onerror = (e) => fail(e.message);
+      w.onmessageerror = () => fail('Layout worker message decode failed');
+      w.postMessage({ type: 'run', id, project, hallId: hall.id, req, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies LayoutWorkerRequest);
+    } catch (err) {
       stop();
-      if (m.type === 'error') { notify(t('layout.gen.failed', { msg: m.message }), 'error'); return; }
-      // the result replaces the whole project: never apply it over edits made while the worker ran
-      if (useApp.getState().project !== started || reviewSignatureRef.current !== reviewSignature) { notify(t('layout.gen.stale', { hall: h.name }), 'error'); return; }
-      stageGenerated(m.result, m.project, h, pods);
-    };
-    w.onerror = (e) => { if (genJob.current !== id) return; stop(); notify(t('layout.gen.failed', { msg: e.message }), 'error'); };
-    w.postMessage({ type: 'run', id, project: probe, hallId: hall.id, req, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies LayoutWorkerRequest);
+      notify(t('layout.gen.failed', { msg: err instanceof Error ? err.message : String(err) }), 'error');
+    }
   };
 
   const runFit = () => {
     if(hall.mixedScalableUnitLayout){setPage('architecture');notify(t('workflow.integration.su.useMixed'),'info');return;}
     fitOrigin.current={project,signature:reviewSignature};
-    if (!worker.current) worker.current = new Worker(new URL('../workers/fit.worker.ts', import.meta.url), { type: 'module' });
+    worker.current?.terminate();
+    worker.current = null;
     const id = ++jobId.current;
-    const w = worker.current;
-    w.onmessage = (ev: MessageEvent<FitWorkerResponse>) => {
-      const m = ev.data;
-      if (m.id !== jobId.current) return;
-      if (m.type === 'progress') setFit((s) => ({ ...s, done: m.done, total: m.total }));
-      else if (m.type === 'done') setFit({ status: 'done', done: m.candidates.length, total: m.candidates.length, candidates: m.candidates, ms: m.ms });
-      else setFit((s) => ({ ...s, status: 'error', error: m.message }));
-    };
-    w.onerror = (e) => {
-      if (id !== jobId.current) return;
-      w.terminate();
-      if (worker.current === w) worker.current = null;
-      setFit((s) => ({ ...s, status: 'error', error: e.message || 'Fit worker failed' }));
-    };
     const policy: LayoutPolicy = { reserveServicePositions: form.reserveServicePositions, templateId: form.templateId, orientation: form.orientation, corridors: hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
     const opts: Omit<FitOptions, 'onProgress'> = {
       policy,
@@ -587,7 +582,30 @@ export function LayoutPanel() {
       network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: form.accessPlacement } },
       halls: form.servicesZone === 'auto' ? project.halls : project.halls.map((h) => h.id === hall.id ? { ...h, layoutPolicy: { ...(h.layoutPolicy ?? policy), servicesZone: form.servicesZone as ServicesZoneMode } } : h),
     };
-    w.postMessage({ type: 'run', id, project: posted, hallId: hall.id, opts, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies FitWorkerRequest);
+    try {
+      const w = new Worker(new URL('../workers/fit.worker.ts', import.meta.url), { type: 'module' });
+      worker.current = w;
+      const failFit = (msg: string) => {
+        if (id !== jobId.current) return;
+        w.terminate();
+        if (worker.current === w) worker.current = null;
+        setFit((s) => ({ ...s, status: 'error', error: msg || 'Fit worker failed' }));
+      };
+      w.onmessage = (ev: MessageEvent<FitWorkerResponse>) => {
+        const m = ev.data;
+        if (m.id !== jobId.current) return;
+        if (m.type === 'progress') setFit((s) => ({ ...s, done: m.done, total: m.total }));
+        else if (m.type === 'done') setFit({ status: 'done', done: m.candidates.length, total: m.candidates.length, candidates: m.candidates, ms: m.ms });
+        else setFit((s) => ({ ...s, status: 'error', error: m.message }));
+      };
+      w.onerror = (e) => failFit(e.message);
+      w.onmessageerror = () => failFit('Fit worker message decode failed');
+      w.postMessage({ type: 'run', id, project: posted, hallId: hall.id, opts, library: { items: libraryCache.items, cables: libraryCache.cables } } satisfies FitWorkerRequest);
+    } catch (err) {
+      worker.current?.terminate();
+      worker.current = null;
+      setFit((s) => ({ ...s, status: 'error', error: err instanceof Error ? err.message : String(err) }));
+    }
   };
 
   const preview = (c: FitCandidate) => {

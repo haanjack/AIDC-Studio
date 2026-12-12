@@ -89,7 +89,9 @@ export function DocsPanel() {
   const downloadDeployFile = (path: string) =>
     run(`file:${path}`, async () => {
       if (!analysis) return;
+      const expectedId = project.id;
       const r = await job(analysis, { kind: 'file', path });
+      if (useApp.getState().project.id !== expectedId) return;
       const f = r.type === 'file' ? r.file : undefined;
       if (!f) return;
       // finish v2 2차 (QA rack-elevations M5): above 16 SUs rack-elevations.html is an index whose chapters live in rack-elevations/ —
@@ -97,6 +99,7 @@ export function DocsPanel() {
       if (path.endsWith('.html') && typeof f.content === 'string' && f.content.includes(`href="${path.replace(/\.html$/, '')}/`)) {
         const root = `${project.id}-${path.replace(/\.html$/, '')}-${locale}`;
         const z = await job(analysis, { kind: 'files', path }, root);
+        if (useApp.getState().project.id !== expectedId) return;
         if (z.type === 'zip') downloadBlob(z.blob, `${root}.zip`);
         return;
       }
@@ -109,9 +112,10 @@ export function DocsPanel() {
   const downloadNos = () =>
     run('nos', async () => {
       if (!analysis) return;
+      const expectedId = project.id;
       const root = `${project.id}-nos-${nosTarget}`;
       const r = await job(analysis, { kind: 'nos', target: nosTarget }, root);
-      if (r.type !== 'zip') return;
+      if (useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
       downloadBlob(r.blob, `${root}.zip`);
       const msg = t('docs.nos.done', { target: NOS_TARGET_LABEL[nosTarget], files: r.files, verify: r.verify ?? 0 });
       setLastResult(msg);
@@ -121,9 +125,10 @@ export function DocsPanel() {
   const downloadTests = () =>
     run('tests', async () => {
       if (!analysis) return;
+      const expectedId = project.id;
       const root = `${project.id}-tests`;
       const r = await job(analysis, { kind: 'tests' }, root);
-      if (r.type !== 'zip') return;
+      if (useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
       downloadBlob(r.blob, `${root}.zip`);
       const msg = t('docs.tests.done', { files: r.files, single: r.single ?? 0, cross: r.cross ?? 0 });
       setLastResult(msg);

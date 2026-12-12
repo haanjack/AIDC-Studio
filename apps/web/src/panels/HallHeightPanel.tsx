@@ -7,18 +7,28 @@ import { NumberField } from '../ui/controls.tsx';
 export function HallHeightPanel({ project, hall, analysis }: { project: Project; hall: Hall; analysis: ProjectAnalysis | null }) {
   const t = useT(), update = useApp(s => s.update), thermal = useApp(s => s.thermal);
   const pending=useApp(s=>s.analysisPending),libraryVersion=useApp(s=>s.libraryVersion);
-  const [computed,setComputed]=useState<{project:Project;hall:Hall;analysis:ProjectAnalysis|null;profile?:ReturnType<typeof hallHeightProfile>;error?:string}|null>(null);
+  const [computed,setComputed]=useState<{project:Project;hall:Hall;analysis:ProjectAnalysis|null;libraryVersion:number;profile?:ReturnType<typeof hallHeightProfile>;error?:string}|null>(null);
   useEffect(()=>{
     if(pending)return;
-    if(typeof Worker==='undefined') {setComputed({project,hall,analysis,profile:hallHeightProfile(hall,buildHallPrims(project,analysis,{hallId:hall.id}).prims)});return;}
-    const task=new Worker(new URL('../workers/height.worker.ts',import.meta.url),{type:'module'});
-    task.onmessage=event=>{setComputed({project,hall,analysis,...event.data});task.terminate();};
-    task.onerror=event=>{setComputed({project,hall,analysis,error:event.message});task.terminate();};
-    task.postMessage({project,hallId:hall.id,analysis,library:libraryCache});
-    return()=>task.terminate();
+    let active=true;
+    if(typeof Worker==='undefined') {setComputed({project,hall,analysis,libraryVersion,profile:hallHeightProfile(hall,buildHallPrims(project,analysis,{hallId:hall.id}).prims)});return;}
+    let task:Worker|null=null;
+    try{
+      task=new Worker(new URL('../workers/height.worker.ts',import.meta.url),{type:'module'});
+      const fail=(msg:string)=>{if(active)setComputed({project,hall,analysis,libraryVersion,error:msg||'Height profile worker failed'});task?.terminate();};
+      task.onmessage=event=>{if(active)setComputed({project,hall,analysis,libraryVersion,...event.data});task?.terminate();};
+      task.onerror=event=>fail(event.message||'Height profile worker failed');
+      task.onmessageerror=()=>fail('Height profile worker message decode failed');
+      task.postMessage({project,hallId:hall.id,analysis,library:libraryCache});
+    }catch(err){
+      task?.terminate();
+      if(active)setComputed({project,hall,analysis,libraryVersion,error:err instanceof Error?err.message:String(err)});
+    }
+    return()=>{active=false;task?.terminate();};
   },[project,hall,analysis,pending,libraryVersion]);
-  const profile=computed?.project===project&&computed.hall===hall&&computed.analysis===analysis&&!pending?computed.profile:undefined;
-  if(!profile)return <section className="card" data-hall-height role="status"><h3>{t('site.height.title')}</h3><p>{computed?.error??t('shell.loading.analysis')}</p></section>;
+  const current=computed?.project===project&&computed.hall===hall&&computed.analysis===analysis&&computed.libraryVersion===libraryVersion&&!pending?computed:undefined;
+  const profile=current?.profile;
+  if(!profile)return <section className="card" data-hall-height role="status"><h3>{t('site.height.title')}</h3><p>{current?.error||t('shell.loading.analysis')}</p></section>;
   const set = (patch: Partial<HallVerticals>) => update(p => {
     const target = p.halls.find(h => h.id === hall.id)!;
     target.verticals = { ...target.verticals,...patch };
