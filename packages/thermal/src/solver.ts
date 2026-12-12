@@ -398,6 +398,7 @@ export class ThermalSolver {
       if (o.kind === 'in-row') weighted = true;
       if (!o.virtual) capSum += o.maxAirflowM3s;
     }
+    this.sink.fill(0);
     for (let k = 0; k < nC; k++) {
       const co = c.coolers[k];
       const cap = co.maxAirflowM3s;
@@ -431,7 +432,7 @@ export class ThermalSolver {
       }
       if (co.sinkCells.length) {
         const per = q / co.sinkCells.length;
-        for (let n = 0; n < co.sinkCells.length; n++) this.sink[co.sinkCells[n]] = per;
+        for (let n = 0; n < co.sinkCells.length; n++) this.sink[co.sinkCells[n]] += per;
       } else if (co.returnFaces && co.returnFaces.faces.length) {
         const s = q / (co.returnFaces.faces.length * A);
         this.setFaces(co.returnFaces, -s * co.returnFaces.sign, tRet);

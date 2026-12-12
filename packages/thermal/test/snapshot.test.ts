@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createNvidiaReferenceProject } from '../../core/src/index.ts';
-import { thermalSnapshotFromResult, type ThermalResult } from '../src/index.ts';
+import { createNvidiaReferenceProject, exportUsda, findCatalogItem } from '../../core/src/index.ts';
+import { buildThermalCase, thermalSnapshotFromResult, type ThermalResult } from '../src/index.ts';
 
 describe('thermalSnapshotFromResult front-vector sampling', () => {
   it('samples the true inlet face (−X at 90°, +X at 270°) outside the solid cell', () => {
@@ -53,5 +53,46 @@ describe('thermalSnapshotFromResult front-vector sampling', () => {
     // 90° faces −X (x < 5 → 22 °C); 270° faces +X (x > 5 → 42 °C), never blended with the 18 °C solid cell.
     expect(s90.inletBandsC).toEqual([22, 22, 22]);
     expect(s270.inletBandsC).toEqual([42, 42, 42]);
+  });
+
+  it('blocks Y-oriented containment walls on X faces, keeps end-door undercut on Y faces, and filters solid plenum sink cells', () => {
+    const { project } = createNvidiaReferenceProject({ pods: 1 });
+    const hall = project.halls[0];
+    const p = structuredClone(project);
+    p.containments = [{
+      id: 'hac-y', hallId: hall.id, kind: 'hot-aisle',
+      rect: { x: 4, y: 2, w: 1.8, d: 8 }, height: 2.4, roof: true, endDoors: true, ductedToPlenum: false,
+    }];
+    // Place a full-height column overlapping a cooler footprint to verify solid plenum cells are excluded from sinkCells.
+    const crah = p.equipment.find((e) => e.hallId === hall.id && findCatalogItem(e.catalogId)?.category === 'crah')!;
+    p.halls[0].keepouts = [{ id: 'col-1', kind: 'column', rect: { x: crah.position.x - 0.3, y: crah.position.y - 0.3, w: 0.6, d: 0.6 } }];
+
+    const c = buildThermalCase(p, { hallId: hall.id, cellSize: 0.5, loadFactor: 1 });
+    const { nx, ny, origin, cellSize: h } = c.grid;
+    const if0 = Math.round((4 - origin.x) / h);
+    const jf0 = Math.round((2 - origin.y) / h);
+    const midI = Math.floor((4.9 - origin.x) / h);
+    const midJ = Math.floor((6.0 - origin.y) / h);
+    const uIdx = (i: number, j: number, k: number) => i + (nx + 1) * (j + ny * k);
+    const vIdx = (i: number, j: number, k: number) => i + nx * (j + (ny + 1) * k);
+    // Long side wall along X (if0) is blocked even at floor k = 0; end door along Y (jf0) has undercut open at k = 0 and blocked at k = 1.
+    expect(c.flagU[uIdx(if0, midJ, 0)]).toBe(1);
+    expect(c.flagV[vIdx(midI, jf0, 0)]).toBe(0);
+    expect(c.flagV[vIdx(midI, jf0, 1)]).toBe(1);
+
+    // Every cooler sinkCell in the plenum must be fluid (not solid).
+    let sinkTotal = 0;
+    for (const cooler of c.coolers) {
+      for (const idx of cooler.sinkCells) {
+        sinkTotal++;
+        expect(c.solid[idx]).toBe(0);
+      }
+    }
+    expect(sinkTotal).toBeGreaterThan(0);
+
+    // USD export places Y-oriented end doors on South/North ends rather than West/East.
+    const usda = exportUsda(p);
+    expect(usda).toContain('Door_South');
+    expect(usda).toContain('Door_North');
   });
 });

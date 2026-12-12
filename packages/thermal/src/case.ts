@@ -330,17 +330,31 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     const jf1 = planeIndex(r.y + r.d, oy, ny);
     const if0 = planeIndex(r.x, ox, nx);
     const if1 = planeIndex(r.x + r.w, ox, nx);
+    const alongX = r.w >= r.d;
     for (let k = 0; k < kTop; k++) {
-      for (let i = is[0]; i <= is[1]; i++) {
-        blockV(i, jf0, k);
-        blockV(i, jf1, k);
-      }
-      // end doors keep a one-cell undercut at the floor: the containment leakage path that lets CRAH
-      // oversupply bypass into the hot aisle (or hot air leak back out when cooling is short)
-      if (c.endDoors && k > 0) {
+      if (alongX) {
+        for (let i = is[0]; i <= is[1]; i++) {
+          blockV(i, jf0, k);
+          blockV(i, jf1, k);
+        }
+        // end doors keep a one-cell undercut at the floor: the containment leakage path that lets CRAH
+        // oversupply bypass into the hot aisle (or hot air leak back out when cooling is short)
+        if (c.endDoors && k > 0) {
+          for (let j = js[0]; j <= js[1]; j++) {
+            blockU(if0, j, k);
+            blockU(if1, j, k);
+          }
+        }
+      } else {
         for (let j = js[0]; j <= js[1]; j++) {
           blockU(if0, j, k);
           blockU(if1, j, k);
+        }
+        if (c.endDoors && k > 0) {
+          for (let i = is[0]; i <= is[1]; i++) {
+            blockV(i, jf0, k);
+            blockV(i, jf1, k);
+          }
         }
       }
     }
@@ -535,7 +549,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       let returnFaces: FaceSet | null = null;
       if (ceilingK > 0 && options.coolerReturn !== 'top' && inst.meta?.airReturn !== 'room-top') {
         const out: number[] = [];
-        for (let j = box.j0; j <= box.j1; j++) for (let i = box.i0; i <= box.i1; i++) out.push(cell(i, j, ceilingK));
+        for (let j = box.j0; j <= box.j1; j++) for (let i = box.i0; i <= box.i1; i++) {
+          const idx = cell(i, j, ceilingK);
+          if (!solid[idx]) out.push(idx);
+        }
         sinkCells = Int32Array.from(out);
       } else {
         returnFaces = makeFaceSet(box, 2, 1, 0, 0);

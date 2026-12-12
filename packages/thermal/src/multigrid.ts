@@ -544,27 +544,30 @@ export class MGPCG {
       p.set(z);
       let rz = 0;
       for (let c = 0; c < n; c++) rz += r[c] * z[c];
-      for (it = 1; it <= maxIter; it++) {
-        applyA(L0, p, Ap);
-        let pAp = 0;
-        for (let c = 0; c < n; c++) pAp += p[c] * Ap[c];
-        if (pAp <= 0) break;
-        const alpha = rz / pAp;
-        rmax = 0;
-        for (let c = 0; c < n; c++) {
-          x[c] += alpha * p[c];
-          const v = r[c] - alpha * Ap[c];
-          r[c] = v;
-          const a = v < 0 ? -v : v;
-          if (a > rmax) rmax = a;
+      if (Number.isFinite(rz) && Math.abs(rz) > 1e-30) {
+        for (it = 1; it <= maxIter; it++) {
+          applyA(L0, p, Ap);
+          let pAp = 0;
+          for (let c = 0; c < n; c++) pAp += p[c] * Ap[c];
+          if (!Number.isFinite(pAp) || pAp <= 0) break;
+          const alpha = rz / pAp;
+          rmax = 0;
+          for (let c = 0; c < n; c++) {
+            x[c] += alpha * p[c];
+            const v = r[c] - alpha * Ap[c];
+            r[c] = v;
+            const a = v < 0 ? -v : v;
+            if (a > rmax) rmax = a;
+          }
+          if (rmax <= tol || it === maxIter) break;
+          this.precondition(r, z);
+          let rzNew = 0;
+          for (let c = 0; c < n; c++) rzNew += r[c] * z[c];
+          if (!Number.isFinite(rzNew) || Math.abs(rzNew) <= 1e-30) break;
+          const beta = rzNew / rz;
+          rz = rzNew;
+          for (let c = 0; c < n; c++) p[c] = z[c] + beta * p[c];
         }
-        if (rmax <= tol || it === maxIter) break;
-        this.precondition(r, z);
-        let rzNew = 0;
-        for (let c = 0; c < n; c++) rzNew += r[c] * z[c];
-        const beta = rzNew / rz;
-        rz = rzNew;
-        for (let c = 0; c < n; c++) p[c] = z[c] + beta * p[c];
       }
     }
     this.lastIterations = it;

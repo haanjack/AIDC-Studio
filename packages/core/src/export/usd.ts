@@ -113,8 +113,13 @@ function writeContainment(lines: string[], d: number, name: string, c: Containme
   const p = 0.02;
   if (c.roof) cube(lines, d + 1, 'Roof', [x + w / 2, y + dd / 2, c.height + p / 2], [w, dd, p], col, { opacity: 0.3 });
   if (c.endDoors) {
-    cube(lines, d + 1, 'Door_West', [x + p / 2, y + dd / 2, c.height / 2], [p, dd, c.height], col, { opacity: 0.3 });
-    cube(lines, d + 1, 'Door_East', [x + w - p / 2, y + dd / 2, c.height / 2], [p, dd, c.height], col, { opacity: 0.3 });
+    if (w >= dd) {
+      cube(lines, d + 1, 'Door_West', [x + p / 2, y + dd / 2, c.height / 2], [p, dd, c.height], col, { opacity: 0.3 });
+      cube(lines, d + 1, 'Door_East', [x + w - p / 2, y + dd / 2, c.height / 2], [p, dd, c.height], col, { opacity: 0.3 });
+    } else {
+      cube(lines, d + 1, 'Door_South', [x + w / 2, y + p / 2, c.height / 2], [w, p, c.height], col, { opacity: 0.3 });
+      cube(lines, d + 1, 'Door_North', [x + w / 2, y + dd - p / 2, c.height / 2], [w, p, c.height], col, { opacity: 0.3 });
+    }
   }
   if (c.ductedToPlenum && hall.clearHeight > c.height) {
     const ch = hall.clearHeight - c.height;
