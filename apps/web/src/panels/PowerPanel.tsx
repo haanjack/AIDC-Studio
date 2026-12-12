@@ -101,7 +101,11 @@ export function PowerPanel() {
  return <PowerDesignPanel/>;
 }
 export function PowerSimulationPanel(){
- const tr=useT(),{project,analysis,powerScenario}=useApp(),scenario=powerScenario??NORMAL;
+ const tr=useT();
+ const project=useApp((s)=>s.project);
+ const analysis=useApp((s)=>s.analysis);
+ const powerScenario=useApp((s)=>s.powerScenario);
+ const scenario=powerScenario??NORMAL;
  const result=useMemo(()=>analysis?cachedPowerScenario(project,analysis,scenario):null,[project,analysis,scenario]);
  if(!analysis||!result)return null;
  return <div className="grid-auto" data-power-simulation data-assistant-region="power-failure"><PowerPlaneCard project={project} analysis={analysis} scenario={scenario} result={result} tr={tr}/><MaxQCard project={project} maxq={analysis.power.maxq} tr={tr}/><OneLineCard analysis={analysis} result={result} tr={tr}/></div>;
@@ -278,6 +282,7 @@ type CircuitRow = PowerScenarioResult['paths'][number] & { meta?: PowerPath; fai
 function PowerPlaneCard({ project, analysis, scenario, result, tr }: { project: Project; analysis: ProjectAnalysis; scenario: PowerScenario; result: PowerScenarioResult; tr: Tr }) {
   const setPowerScenario = useApp((s) => s.setPowerScenario);
   const highlight = useApp((s) => s.powerHighlight);
+  const selection = useApp((s) => s.selection);
   const focus = useFocusPower();
   const [showSweep, setShowSweep] = useState(false);
   const busPaths = useMemo(() => new Map((analysis.power.paths ?? []).filter((p) => p.kind === 'busway').map((p) => [p.id, p])), [analysis]);
@@ -419,7 +424,7 @@ function PowerPlaneCard({ project, analysis, scenario, result, tr }: { project: 
               rows={result.racks ?? []}
               rowKey={(r) => r.id}
               maxHeight={280}
-              selectedKeys={useApp.getState().selection}
+              selectedKeys={selection}
               onRowClick={(r) => focus([r.id], [r.id])}
             />
           )}

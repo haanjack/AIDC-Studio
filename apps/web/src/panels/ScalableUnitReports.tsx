@@ -11,13 +11,16 @@ const csvCell = (value:string|number) => {
  return '"'+(/^[=+\-@\t\r]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
 };
 export function ScalableUnitReports(){
- const {project,analysis,hallId}=useApp(),{t,num}=useI18n(),[scope,setScope]=useState('');
+ const project=useApp((s)=>s.project);
+ const analysis=useApp((s)=>s.analysis);
+ const hallId=useApp((s)=>s.hallId);
+ const {t,num}=useI18n(),[scope,setScope]=useState('');
  const report=useMemo(()=>analysis?scalableUnitBom(project,analysis,hallId):null,[project,analysis,hallId]);
  const definition=DGX_B300_XDR_SU;
- const vendorBoms=(project.scalableUnits??[]).flatMap(plan=>{
+ const vendorBoms=useMemo(()=>(project.scalableUnits??[]).flatMap(plan=>{
   if(plan.hallId!==hallId||!plan.vendorBom)return [];
   try{return [{plan,vendor:validateVendorSuBom(plan.vendorBom)}];}catch{return [];}
- });
+ }),[project.scalableUnits,hallId]);
  const scopeName=(value:string)=>value==='shared'?t('workflow.integration.su.shared'):value;
  if(!report)return null;
  const scopes=[...new Set(report.rows.map(row=>row.scope))];
@@ -42,7 +45,7 @@ export function ScalableUnitReports(){
    const reconciled=reconcileVendorSuBom({...plan,vendorBom:vendor},report.rows,(project.scalableUnits??[]).filter(unit=>unit.hallId===hallId).length===1,activeScope||undefined);
    return <details className="card" key={plan.id+activeScope} open={visibleVendorBoms.length===1}>
     <summary>{plan.name} · {vendor.title}</summary>
-    <p><a href={vendor.referenceUrl} target="_blank" rel="noreferrer">{vendor.title}</a> · {t('workflow.integration.su.vendorCount',{n:vendor.items.length,units:vendor.unitsInReference})}</p>
+    <p>{/^https?:\/\//i.test(vendor.referenceUrl) ? <a href={vendor.referenceUrl} target="_blank" rel="noreferrer">{vendor.title}</a> : <span>{vendor.title}</span>} · {t('workflow.integration.su.vendorCount',{n:vendor.items.length,units:vendor.unitsInReference})}</p>
     <p className="hint">{t('workflow.integration.su.reconcileHint')}</p>
     {reconciled.some(r=>r.match?.kind==='switch'&&r.actual!==null&&r.actual!==r.expected)&&<p role="status">{t('workflow.integration.su.switchDifference')}</p>}
     <button className="btn sm" data-ro-allow onClick={()=>csv([
@@ -50,7 +53,7 @@ export function ScalableUnitReports(){
      ...reconciled.map(r=>[r.sku,r.name,r.quantity,r.scope,r.fabric??'',vendor.unitsInReference,vendor.referenceUrl,
       r.match?.modelId??'',r.match?.fabricKey??'',r.match?.plane??'',r.match?.role??'',r.expected,r.actual??'',r.actual===null?'':r.actual-r.expected]),
     ],'vendor-su-bom.csv')}>SKU BOM CSV</button>
-    <DataTable rows={reconciled} rowKey={r=>JSON.stringify(r)} maxHeight={300} columns={[
+    <DataTable rows={reconciled} rowKey={(r)=>`${r.sku}\0${r.name}\0${r.scope}\0${r.fabric??''}\0${r.match?.modelId??''}\0${r.match?.plane??''}`} maxHeight={300} columns={[
      {key:'sku',header:'SKU',render:r=>r.sku},
      {key:'name',header:t('workflow.su.model'),render:r=>r.name},
      {key:'scope',header:t('workflow.integration.su.scope'),render:r=>t('workflow.integration.su.vendorScope.'+r.scope)},
@@ -62,7 +65,7 @@ export function ScalableUnitReports(){
     ]}/>
    </details>;
   })}
-  <DataTable rows={rows} rowKey={r=>JSON.stringify([r.scope,r.kind,r.model,r.modelId,r.fabricKey,r.plane,r.role,r.source,r.reference])} maxHeight={320} columns={[
+  <DataTable rows={rows} rowKey={(r)=>`${r.scope}\0${r.kind}\0${r.model}\0${r.modelId??''}\0${r.fabricKey??''}\0${r.plane??''}\0${r.role??''}\0${r.source}\0${r.reference??''}`} maxHeight={320} columns={[
    {key:'scope',header:t('workflow.integration.su.scope'),render:r=>scopeName(r.scope)},
    {key:'kind',header:t('workflow.integration.su.kind'),render:r=>t('workflow.integration.su.item.'+r.kind)},
    {key:'model',header:t('workflow.su.model'),render:r=>r.model},
@@ -71,7 +74,7 @@ export function ScalableUnitReports(){
    {key:'ref',header:t('catalog.col.source'),render:r=>r.reference&&/^https?:\/\//.test(r.reference)?<a href={r.reference} target="_blank" rel="noreferrer">{t('catalog.source.'+r.source)}</a>:t('catalog.source.'+r.source)},
   ]}/>
   <h3>{t('workflow.integration.su.boundaries')}</h3>
-  <DataTable rows={boundaries} rowKey={r=>JSON.stringify([r.from,r.to,r.fabric,r.plane,r.tier])} maxHeight={300} columns={[
+  <DataTable rows={boundaries} rowKey={(r)=>`${r.from}\0${r.to}\0${r.fabric}\0${r.plane}\0${r.tier}`} maxHeight={300} columns={[
    {key:'from',header:t('workflow.integration.su.from'),render:r=>scopeName(r.from)},
    {key:'to',header:t('workflow.integration.su.to'),render:r=>scopeName(r.to)},
    {key:'fabric',header:t('workflow.integration.su.fabric'),render:r=>r.fabric},

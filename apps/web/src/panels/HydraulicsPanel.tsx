@@ -9,7 +9,10 @@ import {DataTable,NumberField,Section,SelectField,Stat,StatusLabel} from '../ui/
 import {downloadText} from '../app/api.ts';
 import {useReadOnly} from '../ui/Collab.tsx';
 export function HydraulicsPanel(){
- const {project,hallId,update}=useApp(),study=useHydraulics(),t=useT();
+ const project=useApp((s)=>s.project);
+ const hallId=useApp((s)=>s.hallId);
+ const update=useApp((s)=>s.update);
+ const study=useHydraulics(),t=useT();
  const readOnly=useReadOnly();
  const [page,setPage]=useState(0),[onlyProblems,setOnlyProblems]=useState(false);
  const [previous,setPrevious]=useState<{projectId:string;result:HydraulicResult}|null>(null);

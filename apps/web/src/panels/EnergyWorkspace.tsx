@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {ENERGY_REFERENCE_IDS,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
 import {useApp} from '../store/appStore.ts';
 import {useEnergy} from '../app/energy.ts';
@@ -17,20 +17,32 @@ const PARAMETERS:{key:keyof Omit<EnergySettings,'points'|'loadSource'|'workloadS
  {key:'minFanPct',unit:'%',min:0,max:100},{key:'upsEfficiency',min:.5,max:1,step:.005},{key:'distributionLossPct',unit:'%',min:0,max:10,step:.1},{key:'transformerLossPct',unit:'%',min:0,max:10,step:.1},{key:'auxiliaryKW',unit:'kW',min:0,max:1e6},
 ];
 export function EnergyWorkspace(){
- const {project,analysis,analysisPending,update}=useApp(),study=useEnergy(),{t,num}=useI18n(),[invalid,setInvalid]=useState('');
- let settings:EnergySettings,invalidStored=false;try{settings=energySettings(project);}catch{settings=energySettings(project,{});invalidStored=true;}
- const linkedPlant=linkedThermalPlant(project);
- const targets=new Map<string,{label:string;hallId:string;platform:string;fabricId:unknown}>();
- for(const e of project.equipment){
-  const target=energySuTarget(e);
-  if(!target||targets.has(target)||findCatalogItem(e.catalogId)?.category!=='gpu-rack'||typeof e.meta?.computeSlot==='string')continue;
-  const unit=project.scalableUnits?.find(unit=>unit.id===e.meta?.suDefinitionId);
-  const hall=project.halls.find(hall=>hall.id===e.hallId);
-  targets.set(target,{
-   label:`${hall?.name??e.hallId} · ${unit?.name??e.meta?.suDefinitionId} #${e.meta?.suInstance}`,
-   hallId:e.hallId,platform:workloadPlatform(e.catalogId),fabricId:e.meta?.suFabricId,
-  });
- }
+ const project=useApp((s)=>s.project);
+ const analysis=useApp((s)=>s.analysis);
+ const analysisPending=useApp((s)=>s.analysisPending);
+ const update=useApp((s)=>s.update);
+ const study=useEnergy(),{t,num}=useI18n(),[invalid,setInvalid]=useState('');
+ const { settings, invalidStored } = useMemo(() => {
+  try { return { settings: energySettings(project), invalidStored: false }; }
+  catch { return { settings: energySettings(project, {}), invalidStored: true }; }
+ }, [project]);
+ const linkedPlant = useMemo(() => linkedThermalPlant(project), [project]);
+ const targets = useMemo(() => {
+  const map = new Map<string, { label: string; hallId: string; platform: string; fabricId: unknown }>();
+  const suById = new Map((project.scalableUnits ?? []).map((u) => [u.id, u]));
+  const hallById = new Map(project.halls.map((h) => [h.id, h]));
+  for (const e of project.equipment) {
+   const target = energySuTarget(e);
+   if (!target || map.has(target) || findCatalogItem(e.catalogId)?.category !== 'gpu-rack' || typeof e.meta?.computeSlot === 'string') continue;
+   const unit = typeof e.meta?.suDefinitionId === 'string' ? suById.get(e.meta.suDefinitionId) : undefined;
+   const hall = hallById.get(e.hallId);
+   map.set(target, {
+    label: `${hall?.name ?? e.hallId} · ${unit?.name ?? e.meta?.suDefinitionId} #${e.meta?.suInstance}`,
+    hallId: e.hallId, platform: workloadPlatform(e.catalogId), fabricId: e.meta?.suFabricId,
+   });
+  }
+  return map;
+ }, [project]);
  const skippedJobs=analysis?.workloads.filter(w=>!w.computeRackCatalogId||w.gpus<=0||w.memoryInfeasible||w.memoryOverBudget)??[];
  const wiringJobs=analysis?.workloads.filter(w=>w.gpus>0&&w.networkReadiness).length??0;
  const result=study.status==='done'&&study.source===project?study.result:null,sample=result?.samples[study.index];

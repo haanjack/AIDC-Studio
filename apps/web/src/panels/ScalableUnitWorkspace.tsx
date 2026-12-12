@@ -11,7 +11,13 @@ import {RackBlueprint} from '../ui/RackBlueprint.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
 
 export function ScalableUnitWorkspace(){
- const {project,hallId,update,setPage,setPendingGeneratorSetup,libraryVersion}=useApp(),{t,num}=useI18n();void libraryVersion;
+ const project=useApp((s)=>s.project);
+ const hallId=useApp((s)=>s.hallId);
+ const update=useApp((s)=>s.update);
+ const setPage=useApp((s)=>s.setPage);
+ const setPendingGeneratorSetup=useApp((s)=>s.setPendingGeneratorSetup);
+ const libraryVersion=useApp((s)=>s.libraryVersion);
+ const {t,num}=useI18n();void libraryVersion;
  useEffect(()=>{useApp.getState().setPanelWide(true);},[]);
  const plans=project.scalableUnits?.filter(unit=>unit.hallId===hallId)??[];
  const [plan,setPlan]=useState(()=>scalableUnitDraft(project,hallId)),[saved,setSaved]=useState(false);

@@ -284,18 +284,22 @@ export function DataTable<T>({
   footer?: ReactNode; maxHeight?: number | string; initialSort?: { key: string; dir: 1 | -1 };
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const sortKey = sort?.key ?? '';
+  const sortDir = sort?.dir ?? 0;
   const sorted = useMemo(() => {
-    if (!sort) return rows;
-    const col = columns.find((c) => c.key === sort.key);
+    if (!sortKey || !sortDir) return rows;
+    const col = columnsRef.current.find((c) => c.key === sortKey);
     if (!col?.sortValue) return rows;
     const sv = col.sortValue;
     return [...rows].sort((a, b) => {
       const va = sv(a);
       const vb = sv(b);
-      return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
+      return (va < vb ? -1 : va > vb ? 1 : 0) * sortDir;
     });
-  }, [rows, sort, columns]);
-  const selected = new Set(selectedKeys ?? []);
+  }, [rows, sortKey, sortDir]);
+  const selected = useMemo(() => new Set(selectedKeys ?? []), [selectedKeys]);
   return (
     <div className="table-wrap" style={{ maxHeight }}>
       <table className="data">
