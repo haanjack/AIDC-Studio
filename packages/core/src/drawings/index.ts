@@ -388,6 +388,9 @@ export function openDrawingSet(project: Project, analysis: ProjectAnalysis | nul
   };
 }
 
+const safeSheetToken = (s: string, fallback = 'sheet') =>
+  s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/\.{2,}/g, '-').replace(/^[.-]+|[.-]+$/g, '') || fallback;
+
 /** file name for a sheet inside an export bundle */
 export function sheetFileName(sheet: DrawingSheet): string {
   const slug = sheet.title
@@ -395,14 +398,15 @@ export function sheetFileName(sheet: DrawingSheet): string {
     .replace(/[^a-z0-9가-힣]+/g, '-')
     .replace(/(^-|-$)/g, '')
     .slice(0, 48);
-  return `${sheet.number}-${slug || sheet.kind}.svg`;
+  return `${safeSheetToken(sheet.number, sheet.kind)}-${slug || sheet.kind}.svg`;
 }
 
 /** Folder-aware file name: per-SU rack row sheets go to 200-rack-elevations/<SU>/<number>.svg (multi-hall: <H#>/<SU>/). */
 export function rackElevationFileName(sheet: DrawingSheet): string {
   // integration r4: 121 / 301 / 302 / 411 sheets carry a SU group too — only rack-row sheets go under 200-rack-elevations/<SU>/
   if (sheet.kind !== 'rack-elevation' || !sheet.group || sheet.group.zone === 'type') return sheetFileName(sheet);
-  const parts = sheet.number.split('-');
-  const folder = parts.slice(1, Math.max(2, parts.length - 2)).join('/');
-  return `200-rack-elevations/${folder}/${sheet.number}.svg`;
+  const num = safeSheetToken(sheet.number, '200');
+  const parts = num.split('-');
+  const folder = parts.slice(1, Math.max(2, parts.length - 2)).map((p) => safeSheetToken(p, 'group')).join('/');
+  return `200-rack-elevations/${folder}/${num}.svg`;
 }

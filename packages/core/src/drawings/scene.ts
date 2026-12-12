@@ -134,7 +134,8 @@ function podName(id: string, index: number): string {
   if (id.startsWith('pod-services')) return 'Services';
   const m = /^pod-(\d+)$/.exec(id);
   if (m) return `SU${pad2(Number(m[1]))}`;
-  return id.length > 10 ? `POD${pad2(index + 1)}` : id.toUpperCase();
+  const clean = id.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return !clean || clean.length > 10 ? `POD${pad2(index + 1)}` : clean.toUpperCase();
 }
 
 /**

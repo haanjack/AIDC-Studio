@@ -17,13 +17,25 @@ export interface ZipConfig {
 // .gitignore is excluded: the template's ignores (layout.json, models) would hide the exported data.
 const TEMPLATE_EXCLUDE = new Set(['.godot', 'layout.json', 'scene.tscn', 'models', '.import', '.gitignore']);
 
+/** Reject any archive entry containing path traversal, backslashes, NUL bytes or drive prefixes (Zip-Slip guard). */
+export function assertSafeZipPath(entryPath: string): string {
+  if (!entryPath || entryPath.includes('\0') || entryPath.includes('\\') || entryPath.startsWith('/') || /^[A-Za-z]:/.test(entryPath)) {
+    throw new Error(`Unsafe export archive entry path: ${entryPath}`);
+  }
+  const parts = entryPath.split('/');
+  if (parts.some((p) => !p || p === '.' || p === '..')) {
+    throw new Error(`Unsafe export archive entry path: ${entryPath}`);
+  }
+  return entryPath;
+}
+
 async function addTree(zip: JSZip, src: string, dest: string): Promise<void> {
   if (!existsSync(src)) return;
   for (const entry of await readdir(src, { withFileTypes: true })) {
     if (TEMPLATE_EXCLUDE.has(entry.name) || entry.name.endsWith('.import')) continue;
     const p = join(src, entry.name);
     if (entry.isDirectory()) await addTree(zip, p, `${dest}/${entry.name}`);
-    else zip.file(`${dest}/${entry.name}`, await readFile(p));
+    else zip.file(assertSafeZipPath(`${dest}/${entry.name}`), await readFile(p));
   }
 }
 
@@ -68,7 +80,7 @@ export async function buildExportZip(project: Project, analysis: ProjectAnalysis
   if (wantsGodot) await addTree(zip, join(cfg.templatesRoot, 'godot'), format === 'all' ? `${root}/godot` : root);
   if (wantsUnreal) await addTree(zip, join(cfg.templatesRoot, 'unreal'), format === 'all' ? `${root}/unreal` : root);
 
-  for (const [name, content] of Object.entries(files)) zip.file(`${root}/${name}`, content);
+  for (const [name, content] of Object.entries(files)) zip.file(assertSafeZipPath(`${root}/${name}`), content);
   if (portScheduleStreamed) {
     const schedule = () => cableScheduleCsvChunks(iterateCableSchedule(project, analysis!));
     const chunks = cfg.catalog ? withCatalog(cfg.catalog, schedule) : schedule();
