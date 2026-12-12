@@ -61,6 +61,12 @@ describe('operations SQLite persistence and API',()=>{
   legacy=await openOperationsStore(path);
   try{expect(legacy.latest(p.id)[0]).toMatchObject({...event,observedAt:new Date(event.observedAt).toISOString(),dataKind:'unspecified'});expect(legacy.observe(p,a,[event])).toMatchObject({inserted:0,duplicates:1});}finally{legacy.close();}
  });
+ it('parents orphaned-hall equipment under site so SQLite foreign keys succeed',()=>{
+  const orphan=structuredClone(p);
+  orphan.equipment.push({...orphan.equipment[0],id:'eq-orphan',hallId:'missing-hall',tag:'ORPHAN-1'});
+  const res=store.run(orphan,a,scenario);
+  expect(res.id).toBeTruthy();
+ });
 });
 
 it('persists imported equipment memory and Rx/Tx observations through the API',async()=>{

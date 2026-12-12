@@ -11,26 +11,34 @@ export interface OperationsInventory { schema:'aidc.assets/1'; assets:Operations
 export const powerNodeAsset=(node:OneLineNode):OperationsAsset=>({id:'power:'+node.id,name:node.label,kind:'power-element',category:node.kind,refId:node.id});
 export function operationsInventory(p:Project,a:ProjectAnalysis):OperationsInventory {
  const assets:OperationsAsset[]=[{id:'site:'+p.id,name:p.site.name,kind:'site',refId:p.id}],relationships:AssetRelationship[]=[];
- const add=(asset:OperationsAsset,parent?:string)=>{if(assets.some(a=>a.id===asset.id))return;assets.push(asset);if(parent)relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});};
- for(const s of projectSpaces(p)) {
+ const assetById=new Map<string,OperationsAsset>([[assets[0].id,assets[0]]]);
+ const add=(asset:OperationsAsset,parent?:string)=>{if(assetById.has(asset.id))return;assetById.set(asset.id,asset);assets.push(asset);if(parent)relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});};
+ const spaces=projectSpaces(p);
+ const spaceIdByHall=new Map<string,string>();
+ for(const s of spaces) {
+  if(s.hallId&&!spaceIdByHall.has(s.hallId))spaceIdByHall.set(s.hallId,s.id);
   const building='building:'+s.building,level='level:'+JSON.stringify([s.building,s.level]);
   add({id:building,name:s.building,kind:'building'},'site:'+p.id);add({id:level,name:s.level,kind:'level'},building);
   add({id:'space:'+s.id,name:s.name,kind:s.kind,refId:s.id},level);
  }
- const spaces=projectSpaces(p);
- for(const e of p.equipment)add({id:'equipment:'+e.id,name:e.tag,kind:e.catalogId,refId:e.id,spaceId:spaces.find(s=>s.hallId===e.hallId)?.id},'space:'+spaces.find(s=>s.hallId===e.hallId)?.id);
+ const eqIds=new Set<string>();
+ for(const e of p.equipment){
+  eqIds.add(e.id);
+  const sid=spaceIdByHall.get(e.hallId);
+  add({id:'equipment:'+e.id,name:e.tag,kind:e.catalogId,refId:e.id,...(sid?{spaceId:sid}:{})},sid?'space:'+sid:'site:'+p.id);
+ }
  for(const node of a.power.oneLine.nodes)add(powerNodeAsset(node),'site:'+p.id);
  for(const asset of facilityEquipmentAssets(p))add(asset,'site:'+p.id);
  for(const e of a.power.oneLine.edges)relationships.push({id:JSON.stringify(['feeds',e.from,e.to]),from:'power:'+e.from,to:'power:'+e.to,kind:'feeds'});
- for(const r of a.network.cableRuns)if(p.equipment.some(e=>e.id===r.fromId)&&p.equipment.some(e=>e.id===r.toId))relationships.push({id:'cable:'+r.id,from:'equipment:'+r.fromId,to:'equipment:'+r.toId,kind:'cabled-to',count:r.count});
+ for(const r of a.network.cableRuns)if(eqIds.has(r.fromId)&&eqIds.has(r.toId))relationships.push({id:'cable:'+r.id,from:'equipment:'+r.fromId,to:'equipment:'+r.toId,kind:'cabled-to',count:r.count});
  const inventory:OperationsInventory={schema:'aidc.assets/1',assets,relationships};
  for(const {placement,problems} of facilityPlacementReview(p,inventory))if(!problems.length){
-  const asset=assets.find(a=>a.id===placement.assetId)!;asset.spaceId=placement.spaceId;asset.placementId=placement.id;
+  const asset=assetById.get(placement.assetId)!;asset.spaceId=placement.spaceId;asset.placementId=placement.id;
   const i=relationships.findIndex(r=>r.kind==='contains'&&r.to===asset.id);if(i>=0)relationships.splice(i,1);
   const parent='space:'+placement.spaceId;relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});
  }
  for(const {connection} of facilityConnections(p,a.power.oneLine.nodes)){
-  if(!connection||!assets.find(asset=>asset.id===connection.assetId)?.placementId)continue;
+  if(!connection||!assetById.get(connection.assetId)?.placementId)continue;
   if(connection.kind==='power'){
    relationships.push({id:'bound:'+connection.assetId,from:connection.assetId,to:'power:'+connection.nodeId,kind:'represents'});
    continue;

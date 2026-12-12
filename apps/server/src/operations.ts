@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { operationsInventory, simulateOperations, validateObservations, validateObservationHistory, type ObservationHistory, type OperationsInventory, type OperationsRun, type OperationsResult, type OperationsScenario, type Project, type ProjectAnalysis, type StoredObservation } from '../../../packages/core/src/index.ts';
+import { operationsInventory, resolveCatalog, simulateOperations, validateObservations, validateObservationHistory, withCatalog, type ObservationHistory, type OperationsInventory, type OperationsRun, type OperationsResult, type OperationsScenario, type Project, type ProjectAnalysis, type StoredObservation } from '../../../packages/core/src/index.ts';
 import { isProjectLike, isValidId } from './storage.ts';
 import type { RouteContext } from './app.ts';
 
@@ -86,15 +86,15 @@ export async function openOperationsStore(dataDir:string):Promise<OperationsStor
 export async function registerOperationsRoutes(app:FastifyInstance,ctx:RouteContext) {
  let pending:Promise<OperationsStore>|undefined;
  const store=()=>pending??=openOperationsStore(ctx.dataDir).catch(e=>{pending=undefined;throw e;});
- app.addHook('onClose',async()=>{if(pending)(await pending).close();});
+ app.addHook('onClose',async()=>{if(pending)await pending.then(s=>s.close(),()=>undefined);});
  const idOf=(req:{params:unknown})=>(req.params as {projectId:string}).projectId;
  app.addHook('preHandler',async(req,reply)=>{if(req.url.startsWith('/api/operations/')){const id=idOf(req);if(!id||!isValidId(id))return reply.code(400).send({error:'operations-project-id'});}});
  const analyze=(value:unknown,projectId:string)=>{if(!isProjectLike(value)||value.id!==projectId)throw new Error('operations-project');const a=ctx.analyze(value);if(!a.ok)throw new Error(a.message);return {project:value,analysis:a.analysis};};
  const failure=(reply:{code:(s:number)=>{send:(v:unknown)=>unknown}},e:unknown)=>{const error=e instanceof Error?e.message:String(e);return reply.code(error.includes('node:sqlite')||error.includes('No such built-in')?503:error==='operations-observation-id-conflict'?409:400).send({error});};
- app.post('/api/operations/:projectId/runs',{bodyLimit:8*1024*1024},async(req,reply)=>{try{const body=req.body as {project:unknown;scenario:OperationsScenario};const {project,analysis}=analyze(body?.project,idOf(req));return await (await store()).run(project,analysis,body.scenario);}catch(e){return failure(reply,e);}});
+ app.post('/api/operations/:projectId/runs',{bodyLimit:8*1024*1024},async(req,reply)=>{try{const body=req.body as {project:unknown;scenario:OperationsScenario};const {project,analysis}=analyze(body?.project,idOf(req));const ops=await store();return withCatalog(resolveCatalog(project,ctx.library),()=>ops.run(project,analysis,body.scenario));}catch(e){return failure(reply,e);}});
  app.get('/api/operations/:projectId/runs',async(req,reply)=>{try{return {runs:(await store()).list(idOf(req))};}catch(e){return failure(reply,e);}});
  app.get('/api/operations/:projectId/runs/:id',async(req,reply)=>{try{const r=(await store()).get(idOf(req),(req.params as {id:string}).id);return r??reply.code(404).send({error:'operations-run-missing'});}catch(e){return failure(reply,e);}});
- app.post('/api/operations/:projectId/observations',{bodyLimit:8*1024*1024},async(req,reply)=>{try{const b=req.body as {project:unknown;observations:unknown};const {project,analysis}=analyze(b?.project,idOf(req));return (await store()).observe(project,analysis,b.observations);}catch(e){return failure(reply,e);}});
+ app.post('/api/operations/:projectId/observations',{bodyLimit:8*1024*1024},async(req,reply)=>{try{const b=req.body as {project:unknown;observations:unknown};const {project,analysis}=analyze(b?.project,idOf(req));const ops=await store();return withCatalog(resolveCatalog(project,ctx.library),()=>ops.observe(project,analysis,b.observations));}catch(e){return failure(reply,e);}});
  app.get('/api/operations/:projectId/observations',async(req,reply)=>{try{const observations=(await store()).latest(idOf(req));return {observations:observations.slice(0,5000),truncated:observations.length>5000};}catch(e){return failure(reply,e);}});
  app.get('/api/operations/:projectId/observations/history',async(req,reply)=>{try{return (await store()).history(idOf(req),req.query);}catch(e){return failure(reply,e);}});
 }
