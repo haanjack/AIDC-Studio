@@ -224,6 +224,7 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     }
   }
 
+  const snapRacksByHall = new Map<string, Map<string, ThermalSnapshot['racks'][number]>>();
   const out: RackContents[] = [];
   for (const { e, item } of racks) {
     const hall = halls.get(e.hallId)!;
@@ -242,7 +243,11 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     const explicitKw = map.slots.reduce((s, sl) => s + (sl.kw ?? 0), 0);
     const ends = cableEnds.get(`${hallCode}.${e.tag}`) ?? [];
     const cables: Record<string, number> = {};
-    for (const c of ends) cables[c.fabric] = (cables[c.fabric] ?? 0) + 1;
+    const endsByU = new Map<number, number>();
+    for (const c of ends) {
+      cables[c.fabric] = (cables[c.fabric] ?? 0) + 1;
+      if (c.u !== undefined) endsByU.set(c.u, (endsByU.get(c.u) ?? 0) + 1);
+    }
 
     const units: RackUnitRow[] = map.slots.map((sl) => {
       let kw = 0;
@@ -259,7 +264,10 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
         kw = (Math.max(0, rackKw - explicitKw * lf) * IT_WEIGHT[sl.category]!) / wsum;
         peak = kw * peakRatio;
       }
-      const cableCount = ends.filter((c) => c.u !== undefined && c.u >= sl.uStart && c.u <= sl.uEnd).length;
+      let cableCount = 0;
+      if (endsByU.size) {
+        for (let u = sl.uStart; u <= sl.uEnd; u++) cableCount += endsByU.get(u) ?? 0;
+      }
       return {
         uStart: sl.uStart, uEnd: sl.uEnd, units: sl.units, category: sl.category, label: sl.label, model: sl.model,
         kwDesign: r1(kw), kwPeak: r1(peak), ...(weightKg !== undefined ? { weightKg } : {}),
@@ -307,7 +315,15 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     if (!hash) { hash = hallLayoutHash(project, e.hallId); hashes.set(e.hallId, hash); }
     const snap = snaps.get(e.hallId);
     const tstate: RackContents['thermal']['state'] = !snap ? 'none' : snap.layoutHash === hash ? 'simulated' : 'stale';
-    const rt = tstate === 'simulated' ? snap!.racks.find((r) => r.id === e.id) : undefined;
+    let rt: ThermalSnapshot['racks'][number] | undefined;
+    if (tstate === 'simulated' && snap) {
+      let byId = snapRacksByHall.get(e.hallId);
+      if (!byId) {
+        byId = new Map(snap.racks.map((r) => [r.id, r]));
+        snapRacksByHall.set(e.hallId, byId);
+      }
+      rt = byId.get(e.id);
+    }
     const maxC = item.cooling?.maxInletC ?? 35;
     const sensors: RackSensor[] = SENSOR_HEIGHTS.map((h, i) => {
       const v = rt?.inletBandsC?.[i];

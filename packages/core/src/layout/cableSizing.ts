@@ -43,6 +43,7 @@ export function estimateCableInstallation(project:Project,analysis:ProjectAnalys
     const settings=resolveCablePlanning(override??project.cablePlanning),equipment=new Map(project.equipment.map(e=>[e.id,e]));
     const all=cableViewRows(project,analysis),rows=all.filter(row=>row.state==='active'&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId)).sort((a,b)=>a.connectionKey.localeCompare(b.connectionKey));
     const units=buildSwitchUnits(project,analysis),assemblies:PlannedHarness[]=[],consumed=new Set<string>();
+    const unitByRackU=new Map(units.map(u=>[`${u.rackId}\0${u.u}`,u]));
     const groups=new Map<string,{parent:CableEndpoint;rows:CablePlanRow[];both:boolean}>();
     for(const row of rows){
       const ends=[split(row.fromEndpoint),split(row.toEndpoint)];
@@ -55,10 +56,10 @@ export function estimateCableInstallation(project:Project,analysis:ProjectAnalys
     for(const [,group] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
       if(group.both)continue;
       const members=group.rows;
-      const specs=new Set(members.map(r=>JSON.stringify([r.cableTypeId,r.fabricKey,r.speedGbps])));
+      const specs=new Set(members.map(r=>`${r.cableTypeId}\0${r.fabricKey}\0${r.speedGbps}`));
       const lanes=members.map(r=>split(r.fromEndpoint)?.parent.port===group.parent.port&&r.fromEndpoint.equipmentId===group.parent.equipmentId?split(r.fromEndpoint)!.lane:split(r.toEndpoint)!.lane);
       if(specs.size!==1||new Set(lanes).size!==lanes.length)continue;
-      const match=/^U(\d+):/.exec(group.parent.port),unit=match?units.find(u=>u.rackId===group.parent.equipmentId&&u.u===Number(match[1])):undefined;
+      const match=/^U(\d+):/.exec(group.parent.port),unit=match?unitByRackU.get(`${group.parent.equipmentId}\0${Number(match[1])}`):undefined;
       const rate=unit?(group.parent.port.includes(':UP')?catalog.items.get(unit.catalogId)?.switch?.uplinkPortGbps??unit.portGbps:unit.portGbps):undefined;
       const ratio=rate&&members[0].speedGbps?rate/members[0].speedGbps:undefined;
       const fanout=ratio!==undefined?ratio:2**Math.ceil(Math.log2(Math.max(2,...lanes)));
@@ -70,7 +71,7 @@ export function estimateCableInstallation(project:Project,analysis:ProjectAnalys
       add(unbound?'unresolved':'point-to-point',[row],1,null,unbound?'one-unit-per-unresolved-leg-allowance':'schedule-point-to-point',unbound?['breakout-design-required']:[]);
     }
     const quantitiesMap=new Map<string,{cableTypeId:string;kind:PlannedHarness['kind'];fanout:number;assemblies:number;legs:number;maximumLegLengthM:number}>();
-    for(const a of assemblies){const key=JSON.stringify([a.cableTypeId,a.kind,a.fanout]),q=quantitiesMap.get(key)??{cableTypeId:a.cableTypeId,kind:a.kind,fanout:a.fanout,assemblies:0,legs:0,maximumLegLengthM:0};q.assemblies++;q.legs+=a.usedLegs;q.maximumLegLengthM=Math.max(q.maximumLegLengthM,a.lengthM);quantitiesMap.set(key,q);}
+    for(const a of assemblies){const key=`${a.cableTypeId}\0${a.kind}\0${a.fanout}`,q=quantitiesMap.get(key)??{cableTypeId:a.cableTypeId,kind:a.kind,fanout:a.fanout,assemblies:0,legs:0,maximumLegLengthM:0};q.assemblies++;q.legs+=a.usedLegs;q.maximumLegLengthM=Math.max(q.maximumLegLengthM,a.lengthM);quantitiesMap.set(key,q);}
     const quantities=[...quantitiesMap.values()].map(q=>({...q,spares:Math.ceil(q.assemblies*settings.harnessSpareRatio),plannedOrder:q.assemblies+Math.ceil(q.assemblies*settings.harnessSpareRatio)}));
     const diameterProfiles=[...new Set(rows.map(r=>r.cableTypeId))].sort().map(id=>{
       const type=catalog.cables.get(id),diameterMm=settings.diameterMmByType[id]??(type?planningCableDiameterMm(type):null);
@@ -78,33 +79,64 @@ export function estimateCableInstallation(project:Project,analysis:ProjectAnalys
     });
     const diameters=new Map(diameterProfiles.map(p=>[p.cableTypeId,p.diameterMm]));
     const byRun=new Map(routes.flatMap(route=>(route.sourceRunIds??[route.runId]).map(id=>[id,route] as const)));
-    type Load={from:number;to:number;area:number};
+    type Load={from:number;to:number;area:number;count:number};
     const loads=new Map<string,Load[]>(),unknownDiameterKeys:string[]=[],unassignedKeys:string[]=[],localKeys:string[]=[];
     let unassignedAreaMm2=0,registeredLegs=0;
     const storedTrays=(project.trays??[]).filter(t=>t.hallId===hallId),trayById=new Map(storedTrays.map(t=>[t.id,t]));
+    // Validate and merge sections once per unique route object, then accumulate legs per (route, area) to avoid ~100x duplicate sweep-line events.
+    type MergedRouteSpans = Map<string, { from: number; to: number }[]>;
+    const routeSpansCache = new Map<object, MergedRouteSpans | null>();
+    const routeSpansFor = (route: NonNullable<(typeof routes)[number]['registered']>): MergedRouteSpans | null => {
+      if (routeSpansCache.has(route)) return routeSpansCache.get(route)!;
+      const sections = route.sections ?? [];
+      if (!sections.length) { routeSpansCache.set(route, null); return null; }
+      const perSeg = new Map<string, typeof sections>();
+      for (const s of sections) {
+        const tray = trayById.get(s.trayId);
+        if (!tray || !Number.isInteger(s.segmentIndex) || s.segmentIndex < 0 || s.segmentIndex >= tray.points.length - 1 || !Number.isFinite(s.from) || !Number.isFinite(s.to) || s.from < 0 || s.to > 1 || s.to <= s.from) {
+          routeSpansCache.set(route, null);
+          return null;
+        }
+        const key = `${s.trayId}\0${s.segmentIndex}`;
+        let list = perSeg.get(key);
+        if (!list) { list = []; perSeg.set(key, list); }
+        list.push(s);
+      }
+      const merged: MergedRouteSpans = new Map();
+      for (const [key, list] of perSeg) merged.set(key, intervals(list));
+      routeSpansCache.set(route, merged);
+      return merged;
+    };
+    const routeBundleCounts = new Map<MergedRouteSpans, Map<number, number>>();
     for(const row of rows){
       const diameter=diameters.get(row.cableTypeId),area=diameter?Math.PI*(diameter/2)**2:null;
       if(area===null)unknownDiameterKeys.push(row.connectionKey);
       if(row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId){localKeys.push(row.connectionKey);continue;}
       const route=row.runId?byRun.get(row.runId)?.registered:undefined;
-      const validSections=(route?.sections??[]).filter(s=>{
-        const tray=trayById.get(s.trayId);
-        return tray&&Number.isInteger(s.segmentIndex)&&s.segmentIndex>=0&&s.segmentIndex<tray.points.length-1&&Number.isFinite(s.from)&&Number.isFinite(s.to)&&s.from>=0&&s.to<=1&&s.to>s.from;
-      });
-      if(!validSections.length||validSections.length!==route?.sections?.length){unassignedKeys.push(row.connectionKey);if(area!==null)unassignedAreaMm2+=area;continue;}
+      const mergedSpans=route?routeSpansFor(route):null;
+      if(!mergedSpans){unassignedKeys.push(row.connectionKey);if(area!==null)unassignedAreaMm2+=area;continue;}
       registeredLegs++;
       if(area===null)continue;
-      const perSegment=new Map<string,typeof validSections>();
-      for(const section of validSections){const key=JSON.stringify([section.trayId,section.segmentIndex]),v=perSegment.get(key)??[];v.push(section);perSegment.set(key,v);}
-      for(const [key,sections] of perSegment){const values=loads.get(key)??[];for(const span of intervals(sections))values.push({...span,area});loads.set(key,values);}
+      let byArea=routeBundleCounts.get(mergedSpans);
+      if(!byArea){byArea=new Map();routeBundleCounts.set(mergedSpans,byArea);}
+      byArea.set(area,(byArea.get(area)??0)+1);
+    }
+    for (const [mergedSpans, byArea] of routeBundleCounts) {
+      let totalArea = 0, totalCount = 0;
+      for (const [area, count] of byArea) { totalArea += area * count; totalCount += count; }
+      for (const [key, spans] of mergedSpans) {
+        let values = loads.get(key);
+        if (!values) { values = []; loads.set(key, values); }
+        for (const span of spans) values.push({ from: span.from, to: span.to, area: totalArea, count: totalCount });
+      }
     }
     const trayLoads=storedTrays.map(tray=>{
       const section=settings.trayOverrides[tray.id],innerWidthMm=section?.innerWidthMm??tray.widthM*1000-settings.trayWallAllowanceMm,innerDepthMm=section?.innerDepthMm??settings.trayDepthMm,insideAreaMm2=innerWidthMm*innerDepthMm;
       let peakAreaMm2=0,legsAtPeak=0,peakSegmentIndex=0,peakFrom=0,peakTo=0;
       const segments=[];
       for(let index=0;index<tray.points.length-1;index++){
-        const values=loads.get(JSON.stringify([tray.id,index]))??[],events=new Map<number,{area:number;count:number}>();
-        for(const value of values)for(const [t,sign] of [[value.from,1],[value.to,-1]]){const pos=Math.round(t*1e9)/1e9,event=events.get(pos)??{area:0,count:0};event.area+=sign*value.area;event.count+=sign;events.set(pos,event);}
+        const values=loads.get(`${tray.id}\0${index}`)??[],events=new Map<number,{area:number;count:number}>();
+        for(const value of values)for(const [t,sign] of [[value.from,1],[value.to,-1]]){const pos=Math.round(t*1e9)/1e9,event=events.get(pos)??{area:0,count:0};event.area+=sign*value.area;event.count+=sign*value.count;events.set(pos,event);}
         const positions=[...events.keys()].sort((a,b)=>a-b);let area=0,count=0,segmentPeak=0,segmentLegs=0;
         for(let i=0;i<positions.length-1;i++){
           const p=positions[i],event=events.get(p)!;area+=event.area;count+=event.count;

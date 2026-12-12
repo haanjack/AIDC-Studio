@@ -28,6 +28,8 @@ export { buildNosModel, type NosModel, type NosSwitch, type NosInterface } from 
 export interface NosOptions {
   /** injected cable schedule (default: T2 buildCableSchedule) */
   cableSchedule?: CableScheduleRow[];
+  /** optional prebuilt NOS model to reuse across multiple target renderers */
+  model?: NosModel;
 }
 
 const RENDER: Record<Exclude<NosTarget, 'ib-ufm'>, (sw: NosSwitch, m: NosModel, projectName: string) => GeneratedFile[]> = {
@@ -121,11 +123,14 @@ function renderIb(project: Project, m: NosModel): GeneratedFile[] {
 }
 
 export function generateNosConfigs(project: Project, analysis: ProjectAnalysis, plan: IpPlan, target: NosTarget, opts: NosOptions = {}): GeneratedFile[] {
-  let rows = opts.cableSchedule;
-  if (!rows) {
-    try { rows = buildCableSchedule(project, analysis); } catch { rows = []; }
+  let m = opts.model;
+  if (!m) {
+    let rows = opts.cableSchedule;
+    if (!rows) {
+      try { rows = buildCableSchedule(project, analysis); } catch { rows = []; }
+    }
+    m = buildNosModel(project, analysis, plan, rows);
   }
-  const m = buildNosModel(project, analysis, plan, rows);
   const files: GeneratedFile[] = [];
   if (target === 'ib-ufm') files.push(...renderIb(project, m));
   else {

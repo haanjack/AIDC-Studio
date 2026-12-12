@@ -6,7 +6,7 @@ import { cableRunsCsv, cableRunsHtml, cableScheduleCsv, cableScheduleHtml, topol
 import { asCsvFile } from './csv.ts';
 import { planDevices } from './devices.ts';
 import { escapeHtml, htmlPage, htmlTable } from './html.ts';
-import { IP_PLAN_SECTIONS, ipPlanCsv, ipPlanHtml, ipPlanSectionCsv } from './ipmap.ts';
+import { IP_PLAN_SECTIONS, ipPlanCsv, ipPlanHtml, ipPlanRows, ipPlanSectionCsv } from './ipmap.ts';
 import { switchInventoryCsv } from './inventory.ts';
 import { netStrings } from './netStrings.ts';
 import { buildRackPlan, rackPlanCsv } from './rackplan.ts';
@@ -93,6 +93,7 @@ export function buildDeployBundle(project: Project, analysis: ProjectAnalysis | 
   const { cableSchedule, cableRuns, ipPlan } = networkDeliverableData(project, analysis, opts);
   const devices = planDevices(project, analysis, ipPlan);
   const rackElev = rackElevationDeployFiles(project, analysis, { locale, thermal: opts.thermal, cableSchedule, generatedAt });
+  const precomputedIpRows = ipPlanRows(ipPlan, devices);
 
   const files: DeployFile[] = [
     { path: 'bom-by-wave.csv', content: asCsvFile(waveBomCsv(bom)), kind: 'bom' },
@@ -108,9 +109,9 @@ export function buildDeployBundle(project: Project, analysis: ProjectAnalysis | 
       { path: 'cable-schedule.html', content: cableScheduleHtml(project, cableSchedule, locale, generatedAt), kind: 'cable-schedule' as const },
       { path: 'topology.dot', content: topologyDot(cableSchedule, devices), kind: 'topology' as const },
     ]),
-    { path: 'ip-plan.csv', content: ipPlanCsv(ipPlan, devices), kind: 'ip-plan' },
-    { path: 'ip-plan.html', content: ipPlanHtml(project, ipPlan, locale, generatedAt, devices), kind: 'ip-plan' },
-    ...IP_PLAN_SECTIONS.map((s) => ({ path: `ip-plan/${s}.csv`, content: ipPlanSectionCsv(ipPlan, s, devices), kind: 'ip-plan' as const })),
+    { path: 'ip-plan.csv', content: ipPlanCsv(ipPlan, devices, precomputedIpRows), kind: 'ip-plan' },
+    { path: 'ip-plan.html', content: ipPlanHtml(project, ipPlan, locale, generatedAt, devices, precomputedIpRows), kind: 'ip-plan' },
+    ...IP_PLAN_SECTIONS.map((s) => ({ path: `ip-plan/${s}.csv`, content: ipPlanSectionCsv(ipPlan, s, devices, precomputedIpRows), kind: 'ip-plan' as const })),
     { path: 'switch-inventory.csv', content: switchInventoryCsv(devices), kind: 'network-map' },
   ];
 

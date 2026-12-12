@@ -93,19 +93,19 @@ function addressPlanFigure(plan: IpPlan, locale: Locale): string {
   return out.join('');
 }
 
-export function ipPlanCsv(plan: IpPlan, devices: PlanDevice[] = []): string {
-  const rows = ipPlanRows(plan, devices);
+export function ipPlanCsv(plan: IpPlan, devices: PlanDevice[] = [], precomputed?: ReturnType<typeof ipPlanRows>): string {
+  const rows = precomputed ?? ipPlanRows(plan, devices);
   return csvFile(IP_PLAN_SECTIONS.flatMap((s) => rows[s].map((r) => ({ section: s, ...r }))), IP_PLAN_COMBINED_COLUMNS);
 }
 
-export function ipPlanSectionCsv(plan: IpPlan, section: IpPlanSection, devices: PlanDevice[] = []): string {
-  return csvFile(ipPlanRows(plan, devices)[section], IP_PLAN_COLUMNS[section]);
+export function ipPlanSectionCsv(plan: IpPlan, section: IpPlanSection, devices: PlanDevice[] = [], precomputed?: ReturnType<typeof ipPlanRows>): string {
+  return csvFile((precomputed ?? ipPlanRows(plan, devices))[section], IP_PLAN_COLUMNS[section]);
 }
 
-export function ipPlanHtml(project: Project, plan: IpPlan, locale: Locale, generatedAt: string, devices: PlanDevice[] = []): string {
+export function ipPlanHtml(project: Project, plan: IpPlan, locale: Locale, generatedAt: string, devices: PlanDevice[] = [], precomputed?: ReturnType<typeof ipPlanRows>): string {
   const S = netStrings(locale);
   const C = S.ipCols;
-  const rows = ipPlanRows(plan, devices);
+  const rows = precomputed ?? ipPlanRows(plan, devices);
   const total = IP_PLAN_SECTIONS.reduce((n, s) => n + rows[s].length, 0);
   const hallName = new Map(project.halls.map((h) => [h.id, h.name]));
   const railGroups = new Map<string, { hall: string; plane: number; rail: number; ipv4: Set<string>; ipv6: Set<string>; switches: Set<string>; endpoints: number }>();

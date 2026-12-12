@@ -134,10 +134,10 @@ function scopeTable(chapters: Chapter[], L: Locale): string {
 }
 
 /** rack-elevations.html (or index + per-SU files above `splitAboveDu` SUs). Paths relative to the deploy bundle. */
-export function rackElevationsHtmlFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions = {}): { path: string; content: string }[] {
+export function rackElevationsHtmlFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions & { contents?: RackContents[] } = {}): { path: string; content: string }[] {
   const L: Locale = opts.locale ?? project.locale ?? 'en';
   const X = T[L === 'ko' ? 'ko' : 'en'];
-  const contents = buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
+  const contents = opts.contents ?? buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
   const groups = rackRowGroups(contents, project);
   const chapters = chaptersOf(groups, L, new Set(project.equipment.map((e) => e.hallId)).size > 1);
   const subtitle = `${project.name} · ${fmt(X.generated, { at: opts.generatedAt ?? (project.updatedAt ?? '').slice(0, 10) })}`;
@@ -194,7 +194,7 @@ export function rackSummaryCsv(contents: RackContents[]): string {
 export function rackElevationDeployFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions = {}): { path: string; content: string; rows?: number }[] {
   const contents = buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
   return [
-    ...rackElevationsHtmlFiles(project, analysis, opts),
+    ...rackElevationsHtmlFiles(project, analysis, { ...opts, contents }),
     { path: 'rack-contents.csv', content: rackContentsCsv(contents), rows: contents.reduce((s, r) => s + r.units.length + r.zeroU.length + 1, 0) },
     { path: 'rack-summary.csv', content: rackSummaryCsv(contents), rows: contents.length },
   ];

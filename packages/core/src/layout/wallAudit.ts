@@ -251,23 +251,63 @@ export function auditHallGeometry(project: Project, analysis: ProjectAnalysis, h
       if (o.x > 1e-4 && o.y > 1e-4 && o.z > 1e-4) add('feeder-overlap', sorted[i].s.id, sorted[i].box.min, { other: sorted[j].s.id });
     }
   }
-  const targets = segs.filter((s) => s.kind === 'tray' || s.kind === 'busway' || s.kind === 'circuit');
-  for (const { s, box } of feeders) {
-    for (const t of targets) {
-      if (t.buswayId && t.buswayId === s.buswayId) continue;
-      if (t.kind === 'circuit' && t.id === s.toId) continue;
-      const o = overlap3(box, t);
-      if (o.x > 1e-4 && o.y > 1e-4 && o.z > 1e-4) add('feeder-clash', s.id, box.min, { other: t.id });
-    }
+  const trunks: typeof segs = [];
+  const tiers: typeof segs = [];
+  const cables: typeof segs = [];
+  const targets: typeof segs = [];
+  const pipeTargets: typeof segs = [];
+  const tierTargets: typeof segs = [];
+  for (const s of segs) {
+    if (s.kind === 'trunk') { trunks.push(s); pipeTargets.push(s); }
+    else if (s.kind === 'tier') { tiers.push(s); pipeTargets.push(s); }
+    else if (s.kind === 'cable') { cables.push(s); }
+    else if (s.kind === 'tray' || s.kind === 'busway') { targets.push(s); pipeTargets.push(s); tierTargets.push(s); }
+    else if (s.kind === 'circuit') { targets.push(s); pipeTargets.push(s); }
+    else if (s.kind === 'tapoff') { pipeTargets.push(s); tierTargets.push(s); }
+    else if (s.kind === 'feeder') { pipeTargets.push(s); }
   }
-  for (const s of segs.filter((x) => x.kind === 'cable')) for (const b of blockers) if (hitsBox(s, b)) add('cable-through-keepout', s.id, s.a);
+  const sweepPairs = <A, B>(
+    as: readonly A[],
+    bs: readonly B[],
+    boxA: (a: A) => Box,
+    boxB: (b: B) => Box,
+    eps: number,
+    onOverlap: (a: A, b: B, ox: number, oy: number, oz: number) => void,
+  ) => {
+    if (!as.length || !bs.length) return;
+    const sa = as.map((item) => ({ item, b: boxA(item) })).sort((p, q) => p.b.min.x - q.b.min.x);
+    const sb = bs.map((item) => ({ item, b: boxB(item) })).sort((p, q) => p.b.min.x - q.b.min.x);
+    let bStart = 0;
+    for (let i = 0; i < sa.length; i++) {
+      const a = sa[i], ab = a.b;
+      while (bStart < sb.length && sb[bStart].b.max.x <= ab.min.x + eps) bStart++;
+      for (let j = bStart; j < sb.length; j++) {
+        const b = sb[j], bb = b.b;
+        if (bb.min.x >= ab.max.x - eps) break;
+        const ox = Math.min(ab.max.x, bb.max.x) - Math.max(ab.min.x, bb.min.x);
+        if (ox <= eps) continue;
+        const oy = Math.min(ab.max.y, bb.max.y) - Math.max(ab.min.y, bb.min.y);
+        if (oy <= eps) continue;
+        const oz = Math.min(ab.max.z, bb.max.z) - Math.max(ab.min.z, bb.min.z);
+        if (oz <= eps) continue;
+        onOverlap(a.item, b.item, ox, oy, oz);
+      }
+    }
+  };
+  sweepPairs(feeders, targets, (f) => f.box, (t) => t, 1e-4, ({ s, box }, t) => {
+    if (t.buswayId && t.buswayId === s.buswayId) return;
+    if (t.kind === 'circuit' && t.id === s.toId) return;
+    add('feeder-clash', s.id, box.min, { other: t.id });
+  });
+  for (const s of cables) for (const b of blockers) if (hitsBox(s, b)) add('cable-through-keepout', s.id, s.a);
 
   // ── 3b. derived pipes (T1b routing rule, layout/pipes.ts): inside the hall, clear of busways, tap-offs, trays, feeders, trunks, containment, columns ──
-  const pipeTargets = segs.filter((s) => s.kind === 'tray' || s.kind === 'tier' || s.kind === 'busway' || s.kind === 'tapoff' || s.kind === 'feeder' || s.kind === 'trunk' || s.kind === 'circuit');
+  const pipeSeen = new Map<typeof pipes[number], Set<string>>();
   for (const q of pipes) {
     const [wall, d] = depthOut(q);
     if (d > TOL) add('pipe-outside', q.id, q.a, { other: wall, depthM: r3(d) });
     const seen = new Set<string>();
+    pipeSeen.set(q, seen);
     const hit = (other: string, box: Box, at: Vec3) => {
       if (seen.has(other)) return;
       const o = overlap3(q, box);
@@ -276,30 +316,30 @@ export function auditHallGeometry(project: Project, analysis: ProjectAnalysis, h
         add('pipe-clash', q.id, at, { other, depthM: r3(Math.min(o.x, o.y, o.z)) });
       }
     };
-    for (const t of pipeTargets) hit(`${t.kind}:${t.id}`, t, q.a);
     for (const c of contParts) hit(`containment:${c.id}`, c, q.a);
     for (const b of blockers) hit('column', b, q.a);
   }
+  sweepPairs(pipes, pipeTargets, (q) => q, (t) => t, PIPE_TOL_M, (q, t, ox, oy, oz) => {
+    const seen = pipeSeen.get(q)!;
+    const other = `${t.kind}:${t.id}`;
+    if (seen.has(other)) return;
+    seen.add(other);
+    add('pipe-clash', q.id, q.a, { other, depthM: r3(Math.min(ox, oy, oz)) });
+  });
 
   // ── 3c. inter-hall trunk bundles vs feeders (both leave the hall through sleeves; they must not share space) ──
-  for (const { s, box } of feeders) {
-    for (const t of segs) {
-      if (t.kind !== 'trunk') continue;
-      const o = overlap3(box, t);
-      if (o.x > 1e-4 && o.y > 1e-4 && o.z > 1e-4) add('feeder-trunk-clash', s.id, box.min, { other: t.id });
-    }
-    for (const t of segs) {
-      if (t.kind !== 'tier') continue;
-      const o = overlap3(box, t);
-      if (o.x > 1e-4 && o.y > 1e-4 && o.z > 1e-4) add('tier-tray-feeder-clash', s.id, box.min, { other: t.id });
-    }
-  }
+  sweepPairs(feeders, trunks, (f) => f.box, (t) => t, 1e-4, ({ s, box }, t) => {
+    add('feeder-trunk-clash', s.id, box.min, { other: t.id });
+  });
+  sweepPairs(feeders, tiers, (f) => f.box, (t) => t, 1e-4, ({ s, box }, t) => {
+    add('tier-tray-feeder-clash', s.id, box.min, { other: t.id });
+  });
 
   // ── 3c'. per-tier trays (QA backlog geometry): clear of the T1 / main / drop trays, busways, tap-off boxes, containment and columns ──
-  const tierTargets = segs.filter((s) => s.kind === 'tray' || s.kind === 'busway' || s.kind === 'tapoff');
-  for (const t of segs) {
-    if (t.kind !== 'tier') continue;
+  const tierSeen = new Map<typeof tiers[number], Set<string>>();
+  for (const t of tiers) {
     const seen = new Set<string>();
+    tierSeen.set(t, seen);
     const hitTier = (other: string, box: Box) => {
       if (seen.has(other)) return;
       const o = overlap3(t, box);
@@ -308,10 +348,16 @@ export function auditHallGeometry(project: Project, analysis: ProjectAnalysis, h
         add('tier-tray-clash', t.id, t.a, { other, depthM: r3(Math.min(o.x, o.y, o.z)) });
       }
     };
-    for (const s of tierTargets) hitTier(`${s.kind}:${s.id}`, s);
     for (const c of contParts) hitTier(`containment:${c.id}`, c);
     for (const b of blockers) hitTier('column', b);
   }
+  sweepPairs(tiers, tierTargets, (t) => t, (s) => s, PIPE_TOL_M, (t, s, ox, oy, oz) => {
+    const seen = tierSeen.get(t)!;
+    const other = `${s.kind}:${s.id}`;
+    if (seen.has(other)) return;
+    seen.add(other);
+    add('tier-tray-clash', t.id, t.a, { other, depthM: r3(Math.min(ox, oy, oz)) });
+  });
 
   // ── 3d. feeder headroom: the top feeder layer against the clear height (reported, with the tier and a remedy hint) ──
   const feederSegs = segs.filter((s) => s.kind === 'feeder');

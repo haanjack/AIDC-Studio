@@ -7,7 +7,7 @@ import { generateDrawings, openDrawingSet, rackElevationFileName, type DrawingSh
 import { buildCableSchedule } from '../engines/links.ts';
 import { buildDeployBundle, networkDeliverableData, usesCableRunExport } from '../deploy/index.ts';
 import { escapeHtml, htmlPage } from '../deploy/html.ts';
-import { NOS_TARGETS, generateNosConfigs } from '../deploy/nos/index.ts';
+import { NOS_TARGETS, buildNosModel, generateNosConfigs } from '../deploy/nos/index.ts';
 import { generateTestPlan } from '../deploy/tests/index.ts';
 import { renderDesignDocumentHtml } from '../docs/html.ts';
 
@@ -84,8 +84,9 @@ export function deployExportFiles(project: Project, analysis: ProjectAnalysis | 
     files[`drawings/${rackElevationFileName(sheet)}`] = sheet.svg;
   }
   if (analysis && !data.cableRuns) {
+    const nosModel = buildNosModel(project, analysis, data.ipPlan, data.cableSchedule);
     for (const target of NOS_TARGETS) {
-      for (const f of generateNosConfigs(project, analysis, data.ipPlan, target, { cableSchedule: data.cableSchedule })) files[`nos/${target}/${f.path}`] = f.content;
+      for (const f of generateNosConfigs(project, analysis, data.ipPlan, target, { cableSchedule: data.cableSchedule, model: nosModel })) files[`nos/${target}/${f.path}`] = f.content;
     }
     for (const f of generateTestPlan(project, analysis, { locale, cableSchedule: data.cableSchedule, ipPlan: data.ipPlan })) files[`tests/${f.path}`] = f.content;
   }

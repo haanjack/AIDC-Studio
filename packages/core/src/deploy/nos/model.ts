@@ -72,7 +72,11 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
   const hostIp = new Map(plan.hosts.map((h) => [`${h.nodeId}:${h.nic}`, h]));
   const asnOf = new Map(plan.asns.map((a) => [a.deviceId, a.asn]));
   const ifaces = new Map<string, NosInterface[]>();
-  const push = (d: PlanDevice, i: NosInterface) => ifaces.set(d.id, [...(ifaces.get(d.id) ?? []), i]);
+  const push = (d: PlanDevice, i: NosInterface) => {
+    let arr = ifaces.get(d.id);
+    if (!arr) { arr = []; ifaces.set(d.id, arr); }
+    arr.push(i);
+  };
   const peerAsns = new Map<string, Set<number>>();
 
   for (const r of rows as RowX[]) {
@@ -112,9 +116,9 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
     const hostInts = list.map((i) => (i.ip ? ipToInt(i.ip) : undefined)).filter((v): v is number => v !== undefined);
     const svis = new Map<number, string>();
     for (const i of list) {
-      if (i.kind !== 'host' || i.vlan === undefined) continue;
-      const h = plan.hosts.find((x) => x.vlan === i.vlan && x.gw && `${x.nodeId}:${x.nic}` === `${i.peer}:${i.peerPort}`);
-      if (h?.gw && !svis.has(i.vlan)) svis.set(i.vlan, `${h.gw}/24`);
+      if (i.kind !== 'host' || i.vlan === undefined || svis.has(i.vlan)) continue;
+      const h = hostIp.get(`${i.peer}:${i.peerPort}`);
+      if (h?.gw && h.vlan === i.vlan) svis.set(i.vlan, `${h.gw}/24`);
     }
     switches.push({
       device: d, hostname: d.hostname, loopback: d.loopback, asn: d.asn, interfaces: list,
