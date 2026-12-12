@@ -19,7 +19,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Dirent } from 'node:fs';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { DEFAULT_DATA_DIR, readDataDirOverride } from './paths.ts';
 import type { RouteContext } from './app.ts';
 import { writeFileAtomically } from './storage.ts';
@@ -102,6 +102,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
       } catch (e) {
         return reply.code(400).send({ error: `cannot create the folder: ${e instanceof Error ? e.message : String(e)}` });
       }
+      await mkdir(dirname(overrideFile), { recursive: true });
       await writeFileAtomically(overrideFile, JSON.stringify({ dataDir: next, updatedAt: new Date().toISOString() }, null, 2), 0o600);
       // the env keeps precedence while it is set — the desktop shell unsets its fallback at restart; container
       // deployments pin the folder via env on purpose and get an explicit flag instead of a silent no-op

@@ -1,5 +1,5 @@
 import { mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { writeFileAtomically } from './storage.ts';
 import { CATALOG_IMAGE_MAX_BYTES, catalogImageDataUrlBytes, type CableType, type CatalogItem, type CatalogLibrary } from '../../../packages/core/src/index.ts';
 import { canonicalSpecSource } from '../../../packages/core/src/catalog/aliases.ts';
@@ -179,6 +179,7 @@ export class CatalogStore {
 
   async save(lib: CatalogLibrary): Promise<Required<CatalogLibrary>> {
     const norm = normalizeLibrary(lib);
+    await mkdir(dirname(this.file), { recursive: true });
     await writeFileAtomically(this.file, JSON.stringify({ ...norm, updatedAt: new Date().toISOString() }, null, 2));
     return norm;
   }

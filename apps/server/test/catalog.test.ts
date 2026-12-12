@@ -69,13 +69,14 @@ describe('S3 catalog library (GET/PUT /api/catalog/custom)', () => {
   });
 
   it('serializes concurrent PUT /api/catalog/custom writes without temp-file collision or disk/memory desync', async () => {
-    const base = findCatalogItem('amd-mi355x-dlc-4x')!;
+    const all = (await app.inject({ method: 'GET', url: '/api/catalog' })).json() as { items: CatalogItem[] };
+    const base = all.items.find((i) => i.id === 'amd-mi355x-dlc-4x')!;
     const responses = await Promise.all(
       Array.from({ length: 8 }, (_, i) =>
         app.inject({
           method: 'PUT',
           url: '/api/catalog/custom',
-          payload: { items: [{ ...base, id: `lib-concurrent-${i}`, name: `Concurrent ${i}` }], cables: [] },
+          payload: { items: [{ ...base, id: `lib-concurrent-${i}`, name: `Concurrent ${i}`, source: 'user', origin: undefined }], cables: [] },
         }),
       ),
     );
