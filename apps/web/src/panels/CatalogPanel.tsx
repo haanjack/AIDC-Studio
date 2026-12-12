@@ -4,7 +4,7 @@ import {rackConfigurationSeed,validateCustomRackFrame,applyRackConfiguration,typ
 import { announcedSpec } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  CATALOG_IMAGE_MAX_BYTES, MFU_BASIS, allowedThumbnails, MFU_PRECISIONS, NODE_SPECS, RACK_MODELS, cableTypes, catalogImage, catalogImageDataUrlBytes, catalogItems, composeRack,
+  CATALOG_IMAGE_MAX_BYTES, MFU_BASIS, allowedThumbnails, MFU_PRECISIONS, NODE_SPECS, RACK_MODELS, cableTypes, catalogImage, catalogImageDataUrlBytes, catalogItems, composeRack, isSafeCatalogImageSrc,
   findCatalogItem, findNodeSpec, findRackModel, findStandard, itemStandardsChips, standardCitation, maxNodesPerRack, mfuBasisFor, moveRackComponent, placeRackComponents, rackComponentsFor, setCatalogThumbnails,
   type CableType, type CatalogItem, type CatalogLibrary, type EquipmentCategory, type SpecSource, type UMapEntry,
 } from '@aidc/core';
@@ -150,6 +150,9 @@ export function validateCatalogItem(it: CatalogItem, takenIds: Set<string>, t: T
     const n = catalogImageDataUrlBytes(it.image.dataUrl);
     if (n < 0) e.push(t('catalog.val.imageType'));
     else if (n > CATALOG_IMAGE_MAX_BYTES) e.push(t('catalog.val.imageSize', { kb: Math.round(n / 1024) }));
+  }
+  if (it.image?.src != null && !isSafeCatalogImageSrc(it.image.src)) {
+    e.push(t('catalog.val.imageType'));
   }
   return e;
 }

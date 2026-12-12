@@ -263,7 +263,7 @@ export function assessInferenceXSimulation(baseline: InferenceXBaseline | undefi
     const ttft = (metric(row, 'p99_ttft') ?? 0) * 1000;
     const tpot = (metric(row, 'p99_tpot') ?? 0) * 1000;
     const output = metric(row, 'output_tput_per_gpu', 'output_throughput_per_gpu') ?? 0;
-    if (!row.run_url || !(row.isl && row.isl > 0) || !(row.osl && row.osl > 0) || !physical
+    if (!row.run_url || !/^https?:\/\//i.test(row.run_url) || !(row.isl && row.isl > 0) || !(row.osl && row.osl > 0) || !physical
       || !(output > 0 && ttft > 0 && tpot > 0)
       || (row.num_decode_gpu ?? row.num_prefill_gpu ?? 0) % decodeGpus !== 0
       || (inf.disaggregated && (!(row.num_prefill_gpu && row.num_decode_gpu) || row.num_prefill_gpu % prefillGpus !== 0))) continue;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  CATALOG, CATALOG_IMAGE_MAX_BYTES, catalogImage, catalogImageDataUrlBytes, catalogSchematicSvg, composeRack, findNodeSpec, getCatalogItem, setCatalogThumbnails,
-  type CatalogItem,
+  CATALOG, CATALOG_IMAGE_MAX_BYTES, catalogImage, catalogImageDataUrlBytes, catalogSchematicSvg, composeRack, createNvidiaReferenceProject, findNodeSpec, getCatalogItem, htmlPage, isSafeCatalogImageSrc, setCatalogThumbnails, validateProjectFile,
+  type CatalogItem, type Locale,
 } from '../src/index.ts';
 
 /** Minimal XML well-formedness check: balanced tags, quoted attributes, no raw '<' / '&' in text. */
@@ -90,5 +90,22 @@ describe('catalogImage (T5, F6)', () => {
     expect(svg).toContain('48 U');
     expect((svg.match(/fill="#3987e5"/g) ?? []).length).toBe(4); // four node blocks
     expect((svg.match(/fill="#199e70"/g) ?? []).length).toBe(2); // two shelves
+  });
+
+  it('rejects untrusted thumbnail src URLs and sanitizes invalid HTML locales', () => {
+    const rack = getCatalogItem('amd-helios-mi455x');
+    expect(isSafeCatalogImageSrc('/assets/thumbs/rack.png')).toBe(true);
+    expect(isSafeCatalogImageSrc('https://evil.example/a.png')).toBe(false);
+    expect(isSafeCatalogImageSrc('/assets/../secret.png')).toBe(false);
+    expect(isSafeCatalogImageSrc('data:image/svg+xml,<svg/>')).toBe(false);
+    expect(catalogImage({ ...rack, image: { kind: 'thumbnail', src: 'https://evil.example/track.png' } })!.kind).toBe('schematic');
+    expect(catalogImage({ ...rack, image: { kind: 'thumbnail', src: '/assets/thumbs/ok.png' } })).toMatchObject({ kind: 'thumbnail', src: '/assets/thumbs/ok.png' });
+
+    const page = htmlPage('Doc', '<p>hi</p>', '"><script>alert(1)</script><' as unknown as Locale);
+    expect(page).toContain('<html lang="en">');
+    expect(page).not.toContain('<script>');
+
+    const bad = { ...createNvidiaReferenceProject().project, locale: '"><script>alert(1)</script>' };
+    expect(validateProjectFile(bad)).toEqual({ field: 'locale' });
   });
 });

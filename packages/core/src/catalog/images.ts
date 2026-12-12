@@ -51,12 +51,17 @@ function thumbnailFor(glb: string): string | undefined {
   return rel ? `${thumbBase}${rel}` : undefined;
 }
 
+/** Safe local asset thumbnail path (mirrors apps/server/src/catalogStore.ts). */
+export function isSafeCatalogImageSrc(src: unknown): src is string {
+  return typeof src === 'string' && !src.includes('..') && /^\/?assets\/[\w./-]+\.(png|jpe?g|webp)$/i.test(src);
+}
+
 export function catalogImage(item: CatalogItem): CatalogImage | undefined {
   const img = item.image;
   if (img?.kind === 'user' && img.dataUrl && catalogImageDataUrlBytes(img.dataUrl) >= 0) {
     return { kind: 'user', src: img.dataUrl, credit: img.credit || 'User attachment' };
   }
-  if (img?.kind === 'thumbnail' && img.src) return { kind: 'thumbnail', src: img.src, credit: img.credit };
+  if (img?.kind === 'thumbnail' && isSafeCatalogImageSrc(img.src)) return { kind: 'thumbnail', src: img.src, credit: img.credit };
   const glb = item.asset?.glb;
   const thumb = glb ? thumbnailFor(glb) : undefined;
   if (thumb) return { kind: 'thumbnail', src: thumb, credit: `3D render of the generated model ${glb} (render_thumbs.py)` };

@@ -21,7 +21,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
     else if (tok.startsWith('[')) {
       const mm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
       const href = mm?.[2] ?? '#';
-      const safe = /^(https?:|#|\/)/.test(href) ? href : '#';
+      const safe = /^(https?:\/\/|#|\/(?!\/))/i.test(href) ? href : '#';
       out.push(<a key={k} href={safe} target="_blank" rel="noreferrer">{mm?.[1]}</a>);
     } else out.push(<em key={k}>{tok.slice(1, -1)}</em>);
     last = m.index + tok.length;

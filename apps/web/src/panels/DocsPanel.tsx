@@ -149,7 +149,8 @@ export function DocsPanel() {
   // no scripts), so the document never runs on the app origin even if a future block skipped escaping
   const openTab = () => {
     const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const wrapper = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${attr(`${project.name} — ${t('docs.design.title')}`)}</title><style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style></head><body><iframe sandbox="allow-modals" title="${attr(t('docs.design.title'))}" srcdoc="${attr(html)}"></iframe></body></html>`;
+    const safeLocale = locale === 'ko' ? 'ko' : 'en';
+    const wrapper = `<!doctype html><html lang="${safeLocale}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${attr(`${project.name} — ${t('docs.design.title')}`)}</title><style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style></head><body><iframe sandbox="allow-modals" title="${attr(t('docs.design.title'))}" srcdoc="${attr(html)}"></iframe></body></html>`;
     const url = URL.createObjectURL(new Blob([wrapper], { type: 'text/html;charset=utf-8' }));
     window.open(url, '_blank', 'noopener');
     setTimeout(() => URL.revokeObjectURL(url), 60_000);

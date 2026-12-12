@@ -90,7 +90,7 @@ export function catalogImageErrors(image: unknown, path = 'image'): string[] {
     if (n < 0) errs.push(`${path}.dataUrl: must be a base64 data:image/png|jpeg|webp URL`);
     else if (n > CATALOG_IMAGE_MAX_BYTES) errs.push(`${path}.dataUrl: ${n} bytes exceeds the ${CATALOG_IMAGE_MAX_BYTES} byte cap`);
   }
-  if (im.src != null && (typeof im.src !== 'string' || !/^\/?assets\/[\w./-]+\.(png|jpe?g|webp)$/i.test(im.src))) errs.push(`${path}.src: only /assets/… image paths are allowed`);
+  if (im.src != null && (typeof im.src !== 'string' || im.src.includes('..') || !/^\/?assets\/[\w./-]+\.(png|jpe?g|webp)$/i.test(im.src))) errs.push(`${path}.src: only /assets/… image paths are allowed`);
   if (im.credit != null && (typeof im.credit !== 'string' || im.credit.length > 200)) errs.push(`${path}.credit: string ≤ 200 chars`);
   return errs;
 }

@@ -135,15 +135,16 @@ footer.doc{margin-top:28px;border-top:1px solid var(--rule);padding-top:6px;font
 
 /** Complete standalone HTML document (inline CSS, print-friendly). `body` is trusted markup. */
 export function htmlPage(title: string, body: string, locale: Locale, opts: HtmlPageOptions = {}): string {
+  const safeLocale: Locale = locale === 'ko' ? 'ko' : 'en';
   const toc = opts.toc?.length
-    ? `<nav class="toc"><h2>${escapeHtml(opts.tocTitle ?? (locale === 'ko' ? '목차' : 'Contents'))}</h2><ul>${opts.toc
+    ? `<nav class="toc"><h2>${escapeHtml(opts.tocTitle ?? (safeLocale === 'ko' ? '목차' : 'Contents'))}</h2><ul>${opts.toc
         .map((e) => `<li class="l${e.level}"><a href="#${escapeHtml(e.id)}">${escapeHtml(e.label)}</a></li>`)
         .join('')}</ul></nav>`
     : '';
   const band = opts.titleBand === false ? '' : `<header class="band"><h1>${escapeHtml(title)}</h1>${opts.subtitle ? `<div class="sub">${escapeHtml(opts.subtitle)}</div>` : ''}</header>`;
   const footer = opts.footer ? `<footer class="doc">${escapeHtml(opts.footer)}</footer>` : '';
   return `<!doctype html>
-<html lang="${locale}">
+<html lang="${safeLocale}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

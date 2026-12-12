@@ -57,7 +57,7 @@ function Affects({ tags, text, t }: { tags: Tag[]; text: string; t: Translate })
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  if (!/^https?:\/\//.test(href)) return <span title={href}>{children}</span>;
+  if (!/^https?:\/\//i.test(href)) return <span title={href}>{children}</span>;
   return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
@@ -1232,9 +1232,9 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               gpus: fmtInt(wa.inferenceXBasis.measuredGpus),
               ttft: fmt1(wa.inferenceXBasis.ttftP99Ms), tpot: fmt1(wa.inferenceXBasis.tpotP99Ms),
             })}{' '}
-            <a href={wa.inferenceXBasis.runUrl} target="_blank" rel="noreferrer">
+            <ExternalLink href={wa.inferenceXBasis.runUrl}>
               {t('workload.sim.inferenceXRun', { date: wa.inferenceXBasis.measuredAt ?? wa.inferenceXBasis.fetchedAt.slice(0, 10) })}
-            </a>
+            </ExternalLink>
           </p>}
           {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
           {inf?.disaggregated && <ControlledPdComparison key={`controlled-pd-${wl.id}`} project={project}

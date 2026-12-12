@@ -263,8 +263,8 @@ export interface AppState {
   view2d: View2DSlice;
 }
 
-/** Effective locale of a project (v1 projects have no field → 'en'). */
-export const projectLocale = (p: Project): Locale => p.locale ?? 'en';
+/** Effective locale of a project (v1 projects or invalid values → 'en'). */
+export const projectLocale = (p: Project): Locale => (p.locale === 'ko' ? 'ko' : 'en');
 /** Effective growth pattern of a project (v1 projects have no field → 'phased'). */
 export const projectGrowth = (p: Project): GrowthPattern => p.growth ?? 'phased';
 
