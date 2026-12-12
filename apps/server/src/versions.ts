@@ -22,7 +22,7 @@
 //   POST /api/projects/:id/versions/:vid/restore    { savedBy? } → { project, preRestore }
 //   GET  /api/projects/:id/diff?from=<vid|current>&to=<vid|current> → { from, to, diff, kpisFrom, kpisTo, byCategory, changedFields }
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -68,11 +68,48 @@ export async function acquireMutex(key: string): Promise<() => void> {
 
 const versionsDir = (ctx: RouteContext, projectId: string) => join(ctx.dataDir, `${projectId}.versions`);
 
-async function readIndex(ctx: RouteContext, projectId: string): Promise<StoredVersion[]> {
+async function readIndex(ctx: RouteContext, projectId: string, recoverCorrupt = false): Promise<StoredVersion[]> {
+  const dir = versionsDir(ctx, projectId);
+  const indexFile = join(dir, 'index.json');
+  let rawIndex: string;
   try {
-    const list = JSON.parse(await readFile(join(versionsDir(ctx, projectId), 'index.json'), 'utf8')) as StoredVersion[];
+    rawIndex = await readFile(indexFile, 'utf8');
+  } catch {
+    return [];
+  }
+  try {
+    const list = JSON.parse(rawIndex) as StoredVersion[];
     // The directory identifies the project even if a trash restore assigned a different ID.
-    return Array.isArray(list) ? list.map(version => ({ ...version, projectId })) : [];
+    if (Array.isArray(list)) return list.map(version => ({ ...version, projectId }));
+  } catch {
+    /* malformed JSON — recover below */
+  }
+  // Index file is unreadable JSON: preserve a backup and reconstruct entries from remaining snapshot files
+  // so the next write never silently orphans existing history snapshots on disk.
+  if (recoverCorrupt) {
+    await rename(indexFile, join(dir, `index.corrupt.${Date.now()}.json`)).catch(() => undefined);
+  }
+  try {
+    const names = (await readdir(dir)).filter((n) => /^v.+\.json$/.test(n)).sort();
+    const recovered: StoredVersion[] = [];
+    for (const name of names) {
+      const id = name.slice(0, -5);
+      try {
+        const raw = await readFile(join(dir, name), 'utf8');
+        const parsed = JSON.parse(raw) as Project;
+        const sha256 = createHash('sha256').update(projectContentKey(parsed)).digest('hex');
+        recovered.push({
+          id,
+          projectId,
+          savedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+          summary: { gpus: 0, racks: 0, itMW: 0, capexUSD: 0 },
+          kind: 'manual',
+          sha256,
+          bytes: Buffer.byteLength(raw),
+        });
+      } catch { /* skip unreadable snapshot */ }
+    }
+    return recovered;
   } catch {
     return [];
   }
@@ -104,11 +141,14 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     if (!await ctx.store.exists(project.id)) return null;
     const dir = versionsDir(ctx, project.id);
     await mkdir(dir, { recursive: true });
-    const index = await readIndex(ctx, project.id);
+    const index = await readIndex(ctx, project.id, true);
     const content = projectContentKey(project);
     const sha256 = createHash('sha256').update(content).digest('hex');
     const last = index[index.length - 1];
+    const cleanNote = opts.note ? String(opts.note).slice(0, 500) : undefined;
     if (opts.kind === 'autosave' && last?.sha256 === sha256) return null;
+    if (opts.kind === 'pre-force-release' && last?.kind === 'pre-force-release' && last.sha256 === sha256) return last;
+    if (opts.kind === 'manual' && last?.kind === 'manual' && last.sha256 === sha256 && (last.note ?? '') === (cleanNote ?? '')) return last;
     const now = new Date();
     const id = versionId(now, index);
     const savedBy = opts.savedBy ? cleanDisplayName(opts.savedBy) : undefined;
@@ -122,7 +162,7 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
       projectId: project.id,
       savedAt: now.toISOString(),
       ...(savedBy ? { savedBy } : {}),
-      ...(opts.note ? { note: String(opts.note).slice(0, 500) } : {}),
+      ...(cleanNote ? { note: cleanNote } : {}),
       summary: summaryOf(ctx, project),
       kind: opts.kind,
       sha256,
@@ -178,6 +218,10 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     if (!isValidId(id)) return reply.code(400).send({ error: 'invalid project id' });
     const body = (req.body ?? {}) as { note?: unknown; savedBy?: unknown; kind?: unknown; project?: unknown };
     const kind: VersionKind = body.kind === 'conflict-copy' ? 'conflict-copy' : 'manual';
+    if (kind === 'manual') {
+      const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
+      if (!allowed.ok) return reply.code(423).send({ error: `project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
+    }
     let project: Project | null;
     if (body.project !== undefined) {
       if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'project is not an AIDC project (schemaVersion 1)' });

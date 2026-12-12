@@ -215,6 +215,15 @@ describe('locks', () => {
     expect((await app.inject({ method: 'GET', url })).json().lock).toBeNull();
     lm.now = () => Date.now();
     expect((await app.inject({ method: 'POST', url, payload: { holder: 'x' } })).statusCode).toBe(400);
+
+    // hardening: reject locks on missing projects, block locked third-party manual snapshots, and reject incomplete PUT payloads
+    expect((await app.inject({ method: 'POST', url: '/api/projects/does-not-exist/lock', payload: { holder: 'Mallory', clientId: 'client-mallory-1' } })).statusCode).toBe(404);
+    const held = await app.inject({ method: 'POST', url, payload: { holder: 'Alice', clientId: 'client-alice-1' } });
+    const heldToken = held.json().token as string;
+    expect((await app.inject({ method: 'POST', url: `/api/projects/${p.id}/versions`, payload: { note: 'unauthorized' } })).statusCode).toBe(423);
+    expect((await app.inject({ method: 'POST', url: `/api/projects/${p.id}/versions`, headers: { 'x-aidc-lock': heldToken }, payload: { note: 'authorized' } })).statusCode).toBe(201);
+    await app.inject({ method: 'DELETE', url: `${url}?token=${heldToken}` });
+    expect((await app.inject({ method: 'PUT', url: '/api/projects/bricked', payload: { schemaVersion: 1, id: 'bricked', name: 'Broken', halls: [], equipment: [] } })).statusCode).toBe(400);
   });
 });
 

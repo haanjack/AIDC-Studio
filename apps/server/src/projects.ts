@@ -248,13 +248,24 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
     const releaseProject = await acquireMutex(`project:${id}`);
     let releaseNames: (() => void) | undefined;
     try {
-      const head = await ctx.store.get(id);
-      if (!head) return reply.code(404).send({ code: 'not-found', error: 'project not found' });
+      let head: Project | null = null;
+      let corrupt = false;
+      try {
+        head = await ctx.store.get(id);
+      } catch (err) {
+        if (await ctx.store.exists(id)) {
+          corrupt = true;
+          app.log.warn({ err, projectId: id }, 'trashing unreadable project file');
+        } else {
+          throw err;
+        }
+      }
+      if (!head && !corrupt) return reply.code(404).send({ code: 'not-found', error: 'project not found' });
       const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
       if (!allowed.ok) return reply.code(409).send({ code: 'locked', error: `project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
       releaseNames = await acquireMutex(NAMES_MUTEX);
       const others = (await ctx.store.list()).filter((p) => p.id !== id);
-      if (!others.length) return reply.code(400).send({ code: 'last-project', error: 'the last remaining project cannot be deleted' });
+      if (!others.length && !corrupt) return reply.code(400).send({ code: 'last-project', error: 'the last remaining project cannot be deleted' });
 
       const releaseVersions = await acquireMutex(`versions:${id}`);
       try {
@@ -264,10 +275,10 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
         const dir = join(trashDir, entry);
         await mkdir(dir, { recursive: true });
         const versions = await listVersions(ctx, id).catch(() => []);
-        const sum = withLib(head, () => summarize(head));
+        const sum = head ? withLib(head, () => summarize(head)) : { halls: 0, racks: 0, gpus: 0 };
         const manifest: TrashManifest = {
-          entry, id, name: head.name, deletedAt: deleted.toISOString(), deletedBy: userFromHeader(req.headers['x-aidc-user']) ?? null,
-          updatedAt: head.updatedAt, halls: sum.halls, racks: sum.racks, gpus: sum.gpus, versions: versions.length,
+          entry, id, name: head?.name ?? id, deletedAt: deleted.toISOString(), deletedBy: userFromHeader(req.headers['x-aidc-user']) ?? null,
+          updatedAt: head?.updatedAt ?? deleted.toISOString(), halls: sum.halls, racks: sum.racks, gpus: sum.gpus, versions: versions.length,
           ...(versions[0]?.savedBy ? { savedBy: versions[0].savedBy } : {}),
         };
         await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
@@ -292,10 +303,21 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
   async function purgeTrash(olderThanDays?: number): Promise<string[]> {
     const cutoff = olderThanDays === undefined ? Infinity : Date.now() - olderThanDays * 86_400_000;
     const removed: string[] = [];
+    const removedSet = new Set<string>();
     for (const m of await readTrash()) {
       if (olderThanDays !== undefined && !(Date.parse(m.deletedAt) < cutoff)) continue;
       await rm(join(trashDir, m.entry), { recursive: true, force: true });
       removed.push(m.entry);
+      removedSet.add(m.entry);
+    }
+    if (olderThanDays === undefined) {
+      let names: string[] = [];
+      try { names = await readdir(trashDir); } catch { /* empty */ }
+      for (const n of names) {
+        if (!isValidTrashEntry(n) || removedSet.has(n)) continue;
+        await rm(join(trashDir, n), { recursive: true, force: true });
+        removed.push(n);
+      }
     }
     return removed;
   }
@@ -387,16 +409,33 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
     try {
       const allowed = locks.allowsWrite(id, headerString(req.headers['x-aidc-lock']));
       if (!allowed.ok) return reply.code(423).send({ error: `project is being edited by ${allowed.lock.holder}`, lock: allowed.lock });
-      let head = await ctx.store.read(id);
-      if (!head) {
+      let head: Awaited<ReturnType<typeof ctx.store.read>> = null;
+      let corruptHead = false;
+      const readHead = async () => {
+        try {
+          return await ctx.store.read(id);
+        } catch (err) {
+          if (await ctx.store.exists(id)) {
+            corruptHead = true;
+            app.log.warn({ err, projectId: id }, 'existing project head is unreadable');
+            return null;
+          }
+          throw err;
+        }
+      };
+      head = await readHead();
+      if (!head && !corruptHead) {
         releaseNames = await acquireMutex(NAMES_MUTEX);
         // A trash restore or new project may have claimed this ID while we waited.
-        head = await ctx.store.read(id);
+        head = await readHead();
       }
       const previous = head?.project;
       const importing = headerString(req.headers['x-aidc-import-id']) === id;
       const supplied = headerString(req.headers['if-match']);
       const tags = parseIfMatch(supplied);
+      if (corruptHead && (!tags || !tags.includes('*'))) {
+        return reply.code(409).send({ code: 'corrupt-project', error: 'stored project is unreadable — send If-Match: * to overwrite it or DELETE to move it to trash' });
+      }
       if (head) {
         const receipt = head.saveReceipt ? { saveReceipt: head.saveReceipt, rev: head.project.updatedAt } : {};
         if (!tags) {
@@ -417,13 +456,18 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
         if (!checked.project) return reply.code(checked.status).send(checked.body);
         if (checked.project.id !== id) return reply.code(400).send({ code: 'invalid-import', error: 'The project ID does not match the draft', field: 'id' });
         body = checked.project;
+      } else {
+        if (!isProjectLike(body)) return reply.code(400).send({ error: 'body is not an AIDC project (schemaVersion 1)' });
+        const validated = validateProjectFile({ ...body, id });
+        if ('field' in validated) return reply.code(400).send({ error: `invalid AIDC project field: ${validated.field}`, field: validated.field });
+        body = validated.project;
       }
       if (!isProjectLike(body)) return reply.code(400).send({ error: 'body is not an AIDC project (schemaVersion 1)' });
 
       let name = body.name;
       if (!previous || previous.name !== name) {
         releaseNames ??= await acquireMutex(NAMES_MUTEX);
-        if (!previous && (supplied || (await readTrash()).some(entry => entry.id === id))) {
+        if (!previous && !corruptHead && (supplied || (await readTrash()).some(entry => entry.id === id))) {
           return reply.code(404).send({ code: 'deleted', error: 'project not found — it was deleted (restore it from Recently deleted)' });
         }
         const existing = await ctx.store.list();

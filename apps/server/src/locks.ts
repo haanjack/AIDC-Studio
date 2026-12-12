@@ -36,11 +36,28 @@ export interface LockRecord extends ProjectLock {
   heartbeatAt: string;
 }
 
+const MAX_ACTIVE_LOCKS = 1000;
+
 export class LockManager {
   private readonly locks = new Map<string, LockRecord>();
   ttlMs = LOCK_TTL_S * 1000;
   now: () => number = () => Date.now();
   private file?: string;
+
+  /** Sweep expired records from memory and return the live entries. */
+  private sweepExpired(): LockRecord[] {
+    const t = this.now();
+    const live: LockRecord[] = [];
+    for (const [id, rec] of this.locks) {
+      if (Date.parse(rec.expiresAt) > t) live.push(rec);
+      else this.locks.delete(id);
+    }
+    return live;
+  }
+
+  count(): number {
+    return this.sweepExpired().length;
+  }
 
   /** Persist locks to `file` and load its unexpired records (a missing or unreadable file = no locks). */
   attachFile(file: string): void {
@@ -58,9 +75,9 @@ export class LockManager {
   }
 
   private persist(): void {
+    const live = this.sweepExpired();
     if (!this.file) return;
     try {
-      const live = [...this.locks.values()].filter((l) => Date.parse(l.expiresAt) > this.now());
       mkdirSync(dirname(this.file), { recursive: true });
       const tmp = `${this.file}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify(live), { encoding: 'utf8', mode: 0o600 });
@@ -216,9 +233,11 @@ export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext
     const holder = cleanDisplayName(body.holder);
     const clientId = typeof body.clientId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.clientId) ? body.clientId : null;
     if (!clientId) return reply.code(400).send({ error: 'clientId (8–80 url-safe chars) is required' });
+    if (!(await ctx.store.exists(id))) return reply.code(404).send({ error: 'project not found' });
     const token = typeof body.token === 'string' ? body.token : undefined;
     const cur = locks.active(id);
     if (!cur) {
+      if (locks.count() >= MAX_ACTIVE_LOCKS) return reply.code(503).send({ error: 'too many active project locks' });
       const rec = locks.grant(id, holder, clientId);
       return { lock: publicLock(rec), token: rec.token };
     }

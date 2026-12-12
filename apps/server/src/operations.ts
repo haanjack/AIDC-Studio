@@ -14,6 +14,10 @@ function canonical(value:unknown):string {
 }
 const hash=(v:unknown)=>createHash('sha256').update(canonical(v)).digest('hex');
 export type StoredOperationsRun=OperationsRun;
+const MAX_RUNS_PER_PROJECT = 100;
+const MAX_OBSERVATIONS_PER_PROJECT = 50_000;
+const MAX_UNREFERENCED_REVISIONS_PER_PROJECT = 20;
+
 export class OperationsStore {
  constructor(private db:DatabaseSync) {
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -39,12 +43,29 @@ export class OperationsStore {
   for(const r of inventory.relationships)rel.run(p.id,h,r.id,r.from,r.to,JSON.stringify(r));
   return h;
  }
+ private pruneProject(projectId:string) {
+  const staleRuns=this.db.prepare('SELECT id FROM runs WHERE project_id=? ORDER BY created_at DESC,id DESC LIMIT -1 OFFSET ?').all(projectId,MAX_RUNS_PER_PROJECT) as {id:string}[];
+  if(staleRuns.length){
+   const delSamples=this.db.prepare('DELETE FROM samples WHERE run_id=?');
+   const delRun=this.db.prepare('DELETE FROM runs WHERE id=?');
+   for(const r of staleRuns){delSamples.run(r.id);delRun.run(r.id);}
+  }
+  this.db.prepare(`DELETE FROM observations WHERE project_id=? AND event_id IN (SELECT event_id FROM observations WHERE project_id=? ORDER BY observed_at DESC,received_at DESC,event_id DESC LIMIT -1 OFFSET ?)`).run(projectId,projectId,MAX_OBSERVATIONS_PER_PROJECT);
+  const staleRevs=this.db.prepare(`SELECT hash FROM design_revisions d WHERE project_id=? AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.project_id=d.project_id AND r.revision_hash=d.hash) AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.project_id=d.project_id AND o.revision_hash=d.hash) ORDER BY created_at DESC LIMIT -1 OFFSET ?`).all(projectId,MAX_UNREFERENCED_REVISIONS_PER_PROJECT) as {hash:string}[];
+  if(staleRevs.length){
+   const delRel=this.db.prepare('DELETE FROM relationships WHERE project_id=? AND revision_hash=?');
+   const delAsset=this.db.prepare('DELETE FROM assets WHERE project_id=? AND revision_hash=?');
+   const delRev=this.db.prepare('DELETE FROM design_revisions WHERE project_id=? AND hash=?');
+   for(const r of staleRevs){delRel.run(projectId,r.hash);delAsset.run(projectId,r.hash);delRev.run(projectId,r.hash);}
+  }
+ }
  run(p:Project,a:ProjectAnalysis,scenario:OperationsScenario):StoredOperationsRun {
   const result=simulateOperations(scenario),inventory=operationsInventory(p,a),id=randomUUID(),createdAt=new Date().toISOString();
   return this.atomic(()=>{
    const revisionHash=this.revision(p,inventory),inputHash=hash({revisionHash,scenario:result.scenario,solverVersion:result.solverVersion});
    this.db.prepare('INSERT INTO runs VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,p.id,revisionHash,inputHash,createdAt,scenario.name,result.solverVersion,JSON.stringify(result.scenario),JSON.stringify(result.summary),'simulated');
    const sample=this.db.prepare('INSERT INTO samples VALUES(?,?,?)');for(const s of result.samples)sample.run(id,s.minute,JSON.stringify(s));
+   this.pruneProject(p.id);
    return {id,projectId:p.id,revisionHash,inputHash,createdAt,project:structuredClone(p),result};
   });
  }
@@ -65,6 +86,7 @@ export class OperationsStore {
    const insert=this.db.prepare('INSERT INTO observations(project_id,event_id,revision_hash,asset_id,metric,value,unit,observed_at,source,received_at,provenance,data_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
    for(const o of observations){const prev=find.get(p.id,o.id);if(prev){if(canonical(prev)!==canonical({asset_id:o.assetId,metric:o.metric,value:o.value,unit:o.unit,observed_at:o.observedAt,source:o.source,data_kind:o.dataKind}))throw new Error('operations-observation-id-conflict');continue;}
     insert.run(p.id,o.id,revisionHash,o.assetId,o.metric,o.value,o.unit,o.observedAt,o.source,new Date().toISOString(),'imported',o.dataKind!);inserted++;}
+   if(inserted>0)this.pruneProject(p.id);
    return {inserted,duplicates:observations.length-inserted,revisionHash};
   });
  }
