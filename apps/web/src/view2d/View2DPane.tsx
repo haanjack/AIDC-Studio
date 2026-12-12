@@ -467,7 +467,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     const tool = v.tool;
     let mode:NonNullable<typeof ptr.current>['mode'] = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
     const hit=r.pick(sx,sy),prim=hit===null?undefined:r.primOf(hit),equipment=prim?.refId?eqById.get(prim.refId):undefined;
-    if(mode==='click'&&space==='plan'&&s.editMode&&!readOnly&&!s.previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:s.project};s.select(equipment.id);}
+    if(mode==='click'&&tool==='select'&&!(e.ctrlKey||e.metaKey||e.shiftKey)&&space==='plan'&&s.editMode&&!readOnly&&!s.previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:s.project};s.select(equipment.id);}
     ptr.current = { id: e.pointerId, sx, sy, mode, moved: false, view0: r.view, button: e.button };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -492,7 +492,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         if (p.mode === 'click' && v.tool === 'select') p.mode = 'marquee';
       }
       if (!p.moved) return;
-      if(p.mode==='move'&&moving.current){const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),m=moving.current,step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,x=m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),y=m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]),equipment=eqById.get(m.id)!,item=findCatalogItem(equipment.catalogId)!,rect=instanceRect({...equipment,position:{...equipment.position,x,y}},item);const [left,top]=worldToScreen(r.view,r.w,r.h,rect.x,rect.y+rect.d);setMoveDraft({x:left,y:top,w:rect.w*r.view.ppm,h:rect.d*r.view.ppm,tag:`${x.toFixed(2)}, ${y.toFixed(2)} m`});}
+      if(p.mode==='move'&&moving.current){const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),m=moving.current,step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,x=m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),y=m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]),equipment=eqById.get(m.id),item=equipment?findCatalogItem(equipment.catalogId):undefined;if(!equipment||!item){moving.current=null;setMoveDraft(null);return;}const rect=instanceRect({...equipment,position:{...equipment.position,x,y}},item);const [left,top]=worldToScreen(r.view,r.w,r.h,rect.x,rect.y+rect.d);setMoveDraft({x:left,y:top,w:rect.w*r.view.ppm,h:rect.d*r.view.ppm,tag:`${x.toFixed(2)}, ${y.toFixed(2)} m`});}
       else if (p.mode === 'pan') setView(panBy(p.view0, dx, dy), 'gesture');
       else if (p.mode === 'marquee') {
         marquee.current = { x0: p.sx, y0: p.sy, x1: sx, y1: sy };
@@ -532,7 +532,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     ptr.current = null;
     const [sx, sy] = local(e);
     const st = useApp.getState();
-    if(p.mode==='move'){const m=moving.current;moving.current=null;setMoveDraft(null);if(!m||!p.moved||!st.editMode||st.project!==m.source||readOnly||st.previewProject)return;const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,equipment=st.project.equipment.find(e=>e.id===m.id)!,item=findCatalogItem(equipment.catalogId)!,position=equipmentMovePosition(st.project,m.id,m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]));if(!position){st.notify(t('workflow.layout.invalidMove'),'error');return;}st.update(d=>{d.equipment.find(e=>e.id===m.id)!.position=position;});return;}
+    if(p.mode==='move'){const m=moving.current;moving.current=null;setMoveDraft(null);if(!m||!p.moved||!st.editMode||st.project!==m.source||readOnly||st.previewProject)return;const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,equipment=st.project.equipment.find(e=>e.id===m.id),item=equipment?findCatalogItem(equipment.catalogId):undefined;if(!equipment||!item)return;const position=equipmentMovePosition(st.project,m.id,m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]));if(!position){st.notify(t('workflow.layout.invalidMove'),'error');return;}st.update(d=>{const target=d.equipment.find(e=>e.id===m.id);if(target)target.position=position;});return;}
     if (p.mode === 'pan') {
       requestDraw('gesture');
       return;
@@ -692,7 +692,9 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       case 'measure-end': setMeasure((m) => ({ ...m, active: false })); break;
       case 'escape':
         if (menu) setMenu(null);
-        else if (cutPreview.current || marquee.current) {
+        else if (moving.current || cutPreview.current || marquee.current) {
+          moving.current = null;
+          setMoveDraft(null);
           cutPreview.current = null;
           marquee.current = null;
           ptr.current = null;

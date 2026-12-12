@@ -1,7 +1,7 @@
 // r4 stream C (spec §3.2 Toolbar): 2D tools after the mode switch — [Select|Pan|Measure|Cut] │ [Layers n/N] [Paper|Dark] [m|ft-in]
 // [Annot.] │ Section: [A–A ▾][⇄][‹ ›][depth ▾] · Elevation: [target ▾][ref ▾][look ⇄] │ [Export ▾]. Reads / writes the view2d store only;
 // export and zoom go through the mounted pane (runtime.ts).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LAYERS, rowGroupsFromEquipment, rowLetter, type ElevationTarget, type SectionDepthPreset } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
@@ -74,8 +74,12 @@ export function View2DTools() {
     return row ? `${c.label} · ${row.id}` : c.label;
   };
 
+  const prevSelectedRef = useRef<string | undefined>(selectedEquipment?.id);
   useEffect(() => {
-    if (space !== 'section' || !selectedEquipment) return;
+    const nextId = selectedEquipment?.id;
+    const changed = nextId !== prevSelectedRef.current;
+    prevSelectedRef.current = nextId;
+    if (!changed || space !== 'section' || !selectedEquipment) return;
     const input = crossSectionThroughEquipment(selectedEquipment, rows);
     if (!input) return;
     const existing = hallCuts.find((c) => c.kind === 'pod-transverse' && c.anchorId === selectedEquipment.id);
