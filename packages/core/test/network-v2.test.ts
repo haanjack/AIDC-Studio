@@ -168,6 +168,27 @@ describe('network.ts v2 — DDC (DriveNets FSE) and single cable-length model', 
     expect(cableLengthM(far, a, b)).toBe(manhattanLen);
   });
 
+  it('cableLengthM routes directly along a shared tray segment and across interior main-tray junctions without end-of-row detours', () => {
+    const p: Project = { ...ref(), trays: undefined };
+    const ctx = buildContext(p);
+    const sample = ctx.placed.find((x) => x.item.category === 'gpu-rack')!;
+    const hall = p.halls[0];
+    const z = hall.trayHeight;
+    const at = (id: string, x: number, y: number) => ({ ...sample, e: { ...sample.e, id, position: { x, y } } });
+    const trays: CableTray[] = [
+      { id: 'row-1', hallId: hall.id, kind: 'row', points: [{ x: 0, y: 10, z }, { x: 24, y: 10, z }], widthM: 0.45 },
+      { id: 'row-2', hallId: hall.id, kind: 'row', points: [{ x: 0, y: 14, z }, { x: 24, y: 14, z }], widthM: 0.45 },
+      { id: 'main', hallId: hall.id, kind: 'main', points: [{ x: 24, y: 0, z }, { x: 24, y: 30, z }], widthM: 0.6 },
+    ];
+    const overhead = 2 * Math.max(0.5, z - 1.2) + 2 * p.network.cabling.slackPerEndM;
+    // Two adjacent racks in the middle of a 24 m row tray (0.6 m apart) must not detour to x=0 or x=24 (~23.4 m).
+    const sameRow = cableLengthM(p, at('r1', 11.4, 10), at('r2', 12.0, 10), trays);
+    expect(sameRow).toBe(Math.ceil((0.6 + overhead) * 2) / 2);
+    // Two interior rows meeting a 30 m main tray at y=10 and y=14 must traverse 4 m along main, not out to y=0 or y=30.
+    const crossRow = cableLengthM(p, at('r3', 20, 10), at('r4', 20, 14), trays);
+    expect(crossRow).toBe(Math.ceil((4 + 0.1 + 4 + 0.1 + 4 + overhead) * 2) / 2);
+  });
+
   it('evaluatePlacementCandidate runs one candidate on demand', () => {
     const p = ref();
     const c = evaluatePlacementCandidate(p, 'central-center', { fillRatio: 0.4 });

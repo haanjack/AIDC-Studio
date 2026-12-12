@@ -643,18 +643,24 @@ function uniq(hosts: Host[]): Host[] {
 const JOIN_M = 0.8; // tray-to-tray junction tolerance
 const ATTACH_M = 6; // rack must be within this horizontal distance of a tray to use the tray route
 
+interface TrayAttachment {
+  seg: number;
+  a: number;
+  b: number;
+  la: number;
+  lb: number;
+  q: { x: number; y: number; z: number };
+  offset: number;
+  z: number;
+}
+
 interface TrayGraph {
   pts: { x: number; y: number; z: number }[];
   adj: Map<number, { to: number; len: number }[]>;
   segs: { a: number; b: number; hallId: string }[];
-  /** attach-point lookup (`att|hall|x|y` → node) */
-  cache: Map<string, number>;
-  /** attach nodes added after a per-source distance table was computed: they split a segment, so every distance to them
-   *  is min(dist[a] + la, dist[b] + lb) — no shortcut is created and the cached tables stay valid */
-  parents: Map<number, { a: number; b: number; la: number; lb: number }>;
-  /** per-source shortest distances (binary-heap Dijkstra once per source node; indexed by node) */
+  /** per-source shortest distances on the immutable base junction graph (binary-heap Dijkstra once per base node) */
   dist: Map<number, Float64Array>;
-  attachments: Map<string, {node:number;offset:number;z:number}|null>;
+  attachments: Map<string, TrayAttachment | null>;
   segmentCells: Map<string, number[]>;
 }
 
@@ -724,94 +730,131 @@ function addPoint(g: TrayGraph, p: { x: number; y: number; z: number }): number 
   return g.pts.length - 1;
 }
 
-function closestOnSegment(p: Vec2, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): { x: number; y: number; z: number; d: number } {
+const MAX_ATTACH_CACHE = 16_384;
+
+function closestOnSegment(p: Vec2, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): { x: number; y: number; z: number; t: number; d: number } {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const l2 = dx * dx + dy * dy;
   const t = l2 <= 1e-9 ? 0 : clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1);
   const q = { x: a.x + t * dx, y: a.y + t * dy, z: a.z + t * (b.z - a.z) };
-  return { ...q, d: Math.hypot(p.x - q.x, p.y - q.y) };
+  return { ...q, t, d: Math.hypot(p.x - q.x, p.y - q.y) };
+}
+
+function indexSegments(pts: readonly { x: number; y: number; z: number }[], segs: readonly { a: number; b: number; hallId: string }[], padM: number): Map<string, number[]> {
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], a = pts[s.a], b = pts[s.b];
+    if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) continue;
+    for (let x = Math.floor((Math.min(a.x, b.x) - padM) / TRAY_CELL_M); x <= Math.floor((Math.max(a.x, b.x) + padM) / TRAY_CELL_M); x++)
+      for (let y = Math.floor((Math.min(a.y, b.y) - padM) / TRAY_CELL_M); y <= Math.floor((Math.max(a.y, b.y) + padM) / TRAY_CELL_M); y++) {
+        const key = trayCellKey(s.hallId, x, y), cell = cells.get(key);
+        if (cell) cell.push(i); else cells.set(key, [i]);
+      }
+  }
+  return cells;
 }
 
 function buildTrayGraph(trays: readonly CableTray[]): TrayGraph {
   const cached = trayGraphCache.get(trays);
   if (cached) return cached;
-  const g: TrayGraph = { pts: [], adj: new Map(), segs: [], cache: new Map(), parents: new Map(), dist: new Map(), attachments:new Map(), segmentCells:new Map() };
+  const g: TrayGraph = { pts: [], adj: new Map(), segs: [], dist: new Map(), attachments: new Map(), segmentCells: new Map() };
+  const rawSegs: { a: number; b: number; hallId: string }[] = [];
   const ends: { idx: number; hallId: string }[] = [];
   for (const t of trays) {
     let prev = -1;
     t.points.forEach((p, i) => {
       const idx = addPoint(g, { x: p.x, y: p.y, z: p.z });
-      if (prev >= 0) {
-        const a = g.pts[prev];
-        addEdge(g, prev, idx, Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z));
-        g.segs.push({ a: prev, b: idx, hallId: t.hallId });
-      }
+      if (prev >= 0) rawSegs.push({ a: prev, b: idx, hallId: t.hallId });
       if (i === 0 || i === t.points.length - 1) ends.push({ idx, hallId: t.hallId });
       prev = idx;
     });
   }
-  // junctions: every polyline end that lies on (or near) another tray segment gets connected to it
-  const segCount = g.segs.length;
-  // Exact candidate lookup: all segments within ATTACH_M are indexed; original order preserves nearest-segment ties.
-  for(let i=0;i<segCount;i++) {
-    const s=g.segs[i],a=g.pts[s.a],b=g.pts[s.b];
-    if(![a.x,a.y,b.x,b.y].every(Number.isFinite))continue;
-    for(let x=Math.floor((Math.min(a.x,b.x)-ATTACH_M)/TRAY_CELL_M);x<=Math.floor((Math.max(a.x,b.x)+ATTACH_M)/TRAY_CELL_M);x++)
-      for(let y=Math.floor((Math.min(a.y,b.y)-ATTACH_M)/TRAY_CELL_M);y<=Math.floor((Math.max(a.y,b.y)+ATTACH_M)/TRAY_CELL_M);y++) {
-        const key=trayCellKey(s.hallId,x,y),cell=g.segmentCells.get(key);
-        if(cell)cell.push(i);else g.segmentCells.set(key,[i]);
-      }
-  }
+  // junctions: every polyline end that lies on (or near) another tray segment splits that segment cleanly
+  const rawCells = indexSegments(g.pts, rawSegs, JOIN_M);
+  const splits = new Map<number, { t: number; node: number }[]>();
   for (const e of ends) {
     const p = g.pts[e.idx];
-    let best: { s: number; q: { x: number; y: number; z: number; d: number } } | null = null;
-    for (const s of nearbySegments(g,e.hallId,p)) {
-      const seg = g.segs[s];
+    const candidates = rawCells.get(trayCellKey(e.hallId, Math.floor(p.x / TRAY_CELL_M), Math.floor(p.y / TRAY_CELL_M))) ?? [];
+    let best: { s: number; q: { x: number; y: number; z: number; t: number; d: number } } | null = null;
+    for (const s of candidates) {
+      const seg = rawSegs[s];
       if (seg.hallId !== e.hallId || seg.a === e.idx || seg.b === e.idx) continue;
       const q = closestOnSegment(p, g.pts[seg.a], g.pts[seg.b]);
       if (q.d <= JOIN_M && (!best || q.d < best.q.d)) best = { s, q };
     }
     if (!best) continue;
-    const seg = g.segs[best.s];
-    const j = addPoint(g, { x: best.q.x, y: best.q.y, z: best.q.z });
-    addEdge(g, j, seg.a, Math.hypot(best.q.x - g.pts[seg.a].x, best.q.y - g.pts[seg.a].y));
-    addEdge(g, j, seg.b, Math.hypot(best.q.x - g.pts[seg.b].x, best.q.y - g.pts[seg.b].y));
+    const seg = rawSegs[best.s];
+    let j: number;
+    if (best.q.t <= 1e-6) j = seg.a;
+    else if (best.q.t >= 1 - 1e-6) j = seg.b;
+    else {
+      const list = splits.get(best.s) ?? [];
+      const existing = list.find((sp) => Math.hypot(g.pts[sp.node].x - best.q.x, g.pts[sp.node].y - best.q.y, g.pts[sp.node].z - best.q.z) <= 1e-4);
+      if (existing) {
+        j = existing.node;
+      } else {
+        j = addPoint(g, { x: best.q.x, y: best.q.y, z: best.q.z });
+        list.push({ t: best.q.t, node: j });
+        splits.set(best.s, list);
+      }
+    }
     addEdge(g, e.idx, j, Math.max(0.1, best.q.d) + Math.abs(best.q.z - p.z));
   }
+  for (let i = 0; i < rawSegs.length; i++) {
+    const seg = rawSegs[i];
+    const segSplits = splits.get(i);
+    if (!segSplits || segSplits.length === 0) {
+      const a = g.pts[seg.a], b = g.pts[seg.b];
+      addEdge(g, seg.a, seg.b, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+      g.segs.push(seg);
+    } else {
+      segSplits.sort((u, v) => u.t - v.t);
+      let prev = seg.a;
+      for (const sp of segSplits) {
+        if (sp.node !== prev) {
+          const a = g.pts[prev], b = g.pts[sp.node];
+          addEdge(g, prev, sp.node, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+          g.segs.push({ a: prev, b: sp.node, hallId: seg.hallId });
+          prev = sp.node;
+        }
+      }
+      if (seg.b !== prev) {
+        const a = g.pts[prev], b = g.pts[seg.b];
+        addEdge(g, prev, seg.b, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+        g.segs.push({ a: prev, b: seg.b, hallId: seg.hallId });
+      }
+    }
+  }
+  g.segmentCells = indexSegments(g.pts, g.segs, ATTACH_M);
   trayGraphCache.set(trays, g);
   return g;
 }
 
-/** Attach a rack to the tray graph: nearest segment (same hall) within ATTACH_M; returns node index, horizontal offset and tray z. */
-function attach(g: TrayGraph, hallId: string, p: Vec2): { node: number; offset: number; z: number } | null {
-  const rackKey=`${hallId}|${p.x}|${p.y}`;
-  if(g.attachments.has(rackKey))return g.attachments.get(rackKey)!;
-  let best: { s: number; q: { x: number; y: number; z: number; d: number } } | null = null;
-  for (const s of nearbySegments(g,hallId,p)) {
+/** Attach a rack to the immutable tray graph: nearest split segment (same hall) within ATTACH_M. */
+function attach(g: TrayGraph, hallId: string, p: Vec2): TrayAttachment | null {
+  const rackKey = `${hallId}|${p.x}|${p.y}`;
+  if (g.attachments.has(rackKey)) return g.attachments.get(rackKey)!;
+  let best: { s: number; q: { x: number; y: number; z: number; t: number; d: number } } | null = null;
+  for (const s of nearbySegments(g, hallId, p)) {
     const seg = g.segs[s];
     if (seg.hallId !== hallId) continue;
     const q = closestOnSegment(p, g.pts[seg.a], g.pts[seg.b]);
     if (q.d <= ATTACH_M && (!best || q.d < best.q.d)) best = { s, q };
   }
-  if (!best) {g.attachments.set(rackKey,null);return null;}
-  const key = `att|${hallId}|${best.q.x.toFixed(3)}|${best.q.y.toFixed(3)}`;
-  let node = g.cache.get(key);
-  if (node === undefined) {
-    const seg = g.segs[best.s];
-    node = addPoint(g, { x: best.q.x, y: best.q.y, z: best.q.z });
-    const la = Math.hypot(best.q.x - g.pts[seg.a].x, best.q.y - g.pts[seg.a].y);
-    const lb = Math.hypot(best.q.x - g.pts[seg.b].x, best.q.y - g.pts[seg.b].y);
-    addEdge(g, node, seg.a, la);
-    addEdge(g, node, seg.b, lb);
-    g.parents.set(node, { a: seg.a, b: seg.b, la, lb });
-    g.cache.set(key, node);
+  let result: TrayAttachment | null = null;
+  if (best) {
+    const seg = g.segs[best.s], pa = g.pts[seg.a], pb = g.pts[seg.b];
+    const la = Math.hypot(best.q.x - pa.x, best.q.y - pa.y, best.q.z - pa.z);
+    const lb = Math.hypot(best.q.x - pb.x, best.q.y - pb.y, best.q.z - pb.z);
+    result = { seg: best.s, a: seg.a, b: seg.b, la, lb, q: { x: best.q.x, y: best.q.y, z: best.q.z }, offset: best.q.d, z: best.q.z };
   }
-  const result={ node, offset: best.q.d, z: best.q.z };
-  g.attachments.set(rackKey,result);return result;
+  if (g.attachments.size >= MAX_ATTACH_CACHE) g.attachments.clear();
+  g.attachments.set(rackKey, result);
+  return result;
 }
 
-/** Full single-source Dijkstra (binary heap) over the nodes present now; cached per source. */
+/** Full single-source Dijkstra (binary heap) over the immutable base tray graph; cached per source node. */
 function distancesFrom(g: TrayGraph, from: number): Float64Array {
   const hit = g.dist.get(from);
   if (hit) return hit;
@@ -835,24 +878,20 @@ function distancesFrom(g: TrayGraph, from: number): Float64Array {
   return dist;
 }
 
-/** Distance from `from` to `to`, where `to` may be an attach node created after `dist` was computed (derive via its segment). */
-function distTo(g: TrayGraph, dist: Float64Array, to: number): number {
-  if (to < dist.length) return dist[to];
-  const p = g.parents.get(to);
-  if (!p) return Infinity;
-  return Math.min(distTo(g, dist, p.a) + p.la, distTo(g, dist, p.b) + p.lb);
-}
-
-function shortestPath(g: TrayGraph, from: number, to: number): number {
-  if (from === to) return 0;
-  // prefer a source whose table already exists (symmetric graph), else compute from the older node so later attach
-  // points can still be derived from their segment endpoints
-  const cachedFrom = g.dist.get(from);
-  const cachedTo = g.dist.get(to);
-  if (cachedFrom) return distTo(g, cachedFrom, to);
-  if (cachedTo) return distTo(g, cachedTo, from);
-  const [src, dst] = from < to ? [from, to] : [to, from];
-  return distTo(g, distancesFrom(g, src), dst);
+function shortestPath(g: TrayGraph, ta: TrayAttachment, tb: TrayAttachment): number {
+  const da = distancesFrom(g, ta.a);
+  const db = distancesFrom(g, ta.b);
+  let best = Math.min(
+    ta.la + da[tb.a] + tb.la,
+    ta.la + da[tb.b] + tb.lb,
+    ta.lb + db[tb.a] + tb.la,
+    ta.lb + db[tb.b] + tb.lb,
+  );
+  if (ta.seg === tb.seg) {
+    const direct = Math.hypot(ta.q.x - tb.q.x, ta.q.y - tb.q.y, ta.q.z - tb.q.z);
+    if (direct < best) best = direct;
+  }
+  return best;
 }
 
 /**
@@ -869,7 +908,7 @@ export function cableLengthM(project: Project, a: Placed, b: Placed, trays?: rea
     const ta = attach(g, a.e.hallId, a.e.position);
     const tb = attach(g, b.e.hallId, b.e.position);
     if (ta && tb) {
-      const path = shortestPath(g, ta.node, tb.node);
+      const path = shortestPath(g, ta, tb);
       if (Number.isFinite(path)) {
         const vertical = Math.max(0.5, ta.z - 1.2) + Math.max(0.5, tb.z - 1.2);
         return Math.ceil((ta.offset + path + tb.offset + vertical + 2 * cab.slackPerEndM) * 2) / 2;
