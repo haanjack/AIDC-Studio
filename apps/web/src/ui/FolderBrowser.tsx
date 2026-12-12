@@ -41,7 +41,7 @@ export function FolderBrowser({ initialPath, onPick, onClose }: { initialPath?: 
       aria-modal="true"
       aria-labelledby="folder-browser-title"
       data-folder-browser
-      onSubmit={(e) => { e.preventDefault(); if (path) { onPick(path); onClose(); } }}
+      onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (path) { onPick(path); onClose(); } }}
     >
       <h2 id="folder-browser-title">{t('project.storage.browse.title')}</h2>
       <div className="row" style={{ alignItems: 'center', gap: 6 }}>

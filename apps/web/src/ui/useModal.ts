@@ -2,17 +2,23 @@
 // other dialogs (folder browser, …) get identical keyboard behaviour.
 import { useEffect, useRef, type RefObject } from 'react';
 
+const modalStack: HTMLElement[] = [];
+
 export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
+    modalStack.push(root);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusables = () =>
       [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
     if (!root.contains(document.activeElement)) (root.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
+      const myIdx = modalStack.lastIndexOf(root);
+      const eclipsed = modalStack.some((other, idx) => other !== root && (root.contains(other) || (!other.contains(root) && idx > myIdx)));
+      if (eclipsed) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -35,6 +41,8 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
+      const idx = modalStack.lastIndexOf(root);
+      if (idx >= 0) modalStack.splice(idx, 1);
       document.removeEventListener('keydown', onKey, true);
       if (!opener?.isConnected) return;
       opener.focus();

@@ -46,7 +46,7 @@ export function HallMenu({ hallId }: { hallId: string }) {
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); };
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); };
   }, [open]);
   const hall = halls.find((h) => h.id === hallId);
   if (!hall) return null;

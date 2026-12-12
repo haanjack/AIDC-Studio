@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 // The shell under imperfect conditions: the document's language follows the interface, focus survives closing things,
 // and an open that takes too long can be called off.
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { api } from '../src/app/api.ts';
 import { applyDocumentLanguage } from '../src/i18n/index.ts';
 import { useApp } from '../src/store/appStore.ts';
+import { HallMenu } from '../src/ui/HallMenu.tsx';
 import { useHelp, HelpButton, HelpDrawer } from '../src/ui/HelpDrawer.tsx';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
 import { ProjectDialogs, useProjectDialog } from '../src/ui/ProjectMenu.tsx';
+import { useModal } from '../src/ui/useModal.ts';
 
 const initialState = useApp.getState();
 const nextFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
@@ -114,5 +117,35 @@ describe('start-up and the start screen', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(state().projects).toHaveLength(1);
     vi.useRealTimers();
+  });
+
+  it('removes HallMenu capture keydown listener on close and routes stacked modal Escape to the topmost dialog only', () => {
+    const hallId = useApp.getState().project.halls[0].id;
+    const { container, unmount } = render(<HallMenu hallId={hallId} />);
+    const toggle = container.querySelector<HTMLButtonElement>('[data-hall-menu-toggle]')!;
+    fireEvent.click(toggle);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    // After closing HallMenu, ArrowDown elsewhere must NOT be cancelled by a leaked capture listener.
+    const arrowEv = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    document.dispatchEvent(arrowEv);
+    expect(arrowEv.defaultPrevented).toBe(false);
+    unmount();
+
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    function Inner() {
+      const ref = useRef<HTMLDivElement>(null);
+      useModal(ref, closeInner);
+      return <div ref={ref}><button>inner</button></div>;
+    }
+    function Outer() {
+      const ref = useRef<HTMLDivElement>(null);
+      useModal(ref, closeOuter);
+      return <div ref={ref}><button>outer</button><Inner /></div>;
+    }
+    render(<Outer />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
   });
 });

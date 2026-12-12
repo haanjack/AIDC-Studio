@@ -686,43 +686,45 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
   };
   const sourceHint = info ? t(`project.storage.source.${info.source === 'option' ? 'default' : info.source}`) : '';
   return (
-    <form ref={ref} className="modal project-modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="project-storage-title" data-project-dialog="storage"
-      onSubmit={(e) => { e.preventDefault(); if (dirty) void apply(value.trim()); }}>
-      <h2 id="project-storage-title">{t('project.storage.title')}</h2>
-      {phase === 'applied' ? (
-        <>
-          <p style={{ margin: 0 }}>{info?.autoRestart ? t('project.storage.restarting') : t('project.storage.restart')}</p>
-          {info?.envSet && !info?.autoRestart && <p className="hint" style={{ margin: 0 }}>{t('project.storage.envPrecedence')}</p>}
-          <Buttons onClose={onClose} label={t('project.close')} disabled={false} />
-        </>
-      ) : (
-        <>
-          {info && (
+    <>
+      <form ref={ref} className="modal project-modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="project-storage-title" data-project-dialog="storage"
+        onSubmit={(e) => { e.preventDefault(); if (dirty) void apply(value.trim()); }}>
+        <h2 id="project-storage-title">{t('project.storage.title')}</h2>
+        {phase === 'applied' ? (
+          <>
+            <p style={{ margin: 0 }}>{info?.autoRestart ? t('project.storage.restarting') : t('project.storage.restart')}</p>
+            {info?.envSet && !info?.autoRestart && <p className="hint" style={{ margin: 0 }}>{t('project.storage.envPrecedence')}</p>}
+            <Buttons onClose={onClose} label={t('project.close')} disabled={false} />
+          </>
+        ) : (
+          <>
+            {info && (
+              <div className="field">
+                <label>{t('project.storage.current')}</label>
+                <code className="project-storage-path" data-storage-current>{info.dataDir}</code>
+                <span className="hint">{sourceHint}</span>
+              </div>
+            )}
             <div className="field">
-              <label>{t('project.storage.current')}</label>
-              <code className="project-storage-path" data-storage-current>{info.dataDir}</code>
-              <span className="hint">{sourceHint}</span>
+              <label htmlFor="project-storage-dir">{t('project.storage.field')}</label>
+              <div className="row">
+                <input id="project-storage-dir" type="text" value={value} spellCheck={false} data-storage-dir disabled={phase === 'loading'}
+                  onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
+                <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={phase === 'loading'} title={t('project.storage.browse.title')} onClick={() => setBrowsing(true)} data-storage-browse>
+                  {t('project.storage.browse.button')}
+                </button>
+              </div>
+              <span className="hint">{t('project.storage.fieldHint')}</span>
             </div>
-          )}
-          <div className="field">
-            <label htmlFor="project-storage-dir">{t('project.storage.field')}</label>
-            <div className="row">
-              <input id="project-storage-dir" type="text" value={value} spellCheck={false} data-storage-dir disabled={phase === 'loading'}
-                onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
-              <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={phase === 'loading'} title={t('project.storage.browse.title')} onClick={() => setBrowsing(true)} data-storage-browse>
-                {t('project.storage.browse.button')}
-              </button>
-            </div>
-            <span className="hint">{t('project.storage.fieldHint')}</span>
-          </div>
-          <p className="hint" style={{ margin: 0 }}>{t('project.storage.note')}</p>
-          {error && <p className="hint project-name-error" role="alert" data-storage-error>{error}</p>}
-          {info?.override && phase !== 'busy' && (
-            <button type="button" className="btn ghost sm" data-storage-reset onClick={() => void apply(null)}>{t('project.storage.reset')}</button>
-          )}
-          <Buttons onClose={onClose} label={t('project.storage.apply')} disabled={!dirty} busy={phase === 'busy'} />
-        </>
-      )}
+            <p className="hint" style={{ margin: 0 }}>{t('project.storage.note')}</p>
+            {error && <p className="hint project-name-error" role="alert" data-storage-error>{error}</p>}
+            {info?.override && phase !== 'busy' && (
+              <button type="button" className="btn ghost sm" data-storage-reset onClick={() => void apply(null)}>{t('project.storage.reset')}</button>
+            )}
+            <Buttons onClose={onClose} label={t('project.storage.apply')} disabled={!dirty} busy={phase === 'busy'} />
+          </>
+        )}
+      </form>
       {browsing && (
         <div className="modal-backdrop" data-folder-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) setBrowsing(false); }}>
           <FolderBrowser
@@ -732,7 +734,7 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
           />
         </div>
       )}
-    </form>
+    </>
   );
 }
 
