@@ -416,45 +416,58 @@ function routeSide(ctx: HallCtx, room: PowerRoom, feeders: readonly FeederRouteI
     fixBases([...lo, ...hi]);
     return { lo, hi };
   };
+  const joinPs = placed.map((m) => m.joinP);
   for (const lw of LAYER_TRIES) {
+    const buildCache = new Map<number, { lo: SubBranch[]; hi: SubBranch[]; Tlo: number; Thi: number; loTop: number; hiBot: number; branchLo: number; ok: boolean; basesSnap: number[] }>();
     for (let i = 0; i <= Math.ceil((span1 - span0) / PITCH) + 1 && !plan; i++) {
       const ps = center + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * PITCH;
       if (ps < span0 || ps > span1) continue;
       if (placed.some((m) => Math.abs(m.joinP - ps) < 0.06)) continue;
-      const { lo, hi } = build(ps, lw);
-      if ([...lo, ...hi].some((s) => s.layers > maxLayers) && lw !== LAYER_TRIES[0]) continue;
-      const Tlo = lo.reduce((s, b) => s + b.M, 0);
-      const Thi = hi.reduce((s, b) => s + b.M, 0);
+      let loCount = 0;
+      for (let k = 0; k < joinPs.length; k++) if (joinPs[k] < ps) loCount++;
+      let cached = buildCache.get(loCount);
+      if (!cached) {
+        const { lo, hi } = build(ps, lw);
+        const all = [...lo, ...hi];
+        const tooDeep = all.some((s) => s.layers > maxLayers) && lw !== LAYER_TRIES[0];
+        const Tlo = lo.reduce((s, b) => s + b.M, 0);
+        const Thi = hi.reduce((s, b) => s + b.M, 0);
+        const T = Math.max(Tlo, Thi, 1);
+        const branchLo = minBranchA(all);
+        let loTop = NaN;
+        let hiBot = NaN;
+        let ok = !tooDeep;
+        if (ok && Tlo) {
+          const ceil = Math.min(rowMinP, ...lo.flatMap((s) => s.members.map((m) => m.joinP))) - 0.15 - HALF;
+          for (let lt = 0.35 + (Tlo - 1) * PITCH + HALF; lt <= ceil + EPS; lt += 0.05) {
+            const lane: ABRect = { a0: branchLo - T * PITCH - 0.6, a1: maxBranchA(lo) + 0.05, p0: lt - (Tlo - 1) * PITCH - HALF - 0.05, p1: lt + HALF + 0.05 };
+            if (hit(lane, obstacles)) continue;
+            if (lo.some((s) => hit({ a0: branchRange(s)[0] - 0.05, a1: branchRange(s)[1] + 0.05, p0: lt, p1: Math.max(...s.members.map((m) => m.joinP)) }, obstacles))) continue;
+            loTop = lt;
+            break;
+          }
+          if (Number.isNaN(loTop)) ok = false;
+        }
+        if (ok && Thi) {
+          const floor = Math.max(rowMaxP, ...hi.flatMap((s) => s.members.map((m) => m.joinP))) + 0.15 + HALF;
+          for (let lb = P - 0.35 - (Thi - 1) * PITCH - HALF; lb >= floor - EPS; lb -= 0.05) {
+            const lane: ABRect = { a0: branchLo - T * PITCH - 0.6, a1: maxBranchA(hi) + 0.05, p0: lb - HALF - 0.05, p1: lb + (Thi - 1) * PITCH + HALF + 0.05 };
+            if (hit(lane, obstacles)) continue;
+            if (hi.some((s) => hit({ a0: branchRange(s)[0] - 0.05, a1: branchRange(s)[1] + 0.05, p0: Math.min(...s.members.map((m) => m.joinP)), p1: lb }, obstacles))) continue;
+            hiBot = lb;
+            break;
+          }
+          if (Number.isNaN(hiBot)) ok = false;
+        }
+        cached = { lo, hi, Tlo, Thi, loTop, hiBot, branchLo, ok, basesSnap: bases.slice() };
+        buildCache.set(loCount, cached);
+      }
+      if (!cached.ok) continue;
+      const { lo, hi, Tlo, Thi, loTop, hiBot, branchLo } = cached;
       const s0 = ps - (Tlo ? 0.05 + (Tlo - 1) * PITCH : 0) - HALF - 0.05;
       const s1 = ps + (Thi ? 0.05 + (Thi - 1) * PITCH : 0) + HALF + 0.05;
       if (s0 < span0 - 0.3 || s1 > span1 + 0.3 || s0 < 0.5 || s1 > P - 0.5) continue;
-      const all = [...lo, ...hi];
       const T = Math.max(Tlo, Thi, 1);
-      const branchLo = minBranchA(all);
-      let loTop = NaN;
-      if (Tlo) {
-        const ceil = Math.min(rowMinP, ...lo.flatMap((s) => s.members.map((m) => m.joinP))) - 0.15 - HALF;
-        for (let lt = 0.35 + (Tlo - 1) * PITCH + HALF; lt <= ceil + EPS; lt += 0.05) {
-          const lane: ABRect = { a0: branchLo - T * PITCH - 0.6, a1: maxBranchA(lo) + 0.05, p0: lt - (Tlo - 1) * PITCH - HALF - 0.05, p1: lt + HALF + 0.05 };
-          if (hit(lane, obstacles)) continue;
-          if (lo.some((s) => hit({ a0: branchRange(s)[0] - 0.05, a1: branchRange(s)[1] + 0.05, p0: lt, p1: Math.max(...s.members.map((m) => m.joinP)) }, obstacles))) continue;
-          loTop = lt;
-          break;
-        }
-        if (Number.isNaN(loTop)) continue;
-      }
-      let hiBot = NaN;
-      if (Thi) {
-        const floor = Math.max(rowMaxP, ...hi.flatMap((s) => s.members.map((m) => m.joinP))) + 0.15 + HALF;
-        for (let lb = P - 0.35 - (Thi - 1) * PITCH - HALF; lb >= floor - EPS; lb -= 0.05) {
-          const lane: ABRect = { a0: branchLo - T * PITCH - 0.6, a1: maxBranchA(hi) + 0.05, p0: lb - HALF - 0.05, p1: lb + (Thi - 1) * PITCH + HALF + 0.05 };
-          if (hit(lane, obstacles)) continue;
-          if (hi.some((s) => hit({ a0: branchRange(s)[0] - 0.05, a1: branchRange(s)[1] + 0.05, p0: Math.min(...s.members.map((m) => m.joinP)), p1: lb }, obstacles))) continue;
-          hiBot = lb;
-          break;
-        }
-        if (Number.isNaN(hiBot)) continue;
-      }
       const pRun0 = Tlo ? loTop - (Tlo - 1) * PITCH - HALF - 0.05 : s0;
       const pRun1 = Thi ? hiBot + (Thi - 1) * PITCH + HALF + 0.05 : s1;
       let aW = NaN;
@@ -466,6 +479,7 @@ function routeSide(ctx: HallCtx, room: PowerRoom, feeders: readonly FeederRouteI
         break;
       }
       if (Number.isNaN(aW)) continue;
+      for (let ci = 0; ci < cached.basesSnap.length; ci++) bases[ci] = cached.basesSnap[ci];
       plan = { ps, lo, hi, loTop, hiBot, aW };
     }
     if (plan) break;

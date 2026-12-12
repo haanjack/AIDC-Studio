@@ -530,7 +530,7 @@ function buildPowerPlaneUncached(project: Project, analysis?: PowerPlaneInput): 
         // (cumulative-kW midpoints let one NEC circuit reach 475 kW > 446 kW)
         let n = Math.max(1, Math.ceil(sizingKW / limitKW - 1e-9));
         let groups = partitionMinMax(members.map((m) => m.r), n);
-        while (n < members.length && groups.some((g) => g.reduce((s, r) => s + r.kw, 0) > limitKW + EPS)) groups = partitionMinMax(members.map((m) => m.r), ++n);
+        while (n < members.length && groups.some((g) => g.length > 1 && g.reduce((s, r) => s + r.kw, 0) > limitKW + EPS)) groups = partitionMinMax(members.map((m) => m.r), ++n);
         const aVals = b.points.map(alongOf);
         const aMin = Math.min(...aVals);
         const aMax = Math.max(...aVals);
@@ -788,12 +788,45 @@ export interface PowerScenarioReport extends PowerScenarioResult {
   summary: PowerScenarioSummary;
 }
 
+interface ScenarioEvalCache {
+  plane: PowerPlane;
+  systems: UpsSystem[];
+  blockOf: Map<string, string>;
+  circuitIds: Set<string>;
+  circuitBusway: Map<string, string>;
+  hallName: Map<string, string>;
+  gpusById: Map<string, number>;
+  roomCircuits: Map<string, PowerPlaneCircuit[]>;
+}
+
+function prepareScenarioCache(project: Project, analysis: ProjectAnalysis): ScenarioEvalCache {
+  const plane = buildPowerPlane(project, analysis);
+  const systems = upsSystems(analysis);
+  const blockOf = assignBlocks(plane, project.power.diversityFactor, systems.filter((s) => s.side === 'block'));
+  const roomCircuits = new Map<string, PowerPlaneCircuit[]>();
+  for (const c of plane.circuits) {
+    const arr = roomCircuits.get(c.roomId);
+    if (arr) arr.push(c);
+    else roomCircuits.set(c.roomId, [c]);
+  }
+  return {
+    plane,
+    systems,
+    blockOf,
+    circuitIds: new Set(plane.circuits.map((c) => c.id)),
+    circuitBusway: new Map(plane.circuits.map((c) => [c.id, c.buswayId])),
+    hallName: new Map(project.halls.map((h) => [h.id, h.name])),
+    gpusById: new Map(plane.racks.map((r) => [r.id, r.gpus])),
+    roomCircuits,
+  };
+}
+
 export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysis, scenario: PowerScenario): PowerScenarioReport {
   return withCatalog(resolveCatalog(project), () => evaluatePowerScenarioInner(project, analysis, scenario));
 }
 
-function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis, scenario: PowerScenario): PowerScenarioReport {
-  const plane = buildPowerPlane(project, analysis);
+function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis, scenario: PowerScenario, cached?: ScenarioEvalCache): PowerScenarioReport {
+  const plane = cached?.plane ?? buildPowerPlane(project, analysis);
   const pd = project.power;
   const pa = analysis.power;
   const rule = plane.rule;
@@ -813,8 +846,8 @@ function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis,
   notes.push(`Continuous limit (${rule.profile.toUpperCase()}): ${rule.rule} — ${rule.sourceType}; ${rule.citation}.`);
   if (lf !== 1) notes.push(`IT load factor ${round1(lf * 100)} % applied to rack allocation (nameplate × loadFactor).`);
 
-  const circuitIds = new Set(plane.circuits.map((c) => c.id));
-  const circuitBusway = new Map(plane.circuits.map((c) => [c.id, c.buswayId]));
+  const circuitIds = cached?.circuitIds ?? new Set(plane.circuits.map((c) => c.id));
+  const circuitBusway = cached?.circuitBusway ?? new Map(plane.circuits.map((c) => [c.id, c.buswayId]));
 
   if (scenario.kind === 'busway-failure' || scenario.kind === 'rpp-failure') {
     const byBusway = scenario.kind === 'rpp-failure';
@@ -836,12 +869,12 @@ function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis,
     notes.push('Dual-corded racks move to the surviving side (N+N shelves → single-path; fewer shelves → capped at the surviving shelf capacity, dropped below the rack minimum); single-corded racks on the failed side drop. Overloaded runs are flagged, not tripped.');
   }
 
-  const systems = upsSystems(analysis);
+  const systems = cached?.systems ?? upsSystems(analysis);
   const pfIT = pd.powerFactor;
   const criticalKW = pa.ups.requiredKVA * pfIT;
   const critMech = Math.max(0, criticalKW - pa.itDesignKW);
   const sideOfSystem = (s: UpsSystem): 'A' | 'B' | null => (s.side === 'A' || s.side === 'B' ? s.side : null);
-  const blockOf = assignBlocks(plane, pd.diversityFactor, systems.filter((s) => s.side === 'block'));
+  const blockOf = cached?.blockOf ?? assignBlocks(plane, pd.diversityFactor, systems.filter((s) => s.side === 'block'));
 
   if (scenario.kind === 'ups-module-failure') {
     const k = Math.max(1, scenario.count ?? 1);
@@ -943,9 +976,10 @@ function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis,
 
   // elements
   const elements: PowerElementResult[] = [];
-  const hallName = new Map(project.halls.map((h) => [h.id, h.name]));
+  const hallName = cached?.hallName ?? new Map(project.halls.map((h) => [h.id, h.name]));
   for (const room of plane.rooms) {
-    const kw = plane.circuits.filter((c) => c.roomId === room.id).reduce((s, c) => s + (failed.has(c.id) ? 0 : ev.circuitKW.get(c.id) ?? 0), 0);
+    const rCircuits = cached?.roomCircuits.get(room.id) ?? plane.circuits.filter((c) => c.roomId === room.id);
+    const kw = rCircuits.reduce((s, c) => s + (failed.has(c.id) ? 0 : ev.circuitKW.get(c.id) ?? 0), 0);
     elements.push({ id: room.switchboardId, kind: 'switchboard', label: `${hallName.get(room.hallId) ?? room.hallId} · switchboard ${room.side}`, side: room.side, loadKW: kw, overloaded: false, state: 'normal' });
   }
   const loads = upsLoads(plane, ev, pd.diversityFactor, critMech, systems, blockOf);
@@ -996,7 +1030,7 @@ function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis,
   if (remainingMVA > 0 && requiredMVA > EPS) utilityMarginPct = (remainingMVA / requiredMVA - 1) * 100;
 
   // summary
-  const gpusById = new Map(plane.racks.map((r) => [r.id, r.gpus]));
+  const gpusById = cached?.gpusById ?? new Map(plane.racks.map((r) => [r.id, r.gpus]));
   const nonNormal = ev.racks.filter((r) => r.state !== 'normal');
   const dropped = nonNormal.filter((r) => r.state === 'dropped');
   const capped = nonNormal.filter((r) => r.state === 'capped');
@@ -1298,8 +1332,9 @@ export function sweepPowerN1(project: Project, analysis: ProjectAnalysis, loadFa
 }
 
 function sweepPowerN1Inner(project: Project, analysis: ProjectAnalysis, loadFactor = 1): PowerN1Sweep {
-  const plane = buildPowerPlane(project, analysis);
-  const base = evaluatePowerScenario(project, analysis, { kind: 'normal', loadFactor });
+  const cached = prepareScenarioCache(project, analysis);
+  const plane = cached.plane;
+  const base = evaluatePowerScenarioInner(project, analysis, { kind: 'normal', loadFactor }, cached);
   const rows = new Map<string, PowerN1Row>();
   for (const p of base.paths) rows.set(p.id, { id: p.id, kind: 'busway', normalPct: p.loadingPct, worstPct: p.loadingPct, contingency: 'normal', overloaded: p.overloaded });
   for (const e of base.elements) {
@@ -1309,13 +1344,13 @@ function sweepPowerN1Inner(project: Project, analysis: ProjectAnalysis, loadFact
   const scenarios: { label: string; s: PowerScenario }[] = [
     ...plane.circuits.map((c) => ({ label: `busway ${c.id}`, s: { kind: 'busway-failure', targetIds: [c.id], loadFactor } as PowerScenario })),
     ...[...plane.buswayCircuits.keys()].sort().map((b) => ({ label: `row distribution ${b}`, s: { kind: 'rpp-failure', targetIds: [b], loadFactor } as PowerScenario })),
-    ...upsSystems(analysis).filter((u) => u.side !== 'C').map((u) => ({ label: `1 module of ${u.id}`, s: { kind: 'ups-module-failure', targetIds: [u.id], count: 1, loadFactor } as PowerScenario })),
+    ...cached.systems.filter((u) => u.side !== 'C').map((u) => ({ label: `1 module of ${u.id}`, s: { kind: 'ups-module-failure', targetIds: [u.id], count: 1, loadFactor } as PowerScenario })),
     { label: '1 genset (utility lost)', s: { kind: 'generator-failure', count: 1, loadFactor } },
     ...project.site.utility.map((f) => ({ label: `utility ${f.id}`, s: { kind: 'utility-loss', targetIds: [f.id], loadFactor } as PowerScenario })),
   ];
   const dropped = new Set<string>();
   for (const { label, s } of scenarios) {
-    const r = evaluatePowerScenario(project, analysis, s);
+    const r = evaluatePowerScenarioInner(project, analysis, s, cached);
     const failed = new Set(r.failedIds);
     for (const p of r.paths) {
       if (failed.has(p.id) || (s.kind === 'rpp-failure' && s.targetIds?.some((b) => p.id.startsWith(`${b}/`)))) continue;

@@ -72,7 +72,12 @@ function withProjectCatalog<T>(project: Project, fn: () => T): T {
   return withCatalog(resolveCatalog(project), fn);
 }
 
-function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline) {
+export interface AnalyzeProjectOptions {
+  /** Skip the 4-candidate spine-placement comparison (used by intermediate layout/remedy probes). */
+  skipPlacement?: boolean;
+}
+
+function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions) {
   const ctx = buildContext(project);
   const space = analyzeSpaceCtx(ctx);
   const network = analyzeNetworkCtx(ctx);
@@ -97,17 +102,17 @@ function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline) {
   const workloads = analyzeWorkloadsCtx(ctx, network, power, trafficByWorkload, benchmarkBaseline);
   const cost = analyzeCostCtx(ctx, { network, cooling, power });
   const schedule = analyzeScheduleCtx(ctx, { network, cooling, power });
-  const placement = analyzePlacement({ project, ctx, network });
+  const placement = opts?.skipPlacement ? undefined : analyzePlacement({ project, ctx, network });
   if (placement) network.analysis.placement = placement;
   return { ctx, space, network, cooling, power, workloads, cost, schedule };
 }
 
-export function analyzeProject(project: Project, benchmarkBaseline?: InferenceXBaseline): ProjectAnalysis {
-  return withProjectCatalog(project, () => analyzeProjectInner(project, benchmarkBaseline));
+export function analyzeProject(project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): ProjectAnalysis {
+  return withProjectCatalog(project, () => analyzeProjectInner(project, benchmarkBaseline, opts));
 }
 
-function analyzeProjectInner(project: Project, benchmarkBaseline?: InferenceXBaseline): ProjectAnalysis {
-  const p = pipeline(project, benchmarkBaseline);
+function analyzeProjectInner(project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): ProjectAnalysis {
+  const p = pipeline(project, benchmarkBaseline, opts);
   const issues = validateProjectCtx(p.ctx, { space: p.space, network: p.network.analysis, cooling: p.cooling, power: p.power, schedule: p.schedule, cost: p.cost, workloads: p.workloads });
   for (const row of p.network.analysis.cablePlan?.rows ?? []) if (row.state === 'conflict') issues.push({
     id: `cable-edit-${row.connectionKey}`, domain: 'network', severity: 'error', refs: [row.fromEndpoint.equipmentId, row.toEndpoint.equipmentId],

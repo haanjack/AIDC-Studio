@@ -313,7 +313,7 @@ export function accessPlacementImpacts(before: Project, after: Project, analysis
   if (before.network.scaleOut.accessPlacement === after.network.scaleOut.accessPlacement) return [];
   const outside = new Map(before.equipment.filter(e => e.hallId !== hallId).map(e => [e.id, e.hallId]));
   if (!outside.size) return [];
-  const prior = baseline ?? analyzeProject(before);
+  const prior = baseline ?? analyzeProject(before, undefined, { skipPlacement: true });
   const paths = (result: ProjectAnalysis) => {
     const links = new Map<string, Map<string, number>>();
     for (const run of result.network.cableRuns) {
@@ -461,7 +461,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
   write();
 
   // engine verification: the same engines the validators read, corrected by count
-  let a = analyzeProject(d);
+  let a = analyzeProject(d, undefined, { skipPlacement: true });
   const corrections: string[] = [];
   for (let round = 0; round < 3; round++) {
     const fix = engineCorrections(d, a, hallId, cur, layout);
@@ -474,7 +474,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
       layout = generateHallLayout({ ...cur, hall });
     }
     write();
-    a = analyzeProject(d);
+    a = analyzeProject(d, undefined, { skipPlacement: true });
   }
 
   // budgets
@@ -492,7 +492,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
       for (const f of d.site.utility) if (u.feeds[f.id] !== undefined) f.capacityMVA = u.feeds[f.id];
       utility = { beforeMVA: before.mva, afterMVA: d.site.utility.reduce((s, f) => s + f.capacityMVA, 0), requiredMVA: u.requiredMVA };
     }
-    if (changed) a = analyzeProject(d);
+    if (changed) a = analyzeProject(d, undefined, { skipPlacement: true });
   }
   const perHall = a.cooling.perHall?.find((h) => h.hallId === hallId);
   const pods = new Set(d.equipment.filter(e => e.hallId === hallId).flatMap(e => [e.podId, String(e.meta?.coolingZone ?? '')]));

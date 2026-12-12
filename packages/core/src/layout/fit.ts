@@ -487,7 +487,7 @@ export function relayoutForPlacement(project: Project, hallId: string, placement
   if (!hall || hall.mixedScalableUnitLayout) return project;
   const copy = structuredClone(project);
   const hallCopy = copy.halls.find((h) => h.id === hallId)!;
-  const opts = layoutOptionsFromProject(copy, hallCopy, { spinePlacement: placement });
+  const opts = layoutOptionsFromProject(copy, hallCopy, { spinePlacement: placement, probe: !ro.trays });
   const layout = ro.growHall !== false ? growHallToFit(hallCopy, opts) : generateHallLayout(opts);
   applyHallLayout(copy, hallId, layout, opts, { policy: { ...(hallCopy.layoutPolicy ?? policyFromLayout(opts, layout)), separateNetworkRoom: placement === 'separate-room' } });
   if (!ro.trays) {
@@ -514,17 +514,17 @@ export function growHallToFit(hall: Hall, opts: HallLayoutOptions, maxIter = 4):
   // too small, and those extra metres used to stay (SU 37 hall larger than SU 40). Never shrinks below the caller's size.
   const W0 = hall.width;
   const D0 = hall.depth;
-  let layout = generateHallLayout({ ...opts, hall, noCrahLine: true });
+  let layout = generateHallLayout({ ...opts, hall, noCrahLine: true, probe: true });
   let grew = false;
   for (let i = 0; i < maxIter && !fits(layout, hall); i++) {
     hall.width = Math.max(hall.width, roundUp(layout.requiredWidth, hall.tileSize));
     hall.depth = Math.max(hall.depth, roundUp(layout.requiredDepth, hall.tileSize));
-    layout = generateHallLayout({ ...opts, hall, noCrahLine: true });
+    layout = generateHallLayout({ ...opts, hall, noCrahLine: true, probe: true });
     grew = true;
   }
   if (grew) trimHallToLayout(hall, opts, W0, D0);
-  // final layout line-free as well: trim sized the hall for units at the walls
-  return generateHallLayout({ ...opts, hall, noCrahLine: true });
+  // final layout line-free as well: trim sized the hall for units at the walls; skip trays/busways when caller asked for probe
+  return !grew && opts.probe ? layout : generateHallLayout({ ...opts, hall, noCrahLine: true });
 }
 
 /**
@@ -540,12 +540,11 @@ export function trimHallToLayout(hall: Hall, opts: HallLayoutOptions, W0: number
     const prev = { width: hall.width, depth: hall.depth };
     hall.width = w;
     hall.depth = d;
-    const ok = fits(generateHallLayout({ ...opts, hall, noCrahLine: true }), hall);
+    const ok = fits(generateHallLayout({ ...opts, hall, noCrahLine: true, probe: true }), hall);
     hall.width = prev.width;
     hall.depth = prev.depth;
     return ok;
   };
-  const cur = generateHallLayout({ ...opts, hall, noCrahLine: true });
   const search = (lo: number, hi: number, at: (v: number) => boolean) => {
     // smallest v in {lo, lo + tile, …, hi} with at(v) true (hi is known to fit); binary search over tile steps, assumes monotone fit
     let a = 0;
@@ -566,7 +565,7 @@ export function trimHallToLayout(hall: Hall, opts: HallLayoutOptions, W0: number
     for (const axis of widthFirst ? (['w', 'd'] as const) : (['d', 'w'] as const)) {
       hall.width = w;
       hall.depth = d;
-      const at = generateHallLayout({ ...opts, hall, noCrahLine: true });
+      const at = generateHallLayout({ ...opts, hall, noCrahLine: true, probe: true });
       if (axis === 'w') {
         const lo = Math.max(W0, roundUp(at.requiredWidth, tile));
         if (lo < w - 1e-6) w = round6(search(lo, w, (v) => fitsAt(v, d)));
@@ -579,7 +578,6 @@ export function trimHallToLayout(hall: Hall, opts: HallLayoutOptions, W0: number
     hall.depth = D1;
     return { w, d };
   };
-  void cur;
   const a = trim(true);
   const b = trim(false);
   const best = b.w * b.d < a.w * a.d - 1e-6 ? b : a;
@@ -664,7 +662,7 @@ function evaluateQuick(project: Project, hall: Hall, layout: HallLayout, opts: H
 /** Analyse a layout on a scratch project (this hall only when `isolate`; never with tray polylines). */
 function evaluate(project: Project, hall: Hall, layout: HallLayout, opts: HallLayoutOptions, isolate: boolean): ProjectAnalysis | null {
   try {
-    return analyzeProject(scratchProject(project, hall, layout, opts, isolate));
+    return analyzeProject(scratchProject(project, hall, layout, opts, isolate), undefined, { skipPlacement: true });
   } catch {
     return null;
   }

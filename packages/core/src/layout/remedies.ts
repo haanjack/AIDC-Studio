@@ -452,10 +452,10 @@ export function regenerateHall(project: Project, hallId: string): Project {
  */
 function keepBudgetsFitted(before: Project, after: Project, hallId: string): Project {
   const h0 = before.halls.find((h) => h.id === hallId);
-  const t0 = h0 ? hallBudgetTargets(before, analyzeProject(before), hallId) : undefined;
+  const t0 = h0 ? hallBudgetTargets(before, analyzeProject(before, undefined, { skipPlacement: true }), hallId) : undefined;
   if (!h0 || !t0 || t0.it !== h0.itPowerBudgetKW || t0.liquid !== h0.liquidCoolingBudgetKW || t0.air !== h0.airCoolingBudgetKW) return after;
   const h1 = after.halls.find((h) => h.id === hallId);
-  const t1 = h1 ? hallBudgetTargets(after, analyzeProject(after), hallId) : undefined;
+  const t1 = h1 ? hallBudgetTargets(after, analyzeProject(after, undefined, { skipPlacement: true }), hallId) : undefined;
   if (!h1 || !t1) return after;
   h1.itPowerBudgetKW = Math.max(h1.itPowerBudgetKW, t1.it);
   h1.liquidCoolingBudgetKW = Math.max(h1.liquidCoolingBudgetKW, t1.liquid);
@@ -476,10 +476,10 @@ export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
       if (!hall) return project;
       // keep every rack where it is: re-place only the hall's CDUs / CRAHs at the engine counts; if that cannot place them cleanly, regenerate the hall
       const opts: CoolingPlacementOptions = { ...coolingPlacementFor(hall), cduPerPod: 'auto', crahCount: 'auto' };
-      const before = hallProblemCount(project, analyzeProject(project), hall.id);
+      const before = hallProblemCount(project, analyzeProject(project, undefined, { skipPlacement: true }), hall.id);
       const rep = regenerateCoolingReport(project, hall.id, opts);
       if (!rep.requiresRegenerate && !rep.issues.some((i) => i.severity === 'error')) {
-        const a = analyzeProject(rep.project);
+        const a = analyzeProject(rep.project, undefined, { skipPlacement: true });
         if (!hallSizingIssues(rep.project, a, hall.id, COOLING_UNIT_RE).length && hallProblemCount(rep.project, a, hall.id) < before) return rep.project;
       }
       return hall.layoutPolicy ? regenerateHall(project, hall.id) : rep.project;
@@ -572,7 +572,7 @@ const PRIORITY: RemedyKind[][] = [['cooling-units', 'regenerate-hall'], ['hall-b
 export function fixAllRemedies(project: Project, opts: { filter?: (r: IssueRemedy) => boolean; analysis?: ProjectAnalysis; maxRounds?: number } = {}): { project: Project; applied: IssueRemedy[]; analysis: ProjectAnalysis } {
   const accept = opts.filter ?? ((r: IssueRemedy) => r.safe);
   let p = project;
-  let a = opts.analysis ?? analyzeProject(p);
+  let a = opts.analysis ?? analyzeProject(p, undefined, { skipPlacement: true });
   const applied: IssueRemedy[] = [];
   for (let round = 0; round < (opts.maxRounds ?? 4); round++) {
     const rems = remediesFor(p, a).filter(accept);
@@ -591,7 +591,7 @@ export function fixAllRemedies(project: Project, opts: { filter?: (r: IssueRemed
       }
     }
     if (!changed) break;
-    a = analyzeProject(p);
+    a = analyzeProject(p, undefined, { skipPlacement: true });
   }
   return { project: p, applied, analysis: a };
 }
