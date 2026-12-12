@@ -1,5 +1,5 @@
 // r4 stream C: what the drawlist worker hands the 2D pane (structured-clone safe; the packed list's typed arrays are transferred).
-import type { Annotation2D, Datum, DrawingCut, DrawingUnits, ElevationTarget, Locale, PackedDrawList, PrimEmitter, Project, ProjectAnalysis, Rect, RowGroup, SectionDepthPreset, Space2D } from '@aidc/core';
+import type { Annotation2D, CatalogLibrary, Datum, DrawingCut, DrawingUnits, ElevationTarget, Locale, PackedDrawList, PrimEmitter, Project, ProjectAnalysis, Rect, RowGroup, SectionDepthPreset, Space2D } from '@aidc/core';
 
 /** The prim fields the 2D view needs for styling, hover cards, selection and snapping (not the whole Prim). */
 export interface PrimInfo {
@@ -82,7 +82,7 @@ export interface ExportSvgRequest {
 }
 
 export type DrawlistWorkerRequest =
-  | { type: 'project'; gen: number; project: Project; analysis: ProjectAnalysis | null }
+  | { type: 'project'; gen: number; project: Project; analysis: ProjectAnalysis | null; library?: CatalogLibrary | null }
   | BuildRequest
   | ExportSvgRequest;
 

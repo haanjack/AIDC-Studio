@@ -5,10 +5,10 @@
 // The frame is there from the first paint, so the column beside it does not move when the plan arrives; while the next
 // plan is being read, the frame keeps the one that was there.
 import { useEffect, useRef, useState } from 'react';
-import { buildHallPrims, LAYERS, projectPlan, type DrawList2D, type LayerId, type Project } from '@aidc/core';
+import { buildHallPrims, LAYERS, projectPlan, resolveCatalog, withCatalog, type DrawList2D, type LayerId, type Project } from '@aidc/core';
 import { api, type ProjectListItem } from '../app/api.ts';
 import { readOfflineProject, readProjectDraft } from '../app/projectDrafts.ts';
-import { useApp } from '../store/appStore.ts';
+import { libraryCache, useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { canvasStyle, tokens, type Theme2D } from '../view2d/palette2d.ts';
 
@@ -62,7 +62,9 @@ function drawPlan(project: Project, hall: { id: string; name: string }, target: 
   const example = !target;
   const caption = `${example ? t('shell.home.plan.example') : target.name} · ${hall.name}`;
   // Hall detail holds the whole footprints. Pod detail adds the per-rack branches and fittings, which this size never draws.
-  const figure = planFigure(projectPlan(buildHallPrims(project, null, { hallId: hall.id, detail: 'hall' })), theme, `${t('shell.home.plan.title')} — ${caption}`);
+  const figure = withCatalog(resolveCatalog(project, libraryCache), () =>
+    planFigure(projectPlan(buildHallPrims(project, null, { hallId: hall.id, detail: 'hall' })), theme, `${t('shell.home.plan.title')} — ${caption}`),
+  );
   return { id: example ? 'example' : target.id, svg: figure.svg, count: figure.count, caption };
 }
 
@@ -100,10 +102,11 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
   const { t, locale } = useI18n();
   const theme: Theme2D = useApp((s) => s.theme) === 'light' ? 'paper' : 'dark';
   const online = useApp((s) => s.serverOnline);
+  const libraryVersion = useApp((s) => s.libraryVersion);
 
   // null target = a first run: the example hall that sits under the start screen stands in, and is labelled as an example.
   const key = target ? `${target.id}:${target.savedAt ?? target.updatedAt}` : 'example';
-  const cacheKey = `${key}|${theme}|${locale}`;
+  const cacheKey = `${key}|${theme}|${locale}|${libraryVersion}`;
   // The last plan settled on, by the key it answers. `drawn: null` = the project at the top of the list has nothing to draw.
   const [settled, setSettled] = useState<{ cacheKey: string; drawn: DrawnPlan | null } | null>(() => {
     const drawn = plans.get(cacheKey);
@@ -127,16 +130,20 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
     let live = true;
     let frame = 0;
     (async () => {
-      const { target: wanted, inBrowser, online, fallback, t, theme } = read.current;
-      const project = await readProject(key, wanted, inBrowser, online, fallback);
-      if (!live) return;
-      const hall = project?.halls[0];
-      if (!project || !hall) { setSettled({ cacheKey, drawn: null }); return; }
-      // Building the plan is a short piece of blocking work, so it waits for the frame that painted the rest of the screen.
-      await new Promise<void>((paint) => { frame = requestAnimationFrame(() => paint()); });
-      if (!live) return;
-      const drawn = plans.get(cacheKey) ?? remember(plans, cacheKey, drawPlan(project, hall, wanted, t, theme));
-      setSettled((current) => (current?.cacheKey === cacheKey && current.drawn === drawn ? current : { cacheKey, drawn }));
+      try {
+        const { target: wanted, inBrowser, online, fallback, t, theme } = read.current;
+        const project = await readProject(key, wanted, inBrowser, online, fallback);
+        if (!live) return;
+        const hall = project?.halls[0];
+        if (!project || !hall) { setSettled({ cacheKey, drawn: null }); return; }
+        // Building the plan is a short piece of blocking work, so it waits for the frame that painted the rest of the screen.
+        await new Promise<void>((paint) => { frame = requestAnimationFrame(() => paint()); });
+        if (!live) return;
+        const drawn = plans.get(cacheKey) ?? remember(plans, cacheKey, drawPlan(project, hall, wanted, t, theme));
+        setSettled((current) => (current?.cacheKey === cacheKey && current.drawn === drawn ? current : { cacheKey, drawn }));
+      } catch {
+        if (live) setSettled({ cacheKey, drawn: null });
+      }
     })();
     return () => { live = false; cancelAnimationFrame(frame); };
   }, [cacheKey, key, shown]);

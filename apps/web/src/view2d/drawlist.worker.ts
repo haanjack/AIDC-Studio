@@ -4,7 +4,7 @@
 //   annotate (project.locale, view units) → packDrawList → transfer. Plus wall-audit clearance findings (cached per generation),
 //   section depth windows of the plan's cuts, and "export current view" SVG through drawListToSvg.
 import {
-  annotate, auditHallGeometry, buildHallPrims, bundleFeederItems, feederBundleLabel, feederBundleMid, type Annotation2D, type FeederBundle, type Locale, WALL_AUDIT_FAIL_CHECKS, drawListToSvg, elevationCut, frameS, frameU, packDrawList, packedTransferables, projectElevation, projectPlan, projectSection,
+  annotate, auditHallGeometry, buildHallPrims, bundleFeederItems, feederBundleLabel, feederBundleMid, resolveCatalog, setActiveCatalog, type Annotation2D, type FeederBundle, type Locale, WALL_AUDIT_FAIL_CHECKS, drawListToSvg, elevationCut, frameS, frameU, packDrawList, packedTransferables, projectElevation, projectPlan, projectSection,
   sectionDepth, type DrawingCut, type DrawingViewport, type DrawList2D, type HallPrims, type Project, type ProjectAnalysis,
 } from '@aidc/core';
 import type { BuildRequest, ClearanceMark, DrawlistWorkerRequest, DrawlistWorkerResponse, PrimInfo, Scene2D } from './scene.ts';
@@ -175,6 +175,7 @@ ctx.onmessage = (ev: MessageEvent<DrawlistWorkerRequest>) => {
     gen = m.gen;
     project = m.project;
     analysis = m.analysis;
+    setActiveCatalog(resolveCatalog(m.project, m.library ?? null));
     hpCache.clear();
     auditCache.clear();
     return;
