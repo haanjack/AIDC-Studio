@@ -336,13 +336,16 @@ interface ReshapePlan { orientation: 'x' | 'y'; columns: number; width: number; 
 const reshapeCache = new WeakMap<Project, Map<string, ReshapePlan | null>>();
 /** Smallest in-reach grid up to RESHAPE_MAX_ASPECT that leaves a wall free for the electrical room (the grid chooser's probes). Cached per project. */
 export function reshapeHallPlan(project: Project, hallId: string): ReshapePlan | null {
+  const hall = project.halls.find((h) => h.id === hallId);
+  if (!hall) return null;
   let m = reshapeCache.get(project);
   if (!m) reshapeCache.set(project, (m = new Map()));
-  if (m.has(hallId)) return m.get(hallId)!;
+  const key = `${hallId}|${hall.width},${hall.depth},${hall.origin.x},${hall.origin.y}|${project.equipment.length}|${JSON.stringify(hall.layoutPolicy ?? null)}`;
+  if (m.has(key)) return m.get(key)!;
+  if (m.size >= 256) m.clear();
   let plan: ReshapePlan | null = null;
-  const hall = project.halls.find((h) => h.id === hallId);
   try {
-    if (hall?.layoutPolicy && hasGeneratedLayout(project, hallId)) {
+    if (hall.layoutPolicy && hasGeneratedLayout(project, hallId)) {
       const o = layoutOptionsFromProject(project, hall);
       const choice = chooseLayoutGrid({ ...o, hall: { ...hall, width: 0, depth: 0, keepouts: [] } }, { mode: 'auto-size', targetAspect: RESHAPE_MAX_ASPECT });
       const c = choice.candidates.filter((x) => x.freeWalls >= 1 && x.reachOk && x.throwOk && x.aspect <= RESHAPE_MAX_ASPECT + 1e-9).sort((p, q) => p.areaM2 - q.areaM2)[0];
@@ -352,7 +355,7 @@ export function reshapeHallPlan(project: Project, hallId: string): ReshapePlan |
   } catch {
     plan = null;
   }
-  m.set(hallId, plan);
+  m.set(key, plan);
   return plan;
 }
 

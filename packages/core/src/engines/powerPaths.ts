@@ -1209,7 +1209,8 @@ export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: El
   const F = ELECTRICAL_ROOM_FOOTPRINT;
   const cabinetsPerModule = Math.max(1, Math.ceil((inp.moduleKVA * inp.powerFactor * (inp.batteryMinutes / 60) * F.batteryCabinet.margin) / F.batteryCabinet.usableKWh - 1e-9));
   const hallById = new Map(project.halls.map((h) => [h.id, h]));
-  for (const room of plane.rooms) {
+  const rooms: PowerRoom[] = plane.rooms.map((r) => ({ ...r, rect: { ...r.rect } }));
+  for (const room of rooms) {
     const hall = hallById.get(room.hallId);
     if (!hall) continue;
     const wall: Wall = room.wall ?? 'W';
@@ -1234,10 +1235,10 @@ export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: El
     const h = hallById.get(r.hallId)!;
     return { x: h.origin.x + r.rect.x, y: h.origin.y + r.rect.y, w: r.rect.w, d: r.rect.d };
   };
-  for (let i = 0; i < plane.rooms.length; i++) {
-    for (let j = i + 1; j < plane.rooms.length; j++) {
-      const a = plane.rooms[i];
-      const b = plane.rooms[j];
+  for (let i = 0; i < rooms.length; i++) {
+    for (let j = i + 1; j < rooms.length; j++) {
+      const a = rooms[i];
+      const b = rooms[j];
       if (a.hallId === b.hallId || !hallById.has(a.hallId) || !hallById.has(b.hallId)) continue;
       const p = site(a);
       const q = site(b);
@@ -1247,7 +1248,7 @@ export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: El
       }
     }
   }
-  return plane.rooms.map((r) => ({ ...r, rect: { ...r.rect } }));
+  return rooms;
 }
 
 // ───────────────────────────── N-1 sweep ─────────────────────────────

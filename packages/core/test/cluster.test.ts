@@ -203,4 +203,19 @@ describe('joined reference pair through the layout generator (integration v2 2ì°
     expect(train.details?.stepModel).toBe('traffic-v2');
     expect(a.network.traffic).toMatchObject({ mode: 'aggregate', basis: 'aggregate-second' });
   });
+
+  it('invalidates trunkSleeveSpot when halls grow or shift in place on the same Project reference', () => {
+    const p = twoHall();
+    const a = p.halls[0];
+    const b = p.halls[1];
+    const before = trunkSleeveSpot(p, a.id, b.id)!;
+    // Grow hall A in place (as autoSizeHall does between correction rounds)
+    const oldWidth = a.width;
+    a.width = oldWidth + 6;
+    b.origin = { ...b.origin, x: b.origin.x + 6 };
+    const after = trunkSleeveSpot(p, a.id, b.id)!;
+    expect(after.wall).toBe(before.wall);
+    if (after.wall === 'E') expect(after.local.x).toBeCloseTo(oldWidth + 6, 6);
+    else expect(after.site.x !== before.site.x || after.site.y !== before.site.y || after.local.x !== before.local.x).toBe(true);
+  });
 });

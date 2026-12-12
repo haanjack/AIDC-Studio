@@ -38,21 +38,39 @@ function facingWall(a: Hall, b: Hall): 'N' | 'S' | 'E' | 'W' {
   return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'E' : 'W') : dy >= 0 ? 'N' : 'S';
 }
 
-/** Trunk sleeve of `hallId` towards `peerHallId` (memoised per project object). */
+function hallGeometryStamp(project: Project, a: Hall, b: Hall): string {
+  let eqHash = 0;
+  for (const e of project.equipment) {
+    if (e.hallId === a.id && e.rowId) {
+      eqHash = (eqHash * 31 + Math.round(e.position.x * 100) + Math.round(e.position.y * 100) * 17) | 0;
+    }
+  }
+  let cHash = 0;
+  for (const c of project.containments) {
+    if (c.hallId === a.id && c.ductedToPlenum) {
+      cHash = (cHash * 31 + Math.round(c.rect.x * 100) + Math.round(c.rect.y * 100) * 17 + Math.round(c.rect.w * 100) * 3 + Math.round(c.rect.d * 100) * 7) | 0;
+    }
+  }
+  let kHash = 0;
+  for (const k of a.keepouts) {
+    kHash = (kHash * 31 + Math.round(k.rect.x * 100) + Math.round(k.rect.y * 100) * 17 + Math.round(k.rect.w * 100) * 3 + Math.round(k.rect.d * 100) * 7) | 0;
+  }
+  return `${a.id}|${b.id}|${a.origin.x},${a.origin.y},${a.width},${a.depth}|${b.origin.x},${b.origin.y},${b.width},${b.depth}|${eqHash},${cHash},${kHash}`;
+}
+
+/** Trunk sleeve of `hallId` towards `peerHallId` (memoised per project object and hall geometry stamp). */
 export function trunkSleeveSpot(project: Project, hallId: string, peerHallId: string): TrunkSleeveSpot | undefined {
+  const a = project.halls.find((h) => h.id === hallId);
+  const b = project.halls.find((h) => h.id === peerHallId);
+  if (!a || !b || a.id === b.id) return undefined;
   let m = cache.get(project);
   if (!m) {
     m = new Map();
     cache.set(project, m);
   }
-  const key = `${hallId}|${peerHallId}`;
+  const key = hallGeometryStamp(project, a, b);
   if (m.has(key)) return m.get(key) ?? undefined;
-  const a = project.halls.find((h) => h.id === hallId);
-  const b = project.halls.find((h) => h.id === peerHallId);
-  if (!a || !b || a.id === b.id) {
-    m.set(key, null);
-    return undefined;
-  }
+  if (m.size >= 512) m.clear();
   const wall = facingWall(a, b);
   const alongY = wall === 'E' || wall === 'W';
   const len = alongY ? a.depth : a.width;
