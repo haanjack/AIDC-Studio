@@ -1,7 +1,7 @@
 import { useDetailedGraphics } from './GraphicsDetail.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { dominantRowAxis, primAabb, type EquipmentInstance, type Hall, type HallPrims, type Prim } from '@aidc/core';
 import { ceilingTexture, floorTexture, wallTexture } from './textures.ts';
 import type { ViewerOverlays } from './types.ts';
@@ -407,6 +407,7 @@ export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInsta
   const Ht = hall.clearHeight + hall.ceilingPlenumHeight;
   const axis = useMemo(() => dominantRowAxis(hall, items ?? []), [hall, items]);
   const rig = useMemo(() => keyLightRig(W, D, Ht, axis), [W, D, Ht, axis]);
+  const gl = useThree((s) => s.gl);
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const lastMap = useRef(0);
@@ -433,7 +434,8 @@ export function HallLights({ hall, items }: { hall: Hall; items?: EquipmentInsta
       lastMap.current = mapSize;
     }
     l.shadow.needsUpdate = true;
-  }, [rig, target, mapSize]);
+    gl.shadowMap.needsUpdate = true;
+  }, [gl, rig, target, mapSize]);
   return (
     <group>
       <primitive object={target} />

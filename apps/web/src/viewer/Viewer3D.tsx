@@ -159,8 +159,9 @@ function computeColors(
   };
 }
 
-function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContextRestored, onHealthy }: {
+function SceneSetup({ items, shadowKey, contextLost, restoreNonce, onContextLost, onContextRestored, onHealthy }: {
   items: EquipmentInstance[];
+  shadowKey: string;
   contextLost: boolean;
   restoreNonce: number;
   onContextLost: () => void;
@@ -230,8 +231,9 @@ function SceneSetup({ items, contextLost, restoreNonce, onContextLost, onContext
     };
   }, [gl, scene, contextLost, restoreNonce]);
   useEffect(() => {
+    gl.shadowMap.needsUpdate = true;
     shadowFrames.current = Math.max(shadowFrames.current, 90);
-  }, [items, graphics]);
+  }, [gl, items, graphics, shadowKey]);
   useFrame((state, dt) => {
     if (state.gl.getContext().isContextLost()) return;
     if (!healthyNotified.current && ++healthyFrames.current >= 30) {
@@ -404,10 +406,12 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const [cableRole,setCableRole]=useState<CableVisualKind>();
   const [cableColorMode,setCableColorMode]=useState<"purpose" | "jacket">("purpose");
   const libraryVersion=useApp(state=>state.libraryVersion);
+  const catalogKey = useMemo(() => ({ libraryVersion, ext: project.catalogExtensions }), [libraryVersion, project.catalogExtensions]);
   const cableTypes=useMemo(()=>resolveCatalog(project,libraryCache).cables,[project.cableExtensions,libraryVersion]);
   const palette = useMemo(() => cableAppearance(project, hall?.id), [project.cableColorCodes, project.halls, hall?.id]);
   const purposeColors=preparingNative||cableColorMode==="jacket"?undefined:palette;
   const items = useMemo(() => project.equipment.filter((e) => e.hallId === hall?.id), [project.equipment, hall?.id]);
+  const hallContainments = useMemo(() => project.containments.filter((c) => c.hallId === hall?.id), [project.containments, hall?.id]);
   const largeHall=items.length>=1000,compact=largeHall&&!fullDetail&&!preparingNative;
   // r4 A1 (spec S1): one geometry source — the hall shell, containment, trays / busways / pipes, power plane and sleeves draw these prims
   const hallPrims = useMemo(() => (hall ? buildHallPrims(project, analysis ?? null, { hallId: hall.id, detail: compact?'hall':'pod' }) : null), [project, analysis, hall?.id,compact]);
@@ -480,7 +484,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const { colors, legend } = useMemo(
     () => computeColors(colorMode, items, rackValues, rackValueRange, prepared, t),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [colorMode, items, rackValues, rackValueRange, prepared, fieldVersion, t],
+    [colorMode, items, rackValues, rackValueRange, prepared, fieldVersion, catalogKey, t],
   );
 
   const rig = useRef<RigHandle | null>(null);
@@ -558,6 +562,8 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const clip = clipRect;
   const returnMode = airReturnMode ?? (hall.ceilingPlenumHeight > 0 ? 'plenum' : 'top');
 
+  const shadowKey = `${hall?.id ?? ''}:${hall?.width ?? 0}x${hall?.depth ?? 0}x${hall?.clearHeight ?? 0}:${compact ? 1 : 0}:${overlays.trays ? 1 : 0}:${overlays.cables ? 1 : 0}:${overlays.ceiling ? 1 : 0}:${overlays.containment ? 1 : 0}:${libraryVersion}:${project.catalogExtensions?.length ?? 0}`;
+
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#0a0d11', overflow: 'hidden' }}>
       <Canvas
@@ -573,14 +579,14 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         }}
       >
         {graphics.adaptive && !compact && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
-        <SceneSetup items={items} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} onHealthy={handleHealthy} />
+        <SceneSetup items={items} shadowKey={shadowKey} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} onHealthy={handleHealthy} />
         <HallLights hall={hall} items={items} />
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette},aidcCableHighlights:cableHighlights}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
-          <EquipmentLayer hall={hall} project={project} statusLeds={overlays.equipmentLeds} animateStatusLeds={!preparingNative} directHoseCdus={directHoseCdus} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
+          <EquipmentLayer hall={hall} project={project} catalogKey={catalogKey} statusLeds={overlays.equipmentLeds} animateStatusLeds={!preparingNative} directHoseCdus={directHoseCdus} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
-          {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={project.containments.filter((c) => c.hallId === hall.id)} returnMode={returnMode} />}
+          {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={hallContainments} returnMode={returnMode} catalogKey={catalogKey} />}
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {(overlays.cables || preparingNative) && <group visible={overlays.cables} userData={{aidcInterior:"detail"}}>
@@ -610,7 +616,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {prepared && (overlays.thermal.mode === 'volume' || overlays.thermal.mode === 'both') && <ThermalVolume field={prepared} rangeC={overlays.thermal.rangeC} opacity={overlays.thermal.opacity} clip={clip} version={fieldVersion} />}
         {prepared && overlays.heatmapFloor && <FloorHeatmap field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} />}
         {prepared && overlays.airflow && prepared.vel && <Airflow field={prepared} rangeC={overlays.thermal.rangeC} clip={clip} version={fieldVersion} count={playback.count} speed={playback.speed} paused={playback.paused} />}
-        {overlays.labels && <Labels hall={hall} items={items} selection={props.selection} />}
+        {overlays.labels && <Labels hall={hall} items={items} selection={props.selection} catalogKey={catalogKey} />}
         <CameraRig hall={hall} project={project} preset={cameraPreset ?? 'iso'} nonce={cameraNonce} rigRef={rig} mode={cameraMode ?? 'orbit'} persistView={props.persistCamera} obstacles={{ prims: hallPrims, containment: overlays.containment }} />
         {!contextLost && (!compact&&fxLevel < 2 ? (
           <PostFX key={restoreNonce} ao={graphics.ao && fxLevel === 0} detailed={graphics.detailed} nanGuard={flags.nanGuard !== false} aoHalfRes={flags.aoHalfRes ?? !graphics.detailed} onBlackFrame={flags.autoFallback === false ? undefined : () => setFxLevel((l) => Math.min(2, l + 1))} />

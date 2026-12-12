@@ -335,7 +335,7 @@ function EquipmentMeshes({ parts, instances, capacity, catalogId, colors, status
 const selectMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 3, toneMapped: false });
 const hoverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.2, toneMapped: false });
 
-function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<string, EquipmentInstance>; material: THREE.Material; thickness: number }) {
+function Frames({ ids, byId, material, thickness, catalogKey }: { ids: string[]; byId: Map<string, EquipmentInstance>; material: THREE.Material; thickness: number; catalogKey?: unknown }) {
   const geom = useMemo(() => {
     viewerStatus.frameBuilds++;
     const geos: THREE.BufferGeometry[] = [];
@@ -350,7 +350,7 @@ function Frames({ ids, byId, material, thickness }: { ids: string[]; byId: Map<s
       geos.push(g);
     }
     return geos.length ? mergeAll(geos) : null;
-  }, [ids, byId, thickness]);
+  }, [ids, byId, thickness, catalogKey]);
   useEffect(() => () => geom?.dispose(), [geom]);
   if (!geom) return null;
   return <mesh geometry={geom} material={material} raycast={() => null} />;
@@ -364,6 +364,7 @@ export interface EquipmentLayerProps {
   animateStatusLeds?: boolean;
   blankingOverride?:boolean;
   palette?: CablePalette;
+  catalogKey?: unknown;
   hall: Hall;
   project: Project;
   analysis?:ProjectAnalysis|null;
@@ -377,9 +378,9 @@ export interface EquipmentLayerProps {
   tooltip: (e: EquipmentInstance, item: CatalogItem) => { title: string; lines: string[] };
 }
 
-export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette, blankingOverride, compact, adaptiveDetail = true, statusLeds = true, animateStatusLeds = true }: EquipmentLayerProps) {
+export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis, colors, selection, editMode, onSelect, onFocusEquipment, onMoveEquipment, tooltip, palette, catalogKey, blankingOverride, compact, adaptiveDetail = true, statusLeds = true, animateStatusLeds = true }: EquipmentLayerProps) {
   viewerStatus.layerRenders++;
-  const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride,compact,directHoseCdus),[items,analysis,blankingOverride,compact,directHoseCdus]);
+  const groups = useMemo(()=>equipmentModelGroups(items,analysis,blankingOverride,compact,directHoseCdus),[items,analysis,blankingOverride,compact,directHoseCdus,catalogKey]);
   const configuredLimit = useGraphics(state => state.options.openUsdRackLimit);
   const detailLimit = adaptiveDetail ? configuredLimit : 0;
   const near = useEquipmentDetail(groups, detailLimit);
@@ -387,6 +388,7 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
 
   const [hover, setHover] = useState<string | null>(null);
   const hoverTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (hoverTimer.current) window.clearTimeout(hoverTimer.current); }, []);
   const onHover = (id: string | null) => {
     if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
     if (id === null) hoverTimer.current = window.setTimeout(() => setHover(null), 60);
@@ -406,11 +408,11 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef(drag);
   dragRef.current = drag;
-  const grab = useRef({ x: 0, y: 0 });
+  const grab = useRef({ x: 0, y: 0, height: 0 });
   const suppressClickUntil = useRef(0);
 
   const onDragStart = (inst: EquipmentInstance, item: CatalogItem, e: ThreeEvent<PointerEvent>) => {
-    grab.current = { x: e.point.x - inst.position.x, y: -e.point.z - inst.position.y };
+    grab.current = { x: e.point.x - inst.position.x, y: -e.point.z - inst.position.y, height: e.point.y };
     const ids = selection.includes(inst.id) && selection.length > 1 ? selection : [inst.id];
     const members = ids.flatMap((id): DragMember[] => {
       const member = byId.get(id);
@@ -426,7 +428,7 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
     const ctrl = controls as unknown as { enabled: boolean } | null;
     if (ctrl) ctrl.enabled = false;
     const el = gl.domElement;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -grab.current.height);
     const ray = new THREE.Raycaster();
     const hit = new THREE.Vector3();
     const ndc = new THREE.Vector2();
@@ -469,11 +471,16 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
       }
       setDrag(null);
     };
+    const cancel = () => setDrag(null);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
+    window.addEventListener('pointercancel', cancel, { once: true });
+    window.addEventListener('blur', cancel, { once: true });
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
       if (ctrl) ctrl.enabled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -490,8 +497,8 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
         <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} statusLeds={statusLeds} directHose={g.directHose} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       {statusLeds && <EquipmentStatusLeds groups={groups} compact={!!compact} animate={animateStatusLeds} project={project} analysis={analysis} />}
-      <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} />
-      {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} />}
+      <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} catalogKey={catalogKey} />
+      {hover && !selection.includes(hover) && <Frames ids={hoverIds} byId={byId} material={hoverMat} thickness={0.012} catalogKey={catalogKey} />}
       {drag && drag.members.map((m) => (
         <mesh key={m.inst.id} position={planToThree(m.start.x + drag.delta.x, m.start.y + drag.delta.y, (m.inst.elevation ?? 0) + m.item.dims.h / 2)} rotation={[0, (m.inst.rotationDeg * Math.PI) / 180, 0]} raycast={() => null}>
           <boxGeometry args={[m.item.dims.w, m.item.dims.h, m.item.dims.d]} />

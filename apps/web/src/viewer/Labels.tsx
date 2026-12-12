@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {useT} from '../i18n/index.ts';
 import { useFrame } from '@react-three/fiber';
@@ -26,7 +26,7 @@ interface PodLabel {
 const WALL_NAME: Record<string, string> = { N: 'North', S: 'South', E: 'East', W: 'West' };
 
 /** Sparse pod / CRAH-group labels. Size follows camera distance (clamped); hidden when very close. */
-export function Labels({ hall, items, selection=[] }: { hall: Hall; items: EquipmentInstance[]; selection?:string[] }) {
+export function Labels({ hall, items, selection=[], catalogKey }: { hall: Hall; items: EquipmentInstance[]; selection?:string[]; catalogKey?: unknown }) {
   const t=useT();
   const labels = useMemo(() => {
     const definitions=new Map<string,number>();
@@ -81,7 +81,7 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
       out.push({ ...p, key, x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: h + (key.startsWith('crah') ? 0.6 : 1.2) });
     }
     return out;
-  }, [items,t]);
+  }, [items, t, catalogKey]);
 
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const tmp = useMemo(() => new THREE.Vector3(), []);
@@ -90,14 +90,29 @@ export function Labels({ hall, items, selection=[] }: { hall: Hall; items: Equip
     return member ? JSON.stringify([member.definition, member.instance]) : e.podId;
   })), [items, selection]);
   const positions = useMemo(() => labels.map((l) => planToThree(l.x, l.y, l.z)), [labels]);
-  const lastViewKey = useRef('');
+  const viewDirty = useRef(true);
+  const lastView = useRef(new Float64Array(14));
+  useEffect(() => {
+    viewDirty.current = true;
+  }, [labels, selectedPods]);
   useFrame(({ camera, size }) => {
     const e = camera.matrixWorldInverse.elements;
+    const p5 = camera.projectionMatrix.elements[5];
     let attached = 0;
     for (let i = 0; i < labels.length; i++) if (refs.current[i]) attached++;
-    const viewKey = `${size.width}x${size.height}|${labels.length}|${attached}|${[...selectedPods].join(',')}|${e[0].toFixed(3)},${e[4].toFixed(3)},${e[8].toFixed(3)},${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}`;
-    if (viewKey === lastViewKey.current) return;
-    lastViewKey.current = viewKey;
+    const prev = lastView.current;
+    const same = !viewDirty.current
+      && prev[0] === size.width && prev[1] === size.height && prev[2] === labels.length && prev[3] === attached
+      && Math.abs(prev[4] - e[0]) < 1e-4 && Math.abs(prev[5] - e[1]) < 1e-4
+      && Math.abs(prev[6] - e[4]) < 1e-4 && Math.abs(prev[7] - e[5]) < 1e-4
+      && Math.abs(prev[8] - e[8]) < 1e-4 && Math.abs(prev[9] - e[9]) < 1e-4
+      && Math.abs(prev[10] - e[12]) < 5e-3 && Math.abs(prev[11] - e[13]) < 5e-3 && Math.abs(prev[12] - e[14]) < 5e-3
+      && Math.abs(prev[13] - p5) < 1e-4;
+    if (same) return;
+    viewDirty.current = false;
+    prev[0] = size.width; prev[1] = size.height; prev[2] = labels.length; prev[3] = attached;
+    prev[4] = e[0]; prev[5] = e[1]; prev[6] = e[4]; prev[7] = e[5]; prev[8] = e[8]; prev[9] = e[9];
+    prev[10] = e[12]; prev[11] = e[13]; prev[12] = e[14]; prev[13] = p5;
     // Batch all DOM measurements before mutating styles to avoid forced synchronous reflow per label.
     const sizes = labels.map((_, index) => {
       const el = refs.current[index];

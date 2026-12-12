@@ -16,7 +16,7 @@ const MIN_ZOOM_STEP_M = 0.25;
 const MIN_SURFACE_DIST_M = 0.35;
 const MAX_ORBIT_DIST_M = 600;
 const MAX_EYE_DIST_M = 1500;
-import { findCatalogItem, frontVector, type Dims, type EquipmentInstance, type Hall, type Project, footprintRect } from '@aidc/core';
+import { findCatalogItem, frontVector, type Containment, type Dims, type EquipmentInstance, type Hall, type Project, footprintRect } from '@aidc/core';
 import type { CameraMode, CameraPose, CameraPreset } from './types.ts';
 import { flyKeyAllowed } from '../view2d/keyscope.ts';
 import { shortcutKeys, useShortcuts } from '../app/shortcuts.ts';
@@ -84,7 +84,30 @@ function presetPose(preset: CameraPreset, hall: Hall, project: Project, aspect: 
   const W = hall.width;
   const D = hall.depth;
   const M = Math.max(W, D);
-  const cont = project.containments.find((c) => c.hallId === hall.id);
+  const hallConts = project.containments.filter((c) => c.hallId === hall.id);
+  const hotCont = hallConts.find((c) => c.kind === 'hot-aisle');
+  const coldCont = hallConts.find((c) => c.kind === 'cold-aisle');
+  const cont = hotCont ?? coldCont;
+  const aisleView = (c: Containment, outsideOffset: number | null, startBack: number, targetFrac: number, eyeZ: number, targetZ: number, lateralShift = 0) => {
+    const alongY = c.rect.d > c.rect.w;
+    const rackD = 1.2;
+    if (!alongY) {
+      let y = c.rect.y + c.rect.d / 2;
+      if (outsideOffset !== null) {
+        y = c.rect.y - rackD - outsideOffset;
+        if (y < 0.6) y = c.rect.y + c.rect.d + rackD + outsideOffset;
+      }
+      const x0 = startBack < 0 ? c.rect.x - startBack : Math.max(0.5, c.rect.x - startBack);
+      return { pos: P(x0, y, eyeZ), target: P(c.rect.x + c.rect.w * targetFrac, y + lateralShift, targetZ) };
+    }
+    let x = c.rect.x + c.rect.w / 2;
+    if (outsideOffset !== null) {
+      x = c.rect.x - rackD - outsideOffset;
+      if (x < 0.6) x = c.rect.x + c.rect.w + rackD + outsideOffset;
+    }
+    const y0 = startBack < 0 ? c.rect.y - startBack : Math.max(0.5, c.rect.y - startBack);
+    return { pos: P(x, y0, eyeZ), target: P(x + lateralShift, c.rect.y + c.rect.d * targetFrac, targetZ) };
+  };
   switch (preset) {
     case 'top': {
       const fovY = (45 * Math.PI) / 180;
@@ -97,23 +120,19 @@ function presetPose(preset: CameraPreset, hall: Hall, project: Project, aspect: 
       return { pos: P(-0.75 * W - 6, -0.45 * D - 6, M * 0.95 + 8), target: P(W / 2, D / 2, 0) };
     case 'aisle': {
       if (!cont) return { pos: P(1.5, D / 2, 1.7), target: P(W, D / 2, 1.2) };
-      const rackD = 1.2;
-      let y = cont.rect.y - rackD - 1.35;
-      if (y < 0.6) y = cont.rect.y + cont.rect.d + rackD + 1.35;
-      return { pos: P(cont.rect.x - 1.8, y, 1.75), target: P(cont.rect.x + cont.rect.w * 0.75, y + 0.35, 1.25) };
+      if (coldCont) return aisleView(coldCont, null, 1.8, 0.75, 1.75, 1.25, 0.35);
+      return aisleView(cont, 1.35, 1.8, 0.75, 1.75, 1.25, 0.35);
     }
     case 'eye': {
       // walkthrough start: eye height at the cold-aisle entrance, looking straight down the aisle
       if (!cont) return { pos: P(1.0, D / 2, EYE_HEIGHT_M), target: P(W, D / 2, EYE_HEIGHT_M) };
-      const rackD = 1.2;
-      let y = cont.rect.y - rackD - 0.6;
-      if (y < 0.6) y = cont.rect.y + cont.rect.d + rackD + 0.6;
-      return { pos: P(Math.max(0.5, cont.rect.x - 0.5), y, EYE_HEIGHT_M), target: P(cont.rect.x + cont.rect.w, y, EYE_HEIGHT_M - 0.05) };
+      if (coldCont) return aisleView(coldCont, null, 0.5, 1.0, EYE_HEIGHT_M, EYE_HEIGHT_M - 0.05);
+      return aisleView(cont, 0.6, 0.5, 1.0, EYE_HEIGHT_M, EYE_HEIGHT_M - 0.05);
     }
     case 'hot-aisle': {
       if (!cont) return { pos: P(1.5, D / 2, 1.7), target: P(W, D / 2, 1.2) };
-      const y = cont.rect.y + cont.rect.d / 2;
-      return { pos: P(cont.rect.x + 0.35, y, 1.65), target: P(cont.rect.x + cont.rect.w, y, 1.45) };
+      if (hotCont) return aisleView(hotCont, null, -0.35, 1.0, 1.65, 1.45);
+      return aisleView(cont, 0.6, -0.35, 1.0, 1.65, 1.45);
     }
     case 'iso':
     default:
@@ -337,7 +356,10 @@ export function CameraRig({
       if (!km.modifier.includes(e.code)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => f.keys.delete(e.code);
-    const onBlur = () => f.keys.clear();
+    const onBlur = () => {
+      f.keys.clear();
+      f.look = false;
+    };
     const unsubscribeKeys = useShortcuts.subscribe(onBlur);
     const onPointerDown = (e: PointerEvent) => {
       if (modeRef.current !== 'fly') return;
@@ -374,9 +396,9 @@ export function CameraRig({
       stopInspection();
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (e.button === 2) {
+      if (e.button === 2 || e.type === 'pointercancel') {
         f.look = false;
-        el.releasePointerCapture?.(e.pointerId);
+        try { el.releasePointerCapture?.(e.pointerId); } catch { /* not captured */ }
       }
     };
     const onContextMenu = (e: Event) => {
@@ -393,6 +415,7 @@ export function CameraRig({
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('pointermove', onPointerMove);
     el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerUp);
     el.addEventListener('contextmenu', onContextMenu);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
@@ -403,6 +426,7 @@ export function CameraRig({
       el.removeEventListener('pointerdown', onPointerDown);
       el.removeEventListener('pointermove', onPointerMove);
       el.removeEventListener('pointerup', onPointerUp);
+      el.removeEventListener('pointercancel', onPointerUp);
       el.removeEventListener('contextmenu', onContextMenu);
       el.removeEventListener('wheel', onWheel);
     };

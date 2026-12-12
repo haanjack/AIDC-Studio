@@ -15,6 +15,7 @@ interface AirPathOverlayProps {
   items: EquipmentInstance[];
   containments: Containment[];
   returnMode: AirReturnMode;
+  catalogKey?: unknown;
 }
 
 interface CoolerView {
@@ -135,7 +136,7 @@ function DashedRoutes({ routes, color }: { routes: THREE.Vector3[][]; color: str
  * Design-intent air path overlay. The CFD particles show a solved vector field; this layer makes the
  * otherwise invisible physical return topology explicit before and after a run.
  */
-export function AirPathOverlay({ hall, items, containments, returnMode }: AirPathOverlayProps) {
+export function AirPathOverlay({ hall, items, containments, returnMode, catalogKey }: AirPathOverlayProps) {
   const layout = useMemo(() => {
     const coolers: CoolerView[] = [];
     for (const e of items) {
@@ -196,7 +197,7 @@ export function AirPathOverlay({ hall, items, containments, returnMode }: AirPat
       headRadius: 0.09,
     }));
     return { coolers, hotAisles, returnRoutes, exhaustArrowSpecs, supplyArrowSpecs };
-  }, [hall, items, containments, returnMode]);
+  }, [hall, items, containments, returnMode, catalogKey]);
 
   const hasPlenum = returnMode === 'plenum' && hall.ceilingPlenumHeight > 0;
   return (
