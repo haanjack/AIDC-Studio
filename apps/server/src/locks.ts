@@ -23,7 +23,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ProjectLock } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
 import { isValidId } from './storage.ts';
-import { recordVersion } from './versions.ts';
+import { acquireMutex, recordVersion } from './versions.ts';
 
 /** Lock time-to-live after the last heartbeat (s) — DECISIONS-v2-2 §C. */
 export const LOCK_TTL_S = 120;
@@ -227,12 +227,26 @@ export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext
       return { lock: publicLock(rec), token: rec.token };
     }
     if (body.force === true) {
-      const head = await ctx.store.get(id);
-      if (head) await recordVersion(ctx, head, { kind: 'pre-force-release', savedBy: holder, note: `before force release by ${holder} (lock held by ${cur.holder})` });
-      const previousHolder = cur.holder;
-      const rec = locks.grant(id, holder, clientId);
-      app.log.info({ projectId: id, previousHolder, holder }, 'project lock force-released');
-      return { lock: publicLock(rec), token: rec.token, forced: true, previousHolder };
+      const unlock = await acquireMutex(`project:${id}`);
+      try {
+        const active = locks.active(id);
+        if (!active) {
+          const rec = locks.grant(id, holder, clientId);
+          return { lock: publicLock(rec), token: rec.token };
+        }
+        if ((token && token === active.token) || active.clientId === clientId) {
+          const rec = locks.refresh(active, holder);
+          return { lock: publicLock(rec), token: rec.token };
+        }
+        const head = await ctx.store.get(id);
+        if (head) await recordVersion(ctx, head, { kind: 'pre-force-release', savedBy: holder, note: `before force release by ${holder} (lock held by ${active.holder})` });
+        const previousHolder = active.holder;
+        const rec = locks.grant(id, holder, clientId);
+        app.log.info({ projectId: id, previousHolder, holder }, 'project lock force-released');
+        return { lock: publicLock(rec), token: rec.token, forced: true, previousHolder };
+      } finally {
+        unlock();
+      }
     }
     return reply.code(423).send({ error: `project is being edited by ${cur.holder}`, lock: publicLock(cur) });
   });

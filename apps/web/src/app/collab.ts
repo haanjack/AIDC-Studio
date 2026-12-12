@@ -133,7 +133,9 @@ interface CollabState {
   release(): Promise<void>;
 }
 
-let acquiring: Promise<boolean> | null = null;
+const inFlightAcquires = new Map<string, { seq: number; promise: Promise<boolean> }>();
+const latestAcquireSeq = new Map<string, number>();
+let nextAcquireSeq = 0;
 
 function publish(lock: ProjectLock | null, mine: boolean) {
   useCollab.setState({ lock, mine });
@@ -173,14 +175,25 @@ export const useCollab = create<CollabState>((set, get) => ({
     }
   },
   async acquire(force = false) {
-    if (acquiring && !force) return acquiring;
     const app = useApp.getState();
     if (!app.serverOnline) return true;
     const id = app.project.id;
-    acquiring = (async () => {
+    const active = inFlightAcquires.get(id);
+    if (active && !force) return active.promise;
+    const seq = ++nextAcquireSeq;
+    latestAcquireSeq.set(id, seq);
+    const pending = (async () => {
       try {
         const r = await collabApi.acquireLock(id, { holder: session.displayName ?? t('shell.collab.guest'), clientId: session.clientId, token: session.lockTokens[id], force });
-        if (useApp.getState().project.id !== id) return false;
+        if (useApp.getState().project.id !== id) {
+          // Project switched while lock acquisition was in flight — release any newly granted server lock instead of orphaning it for 120s.
+          if (r.status === 200 && r.body.token) void collabApi.releaseLock(id, r.body.token).catch(() => undefined);
+          return false;
+        }
+        if (latestAcquireSeq.get(id) !== seq) {
+          // Superseded by a newer acquisition (e.g. force-acquire) for the same project — ignore stale 423/200 so it cannot clobber the newer lock.
+          return false;
+        }
         if (r.status === 200 && r.body.token) {
           setLockToken(id, r.body.token);
           publish(r.body.lock, true);
@@ -197,10 +210,10 @@ export const useCollab = create<CollabState>((set, get) => ({
       } catch {
         return false;
       } finally {
-        acquiring = null;
+        if (inFlightAcquires.get(id)?.seq === seq) inFlightAcquires.delete(id);
       }
     })();
-    const pending = acquiring;
+    inFlightAcquires.set(id, { seq, promise: pending });
     session.lockAcquisitions[id] = pending;
     void pending.finally(() => { if (session.lockAcquisitions[id] === pending) delete session.lockAcquisitions[id]; });
     return pending;
@@ -213,7 +226,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     if (app.dirty) await app.save();
     await collabApi.releaseLock(id, token).catch(() => undefined);
     setLockToken(id, null);
-    publish(null, false);
+    if (useApp.getState().project.id === id) publish(null, false);
   },
 }));
 

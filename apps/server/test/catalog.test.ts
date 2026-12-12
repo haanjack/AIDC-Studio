@@ -67,4 +67,21 @@ describe('S3 catalog library (GET/PUT /api/catalog/custom)', () => {
     const merged = (await app.inject({ method: 'GET', url: '/api/catalog' })).json() as { items: CatalogItem[] };
     expect(merged.items.find((i) => i.id === 'lib-mi355x')).toBeUndefined();
   });
+
+  it('serializes concurrent PUT /api/catalog/custom writes without temp-file collision or disk/memory desync', async () => {
+    const base = findCatalogItem('amd-mi355x-dlc-4x')!;
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        app.inject({
+          method: 'PUT',
+          url: '/api/catalog/custom',
+          payload: { items: [{ ...base, id: `lib-concurrent-${i}`, name: `Concurrent ${i}` }], cables: [] },
+        }),
+      ),
+    );
+    expect(responses.every((r) => r.statusCode === 200)).toBe(true);
+    const inMemory = (await app.inject({ method: 'GET', url: '/api/catalog/custom' })).json() as { items: CatalogItem[] };
+    const onDisk = JSON.parse(await readFile(join(dir, 'catalog', 'custom.json'), 'utf8')) as { items: CatalogItem[] };
+    expect(inMemory.items.map((i) => i.id)).toEqual(onDisk.items.map((i) => i.id));
+  });
 });

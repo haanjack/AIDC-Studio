@@ -32,7 +32,7 @@ import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './ther
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
 import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
 import { registerSettingsRoutes } from './settings.ts';
-import { registerVersionRoutes } from './versions.ts';
+import { acquireMutex, registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
 import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
@@ -62,12 +62,12 @@ const inferenceXCache = new Map<string, { expiresAt: number; fetchedAt: string; 
  * Server-global catalog library (stream S3 fills this from data/catalog/*.json via GET/PUT /api/catalog/custom).
  * Every request that resolves catalog ids runs inside `withCatalog(resolveCatalog(project, library), …)`.
  */
-const library: CatalogLibrary = { items: [], cables: [] };
+let lastLibrary: CatalogLibrary = { items: [], cables: [] };
 export function getCatalogLibrary(): CatalogLibrary {
-  return library;
+  return lastLibrary;
 }
 /** Run a synchronous function with the project's effective catalog (builtin ∪ library ∪ project extensions). */
-function withProjectCatalog<T>(project: Project | null | undefined, fn: () => T): T {
+function withProjectCatalog<T>(library: CatalogLibrary, project: Project | null | undefined, fn: () => T): T {
   return withCatalog(resolveCatalog(project ?? undefined, library), fn);
 }
 
@@ -92,10 +92,10 @@ export interface RouteContext {
   analyze(project: Project): AnalyzeOutcome;
 }
 
-function tryAnalyze(project: Project, benchmarkBaseline?: InferenceXBaseline): AnalyzeOutcome {
+function tryAnalyze(library: CatalogLibrary, project: Project, benchmarkBaseline?: InferenceXBaseline): AnalyzeOutcome {
   try {
     // analyzeProject resolves project.catalogExtensions itself; the wrapper adds the server library
-    return { ok: true, analysis: withProjectCatalog(project, () => analyzeProject(project, benchmarkBaseline)) };
+    return { ok: true, analysis: withProjectCatalog(library, project, () => analyzeProject(project, benchmarkBaseline)) };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
@@ -125,9 +125,11 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
+  const library: CatalogLibrary = { items: [], cables: [] };
+  lastLibrary = library;
   const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
   const benchmarkBaseline = () => readBaseline().snapshot;
-  const analyze = (project: Project) => tryAnalyze(project, benchmarkBaseline());
+  const analyze = (project: Project) => tryAnalyze(library, project, benchmarkBaseline());
   app.get('/api/inferencex/baseline', async () => benchmarkBaseline() ?? { datasets: {} });
   app.get<{ Querystring: { revision?: string } }>('/api/inferencex/baseline/sync', async (req, reply) => {
     const { revision, snapshot } = readBaseline();
@@ -214,10 +216,15 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const body = (req.body ?? {}) as Record<string, unknown>;
     const errors = catalogLibraryErrors(body);
     if (errors.length) return reply.code(400).send({ error: 'invalid catalog library', errors: errors.slice(0, 50) });
-    const saved = await catalogStore.save({ items: body.items as CatalogLibrary['items'], cables: body.cables as CatalogLibrary['cables'] });
-    library.items = saved.items;
-    library.cables = saved.cables;
-    return { items: saved.items, cables: saved.cables, file: catalogStore.file };
+    const unlock = await acquireMutex(`catalog:${catalogStore.file}`);
+    try {
+      const saved = await catalogStore.save({ items: body.items as CatalogLibrary['items'], cables: body.cables as CatalogLibrary['cables'] });
+      library.items = saved.items;
+      library.cables = saved.cables;
+      return { items: saved.items, cables: saved.cables, file: catalogStore.file };
+    } finally {
+      unlock();
+    }
   });
 
   // ─────────── projects ───────────
@@ -240,7 +247,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   app.get<{ Params: { id: string } }>('/api/projects/:id/summary', async (req, reply) => {
     if (!isValidId(req.params.id)) return reply.code(400).send({ error: 'invalid project id' });
     const p = await store.get(req.params.id);
-    return p ? withProjectCatalog(p, () => summarize(p)) : reply.code(404).send({ error: 'project not found' });
+    return p ? withProjectCatalog(library, p, () => summarize(p)) : reply.code(404).send({ error: 'project not found' });
   });
 
   // ─────────── analysis ───────────

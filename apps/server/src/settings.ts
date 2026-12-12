@@ -17,11 +17,13 @@
 // repoint the project store of a server it can only reach over the network.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Dirent } from 'node:fs';
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { DEFAULT_DATA_DIR, readDataDirOverride } from './paths.ts';
 import type { RouteContext } from './app.ts';
+import { writeFileAtomically } from './storage.ts';
+import { acquireMutex } from './versions.ts';
 
 /** used by the storage dialog's folder browser: one directory level, names only (never file names). */
 function isLoopbackClient(req: { ip?: string }): boolean {
@@ -82,28 +84,30 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
     if (typeof body !== 'object' || Array.isArray(body)) return reply.code(400).send({ error: 'body must be an object' });
 
     // reset to the deployment default: remove the stored override
-    if (body.dataDir === null || body.dataDir === '') {
-      await rm(overrideFile, { force: true });
-      return { ok: true, cleared: true, restartRequired: true, envPrecedence: process.env.AIDC_DATA_DIR !== undefined };
-    }
-
-    if (typeof body.dataDir !== 'string') return reply.code(400).send({ error: 'dataDir must be an absolute path string (or null to reset)' });
-    const next = body.dataDir.trim();
-    if (!next) return reply.code(400).send({ error: 'dataDir must not be empty (or null to reset)' });
-    if (next.length > 4096) return reply.code(400).send({ error: 'dataDir is too long (max 4096 chars)' });
-    // absolute only: a relative path would silently depend on the server's working directory
-    if (!/^(\/|[A-Za-z]:[\\/])/.test(next)) return reply.code(400).send({ error: 'dataDir must be an absolute path' });
+    const unlock = await acquireMutex(`settings:${overrideFile}`);
     try {
-      await mkdir(next, { recursive: true }); // validates that the server can actually create / write the folder
-    } catch (e) {
-      return reply.code(400).send({ error: `cannot create the folder: ${e instanceof Error ? e.message : String(e)}` });
+      if (body.dataDir === null || body.dataDir === '') {
+        await rm(overrideFile, { force: true });
+        return { ok: true, cleared: true, restartRequired: true, envPrecedence: process.env.AIDC_DATA_DIR !== undefined };
+      }
+
+      if (typeof body.dataDir !== 'string') return reply.code(400).send({ error: 'dataDir must be an absolute path string (or null to reset)' });
+      const next = body.dataDir.trim();
+      if (!next) return reply.code(400).send({ error: 'dataDir must not be empty (or null to reset)' });
+      if (next.length > 4096) return reply.code(400).send({ error: 'dataDir is too long (max 4096 chars)' });
+      // absolute only: a relative path would silently depend on the server's working directory
+      if (!/^(\/|[A-Za-z]:[\\/])/.test(next)) return reply.code(400).send({ error: 'dataDir must be an absolute path' });
+      try {
+        await mkdir(next, { recursive: true }); // validates that the server can actually create / write the folder
+      } catch (e) {
+        return reply.code(400).send({ error: `cannot create the folder: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      await writeFileAtomically(overrideFile, JSON.stringify({ dataDir: next, updatedAt: new Date().toISOString() }, null, 2), 0o600);
+      // the env keeps precedence while it is set — the desktop shell unsets its fallback at restart; container
+      // deployments pin the folder via env on purpose and get an explicit flag instead of a silent no-op
+      return { ok: true, dataDir: next, restartRequired: true, envPrecedence: process.env.AIDC_DATA_DIR !== undefined };
+    } finally {
+      unlock();
     }
-    await mkdir(dirname(overrideFile), { recursive: true });
-    const tmp = `${overrideFile}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmp, JSON.stringify({ dataDir: next, updatedAt: new Date().toISOString() }, null, 2), { encoding: 'utf8', mode: 0o600 });
-    await rename(tmp, overrideFile);
-    // the env keeps precedence while it is set — the desktop shell unsets its fallback at restart; container
-    // deployments pin the folder via env on purpose and get an explicit flag instead of a silent no-op
-    return { ok: true, dataDir: next, restartRequired: true, envPrecedence: process.env.AIDC_DATA_DIR !== undefined };
   });
 }
