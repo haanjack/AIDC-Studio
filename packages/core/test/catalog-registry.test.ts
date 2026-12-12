@@ -143,4 +143,19 @@ describe('catalog registry — S3 semantics (library layer survives the inner re
     // the active index is untouched afterwards
     expect(getActiveCatalog().items.size).toBe(CATALOG.length);
   });
+
+  it('preserves the library layer without leaking stale project extensions across projects or removed overrides', () => {
+    const gb300 = getCatalogItem('nvidia-gb300-nvl72');
+    const libRack: CatalogItem = { ...gb300, id: 'lib-keep', name: 'Server library rack', source: 'user' };
+    const prjOnly: CatalogItem = { ...gb300, id: 'prj-only-a', name: 'Project A custom rack', source: 'user' };
+    const builtinOverride: CatalogItem = { ...gb300, name: 'Overridden GB300', source: 'user' };
+    const projectA = { catalogExtensions: [prjOnly, builtinOverride] };
+    const projectB = { catalogExtensions: [] as CatalogItem[] };
+
+    const idxB = withCatalog(resolveCatalog(projectA, { items: [libRack] }), () => resolveCatalog(projectB));
+    expect(idxB.items.get('lib-keep')?.origin).toBe('library');
+    expect(idxB.items.has('prj-only-a')).toBe(false);
+    expect(idxB.items.get(gb300.id)).toBe(gb300);
+    expect(idxB.items.get(gb300.id)?.origin).toBe('builtin');
+  });
 });

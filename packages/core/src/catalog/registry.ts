@@ -21,6 +21,8 @@ import { mergeRegistrationRecords } from './checks.ts';
 export interface CatalogIndex {
   items: Map<string, CatalogItem>;
   cables: Map<string, CableType>;
+  /** Non-project base layer (builtin ∪ library) so inner resolveCatalog(otherProject) preserves library without leaking stale project extensions. */
+  readonly base?: CatalogIndex;
   list(): CatalogItem[];
   cableList(): CableType[];
 }
@@ -30,17 +32,19 @@ export interface CatalogLibrary {
   cables?: CableType[];
 }
 
-function makeIndex(items: Iterable<CatalogItem>, cables: Iterable<CableType>): CatalogIndex {
+function makeIndex(items: Iterable<CatalogItem>, cables: Iterable<CableType>, base?: CatalogIndex): CatalogIndex {
   const im = new Map<string, CatalogItem>();
   for (const it of items) im.set(it.id, it);
   const cm = new Map<string, CableType>();
   for (const c of cables) cm.set(c.id, c);
-  return {
+  const index: CatalogIndex = {
     items: im,
     cables: cm,
     list: () => [...im.values()],
     cableList: () => [...cm.values()],
   };
+  (index as { base?: CatalogIndex }).base = base ?? index;
+  return index;
 }
 
 const tag = <T extends { origin?: CatalogItem['origin'] }>(xs: readonly T[] | undefined, origin: NonNullable<CatalogItem['origin']>): T[] =>
@@ -71,14 +75,18 @@ export function builtinCatalog(): CatalogIndex {
  * With nothing activated the two are identical, so every v2-contract guarantee (identity, layering) still holds.
  */
 export function resolveCatalog(project?: Pick<Project, 'catalogExtensions' | 'cableExtensions'> | null, library?: CatalogLibrary | null): CatalogIndex {
-  const b = library === undefined ? getActiveCatalog() : builtinCatalog();
+  const activeIndex = getActiveCatalog();
+  const b = library === undefined ? (activeIndex.base ?? activeIndex) : builtinCatalog();
   // stream T4 (#4): registration-only library records add meta.templateSlots to the current base item instead of hiding it
   const libItems = library?.items?.length ? tag(mergeRegistrationRecords(b.items, library.items), 'library') : [];
   const libCables = library?.cables?.length ? tag(library.cables, 'library') : [];
+  const libBase = libItems.length || libCables.length
+    ? makeIndex([...b.items.values(), ...libItems], [...b.cables.values(), ...libCables])
+    : b;
   const prjItems = project?.catalogExtensions?.length ? tag(project.catalogExtensions, 'project') : [];
   const prjCables = project?.cableExtensions?.length ? tag(project.cableExtensions, 'project') : [];
-  if (!libItems.length && !libCables.length && !prjItems.length && !prjCables.length) return b;
-  return makeIndex([...b.items.values(), ...libItems, ...prjItems], [...b.cables.values(), ...libCables, ...prjCables]);
+  if (!prjItems.length && !prjCables.length) return libBase;
+  return makeIndex([...libBase.items.values(), ...prjItems], [...libBase.cables.values(), ...prjCables], libBase);
 }
 
 let active: CatalogIndex | null = null;
