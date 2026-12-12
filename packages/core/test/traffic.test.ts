@@ -366,6 +366,38 @@ describe('traffic.ts — inference as a first-class Network/Cabling scenario', (
     expect(aggregateAmd.perTier.find((tier) => tier.tier === 'scale-up')!.capacityGBps! / aggregateAmd.allocatedGpus!).toBeCloseTo(430.1, 6);
     expect(aggregateHgx.perTier.find((tier) => tier.tier === 'scale-up')!.capacityGBps! / aggregateHgx.allocatedGpus!).toBe(720);
   });
+
+  it('produces finite training and inference traffic KPIs when scale-up bandwidth is zero (e.g. cerebras-cs3)', () => {
+    const train = computeTraffic({
+      ...llama3,
+      training: { ...llama3.training, tp: 1, pp: 1, cp: 1, ep: 1 },
+      gpu: { ...llama3.gpu, scaleUpDomain: 1, scaleUpGBpsPerDir: 0 },
+    });
+    expect(Number.isFinite(train.commEfficiencyEffective)).toBe(true);
+    expect(Number.isFinite(train.stepTimeS!)).toBe(true);
+    expect(Number.isFinite(train.mfuEffective!)).toBe(true);
+    expect(train.perTier.every((t) => Number.isFinite(t.utilization))).toBe(true);
+
+    const infSpec: InferenceTrafficSpec = {
+      model: llama3.model,
+      inference: {
+        requestsPerSec: 10,
+        inputTokens: 1024,
+        outputTokens: 256,
+        ttftSloMs: 2000,
+        tpotSloMs: 50,
+        disaggregated: false,
+        prefillParallelism: { tp: 1, pp: 1, ep: 1, cp: 1 },
+        decodeParallelism: { tp: 1, pp: 1, ep: 1, cp: 1 },
+      },
+      gpus: 64,
+      gpu: { ...llama3.gpu, scaleUpDomain: 1, scaleUpGBpsPerDir: 0 },
+      fabric: llama3.fabric,
+    };
+    const inf = computeInferenceTraffic(infSpec);
+    expect(Number.isFinite(inf.commEfficiencyEffective)).toBe(true);
+    expect(inf.perTier.every((t) => Number.isFinite(t.utilization))).toBe(true);
+  });
 });
 
 describe('radix table and DDC table anchors', () => {

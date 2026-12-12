@@ -420,25 +420,26 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   // window as a share of the compute path (DP hides behind the backward pass only); applied in evaluate() below
   const windowShare = (g: Group) => (g === 'dp' ? (recompute ? 0.75 : 2 / 3) : 1);
 
+  const divBw = (bytes: number, bw: number) => (bytes <= 0 ? 0 : bw > 0 ? bytes / bw : Number.POSITIVE_INFINITY);
   const nicTime = (byTier: Record<Tier, number>, etaG: number, ring: boolean): number => {
     // slowest tier wins: leaf link at busbw; spine/core links see the oversubscription and the load-balancing efficiency
-    const leafT = byTier.leaf / nicCap;
+    const leafT = divBw(byTier.leaf, nicCap);
     if (ring) {
       // fix v2 2차 (QA M2): in a ring every edge carries the same bytes, so the slowest (spine- / core-crossing) edge paces the whole
       // collective — the leaf bytes at the multipath capacity nicCap·min(1, η/os) (r2-eta.md §5.6 applies η to the whole FSDP time)
-      const crossT = byTier.leaf / (nicCap * Math.min(1, etaG / os));
+      const crossT = divBw(byTier.leaf, nicCap * Math.min(1, etaG / os));
       const spineT = hasSpine && byTier.spine > 0 ? crossT : 0;
       const coreT = hasCore && byTier.core > 0 ? crossT : 0;
       return Math.max(leafT, spineT, coreT);
     }
     // alltoall (EP): only the crossing share of the bytes rides the spine / core
-    const spineT = hasSpine ? (byTier.spine * os) / (nicCap * etaG) : 0;
-    const coreT = hasCore ? (byTier.core * os) / (nicCap * etaG) : 0;
+    const spineT = hasSpine ? divBw(byTier.spine * os, nicCap * etaG) : 0;
+    const coreT = hasCore ? divBw(byTier.core * os, nicCap * etaG) : 0;
     return Math.max(leafT, spineT, coreT);
   };
   const groups: Record<Group, GroupBytes> = {} as Record<Group, GroupBytes>;
   const mk = (g: Group, total: number, byTier: Record<Tier, number>, tier: string): GroupBytes => {
-    const suS = byTier['scale-up'] / suCap;
+    const suS = divBw(byTier['scale-up'], suCap);
     const nicS = nicTime(byTier, etaOf(g), g !== 'ep');
     const f = fOf(g);
     const crossesMultipath = (hasSpine && byTier.spine > 0) || (hasCore && byTier.core > 0);
@@ -592,8 +593,8 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
       const cap = tier === 'scale-up' ? suCap : nicCap;
       const lb = tier === 'spine' || tier === 'core' ? etaOf(g) : 1;
       const osT = tier === 'spine' || tier === 'core' ? os : 1;
-      tierBurst[tier] += (bytes * osT) / (cap * lb * window);
-      tierAvg[tier] += (bytes * osT) / (cap * lb * stepTime);
+      tierBurst[tier] += divBw(bytes * osT, cap * lb * window);
+      tierAvg[tier] += divBw(bytes * osT, cap * lb * stepTime);
     }
   }
   const tiers: Tier[] = ['scale-up', 'leaf', ...(hasSpine ? (['spine'] as Tier[]) : []), ...(hasCore ? (['core'] as Tier[]) : [])];
@@ -628,11 +629,11 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
     const gb = groups[g];
     const nicBytes = gb.byTier.leaf;
     if (nicBytes <= 0) continue;
-    const ideal = nicBytes / nicCap;
+    const ideal = divBw(nicBytes, nicCap);
     tIdeal += ideal;
     tActual += ideal / (gb.crossesMultipath ? etaOf(g) : 1);
   }
-  const lbEff = tIdeal > 0 ? tIdeal / tActual : 1;
+  const lbEff = tIdeal > 0 && Number.isFinite(tIdeal) && Number.isFinite(tActual) ? tIdeal / tActual : 1;
   const hopF = hasCore ? 0.98 : 1;
   const commEff = clamp(lbEff * congestion * (fabric.speedFactor ?? 1) * hopF, 0.05, 1);
 
@@ -1022,14 +1023,16 @@ export function computeInferenceTraffic(spec: InferenceTrafficSpec): TrafficRepo
     add('pd', perEndpointBps, bt);
   }
 
+  const divBw = (bytes: number, bw: number) => (bytes <= 0 ? 0 : bw > 0 ? bytes / bw : Number.POSITIVE_INFINITY);
   for (const group of ['tp', 'cp', 'pp', 'ep', 'pd'] as ServingGroup[]) {
     const etaG = group === 'ep' ? etaA2a : eta;
     for (const tier of ['scale-up', 'leaf', 'spine', 'core'] as Tier[]) {
       const bytes = groupByTier[group][tier];
+      if (bytes <= 0) continue;
       tierBytes[tier] += bytes;
       const cap = tier === 'scale-up' ? suCap : nicCap;
       const factor = tier === 'spine' || tier === 'core' ? os / etaG : 1;
-      tierUtil[tier] += bytes * factor / cap;
+      tierUtil[tier] += divBw(bytes * factor, cap);
     }
   }
   const tiers: Tier[] = ['scale-up', 'leaf', ...(hasSpine ? (['spine'] as Tier[]) : []), ...(hasCore ? (['core'] as Tier[]) : [])];
@@ -1055,12 +1058,12 @@ export function computeInferenceTraffic(spec: InferenceTrafficSpec): TrafficRepo
   for (const group of ['tp', 'cp', 'pp', 'ep', 'pd'] as ServingGroup[]) {
     const leafBytes = groupByTier[group].leaf;
     if (leafBytes <= 0) continue;
-    const ideal = leafBytes / nicCap;
+    const ideal = divBw(leafBytes, nicCap);
     const crossesMultipath = groupByTier[group].spine > 0 || groupByTier[group].core > 0;
     idealS += ideal;
     actualS += ideal / (crossesMultipath ? (group === 'ep' ? etaA2a : eta) : 1);
   }
-  const lbEff = idealS > 0 ? idealS / actualS : 1;
+  const lbEff = idealS > 0 && Number.isFinite(idealS) && Number.isFinite(actualS) ? idealS / actualS : 1;
   const commEfficiencyEffective = clamp(lbEff * congestion * (fabric.speedFactor ?? 1) * (hasCore ? 0.98 : 1), 0.05, 1);
   const l2l3 = l2l3Verdict({ endpoints: allocatedGpus, switches: fabric.leaves, k: fabric.k, spineK:fabric.spineK, multiTenant: fabric.multiTenant, planes: fabric.planes });
   const iEpInDomain = inferenceExpertCollectiveGpus(decode) <= U;
