@@ -205,7 +205,7 @@ export interface AppState {
   loadLibrary(): Promise<void>;
   /** replace the library: PUT /api/catalog/custom when online, always cached in localStorage; re-activates + re-analyses.
    *  Offline saves mark the cache dirty and are pushed to the server by the next online `loadLibrary()` (never overwritten). */
-  saveLibrary(lib: CatalogLibrary): Promise<void>;
+  saveLibrary(lib: CatalogLibrary): Promise<boolean>;
   /** true when the browser cache holds library edits the server has not received yet */
   libraryDirty: boolean;
   /** replace the current server project with a fresh reference-hall template under the same id */
@@ -1253,7 +1253,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   async saveLibrary(lib) {
     // polish v2 2차 (QA collab #7): the library is server-global — blocked while another holder has the current project's lock
-    if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return;
+    if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return false;
     let saved: CatalogLibrary = lib;
     let dirty = !get().serverOnline;
     if (get().serverOnline) {
@@ -1272,6 +1272,7 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(get().project);
     set({ libraryVersion: get().libraryVersion + 1 });
     get().runAnalysis();
+    return true;
   },
   async resetProjectToTemplate(template) {
     // integration v2 2차: a template reset replaces and re-saves the project → blocked while someone else holds the edit lock (T8)

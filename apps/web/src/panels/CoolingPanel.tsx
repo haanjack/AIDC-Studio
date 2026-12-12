@@ -963,11 +963,12 @@ function CfdSection({ hall }: { hall: Hall }) {
   const c = project.cooling;
   const m = thermal.metrics;
   const o = thermal.options;
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const rackInletLimits = useMemo(() => {
     const catalog = resolveCatalog(project, libraryCache);
     return new Map(project.equipment.filter(e => e.hallId === hall.id)
       .map(e => [e.id, catalog.items.get(e.catalogId)?.cooling?.maxInletC]));
-  }, [project, hall.id]);
+  }, [project, hall.id, libraryVersion]);
   const running = thermal.status === 'running';
   const returnMode = o.includePlenum !== false && o.coolerReturn !== 'top' && hall.ceilingPlenumHeight > 0 ? 'plenum' : 'top';
   const aisleDomains = project.containments.filter(aisle => aisle.hallId === hall.id).map((aisle, index) => {

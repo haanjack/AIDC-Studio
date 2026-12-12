@@ -556,7 +556,12 @@ export function LayoutPanel() {
       else if (m.type === 'done') setFit({ status: 'done', done: m.candidates.length, total: m.candidates.length, candidates: m.candidates, ms: m.ms });
       else setFit((s) => ({ ...s, status: 'error', error: m.message }));
     };
-    w.onerror = (e) => setFit((s) => ({ ...s, status: 'error', error: e.message }));
+    w.onerror = (e) => {
+      if (id !== jobId.current) return;
+      w.terminate();
+      if (worker.current === w) worker.current = null;
+      setFit((s) => ({ ...s, status: 'error', error: e.message || 'Fit worker failed' }));
+    };
     const policy: LayoutPolicy = { reserveServicePositions: form.reserveServicePositions, templateId: form.templateId, orientation: form.orientation, corridors: hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
     const opts: Omit<FitOptions, 'onProgress'> = {
       policy,
@@ -594,7 +599,7 @@ export function LayoutPanel() {
     }
     const scratch = structuredClone(project);
     applyCandidate(scratch, hall.id, c, form);
-    setPreviewProject(scratch, analyzeProject(scratch));
+    setPreviewProject(scratch, analyzeProject(scratch, useApp.getState().benchmarkBaseline));
     setPreviewId(c.id);
     openAnalysis3D();
   };
@@ -604,7 +609,7 @@ export function LayoutPanel() {
     const nextForm:GenForm={...form,templateId:c.templateId,template:c.options.template,pods:c.pods,autoGrid:false,orientation:c.orientation,columns:c.columns,crahCatalogId:c.options.crahCatalogId,crahStrategy:c.options.crahStrategy??form.crahStrategy,servicesZone:c.options.servicesZone??form.servicesZone};
     const scratch=structuredClone(project);applyCandidate(scratch,hall.id,c,nextForm);
     tagScalableUnits(scratch,hall.id);
-    const analysis = analyzeProject(scratch);
+    const analysis = analyzeProject(scratch, useApp.getState().benchmarkBaseline);
     setForm(nextForm);
     setProposal({project:scratch,source:project,signature:JSON.stringify([hall.id,mode,nextForm]),analysis,accessImpacts:accessPlacementImpacts(project,scratch,analysis,hall.id)});
     setPreviewProject(null);setPreviewId(null);navigate('review');

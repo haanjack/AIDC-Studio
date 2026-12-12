@@ -114,8 +114,8 @@ function SiteSettings() {
 
   const setSite = <K extends keyof typeof site>(k: K, v: (typeof site)[K]) => update((d) => { d.site[k] = v; });
   const setClimate = (k: keyof typeof site.climate, v: number) => update((d) => { d.site.climate[k] = v; });
-  const setFeed = (id: string, patch: Partial<UtilityFeed>) => update((d) => { Object.assign(d.site.utility.find((f) => f.id === id)!, patch); });
-  const setHallField = <K extends keyof Hall>(k: K, v: Hall[K]) => update((d) => { (d.halls.find((h) => h.id === hall.id)! as Hall)[k] = v; });
+  const setFeed = (id: string, patch: Partial<UtilityFeed>) => update((d) => { const f = d.site.utility.find((x) => x.id === id); if (f) Object.assign(f, patch); });
+  const setHallField = <K extends keyof Hall>(k: K, v: Hall[K]) => update((d) => { const h = d.halls.find((x) => x.id === hall.id); if (h) h[k] = v; });
 
   const p = analysis?.power;
   const ratio = p && p.utilityAvailableMVA > 0 ? p.utilityRequiredMVA / p.utilityAvailableMVA : 0;
@@ -175,11 +175,15 @@ function SiteSettings() {
           columns={[
             { key: 'k', header: t('site.keepouts.col.kind'), render: (k: Keepout) => (
               <Select value={k.kind} options={(['column', 'door', 'egress', 'ramp', 'shaft', 'other'] as const).map((v) => ({ value: v, label: v }))}
-                onChange={(v) => update((d) => { d.halls.find((h) => h.id === hall.id)!.keepouts.find((x) => x.id === k.id)!.kind = v; })} />
+                onChange={(v) => update((d) => { const target = d.halls.find((h) => h.id === hall.id)?.keepouts.find((x) => x.id === k.id); if (target) target.kind = v; })} />
             ) },
             ...(['x', 'y', 'w', 'd'] as const).map((f) => ({
               key: f, header: f.toUpperCase(), num: true,
-              render: (k: Keepout) => <input type="number" step={0.1} style={{ width: 64 }} defaultValue={k.rect[f]} onBlur={(e) => update((d) => { d.halls.find((h) => h.id === hall.id)!.keepouts.find((x) => x.id === k.id)!.rect[f] = Number(e.target.value); })} />,
+              render: (k: Keepout) => <input key={`${k.id}-${f}-${k.rect[f]}`} type="number" step={0.1} style={{ width: 64 }} defaultValue={k.rect[f]} onBlur={(e) => {
+                const next = Number(e.target.value);
+                if (!Number.isFinite(next) || next === k.rect[f] || ((f === 'w' || f === 'd') && next < 0)) return;
+                update((d) => { const target = d.halls.find((h) => h.id === hall.id)?.keepouts.find((x) => x.id === k.id); if (target) target.rect[f] = next; });
+              }} />,
             })),
             { key: 'l', header: t('site.keepouts.col.label'), render: (k: Keepout) => k.label ?? '' },
             { key: 'del', header: '', render: (k: Keepout) => <button className="btn ghost sm" onClick={() => update((d) => { const h = d.halls.find((x) => x.id === hall.id)!; h.keepouts = h.keepouts.filter((x) => x.id !== k.id); })}><Icon name="trash" size={13} /></button> },
@@ -244,13 +248,13 @@ function SiteSettings() {
         )}
         <DataTable
           columns={[
-            { key: 'name', header: t('site.feeds.col.name'), render: (f: UtilityFeed) => <input type="text" defaultValue={f.name} onBlur={(e) => e.target.value !== f.name && setFeed(f.id, { name: e.target.value })} /> },
+            { key: 'name', header: t('site.feeds.col.name'), render: (f: UtilityFeed) => <input key={`${f.id}-name-${f.name}`} type="text" defaultValue={f.name} onBlur={(e) => e.target.value !== f.name && setFeed(f.id, { name: e.target.value })} /> },
             { key: 'status', header: t('planning.feedStatus'), render: (f) => <select aria-label={`${f.name} · ${t('planning.feedStatus')}`} value={f.status??'assumed'} onChange={e=>setFeed(f.id,{status:e.target.value as UtilityFeed['status']})}>{['assumed','confirmed','proposed'].map(status=><option key={status} value={status}>{t(`planning.status.${status}`)}</option>)}</select> },
-            { key: 'kv', header: 'kV', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.voltageKV} onBlur={(e) => setFeed(f.id, { voltageKV: Number(e.target.value) })} /> },
-            { key: 'mva', header: 'MVA', num: true, render: (f) => <input type="number" style={{ width: 70 }} defaultValue={f.capacityMVA} onBlur={(e) => setFeed(f.id, { capacityMVA: Number(e.target.value) })} /> },
-            { key: 'ss', header: t('site.feeds.col.substation'), render: (f) => <input type="text" defaultValue={f.substation} onBlur={(e) => setFeed(f.id, { substation: e.target.value })} /> },
+            { key: 'kv', header: 'kV', num: true, render: (f) => <input key={`${f.id}-kv-${f.voltageKV}`} type="number" style={{ width: 70 }} defaultValue={f.voltageKV} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n > 0 && n !== f.voltageKV) setFeed(f.id, { voltageKV: n }); }} /> },
+            { key: 'mva', header: 'MVA', num: true, render: (f) => <input key={`${f.id}-mva-${f.capacityMVA}`} type="number" style={{ width: 70 }} defaultValue={f.capacityMVA} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0 && n !== f.capacityMVA) setFeed(f.id, { capacityMVA: n }); }} /> },
+            { key: 'ss', header: t('site.feeds.col.substation'), render: (f) => <input key={`${f.id}-ss-${f.substation}`} type="text" defaultValue={f.substation} onBlur={(e) => e.target.value !== f.substation && setFeed(f.id, { substation: e.target.value })} /> },
             { key: 'from', header: t('site.feeds.col.availableFrom'), render: (f) => <input type="date" value={f.availableFrom} onChange={(e) => setFeed(f.id, { availableFrom: e.target.value })} /> },
-            { key: 'source', header: t('planning.source'), render: (f) => <input type="text" aria-label={`${f.name} · ${t('planning.source')}`} defaultValue={f.source??''} onBlur={e=>setFeed(f.id,{source:e.target.value})}/> },
+            { key: 'source', header: t('planning.source'), render: (f) => <input key={`${f.id}-src-${f.source??''}`} type="text" aria-label={`${f.name} · ${t('planning.source')}`} defaultValue={f.source??''} onBlur={e=>e.target.value!==(f.source??'')&&setFeed(f.id,{source:e.target.value})}/> },
             { key: 'x', header: '', render: (f) => <button className="btn ghost sm" title={t('site.feeds.delete')} onClick={() => update((d) => { d.site.utility = d.site.utility.filter((x) => x.id !== f.id); })}><Icon name="trash" size={13} /></button> },
           ]}
           rows={site.utility}

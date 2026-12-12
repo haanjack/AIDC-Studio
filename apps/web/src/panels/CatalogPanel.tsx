@@ -208,8 +208,9 @@ export function CatalogPanel() {
 
   const upsert = async (item: CatalogItem, tg: Target) => {
     const clean = stripOrigin(item);
+    let ok = false;
     if (tg === 'project') {
-      update((d) => {
+      ok = update((d) => {
         const ext = d.catalogExtensions ?? [];
         const i = ext.findIndex((x) => x.id === clean.id);
         if (i >= 0) ext[i] = clean; else ext.push(clean);
@@ -217,8 +218,9 @@ export function CatalogPanel() {
       });
     } else {
       const lib: CatalogLibrary = { items: [...(libraryCache.items ?? []).filter((x) => x.id !== clean.id).map(stripOrigin), clean], cables: (libraryCache.cables ?? []).map(stripOrigin) };
-      await saveLibrary(lib);
+      ok = await saveLibrary(lib);
     }
+    if (!ok) return;
     const libDirty = tg === 'library' && useApp.getState().libraryDirty;
     notify(t('catalog.save.toast', { name: clean.name, layer: tg === 'project' ? t('catalog.layer.project') : libDirty ? t('catalog.layer.libraryOffline') : t('catalog.layer.library') }), libDirty ? 'info' : 'ok');
     setSaved({ id: clean.id, name: clean.name, layer: tg, category: clean.category, placeable: isPlaceable(clean), offline: libDirty });
@@ -229,8 +231,10 @@ export function CatalogPanel() {
   const remove = async (item: CatalogItem) => {
     const used = project.equipment.filter((e) => e.catalogId === item.id).length;
     if (used && !window.confirm(t('catalog.confirmDelete', { name: item.name, n: used }))) return;
-    if (item.origin === 'project') update((d) => { d.catalogExtensions = (d.catalogExtensions ?? []).filter((x) => x.id !== item.id); });
-    else if (item.origin === 'library') await saveLibrary({ items: (libraryCache.items ?? []).filter((x) => x.id !== item.id).map(stripOrigin), cables: (libraryCache.cables ?? []).map(stripOrigin) });
+    let ok = false;
+    if (item.origin === 'project') ok = update((d) => { d.catalogExtensions = (d.catalogExtensions ?? []).filter((x) => x.id !== item.id); });
+    else if (item.origin === 'library') ok = await saveLibrary({ items: (libraryCache.items ?? []).filter((x) => x.id !== item.id).map(stripOrigin), cables: (libraryCache.cables ?? []).map(stripOrigin) });
+    if (!ok) return;
     setSelectedId(null);
     setDraft(null);
     if (saved?.id === item.id) setSaved(null);
@@ -297,16 +301,28 @@ export function CatalogPanel() {
   };
   const importJson = async (file: File) => {
     try {
-      const raw = JSON.parse(await file.text()) as { items?: CatalogItem[]; cables?: CableType[] } | CatalogItem[];
-      const lib = Array.isArray(raw) ? { items: raw, cables: [] } : { items: raw.items ?? [], cables: raw.cables ?? [] };
+      const raw = JSON.parse(await file.text()) as { items?: unknown; cables?: unknown } | CatalogItem[] | null;
+      if (!raw || typeof raw !== 'object') throw new Error('Expected a JSON object or array');
+      const rawItems = Array.isArray(raw) ? raw : raw.items ?? [];
+      const rawCables = Array.isArray(raw) ? [] : raw.cables ?? [];
+      if (!Array.isArray(rawItems) || !Array.isArray(rawCables)) throw new Error('items and cables must be arrays');
+      const lib = { items: rawItems as CatalogItem[], cables: rawCables as CableType[] };
       const errs: string[] = [];
       const seen = new Set<string>();
-      lib.items.forEach((it, i) => { const e = validateCatalogItem(it, seen, t); if (e.length) errs.push(`items[${i}] ${it?.id ?? ''}: ${e.join('; ')}`); seen.add(it.id); });
+      lib.items.forEach((it, i) => { const e = validateCatalogItem(it, seen, t); if (e.length) errs.push(`items[${i}] ${it?.id ?? ''}: ${e.join('; ')}`); if (it?.id) seen.add(it.id); });
+      const seenCables = new Set<string>();
+      lib.cables.forEach((c, i) => {
+        const e = c && typeof c === 'object' ? validateCable(c, t) : ['not an object'];
+        if (c?.id && seenCables.has(c.id)) e.push(`duplicate cable id '${c.id}'`);
+        if (e.length) errs.push(`cables[${i}] ${c?.id ?? ''}: ${e.join('; ')}`);
+        if (c?.id) seenCables.add(c.id);
+      });
       if (errs.length) { notify(t('catalog.import.failed', { msg: `${errs.slice(0, 3).join(' | ')}${errs.length > 3 ? ` (+${errs.length - 3})` : ''}` }), 'error'); return; }
       const cleanItems = lib.items.map(stripOrigin);
       const cleanCables = lib.cables.map(stripOrigin);
+      let ok = false;
       if (target === 'project') {
-        update((d) => {
+        ok = update((d) => {
           const byId = new Map((d.catalogExtensions ?? []).map((x) => [x.id, x]));
           cleanItems.forEach((x) => byId.set(x.id, x));
           d.catalogExtensions = [...byId.values()];
@@ -319,8 +335,9 @@ export function CatalogPanel() {
         cleanItems.forEach((x) => byId.set(x.id, x));
         const cById = new Map((libraryCache.cables ?? []).map((x) => [x.id, stripOrigin(x)]));
         cleanCables.forEach((x) => cById.set(x.id, x));
-        await saveLibrary({ items: [...byId.values()], cables: [...cById.values()] });
+        ok = await saveLibrary({ items: [...byId.values()], cables: [...cById.values()] });
       }
+      if (!ok) return;
       const layer = target === 'project' ? t('catalog.layer.project') : useApp.getState().libraryDirty ? t('catalog.layer.libraryOffline') : t('catalog.layer.library');
       notify(t('catalog.import.merged', { items: cleanItems.length, cables: cleanCables.length, layer }), 'ok');
     } catch (e) {
@@ -859,8 +876,8 @@ function validateCable(c: CableType, t: T): string[] {
 
 function CablesTab({ cables, target, draft, setDraft, project, update, saveLibrary, notify }: {
   cables: CableType[]; target: Target; draft: string | null; setDraft: (s: string | null) => void;
-  project: { cableExtensions?: CableType[] }; update: (m: (d: { cableExtensions?: CableType[] }) => void) => void;
-  saveLibrary: (lib: CatalogLibrary) => Promise<void>; notify: (t: string, k?: 'info' | 'error' | 'ok') => void;
+  project: { cableExtensions?: CableType[] }; update: (m: (d: { cableExtensions?: CableType[] }) => void) => boolean;
+  saveLibrary: (lib: CatalogLibrary) => Promise<boolean>; notify: (t: string, k?: 'info' | 'error' | 'ok') => void;
 }) {
   const t = useT();
   void project;
@@ -887,15 +904,19 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
     const c = parsed.v;
     // keep the engine fields in sync with the v2 aliases
     const norm: CableType = { ...c, transceiverW: c.wattsPerEnd ?? c.transceiverW, cableUSD: c.priceFixedUSD ?? c.cableUSD, cableUSDPerM: c.pricePerMUSD ?? c.cableUSDPerM };
-    if (target === 'project') update((d) => { const ext = (d.cableExtensions ?? []).filter((x) => x.id !== norm.id); ext.push(norm); d.cableExtensions = ext; });
-    else await saveLibrary({ items: (libraryCache.items ?? []).map(stripOrigin), cables: [...(libraryCache.cables ?? []).filter((x) => x.id !== norm.id).map(stripOrigin), norm] });
+    let ok = false;
+    if (target === 'project') ok = update((d) => { const ext = (d.cableExtensions ?? []).filter((x) => x.id !== norm.id); ext.push(norm); d.cableExtensions = ext; });
+    else ok = await saveLibrary({ items: (libraryCache.items ?? []).map(stripOrigin), cables: [...(libraryCache.cables ?? []).filter((x) => x.id !== norm.id).map(stripOrigin), norm] });
+    if (!ok) return;
     notify(t('catalog.cable.saved', { name: norm.name, layer: layerLabel }), 'ok');
     setDraft(null);
     setSelId(norm.id);
   };
   const remove = async (c: CableType) => {
-    if (c.origin === 'project') update((d) => { d.cableExtensions = (d.cableExtensions ?? []).filter((x) => x.id !== c.id); });
-    else if (c.origin === 'library') await saveLibrary({ items: (libraryCache.items ?? []).map(stripOrigin), cables: (libraryCache.cables ?? []).filter((x) => x.id !== c.id).map(stripOrigin) });
+    let ok = false;
+    if (c.origin === 'project') ok = update((d) => { d.cableExtensions = (d.cableExtensions ?? []).filter((x) => x.id !== c.id); });
+    else if (c.origin === 'library') ok = await saveLibrary({ items: (libraryCache.items ?? []).map(stripOrigin), cables: (libraryCache.cables ?? []).filter((x) => x.id !== c.id).map(stripOrigin) });
+    if (!ok) return;
     setSelId(null);
   };
   return (

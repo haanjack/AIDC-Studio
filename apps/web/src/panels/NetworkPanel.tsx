@@ -195,7 +195,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               <div key={k} className="row" style={{ padding: '3px 0' }}>
                 <div style={{ width: 110 }}><Toggle label={t(`network.aux.${k}`)} checked={net[k].enabled} onChange={(v) => setAux(k, { enabled: v })} /></div>
                 <div className="grow"><SelectField label="" value={net[k].fabric} options={AUX_FABRICS.map((f) => ({ value: f, label: t(`network.fabricName.${f}`) }))} onChange={(v) => setAux(k, { fabric: v, switchCatalogId: FABRIC_SWITCH[v] })} /></div>
-                <div style={{ width: 90 }} className="field"><label><Term id="oversubscription">{t('network.aux.oversubShort')}</Term></label><input type="number" min={1} step={0.5} defaultValue={net[k].oversubscription} title={t('network.fabric.oversub')} onBlur={(e) => setAux(k, { oversubscription: Number(e.target.value) })} /></div>
+                <div style={{ width: 90 }} className="field"><label><Term id="oversubscription">{t('network.aux.oversubShort')}</Term></label><input key={`${project.id}-${k}-${net[k].oversubscription}`} type="number" min={1} step={0.5} defaultValue={net[k].oversubscription} title={t('network.fabric.oversub')} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1 && n !== net[k].oversubscription) setAux(k, { oversubscription: n }); }} /></div>
               </div>
             ))}
           </Section>
