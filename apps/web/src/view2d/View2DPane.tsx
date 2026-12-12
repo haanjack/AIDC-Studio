@@ -53,12 +53,19 @@ function targetValid(tg: ElevationTarget | null, rows: { id: string }[], contain
 
 export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const t = useT();
-  const s = useApp();
-  const readOnly=useReadOnly();
-  const project = s.previewProject ?? s.project;
-  const { hallId, selection } = s;
-  const analysis=s.previewProject?s.previewAnalysis:s.analysis;
-  const v = s.view2d;
+  const previewProject = useApp((st) => st.previewProject);
+  const storeProject = useApp((st) => st.project);
+  const previewAnalysis = useApp((st) => st.previewAnalysis);
+  const storeAnalysis = useApp((st) => st.analysis);
+  const hallId = useApp((st) => st.hallId);
+  const selection = useApp((st) => st.selection);
+  const v = useApp((st) => st.view2d);
+  const editMode = useApp((st) => st.editMode);
+  const selectEquipment = useApp((st) => st.select);
+  const notify = useApp((st) => st.notify);
+  const readOnly = useReadOnly();
+  const project = previewProject ?? storeProject;
+  const analysis = previewProject ? previewAnalysis : storeAnalysis;
   const space = v.mode;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const locale = project.locale ?? 'en';
@@ -121,8 +128,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
 
   // canvas annotation text follows the document language (project.locale), chrome follows the UI language
   const northLabel = translate(locale, 'view2d.north');
-  const latest = useRef({ selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure });
-  latest.current = { selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure };
+  const latest = useRef({ selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure, hall });
+  latest.current = { selection, localPrim, hallCuts, activeCut, scene, space, northLabel, split: showToolbar, measure, hall };
 
   // ───────────── drawing ─────────────
 
@@ -133,7 +140,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     for (const id of L.selection) for (const i of r.itemsOfRef(id)) if (EQUIPMENT.has(r.primOf(i)?.emitter ?? '')) sel.push(i);
     const cuts: CutMarker[] = L.space === 'plan' ? L.hallCuts.map((c) => ({ cut: c, depthM: L.scene?.cutDepths?.[c.id], active: c.id === L.activeCut?.id })) : [];
     const pv = cutPreview.current;
-    if (pv && hall) cuts.push({ cut: { id: 'preview', label: '…', hallId: hall.id, kind: 'free', axis: pv.axis, at: pv.at, look: pv.look, depthM: DEFAULT_CUT_DEPTH_M, window: pv.window }, preview: true });
+    if (pv && L.hall) cuts.push({ cut: { id: 'preview', label: '…', hallId: L.hall.id, kind: 'free', axis: pv.axis, at: pv.at, look: pv.look, depthM: DEFAULT_CUT_DEPTH_M, window: pv.window }, preview: true });
     return {
       selected: sel,
       hovered: hovered.current,
@@ -147,7 +154,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       space: L.space,
       hallRect: L.scene?.hallRect ?? null,
     };
-  }, [hall]);
+  }, []);
 
   const frame = useCallback(() => {
     const d = draw.current;
@@ -165,7 +172,10 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         const st = r.drawBase();
         d.lastFull = performance.now();
         if (!gesturing) d.full = false;
-        hook?.fullDraws.push(st.ms);
+        if (hook) {
+          hook.fullDraws.push(st.ms);
+          if (hook.fullDraws.length > 240) hook.fullDraws.splice(0, hook.fullDraws.length - 240);
+        }
         const root = rootRef.current;
         if (root) {
           root.dataset.lod = String(st.band);
@@ -176,7 +186,10 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       }
     }
     r.drawOverlay(overlayState());
-    if (hook) hook.frameTimes.push(now);
+    if (hook) {
+      hook.frameTimes.push(now);
+      if (hook.frameTimes.length > 240) hook.frameTimes.splice(0, hook.frameTimes.length - 240);
+    }
   }, [overlayState]);
 
   const requestDraw = useCallback((kind: 'full' | 'overlay' | 'gesture') => {
@@ -234,6 +247,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       ro.disconnect();
       cancelAnimationFrame(draw.current.raf);
       clearTimeout(draw.current.settle);
+      clearTimeout(tipTimer.current);
       gesture2D.set(false); // unmounted mid-gesture (Digit1 while panning): never leave the 3D loop paused
       rendererRef.current = null;
       if (window.__aidcView2d?.renderer === r) window.__aidcView2d = undefined;
@@ -457,6 +471,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     el.textContent = `${space === 'plan' ? 'x' : 'u'} ${u(x)}  ${space === 'plan' ? 'y' : 'z'} ${u(y)}${suffix} · ${r.view.ppm.toFixed(1)} px/m · LOD ${space === 'plan' ? r.band : 3}`;
   };
 
+  const cutDragSnap = useRef<ReturnType<typeof snapCtx> | null>(null);
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     const r = rendererRef.current;
     if (!r) return;
@@ -466,8 +481,9 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     const [sx, sy] = local(e);
     const tool = v.tool;
     let mode:NonNullable<typeof ptr.current>['mode'] = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
+    cutDragSnap.current = mode === 'cut' ? snapCtx() : null;
     const hit=r.pick(sx,sy),prim=hit===null?undefined:r.primOf(hit),equipment=prim?.refId?eqById.get(prim.refId):undefined;
-    if(mode==='click'&&tool==='select'&&!(e.ctrlKey||e.metaKey||e.shiftKey)&&space==='plan'&&s.editMode&&!readOnly&&!s.previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:s.project};s.select(equipment.id);}
+    if(mode==='click'&&tool==='select'&&!(e.ctrlKey||e.metaKey||e.shiftKey)&&space==='plan'&&editMode&&!readOnly&&!previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:storeProject};selectEquipment(equipment.id);}
     ptr.current = { id: e.pointerId, sx, sy, mode, moved: false, view0: r.view, button: e.button };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -500,7 +516,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       } else if (p.mode === 'cut') {
         const w0 = screenToWorld(r.view, r.w, r.h, p.sx, p.sy);
         const w1 = screenToWorld(r.view, r.w, r.h, sx, sy);
-        cutPreview.current = cutFromDrag(w0, w1, snapCtx(), { free: e.altKey || !v.snap });
+        cutPreview.current = cutFromDrag(w0, w1, cutDragSnap.current ?? snapCtx(), { free: e.altKey || !v.snap });
         snapMark.current = cutPreview.current.snap ? { x: cutPreview.current.seg[0], y: cutPreview.current.seg[1], label: t(`view2d.snap.${cutPreview.current.snap}`) } : null;
         requestDraw('overlay');
       }
@@ -556,6 +572,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     if (p.mode === 'cut') {
       const pv = cutPreview.current;
       cutPreview.current = null;
+      cutDragSnap.current = null;
       snapMark.current = null;
       if (pv && hall && p.moved && Math.hypot(pv.seg[2] - pv.seg[0], pv.seg[3] - pv.seg[1]) * r.view.ppm > 12) {
         v.addCut({ hallId: hall.id, kind: 'free', axis: pv.axis, at: pv.at, look: pv.look, depthM: DEFAULT_CUT_DEPTH_M, window: pv.window });
@@ -734,9 +751,9 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
           title: `${hall?.name ?? ''} · ${t(`view2d.mode.${space}`)}`,
         });
         downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `${baseName}.svg`);
-        s.notify(t('view2d.toast.exported', { name: `${baseName}.svg` }), 'ok');
+        notify(t('view2d.toast.exported', { name: `${baseName}.svg` }), 'ok');
       } catch (err) {
-        s.notify(t('view2d.toast.exportFailed', { msg: (err as Error).message }), 'error');
+        notify(t('view2d.toast.exportFailed', { msg: (err as Error).message }), 'error');
       }
     },
     exportPng: async () => {
@@ -755,7 +772,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       await new Promise<void>((res) => c.toBlob((b) => {
         if (b) {
           downloadBlob(b, `${baseName}.png`);
-          s.notify(t('view2d.toast.exported', { name: `${baseName}.png` }), 'ok');
+          notify(t('view2d.toast.exported', { name: `${baseName}.png` }), 'ok');
         }
         res();
       }, 'image/png'));

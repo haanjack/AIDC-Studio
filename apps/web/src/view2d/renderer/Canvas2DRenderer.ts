@@ -347,10 +347,17 @@ export class Canvas2DRenderer {
     return st;
   }
 
-  /** Style of one item (overlay, legend). */
+  /** Style of one item (overlay, legend, picking) — reuses styleCache to avoid repeated CIE Lab conversions on hover. */
   itemStyle(i: number): CanvasStyle {
     const it = this.item(i);
-    return canvasStyle(it, it.primId ? this.scene!.prims[it.primId] : undefined, this.opts.theme, this.scene!.space);
+    const prim = it.primId ? this.scene!.prims[it.primId] : undefined;
+    const sid = styleIdentity(it, prim);
+    let st = this.styleCache.get(sid);
+    if (!st) {
+      st = canvasStyle(it, prim, this.opts.theme, this.scene!.space);
+      this.styleCache.set(sid, st);
+    }
+    return st;
   }
 
   private tracePath(path: Path2D, lines: Path2D, i: number): 'area' | 'line' | null {
@@ -1121,13 +1128,13 @@ export class Canvas2DRenderer {
     const [x, y] = screenToWorld(this.view, this.w, this.h, sx, sy);
     const tol = tolPx / this.view.ppm;
     const p = this.scene.packed;
-    const hits = this.grid.pick(x, y, tol, (i) => this.visibleItem(i) && this.exactHit(i, x, y, tol));
+    const ghostRole = ROLES.indexOf('ghost');
+    const hits = this.grid.pick(x, y, tol, (i) => p.role[i] !== ghostRole && this.visibleItem(i) && this.exactHit(i, x, y, tol));
     let best: number | null = null;
     let bestRank = Infinity;
     for (const i of hits) {
       const prim = this.primOf(i);
       const rank = prim ? PICK_RANK[prim.emitter] ?? 20 : 20;
-      if (p.role[i] === ROLES.indexOf('ghost')) continue;
       if (rank < bestRank || (rank === bestRank && best !== null && i > best)) {
         best = i;
         bestRank = rank;
