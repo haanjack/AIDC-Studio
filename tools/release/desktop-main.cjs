@@ -98,10 +98,25 @@ function createWindow(port) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.once('ready-to-show', () => win.show());
-  // the app is a local web page; anything that would open a new window (external links) goes to the real browser
+  const appOrigin = `http://127.0.0.1:${port}`;
+  // the app is a local web page; only http(s) links to other origins open in the user's browser
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith('http://127.0.0.1')) shell.openExternal(url);
+    try {
+      const parsed = new URL(url);
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin !== appOrigin) {
+        void shell.openExternal(parsed.href).catch(() => {});
+      }
+    } catch {
+      /* ignore malformed URLs */
+    }
     return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    try {
+      if (new URL(url).origin !== appOrigin) event.preventDefault();
+    } catch {
+      event.preventDefault();
+    }
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'quit' }] },

@@ -56,6 +56,9 @@ describe('S3 catalog library (GET/PUT /api/catalog/custom)', () => {
     expect(body.errors.some((e) => /dims/.test(e))).toBe(true);
     expect(catalogLibraryErrors({ items: [{ id: 'a' }, { id: 'a' }] }).some((e) => /duplicate/.test(e))).toBe(true);
     expect(catalogLibraryErrors({ items: 'nope' })).toContain('items must be an array');
+    const all = (await app.inject({ method: 'GET', url: '/api/catalog' })).json() as { items: CatalogItem[] };
+    const sample = { ...all.items.find((i) => i.id === 'amd-mi355x-dlc-4x')!, id: 'bad-link', source: 'user' as const, origin: undefined, links: [{ label: 'evil', url: 'file:///etc/passwd' }] };
+    expect(catalogLibraryErrors({ items: [sample], cables: [] }).some((e) => /http\(s\) URL/.test(e))).toBe(true);
     // the previous library is untouched
     const still = (await app.inject({ method: 'GET', url: '/api/catalog/custom' })).json() as { items: CatalogItem[] };
     expect(still.items.map((i) => i.id)).toEqual(['lib-mi355x']);

@@ -152,7 +152,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
         <>
           <Section title={t('network.fabric.scaleOut')}>
             {net.directCompute?.hallId===hallId?<p data-direct-compute>
-              <a href={net.directCompute.reference} target="_blank" rel="noreferrer">{net.directCompute.name}</a>
+              {/^https?:\/\//i.test(net.directCompute.reference ?? '') ? <a href={net.directCompute.reference} target="_blank" rel="noreferrer">{net.directCompute.name}</a> : <span>{net.directCompute.name}</span>}
               {' · '}{t('network.study.directLinks',{n:net.directCompute.links.length})}
             </p>:<>
             <div className="fields-2">

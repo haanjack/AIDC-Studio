@@ -56,6 +56,19 @@ export function catalogItemErrors(v: unknown, path = 'item'): string[] {
       errs.push(`${path}.compute.scaleUp: kind/domainSize/gbpsPerGpu required`);
   }
   if (it.image != null) errs.push(...catalogImageErrors(it.image, `${path}.image`));
+  if (it.links != null) {
+    if (!Array.isArray(it.links)) errs.push(`${path}.links: must be an array`);
+    else it.links.forEach((link, idx) => {
+      const url = (link as { url?: unknown } | null)?.url;
+      if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) errs.push(`${path}.links[${idx}].url: must be an http(s) URL`);
+    });
+  }
+  if (Array.isArray(it.standards)) {
+    it.standards.forEach((std, idx) => {
+      const ev = (std as { evidence?: { url?: unknown } } | null)?.evidence;
+      if (ev && (typeof ev.url !== 'string' || !/^https?:\/\//i.test(ev.url.trim()))) errs.push(`${path}.standards[${idx}].evidence.url: must be an http(s) URL`);
+    });
+  }
   if (it.switch) {
     const s = it.switch;
     if (typeof s.fabric !== 'string' || !isNum(s.ports) || !isNum(s.portGbps) || !isNum(s.rackUnits) || typeof s.role !== 'string') errs.push(`${path}.switch: fabric/ports/portGbps/rackUnits/role required`);

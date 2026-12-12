@@ -550,7 +550,7 @@ function MfuBasisTable({ item }: { item: CatalogItem }) {
                 <td title={MFU_BASIS[p].definition}>{MFU_BASIS[p].label}</td>
                 <td className="num">{e.value != null ? fmtInt(e.value) : '—'}</td>
                 <td><span className={`badge ${e.sourceType === 'unpublished' ? 'warn' : ''}`}>{t(`catalog.evidence.${e.sourceType}`)}</span></td>
-                <td style={{ whiteSpace: 'normal' }}>{e.citation}{e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">link</a></>}</td>
+                <td style={{ whiteSpace: 'normal' }}>{e.citation}{e.url && /^https?:\/\//i.test(e.url) && <> · <a href={e.url} target="_blank" rel="noreferrer">link</a></>}</td>
               </tr>
             );
           })}
@@ -594,7 +594,7 @@ function StandardsDetail({ item }: { item: CatalogItem }) {
                     <td style={{ whiteSpace: 'normal', minWidth: 160 }}>
                       {ref?.title ?? t('standards.ui.cat.noStandard')}
                       {s.note && <div className="hint">{s.note}</div>}
-                      {s.evidence && <div className="hint">{t('standards.ui.cat.evidence')}: <a href={s.evidence.url} target="_blank" rel="noreferrer">{s.evidence.label}</a></div>}
+                      {s.evidence && <div className="hint">{t('standards.ui.cat.evidence')}: {/^https?:\/\//i.test(s.evidence.url) ? <a href={s.evidence.url} target="_blank" rel="noreferrer">{s.evidence.label}</a> : <span>{s.evidence.label}</span>}</div>}
                     </td>
                     <td>{ref?.version ?? '—'}</td>
                     <td>{ref?.date || '—'}</td>
@@ -603,7 +603,7 @@ function StandardsDetail({ item }: { item: CatalogItem }) {
                     <td>{t(`standards.level.${s.level}`)}</td>
                     <td>{t(`standards.scope.${s.scope}`)}</td>
                     <td>{t(`standards.verification.${s.verification}`)}</td>
-                    <td>{ref?.url ? <a href={ref.url} target="_blank" rel="noreferrer">{t('standards.ui.link')}</a> : '—'}</td>
+                    <td>{ref?.url && /^https?:\/\//i.test(ref.url) ? <a href={ref.url} target="_blank" rel="noreferrer">{t('standards.ui.link')}</a> : '—'}</td>
                   </tr>
                 );
               })}
@@ -698,7 +698,7 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
         {item.links && item.links.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <div className="secondary" style={{ fontSize: 12, marginBottom: 4 }}>{t('catalog.detail.links')}</div>
-            {item.links.map((l, i) => <div key={i}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a> <span className="muted mono" style={{ fontSize: 11 }}>{l.url}</span></div>)}
+            {item.links.map((l, i) => <div key={i}>{/^https?:\/\//i.test(l.url) ? <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a> : <span>{l.label}</span>} <span className="muted mono" style={{ fontSize: 11 }}>{l.url}</span></div>)}
           </div>
         )}
         {item.notes && <p className="hint" style={{ marginTop: 10 }}>{item.notes}</p>}
