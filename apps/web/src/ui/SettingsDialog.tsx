@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { useApp, type NavigationMode } from '../store/appStore.ts';
 import { useCollab } from '../app/collab.ts';
 import { useSettings, type SettingsTab } from '../app/settings.ts';
@@ -45,7 +46,18 @@ function SettingsBody() {
   const tab = useSettings((s) => s.tab);
   const close = useSettings((s) => s.close);
   const root = useRef<HTMLDivElement>(null);
-  const app = useApp();
+  const app = useApp(useShallow((s) => ({
+    uiLocale: s.uiLocale,
+    setUiLocale: s.setUiLocale,
+    theme: s.theme,
+    setTheme: s.setTheme,
+    navigationMode: s.navigationMode,
+    setNavigationMode: s.setNavigationMode,
+    dataDirSettings: s.dataDirSettings,
+    project: s.project,
+    setLocale: s.setLocale,
+    update: s.update,
+  })));
   const displayName = useCollab((s) => s.displayName);
   const [name, setName] = useState(displayName ?? '');
   const [recording, setRecording] = useState<ShortcutId | null>(null);

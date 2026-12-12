@@ -482,10 +482,14 @@ function ProjectLoadingNotice() {
   const cancelProjectOpen = useApp((s) => s.cancelProjectOpen);
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
+    if (!loading) {
+      setSeconds(0);
+      return;
+    }
     const started = Date.now();
     const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
     return () => window.clearInterval(timer);
-  }, [loading?.id]);
+  }, [loading]);
   if (!loading) return null;
   return (
     <div className="project-loading" data-project-loading>

@@ -1600,12 +1600,42 @@ export const useApp = create<AppState>((set, get) => ({
 
 // Derived thermal fields are only current for the exact design/options/catalog that produced them.
 // A completed run's timestamp/saved snapshot updates are deliberately excluded by thermalContextKey.
+const thermalKeyCache = new WeakMap<Project, Map<ThermalOptions, { lib: number; key: string }>>();
+
+export function cachedThermalContextKey(project: Project, options: ThermalOptions, libraryVersion: number): string {
+  let byOpt = thermalKeyCache.get(project);
+  const hit = byOpt?.get(options);
+  if (hit && hit.lib === libraryVersion) return hit.key;
+  const key = thermalContextKey(project, options, libraryCache);
+  if (!byOpt) {
+    byOpt = new Map();
+    thermalKeyCache.set(project, byOpt);
+  }
+  byOpt.set(options, { lib: libraryVersion, key });
+  return key;
+}
+
+function sameThermalInputs(a: Project, b: Project): boolean {
+  return a.halls === b.halls
+    && a.equipment === b.equipment
+    && a.containments === b.containments
+    && a.reservations === b.reservations
+    && a.cooling === b.cooling
+    && a.catalogExtensions === b.catalogExtensions
+    && a.cableExtensions === b.cableExtensions;
+}
+
 useApp.subscribe((state, previous) => {
   const thermal = state.thermal;
-  if (!thermal.inputKey || (state.project === previous.project && thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
+  if (!thermal.inputKey) return;
+  if (
+    thermal.options === previous.thermal.options
+    && state.libraryVersion === previous.libraryVersion
+    && (state.project === previous.project || sameThermalInputs(state.project, previous.project))
+  ) return;
   let same = false;
   try {
-    same = thermalContextKey(state.project, thermal.options, libraryCache) === thermal.inputKey;
+    same = cachedThermalContextKey(state.project, thermal.options, state.libraryVersion) === thermal.inputKey;
   } catch {
     same = false;
   }

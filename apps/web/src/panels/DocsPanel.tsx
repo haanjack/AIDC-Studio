@@ -51,8 +51,8 @@ export function DocsPanel() {
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
   const cableRunExport = usesCableRunExport(analysis);
 
-  const html = useMemo(() => {
-    if (!analysis) return '';
+  const syncHtml = useMemo(() => {
+    if (!analysis || typeof Worker !== 'undefined') return '';
     try {
       const m = completedThermalMetrics;
       return renderDesignDocumentHtml(project, analysis, { locale, includeBom: true, thermal: m ? { maxInletC: m.maxInletC, rciHi: m.rciHi, rti: m.rti } : undefined });
@@ -60,6 +60,27 @@ export function DocsPanel() {
       return `<!doctype html><p>${String((e as Error).message).replace(/[<&]/g, '')}</p>`;
     }
   }, [project, analysis, completedThermalMetrics, locale]);
+  const [asyncHtml, setAsyncHtml] = useState<{ key: string; html: string } | null>(null);
+  const designKey = `${project.id}|${project.updatedAt}|${analysis?.generatedAt ?? 'none'}|${locale}|${libraryVersion}|${completedThermalMetrics ? `${completedThermalMetrics.maxInletC}:${completedThermalMetrics.rciHi}:${completedThermalMetrics.rti}` : 'none'}`;
+  useEffect(() => {
+    if (!analysis || typeof Worker === 'undefined') return;
+    let active = true;
+    const m = completedThermalMetrics;
+    const thermal = m ? { maxInletC: m.maxInletC, rciHi: m.rciHi, rti: m.rti } : undefined;
+    workerRef.current ??= createDocsWorkerClient();
+    const key = `${project.id}|${project.updatedAt}|${analysis.generatedAt}|${locale}|${libraryVersion}`;
+    workerRef.current
+      .run({ key, project, analysis, locale, library: libraryCache, job: { kind: 'design-html', thermal } })
+      .then((res) => {
+        if (active && res.type === 'html') setAsyncHtml({ key: designKey, html: res.html });
+      })
+      .catch((e: Error) => {
+        if (active) setAsyncHtml({ key: designKey, html: `<!doctype html><p>${String(e.message).replace(/[<&]/g, '')}</p>` });
+      });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designKey, project, analysis, locale, libraryVersion, completedThermalMetrics]);
+  const html = typeof Worker === 'undefined' ? syncHtml : (asyncHtml?.key === designKey ? asyncHtml.html : '');
 
   /** deliverable jobs run in a module worker (bundle cached there per project / analysis / locale); inline fallback without Worker */
   const job = (a: ProjectAnalysis | null, j: DocsJob, zipRoot?: string): Promise<DocsJobResult> => {

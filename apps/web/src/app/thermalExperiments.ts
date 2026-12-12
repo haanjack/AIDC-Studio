@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { captureExperiment, thermalContextKey, ThermalExperimentSession, type ExperimentKind, type ExperimentSolve, type ThermalWorkerResponse } from '@aidc/thermal';
-import { useApp, libraryCache } from '../store/appStore.ts';
+import { captureExperiment, ThermalExperimentSession, type ExperimentKind, type ExperimentSolve, type ThermalWorkerResponse } from '@aidc/thermal';
+import { cachedThermalContextKey, useApp, libraryCache } from '../store/appStore.ts';
 
 const solveInWorker: ExperimentSolve = (inputs, signal, progress) => new Promise((resolve, reject) => {
   let worker: Worker | null = null;
@@ -58,7 +58,7 @@ useApp.subscribe((state, previous) => {
   if (!session || session.stale || (state.project === previous.project && state.thermal.options === previous.thermal.options && state.libraryVersion === previous.libraryVersion)) return;
   let same = false;
   try {
-    same = thermalContextKey(state.project, state.thermal.options, libraryCache) === session.contextKey;
+    same = cachedThermalContextKey(state.project, state.thermal.options, state.libraryVersion) === session.contextKey;
   } catch {
     same = false;
   }

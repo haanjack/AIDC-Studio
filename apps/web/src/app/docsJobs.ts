@@ -3,11 +3,17 @@
 // The same `runDocsJob` is the inline fallback when a module worker cannot be created (tests, old browsers).
 import JSZip from 'jszip';
 import {
-  buildDeployBundle, buildExportFiles, cableRunsCsv, cableRunsHtml, generateNosConfigs, generateTestPlan, networkDeliverableData, netStrings, usesCableRunExport,
+  buildDeployBundle, buildExportFiles, cableRunsCsv, cableRunsHtml, generateNosConfigs, generateTestPlan, networkDeliverableData, netStrings, renderDesignDocumentHtml, usesCableRunExport,
   type CatalogLibrary, type DeployFile, type ExportFormat, type Locale, type NosTarget, type Project, type ProjectAnalysis,
 } from '@aidc/core';
 
-export type DocsJob = { kind: 'file'; path: string } | { kind: 'files'; path: string } | { kind: 'nos'; target: NosTarget } | { kind: 'tests' } | { kind: 'export'; format: ExportFormat };
+export type DocsJob =
+  | { kind: 'file'; path: string }
+  | { kind: 'files'; path: string }
+  | { kind: 'nos'; target: NosTarget }
+  | { kind: 'tests' }
+  | { kind: 'export'; format: ExportFormat }
+  | { kind: 'design-html'; thermal?: { maxInletC: number; rciHi: number; rti: number } };
 
 export interface DocsJobInput {
   /** cache key: project id · updatedAt · analysis generatedAt · deliverable locale */
@@ -23,6 +29,7 @@ export interface DocsJobInput {
 
 export type DocsJobResult =
   | { type: 'file'; file?: DeployFile }
+  | { type: 'html'; html: string }
   | { type: 'zip'; blob: Blob; files: number; verify?: number; single?: number; cross?: number };
 
 export type DocsWorkerRequest = DocsJobInput & { id: number };
@@ -69,6 +76,10 @@ export async function runDocsJob(input: DocsJobInput): Promise<DocsJobResult> {
     }
   }
   switch (job.kind) {
+    case 'design-html': {
+      if (!analysis) return { type: 'html', html: '' };
+      return { type: 'html', html: renderDesignDocumentHtml(project, analysis, { locale, includeBom: true, thermal: job.thermal }) };
+    }
     case 'file':
       return { type: 'file', file: bundle().files.find((f) => f.path === job.path) };
     case 'files': {

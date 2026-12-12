@@ -1,7 +1,7 @@
 // LLM Q&A assistant (stream T8, DECISIONS-v2-2 §B/§C, r2-platform.md §3.4): grounded on the glossary, page help, the
 // current screen and a compact analysis summary; streamed from the server proxy (POST /api/chat → OpenAI-compatible
 // endpoint, e.g. vLLM). The browser never calls the model. Offline (no server / no LLM) → deterministic glossary answer.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { analysisContextBlocks, findCatalogItem, offlineAnswer, type Locale } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
@@ -190,14 +190,36 @@ export async function askAssistant(question: string): Promise<boolean> {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
+    let pendingDelta = '';
+    let rafId = 0;
+    const flushDelta = () => {
+      if (rafId) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (!pendingDelta) return;
+      const chunk = pendingDelta;
+      pendingDelta = '';
+      useAssistant.getState().patch(botId, (m) => ({ text: m.text + chunk }));
+    };
+    const scheduleDelta = (text: string) => {
+      pendingDelta += text;
+      if (rafId) return;
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(() => { rafId = 0; flushDelta(); });
+      } else {
+        flushDelta();
+      }
+    };
     const dispatchBlock = (block: string) => {
       const ev = parseSseBlock(block);
       if (!ev) return;
       const patch = useAssistant.getState().patch;
       if (ev.event === 'meta') patch(botId, { mode: ev.data.mode as Msg['mode'], model: ev.data.model as string | undefined, labels: ev.data.labels as Record<string, string> });
-      else if (ev.event === 'delta') patch(botId, (m) => ({ text: m.text + String(ev.data.text ?? '') }));
-      else if (ev.event === 'error') patch(botId, { error: String(ev.data.message ?? 'error') });
+      else if (ev.event === 'delta') scheduleDelta(String(ev.data.text ?? ''));
+      else if (ev.event === 'error') { flushDelta(); patch(botId, { error: String(ev.data.message ?? 'error') }); }
       else if (ev.event === 'done') {
+        flushDelta();
         patch(botId, {
           text: String(ev.data.text ?? ''),
           mode: ev.data.mode as Msg['mode'],
@@ -214,6 +236,7 @@ export async function askAssistant(question: string): Promise<boolean> {
         if (r.done) {
           buf += decoder.decode();
           if (buf.trim()) dispatchBlock(buf);
+          flushDelta();
           break;
         }
         buf += decoder.decode(r.value, { stream: true });
@@ -225,6 +248,7 @@ export async function askAssistant(question: string): Promise<boolean> {
         }
       }
     } finally {
+      flushDelta();
       await reader.cancel().catch(() => undefined);
     }
     useAssistant.getState().patch(botId, { streaming: false });
@@ -286,10 +310,30 @@ export function AssistantButton() {
 export function AssistantDrawer() {
   const open = useApp((s) => s.assistantOpen);
   const atHome = useApp((s) => s.atHome);
-  const serverOnline = useApp((s) => s.serverOnline);
   const projectId = useApp((s) => s.project.id);
-  const projectLoading = useApp((s) => s.projectLoading !== null);
   const helpOpen = useHelp((s) => s.open);
+
+  useEffect(() => {
+    useAssistant.getState().selectProject(projectId);
+  }, [projectId]);
+
+  useEffect(() => {
+    if (open && helpOpen) useApp.getState().setAssistantOpen(false);
+  }, [helpOpen, open]);
+
+  useEffect(() => {
+    if (atHome) controller?.abort();
+  }, [atHome]);
+
+  useEffect(() => () => { controller?.abort(); }, []);
+
+  if (!open || atHome) return null;
+  return <AssistantDrawerBody projectId={projectId} />;
+}
+
+function AssistantDrawerBody({ projectId }: { projectId: string }) {
+  const serverOnline = useApp((s) => s.serverOnline);
+  const projectLoading = useApp((s) => s.projectLoading !== null);
   const { t } = useI18n();
   const a = useAssistant();
   const [input, setInput] = useState('');
@@ -298,30 +342,18 @@ export function AssistantDrawer() {
   const waiting = projectLoading || a.statusLoading;
 
   useEffect(() => {
-    useAssistant.getState().selectProject(projectId);
     setInput('');
   }, [projectId]);
 
   useEffect(() => {
-    if (open && !atHome) void useAssistant.getState().refreshStatus();
-  }, [open, atHome, serverOnline]);
-
-  useEffect(() => {
-    if (open && helpOpen) useApp.getState().setAssistantOpen(false);
-  }, [helpOpen, open]);
+    void useAssistant.getState().refreshStatus();
+  }, [serverOnline]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [a.messages]);
 
   useEffect(() => {
-    if (atHome) controller?.abort();
-  }, [atHome]);
-
-  useEffect(() => () => { controller?.abort(); }, []);
-
-  useEffect(() => {
-    if (!open || atHome) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
@@ -331,9 +363,7 @@ export function AssistantDrawer() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, atHome]);
-
-  if (!open || atHome) return null;
+  }, []);
 
   const st = a.status;
   const connection = a.connection;
@@ -400,7 +430,7 @@ export function AssistantDrawer() {
   );
 }
 
-function MessageView({ m }: { m: Msg }) {
+const MessageView = memo(function MessageView({ m }: { m: Msg }) {
   const { t } = useI18n();
   const numbered = useMemo(() => numberCitations(m.text, m.streaming ? undefined : m.citations ?? []), [m.text, m.citations, m.streaming]);
   const targets = m.streaming || m.error ? [] : assistantScreenTargets(numbered.order);
@@ -432,7 +462,7 @@ function MessageView({ m }: { m: Msg }) {
       {!m.streaming && !!m.invalid?.length && <div className="hint" style={{ fontSize: 11 }}>{t('shell.assistant.invalidCitations', { n: m.invalid.length })}</div>}
     </div>
   );
-}
+});
 
 function comparableBaseUrl(value: string): string {
   const text = value.trim();

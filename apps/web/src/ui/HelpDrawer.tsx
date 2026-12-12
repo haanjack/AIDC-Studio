@@ -74,23 +74,7 @@ export function HelpButton() {
 }
 
 export function HelpDrawer({ page }: { page: PageId }) {
-  const s = useHelp();
-  const atHome = useApp((state) => state.atHome);
-  const { t, locale } = useI18n();
-  const [manualPosition, setManualPosition] = useState<ManualPosition>({ section: 'workflow', step: 0 });
-  const [tutorialStep, setTutorialStep] = useState(0);
-  useEffect(() => {
-    if (!s.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        e.stopPropagation();
-        useHelp.getState().close();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [s.open]);
+  const open = useHelp((state) => state.open);
   // r4 stream D: Shift+/ (?) toggles the drawer (shortcut sheet on the page topic); inner scopes that handle the key win
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -101,18 +85,37 @@ export function HelpDrawer({ page }: { page: PageId }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  if (!open) return null;
+  return <HelpDrawerBody page={page} />;
+}
+
+function HelpDrawerBody({ page }: { page: PageId }) {
+  const s = useHelp();
+  const atHome = useApp((state) => state.atHome);
+  const { t, locale } = useI18n();
+  const [manualPosition, setManualPosition] = useState<ManualPosition>({ section: 'workflow', step: 0 });
+  const [tutorialStep, setTutorialStep] = useState(0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        useHelp.getState().close();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   // Opening the drawer takes focus into it (whatever opened it: button or shortcut), so its tabs and text are reachable
   // at once; closing it hands the focus back to its button, including when it is closed by a pointer.
   const drawer = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!s.open) return;
     drawer.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     return () => {
       const nextFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => setTimeout(fn, 0);
       nextFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('[data-help-button]')?.focus(); });
     };
-  }, [s.open]);
-  if (!s.open) return null;
+  }, []);
   // The page help describes the workspace page on screen, and the start screen is not one: there the tab waits for a
   // workspace, and a drawer that was opened on it shows the manual instead.
   const tab = atHome && s.tab === 'page' ? 'manual' : s.tab;

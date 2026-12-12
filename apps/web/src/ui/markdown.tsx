@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
 import { useT } from '../i18n/index.ts';
 
 /**
@@ -32,7 +32,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
 
 const splitRow = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
-export function Markdown({ source }: { source: string }) {
+export const Markdown = memo(function Markdown({ source }: { source: string }) {
   const t = useT();
   const lines = source.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -99,4 +99,4 @@ export function Markdown({ source }: { source: string }) {
     blocks.push(<p key={key++}>{para.map((p, j) => <Fragment key={j}>{j > 0 && ' '}{inline(p, `p${key}-${j}`)}</Fragment>)}</p>);
   }
   return <div className="md">{blocks}</div>;
-}
+});
