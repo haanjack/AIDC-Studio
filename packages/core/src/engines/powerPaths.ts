@@ -26,6 +26,7 @@
 //   no side alive / single-corded rack on a dead side → dropped.
 //   Overloaded runs are flagged, not tripped (no cascading).
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog, type CatalogIndex } from '../catalog/registry.ts';
 import { footprintRect } from '../model/geometry.ts';
 import { buildBusways, rowGroupsFromEquipment } from '../layout/rows.ts';
 import type {
@@ -382,7 +383,7 @@ function hallRooms(project: Project, hall: Hall, axis: 'x' | 'y', perp: number[]
   return [mk('A'), mk('B')];
 }
 
-const planeCache = new WeakMap<Project, WeakMap<object, PowerPlane>>();
+const planeCache = new WeakMap<Project, WeakMap<object, { catalog: CatalogIndex; plane: PowerPlane }>>();
 const NO_ANALYSIS = {};
 
 /** Build (and memoise per project/analysis object) the A/B power-plane model. */
@@ -430,24 +431,33 @@ export interface PowerPlaneInput {
 }
 
 export function buildPowerPlane(project: Project, analysis?: PowerPlaneInput | null): PowerPlane {
+  const catalog = resolveCatalog(project);
   const key = analysis?.network ?? NO_ANALYSIS;
   let inner = planeCache.get(project);
   const hit = inner?.get(key);
-  if (hit) return hit;
-  const plane = buildPowerPlaneUncached(project, analysis ?? undefined);
+  if (hit && hit.catalog === catalog) {
+    const sizedRooms = analysis?.power?.rooms;
+    return sizedRooms && sizedRooms.length && hit.plane.rooms !== sizedRooms
+      ? { ...hit.plane, rooms: sizedRooms }
+      : hit.plane;
+  }
+  const plane = withCatalog(catalog, () => buildPowerPlaneUncached(project, analysis ?? undefined));
   if (!inner) {
     inner = new WeakMap();
     planeCache.set(project, inner);
   }
-  inner.set(key, plane);
-  return plane;
+  inner.set(key, { catalog, plane });
+  const sizedRooms = analysis?.power?.rooms;
+  return sizedRooms && sizedRooms.length && plane.rooms !== sizedRooms
+    ? { ...plane, rooms: sizedRooms }
+    : plane;
 }
 
 function buildPowerPlaneUncached(project: Project, analysis?: PowerPlaneInput): PowerPlane {
   const rule = continuousLimitRule(project);
   const pd = project.power;
-  const voltageV = pd.distributionVoltageV;
-  const pf = pd.powerFactor;
+  const voltageV = pd.distributionVoltageV > 0 ? pd.distributionVoltageV : 415;
+  const pf = pd.powerFactor > 0 ? pd.powerFactor : 0.95;
   const switchKW = new Map((analysis?.network?.rackLoads ?? []).map((r) => [r.rackId, r.kw]));
   const eqById = new Map(project.equipment.map((e) => [e.id, e]));
   const busways = resolveBusways(project);
@@ -606,6 +616,8 @@ interface EvalInput {
   failed: Set<string>;
   /** UPS output sides running on static bypass (energized, unprotected) */
   bypassSides: Set<'A' | 'B'>;
+  /** Busway circuits fed by a block-redundant / DR UPS running on static bypass */
+  bypassCircuits?: Set<string>;
   /** racks shed by the generator load-shedding rule */
   shed: Set<string>;
   loadFactor: number;
@@ -662,9 +674,9 @@ function rackOutcome(r: PowerPlaneRack, inp: EvalInput): PowerRackOutcome {
     state = 'dropped';
     reason = 'both feeds lost';
   }
-  if (state !== 'dropped' && inp.bypassSides.size) {
+  if (state !== 'dropped' && (inp.bypassSides.size || inp.bypassCircuits?.size)) {
     const sides = [kwA > 0 ? 'A' : null, kwB > 0 ? 'B' : null].filter(Boolean) as ('A' | 'B')[];
-    const onBypass = sides.filter((x) => inp.bypassSides.has(x));
+    const onBypass = sides.filter((x) => inp.bypassSides.has(x) || !!(inp.bypassCircuits && r.circuits[x] && inp.bypassCircuits.has(r.circuits[x]!)));
     if (sides.length && onBypass.length === sides.length) {
       if (state === 'normal' || state === 'single-path') state = 'on-bypass';
       reason = 'fed only through a UPS on static bypass (unprotected)';
@@ -777,6 +789,10 @@ export interface PowerScenarioReport extends PowerScenarioResult {
 }
 
 export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysis, scenario: PowerScenario): PowerScenarioReport {
+  return withCatalog(resolveCatalog(project), () => evaluatePowerScenarioInner(project, analysis, scenario));
+}
+
+function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis, scenario: PowerScenario): PowerScenarioReport {
   const plane = buildPowerPlane(project, analysis);
   const pd = project.power;
   const pa = analysis.power;
@@ -786,6 +802,7 @@ export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysi
   const failed = new Set<string>();
   const failedIds: string[] = [];
   const bypassSides = new Set<'A' | 'B'>();
+  const bypassCircuits = new Set<string>();
   const shed = new Set<string>();
   const upsState = new Map<string, { alive: number; state: PowerElementResult['state'] }>();
   let genFailed = 0;
@@ -854,7 +871,9 @@ export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysi
         upsState.set(target.id, { alive, state: 'on-bypass' });
         const s = sideOfSystem(target);
         if (s) bypassSides.add(s);
-        notes.push(`${target.id}: ${round1(L)} kW > ${round1(cap)} kW on ${alive} modules${reserve ? ` and > reserve ${round1(reserveCap)} kW` : ''} → static bypass: side ${s ?? '?'} stays energized but unprotected; dual-corded loads do not shift away from an overloaded UPS.`);
+        else for (const [cid, bid] of blockOf) if (bid === target.id) bypassCircuits.add(cid);
+        const label = s ? `side ${s}` : `block ${target.id}`;
+        notes.push(`${target.id}: ${round1(L)} kW > ${round1(cap)} kW on ${alive} modules${reserve ? ` and > reserve ${round1(reserveCap)} kW` : ''} → static bypass: ${label} stays energized but unprotected; dual-corded loads do not shift away from an overloaded UPS.`);
       }
     }
   }
@@ -912,13 +931,13 @@ export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysi
     }
   }
 
-  const ev = evalRacks(plane, { failed, bypassSides, shed, loadFactor: lf });
+  const ev = evalRacks(plane, { failed, bypassSides, bypassCircuits, shed, loadFactor: lf });
 
   // paths
   const warnFrac = rule.warnAt / rule.continuousLimit;
   const paths = plane.circuits.map((c) => {
     const kw = failed.has(c.id) ? 0 : ev.circuitKW.get(c.id) ?? 0;
-    const loading = kw / c.limitKW;
+    const loading = c.limitKW > 0 ? kw / c.limitKW : 0;
     return { id: c.id, loadingPct: loading * 100, overloaded: loading > 1 + 1e-9, kw, warn: loading > warnFrac + 1e-9 };
   });
 
@@ -953,7 +972,9 @@ export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysi
   }
   const genCap = Math.max(0, pa.generators.units - genFailed) * pa.generators.unitKW * GEN_DERATE;
   const genLoad = onGenerators ? Math.min(facilityKW, genCap > 0 ? facilityKW : 0) : 0;
-  const gensetMarginPct = scenario.kind === 'utility-loss' || scenario.kind === 'generator-failure' ? (genCap > 0 ? (genCap / facilityAtLf - 1) * 100 : -100) : undefined;
+  const gensetMarginPct = scenario.kind === 'utility-loss' || scenario.kind === 'generator-failure'
+    ? (genCap > 0 && facilityAtLf > EPS ? (genCap / facilityAtLf - 1) * 100 : facilityAtLf <= EPS ? 100 : -100)
+    : undefined;
   elements.push({
     id: 'gen', kind: 'generator', label: `Generators · ${Math.max(0, pa.generators.units - genFailed)}/${pa.generators.units} × ${pa.generators.unitKW} kW`,
     loadKW: genLoad, capacityKW: genCap, loadingPct: genCap > 0 ? (genLoad / genCap) * 100 : undefined,
@@ -969,10 +990,10 @@ export function evaluatePowerScenario(project: Project, analysis: ProjectAnalysi
     const remaining = feeds.filter((g) => !(utilityLost.includes(g.id) || scenario.kind === 'generator-failure')).reduce((s, g) => s + g.capacityMVA, 0);
     const share = remaining > 0 && !lost ? (requiredMVA * f.capacityMVA) / remaining : 0;
     const capacityKW = f.capacityMVA * 1000 * SITE_PF;
-    elements.push({ id: `util-${f.id}`, kind: 'utility', label: `${f.name} · ${f.capacityMVA} MVA`, loadKW: onGenerators ? 0 : share * 1000 * SITE_PF, capacityKW, loadingPct: onGenerators || lost ? (lost ? undefined : 0) : (share / f.capacityMVA) * 100, overloaded: false, state: lost ? 'lost' : onGenerators ? 'standby' : 'carrying' });
+    elements.push({ id: `util-${f.id}`, kind: 'utility', label: `${f.name} · ${f.capacityMVA} MVA`, loadKW: onGenerators ? 0 : share * 1000 * SITE_PF, capacityKW, loadingPct: onGenerators || lost ? (lost ? undefined : 0) : f.capacityMVA > 0 ? (share / f.capacityMVA) * 100 : 0, overloaded: false, state: lost ? 'lost' : onGenerators ? 'standby' : 'carrying' });
   }
   const remainingMVA = feeds.filter((g) => !(utilityLost.includes(g.id) || scenario.kind === 'generator-failure')).reduce((s, g) => s + g.capacityMVA, 0);
-  if (remainingMVA > 0) utilityMarginPct = (remainingMVA / requiredMVA - 1) * 100;
+  if (remainingMVA > 0 && requiredMVA > EPS) utilityMarginPct = (remainingMVA / requiredMVA - 1) * 100;
 
   // summary
   const gpusById = new Map(plane.racks.map((r) => [r.id, r.gpus]));
@@ -1273,6 +1294,10 @@ export interface PowerN1Sweep {
 
 /** N-1 sweep (r2-platform.md §1.5): every single busway circuit, row-side distribution, UPS module, genset and utility feed. */
 export function sweepPowerN1(project: Project, analysis: ProjectAnalysis, loadFactor = 1): PowerN1Sweep {
+  return withCatalog(resolveCatalog(project), () => sweepPowerN1Inner(project, analysis, loadFactor));
+}
+
+function sweepPowerN1Inner(project: Project, analysis: ProjectAnalysis, loadFactor = 1): PowerN1Sweep {
   const plane = buildPowerPlane(project, analysis);
   const base = evaluatePowerScenario(project, analysis, { kind: 'normal', loadFactor });
   const rows = new Map<string, PowerN1Row>();

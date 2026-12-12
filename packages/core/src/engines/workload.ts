@@ -132,7 +132,7 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const rack = env.gpuRack;
   const c = rack?.compute;
   const t = w.training;
-  if (!rack || !c || c.gpus <= 0) return empty(w, 'GPU 랙이 배치되지 않아 학습 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack is placed — the training simulation cannot run.');
+  if (!rack || !c || c.gpus <= 0 || !rack.power) return empty(w, 'GPU 랙(전력 사양 포함)이 배치되지 않아 학습 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack with power specifications is placed — the training simulation cannot run.');
   if (!t) return empty(w, '학습 파라미터(training)가 정의되지 않았습니다.', 'Training parameters are not defined.');
   // training memory (workload/training.ts) is estimated BEFORE any early return so the validator and the panel always see it;
   // a floor that does not fit (one sequence, full recompute, ZeRO-3) is a hard stop — no schedule can rescue it
@@ -171,9 +171,9 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   if (trainingCalibration && w.calibration?.tflopsPerGpu) note(`벤치마크 보정: 유효 ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s/GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`, `Benchmark calibration: effective ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s per GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`);
   const layersPerStage = w.model.layers / t.pp;
   const tpBps = t.tp <= c.scaleUp.domainSize ? scaleUpBps : soBps;
-  const tpTime = t.tp > 1 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * (2 * (t.tp - 1)) / t.tp) / tpBps : 0;
+  const tpTime = t.tp > 1 && tpBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * (2 * (t.tp - 1)) / t.tp) / tpBps : 0;
   const ppBps = tpp <= c.scaleUp.domainSize ? scaleUpBps : soBps;
-  const ppTime = t.pp > 1 ? ((t.pp - 1) * 2 * micro * w.model.seqLen * w.model.hiddenSize * 16) / t.tp / ppBps : 0;
+  const ppTime = t.pp > 1 && ppBps > 0 ? ((t.pp - 1) * 2 * micro * w.model.seqLen * w.model.hiddenSize * 16) / t.tp / ppBps : 0;
   const dpRaw = dp > 1 && soBps > 0 ? ((2 * (dp - 1)) / dp) * ((nTotal / tpp) * 16) / soBps : 0;
   const dpTime = dpRaw * 0.4;
   const epTime = t.ep > 1 && soBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * ((t.ep - 1) / t.ep) * 0.5) / soBps : 0;
@@ -199,14 +199,14 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   if (tpp > c.scaleUp.domainSize) note(`TP×PP=${tpp}가 scale-up 도메인을 넘어 파이프라인 통신이 scale-out을 사용합니다.`, `TP×PP=${tpp} exceeds the scale-up domain — pipeline traffic uses the scale-out network.`);
 
   // reliability
-  const mtbfS = (t.mtbfHoursPerGpu / gpus) * 3600;
+  const mtbfS = t.mtbfHoursPerGpu > 0 ? (t.mtbfHoursPerGpu / gpus) * 3600 : Infinity;
   const tau = Math.max(60, t.checkpointEveryMin * 60);
   const delta = t.checkpointDurationS;
   const restart = 900;
-  const ckptFrac = delta / tau;
-  const failFrac = (tau / 2 + delta + restart) / mtbfS;
+  const ckptFrac = clamp(delta / tau, 0, 1);
+  const failFrac = Number.isFinite(mtbfS) ? (tau / 2 + delta + restart) / mtbfS : 0;
   const goodput = clamp(1 - ckptFrac - failFrac, 0.05, 1);
-  const daly = Math.sqrt(2 * delta * mtbfS);
+  const daly = Number.isFinite(mtbfS) ? Math.sqrt(2 * delta * mtbfS) : tau;
   note(`클러스터 MTBF ≈ ${(mtbfS / 3600).toFixed(1)} h, 체크포인트 ${Math.round(tau / 60)}분 주기 (Young/Daly 최적 ≈ ${Math.round(daly / 60)}분).`, `Cluster MTBF ≈ ${(mtbfS / 3600).toFixed(1)} h, checkpoint every ${Math.round(tau / 60)} min (Young/Daly optimum ≈ ${Math.round(daly / 60)} min).`);
   const timeToTrainDays = (t.tokensB * 1e9) / (tokensPerSec * goodput) / 86400;
 
@@ -242,7 +242,7 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const floorKW = racks * np.nameplateKW * 0.9 + netShare;
   const steadyEff = env.powerSmoothing === 'rack-level' ? Math.max(steady, floorKW) : steady;
   const idleEff = env.powerSmoothing === 'rack-level' ? floorKW : racks * idle + netShare;
-  const downFrac = restart / mtbfS;
+  const downFrac = Number.isFinite(mtbfS) ? clamp(restart / mtbfS, 0, Math.max(0, 1 - ckptFrac)) : 0;
   const avgPowerKW = steadyEff * (1 - ckptFrac - downFrac) + idleEff * (ckptFrac + downFrac);
   const peakPowerKW = Math.max(...trace.map((p) => p.powerKW));
   const hours = 24 * w.durationDays;
@@ -296,7 +296,7 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   const rack = env.gpuRack;
   const c = rack?.compute;
   const inf = w.inference;
-  if (!rack || !c || c.gpus <= 0) return empty(w, 'GPU 랙이 배치되지 않아 추론 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack is placed — the inference simulation cannot run.');
+  if (!rack || !c || c.gpus <= 0 || !rack.power) return empty(w, 'GPU 랙(전력 사양 포함)이 배치되지 않아 추론 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack with power specifications is placed — the inference simulation cannot run.');
   if (!inf) return empty(w, '추론 파라미터(inference)가 정의되지 않았습니다.', 'Inference parameters are not defined.');
   if (!inferenceInputValid(inf)) return empty(w, '요청률과 지연 목표는 양수, 입력·출력 토큰 수는 양의 정수여야 합니다.', 'Request rate and latency targets must be positive. Input and output token counts must be positive integers.');
   const prompt = inferencePromptTokens(inf);
@@ -398,6 +398,13 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   const kCompute = (2 * nActive) / (decodeFlopsEff * 0.5);
   const weightRead = (b: number) => Math.min(weightsGB, activeGB * (1 + 0.1 * Math.log2(1 + b)));
   const tpot = (b: number) => weightRead(b) / decodeMbw + b * (kvSeqGB / decodeMbw + kCompute + decodeCommSPerToken);
+  if (!Number.isFinite(tpot(1)) || !Number.isFinite(prefillCommSPerToken)) {
+    return empty(
+      w,
+      '병렬 토폴로지가 scale-up 도메인을 초과하지만 이 랙에는 scale-out 대역폭이 없어 추론을 수행할 수 없습니다.',
+      'Parallel topology exceeds the scale-up domain, and this rack has no scale-out bandwidth to run inference.',
+    );
+  }
   const decodeMemory = memoryPlans.find((plan) => plan.stage === 'decode' || plan.stage === 'aggregated')!;
   const decodeFreeGBPerGpu = Math.max(0, decodeMemory.usableHbmGB - decodeMemory.weightGBPerGpu);
   const bMem = Math.max(1, Math.floor(decodeFreeGBPerGpu / Math.max(1e-9, decodeMemory.kvGBPerGpu)));

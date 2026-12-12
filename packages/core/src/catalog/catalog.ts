@@ -422,7 +422,7 @@ export const CABLE_TYPES: CableType[] = [...BUILTIN_CABLE_TYPES, ...EXTRA_CABLE_
 // ───────────── lookups (read the ACTIVE registry index; default = builtin) ─────────────
 
 export function getCatalogItem(id: string): CatalogItem {
-  const item = getActiveCatalog().items.get(id);
+  const item = findCatalogItem(id);
   if (!item) throw new Error(`Unknown catalog item: ${id}`);
   return item;
 }
@@ -468,7 +468,8 @@ export function interpCurve(curve: [number, number][] | undefined, x: number, fa
     const [x1, y1] = curve[i];
     if (x <= x1) {
       const [x0, y0] = curve[i - 1];
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+      const dx = x1 - x0;
+      return dx > 0 ? y0 + ((y1 - y0) * (x - x0)) / dx : y1;
     }
   }
   return curve[curve.length - 1][1];

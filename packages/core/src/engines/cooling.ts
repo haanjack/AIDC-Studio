@@ -266,7 +266,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     liquidHeatKW: liquidKW,
     airHeatKW: airKW,
     cdus: { units: cduUnits, unitKW: cduDesign?.capacity?.coolingKW ?? 0, requiredKW: liquidKW, tcsFlowLpm },
-    crahs: { units: Math.max(crahRequired, perHall.reduce((s, h) => s + h.crahsPlaced, 0)), unitKW: crahUnitKW, requiredKW: airKW, airflowM3s: installedFlow, requiredAirflowM3s: requiredAirflow },
+    crahs: { units: crahInstalled, unitKW: crahUnitKW, requiredKW: airKW, airflowM3s: installedFlow, requiredAirflowM3s: requiredAirflow },
     chillers: { units: chillers.units, unitKW: chiller?.capacity?.coolingKW ?? 0, requiredKW: chillerLoad },
     fwsFlowLpm: fwsKgS * 60,
     pumpKW,

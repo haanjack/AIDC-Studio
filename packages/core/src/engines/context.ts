@@ -121,13 +121,18 @@ export function isFeedAKey(i: number): 'A' | 'B' {
 
 // ───────────── dates (UTC, calendar days) ─────────────
 
+const FALLBACK_ISO_MS = Date.UTC(2026, 0, 1);
+
 export function parseISO(d: string): number {
-  const [y, m, dd] = d.split('-').map(Number);
-  return Date.UTC(y, (m ?? 1) - 1, dd ?? 1);
+  if (typeof d !== 'string') return FALLBACK_ISO_MS;
+  const parts = d.split('-').map(Number);
+  if (parts.length < 2 || parts.some((n) => !Number.isFinite(n))) return FALLBACK_ISO_MS;
+  const ms = Date.UTC(parts[0], (parts[1] ?? 1) - 1, parts[2] ?? 1);
+  return Number.isFinite(ms) ? ms : FALLBACK_ISO_MS;
 }
 
 export function toISO(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+  return new Date(Number.isFinite(ms) ? ms : FALLBACK_ISO_MS).toISOString().slice(0, 10);
 }
 
 export function addDays(iso: string, days: number): string {

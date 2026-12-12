@@ -198,7 +198,10 @@ export function interpBackupS(curve: readonly { kw: number; s: number }[], kwPer
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const c = pts[i];
-    if (kwPerShelf <= c.kw + 1e-9) return a.s + ((kwPerShelf - a.kw) * (c.s - a.s)) / (c.kw - a.kw);
+    if (kwPerShelf <= c.kw + 1e-9) {
+      const dx = c.kw - a.kw;
+      return dx > 0 ? a.s + ((kwPerShelf - a.kw) * (c.s - a.s)) / dx : c.s;
+    }
   }
   return 0;
 }

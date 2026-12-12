@@ -152,8 +152,19 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
     if(typeof c.meta?.suFabricId==='string')c.meta.suFabricId=unitIds.get(c.meta.suFabricId)??`${c.meta.suFabricId}-${id}`;
     if (c.podId) c.podId = suffix(podMap, c.podId);
     if (c.rowId) c.rowId = suffix(rowMap, c.rowId);
+    if (typeof c.meta?.coolingZone === 'string') c.meta.coolingZone = `${c.meta.coolingZone}-${id}`;
     return c;
   });
+  for (const c of newEq) {
+    if (typeof c.meta?.pods === 'string') {
+      c.meta.pods = c.meta.pods
+        .split(',')
+        .map((tok) => tok.trim())
+        .filter(Boolean)
+        .map((tok) => suffix(podMap, tok)!)
+        .join(',');
+    }
+  }
   out.equipment = [...project.equipment, ...newEq];
   if (hall.tcsRouting) {
     hall.tcsRouting.rackCdus = Object.fromEntries(Object.entries(hall.tcsRouting.rackCdus ?? {}).flatMap(([rack, cdu]) =>

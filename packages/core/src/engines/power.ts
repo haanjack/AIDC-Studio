@@ -88,12 +88,14 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   // the power plane (circuits per row side) shared with analyzeProject's paths, the scenario evaluator and the 3D overlay
   const plane = buildPowerPlane(project, { network: net.analysis });
 
+  const pf = pd.powerFactor > 0 ? pd.powerFactor : 0.95;
+  const distV = pd.distributionVoltageV > 0 ? pd.distributionVoltageV : 415;
   const upsUnitKVA = ups?.capacity?.powerKVA ?? 1000;
-  const upsRequiredKVA = criticalKW / pd.powerFactor;
+  const upsRequiredKVA = criticalKW / pf;
   let upsUnits = unitsFor(upsRequiredKVA, upsUnitKVA, pd.upsRedundancy);
   const blockRedundant = pd.upsRedundancy === 'block-redundant' || pd.upsRedundancy === 'DR';
   const upsSizing = blockRedundant && upsUnits.n > 0
-    ? sizeUpsBlocks(plane, { baseModules: upsUnits.n, moduleKVA: upsUnitKVA, powerFactor: pd.powerFactor, diversity: pd.diversityFactor, critMechKW: criticalMech, override: pd.upsBlocks })
+    ? sizeUpsBlocks(plane, { baseModules: upsUnits.n, moduleKVA: upsUnitKVA, powerFactor: pf, diversity: pd.diversityFactor, critMechKW: criticalMech, override: pd.upsBlocks })
     : undefined;
   if (upsSizing) upsUnits = { n: upsUnits.n, units: upsSizing.modules };
   const genUnitKW = gen?.capacity?.powerKW ?? 2500;
@@ -105,7 +107,7 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
 
   // busway / RPP circuits per pod, counted from the plane (see header)
   const rule = plane.rule;
-  const catalogRatedKW = (Math.sqrt(3) * pd.distributionVoltageV * (rpp?.capacity?.currentA ?? 800) * pd.powerFactor) / 1000;
+  const catalogRatedKW = (Math.sqrt(3) * distV * (rpp?.capacity?.currentA ?? 800) * pf) / 1000;
   const rppRatedKW = plane.circuits.length ? Math.max(...plane.circuits.map((c) => c.ratedKW)) : catalogRatedKW;
   const switchKWByRack = new Map((net.analysis.rackLoads ?? []).map((r) => [r.rackId, r.kw]));
   const planeKW = new Map(plane.racks.map((r) => [r.id, r.kw]));
@@ -117,7 +119,7 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
     if (pod === undefined) continue;
     const e = circuitsByPod.get(pod) ?? { A: 0, B: 0, worst: 0 };
     e[c.side] += 1;
-    e.worst = Math.max(e.worst, c.rackIds.reduce((s, id) => s + (planeKW.get(id) ?? 0), 0) / c.ratedKW);
+    e.worst = Math.max(e.worst, c.ratedKW > 0 ? c.rackIds.reduce((s, id) => s + (planeKW.get(id) ?? 0), 0) / c.ratedKW : 0);
     circuitsByPod.set(pod, e);
   }
   const fed = new Set(plane.racks.filter((r) => r.circuits.A || r.circuits.B).map((r) => r.id));
@@ -128,10 +130,10 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
     if (kw <= 0) continue;
     const onPlane = circuitsByPod.get(pod);
     const unfedKW = items.filter((p) => !fed.has(p.e.id)).reduce((s, p) => s + rackKWOf(p), 0);
-    const fallbackRuns = unfedKW > 1e-9 ? Math.ceil(unfedKW / (catalogRatedKW * rule.continuousLimit) - 1e-9) : 0;
+    const fallbackRuns = unfedKW > 1e-9 && catalogRatedKW * rule.continuousLimit > 1e-9 ? Math.ceil(unfedKW / (catalogRatedKW * rule.continuousLimit) - 1e-9) : 0;
     const runs = Math.max(onPlane?.A ?? 0, onPlane?.B ?? 0) + fallbackRuns;
     if (runs <= 0) continue;
-    const loading = Math.max(onPlane?.worst ?? 0, fallbackRuns ? unfedKW / (fallbackRuns * catalogRatedKW) : 0);
+    const loading = Math.max(onPlane?.worst ?? 0, fallbackRuns && catalogRatedKW > 1e-9 ? unfedKW / (fallbackRuns * catalogRatedKW) : 0);
     rppPerPod.push({ podId: pod, kwPerPath: kw, runsPerPath: runs, loading });
   }
   const rppUnits = rppPerPod.reduce((s, r) => s + r.runsPerPath * 2, 0);

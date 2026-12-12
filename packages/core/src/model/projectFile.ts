@@ -31,6 +31,10 @@ export function validateProjectFile(value: unknown): ProjectFileCheck {
   if (typeof project.network.scaleOut.fabric !== 'string') return { field: 'network.scaleOut.fabric' };
   if (project.network.scaleOut.closWiring !== undefined && !validClosWiring(project.network.scaleOut.closWiring)) return {field: 'network.scaleOut.closWiring'};
   if (!isRecordList(project.schedule.waves)) return { field: 'schedule.waves' };
+  if (typeof project.schedule.projectStart === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(project.schedule.projectStart)) return { field: 'schedule.projectStart' };
+  if (project.power.powerFactor !== undefined && !(Number.isFinite(project.power.powerFactor) && project.power.powerFactor > 0 && project.power.powerFactor <= 1)) return { field: 'power.powerFactor' };
+  if (project.power.distributionVoltageV !== undefined && !(Number.isFinite(project.power.distributionVoltageV) && project.power.distributionVoltageV > 0)) return { field: 'power.distributionVoltageV' };
+  if (project.halls.length === 0) return { field: 'halls' };
   for (const [index, hall] of project.halls.entries()) {
     if (typeof hall.id !== 'string' || typeof hall.name !== 'string' || !isRecord(hall.origin)
       || ![hall.origin.x, hall.origin.y].every(Number.isFinite)

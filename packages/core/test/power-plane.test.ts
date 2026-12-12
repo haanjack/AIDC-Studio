@@ -1,8 +1,8 @@
 // Stream T3 — power plane (paths, contingency scenarios, N-1 sweep) and Max-Q (r2-platform.md §1, DECISIONS-v2-2 §C).
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeMaxQ, analyzePowerPaths, analyzeProject, buildPowerPlane, continuousLimitRule, createNvidiaReferenceProject, evaluatePowerScenario,
-  maxqModel, sweepPowerN1, type Project,
+  analyzeMaxQ, analyzePowerPaths, analyzeProject, buildPowerPlane, continuousLimitRule, createNvidiaReferenceProject, duplicateHall, evaluatePowerScenario,
+  getCatalogItem, interpCurve, maxqModel, sweepPowerN1, validateProjectFile, type Project,
 } from '../src/index.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -373,5 +373,30 @@ describe('Max-Q (worked example, MaxLPS)', () => {
     expect(blog.allocationKWPerRack).toBe(136);
     expect(blog.staticMaxQ).toMatchObject({ settingKW: 101, maxpKW: 136, racks: Math.floor((96 * 136) / 101) });
     expect(blog.staticMaxQ!.gainPct).toBeCloseTo((136 / 101 - 1) * 100, 9);
+  });
+
+  it('tracks block-redundant UPS static-bypass impact, guards curves/aliases/hall duplication/validation', () => {
+    const br = clone(project);
+    br.power.upsRedundancy = 'block-redundant';
+    br.power.upsBlocks = { activeBlocks: 2, blockModules: 1 };
+    const bra = analyzeProject(br);
+    const bypass = evaluatePowerScenario(br, bra, { kind: 'ups-module-failure', count: 2, loadFactor: 1 });
+    expect(bypass.elements.some((e) => e.kind === 'ups' && e.state === 'on-bypass')).toBe(true);
+    expect(bypass.racks.some((r) => r.state === 'single-path' || r.state === 'on-bypass')).toBe(true);
+    expect(bypass.notes.join('\n')).not.toContain('side ?');
+
+    expect(Number.isFinite(interpCurve([[20, 100], [20, 120], [30, 150]], 20, 0))).toBe(true);
+    expect(getCatalogItem('amd-helios-mi455x-rack-top').id).toBe('amd-helios-mi455x-2nic');
+
+    const withCduMeta = clone(project);
+    const cdu = withCduMeta.equipment.find((e) => e.catalogId.includes('xdu') || e.catalogId.includes('cdu')) ?? withCduMeta.equipment[0];
+    cdu.meta = { ...(cdu.meta ?? {}), pods: 'pod-01,pod-02', coolingZone: 'zone-a' };
+    const dup = duplicateHall(withCduMeta, withCduMeta.halls[0].id, { withLayout: true });
+    const dupCdu = dup.project.equipment.find((e) => e.hallId === dup.hallId && e.meta?.coolingZone);
+    expect(dupCdu?.meta?.coolingZone).toBe(`zone-a-${dup.hallId}`);
+    expect(String(dupCdu?.meta?.pods)).toContain(`-${dup.hallId}`);
+
+    expect(validateProjectFile({ ...clone(project), halls: [] })).toEqual({ field: 'halls' });
+    expect(validateProjectFile({ ...clone(project), power: { ...project.power, powerFactor: 0 } })).toEqual({ field: 'power.powerFactor' });
   });
 });
