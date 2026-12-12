@@ -38,9 +38,10 @@ async function fileRevision(file: string): Promise<string | undefined> {
 }
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const WIN_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
 export function isValidId(id: string): boolean {
-  return ID_RE.test(id) && !id.includes('..');
+  return ID_RE.test(id) && !id.includes('..') && !WIN_RESERVED_RE.test(id);
 }
 
 export function nextProjectRevision(previous?: string): string {

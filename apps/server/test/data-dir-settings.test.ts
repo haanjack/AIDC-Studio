@@ -113,6 +113,25 @@ describe('GET /api/settings/browse (folder picker)', () => {
     expect(home.statusCode).toBe(200);
     expect(home.json().path).toBe(homedir());
   });
+
+  it('blocks proxied loopback bypass, cross-origin API calls, DNS rebinding hosts, Windows device IDs, and prototype preset names', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/settings/browse', headers: { 'x-forwarded-for': '203.0.113.7' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/data-dir', headers: { forwarded: 'for=203.0.113.7' }, payload: { dataDir: null } })).statusCode).toBe(403);
+
+    const cross = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: '127.0.0.1:8787', origin: 'https://evil.example' } });
+    expect(cross.statusCode).toBe(403);
+    expect(cross.headers['access-control-allow-origin']).toBeUndefined();
+
+    const rebind = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: 'rebind.example' } });
+    expect(rebind.statusCode).toBe(403);
+
+    const devLoopback = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: '127.0.0.1:8787', origin: 'http://localhost:5173' } });
+    expect(devLoopback.statusCode).toBe(200);
+
+    expect((await app.inject({ method: 'GET', url: '/api/projects/CON' })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/projects/nul.1' })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/inferencex/benchmarks?presetId=constructor' })).statusCode).toBe(400);
+  });
 });
 
 describe('readDataDirOverride (paths.ts)', () => {

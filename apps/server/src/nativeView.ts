@@ -48,7 +48,7 @@ async function atomicJson(path: string, value: unknown) {
   await rename(temp, path);
 }
 
-interface OwnedSession { value: NativeViewSession; dir: string; child?: ChildProcess; sequence: number; logs: string; stop?: ReturnType<typeof setTimeout> }
+interface OwnedSession { value: NativeViewSession; dir: string; child?: ChildProcess; sequence: number; logs: string; stop?: ReturnType<typeof setTimeout>; forceKill?: ReturnType<typeof setTimeout> }
 interface TransferPart { path: string; byteLength: number; sha256: string; offset: number }
 interface SceneTransfer extends TransferPart { quality: string; scale: number; backend: string; busy: boolean; expired?: boolean; expiry: ReturnType<typeof setTimeout>; field?: TransferPart }
 const terminal = (value: NativeViewSession) => value.phase === 'closed' || value.phase === 'error';
@@ -66,11 +66,23 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   await rm(root, { recursive: true, force: true }).catch(() => undefined);
   const available = () => !shuttingDown && !!engine && existsSync(engine) && existsSync(join(projectDir, 'fidelity.tscn'));
 
+  const killSession = (session: OwnedSession) => {
+    const child = session.child;
+    if (!child || child.exitCode !== null) return;
+    child.kill();
+    if (!session.forceKill) {
+      session.forceKill = setTimeout(() => {
+        if (child.exitCode === null) child.kill('SIGKILL');
+      }, 3000);
+      session.forceKill.unref();
+    }
+  };
+
   const control = async (session: OwnedSession, kind: 'stale' | 'close') => {
     if (terminal(session.value)) return;
     await atomicJson(join(session.dir, 'control.json'), { schema: 'aidc.native-control/1', sessionId: session.value.id, sequence: ++session.sequence, kind });
     session.value.phase = kind === 'close' ? 'closing' : 'stale';
-    if (kind === 'close' && !session.stop) session.stop = setTimeout(() => session.child?.kill(), 3500);
+    if (kind === 'close' && !session.stop) session.stop = setTimeout(() => killSession(session), 3500);
   };
   const refresh = async (session: OwnedSession) => {
     if (terminal(session.value) || session.value.phase === 'closing') return session.value;
@@ -106,7 +118,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
   const gate = async (req: FastifyRequest, reply: import('fastify').FastifyReply) => {
     if (!localRequest(req)) return reply.code(403).send({ error: 'Native rendering requires the local app on this PC.' });
   };
-  app.get('/api/native-view', { preHandler: gate }, async () => ({ available: available(), reason: available() ? null : 'Godot is not configured on this PC. Set AIDC_GODOT_BIN to the engine executable.', active: [...sessions.values()].filter(s => !terminal(s.value)).map(s => s.value) }));
+  app.get('/api/native-view', { onRequest: gate }, async () => ({ available: available(), reason: available() ? null : 'Godot is not configured on this PC. Set AIDC_GODOT_BIN to the engine executable.', active: [...sessions.values()].filter(s => !terminal(s.value)).map(s => s.value) }));
 
   const launch = async (bytes: Buffer, quality: string, scale: number, backend: string, field?: { bytes: Buffer; sha256: string }) => {
     if (!available()) throw Object.assign(new Error('Godot is not configured on this PC.'), { statusCode: 503 });
@@ -145,17 +157,19 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
       session.child = child;
       const timer = setTimeout(() => { void refresh(session).then(() => {
         if (!terminal(session.value) && session.value.phase !== 'closing' && !session.value.readyAt) {
-          session.value.phase = 'error'; session.value.error = 'Native renderer did not become ready before the startup deadline.'; child.kill();
+          session.value.phase = 'error'; session.value.error = 'Native renderer did not become ready before the startup deadline.'; killSession(session);
         }
       }); }, opts.startupTimeoutMs ?? 120000);
       const append = (data: Buffer) => { session.logs = (session.logs + data.toString()).slice(-8000); };
       child.stdout?.on('data', append); child.stderr?.on('data', append);
       child.once('error', error => {
         session.value.phase = 'error'; session.value.error = error.message; clearTimeout(timer);
+        if (session.stop) clearTimeout(session.stop);
+        if (session.forceKill) clearTimeout(session.forceKill);
         if (child.pid === undefined) void rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
       });
       child.once('exit', code => {
-        clearTimeout(timer); if (session.stop) clearTimeout(session.stop);
+        clearTimeout(timer); if (session.stop) clearTimeout(session.stop); if (session.forceKill) clearTimeout(session.forceKill);
         if (session.value.phase !== 'error') {
           const expected = code === 0 || session.value.phase === 'closing';
           session.value.phase = expected ? 'closed' : 'error';
@@ -167,7 +181,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     } finally { opening = false; }
   };
 
-  app.post<{ Querystring: { quality?: string; scale?: string; backend?: string } }>('/api/native-view/sessions', { preHandler: gate }, async (req, reply) => {
+  app.post<{ Querystring: { quality?: string; scale?: string; backend?: string } }>('/api/native-view/sessions', { onRequest: gate, bodyLimit: NATIVE_SCENE_MAX_BYTES }, async (req, reply) => {
     return reply.code(202).send(await launch(req.body as Buffer, req.query.quality ?? 'normal', Number(req.query.scale ?? '1'), req.query.backend ?? 'forward_plus'));
   });
 
@@ -182,7 +196,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     clearTimeout(upload.expiry); uploads.delete(id); await rm(upload.path, { force: true }).catch(() => undefined);
     if (upload.field) await rm(upload.field.path, { force: true }).catch(() => undefined);
   };
-  app.post<{ Body: { byteLength?: number; sha256?: string; quality?: string; scale?: number; backend?: string; field?: { byteLength?: number; sha256?: string } } }>('/api/native-view/uploads', { preHandler: gate, bodyLimit: 2048 }, async (req, reply) => {
+  app.post<{ Body: { byteLength?: number; sha256?: string; quality?: string; scale?: number; backend?: string; field?: { byteLength?: number; sha256?: string } } }>('/api/native-view/uploads', { onRequest: gate, bodyLimit: 2048 }, async (req, reply) => {
     if (!available()) return reply.code(503).send({ error: 'Godot is not configured on this PC.' });
     if (uploads.size + pendingUploads >= 2) return reply.code(409).send({ error: 'A scene transfer is already in progress.' });
     const { byteLength, sha256, quality = 'normal', scale = 1, backend = 'forward_plus', field } = req.body ?? {};
@@ -225,9 +239,9 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     if (upload.expired) return reply.code(410).send({ error: 'Scene transfer expired.' });
     return { offset: part.offset };
   };
-  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, false));
-  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id/field', { preHandler: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, true));
-  app.post<{ Params: { id: string } }>('/api/native-view/uploads/:id/open', { preHandler: gate }, async (req, reply) => {
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id', { onRequest: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, false));
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/native-view/uploads/:id/field', { onRequest: gate, bodyLimit: 4 * 1024 * 1024 }, (req, reply) => appendPart(req, reply, true));
+  app.post<{ Params: { id: string } }>('/api/native-view/uploads/:id/open', { onRequest: gate }, async (req, reply) => {
     const upload = uploads.get(req.params.id);
     if (!upload) return reply.code(404).send({ error: 'Scene transfer not found.' });
     if (upload.busy || upload.offset !== upload.byteLength || (upload.field && upload.field.offset !== upload.field.byteLength)) return reply.code(409).send({ error: 'Scene/field transfer is incomplete.' });
@@ -241,16 +255,16 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
     } finally { upload.busy = false; await discardUpload(req.params.id, true); }
     return reply.code(202).send(result);
   });
-  app.delete<{ Params: { id: string } }>('/api/native-view/uploads/:id', { preHandler: gate }, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/native-view/uploads/:id', { onRequest: gate }, async (req, reply) => {
     if (uploads.get(req.params.id)?.busy) return reply.code(409).send({ error: 'Scene transfer part is still being written.' });
     await discardUpload(req.params.id); return { cancelled: true };
   });
 
-  app.get<{ Params: { id: string } }>('/api/native-view/sessions/:id', { preHandler: gate }, async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/native-view/sessions/:id', { onRequest: gate }, async (req, reply) => {
     const session = sessions.get(req.params.id);
     return session ? await refresh(session) : reply.code(404).send({ error: 'Native view session not found.' });
   });
-  app.post<{ Params: { id: string }; Body: { kind?: string } }>('/api/native-view/sessions/:id/control', { preHandler: gate }, async (req, reply) => {
+  app.post<{ Params: { id: string }; Body: { kind?: string } }>('/api/native-view/sessions/:id/control', { onRequest: gate }, async (req, reply) => {
     const session = sessions.get(req.params.id);
     if (!session) return reply.code(404).send({ error: 'Native view session not found.' });
     if (req.body?.kind !== 'stale' && req.body?.kind !== 'close') return reply.code(400).send({ error: 'Unknown native control.' });

@@ -42,7 +42,9 @@ export function findChromiumApp(): string | null {
 /** Open the UI after listen: app window when possible (mode '1'), default-browser tab otherwise. Detached: never blocks shutdown. */
 export function openUi(url: string, mode: string): ChildProcess | null {
   const appBin = mode === '1' ? findChromiumApp() : null;
-  if (appBin) return spawn(appBin, [`--app=${url}`, '--window-size=1440,900'], { detached: true, stdio: 'ignore' });
-  const cmd = process.platform === 'win32' ? `start "" ${url}` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`;
-  return spawn(cmd, { detached: true, stdio: 'ignore', shell: true });
+  const child = appBin
+    ? spawn(appBin, [`--app=${url}`, '--window-size=1440,900'], { detached: true, stdio: 'ignore' })
+    : spawn(process.platform === 'win32' ? `start "" ${url}` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`, { detached: true, stdio: 'ignore', shell: true });
+  child.on('error', () => {});
+  return child;
 }

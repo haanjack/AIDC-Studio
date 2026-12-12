@@ -26,7 +26,9 @@ import { writeFileAtomically } from './storage.ts';
 import { acquireMutex } from './versions.ts';
 
 /** used by the storage dialog's folder browser: one directory level, names only (never file names). */
-function isLoopbackClient(req: { ip?: string }): boolean {
+function isLoopbackClient(req: { ip?: string; headers?: Record<string, string | string[] | undefined> }): boolean {
+  const h = req.headers;
+  if (h && (h.forwarded || h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-forwarded-proto'])) return false;
   const ip = String(req.ip ?? '').replace(/^::ffff:/, '').replace(/^::1$/, '127.0.0.1');
   return ip === '127.0.0.1' || ip === '[::1]';
 }

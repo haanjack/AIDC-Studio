@@ -16,7 +16,7 @@ export type ProjectFileCheck = { project: Project } | { field: string };
 export function validateProjectFile(value: unknown): ProjectFileCheck {
   if (!isRecord(value)) return { field: '$' };
   if (value.schemaVersion !== 1) return { field: 'schemaVersion' };
-  if (typeof value.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value.id) || value.id.includes('..')) return { field: 'id' };
+  if (typeof value.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value.id) || value.id.includes('..') || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value.id)) return { field: 'id' };
   if (typeof value.name !== 'string') return { field: 'name' };
   if (value.locale !== undefined && value.locale !== 'en' && value.locale !== 'ko') return { field: 'locale' };
   for (const section of sections) if (!isRecord(value[section])) return { field: section };

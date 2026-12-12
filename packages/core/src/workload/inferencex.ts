@@ -16,7 +16,7 @@ export const INFERENCEX_MODELS: Readonly<Record<string, string>> = {
 };
 
 export function inferenceXModelName(presetId: string | undefined): string | undefined {
-  return presetId ? INFERENCEX_MODELS[presetId] : undefined;
+  return presetId && Object.hasOwn(INFERENCEX_MODELS, presetId) ? INFERENCEX_MODELS[presetId] : undefined;
 }
 
 /** Public `/api/v1/benchmarks` row. Fields remain optional because the upstream schema evolves continuously. */

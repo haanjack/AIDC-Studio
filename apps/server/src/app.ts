@@ -31,6 +31,7 @@ import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts'
 import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
 import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
+import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
 import { registerSettingsRoutes } from './settings.ts';
 import { acquireMutex, registerVersionRoutes } from './versions.ts';
 import { redactUrl, registerLockRoutes } from './locks.ts';
@@ -120,9 +121,44 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   };
   // polish v2 2차: request logs never carry secrets / lock tokens from query strings
   const logger = opts.logger ? { serializers: { req: (r: { method: string; url: string; hostname?: string; ip?: string }) => ({ method: r.method, url: redactUrl(r.url), hostname: r.hostname, remoteAddress: r.ip }) } } : false;
-  const app = Fastify({ logger, bodyLimit: 256 * 1024 * 1024, routerOptions: { maxParamLength: PROJECT_ROUTE_PARAM_LENGTH } });
+  const app = Fastify({ logger, bodyLimit: 32 * 1024 * 1024, requestTimeout: 120_000, routerOptions: { maxParamLength: PROJECT_ROUTE_PARAM_LENGTH } });
   registerLlmAccess(app);
-  await app.register(cors, { origin: true, exposedHeaders: ['content-disposition'] });
+  app.addHook('onRequest', async (req, reply) => {
+    const path = req.url.split('?')[0];
+    if (!path.startsWith('/api/') || path === '/api/chat' || path.startsWith('/api/llm/')) return;
+    const host = req.headers.host;
+    const sharedSecretConfigured = !!process.env.AIDC_SHARED_SECRET;
+    const loopbackClient = isLoopbackHost(req.ip);
+    const tlsProxy = sharedSecretConfigured && loopbackClient && req.headers['x-forwarded-proto'] === 'https';
+    const self = `${tlsProxy ? 'https' : req.protocol}://${host ?? ''}`;
+    if (!host || /[/?#@\s\\]/.test(host) || !URL.canParse(self)) return reply.code(403).send({ error: 'Invalid request host' });
+    const authority = new URL(self);
+    if (loopbackClient && !sharedSecretConfigured) {
+      const loc = endpointLocality(authority.origin);
+      if (loc !== 'loopback' && loc !== 'lan') return reply.code(403).send({ error: 'Invalid request host' });
+    }
+    const origin = req.headers.origin;
+    let originAllowed = true;
+    if (origin) {
+      if (origin === authority.origin) {
+        originAllowed = true;
+      } else {
+        try {
+          const parsed = new URL(origin);
+          originAllowed = isLoopbackHost(authority.hostname) && isLoopbackHost(parsed.hostname) && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
+        } catch {
+          originAllowed = false;
+        }
+      }
+      if (!originAllowed) return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
+    }
+    const site = req.headers['sec-fetch-site'];
+    if (site && site !== 'same-origin' && site !== 'none') {
+      const localSameSite = site === 'same-site' && !!origin && originAllowed && isLoopbackHost(authority.hostname);
+      if (!localSameSite) return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
+    }
+  });
+  await app.register(cors, { origin: false, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);
 
   const library: CatalogLibrary = { items: [], cables: [] };
@@ -201,7 +237,32 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
       return useImport() ?? reply.code(502).send({ error: `InferenceX API unavailable: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (!upstream.ok) return useImport() ?? reply.code(502).send({ error: `InferenceX API returned ${upstream.status}` });
-    const body: unknown = await upstream.json().catch(() => undefined);
+    let body: unknown;
+    try {
+      const MAX_BENCH_BYTES = 8 * 1024 * 1024;
+      if (upstream.body) {
+        const reader = upstream.body.getReader();
+        const decoder = new TextDecoder();
+        let total = 0;
+        let text = '';
+        try {
+          for (;;) {
+            const part = await reader.read();
+            if (part.done) { text += decoder.decode(); break; }
+            total += part.value.byteLength;
+            if (total > MAX_BENCH_BYTES) throw new Error('InferenceX response exceeded 8 MB');
+            text += decoder.decode(part.value, { stream: true });
+          }
+        } finally {
+          await reader.cancel().catch(() => undefined);
+        }
+        body = JSON.parse(text);
+      } else {
+        body = await upstream.json();
+      }
+    } catch {
+      body = undefined;
+    }
     if (!Array.isArray(body)) return useImport() ?? reply.code(502).send({ error: 'InferenceX API returned an unexpected response shape' });
     const rows = body.slice(0, 5000);
     const fetchedAt = new Date().toISOString();

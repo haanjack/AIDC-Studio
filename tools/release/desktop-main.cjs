@@ -57,8 +57,23 @@ function startServer(port) {
   };
   child = spawn(node, [...(app.isPackaged ? [] : ['--import', 'tsx']), SERVER], { cwd: PAYLOAD, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
-  fs.writeFileSync(LOG, `AIDC Studio server log — ${new Date().toISOString()} — port ${port}\n`);
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => fs.appendFile(LOG, d, () => {}));
+  const MAX_LOG_BYTES = 10 * 1024 * 1024;
+  let logBytes = 0;
+  let logTruncated = false;
+  const header = `AIDC Studio server log — ${new Date().toISOString()} — port ${port}\n`;
+  fs.writeFileSync(LOG, header);
+  logBytes = Buffer.byteLength(header);
+  const appendLog = (d) => {
+    if (logTruncated) return;
+    if (logBytes + d.length > MAX_LOG_BYTES) {
+      logTruncated = true;
+      fs.appendFile(LOG, '\n[server log truncated at 10 MB]\n', () => {});
+      return;
+    }
+    logBytes += d.length;
+    fs.appendFile(LOG, d, () => {});
+  };
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', appendLog);
   child.on('exit', (code) => {
     child = null;
     if (!quitting) {
@@ -98,6 +113,8 @@ function createWindow(port) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.once('ready-to-show', () => win.show());
+  win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  win.webContents.session.setPermissionCheckHandler(() => false);
   const appOrigin = `http://127.0.0.1:${port}`;
   // the app is a local web page; only http(s) links to other origins open in the user's browser
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -146,9 +163,19 @@ app.on('before-quit', event => {
   if (quitting) return;
   quitting = true;
   const server = child;
-  const deadline = setTimeout(() => server.kill(), 7000);
-  server.once('exit', () => { clearTimeout(deadline); shutdownDone = true; app.quit(); });
-  if (server.connected) server.send({ type: 'aidc:shutdown' }, error => { if (error) server.kill(); });
-  else server.kill();
+  let forceKill = null;
+  const terminate = () => {
+    server.kill();
+    if (!forceKill) {
+      forceKill = setTimeout(() => {
+        if (server.exitCode === null) server.kill('SIGKILL');
+      }, 2000);
+      forceKill.unref();
+    }
+  };
+  const deadline = setTimeout(terminate, 7000);
+  server.once('exit', () => { clearTimeout(deadline); if (forceKill) clearTimeout(forceKill); shutdownDone = true; app.quit(); });
+  if (server.connected) server.send({ type: 'aidc:shutdown' }, error => { if (error) terminate(); });
+  else terminate();
 });
 app.on('window-all-closed', () => app.quit());
