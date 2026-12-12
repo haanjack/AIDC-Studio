@@ -3,22 +3,31 @@ import { operationsCsv, operationsInventory, simulateOperations, validateOperati
 import { api, downloadText } from '../app/api.ts';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
+import { useReadOnly } from '../ui/Collab.tsx';
 import { DataTable, NumberField, Stat, TextField } from '../ui/controls.tsx';
 import {analyzeReadiness,planningMode} from '@aidc/core';
 
 export function OperationsWorkspace() {
- const {t,num,date}=useI18n(),project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),online=useApp(s=>s.serverOnline);
+ const {t,num,date}=useI18n(),project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),online=useApp(s=>s.serverOnline),readOnly=useReadOnly();
  const initial=():OperationsScenario=>{if(project.operationsScenarios?.[0])return structuredClone(project.operationsScenarios[0]);const it=analysis?.power.itDesignKW??0,overhead=Math.max(0,(analysis?.power.facilityKW??0)-it);return {name:t('operations.defaultName'),durationMin:180,requestedITKW:Math.round(it),overheadKW:Math.round(overhead),gridLimitKW:Math.ceil((it+overhead)*1.1),coolingLimitKW:Math.ceil(it*1.1),battery:{capacityKWh:0,maxChargeKW:0,maxDischargeKW:0,initialSoc:.8,reserveSoc:.2,efficiency:.95},events:[]};};
  const [scenario,setScenario]=useState<OperationsScenario>(initial),[result,setResult]=useState<OperationsResult|null>(null),[saved,setSaved]=useState<OperationsRun|null>(null),[runs,setRuns]=useState<OperationsRunSummary[]>([]);
  const [presetId,setPresetId]=useState(project.operationsScenarios?.[0]?.id??'');
  const [minute,setMinute]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [observations,setObservations]=useState<(InfrastructureObservation&{receivedAt:string;provenance:'imported'})[]>([]),[assetQuery,setAssetQuery]=useState('');
+ const lastProjectId=useRef(project.id);
+ useEffect(()=>{
+  if(lastProjectId.current===project.id)return;
+  lastProjectId.current=project.id;
+  setScenario(initial());setPresetId(project.operationsScenarios?.[0]?.id??'');
+  setResult(null);setSaved(null);setRuns([]);setObservations([]);setMinute(0);setError('');setMessage('');setAssetQuery('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[project.id]);
  const observationFile=useRef<HTMLInputElement>(null),inventory=useMemo(()=>analysis?operationsInventory(project,analysis):null,[project,analysis]);
  const refresh=async()=>{if(!online)return;const [a,b]=await Promise.all([api.operationsRuns(project.id),api.operationsObservations(project.id)]);setRuns(a.runs);setObservations(b.observations);};
  useEffect(()=>{let active=true;if(online)Promise.all([api.operationsRuns(project.id),api.operationsObservations(project.id)]).then(([a,b])=>{if(active){setRuns(a.runs);setObservations(b.observations);}}).catch(()=>{if(active)setError(t('operations.databaseUnavailable'));});return()=>{active=false;};},[project.id,online,t]);
  const patch=(v:Partial<OperationsScenario>)=>{setPresetId('');setScenario(s=>({...s,...v}));};
  let valid=true;try{validateOperationsScenario(scenario);}catch{valid=false;}
- const run=async()=>{setBusy(true);setError('');setMessage('');try{if(online){const r=await api.operationsRun(project,scenario);setSaved(r);setResult(r.result);await refresh();}else{setResult(simulateOperations(scenario));setSaved(null);}setMinute(0);}catch{setError(t('operations.runError'));}finally{setBusy(false);}};
+ const run=async()=>{setBusy(true);setError('');setMessage('');try{if(online&&!readOnly){const r=await api.operationsRun(project,scenario);setSaved(r);setResult(r.result);await refresh();}else{setResult(simulateOperations(scenario));setSaved(null);}setMinute(0);}catch{setError(t('operations.runError'));}finally{setBusy(false);}};
  const sample=result?.samples[Math.min(minute,result.samples.length-1)];
  const byAsset=new Map(inventory?.assets.map(a=>[a.id,a]));
  const filteredAssets=inventory?.assets.filter(a=>!assetQuery||[a.id,a.name,a.kind].join(' ').toLowerCase().includes(assetQuery.toLowerCase()))??[];
@@ -49,7 +58,7 @@ export function OperationsWorkspace() {
    <label className="field">{t('operations.assetSearch')}<input type="search" value={assetQuery} onChange={e=>setAssetQuery(e.target.value)}/></label>
    <DataTable columns={[{key:'name',header:t('operations.assetName'),render:a=><span>{a.name}<br/><code>{a.id}</code></span>},{key:'kind',header:t('operations.assetKind'),render:a=>a.kind},{key:'space',header:t('operations.assetSpace'),render:a=>a.spaceId?byAsset.get('space:'+a.spaceId)?.name??a.spaceId:'—'}]} rows={filteredAssets.slice(0,100)} rowKey={a=>a.id} maxHeight="280px"/><p className="hint">{t('operations.assetRows',{shown:Math.min(100,filteredAssets.length),total:filteredAssets.length})}</p>
   </section>}
-  <section className="operations-observations" data-ro-allow><div className="cable-heading"><h3>{t('operations.observations')}</h3><button className="btn" disabled={!online||busy} onClick={()=>observationFile.current?.click()}>{t('operations.importObservations')}</button></div><p className="hint">{t('operations.observationHint')}</p><input ref={observationFile} type="file" hidden accept=".json" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;setBusy(true);setError('');try{if(f.size>5_000_000)throw new Error();const value=JSON.parse(await f.text()),r=await api.operationsObserve(project,Array.isArray(value)?value:value.observations);await refresh();setMessage(t('operations.imported',{n:r.inserted,duplicates:r.duplicates}));}catch{setError(t('operations.importError'));}finally{setBusy(false);}}}/>
+  <section className="operations-observations" data-ro-allow><div className="cable-heading"><h3>{t('operations.observations')}</h3><button className="btn" disabled={readOnly||!online||busy} onClick={()=>observationFile.current?.click()}>{t('operations.importObservations')}</button></div><p className="hint">{t('operations.observationHint')}</p><input ref={observationFile} type="file" hidden accept=".json" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(!f||readOnly)return;setBusy(true);setError('');try{if(f.size>5_000_000)throw new Error();const value=JSON.parse(await f.text()),r=await api.operationsObserve(project,Array.isArray(value)?value:value.observations);await refresh();setMessage(t('operations.imported',{n:r.inserted,duplicates:r.duplicates}));}catch{setError(t('operations.importError'));}finally{setBusy(false);}}}/>
    {observations.length?<DataTable columns={[{key:'asset',header:t('operations.assetName'),render:o=>byAsset.get(o.assetId)?.name??o.assetId},{key:'metric',header:t('operations.metric'),render:o=>t(`operations.metric.${o.metric}`)},{key:'value',header:t('operations.value'),render:o=>`${num(o.value,2)} ${o.unit}`},{key:'time',header:t('operations.observedAt'),render:o=>date(o.observedAt)},{key:'source',header:t('operations.source'),render:o=>`${o.source} · ${t('operations.importedLabel')} · ${t(o.dataKind==='synthetic'?'monitor.kind.synthetic':'monitor.kind.unspecified')}`}]} rows={observations} rowKey={o=>o.id} maxHeight="300px"/>:<p className="hint">{t('operations.noObservations')}</p>}
   </section>
  </div>;

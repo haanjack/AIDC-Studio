@@ -134,12 +134,6 @@ export function HallTabs() {
 export function HallDialogs() {
   const dialog = useHallDialog((s) => s.dialog);
   const close = useHallDialog((s) => s.close);
-  useEffect(() => {
-    if (!dialog) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [dialog, close]);
   if (!dialog) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -181,6 +175,8 @@ const HALL_SIZE_PRESETS = [
 
 function AddHallDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const ref = useRef<HTMLFormElement>(null);
+  useModal(ref, onClose);
   const readOnly = useReadOnly();
   const project = useApp((s) => s.project);
   const addHall = useApp((s) => s.addHall);
@@ -202,7 +198,7 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
   };
   const area = w > 0 && d > 0 ? Math.round(w * d) : 0;
   return (
-    <form className="modal" role="dialog" aria-label={t('halls.add.title')} data-hall-dialog="add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-label={t('halls.add.title')} data-hall-dialog="add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2>{t('halls.add.title')}</h2>
       <div className="field"><label htmlFor="hall-add-name">{t('halls.field.name')}</label><input id="hall-add-name" type="text" autoFocus value={name} aria-invalid={taken || undefined} onChange={(e) => setName(e.target.value)} /><NameTakenHint show={taken} /></div>
       <div className="field">
@@ -254,6 +250,8 @@ function RenameHallDialog({ hallId, onClose }: { hallId: string; onClose: () => 
 
 function DeleteHallDialog({ hallId, onClose }: { hallId: string; onClose: () => void }) {
   const t = useT();
+  const ref = useRef<HTMLFormElement>(null);
+  useModal(ref, onClose);
   const readOnly = useReadOnly();
   const project = useApp((s) => s.project);
   const thermal = useApp((s) => s.thermal);
@@ -266,7 +264,7 @@ function DeleteHallDialog({ hallId, onClose }: { hallId: string; onClose: () => 
     ['servicesZones', sum.servicesZones], ['clusters', sum.clusters, { m: sum.clustersRemoved }], ['wavePods', sum.wavePods, { m: sum.wavesRemoved }], ['thermal', thermalN + sum.thermalSnapshots],
   ];
   return (
-    <form className="modal" role="alertdialog" aria-label={t('halls.delete.title', { name: sum.hallName })} data-hall-dialog="delete" style={{ width: 440 }} onSubmit={(e) => {
+    <form ref={ref} className="modal" role="alertdialog" aria-modal="true" aria-label={t('halls.delete.title', { name: sum.hallName })} data-hall-dialog="delete" style={{ width: 440 }} onSubmit={(e) => {
       e.preventDefault();
       const name = sum.hallName;
       if (removeHall(hallId)) {

@@ -835,11 +835,16 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             event.currentTarget.value = '';
             if (!file) return;
             try {
-              const job = JSON.parse(await file.text()) as WorkloadBlueprint;
-              if (!job.kind || !job.model) throw new Error(t('workload.list.importError'));
+              if (file.size > 2 * 1024 * 1024) throw new Error(t('workload.list.importError'));
+              const raw = JSON.parse(await file.text()) as unknown;
+              const job = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as WorkloadBlueprint : null;
+              const validKind = job && ['llm-pretrain', 'llm-finetune', 'llm-inference', 'hpc-sim', 'multimodal'].includes(job.kind);
+              const model = job?.model && typeof job.model === 'object' && !Array.isArray(job.model) ? job.model : null;
+              const validModel = model && typeof model.name === 'string' && Number.isFinite(model.paramsB) && model.paramsB > 0 && Number.isFinite(model.seqLen) && model.seqLen > 0 && Number.isFinite(model.layers) && model.layers > 0 && Number.isFinite(model.hiddenSize) && model.hiddenSize > 0;
+              if (!job || !validKind || !validModel || typeof job.name !== 'string' || !Number.isFinite(job.gpuShare) || !Number.isFinite(job.durationDays)) throw new Error(t('workload.list.importError'));
               if (useApp.getState().project.id !== project.id) return;
               job.id = `wl-${Math.random().toString(36).slice(2, 8)}`;
-              update(draft => { draft.workloads.push(job); });
+              if (!update(draft => { draft.workloads.push(job); })) return;
               setPicker(undefined);
               setSelId(job.id);
               setSection('parameters');

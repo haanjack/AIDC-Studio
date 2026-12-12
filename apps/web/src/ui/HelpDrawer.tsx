@@ -82,11 +82,15 @@ export function HelpDrawer({ page }: { page: PageId }) {
   useEffect(() => {
     if (!s.open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') s.close();
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        useHelp.getState().close();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [s.open, s]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [s.open]);
   // r4 stream D: Shift+/ (?) toggles the drawer (shortcut sheet on the page topic); inner scopes that handle the key win
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

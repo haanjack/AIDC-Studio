@@ -110,6 +110,7 @@ export const SheetPreview = forwardRef<PreviewHandle, SheetPreviewProps>(functio
   // gesture feedback: will-change while zooming / panning, removed 150 ms later so the SVG re-rasterises crisply
   const [gesture, setGesture] = useState(false);
   const gestureTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(gestureTimer.current), []);
   const pulseGesture = () => {
     setGesture(true);
     clearTimeout(gestureTimer.current);
@@ -147,9 +148,13 @@ export const SheetPreview = forwardRef<PreviewHandle, SheetPreviewProps>(functio
     if (!printing) return;
     const done = () => setPrinting(false);
     window.addEventListener('afterprint', done);
-    const raf = requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => window.print());
+    });
     return () => {
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
       window.removeEventListener('afterprint', done);
     };
   }, [printing]);

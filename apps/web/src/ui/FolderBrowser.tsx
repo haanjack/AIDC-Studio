@@ -17,18 +17,32 @@ export function FolderBrowser({ initialPath, onPick, onClose }: { initialPath?: 
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const reqSeq = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const load = useCallback((p?: string) => {
+    const seq = ++reqSeq.current;
     setBusy(true);
     setError(null);
     api
       .browseDirs(p)
       .then((r) => {
+        if (!mounted.current || seq !== reqSeq.current) return;
         setPath(r.path);
         setParent(r.parent);
         setDirs(r.dirs);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false));
+      .catch((e) => {
+        if (!mounted.current || seq !== reqSeq.current) return;
+        setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (mounted.current && seq === reqSeq.current) setBusy(false);
+      });
   }, []);
 
   useEffect(() => { load(initialPath); }, [load, initialPath]);

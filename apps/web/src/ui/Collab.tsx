@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/index.ts';
 import { AUTOSAVE_COALESCE_MIN, collabApi, deepLinkUrl, startCollab, useCollab, type DiffResponse, type StoredVersion } from '../app/collab.ts';
 import { session } from '../app/session.ts';
 import { Icon } from './icons.tsx';
+import { useModal } from './useModal.ts';
 
 // ─────────── read-only mode (polish v2 2차): page-panel edit controls disabled while another holder has the lock ───────────
 
@@ -186,23 +187,27 @@ export function CollabOverlays() {
 }
 
 function NamePrompt() {
-  const { t } = useI18n();
   const open = useCollab((s) => s.namePromptOpen);
-  const [name, setName] = useState(session.displayName ?? '');
-  useEffect(() => {
-    if (open) setName(session.displayName ?? '');
-  }, [open]);
   if (!open) return null;
+  return <NamePromptDialog />;
+}
+
+function NamePromptDialog() {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  const close = () => useCollab.getState().setNamePromptOpen(false);
+  useModal(ref, close);
+  const [name, setName] = useState(session.displayName ?? '');
   const submit = () => useCollab.getState().setDisplayName(name.trim() || null);
   return (
-    <div className="modal-backdrop" data-name-prompt onMouseDown={(e) => { if (e.target === e.currentTarget) useCollab.getState().setNamePromptOpen(false); }}>
-      <div className="modal" role="dialog" aria-label={t('shell.collab.namePromptTitle')}>
+    <div className="modal-backdrop" data-name-prompt onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-label={t('shell.collab.namePromptTitle')}>
         <h2>{t('shell.collab.namePromptTitle')}</h2>
         <div className="hint">{t('shell.collab.namePromptBody')}</div>
-        <input type="text" autoFocus value={name} maxLength={60} placeholder={t('shell.collab.namePlaceholder')} aria-label={t('shell.collab.displayName')}
+        <input type="text" data-autofocus autoFocus value={name} maxLength={60} placeholder={t('shell.collab.namePlaceholder')} aria-label={t('shell.collab.displayName')}
           onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
         <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-          <button className="btn sm ghost" onClick={() => useCollab.getState().setNamePromptOpen(false)}>{t('shell.collab.nameSkip')}</button>
+          <button className="btn sm ghost" onClick={close}>{t('shell.collab.nameSkip')}</button>
           <button className="btn sm primary" onClick={submit} data-name-save>{t('shell.collab.nameSave')}</button>
         </div>
       </div>
@@ -242,6 +247,7 @@ function fmtDelta(k: string, d: number, num: (v: number, d?: number) => string):
 function VersionsDrawer() {
   const { t, num, date, rel } = useI18n();
   const open = useCollab((s) => s.versionsOpen);
+  const readOnly = useReadOnly();
   const projectId = useApp((s) => s.project.id);
   const serverOnline = useApp((s) => s.serverOnline);
   const [list, setList] = useState<StoredVersion[]>([]);
@@ -250,10 +256,14 @@ function VersionsDrawer() {
   const [selected, setSelected] = useState<string[]>([]);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const loadReq = useRef(0);
 
   const load = async () => {
     if (!serverOnline) return;
-    const r = await collabApi.listVersions(projectId).catch((e: Error) => ({ status: 0, body: e.message as unknown as StoredVersion[] }));
+    const reqId = ++loadReq.current;
+    const targetId = projectId;
+    const r = await collabApi.listVersions(targetId).catch((e: Error) => ({ status: 0, body: e.message as unknown as StoredVersion[] }));
+    if (reqId !== loadReq.current || useApp.getState().project.id !== targetId) return;
     if (r.status === 200) {
       setList(r.body);
       setError(null);
@@ -262,6 +272,7 @@ function VersionsDrawer() {
 
   useEffect(() => {
     if (!open) return;
+    setList([]);
     setDiff(null);
     setSelected([]);
     void load();
@@ -270,9 +281,15 @@ function VersionsDrawer() {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') useCollab.getState().setVersionsOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        useCollab.getState().setVersionsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open]);
 
   const order = useMemo(() => new Map([[CURRENT, Number.MAX_SAFE_INTEGER], ...list.map((v) => [v.id, Date.parse(v.savedAt)] as [string, number])]), [list]);
@@ -282,16 +299,26 @@ function VersionsDrawer() {
   const toggle = (id: string) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-2)));
 
   const saveVersion = async () => {
-    setBusy(true);
     const app = useApp.getState();
-    if (app.dirty) await app.save();
-    const r = await collabApi.saveVersion(projectId, { note: note.trim() || undefined, savedBy: session.displayName ?? undefined });
-    setBusy(false);
-    if (r.status === 201) {
-      setNote('');
-      app.notify(t('shell.collab.versionSaved'), 'ok');
-      void load();
-    } else app.notify(t('shell.collab.loadFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
+    const c = useCollab.getState();
+    if (c.lock && !c.mine) {
+      app.notify(t('shell.collab.readOnlyBlocked', { name: c.lock.holder }), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (app.dirty) await app.save();
+      const r = await collabApi.saveVersion(projectId, { note: note.trim() || undefined, savedBy: session.displayName ?? undefined });
+      if (r.status === 201) {
+        setNote('');
+        app.notify(t('shell.collab.versionSaved'), 'ok');
+        void load();
+      } else app.notify(t('shell.collab.loadFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
+    } catch (e) {
+      app.notify(t('shell.collab.loadFailed', { message: (e as Error).message }), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const compare = async () => {
@@ -299,11 +326,14 @@ function VersionsDrawer() {
     const [from, to] = [...selected].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     setBusy(true);
     const app = useApp.getState();
-    if (app.dirty && (from === CURRENT || to === CURRENT)) await app.save();
-    const r = await collabApi.diff(projectId, from, to).catch((e: Error) => ({ status: 0, body: { error: e.message } as DiffResponse & { error?: string } }));
-    setBusy(false);
-    if (r.status === 200) setDiff(r.body);
-    else app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
+    try {
+      if (app.dirty && (from === CURRENT || to === CURRENT)) await app.save();
+      const r = await collabApi.diff(projectId, from, to).catch((e: Error) => ({ status: 0, body: { error: e.message } as DiffResponse & { error?: string } }));
+      if (r.status === 200) setDiff(r.body);
+      else app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const restore = async (v: StoredVersion) => {
@@ -314,25 +344,30 @@ function VersionsDrawer() {
       app.notify(t('shell.collab.readOnlyBlocked', { name: c.lock.holder }), 'error');
       return;
     }
-    if (!(await c.acquire())) return;
-    if (app.dirty) await app.save();
     setBusy(true);
-    const r = await collabApi.restoreVersion(projectId, v.id);
-    setBusy(false);
-    if (r.status !== 200) {
-      app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
-      return;
+    try {
+      if (!(await c.acquire())) return;
+      if (app.dirty) await app.save();
+      const r = await collabApi.restoreVersion(projectId, v.id);
+      if (r.status !== 200) {
+        app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
+        return;
+      }
+      const restored: Project = r.body.project;
+      if (useApp.getState().project.id !== restored.id) return;
+      // apply through update() so Ctrl+Z undoes the restore (history keeps the previous state)
+      app.update((d) => {
+        const draft = d as unknown as Record<string, unknown>;
+        for (const k of Object.keys(draft)) delete draft[k];
+        Object.assign(draft, structuredClone(restored));
+      }, { restoredRevision: restored.updatedAt });
+      app.notify(t('shell.collab.restored'), 'ok');
+      void load();
+    } catch (e) {
+      app.notify(t('shell.collab.loadFailed', { message: (e as Error).message }), 'error');
+    } finally {
+      setBusy(false);
     }
-    const restored: Project = r.body.project;
-    if (useApp.getState().project.id !== restored.id) return;
-    // apply through update() so Ctrl+Z undoes the restore (history keeps the previous state)
-    app.update((d) => {
-      const draft = d as unknown as Record<string, unknown>;
-      for (const k of Object.keys(draft)) delete draft[k];
-      Object.assign(draft, structuredClone(restored));
-    }, { restoredRevision: restored.updatedAt });
-    app.notify(t('shell.collab.restored'), 'ok');
-    void load();
   };
 
   const selectIn3d = () => {
@@ -355,8 +390,8 @@ function VersionsDrawer() {
         {!serverOnline ? <div className="empty">{t('shell.collab.versionsOffline')}</div> : (
           <>
             <div className="row" style={{ gap: 6, marginBottom: 10 }}>
-              <input type="text" value={note} placeholder={t('shell.collab.notePlaceholder')} onChange={(e) => setNote(e.target.value)} style={{ flex: 1 }} maxLength={500} />
-              <button className="btn sm primary" disabled={busy} onClick={() => void saveVersion()} data-save-version><Icon name="save" size={13} />{t('shell.collab.saveVersion')}</button>
+              <input type="text" value={note} disabled={readOnly || busy} placeholder={t('shell.collab.notePlaceholder')} onChange={(e) => setNote(e.target.value)} style={{ flex: 1 }} maxLength={500} />
+              <button className="btn sm primary" disabled={readOnly || busy} onClick={() => void saveVersion()} data-save-version><Icon name="save" size={13} />{t('shell.collab.saveVersion')}</button>
             </div>
             {error && <div className="hint" style={{ color: 'var(--critical)' }}>{error}</div>}
             <div className="row" style={{ gap: 6, marginBottom: 6 }}>

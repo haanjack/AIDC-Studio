@@ -46,11 +46,11 @@ export function SchedulePanel() {
         <h3><Term id="wave">{tr('schedule.waves.title')}</Term></h3>
         <DataTable
           columns={[
-            { key: 'n', header: tr('schedule.waves.col.wave'), render: (w: DeploymentWave) => <input type="text" defaultValue={w.name} onBlur={(e) => update((d) => { d.schedule.waves.find((x) => x.id === w.id)!.name = e.target.value; })} /> },
+            { key: 'n', header: tr('schedule.waves.col.wave'), render: (w: DeploymentWave) => <input key={`${project.id}|${w.id}|${w.name}`} type="text" defaultValue={w.name} onBlur={(e) => { const val = e.target.value; if (val !== w.name) update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.name = val; }); }} /> },
             { key: 'p', header: tr('drawings.filter.du'), render: (w) => w.podIds.map(p => p.startsWith('pod-') ? tr('shell.label.pod',{n:p.slice(4)}) : p).join(', ') || '—' },
             { key: 'g', header: 'GPU', num: true, render: (w) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.gpus ?? 0), 0)) },
             ...(hasAccelerators ? [{ key: 'acc', header: <span title={tr('schedule.waves.col.acceleratorsTip')}>{tr('schedule.waves.col.accelerators')}</span>, num: true, render: (w: DeploymentWave) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.accelerators ?? 0), 0)) }] : []),
-            { key: 't', header: tr('schedule.waves.col.target'), render: (w) => <input type="date" value={w.targetReadyDate ?? ''} onChange={(e) => update((d) => { d.schedule.waves.find((x) => x.id === w.id)!.targetReadyDate = e.target.value || undefined; })} /> },
+            { key: 't', header: tr('schedule.waves.col.target'), render: (w) => <input type="date" value={w.targetReadyDate ?? ''} onChange={(e) => { const val = e.target.value || undefined; update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.targetReadyDate = val; }); }} /> },
             {
               key: 'st', header: tr('schedule.waves.col.forecast'), render: (w) => {
                 const m = sa?.milestones.find((x) => x.id.includes(w.id));

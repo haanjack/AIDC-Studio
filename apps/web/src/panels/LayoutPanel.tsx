@@ -990,7 +990,7 @@ export function LayoutPanel() {
             if (!pos) return notify(t('layout.toast.noFreeSpot'), 'error');
             const id = `eq-${Date.now().toString(36)}`;
             const tag = `${item.model.replace(/\s+/g, '').slice(0, 8).toUpperCase()}-${eq.filter((e) => e.catalogId === item.id).length + 1}`;
-            update((d) => { d.equipment.push({ id, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); });
+            if (!update((d) => { d.equipment.push({ id, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); })) return;
             select(id);
             useApp.getState().setPanelWide(false);useApp.getState().view2d.open({mode:'plan',hallId:hall.id});
             setEditMode(true);
@@ -1056,18 +1056,18 @@ export function LayoutPanel() {
               <button className="btn sm" onClick={() => mutateSelected((e) => { e.rotationDeg = ((e.rotationDeg + 90) % 360) as EquipmentInstance['rotationDeg']; })}><Icon name="rotate" size={13} />{t('layout.sel.rotate')}</button>
               <button className="btn sm" onClick={() => {
                 const ids: string[] = [];
-                update((d) => {
+                if (!update((d) => {
                   d.equipment.filter((e) => selection.includes(e.id)).forEach((e) => {
                     const id = `eq-${Math.random().toString(36).slice(2, 9)}`;
                     ids.push(id);
                     d.equipment.push({ ...structuredClone(e), id, tag: `${e.tag}-copy`, position: { x: e.position.x, y: e.position.y + 1.8 } });
                   });
-                });
+                })) return;
                 setSelection(ids);
               }}><Icon name="copy" size={13} />{t('layout.sel.duplicate')}</button>
               <button className={`btn sm ${editMode ? 'active' : ''}`} onClick={() => setEditMode(!editMode)}><Icon name="move" size={13} />{t('layout.sel.move')}</button>
               <span className="grow" />
-              <button className="btn danger sm" onClick={() => { update((d) => { d.equipment = d.equipment.filter((e) => !selection.includes(e.id)); }); select(null); }}><Icon name="trash" size={13} />{t('layout.sel.delete')}</button>
+              <button className="btn danger sm" onClick={() => { if (!update((d) => { d.equipment = d.equipment.filter((e) => !selection.includes(e.id)); })) return; select(null); }}><Icon name="trash" size={13} />{t('layout.sel.delete')}</button>
             </div>
           </div>
         </Section></div>

@@ -354,16 +354,17 @@ export function DocsPanel() {
 
 function NoteEditor({ note }: { note: DesignNote }) {
   const t = useT();
+  const projectId = useApp((s) => s.project.id);
   const update = useApp((s) => s.update);
-  const set = (patch: Partial<DesignNote>) => update((d) => { Object.assign(d.notes.find((x) => x.id === note.id)!, patch); });
+  const set = (patch: Partial<DesignNote>) => update((d) => { const target = d.notes.find((x) => x.id === note.id); if (target) Object.assign(target, patch); });
   return (
     <div className="card">
       <div className="row">
         <div style={{ width: 150 }}><Select value={note.section} options={SECTION_IDS.map((v) => ({ value: v, label: t(`docs.section.${v}`) }))} onChange={(v) => set({ section: v })} /></div>
-        <input type="text" defaultValue={note.title} onBlur={(e) => e.target.value !== note.title && set({ title: e.target.value })} />
+        <input key={`${projectId}|${note.id}|title|${note.title}`} type="text" defaultValue={note.title} onBlur={(e) => e.target.value !== note.title && set({ title: e.target.value })} />
         <button className="btn ghost sm" onClick={() => update((d) => { d.notes = d.notes.filter((x) => x.id !== note.id); })}><Icon name="trash" size={13} /></button>
       </div>
-      <textarea rows={4} style={{ marginTop: 6 }} defaultValue={note.body} onBlur={(e) => e.target.value !== note.body && set({ body: e.target.value })} />
+      <textarea key={`${projectId}|${note.id}|body|${note.body}`} rows={4} style={{ marginTop: 6 }} defaultValue={note.body} onBlur={(e) => e.target.value !== note.body && set({ body: e.target.value })} />
     </div>
   );
 }

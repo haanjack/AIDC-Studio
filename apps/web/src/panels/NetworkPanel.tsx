@@ -1604,8 +1604,8 @@ function IpTab() {
         <div className="ipr-config row wrap" style={{ gap: 8, alignItems: 'center' }}>
           <Toggle label={t('network.ipr.dualStack')} checked={dualStack} onChange={(v) => setAddressing({ mode: v ? 'dual-stack' : 'ipv4' })} />
           <Toggle label={t('network.ip.numbered')} checked={numbered} onChange={setNumbered} />
-          <label>{t('network.ipr.planes')}<select data-ro-allow value={planes} onChange={(e) => setAddressing({ planes: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-          {dualStack && <label className="ipr-prefix">IPv6 /48<input key={`${project.id}|${project.network.addressing?.ipv6Prefix ?? ''}`} data-ro-allow defaultValue={project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? ''} onBlur={(e) => { const value = e.currentTarget.value.trim(); if (value !== (project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? '')) setAddressing({ ipv6Prefix: value || undefined }); }} /></label>}
+          <label>{t('network.ipr.planes')}<select value={planes} onChange={(e) => setAddressing({ planes: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+          {dualStack && <label className="ipr-prefix">IPv6 /48<input key={`${project.id}|${project.network.addressing?.ipv6Prefix ?? ''}`} defaultValue={project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? ''} onBlur={(e) => { const value = e.currentTarget.value.trim(); if (value !== (project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? '')) setAddressing({ ipv6Prefix: value || undefined }); }} /></label>}
           <button type="button" className="btn sm" data-ro-allow onClick={() => setPage('docs')}>{t('network.ipr.openOutput')}</button>
           {isReview && <div className="grow" />}
           {isReview && <Seg value={family} onChange={setFamily} options={dualStack ? [

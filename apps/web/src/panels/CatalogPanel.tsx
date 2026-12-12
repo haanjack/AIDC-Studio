@@ -841,7 +841,10 @@ function ItemEditor({ draft, setDraft, onCancel, onSave, target, takenIds }: { d
             </div>
           );
         })}
-        <Field label={t('catalog.editor.links')}><textarea rows={2} defaultValue={linksText} onBlur={(e) => setDraft({ ...draft, links: e.target.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [label, url] = l.split('|').map((s) => s.trim()); return { label: label || url, url: url || label }; }) })} /></Field>
+        <Field label={t('catalog.editor.links')}><textarea key={`${draft.id}|${linksText}`} rows={2} defaultValue={linksText} onBlur={(e) => {
+          const next = e.target.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [label, url] = l.split('|').map((s) => s.trim()); return { label: label || url, url: url || label }; });
+          if (e.target.value !== linksText) setDraft({ ...draft, links: next });
+        }} /></Field>
         <Field label={t('catalog.editor.notes')}><textarea rows={3} value={draft.notes ?? ''} onChange={(e) => setStr('notes', e.target.value)} /></Field>
         <details style={{ marginTop: 8 }} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) { setJsonText(JSON.stringify(stripOrigin(draft), null, 2)); setJsonErr(null); } }}>
           <summary className="secondary" style={{ cursor: 'pointer', fontSize: 12 }}>{t('catalog.editor.advancedJson')}</summary>
@@ -849,7 +852,23 @@ function ItemEditor({ draft, setDraft, onCancel, onSave, target, takenIds }: { d
             <div>
               <textarea rows={14} value={jsonText} onChange={(e) => setJsonText(e.target.value)} style={{ fontSize: 11 }} />
               <div className="row" style={{ marginTop: 4 }}>
-                <button className="btn sm" onClick={() => { try { const v = JSON.parse(jsonText) as CatalogItem; setDraft(v); setJsonErr(null); } catch (err) { setJsonErr((err as Error).message); } }}>{t('catalog.editor.applyJson')}</button>
+                <button className="btn sm" onClick={() => {
+                  try {
+                    const parsed = JSON.parse(jsonText) as unknown;
+                    const rec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+                    if (!rec(parsed) || typeof parsed.id !== 'string' || typeof parsed.category !== 'string' || !rec(parsed.dims) || !rec(parsed.cost) || !rec(parsed.clearance)) {
+                      throw new Error('JSON must be a catalog item object with id, category, dims, cost, and clearance');
+                    }
+                    if (parsed.compute !== undefined && (!rec(parsed.compute) || !rec(parsed.compute.scaleUp))) {
+                      throw new Error('compute.scaleUp must be an object');
+                    }
+                    if (parsed.links !== undefined && !Array.isArray(parsed.links)) {
+                      throw new Error('links must be an array');
+                    }
+                    setDraft(parsed as unknown as CatalogItem);
+                    setJsonErr(null);
+                  } catch (err) { setJsonErr((err as Error).message); }
+                }}>{t('catalog.editor.applyJson')}</button>
                 {jsonErr && <span className="status error">{jsonErr}</span>}
               </div>
             </div>

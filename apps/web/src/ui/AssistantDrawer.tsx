@@ -170,13 +170,17 @@ export async function askAssistant(question: string): Promise<boolean> {
     includePage: sendPage,
     ...(sendPage ? { contextConsent: consent, pageContext: pageContextText(locale), analysisBlocks: analysisContextBlocks(app.project, app.analysis, locale) } : {}),
   };
+  const sentProjectId = app.project.id;
   try {
     const res = await fetch('/api/chat', { method: 'POST', headers: { ...commonHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body), signal: request.signal });
     if (res.status === 409) {
       const assistant = useAssistant.getState();
-      assistant.setIncludePage(false);
-      void assistant.refreshStatus();
-      useApp.getState().notify(tNow('shell.assistant.connectionChanged'), 'info');
+      if (assistant.projectId === sentProjectId) {
+        assistant.patch(botId, { streaming: false, error: tNow('shell.assistant.connectionChanged') });
+        useAssistant.setState({ contextConsent: null });
+        void assistant.refreshStatus();
+        useApp.getState().notify(tNow('shell.assistant.connectionChanged'), 'info');
+      }
       return false;
     }
     if (!res.ok || !res.body) {
@@ -186,31 +190,42 @@ export async function askAssistant(question: string): Promise<boolean> {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
-    for (;;) {
-      const r = await reader.read();
-      if (r.done) break;
-      buf += decoder.decode(r.value, { stream: true });
-      let idx: number;
-      while ((idx = buf.search(/\r?\n\r?\n/)) >= 0) {
-        const block = buf.slice(0, idx);
-        buf = buf.slice(idx).replace(/^\r?\n\r?\n/, '');
-        const ev = parseSseBlock(block);
-        if (!ev) continue;
-        const patch = useAssistant.getState().patch;
-        if (ev.event === 'meta') patch(botId, { mode: ev.data.mode as Msg['mode'], model: ev.data.model as string | undefined, labels: ev.data.labels as Record<string, string> });
-        else if (ev.event === 'delta') patch(botId, (m) => ({ text: m.text + String(ev.data.text ?? '') }));
-        else if (ev.event === 'error') patch(botId, { error: String(ev.data.message ?? 'error') });
-        else if (ev.event === 'done') {
-          patch(botId, {
-            text: String(ev.data.text ?? ''),
-            mode: ev.data.mode as Msg['mode'],
-            citations: (ev.data.citations as string[]) ?? [],
-            invalid: (ev.data.invalid as string[]) ?? [],
-            labels: (ev.data.labels as Record<string, string>) ?? {},
-            streaming: false,
-          });
+    const dispatchBlock = (block: string) => {
+      const ev = parseSseBlock(block);
+      if (!ev) return;
+      const patch = useAssistant.getState().patch;
+      if (ev.event === 'meta') patch(botId, { mode: ev.data.mode as Msg['mode'], model: ev.data.model as string | undefined, labels: ev.data.labels as Record<string, string> });
+      else if (ev.event === 'delta') patch(botId, (m) => ({ text: m.text + String(ev.data.text ?? '') }));
+      else if (ev.event === 'error') patch(botId, { error: String(ev.data.message ?? 'error') });
+      else if (ev.event === 'done') {
+        patch(botId, {
+          text: String(ev.data.text ?? ''),
+          mode: ev.data.mode as Msg['mode'],
+          citations: (ev.data.citations as string[]) ?? [],
+          invalid: (ev.data.invalid as string[]) ?? [],
+          labels: (ev.data.labels as Record<string, string>) ?? {},
+          streaming: false,
+        });
+      }
+    };
+    try {
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) {
+          buf += decoder.decode();
+          if (buf.trim()) dispatchBlock(buf);
+          break;
+        }
+        buf += decoder.decode(r.value, { stream: true });
+        let idx: number;
+        while ((idx = buf.search(/\r?\n\r?\n/)) >= 0) {
+          const block = buf.slice(0, idx);
+          buf = buf.slice(idx).replace(/^\r?\n\r?\n/, '');
+          dispatchBlock(block);
         }
       }
+    } finally {
+      await reader.cancel().catch(() => undefined);
     }
     useAssistant.getState().patch(botId, { streaming: false });
   } catch (e) {
@@ -300,11 +315,23 @@ export function AssistantDrawer() {
   }, [a.messages]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') useApp.getState().setAssistantOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+    if (atHome) controller?.abort();
+  }, [atHome]);
+
+  useEffect(() => () => { controller?.abort(); }, []);
+
+  useEffect(() => {
+    if (!open || atHome) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        useApp.getState().setAssistantOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, atHome]);
 
   if (!open || atHome) return null;
 
@@ -450,18 +477,26 @@ export function AssistantSettings() {
   if (urlChanged || model.trim() !== (saved.model ?? '')) patch.model = model.trim() || null;
   if (apiKey.trim()) patch.apiKey = apiKey.trim();
 
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const run = async (action: 'test' | 'save' | 'clear') => {
     setBusy(action);
     setResult(null);
     try {
       if (action === 'test') {
         const r = await collabApi.testLlmSettings(patch);
+        if (!mountedRef.current) return;
         setResult(r.status === 200
           ? { ok: true, text: t('shell.assistant.testOk', { model: r.body.model }) }
           : { ok: false, text: t('shell.assistant.testFail', { error: r.body.error ?? String(r.status) }) });
         return;
       }
       const r = await collabApi.saveLlmSettings(action === 'clear' ? { expectedConnectionId: saved.connectionId, apiKey: null } : patch);
+      if (!mountedRef.current) return;
       if (r.status !== 200) {
         setResult({ ok: false, text: r.body.error ?? String(r.status) });
         return;
@@ -477,9 +512,10 @@ export function AssistantSettings() {
       void assistant.refreshStatus();
       useApp.getState().notify(t('shell.assistant.settingsSaved'), 'ok');
     } catch (error) {
+      if (!mountedRef.current) return;
       setResult({ ok: false, text: t('shell.assistant.testFail', { error: (error as Error).message }) });
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   };
 
