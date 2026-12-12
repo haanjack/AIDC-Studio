@@ -318,7 +318,7 @@ export function buildRackContents(project: Project, analysis: ProjectAnalysis | 
     const zeroU: RackZeroU[] = [];
     if (map.slots.some((s) => s.category === 'power-shelf')) zeroU.push({ kind: 'busbar', side: 'center', label: '48–54 V DC busbar', source: map.source });
     else if (item.category !== 'gpu-rack' || !map.slots.some((s) => s.category === 'compute-tray')) {
-      const sides = pr?.cord.sides ?? (pw?.feeds ?? 2) >= 2 ? 2 : 1;
+      const sides = pr?.cord.sides ?? ((pw?.feeds ?? 2) >= 2 ? 2 : 1);
       zeroU.push({ kind: 'pdu-0u', side: 'A', label: 'PDU-A (0U)', source: 'estimate' });
       if (sides === 2) zeroU.push({ kind: 'pdu-0u', side: 'B', label: 'PDU-B (0U)', source: 'estimate' });
     }
@@ -447,7 +447,7 @@ export function rackRowGroups(contents: RackContents[], project: Project): RackR
     const rotCount = new Map<number, number>();
     for (const c of arr) rotCount.set(((c.rack.rotationDeg % 360) + 360) % 360, (rotCount.get(((c.rack.rotationDeg % 360) + 360) % 360) ?? 0) + 1);
     const rot = [...rotCount.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
-    const facing = rot === 90 ? '+X' : rot === 180 ? '-Y' : rot === 270 ? '-X' : '+Y';
+    const facing = rot === 90 ? '-X' : rot === 180 ? '-Y' : rot === 270 ? '+X' : '+Y';
     const sorted = [...arr].sort((a, b) => {
       const d = facing === '+Y' ? b.rack.x - a.rack.x : facing === '-Y' ? a.rack.x - b.rack.x : facing === '+X' ? a.rack.y - b.rack.y : b.rack.y - a.rack.y;
       return d || a.rack.tag.localeCompare(b.rack.tag);

@@ -202,4 +202,27 @@ describe('D2 rack elevations', () => {
     expect(docs.some((f) => f.path.startsWith('rack-elevations/'))).toBe(true); // > 16 SU → per-SU split
     expect(t2 - t0).toBeLessThan(60000);
   });
+
+  it('uses CCW front facing (−X at 90°, +X at 270°) in rackRowGroups and respects single-corded PDU count', () => {
+    const p: Project = structuredClone(project);
+    const hall = p.halls[0];
+    p.busways = undefined;
+    p.equipment = [
+      { id: 'cpu-a1', catalogId: 'cpu-rack-2s-20', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-a', tag: 'SU01-A-01', position: { x: 4, y: 4 }, rotationDeg: 90, meta: { singleCorded: true } },
+      { id: 'cpu-a2', catalogId: 'cpu-rack-2s-20', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-a', tag: 'SU01-A-02', position: { x: 4, y: 6 }, rotationDeg: 90, meta: { singleCorded: true } },
+      { id: 'cpu-b1', catalogId: 'cpu-rack-2s-20', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-b', tag: 'SU01-B-01', position: { x: 8, y: 4 }, rotationDeg: 270, meta: { singleCorded: true } },
+      { id: 'cpu-b2', catalogId: 'cpu-rack-2s-20', hallId: hall.id, podId: 'pod-01', rowId: 'pod-01-b', tag: 'SU01-B-02', position: { x: 8, y: 6 }, rotationDeg: 270, meta: { singleCorded: true } },
+    ];
+    const c = buildRackContents(p, analyzeProject(p));
+    const g = rackRowGroups(c, p);
+    const g90 = g.find((x) => x.rotationDeg === 90)!;
+    const g270 = g.find((x) => x.rotationDeg === 270)!;
+    expect(g90.facing).toBe('-X');
+    expect(g90.racks.map((r) => r.rack.id)).toEqual(['cpu-a2', 'cpu-a1']);
+    expect(g270.facing).toBe('+X');
+    expect(g270.racks.map((r) => r.rack.id)).toEqual(['cpu-b1', 'cpu-b2']);
+    for (const r of c) {
+      expect(r.zeroU.filter((z) => z.kind === 'pdu-0u').map((z) => z.side)).toEqual(['A']);
+    }
+  });
 });

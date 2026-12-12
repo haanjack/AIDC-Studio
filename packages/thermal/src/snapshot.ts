@@ -1,7 +1,7 @@
 // CFD-lite → project snapshot extraction (area D2, DECISIONS-v2-2 §D "랙 입면도" D-9 / D-10).
 // Samples each rack's inlet face at 0.5 / 1.2 / 1.9 m above the floor (the 3D viewer's rackInletTemp heights), 0.1 m in
 // front of the face, and stores them with the hall layout hash so rack elevation documents can mark a snapshot stale.
-import { findCatalogItem, hallLayoutHash, type Project, type ThermalSnapshot } from '@aidc/core';
+import { findCatalogItem, frontVector, hallLayoutHash, type Project, type ThermalSnapshot } from '@aidc/core';
 import type { ThermalResult } from './types.ts';
 import { sampleTemperature } from './zones.ts';
 
@@ -17,11 +17,11 @@ export function thermalSnapshotFromResult(project: Project, hallId: string, resu
     const item = e ? findCatalogItem(e.catalogId) : undefined;
     let bands: [number, number, number] | undefined;
     if (e && item && r.airflowM3s > 0) {
-      // front (inlet) direction: 0° → +Y, 90° → +X, 180° → −Y, 270° → −X
-      const th = (e.rotationDeg * Math.PI) / 180;
-      const off = item.dims.d / 2 + 0.1;
-      const x = e.position.x + Math.sin(th) * off;
-      const y = e.position.y + Math.cos(th) * off;
+      // front (inlet) direction follows frontVector (CCW about +Z): 0° → +Y, 90° → −X, 180° → −Y, 270° → +X
+      const f = frontVector(e.rotationDeg);
+      const off = item.dims.d / 2 + Math.max(0.1, result.grid.cellSize * 0.75);
+      const x = e.position.x + f.x * off;
+      const y = e.position.y + f.y * off;
       const vals = SNAPSHOT_HEIGHTS_M.map((z) => sampleTemperature(result, x, y, z));
       if (vals.every((v) => Number.isFinite(v))) bands = vals.map(round) as [number, number, number];
     }
