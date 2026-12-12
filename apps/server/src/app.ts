@@ -18,6 +18,7 @@ import {
   resolveCatalog,
   upgradeProject,
   withCatalog,
+  type AnalyzeProjectOptions,
   type CatalogLibrary,
   type InferenceXBaseline,
   type ExportFormat,
@@ -90,13 +91,13 @@ export interface RouteContext {
   /** server-global catalog library (mutated in place by PUT /api/catalog/custom) */
   library: CatalogLibrary;
   /** analyze under builtin ∪ library ∪ project catalog */
-  analyze(project: Project): AnalyzeOutcome;
+  analyze(project: Project, opts?: AnalyzeProjectOptions): AnalyzeOutcome;
 }
 
-function tryAnalyze(library: CatalogLibrary, project: Project, benchmarkBaseline?: InferenceXBaseline): AnalyzeOutcome {
+function tryAnalyze(library: CatalogLibrary, project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): AnalyzeOutcome {
   try {
     // analyzeProject resolves project.catalogExtensions itself; the wrapper adds the server library
-    return { ok: true, analysis: withProjectCatalog(library, project, () => analyzeProject(project, benchmarkBaseline)) };
+    return { ok: true, analysis: withProjectCatalog(library, project, () => analyzeProject(project, benchmarkBaseline, opts)) };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
@@ -165,7 +166,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   lastLibrary = library;
   const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
   const benchmarkBaseline = () => readBaseline().snapshot;
-  const analyze = (project: Project) => tryAnalyze(library, project, benchmarkBaseline());
+  const analyze = (project: Project, opts?: AnalyzeProjectOptions) => tryAnalyze(library, project, benchmarkBaseline(), opts);
   app.get('/api/inferencex/baseline', async () => benchmarkBaseline() ?? { datasets: {} });
   app.get<{ Querystring: { revision?: string } }>('/api/inferencex/baseline/sync', async (req, reply) => {
     const { revision, snapshot } = readBaseline();

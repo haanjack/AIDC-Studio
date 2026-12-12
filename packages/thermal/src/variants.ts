@@ -31,7 +31,7 @@ import {
   topologyPlacementOptions,
   topologyUnitCatalogId,
 } from '../../core/src/index.ts';
-import type { CatalogItem, CoolingPlacementOptions, CoolingTopologyOption, EquipmentInstance, Hall, Project, Rect } from '../../core/src/index.ts';
+import type { CatalogItem, CoolingPlacementOptions, CoolingTopologyOption, CoolingTopologyRow, EquipmentInstance, Hall, Project, Rect } from '../../core/src/index.ts';
 import type { InRowCoolerSpec, ThermalOptions } from './types.ts';
 
 export interface ThermalVariantNote {
@@ -56,7 +56,7 @@ type Wall = 'N' | 'S' | 'E' | 'W';
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-3 && b.x < a.x + a.w - 1e-3 && a.y < b.y + b.d - 1e-3 && b.y < a.y + a.d - 1e-3;
 
-export function buildThermalVariant(project: Project, base: ThermalOptions, option: CoolingTopologyOption): ThermalVariant {
+export function buildThermalVariant(project: Project, base: ThermalOptions, option: CoolingTopologyOption, precomputedRows?: readonly CoolingTopologyRow[]): ThermalVariant {
   const hallId = base.hallId;
   const hall = project.halls.find((h) => h.id === hallId);
   const out = (v: Partial<ThermalVariant>): ThermalVariant => ({ option, available: true, project, options: base, notes: [], ...v });
@@ -72,7 +72,7 @@ export function buildThermalVariant(project: Project, base: ThermalOptions, opti
         notes: [{ key: 'cooling.cfd.variant.rdhx', params: { kw: SEED_RDHX_CHILLEDDOOR.unitKW } }],
       });
     case 'sidecar-l2a': {
-      const row = rowFor(bare, hallId, option);
+      const row = rowFor(bare, hallId, option, precomputedRows);
       const item = fanWallItem();
       if (!row || !item) return out({ available: false, reason: 'cooling.cfd.variant.noFanWall' });
       const want = row.units - (row.rackUnits ?? 0);
@@ -90,7 +90,7 @@ export function buildThermalVariant(project: Project, base: ThermalOptions, opti
       return bare === project ? v : { ...v, ...(v.available ? {} : { project }) };
     }
     case 'gallery-fan-wall': {
-      const row = rowFor(bare, hallId, option);
+      const row = rowFor(bare, hallId, option, precomputedRows);
       const item = fanWallItem();
       if (!row || !item) return out({ available: false, reason: 'cooling.cfd.variant.noFanWall' });
       const want = row.units;
@@ -111,7 +111,7 @@ export function buildThermalVariant(project: Project, base: ThermalOptions, opti
       return out({ project: placed.project, notes });
     }
     default: {
-      const row = rowFor(bare, hallId, option);
+      const row = rowFor(bare, hallId, option, precomputedRows);
       const opts = topologyPlacementOptions(option, coolingPlacementFor(hall), row);
       if (!opts) return out({ available: false, reason: 'cooling.cfd.variant.noStrategy' });
       let next: Project;
@@ -126,9 +126,11 @@ export function buildThermalVariant(project: Project, base: ThermalOptions, opti
   }
 }
 
-function rowFor(project: Project, hallId: string, option: CoolingTopologyOption) {
+function rowFor(project: Project, hallId: string, option: CoolingTopologyOption, precomputedRows?: readonly CoolingTopologyRow[]) {
+  const hit = precomputedRows?.find((r) => r.option === option);
+  if (hit) return hit;
   try {
-    return compareCoolingTopologiesForHall(project, analyzeProject(project), hallId).find((r) => r.option === option);
+    return compareCoolingTopologiesForHall(project, analyzeProject(project, undefined, { skipPlacement: true }), hallId).find((r) => r.option === option);
   } catch {
     return undefined;
   }

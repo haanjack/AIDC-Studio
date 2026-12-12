@@ -853,54 +853,77 @@ export class ThermalSolver {
 
   // ─────────────────────────── driver ───────────────────────────
 
-  step(n = 1): ThermalMetrics {
+  /** Lightweight air-side energy balance error used for convergence gating without allocating rack/cooler arrays or scanning hotspots. */
+  private computeBalanceError(): number {
+    const c = this.case;
+    let airHeat = 0;
+    for (let r = 0; r < c.racks.length; r++) {
+      const rk = c.racks[r];
+      const q = this.rackQ[r];
+      const dT = this.rackTex[r] - this.rackTin[r];
+      if (rk.aux) {
+        airHeat += q > 0 ? (RHO_CP * q * dT) / 1000 : 0;
+      } else {
+        airHeat += q > 0 ? (RHO_CP * q * dT) / 1000 : rk.fallbackCells.length ? rk.airKW : 0;
+      }
+    }
+    for (const hs of c.heatSources) airHeat += hs.watts / 1000;
+    let removed = 0;
+    for (let k = 0; k < c.coolers.length; k++) {
+      removed += (RHO_CP * this.coolQ[k] * (this.avgTret[k] - this.coolTsup[k])) / 1000;
+    }
+    return airHeat > 0 ? (airHeat - removed) / airHeat : 0;
+  }
+
+  /** Advance the solver by one step without building full ThermalMetrics or scanning hotspots. */
+  stepOnce(): void {
+    if (this.done) return;
     const c = this.case;
     const tol = c.options.tolerance ?? 0.01;
     const tune = this.tuning;
-    let lastMetrics: ThermalMetrics | undefined;
-    for (let s = 0; s < n && !this.done; s++) {
-      lastMetrics = undefined;
-      const t0 = now();
-      const tm = this.timings;
-      const maxSpeed = this.updateDevices(false);
-      this.dt = Math.min(1.0, Math.max(0.05, (tune.cfl * this.h) / Math.max(0.5, maxSpeed)));
-      const t1 = now();
-      this.advect();
-      const t2 = now();
-      this.buoyancy();
-      const t3 = now();
-      this.project();
-      const t4 = now();
-      this.Told.set(this.T);
-      const dtT = this.dt * tune.dtTFactor;
-      if (tune.temperatureSweeps <= 1) {
-        this.temperatureSweep(this.stepIndex % 2 === 0, dtT);
-      } else {
-        for (let q = 0; q < tune.temperatureSweeps; q++) this.temperatureSweep(q % 2 === 0, dtT);
-      }
-      const t5 = now();
-      tm.devices += t1 - t0;
-      tm.advect += t2 - t1;
-      tm.buoyancy += t3 - t2;
-      tm.project += t4 - t3;
-      tm.temperature += t5 - t4;
-      this.stepIndex++;
-      // residual: drift of the time-averaged rack inlet / cooler return temperatures (°C per step)
-      const res = this.updateAverages();
-      this.residual = res;
-      this.streak = Number.isFinite(res) && res < tol ? this.streak + 1 : 0;
-      if (this.stepIndex >= 80 && this.streak >= 10) {
-        // fix v2 2차 (QA): the drift residual alone accepted a −50 % air-side energy balance — also require |balance| < 2 %
-        // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
-        lastMetrics = this.metrics();
-        if (Number.isFinite(lastMetrics.balanceError) && (Math.abs(lastMetrics.balanceError) < BALANCE_TOL || this.streak >= 250)) {
-          this.done = true;
-          lastMetrics = { ...lastMetrics, converged: true };
-        }
-      }
-      this.elapsed += now() - t0;
+    const t0 = now();
+    const tm = this.timings;
+    const maxSpeed = this.updateDevices(false);
+    this.dt = Math.min(1.0, Math.max(0.05, (tune.cfl * this.h) / Math.max(0.5, maxSpeed)));
+    const t1 = now();
+    this.advect();
+    const t2 = now();
+    this.buoyancy();
+    const t3 = now();
+    this.project();
+    const t4 = now();
+    this.Told.set(this.T);
+    const dtT = this.dt * tune.dtTFactor;
+    if (tune.temperatureSweeps <= 1) {
+      this.temperatureSweep(this.stepIndex % 2 === 0, dtT);
+    } else {
+      for (let q = 0; q < tune.temperatureSweeps; q++) this.temperatureSweep(q % 2 === 0, dtT);
     }
-    return lastMetrics ?? this.metrics();
+    const t5 = now();
+    tm.devices += t1 - t0;
+    tm.advect += t2 - t1;
+    tm.buoyancy += t3 - t2;
+    tm.project += t4 - t3;
+    tm.temperature += t5 - t4;
+    this.stepIndex++;
+    // residual: drift of the time-averaged rack inlet / cooler return temperatures (°C per step)
+    const res = this.updateAverages();
+    this.residual = res;
+    this.streak = Number.isFinite(res) && res < tol ? this.streak + 1 : 0;
+    if (this.stepIndex >= 80 && this.streak >= 10) {
+      // fix v2 2차 (QA): the drift residual alone accepted a −50 % air-side energy balance — also require |balance| < 2 %
+      // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
+      const bal = this.computeBalanceError();
+      if (Number.isFinite(bal) && (Math.abs(bal) < BALANCE_TOL || this.streak >= 250)) {
+        this.done = true;
+      }
+    }
+    this.elapsed += now() - t0;
+  }
+
+  step(n = 1): ThermalMetrics {
+    for (let s = 0; s < n && !this.done; s++) this.stepOnce();
+    return this.metrics();
   }
 
   /**

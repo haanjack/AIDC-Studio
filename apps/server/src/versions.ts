@@ -123,7 +123,7 @@ function versionId(now: Date, existing: StoredVersion[]): string {
 }
 
 function summaryOf(ctx: RouteContext, project: Project): ProjectVersion['summary'] {
-  const out = ctx.analyze(project);
+  const out = ctx.analyze(project, { skipPlacement: true });
   if (!out.ok) return { gpus: 0, racks: 0, itMW: 0, capexUSD: 0 };
   const s = out.analysis.summary;
   return { gpus: s.gpus, racks: s.racks, itMW: Math.round(s.itMW * 1000) / 1000, capexUSD: Math.round(s.capexUSD), rfs: s.readyForService };
@@ -307,8 +307,8 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     const load = async (ref: string | undefined): Promise<Project | null> => (!ref || ref === 'current' ? ctx.store.get(id) : readVersion(ctx, id, ref));
     const [a, b] = await Promise.all([load(req.query.from), load(req.query.to ?? 'current')]);
     if (!a || !b) return reply.code(404).send({ error: 'version not found' });
-    const outA = ctx.analyze(a);
-    const outB = ctx.analyze(b);
+    const outA = ctx.analyze(a, { skipPlacement: true });
+    const outB = ctx.analyze(b, { skipPlacement: true });
     if (!outA.ok || !outB.ok) return reply.code(500).send({ error: `analysis failed: ${!outA.ok ? outA.message : !outB.ok ? outB.message : ''}` });
     const details = withCatalog(resolveCatalog(b, ctx.library), () => diffProjectsDetailed(a, b, { analysisA: outA.analysis, analysisB: outB.analysis }));
     return { from: req.query.from ?? 'current', to: req.query.to ?? 'current', ...details };

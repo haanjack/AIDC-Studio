@@ -19,10 +19,9 @@ export async function runThermal(
   const snapshotEvery = hooks.snapshotEvery ?? 0;
   let lastSnapshotStep = 0;
   let chunkStart = now();
-  let metrics: ThermalMetrics | undefined;
   while (solver.steps < maxSteps && !solver.isConverged) {
     if (hooks.signal?.aborted) throw new Error('aborted');
-    metrics = solver.step(1);
+    solver.stepOnce();
     if (now() - chunkStart >= CHUNK_MS) {
       if (hooks.onProgress) {
         let snap: ThermalResult | undefined;
@@ -30,7 +29,7 @@ export async function runThermal(
           snap = solver.snapshot();
           lastSnapshotStep = solver.steps;
         }
-        hooks.onProgress(snap ? snap.metrics : metrics, snap);
+        hooks.onProgress(snap ? snap.metrics : solver.metrics(), snap);
       }
       await yieldTick();
       chunkStart = now();

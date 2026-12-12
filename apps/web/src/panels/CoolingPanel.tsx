@@ -813,7 +813,7 @@ function cmpRun(project: Project, options: ThermalOptions): Promise<ThermalMetri
   });
 }
 
-async function runCompare(project: Project, hall: Hall, base: ThermalOptions, alt: CoolingTopologyOption) {
+async function runCompare(project: Project, hall: Hall, base: ThermalOptions, alt: CoolingTopologyOption, rows?: readonly CoolingTopologyRow[]) {
   const gen = ++cmpRunGen;
   disposeCmpWorker('cancelled');
   setCmp({ status: 'running', phase: 'current', step: 0, hallId: hall.id, current: undefined, alternative: undefined, unavailable: undefined, error: undefined });
@@ -821,7 +821,7 @@ async function runCompare(project: Project, hall: Hall, base: ThermalOptions, al
     const cur = await cmpRun(project, base);
     if (gen !== cmpRunGen) return;
     setCmp({ current: { option: currentCoolingTopology(project, hall), metrics: cur, notes: [] }, phase: 'alternative', step: 0 });
-    const v = buildThermalVariant(project, base, alt);
+    const v = buildThermalVariant(project, base, alt, rows);
     if (!v.available) {
       setCmp({ status: 'done', unavailable: { option: alt, reason: v.reason ?? '', notes: v.notes } });
       return;
@@ -906,7 +906,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
         {running ? (
           <button className="btn danger" onClick={cancelCompare}><Icon name="stop" size={14} />{t('cooling.cmp.stop')}</button>
         ) : (
-          <button className="btn workflow-primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
+          <button className="btn workflow-primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt, rows)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
         )}
       </div>
       {otherHall && <p className="hint">{t('cooling.cmp.otherHall', { hall: otherHall })}</p>}
