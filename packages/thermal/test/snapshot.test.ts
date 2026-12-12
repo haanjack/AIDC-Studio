@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNvidiaReferenceProject, exportUsda, findCatalogItem } from '../../core/src/index.ts';
-import { buildThermalCase, thermalSnapshotFromResult, type ThermalResult } from '../src/index.ts';
+import { buildThermalCase, sampleTemperature, ThermalSolver, thermalSnapshotFromResult, type ThermalResult } from '../src/index.ts';
 
 describe('thermalSnapshotFromResult front-vector sampling', () => {
   it('samples the true inlet face (−X at 90°, +X at 270°) outside the solid cell', () => {
@@ -94,5 +94,49 @@ describe('thermalSnapshotFromResult front-vector sampling', () => {
     const usda = exportUsda(p);
     expect(usda).toContain('Door_South');
     expect(usda).toContain('Door_North');
+  });
+
+  it('aligns half-cell containment walls to zone cell bounds, excludes solid cells from sampleTemperature, zeroes blocked coolers, and rejects NaN convergence', () => {
+    const { project } = createNvidiaReferenceProject({ pods: 1 });
+    const hall = project.halls[0];
+    // 3.7 m at h = 0.2 m sits on a half-cell boundary (3.7 / 0.2 = 18.5): walls must match zone.i0 and zone.i1 + 1.
+    const p = structuredClone(project);
+    p.containments = [{
+      id: 'c-half', hallId: hall.id, podId: 'pod-01', kind: 'hot-aisle',
+      rect: { x: 3.7, y: 2.0, w: 1.2, d: 4.0 }, height: 2.4, roof: false, endDoors: true, ductedToPlenum: true,
+    }];
+    const c = buildThermalCase(p, { hallId: hall.id, cellSize: 0.2, loadFactor: 1 });
+    const zone = c.containments.find((z) => z.id === 'c-half')!;
+    const { nx, ny } = c.grid;
+    const uIdx = (i: number, j: number, k: number) => i + (nx + 1) * (j + ny * k);
+    expect(c.flagU[uIdx(zone.i0, zone.j0 + 2, 1)]).toBe(1);
+    expect(c.flagU[uIdx(zone.i1 + 1, zone.j0 + 2, 1)]).toBe(1);
+    expect(c.flagU[uIdx(zone.i0 + 1, zone.j0 + 2, 1)]).toBe(0);
+
+    // sampleTemperature ignores solid dummy cells when fluid neighbors exist.
+    const res = {
+      grid: { nx: 2, ny: 2, nz: 2, cellSize: 1, origin: { x: 0, y: 0, z: 0 } },
+      temperature: new Float32Array([18, 30, 30, 30, 30, 30, 30, 30]),
+      velocity: new Float32Array(2 * 2 * 2 * 3),
+      solid: new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]),
+    } as unknown as ThermalResult;
+    expect(sampleTemperature(res, 1.0, 1.0, 1.0)).toBeCloseTo(30, 6);
+
+    // Blocked cooler must produce 0 airflow and 0 removed heat; finite residual within 5 steps.
+    const small = buildThermalCase(project, { hallId: hall.id, cellSize: 0.6, loadFactor: 1, maxSteps: 10 });
+    const blocked = small.coolers[0];
+    blocked.supply = { axis: blocked.supply.axis, sign: blocked.supply.sign, faces: new Int32Array(0), cells: new Int32Array(0) };
+    const solver = new ThermalSolver(small);
+    const m = solver.step(5);
+    expect(Number.isFinite(m.residual)).toBe(true);
+    expect(m.coolers[0].airflowM3s).toBe(0);
+    expect(m.coolers[0].loadKW).toBe(0);
+
+    // Diverged NaN temperature field must not produce residual === 0 or converged === true.
+    (solver as unknown as { T: Float32Array; Tavg: Float32Array }).T.fill(Number.NaN);
+    (solver as unknown as { Tavg: Float32Array }).Tavg.fill(Number.NaN);
+    const mNan = solver.step(1);
+    expect(Number.isNaN(mNan.residual)).toBe(true);
+    expect(mNan.converged).toBe(false);
   });
 });

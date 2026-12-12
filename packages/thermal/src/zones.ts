@@ -48,23 +48,48 @@ export function zoneStats(result: ThermalResult, box: ZoneBox): ZoneStats {
   return { cells: n, avgC: n ? sum / n : Number.NaN, minC: n ? mn : Number.NaN, maxC: n ? mx : Number.NaN, avgSpeed: n ? sp / n : Number.NaN };
 }
 
-/** Trilinear temperature sample at a hall-local point (m). */
+/** Trilinear temperature sample at a hall-local point (m), excluding solid-cell dummy values when fluid neighbors exist. */
 export function sampleTemperature(result: ThermalResult, x: number, y: number, z: number): number {
   const { nx, ny, nz, cellSize: h, origin } = result.grid;
   const fx = Math.min(nx - 1, Math.max(0, (x - origin.x) / h - 0.5));
   const fy = Math.min(ny - 1, Math.max(0, (y - origin.y) / h - 0.5));
   const fz = Math.min(nz - 1, Math.max(0, (z - origin.z) / h - 0.5));
-  const i = Math.min(nx - 2, Math.floor(fx));
-  const j = Math.min(ny - 2, Math.floor(fy));
-  const k = Math.min(nz - 2, Math.floor(fz));
-  const tx = fx - i;
-  const ty = fy - j;
-  const tz = fz - k;
+  const i0 = Math.max(0, Math.min(nx - 1, Math.floor(fx)));
+  const j0 = Math.max(0, Math.min(ny - 1, Math.floor(fy)));
+  const k0 = Math.max(0, Math.min(nz - 1, Math.floor(fz)));
+  const i1 = Math.min(nx - 1, i0 + 1);
+  const j1 = Math.min(ny - 1, j0 + 1);
+  const k1 = Math.min(nz - 1, k0 + 1);
+  const tx = fx - i0;
+  const ty = fy - j0;
+  const tz = fz - k0;
   const T = result.temperature;
-  const at = (a: number, b: number, c: number) => T[a + nx * (b + ny * c)];
-  const c00 = at(i, j, k) * (1 - tx) + at(i + 1, j, k) * tx;
-  const c10 = at(i, j + 1, k) * (1 - tx) + at(i + 1, j + 1, k) * tx;
-  const c01 = at(i, j, k + 1) * (1 - tx) + at(i + 1, j, k + 1) * tx;
-  const c11 = at(i, j + 1, k + 1) * (1 - tx) + at(i + 1, j + 1, k + 1) * tx;
-  return (c00 * (1 - ty) + c10 * ty) * (1 - tz) + (c01 * (1 - ty) + c11 * ty) * tz;
+  const solid = result.solid;
+  const wx = [1 - tx, tx];
+  const wy = [1 - ty, ty];
+  const wz = [1 - tz, tz];
+  const is = [i0, i1];
+  const js = [j0, j1];
+  const ks = [k0, k1];
+  let fluidSum = 0;
+  let fluidWeight = 0;
+  let allSum = 0;
+  for (let dk = 0; dk < 2; dk++) {
+    const zOff = ny * ks[dk];
+    for (let dj = 0; dj < 2; dj++) {
+      const yzOff = nx * (js[dj] + zOff);
+      const wyz = wy[dj] * wz[dk];
+      for (let di = 0; di < 2; di++) {
+        const idx = is[di] + yzOff;
+        const w = wx[di] * wyz;
+        const t = T[idx];
+        allSum += w * t;
+        if (!solid[idx]) {
+          fluidSum += w * t;
+          fluidWeight += w;
+        }
+      }
+    }
+  }
+  return fluidWeight > 1e-9 ? fluidSum / fluidWeight : allSum;
 }

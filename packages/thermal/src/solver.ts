@@ -393,8 +393,10 @@ export class ThermalSolver {
     let totalSupplyFaces = 0;
     // Independent gallery returns recirculate their own air. Adding a gallery
     // terminal must not reduce the commissioned airflow of the IT room.
+    const coolerHasFlow = (o: ThermalCase['coolers'][number]) =>
+      o.supply.faces.length > 0 && (o.sinkCells.length > 0 || (o.returnFaces !== null && o.returnFaces.faces.length > 0));
     let roomCoolerCount = 0;
-    for (const o of c.coolers) if (!o.galleryAir) {
+    for (const o of c.coolers) if (!o.galleryAir && coolerHasFlow(o)) {
       roomCoolerCount++;
       totalSupplyFaces += o.supply.faces.length;
     }
@@ -403,22 +405,26 @@ export class ThermalSolver {
     let weighted = false;
     let capSum = 0;
     for (const o of c.coolers) {
-      if (o.galleryAir) continue;
+      if (o.galleryAir || !coolerHasFlow(o)) continue;
       if (o.kind === 'in-row') weighted = true;
       if (!o.virtual) capSum += o.maxAirflowM3s;
     }
     this.sink.fill(0);
     for (let k = 0; k < nC; k++) {
       const co = c.coolers[k];
+      const active = coolerHasFlow(co);
       const cap = co.maxAirflowM3s;
-      let target = weighted && capSum > 0 ? (ratio * demand * cap) / capSum : (ratio * demand) / Math.max(1, roomCoolerCount);
-      if (co.virtual) {
-        target = totalSupplyFaces > 0 ? (ratio * demand * co.supply.faces.length) / totalSupplyFaces : 0;
-      } else if (cap > 0) {
-        target = Math.min(cap, Math.max(0.15 * cap, target));
+      let target = 0;
+      if (active) {
+        target = weighted && capSum > 0 ? (ratio * demand * cap) / capSum : (ratio * demand) / Math.max(1, roomCoolerCount);
+        if (co.virtual) {
+          target = totalSupplyFaces > 0 ? (ratio * demand * co.supply.faces.length) / totalSupplyFaces : 0;
+        } else if (cap > 0) {
+          target = Math.min(cap, Math.max(0.15 * cap, target));
+        }
+        if (co.galleryAir) target = Math.min(cap, co.supplyAirflowM3s ?? cap);
+        else if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
       }
-      if (co.galleryAir) target = Math.min(cap, co.supplyAirflowM3s ?? cap);
-      else if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
       const q = first ? target : this.coolQ[k] + 0.2 * (target - this.coolQ[k]);
       this.coolQ[k] = q;
       let tRet = this.coolTret[k];
@@ -439,12 +445,13 @@ export class ThermalSolver {
         this.setFaces(co.supply, s * co.supply.sign, tSup);
         if (s > maxSpeed) maxSpeed = s;
       }
-      if (co.sinkCells.length) {
+      if (co.sinkCells.length && q > 0) {
         const per = q / co.sinkCells.length;
         for (let n = 0; n < co.sinkCells.length; n++) this.sink[co.sinkCells[n]] += per;
-      } else if (co.returnFaces && co.returnFaces.faces.length) {
+      } else if (co.returnFaces && co.returnFaces.faces.length && q > 0) {
         const s = q / (co.returnFaces.faces.length * A);
         this.setFaces(co.returnFaces, -s * co.returnFaces.sign, tRet);
+        if (s > maxSpeed) maxSpeed = s;
       }
     }
     return maxSpeed;
@@ -881,12 +888,12 @@ export class ThermalSolver {
       // residual: drift of the time-averaged rack inlet / cooler return temperatures (°C per step)
       const res = this.updateAverages();
       this.residual = res;
-      this.streak = res < tol ? this.streak + 1 : 0;
+      this.streak = Number.isFinite(res) && res < tol ? this.streak + 1 : 0;
       if (this.stepIndex >= 80 && this.streak >= 10) {
         // fix v2 2차 (QA): the drift residual alone accepted a −50 % air-side energy balance — also require |balance| < 2 %
         // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
         lastMetrics = this.metrics();
-        if (Math.abs(lastMetrics.balanceError) < BALANCE_TOL || this.streak >= 250) {
+        if (Number.isFinite(lastMetrics.balanceError) && (Math.abs(lastMetrics.balanceError) < BALANCE_TOL || this.streak >= 250)) {
           this.done = true;
           lastMetrics = { ...lastMetrics, converged: true };
         }
@@ -940,13 +947,24 @@ export class ThermalSolver {
       }
       hist[row + c.racks.length + k] = this.avgTret[k];
     }
-    let res = Infinity;
-    if (n > HIST) {
-      res = 0;
-      const old = ((this.histPos + 1) % (HIST + 1)) * P;
+    let res = 0;
+    if (n >= 2) {
+      const win = Math.min(n - 1, HIST);
+      const old = ((this.histPos - win + HIST + 1) % (HIST + 1)) * P;
       for (let p = 0; p < P; p++) {
-        const d = Math.abs(hist[row + p] - hist[old + p]) / HIST;
+        const d = Math.abs(hist[row + p] - hist[old + p]) / win;
+        if (!Number.isFinite(d)) {
+          res = Number.NaN;
+          break;
+        }
         if (d > res) res = d;
+      }
+    } else if (P > 0) {
+      for (let p = 0; p < P; p++) {
+        if (!Number.isFinite(hist[row + p])) {
+          res = Number.NaN;
+          break;
+        }
       }
     }
     this.histPos = (this.histPos + 1) % (HIST + 1);
@@ -1046,7 +1064,7 @@ export class ThermalSolver {
       elapsedMs: this.elapsed,
       racks,
       coolers,
-      maxInletC: nInlet ? maxInlet : c.supplyC,
+      maxInletC: nInlet && Number.isFinite(maxInlet) ? maxInlet : c.supplyC,
       avgInletC: nInlet ? sumInlet / nInlet : c.supplyC,
       rciHi,
       rciLo,
@@ -1078,7 +1096,7 @@ export class ThermalSolver {
           const cc = i + nx * (j + ny * k);
           if (c.solid[cc] || exclude[cc]) continue;
           const t = T[cc];
-          if (t <= threshold || t <= topT[K - 1]) continue;
+          if (!Number.isFinite(t) || t <= threshold || t <= topT[K - 1]) continue;
           let p = K - 1;
           while (p > 0 && topT[p - 1] < t) {
             topT[p] = topT[p - 1];

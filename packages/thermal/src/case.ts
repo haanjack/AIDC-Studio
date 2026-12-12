@@ -178,7 +178,6 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     if (i1 < 0 || i0 > n - 1) return null;
     return [Math.max(0, i0), Math.min(n - 1, i1)];
   };
-  const planeIndex = (p: number, o: number, n: number) => clamp(Math.round((p - o) / h), 0, n);
 
   const solid = new Uint8Array(N);
   if (hall.outline?.length || hall.holes?.length) {
@@ -212,8 +211,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     if (z0+item.dims.h>hall.clearHeight+1e-6) warnings.push(`${inst.tag}: equipment top ${Number((z0+item.dims.h).toFixed(3))} m exceeds room clear height ${hall.clearHeight} m; rasterization is cropped to the modeled room.`);
     const ks = span(z0, z0 + item.dims.h, 0, nz);
     if (!is || !js || !ks) continue;
+    if (ceilingK > 0 && ks[0] >= ceilingK) continue;
     let k1 = ks[1];
     if (ceilingK > 0 && k1 >= ceilingK) k1 = ceilingK - 1;
+    if (k1 < ks[0]) continue;
     const box: CellBox = { i0: is[0], i1: is[1], j0: js[0], j1: js[1], k0: ks[0], k1 };
     fillSolid(box);
     placed.push({ inst, item, box });
@@ -326,10 +327,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     };
     containments.push(zone);
     if (!useContainment) continue;
-    const jf0 = planeIndex(r.y, oy, ny);
-    const jf1 = planeIndex(r.y + r.d, oy, ny);
-    const if0 = planeIndex(r.x, ox, nx);
-    const if1 = planeIndex(r.x + r.w, ox, nx);
+    const jf0 = js[0];
+    const jf1 = js[1] + 1;
+    const if0 = is[0];
+    const if1 = is[1] + 1;
     const alongX = r.w >= r.d;
     for (let k = 0; k < kTop; k++) {
       if (alongX) {
@@ -390,7 +391,9 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     // width and ~1.2 m behind the rear face.
     const inActiveZone = (i: number, j: number) => {
       if (!useContainment) return false;
-      for (const z of containments) if (i >= z.i0 && i <= z.i1 && j >= z.j0 && j <= z.j1) return true;
+      for (const z of containments) {
+        if (z.kind === 'hot-aisle' && z.chimneyTopK === ceilingK - 1 && i >= z.i0 && i <= z.i1 && j >= z.j0 && j <= z.j1) return true;
+      }
       return false;
     };
     const reach = Math.max(1, Math.round(1.2 / h));
@@ -544,7 +547,8 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       if (disabledCoolers.has(inst.id)) { disabledPlaced++; continue; }
       const fa = frontAxis(inst.rotationDeg);
       const nk = box.k1 - box.k0 + 1;
-      const supply = makeFaceSet(box, fa.axis, fa.sign, box.k0, box.k0 + Math.max(0, Math.ceil(SUPPLY_FRACTION * nk) - 1));
+      const supplyK1 = box.k0 + Math.max(0, Math.ceil(SUPPLY_FRACTION * nk) - 1);
+      const supply = makeFaceSet(box, fa.axis, fa.sign, box.k0, supplyK1);
       let sinkCells = new Int32Array(0);
       let returnFaces: FaceSet | null = null;
       if (ceilingK > 0 && options.coolerReturn !== 'top' && inst.meta?.airReturn !== 'room-top') {
@@ -554,8 +558,11 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
           if (!solid[idx]) out.push(idx);
         }
         sinkCells = Int32Array.from(out);
-      } else {
+      } else if (ceilingK <= 0 || box.k1 < ceilingK - 1) {
         returnFaces = makeFaceSet(box, 2, 1, 0, 0);
+      } else if (supplyK1 < box.k1) {
+        // Tall room-top cooler reaches the suspended ceiling: return through its upper room-side faces rather than punching into the plenum.
+        returnFaces = makeFaceSet(box, fa.axis, fa.sign, supplyK1 + 1, box.k1);
       }
       const airflow = inst.meta?.supplyAirflowM3s;
       coolers.push({
