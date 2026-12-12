@@ -35,41 +35,68 @@ function flowAndSlope(dp:number,e:HydraulicEdge,f:HydraulicFluid):[number,number
 }
 /** Nodal pressure Newton solve with sparse, preconditioned conjugate-gradient steps. Each closed component has one pressure datum. */
 export function solveHydraulicGraph(graph:HydraulicGraph,fluid:HydraulicFluid,maxIterations=100):HydraulicSolution {
- const {nodes,edges}=graph,n=nodes.length;
+ const {nodes,edges}=graph,n=nodes.length,m=edges.length;
  const adjacent:number[][]=Array.from({length:n},()=>[]);
  for(const e of edges)if(!e.disabled){adjacent[e.from].push(e.to);adjacent[e.to].push(e.from);}
- const seen=new Set<number>(),components:number[][]=[];
- for(let i=0;i<n;i++)if(!seen.has(i)){const component=[i];seen.add(i);for(let j=0;j<component.length;j++)for(const next of adjacent[component[j]])if(!seen.has(next)){seen.add(next);component.push(next);}components.push(component);}
- const activeNodes=Array(n).fill(false),anchors=new Set<number>();
- for(const component of components){const member=new Set(component),pump=edges.find(e=>e.kind==='pump'&&!e.disabled&&member.has(e.from));if(!pump)continue;anchors.add(pump.from);for(const id of component)activeNodes[id]=true;}
- const pressure=nodes.map(node=>-fluid.densityKgM3*9.80665*node.position.z/1000);
+ const seen=new Uint8Array(n),components:number[][]=[];
+ for(let i=0;i<n;i++)if(!seen[i]){const component=[i];seen[i]=1;for(let j=0;j<component.length;j++)for(const next of adjacent[component[j]])if(!seen[next]){seen[next]=1;component.push(next);}components.push(component);}
+ const activeNodes:boolean[]=Array(n).fill(false),anchors=new Set<number>();
+ const freeMask=new Uint8Array(n);
+ for(const component of components){
+  const member=new Set(component),pump=edges.find(e=>e.kind==='pump'&&!e.disabled&&member.has(e.from));
+  if(!pump)continue;
+  anchors.add(pump.from);
+  for(const id of component){activeNodes[id]=true;if(id!==pump.from)freeMask[id]=1;}
+ }
+ const rhoG=fluid.densityKgM3*9.80665/1000;
+ const pressure=new Float64Array(n);
+ for(let i=0;i<n;i++)pressure[i]=-rhoG*nodes[i].position.z;
  for(const component of components){const anchor=component.find(id=>anchors.has(id));if(anchor===undefined)continue;const offset=pressure[anchor];for(const id of component)pressure[id]-=offset;}
- const evaluate=(p:number[])=>{
-  const residual=Array(n).fill(0),flows:number[]=[],slopes:number[]=[];
-  for(const e of edges){const hydro=e.kind==='pipe'?fluid.densityKgM3*9.80665*(nodes[e.to].position.z-nodes[e.from].position.z)/1000:0;
-   const [q,g]=activeNodes[e.from]&&activeNodes[e.to]?flowAndSlope(p[e.from]-p[e.to]-hydro,e,fluid):[0,0];
-   flows.push(q);slopes.push(g);residual[e.from]+=q;residual[e.to]-=q;
+ // Piezometric hydrostatic offset on every edge (pipe, rack, heat-exchanger, pump) so elevation head cancels around closed loops.
+ const edgeHydro=new Float64Array(m);
+ for(let i=0;i<m;i++){const e=edges[i];edgeHydro[i]=rhoG*(nodes[e.to].position.z-nodes[e.from].position.z);}
+ const maxResidual=(res:Float64Array)=>{let hi=0;for(let i=0;i<n;i++)if(activeNodes[i]){const a=Math.abs(res[i]);if(a>hi)hi=a;}return hi;};
+ const evaluate=(p:Float64Array)=>{
+  const residual=new Float64Array(n),flows=new Float64Array(m),slopes=new Float64Array(m);
+  for(let i=0;i<m;i++){
+   const e=edges[i];
+   const [q,g]=activeNodes[e.from]&&activeNodes[e.to]?flowAndSlope(p[e.from]-p[e.to]-edgeHydro[i],e,fluid):[0,0];
+   flows[i]=q;slopes[i]=g;residual[e.from]+=q;residual[e.to]-=q;
   }
-  const norm=residual.reduce((sum,v,i)=>sum+(activeNodes[i]&&!anchors.has(i)?v*v:0),0);
+  let norm=0;for(let i=0;i<n;i++)if(freeMask[i])norm+=residual[i]*residual[i];
   return {residual,flows,slopes,norm};
  };
  let current=evaluate(pressure),iterations=0;
- const free=(i:number)=>activeNodes[i]&&!anchors.has(i),dot=(a:number[],b:number[])=>a.reduce((sum,v,i)=>sum+(free(i)?v*b[i]:0),0);
- const tolerance=Math.max(.005,current.flows.reduce((s,q,i)=>s+(edges[i].kind==='pump'?q:0),0)*1e-7);
+ const dot=(a:Float64Array,b:Float64Array)=>{let sum=0;for(let i=0;i<n;i++)if(freeMask[i])sum+=a[i]*b[i];return sum;};
+ let pumpFlowSum=0;for(let i=0;i<m;i++)if(edges[i].kind==='pump')pumpFlowSum+=current.flows[i];
+ const tolerance=Math.max(.005,pumpFlowSum*1e-7);
+ const diagonal=new Float64Array(n),delta=new Float64Array(n),r=new Float64Array(n),z=new Float64Array(n),direction=new Float64Array(n),product=new Float64Array(n),candidate=new Float64Array(n);
  for(;iterations<maxIterations;iterations++){
-  if(Math.max(0,...current.residual.map((v,i)=>activeNodes[i]?Math.abs(v):0))<tolerance)break;
-  const diagonal=Array(n).fill(1e-12);edges.forEach((e,i)=>{diagonal[e.from]+=current.slopes[i];diagonal[e.to]+=current.slopes[i];});
-  const multiply=(x:number[])=>{const y=Array(n).fill(0);edges.forEach((e,i)=>{const value=current.slopes[i]*(x[e.from]-x[e.to]);y[e.from]+=value;y[e.to]-=value;});return y;};
-  const delta=Array(n).fill(0),r=current.residual.map((v,i)=>free(i)?-v:0),z=r.map((v,i)=>v/diagonal[i]);let direction=[...z],rz=dot(r,z);
-  for(let k=0;k<Math.min(n*3,1500)&&rz>1e-22;k++){
-   const product=multiply(direction),denominator=dot(direction,product);if(denominator<=0)break;
-   const alpha=rz/denominator;for(let i=0;i<n;i++)if(free(i)){delta[i]+=alpha*direction[i];r[i]-=alpha*product[i];z[i]=r[i]/diagonal[i];}
-   const next=dot(r,z);if(next<1e-18)break;const beta=next/rz;for(let i=0;i<n;i++)direction[i]=z[i]+beta*direction[i];rz=next;
+  if(maxResidual(current.residual)<tolerance)break;
+  diagonal.fill(1e-12);
+  for(let i=0;i<m;i++){const e=edges[i],s=current.slopes[i];diagonal[e.from]+=s;diagonal[e.to]+=s;}
+  delta.fill(0);
+  for(let i=0;i<n;i++){const rv=freeMask[i]?-current.residual[i]:0;r[i]=rv;const zv=rv/diagonal[i];z[i]=zv;direction[i]=zv;}
+  let rz=dot(r,z);
+  const cgMax=Math.min(n*3,1500);
+  for(let k=0;k<cgMax&&rz>1e-22;k++){
+   product.fill(0);
+   for(let i=0;i<m;i++){const e=edges[i],value=current.slopes[i]*(direction[e.from]-direction[e.to]);product[e.from]+=value;product[e.to]-=value;}
+   const denominator=dot(direction,product);if(denominator<=0)break;
+   const alpha=rz/denominator;
+   for(let i=0;i<n;i++)if(freeMask[i]){delta[i]+=alpha*direction[i];r[i]-=alpha*product[i];z[i]=r[i]/diagonal[i];}
+   const next=dot(r,z);if(next<1e-18)break;
+   const beta=next/rz;for(let i=0;i<n;i++)direction[i]=z[i]+beta*direction[i];
+   rz=next;
   }
   let accepted=false;
-  for(let scale=1;scale>=1/1024;scale/=2){const candidate=pressure.map((v,i)=>free(i)?v+delta[i]*scale:v),trial=evaluate(candidate);if(trial.norm<current.norm){pressure.splice(0,n,...candidate);current=trial;accepted=true;break;}}
+  for(let scale=1;scale>=1/1024;scale/=2){
+   for(let i=0;i<n;i++)candidate[i]=freeMask[i]?pressure[i]+delta[i]*scale:pressure[i];
+   const trial=evaluate(candidate);
+   if(trial.norm<current.norm){pressure.set(candidate);current=trial;accepted=true;break;}
+  }
   if(!accepted)break;
  }
- const residual=Math.max(0,...current.residual.map((v,i)=>activeNodes[i]?Math.abs(v):0));
- return {pressureKPa:pressure,flowLpm:current.flows,activeNodes,components,iterations,converged:residual<tolerance,maxMassResidualLpm:residual};
+ const residual=maxResidual(current.residual);
+ return {pressureKPa:Array.from(pressure),flowLpm:Array.from(current.flows),activeNodes,components,iterations,converged:residual<tolerance,maxMassResidualLpm:residual};
 }

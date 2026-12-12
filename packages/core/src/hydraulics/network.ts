@@ -44,7 +44,8 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
  for(const run of sharedRuns)for(const p of run.points)node(p,group(run),run.system);
  // Register flexible branch takeoffs before subdividing the shared header spans.
  for(const run of network.runs)if(run.medium==='hose'&&!run.cduPort)node(run.points[0],group(run),run.system);
- const grouped=new Map<string,number[]>();nodeGroup.forEach((g,i)=>grouped.set(g,[...(grouped.get(g)??[]),i]));
+ const grouped=new Map<string,number[]>();
+ nodeGroup.forEach((g,i)=>{let list=grouped.get(g);if(!list){list=[];grouped.set(g,list);}list.push(i);});
  const duplicate=new Map<string,HydraulicEdge>();
  for(const run of sharedRuns){
   const g=group(run),dn=run.kind==='branch'?(settings.branchDnMM||run.dnMM):(settings.headerDnMM||run.dnMM);
@@ -90,11 +91,18 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
   }
  }
  const rackEnd=(run:PipeNetwork['runs'][number])=>node(run.points.at(-1)!,run.medium==='hose'?hoseGroup(run):group(run),run.system);
+ const supplyBranchByRack=new Map<string,PipeNetwork['runs'][number]>(),returnBranchByRack=new Map<string,PipeNetwork['runs'][number]>();
+ for(const r of network.runs){
+  if(r.kind==='branch'&&r.equipmentId){
+   if(r.system==='tcs-supply'&&!supplyBranchByRack.has(r.equipmentId))supplyBranchByRack.set(r.equipmentId,r);
+   else if(r.system==='tcs-return'&&!returnBranchByRack.has(r.equipmentId))returnBranchByRack.set(r.equipmentId,r);
+  }
+ }
  const connected=new Set<string>();
  for(const e of equipment){const item=findCatalogItem(e.catalogId);if(!item)continue;
   if((item.cooling?.liquidFraction??0)>0 && item.category.endsWith('-rack')){
-   const supply=network.runs.find(r=>r.kind==='branch'&&r.system==='tcs-supply'&&r.equipmentId===e.id),ret=network.runs.find(r=>r.kind==='branch'&&r.system==='tcs-return'&&r.equipmentId===e.id);
-   if(!supply||!ret)continue;connected.add(e.id);const ref=rackReference(project,e.id,fluid);
+   const supply=supplyBranchByRack.get(e.id),ret=returnBranchByRack.get(e.id);
+   if(!supply||!ret)continue;connected.add(e.id);const ref=rackReference(project,e.id,fluid,e);
    const declared=Number(item.meta?.rackDpKPa);
    graph.edges.push({id:`rack:${e.id}`,from:rackEnd(supply),to:rackEnd(ret),kind:'rack',equipmentId:e.id,referenceFlowLpm:ref.referenceFlowLpm,referenceDpKPa:Number.isFinite(declared)&&declared>0?declared:settings.rackDpKPa,disabled:settings.closedRackIds.includes(e.id)});
   }else if(item.category==='cdu'&&parent.has(e.id)){

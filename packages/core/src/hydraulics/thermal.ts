@@ -4,13 +4,15 @@ import {pipePressureDropKPa} from './solver.ts';
 export function transportTemperatures(graph:HydraulicGraph,solution:HydraulicSolution,fluid:HydraulicFluid,loops:HydraulicLoopResult[],rackHeat:Map<string,number>) {
  const componentOf=new Map<number,number>();solution.components.forEach((nodes,i)=>nodes.forEach(node=>componentOf.set(node,i)));
  const loopByComponent=new Map(loops.map(loop=>[Number(loop.id.slice(5)),loop]));
+ const rhoG=fluid.densityKgM3*9.80665/1000;
  const temperature:(number|null)[]=graph.nodes.map((_,i)=>loopByComponent.get(componentOf.get(i)!)?.supplyC??null),fixed=new Set<number>();
- for(const edge of graph.edges)if(edge.kind==='pump'&&!edge.disabled&&Math.abs(solution.flowLpm[graph.edges.indexOf(edge)])>1e-4)fixed.add(edge.to);
+ graph.edges.forEach((edge,i)=>{if(edge.kind==='pump'&&!edge.disabled&&Math.abs(solution.flowLpm[i])>1e-4)fixed.add(edge.to);});
  const incoming:{from:number;flow:number;rise:number}[][]=Array.from({length:graph.nodes.length},()=>[]);
  graph.edges.forEach((edge,i)=>{
   const q=solution.flowLpm[i];if(Math.abs(q)<1e-4||edge.kind==='pump')return;
   const from=q>0?edge.from:edge.to,to=q>0?edge.to:edge.from;
-  const friction=edge.kind==='pipe'?Math.abs(pipePressureDropKPa(q,edge.lengthM!,edge.dnMM!,fluid,edge.minorK)):Math.abs(solution.pressureKPa[edge.from]-solution.pressureKPa[edge.to]);
+  const hydro=rhoG*(graph.nodes[edge.to].position.z-graph.nodes[edge.from].position.z);
+  const friction=edge.kind==='pipe'?Math.abs(pipePressureDropKPa(q,edge.lengthM!,edge.dnMM!,fluid,edge.minorK)):Math.abs(solution.pressureKPa[edge.from]-solution.pressureKPa[edge.to]-hydro);
   const heat=(edge.kind==='rack'?(rackHeat.get(edge.equipmentId!)??0):0)+Math.abs(q)*friction/60000;
   incoming[to].push({from,flow:Math.abs(q),rise:heat*60/(Math.abs(q)*fluid.densityKgM3/1000*fluid.cpKJkgK)});
  });

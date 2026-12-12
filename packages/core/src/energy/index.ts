@@ -140,7 +140,8 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  hydraulics=prepared.hydraulics.map(h=>evaluateHydraulics(transient,h,primaryFlows,{includePipes:detail}));
  if(liquidPlantUnremoved>1e-5)for(const h of hydraulics){for(const r of h.racks){r.supplyC=null;r.returnC=null;if(r.status==='ok')r.status='thermal-limit';}for(const l of h.loops){l.supplyC=null;l.returnC=null;l.thermalStatus='over-capacity';}for(const p of h.pipes){p.temperatureC=null;for(const segment of p.segments)segment.temperatureC=null;}}
  const tcsSupply=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.supplyC===null?[]:[r.supplyC])),tcsReturn=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.returnC===null?[]:[r.returnC]));
- const overTempRacks=sum(hydraulics.map(h=>h.racks.filter(r=>{const item=findCatalogItem(project.equipment.find(e=>e.id===r.equipmentId)!.catalogId)!;return r.supplyC!==null&&r.supplyC>(item.cooling?.maxCoolantSupplyC??65)||r.returnC!==null&&r.returnC>(item.liquidInterface?.maxFluidC??65);}).length));
+ const eqById=new Map(project.equipment.map(e=>[e.id,e]));
+ const overTempRacks=sum(hydraulics.map(h=>h.racks.filter(r=>{const item=findCatalogItem(eqById.get(r.equipmentId)!.catalogId)!;return r.supplyC!==null&&r.supplyC>(item.cooling?.maxCoolantSupplyC??65)||r.returnC!==null&&r.returnC>(item.liquidInterface?.maxFluidC??65);}).length));
  const coolingKW=tcsPumpKW+primaryPumpKW+crahFanKW+dryFanKW+chillerKW;
  const facilityKW=itKW+coolingKW+upsLossKW+distributionLossKW+transformerLossKW+s.auxiliaryKW;
  const directHeatKW=dryFanKW+Math.max(0,primaryPumpKW-primaryHydraulicKW),plantHeatKW=dryRemovedKW+chillerRemovedKW+chillerKW,externalHeatKW=directHeatKW+plantHeatKW;

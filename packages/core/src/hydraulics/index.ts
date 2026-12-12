@@ -38,22 +38,32 @@ export function evaluateHydraulics(project:Project,prepared:ReturnType<typeof pr
  const equipment=new Map(project.equipment.map(e=>[e.id,e]));
  const references=new Map<string,ReturnType<typeof rackReference>>();
  const reference=(id:string)=>{let r=references.get(id);if(!r){r=rackReference(project,id,fluid,equipment.get(id));references.set(id,r);}return r;};
+ const rhoG=fluid.densityKgM3*9.80665/1000;
+ const edgeHydro=(e:typeof graph.edges[number])=>rhoG*(graph.nodes[e.to].position.z-graph.nodes[e.from].position.z);
  const pumps=graph.edges.flatMap((e,i)=>{
   if(e.kind!=='pump')return [];
-  const q=Math.max(0,solution.flowLpm[i]),dp=Math.max(0,solution.pressureKPa[e.to]-solution.pressureKPa[e.from]);
+  const q=Math.max(0,solution.flowLpm[i]),dp=Math.max(0,solution.pressureKPa[e.to]-solution.pressureKPa[e.from]+edgeHydro(e));
   const power=q*dp/60000;
   return [{equipmentId:e.equipmentId!,tag:equipment.get(e.equipmentId!)!.tag,flowLpm:q,externalDpKPa:dp,hydraulicKW:power,estimatedInputKW:power/settings.pumpEfficiency,offline:!!e.disabled}];
  });
+ const pumpById=new Map(pumps.map(p=>[p.equipmentId,p]));
  const componentOf=new Map<number,number>();solution.components.forEach((component,i)=>component.forEach(node=>componentOf.set(node,i)));
+ const rackEdgesByComp=new Map<number,{e:typeof graph.edges[number];i:number}[]>();
+ const pumpEdgesByComp=new Map<number,typeof graph.edges[number][]>();
+ graph.edges.forEach((e,i)=>{
+  const ci=componentOf.get(e.from);if(ci===undefined)return;
+  if(e.kind==='rack'){let list=rackEdgesByComp.get(ci);if(!list){list=[];rackEdgesByComp.set(ci,list);}list.push({e,i});}
+  else if(e.kind==='pump'&&!e.disabled){let list=pumpEdgesByComp.get(ci);if(!list){list=[];pumpEdgesByComp.set(ci,list);}list.push(e);}
+ });
  const loops:HydraulicLoopResult[]=[];
- for(const [ci,component] of solution.components.entries()){
-  const rackEdges=graph.edges.filter(e=>e.kind==='rack'&&componentOf.get(e.from)===ci);
-  const pumpEdges=graph.edges.filter(e=>e.kind==='pump'&&componentOf.get(e.from)===ci&&!e.disabled);
-  if(!rackEdges.length)continue;
-  const rackIds=rackEdges.map(e=>e.equipmentId!),cduIds=pumpEdges.map(e=>e.equipmentId!),loopPumps=pumps.filter(p=>cduIds.includes(p.equipmentId));
-  const flowing=rackEdges.filter(e=>!e.disabled&&Math.abs(solution.flowLpm[graph.edges.indexOf(e)])>1e-4);
-  const rackHeat=flowing.reduce((sum,e)=>sum+reference(e.equipmentId!).heatKW,0);
-  const heatKW=rackEdges.reduce((sum,e)=>sum+reference(e.equipmentId!).heatKW,0);
+ const loopByRackId=new Map<string,HydraulicLoopResult>();
+ for(const [ci] of solution.components.entries()){
+  const compRacks=rackEdgesByComp.get(ci);if(!compRacks?.length)continue;
+  const pumpEdges=pumpEdgesByComp.get(ci)??[];
+  const rackIds=compRacks.map(({e})=>e.equipmentId!),cduIds=pumpEdges.map(e=>e.equipmentId!),loopPumps=cduIds.flatMap(id=>{const p=pumpById.get(id);return p?[p]:[];});
+  const flowing=compRacks.filter(({e,i})=>!e.disabled&&Math.abs(solution.flowLpm[i])>1e-4);
+  const rackHeat=flowing.reduce((sum,{e})=>sum+reference(e.equipmentId!).heatKW,0);
+  const heatKW=compRacks.reduce((sum,{e})=>sum+reference(e.equipmentId!).heatKW,0);
   const pumpHeatKW=loopPumps.reduce((sum,p)=>sum+p.hydraulicKW,0),transportedHeatKW=rackHeat+pumpHeatKW;
   const flowLpm=loopPumps.reduce((sum,p)=>sum+p.flowLpm,0),capacity=flowLpm*fluid.densityKgM3/1000*fluid.cpKJkgK/60;
   let capacityKW=0,conductance=0;
@@ -66,16 +76,18 @@ export function evaluateHydraulics(project:Project,prepared:ReturnType<typeof pr
   const noFlow=capacity<1e-8||conductance<1e-8,over=transportedHeatKW>capacityKW+1e-6;
   const minimumSupply=noFlow?null:project.cooling.fwsSupplyC+transportedHeatKW/conductance-transportedHeatKW/capacity;
   const supplyC=noFlow||over?null:Math.max(project.cooling.tcsSupplyC,minimumSupply!),returnC=supplyC===null?null:supplyC+transportedHeatKW/capacity;
-  loops.push({id:`loop-${ci}`,rackIds,cduIds,heatKW,transportedHeatKW,uncooledHeatKW:heatKW-rackHeat+Math.max(0,transportedHeatKW-capacityKW),flowLpm,supplyC,returnC,capacityKW,
+  const loop:HydraulicLoopResult={id:`loop-${ci}`,rackIds,cduIds,heatKW,transportedHeatKW,uncooledHeatKW:heatKW-rackHeat+Math.max(0,transportedHeatKW-capacityKW),flowLpm,supplyC,returnC,capacityKW,
    thermalStatus:noFlow?'no-flow':over?'over-capacity':supplyC!>project.cooling.tcsSupplyC+1?'warm-supply':'ok',
-   heatBalanceResidualKW:supplyC===null||returnC===null?null:transportedHeatKW-capacity*(returnC-supplyC)});
+   heatBalanceResidualKW:supplyC===null||returnC===null?null:transportedHeatKW-capacity*(returnC-supplyC)};
+  loops.push(loop);
+  for(const rid of rackIds)loopByRackId.set(rid,loop);
  }
  const transported=transportTemperatures(graph,solution,fluid,loops,new Map(graph.edges.filter(e=>e.kind==='rack').map(e=>[e.equipmentId!,reference(e.equipmentId!).heatKW])));
  const rackEdges=new Map(graph.edges.flatMap((e,i)=>e.kind==='rack'?[[e.equipmentId!,{e,i}] as const]:[]));
  const rackIds=[...rackEdges.keys(),...unmappedRackIds];
  const racks:HydraulicResult['racks']=rackIds.map(id=>{
   const ref=reference(id),entry=rackEdges.get(id),q=entry?Math.abs(solution.flowLpm[entry.i]):0;
-  const loop=loops.find(loop=>loop.rackIds.includes(id)),supplyC=q>1e-4&&entry?transported.temperature[entry.e.from]:null;
+  const loop=loopByRackId.get(id),supplyC=q>1e-4&&entry?transported.temperature[entry.e.from]:null;
   const ratio=ref.requiredFlowLpm>0?q/ref.requiredFlowLpm:1;
   const returnC=q>1e-4&&entry?transported.temperature[entry.e.to]:null;
   const maxSupplyC=ref.item.cooling?.maxCoolantSupplyC;
@@ -83,12 +95,12 @@ export function evaluateHydraulics(project:Project,prepared:ReturnType<typeof pr
   const overTemperature=(supplyC!==null&&maxSupplyC!==undefined&&supplyC>maxSupplyC)
    ||(returnC!==null&&returnC>maxReturnC);
   return {equipmentId:id,tag:ref.equipment.tag,podId:ref.equipment.podId,heatKW:ref.heatKW,requiredFlowLpm:ref.requiredFlowLpm,flowLpm:q,flowRatio:ratio,
-   dpKPa:entry?Math.abs(solution.pressureKPa[entry.e.from]-solution.pressureKPa[entry.e.to]):0,supplyC,
+   dpKPa:entry?Math.abs(solution.pressureKPa[entry.e.from]-solution.pressureKPa[entry.e.to]-edgeHydro(entry.e)):0,supplyC,
    returnC,maxSupplyC,maxReturnC,
    status:settings.closedRackIds.includes(id)?'closed':!entry||q<1e-4?'isolated':overTemperature||loop?.thermalStatus==='over-capacity'?'thermal-limit':ratio<.95?'low-flow':'ok'};
  });
  const edgeIndexesByRun=new Map<string,number[]>();
- graph.edges.forEach((e,i)=>{for(const id of e.runIds??[])edgeIndexesByRun.set(id,[...(edgeIndexesByRun.get(id)??[]),i]);});
+ graph.edges.forEach((e,i)=>{for(const id of e.runIds??[]){let list=edgeIndexesByRun.get(id);if(!list){list=[];edgeIndexesByRun.set(id,list);}list.push(i);}});
  // Follow idle branches in a circuit that still has an enabled pump.
  // An entire de-energized circuit is a loss of circulation.
  const offlineConnections=new Set<number>();

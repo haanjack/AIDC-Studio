@@ -44,6 +44,24 @@ describe('hydraulic network physics',()=>{
   expect(elevated.converged).toBe(true);expect(elevated.flowLpm[0]).toBeCloseTo(ground.flowLpm[0],2);
   expect(ground.pressureKPa[2]-elevated.pressureKPa[2]).toBeCloseTo(fluid.densityKgM3*9.80665*3/1000,3);
  });
+ it('cancels hydrostatic head across vertically offset rack and pump ports and avoids spread stack limits on large graphs',()=>{
+  const offsetGraph:HydraulicGraph={
+   nodes:[{id:'r-ret',position:{x:0,y:0,z:0.5}},{id:'r-sup',position:{x:1,y:0,z:2.5}}],
+   edges:[
+    {id:'pump',kind:'pump',from:0,to:1,referenceFlowLpm:1000,referenceDpKPa:100,shutoffKPa:133,speed:0},
+    {id:'rack',equipmentId:'rack-0',kind:'rack',from:1,to:0,referenceFlowLpm:1000,referenceDpKPa:40},
+   ],
+  };
+  const stopped=solveHydraulicGraph(offsetGraph,fluid);
+  expect(stopped.converged).toBe(true);
+  expect(stopped.flowLpm[0]).toBe(0);
+  expect(stopped.flowLpm[1]).toBe(0);
+  offsetGraph.edges[0].speed=1;
+  const running=solveHydraulicGraph(offsetGraph,fluid);
+  const flat=solveHydraulicGraph(simple([40]),fluid);
+  expect(running.converged).toBe(true);
+  expect(running.flowLpm[0]).toBeCloseTo(flat.flowLpm[0],4);
+ });
  it('mixes branch heat by mass flow and includes dissipated pump work',()=>{
   const graph=simple([100,400]),solved=solveHydraulicGraph(graph,fluid);
   const thermal=transportTemperatures(graph,solved,fluid,[{id:'loop-0',supplyC:30} as any],new Map([['rack-0',100],['rack-1',200]]));
