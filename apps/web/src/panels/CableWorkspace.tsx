@@ -23,24 +23,35 @@ export function CableWorkspace() {
   const data = useMemo(() => {
     if (!analysis) return null;
     const baseline = analysis.network.cablePlan?.baseline ?? buildGeneratedCableSchedule(project, analysis), units = buildSwitchUnits(project, analysis);
-    return { baseline, units, plan: analysis.network.cablePlan ?? resolveCablePlan(project, baseline, units) };
+    const plan = analysis.network.cablePlan ?? resolveCablePlan(project, baseline, units);
+    const active = buildCableSchedule(project, analysis);
+    const summary = summarizeCableSchedule(active, units);
+    let conflictCount = 0, manualCount = 0, disabledCount = 0;
+    for (const row of plan.rows) {
+      if (row.state === 'conflict') conflictCount++;
+      if (row.source === 'manual') manualCount++;
+      if (row.state === 'disabled') disabledCount++;
+    }
+    const activeLengthKm = active.reduce((sum, row) => sum + row.lengthM, 0) / 1000;
+    const types = new Map(cableTypes().map(c => [c.id, c.name]));
+    const notes = new Map((project.network.cableEdits ?? []).map(e => [e.id, e.notes]));
+    return { baseline, units, plan, active, summary, conflictCount, manualCount, disabledCount, activeLengthKm, types, notes };
   }, [project, analysis]);
-  if (!analysis || !data) return <Empty>{t('network.common.noAnalysis')}</Empty>;
-  const { plan, baseline, units } = data;
-  const conflictCount = plan.rows.filter(row => row.state === 'conflict').length;
-  const types = new Map(cableTypes().map(c => [c.id, c.name]));
-  const notes=new Map((project.network.cableEdits??[]).map(e=>[e.id,e.notes]));
   const q = query.trim().toLowerCase();
-  const filtered = plan.rows.filter(r => (fabric === 'all' || r.fabricKey === fabric) && (state === 'all' || r.state === state) && (source === 'all' || r.source === source) && (!optical || isOpticalCable(project,r.cableTypeId))
-    && (!q || [r.cableId,r.fromPort,r.toPort,r.fabric,r.tier,r.wave,types.get(r.cableTypeId),r.cableTypeId,r.editId?notes.get(r.editId):'',...r.problems].join(' ').toLowerCase().includes(q)));
+  const filtered = useMemo(() => {
+    if (!data) return [] as CablePlanRow[];
+    return data.plan.rows.filter(r => (fabric === 'all' || r.fabricKey === fabric) && (state === 'all' || r.state === state) && (source === 'all' || r.source === source) && (!optical || isOpticalCable(project, r.cableTypeId))
+      && (!q || [r.cableId, r.fromPort, r.toPort, r.fabric, r.tier, r.wave, data.types.get(r.cableTypeId), r.cableTypeId, r.editId ? data.notes.get(r.editId) : '', ...r.problems].join(' ').toLowerCase().includes(q)));
+  }, [data, fabric, state, source, optical, project, q]);
+  const filteredActive = useMemo(() => filtered.filter(r => r.state === 'active'), [filtered]);
+  if (!analysis || !data) return <Empty>{t('network.common.noAnalysis')}</Empty>;
+  const { plan, baseline, units, active, summary, conflictCount, manualCount, disabledCount, activeLengthKm, types, notes } = data;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), current = Math.min(page, pages - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
   const selected = focus.projectId === project.id ? visible.find(r => r.connectionKey === focus.key) : undefined;
-  const active = buildCableSchedule(project, analysis), summary = summarizeCableSchedule(active, units);
   const select = (r: CablePlanRow) => useCableFocus.getState().focus(project.id, r.connectionKey);
   const reset = () => setPage(0);
   const openEdit = (r: CablePlanRow) => setEdit(r.editId ? structuredClone(project.network.cableEdits!.find(e => e.id === r.editId)!) : cableEditFromRow(r, crypto.randomUUID()));
-  const filteredActive = filtered.filter(r => r.state === 'active');
   const showPath = (row: CablePlanRow) => {
     const s = useApp.getState();
     const from = project.equipment.find((e) => e.id === row.fromEndpoint.equipmentId);
@@ -145,10 +156,10 @@ export function CableWorkspace() {
     <details className="task-reference">
       <summary>{t('cabling.summary')}</summary>
       <dl className="cable-counts">
-        <div><dt>{t('cabling.totalActive')}</dt><dd>{num(summary.cables)} · {num(active.reduce((sum, row) => sum + row.lengthM, 0) / 1000, 1)} km</dd></div>
-        <div><dt>{t('cabling.manual')}</dt><dd>{num(plan.rows.filter(row => row.source === 'manual').length)}</dd></div>
+        <div><dt>{t('cabling.totalActive')}</dt><dd>{num(summary.cables)} · {num(activeLengthKm, 1)} km</dd></div>
+        <div><dt>{t('cabling.manual')}</dt><dd>{num(manualCount)}</dd></div>
         <div><dt>{t('cabling.conflict')}</dt><dd>{num(conflictCount)}</dd></div>
-        <div><dt>{t('cabling.disabled')}</dt><dd>{num(plan.rows.filter(row => row.state === 'disabled').length)}</dd></div>
+        <div><dt>{t('cabling.disabled')}</dt><dd>{num(disabledCount)}</dd></div>
       </dl>
     </details>
     {edit && <CableEditor key={edit.id} initial={edit} baseline={baseline} units={units} onClose={()=>setEdit(null)} />}
@@ -160,15 +171,31 @@ function CableEditor({initial,baseline,units,onClose}:{initial:CableEdit;baselin
   const ref=useRef<HTMLFormElement>(null);useModal(ref,onClose);
   const [draft,setDraft]=useState(initial);
   const inventory=useMemo(()=>cablePortInventory(baseline,units),[baseline,units]);
-  const next={...project,network:{...project.network,cableEdits:[...(project.network.cableEdits??[]).filter(e=>e.id!==draft.id),draft]}};
-  const preview=resolveCablePlan(next,baseline,units).rows.filter(r=>r.state==='conflict');
-  const problems=[...new Set(preview.filter(r=>r.editId===draft.id || r.problems.includes('port-occupied')).flatMap(r=>r.problems))];
+  const { portsByEquipment, equipmentWithPorts, hallNameById } = useMemo(() => {
+    const byEq = new Map<string, ReturnType<typeof inventory.values> extends Iterable<infer P> ? P[] : never>();
+    for (const p of inventory.values()) {
+      let arr = byEq.get(p.endpoint.equipmentId);
+      if (!arr) { arr = []; byEq.set(p.endpoint.equipmentId, arr); }
+      arr.push(p);
+    }
+    return {
+      portsByEquipment: byEq,
+      equipmentWithPorts: project.equipment.filter((e) => byEq.has(e.id)),
+      hallNameById: new Map(project.halls.map((h) => [h.id, h.name])),
+    };
+  }, [inventory, project.equipment, project.halls]);
+  const problems = useMemo(() => {
+    const next = { ...project, network: { ...project.network, cableEdits: [...(project.network.cableEdits ?? []).filter(e => e.id !== draft.id), draft] } };
+    const preview = resolveCablePlan(next, baseline, units).rows.filter(r => r.state === 'conflict');
+    return [...new Set(preview.filter(r => r.editId === draft.id || r.problems.includes('port-occupied')).flatMap(r => r.problems))];
+  }, [project, baseline, units, draft.id, draft.from, draft.to, draft.cableTypeId, draft.lengthM, draft.disabled]);
+  const allCableTypes = useMemo(() => cableTypes(), []);
   const endpoint=(side:'from'|'to')=><fieldset><legend>{t(side==='from'?'network.sch.col.from':'network.sch.col.to')}</legend>
-    <label>{t('cabling.rack')}<select value={draft[side].equipmentId} onChange={e=>setDraft({...draft,[side]:{equipmentId:e.target.value,port:''}})}>{project.equipment.filter(e=>[...inventory.values()].some(p=>p.endpoint.equipmentId===e.id)).map(e=><option key={e.id} value={e.id}>{project.halls.find(h=>h.id===e.hallId)?.name} · {e.tag}</option>)}</select></label>
-    <label>{t('cabling.port')}<input data-autofocus={side==='from'?'':undefined} list={`cable-${side}-ports`} value={draft[side].port} onChange={e=>setDraft({...draft,[side]:{...draft[side],port:e.target.value}})} /><datalist id={`cable-${side}-ports`}>{[...inventory.values()].filter(p=>p.endpoint.equipmentId===draft[side].equipmentId).map(p=><option key={cableEndpointKey(p.endpoint)} value={p.endpoint.port} />)}</datalist></label></fieldset>;
+    <label>{t('cabling.rack')}<select value={draft[side].equipmentId} onChange={e=>setDraft({...draft,[side]:{equipmentId:e.target.value,port:''}})}>{equipmentWithPorts.map(e=><option key={e.id} value={e.id}>{hallNameById.get(e.hallId)} · {e.tag}</option>)}</select></label>
+    <label>{t('cabling.port')}<input data-autofocus={side==='from'?'':undefined} list={`cable-${side}-ports`} value={draft[side].port} onChange={e=>setDraft({...draft,[side]:{...draft[side],port:e.target.value}})} /><datalist id={`cable-${side}-ports`}>{(portsByEquipment.get(draft[side].equipmentId)??[]).map(p=><option key={cableEndpointKey(p.endpoint)} value={p.endpoint.port} />)}</datalist></label></fieldset>;
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><form ref={ref} className="modal cable-modal" role="dialog" aria-modal="true" aria-labelledby="cable-editor-title" onSubmit={e=>{e.preventDefault();if(problems.length&&!draft.disabled)return;update(d=>{d.network.cableEdits=[...(d.network.cableEdits??[]).filter(x=>x.id!==draft.id),draft];});onClose();}}>
     <h2 id="cable-editor-title">{t('cabling.editor')}</h2><div className="cable-editor-ends">{endpoint('from')}{endpoint('to')}</div>
-    <label>{t('network.sch.col.type')}<select value={draft.cableTypeId} onChange={e=>setDraft({...draft,cableTypeId:e.target.value})}>{cableTypes().map(c=><option key={c.id} value={c.id}>{c.name} · ≤ {c.maxReachM} m</option>)}</select></label>
+    <label>{t('network.sch.col.type')}<select value={draft.cableTypeId} onChange={e=>setDraft({...draft,cableTypeId:e.target.value})}>{allCableTypes.map(c=><option key={c.id} value={c.id}>{c.name} · ≤ {c.maxReachM} m</option>)}</select></label>
     <div className="cable-editor-ends"><label>{t('network.sch.col.length')} (m)<input type="number" min="0.1" step="0.1" value={draft.lengthM} onChange={e=>setDraft({...draft,lengthM:Number(e.target.value)})} /></label>
     <label>{t('cabling.speed')} (Gbps)<input type="number" min="1" value={draft.speedGbps} onChange={e=>setDraft({...draft,speedGbps:Number(e.target.value)})} /></label></div>
     <label>{t('cabling.notes')}<input value={draft.notes??''} onChange={e=>setDraft({...draft,notes:e.target.value})} /></label>

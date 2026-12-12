@@ -41,23 +41,35 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
   useEffect(() => { if(mode==='observations')void refresh(); return () => { sequence.current++; }; }, [refresh,mode]);
   const room = spaces.find(s => s.id === roomId) ?? spaces[0], asset = inventory.assets.find(a => a.id === selectedId);
   const saved = project.facilityPlacements?.find(p => p.assetId === selectedId), envelope = draft ?? saved;
-  const reviews = facilityPlacementReview(project, inventory), problems = draft ? facilityPlacementProblems(project, inventory, draft) : reviews.find(r => r.placement.id === saved?.id)?.problems ?? [];
-  const selectedObservations = observations.filter(o => o.dataKind === dataKind), latest = new Map(selectedObservations.map(o => [JSON.stringify([o.assetId, o.metric]), o]));
-  const read = (id: string) => latest.get(JSON.stringify([id, metric]));
-  const assessment = (id: string) => assessObservation(read(id), project.monitoringRules?.find(r => r.assetId === id && r.metric === metric), now);
+  const reviews = useMemo(() => facilityPlacementReview(project, inventory), [project, inventory]);
+  const problems = useMemo(() => draft ? facilityPlacementProblems(project, inventory, draft) : reviews.find(r => r.placement.id === saved?.id)?.problems ?? [], [draft, project, inventory, reviews, saved?.id]);
+  const { selectedObservations, latest } = useMemo(() => {
+    const sel = observations.filter(o => o.dataKind === dataKind);
+    return { selectedObservations: sel, latest: new Map(sel.map(o => [`${o.assetId}\0${o.metric}`, o])) };
+  }, [observations, dataKind]);
+  const read = (id: string) => latest.get(`${id}\0${metric}`);
+  const rulesByAsset = useMemo(() => new Map((project.monitoringRules ?? []).filter(r => r.metric === metric).map(r => [r.assetId, r])), [project.monitoringRules, metric]);
+  const assessment = (id: string) => assessObservation(read(id), rulesByAsset.get(id), now);
   const state = (id: string): PlanState => { if(mode==='placement')return 'missing';const a = assessment(id); return a.freshness === 'missing' ? 'missing' : a.freshness !== 'fresh' ? 'stale' : ['above', 'below'].includes(a.condition) ? 'exception' : a.condition === 'within' ? 'within' : 'fresh'; };
   const status = (id: string) => { if(mode==='placement')return t('facility.equipment.planned');const a = assessment(id); return `${t(`monitor.freshness.${a.freshness}`)} · ${t(`monitor.condition.${a.condition}`)}`; };
-  const placements = [...(project.facilityPlacements ?? []).filter(p => !draft || p.id !== draft.id), ...(draft ? [draft] : [])];
-  const glyphs: FacilityPlanGlyph[] = placements.flatMap(p => {
-    const a = inventory.assets.find(a => a.id === p.assetId); if (!a || !p.position) return [];
-    return [{ assetId: a.id, spaceId: p.spaceId, name: a.name, shortName: a.name.split(' · ')[0], rect: placementFootprint(p), state: state(a.id), status: status(a.id), planning: true,
-      invalid: facilityPlacementProblems({ ...project, facilityPlacements: placements }, inventory, p).length > 0, draft: p.id === draft?.id }];
-  });
-  for (const e of project.equipment) {
-    const item = findCatalogItem(e.catalogId), s = spaces.find(s => s.hallId === e.hallId);
-    if (!item || !s || item.category === 'switch') continue;
-    glyphs.push({ assetId: 'equipment:' + e.id, spaceId: s.id, name: e.tag, shortName: e.tag, rect: instanceRect(e, item), state: state('equipment:' + e.id), status: status('equipment:' + e.id), planning: false });
-  }
+  const baseGlyphs = useMemo<FacilityPlanGlyph[]>(() => {
+    const placements = [...(project.facilityPlacements ?? []).filter(p => !draft || p.id !== draft.id), ...(draft ? [draft] : [])];
+    const projectWithDraft = draft ? { ...project, facilityPlacements: placements } : project;
+    const assetById = new Map(inventory.assets.map(a => [a.id, a]));
+    const spaceByHallId = new Map(spaces.filter(s => s.hallId).map(s => [s.hallId!, s]));
+    const reviewInvalid = draft ? null : new Set(reviews.filter(r => r.problems.length > 0).map(r => r.placement.id));
+    const list: FacilityPlanGlyph[] = placements.flatMap(p => {
+      const a = assetById.get(p.assetId); if (!a || !p.position) return [];
+      const invalid = reviewInvalid ? reviewInvalid.has(p.id) : facilityPlacementProblems(projectWithDraft, inventory, p).length > 0;
+      return [{ assetId: a.id, spaceId: p.spaceId, name: a.name, shortName: a.name.split(' · ')[0], rect: placementFootprint(p), state: state(a.id), status: status(a.id), planning: true, invalid, draft: p.id === draft?.id }];
+    });
+    for (const e of project.equipment) {
+      const item = findCatalogItem(e.catalogId), s = spaceByHallId.get(e.hallId);
+      if (!item || !s || item.category === 'switch') continue;
+      list.push({ assetId: 'equipment:' + e.id, spaceId: s.id, name: e.tag, shortName: e.tag, rect: instanceRect(e, item), state: state('equipment:' + e.id), status: status('equipment:' + e.id), planning: false });
+    }
+    return list;
+  }, [project, draft, inventory, spaces, reviews, latest, rulesByAsset, mode, now, metric, t]);
   const chooseAsset = (id: string) => { if (draft||equipmentRequest) return; setSelectedId(id); const spaceId = inventory.assets.find(a => a.id === id)?.spaceId ?? project.facilityPlacements?.find(p => p.assetId === id)?.spaceId; if (spaceId && spaces.some(s => s.id === spaceId)) setRoomId(spaceId); setError(''); };
   const filtered = assets.filter(a => (!query || [a.name, a.id, a.category, a.kind].join(' ').toLowerCase().includes(query.toLowerCase())) && (filter === 'all' || filter === 'room' && a.spaceId === room?.id || filter === 'unplaced' && canPlaceFacilityAsset(a) && !a.placementId));
   const patch = (value: Partial<FacilityPlacement>) => { if (!envelope) return; setDraft({ ...envelope, ...value }); setError(''); };
@@ -69,7 +81,7 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
   };
   const cancelEquipment=()=>{setEquipmentRequest(null);setHover(null);};
   const proposal=equipmentRequest&&hover?proposeFacilityEquipment(project,inventory,{...equipmentRequest,spaceId:hover.spaceId,position:hover.point}):null;
-  if(proposal)for(const p of proposal.placements)glyphs.push({assetId:p.assetId,spaceId:p.spaceId,name:proposal.equipment.find(e=>'facility:'+e.id===p.assetId)?.name??p.assetId,shortName:String(proposal.placements.indexOf(p)+1),rect:placementFootprint(p),state:'fresh',status:t('facility.equipment.preview'),planning:true,draft:true,invalid:!!proposal.problems.length});
+  const glyphs = proposal ? [...baseGlyphs, ...proposal.placements.map((p, idx) => ({ assetId: p.assetId, spaceId: p.spaceId, name: proposal.equipment.find(e => 'facility:' + e.id === p.assetId)?.name ?? p.assetId, shortName: String(idx + 1), rect: placementFootprint(p), state: 'fresh' as const, status: t('facility.equipment.preview'), planning: true, draft: true, invalid: !!proposal.problems.length }))] : baseGlyphs;
   const placeEquipment=(request:FacilityEquipmentRequest)=>{
     if(readOnly||draft)return;
     try{const preview=proposeFacilityEquipment(project,inventory,request);if(preview.problems.length){setError(preview.problems.map(p=>t(`facility.equipment.problem.${p}`)).join(' · '));return;}

@@ -362,9 +362,9 @@ function stageProjectDraft(save: PendingProjectSave, receipt?: string, newerEdit
   });
 }
 /** re-analyse soon and autosave after 1.5 s of quiet — shared by update, undo and redo (fix v2 2차: undo / redo never saved) */
-function scheduleSave(get: () => AppState) {
+function scheduleSave(get: () => AppState, skipAnalysis = false) {
   clearTimeout(analysisTimer);
-  analysisTimer = setTimeout(() => get().runAnalysis(), 120);
+  if (!skipAnalysis) analysisTimer = setTimeout(() => get().runAnalysis(), 120);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void get().save(), 1500);
 }
@@ -822,7 +822,7 @@ export const useApp = create<AppState>((set, get) => ({
     set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, prev) });
     if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
     get().runAnalysis();
-    scheduleSave(get);
+    scheduleSave(get, true);
   },
 
   redo() {
@@ -835,14 +835,14 @@ export const useApp = create<AppState>((set, get) => ({
     set({ project: next, past: [...past, project], future: future.slice(1), dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, next) });
     if (next.halls[0] && !next.halls.some((hall) => hall.id === get().hallId)) get().setHall(next.halls[0].id);
     get().runAnalysis();
-    scheduleSave(get);
+    scheduleSave(get, true);
   },
 
   runAnalysis() {
     const project=get().project,revision=++analysisRevision;
     analysisWorker?.terminate();analysisWorker=null;
     if(typeof Worker!=='undefined'&&project.equipment.length>200) {
-      set({analysis:null,analysisPending:true,analysisError:null});
+      set({analysisPending:true,analysisError:null});
       try {
         const task=new Worker(new URL('../workers/analysis.worker.ts',import.meta.url),{type:'module'});
         analysisWorker=task;
@@ -1236,12 +1236,16 @@ export const useApp = create<AppState>((set, get) => ({
       }
     }
     try {
+      const prevSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
       const lib = await api.getCatalogLibrary();
       setLibraryCache(lib);
-      safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
-      activateCatalog(get().project);
-      set({ libraryVersion: get().libraryVersion + 1 });
-      get().runAnalysis();
+      const nextSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
+      safeLocal(() => localStorage.setItem(LIBRARY_KEY, nextSerialized), undefined);
+      if (nextSerialized !== prevSerialized) {
+        activateCatalog(get().project);
+        set({ libraryVersion: get().libraryVersion + 1 });
+        get().runAnalysis();
+      }
     } catch (e) {
       // a 404 means the server predates the S3 route (no library) — not an error worth a toast
       if (!/^404/.test((e as Error).message)) get().notify(tUi('shell.toast.libraryLoadFailed', { msg: (e as Error).message }), 'error');
