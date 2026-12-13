@@ -77,6 +77,7 @@ export const EN = {
     crahVal: (u: number, kw: string, red: string, af: string, req: string) => `${u} × ${kw} kW (${red}) · airflow ${af} / required ${req} m³/s`,
     unitVal: (u: number, kw: string, req: string) => `${u} × ${kw} kW · load ${req} kW`,
     pod: 'Pod', podLiquid: 'Liquid heat', podCdu: 'CDUs placed / required', podCap: 'CDU capacity',
+    podTruncated: (shown: number, total: number) => `The table lists the first ${shown} of ${total} pods.`,
     cfdTitle: '3.5 Airflow & thermal simulation results',
     maxInlet: 'Max rack inlet temperature', rci: 'RCI (HI)', rti: 'RTI',
   },
@@ -113,7 +114,7 @@ export const EN = {
       '**Fabric management** — subnet manager / UFM (InfiniBand) or NetQ-style telemetry (Ethernet); congestion-control (DCQCN, PFC on one priority) and adaptive-routing policies distributed as code.',
       '**Facility integration** — BMS/EPMS/DCIM feeds (rack power, inlet temperature, CDU flow/ΔP, leak detection) correlated with job telemetry for dynamic power allocation.',
     ],
-    racks: (mgmt: number, oobOn: boolean) => `Management racks placed: ${mgmt}. OOB network: ${oobOn ? 'planned' : 'not planned'}.`,
+    racks: (mgmt: number, oobRacks: number, oobOn: boolean) => `Management racks placed: ${mgmt}.${oobRacks ? ` OOB network racks: ${oobRacks}.` : ''} OOB network: ${oobOn ? 'planned' : 'not planned'}.`,
   },
   // ── 6 storage ──
   storage: {

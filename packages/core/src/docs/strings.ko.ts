@@ -73,6 +73,7 @@ export const KO: DocStrings = {
     crahVal: (u, kw, red, af, req) => `${u} × ${kw} kW (${red}) · 풍량 ${af} / 필요 ${req} m³/s`,
     unitVal: (u, kw, req) => `${u} × ${kw} kW · 부하 ${req} kW`,
     pod: '포드', podLiquid: '액체 발열', podCdu: 'CDU 배치 / 필요', podCap: 'CDU 용량',
+    podTruncated: (shown, total) => `표에는 전체 ${total}개 포드 중 처음 ${shown}개가 나열됩니다.`,
     cfdTitle: '3.5 기류·열 시뮬레이션 결과',
     maxInlet: '최대 랙 흡기 온도', rci: 'RCI (HI)', rti: 'RTI',
   },
@@ -107,7 +108,7 @@ export const KO: DocStrings = {
       '**패브릭 관리** — 서브넷 매니저 / UFM(인피니밴드) 또는 NetQ형 텔레메트리(이더넷). 혼잡 제어(DCQCN, 단일 우선순위 PFC)와 적응 라우팅 정책을 코드로 배포.',
       '**시설 연동** — BMS/EPMS/DCIM 데이터(랙 전력, 흡기 온도, CDU 유량/ΔP, 누수 감지)를 잡 텔레메트리와 연계해 동적 전력 배분.',
     ],
-    racks: (mgmt, oobOn) => `배치된 관리 랙: ${mgmt}. OOB 네트워크: ${oobOn ? '계획됨' : '계획 없음'}.`,
+    racks: (mgmt, oobRacks, oobOn) => `배치된 관리 랙: ${mgmt}.${oobRacks ? ` OOB 네트워크 랙: ${oobRacks}대.` : ''} OOB 네트워크: ${oobOn ? '계획됨' : '계획 없음'}.`,
   },
   storage: {
     intro: '학습 체크포인트·데이터셋·추론 모델 가중치는 전용 스토리지 랙의 병렬 파일시스템에서 제공한다:',

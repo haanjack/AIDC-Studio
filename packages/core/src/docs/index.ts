@@ -61,6 +61,9 @@ export function makeFormatters(locale: Locale = 'en') {
 
 const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
+/** rows of the per-pod table; a hall with more pods gets a note under the table */
+const POD_TABLE_ROWS = 30;
+
 export function mdTable(headers: string[], rows: (string | number)[][]): string {
   const head = `| ${headers.map(esc).join(' | ')} |`;
   const sep = `| ${headers.map(() => '---').join(' | ')} |`;
@@ -285,7 +288,10 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   ]);
   if (c.perPod?.length) {
     blank();
-    table([S.layout.pod, S.layout.podLiquid, S.layout.podCdu, S.layout.podCap], c.perPod.slice(0, 30).map((x) => [x.podId, `${n(x.liquidKW)} kW`, `${x.cdusPlaced} / ${x.cdusRequired}`, `${n(x.cduCapacityKW)} kW`]));
+    table([S.layout.pod, S.layout.podLiquid, S.layout.podCdu, S.layout.podCap], c.perPod.slice(0, POD_TABLE_ROWS).map((x) => [x.podId, `${n(x.liquidKW)} kW`, `${x.cdusPlaced} / ${x.cdusRequired}`, `${n(x.cduCapacityKW)} kW`]));
+    // a wide hall does not fit on a page: say what the table leaves out
+    // … as its own paragraph: a line right under the last row is one more row of the table
+    if (c.perPod.length > POD_TABLE_ROWS) { blank(); p(S.layout.podTruncated(POD_TABLE_ROWS, c.perPod.length)); }
   }
   if (opts.thermal) {
     blank(); h(3, S.layout.cfdTitle); blank();
@@ -339,8 +345,11 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   // ───────── 5. Control plane ─────────
   blank(); h(2, S.chapters.control, 'control'); blank(); p(S.control.intro); blank();
   for (const it of S.control.items) li(it);
-  const mgmtRacks = project.equipment.filter((e) => catOf(e.catalogId) === 'mgmt-rack' || e.networkRole === 'oob').length;
-  blank(); p(S.control.racks(mgmtRacks, nd.oob.enabled));
+  // Management racks and the network racks that carry the OOB switches are different equipment — the equipment table of this
+  // document lists them apart, so the count here does too.
+  const mgmtRacks = project.equipment.filter((e) => catOf(e.catalogId) === 'mgmt-rack').length;
+  const oobRacks = project.equipment.filter((e) => e.networkRole === 'oob' && catOf(e.catalogId) !== 'mgmt-rack').length;
+  blank(); p(S.control.racks(mgmtRacks, oobRacks, nd.oob.enabled));
   notes('control');
 
   // ───────── 6. Storage ─────────

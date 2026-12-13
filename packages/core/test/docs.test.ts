@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOC_CHAPTERS, analyzeProject, createNvidiaReferenceProject, docStrings, generateDesignDocument, type ProjectAnalysis } from '../src/index.ts';
+import { DOC_CHAPTERS, analyzeProject, createNvidiaReferenceProject, docStrings, findCatalogItem, generateDesignDocument, type ProjectAnalysis } from '../src/index.ts';
 
 const project = createNvidiaReferenceProject().project;
 const a: ProjectAnalysis = analyzeProject(project);
@@ -95,5 +95,40 @@ describe('design document — locale-aware generator', () => {
   it('is deterministic for the same inputs', () => {
     expect(generateDesignDocument(project, a)).toBe(generateDesignDocument(project, a));
     expect(generateDesignDocument(project, a, { locale: 'ko' })).toBe(generateDesignDocument(project, a, { locale: 'ko' }));
+  });
+});
+
+describe('design document — what a table leaves out, and what a count counts', () => {
+  it('says when the per-pod table lists only the first pods', () => {
+    const wide = createNvidiaReferenceProject({ pods: 48 }).project;
+    const analysis = analyzeProject(wide);
+    expect(analysis.cooling.perPod?.length ?? 0).toBeGreaterThan(30);
+    // the document used to list the first 30 pods and say nothing about the other 18
+    // … as a paragraph of its own: a line right under the last row would be read as one more row of the table
+    expect(generateDesignDocument(wide, analysis)).toMatch(/\| pod-30 \|[^\n]*\n\nThe table lists the first 30 of 48 pods\./);
+    expect(generateDesignDocument(wide, analysis, { locale: 'ko' })).toMatch(/\n\n표에는 전체 48개 포드 중 처음 30개가 나열됩니다\./);
+    // … while a project whose pods all fit gets no such line
+    const small = createNvidiaReferenceProject({ pods: 1 }).project;
+    expect(generateDesignDocument(small, analyzeProject(small))).not.toContain('The table lists the first');
+    expect(generateDesignDocument(small, analyzeProject(small), { locale: 'ko' })).not.toContain('처음 30개');
+  });
+
+  it('counts management racks and OOB network racks separately', () => {
+    const p = createNvidiaReferenceProject({ pods: 1 }).project;
+    const category = (catalogId: string) => findCatalogItem(catalogId)?.category;
+    const management = p.equipment.filter((e) => category(e.catalogId) === 'mgmt-rack').length;
+    const oobNetwork = p.equipment.filter((e) => e.networkRole === 'oob' && category(e.catalogId) !== 'mgmt-rack').length;
+    expect(management).toBe(2);
+    expect(oobNetwork).toBe(1);
+    const analysis = analyzeProject(p);
+    // "Management racks placed: 3" contradicted the equipment table of the same document (2 management racks, 1 network rack)
+    const en = generateDesignDocument(p, analysis);
+    expect(en).toContain(`Management racks placed: ${management}.`);
+    expect(en).toContain(`OOB network racks: ${oobNetwork}.`);
+    expect(en).not.toContain(`Management racks placed: ${management + oobNetwork}.`);
+    const ko = generateDesignDocument(p, analysis, { locale: 'ko' });
+    expect(ko).toContain(`배치된 관리 랙: ${management}.`);
+    expect(ko).toContain(`OOB 네트워크 랙: ${oobNetwork}대.`);
+    expect(ko).not.toContain(`배치된 관리 랙: ${management + oobNetwork}.`);
   });
 });
