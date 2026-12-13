@@ -686,10 +686,30 @@ function spanClearance(a:PipeSpan,b:PipeSpan,limit:number){
 }
 
 function minimumPipeClearance(spans:readonly PipeSpan[]){
+  if(spans.length<2)return Infinity;
+  const sorted=[...spans].sort((a,b)=>a.x[0]-b.x[0]);
+  let maxRadius=0;
+  for(const s of sorted)if(s.radius>maxRadius)maxRadius=s.radius;
   let minimum=Infinity;
-  for(let i=1;i<spans.length;i++)for(let j=0;j<i;j++){
-    const a=spans[i],b=spans[j];
-    if(a.system!==b.system||a.zone!==b.zone)minimum=Math.min(minimum,spanClearance(a,b,minimum));
+  for(let i=0;i<sorted.length-1;i++){
+    const a=sorted[i];
+    const ax1=a.x[1],ar=a.radius;
+    for(let j=i+1;j<sorted.length;j++){
+      const b=sorted[j];
+      const gx=b.x[0]-ax1;
+      if(gx-ar-maxRadius>=minimum)break;
+      if(a.system===b.system&&a.zone===b.zone)continue;
+      const rSum=ar+b.radius;
+      const gx0=gx>0?gx:0;
+      const gy=axisGap(a.y,b.y);
+      if(gy-rSum>=minimum)continue;
+      const gz=axisGap(a.z,b.z);
+      if(gz-rSum>=minimum)continue;
+      const lowerBound=Math.hypot(gx0,gy,gz)-rSum;
+      if(lowerBound>=minimum)continue;
+      const c=a.inclined||b.inclined?gallerySpanDistance(a.a,a.b,b.a,b.b)-rSum:lowerBound;
+      if(c<minimum)minimum=c;
+    }
   }
   return minimum;
 }
@@ -777,25 +797,65 @@ function evaluateLayout(draft:Project,hallId:string,mode:HeliosCduLayout,metrics
   const dividerClear=spans.every(span=>clearsGalleryObstacles([span.a,span.b],dividers,span.radius+TCS_PIPE_CLEARANCE_M.value,span.galleryFeed));
   const routes=prepared.graph.edges.filter(edge=>edge.kind==='pipe');
   const acyclic=acyclicPipes(routes);
-  const pipesByNode=groupBy(routes.flatMap(edge=>[
-    {from:edge.from,to:edge.to,length:edge.lengthM!},{from:edge.to,to:edge.from,length:edge.lengthM!},
-  ]),route=>String(route.from));
-  const distances=new Map<number,number>();
-  const pending=new Set<number>();
-  for(const pump of prepared.graph.edges.filter(edge=>edge.kind==='pump'&&!edge.disabled)){
-    distances.set(pump.to,0);pending.add(pump.to);
+  const nodeCount=prepared.graph.nodes.length;
+  const adj:Array<Array<{to:number;length:number}>>=Array.from({length:nodeCount},()=>[]);
+  for(const edge of routes){
+    const len=edge.lengthM!;
+    adj[edge.from].push({to:edge.to,length:len});
+    adj[edge.to].push({to:edge.from,length:len});
   }
-  while(pending.size){
-    const nearest=[...pending].reduce((a,b)=>distances.get(a)!<=distances.get(b)!?a:b);
-    pending.delete(nearest);
-    for(const route of pipesByNode.get(String(nearest))??[]){
-      const next=distances.get(nearest)!+route.length;
-      if(next>=(distances.get(route.to)??Infinity))continue;
-      distances.set(route.to,next);pending.add(route.to);
+  const dist=new Float64Array(nodeCount).fill(Infinity);
+  const heapNode:number[]=[];
+  const heapDist:number[]=[];
+  const heapPush=(node:number,d:number)=>{
+    let i=heapNode.length;
+    heapNode.push(node);heapDist.push(d);
+    while(i>0){
+      const p=(i-1)>>1;
+      if(heapDist[p]<=d)break;
+      heapNode[i]=heapNode[p];heapDist[i]=heapDist[p];
+      i=p;
+    }
+    heapNode[i]=node;heapDist[i]=d;
+  };
+  const heapPop=()=>{
+    const node=heapNode[0],d=heapDist[0];
+    const lastN=heapNode.pop()!,lastD=heapDist.pop()!;
+    if(heapNode.length){
+      let i=0;
+      const half=heapNode.length>>1;
+      while(i<half){
+        let child=(i<<1)+1;
+        const right=child+1;
+        if(right<heapNode.length&&heapDist[right]<heapDist[child])child=right;
+        if(lastD<=heapDist[child])break;
+        heapNode[i]=heapNode[child];heapDist[i]=heapDist[child];
+        i=child;
+      }
+      heapNode[i]=lastN;heapDist[i]=lastD;
+    }
+    return [node,d] as const;
+  };
+  for(const edge of prepared.graph.edges){
+    if(edge.kind==='pump'&&!edge.disabled){dist[edge.to]=0;heapPush(edge.to,0);}
+  }
+  while(heapNode.length){
+    const [nearest,d]=heapPop();
+    if(d>dist[nearest])continue;
+    for(const route of adj[nearest]){
+      const next=d+route.length;
+      if(next>=dist[route.to])continue;
+      dist[route.to]=next;heapPush(route.to,next);
     }
   }
-  const farthest=prepared.graph.edges.filter(edge=>edge.kind==='rack'&&distances.has(edge.from))
-    .sort((a,b)=>distances.get(b.from)!-distances.get(a.from)!)[0];
+  let farthest:HydraulicEdge|undefined;
+  let farthestDist=-1;
+  for(const edge of prepared.graph.edges){
+    if(edge.kind==='rack'){
+      const d=dist[edge.from];
+      if(d<Infinity&&d>farthestDist){farthestDist=d;farthest=edge;}
+    }
+  }
   const farthestRack=normal.racks.find(r=>r.equipmentId===farthest?.equipmentId);
   const available=new Set(connected.graph.edges
     .filter(edge=>edge.kind==='pump'&&!edge.disabled).map(edge=>edge.equipmentId));
@@ -823,7 +883,7 @@ function evaluateLayout(draft:Project,hallId:string,mode:HeliosCduLayout,metrics
     }
   }
   return {mode,pipeM:routes.reduce((sum,edge)=>sum+edge.lengthM!,0),racks:normal.racks.length,cdus:units.length,
-    farthestRack:farthestRack?.tag??null,farthestRouteM:farthest?distances.get(farthest.from)!:null,
+    farthestRack:farthestRack?.tag??null,farthestRouteM:farthest?dist[farthest.from]:null,
     farthestRackDpKPa:farthestRack?.dpKPa??null,minimumNormalLpm:Math.min(...normal.racks.map(r=>r.flowLpm)),
     minimumFailoverLpm:failoverCount?minimumFailoverLpm:null,
     minClearanceMm:minClearance*1000,requiredFlowLpm:Math.max(...normal.racks.map(r=>r.requiredFlowLpm)),

@@ -190,15 +190,15 @@ export function analyzePower(project: Project): PowerAnalysis {
 }
 
 export function analyzeCost(project: Project): CostAnalysis {
-  return withProjectCatalog(project, () => pipeline(project).cost);
+  return withProjectCatalog(project, () => pipeline(project, undefined, { skipPlacement: true }).cost);
 }
 
 export function analyzeSchedule(project: Project): ScheduleAnalysis {
-  return withProjectCatalog(project, () => pipeline(project).schedule);
+  return withProjectCatalog(project, () => pipeline(project, undefined, { skipPlacement: true }).schedule);
 }
 
 export function analyzeWorkloads(project: Project, benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis[] {
-  return withProjectCatalog(project, () => pipeline(project, benchmarkBaseline).workloads);
+  return withProjectCatalog(project, () => pipeline(project, benchmarkBaseline, { skipPlacement: true }).workloads);
 }
 
 /** Simulate one blueprint (possibly not yet saved in the project) against the project's cluster. */
@@ -227,14 +227,14 @@ export function analyzeWorkloadScenarios(project: Project, alternatives: Workloa
  */
 export function standardsCheckReport(project: Project): StandardsCheckReport {
   return withProjectCatalog(project, () => {
-    const p = pipeline(project);
+    const p = pipeline(project, undefined, { skipPlacement: true });
     return evaluateStandardsChecks(p.ctx, { network: p.network.analysis });
   });
 }
 
 export function validateProject(project: Project) {
   return withProjectCatalog(project, () => {
-    const p = pipeline(project);
+    const p = pipeline(project, undefined, { skipPlacement: true });
     return validateProjectCtx(p.ctx, { space: p.space, network: p.network.analysis, cooling: p.cooling, power: p.power, schedule: p.schedule, cost: p.cost, workloads: p.workloads });
   });
 }
