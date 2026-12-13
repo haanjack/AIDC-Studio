@@ -109,7 +109,7 @@ try {
   await page.locator('[data-native-open]').click();
   await waitPhase('preparing');
   await page.locator('[data-native-close]').click();
-  await page.waitForFunction(() => !document.querySelector('[data-native-open]')?.disabled, { timeout: 45000 });
+  await page.waitForFunction(() => !document.querySelector('[data-native-open]')?.disabled, null, { timeout: 45000 });
   await page.waitForFunction(() => window.__viewerStatus?.glbPending === 0);
   const info = await page.request.get(`${address}/api/native-view`).then(r => r.json());
   assert.equal(info.active.length, 0, 'Cancelled preparation left a native process running');
