@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import { act } from '@testing-library/react';
 import {useApp} from '../src/store/appStore.ts';
 import {useHydraulics} from '../src/app/hydraulics.ts';
+import {duplicateHall} from '@aidc/core';
 const initial=useApp.getState();
 class FakeWorker {
  static tasks:FakeWorker[]=[];onmessage:((event:{data:any})=>void)|null=null;onerror=null;message:any;terminate=vi.fn();
@@ -46,4 +48,40 @@ it('keeps a finished study and its overlay when a CFD snapshot is stored into th
  useHydraulics.getState().run();const last=FakeWorker.tasks.at(-1)!;
  useApp.setState({project:{...useApp.getState().project,name:'edited after the study'}});
  expect(last.terminate).toHaveBeenCalled();expect(useHydraulics.getState().status).toBe('stale');
+});
+function shownStudy(){
+ const open=vi.fn();useApp.setState({openAnalysis3D:open,overlays:{...initial.overlays,labels:true,cables:true,airflow:true,trays:true,ceiling:false,thermal:{...initial.overlays.thermal,mode:'slice' as const}}});
+ useHydraulics.getState().run();const worker=FakeWorker.tasks.at(-1)!;worker.onmessage?.({data:{result:{hallId:initial.hallId},elapsedMs:10}});
+ useHydraulics.getState().show('pressure');
+ expect(useApp.getState().overlays).toMatchObject({labels:false,cables:false,airflow:false,trays:false,thermal:{mode:'off'}});
+ return worker;
+}
+it('hiding the pipe results gives back the layers the overlay had turned off',()=>{
+ shownStudy();
+ useHydraulics.getState().show('flow'); // shown again while it is already shown: the layers from before the first time
+ useHydraulics.getState().hide();
+ expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,airflow:true,trays:true,ceiling:false,thermal:{mode:'slice'}});
+ expect(useHydraulics.getState().overlay).toBe(false);
+ // a layer the user changed while the results were shown stays as the user left it
+ shownStudy();
+ // … and one the overlay had left alone is turned on, to a state different from the one before
+ useApp.setState({overlays:{...useApp.getState().overlays,cables:true,ceiling:true,thermal:{...useApp.getState().overlays.thermal,mode:'volume' as const}}});
+ useHydraulics.getState().hide();
+ expect(useApp.getState().overlays).toMatchObject({labels:true,airflow:true,trays:true,cables:true,ceiling:true,thermal:{mode:'volume'}});
+});
+it('the layers come back as well when the overlay closes because the study was cancelled, went stale, or the hall changed',()=>{
+ shownStudy();useHydraulics.getState().cancel();
+ expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,airflow:true,trays:true,thermal:{mode:'slice'}});
+ shownStudy();useApp.setState({libraryVersion:useApp.getState().libraryVersion+1});
+ expect(useHydraulics.getState().status).toBe('stale');expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,trays:true});
+ shownStudy();useApp.setState({project:{...useApp.getState().project,name:'edited'}});
+ expect(useHydraulics.getState().status).toBe('stale');expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,trays:true});
+ shownStudy();
+ const two=duplicateHall(useApp.getState().project,useApp.getState().hallId).project;
+ useApp.setState({project:two});act(()=>useApp.getState().setHall(two.halls[1].id));
+ expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,trays:true});
+ // another project
+ shownStudy();
+ useApp.setState({project:{...useApp.getState().project,id:'another-project'}});
+ expect(useHydraulics.getState().status).toBe('idle');expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,trays:true,thermal:{mode:'slice'}});
 });
