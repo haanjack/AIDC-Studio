@@ -157,6 +157,9 @@ interface CollabState {
   release(): Promise<boolean>;
 }
 
+/** A lock request that fails before it is answered is asked again: this many times, waiting one step longer each time (see acquire). */
+export const LOCK_ACQUIRE_RETRY = { attempts: 5, delayMs: 2_000 };
+
 const inFlightAcquires = new Map<string, { seq: number; promise: Promise<boolean> }>();
 /** Bumped whenever this tab acquires / releases a project lock so an in-flight GET /lock cannot overwrite a newer local answer. */
 const lockEpoch = new Map<string, number>();
@@ -219,7 +222,22 @@ export const useCollab = create<CollabState>((set, get) => ({
     lockEpoch.set(id, (lockEpoch.get(id) ?? 0) + 1);
     const pending = (async () => {
       try {
-        const r = await collabApi.acquireLock(id, { holder: session.displayName ?? t('shell.collab.guest'), clientId: session.clientId, token: session.lockTokens[id], force });
+        let r: Awaited<ReturnType<typeof collabApi.acquireLock>>;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            r = await collabApi.acquireLock(id, { holder: session.displayName ?? t('shell.collab.guest'), clientId: session.clientId, token: session.lockTokens[id], force });
+            break;
+          } catch {
+            // The request failed before it was answered — it timed out while the page was busy, or the connection dropped.
+            // Whether the server granted the lock is not known: it may have, and then holds it for this tab for its TTL with
+            // no token here to save with. This tab's next save would be refused by its own lock. So the answer is not "no
+            // lock": ask again. The server answers a client that holds the lock with that lock and its token (locks.ts), so
+            // asking again is safe whoever holds it.
+            const app = useApp.getState();
+            if (attempt >= LOCK_ACQUIRE_RETRY.attempts || app.project.id !== id || !app.serverOnline || latestAcquireSeq.get(id) !== seq) return false;
+            await new Promise((resolve) => setTimeout(resolve, LOCK_ACQUIRE_RETRY.delayMs * (attempt + 1)));
+          }
+        }
         if (useApp.getState().project.id !== id) {
           // Project switched while lock acquisition was in flight — release any newly granted server lock instead of orphaning it for 120s.
           if (r.status === 200 && r.body.token) void collabApi.releaseLock(id, r.body.token).catch(() => undefined);
@@ -302,6 +320,16 @@ async function handleSaveConflict(status: '412' | '423', p: Project, attempt?: s
   if (conflictBusy) return;
   conflictBusy = true;
   try {
+    if (status === '423' && useApp.getState().serverOnline) {
+      // Whether the lock that refused this save is this tab's own — its token lost: session storage cleared, a duplicated
+      // tab, an acquisition whose answer never arrived. The server gives a client its own lock back; another person's lock
+      // answers 423 again, and that takes the conflict path below. Refused by its own lock, the edit is not a conflict.
+      if (await useCollab.getState().acquire()) {
+        // Saved again once this save has finished failing: a save started from inside it would wait on it.
+        setTimeout(() => { void useApp.getState().save(); }, 0);
+        return;
+      }
+    }
     const copied = await saveConflictCopy(p, attempt);
     if (copied) await reloadHead(p);
     if (status === '423') {
