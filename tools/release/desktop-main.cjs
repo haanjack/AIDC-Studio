@@ -21,13 +21,16 @@ const DATA_DIR = process.env.AIDC_DATA_DIR || path.join(app.getPath('userData'),
 const LOG = path.join(app.getPath('userData'), 'server.log');
 
 let win = null;
+/** the origin of the page the window shows — the only origin that is ever granted a permission */
+let appOrigin = '';
 let child = null;
 let quitting = false;
 let shutdownDone = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => win?.isMinimized() && win.restore());
+  // the app is launched again: its window comes forward — restored when minimised, focused when merely behind other windows
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(main);
 }
 
@@ -100,6 +103,25 @@ async function waitReady(port, timeoutMs = 30000) {
   }
 }
 
+/**
+ * Whether a permission is granted. The app is a local page with no use for the camera, the location, notifications or the
+ * clipboard to read from: all of those are refused, as are requests and checks that cannot be attributed to the app's window.
+ *
+ * The one exception is writing the clipboard. "Copy link" (navigator.clipboard.writeText) makes Chromium ask for
+ * 'clipboard-sanitized-write'; refusing it — as this shell used to refuse everything — made "Copy link" fail every time in the
+ * desktop edition. It is granted to the app's own page only: another web contents, or a page of another origin, gets nothing.
+ * (Electron 44 names the permission in shell/common/gin_converters/content_converter.cc.)
+ *
+ * `from` is what the request is attributed to: the requesting origin of a check, the page URL (`details.requestingUrl`) of
+ * a request. It is required — a request that names no page is refused.
+ */
+function grantPermission(webContents, permission, from, details) {
+  if (permission !== 'clipboard-sanitized-write' || !win || webContents !== win.webContents) return false;
+  const attributed = typeof from === 'string' && from ? from : details?.requestingUrl;
+  if (typeof attributed !== 'string' || !attributed) return false;
+  try { return new URL(attributed).origin === appOrigin; } catch { return false; }
+}
+
 function createWindow(port) {
   win = new BrowserWindow({
     width: 1500,
@@ -114,9 +136,9 @@ function createWindow(port) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.once('ready-to-show', () => win.show());
-  win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  win.webContents.session.setPermissionCheckHandler(() => false);
-  const appOrigin = `http://127.0.0.1:${port}`;
+  appOrigin = `http://127.0.0.1:${port}`;
+  win.webContents.session.setPermissionRequestHandler((wc, permission, callback, details) => callback(grantPermission(wc, permission, undefined, details)));
+  win.webContents.session.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => grantPermission(wc, permission, requestingOrigin, details));
   // the app is a local web page; only http(s) links to other origins open in the user's browser
   win.webContents.setWindowOpenHandler(({ url }) => {
     try {
@@ -180,3 +202,6 @@ app.on('before-quit', event => {
   else terminate();
 });
 app.on('window-all-closed', () => app.quit());
+
+// Electron loads this file as the main script; the tests load it against a stand-in for the electron module (apps/server/test/desktop-shell.test.ts).
+module.exports = { createWindow, grantPermission };
