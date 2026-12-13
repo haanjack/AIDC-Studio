@@ -39,9 +39,11 @@ async function fileRevision(file: string): Promise<string | undefined> {
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const WIN_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+/** ids that name a route of their own: /api/projects/trash lists and purges the trash, so a project could never be read under it */
+const RESERVED_IDS = new Set(['trash']);
 
 export function isValidId(id: string): boolean {
-  return ID_RE.test(id) && !id.includes('..') && !WIN_RESERVED_RE.test(id);
+  return ID_RE.test(id) && !id.includes('..') && !WIN_RESERVED_RE.test(id) && !RESERVED_IDS.has(id);
 }
 
 export function nextProjectRevision(previous?: string): string {
