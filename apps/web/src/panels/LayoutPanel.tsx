@@ -1,9 +1,10 @@
 import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
 import {StorageSizing} from './StorageSizing.tsx';
-import {acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, findGpuReferenceForRack, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
+import {addedEquipmentTag,uniqueEquipmentTag, acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, findGpuReferenceForRack, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
 import {LayoutInstalledSummary,LayoutReview,LAYOUT_REVIEW_CSS,type LayoutReviewSection} from './LayoutReview.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
+import {EquipmentTagField} from './EquipmentTagField.tsx';
 import {computePlacementTemplate} from '../app/computePlatforms.ts';
 import {registeredPlatformIds,scaleOutPlaneMismatch} from '@aidc/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +13,7 @@ import { GenerationReportCard, replaceProject } from '../ui/IssueFixes.tsx';
 import { libraryCache, projectGrowth, useApp } from '../store/appStore.ts';
 import { catalogOptions, equipmentKW, findFreeSpot, hallEquipment, isPlaceable } from '../app/derived.ts';
 import { fmt1, fmtInt, fmtMoney, fmtPower } from '../app/format.ts';
-import { DataTable, NumberField, Section, Select, SelectField, Seg, SourceBadge, Stat, TextField, Toggle } from '../ui/controls.tsx';
+import { DataTable, NumberField, Section, Select, SelectField, Seg, SourceBadge, Stat, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 import { useIssueText, useT, type TParams } from '../i18n/index.ts';
@@ -1015,7 +1016,7 @@ export function LayoutPanel() {
             const pos = findFreeSpot(project, hall.id, item, 0);
             if (!pos) return notify(t('layout.toast.noFreeSpot'), 'error');
             const id = `eq-${Date.now().toString(36)}`;
-            const tag = `${item.model.replace(/\s+/g, '').slice(0, 8).toUpperCase()}-${eq.filter((e) => e.catalogId === item.id).length + 1}`;
+            const tag = addedEquipmentTag(project, hall.id, item);
             if (!update((d) => { d.equipment.push({ id, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); })) return;
             select(id);
             useApp.getState().setPanelWide(false);useApp.getState().view2d.open({mode:'plan',hallId:hall.id});
@@ -1038,7 +1039,7 @@ export function LayoutPanel() {
                 <div className="hint" style={{ marginBottom: 6 }}>{singleItem.description}</div>
                 <div className="fields-2">
                   <div>
-                    <TextField label={t('layout.sel.tag')} value={single.tag} onChange={(v) => mutateSelected((e) => { e.tag = v; })} />
+                    <EquipmentTagField project={project} equipment={single} label={t('layout.sel.tag')} onCommit={(tag) => mutateSelected((e) => { e.tag = tag; })} />
                     <SelectField label={t('layout.sel.model')} value={single.catalogId} options={catalogOptions([singleItem.category])} onChange={(v) => mutateSelected((e) => { e.catalogId = v; })} />
                     <NumberField label="X" unit="m" step={hall.tileSize / 2} digits={3} value={single.position.x} onChange={(v) => mutateSelected((e) => { e.position.x = v; })} />
                     <NumberField label="Y" unit="m" step={hall.tileSize / 2} digits={3} value={single.position.y} onChange={(v) => mutateSelected((e) => { e.position.y = v; })} />
@@ -1086,7 +1087,7 @@ export function LayoutPanel() {
                   d.equipment.filter((e) => selection.includes(e.id)).forEach((e) => {
                     const id = `eq-${Math.random().toString(36).slice(2, 9)}`;
                     ids.push(id);
-                    d.equipment.push({ ...structuredClone(e), id, tag: `${e.tag}-copy`, position: { x: e.position.x, y: e.position.y + 1.8 } });
+                    d.equipment.push({ ...structuredClone(e), id, tag: uniqueEquipmentTag(d, e.hallId, `${e.tag}-copy`), position: { x: e.position.x, y: e.position.y + 1.8 } });
                   });
                 })) return;
                 setSelection(ids);

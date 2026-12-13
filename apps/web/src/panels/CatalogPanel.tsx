@@ -1,6 +1,6 @@
 import {useCatalogNav} from '../app/catalogNav.ts';
 import {useRackComposerRequest} from '../app/rackComposerNav.ts';
-import {rackConfigurationSeed,validateCustomRackFrame,applyRackConfiguration,type RackModel} from '@aidc/core';
+import {addedEquipmentTag,rackConfigurationSeed,validateCustomRackFrame,applyRackConfiguration,type RackModel} from '@aidc/core';
 import { announcedSpec } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -294,7 +294,7 @@ export function CatalogPanel() {
     const pos = findFreeSpot(st.project, hall.id, item, 0);
     if (!pos) return notify(t('catalog.save.noSpot', { hall: hall.name }), 'error');
     const eqId = `eq-${Date.now().toString(36)}`;
-    const tag = `${item.model.replace(/\s+/g, '').slice(0, 8).toUpperCase()}-${st.project.equipment.filter((e) => e.catalogId === item.id).length + 1}`;
+    const tag = addedEquipmentTag(st.project, hall.id, item);
     if (!st.update((d) => { d.equipment.push({ id: eqId, catalogId: item.id, hallId: hall.id, tag, position: pos, rotationDeg: 0, blanking: true, waveId: d.schedule.waves[0]?.id }); })) return;
     st.select(eqId);
     st.view2d.open({ mode: 'plan', hallId: hall.id, frame: { x: pos.x - item.dims.w, y: pos.y - item.dims.d, w: 2 * item.dims.w, d: 2 * item.dims.d } });

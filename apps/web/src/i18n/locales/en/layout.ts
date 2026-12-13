@@ -219,6 +219,8 @@ const layout: Record<string, string> = {
   'layout.sel.clear': 'Clear',
   'layout.sel.focus': 'Inspect in 3D',
   'layout.sel.tag': 'Tag',
+  'layout.sel.tagBlank': 'Enter an equipment tag',
+  'layout.sel.tagTaken': 'Another rack in this hall already uses the tag "{tag}" — it must be unique within the hall',
   'layout.sel.model': 'Model',
   'layout.sel.direction': 'Direction',
   'layout.sel.wave': 'Wave',

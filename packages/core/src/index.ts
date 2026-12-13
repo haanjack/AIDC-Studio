@@ -3,6 +3,8 @@ export * from './model/projectFile.ts';
 export * from './releaseInfo.ts';
 export * from './planning/designComparison.ts';
 export * from './model/geometry.ts';
+
+export * from './model/equipmentTags.ts';
 export * from './catalog/catalog.ts';
 export * from './catalog/registry.ts';
 // stream A (P1): standards registry / profile, id + enum aliases, stored-project upgrade

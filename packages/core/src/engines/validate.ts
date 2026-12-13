@@ -8,6 +8,7 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import { nicPlaneCount, physicalPlaneCount, scaleOutPlaneMismatch } from './radix.ts';
 import type {
   CostAnalysis,
+  EquipmentInstance,
   Issue,
   NetworkAnalysis,
   PowerAnalysis,
@@ -409,6 +410,31 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
   }
   for (const [clusterId, group] of shareGroups) {
     for (const issue of shareIssues(group)) add(shareGroups.size === 1 ? issue : { ...issue, id: `${issue.id}-${clusterId ?? 'default'}` });
+  }
+
+  // ── equipment tags: deploy deliverables address a rack end as the TIA string `H<hall>.<tag>-U<u>` and look the device up by it, so a tag
+  // shared by two racks of a hall merges their cable, IP and switch-config ends into one rack. The layout editor keeps new tags unique
+  // (uniqueEquipmentTag); a file that was imported or edited by hand can still break the rule. ──
+  const hallNameOf = (hallId: string) => project.halls.find((h) => h.id === hallId)?.name ?? hallId;
+  const firstByTag = new Map<string, EquipmentInstance>();
+  for (const e of project.equipment) {
+    const hall = hallNameOf(e.hallId);
+    if (!e.tag.trim()) {
+      add({ id: `layout-tag-blank-${e.id}`, severity: 'warning', domain: 'layout', refs: [e.hallId, e.id],
+        message: `${hall}: ${findCatalogItem(e.catalogId)?.name ?? e.catalogId}의 장비 태그가 비어 있습니다 — 배포 결과물은 랙 끝점을 TIA(H<홀>.<태그>-U<u>)로 구분합니다.`,
+        suggestion: '레이아웃에서 장비를 선택해 태그를 입력하세요.',
+        messageEn: `${hall}: ${findCatalogItem(e.catalogId)?.name ?? e.catalogId} has an empty equipment tag — deploy deliverables address rack ends as TIA (H<hall>.<tag>-U<u>).`,
+        suggestionEn: 'Select the equipment in Layout and enter a tag.' });
+      continue;
+    }
+    const key = JSON.stringify([e.hallId, e.tag]);
+    const first = firstByTag.get(key);
+    if (first) add({ id: `layout-tag-duplicate-${e.id}`, severity: 'error', domain: 'layout', refs: [e.hallId, e.id, first.id],
+      message: `${hall}: 장비 태그 "${e.tag}"가 같은 홀의 다른 랙과 중복됩니다 — 두 랙의 케이블·IP·스위치 설정 끝점이 한쪽 랙으로 합쳐집니다.`,
+      suggestion: '레이아웃에서 장비를 선택해 태그를 홀 안에서 유일하게 변경하세요.',
+      messageEn: `${hall}: equipment tag "${e.tag}" is shared with another rack in the hall — the cable, IP and switch-config ends of both racks resolve to one rack.`,
+      suggestionEn: 'Select the equipment in Layout and change its tag so that it is unique within the hall.' });
+    else firstByTag.set(key, e);
   }
 
   // ── layout (S1, PROPOSAL-v2 §3.1 Phase A): generated geometry must stay inside the hall; skipped for reference-CFD projects ──

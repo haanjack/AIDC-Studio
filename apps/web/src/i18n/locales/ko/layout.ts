@@ -219,6 +219,8 @@ const layout: Record<string, string> = {
   'layout.sel.clear': '해제',
   'layout.sel.focus': '3D에서 보기',
   'layout.sel.tag': '태그',
+  'layout.sel.tagBlank': '장비 태그를 입력하세요',
+  'layout.sel.tagTaken': '같은 홀에 이 태그({tag})를 가진 장비가 있습니다 — 홀 안에서 유일해야 합니다',
   'layout.sel.model': '모델',
   'layout.sel.direction': '방향',
   'layout.sel.wave': '웨이브',
