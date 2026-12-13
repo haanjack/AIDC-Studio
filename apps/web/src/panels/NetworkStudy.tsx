@@ -76,10 +76,11 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
   return <div data-network-study>
     <h2>{t('network.study.title')}</h2><p className="hint">{t('network.study.hint')}</p>
     <div className="section-actions" style={{ marginBottom: 16 }}>
+      <span data-ro-allow style={{ display: 'contents' }}>
       {!direct && <button className="btn ghost" onClick={reset}>{t('network.study.reset')}</button>}
       {!direct && <button className="btn" disabled={!valid||running} onClick={()=>apply(true)}>{t('network.study.layout')}</button>}
       {!valid && applyButton}
-      <button className={valid && !direct ? 'btn' : 'btn primary'} disabled={running} onClick={calculate} data-network-study-run>{t(running?'network.study.running':'network.study.calculate')}</button>
+      <button className={valid && !direct ? 'btn' : 'btn primary'} disabled={running} onClick={calculate} data-network-study-run>{t(running?'network.study.running':'network.study.calculate')}</button></span>
       {valid && applyButton}
     </div>
     <p className="caption" role="status">{t(valid?'network.study.current':'network.study.pending')}</p>
@@ -97,7 +98,7 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
         <p className="hint">{t('network.study.placementHint')}</p><div className="fields-2"><SelectField label={t('network.fabric.leafPlacement')} value={draft.leafPlacement??'end-of-row'} options={['end-of-row','mid-row','tor'].map(value=>({value,label:value}))} onChange={value=>set({leafPlacement:value as ScaleOutNetwork['leafPlacement']})}/><SelectField label={t('network.fabric.spinePlacement')} value={draft.spinePlacement??'central-end'} options={['central-end','central-center','distributed','separate-room'].map(value=>({value,label:t(`network.spinePlacement.${value}`)}))} onChange={value=>set({spinePlacement:value as ScaleOutNetwork['spinePlacement'],separateRoom:value==='separate-room'})}/></div>
         {network?.rackLoads&&<DataTable columns={[{key:'rack',header:t('network.study.rack'),render:r=>project.equipment.find(e=>e.id===r.rackId)?.tag??r.rackId},{key:'ru',header:'RU',render:r=>`${r.ru} / ${r.ruCapacity}`},{key:'power',header:'kW',render:r=>`${r.kw.toFixed(1)} / ${r.kwCapacity}`},{key:'switches',header:t('network.study.switches'),render:r=>r.switches.map(s=>`${s.role} × ${s.count}`).join(' · ')}]} rows={network.rackLoads} rowKey={r=>r.rackId}/>}
       </>}
-      {tab==='test'&&<>
+      {tab==='test'&&<div data-ro-allow>
         <p className="hint">{t('network.study.testScope')}</p>
         {!valid?<p>{t('network.study.testFirst')}</p>:<>
           <SelectField label={t('network.study.fabric')} value={fabric} options={['scale-out','frontend','storage','oob'].map(value=>({value,label:value}))} onChange={setFabric}/>
@@ -109,7 +110,7 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
           <button className="btn primary" disabled={!source||!target||source===target} onClick={()=>setResult(testExperimentPath(graph,source,target,failedLink?[failedLink]:[],failedNode?[failedNode]:[]))} data-network-path-test>{t('network.study.runTest')}</button>
           {result&&<div data-network-path-result role="status"><h3>{t(!result.valid?'network.study.invalidTest':result.surviving?'network.study.reachable':'network.study.disconnected')}</h3><p>{t(result.baseline?'network.study.baselineConnected':'network.study.baselineDisconnected')}</p>{result.surviving&&<ol>{result.surviving.nodes.map(id=><li key={id}>{nodes.get(id)?.label}</li>)}</ol>}{result.surviving?.links.map(id=><button className="btn sm" key={id} disabled={!canInspect} title={!canInspect?t('network.study.inspectAfterApply'):undefined} onClick={()=>{useCableFocus.getState().focus(project.id,id);openReports('cables');}}>{t('network.study.inspectLink')}</button>)}</div>}
         </>}
-      </>}
+      </div>}
     </PanelTabs>
     {valid&&<section><h3>{t('network.study.checks')}</h3><p>{t('network.study.capacity',{switches:network?.fabrics.reduce((n,f)=>n+f.totalSwitches,0)??0,unplaced:network?.unplacedSwitches?.reduce((n,s)=>n+s.count,0)??0,unconnected:network?.unconnectedLinks??0})}</p>{network?.traffic&&<div><h4>{t('network.study.traffic')}</h4><p className="caption">{t('network.study.trafficScope')}</p><DataTable columns={[{key:'tier',header:t('network.study.tier'),render:r=>t(`network.tier.${r.tier}`)},{key:'capacity',header:'GB/s',render:r=>String(Math.round(r.capacityGBps??0))},{key:'util',header:t('network.study.util'),render:r=>`${(r.utilization*100).toFixed(1)}%`}]} rows={network.traffic.perTier} rowKey={r=>r.tier}/></div>}{issues.length?<ul>{issues.map(i=><li key={i.id}>{issueText.msg(i)}</li>)}</ul>:<p>{t('network.study.noIssues')}</p>}</section>}
   </div>;

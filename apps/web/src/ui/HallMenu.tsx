@@ -232,6 +232,7 @@ function RenameHallDialog({ hallId, onClose }: { hallId: string; onClose: () => 
   const renameHall = useApp((s) => s.renameHall);
   const notify = useApp((s) => s.notify);
   const [name, setName] = useState(hall?.name ?? '');
+  useEffect(() => { if (!hall) onClose(); }, [hall, onClose]);
   if (!hall) return null;
   const taken = nameTaken(halls, name, hallId);
   return (

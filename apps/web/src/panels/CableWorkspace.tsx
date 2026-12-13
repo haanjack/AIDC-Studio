@@ -22,6 +22,17 @@ export function CableWorkspace() {
   const [optical,setOptical]=useState(false);
   const [page, setPage] = useState(0), [edit, setEdit] = useState<CableEdit | null>(null);
   const [sizingOpen, setSizingOpen] = useState(false);
+  const [cableProjectId, setCableProjectId] = useState(project.id);
+  if (cableProjectId !== project.id) {
+    setCableProjectId(project.id);
+    setQuery('');
+    setFabric('all');
+    setState('all');
+    setSource('all');
+    setOptical(false);
+    setPage(0);
+    setEdit(null);
+  }
   const data = useMemo(() => {
     if (!analysis) return null;
     const baseline = analysis.network.cablePlan?.baseline ?? buildGeneratedCableSchedule(project, analysis), units = buildSwitchUnits(project, analysis);

@@ -142,14 +142,14 @@ export function PowerBudgetCard() {
     <div className="card" data-power-budget>
       <h3>{tr('power.budget.title')}</h3>
       <p className="hint">{tr('power.budget.hint')}</p>
-      <div className="fields-2">
+      <div className="fields-2" data-ro-allow>
         <NumberField label={tr('power.budget.available')} value={availableMW} onChange={setAvailableMW} step={1} min={0} unit="MW" digits={2} disabled={!!busy} />
         <SelectField label={tr('power.budget.hall')} value={hallId} options={project.halls.map((h) => ({ value: h.id, label: h.name }))} onChange={setPickedHall} disabled={!!busy} />
       </div>
       <div className="section-actions" style={{ marginTop: 10 }}>
         {busy && <BudgetElapsedLabel startedAt={busy.startedAt} phase={busy.phase} tr={tr} />}
-        {busy && <button className="btn" onClick={cancel}>{tr('power.budget.cancel')}</button>}
-        <button className={p ? 'btn' : 'btn primary'} onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
+        {busy && <button className="btn" data-ro-allow onClick={cancel}>{tr('power.budget.cancel')}</button>}
+        <button className={p ? 'btn' : 'btn primary'} data-ro-allow onClick={solve} disabled={!!busy}>{tr('power.budget.solve')}</button>
       </div>
 
       {/* Committing the input on blur must keep the Solve button under the pointer. */}

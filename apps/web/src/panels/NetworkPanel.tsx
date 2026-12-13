@@ -215,7 +215,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               </div>
             </div>
             <div className="row" style={{ marginTop: 6 }}>
-              <Toggle label={t('network.cabling.showOverlay')} checked={overlays.cables} onChange={(v) => setOverlays({ cables: v })} />
+              <span data-ro-allow style={{ display: 'contents' }}><Toggle label={t('network.cabling.showOverlay')} checked={overlays.cables} onChange={(v) => setOverlays({ cables: v })} /></span>
               <span className="hint">{project.trays?.length ? t('network.cabling.lengthTrays', { n: project.trays.length }) : t('network.cabling.lengthManhattan')}</span>
             </div>
           </Section>
@@ -273,7 +273,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
           )}
 
           <Section title={t('network.compare.title')}>
-            <div className="row wrap" style={{ gap: 12, marginBottom: 8 }}>
+            <div className="row wrap" data-ro-allow style={{ gap: 12, marginBottom: 8 }}>
               {SCALE_OUT_FABRICS.map((f) => (
                 <Toggle key={f} label={t(`network.fabricName.${f}`)} checked={compareSet.includes(f)} onChange={(v) => setCompareSet((s) => (v ? [...s, f] : s.filter((x) => x !== f)))} />
               ))}
@@ -322,7 +322,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
       {tab === 'clusters' && <ClustersTab />}
 
       {tab === 'placement' && (
-        <Section title={t('network.placement.title')} actions={<Seg value={fill} options={[{ value: 0.5, label: t('network.placement.fill50') }, { value: 0.4, label: t('network.placement.fill40') }]} onChange={setFill} />}>
+        <Section title={t('network.placement.title')} actions={<span data-ro-allow><Seg value={fill} options={[{ value: 0.5, label: t('network.placement.fill50') }, { value: 0.4, label: t('network.placement.fill40') }]} onChange={setFill} /></span>}>
           <p className="hint" style={{ marginBottom: 8 }}>{t('network.placement.hint', { note: growthNote })}</p>
           {!placement || candidates.length === 0 ? (
             <Empty>{t('network.placement.empty')}</Empty>
@@ -699,6 +699,17 @@ function CalibrationBox() {
   const [nicsPerNode, setNicsPerNode] = useState<number | null>(null);
   const [rpn, setRpn] = useState<number | null>(null);
   const [ranks, setRanks] = useState<number | null>(null);
+  const [calibrationProjectId, setCalibrationProjectId] = useState(project.id);
+  if (calibrationProjectId !== project.id) {
+    setCalibrationProjectId(project.id);
+    setSpreadLog('');
+    setPackedLog('');
+    setPick(0);
+    setNicGbps(null);
+    setNicsPerNode(null);
+    setRpn(null);
+    setRanks(null);
+  }
   const rack = useMemo(() => gpuRackOf(project.equipment), [project.equipment]);
   const c = rack?.compute;
   const spread = useMemo(() => parseCollectiveLog(spreadLog), [spreadLog]);
@@ -920,6 +931,8 @@ function ClustersTab() {
   const update = useApp((s) => s.update);
   const [sel, setSel] = useState<string[]>([]);
   const [name, setName] = useState('');
+  const [clustersProjectId, setClustersProjectId] = useState(project.id);
+  if (clustersProjectId !== project.id) { setClustersProjectId(project.id); setSel([]); setName(''); }
   const hallName = (id: string) => project.halls.find((h) => h.id === id)?.name ?? id;
   const populated = new Set(project.equipment.map((e) => e.hallId));
   const defs = resolveClusters(project);
@@ -1229,6 +1242,14 @@ function IpTab() {
   const [expanded, setExpanded] = useState<Record<string, Set<string>>>({});
   const [searchCollapsed, setSearchCollapsed] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  const [iprProjectId, setIprProjectId] = useState(project.id);
+  if (iprProjectId !== project.id) {
+    setIprProjectId(project.id);
+    setFilter({});
+    setQueryText('');
+    setSelected(null);
+    setExpanded({});
+  }
   const headRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -1611,9 +1632,9 @@ function IpTab() {
           {dualStack && <label className="ipr-prefix">IPv6 /48<input key={`${project.id}|${project.network.addressing?.ipv6Prefix ?? ''}`} defaultValue={project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? ''} onBlur={(e) => { const value = e.currentTarget.value.trim(); if (value !== (project.network.addressing?.ipv6Prefix ?? plan.ipv6Prefix ?? '')) setAddressing({ ipv6Prefix: value || undefined }); }} /></label>}
           <button type="button" className="btn sm" data-ro-allow onClick={() => setPage('docs')}>{t('network.ipr.openOutput')}</button>
           {isReview && <div className="grow" />}
-          {isReview && <Seg value={family} onChange={setFamily} options={dualStack ? [
+          {isReview && <span data-ro-allow><Seg value={family} onChange={setFamily} options={dualStack ? [
             { value: 'dual', label: t('network.ipr.family.dual') }, { value: 'ipv4', label: 'IPv4' }, { value: 'ipv6', label: 'IPv6' },
-          ] : [{ value: 'ipv4', label: 'IPv4' }]} />}
+          ] : [{ value: 'ipv4', label: 'IPv4' }]} /></span>}
         </div>
         {isReview && (
           <div className="ipr-filters">

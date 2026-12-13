@@ -70,6 +70,7 @@ export function IpMapView({ map }: { map: IpMap }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<IpMapMatch[]>([]);
   const [hover, setHover] = useState<{ node: IpMapNode; x: number; y: number } | null>(null);
+  const [tableOpen, setTableOpen] = useState(false);
 
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -81,6 +82,14 @@ export function IpMapView({ map }: { map: IpMap }) {
     return () => ro?.disconnect();
   }, []);
 
+  const [mapRootId, setMapRootId] = useState(map.root.id);
+  if (mapRootId !== map.root.id) {
+    setMapRootId(map.root.id);
+    setFocusId(map.root.id);
+    setSelectedId(null);
+    setQuery('');
+    setMatches([]);
+  }
   const focusPath = useMemo(() => { const p = ipMapPath(map.root, focusId); return p.length ? p : [map.root]; }, [map, focusId]);
   const focus = focusPath[focusPath.length - 1];
   const selectedPath = useMemo(() => (selectedId ? ipMapPath(map.root, selectedId) : []), [map, selectedId]);
@@ -169,7 +178,7 @@ export function IpMapView({ map }: { map: IpMap }) {
         <div className="caption" style={{ margin: '0 0 2px' }}>{t('ipmap.bar', { cidr: rangeOf(focus) })}</div>
         <svg className="ipmap-bar" width={width} height={22} role="img" aria-label={t('ipmap.bar', { cidr: rangeOf(focus) })}>
           <rect x={0} y={2} width={width} height={18} rx={3} fill="var(--surface-1)" stroke="var(--border)" />
-          {focus.children.map((c) => {
+          {focus.children.slice(0, 2000).map((c) => {
             const x = ((c.start - focus.start) / Math.max(1, focus.size)) * width;
             const w = Math.max(2, (c.size / Math.max(1, focus.size)) * width);
             return <rect key={c.id} className={`seg-fill ${hit.has(c.id) ? 'hit' : ''}`} x={x} y={3} width={w} height={16} style={{ fillOpacity: STEP_OPACITY[Math.max(1, stepOf(c))] }} onMouseMove={(e) => tip(e, c)} onClick={() => open(c, focus)} />;
@@ -254,18 +263,19 @@ export function IpMapView({ map }: { map: IpMap }) {
         )}
       </div>
 
-      <details style={{ marginTop: 6 }}>
+      <details style={{ marginTop: 6 }} onToggle={(e) => setTableOpen(e.currentTarget.open)}>
         <summary className="secondary" style={{ cursor: 'pointer', fontSize: 12.5 }}>{t('ipmap.table', { n: focus.children.length })}</summary>
-        <div style={{ overflowX: 'auto' }}>
+        {tableOpen && <div style={{ overflowX: 'auto' }}>
           <table className="diff-table">
             <thead><tr><th>{t('ipmap.col.name')}</th><th>{t('ipmap.col.range')}</th><th>{t('ipmap.col.used')}</th><th>{t('ipmap.col.size')}</th><th>{t('ipmap.col.util')}</th></tr></thead>
             <tbody>
-              {focus.children.map((c) => (
+              {focus.children.slice(0, 400).map((c) => (
                 <tr key={c.id}><td>{c.label}</td><td className="mono">{rangeOf(c)}</td><td>{c.used.toLocaleString()}</td><td>{c.size.toLocaleString()}</td><td>{pctText(c.utilisation)}</td></tr>
               ))}
             </tbody>
           </table>
-        </div>
+          {focus.children.length > 400 && <p className="hint">{t('ipmap.tableTruncated', { n: focus.children.length })}</p>}
+        </div>}
       </details>
     </div>
   );

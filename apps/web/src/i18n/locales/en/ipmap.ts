@@ -23,6 +23,7 @@ const ipmap: Record<string, string> = {
   'ipmap.outside': '{n} subnets overflow their block and are not drawn (see the plan notes).',
   'ipmap.outside_one': '{n} subnet overflows its block and is not drawn (see the plan notes).',
   'ipmap.table': 'Children table ({n})',
+  'ipmap.tableTruncated': 'Showing the first 400 of {n} entries.',
   'ipmap.col.name': 'Name',
   'ipmap.col.range': 'CIDR / range',
   'ipmap.col.used': 'Used',

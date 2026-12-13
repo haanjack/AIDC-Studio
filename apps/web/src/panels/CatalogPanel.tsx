@@ -191,6 +191,14 @@ export function CatalogPanel() {
   const [saved, setSaved] = useState<SavedInfo | null>(null);
   const [thumbsVersion, setThumbsVersion] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [catalogProjectId, setCatalogProjectId] = useState(project.id);
+  if (catalogProjectId !== project.id) {
+    setCatalogProjectId(project.id);
+    setDraft(null);
+    setCableDraft(null);
+    setSaved(null);
+    setComposerSeedId('');
+  }
 
   useEffect(() => { void loadThumbnails().then(() => setThumbsVersion((v) => v + 1)); }, []);
 
@@ -360,7 +368,7 @@ export function CatalogPanel() {
         <span className="grow" />
         <span className="secondary" style={{ fontSize: 12 }}>{t('catalog.target.label')}</span>
         <Seg value={target} options={[{ value: 'project', label: t('catalog.origin.project') }, { value: 'library', label: t('catalog.origin.library') }]} onChange={setTarget} />
-        <button className="btn sm" title={t('catalog.export.tooltip')} onClick={exportJson}><Icon name="download" size={13} />{t('catalog.export.button')}</button>
+        <button className="btn sm" data-ro-allow title={t('catalog.export.tooltip')} onClick={exportJson}><Icon name="download" size={13} />{t('catalog.export.button')}</button>
         <button className="btn sm" title={t('catalog.import.tooltip')} onClick={() => fileRef.current?.click()}><Icon name="upload" size={13} />{t('catalog.import.button')}</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
       </div>
@@ -387,7 +395,7 @@ export function CatalogPanel() {
       {tab === 'cables' && (
         <CablesTab cables={cables} target={target} draft={cableDraft} setDraft={setCableDraft} project={project} update={update} saveLibrary={saveLibrary} notify={notify} />
       )}
-      {tab === 'composer' && <ComposerTab key={`${composerRequest.nonce}:${composerSeedId}`} items={items} target={target} onSave={(it) => void upsert(it, target)} takenIds={idsIn(target)} seed={items.find(i=>i.id===composerSeedId)} onSeedChange={setComposerSeedId} equipmentId={composerRequest.projectId===project.id?composerRequest.equipmentId:undefined} />}
+      {tab === 'composer' && <ComposerTab key={`${project.id}:${composerRequest.nonce}:${composerSeedId}`} items={items} target={target} onSave={(it) => void upsert(it, target)} takenIds={idsIn(target)} seed={items.find(i=>i.id===composerSeedId)} onSeedChange={setComposerSeedId} equipmentId={composerRequest.projectId===project.id?composerRequest.equipmentId:undefined} />}
     </div>
   );
 }
@@ -507,13 +515,13 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
       <div>
         <Section title={t('catalog.filter.title')} actions={<button className="btn sm" onClick={onNew}><Icon name="plus" size={13} />{t('catalog.newItem')}</button>}>
           <SearchField guideRegion="catalog-search" label={t('catalog.filter.searchLabel')} placeholder={t('catalog.filter.search')} value={q} onChange={setQ} />
-          <div className="row wrap" style={{ gap: 6 }}>
+          <div className="row wrap" data-ro-allow style={{ gap: 6 }}>
             <div style={{ flex: '1 1 140px' }}><Select value={cat} options={[{ value: 'all' as const, label: t('catalog.filter.categoryAll') }, ...categoryOptions(t)]} onChange={setCat} /></div>
             <div style={{ flex: '1 1 140px' }}><Select value={vendor} options={[{ value: 'all', label: t('catalog.filter.vendorAll') }, ...vendors.map((v) => ({ value: v, label: v }))]} onChange={setVendor} /></div>
             <div style={{ flex: '1 1 120px' }}><Select value={source} options={[{ value: 'all' as const, label: t('catalog.filter.sourceAll') }, ...sourceOptions(t)]} onChange={setSource} /></div>
             <div style={{ flex: '1 1 120px' }} data-origin-filter={origin}><Select value={origin} options={[{ value: 'all' as const, label: t('catalog.filter.originAll') }, ...ORIGINS.map((o) => ({ value: o, label: originLabel(t, o) }))]} onChange={setOrigin} /></div>
           </div>
-          <div className="row wrap" style={{ gap: 6, marginTop: 6, alignItems: 'center' }} data-standards-filters>
+          <div className="row wrap" data-ro-allow style={{ gap: 6, marginTop: 6, alignItems: 'center' }} data-standards-filters>
             <span className="secondary" style={{ fontSize: 12, flex: '0 0 auto' }}>{t('standards.ui.cat.filters')}</span>
             {STANDARDS_FACETS.map((f) => (
               <div key={f} style={{ flex: '1 1 150px' }} data-std-facet={f}>
@@ -679,7 +687,7 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
       title={t('catalog.detail.title')}
       actions={
         <>
-          {item.category === 'gpu-rack' && <button className="btn primary sm" onClick={onConfigure} title={t('catalog.detail.configurePlatformTitle')}><Icon name="architecture" size={13} />{t('catalog.detail.configurePlatform')}</button>}
+          {item.category === 'gpu-rack' && <button className="btn primary sm" data-ro-allow onClick={onConfigure} title={t('catalog.detail.configurePlatformTitle')}><Icon name="architecture" size={13} />{t('catalog.detail.configurePlatform')}</button>}
           <button className="btn sm" onClick={onClone} title={t('catalog.detail.cloneTooltip', { layer: originLabel(t, target) })}><Icon name="copy" size={13} />{t('catalog.detail.clone')}</button>
           {editable && <button className="btn sm" onClick={onEdit}>{t('catalog.detail.edit')}</button>}
           {editable && <button className="btn danger sm" onClick={onDelete} title={t('catalog.detail.deleteTooltip')}><Icon name="trash" size={13} /></button>}

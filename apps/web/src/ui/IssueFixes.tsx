@@ -203,7 +203,7 @@ export function IssueFixes({ issues, project, analysis, limit, onRefs, hallId, s
           </div>
         ))}
         {onRefs && i.refs && i.refs.length > 0 && (
-          <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => onRefs(i.refs!)}>{t('ui.issue.selectRefs', { n: i.refs.length })}</button>
+          <button className="btn ghost sm" data-ro-allow style={{ paddingLeft: 0 }} onClick={() => onRefs(i.refs!)}>{t('ui.issue.selectRefs', { n: i.refs.length })}</button>
         )}
       </div>
     </div>

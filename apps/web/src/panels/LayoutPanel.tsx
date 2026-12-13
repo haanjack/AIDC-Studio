@@ -258,6 +258,7 @@ export function LayoutPanel() {
   };
   const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [addId, setAddId] = useState('nvidia-gb300-nvl72');
   const [fit, setFit] = useState<FitState>({ status: 'idle', done: 0, total: 0, candidates: [], ms: 0 });
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -680,7 +681,7 @@ export function LayoutPanel() {
     return (
       <div className="small" style={{ margin: '-4px 0 8px', padding: '4px 8px', borderLeft: '3px solid var(--warning)', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }} data-coolant-limit={item.id}>
         <span>{t('layout.slot.coolantWarn', { name: item.name, limit: String(c.limitC), tcs: String(c.tcsSupplyC), excess: String(c.excessC) })}</span>
-        <button className="btn ghost sm" onClick={() => setPage('cooling')}>{t('layout.slot.coolantLink')}</button>
+        <button className="btn ghost sm" data-ro-allow onClick={() => setPage('cooling')}>{t('layout.slot.coolantLink')}</button>
       </div>
     );
   };
@@ -695,7 +696,7 @@ export function LayoutPanel() {
   return (
     <div className="layout-workspace">
       <style>{LAYOUT_REVIEW_CSS}</style>
-      <PanelTabs headerClassName="layout-workspace-header" header={<div className="layout-workspace-nav">{workspaceTab==='configure'&&<nav className="layout-section-nav" aria-label={t('layout.review.sections')}>{(['compute','capacity','geometry','cooling','network','budget'] as const).map(id=><button className="btn ghost sm" key={id} onClick={()=>editSection(id)}>{t(`layout.review.section.${id}`)}</button>)}<button className="btn sm" onClick={()=>navigate('review')}>{t('layout.review.back')}</button></nav>}</div>} label={t('layout.review.navigation')} value={workspaceTab} options={['review','configure','equipment','infrastructure'].map(value=>({value,label:t(`layout.review.tab.${value}`)}))} onChange={navigate}>
+      <PanelTabs headerClassName="layout-workspace-header" header={<div className="layout-workspace-nav">{workspaceTab==='configure'&&<nav className="layout-section-nav" data-ro-allow aria-label={t('layout.review.sections')}>{(['compute','capacity','geometry','cooling','network','budget'] as const).map(id=><button className="btn ghost sm" key={id} onClick={()=>editSection(id)}>{t(`layout.review.section.${id}`)}</button>)}<button className="btn sm" onClick={()=>navigate('review')}>{t('layout.review.back')}</button></nav>}</div>} label={t('layout.review.navigation')} value={workspaceTab} options={['review','configure','equipment','infrastructure'].map(value=>({value,label:t(`layout.review.tab.${value}`)}))} onChange={navigate}>
       {generationError&&<p role="alert" className="energy-alert" data-layout-error>{generationError}</p>}
       {workspaceTab==='review'&&<LayoutReview hall={hall} rows={[
         {id:'compute',label:t('layout.review.section.compute'),value:findCatalogItem(form.template.gpuRackCatalogId)?.name??form.template.gpuRackCatalogId,detail:t('layout.review.rowGeometry',{rows:form.template.rowsPerPod??2,racks:form.template.racksPerRow})},
@@ -710,7 +711,7 @@ export function LayoutPanel() {
       <Section title={t('layout.gen.title')} actions={<Seg value={mode} options={[{ value: 'grow', label: t('layout.mode.grow') }, { value: 'fit', label: t('layout.mode.fit') }]} onChange={setMode} />}>
         <div className="card" data-task-primary="layout">
           <div className="row wrap layout-task-entry" data-architecture-handoff>
-            <button className="btn ghost sm" onClick={() => setPage('architecture')}>
+            <button className="btn ghost sm" data-ro-allow onClick={() => setPage('architecture')}>
               <Icon name="architecture" size={13} />{t('layout.architecture.edit')}
             </button>
             <button className="btn ghost sm" data-ro-allow onClick={() => {
@@ -1024,7 +1025,7 @@ export function LayoutPanel() {
       </Section>
 
       {selected.length > 0 && (
-        <div data-layout-selected><Section title={single ? t('layout.sel.titleOne', { tag: single.tag }) : t('layout.sel.titleMany', { n: selected.length })} actions={<button className="btn ghost sm" onClick={() => select(null)}>{t('layout.sel.clear')}</button>}>
+        <div data-layout-selected><Section title={single ? t('layout.sel.titleOne', { tag: single.tag }) : t('layout.sel.titleMany', { n: selected.length })} actions={<button className="btn ghost sm" data-ro-allow onClick={() => select(null)}>{t('layout.sel.clear')}</button>}>
           <div className="card">
             {single && singleItem ? (
               <>
@@ -1098,12 +1099,12 @@ export function LayoutPanel() {
         </Section></div>
       )}
 
-      <details className="layout-flat-inventory"><summary>{t('layout.list.title',{n:eq.length})}</summary><Section title={t('layout.list.title', { n: eq.length })}>
-        <div className="row" style={{ marginBottom: 6 }}>
+      <details className="layout-flat-inventory" onToggle={(e) => setInventoryOpen(e.currentTarget.open)}><summary>{t('layout.list.title',{n:eq.length})}</summary>{inventoryOpen && <Section title={t('layout.list.title', { n: eq.length })}>
+        <div className="row" data-ro-allow style={{ marginBottom: 6 }}>
           <div style={{ width: 170 }}>
             <Select value={filter} options={[{ value: 'all', label: t('layout.list.allKinds') }, ...cats.map((c) => ({ value: c, label: t(`layout.cat.${c}`) }))]} onChange={setFilter} />
           </div>
-          <input type="text" placeholder={t('layout.list.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" placeholder={t('layout.list.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <DataTable
           columns={[
@@ -1119,7 +1120,7 @@ export function LayoutPanel() {
           onRowClick={(e, ev) => select(e.id, ev.ctrlKey || ev.metaKey || ev.shiftKey)}
           maxHeight={360}
         />
-      </Section></details>
+      </Section>}</details>
 
       </div>
       <div hidden={workspaceTab!=='infrastructure'}>

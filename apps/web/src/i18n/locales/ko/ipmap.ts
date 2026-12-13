@@ -23,6 +23,7 @@ const ipmap: Record<string, string> = {
   'ipmap.outside': '블록 밖으로 넘친 서브넷 {n}개는 그리지 않습니다 (계획 경고 참고).',
   'ipmap.outside_one': '블록 밖으로 넘친 서브넷 {n}개는 그리지 않습니다 (계획 경고 참고).',
   'ipmap.table': '하위 항목 표 ({n})',
+  'ipmap.tableTruncated': '{n}개 중 처음 400개만 표시합니다.',
   'ipmap.col.name': '이름',
   'ipmap.col.range': 'CIDR / 범위',
   'ipmap.col.used': '사용',

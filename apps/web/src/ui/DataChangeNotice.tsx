@@ -49,7 +49,7 @@ export function DataChangeNotice() {
           <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
             <strong className="grow">{t('standards.ui.notice.title')}</strong>
             <span className="hint">{c.date}</span>
-            <button className="btn ghost sm" data-data-change-dismiss onClick={() => setShown((s) => s.filter((k) => k !== dataChangeSeenKey(project.id, c.id)))}>{t('standards.ui.notice.dismiss')}</button>
+            <button className="btn ghost sm" data-ro-allow data-data-change-dismiss onClick={() => setShown((s) => s.filter((k) => k !== dataChangeSeenKey(project.id, c.id)))}>{t('standards.ui.notice.dismiss')}</button>
           </div>
           <div style={{ marginTop: 4 }}>{t(c.messageKey, dataChangeParams(c))}</div>
           <a className="hint" href={c.sourceUrl} target="_blank" rel="noreferrer">{t('standards.ui.notice.source')}</a>

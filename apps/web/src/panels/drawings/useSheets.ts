@@ -247,8 +247,10 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
     if (s.sentKey === wantedKey || !transport.current) return;
     const send = () => {
       if (!transport.current) return;
-      // keep the outgoing generation's built sheets readable while the new one builds
-      for (const k of s.cache.keys()) s.stale.set(k, s.cache.get(k)!);
+      // keep the outgoing generation's built sheets readable while the new one builds, unless switching to a different project
+      const prevProjectId = s.sentKey?.split('|')[0];
+      if (prevProjectId && prevProjectId !== project.id) s.stale.clear();
+      else for (const k of s.cache.keys()) s.stale.set(k, s.cache.get(k)!);
       s.cache = new Lru<DrawingSheet>(LRU_SIZE);
       s.ms.clear();
       s.errors.clear();

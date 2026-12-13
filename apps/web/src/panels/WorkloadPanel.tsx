@@ -748,12 +748,12 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
       {mode==='simulation'&&wl&&<div className="row wrap workload-run-context" data-workload-selector data-ro-allow>
         <label title={wl.name}>
           <span>{t('workflow.workload.selected')}</span>
-          <Select value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>
+          <span data-ro-allow><Select value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/></span>
         </label>
         <button className="btn sm" data-ro-allow onClick={openConditions}>{t('workload.flow.parameters')}</button>
       </div>}
       <PanelTabs headerClassName={mode==='simulation'?'workload-simulation-nav':'workspace-sticky-header'} label={t('workload.flow.aria')} value={section} options={(mode==='configuration'?['jobs','parameters']:mode==='planning'?['sizing']:['results','rehearsal','calibration']).map(value=>({value,label:value==='sizing'?t('workload.size.title'):t(`workload.flow.${value}`)}))} onChange={setSection}>
-      {mode==='planning'&&wl&&<SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/>}
+      {mode==='planning'&&wl&&<span data-ro-allow><SelectField label={t('workflow.workload.selected')} value={wl.id} options={project.workloads.map(w=>({value:w.id,label:w.name}))} onChange={setSelId}/></span>}
       {mode==='planning'&&<div className="workload-action-row" data-ro-allow>
         <button className="btn sm" data-ro-allow disabled={!wl} onClick={openConditions}>{t('workload.flow.parameters')}</button>
       </div>}
@@ -828,7 +828,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           </div>
         </div>}
         <div className="workload-action-row">
-          {wl && <button className="btn sm" onClick={() => downloadText(JSON.stringify(wl, null, 2), `${wl.id}.blueprint.json`, 'application/json')}><Icon name="download" size={13} />{t('workload.list.exportJson')}</button>}
+          {wl && <button className="btn sm" data-ro-allow onClick={() => downloadText(JSON.stringify(wl, null, 2), `${wl.id}.blueprint.json`, 'application/json')}><Icon name="download" size={13} />{t('workload.list.exportJson')}</button>}
           <button className="btn sm" disabled={readOnly} onClick={() => importBlueprint.current?.click()}><Icon name="upload" size={13} />{t('workload.list.import')}</button>
           <input ref={importBlueprint} type="file" accept="application/json" hidden onChange={async (event) => {
             const file = event.currentTarget.files?.[0];
@@ -871,7 +871,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
       {/* ── B. placed-cluster simulation basis ── */}
       {mode==='configuration'&&<details className="card workload-hardware workspace-details" style={{ gridColumn: '1 / -1' }}>
         <summary>{t('workload.hardware.title')}</summary>
-        <div className="row wrap" style={{ gap: 6 }}>
+        <div className="row wrap" data-ro-allow style={{ gap: 6 }}>
             <button className="btn ghost sm" onClick={() => setPage('architecture')}><Icon name="architecture" size={13} />{t('workload.hardware.changePlatform')}</button>
             <button className="btn ghost sm" onClick={() => setPage('layout')}><Icon name="layout" size={13} />{t('workload.hardware.openLayout')}</button>
         </div>
@@ -1242,10 +1242,10 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               {t('workload.sim.inferenceXRun', { date: wa.inferenceXBasis.measuredAt ?? wa.inferenceXBasis.fetchedAt.slice(0, 10) })}
             </ExternalLink>
           </p>}
-          {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
-          {inf?.disaggregated && <ControlledPdComparison key={`controlled-pd-${wl.id}`} project={project}
+          {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${project.id}-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
+          {inf?.disaggregated && <ControlledPdComparison key={`controlled-pd-${project.id}-${wl.id}`} project={project}
             workload={wl} allocatedGpus={wa.gpus} accelerator={gpuRack?.compute?.gpuModel} />}
-          {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={wl.id} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
+          {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={`${project.id}-${wl.id}`} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (
             <p className="caption"><StatusIcon severity="warning" /> {t('workload.res.outsideScaleUp')}</p>
@@ -1357,7 +1357,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
 
       {/* ── E. optional reverse-sizing what-if ── */}
       {section==='sizing' && wl && (
-        <div id="workload-sizing" className="card wl-form" style={{ gridColumn: '1 / -1' }}>
+        <div id="workload-sizing" className="card wl-form" style={{ gridColumn: '1 / -1' }} data-ro-allow>
           <h3>{t('workload.size.title')}</h3>
           <div className="fields-2">
             <div>
@@ -1380,8 +1380,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                     <Stat label={t('workload.size.area')} value={`${fmtInt(sizing.areaM2)} m²`} delta={t('workload.size.areaDelta')} />
                   </div>
                   <p className="caption">{sizing.note}. {t('workload.size.peak', { peak: fmt1(sizing.peak / 1e15), prec: precision })} <span className="badge src-estimate">{t('workload.size.estimate')}</span></p>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <button className="btn" onClick={storeSuggestion}><Icon name="architecture" size={13} />{t('workload.size.store')}</button>
+                  <div className="row" style={{ marginTop: 6 }} data-ro-allow>
+                    <button className="btn" disabled={readOnly} onClick={storeSuggestion}><Icon name="architecture" size={13} />{t('workload.size.store')}</button>
                     {sizingSuggestion && <span className="pill good"><span className="dot" />{t('workload.size.saved', { name: sizingSuggestion.workloadName, gpus: fmtInt(sizingSuggestion.gpus), pods: sizingSuggestion.pods })}</span>}
                     {sizingSuggestion && <button className="btn ghost sm" onClick={() => setSizingSuggestion(null)}>{t('workload.size.clear')}</button>}
                   </div>
@@ -1748,7 +1748,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                 <h4 style={{ margin: 0 }}>{t('workload.curve.title')}</h4>
                 <span className="badge src-public-spec">{t('workload.curve.measured')}</span>
                 <span className="grow" />
-                <Seg
+                <span data-ro-allow><Seg
                   value={performanceCurveMetric}
                   options={[
                     { value: 'cluster', label: t('workload.curve.metric.cluster') },
@@ -1756,7 +1756,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                     { value: 'per-gpu', label: t('workload.curve.metric.perGpu') },
                   ]}
                   onChange={setPerformanceCurveMetric}
-                />
+                /></span>
               </div>
               <p className="hint">{t('workload.curve.intro')}</p>
               <p className="caption">{t('workload.curve.sweepAxes', {
@@ -1882,7 +1882,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
             </p>
           )}
           <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
-            <button className="btn sm" disabled={!inferenceXModel || cacheLoading} onClick={loadInferenceXCache}><Icon name="refresh" size={13} />{cacheLoading ? t('workload.cache.loading') : t('workload.cache.load')}</button>
+            <button className="btn sm" data-ro-allow disabled={!inferenceXModel || cacheLoading} onClick={loadInferenceXCache}><Icon name="refresh" size={13} />{cacheLoading ? t('workload.cache.loading') : t('workload.cache.load')}</button>
             <span className="hint">{inferenceXModel ? t('workload.cache.hint', { model: inferenceXModel }) : t('workload.cal.inferenceXUnsupported')}</span>
           </div>
           {cacheError && <p className="caption"><StatusIcon severity="warning" /> {t('workload.cal.inferenceXError', { error: cacheError })}</p>}

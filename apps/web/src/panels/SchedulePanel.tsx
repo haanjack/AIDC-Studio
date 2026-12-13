@@ -24,7 +24,7 @@ export function SchedulePanel() {
 
   return (
     <div className="grid-auto">
-      <ScheduleDeliveryTools/>
+      <ScheduleDeliveryTools key={project.id} />
       <div className="card">
         <h3>{tr('schedule.settings.title')}</h3>
         <p className="task-help">{tr('schedule.task.inputs')}</p>
