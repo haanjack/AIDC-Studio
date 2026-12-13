@@ -440,6 +440,8 @@ export type ProjectActionResult = { ok: true; id?: string } | { ok: false; code?
 let projectOpBusy = false;
 /** Set by resetProjectToTemplate: the next server save replaces the whole design, and the server keeps what it replaces. */
 let saveBefore: 'template-reset' | undefined;
+/** hall that was on screen when an action added a hall and switched to it (snapshot → hall): undoing it goes back there */
+const hallBeforeSwitch = new WeakMap<Project, string>();
 let goneHandling = false;
 function projectAdminBlocked(get: () => AppState): ProjectActionResult | null {
   if (!get().serverOnline) return { ok: false, code: 'offline', message: tUi('project.offlineTitle') };
@@ -871,7 +873,11 @@ export const useApp = create<AppState>((set, get) => ({
     // Without a restored result an active hall that no longer exists falls back to the first one.
     if (restored?.result && thermal.result === restored.result) {
       if (get().hallId !== restored.hallId) get().setHall(restored.hallId);
-    } else if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
+    } else if (!prev.halls.some((hall) => hall.id === get().hallId) && prev.halls[0]) {
+      // the hall on screen left the project (an addition undone): back to the hall that was on screen before it was added
+      const before = hallBeforeSwitch.get(prev);
+      get().setHall(prev.halls.some((hall) => hall.id === before) ? before! : prev.halls[0].id);
+    }
     get().runAnalysis();
     scheduleSave(get, true);
   },
@@ -1427,12 +1433,15 @@ export const useApp = create<AppState>((set, get) => ({
   // ── halls lifecycle ──
   addHall(opts) {
     let id: string | null = null;
+    const from = get().hallId;
     const ok = get().update((d) => {
       const r = addHallToProject(d, { locale: currentUiLocale(), ...opts });
       id = r.hallId;
       Object.assign(d, r.project);
     });
     if (!ok || !id) return null;
+    const snapshot = get().past.at(-1);
+    if (snapshot) hallBeforeSwitch.set(snapshot, from);
     get().setHall(id);
     return id;
   },
@@ -1444,12 +1453,15 @@ export const useApp = create<AppState>((set, get) => ({
   duplicateHall(id, withLayout) {
     if (!get().project.halls.some((h) => h.id === id)) return null;
     let nid: string | null = null;
+    const from = get().hallId;
     const ok = get().update((d) => {
       const r = duplicateHallInProject(d, id, { withLayout, locale: currentUiLocale() });
       nid = r.hallId;
       Object.assign(d, r.project);
     });
     if (!ok || !nid) return null;
+    const snapshot = get().past.at(-1);
+    if (snapshot) hallBeforeSwitch.set(snapshot, from);
     get().setHall(nid);
     return nid;
   },

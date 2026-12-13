@@ -94,3 +94,42 @@ describe('hall workspace navigation', () => {
     expect(useApp.getState().page).toBe('cooling');
   });
 });
+
+describe('undo after a hall was added', () => {
+  const halls = () => useApp.getState().project.halls.map((h) => h.id).join(',');
+
+  it('goes back to the hall that was on screen before it was added — not to the first one', () => {
+    const project = useApp.getState().project;
+    act(() => useApp.getState().setHall(project.halls[1].id));
+    const added = useApp.getState().addHall()!;
+    expect(useApp.getState().hallId).toBe(added);
+    act(() => useApp.getState().undo());
+    expect(halls()).toBe(project.halls.map((h) => h.id).join(','));
+    expect(useApp.getState().hallId).toBe(project.halls[1].id);
+  });
+
+  it('goes back to the hall that was on screen before a hall was duplicated', () => {
+    const project = useApp.getState().project;
+    act(() => useApp.getState().setHall(project.halls[1].id));
+    const copy = useApp.getState().duplicateHall(project.halls[0].id, false)!;
+    expect(useApp.getState().hallId).toBe(copy);
+    act(() => useApp.getState().undo());
+    expect(halls()).toBe(project.halls.map((h) => h.id).join(','));
+    expect(useApp.getState().hallId).toBe(project.halls[1].id);
+  });
+
+  it('falls back to the first hall when the hall that was on screen is not in the restored project either', () => {
+    const project = useApp.getState().project;
+    // nothing recorded for the snapshot
+    const unrecorded = structuredClone(project);
+    useApp.setState({ project: { ...unrecorded, halls: [...unrecorded.halls, { ...unrecorded.halls[0], id: 'temporary-hall' }] }, hallId: 'temporary-hall', past: [unrecorded], future: [] });
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().hallId).toBe(project.halls[0].id);
+    // recorded, but that hall is not part of the project any more
+    useApp.setState({ hallId: 'gone-hall' });
+    useApp.getState().addHall();
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().hallId).toBe(project.halls[0].id);
+    expect(useApp.getState().project.halls.some((h) => h.id === useApp.getState().hallId)).toBe(true);
+  });
+});
