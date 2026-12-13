@@ -1411,10 +1411,11 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
     const r = runs.get(key);
     if (r) {
       r.count += count;
+      if (!choice.ok) r.unreachable = true;
       if (railCounts && r.railCounts) railCounts.forEach((v, i) => (r.railCounts![i] = (r.railCounts![i] ?? 0) + v));
     } else runs.set(key, {
       ...(plan.key === 'scale-out' && tier === 'endpoint-leaf' ? {leafGroupId: groupByRack.get(from.e.id)} : {}),
-      id: `cr-${plan.key}-${++seq.n}`, fabric: plan.label, fromId: from.e.id, toId: to.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: gbps, tier, fabricKey: plan.key, ...(plan.plane ? { plane: plan.plane } : {}), ...(scope.clusterId ? { clusterId: scope.clusterId } : {}), ...(railCounts ? { railCounts: [...railCounts] } : {}) });
+      id: `cr-${plan.key}-${++seq.n}`, fabric: plan.label, fromId: from.e.id, toId: to.e.id, lengthM: len, cableTypeId: choice.type.id, count, ...(choice.ok ? {} : { unreachable: true }), speedGbps: gbps, tier, fabricKey: plan.key, ...(plan.plane ? { plane: plan.plane } : {}), ...(scope.clusterId ? { clusterId: scope.clusterId } : {}), ...(railCounts ? { railCounts: [...railCounts] } : {}) });
   };
 
   // Pre-index hosts by (fabric, plane, role[, pod]) once instead of rescanning all hosts×entries per pod and per OOB leaf.
@@ -1648,7 +1649,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       const id=`cr-scale-out-direct-${++seq.n}`;
       if(!choice.ok)unreachable.push(`${from.e.tag}→${to.e.tag} ${lengthM} m @${link.gbps}G`);
       runs.set(id,{id,fabric:direct.name,fromId:from.e.id,toId:to.e.id,count:1,speedGbps:link.gbps,lengthM,cableTypeId:choice.type.id,
-        tier:'direct',fabricKey:'scale-out',explicitPorts:{from:link.from.port,to:link.to.port}});
+        tier:'direct',fabricKey:'scale-out',...(choice.ok?{}:{unreachable:true}),explicitPorts:{from:link.from.port,to:link.to.port}});
       links.push({from:hostFor(link.from),to:hostFor(link.to),gbps:link.gbps});
     }
     const hosts=[...new Set(links.flatMap(l=>[l.from,l.to]))];
@@ -1992,7 +1993,7 @@ function analyzeAutomaticNetworkCtx(ctx: Ctx): NetworkResult {
         const key = `${src.rack.e.id}|${x.h.rack.e.id}|${choice.type.id}`;
         const r = trunkRuns.get(key);
         if (r) r.count += count;
-        else trunkRuns.set(key, { id: `cr-scale-out-${++seq.n}`, fabric: soLabel, fromId: src.rack.e.id, toId: x.h.rack.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: src.gbps, tier: 'inter-hall', fabricKey: 'scale-out', clusterId: c.id });
+        else trunkRuns.set(key, { id: `cr-scale-out-${++seq.n}`, fabric: soLabel, fromId: src.rack.e.id, toId: x.h.rack.e.id, lengthM: len, cableTypeId: choice.type.id, count, speedGbps: src.gbps, tier: 'inter-hall', fabricKey: 'scale-out', clusterId: c.id, ...(choice.ok ? {} : { unreachable: true }) });
         if (inHall) return; // mean / max / reach statistics describe the cross-hall trunks only
         crossCount += count;
         if (len >= maxLen) {

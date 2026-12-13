@@ -99,8 +99,16 @@ describe('ipplan.ts — deterministic IP / ASN plan (r2-ops.md §2.4)', () => {
     // backlog T3 (4): capacity follows ipHallLayout — 5 halls use the scaled layout (3 hall bits) instead of failing the fixed 2-bit field
     expect(ipPlanCapacity({ halls: 4, gpusPerHall: 20_000, lanesPerGpu: 1, leafHostLanes: 64, planes: 1, accessLeavesPerHall: 1, oobSwitchesPerHall: 1 }).map((c) => c.item)).toEqual([
       'halls (2 bits)', 'planes (3 bits)', 'backend host /31 per plane (2^17 addresses)', 'backend leaf loopbacks per hall (4,096 + overflow role)',
-      'backend leaf ASNs per hall (plane·10,000 + leaf)', 'access /24 per hall (8 bits)', 'OOB /24 per hall (10 bits)',
+      'backend leaf ASNs per hall (10,000 across all planes)', 'access /24 per hall (8 bits)', 'OOB /24 per hall (10 bits)',
     ]);
+    // backend leaves are numbered from one hall-wide counter, so the leaves of every plane share the 10,000 ASN range:
+    // 2,000 leaves fit on one plane but 2,000 × 8 planes do not (the capacity check used to look at a single plane only)
+    const asnCheck = (planes: number) => ipPlanCapacity({ halls: 4, gpusPerHall: 128_000, lanesPerGpu: 1, leafHostLanes: 64, planes, accessLeavesPerHall: 1, oobSwitchesPerHall: 1 })
+      .find((c) => c.item.startsWith('backend leaf ASNs'))!;
+    expect(asnCheck(1)).toMatchObject({ need: 2_000, capacity: 10_000, ok: true });
+    expect(asnCheck(8)).toMatchObject({ need: 16_000, capacity: 10_000, ok: false });
+    // the allocator agrees: past the range every further leaf reports an ASN overflow
+    expect(ipHallLayout(4, 1).asnHallDigits).toBe(1);
     const five = ipPlanCapacity({ halls: 5, gpusPerHall: 20_000, lanesPerGpu: 1, leafHostLanes: 64, planes: 1, accessLeavesPerHall: 1, oobSwitchesPerHall: 1 });
     expect(five[0]).toMatchObject({ item: 'halls (3 bits)', capacity: 8, ok: true });
     for (const c of five) expect(c.ok, c.item).toBe(true);

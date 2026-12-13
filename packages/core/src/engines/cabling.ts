@@ -176,6 +176,7 @@ export function applyExpertCabling(project: Project, result: NetworkResult): Net
     opticalKW += run.count * (run.tier === 'endpoint-leaf' ? 1 : 2) * (type.wattsPerEnd ?? type.transceiverW) / 1000;
     byType.set(type.id, agg);
     if (run.lengthM > type.maxReachM) {
+      run.unreachable = true;
       const fromTag = eqById.get(run.fromId)?.tag ?? run.fromId;
       const toTag = eqById.get(run.toId)?.tag ?? run.toId;
       unreachableRuns.push(`${fromTag}→${toTag} ${run.lengthM} m @${run.speedGbps ?? type.gbps}G`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeNetwork, buildComputeInventory, createGpuExampleProject, defaultStorageScenario, evaluateStorageScenario,
-  inferenceKvPayload, storageScenarioHall, validStorageScenario, type StorageScenario, type WorkloadBlueprint } from '../src/index.ts';
+import { analyzeNetwork, buildComputeInventory, cableTypes, createGpuExampleProject, defaultStorageScenario, evaluateStorageScenario,
+  findCatalogItem, inferenceKvPayload, storageScenarioHall, validStorageScenario, type StorageScenario, type WorkloadBlueprint } from '../src/index.ts';
 
 function fixture(gpu: 'mi355x' | 'gb300-nvl72' = 'mi355x') {
   const project = createGpuExampleProject(gpu, gpu === 'mi355x' ? 512 : 144);
@@ -155,16 +155,51 @@ describe('storage network and GPU traffic', () => {
     expect(storageScenarioHall(project, { ...hall, id: 'other-hall' }, nodes, network).clientHosts).toBe(0);
   });
 
-  it('uses negotiated endpoint cabling in the selected hall and never pools disconnected disks', () => {
+  it('uses negotiated endpoint cabling in the selected hall and never pools disks behind an unreachable run', () => {
     const { run, network, project } = fixture();
     const storageId = project.equipment.find(e => e.catalogId === 'storage-rack-afa')!.id;
     const wires = network.cableRuns.filter(c => c.fabricKey === 'storage' && (c.fromId === storageId || c.toId === storageId));
     expect(wires).toHaveLength(1);
     wires[0].count = 1; wires[0].speedGbps = 40;
     expect(run({ datasetGBps: 10 }).flows[0]).toMatchObject({ delivered: 5, limits: ['serverTx'] });
-    network.unreachableRuns = [wires[0].id];
-    const disconnected = run({ datasetGBps: 10 });
-    expect(disconnected.usableTB).toBe(0);
-    expect(disconnected.flows[0].delivered).toBe(0);
+    // the flag the network engine sets on a run that no cable type reaches under the cabling policy
+    wires[0].unreachable = true;
+    const flagged = run({ datasetGBps: 10 });
+    expect(flagged.usableTB).toBe(0);
+    expect(flagged.flows[0].delivered).toBe(0);
+    // …and a run without the flag that is longer than the reach of its own cable type
+    delete wires[0].unreachable;
+    wires[0].lengthM = cableTypes().find(c => c.id === wires[0].cableTypeId)!.maxReachM + 1;
+    const tooLong = run({ datasetGBps: 10 });
+    expect(tooLong.usableTB).toBe(0);
+    expect(tooLong.flows[0].delivered).toBe(0);
+  });
+
+  it('flags an unreachable run on the run itself: the display list holds labels, never run ids', () => {
+    const { project } = fixture();
+    const networkRacks = project.equipment.filter(e => findCatalogItem(e.catalogId)?.category === 'network-rack');
+    expect(networkRacks.length).toBeGreaterThan(0);
+    const reachable = analyzeNetwork(project);
+    expect(reachable.unreachableRuns ?? []).toEqual([]);
+    expect(reachable.cableRuns.some(r => r.unreachable)).toBe(false);
+    // the network engine decides reachability: 3 km away, no cable type reaches any bundle of this rack
+    const rack = networkRacks[0];
+    rack.position = { x: rack.position.x + 3000, y: rack.position.y };
+    const network = analyzeNetwork(project);
+    const flagged = network.cableRuns.filter(r => r.unreachable === true);
+    const labels = network.unreachableRuns ?? [];
+    expect(flagged.length).toBeGreaterThan(0);
+    expect(flagged).toHaveLength(labels.length);
+    const tag = (id: string) => project.equipment.find(e => e.id === id)?.tag ?? id;
+    for (const r of flagged) {
+      // one display label per flagged run, in the layout/remedies.ts + layout/autosize.ts format
+      expect(labels).toContain(`${tag(r.fromId)}→${tag(r.toId)} ${r.lengthM} m @${r.speedGbps}G`);
+      expect(r.lengthM).toBeGreaterThan(cableTypes().find(c => c.id === r.cableTypeId)!.maxReachM);
+      // consumers match identity on the run flag: a run id never appears in the label list
+      expect(labels).not.toContain(r.id);
+    }
+    // every bundle of the moved rack is flagged, and nothing else is
+    expect(network.cableRuns.filter(r => !r.unreachable && (r.fromId === rack.id || r.toId === rack.id))).toHaveLength(0);
+    expect(network.cableRuns.filter(r => r.unreachable).every(r => r.fromId === rack.id || r.toId === rack.id)).toBe(true);
   });
 });

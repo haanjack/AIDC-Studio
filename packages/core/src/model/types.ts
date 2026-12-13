@@ -1591,6 +1591,11 @@ export interface CableRun {
   railCounts?: number[];
   /** Peer ports for a direct accelerator cable; no switch port allocator is involved. */
   explicitPorts?: { from: string; to: string };
+  /**
+   * No cable type reaches this bundle under the cabling policy (set by engines/network.ts and engines/cabling.ts, the only
+   * places that decide it). `NetworkAnalysis.unreachableRuns` lists the display labels of the same runs — match identity here.
+   */
+  unreachable?: boolean;
 }
 
 /** v2 2차 (T2): one cluster's network scope (engines/cluster.ts + network.ts). */
@@ -1639,7 +1644,10 @@ export interface NetworkAnalysis {
   unconnectedLinks?: number;
   /** backlog #10 (stream C): OOB leaf uplinks beyond the free front-end spine / leaf lanes (they end at '?' in the cable schedule); absent = 0 */
   oobUplinksUnterminated?: number;
-  /** cable runs longer than any available cable type */
+  /**
+   * Display labels of the runs no cable type reaches: `"<from tag>→<to tag> <length> m @<gbps>G"` (issue text; parsed back by
+   * layout/remedies.ts and layout/autosize.ts). These are labels, never run ids — the run itself carries `CableRun.unreachable`.
+   */
   unreachableRuns?: string[];
   // ── v2 (optional; filled by engines/traffic.ts, engines/placement.ts and the port-level network model) ──
   traffic?: TrafficReport;

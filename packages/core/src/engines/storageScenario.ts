@@ -89,7 +89,7 @@ export function validStorageScenario(value: unknown): value is StorageScenario {
 const supportsRdma = (tech: FabricTech) => /^(ib-|roce-|spectrumx-)/.test(tech);
 const nodesInRack = (item: CatalogItem) => Math.max(1, item.compute?.nodesPerRack ?? 1);
 export function storageScenarioHall(project: Project, hall: Hall, nodes: readonly ComputeNode[],
-  network: Pick<NetworkAnalysis, 'cableRuns' | 'unreachableRuns'>,
+  network: Pick<NetworkAnalysis, 'cableRuns'>,
   { activeHosts, accessFabric }: Pick<StorageScenario, 'activeHosts' | 'accessFabric'> = { activeHosts: null, accessFabric: 'auto' },
   library?: CatalogLibrary) {
   const catalog = resolveCatalog(project, library);
@@ -101,10 +101,11 @@ export function storageScenarioHall(project: Project, hall: Hall, nodes: readonl
   const fabric = accessFabric === 'auto' ? (dedicated ? 'storage' : 'frontend') : accessFabric;
   const net = project.network[fabric];
   const storageWires = new Map<string, number>(), peerWires = new Map<string, number>();
-  const unreachable = new Set(network.unreachableRuns);
   for (const run of network.cableRuns) {
     const cable = catalog.cables.get(run.cableTypeId);
-    const outOfReach = unreachable.has(run.id) || (cable !== undefined && run.lengthM > cable.maxReachM);
+    // the engine flags a run that no cable type reaches under the cabling policy; the reach comparison also covers a run that
+    // carries no flag (an analysis computed before the flag existed)
+    const outOfReach = run.unreachable === true || (cable !== undefined && run.lengthM > cable.maxReachM);
     if ((run.tier !== 'endpoint-leaf' && run.tier !== 'direct') || outOfReach
       || !racks.has(run.fromId) || !racks.has(run.toId)) continue;
     const map = run.fabricKey === fabric ? storageWires : run.fabricKey === 'scale-out' ? peerWires : undefined;
