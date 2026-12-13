@@ -154,6 +154,8 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
   const st = useRef({
     listedKey: '',
     sentKey: '',
+    /** project the sent generation belongs to: a generation of another project never keeps this one's sheets as stale */
+    projectId: '',
     sheets: null as DrawingSheetMeta[] | null,
     listMs: 0,
     listError: null as string | null,
@@ -248,14 +250,15 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
     const send = () => {
       if (!transport.current) return;
       // keep the outgoing generation's built sheets readable while the new one builds, unless switching to a different project
-      const prevProjectId = s.sentKey?.split('|')[0];
-      if (prevProjectId && prevProjectId !== project.id) s.stale.clear();
+      // (the generation key carries no project id — it is a counter — so the project is tracked next to it)
+      if (s.projectId !== project.id) s.stale.clear();
       else for (const k of s.cache.keys()) s.stale.set(k, s.cache.get(k)!);
       s.cache = new Lru<DrawingSheet>(LRU_SIZE);
       s.ms.clear();
       s.errors.clear();
       s.inflight.clear();
       s.sentKey = wantedKey;
+      s.projectId = project.id;
       transport.current.post({ type: 'open', key: wantedKey, project, analysis, library });
       rerender();
     };
