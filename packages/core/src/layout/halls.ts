@@ -127,8 +127,12 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
   if (!opts.withLayout) {
     delete hall.mixedScalableUnitLayout;
     delete hall.installedSuFabrics;
+    // zone routing belongs to the equipment and the gallery walls that are not copied
+    delete hall.tcsZoneRouting;
     if (hall.tcsRouting) hall.tcsRouting.rackCdus = {};
-    hall.keepouts = structuredClone(src.keepouts);
+    // … as does a gallery door: an opening through a CDU gallery wall that the copy does not have.
+    // Architectural keepouts (columns, room doors, egress) are the hall's own and stay.
+    hall.keepouts = structuredClone(src.keepouts.filter((k) => !k.id.startsWith('cdu-gallery-door:')));
     return { project: out, hallId: id };
   }
   if(hall.installedSuFabrics)hall.installedSuFabrics=hall.installedSuFabrics.map(group=>({...group,id:unitIds.get(group.id)??`${group.id}-${id}`}));

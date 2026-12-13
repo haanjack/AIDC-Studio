@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addHall, analyzeProject, createEmptyProject, createNvidiaReferenceProject, defaultHallName, duplicateHall, hallRemovalSummary, nextHallName, removeHall, renameHall, type Project,
+  addHall, analyzeProject, createEmptyProject, createNvidiaReferenceProject, defaultHallName, duplicateHall, hallRemovalSummary, nextHallName, removeHall, renameHall, shellPrims, type Project,
 } from '../src/index.ts';
 
 const ref = () => structuredClone(createNvidiaReferenceProject().project);
@@ -129,6 +129,44 @@ describe('halls.ts — add / rename / duplicate / remove', () => {
     const e = duplicateHall(p, src.id);
     expect(e.project.equipment).toHaveLength(p.equipment.length);
     expect(e.project.halls.find((h) => h.id === e.hallId)!.width).toBe(src.width);
+  });
+
+  it('duplicateHall without layout drops layout-generated gallery doors and zone routing while keeping architectural keepouts', () => {
+    const p = ref();
+    const src = p.halls[0];
+    const galleryDoorId = `cdu-gallery-door:${src.id}:south`;
+    const galleryWallId = `cdu-gallery-wall:${src.id}:south:0`;
+    src.keepouts = [
+      ...src.keepouts,
+      { id: 'arch-col-1', kind: 'column', rect: { x: 4, y: 4, w: 0.6, d: 0.6 }, label: 'C1' },
+      { id: 'arch-door-1', kind: 'door', rect: { x: 1, y: 7, w: 1.2, d: 0.25 }, label: 'Egress door' },
+      { id: galleryDoorId, kind: 'door', rect: { x: 8, y: 5, w: 1.8, d: 0.25 }, label: 'Gallery door' },
+    ];
+    src.tcsZoneRouting = { trunk: 'center', feed: 'center', alignFeed: true, feedProfile: 'single-transition', zones: { 'zone-a': { trunk: 'center', feed: 'near', alignFeed: false } }, zoneElevations: { 'zone-a': 'local' } };
+    p.reservations = [
+      ...(p.reservations ?? []),
+      { id: galleryWallId, hallId: src.id, kind: 'room-partition', rect: { x: 0, y: 5, w: 16, d: 0.25 }, positions: 0, axis: 'x', zone: 'end-band' },
+    ];
+
+    const emptyCopy = duplicateHall(p, src.id, { withLayout: false });
+    const copiedHall = emptyCopy.project.halls.find((h) => h.id === emptyCopy.hallId)!;
+    // architectural keepouts stay, layout-generated gallery-divider door does not
+    expect(copiedHall.keepouts.some((k) => k.id === 'arch-col-1')).toBe(true);
+    expect(copiedHall.keepouts.some((k) => k.id === 'arch-door-1')).toBe(true);
+    expect(copiedHall.keepouts.some((k) => k.id.startsWith('cdu-gallery-door:'))).toBe(false);
+    expect(copiedHall.tcsZoneRouting).toBeUndefined();
+    // source hall is untouched
+    expect(src.keepouts.some((k) => k.id === galleryDoorId)).toBe(true);
+    // shell primitives for the empty hall emit no floating interior gallery door
+    const prims = shellPrims(copiedHall, emptyCopy.project);
+    expect(prims.filter((pr) => pr.emitter === 'door' && (pr.refId ?? '').startsWith('cdu-gallery-door:'))).toEqual([]);
+
+    // withLayout: true still keeps and remaps both the wall and its gallery door
+    const fullCopy = duplicateHall(p, src.id, { withLayout: true });
+    const fullHall = fullCopy.project.halls.find((h) => h.id === fullCopy.hallId)!;
+    expect(fullHall.keepouts.some((k) => k.id === `cdu-gallery-door:${fullCopy.hallId}:south`)).toBe(true);
+    expect(fullHall.tcsZoneRouting?.zones?.[`zone-a-${fullCopy.hallId}`]).toMatchObject({ trunk: 'center', feed: 'near' });
+    expect((fullCopy.project.reservations ?? []).some((r) => r.id === `cdu-gallery-wall:${fullCopy.hallId}:south:0`)).toBe(true);
   });
 
   it('removes a hall and cleans every reference; analysis has no dangling hallId', () => {
