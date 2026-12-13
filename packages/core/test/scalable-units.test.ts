@@ -1,6 +1,6 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
-import {analyzeProject,buildMixedScalableUnitHall,buildSwitchUnits,createGpuExampleProject,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
+import {analyzeProject,buildMixedScalableUnitHall,type VendorSuBom,buildSwitchUnits,createGpuExampleProject,DGX_B300_PUBLIC_ONE_SU,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
 it('restores the installed MI355X rack count instead of using a different template default',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id),layout=scalableUnitLayout(p,s);
  expect(s).toMatchObject({platformId:'amd-mi355x-dlc-8x',computeRacks:16,count:2});
@@ -46,6 +46,28 @@ it('rejects invalid component categories and fractional quantities before storin
  const fractional=scalableUnitDraft(p,p.halls[0].id);fractional.count=1.5;expect(()=>saveScalableUnit(p,fractional)).toThrow('su-count');
 });
 
+it('a vendor BOM that does not validate is refused by the save only: layout, hall assembly and tagging do not depend on it',()=>{
+ const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id);
+ // as it arrives from an older or a hand-edited project file: a BOM whose item has no valid scope
+ const broken=structuredClone({...DGX_B300_PUBLIC_ONE_SU,items:[{sku:'X',name:'No scope',quantity:1,scope:'per-rack'}]}) as unknown as VendorSuBom;
+ // the save refuses it and leaves the project untouched. It runs inside the store's update(), which has no handler, so its
+ // caller checks the BOM before calling it (the SU workspace does); the layout check alone does not cover it
+ expect(()=>saveScalableUnit(p,{...s,vendorBom:broken})).toThrow('su-vendor-bom');expect(p.scalableUnits).toBeUndefined();
+ // … the BOM is an attachment for the reports: the layout check does not look at it
+ expect(scalableUnitLayout(p,{...s,vendorBom:broken}).pods).toBe(scalableUnitLayout(p,s).pods);
+ // … so the equipment of a stored plan that carries one is still tagged
+ const layout=scalableUnitLayout(p,{...s,vendorBom:broken});p.scalableUnits=[{...structuredClone(s),vendorBom:structuredClone(broken)}];
+ const result=autoSizeHall(p,s.hallId,{...layout,templateId:s.templateId,crahCatalogId:p.cooling.crahCatalogId,marginM:1,podsPerWave:2,autoSize:true,rightSize:true,crahStrategy:'perimeter',crahWalls:'auto',servicesZone:'row-ends',grid:{auto:true,orientation:'x',columns:1}});
+ expect(result.ok).toBe(true);tagScalableUnits(p,s.hallId);
+ const racks=p.equipment.filter(e=>e.hallId===s.hallId&&e.catalogId===s.platformId);
+ expect(racks).toHaveLength(s.count*s.computeRacks);expect(racks.every(e=>e.meta?.suDefinitionId===s.id)).toBe(true);
+ // … and a mixed hall is still assembled, and tagged
+ const mixed=createGpuExampleProject('vr-nvl72-lpx',288),hall=mixed.halls[0],rubin=scalableUnitDraft(mixed,hall.id);
+ mixed.scalableUnits=mixed.scalableUnits!.map(unit=>({...structuredClone(unit),vendorBom:structuredClone(broken)}));
+ saveScalableUnit(mixed,{...rubin,id:'su-dell',name:'Dell SU',platformId:'dell-xe9785l-mi355x-8x',templateId:'custom',vendorBom:undefined});
+ const lpx=buildMixedScalableUnitHall(mixed,hall.id).project.equipment.filter(e=>e.meta?.computeSlot==='lpx');
+ expect(lpx).toHaveLength(2);expect(lpx.every(e=>e.meta?.suDefinitionId===rubin.id)).toBe(true);
+});
 it('applies the selected topology when generating an SU layout and keeps SU definitions with their hall',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id);s.network.topology='leaf-spine';saveScalableUnit(p,s);const layout=scalableUnitLayout(p,s);
  const result=autoSizeHall(p,s.hallId,{...layout,templateId:s.templateId,crahCatalogId:p.cooling.crahCatalogId,marginM:1,podsPerWave:2,autoSize:true,rightSize:true,crahStrategy:'perimeter',crahWalls:'auto',servicesZone:'row-ends',grid:{auto:true,orientation:'x',columns:1}});expect(result.ok).toBe(true);expect(p.network.scaleOut.topology).toBe('leaf-spine');tagScalableUnits(p,s.hallId);

@@ -2,7 +2,7 @@ import {SuVendorBom} from './SuVendorBom.tsx';
 import {MixedScalableUnitLayout} from './MixedScalableUnitLayout.tsx';
 import {openCatalogItem} from '../app/catalogNav.ts';
 import {useEffect,useState} from 'react';
-import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,type ScalableUnitPlan} from '@aidc/core';
+import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,validateVendorSuBom,type ScalableUnitPlan} from '@aidc/core';
 import {computePlacementTemplate,computePlacementTemplates} from '../app/computePlatforms.ts';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
@@ -32,7 +32,10 @@ export function ScalableUnitWorkspace(){
  if (!templateOptions.some(option=>option.value===plan.templateId)) {
   templateOptions.unshift({value:plan.templateId,label:findLayoutTemplate(plan.templateId)?.name??plan.templateId});
  }
- let layout:ReturnType<typeof scalableUnitLayout>|null=null,error='';try{layout=scalableUnitLayout(project,plan);}catch(e){error=t(`workflow.su.error.${String((e as Error).message)}`);}
+ // The vendor BOM is checked here too: saveScalableUnit refuses one that does not validate, and it runs inside the store's
+ // update(), which has no handler for the exception. Both actions stay disabled while this message shows.
+ let layout:ReturnType<typeof scalableUnitLayout>|null=null,error='';
+ try{const built=scalableUnitLayout(project,plan);if(plan.vendorBom)validateVendorSuBom(plan.vendorBom);layout=built;}catch(e){error=t(`workflow.su.error.${String((e as Error).message)}`);}
  const selectPlatform = (id: string) => {
   if (id === plan.platformId) return;
   const template=computePlacementTemplate(id,plan.templateId,project);
