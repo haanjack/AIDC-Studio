@@ -1,6 +1,6 @@
 import { CableRoutePreview } from './CableRoutePreview.tsx';
 import {CableSizingPanel} from './CableSizingPanel.tsx';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cableConnectionView, isOpticalCable, exportPhysicalTopology, buildCableSchedule, buildGeneratedCableSchedule, buildSwitchUnits, cableEditFromRow, cableEndpointKey, cablePortInventory, cableScheduleCsv, cableScheduleHtml,
   cableTypes, resolveCablePlan, summarizeCableSchedule, type CableEdit, type CablePlanRow } from '@aidc/core';
 import { useApp, type AnalysisFocus } from '../store/appStore.ts';
@@ -57,11 +57,25 @@ export function CableWorkspace() {
       && (!q || [r.cableId, r.fromPort, r.toPort, r.fabric, r.tier, r.wave, data.types.get(r.cableTypeId), r.cableTypeId, r.editId ? data.notes.get(r.editId) : '', ...r.problems].join(' ').toLowerCase().includes(q)));
   }, [data, fabric, state, source, optical, project, q]);
   const filteredActive = useMemo(() => filtered.filter(r => r.state === 'active'), [filtered]);
+  // A connection handed over from elsewhere (the network study's path test, the inspector's connection list) has to land on its
+  // row: when a filter would hide it the filters are cleared, and the list turns to its page — once per connection, so that
+  // paging and filtering stay free while it is open.
+  const focusedKey = focus.projectId === project.id ? focus.key : '';
+  const handledFocus = useRef('');
+  useEffect(() => {
+    const id = `${project.id}|${focusedKey}`;
+    if (handledFocus.current === id || !focusedKey || !data) return;
+    handledFocus.current = id;
+    const inFiltered = filtered.findIndex(r => r.connectionKey === focusedKey), inPlan = data.plan.rows.findIndex(r => r.connectionKey === focusedKey);
+    if (inFiltered < 0 && inPlan >= 0) { setFabric('all'); setState('all'); setSource('all'); setOptical(false); setQuery(''); }
+    const index = inFiltered >= 0 ? inFiltered : inPlan;
+    if (index >= 0) setPage(Math.floor(index / PAGE_SIZE));
+  }, [project.id, focusedKey, data, filtered]);
   if (!analysis || !data) return <Empty>{t('network.common.noAnalysis')}</Empty>;
   const { plan, baseline, units, active, summary, conflictCount, manualCount, disabledCount, activeLengthKm, types, notes } = data;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), current = Math.min(page, pages - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const selected = focus.projectId === project.id ? visible.find(r => r.connectionKey === focus.key) : undefined;
+  const selected = focus.projectId === project.id ? filtered.find(r => r.connectionKey === focus.key) : undefined;
   const select = (r: CablePlanRow) => useCableFocus.getState().focus(project.id, r.connectionKey);
   const reset = () => setPage(0);
   const openEdit = (r: CablePlanRow) => setEdit(r.editId ? structuredClone(project.network.cableEdits!.find(e => e.id === r.editId)!) : cableEditFromRow(r, randomUuid()));
