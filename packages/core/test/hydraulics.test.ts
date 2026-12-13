@@ -168,3 +168,130 @@ describe('Helios example cooling zones', () => {
   }, 20_000,
  );
 });
+
+describe('thermal transport on cyclic flow graphs', () => {
+ const zeroPos = { x: 0, y: 0, z: 0 };
+ const capacityOf = (lpm: number) => lpm * fluid.densityKgM3 / 1000 * fluid.cpKJkgK / 60;
+
+ it('converges accurately on a high-recirculation loop where 500 Gauss-Seidel sweeps stall', () => {
+  // 0 (return) --pump(qFresh)--> 1 (fixed supply, 30 C) --qFresh--> 2 --(qFresh+qRecirc, rack 100 kW)--> 3
+  // with recirculation 3 --qRecirc--> 2 and exit 3 --qFresh--> 0
+  const qFresh = 10, qRecirc = 990, heatKW = 100;
+  const graph: HydraulicGraph = {
+   nodes: [0, 1, 2, 3].map((i) => ({ id: `n${i}`, position: zeroPos })),
+   edges: [
+    { id: 'pump', kind: 'pump', from: 0, to: 1, referenceFlowLpm: qFresh, referenceDpKPa: 0, shutoffKPa: 0, speed: 1 },
+    { id: 'in', kind: 'pipe', from: 1, to: 2, lengthM: 0, dnMM: 100 },
+    { id: 'rack', equipmentId: 'rack-0', kind: 'rack', from: 2, to: 3, referenceFlowLpm: qFresh + qRecirc, referenceDpKPa: 0 },
+    { id: 'recirc', kind: 'pipe', from: 3, to: 2, lengthM: 0, dnMM: 100 },
+    { id: 'out', kind: 'pipe', from: 3, to: 0, lengthM: 0, dnMM: 100 },
+   ],
+  };
+  const solution = {
+   converged: true, iterations: 1, maxMassResidualLpm: 0,
+   pressureKPa: [0, 0, 0, 0],
+   flowLpm: [qFresh, qFresh, qFresh + qRecirc, qRecirc, qFresh],
+   activeNodes: [true, true, true, true],
+   components: [[0, 1, 2, 3]],
+  };
+  const thermal = transportTemperatures(graph, solution, fluid, [{ id: 'loop-0', supplyC: 30 } as any], new Map([['rack-0', heatKW]]));
+  const expectedExitC = 30 + heatKW / capacityOf(qFresh);
+  const expectedMixC = expectedExitC - heatKW / capacityOf(qFresh + qRecirc);
+  expect(thermal.converged).toBe(true);
+  expect(thermal.iterations).toBeGreaterThanOrEqual(1);
+  expect(thermal.temperature[3]).toBeCloseTo(expectedExitC, 5);
+  expect(thermal.temperature[2]).toBeCloseTo(expectedMixC, 5);
+  expect(thermal.temperature[0]).toBeCloseTo(expectedExitC, 5);
+ });
+
+ it('solves a long scrambled acyclic chain downstream of a cycle without stalling at the sweep cap', () => {
+  // 0 --pump--> 1 (fixed 30 C) --100--> 2 <--recirc(50)--> 3, then 3 feeds a 1200-node downstream chain in scrambled node order
+  const chainLen = 1200;
+  const n = 4 + chainLen;
+  // Interleave low and high indices (0, N-1, 1, N-2, ...) so every flow step crosses the opposite end of index order:
+  // each forward or backward index sweep advances the wave by only two nodes, stalling a 1200-node chain at 500 sweeps.
+  const chainOrder = Array.from({ length: chainLen }, (_, k) => 4 + (k % 2 === 0 ? k / 2 : chainLen - 1 - (k - 1) / 2));
+  const graph: HydraulicGraph = {
+   nodes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, position: zeroPos })),
+   edges: [
+    { id: 'pump', kind: 'pump', from: 0, to: 1, referenceFlowLpm: 100, referenceDpKPa: 0, shutoffKPa: 0, speed: 1 },
+    { id: 'in', kind: 'pipe', from: 1, to: 2, lengthM: 0, dnMM: 100 },
+    { id: 'rack', equipmentId: 'rack-0', kind: 'rack', from: 2, to: 3, referenceFlowLpm: 150, referenceDpKPa: 0 },
+    { id: 'recirc', kind: 'pipe', from: 3, to: 2, lengthM: 0, dnMM: 100 },
+    { id: 'chain-start', kind: 'pipe', from: 3, to: chainOrder[0], lengthM: 0, dnMM: 100 },
+    ...Array.from({ length: chainLen - 1 }, (_, k) => ({
+     id: `c-${k}`, kind: 'pipe' as const, from: chainOrder[k], to: chainOrder[k + 1], lengthM: 0, dnMM: 100,
+    })),
+    { id: 'chain-end', kind: 'pipe', from: chainOrder[chainLen - 1], to: 0, lengthM: 0, dnMM: 100 },
+   ],
+  };
+  const solution = {
+   converged: true, iterations: 1, maxMassResidualLpm: 0,
+   pressureKPa: Array(n).fill(0),
+   flowLpm: [100, 100, 150, 50, 100, ...Array(chainLen - 1).fill(100), 100],
+   activeNodes: Array(n).fill(true),
+   components: [Array.from({ length: n }, (_, i) => i)],
+  };
+  const thermal = transportTemperatures(graph, solution, fluid, [{ id: 'loop-0', supplyC: 30 } as any], new Map([['rack-0', 50]]));
+  const expectedExitC = 30 + 50 / capacityOf(100);
+  expect(thermal.converged).toBe(true);
+  expect(thermal.temperature[chainOrder[chainLen - 1]]).toBeCloseTo(expectedExitC, 5);
+  expect(thermal.temperature[0]).toBeCloseTo(expectedExitC, 5);
+ });
+
+ it('converges on a large (> 64-node) high-recirculation cyclic ring with fresh supply', () => {
+  // 0 --pump--> 1 (fixed 25 C) --10--> ring[0] -> ring[1] -> ... -> ring[79] -> ring[0] (recirc 990, r=0.99) and ring[79] -> 0 (10)
+  // Requires both flow-BFS ordering (scrambled indices) and > 500 sweeps (0.99^500 ≈ 6.6e-3 >> 1e-7).
+  const ringLen = 80, qFresh = 10, qRecirc = 990;
+  const n = 2 + ringLen;
+  const ringOrder = Array.from({ length: ringLen }, (_, k) => 2 + (k % 2 === 0 ? k / 2 : ringLen - 1 - (k - 1) / 2));
+  const graph: HydraulicGraph = {
+   nodes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, position: zeroPos })),
+   edges: [
+    { id: 'pump', kind: 'pump', from: 0, to: 1, referenceFlowLpm: qFresh, referenceDpKPa: 0, shutoffKPa: 0, speed: 1 },
+    { id: 'in', kind: 'pipe', from: 1, to: ringOrder[0], lengthM: 0, dnMM: 100 },
+    ...Array.from({ length: ringLen - 1 }, (_, k) => k === 0
+     ? { id: 'rack', equipmentId: 'rack-0', kind: 'rack' as const, from: ringOrder[0], to: ringOrder[1], referenceFlowLpm: qFresh + qRecirc, referenceDpKPa: 0 }
+     : { id: `r-${k}`, kind: 'pipe' as const, from: ringOrder[k], to: ringOrder[k + 1], lengthM: 0, dnMM: 100 }),
+    { id: 'recirc', kind: 'pipe', from: ringOrder[ringLen - 1], to: ringOrder[0], lengthM: 0, dnMM: 100 },
+    { id: 'out', kind: 'pipe', from: ringOrder[ringLen - 1], to: 0, lengthM: 0, dnMM: 100 },
+   ],
+  };
+  const solution = {
+   converged: true, iterations: 1, maxMassResidualLpm: 0,
+   pressureKPa: Array(n).fill(0),
+   flowLpm: [qFresh, qFresh, ...Array(ringLen - 1).fill(qFresh + qRecirc), qRecirc, qFresh],
+   activeNodes: Array(n).fill(true),
+   components: [Array.from({ length: n }, (_, i) => i)],
+  };
+  const thermal = transportTemperatures(graph, solution, fluid, [{ id: 'loop-0', supplyC: 25 } as any], new Map([['rack-0', 80]]));
+  const expectedExitC = 25 + 80 / capacityOf(qFresh);
+  expect(thermal.converged).toBe(true);
+  expect(thermal.temperature[ringOrder[ringLen - 1]]).toBeCloseTo(expectedExitC, 4);
+  expect(thermal.temperature[0]).toBeCloseTo(expectedExitC, 4);
+ });
+
+ it('reports non-convergence without NaN for an isolated heated cycle, and converges for an isolated adiabatic cycle', () => {
+  const mkIsolated = (heatKW: number) => {
+   const graph: HydraulicGraph = {
+    nodes: [0, 1].map((i) => ({ id: `n${i}`, position: zeroPos })),
+    edges: [
+     { id: 'rack', equipmentId: 'rack-0', kind: 'rack', from: 0, to: 1, referenceFlowLpm: 100, referenceDpKPa: 0 },
+     { id: 'ret', kind: 'pipe', from: 1, to: 0, lengthM: 0, dnMM: 100 },
+    ],
+   };
+   const solution = {
+    converged: true, iterations: 1, maxMassResidualLpm: 0,
+    pressureKPa: [0, 0], flowLpm: [100, 100], activeNodes: [true, true], components: [[0, 1]],
+   };
+   return transportTemperatures(graph, solution, fluid, [{ id: 'loop-0', supplyC: 30 } as any], new Map([['rack-0', heatKW]]));
+  };
+  const heated = mkIsolated(50);
+  expect(heated.converged).toBe(false);
+  expect(heated.iterations).toBe(1);
+  expect(heated.temperature.every((t) => t !== null && Number.isFinite(t) && t < 100)).toBe(true);
+  const adiabatic = mkIsolated(0);
+  expect(adiabatic.converged).toBe(true);
+  expect(adiabatic.temperature).toEqual([30, 30]);
+ });
+});
