@@ -58,6 +58,31 @@ describe('NW rules', () => {
     expect(r.messageEn).toContain('at least 30 spines');
     expect(res.find((x) => x.id === 'std-nw01-pod')?.messageEn).toContain('4 × 26T rail leaves');
   });
+  it('NW-01 sizes each scale-out fabric on its own: two independent fabrics of 3,840 are not one fabric of 7,680', () => {
+    const fabric = (name: string) => ({ name, fabric: 'roce-generic-400', endpoints: 3840, tiers: [{ name: 'leaf', switches: 120, portsPerSwitch: 64, downlinks: 32, uplinks: 32 }, { name: 'spine', switches: 30, portsPerSwitch: 128, downlinks: 128, uplinks: 0 }], switchCatalogId: 'x', totalSwitches: 150, bisectionGbps: 0, oversubscription: 1, maxHops: 3, powerKW: 0, racksNeeded: 0, topology: 'rail-optimized' });
+    // one independent fabric per hall (the default without clusters): the site has 7,680 accelerators, each fabric 3,840
+    const net = { fabrics: [fabric('Scale-out (hall A)'), fabric('Scale-out (hall B)'), // the front-end fabric is not scale-out, however large
+      { ...fabric('Front-end (generic)'), endpoints: 2000 }] } as unknown as NetworkAnalysis;
+    const item = mkItem({ id: 'n', compute: { gpus: 40, railsPerNode: 8 } as CatalogItem['compute'] });
+    const res = evaluateNetworkChecks(mkCtx([item], 7680), net);
+    const clusters = res.filter((x) => x.id.startsWith('std-nw01-cluster'));
+    expect(clusters.map((x) => x.id)).toEqual(['std-nw01-cluster-1', 'std-nw01-cluster-2']);
+    expect(res.filter((x) => x.id.startsWith('std-nw01-pod')).map((x) => x.id)).toEqual(['std-nw01-pod-1', 'std-nw01-pod-2']);
+    // every finding is its own (the list is keyed by id)
+    expect(new Set(res.map((x) => x.id)).size).toBe(res.length);
+    for (const r of clusters) {
+      expect(r.designValue).toBe(3840);
+      expect(r.messageEn).toContain('3,840 accelerators');
+      expect(r.messageEn).toContain('at least 30 spines');
+      expect(r.messageEn).not.toContain('7,680');
+    }
+    // the rail-optimised figure is per fabric as well: 120 leaves for 3,840 accelerators is 4 per 128
+    const pods = res.filter((x) => x.id.startsWith('std-nw01-pod'));
+    for (const r of pods) expect(r.designValue).toBeCloseTo(4, 6);
+    // a single fabric keeps the ids every consumer knows
+    const single = evaluateNetworkChecks(mkCtx([item], 3840), { fabrics: [fabric('Scale-out (generic)')] } as unknown as NetworkAnalysis);
+    expect(single.filter((x) => x.id.startsWith('std-nw01')).map((x) => x.id)).toEqual(['std-nw01-cluster', 'std-nw01-pod']);
+  });
   it('NW-02: a switched scale-up domain of 2,048 accelerators exceeds 1,024; NW-03 flags rails estimated from the domain', () => {
     const big = mkItem({ id: 'ual', compute: { gpus: 72, scaleUp: { kind: 'ualink', domainSize: 2048, gbpsPerGpu: 800, spansRacks: true } } as CatalogItem['compute'] });
     const res = evaluateNetworkChecks(mkCtx([big]));

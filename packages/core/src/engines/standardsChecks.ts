@@ -597,26 +597,35 @@ export function evaluateNetworkChecks(ctx: Ctx, network?: NetworkAnalysis): Stan
   const confirmed = profile.inferred !== true;
   const add = (r: Omit<ResultInput, 'domain' | 'family'>) => out.push(makeResult(profile, { domain: 'network', family: 'network', ...r }));
 
-  // NW-01
-  const so = network?.fabrics.find((f) => f.name.startsWith('Scale-out'));
-  // Ethernet-class scale-out: not InfiniBand and not a scheduled-cell (DDC) fabric — classified by the load-balancing class, not a vendor key
-  const ethernet = !!so && !so.fabric.startsWith('ib-') && FABRIC_LB_DEFAULT[so.fabric] !== 'ddc';
-  const xpus = ctx.gpus;
-  if (so && ethernet && xpus > NW_BASIS.clusterXpus) {
-    const sp = twoTierSpinesFor(xpus);
-    const spines = so.tiers.find((t) => t.name.toLowerCase().startsWith('spine'))?.switches ?? 0;
-    add({ id: 'std-nw01-cluster', ruleId: 'NW-01', status: 'finding', naturalSeverity: 'info', refs: [], designValue: xpus, limit: NW_BASIS.clusterXpus, unit: 'xPU', basis: 'standard', standardId: 'xoc-n@1.0', verification: 'derived',
-      ko: `가속기 ${fmt(xpus, 0)}개가 공개 클러스터 구성(${fmt(NW_BASIS.clusterXpus, 0)}개)을 넘어 스파인 계층은 추정입니다. 51.2T 2계층 논블로킹에는 스파인 ${sp.min}대 이상(균등 ${sp.even}대)이 필요하고, 현재 설계는 ${spines}대입니다. 2계층 상한은 ${fmt(NW_BASIS.twoTierCeiling, 0)}개입니다.`,
-      en: `${fmt(xpus, 0)} accelerators exceed the published cluster architecture (${fmt(NW_BASIS.clusterXpus, 0)}), so the spine layer is an estimate. A non-blocking two-tier 51.2T scale-out needs at least ${sp.min} spines (${sp.even} for an even split); the design has ${spines}. The two-tier ceiling is ${fmt(NW_BASIS.twoTierCeiling, 0)} xPUs.` });
-    if (xpus > NW_BASIS.twoTierCeiling && so.tiers.length <= 2)
-      add({ id: 'std-nw01-ceiling', ruleId: 'NW-01', status: 'finding', naturalSeverity: 'warning', refs: [], designValue: xpus, limit: NW_BASIS.twoTierCeiling, unit: 'xPU', basis: 'standard', standardId: 'xoc-n@1.0', verification: 'derived',
-        ko: `가속기 ${fmt(xpus, 0)}개가 51.2T 2계층 상한 ${fmt(NW_BASIS.twoTierCeiling, 0)}개를 넘지만 스케일아웃이 ${so.tiers.length}계층입니다.`, en: `${fmt(xpus, 0)} accelerators exceed the two-tier 51.2T ceiling of ${fmt(NW_BASIS.twoTierCeiling, 0)} while the scale-out has ${so.tiers.length} tiers.` });
-  }
-  if (so && ethernet && confirmed && so.topology === 'rail-optimized' && xpus >= NW_BASIS.podXpus) {
-    const leaves = so.tiers.find((t) => t.name.toLowerCase().startsWith('leaf'))?.switches ?? 0;
-    const perPod = (leaves * NW_BASIS.podXpus) / xpus;
-    add({ id: 'std-nw01-pod', ruleId: 'NW-01', status: 'finding', naturalSeverity: 'info', refs: [], designValue: Math.round(perPod * 10) / 10, limit: NW_BASIS.railLeavesPerPod, unit: 'leaves / 128 xPU', basis: 'standard', standardId: 'opg-m@1.0', verification: 'verified',
-      ko: `레일 최적화 스케일아웃: 가속기 128개당 리프 ${fmt(perPod)}대 / 공개 128-xPU 포드 구성은 26T 리프 4대(리프마다 노드당 NIC 링크 2개) 또는 51T Clos 리프 2대입니다.`, en: `Rail-optimised scale-out: ${fmt(perPod)} leaves per 128 accelerators vs the published 128-xPU pod — 4 × 26T rail leaves (2 NIC links per node each) or 2 × 51T Clos leaves.` });
+  // NW-01 — per scale-out fabric. A project can run independent fabrics (one per hall unless clusters join them), and each is
+  // sized on its own: the site total against the first fabric reported "7,680 accelerators … needs 60 spines; the design has
+  // 32" for two fabrics of 3,840 with 32 spines each, and halved the leaves-per-128 figure.
+  const scaleOuts = network?.fabrics.filter((f) => f.name.startsWith('Scale-out')) ?? [];
+  for (const [index, so] of scaleOuts.entries()) {
+    // Ethernet-class scale-out: not InfiniBand and not a scheduled-cell (DDC) fabric — classified by the load-balancing class, not a vendor key
+    const ethernet = !so.fabric.startsWith('ib-') && FABRIC_LB_DEFAULT[so.fabric] !== 'ddc';
+    const xpus = so.endpoints;
+    if (!ethernet) continue;
+    // a single fabric keeps the ids every consumer knows; with several, each fabric gets its own
+    const id = (base: string) => (scaleOuts.length > 1 ? `${base}-${index + 1}` : base);
+    // … and its findings say which fabric they are about
+    const label = scaleOuts.length > 1 ? `${so.name}: ` : '';
+    if (xpus > NW_BASIS.clusterXpus) {
+      const sp = twoTierSpinesFor(xpus);
+      const spines = so.tiers.find((t) => t.name.toLowerCase().startsWith('spine'))?.switches ?? 0;
+      add({ id: id('std-nw01-cluster'), ruleId: 'NW-01', status: 'finding', naturalSeverity: 'info', refs: [], designValue: xpus, limit: NW_BASIS.clusterXpus, unit: 'xPU', basis: 'standard', standardId: 'xoc-n@1.0', verification: 'derived',
+        ko: `${label}가속기 ${fmt(xpus, 0)}개가 공개 클러스터 구성(${fmt(NW_BASIS.clusterXpus, 0)}개)을 넘어 스파인 계층은 추정입니다. 51.2T 2계층 논블로킹에는 스파인 ${sp.min}대 이상(균등 ${sp.even}대)이 필요하고, 현재 설계는 ${spines}대입니다. 2계층 상한은 ${fmt(NW_BASIS.twoTierCeiling, 0)}개입니다.`,
+        en: `${label}${fmt(xpus, 0)} accelerators exceed the published cluster architecture (${fmt(NW_BASIS.clusterXpus, 0)}), so the spine layer is an estimate. A non-blocking two-tier 51.2T scale-out needs at least ${sp.min} spines (${sp.even} for an even split); the design has ${spines}. The two-tier ceiling is ${fmt(NW_BASIS.twoTierCeiling, 0)} xPUs.` });
+      if (xpus > NW_BASIS.twoTierCeiling && so.tiers.length <= 2)
+        add({ id: id('std-nw01-ceiling'), ruleId: 'NW-01', status: 'finding', naturalSeverity: 'warning', refs: [], designValue: xpus, limit: NW_BASIS.twoTierCeiling, unit: 'xPU', basis: 'standard', standardId: 'xoc-n@1.0', verification: 'derived',
+          ko: `${label}가속기 ${fmt(xpus, 0)}개가 51.2T 2계층 상한 ${fmt(NW_BASIS.twoTierCeiling, 0)}개를 넘지만 스케일아웃이 ${so.tiers.length}계층입니다.`, en: `${label}${fmt(xpus, 0)} accelerators exceed the two-tier 51.2T ceiling of ${fmt(NW_BASIS.twoTierCeiling, 0)} while the scale-out has ${so.tiers.length} tiers.` });
+    }
+    if (confirmed && so.topology === 'rail-optimized' && xpus >= NW_BASIS.podXpus) {
+      const leaves = so.tiers.find((t) => t.name.toLowerCase().startsWith('leaf'))?.switches ?? 0;
+      const perPod = (leaves * NW_BASIS.podXpus) / xpus;
+      add({ id: id('std-nw01-pod'), ruleId: 'NW-01', status: 'finding', naturalSeverity: 'info', refs: [], designValue: Math.round(perPod * 10) / 10, limit: NW_BASIS.railLeavesPerPod, unit: 'leaves / 128 xPU', basis: 'standard', standardId: 'opg-m@1.0', verification: 'verified',
+        ko: `${label}레일 최적화 스케일아웃: 가속기 128개당 리프 ${fmt(perPod)}대 / 공개 128-xPU 포드 구성은 26T 리프 4대(리프마다 노드당 NIC 링크 2개) 또는 51T Clos 리프 2대입니다.`, en: `${label ? `${label[0].toUpperCase()}${label.slice(1)}r` : 'R'}ail-optimised scale-out: ${fmt(perPod)} leaves per 128 accelerators vs the published 128-xPU pod — 4 × 26T rail leaves (2 NIC links per node each) or 2 × 51T Clos leaves.` });
+    }
   }
 
   // NW-02 / NW-03 per compute model
