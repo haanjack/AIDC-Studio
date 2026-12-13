@@ -191,6 +191,50 @@ describe('InferenceX public API adapter', () => {
     expect(report.predictions.find((x) => x.hardware === 'h200')).toMatchObject({ quality: 'unavailable', conditionGroups: 0 });
   });
 
+  it('predicts from the 12 nearest conditions when a GPU has more than 12 of them', () => {
+    const rack = findCatalogItem('amd-mi355x-dlc-4x')!;
+    // 30 conditions of one GPU that differ only in ISL (one octave apart). The 12 from six octaves below to five above the
+    // target (8192) are the 12 nearest; the condition six octaves above ties with the lowest of them for the last place, and
+    // measurement order decides (the earlier one stays). Outputs grow 1 % per octave so that a prediction can be told apart
+    // from any single condition; the lowest near condition measured 5000 and the 18 far ones about a hundredth of the rest.
+    const octaves = [...Array.from({ length: 12 }, (_, i) => i - 6), ...Array.from({ length: 18 }, (_, i) => i + 6)];
+    const output = (k: number) => (Math.abs(k) <= 6 ? 9000 * (k === -6 ? 5 / 9 : 1 + Math.abs(k) / 100) : 100);
+    const measured = (k: number): InferenceXPublicRow => row(`k${k}`, output(k), 0.04, {
+      model: 'Kimi-K2.5', isl: 8192 * 2 ** k,
+      metrics: { output_tput_per_gpu: output(k), median_tpot: 0.04, median_ttft: 0.2, p99_tpot: 0.04, p99_ttft: 0.8, median_intvty: 25 },
+    });
+    // the rows' GPU count (16) and interactivity (25 tok/s/user at TPOT 40 ms) make the nearest condition an exact match of the target
+    const match = { presetId: workload.presetId, gpuRack: rack, inference: workload.inference!, targetAccelerators: 16 };
+    const predict = (ks: number[]) => predictInferenceXPerformance(ks.map(measured), match)!.predictions[0];
+    const prediction = predict(octaves);
+    expect(prediction.conditionGroups).toBe(30);
+    // the nearest condition leads the evidence; equal distances keep measurement order (−1 before +1)
+    expect(prediction.evidence.map((e) => e.isl)).toEqual([8192, 4096, 16384, 2048, 32768]);
+    expect(prediction.evidence.every((e) => e.outputTokensPerSecPerGpu >= 9000)).toBe(true);
+    expect(prediction.nearestDistance).toBe(0);
+    expect(prediction.predictedOutputTokensPerSecPerGpu).toBeGreaterThan(9000);
+    expect(prediction.predictedOutputTokensPerSecPerGpu).toBeLessThan(9100);
+    // exactly the prediction produced when only those 12 conditions were known at all — including the earlier one (−6) of the
+    // two that tie for the last place (the uncertainty band also uses the held-out error of every condition, so it is not compared)
+    const nearest = predict(octaves.filter((k) => k >= -6 && k <= 5));
+    expect(nearest.conditionGroups).toBe(12);
+    expect(prediction).toMatchObject({
+      predictedOutputTokensPerSecPerGpu: nearest.predictedOutputTokensPerSecPerGpu,
+      nearestDistance: nearest.nearestDistance,
+      evidence: nearest.evidence,
+    });
+    // a held-out condition is predicted without itself: without the nearest one, the other 10 near ones and both conditions
+    // six octaves away remain — exactly what the predictor returns for that input
+    expect(prediction.validationCases).toBe(30);
+    const held = prediction.holdout.find((h) => h.isl === 8192)!;
+    const around = predict(octaves.filter((k) => k !== 0 && Math.abs(k) <= 6));
+    expect(around.conditionGroups).toBe(12);
+    expect(held.measuredOutputTokensPerSecPerGpu).toBe(9000);
+    expect(held.predictedOutputTokensPerSecPerGpu).toBe(around.predictedOutputTokensPerSecPerGpu);
+    expect(held.predictedOutputTokensPerSecPerGpu).toBeGreaterThan(9040);
+    expect(held.absolutePercentageError).toBeCloseTo(around.predictedOutputTokensPerSecPerGpu! / 9000 - 1, 12);
+  });
+
   it('turns a validated placed-GPU estimate into an explicitly derived calibration row', () => {
     const rack = findCatalogItem('amd-mi355x-dlc-4x')!;
     const rows = [4096, 8192, 16384].map((isl, index): InferenceXPublicRow => row(`p${index}`, 1200 - index * 150, 0.04, {

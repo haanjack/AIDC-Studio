@@ -638,12 +638,19 @@ function measuredConditions(rows: InferenceXPublicRow[], publicModel: string): M
 }
 
 const NEIGHBOURS = 12;
-/** The `NEIGHBOURS` closest points to `target` (bounded max-heap: O(N log k) instead of a full sort per prediction). `skip` leaves one condition out for holdout validation. */
+/**
+ * The `NEIGHBOURS` closest points to `target` (bounded max-heap on distance: O(N log k) instead of a full sort per prediction).
+ * `skip` leaves one condition out for holdout validation. Equal distances keep measurement order, as the sort they replace did.
+ */
 function nearestPoints(points: MeasuredCondition[], target: PredictionTarget, skip?: string): Array<{ point: MeasuredCondition; distance: number; weight: number }> {
-  const heap: Array<{ point: MeasuredCondition; distance: number }> = [];
-  const worse = (i: number, j: number) => heap[i].distance < heap[j].distance; // max-heap on distance
+  const heap: Array<{ point: MeasuredCondition; distance: number; order: number }> = [];
+  // "Worse" = further from the target, or measured later among equal distances. The root is the worst entry kept, so when the
+  // heap is one over capacity the root is the one to drop. (The distance comparison must read `>`: with `<` the heap keeps the
+  // FARTHEST conditions as soon as a GPU has more than NEIGHBOURS of them.)
+  const worse = (i: number, j: number) => heap[i].distance > heap[j].distance
+    || (heap[i].distance === heap[j].distance && heap[i].order > heap[j].order);
   const swap = (i: number, j: number) => { const t = heap[i]; heap[i] = heap[j]; heap[j] = t; };
-  const push = (entry: { point: MeasuredCondition; distance: number }) => {
+  const push = (entry: { point: MeasuredCondition; distance: number; order: number }) => {
     heap.push(entry);
     let i = heap.length - 1;
     while (i > 0) { const p = (i - 1) >> 1; if (!worse(i, p)) break; swap(i, p); i = p; }
@@ -661,13 +668,14 @@ function nearestPoints(points: MeasuredCondition[], target: PredictionTarget, sk
       }
     }
   };
+  let order = 0;
   for (const point of points) {
     if (skip !== undefined && point.key === skip) continue;
-    push({ point, distance: pointDistance(point, target) });
+    push({ point, distance: pointDistance(point, target), order: order++ });
   }
   return heap
-    .sort((a, b) => a.distance - b.distance)
-    .map((entry) => ({ ...entry, weight: 1 / Math.pow(0.20 + entry.distance, 2) }));
+    .sort((a, b) => a.distance - b.distance || a.order - b.order)
+    .map((entry) => ({ point: entry.point, distance: entry.distance, weight: 1 / Math.pow(0.20 + entry.distance, 2) }));
 }
 
 function localPrediction(points: MeasuredCondition[], target: PredictionTarget, skip?: string): {
