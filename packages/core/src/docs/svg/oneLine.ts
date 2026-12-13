@@ -41,7 +41,7 @@ export function filterOneLine(oneLine: PowerAnalysis['oneLine'], f: OneLineFilte
     if ((n.kind === 'busway' || n.kind === 'rpp') && meets(n.refs, f.buswayIds)) seeds.add(n.id);
   }
   const parents = new Map<string, string[]>();
-  for (const e of oneLine.edges) parents.set(e.to, [...(parents.get(e.to) ?? []), e.from]);
+  for (const e of oneLine.edges) append(parents, e.to, e.from);
   const keep = new Set<string>();
   const stack = [...seeds];
   while (stack.length) {
@@ -55,6 +55,13 @@ export function filterOneLine(oneLine: PowerAnalysis['oneLine'], f: OneLineFilte
 
 interface LNode { id: string; node: OneLineNode; members: string[] }
 
+/** Append to the list stored for `key`. In place: rebuilding the list with a spread on every append made a wide node or rank quadratic. */
+function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
 export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOptions = {}): string {
   const L: Locale = opts.locale ?? 'en';
   const title = opts.title ?? (L === 'ko' ? '단선도' : 'One-line diagram');
@@ -67,8 +74,8 @@ export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOp
   const parents = new Map<string, string[]>();
   const children = new Map<string, string[]>();
   for (const e of edges) {
-    parents.set(e.to, [...(parents.get(e.to) ?? []), e.from]);
-    children.set(e.from, [...(children.get(e.from) ?? []), e.to]);
+    append(parents, e.to, e.from);
+    append(children, e.from, e.to);
   }
   // longest-path ranks (bounded relaxation → safe on accidental cycles)
   const rank = new Map<string, number>(nodes.map((n) => [n.id, 0]));
@@ -89,7 +96,7 @@ export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOp
     if (kids.length) rank.set(n.id, Math.max(0, Math.min(...kids.map((k) => rank.get(k) ?? 0)) - 1));
   }
   const byRank = new Map<number, OneLineNode[]>();
-  for (const n of nodes) byRank.set(rank.get(n.id)!, [...(byRank.get(rank.get(n.id)!) ?? []), n]);
+  for (const n of nodes) append(byRank, rank.get(n.id)!, n);
   const ranks = [...byRank.keys()].sort((a, b) => a - b);
 
   // fold wide ranks
@@ -102,7 +109,7 @@ export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOp
     let layer: LNode[];
     if (list.length > maxPerRank) {
       const groups = new Map<string, OneLineNode[]>();
-      for (const n of list) groups.set(`${n.kind}|${n.path ?? ''}`, [...(groups.get(`${n.kind}|${n.path ?? ''}`) ?? []), n]);
+      for (const n of list) append(groups, `${n.kind}|${n.path ?? ''}`, n);
       layer = [...groups.entries()].map(([k, g]) => {
         const first = g[0];
         const id = g.length === 1 ? first.id : `group:${r}:${k}`;
@@ -123,9 +130,12 @@ export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOp
       const ps = ln.members.flatMap((m) => parents.get(m) ?? []).map((p) => pos.get(alias.get(p) ?? p)).filter((v): v is number => v !== undefined);
       return ps.length ? ps.reduce((s, v) => s + v, 0) / ps.length : Number.POSITIVE_INFINITY;
     };
+    // the barycentre of each node is computed once: a comparator that recomputed it ran it for every comparison
+    const centres = new Map(layer.map((ln) => [ln, bary(ln)] as const));
+    const centre = (ln: LNode) => { const b = centres.get(ln)!; return Number.isFinite(b) ? b : 1e9; };
     layer.sort((a, b) => {
-      const ba = bary(a), bb = bary(b);
-      if (ba !== bb) return (Number.isFinite(ba) ? ba : 1e9) - (Number.isFinite(bb) ? bb : 1e9);
+      const ba = centre(a), bb = centre(b);
+      if (ba !== bb) return ba - bb;
       return pathKey(a.node) - pathKey(b.node) || a.id.localeCompare(b.id);
     });
     layer.forEach((ln, i) => pos.set(ln.id, i / Math.max(1, layer.length - 1)));
