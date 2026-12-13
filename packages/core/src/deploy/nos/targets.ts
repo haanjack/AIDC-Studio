@@ -37,8 +37,10 @@ const desc = (i: NosInterface) => sanitizeCliText(`${i.peer}${i.peerPort ? `:${i
 const safePosInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : fallback);
 const laneSpeed = (sw: NosSwitch, i: NosInterface) => {
   const lanes = safePosInt(i.lanes, 1);
+  // the link's own speed is written as it is (2.5G lanes of a breakout, a 5G port); only the fallback — the port speed spread
+  // over the lanes, for a link without a speed of its own — is rounded to a whole number
   const raw = typeof i.speedGbps === 'number' && Number.isFinite(i.speedGbps) && i.speedGbps > 0
-    ? Math.round(i.speedGbps)
+    ? i.speedGbps
     : Math.round(safePosInt(sw.device.portGbps, 400) / lanes);
   return Math.max(1, raw);
 };
