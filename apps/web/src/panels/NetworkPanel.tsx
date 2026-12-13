@@ -1336,6 +1336,28 @@ function IpTab() {
   const cols = layout === 'full' ? 'minmax(0,1.5fr) 200px minmax(0,1fr) 190px 130px' : layout === 'mid' ? 'minmax(0,1.4fr) 130px minmax(0,1fr) 140px 100px' : 'minmax(0,1.3fr) minmax(0,1fr) 92px';
   const showCounts = layout !== 'compact';
 
+  const hallNameMap = useMemo(() => new Map((review?.halls ?? []).map((h) => [h.id, h.name])), [review]);
+  const hallName = useCallback((id?: string) => (id ? hallNameMap.get(id) ?? id : ''), [hallNameMap]);
+  const displayPod = useCallback((id: string, label: string) => {
+    if (id === 'unassigned') return t('network.ipr.unassigned');
+    const number = /^SU(\d+)$/i.exec(label)?.[1];
+    return number ? t('shell.label.pod',{n:number}) : label;
+  }, [t]);
+  const { hallsWithEntries, ipv6Count, unresolvedCount, ipv6MissingCount } = useMemo(() => {
+    const halls = new Set((review?.racks ?? []).map((r) => r.hallId));
+    let ipv6 = 0, unresolved = 0, ipv6Missing = 0;
+    for (const e of review?.entries ?? []) {
+      const hasV6 = !!(e.ipv6 || e.ipv6Cidr);
+      if (hasV6) ipv6++;
+      if (e.unresolved) unresolved++;
+      if (dualStack && (e.ip || (e.cidr && !e.unnumbered)) && !hasV6) ipv6Missing++;
+    }
+    return { hallsWithEntries: halls, ipv6Count: ipv6, unresolvedCount: unresolved, ipv6MissingCount: ipv6Missing };
+  }, [review, dualStack]);
+  const multiHall = hallsWithEntries.size > 1;
+  const podOptions = useMemo(() => (review?.pods ?? []).filter((p) => !filter.hallId || p.hallId === filter.hallId).map((p) => ({ value: `${p.hallId}|${p.id}`, label: `${displayPod(p.id,p.label)}${multiHall && !filter.hallId ? ` · ${hallName(p.hallId)}` : ''}` })), [review, filter.hallId, multiHall, hallName, displayPod]);
+  const rackOptions = useMemo(() => (review?.racks ?? []).filter((r) => (!filter.hallId || r.hallId === filter.hallId) && (!filter.pod || r.pod === filter.pod)).map((r) => ({ value: `${r.hallId}|${r.tag}`, label: `${r.tag}${multiHall && !filter.hallId ? ` · ${hallName(r.hallId)}` : ''}` })), [review, filter.hallId, filter.pod, multiHall, hallName]);
+
   if (!analysis) return <Empty>{t('network.common.noAnalysis')}</Empty>;
   if (!review) return <Empty>{t('network.common.noAnalysis')}</Empty>;
   const { plan } = review;
@@ -1347,13 +1369,6 @@ function IpTab() {
   const cidrOf = (key: string) => {
     const s = review.subnetByKey.get(key);
     return s ? prefixOf(s.start, s.size) ?? rangeLabel(s.start, s.size) : '';
-  };
-  const hallNameMap = useMemo(() => new Map(review.halls.map((h) => [h.id, h.name])), [review.halls]);
-  const hallName = useCallback((id?: string) => (id ? hallNameMap.get(id) ?? id : ''), [hallNameMap]);
-  const displayPod = (id: string, label: string) => {
-    if (id === 'unassigned') return t('network.ipr.unassigned');
-    const number = /^SU(\d+)$/i.exec(label)?.[1];
-    return number ? t('shell.label.pod',{n:number}) : label;
   };
   const podName = (hallId?: string, pod?: string) => pod ? displayPod(pod,review.pods.find((p) => p.hallId === hallId && p.id === pod)?.label ?? pod) : '';
 
@@ -1482,20 +1497,6 @@ function IpTab() {
       {options.map((o) => <option key={o.value} value={o.value}>{`${label}: ${o.label}`}</option>)}
     </select>
   );
-  const { hallsWithEntries, ipv6Count, unresolvedCount, ipv6MissingCount } = useMemo(() => {
-    const halls = new Set(review.racks.map((r) => r.hallId));
-    let ipv6 = 0, unresolved = 0, ipv6Missing = 0;
-    for (const e of review.entries) {
-      const hasV6 = !!(e.ipv6 || e.ipv6Cidr);
-      if (hasV6) ipv6++;
-      if (e.unresolved) unresolved++;
-      if (dualStack && (e.ip || (e.cidr && !e.unnumbered)) && !hasV6) ipv6Missing++;
-    }
-    return { hallsWithEntries: halls, ipv6Count: ipv6, unresolvedCount: unresolved, ipv6MissingCount: ipv6Missing };
-  }, [review, dualStack]);
-  const multiHall = hallsWithEntries.size > 1;
-  const podOptions = useMemo(() => review.pods.filter((p) => !filter.hallId || p.hallId === filter.hallId).map((p) => ({ value: `${p.hallId}|${p.id}`, label: `${displayPod(p.id,p.label)}${multiHall && !filter.hallId ? ` · ${hallName(p.hallId)}` : ''}` })), [review.pods, filter.hallId, multiHall, hallName]);
-  const rackOptions = useMemo(() => review.racks.filter((r) => (!filter.hallId || r.hallId === filter.hallId) && (!filter.pod || r.pod === filter.pod)).map((r) => ({ value: `${r.hallId}|${r.tag}`, label: `${r.tag}${multiHall && !filter.hallId ? ` · ${hallName(r.hallId)}` : ''}` })), [review.racks, filter.hallId, filter.pod, multiHall, hallName]);
   const groupCount = Math.max(0, groupsById.size - 1);
   const filtersActive = !!(filter.hallId || filter.pod || filter.rackTag || filter.net || filter.rail !== undefined || filter.deviceType || queryText);
 

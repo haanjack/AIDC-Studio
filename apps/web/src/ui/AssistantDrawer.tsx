@@ -478,6 +478,11 @@ export function AssistantSettings() {
   const [apiKey, setApiKey] = useState('');
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<'test' | 'save' | 'clear' | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!serverOnline) return;
@@ -506,12 +511,6 @@ export function AssistantSettings() {
   if (urlChanged) patch.baseUrl = baseUrl.trim() || null;
   if (urlChanged || model.trim() !== (saved.model ?? '')) patch.model = model.trim() || null;
   if (apiKey.trim()) patch.apiKey = apiKey.trim();
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
 
   const run = async (action: 'test' | 'save' | 'clear') => {
     setBusy(action);

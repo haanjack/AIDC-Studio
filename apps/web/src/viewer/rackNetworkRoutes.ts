@@ -33,7 +33,7 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    const diameters=deviceRows.map(row=>2*row.radius),maxRadius=Math.max(...deviceRows.map(row=>row.radius)),bounds={min:bin.centerZ-bin.heightM/2+maxRadius+.001,max:bin.centerZ+bin.heightM/2-maxRadius-.001};
    let heights:number[],heightFits=true;try{heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075,bounds);}catch{heightFits=false;heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075);}
    for(const[i,row]of deviceRows.entries()){row.height=heights[i];let previous:End|undefined;
-    for(const e of row.ends){const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z))),startD=e.d+axial,lower=e.rx>0?1.03*Math.sqrt(rmin*e.rx):Infinity,prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+Math.max(FAN_DEPTH_GAP_M,previous.j.radiusM-.0025,e.j.radiusM-.0025)+Math.max(0,e.turn-previous.turn):0;e.endD=Math.max(startD+lower,prior);e.ry=e.endD-startD;
+    for(const e of row.ends){const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z))),startD=e.d+axial,lower=e.rx>0?1.03*Math.sqrt(rmin*e.rx):Math.max(.02,1.03*Math.sqrt(rmin*.005)),prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+Math.max(FAN_DEPTH_GAP_M,previous.j.radiusM-.0025,e.j.radiusM-.0025)+Math.max(0,e.turn-previous.turn):0;e.endD=Math.max(startD+lower,prior);e.ry=e.endD-startD;
      e.j.serviceFits=heightFits&&e.rx>0&&e.ry<=e.rx*e.rx/rmin/1.03&&e.endD+e.j.radiusM<item.dims.d/2-.002&&e.lane+e.j.radiusM<=maxX+1e-9;e.j.managerFits&&=width>=2*e.j.radiusM;previous=e;
     }rows.push(row);
    }
@@ -43,7 +43,8 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    for(const row of active){if(previousRadius)targetD-=previousRadius+row.radius+.00075;previousRadius=row.radius;
     for(const e of row.ends){const {j}=e,segments:Vec3[][]=[],roles:NetworkServiceRole[]=[],point=(x:number,d:number,z:number)=>world({x:x*side,d:d*face,z}),add=(p:number[][],role:NetworkServiceRole)=>{segments.push(p.map(([x,d,z])=>point(x,d,z)));roles.push(role);},axial=Math.max(.015,1.05*Math.sqrt(6*5.2*j.radiusM*Math.abs(row.height-e.z))),startD=e.d+axial,preX=e.lane-e.turn,z=row.height,r=.035;
      add([[e.x,e.d,e.z],[e.x,e.d+axial/3,e.z],[e.x,startD-axial/3,z],[e.x,startD,z]],'service-fan');
-     add([[e.x,startD,z],[e.x,startD+k*e.ry,z],[preX-k*e.rx,e.endD,z],[preX,e.endD,z]],'service-fan');
+     const safeRx=Math.max(0,e.rx);
+     add([[e.x,startD,z],[e.x,startD+k*e.ry,z],[preX-k*safeRx,e.endD,z],[preX,e.endD,z]],'service-fan');
      add([[preX,e.endD,z],[preX+k*e.turn,e.endD,z],[e.lane,e.endD-e.turn+k*e.turn,z],[e.lane,e.endD-e.turn,z]],'side-return');
      add([[e.lane,e.endD-e.turn,z],[e.lane,targetD+r,z]],'side-return');
      add([[e.lane,targetD+r,z],[e.lane,targetD+r-k*r,z],[e.lane,targetD,z+r-k*r],[e.lane,targetD,z+r]],'manager-transition');
