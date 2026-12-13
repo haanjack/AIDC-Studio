@@ -5,6 +5,7 @@ import {useT} from '../i18n/index.ts';
 import {DataTable,NumberField,Section,SelectField,TextField} from '../ui/controls.tsx';
 import {PlanningContext} from './PlanningContext.tsx';
 import {RackReadiness} from './RackReadiness.tsx';
+import {randomUuid} from '../app/session.ts';
 
 export function ScheduleDeliveryTools() {
   const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),update=useApp(s=>s.update),t=useT();
@@ -12,7 +13,7 @@ export function ScheduleDeliveryTools() {
   const schedule=analysis?.schedule,baseline=project.schedule.baseline,tasks=schedule?.tasks??[],selectedId=tasks.some(task=>task.id===taskId)?taskId:tasks[0]?.id??'';
   const changes=project.schedule.adjustments??[],orphan=changes.some(a=>!tasks.some(task=>task.id===a.taskId));
   const save=()=>{
-    const adjustment:ScheduleAdjustment={id:crypto.randomUUID(),taskId:selectedId,kind,
+    const adjustment:ScheduleAdjustment={id:randomUuid(),taskId:selectedId,kind,
       ...(delayDays?{delayDays}:{}),...(notBefore?{notBefore}:{}),...(duration!==''?{durationDays:Number(duration)}:{}),
       ...(actualStart?{actualStart}:{}),...(actualEnd?{actualEnd}:{}),reason:reason.trim(),source:source.trim(),recordedAt:new Date().toISOString()};
     try{validateScheduleAdjustments([...changes,adjustment]);update(d=>{d.schedule.adjustments=[...(d.schedule.adjustments??[]),adjustment];});setReason('');setDelayDays(0);setNotBefore('');setDuration('');setActualStart('');setActualEnd('');setError('');}catch{setError(t('planning.invalidChange'));}

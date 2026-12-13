@@ -130,7 +130,7 @@ export function CollabBadge() {
           <button className="btn sm" onClick={() => void forceRelease()} data-force-release>{t('shell.collab.forceRelease')}</button>
         </span>
       ) : mine && lock ? (
-        <button className="pill lock-badge mine" data-interactive data-lock-badge="mine" aria-haspopup="dialog" aria-label={t('shell.collab.mineBadgeAria', { name: lock.holder })} title={t('shell.collab.lockMineTitle')} onClick={() => { if (window.confirm(t('shell.collab.releaseConfirm'))) void useCollab.getState().release().then(() => useApp.getState().notify(t('shell.collab.released'), 'ok')); }}>
+        <button className="pill lock-badge mine" data-interactive data-lock-badge="mine" aria-haspopup="dialog" aria-label={t('shell.collab.mineBadgeAria', { name: lock.holder })} title={t('shell.collab.lockMineTitle')} onClick={() => { if (window.confirm(t('shell.collab.releaseConfirm'))) void useCollab.getState().release().then((ok) => { if (ok) useApp.getState().notify(t('shell.collab.released'), 'ok'); }); }}>
           <span className="dot" />{t('shell.collab.lockMine', { name: lock.holder })}
           <Icon name="chevron" size={12} />
         </button>
@@ -307,7 +307,14 @@ function VersionsDrawer() {
     }
     setBusy(true);
     try {
-      if (app.dirty) await app.save();
+      if (app.dirty) {
+        await app.save();
+        const after = useApp.getState();
+        if (after.project.id !== projectId || after.dirty) {
+          app.notify(t('shell.loading.saveRequired'), 'error');
+          return;
+        }
+      }
       const r = await collabApi.saveVersion(projectId, { note: note.trim() || undefined, savedBy: session.displayName ?? undefined });
       if (r.status === 201) {
         setNote('');
@@ -324,11 +331,14 @@ function VersionsDrawer() {
   const compare = async () => {
     if (selected.length !== 2) return;
     const [from, to] = [...selected].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const reqId = ++loadReq.current;
+    const targetId = projectId;
     setBusy(true);
     const app = useApp.getState();
     try {
       if (app.dirty && (from === CURRENT || to === CURRENT)) await app.save();
-      const r = await collabApi.diff(projectId, from, to).catch((e: Error) => ({ status: 0, body: { error: e.message } as DiffResponse & { error?: string } }));
+      const r = await collabApi.diff(targetId, from, to).catch((e: Error) => ({ status: 0, body: { error: e.message } as DiffResponse & { error?: string } }));
+      if (reqId !== loadReq.current || useApp.getState().project.id !== targetId) return;
       if (r.status === 200) setDiff(r.body);
       else app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
     } finally {
@@ -347,7 +357,14 @@ function VersionsDrawer() {
     setBusy(true);
     try {
       if (!(await c.acquire())) return;
-      if (app.dirty) await app.save();
+      if (app.dirty) {
+        await app.save();
+        const after = useApp.getState();
+        if (after.project.id !== projectId || after.dirty) {
+          app.notify(t('shell.loading.saveRequired'), 'error');
+          return;
+        }
+      }
       const r = await collabApi.restoreVersion(projectId, v.id);
       if (r.status !== 200) {
         app.notify(t('shell.collab.loadFailed', { message: String(r.body?.error ?? r.status) }), 'error');
@@ -414,7 +431,7 @@ function VersionsDrawer() {
                     {v.note && <div className="v-sub" style={{ color: 'var(--text-secondary)' }}>{v.note}</div>}
                     <div className="v-sub">{num(v.summary.gpus)} GPU · {num(v.summary.racks)} {t('shell.collab.metric.racks')} · {num(v.summary.itMW, 2)} MW IT · ${num(v.summary.capexUSD / 1e6, 1)} M{v.summary.rfs ? ` · RFS ${v.summary.rfs}` : ''}</div>
                   </div>
-                  <button className="btn sm ghost" disabled={busy} onClick={(e) => { e.preventDefault(); void restore(v); }} data-restore={v.id}>{t('shell.collab.restore')}</button>
+                  <button className="btn sm ghost" disabled={readOnly || busy} onClick={(e) => { e.preventDefault(); void restore(v); }} data-restore={v.id}>{t('shell.collab.restore')}</button>
                 </label>
               ))}
               {!list.length && <div className="empty">{t('shell.collab.versionsEmpty', { minutes: AUTOSAVE_COALESCE_MIN })}</div>}

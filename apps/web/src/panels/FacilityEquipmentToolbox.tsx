@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { catalogItems, FACILITY_EQUIPMENT_CATEGORIES, type EquipmentCategory, type FacilityEquipmentRequest } from '@aidc/core';
 import { useI18n } from '../i18n/index.ts';
 import { NumberField } from '../ui/controls.tsx';
+import { randomUuid } from '../app/session.ts';
 import { Icon } from '../ui/icons.tsx';
 
 const defaults: Partial<Record<EquipmentCategory, string>> = { ups: 'ups-generic-500', transformer: 'xfmr-3000', switchgear: 'switchgear-lv-4000a', generator: 'genset-2500', battery: 'bess-2mw', rpp: 'rpp-800a', cdu: 'cdu-row-l2l-700', crah: 'crah-generic-100', chiller: 'chiller-ac-1500', 'dry-cooler': 'drycooler-2000', 'network-rack': 'network-rack-48u' };
@@ -13,7 +14,7 @@ export function FacilityEquipmentToolbox({ roomId, disabled, armed, armedRotatio
   const { t, num } = useI18n();
   const [category, setCategory] = useState<EquipmentCategory>('ups'), [model, setModel] = useState(defaults.ups!), [quantity, setQuantity] = useState(1), [columns, setColumns] = useState(4), [gap, setGap] = useState(.6), [rotation, setRotation] = useState<FacilityEquipmentRequest['rotation']>(0);
   const all = catalogItems(), models = all.filter(c => c.category === category), item = models.find(c => c.id === model) ?? models[0];
-  const request = (): FacilityEquipmentRequest => ({ catalogId: item?.id ?? '', quantity, columns, gap, rotation, spaceId: roomId, seed: crypto.randomUUID() });
+  const request = (): FacilityEquipmentRequest => ({ catalogId: item?.id ?? '', quantity, columns, gap, rotation, spaceId: roomId, seed: randomUuid() });
   const edit = (action: () => void) => { if (armed) onCancel(); action(); };
   return <section className="spatial-toolbox equipment-toolbox" aria-label={t('facility.equipment.add')}>
     <div className="toolbox-heading"><h3>{t('facility.equipment.add')}</h3><button className="btn ghost sm" data-ro-allow onClick={onDesign}>{t('facility.equipment.designGroups')}</button></div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { operationsCsv, operationsInventory, simulateOperations, validateOperationsScenario, type CapacityEvent, type InfrastructureObservation, type OperationsResult, type OperationsRun, type OperationsRunSummary, type OperationsScenario } from '@aidc/core';
 import { api, downloadText } from '../app/api.ts';
+import { randomUuid } from '../app/session.ts';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useReadOnly } from '../ui/Collab.tsx';
@@ -36,7 +37,7 @@ export function OperationsWorkspace() {
   if(!q)return inventory.assets;
   return inventory.assets.filter(a=>[a.id,a.name,a.kind].join(' ').toLowerCase().includes(q));
  },[inventory,assetQuery]);
- const event=(kind:CapacityEvent['kind'])=>patch({events:[...scenario.events,{id:crypto.randomUUID(),kind,startMin:Math.min(30,Math.max(0,scenario.durationMin-1)),endMin:Math.min(90,scenario.durationMin),valueKW:Math.round((kind==='grid-limit'?scenario.gridLimitKW:kind==='cooling-limit'?scenario.coolingLimitKW:scenario.requestedITKW)*.7)}]});
+ const event=(kind:CapacityEvent['kind'])=>patch({events:[...scenario.events,{id:randomUuid(),kind,startMin:Math.min(30,Math.max(0,scenario.durationMin-1)),endMin:Math.min(90,scenario.durationMin),valueKW:Math.round((kind==='grid-limit'?scenario.gridLimitKW:kind==='cooling-limit'?scenario.coolingLimitKW:scenario.requestedITKW)*.7)}]});
  return <div data-operations-workspace className="operations-workspace">
   <div className="cable-heading"><div><h2>{t('operations.title')}</h2><p className="hint">{t('operations.subtitle')}</p></div><div className="row wrap" data-ro-allow><button className="btn" disabled={busy} onClick={()=>{setScenario(initial());setPresetId(project.operationsScenarios?.[0]?.id??'');setError('');}}>{t('operations.reset')}</button><button className="btn primary" disabled={!valid||busy} onClick={()=>void run()}>{t(busy?'operations.running':'operations.run')}</button></div></div>
   <p className="operations-scope">{t('operations.scope')}</p>

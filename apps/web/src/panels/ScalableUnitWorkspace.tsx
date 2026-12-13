@@ -6,6 +6,7 @@ import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,
 import {computePlacementTemplate,computePlacementTemplates} from '../app/computePlatforms.ts';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
+import {randomUuid} from '../app/session.ts';
 import {NumberField,Seg,SelectField,TextField,Stat} from '../ui/controls.tsx';
 import {RackBlueprint} from '../ui/RackBlueprint.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
@@ -46,7 +47,7 @@ export function ScalableUnitWorkspace(){
  };
  const duplicatePlan=()=>{
   const sequence=plans.length+1;
-  choosePlan({...plan,id:`su-${hallId}-${crypto.randomUUID()}`,name:`SU ${sequence}`,count:1,services:{
+  choosePlan({...plan,id:`su-${hallId}-${randomUuid()}`,name:`SU ${sequence}`,count:1,services:{
    storage:{...plan.services.storage,shared:0},
    cpu:{...plan.services.cpu,shared:0},
    management:{...plan.services.management,shared:0},

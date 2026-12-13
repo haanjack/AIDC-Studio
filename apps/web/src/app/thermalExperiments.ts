@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { captureExperiment, ThermalExperimentSession, type ExperimentKind, type ExperimentSolve, type ThermalWorkerResponse } from '@aidc/thermal';
+import { randomUuid } from '../app/session.ts';
 import { cachedThermalContextKey, useApp, libraryCache } from '../store/appStore.ts';
 
 const solveInWorker: ExperimentSolve = (inputs, signal, progress) => new Promise((resolve, reject) => {
   let worker: Worker | null = null;
-  const jobId = crypto.randomUUID();
+  const jobId = randomUuid();
   const cleanup = () => { signal.removeEventListener('abort', abort); worker?.terminate(); worker = null; };
   const abort = () => { cleanup(); reject(new DOMException('Experiment cancelled', 'AbortError')); };
   if (signal.aborted) { abort(); return; }

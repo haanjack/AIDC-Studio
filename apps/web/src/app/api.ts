@@ -105,6 +105,7 @@ export const api = {
     const check = () => { if (cancelled()) throw new Error('Scene transfer cancelled.'); };
     check();
     if (scene.byteLength > NATIVE_SCENE_MAX_BYTES) throw new Error(`Native scene is ${(scene.byteLength/1048576).toFixed(1)} MiB; the transfer limit is ${NATIVE_SCENE_MAX_BYTES/1048576} MiB.`);
+    if (!globalThis.crypto?.subtle) throw new Error('Native view export requires HTTPS or localhost.');
     const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', scene)), n => n.toString(16).padStart(2, '0')).join('');
     check();
     const field = fieldPacket?.(sha256);

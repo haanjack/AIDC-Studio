@@ -176,14 +176,17 @@ export function App() {
       if (shortcutBlocked(e) || useSettings.getState().open) return;
       const st = useApp.getState();
       if (st.bootStatus !== 'ready' || st.projectLoading) return;
+      if (matchesShortcut('settings', e)) {
+        e.preventDefault();
+        useSettings.getState().show();
+        return;
+      }
+      if (st.atHome) return;
       const deviceFocus = useRackDeviceFocus.getState();
       const internalSelection = !!deviceFocus.key && deviceFocus.projectId === st.project.id
         && st.selection.length === 1 && st.selection[0] === deviceFocus.rackId;
       const walking = st.analysis3dOpen && st.cameraMode === 'fly';
-      if (matchesShortcut('settings', e)) {
-        e.preventDefault();
-        useSettings.getState().show();
-      } else if (matchesShortcut('undo', e)) {
+      if (matchesShortcut('undo', e)) {
         e.preventDefault();
         st.undo();
       } else if (matchesShortcut('redo', e)) {
@@ -318,9 +321,9 @@ export function App() {
         <span className="panel-label" data-panel-label="project">{t('shell.topbar.menuProject')}</span>
         {serverOnline && projectAdmin && <button className="btn ghost sm" data-menu-new onClick={() => { setActionsOpen(false); openDialog({ kind: 'new' }); }}><Icon name="plus" size={14} />{t('project.menu.new')}</button>}
         {serverOnline && projectAdmin && !s.projectLoading && !s.atHome && <button className="btn ghost sm" data-menu-save-as onClick={() => { setActionsOpen(false); openDialog({ kind: 'saveAs' }); }}><Icon name="saveAs" size={14} />{t('project.menu.saveAs')}</button>}
-        {serverOnline && projectAdmin && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserCopyOpen} title={browserCopyOpen ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { setActionsOpen(false); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
+        {serverOnline && projectAdmin && !s.atHome && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserCopyOpen} title={browserCopyOpen ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { setActionsOpen(false); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
         {serverOnline && projectAdmin && s.trash.length > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { setActionsOpen(false); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: s.trash.length })}</button>}
-        {dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { setActionsOpen(false); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
+        {serverOnline && dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { setActionsOpen(false); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
         <button className="btn ghost sm" data-menu-browser onClick={() => { setActionsOpen(false); openDialog({ kind: 'browser' }); }}>{t('project.browser.title')}</button>
         <span className="panel-label" data-panel-label="collab">{t('shell.topbar.menuCollab')}</span>
         <CollabMenuItems />
@@ -328,7 +331,7 @@ export function App() {
         <SettingsButton />
         <AssistantButton />
         <HelpButton />
-        <button className="btn ghost sm danger panel-danger-row" data-menu-reset data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>
+        {!s.atHome && <button className="btn ghost sm danger panel-danger-row" data-menu-reset data-compact-label={t('shell.topbar.resetLabel')} aria-label={t('shell.topbar.resetLabel')} title={t('shell.topbar.reset')} disabled={readOnly} onClick={() => setResetConfirm(true)}><Icon name="refresh" size={15} /></button>}
         </div>
       </header>
 

@@ -87,11 +87,15 @@ export const useNativeView = create<NativeViewState>((set, get) => ({
     try {
       const previous = get().session;
       if (!ended(previous)) {
-        await api.nativeViewControl(previous!.id, 'close');
-        for (let i = 0; i < 30; i++) {
-          const status = await api.nativeViewStatus(previous!.id);
-          if (ended(status)) break;
-          await new Promise(resolve => setTimeout(resolve, 200));
+        try {
+          await api.nativeViewControl(previous!.id, 'close');
+          for (let i = 0; i < 30; i++) {
+            const status = await api.nativeViewStatus(previous!.id).catch(() => null);
+            if (!status || ended(status)) break;
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
+        } catch {
+          // Previous session may have already exited (404); continue opening the new session.
         }
       }
       if (run !== epoch) return;

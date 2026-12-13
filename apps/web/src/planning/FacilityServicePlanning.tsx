@@ -4,6 +4,7 @@ import {useApp} from '../store/appStore.ts';
 import {useT} from '../i18n/index.ts';
 import {DataTable,NumberField,SelectField,TextField} from '../ui/controls.tsx';
 import {fmtPower} from '../app/format.ts';
+import {randomUuid} from '../app/session.ts';
 
 export function FacilityServicePlanning() {
   const project=useApp(s=>s.project);
@@ -27,12 +28,12 @@ function FacilityServicePlanningBody() {
   const affectedTasks=analysis?.schedule.tasks.filter(task=>!!task.waveId&&affectedWaves.has(task.waveId))??[];
   const patch=(values:Partial<NonNullable<typeof project.planning>>)=>update(d=>{d.planning={mode:planningMode(d),...d.planning,...values};});
   const addGroup=()=>{
-    const group:FacilityServiceGroup={id:editingId||crypto.randomUUID(),name:name.trim(),service,redundancy,rackIds:[...rackIds],source:groupSource.trim(),units:assetIds.map(assetId=>({assetId,capacityKW:capacities[assetId]??unitCapacity(assetId)}))};
+    const group:FacilityServiceGroup={id:editingId||randomUuid(),name:name.trim(),service,redundancy,rackIds:[...rackIds],source:groupSource.trim(),units:assetIds.map(assetId=>({assetId,capacityKW:capacities[assetId]??unitCapacity(assetId)}))};
     const next=[...groups.filter(g=>g.id!==group.id),group];
     try{if(!group.source||group.units.some(u=>u.capacityKW<=0||!serviceAssets.some(a=>a.id===u.assetId))||group.rackIds.some(id=>!racks.some(r=>r.id===id)))throw new Error();validatePlanning({mode:planningMode(project),...project.planning,serviceGroups:next});patch({serviceGroups:next});setEditingId('');setName('');setAssetIds([]);setRackIds([]);setError('');}catch(error){setError(t(error instanceof Error&&error.message==='planning-unit-double-booked'?'planning.unitAlreadyAssigned':'planning.invalidFacility'));}
   };
   const addIncident=()=>{
-    const incident:FacilityIncident={id:crypto.randomUUID(),assetId:selectedAsset,start,...(end?{end}:{}),reason:reason.trim(),source:source.trim()};
+    const incident:FacilityIncident={id:randomUuid(),assetId:selectedAsset,start,...(end?{end}:{}),reason:reason.trim(),source:source.trim()};
     try {
       if(!assets.some(a=>a.id===selectedAsset)||taskId&&(!end||!affectedTasks.some(task=>task.id===taskId)))throw new Error();
       validatePlanning({mode:planningMode(project),...project.planning,incidents:[...incidents,incident]});

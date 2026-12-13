@@ -23,6 +23,7 @@ import {
 // v2-2 project management helpers (pure)
 import { apiErrorInfo, pickFallbackProject } from '../app/projectMenu.ts';
 import { resetHallViewCache } from '../app/hallViewCache.ts';
+import { randomUuid } from '../app/session.ts';
 import type { View2DState } from '../view2d/store.ts';
 import { createView2dSlice, type View2DSlice } from '../view2d/store.ts';
 import type { CameraPose } from '../viewer/types.ts';
@@ -1086,7 +1087,7 @@ export const useApp = create<AppState>((set, get) => ({
       get().notify(tUi('shell.toast.thermalError', { msg }), 'error');
       return;
     }
-    const jobId = `th-${crypto.randomUUID()}`;
+    const jobId = `th-${randomUuid()}`;
     let nextWorker: Worker;
     try {
       nextWorker = new Worker(new URL('../workers/thermal.worker.ts', import.meta.url), { type: 'module' });
@@ -1153,7 +1154,7 @@ export const useApp = create<AppState>((set, get) => ({
   saveThermalScenario(name) {
     const t = get().thermal;
     if (t.status !== 'done' || !t.result) return;
-    const s: ThermalScenario = { id: `sc-${crypto.randomUUID()}`, name, options: structuredClone(t.result.options), metrics: structuredClone(t.result.metrics), at: new Date().toISOString() };
+    const s: ThermalScenario = { id: `sc-${randomUuid()}`, name, options: structuredClone(t.result.options), metrics: structuredClone(t.result.metrics), at: new Date().toISOString() };
     set({ thermal: { ...t, scenarios: [...t.scenarios, s] } });
   },
   removeThermalScenario(id) {

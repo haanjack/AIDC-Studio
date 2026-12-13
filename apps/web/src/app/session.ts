@@ -14,10 +14,23 @@ function safe<T>(fn: () => T, fallback: T): T {
   }
 }
 
-function randomId(): string {
+/** Safe UUID generator that works in non-secure HTTP LAN origins where `crypto.randomUUID` is absent. */
+export function randomUuid(): string {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (c?.randomUUID) return c.randomUUID().replace(/-/g, '');
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  if (typeof c?.getRandomValues === 'function') {
+    const b = new Uint8Array(16);
+    c.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function randomId(): string {
+  return randomUuid().replace(/-/g, '');
 }
 
 function loadClientId(): string {

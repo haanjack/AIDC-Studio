@@ -6,6 +6,7 @@ import { useReadOnly } from '../ui/Collab.tsx';
 import { useI18n } from '../i18n/index.ts';
 import { NumberField, SelectField } from '../ui/controls.tsx';
 import { api, downloadText } from '../app/api.ts';
+import { randomUuid } from '../app/session.ts';
 import { FacilityAssetPlan, type FacilityPlanGlyph, type PlanState, type FacilityPlanTarget } from './FacilityAssetPlan.tsx';
 import { FacilityEquipmentToolbox } from './FacilityEquipmentToolbox.tsx';
 import {FacilityServicePlanning} from '../planning/FacilityServicePlanning.tsx';
@@ -153,7 +154,7 @@ function FacilityAssetsEditor({ project, analysis, onOpenSpaces }: { project: Pr
         {!asset ? <p className="hint">{t('monitor.chooseAsset')}</p> : <>
           <h3>{asset.name}</h3><code className="asset-id">{asset.id}</code>
           {canPlaceFacilityAsset(asset) ? <section className="asset-placement-editor"><h3>{t('monitor.placement')}</h3><p className="hint">{t('monitor.envelopeHint')}</p>
-            {!envelope ? <button className="btn primary" disabled={readOnly || !eligibleRooms.length} onClick={() => { const s = eligibleRooms.find(s => s.id === room?.id) ?? eligibleRooms[0]; setRoomId(s.id); const dims=asset.catalogId?findCatalogItem(asset.catalogId)?.dims:undefined;setDraft({ id: crypto.randomUUID(), assetId: asset.id, spaceId: s.id, position: { x: 1, y: 1 }, width: dims?.w??3, depth: dims?.d??1.2, height: dims?.h??2.2, rotation: 0 });setLocating(true); }}>{t('monitor.place')}</button> : <fieldset disabled={readOnly||!!equipmentRequest}>
+            {!envelope ? <button className="btn primary" disabled={readOnly || !eligibleRooms.length} onClick={() => { const s = eligibleRooms.find(s => s.id === room?.id) ?? eligibleRooms[0]; setRoomId(s.id); const dims=asset.catalogId?findCatalogItem(asset.catalogId)?.dims:undefined;setDraft({ id: randomUuid(), assetId: asset.id, spaceId: s.id, position: { x: 1, y: 1 }, width: dims?.w??3, depth: dims?.d??1.2, height: dims?.h??2.2, rotation: 0 });setLocating(true); }}>{t('monitor.place')}</button> : <fieldset disabled={readOnly||!!equipmentRequest}>
               <div className="asset-fields"><label>{t('monitor.space')}<select value={envelope.spaceId} onChange={e => { patch({ spaceId: e.target.value }); setRoomId(e.target.value); }}>{!spaces.some(s => s.id === envelope.spaceId) && <option value={envelope.spaceId}>{t('monitor.problem.space-missing')}</option>}{eligibleRooms.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
                 <div className="asset-dimensions">{(['x', 'y'] as const).map(axis => <NumberField key={axis} label={t(`monitor.local.${axis}`)} unit="m" step={.1} value={envelope.position[axis]} onChange={v => patch({ position: { ...envelope.position, [axis]: v } })} />)}{(['width', 'depth', 'height'] as const).map(k => <NumberField key={k} label={t(`monitor.${k}`)} unit="m" min={.1} step={.1} value={envelope[k]} onChange={v => patch({ [k]: v })} />)}<label>{t('monitor.rotation')}<select value={envelope.rotation} onChange={e => patch({ rotation: Number(e.target.value) as FacilityPlacement['rotation'] })}>{[0, 90, 180, 270].map(r => <option key={r} value={r}>{r}°</option>)}</select></label></div>
                 <label>{t('cabling.notes')}<textarea rows={2} maxLength={4000} value={envelope.notes ?? ''} onChange={e => patch({ notes: e.target.value })} /></label>

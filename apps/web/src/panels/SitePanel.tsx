@@ -131,20 +131,20 @@ function SiteSettings() {
           <div className="fields-2">
             <div>
               <HallNameField hall={hall} halls={project.halls} />
-              <NumberField label={t('site.hall.width')} unit="m" step={0.6} value={hall.width} onChange={(v) => setHallField('width', v)} />
-              <NumberField label={t('site.hall.depth')} unit="m" step={0.6} value={hall.depth} onChange={(v) => setHallField('depth', v)} />
-              <NumberField label={t('site.hall.clearHeight')} unit="m" step={0.1} value={hall.clearHeight} onChange={(v) => setHallField('clearHeight', v)} />
-              <NumberField label={t('site.hall.plenum')} unit="m" step={0.1} value={hall.ceilingPlenumHeight} onChange={(v) => setHallField('ceilingPlenumHeight', v)} />
-              <NumberField label={<Term id="raised-floor">{t('site.hall.raisedFloor')}</Term>} unit="m" step={0.1} value={hall.raisedFloorHeight} onChange={(v) => setHallField('raisedFloorHeight', v)} />
+              <NumberField label={t('site.hall.width')} unit="m" min={1} step={0.6} value={hall.width} onChange={(v) => setHallField('width', v)} />
+              <NumberField label={t('site.hall.depth')} unit="m" min={1} step={0.6} value={hall.depth} onChange={(v) => setHallField('depth', v)} />
+              <NumberField label={t('site.hall.clearHeight')} unit="m" min={1} step={0.1} value={hall.clearHeight} onChange={(v) => setHallField('clearHeight', v)} />
+              <NumberField label={t('site.hall.plenum')} unit="m" min={0} step={0.1} value={hall.ceilingPlenumHeight} onChange={(v) => setHallField('ceilingPlenumHeight', v)} />
+              <NumberField label={<Term id="raised-floor">{t('site.hall.raisedFloor')}</Term>} unit="m" min={0} step={0.1} value={hall.raisedFloorHeight} onChange={(v) => setHallField('raisedFloorHeight', v)} />
             </div>
             <div>
-              <NumberField label={<Term id="floor-load">{t('site.hall.floorLoad')}</Term>} unit="kg/m²" step={50} value={hall.floorLoadingKgPerM2} onChange={(v) => setHallField('floorLoadingKgPerM2', v)} />
-              <NumberField label={<Term id="it-power-budget">{t('site.hall.itBudget')}</Term>} unit="kW" step={100} value={hall.itPowerBudgetKW} onChange={(v) => setHallField('itPowerBudgetKW', v)} hint={t('site.hall.itBudgetHint')} />
+              <NumberField label={<Term id="floor-load">{t('site.hall.floorLoad')}</Term>} unit="kg/m²" min={0} step={50} value={hall.floorLoadingKgPerM2} onChange={(v) => setHallField('floorLoadingKgPerM2', v)} />
+              <NumberField label={<Term id="it-power-budget">{t('site.hall.itBudget')}</Term>} unit="kW" min={0} step={100} value={hall.itPowerBudgetKW} onChange={(v) => setHallField('itPowerBudgetKW', v)} hint={t('site.hall.itBudgetHint')} />
               <NumberField label={t('site.hall.facilitySupply')} unit="kW" min={0} step={1000} value={hall.facilityPowerBudgetKW??0} onChange={v=>setHallField('facilityPowerBudgetKW',v>0?v:undefined)} hint={t('site.hall.facilitySupplyHint')} />
-              <NumberField label={<Term id="cooling-budget">{t('site.hall.liquidBudget')}</Term>} unit="kW" step={100} value={hall.liquidCoolingBudgetKW} onChange={(v) => setHallField('liquidCoolingBudgetKW', v)} />
-              <NumberField label={t('site.hall.airBudget')} unit="kW" step={100} value={hall.airCoolingBudgetKW} onChange={(v) => setHallField('airCoolingBudgetKW', v)} />
-              <NumberField label={<Term id="tray">{t('site.hall.trayHeight')}</Term>} unit="m" step={0.1} value={hall.trayHeight} onChange={(v) => setHallField('trayHeight', v)} />
-              <NumberField label={t('site.hall.grid')} unit="m" step={0.1} value={hall.tileSize} onChange={(v) => setHallField('tileSize', v)} />
+              <NumberField label={<Term id="cooling-budget">{t('site.hall.liquidBudget')}</Term>} unit="kW" min={0} step={100} value={hall.liquidCoolingBudgetKW} onChange={(v) => setHallField('liquidCoolingBudgetKW', v)} />
+              <NumberField label={t('site.hall.airBudget')} unit="kW" min={0} step={100} value={hall.airCoolingBudgetKW} onChange={(v) => setHallField('airCoolingBudgetKW', v)} />
+              <NumberField label={<Term id="tray">{t('site.hall.trayHeight')}</Term>} unit="m" min={0.1} step={0.1} value={hall.trayHeight} onChange={(v) => setHallField('trayHeight', v)} />
+              <NumberField label={t('site.hall.grid')} unit="m" min={0.1} step={0.1} value={hall.tileSize} onChange={(v) => setHallField('tileSize', Math.max(0.1, v))} />
             </div>
           </div>
           {space && (

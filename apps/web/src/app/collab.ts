@@ -8,7 +8,7 @@ import { storeHooks, useApp, type PageId } from '../store/appStore.ts';
 import { t } from '../i18n/index.ts';
 import { api } from './api.ts';
 import { settleProjectDraft } from './projectDrafts.ts';
-import { commonHeaders, session, setDisplayName as persistDisplayName, setLockToken } from './session.ts';
+import { commonHeaders, session, setDisplayName as persistDisplayName, setLockToken, setSharedSecret } from './session.ts';
 
 /** Heartbeat interval while holding the lock (DECISIONS-v2-2 §C: 40 s). */
 export const LOCK_HEARTBEAT_MS = 40_000;
@@ -27,15 +27,27 @@ export interface HttpResult<T> {
   body: T;
 }
 
-async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<HttpResult<T>> {
+async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000, retried = false): Promise<HttpResult<T>> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onExternalAbort = () => ctrl.abort();
+  if (init.signal) {
+    if (init.signal.aborted) ctrl.abort();
+    else init.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   try {
     const res = await fetch(path, {
       ...init,
-      signal: init.signal ?? ctrl.signal,
+      signal: ctrl.signal,
       headers: { ...commonHeaders(), ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
     });
+    if (res.status === 401 && !retried && session.requestSecret) {
+      const secret = session.requestSecret();
+      if (secret !== null) {
+        setSharedSecret(secret || null);
+        return http<T>(path, init, timeoutMs, true);
+      }
+    }
     const text = await res.text();
     let body: unknown = text;
     try {
@@ -46,6 +58,7 @@ async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000)
     return { status: res.status, body: body as T };
   } finally {
     clearTimeout(timer);
+    init.signal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -96,7 +109,7 @@ export const collabApi = {
   getLock: (id: string) => http<{ lock: ProjectLock | null; ttlSec: number; heartbeatSec: number }>(`/api/projects/${enc(id)}/lock`, {}, 5000),
   acquireLock: (id: string, body: { holder: string; clientId: string; token?: string; force?: boolean }) =>
     http<{ lock: ProjectLock; token?: string; forced?: boolean; previousHolder?: string; error?: string }>(`/api/projects/${enc(id)}/lock`, { method: 'POST', body: JSON.stringify(body) }, 8000),
-  releaseLock: (id: string, token: string) => http<unknown>(`/api/projects/${enc(id)}/lock?token=${enc(token)}`, { method: 'DELETE' }, 5000),
+  releaseLock: (id: string, token: string) => http<unknown>(`/api/projects/${enc(id)}/lock`, { method: 'DELETE', headers: { 'x-aidc-lock': token } }, 5000),
   listVersions: (id: string) => http<StoredVersion[]>(`/api/projects/${enc(id)}/versions`),
   saveVersion: (id: string, body: { note?: string; savedBy?: string; kind?: 'manual' | 'conflict-copy'; project?: Project }) =>
     http<StoredVersion>(`/api/projects/${enc(id)}/versions`, { method: 'POST', body: JSON.stringify(body) }, 30_000),
@@ -130,7 +143,7 @@ interface CollabState {
   setVersionsOpen(v: boolean): void;
   refreshLock(): Promise<void>;
   acquire(force?: boolean): Promise<boolean>;
-  release(): Promise<void>;
+  release(): Promise<boolean>;
 }
 
 const inFlightAcquires = new Map<string, { seq: number; promise: Promise<boolean> }>();
@@ -167,9 +180,14 @@ export const useCollab = create<CollabState>((set, get) => ({
       const r = await collabApi.getLock(id);
       if (useApp.getState().project.id !== id || r.status !== 200) return;
       const lock = r.body.lock;
-      const mine = !!lock && get().mine && !!session.lockTokens[id];
-      if (!lock && session.lockTokens[id]) setLockToken(id, null);
+      const hasToken = !!session.lockTokens[id];
+      const mine = !!lock && get().mine && hasToken;
+      if (!lock && hasToken) setLockToken(id, null);
       publish(lock, mine);
+      if (lock && !mine && hasToken) {
+        // Tab reload / duplicated session carrying a stored token: verify ownership once so the holder is not locked out of their own project.
+        void get().acquire();
+      }
     } catch {
       /* keep the previous state */
     }
@@ -218,15 +236,21 @@ export const useCollab = create<CollabState>((set, get) => ({
     void pending.finally(() => { if (session.lockAcquisitions[id] === pending) delete session.lockAcquisitions[id]; });
     return pending;
   },
-  async release() {
+  async release(): Promise<boolean> {
     const app = useApp.getState();
     const id = app.project.id;
     const token = session.lockTokens[id];
-    if (!token) return;
-    if (app.dirty) await app.save();
+    if (!token) return false;
+    if (app.dirty) {
+      await app.save();
+      const after = useApp.getState();
+      if (after.project.id !== id || after.dirty) return false;
+    }
+    if (session.lockTokens[id] !== token) return false;
     await collabApi.releaseLock(id, token).catch(() => undefined);
     setLockToken(id, null);
     if (useApp.getState().project.id === id) publish(null, false);
+    return true;
   },
 }));
 
@@ -407,6 +431,10 @@ export function startCollab(): void {
     const url = `/api/projects/${enc(s.project.id)}/lock/release`;
     navigator.sendBeacon?.(url, new Blob([JSON.stringify({ token, ...(session.secret ? { secret: session.secret } : {}) })], { type: 'text/plain' }));
     setLockToken(s.project.id, null);
+    useCollab.setState({ lock: null, mine: false });
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && useApp.getState().serverOnline) void useCollab.getState().refreshLock();
   });
 
   if (useApp.getState().serverOnline) {

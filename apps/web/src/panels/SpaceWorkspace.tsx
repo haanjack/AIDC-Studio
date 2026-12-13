@@ -6,6 +6,7 @@ import { useReadOnly } from '../ui/Collab.tsx';
 import { useApp } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { downloadText } from '../app/api.ts';
+import { randomUuid } from '../app/session.ts';
 import { NumberField, TextField } from '../ui/controls.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { SpacePlan } from './SpacePlan.tsx';
@@ -41,7 +42,7 @@ function SpaceEditor({ project }: { project: Project }) {
     try { saveProjectSpace(structuredClone(project), draft); if(!update(p => saveProjectSpace(p, draft)))return; setSelected(draft.id); setDraft(null); resetTool(); setNotice(t('workflow.space.saved')); }
     catch { setError(t('facility.invalid')); }
   };
-  const newSpace = (kind: FacilitySpaceKind, origin: Vec2): FacilitySpace => ({ id: crypto.randomUUID(), name: `${t(`facility.kind.${kind}`)} ${spaces.filter(s => s.kind === kind).length + 1}`, kind, building: room?.building ?? 'Building 1', level: room?.level ?? 'L1', origin, ...size });
+  const newSpace = (kind: FacilitySpaceKind, origin: Vec2): FacilitySpace => ({ id: randomUuid(), name: `${t(`facility.kind.${kind}`)} ${spaces.filter(s => s.kind === kind).length + 1}`, kind, building: room?.building ?? 'Building 1', level: room?.level ?? 'L1', origin, ...size });
   const siteSnap = (p: Vec2) => ({ x: Math.round(p.x / snap) * snap, y: Math.round(p.y / snap) * snap });
   const ghost = placing ? { id: 'cursor', name: t(`facility.kind.${placing}`), kind: placing, building: room?.building ?? 'Building 1', level: room?.level ?? 'L1', origin: cursor ? siteSnap(cursor) : { x: 0, y: 0 }, ...size } : null;
   const startPlace = (kind: FacilitySpaceKind, reveal=false) => {

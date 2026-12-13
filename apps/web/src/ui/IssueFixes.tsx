@@ -142,28 +142,30 @@ export function IssueFixes({ issues, project, analysis, limit, onRefs, hallId, s
   const safeKeys = new Set(fixable.filter((r) => r.remedy!.safe).map((r) => r.remedy!.key));
   const label = (r: IssueRemedy) => t(`autosize.remedy.${r.kind}`, Object.fromEntries(Object.entries(r.params).map(([k, v]) => [k, fmtParam(v)])));
 
-  const run = (key: string, fn: () => Project | null, n = 1) => {
+  const run = (key: string, fn: () => { project: Project | null; count: number }) => {
     setBusy(key);
+    const snapProject = project;
     // let the busy state paint before the synchronous engine work
     setTimeout(() => {
       try {
-        const next = fn();
-        if (!next || next === project) notify(t(next === null ? 'autosize.nothing' : 'autosize.unchanged'), 'info');
-        else if (update((d) => replaceProject(d, next))) notify(t('autosize.applied', { n }), 'ok');
+        if (useApp.getState().project !== snapProject) return;
+        const { project: next, count } = fn();
+        if (useApp.getState().project !== snapProject) return;
+        if (!next || next === snapProject) notify(t(next === null ? 'autosize.nothing' : 'autosize.unchanged'), 'info');
+        else if (update((d) => replaceProject(d, next))) notify(t('autosize.applied', { n: Math.max(1, count) }), 'ok');
+      } catch (e) {
+        notify(e instanceof Error ? e.message : String(e), 'error');
       } finally {
         setBusy(null);
       }
     }, 20);
   };
-  const fixOne = (r: IssueRemedy) => run(r.issueId, () => applyRemedy(project, r));
+  const fixOne = (r: IssueRemedy) => run(r.issueId, () => ({ project: applyRemedy(project, r), count: 1 }));
   const fixAll = () => {
-    let applied = 0;
     run('all', () => {
       const res = fixAllRemedies(project, { analysis, filter: (r) => r.safe && (!hallId || r.hallId === hallId) });
-      applied = res.applied.length;
-      return res.applied.length ? res.project : null;
-    }, Math.max(1, safeKeys.size));
-    void applied;
+      return { project: res.applied.length ? res.project : null, count: res.applied.length };
+    });
   };
 
   const row = (i: Issue, r: IssueRemedy | undefined) => (

@@ -105,6 +105,7 @@ function TermPopover({ id, termId, anchor, onEnter, onLeave, onMore }: { id: str
     };
   }, [anchor]);
 
+  const portalHost = (typeof document !== 'undefined' && document.querySelector<HTMLElement>('[data-analysis-window][open] [data-analysis-workspace]')) || document.body;
   return createPortal(
     <div
       ref={ref}
@@ -126,7 +127,7 @@ function TermPopover({ id, termId, anchor, onEnter, onLeave, onMore }: { id: str
         <button type="button" className="btn ghost sm" onMouseDown={(e) => e.preventDefault()} onClick={onMore}>{t('shell.help.more')}</button>
       </div>
     </div>,
-    document.body,
+    portalHost,
   );
 }
 

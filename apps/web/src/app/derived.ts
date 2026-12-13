@@ -66,7 +66,9 @@ export function findFreeSpot(p: Project, hallId: string, item: CatalogItem, rota
   p.containments.filter((c) => c.hallId === hallId).forEach((c) => taken.push(c.rect));
   hall.keepouts.forEach((k) => taken.push(k.rect));
   const bounds = { x: 0, y: 0, w: hall.width, d: hall.depth };
-  const step = hall.tileSize || 0.6;
+  const baseStep = Number.isFinite(hall.tileSize) && hall.tileSize >= 0.1 ? hall.tileSize : 0.6;
+  const maxGrid = 120;
+  const step = Math.max(baseStep, hall.width / maxGrid, hall.depth / maxGrid);
   // anchors: row ends of the existing rows (racks), else the hall centre
   const racks = placed.filter(({ ci }) => ['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack', 'cdu'].includes(ci.category));
   const anchors: Vec2[] = [];
@@ -84,18 +86,26 @@ export function findFreeSpot(p: Project, hallId: string, item: CatalogItem, rota
     anchors.push({ x: Math.max(...xe) + item.dims.w / 2 + 0.05, y }, { x: Math.min(...xs) - item.dims.w / 2 - 0.05, y });
   }
   if (!anchors.length) anchors.push({ x: hall.width / 2, y: hall.depth / 2 });
-  const candidates: Vec2[] = [];
-  for (let y = step / 2; y < hall.depth; y += step) for (let x = step / 2; x < hall.width; x += step) candidates.push({ x, y });
-  // exact row-end anchors first (snapped to nothing), then the tile grid by distance to the nearest anchor
-  const dist = (c: Vec2) => Math.min(...anchors.map((a) => Math.hypot(a.x - c.x, a.y - c.y)));
-  candidates.sort((a, b) => dist(a) - dist(b));
-  for (const c of [...anchors, ...candidates]) {
+  const candidates: { pt: Vec2; distSq: number }[] = [];
+  for (let y = step / 2; y < hall.depth; y += step) {
+    for (let x = step / 2; x < hall.width; x += step) {
+      let best = Infinity;
+      for (const a of anchors) {
+        const dx = a.x - x;
+        const dy = a.y - y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      candidates.push({ pt: { x, y }, distSq: best });
+    }
+  }
+  // exact row-end anchors first (snapped to nothing), then the tile grid by precomputed distance to the nearest anchor
+  candidates.sort((a, b) => a.distSq - b.distSq);
+  for (const c of [...anchors, ...candidates.map((x) => x.pt)]) {
     const r = footprintRect(item.dims, c, rotation);
     if (!rectContains(bounds, r)) continue;
     const own = [r, ...clearanceRects(r, item, rotation)];
     if (own.some((o) => taken.some((t) => rectsOverlap(o, t)))) continue;
-    // the new item's clearances must not eat into existing footprints either
-    if (own.slice(1).some((o) => placed.some((q) => rectsOverlap(o, q.rect)))) continue;
     return c;
   }
   return null;

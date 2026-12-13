@@ -7,6 +7,7 @@ import { useApp, type AnalysisFocus } from '../store/appStore.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useCableFocus } from '../app/cablingNav.ts';
 import { downloadText } from '../app/api.ts';
+import { randomUuid } from '../app/session.ts';
 import { DataTable, Empty } from '../ui/controls.tsx';
 import { useModal } from '../ui/useModal.ts';
 
@@ -52,7 +53,7 @@ export function CableWorkspace() {
   const selected = focus.projectId === project.id ? visible.find(r => r.connectionKey === focus.key) : undefined;
   const select = (r: CablePlanRow) => useCableFocus.getState().focus(project.id, r.connectionKey);
   const reset = () => setPage(0);
-  const openEdit = (r: CablePlanRow) => setEdit(r.editId ? structuredClone(project.network.cableEdits!.find(e => e.id === r.editId)!) : cableEditFromRow(r, crypto.randomUUID()));
+  const openEdit = (r: CablePlanRow) => setEdit(r.editId ? structuredClone(project.network.cableEdits!.find(e => e.id === r.editId)!) : cableEditFromRow(r, randomUuid()));
   const showPath = (row: CablePlanRow) => {
     const s = useApp.getState();
     const from = project.equipment.find((e) => e.id === row.fromEndpoint.equipmentId);
@@ -137,7 +138,7 @@ export function CableWorkspace() {
     {selected && <section className="cable-detail" id={detailsId} tabIndex={-1} aria-label={t('cabling.detail')}>
       <div className="cable-heading"><div><h3>{selected.cableId}</h3>{selected.state !== 'active' && <p className="hint">{selected.fromPort} → {selected.toPort}</p>}</div><div className="row wrap">
         <button className="btn" data-ro-allow disabled={selected.state!=='active'} onClick={()=>showPath(selected)}>{t('cabling.showPath')}</button>
-        <button className="btn" onClick={() => setEdit({ ...cableEditFromRow(selected,crypto.randomUUID()),baseKey:undefined,disabled:false })}>{t('cabling.add')}</button>
+        <button className="btn" onClick={() => setEdit({ ...cableEditFromRow(selected,randomUuid()),baseKey:undefined,disabled:false })}>{t('cabling.add')}</button>
         {selected.source==='manual' && <button className="btn" onClick={()=>update(d=>{d.network.cableEdits=d.network.cableEdits?.filter(e=>e.id!==selected.editId);})}>{t('cabling.reset')}</button>}
         <button className="btn ghost" data-ro-allow onClick={()=>{useCableFocus.getState().focus(project.id,'');useApp.getState().select(null);}}>{t('cabling.clear')}</button>
         <button className="btn primary" onClick={()=>openEdit(selected)}>{t('cabling.edit')}</button></div></div>

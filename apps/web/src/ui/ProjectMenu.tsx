@@ -2,6 +2,7 @@
 // the New project / Delete confirmation / Recently deleted / Save as new project dialogs, and the Site-panel project section.
 // Store actions live in store/appStore.ts; pure helpers in app/projectMenu.ts; server routes in apps/server/src/projects.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, findGpuExample, GPU_EXAMPLES, gpuExampleSizing, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type GpuExampleId, type StandardsPresetId } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../store/appStore.ts';
@@ -146,19 +147,22 @@ export function ProjectDialogs() {
   const dialog = useProjectDialog((s) => s.dialog);
   const close = useProjectDialog((s) => s.close);
   if (!dialog) return null;
-  if (dialog.kind === 'import') return <ProjectImportDialog file={dialog.file} onClose={close} />;
-  return (
-    <div className="modal-backdrop" data-project-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      {dialog.kind === 'new' && <NewProjectDialog onClose={close} />}
-      {dialog.kind === 'newWith' && <NewProjectDialog onClose={close} initialStart={dialog.start} initialExample={dialog.example} onCreated={dialog.onCreated} />}
-      {dialog.kind === 'delete' && <DeleteProjectDialog onClose={close} />}
-      {dialog.kind === 'trash' && <TrashDialog onClose={close} />}
-      {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
-      {dialog.kind === 'storage' && <StorageDialog onClose={close} />}
-      {dialog.kind === 'browser' && <BrowserProjectsDialog onClose={close} />}
-      {dialog.kind === 'validation' && <DesignReviewDialog key={dialog.projectId} projectId={dialog.projectId} onClose={close} />}
-    </div>
-  );
+  const content = dialog.kind === 'import'
+    ? <ProjectImportDialog file={dialog.file} onClose={close} />
+    : (
+      <div className="modal-backdrop" data-project-backdrop onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+        {dialog.kind === 'new' && <NewProjectDialog onClose={close} />}
+        {dialog.kind === 'newWith' && <NewProjectDialog onClose={close} initialStart={dialog.start} initialExample={dialog.example} onCreated={dialog.onCreated} />}
+        {dialog.kind === 'delete' && <DeleteProjectDialog onClose={close} />}
+        {dialog.kind === 'trash' && <TrashDialog onClose={close} />}
+        {dialog.kind === 'saveAs' && <SaveAsNewDialog onClose={close} />}
+        {dialog.kind === 'storage' && <StorageDialog onClose={close} />}
+        {dialog.kind === 'browser' && <BrowserProjectsDialog onClose={close} />}
+        {dialog.kind === 'validation' && <DesignReviewDialog key={dialog.projectId} projectId={dialog.projectId} onClose={close} />}
+      </div>
+    );
+  const analysis = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-analysis-window][open] [data-analysis-workspace]') : null;
+  return analysis ? createPortal(content, analysis) : content;
 }
 
 function Buttons({ onClose, label, disabled, danger, busy }: { onClose: () => void; label: string; disabled?: boolean; danger?: boolean; busy?: boolean }) {
@@ -660,16 +664,20 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
   useEffect(() => {
+    let active = true;
     void (async () => {
       try {
         const s = await api.getDataDirSettings();
+        if (!active) return;
         setInfo(s);
         setValue(s.override ?? s.dataDir);
       } catch (e) {
+        if (!active) return;
         setError(apiErrorInfo(e).message);
       }
-      setPhase('editing');
+      if (active) setPhase('editing');
     })();
+    return () => { active = false; };
   }, []);
   const dirty = !!info && value.trim() !== (info.override ?? info.dataDir);
   const apply = async (dir: string | null) => {
@@ -688,13 +696,16 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <form ref={ref} className="modal project-modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="project-storage-title" data-project-dialog="storage"
-        onSubmit={(e) => { e.preventDefault(); if (dirty) void apply(value.trim()); }}>
+        onSubmit={(e) => { e.preventDefault(); if (phase === 'applied') onClose(); else if (dirty) void apply(value.trim()); }}>
         <h2 id="project-storage-title">{t('project.storage.title')}</h2>
         {phase === 'applied' ? (
           <>
             <p style={{ margin: 0 }}>{info?.autoRestart ? t('project.storage.restarting') : t('project.storage.restart')}</p>
             {info?.envSet && !info?.autoRestart && <p className="hint" style={{ margin: 0 }}>{t('project.storage.envPrecedence')}</p>}
-            <Buttons onClose={onClose} label={t('project.close')} disabled={false} />
+            <div className="row" style={{ gap: 6 }}>
+              <span className="grow" />
+              <button type="button" className="btn sm primary" data-project-confirm onClick={onClose}>{t('project.close')}</button>
+            </div>
           </>
         ) : (
           <>
