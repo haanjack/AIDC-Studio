@@ -322,7 +322,8 @@ export function LayoutPanel() {
     if (target === 'library' && item.origin !== 'project') {
       // stream T4 (#4): a built-in item gets a registration-only library record (meta.registrationOnly + templateSlots), merged into
       // the current built-in item by resolveCatalog, so later seed updates stay visible; existing full copies are migrated when equal
-      await saveLibrary(libraryWithRegistration(libraryCache, item, builtinCatalog().items, templateSlotKey(templateId, slotId)));
+      // (a rejected or read-only save has said why — it is not a registration)
+      if (!await saveLibrary(libraryWithRegistration(libraryCache, item, builtinCatalog().items, templateSlotKey(templateId, slotId)))) return;
     } else if (target === 'library') {
       // a project-layer item shadows any library copy, so the registration travels with the project item
       if (!update((d) => { const ext = d.catalogExtensions?.find((x) => x.id === catalogId); if (ext) ext.meta = withTemplateSlot(ext, templateId, slotId).meta; })) return;

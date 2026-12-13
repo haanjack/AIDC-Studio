@@ -496,6 +496,7 @@ const shell: Record<string, string> = {
   "shell.toast.librarySynced": "Uploaded {n} library items saved while offline to the server",
   "shell.toast.librarySyncFailed": "Could not upload offline library changes — keeping the browser cache ({msg})",
   "shell.toast.libraryLoadFailed": "Could not load the catalog library from the server: {msg}",
+  "shell.toast.librarySaveRejected": "The server rejected the library change — nothing was saved ({msg})",
   "shell.toast.librarySaveFailed": "Server library save failed — saved in the browser cache only; it will sync when the server is back ({msg})",
   "shell.toast.templateReset": "Reset {name} to the {template} template",
   "shell.toast.tplPod": "Rack-scale POD cluster",

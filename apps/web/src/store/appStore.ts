@@ -1332,13 +1332,15 @@ export const useApp = create<AppState>((set, get) => ({
       try {
         saved = await api.putCatalogLibrary({ items: lib.items ?? [], cables: lib.cables ?? [] }, get().project.id);
       } catch (e) {
-        // only a lost connection keeps the edit as an offline-dirty cache; a server rejection (423 / 400) must not overwrite the library
+        const msg = (e as Error).message;
+        // only a lost connection keeps the edit as an offline-dirty cache that syncs later; a server rejection (423 / 400 / 413)
+        // saves nothing — neither on the server nor in the browser — and says so
         if (!isConnectionError(e) && get().serverOnline) {
-          get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
+          get().notify(tUi('shell.toast.librarySaveRejected', { msg }), 'error');
           return false;
         }
         dirty = true;
-        get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
+        get().notify(tUi('shell.toast.librarySaveFailed', { msg }), 'error');
       }
     } else {
       dirty = true;

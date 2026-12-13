@@ -489,6 +489,7 @@ const shell: Record<string, string> = {
   "shell.toast.librarySynced": "오프라인에서 저장한 라이브러리 {n}개 항목을 서버에 반영했습니다",
   "shell.toast.librarySyncFailed": "오프라인 라이브러리 변경분 서버 반영 실패 — 브라우저 캐시를 유지합니다 ({msg})",
   "shell.toast.libraryLoadFailed": "서버 카탈로그 라이브러리 로드 실패: {msg}",
+  "shell.toast.librarySaveRejected": "서버가 라이브러리 변경을 거부했습니다 — 저장되지 않았습니다 ({msg})",
   "shell.toast.librarySaveFailed": "서버 라이브러리 저장 실패 — 브라우저 캐시에만 저장됨, 서버 연결 시 자동 반영 ({msg})",
   "shell.toast.templateReset": "{name}을(를) 템플릿({template})으로 초기화했습니다",
   "shell.toast.tplPod": "Rack-scale POD cluster",
