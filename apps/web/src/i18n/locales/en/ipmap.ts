@@ -32,5 +32,7 @@ const ipmap: Record<string, string> = {
   'ipmap.links.title': 'Shortcuts',
   'ipmap.links.open': 'IP map',
   'ipmap.links.hint': 'Network › IP map — subnet allocation map, device / NIC lookup',
+  'ipmap.crumbs': 'IP map path',
 };
+
 export default ipmap;

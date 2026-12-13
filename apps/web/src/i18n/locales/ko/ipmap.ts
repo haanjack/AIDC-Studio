@@ -32,5 +32,7 @@ const ipmap: Record<string, string> = {
   'ipmap.links.title': '바로가기',
   'ipmap.links.open': 'IP 맵',
   'ipmap.links.hint': '네트워크 › IP 맵 — 서브넷 할당 지도, 장치·NIC 조회',
+  'ipmap.crumbs': 'IP 맵 경로',
 };
+
 export default ipmap;

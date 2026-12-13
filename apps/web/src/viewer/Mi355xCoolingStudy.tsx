@@ -91,7 +91,7 @@ function CoolingScene({study,camera,circuit,outage}: {study:StudyCase;camera:Cam
   const target: [number,number,number] = focus ? [focus.position.x,2.15,-focus.position.y] : [18.9,.65,-11.4];
   const position: [number,number,number] = focus ? [target[0]+1.75,2.55,target[2]+(focus.rotation===0?5.1:-5.1)] : [-15,28,23];
   const affected = new Set(outage?study.outageRackIds:[]);
-  return <Canvas key={focus?study.mode:'hall'} camera={{position,fov:focus?47:36,near:.045,far:180}} dpr={[1,1.5]} aria-label="3D cooling layout">
+  return <Canvas key={focus?study.mode:'hall'} camera={{position,fov:focus?47:36,near:.045,far:180}} dpr={[1,1.5]} aria-label={t('sceneLabel')}>
     <color attach="background" args={['#14202c']}/>
     <hemisphereLight args={['#d8e7f5','#465563',2.1]}/>
     <directionalLight position={[-5,20,15]} intensity={2.6}/>

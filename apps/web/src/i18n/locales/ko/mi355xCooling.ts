@@ -1,5 +1,6 @@
 export default {
   'mi355xCooling.title': "MI355X 6,912 GPU 냉각 비교",
+  'mi355xCooling.sceneLabel': '3D 냉각 배치',
   'mi355xCooling.intro': "컴퓨트 랙 108대 · 랙당 서버 8대 · 랙 요구 유량 {flow} L/min",
   'mi355xCooling.error': "비교 구성을 불러오지 못했습니다.",
   'mi355xCooling.loading': "배치와 냉각 회로를 계산하고 있습니다…",

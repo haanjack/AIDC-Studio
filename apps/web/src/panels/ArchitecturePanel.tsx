@@ -284,8 +284,8 @@ export function ArchitecturePanel() {
           <p className="caption" style={{ marginBottom: 0 }}>
             {t('architecture.baseline.estimateNote')}<br />
             {t('architecture.baseline.source')}{' '}
-            <a href="https://www.opencompute.org/wiki/Open_Rack/SpecsAndDesigns" target="_blank" rel="noreferrer">Open Rack specifications</a>
-            {' · '}<a href="https://www.opencompute.org/wiki/Cooling_Environments/Cold_Plate" target="_blank" rel="noreferrer">liquid-cooling interfaces</a>
+            <a href="https://www.opencompute.org/wiki/Open_Rack/SpecsAndDesigns" target="_blank" rel="noreferrer">{t('architecture.baseline.openRack')}</a>
+            {' · '}<a href="https://www.opencompute.org/wiki/Cooling_Environments/Cold_Plate" target="_blank" rel="noreferrer">{t('architecture.baseline.coldPlate')}</a>
           </p>
         </div>
       </Section>

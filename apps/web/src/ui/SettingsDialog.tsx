@@ -182,7 +182,7 @@ function SettingsBody() {
               <span>{t('settings.uiLanguage')}</span>
               <select value={app.uiLocale} data-ui-locale-select onChange={(e) => app.setUiLocale(e.target.value as 'ko' | 'en')}>
                 <option value="ko">한국어</option>{/* i18n-allow: endonym */}
-                <option value="en">English</option>
+                <option value="en">English</option>{/* i18n-allow: endonym */}
               </select>
               <small>{t('settings.uiLanguageHint')}</small>
             </label>
@@ -223,7 +223,7 @@ function SettingsBody() {
               <label className="settings-field" data-assistant-region="output-language"><span>{t('settings.outputLanguage')}</span>
                 <select value={app.project.locale ?? 'en'} data-doc-locale-select onChange={(e) => app.setLocale(e.target.value as 'ko' | 'en')}>
                   <option value="ko">한국어</option>{/* i18n-allow: endonym */}
-                  <option value="en">English</option>
+                  <option value="en">English</option>{/* i18n-allow: endonym */}
                 </select>
                 <small>{t('settings.outputLanguageHint')}</small>
               </label>

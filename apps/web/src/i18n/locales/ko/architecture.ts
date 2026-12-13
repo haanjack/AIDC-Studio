@@ -59,4 +59,6 @@ export default {
   'architecture.badge.ocpInterface': '인터페이스 기준선',
   'architecture.baseline.estimateNote': '‘추정’ 배지는 열 geometry와 BOM 가정에 대한 것이며 OCP 적합성 선언이 아닙니다.',
   'architecture.baseline.source': '인터페이스 출처:',
+  'architecture.baseline.openRack': 'Open Rack 사양',
+  'architecture.baseline.coldPlate': '액체냉각 인터페이스',
 } as Record<string, string>;

@@ -16,7 +16,7 @@ export function NativeViewControls({ viewer, context, exporting, field, containm
   const busy = native.preparing || session?.phase === 'starting' || session?.phase === 'closing';
   const phase = native.preparing ? 'preparing' : session?.phase ?? 'idle';
   return <div className="analysis-native" data-native-view data-native-phase={phase} style={{ padding: '6px 14px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-    <strong>Godot</strong>
+    <strong>Godot</strong>{/* i18n-allow: engine name */}
     <select data-native-quality aria-label={t('shell.native.quality')} value={quality} disabled={!!busy} onChange={e => setQuality(e.target.value as typeof quality)}>
       <option value="normal">{t('shell.native.normal')}</option><option value="high">{t('shell.native.high')}</option>
     </select>
@@ -24,7 +24,7 @@ export function NativeViewControls({ viewer, context, exporting, field, containm
       {[.5, .75, 1, 1.25].map(v => <option key={v} value={v}>{v * 100}% 3D</option>)}
     </select>
     <select data-native-backend aria-label={t('shell.native.backend')} value={backend} disabled={!!busy} onChange={e => setBackend(e.target.value as typeof backend)}>
-      <option value="forward_plus">Forward+</option><option value="gl_compatibility">Compatibility</option>
+      <option value="forward_plus">Forward+</option><option value="gl_compatibility">Compatibility</option>{/* i18n-allow: renderer names */}
     </select>
     <label title={!field ? t('shell.native.fieldUnavailable') : undefined}><input type="checkbox" data-native-field checked={includeField && !!field} disabled={!!busy || !field} onChange={e => setIncludeField(e.target.checked)} /> {t('shell.native.field')}</label>
     <button className="btn sm" data-native-open disabled={!viewer || !native.available || !!busy || exporting} onClick={() => { if (viewer) void native.open(viewer, context, quality, scale, backend, includeField ? field : undefined, containment,blanking); }}>{t(active ? 'shell.native.update' : 'shell.native.open')}</button>

@@ -59,4 +59,6 @@ export default {
   'architecture.badge.ocpInterface': 'Interface baseline',
   'architecture.baseline.estimateNote': '“Estimate” describes row geometry and BOM assumptions; it is not an OCP conformance claim.',
   'architecture.baseline.source': 'Interface sources:',
+  'architecture.baseline.openRack': 'Open Rack specifications',
+  'architecture.baseline.coldPlate': 'liquid-cooling interfaces',
 } as Record<string, string>;

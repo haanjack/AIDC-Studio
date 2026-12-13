@@ -855,7 +855,7 @@ function SensitivitySection() {
       </div>
       {sens.hiddenByOverlap ? (
         <p className="caption" style={{ marginTop: 6 }}>
-          {t('network.sens.hidden', { pct: pct.toFixed(2) })} {t('network.sens.metaCite')} <a href={META_BLOG} target="_blank" rel="noreferrer">Meta Engineering, 2024-03-12</a>
+          {t('network.sens.hidden', { pct: pct.toFixed(2) })} {t('network.sens.metaCite')} <a href={META_BLOG} target="_blank" rel="noreferrer">Meta Engineering, 2024-03-12</a>{/* i18n-allow: citation */}
         </p>
       ) : !sens.etaBinds ? (
         <p className="caption" style={{ marginTop: 6 }}>{t('network.sens.noBind', { pct: pct.toFixed(2) })}</p>

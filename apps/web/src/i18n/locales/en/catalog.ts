@@ -384,6 +384,7 @@ const catalog: Record<string, string> = {
   "catalog.bp.conflicts_one": "{n} conflict — red blocks overflow or overlap",
   // stream B (P2): one-time notice for intentional catalog value changes (catalog/dataChanges.ts)
   "catalog.dataChange.xdu2300": "Catalog update: the Vertiv XDU2300 CDU now uses its public datasheet values — nominal power {beforeKW} → {afterKW} kW, wet mass {beforeKg} → {afterKg} kg. CDU power and mass shown for this project can change.",
+  "catalog.evidence.link": "link",
 };
 
 export default catalog;

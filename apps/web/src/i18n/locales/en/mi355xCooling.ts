@@ -1,5 +1,6 @@
 export default {
   'mi355xCooling.title': "MI355X 6,912 GPU cooling study",
+  'mi355xCooling.sceneLabel': '3D cooling layout',
   'mi355xCooling.intro': "108 compute racks · 8 servers per rack · {flow} L/min required per rack",
   'mi355xCooling.error': "Could not load the cooling designs.",
   'mi355xCooling.loading': "Calculating layouts and cooling circuits…",

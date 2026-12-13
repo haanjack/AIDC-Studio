@@ -590,7 +590,7 @@ function MfuBasisTable({ item }: { item: CatalogItem }) {
                 <td title={MFU_BASIS[p].definition}>{MFU_BASIS[p].label}</td>
                 <td className="num">{e.value != null ? fmtInt(e.value) : '—'}</td>
                 <td><span className={`badge ${e.sourceType === 'unpublished' ? 'warn' : ''}`}>{t(`catalog.evidence.${e.sourceType}`)}</span></td>
-                <td style={{ whiteSpace: 'normal' }}>{e.citation}{e.url && /^https?:\/\//i.test(e.url) && <> · <a href={e.url} target="_blank" rel="noreferrer">link</a></>}</td>
+                <td style={{ whiteSpace: 'normal' }}>{e.citation}{e.url && /^https?:\/\//i.test(e.url) && <> · <a href={e.url} target="_blank" rel="noreferrer">{t('catalog.evidence.link')}</a></>}</td>
               </tr>
             );
           })}

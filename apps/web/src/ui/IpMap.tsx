@@ -164,7 +164,7 @@ export function IpMapView({ map }: { map: IpMap }) {
         </div>
       )}
 
-      <nav className="ipmap-crumbs" aria-label="IP map path">
+      <nav className="ipmap-crumbs" aria-label={t('ipmap.crumbs')}>
         {focusPath.map((n, i) => (
           <span key={n.id} style={{ display: 'inline-flex', alignItems: 'center' }}>
             {i > 0 && <span aria-hidden>›</span>}

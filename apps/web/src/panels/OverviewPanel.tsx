@@ -136,7 +136,7 @@ export function OverviewPanel() {
         <div className="grid-2">
           {train && (
             <Stat label={t('overview.workloads.training', { name: project.workloads.find((w) => w.id === train.workloadId)?.name ?? '' })} value={fmtDuration(train.timeToTrainDays, uiLocale)}
-              delta={<>{fmtInt(train.tokensPerSec)} tok/s · <Term id="mfu">MFU</Term> {fmtPct(train.mfu)} · <Term id="goodput">goodput</Term> {fmtPct(train.goodput)}</>} />
+              delta={<>{fmtInt(train.tokensPerSec)} tok/s · <Term id="mfu">MFU</Term> {fmtPct(train.mfu)} · <Term id="goodput">{t('workload.tag.goodput')}</Term> {fmtPct(train.goodput)}</>} />
           )}
           {infer && (
             <Stat label={t('overview.workloads.inference', { name: project.workloads.find((w) => w.id === infer.workloadId)?.name ?? '' })} value={t('overview.workloads.gpusRequired', { n: fmtInt(infer.gpusRequired) })}
