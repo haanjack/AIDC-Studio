@@ -14,7 +14,7 @@ export class ConfigWriter {
   private readonly out: string[] = [];
   constructor(private readonly c: string, private readonly indentUnit = ' ') {}
   comment(text: string): this {
-    for (const l of text.split('\n')) this.out.push(l ? `${this.c} ${l}` : this.c);
+    for (const l of text.split(/\r?\n|\r/)) this.out.push(l ? `${this.c} ${l}` : this.c);
     return this;
   }
   blank(): this {
@@ -24,8 +24,9 @@ export class ConfigWriter {
   /** a config line; `U` lines get a `<c> verify: …` comment line above */
   line(text: string, v: Verify = 'A', why?: string, depth = 0): this {
     const pad = this.indentUnit.repeat(depth);
+    const safe = text.replace(/[\r\n\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/g, ' ');
     if (v === 'U') this.out.push(`${pad}${this.c} ${VERIFY_TAG} unverified syntax${why ? ` — ${why}` : ' (not checked against vendor documentation)'}`);
-    this.out.push(`${pad}${text}`);
+    this.out.push(`${pad}${safe}`);
     return this;
   }
   lines(texts: string[], v: Verify = 'A', why?: string, depth = 0): this {

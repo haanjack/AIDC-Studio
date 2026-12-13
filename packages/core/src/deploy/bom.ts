@@ -3,6 +3,7 @@ import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import type { BomLine, EquipmentInstance, Locale, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
 import { makeFormatters, mdTable } from '../docs/index.ts';
 import { itemStandardsFields } from '../docs/standardsBasis.ts';
+import { csvCell } from './csv.ts';
 import { deployStrings } from './strings.ts';
 
 export type BomGroup = 'racks' | 'switches' | 'cables' | 'transceivers' | 'trays' | 'busways' | 'tapoffs' | 'cooling' | 'pdus';
@@ -258,12 +259,6 @@ export function reconcileBom(bom: WaveBom, costBom: readonly BomLine[]): BomReco
   for (const r of rows) usdByScope[r.scope] = (usdByScope[r.scope] ?? 0) + r.costUSD;
   return { rows, usdByScope, costTotalUSD: costBom.reduce((s, l) => s + l.totalUSD, 0), qtyMismatches };
 }
-
-const csvCell = (v: string | number | undefined) => {
-  if (v === undefined) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export function waveBomCsv(bom: WaveBom): string {
   const header = ['wave', 'waveName', 'group', 'itemId', 'description', 'lengthBin', 'qty', 'unit', 'totalLengthM', 'source', 'standard', 'standardVersion', 'specStatus', 'implementationLevel', 'verification'];

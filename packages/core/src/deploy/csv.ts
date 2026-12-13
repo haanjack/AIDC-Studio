@@ -3,11 +3,18 @@
 // `toCsv` keeps the contract output ('\n' line ends, no BOM); files written for people use `csvFile`, which adds a
 // UTF-8 BOM so Excel opens Korean text correctly and uses CRLF line ends (RFC 4180 §2.1).
 
-function cell(v: unknown): string {
+const FORMULA_PREFIX_RE = /^[\t\r ]*[=+\-@]/;
+const NUMERIC_LITERAL_RE = /^-?\d+(?:\.\d+)?$/;
+
+export function csvCell(v: unknown): string {
   if (v === undefined || v === null) return '';
-  const s = typeof v === 'number' ? (Number.isFinite(v) ? String(v) : '') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (FORMULA_PREFIX_RE.test(s) && !NUMERIC_LITERAL_RE.test(s.trim())) s = `'${s}`;
   return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+
+const cell = csvCell;
 
 /**
  * Rows → CSV text (header line + one line per row, CRLF-free `\n` line ends, trailing newline).

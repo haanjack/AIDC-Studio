@@ -41,7 +41,8 @@ export const USD_ASSET_INFO: Record<string, UsdAssetInfo> = {
 
 /** True for catalog USD paths of AIDC-generated assets (the only USD files the exporter payloads). */
 export function isGeneratedUsdAssetPath(usd: string): boolean {
-  return /^usd\//.test(usd);
+  if (!/^usd\/[A-Za-z0-9._/-]+$/.test(usd)) return false;
+  return usd.split('/').every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
 }
 
 const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
@@ -50,8 +51,9 @@ const v3 = (t: Tuple3) => `(${t.map((n) => r4(n)).join(', ')})`;
 const ind = (n: number) => '    '.repeat(n);
 
 function joinAssetPath(root: string, rel: string): string {
-  const r = root.replace(/\\/g, '/').replace(/\/+$/, '');
-  return `${r}/${rel.replace(/^\/+/, '')}`;
+  const clean = (s: string) => s.replace(/[@\r\n\x00-\x1f\x7f]/g, '');
+  const r = clean(root).replace(/\\/g, '/').replace(/\/+$/, '');
+  return `${r}/${clean(rel).replace(/^\/+/, '')}`;
 }
 
 function cube(lines: string[], depth: number, name: string, center: Tuple3, size: Tuple3, color: Tuple3, opts: { opacity?: number; invisible?: boolean } = {}) {

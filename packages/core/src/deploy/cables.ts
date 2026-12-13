@@ -132,7 +132,7 @@ export function cableScheduleHtml(project: Project, rows: CableScheduleRow[], lo
   return htmlPage(S.cableTitle(project.name), parts.join('\n'), locale, { landscape: true, toc, subtitle: S.generated(generatedAt), footer: `${project.name} · ${S.generated(generatedAt)}` });
 }
 
-const dq = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const dq = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
 
 /** Front-panel `P12` / `P12/2` → Cumulus `swp12` / `swp12s1` (split-port naming per the Cumulus Linux 5.18 user guide). */
 export function nvuePortName(port: string, lanes = 1): string {

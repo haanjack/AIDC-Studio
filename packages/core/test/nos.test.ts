@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NOS_TARGETS, generateNosConfigs, type GeneratedFile, type NosTarget } from '../src/index.ts';
+import { NOS_TARGETS, csvCell, generateNosConfigs, isGeneratedUsdAssetPath, type GeneratedFile, type NosTarget } from '../src/index.ts';
+import { scheduleGanttSvg } from '../src/docs/svg/gantt.ts';
 import { nosFixture } from './nos-fixtures.ts';
 
 const fx = nosFixture();
@@ -138,5 +139,27 @@ describe('NOS configs — scope', () => {
     const files = generateNosConfigs(fx.project, fx.analysis, { blocks: [], loopbacks: [], asns: [], p2p: [], hosts: [], oob: [] }, 'sonic', { cableSchedule: fx.rows });
     expect(files.map((f) => f.path)).toEqual(['README.txt', 'switches.csv']);
     expect(files[0].content).toContain('The IP plan is empty');
+  });
+
+  it('neutralizes shell/CLI/SVG/USD/CSV injection payloads in generated deliverables', () => {
+    const poisonedRows = fx.rows.map((r, i) => (i === 0 ? { ...r, fromRack: 'R1"$(id)`echo`\nset evil', fromPort: 'R1"$(id):be0' } : r));
+    const cum = generateNosConfigs(fx.project, fx.analysis, fx.plan, 'cumulus-nvue', { cableSchedule: poisonedRows });
+    const leafFile = cum.find((f) => f.path.endsWith('.nvue.sh'))!.content;
+    expect(leafFile).not.toMatch(/description ".*"\$\(id\)/);
+    expect(leafFile).not.toContain('\nset evil');
+
+    expect(isGeneratedUsdAssetPath('usd/Generic/rack.usd')).toBe(true);
+    expect(isGeneratedUsdAssetPath('usd/../etc/passwd')).toBe(false);
+    expect(isGeneratedUsdAssetPath('usd/a@b\nc.usd')).toBe(false);
+
+    expect(csvCell('=cmd|"/c calc"!A0')).toMatch(/^"'=cmd/);
+    expect(csvCell(-42)).toBe('-42');
+
+    const gantt = scheduleGanttSvg({
+      ...fx.analysis.schedule,
+      milestones: [{ id: 'm1', name: 'Wave </title><script>alert(1)</script>', date: '2026-06-01' }],
+    });
+    expect(gantt).not.toContain('<script>');
+    expect(gantt).toContain('&lt;script&gt;');
   });
 });

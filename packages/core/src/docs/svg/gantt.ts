@@ -3,7 +3,7 @@
 // outlined in ink, milestones as diamonds on their own labelled rows, month / quarter axis. Every bar has a <title>
 // hover with dates and duration; the same data is tabulated in chapter 10.
 import type { Locale, ScheduleAnalysis, ScheduleTask } from '../../model/types.ts';
-import { BAND, INK, INK2, RULE, SERIES, box, c, fit, legendItem, line, svgRoot, text } from './common.ts';
+import { BAND, INK, INK2, RULE, SERIES, box, c, fit, legendItem, line, svgRoot, text, xml } from './common.ts';
 
 export const GANTT_PHASES: ScheduleTask['phase'][] = ['procurement', 'site', 'power', 'cooling', 'it', 'network', 'commissioning', 'handover'];
 
@@ -106,7 +106,7 @@ export function scheduleGanttSvg(schedule: ScheduleAnalysis, opts: GanttSvgOptio
       const cy = y + ROW / 2;
       body.push(text(M + 12, y + 11.5, fit(`${m.name} (${isoOfDay(day(m.date))})`, 9.5, LABEL_W - 20), { size: 9.5, fill: INK2 }));
       body.push(line(X0, cy, x, cy, RULE, 0.5, '2 2'));
-      body.push(`<path d="M${c(x)} ${c(cy - 6)} L${c(x + 6)} ${c(cy)} L${c(x)} ${c(cy + 6)} L${c(x - 6)} ${c(cy)} Z" fill="${INK2}" stroke="${INK}" stroke-width="0.8"><title>${m.name} · ${m.date}</title></path>`);
+      body.push(`<path d="M${c(x)} ${c(cy - 6)} L${c(x + 6)} ${c(cy)} L${c(x)} ${c(cy + 6)} L${c(x - 6)} ${c(cy)} Z" fill="${INK2}" stroke="${INK}" stroke-width="0.8"><title>${xml(m.name)} · ${xml(m.date)}</title></path>`);
       y += ROW;
     }
   }

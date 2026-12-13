@@ -403,7 +403,7 @@ export function drawRowSchematics(ctx: SheetContext, hall: Hall, meta: SheetMeta
       const isCdu = it.category === 'cdu';
       const fill = isCdu ? '#9fbfc4' : it.fill;
       const stroke = isCdu ? '#2f6f78' : INK;
-      const attrs = `data-slot="${i}" data-eq="${esc(it.id)}" data-role="${esc(it.role)}"${s.positionTag ? ` data-pos="${s.positionTag}"` : ''}${it.liquid ? ' data-lc="1"' : ''}`;
+      const attrs = `data-slot="${i}" data-eq="${esc(it.id)}" data-role="${esc(it.role)}"${s.positionTag ? ` data-pos="${esc(s.positionTag)}"` : ''}${it.liquid ? ' data-lc="1"' : ''}`;
       g.push(rect(a, ly + (isCdu ? 1 : 0), w, cellH - (isCdu ? 2 : 0), { fill, stroke, sw: isCdu ? PAPER_LW.medium : PAPER_LW.thin, extra: attrs }));
       const size = Math.min(2.2, (w - 0.6) / Math.max(0.1, textWidth(it.role, 1)));
       if (size >= 1.8) g.push(text((a + b) / 2, ly + (s.positionTag && w >= 9 ? 4.2 : cellH / 2), it.role, { size, anchor: 'middle', baseline: 'central', fill: INK, weight: 700 }));

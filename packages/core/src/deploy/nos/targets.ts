@@ -30,7 +30,10 @@ const hosts = (sw: NosSwitch) => sw.interfaces.filter((i) => i.kind === 'host');
 const fabricPorts = (sw: NosSwitch) => sw.interfaces.filter((i) => i.kind !== 'host');
 const breakoutPorts = (sw: NosSwitch) => [...new Map(sw.interfaces.filter((i) => i.lanes > 1).map((i) => [i.port, i.lanes])).entries()];
 const maxPaths = (sw: NosSwitch) => Math.min(128, Math.max(8, fabricPorts(sw).filter((i) => i.kind === 'uplink').length || fabricPorts(sw).length));
-const desc = (i: NosInterface) => `${i.peer}${i.peerPort ? `:${i.peerPort}` : ''}`;
+const sanitizeCliText = (s: string) => s.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ').trim();
+const shellSingleQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+const junosQuote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const desc = (i: NosInterface) => sanitizeCliText(`${i.peer}${i.peerPort ? `:${i.peerPort}` : ''}`);
 const laneSpeed = (sw: NosSwitch, i: NosInterface) => i.speedGbps ?? Math.round((sw.device.portGbps ?? 400) / i.lanes);
 
 // ───────────────────────────── SONiC (community) ─────────────────────────────
@@ -139,7 +142,7 @@ export function renderCumulus(sw: NosSwitch, _m: NosModel, projectName: string):
   for (const [p, lanes] of breakoutPorts(sw)) w.line(`nv set interface swp${p} link breakout ${lanes}x`, 'A');
   for (const i of sw.interfaces.filter((x) => x.lanes > 1)) w.line(`nv set interface ${nvueName(i)} link speed ${laneSpeed(sw, i)}G`, 'A');
   // integration v2 2차: peer description on every port (as SONiC / EOS / NX-OS / OS10 / Junos) so the NVUE file names its cabling
-  for (const i of sw.interfaces) w.line(`nv set interface ${nvueName(i)} description "${desc(i)}"`, 'U', 'NVUE interface description syntax not checked against the documentation');
+  for (const i of sw.interfaces) w.line(`nv set interface ${nvueName(i)} description ${shellSingleQuote(desc(i))}`, 'U', 'NVUE interface description syntax not checked against the documentation');
   for (const i of sw.interfaces) w.line(`nv set interface ${nvueName(i)} link mtu ${ROCE.mtu}`, 'A');
   for (const i of hosts(sw)) {
     if (i.ip) w.line(`nv set interface ${nvueName(i)} ip address ${i.ip}`, 'A');
@@ -378,7 +381,7 @@ export function renderJunos(sw: NosSwitch, _m: NosModel, projectName: string): G
   }
   for (const i of sw.interfaces) {
     s.line(`set interfaces ${junosName(i)} mtu ${ROCE.mtu}`, 'A');
-    s.line(`set interfaces ${junosName(i)} description "${desc(i)}"`, 'U', 'description statement not checked against the documentation');
+    s.line(`set interfaces ${junosName(i)} description ${junosQuote(desc(i))}`, 'U', 'description statement not checked against the documentation');
     if (i.kind === 'host' && i.ip) s.line(`set interfaces ${junosName(i)} unit 0 family inet address ${i.ip}`, 'A');
     else if (i.kind === 'host' && i.vlan !== undefined) s.line(`set interfaces ${junosName(i)} unit 0 family ethernet-switching vlan members ${i.vlan}`, 'A');
   }

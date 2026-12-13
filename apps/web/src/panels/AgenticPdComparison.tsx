@@ -37,7 +37,9 @@ export function AgenticPdComparison({ rows, rack, allocatedGpus }: {
     <h3>{row.model} · {t('workload.agenticPd.title')}</h3>
     <p className="hint">
       {row.accelerator} · {row.framework} · {row.precision?.toUpperCase()} · {row.measuredAt} ·{' '}
-      <a href={row.sourceUrl} target="_blank" rel="noreferrer">{t('workload.agenticPd.run')}</a>
+      {/^https?:\/\//i.test(row.sourceUrl ?? '')
+        ? <a href={row.sourceUrl} target="_blank" rel="noreferrer">{t('workload.agenticPd.run')}</a>
+        : <span>{t('workload.agenticPd.run')}</span>}
     </p>
     <div className="fields-3">
       <NumberField label={t('workload.agenticPd.budget')} value={budget} min={1} step={1} validate={Number.isSafeInteger} onChange={setBudget}/>

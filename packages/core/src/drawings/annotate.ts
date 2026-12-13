@@ -537,7 +537,8 @@ export function rowLetter(rowId: string): string {
   if (/^[a-z]{1,2}$/i.test(last)) return last.toUpperCase();
   const m = /([a-z]{1,2})\d*$/i.exec(rowId);
   if (m) return m[1].toUpperCase();
-  return last.slice(-2).toUpperCase() || 'R';
+  const fallback = last.replace(/[^A-Za-z0-9]/g, '').slice(-2).toUpperCase();
+  return fallback || 'R';
 }
 
 /**

@@ -98,6 +98,7 @@ export function lldpSh(): string {
 }
 
 export function countersSh(m: TestKitModel): string {
+  const safeNics = m.nicNames.map((n) => n.replace(/[^A-Za-z0-9._:/-]/g, '')).filter(Boolean);
   return j([
     '#!/usr/bin/env bash',
     '# 10-links: NIC counters before / after a soak (ethtool -S) and optics / eye (mlxlink) → logs/links/<phase>/<host>-<nic>.txt',
@@ -105,7 +106,7 @@ export function countersSh(m: TestKitModel): string {
     'source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"',
     'PHASE="${PHASE:-before}"',
     'OUT="${LOG_DIR}/links/${PHASE}"; mkdir -p "${OUT}"',
-    `NICS="\${NICS:-${m.nicNames.join(' ')}}"`,
+    `NICS="\${NICS:-${safeNics.join(' ')}}"`,
     'for h in $(hosts_of all); do',
     '  for nic in ${NICS}; do',
     '    # kernel mlx5 counters [V names]: rx_crc_errors_phy rx_symbol_err_phy link_down_events_phy rx_discards_phy rx_prio3_pause_duration',

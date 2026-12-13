@@ -2,6 +2,7 @@ import { findCatalogItem } from '../catalog/catalog.ts';
 import type { CatalogItem, EquipmentInstance, Locale, NetworkRackLoad, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
 import { makeFormatters, mdTable } from '../docs/index.ts';
 import { RACK_CATS, waveOf } from './bom.ts';
+import { csvCell } from './csv.ts';
 import { deployStrings } from './strings.ts';
 import { orderRackSwitches, rackSlotMap, type RackSlot } from '../layout/rackContents.ts';
 import { buildRackContents } from './rackElevationsData.ts';
@@ -157,12 +158,6 @@ export function buildRackPlan(project: Project, analysis: ProjectAnalysis | null
   rows.sort((a, b) => a.hall.localeCompare(b.hall) || a.row.localeCompare(b.row) || a.position - b.position || a.tag.localeCompare(b.tag));
   return { rows, umaps: [...umaps.values()].sort((a, b) => b.rackIds.length - a.rackIds.length || a.key.localeCompare(b.key)) };
 }
-
-const csvCell = (v: string | number | undefined) => {
-  if (v === undefined) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export function rackPlanCsv(plan: RackPlan): string {
   const header = ['hall', 'row', 'position', 'tag', 'type', 'catalogId', 'category', 'wave', 'kW', 'weightKg', 'pod', 'networkRole', 'x', 'y', 'rotationDeg'];

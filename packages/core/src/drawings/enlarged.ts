@@ -358,7 +358,7 @@ function matchLines(part: PlanPart, vp: ReturnType<typeof fitViewport>['viewport
       if (free) pos = free;
       culler.reserve(textBox(pos[0], pos[1], label, 2.4, 'middle', 'central', rot));
     }
-    out.push(text(pos[0], pos[1], label, { size: 2.4, anchor: 'middle', baseline: 'central', weight: 700, fill: CALLOUT_INK, rotate: rot || undefined }).replace('<text ', `<text data-match-line="${part.numbers[k] ?? ''}" `));
+    out.push(text(pos[0], pos[1], label, { size: 2.4, anchor: 'middle', baseline: 'central', weight: 700, fill: CALLOUT_INK, rotate: rot || undefined }).replace('<text ', `<text data-match-line="${esc(part.numbers[k] ?? '')}" `));
   };
   if (part.index > 0) edge(part.windows[part.index - 1], part.index - 1);
   if (part.index < part.windows.length - 1) edge(part.windows[part.index + 1], part.index + 1);
