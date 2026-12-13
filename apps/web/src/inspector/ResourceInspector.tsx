@@ -1,5 +1,6 @@
 import {useInspectorWidth} from './useInspectorWidth.ts';
 import {useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
+import {useShallow} from 'zustand/react/shallow';
 import {assessObservation,catalogImage,type InfrastructureObservation} from '@aidc/core';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
@@ -14,13 +15,26 @@ import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {resourceDetail,latestResourceObservations} from './resourceData.ts';
 
 export function ResourceInspector(){
- const s=useApp(),id=s.selection.length===1?s.selection[0]:undefined;
+ const {projectId,id}=useApp(useShallow(s=>({projectId:s.project.id,id:s.selection.length===1?s.selection[0]:undefined})));
  // Keying resets the selected internal device and tab when another rack/project is selected.
- return id?<ResourceInspectorBody key={`${s.project.id}:${id}`} equipmentId={id}/>:null;
+ return id?<ResourceInspectorBody key={`${projectId}:${id}`} equipmentId={id}/>:null;
 }
 export function ResourceInspectorBody({equipmentId,initialTab='spec',initialUnit}:{equipmentId:string;initialTab?:string;initialUnit?:number}){
  const resize=useInspectorWidth();
- const s=useApp(),readOnly=useReadOnly(),{t,num,date}=useI18n(),[tab,setTab]=useState(initialTab),[collapsed,setCollapsed]=useState(false);
+ const s=useApp(useShallow(st=>({
+  project:st.project,
+  analysis:st.analysis,
+  serverOnline:st.serverOnline,
+  thermalResult:st.thermal.result,
+  powerScenario:st.powerScenario,
+  view2dSplit:st.view2d.split,
+  closeAnalysis3D:st.closeAnalysis3D,
+  setPage:st.setPage,
+  select:st.select,
+  openAnalysis3D:st.openAnalysis3D,
+  setEditMode:st.setEditMode,
+  setOverlays:st.setOverlays,
+ }))),readOnly=useReadOnly(),{t,num,date}=useI18n(),[tab,setTab]=useState(initialTab),[collapsed,setCollapsed]=useState(false);
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
  const importFile=useRef<HTMLInputElement>(null),[importError,setImportError]=useState(false);
@@ -40,7 +54,7 @@ export function ResourceInspectorBody({equipmentId,initialTab='spec',initialUnit
  const gpus=nodeSpec?nodeSpec.gpu?.count:(perNode?(item.compute?.gpusPerNode??(item.compute?.gpus??0)/Math.max(1,nodeCount)):compute?.gpus);
  const cpuCount=nodeSpec?.cpu.count??(perNode?(item.compute?.cpus??0)/Math.max(1,nodeCount):compute?.cpus);
  const rackPower=(activeScenario??normal)?.racks?.find(r=>r.id===e.id);
- const thermal=s.thermal.result?.options.hallId===e.hallId?s.thermal.result.metrics:null;
+ const thermal=s.thermalResult?.options.hallId===e.hallId?s.thermalResult.metrics:null;
  const heat=thermal?.racks.find(r=>r.id===e.id),cooler=thermal?.coolers.find(c=>c.id===e.id);
  const referenceImage=slot?(deviceItem?catalogImage(deviceItem):undefined):catalogImage(item);
  const readings=latestResourceObservations(observations,'equipment:'+e.id);
@@ -50,7 +64,7 @@ export function ResourceInspectorBody({equipmentId,initialTab='spec',initialUnit
  return <aside ref={resize.panelRef} className="resource-inspector" data-analysis-selection aria-label={t('inspector.title')} onKeyDown={event=>{if(['Delete','Backspace'].includes(event.key)||(!event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key.toLowerCase()==='r')){event.preventDefault();event.stopPropagation();return;}if(event.key==='Escape'){event.preventDefault();event.stopPropagation();s.select(null);}}} data-collapsed={collapsed||undefined}>
   <div className="resource-inspector-resize" role="separator" aria-orientation="vertical" aria-label={t('inspector.resize')} aria-valuenow={resize.width} aria-valuemin={280} aria-valuemax={640} tabIndex={0} onPointerDown={resize.down} onPointerMove={resize.move} onPointerUp={resize.up} onPointerCancel={resize.up} onLostPointerCapture={resize.up} onKeyDown={resize.key} onDoubleClick={resize.reset}/>
   <header className="resource-inspector-head"><div><span className="resource-inspector-kicker">{t('inspector.title')}</span><h2>{e.tag}</h2></div><button className="btn ghost sm" aria-label={t(collapsed?'inspector.expand':'inspector.collapse')} aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{collapsed?'＋':'−'}</button><button className="btn ghost sm" aria-label={t('inspector.close')} onClick={()=>s.select(null)}>✕</button></header>
-  {!collapsed&&<div className="resource-inspector-columns"><div className="resource-inspector-identity"><p>{item.name}</p><div className="row wrap"><span>{s.project.halls.find(h=>h.id===e.hallId)?.name}</span><button className="btn ghost sm" onClick={() => s.openAnalysis3D({ split: s.view2d.split, focus: { equipmentId: e.id, view: 'front' } })}>{t('inspector.focus')}</button></div>
+  {!collapsed&&<div className="resource-inspector-columns"><div className="resource-inspector-identity"><p>{item.name}</p><div className="row wrap"><span>{s.project.halls.find(h=>h.id===e.hallId)?.name}</span><button className="btn ghost sm" onClick={() => s.openAnalysis3D({ split: s.view2dSplit, focus: { equipmentId: e.id, view: 'front' } })}>{t('inspector.focus')}</button></div>
    {!!d.slots.length&&d.layout&&map&&<details className="inspector-structure"><summary>{t('inspector.structure')} · {d.slots.length}</summary><RackDeviceTree key={e.id} rackId={e.id} tag={e.tag} slots={d.slots} unit={map.unit} selected={slot} layout={d.layout} item={item} onSelect={unit=>{const device=d.layout?.devices.find(d=>d.slot.uStart===unit);deviceFocus.choose(s.project.id,e.id,device?.key);if(device)s.setEditMode(false);useCableFocus.getState().focus(s.project.id,'');}}/></details>}
    {slot&&<p className="hint">{slot.model} · {t(`catalog.source.${slot.source}`)}</p>}
   </div>

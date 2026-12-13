@@ -1,4 +1,5 @@
 // View controls for the 2D workspace and the explicitly opened 3D analysis window.
+import { useShallow } from 'zustand/react/shallow';
 import {LAYER_PRESETS,activeLayerPreset,type LayerPreset} from '../viewer/layerPresets.ts';
 import { WalkTools } from './WalkTools.tsx';
 import { useApp, type CameraPreset } from '../store/appStore.ts';
@@ -23,30 +24,49 @@ const COLOR_MODES: { value: ColorMode; label: string }[] = [
 ];
 
 export function ViewportToolbar({ analysis = false, layersOpen = false, onLayersToggle, thermalAvailable=false, airflowAvailable=false, onOpenThermal }: { analysis?: boolean; layersOpen?: boolean; onLayersToggle?: () => void; thermalAvailable?: boolean; airflowAvailable?: boolean; onOpenThermal?: () => void }) {
-  const s = useApp();
+  const s = useApp(useShallow((st) => {
+    const focusId = !st.previewProject && st.selection.length === 1 ? st.selection[0] : undefined;
+    const focused = focusId ? st.project.equipment.find((e) => e.id === focusId) : undefined;
+    const canViewRear = !!focused && !!findCatalogItem(focused.catalogId)?.category.endsWith('-rack');
+    return {
+      overlays: st.overlays,
+      colorMode: st.colorMode,
+      editMode: st.editMode,
+      cameraPreset: st.cameraPreset,
+      cameraMode: st.cameraMode,
+      hasPreview: !!st.previewProject,
+      viewerApi: st.viewerApi,
+      view2dMode: st.view2d.mode,
+      toggleSplit: st.view2d.toggleSplit,
+      focusId,
+      canViewRear,
+      setOverlays: st.setOverlays,
+      setCamera: st.setCamera,
+      setCameraMode: st.setCameraMode,
+      setEditMode: st.setEditMode,
+      setColorMode: st.setColorMode,
+      setThermalOverlay: st.setThermalOverlay,
+    };
+  }));
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
-  const { overlays, colorMode, editMode, cameraPreset } = s;
-  const v = s.view2d;
+  const { overlays, colorMode, editMode, cameraPreset, focusId, canViewRear } = s;
   const splitLabel = t('shell.analysis.splitOpen');
-  const focusId = !s.previewProject && s.selection.length === 1 ? s.selection[0] : undefined;
-  const focused = focusId ? s.project.equipment.find(e => e.id === focusId) : undefined;
-  const canViewRear = focused && findCatalogItem(focused.catalogId)?.category.endsWith('-rack');
 
   const overlayBtn = (key: 'containment' | 'ceiling' | 'labels' | 'trays' | 'cables' | 'airflow' | 'equipmentLeds', label: string, available=true) => (
     <button data-overlay={key} disabled={!available} aria-pressed={available&&!!overlays[key]} className={`btn sm ${available&&overlays[key] ? 'active' : ''}`} onClick={() => s.setOverlays({ [key]: !overlays[key] })}>{label}</button>
   );
 
   return (
-    <div className="viewport-toolbar" data-mode={analysis ? '3d' : v.mode}>
+    <div className="viewport-toolbar" data-mode={analysis ? '3d' : s.view2dMode}>
       {!analysis && <View2DModePicker />}
-      {!analysis && <button className="btn sm" data-viewport-split aria-pressed={false} onClick={() => v.toggleSplit()} title={`${splitLabel} (${shortcutLabel('viewport.split', bindings)})`}>⧉ {splitLabel}</button>}
+      {!analysis && <button className="btn sm" data-viewport-split aria-pressed={false} onClick={() => s.toggleSplit()} title={`${splitLabel} (${shortcutLabel('viewport.split', bindings)})`}>⧉ {splitLabel}</button>}
       {analysis && (
         <>
           <label className="row" style={{gap:6}}><Icon name="camera" size={14}/><Select ariaLabel={t('shell.view.camera')} value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} /></label>
           <button
-            disabled={!!s.previewProject}
+            disabled={s.hasPreview}
             className={`btn sm ${s.cameraMode === 'fly' ? 'active' : ''}`}
             data-fly-toggle
             onClick={() => s.setCameraMode(s.cameraMode === 'fly' ? 'orbit' : 'fly')}
@@ -54,11 +74,11 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
           >
             {s.cameraMode === 'fly' ? t('shell.viewport.flying') : t('shell.viewport.fly')}
           </button>
-          {!s.previewProject && s.cameraMode === 'fly' && <WalkTools />}
+          {!s.hasPreview && s.cameraMode === 'fly' && <WalkTools />}
           <button className={`btn sm ${layersOpen?'active':''}`} data-layers-toggle aria-expanded={layersOpen} aria-controls="analysis-layers" onClick={onLayersToggle}>{t('shell.view.layers')}</button>
           {focusId && <button className="btn sm" data-analysis-focus disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId)}>{t('shell.analysis.focus')}</button>}
           {focusId && canViewRear && <button className="btn sm" data-analysis-rack-rear disabled={!s.viewerApi} onClick={() => s.viewerApi?.focusEquipment(focusId, 'rear')}>{t('shell.analysis.rackRear')}</button>}
-          <button className={`btn sm ${editMode ? 'active' : ''}`} aria-pressed={editMode} disabled={readOnly || !!s.previewProject} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>
+          <button className={`btn sm ${editMode ? 'active' : ''}`} aria-pressed={editMode} disabled={readOnly || s.hasPreview} onClick={() => s.setEditMode(!editMode)} title={t('shell.viewport.editTitle', { rotate: shortcutLabel('rotate', bindings) })}><Icon name="move" size={13} />{t('shell.viewport.edit')}</button>
           <div id="analysis-layers" className="layer-controls" hidden={!layersOpen}>
             <details className="layer-display-settings"><summary>{t('shell.layers.display')}</summary><div className="layer-selectors">
               <label>{t('shell.view.color')}<Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></label>

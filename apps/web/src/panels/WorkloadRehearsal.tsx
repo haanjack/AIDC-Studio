@@ -112,8 +112,16 @@ export function WorkloadRehearsal({ project, analysis, workload, current }: {
       set(Math.max(minimum, Math.round(v)));
     }} /></label>;
   const throughput = (row: PlacementTrial) => row.servedRequestsPerSec === undefined ? '—' : num(row.servedRequestsPerSec, 1);
-  const byRack = new Map(scopes.racks.map(rack => [rack.id, rack]));
-  const rackLoads = trial?.byRack.filter(rack => byRack.get(rack.id)?.hallId === hall?.id) ?? [];
+  const byRack = useMemo(() => new Map(scopes.racks.map(rack => [rack.id, rack])), [scopes.racks]);
+  const rackLoads = useMemo(
+    () => trial?.byRack.filter(rack => byRack.get(rack.id)?.hallId === hall?.id) ?? [],
+    [trial, byRack, hall?.id],
+  );
+  const markedRackIds = useMemo(() => rackLoads.map(rack => rack.id), [rackLoads]);
+  const comparisonFrame = useMemo(
+    () => hall ? { width: hall.width, depth: hall.depth, height: 3, turned: hall.depth > hall.width * 1.3 } : undefined,
+    [hall?.width, hall?.depth],
+  );
   const rackId = rackLoads.find(rack => rack.id === chosenRack)?.id ?? rackLoads[0]?.id;
   const offlineIds = scenario === 'maintenance' ? result?.maintenanceExcludedRackIds : result?.baselineExcludedRackIds;
 
@@ -173,8 +181,8 @@ export function WorkloadRehearsal({ project, analysis, workload, current }: {
           </div>
           <span className="hint">{t('workload.rehearsal.legend')}</span>
         </div>
-        <ComparisonPlan view={hallView} frame={{ width: hall.width, depth: hall.depth, height: 3, turned: hall.depth > hall.width * 1.3 }}
-          mode={mode} label={t('workload.rehearsal.map')} marked={rackLoads.map(rack => rack.id)} offlineIds={offlineIds} />
+        {comparisonFrame && <ComparisonPlan view={hallView} frame={comparisonFrame}
+          mode={mode} label={t('workload.rehearsal.map')} marked={markedRackIds} offlineIds={offlineIds} />}
         <div className="rehearsal-hosts">
           {rackId && <label>{t('workload.rehearsal.assignedRack')}
             <select value={rackId} onChange={e => setChosenRack(e.target.value)}>{rackLoads.map(rack =>

@@ -66,23 +66,27 @@ export function OneLineDiagram({ oneLine, onNodeClick, nodeStates }: { oneLine: 
       row.forEach((n, i) => posX.set(n.id, i * (NODE_W + GAP)));
       maxW = Math.max(maxW, row.length * (NODE_W + GAP));
     });
-    // center each layer
-    layers.forEach((row) => {
+    // center each layer & precompute posY + byId map once per layout
+    const posY = new Map<string, number>();
+    const byId = new Map<string, OneLineNode>();
+    layers.forEach((row, li) => {
       const w = row.length * (NODE_W + GAP);
       const off = (maxW - w) / 2;
-      row.forEach((n) => posX.set(n.id, (posX.get(n.id) ?? 0) + off));
+      const y = li * ROW_H + 6;
+      row.forEach((n) => {
+        posX.set(n.id, (posX.get(n.id) ?? 0) + off);
+        posY.set(n.id, y);
+        byId.set(n.id, n);
+      });
     });
-    return { layers, posX, NODE_W, ROW_H, width: Math.max(maxW, 400), height: layers.length * ROW_H + 10 };
+    const hasPaths = nodes.some((n) => !!n.path);
+    return { layers, posX, posY, byId, hasPaths, NODE_W, ROW_H, width: Math.max(maxW, 400), height: layers.length * ROW_H + 10 };
   }, [oneLine]);
 
   // A / B match the 3D power overlay (series 1 / 3); C reserve = series 7
   const pathColor = (p?: string) => (p === 'A' ? SERIES[0] : p === 'B' ? SERIES[2] : p === 'C' ? SERIES[6] : 'var(--axis)');
-  const nodeY = (id: string) => {
-    const li = layout.layers.findIndex((row) => row.some((n) => n.id === id));
-    return li * layout.ROW_H + 6;
-  };
-  const byId = new Map(oneLine.nodes.map((n) => [n.id, n]));
-  const hasPaths = oneLine.nodes.some((n) => n.path);
+  const nodeY = (id: string) => layout.posY.get(id) ?? -layout.ROW_H + 6;
+  const { byId, hasPaths } = layout;
 
   return (
     <div>

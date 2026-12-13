@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { inletValues, rackPowerValues } from '../app/derived.ts';
 import { ResourceInspector } from '../inspector/ResourceInspector.tsx';
 import { useApp } from '../store/appStore.ts';
@@ -18,7 +19,20 @@ import { openSimulation } from '../app/simulationNav.ts';
 import { useSettings } from '../app/settings.ts';
 
 export function AnalysisWindow() {
-  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D, libraryVersion, view2d, toast } = useApp();
+  const { project, hallId, colorMode, overlays, thermal, previewProject, viewerApi, closeAnalysis3D, libraryVersion, view2dSplit, toggleSplit, toast } = useApp(useShallow((s) => ({
+    project: s.project,
+    hallId: s.hallId,
+    colorMode: s.colorMode,
+    overlays: s.overlays,
+    thermal: s.thermal,
+    previewProject: s.previewProject,
+    viewerApi: s.viewerApi,
+    closeAnalysis3D: s.closeAnalysis3D,
+    libraryVersion: s.libraryVersion,
+    view2dSplit: s.view2d.split,
+    toggleSplit: s.view2d.toggleSplit,
+    toast: s.toast,
+  })));
   const t = useT();
   const experiments = useThermalExperiments();
   const session = experiments.session;
@@ -38,8 +52,11 @@ export function AnalysisWindow() {
   const nativePreparing = useNativeView(s => s.preparing);
   const numerical: NativeFieldSource | undefined = selected?.result ? { inputs: selected.inputs, result: selected.result, caseKind: selected.kind }
     : thermal.status === 'done' && thermal.completed?.result === thermal.result && thermal.result?.options.hallId === hallId ? { ...thermal.completed, caseKind: 'current' } : undefined;
-  const nativeContext = useMemo(() => nativeSceneContext(selected?.inputs.project ?? project, hallId, selected?.sha256 ?? (numerical ? thermal.jobId ?? '' : ''), libraryVersion), [project, hallId, selected?.sha256, numerical?.result, thermal.jobId, libraryVersion]);
-  const experimentAnalysis = useMemo(() => selected ? withCatalog(resolveCatalog(selected.inputs.project, selected.inputs.library), () => analyzeProject(selected.inputs.project)) : undefined, [selected?.inputs]);
+  const nativeContext = useMemo(
+    () => (advanced ? nativeSceneContext(selected?.inputs.project ?? project, hallId, selected?.sha256 ?? (numerical ? thermal.jobId ?? '' : ''), libraryVersion) : ''),
+    [advanced, project, hallId, selected?.inputs.project, selected?.sha256, numerical, thermal.jobId, libraryVersion],
+  );
+  const experimentAnalysis = useMemo(() => selected ? withCatalog(resolveCatalog(selected.inputs.project, selected.inputs.library), () => analyzeProject(selected.inputs.project, undefined, { skipPlacement: true })) : undefined, [selected?.inputs]);
   const hall = project.halls.find((item) => item.id === hallId);
   const field = useMemo(() => result?.options.hallId === hallId ? { ...result, provenance: 'solver' as const } : null, [result, hallId]);
   const rack = useMemo(() => {
@@ -154,7 +171,7 @@ export function AnalysisWindow() {
             <h2 id="analysis-window-title">{t('shell.analysis.open')}</h2>
             {project.halls.length < 2 || previewProject ? <span>{hall?.name}</span> : <select aria-label={t('shell.analysis.hall')} value={hallId} onChange={event => {
               useApp.getState().setHall(event.target.value);
-              useApp.getState().view2d.set({ split: view2d.split });
+              useApp.getState().view2d.set({ split: view2dSplit });
             }}>{project.halls.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
             {previewProject && <span>{t('layout.review.ready')}</span>}
           </div>
@@ -163,7 +180,7 @@ export function AnalysisWindow() {
               <option value="">{t('experiments.current')}</option>
               {session.cases.filter(c => c.status === 'done').map(c => <option key={c.kind} value={c.kind}>{t(`experiments.kind.${c.kind}`)}</option>)}
             </select>}
-            <button className="btn sm" data-viewport-split aria-pressed={view2d.split} onClick={() => view2d.toggleSplit()}>⧉ {t('shell.analysis.split')}</button>
+            <button className="btn sm" data-viewport-split aria-pressed={view2dSplit} onClick={() => toggleSplit()}>⧉ {t('shell.analysis.split')}</button>
             {document.fullscreenEnabled && <button className="btn sm" data-analysis-fullscreen aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{t(fullscreen ? 'shell.analysis.exitFullscreen' : 'shell.analysis.fullscreen')}</button>}
             <details ref={exportMenu} className="analysis-menu">
               <summary className="btn sm" aria-label={t('shell.analysis.more')} title={t('shell.analysis.more')}>⋯</summary>

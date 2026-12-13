@@ -4,48 +4,90 @@ import {useT} from '../i18n/index.ts';
 import {sampleColormap} from '../viewer/colormap.ts';
 
 type Image = {width:number;height:number;cells:(x:number,y:number)=>number};
-function interpolateAir(image: Image, values: Float32Array, solid: Uint8Array | undefined, x: number, y: number) {
- const left=Math.floor(x),bottom=Math.floor(y);
- let sum=0,totalWeight=0;
- for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
-  const cx=left+dx,cy=bottom+dy;
-  if(cx<0||cy<0||cx>=image.width||cy>=image.height)continue;
-  const index=image.cells(cx,cy);
-  const value=values[index];
-  if(solid?.[index]||!Number.isFinite(value))continue;
-  const weight=(1-Math.abs(x-cx))*(1-Math.abs(y-cy));
-  sum+=value*weight;
-  totalWeight+=weight;
+const LUT_SIZE = 256;
+const COLORMAP_LUT = (() => {
+ const lut = new Uint8ClampedArray(LUT_SIZE * 3);
+ const rgb: [number, number, number, number] = [0, 0, 0, 1];
+ for (let i = 0; i < LUT_SIZE; i++) {
+  sampleColormap(i / (LUT_SIZE - 1), rgb);
+  lut[i * 3] = Math.round(rgb[0] * 255);
+  lut[i * 3 + 1] = Math.round(rgb[1] * 255);
+  lut[i * 3 + 2] = Math.round(rgb[2] * 255);
  }
- return totalWeight>0?sum/totalWeight:NaN;
-}
+ return lut;
+})();
 
 function SliceImage({image,values,solid,range,label,unit,line,maxHeight,onPick,raw}:{
  image:Image;values:Float32Array;solid?:Uint8Array;range:[number,number];label:string;unit:string;
  line?:{axis:'x'|'y';fraction:number};maxHeight:number;onPick?:(x:number,y:number)=>void;raw:boolean;
 }){
  const ref=useRef<HTMLCanvasElement>(null);
- const scale=raw?1:Math.min(8,Math.max(1,Math.ceil(1400/Math.max(image.width,image.height))));
+ const scale=raw?1:Math.min(6,Math.max(1,Math.ceil(700/Math.max(image.width,image.height))));
  const width=image.width*scale,height=image.height*scale;
  useEffect(()=>{
   const ctx=ref.current?.getContext('2d');
   if(!ctx)return;
+  const imgW=image.width,imgH=image.height;
+  // Extract the 2D slice into flat arrays once so pixel resampling does zero closure or 3D index work.
+  const sliceVals=new Float32Array(imgW*imgH);
+  const sliceValid=new Uint8Array(imgW*imgH);
+  for(let cy=0;cy<imgH;cy++){
+   const rowOff=cy*imgW;
+   for(let cx=0;cx<imgW;cx++){
+    const idx=image.cells(cx,cy);
+    const v=values[idx];
+    if(!solid?.[idx]&&Number.isFinite(v)){
+     sliceVals[rowOff+cx]=v;
+     sliceValid[rowOff+cx]=1;
+    }
+   }
+  }
   const frame=ctx.createImageData(width,height);
-  const rgb:[number,number,number,number]=[0,0,0,1];
-  const span=Math.max(.01,range[1]-range[0]);
-  for(let row=0;row<height;row++)for(let col=0;col<width;col++){
-   const x=(col+.5)/scale,y=(height-row-.5)/scale;
-   const index=image.cells(Math.floor(x),Math.floor(y));
-   const offset=4*(row*width+col);
-   if(solid?.[index]||!Number.isFinite(values[index])){
-    frame.data.set([38,48,58,255],offset);
-   }else{
-    const value=raw?values[index]:interpolateAir(image,values,solid,x-.5,y-.5);
-    sampleColormap((value-range[0])/span,rgb);
-    frame.data[offset]=rgb[0]*255;
-    frame.data[offset+1]=rgb[1]*255;
-    frame.data[offset+2]=rgb[2]*255;
-    frame.data[offset+3]=255;
+  const data=frame.data;
+  const minV=range[0],invSpan=(LUT_SIZE-1)/Math.max(.01,range[1]-range[0]);
+  const invScale=1/scale;
+  for(let row=0;row<height;row++){
+   const y=(height-row-.5)*invScale;
+   const iy=Math.min(imgH-1,Math.max(0,Math.floor(y)));
+   const iyRow=iy*imgW;
+   const fy=y-.5;
+   const y0=Math.floor(fy),y1=y0+1;
+   const wy1=fy-y0,wy0=1-wy1;
+   const y0Ok=y0>=0&&y0<imgH,y1Ok=y1>=0&&y1<imgH;
+   const row0Off=y0*imgW,row1Off=y1*imgW;
+   let offset=row*width*4;
+   for(let col=0;col<width;col++,offset+=4){
+    const x=(col+.5)*invScale;
+    const ix=Math.min(imgW-1,Math.max(0,Math.floor(x)));
+    const cellOff=iyRow+ix;
+    if(!sliceValid[cellOff]){
+     data[offset]=38;data[offset+1]=48;data[offset+2]=58;data[offset+3]=255;
+     continue;
+    }
+    let value=sliceVals[cellOff];
+    if(!raw){
+     const fx=x-.5;
+     const x0=Math.floor(fx),x1=x0+1;
+     const wx1=fx-x0,wx0=1-wx1;
+     const x0Ok=x0>=0&&x0<imgW,x1Ok=x1>=0&&x1<imgW;
+     let sum=0,tw=0;
+     if(y0Ok){
+      if(x0Ok&&sliceValid[row0Off+x0]){const w=wx0*wy0;sum+=sliceVals[row0Off+x0]*w;tw+=w;}
+      if(x1Ok&&sliceValid[row0Off+x1]){const w=wx1*wy0;sum+=sliceVals[row0Off+x1]*w;tw+=w;}
+     }
+     if(y1Ok){
+      if(x0Ok&&sliceValid[row1Off+x0]){const w=wx0*wy1;sum+=sliceVals[row1Off+x0]*w;tw+=w;}
+      if(x1Ok&&sliceValid[row1Off+x1]){const w=wx1*wy1;sum+=sliceVals[row1Off+x1]*w;tw+=w;}
+     }
+     if(tw>0)value=sum/tw;
+    }
+    let ci=Math.round((value-minV)*invSpan);
+    if(ci<0)ci=0;else if(ci>=LUT_SIZE)ci=LUT_SIZE-1;
+    const lutOff=ci*3;
+    data[offset]=COLORMAP_LUT[lutOff];
+    data[offset+1]=COLORMAP_LUT[lutOff+1];
+    data[offset+2]=COLORMAP_LUT[lutOff+2];
+    data[offset+3]=255;
    }
   }
   ctx.putImageData(frame,0,0);

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useApp, type PageId, type NavigationMode } from './store/appStore.ts';
 import { useWorkspaceReview } from './app/workspaceReview.ts';
 import { useRackDeviceFocus } from './app/resourceNav.ts';
@@ -94,7 +95,45 @@ function readPanelWide(p: PageId): boolean | null {
 }
 
 export function App() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({
+    project: st.project,
+    hallId: st.hallId,
+    page: st.page,
+    panelWide: st.panelWide,
+    panelCollapsed: st.panelCollapsed,
+    analysis3dOpen: st.analysis3dOpen,
+    analysis: st.analysis,
+    analysisPending: st.analysisPending,
+    analysisError: st.analysisError,
+    toast: st.toast,
+    theme: st.theme,
+    uiLocale: st.uiLocale,
+    navigationMode: st.navigationMode,
+    bootStatus: st.bootStatus,
+    atHome: st.atHome,
+    workspaceOpened: st.workspaceOpened,
+    projectLoading: st.projectLoading,
+    saveStatus: st.saveStatus,
+    saveOriginPendingCreation: st.saveOrigin.pendingCreation,
+    dirty: st.dirty,
+    savedAt: st.savedAt,
+    serverOnline: st.serverOnline,
+    projectAdmin: st.projectAdmin,
+    dataDirSettings: st.dataDirSettings,
+    browserProjects: st.browserProjects,
+    trashCount: st.trash.length,
+    canUndo: st.past.length > 0,
+    canRedo: st.future.length > 0,
+    init: st.init,
+    setPage: st.setPage,
+    setPanelWide: st.setPanelWide,
+    setPanelCollapsed: st.setPanelCollapsed,
+    setHome: st.setHome,
+    save: st.save,
+    undo: st.undo,
+    redo: st.redo,
+    runAnalysis: st.runAnalysis,
+  })));
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
@@ -163,7 +202,7 @@ export function App() {
 
   const activeHallIndex = Math.max(0, project.halls.findIndex((hall) => hall.id === hallId));
 
-  useEffect(()=>{s.view2d.set({theme:theme==='dark'?'dark':'paper'});},[theme]);
+  useEffect(() => { useApp.getState().view2d.set({ theme: theme === 'dark' ? 'dark' : 'paper' }); }, [theme]);
 
   useEffect(() => {
     const link = parseDeepLink();
@@ -290,10 +329,10 @@ export function App() {
           <span className="dot" />{t(`shell.topbar.${pillLabel}`)}
         </span>
         <button type="button" className="btn sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
-          disabled={s.projectLoading !== null || (readOnly && !s.saveOrigin.pendingCreation)} aria-label={t('settings.action.save')}
+          disabled={s.projectLoading !== null || (readOnly && !s.saveOriginPendingCreation)} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
-        <button type="button" className="btn ghost sm topbar-undo" data-menu-undo aria-label={t('settings.action.undo')} aria-disabled={readOnly || !s.past.length} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} onClick={() => { if (!readOnly && s.past.length) s.undo(); }}><Icon name="undo" size={15} /></button>
-        <button type="button" className="btn ghost sm topbar-redo" data-menu-redo aria-label={t('settings.action.redo')} aria-disabled={readOnly || !s.future.length} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} onClick={() => { if (!readOnly && s.future.length) s.redo(); }}><Icon name="redo" size={15} /></button>
+        <button type="button" className="btn ghost sm topbar-undo" data-menu-undo aria-label={t('settings.action.undo')} aria-disabled={readOnly || !s.canUndo} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} onClick={() => { if (!readOnly && s.canUndo) s.undo(); }}><Icon name="undo" size={15} /></button>
+        <button type="button" className="btn ghost sm topbar-redo" data-menu-redo aria-label={t('settings.action.redo')} aria-disabled={readOnly || !s.canRedo} title={`${t('settings.action.redo')} (${shortcutLabel('redo', bindings)})`} onClick={() => { if (!readOnly && s.canRedo) s.redo(); }}><Icon name="redo" size={15} /></button>
         <span className="spacer" />
         {s.analysisPending && !s.projectLoading && <span className="pill" role="status">{t('shell.loading.analysis')}</span>}
         {s.analysisError && <button className="pill bad" title={analysisInfo?.suggestion ?? analysisInfo?.message} onClick={s.runAnalysis}><span className="dot" />{t('shell.loading.retry')}</button>}
@@ -322,7 +361,7 @@ export function App() {
         {serverOnline && projectAdmin && <button className="btn ghost sm" data-menu-new onClick={() => { setActionsOpen(false); openDialog({ kind: 'new' }); }}><Icon name="plus" size={14} />{t('project.menu.new')}</button>}
         {serverOnline && projectAdmin && !s.projectLoading && !s.atHome && <button className="btn ghost sm" data-menu-save-as onClick={() => { setActionsOpen(false); openDialog({ kind: 'saveAs' }); }}><Icon name="saveAs" size={14} />{t('project.menu.saveAs')}</button>}
         {serverOnline && projectAdmin && !s.atHome && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserCopyOpen} title={browserCopyOpen ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { setActionsOpen(false); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
-        {serverOnline && projectAdmin && s.trash.length > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { setActionsOpen(false); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: s.trash.length })}</button>}
+        {serverOnline && projectAdmin && s.trashCount > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { setActionsOpen(false); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: s.trashCount })}</button>}
         {serverOnline && dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { setActionsOpen(false); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
         <button className="btn ghost sm" data-menu-browser onClick={() => { setActionsOpen(false); openDialog({ kind: 'browser' }); }}>{t('project.browser.title')}</button>
         <span className="panel-label" data-panel-label="collab">{t('shell.topbar.menuCollab')}</span>
