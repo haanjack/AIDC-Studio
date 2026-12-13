@@ -18,6 +18,8 @@ export interface NativeViewOptions {
 
 function localHost(value: string) { return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(value.toLowerCase()); }
 function localRequest(req: FastifyRequest) {
+  const h = req.headers;
+  if (h.forwarded || h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-forwarded-proto']) return false;
   if (!['127.0.0.1', '::1'].includes(req.ip.replace(/^::ffff:/, ''))) return false;
   try {
     if (!localHost(new URL(`http://${req.headers.host}`).hostname)) return false;
@@ -108,7 +110,7 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        session.value.phase = 'error'; session.value.error = error instanceof Error ? error.message : String(error); session.child?.kill();
+        session.value.phase = 'error'; session.value.error = error instanceof Error ? error.message : String(error); killSession(session);
       }
     }
     return session.value;
@@ -280,11 +282,16 @@ export async function registerNativeViewRoutes(app: FastifyInstance, defaults: {
         let timeout: ReturnType<typeof setTimeout>;
         const exited = new Promise<void>(resolve => {
           child.once('exit', () => resolve());
-          timeout = setTimeout(() => { child.kill(); resolve(); }, 4000);
+          timeout = setTimeout(() => {
+            if (child.exitCode === null) child.kill('SIGKILL');
+            resolve();
+          }, 4000);
         });
-        await control(session, 'close').catch(() => child.kill());
+        await control(session, 'close').catch(() => killSession(session));
         await exited;
-        clearTimeout(timeout!); if (session.stop) clearTimeout(session.stop);
+        clearTimeout(timeout!);
+        if (session.stop) clearTimeout(session.stop);
+        if (session.forceKill) clearTimeout(session.forceKill);
       }
       await rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
     }));

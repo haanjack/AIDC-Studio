@@ -68,27 +68,26 @@ export async function acquireMutex(key: string): Promise<() => void> {
 
 const versionsDir = (ctx: RouteContext, projectId: string) => join(ctx.dataDir, `${projectId}.versions`);
 
-async function readIndex(ctx: RouteContext, projectId: string, recoverCorrupt = false): Promise<StoredVersion[]> {
+const MAX_CONFLICT_COPIES = 10;
+
+async function readIndexState(ctx: RouteContext, projectId: string): Promise<{ entries: StoredVersion[]; recoveredCorrupt: boolean }> {
   const dir = versionsDir(ctx, projectId);
   const indexFile = join(dir, 'index.json');
   let rawIndex: string;
   try {
     rawIndex = await readFile(indexFile, 'utf8');
   } catch {
-    return [];
+    return { entries: [], recoveredCorrupt: false };
   }
   try {
     const list = JSON.parse(rawIndex) as StoredVersion[];
     // The directory identifies the project even if a trash restore assigned a different ID.
-    if (Array.isArray(list)) return list.map(version => ({ ...version, projectId }));
+    if (Array.isArray(list)) return { entries: list.map(version => ({ ...version, projectId })), recoveredCorrupt: false };
   } catch {
     /* malformed JSON — recover below */
   }
-  // Index file is unreadable JSON: preserve a backup and reconstruct entries from remaining snapshot files
-  // so the next write never silently orphans existing history snapshots on disk.
-  if (recoverCorrupt) {
-    await rename(indexFile, join(dir, `index.corrupt.${Date.now()}.json`)).catch(() => undefined);
-  }
+  // Index file is unreadable JSON: reconstruct entries from remaining snapshot files
+  // so existing history snapshots on disk are never silently orphaned.
   try {
     const names = (await readdir(dir)).filter((n) => /^v.+\.json$/.test(n)).sort();
     const recovered: StoredVersion[] = [];
@@ -109,10 +108,14 @@ async function readIndex(ctx: RouteContext, projectId: string, recoverCorrupt = 
         });
       } catch { /* skip unreadable snapshot */ }
     }
-    return recovered;
+    return { entries: recovered, recoveredCorrupt: true };
   } catch {
-    return [];
+    return { entries: [], recoveredCorrupt: false };
   }
+}
+
+async function readIndex(ctx: RouteContext, projectId: string): Promise<StoredVersion[]> {
+  return (await readIndexState(ctx, projectId)).entries;
 }
 
 function versionId(now: Date, existing: StoredVersion[]): string {
@@ -141,14 +144,20 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     if (!await ctx.store.exists(project.id)) return null;
     const dir = versionsDir(ctx, project.id);
     await mkdir(dir, { recursive: true });
-    const index = await readIndex(ctx, project.id, true);
+    const { entries: index, recoveredCorrupt } = await readIndexState(ctx, project.id);
+    const persistRecovered = async () => {
+      if (!recoveredCorrupt) return;
+      await rename(join(dir, 'index.json'), join(dir, `index.corrupt.${Date.now()}.json`)).catch(() => undefined);
+      await writeFileAtomically(join(dir, 'index.json'), JSON.stringify(index, null, 1)).catch(() => undefined);
+    };
     const content = projectContentKey(project);
     const sha256 = createHash('sha256').update(content).digest('hex');
     const last = index[index.length - 1];
     const cleanNote = opts.note ? String(opts.note).slice(0, 500) : undefined;
-    if (opts.kind === 'autosave' && last?.sha256 === sha256) return null;
-    if (opts.kind === 'pre-force-release' && last?.kind === 'pre-force-release' && last.sha256 === sha256) return last;
-    if (opts.kind === 'manual' && last?.kind === 'manual' && last.sha256 === sha256 && (last.note ?? '') === (cleanNote ?? '')) return last;
+    if (opts.kind === 'autosave' && last?.sha256 === sha256) { await persistRecovered(); return null; }
+    if (opts.kind === 'pre-force-release' && last?.kind === 'pre-force-release' && last.sha256 === sha256) { await persistRecovered(); return last; }
+    if (opts.kind === 'manual' && last?.kind === 'manual' && last.sha256 === sha256 && (last.note ?? '') === (cleanNote ?? '')) { await persistRecovered(); return last; }
+    if (opts.kind === 'conflict-copy' && last?.kind === 'conflict-copy' && last.sha256 === sha256) { await persistRecovered(); return last; }
     const now = new Date();
     const id = versionId(now, index);
     const savedBy = opts.savedBy ? cleanDisplayName(opts.savedBy) : undefined;
@@ -171,7 +180,21 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     const snapshot = join(dir, `${version.id}.json`);
     await writeFileAtomically(snapshot, json);
     index.push(version);
-    const pruned = index.length > VERSION_RETENTION ? index.splice(0, index.length - VERSION_RETENTION) : [];
+    const pruned: StoredVersion[] = [];
+    // Cap conflict copies separately so unauthenticated/concurrent conflict copies cannot evict regular history.
+    if (opts.kind === 'conflict-copy') {
+      let conflictCount = index.filter((v) => v.kind === 'conflict-copy').length;
+      while (conflictCount > MAX_CONFLICT_COPIES) {
+        const oldestConflict = index.findIndex((v) => v.kind === 'conflict-copy');
+        if (oldestConflict < 0) break;
+        pruned.push(...index.splice(oldestConflict, 1));
+        conflictCount--;
+      }
+    }
+    if (index.length > VERSION_RETENTION) pruned.push(...index.splice(0, index.length - VERSION_RETENTION));
+    if (recoveredCorrupt) {
+      await rename(join(dir, 'index.json'), join(dir, `index.corrupt.${Date.now()}.json`)).catch(() => undefined);
+    }
     try {
       await writeFileAtomically(join(dir, 'index.json'), JSON.stringify(index, null, 1));
     } catch (error) {
@@ -225,7 +248,11 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     let project: Project | null;
     if (body.project !== undefined) {
       if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'project is not an AIDC project (schemaVersion 1)' });
-      project = { ...body.project, id };
+      const checked = validateProjectFile({ ...body.project, id });
+      if ('field' in checked) return reply.code(400).send({ error: `invalid AIDC project field: ${checked.field}`, field: checked.field });
+      const imgErrs = projectCatalogImageErrors(checked.project);
+      if (imgErrs.length) return reply.code(400).send({ error: 'invalid catalog extension image', details: imgErrs });
+      project = checked.project;
     } else {
       project = await ctx.store.get(id);
       if (!project) return reply.code(404).send({ error: 'project not found' });
@@ -252,10 +279,14 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
       if (!head) return reply.code(404).send({ error: 'project not found' });
       const snap = await readVersion(ctx, id, vid);
       if (!snap) return reply.code(404).send({ error: 'version not found' });
+      const checkedSnap = validateProjectFile({ ...snap, id });
+      if ('field' in checkedSnap) return reply.code(400).send({ error: `stored version is invalid (${checkedSnap.field})` });
+      const snapImgErrs = projectCatalogImageErrors(checkedSnap.project);
+      if (snapImgErrs.length) return reply.code(400).send({ error: 'stored version contains invalid catalog images', details: snapImgErrs });
       const body = (req.body ?? {}) as { savedBy?: unknown };
       const savedBy = typeof body.savedBy === 'string' ? body.savedBy : userFromHeader(req.headers['x-aidc-user']);
       const preRestore = await recordVersion(ctx, head, { kind: 'pre-restore', savedBy, note: `before restoring ${vid}` });
-      const project: Project = { ...snap, id, name: head.name, createdAt: head.createdAt, updatedAt: nextProjectRevision(head.updatedAt) };
+      const project: Project = { ...checkedSnap.project, id, name: head.name, createdAt: head.createdAt, updatedAt: nextProjectRevision(head.updatedAt) };
       await ctx.store.put(project);
       reply.header('etag', `"${project.updatedAt}"`);
       return { project, preRestore };

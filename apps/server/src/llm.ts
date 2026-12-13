@@ -26,8 +26,10 @@ export function registerLlmAccess(app: FastifyInstance) {
     const path = req.url.split('?')[0];
     if (path !== '/api/chat' && !path.startsWith('/api/llm/')) return;
     const host = req.headers.host;
-    const loopbackClient = isLoopbackHost(req.ip);
-    const tlsProxy = sharedSecretConfigured && loopbackClient && req.headers['x-forwarded-proto'] === 'https';
+    const hasProxy = !!(req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']);
+    const loopbackIp = isLoopbackHost(req.ip);
+    const loopbackClient = loopbackIp && (sharedSecretConfigured || !hasProxy);
+    const tlsProxy = sharedSecretConfigured && loopbackIp && req.headers['x-forwarded-proto'] === 'https';
     const self = `${tlsProxy ? 'https' : req.protocol}://${host ?? ''}`;
     if (!host || /[/?#@\s\\]/.test(host) || !URL.canParse(self)) return reply.code(403).send({ error: 'Invalid AI request host' });
     const authority = new URL(self);
@@ -90,9 +92,14 @@ async function verifyEndpointAddress(baseUrl: string): Promise<void> {
   }
   for (const { address } of records) {
     if (isBlockedHost(address)) throw new Error('Endpoint resolved to a blocked address');
-    if (locality === 'lan' && process.env.LLM_ALLOW_REMOTE !== '1') {
-      const resolvedLocality = endpointLocality(`http://${isIP(address) === 6 ? `[${address}]` : address}`);
-      if (resolvedLocality === 'remote') throw new Error('LAN endpoint hostname resolved to a public address');
+    const resolvedLocality = endpointLocality(`http://${isIP(address) === 6 ? `[${address}]` : address}`);
+    if (resolvedLocality === 'remote') {
+      if (locality === 'lan' && process.env.LLM_ALLOW_REMOTE !== '1') {
+        throw new Error('LAN endpoint hostname resolved to a public address');
+      }
+      if (!baseUrl.startsWith('https://')) {
+        throw new Error('Remote endpoints require HTTPS');
+      }
     }
   }
 }

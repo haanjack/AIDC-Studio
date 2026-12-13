@@ -48,7 +48,7 @@ export function isBlockedHost(host: string): boolean {
   if (!address || address === '0.0.0.0' || address === '::' || address === '0:0:0:0:0:0:0:0') return true;
   if (METADATA_HOSTS.has(address) || address.endsWith('.metadata.google.internal')) return true;
   const version = isIP(address);
-  if (version === 4 && address.startsWith('169.254.')) return true;
+  if (version === 4 && (address.startsWith('169.254.') || address.startsWith('0.'))) return true;
   if (version === 6 && address === 'fd00:ec2::254') return true;
   return false;
 }
@@ -70,7 +70,7 @@ export function endpointLocality(baseUrl: string | undefined): Locality {
   if (isLoopbackHost(host)) return 'loopback';
   const version = isIP(host);
   if (version === 4) return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ? 'lan' : 'remote';
-  if (version === 6) return /^(f[cd]|fe[89ab])/.test(host) ? 'lan' : 'remote';
+  if (version === 6) return /^(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host) ? 'lan' : 'remote';
   return !host.includes('.') || /\.(local|lan|internal)$/.test(host) ? 'lan' : 'remote';
 }
 

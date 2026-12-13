@@ -257,7 +257,12 @@ export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext
           const rec = locks.refresh(active, holder);
           return { lock: publicLock(rec), token: rec.token };
         }
-        const head = await ctx.store.get(id);
+        let head: Awaited<ReturnType<typeof ctx.store.get>> = null;
+        try {
+          head = await ctx.store.get(id);
+        } catch (err) {
+          app.log.warn({ err, projectId: id }, 'skipping pre-force-release snapshot for unreadable project');
+        }
         if (head) await recordVersion(ctx, head, { kind: 'pre-force-release', savedBy: holder, note: `before force release by ${holder} (lock held by ${active.holder})` });
         const previousHolder = active.holder;
         const rec = locks.grant(id, holder, clientId);

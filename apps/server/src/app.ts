@@ -233,7 +233,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (req.query.refresh !== 'true' && cached && cached.expiresAt > Date.now()) return { model: publicModel, rows: cached.rows, fetchedAt: cached.fetchedAt, cached: true };
     let upstream: Response;
     try {
-      upstream = await fetch(inferenceXApiUrl(publicModel, sequence), { headers: { accept: 'application/json', 'user-agent': 'AIDC-Studio/0.1' }, signal: AbortSignal.timeout(15000) });
+      upstream = await fetch(inferenceXApiUrl(publicModel, sequence), { headers: { accept: 'application/json', 'user-agent': 'AIDC-Studio/0.1' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
     } catch (error) {
       return useImport() ?? reply.code(502).send({ error: `InferenceX API unavailable: ${error instanceof Error ? error.message : String(error)}` });
     }
@@ -411,7 +411,12 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   }
 
   app.setNotFoundHandler(async (req, reply) => {
-    const path = decodeURIComponent(req.url.split('?')[0]);
+    let path: string;
+    try {
+      path = decodeURIComponent(req.url.split('?')[0]);
+    } catch {
+      return reply.code(400).send({ error: 'invalid URL encoding' });
+    }
     if (path.startsWith('/api/')) return reply.code(404).send({ error: 'not found' });
     if (hasDist && hasAssets && path.startsWith('/assets/')) {
       const rel = normalize(path.slice('/assets/'.length));
