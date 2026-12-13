@@ -9,6 +9,8 @@ export interface NosInterface {
   port: number;
   /** breakout lane (1-based; 1 when not broken out) */
   lane: number;
+  /** the schedule names a lane of this port (`P12/3`): the port is split, and it is split even when only its first lane is in use */
+  breakout: boolean;
   /** lanes the port is split into (1 = no breakout) */
   lanes: number;
   kind: 'host' | 'uplink' | 'downlink';
@@ -60,7 +62,7 @@ const parseP = (port?: string, accessPorts?: number, uplinkPorts?: number) => {
   const n = Number(m[2]);
   // fix v2 2차 (QA OOB): UP<n> beyond the switch's dedicated uplink ports does not exist on the box (was swp73 on an SN2201)
   if (m[1] === 'UP' && uplinkPorts !== undefined && n > uplinkPorts) return undefined;
-  return { port: m[1] === 'UP' ? (accessPorts ?? 48) + n : n, lane: m[3] ? Number(m[3]) : 1 };
+  return { port: m[1] === 'UP' ? (accessPorts ?? 48) + n : n, lane: m[3] ? Number(m[3]) : 1, breakout: !!m[3] };
 };
 const uplinkPortsOf = (d?: PlanDevice) => (d?.catalogId ? findCatalogItem(d.catalogId)?.switch?.uplinkPorts : undefined);
 
@@ -89,11 +91,11 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
       if (!sw) continue;
       const h = hostIp.get(sw.host);
       const isP2p = !!h?.ip.endsWith('/31');
-      push(sw.d, { port: sw.p.port, lane: sw.p.lane, lanes: 1, kind: 'host', peer: splitEndpoint(sw.host).device, peerPort: splitEndpoint(sw.host).port ?? '', speedGbps: r.speedGbps, ip: isP2p && h?.gw ? `${h.gw}/31` : undefined, vlan: !isP2p ? h?.vlan : undefined, cableId: r.cableId });
+      push(sw.d, { port: sw.p.port, lane: sw.p.lane, breakout: sw.p.breakout, lanes: 1, kind: 'host', peer: splitEndpoint(sw.host).device, peerPort: splitEndpoint(sw.host).port ?? '', speedGbps: r.speedGbps, ip: isP2p && h?.gw ? `${h.gw}/31` : undefined, vlan: !isP2p ? h?.vlan : undefined, cableId: r.cableId });
       continue;
     }
-    if (da && pa) push(da, { port: pa.port, lane: pa.lane, lanes: 1, kind: 'uplink', peer: db?.hostname ?? B.device, peerPort: B.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
-    if (db && pb) push(db, { port: pb.port, lane: pb.lane, lanes: 1, kind: 'downlink', peer: da?.hostname ?? A.device, peerPort: A.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
+    if (da && pa) push(da, { port: pa.port, lane: pa.lane, breakout: pa.breakout, lanes: 1, kind: 'uplink', peer: db?.hostname ?? B.device, peerPort: B.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
+    if (db && pb) push(db, { port: pb.port, lane: pb.lane, breakout: pb.breakout, lanes: 1, kind: 'downlink', peer: da?.hostname ?? A.device, peerPort: A.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
     if (da && db) {
       const asA = asnOf.get(da.id), asB = asnOf.get(db.id);
       if (asB !== undefined) peerAsns.set(da.id, (peerAsns.get(da.id) ?? new Set()).add(asB));
@@ -110,9 +112,17 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
     }
     if (d.asn === undefined && d.loopback === undefined) continue;
     const list = (ifaces.get(d.id) ?? []).sort((a, b) => a.port - b.port || a.lane - b.lane);
-    const maxLane = new Map<number, number>();
-    for (const i of list) maxLane.set(i.port, Math.max(maxLane.get(i.port) ?? 1, i.lane));
-    for (const i of list) i.lanes = maxLane.get(i.port) ?? 1;
+    // Lanes each port is split into. The schedule names a lane (`P62/3`) only on a broken-out port and numbers the lanes it uses
+    // from 1, so the highest lane in use is not the lane count: lanes 1–3 in use is a 4 × 100G breakout, and so is lane 1 alone.
+    // The count is the port speed divided by the link speed — the rule the schedule itself packs lanes by (engines/links.ts
+    // lanesFor); the highest lane in use only stands in when a speed is unknown.
+    const portGbps = d.portGbps ?? (d.catalogId ? findCatalogItem(d.catalogId)?.switch?.portGbps : undefined) ?? 0;
+    const lanesByPort = new Map<number, number>();
+    for (const i of list) {
+      const bySpeed = i.breakout && i.speedGbps !== undefined && i.speedGbps > 0 && i.speedGbps < portGbps ? Math.max(1, Math.round(portGbps / i.speedGbps)) : 1;
+      lanesByPort.set(i.port, Math.max(lanesByPort.get(i.port) ?? 1, i.lane, bySpeed));
+    }
+    for (const i of list) i.lanes = lanesByPort.get(i.port) ?? 1;
     const hostInts = list.map((i) => (i.ip ? ipToInt(i.ip) : undefined)).filter((v): v is number => v !== undefined);
     const svis = new Map<number, string>();
     for (const i of list) {
