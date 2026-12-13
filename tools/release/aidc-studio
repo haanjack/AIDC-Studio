@@ -6,8 +6,9 @@
 # (plain extract-and-run) the app is started with --no-sandbox. Acceptable here: the shell only ever
 # loads its own local server (127.0.0.1). To restore the sandbox instead, run once:
 #   sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
-cd "$(dirname "$0")" || exit 1
-if [ -u chrome-sandbox ]; then
+SELF="$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")"
+cd "$(dirname "$SELF")" || exit 1
+if [ -u chrome-sandbox ] && [ -x chrome-sandbox ] && [ "$(stat -c %u chrome-sandbox 2>/dev/null || printf '1')" = "0" ]; then
   exec "./AIDC Studio" "$@"
 else
   exec "./AIDC Studio" --no-sandbox "$@"

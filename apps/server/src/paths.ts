@@ -5,16 +5,20 @@ import { fileURLToPath } from 'node:url';
 export const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO_ROOT = resolve(SERVER_DIR, '../..');
 
+const defaultDataBase = process.env.AIDC_DEFAULT_DATA_DIR && isAbsolute(process.env.AIDC_DEFAULT_DATA_DIR)
+  ? process.env.AIDC_DEFAULT_DATA_DIR
+  : undefined;
+
 /** Server-wide settings live beside the DEFAULT data root (data/settings) — a fixed location, so the
  *  data-dir override itself cannot move the file that stores it (contrast llm.json, which travels with the data). */
-export const SETTINGS_DIR = resolve(REPO_ROOT, 'data', 'settings');
+export const SETTINGS_DIR = defaultDataBase ? resolve(defaultDataBase, '..', 'settings') : resolve(REPO_ROOT, 'data', 'settings');
 export const DATA_DIR_OVERRIDE_FILE = join(SETTINGS_DIR, 'data-dir.json');
 
 /** Read the persisted data-dir override ({ dataDir: "/abs/path" }); invalid or absent files are ignored. */
 export function readDataDirOverride(file: string = DATA_DIR_OVERRIDE_FILE): string | undefined {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as { dataDir?: unknown };
-    if (typeof raw?.dataDir === 'string' && isAbsolute(raw.dataDir) && raw.dataDir.length <= 4096) return raw.dataDir;
+    if (typeof raw?.dataDir === 'string' && isAbsolute(raw.dataDir) && !/^(\\\\|\/\/)/.test(raw.dataDir) && !raw.dataDir.includes('\0') && raw.dataDir.length <= 4096) return raw.dataDir;
   } catch { /* absent or invalid — fall through to the default */ }
   return undefined;
 }
@@ -27,7 +31,7 @@ export const DATA_DIR_SOURCE: 'env' | 'file' | 'default' = process.env.AIDC_DATA
     : 'default';
 
 /** The deployment default, independent of env/override (shown by the settings UI as the reset target). */
-export const DEFAULT_DATA_DIR = resolve(REPO_ROOT, 'data/projects');
+export const DEFAULT_DATA_DIR = defaultDataBase ?? resolve(REPO_ROOT, 'data/projects');
 
 /** Release packages ship apps/web/dist only (no public/): fall back to the dist assets in that layout. */
 function defaultPublicAssets(): string {
