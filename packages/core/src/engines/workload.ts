@@ -128,22 +128,25 @@ function shapeTrace(target: number[], rampKWps: number, floorKW: number, mode: W
   return out;
 }
 
+/**
+ * The inputs simulateTraining refuses: a training parameter, a model specification or the accelerator's peak rate that is not a
+ * positive finite number. The training topology sweep asks the same question (engines/trainingTopology.ts), so that a blueprint
+ * the engine refuses is reported as that, and not as a topology the cluster cannot run.
+ */
+export function trainingInputsValid(w: Pick<WorkloadBlueprint, 'training' | 'model'>, compute: { gpuFlopsPeak: number }): boolean {
+  const t = w.training;
+  const positive = (v: number) => Number.isFinite(v) && v > 0;
+  return !!t && positive(t.tp) && positive(t.pp) && positive(t.globalBatchTokensM) && positive(t.tokensB)
+    && positive(w.model.seqLen) && positive(w.model.activeParamsB) && positive(w.model.paramsB) && positive(compute.gpuFlopsPeak);
+}
+
 export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis {
   const rack = env.gpuRack;
   const c = rack?.compute;
   const t = w.training;
   if (!rack || !c || c.gpus <= 0 || !rack.power) return empty(w, 'GPU 랙(전력 사양 포함)이 배치되지 않아 학습 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack with power specifications is placed — the training simulation cannot run.');
   if (!t) return empty(w, '학습 파라미터(training)가 정의되지 않았습니다.', 'Training parameters are not defined.');
-  if (
-    !Number.isFinite(t.tp) || t.tp <= 0
-    || !Number.isFinite(t.pp) || t.pp <= 0
-    || !Number.isFinite(t.globalBatchTokensM) || t.globalBatchTokensM <= 0
-    || !Number.isFinite(t.tokensB) || t.tokensB <= 0
-    || !Number.isFinite(w.model.seqLen) || w.model.seqLen <= 0
-    || !Number.isFinite(w.model.activeParamsB) || w.model.activeParamsB <= 0
-    || !Number.isFinite(w.model.paramsB) || w.model.paramsB <= 0
-    || !Number.isFinite(c.gpuFlopsPeak) || c.gpuFlopsPeak <= 0
-  ) {
+  if (!trainingInputsValid(w, c)) {
     return empty(w, '학습 파라미터 또는 모델 사양이 유효하지 않습니다 (0 이하 또는 비유한 값).', 'Training parameters or model specifications are invalid (non-positive or non-finite).');
   }
   const tpDeg = Math.max(1, Math.round(t.tp));

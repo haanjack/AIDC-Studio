@@ -42,7 +42,7 @@ export { OVERLAP_FRAMEWORKS, buildTrafficSpec, etaSensitivity, overlapDefaults, 
 export { PLACEMENT_LABEL, evaluatePlacementCandidate, type PlacementOptions } from './placement.ts';
 export { clearanceZones, findClearanceIntrusions, floorLoadKgPerM2 } from './space.ts';
 export { airDeltaT, dryBulbFraction, wetBulbFraction } from './cooling.ts';
-export { simulateInference, simulateTraining, simulateWorkload, type WorkloadEnv } from './workload.ts';
+export { simulateInference, simulateTraining, simulateWorkload, trainingInputsValid, type WorkloadEnv } from './workload.ts';
 export { analyzeInferenceWorkloadPareto, paretoPointPatch, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceWorkloadParetoSeries } from './inferencePareto.ts';
 export { analyzeControlledPdComparison, analyzePdSizing, pdSizingPatch, type PdSizingCandidate, type PdSizingReport } from './pdSizing.ts';
 export type { ControlledPdPoint, ControlledPdReport } from './controlledPd.ts';

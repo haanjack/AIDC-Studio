@@ -19,11 +19,15 @@ import { analyzeNetworkCtx } from './network.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
 import { trainingMemoryEstimate, trainingMemoryFitPatch } from '../workload/training.ts';
-import { analysedBlueprint, simulateTraining, workloadEnv } from './workload.ts';
+import { analysedBlueprint, simulateTraining, trainingInputsValid, workloadEnv } from './workload.ts';
 import { workloadClusterPeers } from './workloadScope.ts';
 import type { TrainingTopologyPatch } from '../workload/apply.ts';
 
-export type TrainingTopologyReason = 'heads' | 'experts' | 'pipeline' | 'expert-placement' | 'pool' | 'memory' | 'engine';
+/**
+ * Why a candidate was rejected. `inputs`: the training simulation refuses the blueprint itself (a training parameter or a
+ * model specification that is not a positive finite number), so no topology can be evaluated — whatever the cluster.
+ */
+export type TrainingTopologyReason = 'heads' | 'experts' | 'pipeline' | 'expert-placement' | 'pool' | 'memory' | 'engine' | 'inputs';
 
 export interface TrainingTopologyCandidate {
   id: string;
@@ -83,9 +87,10 @@ export interface TrainingTopologyReport {
 }
 
 const POW2 = [1, 2, 4, 8, 16, 32, 64];
-const axis = (limit: number, configured: number, extra: number[] = []) => [...new Set([
+/** Sweep values of one axis: the powers of two up to `limit`, and the configured degree when it is a number. */
+const axis = (limit: number, configured: number | undefined, extra: number[] = []) => [...new Set([
   ...[...POW2, ...extra].map((v) => Math.max(1, Math.round(v))).filter((v) => v <= Math.max(1, limit)),
-  Math.max(1, Math.round(configured)),
+  ...(configured !== undefined ? [configured] : []),
 ])].sort((a, b) => a - b);
 
 /**
@@ -119,7 +124,12 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
   const layers = Math.max(1, Math.round(model.layers));
   const experts = model.moe?.experts ?? 0;
   const U = Math.max(1, compute.scaleUp.domainSize);
-  const cfg = { tp: Math.max(1, Math.round(t.tp)), cp: Math.max(1, Math.round(t.cp ?? 1)), pp: Math.max(1, Math.round(t.pp)), ep: Math.max(1, Math.round(t.ep)) };
+  // The configured degrees, as the simulation reads them: a positive finite number, rounded, at least 1. A degree the simulation
+  // refuses (zero, negative, or not a number at all — a blueprint written by hand or by an older version) is left out: it would
+  // add candidates no engine can run, and none of them could be "the configured one".
+  const degree = (v: number | undefined) => v !== undefined && Number.isFinite(v) && v > 0 ? Math.max(1, Math.round(v)) : undefined;
+  const cfg = { tp: degree(t.tp), cp: degree(t.cp ?? 1), pp: degree(t.pp), ep: degree(t.ep) };
+  const notNumbers = (['tp', 'cp', 'pp', 'ep'] as const).filter((k) => cfg[k] === undefined);
 
   // TP is capped at the practitioner-standard 8 (κ_tp has no public support above it); the configured value is always kept.
   const tpValues = axis(Math.min(8, heads, allocated), cfg.tp);
@@ -147,8 +157,12 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
     };
     // legality — every rejection is kept and explained, nothing is silently dropped
     let reason: TrainingTopologyReason | undefined;
+    const blueprint: WorkloadBlueprint = { ...analysed, training: { ...t, tp, cp, pp, ep } };
+    // the blueprint itself first: the simulation refuses a training parameter or a model specification that is not a positive
+    // finite number, whatever the topology. That answer used to be recorded as `pool` — the GPU pool was blamed for an input.
+    if (!trainingInputsValid(blueprint, compute)) reason = 'inputs';
     // uneven pipeline stages are legal and stay in the sweep (flagged); heads and experts must divide — framework requirements
-    if (heads % tp !== 0) reason = 'heads';
+    else if (heads % tp !== 0) reason = 'heads';
     else if (experts > 0 && experts % ep !== 0) reason = 'experts';
     // every pipeline stage needs at least one layer, so a depth above the layer count cannot be built. The sweep keeps a
     // configured value even when it is above its usual limit (layers here), so this is the check that bounds it.
@@ -162,7 +176,7 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
     // memory-only knobs (ZeRO-3 → recompute → micro-batch 1) is ranked WITH those knobs applied, so its step time pays for them
     let memoryPatch: TrainingTopologyCandidate['memoryPatch'];
     if (!reason) {
-      const mem = trainingMemoryEstimate({ ...analysed, training: { ...t, tp, cp, pp, ep } }, { tp, cp, pp, ep }, compute.gpuMemoryGB ?? 0, U, allocated);
+      const mem = trainingMemoryEstimate(blueprint, { tp, cp, pp, ep }, compute.gpuMemoryGB ?? 0, U, allocated);
       if (mem && !mem.floorFits) reason = 'memory';
       else if (mem && !mem.fits) { memoryPatch = trainingMemoryFitPatch(mem); if (!memoryPatch) reason = 'memory'; }
     }
@@ -209,7 +223,10 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
     'HBM checked per candidate: the floor (one sequence · full recompute · ZeRO-3) must fit or the candidate is rejected with reason memory; a candidate that fits only after ZeRO-3 / recompute / micro-batch 1 is ranked with those knobs applied (memoryPatch) so its step time pays for them.',
     `Evidence basis: the TP axis (1–8) is calibrated on Hagemann et al. (A100 TP×PP sweeps) and Meta ISCA'25; PP × micro-batch on ISCA and Zero Bubble bubble ratios; CP and EP rest on single published points (ISCA CP16 exposure, MoE Parallel Folding). TP above 8 and TP across the scale-up domain (${U}) are direction-only.`,
   ];
-  if (selected && selected.status === 'rejected') notes.push(`The configured topology tp${cfg.tp}/cp${cfg.cp}/pp${cfg.pp}/ep${cfg.ep} is not legal on this cluster (${selected.reason}).`);
+  if (selected && selected.status === 'rejected') notes.push(selected.reason === 'inputs'
+    ? `The configured topology tp${cfg.tp}/cp${cfg.cp}/pp${cfg.pp}/ep${cfg.ep} was not evaluated: a training parameter or a model specification is not a positive finite number, so the training simulation refuses the blueprint — as the workload's result card says.`
+    : `The configured topology tp${cfg.tp}/cp${cfg.cp}/pp${cfg.pp}/ep${cfg.ep} is not legal on this cluster (${selected.reason}).`);
+  if (notNumbers.length) notes.push(`The configured parallelism is not a positive finite number (${notNumbers.join(', ')}): no candidate is marked as the configured topology, so no speed-up is given against it.`);
   if (ranked.some((c) => c.unevenStages)) notes.push(`${layers} layers do not divide evenly across every pipeline depth swept; uneven stages are legal, but their imbalance cost (edge stages carry the embedding and LM head — ISCA'25 +6.5 %) is not modelled yet, so candidates flagged unevenStages are slightly optimistic.`);
 
   return {

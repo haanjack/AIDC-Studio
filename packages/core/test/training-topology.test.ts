@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeTrainingWorkloadTopologies, trainingCandidatePatch, createNvidiaReferenceProject } from '../src/index.ts';
+import { analyzeTrainingWorkloadTopologies, trainingCandidatePatch, createNvidiaReferenceProject, validateProject, type WorkloadBlueprint } from '../src/index.ts';
 
 /**
  * Sweep guard. Before the compute path became topology-sensitive (engines/traffic.ts: η_k · κ_tp · (1 + β), scale-up
@@ -83,5 +83,66 @@ describe('training topology sweep on the placed cluster', () => {
   it('is deterministic', () => {
     const { project, workload } = trainingCase();
     expect(analyzeTrainingWorkloadTopologies(project, workload)).toEqual(analyzeTrainingWorkloadTopologies(project, workload));
+  });
+});
+
+/**
+ * Inputs that are not numbers at all — a blueprint written by hand or by an older version; the file loader only checks that
+ * `workloads` is a list. The engine refuses them with one message ("Training parameters or model specifications are invalid").
+ */
+describe('training topology sweep on inputs the engine refuses', () => {
+  type Case = [string, WorkloadBlueprint];
+  /** the sound blueprint with one input made invalid */
+  const invalidCases = (workload: WorkloadBlueprint): Case[] => {
+    const t = workload.training!;
+    return [
+    ['batch of zero tokens', { ...workload, training: { ...t, globalBatchTokensM: 0 } }],
+    ['token count that is not a number', { ...workload, training: { ...t, tokensB: NaN } }],
+    ['sequence length of zero', { ...workload, model: { ...workload.model, seqLen: 0 } }],
+    ['parameter count of zero', { ...workload, model: { ...workload.model, paramsB: 0 } }],
+    ];
+  };
+
+  it('every candidate is rejected with the reason inputs — the GPU pool is not what is too small', () => {
+    const { project, workload } = trainingCase();
+    for (const [label, blueprint] of invalidCases(workload)) {
+      const report = analyzeTrainingWorkloadTopologies(project, blueprint)!;
+      expect(report.ranked, label).toEqual([]);
+      expect(report.rejected, label).toBe(report.enumerated);
+      expect([...new Set(report.rejectedList.map((c) => c.reason))], label).toEqual(['inputs']);
+      expect(report.selected, label).toMatchObject({ status: 'rejected', reason: 'inputs' });
+      // … and the note about the configured topology no longer blames the cluster
+      const notes = report.notes.join('\n');
+      expect(notes, label).not.toMatch(/not legal on this cluster/);
+      expect(notes, label).toMatch(/training parameter or a model specification/);
+    }
+  });
+
+  it('the engine itself refuses the same inputs, with its own message (the workload result card shows it)', () => {
+    const { project } = trainingCase();
+    // … and so are a pipeline degree of zero and a tensor degree that is not a number, which the sweep cannot pass on
+    const { workload } = trainingCase();
+    const all: Case[] = [...invalidCases(workload), ['pipeline degree of zero', { ...workload, training: { ...workload.training!, pp: 0 } }], ['tensor degree that is not a number', { ...workload, training: { ...workload.training!, tp: NaN } }]];
+    for (const [, blueprint] of all) {
+      const issue = validateProject({ ...project, workloads: [blueprint] }).find((i) => i.id === `workload-empty-${blueprint.id}`);
+      expect(issue?.messageEn).toContain('Training parameters or model specifications are invalid');
+    }
+  });
+
+  it('a configured degree the simulation refuses adds no candidates and marks none; the notes say so', () => {
+    const { project, workload } = trainingCase();
+    const sound = analyzeTrainingWorkloadTopologies(project, workload)!;
+    for (const [axis, value] of [['tp', NaN], ['tp', Infinity], ['cp', -Infinity], ['ep', NaN], ['tp', 0], ['pp', -2]] as const) {
+      const report = analyzeTrainingWorkloadTopologies(project, { ...workload, training: { ...workload.training!, [axis]: value } })!;
+      // the sweep over the valid values is exactly the sound one. tp 0 is rounded to 1 everywhere but in the marker: the
+      // simulation refuses it, so tp1/… is not "the configured topology"
+      expect(report.enumerated, axis).toBe(sound.enumerated);
+      expect(report.ranked.map((c) => c.id), axis).toEqual(sound.ranked.map((c) => c.id));
+      expect(report.rejectedList.map((c) => c.reason), axis).toEqual(sound.rejectedList.map((c) => c.reason));
+      // … nothing is marked as the configured topology, and the notes say why — by axis, not as "NaN"
+      expect(report.selected, axis).toBeUndefined();
+      expect(report.notes.join('\n'), axis).toMatch(new RegExp(`configured parallelism .*not a positive finite number.*\\(${axis}\\)`));
+      expect(report.notes.join('\n'), axis).not.toMatch(/NaN|Infinity/);
+    }
   });
 });
