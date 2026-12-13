@@ -599,13 +599,15 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** One row per topology option for a single hall (empty when the hall carries no IT heat). */
 export function compareCoolingTopologiesForHall(project: Project, analysis: ProjectAnalysis, hallId: string): CoolingTopologyRow[] {
-  const hall = project.halls.find((h) => h.id === hallId);
-  if (!hall) return [];
-  const hin = hallInputs(project, analysis, hall);
-  if (!hin) return [];
-  return hallRows(project, hin).map(({ costUSD, ...row }) => {
-    void costUSD;
-    return row;
+  return withCatalog(resolveCatalog(project), () => {
+    const hall = project.halls.find((h) => h.id === hallId);
+    if (!hall) return [];
+    const hin = hallInputs(project, analysis, hall);
+    if (!hin) return [];
+    return hallRows(project, hin).map(({ costUSD, ...row }) => {
+      void costUSD;
+      return row;
+    });
   });
 }
 
@@ -850,7 +852,9 @@ function compareCoolingTopologiesInner(project: Project, analysis: ProjectAnalys
       noteIds,
     });
   }
-  const base = out.find((r) => r.option === 'gallery-fan-wall')?.costUSD ?? 0;
+  const positiveCosts = out.map((r) => r.costUSD).filter((c) => c > 0);
+  const rawBase = out.find((r) => r.option === 'gallery-fan-wall')?.costUSD || (positiveCosts.length ? Math.min(...positiveCosts) : 0);
+  const base = Number.isFinite(rawBase) && rawBase > 0 ? rawBase : 0;
   return out.map(({ costUSD, hallId, ...row }) => {
     void hallId;
     return { ...row, relativeCost: base > 0 ? costUSD / base : 0 };

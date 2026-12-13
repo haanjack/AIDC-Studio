@@ -74,19 +74,67 @@ export function builtinCatalog(): CatalogIndex {
  * keeps the server / web library layer instead of dropping it. Passing `library: null` forces the builtin base.
  * With nothing activated the two are identical, so every v2-contract guarantee (identity, layering) still holds.
  */
+interface ResolvedCacheEntry {
+  itemsRef: readonly CatalogItem[] | undefined;
+  cablesRef: readonly CableType[] | undefined;
+  itemElems: readonly CatalogItem[];
+  cableElems: readonly CableType[];
+  index: CatalogIndex;
+}
+
+const resolvedCache = new WeakMap<CatalogIndex, ResolvedCacheEntry[]>();
+
+function sameElems<T>(cached: readonly T[], current: readonly T[] | undefined): boolean {
+  const len = current?.length ?? 0;
+  if (cached.length !== len) return false;
+  for (let i = 0; i < len; i++) if (cached[i] !== current![i]) return false;
+  return true;
+}
+
+function memoResolve(base: CatalogIndex, extItems: readonly CatalogItem[] | undefined, extCables: readonly CableType[] | undefined, build: () => CatalogIndex): CatalogIndex {
+  let list = resolvedCache.get(base);
+  if (list) {
+    for (const entry of list) {
+      if (entry.itemsRef === extItems && entry.cablesRef === extCables && sameElems(entry.itemElems, extItems) && sameElems(entry.cableElems, extCables)) {
+        return entry.index;
+      }
+    }
+  }
+  const index = build();
+  const entry: ResolvedCacheEntry = {
+    itemsRef: extItems,
+    cablesRef: extCables,
+    itemElems: extItems ? [...extItems] : [],
+    cableElems: extCables ? [...extCables] : [],
+    index,
+  };
+  if (!list) resolvedCache.set(base, [entry]);
+  else {
+    list.unshift(entry);
+    if (list.length > 8) list.length = 8;
+  }
+  return index;
+}
+
 export function resolveCatalog(project?: Pick<Project, 'catalogExtensions' | 'cableExtensions'> | null, library?: CatalogLibrary | null): CatalogIndex {
   const activeIndex = getActiveCatalog();
   const b = library === undefined ? (activeIndex.base ?? activeIndex) : builtinCatalog();
-  // stream T4 (#4): registration-only library records add meta.templateSlots to the current base item instead of hiding it
-  const libItems = library?.items?.length ? tag(mergeRegistrationRecords(b.items, library.items), 'library') : [];
-  const libCables = library?.cables?.length ? tag(library.cables, 'library') : [];
-  const libBase = libItems.length || libCables.length
-    ? makeIndex([...b.items.values(), ...libItems], [...b.cables.values(), ...libCables])
+  const libBase = library?.items?.length || library?.cables?.length
+    ? memoResolve(b, library?.items, library?.cables, () => {
+      // stream T4 (#4): registration-only library records add meta.templateSlots to the current base item instead of hiding it
+      const libItems = library?.items?.length ? tag(mergeRegistrationRecords(b.items, library.items), 'library') : [];
+      const libCables = library?.cables?.length ? tag(library.cables, 'library') : [];
+      return makeIndex([...b.items.values(), ...libItems], [...b.cables.values(), ...libCables]);
+    })
     : b;
-  const prjItems = project?.catalogExtensions?.length ? tag(project.catalogExtensions, 'project') : [];
-  const prjCables = project?.cableExtensions?.length ? tag(project.cableExtensions, 'project') : [];
-  if (!prjItems.length && !prjCables.length) return libBase;
-  return makeIndex([...libBase.items.values(), ...prjItems], [...libBase.cables.values(), ...prjCables], libBase);
+  const extItems = project?.catalogExtensions;
+  const extCables = project?.cableExtensions;
+  if (!extItems?.length && !extCables?.length) return libBase;
+  return memoResolve(libBase, extItems, extCables, () => {
+    const prjItems = extItems?.length ? tag(extItems, 'project') : [];
+    const prjCables = extCables?.length ? tag(extCables, 'project') : [];
+    return makeIndex([...libBase.items.values(), ...prjItems], [...libBase.cables.values(), ...prjCables], libBase);
+  });
 }
 
 let active: CatalogIndex | null = null;

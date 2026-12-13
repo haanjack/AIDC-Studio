@@ -55,7 +55,7 @@ export function facilityPlacementProblems(project: Project, inventory: Operation
 export function facilityPlacementReview(project: Project, inventory: OperationsInventory) {
   const placements = project.facilityPlacements ?? [], counts = new Map<string, number>();
   for (const p of placements) if(p)counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
-  return placements.map(placement => ({ placement, problems: [...new Set([...facilityPlacementProblems(project, inventory, placement), ...(counts.get(placement.id)! > 1 ? ['duplicate' as const] : [])])] }));
+  return placements.map(placement => ({ placement, problems: [...new Set([...facilityPlacementProblems(project, inventory, placement), ...(placement && (counts.get(placement.id) ?? 0) > 1 ? ['duplicate' as const] : [])])] }));
 }
 export function saveFacilityPlacement(project: Project, inventory: OperationsInventory, placement: FacilityPlacement): void {
   if ((project.facilityPlacements?.length ?? 0) >= 1000 && !project.facilityPlacements?.some(p => p.id === placement.id)) throw new Error('facility-placement-limit');

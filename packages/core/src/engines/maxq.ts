@@ -22,6 +22,7 @@
 // Worked example (AIDC Studio, `derived`): 5 racks × 130 kW budget = 650 kW; draws 105/95/109/87/79 = 475 kW → 175 kW stranded;
 //   dynamic power allocation admits one more 110 kW rack (585 ≤ 650 kW).
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import type { EvidenceSourceType, MaxQReport, Project, ProjectAnalysis } from '../model/types.ts';
 
 export interface MaxQSource { label: string; url?: string; sourceType: EvidenceSourceType }
@@ -98,12 +99,17 @@ export function maxqModel(racks: readonly MaxQRackInput[], opts: { budgetKW?: nu
 }
 
 export function analyzeMaxQ(project: Project, analysis: ProjectAnalysis): MaxQReport | undefined {
+  return withCatalog(resolveCatalog(project), () => analyzeMaxQInner(project, analysis));
+}
+
+function analyzeMaxQInner(project: Project, analysis: ProjectAnalysis): MaxQReport | undefined {
   const opts = project.power.maxq ?? {};
   const vrBasis = opts.vrBasis ?? 'maxlps-docs';
   const drawPref = opts.drawBasis ?? 'peak';
   const racks: { id: string; allocationKW: number; typicalKW: number; gpus: number }[] = [];
   const models = new Map<string, number>();
   for (const e of project.equipment) {
+    if (typeof e.meta?.computeSlot === 'string') continue;
     const item = findCatalogItem(e.catalogId);
     if (!item || item.category !== 'gpu-rack' || !item.power) continue;
     const allocationKW = item.id === VR_ID && vrBasis === 'maxlps-blog' ? BLOG_PROVISIONING[VR_ID].maxpKW : item.power.nameplateKW;

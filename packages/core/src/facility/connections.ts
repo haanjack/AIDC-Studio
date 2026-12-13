@@ -1,4 +1,5 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog } from '../catalog/registry.ts';
 import { rectsOverlap } from '../model/geometry.ts';
 import type { OneLineNode, Project } from '../model/types.ts';
 import { regionContainsRect } from './geometry.ts';
@@ -29,10 +30,11 @@ export function facilityConnections(project:Project,nodes:OneLineNode[]):Facilit
     list.push(p);
     byRoom.set(p.spaceId,list);
   }
+  const catalog=resolveCatalog(project);
   return (project.facilityEquipment??[]).map(asset=>{
     const assetId='facility:'+asset.id;
     const placement=placements.get(assetId), room=placement&&rooms.get(placement.spaceId);
-    const item=findCatalogItem(asset.catalogId),kind=item?.category;
+    const item=catalog.items.get(asset.catalogId)??findCatalogItem(asset.catalogId),kind=item?.category;
     const kva=item?.capacity?.powerKVA;
     const powerTargets=nodes.filter(node=>node.kind===kind&&(!kva||node.ratingKVA===undefined||kva<=node.ratingKVA+.001));
     if(!room||!placement)return {assetId,powerTargets,reason:'unplaced'};
@@ -58,9 +60,10 @@ export function facilityConnections(project:Project,nodes:OneLineNode[]):Facilit
 }
 
 export function linkedThermalPlant(project:Project){
+  const catalog=resolveCatalog(project);
   const spaces = new Map(projectSpaces(project).map(space=>[space.id,space]));
   const placements = new Map(project.facilityPlacements?.map(p=>[p.assetId,p]));
-  const models = new Map(project.facilityEquipment?.map(e=>['facility:'+e.id,findCatalogItem(e.catalogId)]));
+  const models = new Map(project.facilityEquipment?.map(e=>['facility:'+e.id,catalog.items.get(e.catalogId)??findCatalogItem(e.catalogId)]));
   return facilityConnections(project,[]).flatMap(({connection})=>{
     if(!connection||connection.kind==='power')return [];
     const item=models.get(connection.assetId),placement=placements.get(connection.assetId);
@@ -89,7 +92,7 @@ export function facilityThermalRoutes(project:Project,plant=linkedThermalPlant(p
       (current,candidate)=>!current||distance(candidate.position)<distance(current.position)?candidate:current,undefined);
     if(!source)return [];
     const sourceSpace=spaces.find(s=>s.id===source.spaceId),hallSpace=spaces.find(s=>s.hallId===hall.id);
-    const through=(points:typeof port[])=>spaces.filter(s=>s.id!==source.spaceId&&s.hallId!==hall.id&&s.level===hallSpace?.level&&s.level===sourceSpace?.level&&points.slice(1).some((b,i)=>{
+    const through=(points:typeof port[])=>spaces.filter(s=>s.id!==source.spaceId&&s.hallId!==hall.id&&s.building===hallSpace?.building&&s.building===sourceSpace?.building&&s.level===hallSpace?.level&&s.level===sourceSpace?.level&&points.slice(1).some((b,i)=>{
       const a=points[i],x=s.origin.x,y=s.origin.y;
       if(a.y===b.y)return a.y>y&&a.y<y+s.depth&&Math.min(Math.max(a.x,b.x),x+s.width)>Math.max(Math.min(a.x,b.x),x);
       return a.x>x&&a.x<x+s.width&&Math.min(Math.max(a.y,b.y),y+s.depth)>Math.max(Math.min(a.y,b.y),y);

@@ -142,6 +142,25 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
     return m.get(v);
   };
   const srcEq = project.equipment.filter((e) => e.hallId === hallId);
+  const zoneMap = new Map<string, string>();
+  const wallPrefix = `cdu-gallery-wall:${hallId}:`;
+  const newWallPrefix = `cdu-gallery-wall:${id}:`;
+  const doorPrefix = `cdu-gallery-door:${hallId}:`;
+  const newDoorPrefix = `cdu-gallery-door:${id}:`;
+  const takenRes = new Set((project.reservations ?? []).map((r) => r.id));
+  const resIdMap = new Map<string, string>();
+  if (project.reservations) {
+    out.reservations = [
+      ...project.reservations,
+      ...project.reservations.filter((r) => r.hallId === hallId).map((r) => {
+        const base = r.id.startsWith(wallPrefix) ? newWallPrefix + r.id.slice(wallPrefix.length) : `${r.id}-${id}`;
+        const nid = uniqueId(base, takenRes);
+        resIdMap.set(r.id, nid);
+        return { ...structuredClone(r), id: nid, hallId: id, ...(r.rowId ? { rowId: suffix(rowMap, r.rowId) } : {}) };
+      }),
+    ];
+  }
+  hall.keepouts = hall.keepouts.map((k) => (k.id.startsWith(doorPrefix) ? { ...k, id: newDoorPrefix + k.id.slice(doorPrefix.length) } : k));
   const newEq = srcEq.map((e) => {
     const nid = uniqueId(`${e.id}-${id}`, takenEq);
     eqMap.set(e.id, nid);
@@ -152,9 +171,24 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
     if(typeof c.meta?.suFabricId==='string')c.meta.suFabricId=unitIds.get(c.meta.suFabricId)??`${c.meta.suFabricId}-${id}`;
     if (c.podId) c.podId = suffix(podMap, c.podId);
     if (c.rowId) c.rowId = suffix(rowMap, c.rowId);
-    if (typeof c.meta?.coolingZone === 'string') c.meta.coolingZone = `${c.meta.coolingZone}-${id}`;
+    if (typeof c.meta?.coolingZone === 'string') {
+      const nextZone = `${c.meta.coolingZone}-${id}`;
+      zoneMap.set(c.meta.coolingZone, nextZone);
+      c.meta.coolingZone = nextZone;
+    }
+    if (typeof c.meta?.galleryAirZone === 'string' && resIdMap.has(c.meta.galleryAirZone)) {
+      c.meta.galleryAirZone = resIdMap.get(c.meta.galleryAirZone)!;
+    }
     return c;
   });
+  if (hall.tcsZoneRouting) {
+    if (hall.tcsZoneRouting.zones) {
+      hall.tcsZoneRouting.zones = Object.fromEntries(Object.entries(hall.tcsZoneRouting.zones).map(([k, v]) => [zoneMap.get(k) ?? `${k}-${id}`, v]));
+    }
+    if (hall.tcsZoneRouting.zoneElevations) {
+      hall.tcsZoneRouting.zoneElevations = Object.fromEntries(Object.entries(hall.tcsZoneRouting.zoneElevations).map(([k, v]) => [zoneMap.get(k) ?? `${k}-${id}`, v]));
+    }
+  }
   for (const c of newEq) {
     if (typeof c.meta?.pods === 'string') {
       c.meta.pods = c.meta.pods
@@ -187,13 +221,6 @@ export function duplicateHall(project: Project, hallId: Id, opts: { withLayout?:
         ...structuredClone(b), id: uniqueId(`${b.id}-${id}`, taken), hallId: id,
         tapoffs: b.tapoffs.filter((t) => eqMap.has(t.equipmentId)).map((t) => ({ ...t, equipmentId: eqMap.get(t.equipmentId)! })),
       })),
-    ];
-  }
-  if (project.reservations) {
-    const taken = new Set(project.reservations.map((r) => r.id));
-    out.reservations = [
-      ...project.reservations,
-      ...project.reservations.filter((r) => r.hallId === hallId).map((r) => ({ ...structuredClone(r), id: uniqueId(`${r.id}-${id}`, taken), hallId: id, ...(r.rowId ? { rowId: suffix(rowMap, r.rowId) } : {}) })),
     ];
   }
   if (project.servicesZones) out.servicesZones = [...project.servicesZones, ...project.servicesZones.filter((z) => z.hallId === hallId).map((z) => ({ ...structuredClone(z), hallId: id }))];

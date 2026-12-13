@@ -36,8 +36,10 @@ export const CATALOG_ID_ALIASES: Readonly<Record<string, string>> = {
   'qd-lqc-dn25': 'qd-lqc-v2',
 };
 
+const own = <V>(rec: Readonly<Record<string, V>>, k: string): V | undefined => (Object.hasOwn(rec, k) ? rec[k] : undefined);
+
 export function catalogAliasTarget(id: string): string | undefined {
-  return CATALOG_ID_ALIASES[id];
+  return own(CATALOG_ID_ALIASES, id);
 }
 
 // ───────────────────────────── enums ─────────────────────────────
@@ -49,12 +51,12 @@ const LEGACY_SPEC_SOURCES: Readonly<Record<string, SpecSource>> = {
 const SPEC_SOURCES: readonly SpecSource[] = ['open-standard', 'vendor-datasheet', 'public-spec', 'estimate', 'announced', 'user'];
 
 export const isSpecSource = (v: unknown): v is SpecSource => typeof v === 'string' && (SPEC_SOURCES as readonly string[]).includes(v);
-export const isLegacySpecSource = (v: unknown): boolean => typeof v === 'string' && v in LEGACY_SPEC_SOURCES;
+export const isLegacySpecSource = (v: unknown): boolean => typeof v === 'string' && Object.hasOwn(LEGACY_SPEC_SOURCES, v);
 
 /** Canonical spec source; undefined for values that are neither current nor legacy. */
 export function canonicalSpecSource(v: unknown): SpecSource | undefined {
   if (isSpecSource(v)) return v;
-  return typeof v === 'string' ? LEGACY_SPEC_SOURCES[v] : undefined;
+  return typeof v === 'string' ? own(LEGACY_SPEC_SOURCES, v) : undefined;
 }
 
 /** Neutral rack classes (proposal §2.4). */
@@ -71,7 +73,7 @@ const NEUTRAL_RACK_CLASSES: readonly string[] = ['rack-scale-liquid', 'accel-nod
 export function neutralRackClass(v: string | undefined): NeutralRackClass | undefined {
   if (!v) return undefined;
   if (NEUTRAL_RACK_CLASSES.includes(v)) return v as NeutralRackClass;
-  return RACK_CLASS_ALIASES[v];
+  return own(RACK_CLASS_ALIASES, v);
 }
 
 export type TemplateGroup = 'standard' | 'vendor-sample' | 'custom';
@@ -89,7 +91,7 @@ const NIC_FORM_ALIASES: Readonly<Record<string, NicFormFactor>> = {
   'ocp3-lff': 'nic3-lff',
 };
 export function canonicalNicFormFactor(v: string): NicFormFactor | string {
-  return NIC_FORM_ALIASES[v] ?? v;
+  return own(NIC_FORM_ALIASES, v) ?? v;
 }
 
 /** Scale-up kind: the legacy AMD fabric key becomes a vendor-proprietary fabric with its family name. */
@@ -104,7 +106,7 @@ const LEVEL_ALIASES: Readonly<Record<string, StandardLevel>> = {
   'ocp-inspired-host': 'open-platform-host',
 };
 export function canonicalStandardLevel(v: string): StandardLevel | string {
-  return LEVEL_ALIASES[v] ?? v;
+  return own(LEVEL_ALIASES, v) ?? v;
 }
 
 export function canonicalConnector(v: string): ConnectorKey | string {
@@ -116,7 +118,7 @@ const PRECHECK_ALIASES: Readonly<Record<string, FacilityPrecheckKey>> = {
   'ocp-ready-v2hs@1.15': 'facility-v2hs@1.15',
 };
 export function canonicalFacilityPrecheck(v: string): FacilityPrecheckKey | string {
-  return PRECHECK_ALIASES[v] ?? v;
+  return own(PRECHECK_ALIASES, v) ?? v;
 }
 
 /** `meta.rackForm` (pre-P1 composer key) → `formFactor.rack`. */
@@ -126,7 +128,7 @@ const META_RACK_FORM: Readonly<Record<string, RackFormKey>> = {
   'orw-double-wide': 'orw',
 };
 export function rackFormFromMeta(v: unknown): RackFormKey | undefined {
-  return typeof v === 'string' ? META_RACK_FORM[v] : undefined;
+  return typeof v === 'string' ? own(META_RACK_FORM, v) : undefined;
 }
 
 // ───────────────────────────── seed notes ─────────────────────────────

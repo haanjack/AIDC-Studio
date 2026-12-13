@@ -180,10 +180,10 @@ export function nodeU(item: CatalogItem, i: number): number | undefined {
 }
 
 /** Physical U for a stored logical storage address or an explicitly U-addressed port. */
-export function cablePortU(equipment: EquipmentInstance | undefined, port: string): number | undefined {
+export function cablePortU(equipment: EquipmentInstance | undefined, port: string, lookup: (id: string) => CatalogItem | undefined = findCatalogItem): number | undefined {
   if (port.startsWith('U')) return Number(/^U(\d+):/.exec(port)?.[1]) || undefined;
   if (!equipment || !port.startsWith('N')) return undefined;
-  const item = findCatalogItem(equipment.catalogId);
+  const item = lookup(equipment.catalogId);
   if (item?.category !== 'storage-rack') return undefined;
   const node = /^N(\d+):/.exec(port);
   return node ? nodeU(item, Number(node[1]) - 1) : undefined;
@@ -215,6 +215,8 @@ export function buildGeneratedCableSchedule(project: Project, analysis: ProjectA
 }
 
 function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterable<CableScheduleRow> {
+  const catalog = resolveCatalog(project);
+  const lookupItem = (id: string) => catalog.items.get(id) ?? findCatalogItem(id);
   const eq = new Map(project.equipment.map((e) => [e.id, e]));
   const units = buildSwitchUnits(project, analysis);
   const unitsByRack = new Map<string, SwitchUnit[]>();
@@ -554,7 +556,7 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
       for (const [index, i] of offsets.entries()) {
         const { run, from, to, fromRack, toRack, key, tier, media, bundleKey } = runData[draft[i]];
         const au = draft[i+1], ap = ports[draft[i+2]].name, bu = draft[i+3], bp = ports[draft[i+4]].name;
-        const fromU = au || cablePortU(from, ap), toU = bu || cablePortU(to, bp);
+        const fromU = au || cablePortU(from, ap, lookupItem), toU = bu || cablePortU(to, bp, lookupItem);
         const fromPort = portLabel(fromRack, au, ap), toPort = portLabel(toRack, bu, bp);
         if (!bsnOf.has(bundleKey)) bsnOf.set(bundleKey, bsnOf.size + 1);
         const bsn = bsnOf.get(bundleKey)!;
