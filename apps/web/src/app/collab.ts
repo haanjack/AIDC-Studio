@@ -35,19 +35,28 @@ async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000,
     if (init.signal.aborted) ctrl.abort();
     else init.signal.addEventListener('abort', onExternalAbort, { once: true });
   }
+  // the secret this request goes out with — read before the fetch, so that a secret another request obtains meanwhile is seen as new
+  const sentSecret = session.secret;
   try {
     const res = await fetch(path, {
       ...init,
       signal: ctrl.signal,
       headers: { ...commonHeaders(), ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
     });
-    if (res.status === 401 && !retried && session.requestSecret) {
-      const sentSecret = session.secret;
-      const secret = session.requestSecret();
-      // only retry when the prompt produced a different secret (parallel 401s share one prompt)
-      if (secret !== null && secret !== sentSecret) {
-        setSharedSecret(secret || null);
+    if (res.status === 401 && !retried) {
+      // once one of several parallel 401s has obtained the secret, the others retry with it without asking again
+      if (session.secret && session.secret !== sentSecret) {
+        clearTimeout(timer);
         return http<T>(path, init, timeoutMs, true);
+      }
+      if (session.requestSecret) {
+        const secret = session.requestSecret();
+        // only retry when the prompt produced a secret this request did not already send (a refused one is not retried in a loop)
+        if (secret && secret !== sentSecret) {
+          setSharedSecret(secret);
+          clearTimeout(timer);
+          return http<T>(path, init, timeoutMs, true);
+        }
       }
     }
     const text = await res.text();
