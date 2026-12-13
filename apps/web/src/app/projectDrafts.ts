@@ -7,7 +7,18 @@ export interface ProjectDraft {
   baseRevision: string | null;
   pendingCreation?: true;
   saveReceipts?: readonly string[];
+  /** set while this draft is a recovery copy kept for the project with this id (cleared as soon as the copy is edited) */
+  recoveredFrom?: string;
+  /** recovery copy only: when the draft it keeps was last written — the order the copies are kept in */
+  recoveredSourceUpdatedAt?: string;
 }
+
+/**
+ * Recovery copies kept per project: the newest ones. Two tabs that hold drafts of one project keep finding each other's draft
+ * and keeping it as a copy — with an autosave every 1.5 s that was a full copy of the project per write per tab, until the
+ * storage quota failed and no draft was saved at all.
+ */
+export const MAX_RECOVERY_COPIES = 2;
 
 interface DraftWriteOptions {
   previousAttempt?: string;
@@ -20,6 +31,8 @@ interface ProjectDraftInfo extends ProjectListItem {
   savedAttempt: string;
   baseRevision: string | null;
   pendingCreation?: true;
+  recoveredFrom?: string;
+  recoveredSourceUpdatedAt?: string;
 }
 
 interface OfflineProjectInfo extends ProjectListItem {
@@ -30,6 +43,8 @@ export type BrowserProjectKind = 'copy' | 'draft' | 'offline';
 export interface BrowserProjectSummary extends ProjectListItem {
   kind: BrowserProjectKind;
   savedAttempt?: string;
+  /** the project a recovery copy was kept for */
+  recoveredFrom?: string;
 }
 
 export function localProjectOptions(entries: readonly BrowserProjectSummary[], online: boolean): BrowserProjectSummary[] {
@@ -98,7 +113,9 @@ function commit(transaction: IDBTransaction, write: () => void): Promise<void> {
 function draftInfo(draft: ProjectDraft): ProjectDraftInfo {
   const { project, savedAttempt, baseRevision, pendingCreation } = draft;
   return { id: project.id, name: project.name, updatedAt: project.updatedAt, halls: project.halls.length,
-    savedAttempt, baseRevision, pendingCreation };
+    savedAttempt, baseRevision, pendingCreation,
+    ...(draft.recoveredFrom ? { recoveredFrom: draft.recoveredFrom } : {}),
+    ...(draft.recoveredSourceUpdatedAt ? { recoveredSourceUpdatedAt: draft.recoveredSourceUpdatedAt } : {}) };
 }
 
 function storeDraft(transaction: IDBTransaction, draft: ProjectDraft, migrate = false) {
@@ -190,7 +207,7 @@ export async function listBrowserProjects(): Promise<BrowserProjectSummary[]> {
   return [...summaries.values()].map(info => {
     const { id, name, updatedAt, halls } = info;
     return 'projectId' in info ? { id: info.projectId, name, updatedAt, halls, kind: 'offline' }
-      : { id, name, updatedAt, halls, savedAttempt: info.savedAttempt, kind: info.pendingCreation ? 'copy' : 'draft' };
+      : { id, name, updatedAt, halls, savedAttempt: info.savedAttempt, kind: info.pendingCreation ? 'copy' : 'draft', ...(info.recoveredFrom ? { recoveredFrom: info.recoveredFrom } : {}) };
   });
 }
 
@@ -201,7 +218,43 @@ export async function listBrowserCopies(): Promise<ProjectListItem[]> {
 function recoveryCopy(original: Project, label: string): ProjectDraft {
   const now = new Date().toISOString();
   const project = { ...original, id: projectIdFor('recovery'), name: copyProjectName(original.name, [], label), createdAt: now, updatedAt: now };
-  return { project, baseRevision: null, pendingCreation: true, savedAttempt: newSaveAttempt() };
+  return { project, baseRevision: null, pendingCreation: true, savedAttempt: newSaveAttempt(), recoveredFrom: original.id, recoveredSourceUpdatedAt: original.updatedAt };
+}
+
+/**
+ * Keeps only the newest recovery copies kept for `sourceId`. A copy stops counting as soon as it is written again on its own
+ * (the user opened and edited it): that write carries no `recoveredFrom`.
+ */
+const recoveryCopiesOf = (infos: readonly ProjectDraftInfo[], sourceId: string) => infos
+  .filter((info) => info.recoveredFrom === sourceId)
+  // by the time of the draft each copy keeps — not by the copy's own: copies made within a millisecond would be a tie
+  .sort((a, b) => (b.recoveredSourceUpdatedAt ?? b.updatedAt ?? '').localeCompare(a.recoveredSourceUpdatedAt ?? a.updatedAt ?? ''))
+  .slice(MAX_RECOVERY_COPIES);
+
+function pruneIndexedRecoveries(transaction: IDBTransaction, sourceId: string) {
+  const summaries = transaction.objectStore(SUMMARIES);
+  const request = summaries.getAll();
+  request.onsuccess = () => {
+    try {
+      for (const stale of recoveryCopiesOf(request.result as ProjectDraftInfo[], sourceId)) {
+        transaction.objectStore(DRAFTS).delete(stale.id);
+        summaries.delete(stale.id);
+      }
+    } catch { /* a copy that cannot be dropped now is dropped by a later write */ }
+  };
+}
+
+function pruneLocalRecoveries(sourceId: string) {
+  try {
+    const infos: ProjectDraftInfo[] = [], names = new Map<string, string>();
+    for (let index = 0; index < localStorage.length; index++) {
+      const name = localStorage.key(index);
+      if (!name?.startsWith(PROJECT_DRAFT_PREFIX)) continue;
+      const draft = legacyDraft(name.slice(PROJECT_DRAFT_PREFIX.length))?.draft;
+      if (draft?.recoveredFrom) { infos.push(draftInfo(draft)); names.set(draft.project.id, name); }
+    }
+    for (const stale of recoveryCopiesOf(infos, sourceId)) localStorage.removeItem(names.get(stale.id)!);
+  } catch { /* browser storage is unavailable */ }
 }
 
 export async function recoverProjectDraft(project: Project, savedAttempt: string | undefined, recoveryLabel: string): Promise<ProjectDraft | undefined> {
@@ -229,7 +282,7 @@ export async function writeProjectDraft(project: Project, baseRevision: string |
       const save = (previous?: ProjectDraft) => {
         try {
           const recovery = preserve(previous);
-          if (recovery) storeDraft(transaction, recovery, true);
+          if (recovery) { storeDraft(transaction, recovery, true); pruneIndexedRecoveries(transaction, project.id); }
           storeDraft(transaction, draft);
         } catch { transaction.abort(); }
       };
@@ -247,6 +300,7 @@ export async function writeProjectDraft(project: Project, baseRevision: string |
       const recovery = preserve(legacy?.draft);
       if (recovery) localStorage.setItem(key(recovery.project.id), JSON.stringify(recovery));
       localStorage.setItem(key(project.id), JSON.stringify(draft));
+      if (recovery) pruneLocalRecoveries(project.id);
     }
     notifyCopiesChanged();
     return { draft };
