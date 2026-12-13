@@ -394,7 +394,9 @@ export class ThermalSolver {
     // Independent gallery returns recirculate their own air. Adding a gallery
     // terminal must not reduce the commissioned airflow of the IT room.
     const coolerHasFlow = (o: ThermalCase['coolers'][number]) =>
-      o.supply.faces.length > 0 && (o.sinkCells.length > 0 || (o.returnFaces !== null && o.returnFaces.faces.length > 0));
+      (o.virtual || o.maxAirflowM3s > 0)
+      && o.supply.faces.length > 0
+      && (o.sinkCells.length > 0 || (o.returnFaces !== null && o.returnFaces.faces.length > 0));
     let roomCoolerCount = 0;
     for (const o of c.coolers) if (!o.galleryAir && coolerHasFlow(o)) {
       roomCoolerCount++;
@@ -421,6 +423,8 @@ export class ThermalSolver {
           target = totalSupplyFaces > 0 ? (ratio * demand * co.supply.faces.length) / totalSupplyFaces : 0;
         } else if (cap > 0) {
           target = Math.min(cap, Math.max(0.15 * cap, target));
+        } else {
+          target = 0;
         }
         if (co.galleryAir) target = Math.min(cap, co.supplyAirflowM3s ?? cap);
         else if (co.supplyAirflowM3s !== undefined) target = Math.min(cap, co.supplyAirflowM3s);
@@ -435,8 +439,8 @@ export class ThermalSolver {
         tRet = s / retCells.length;
       }
       this.coolTret[k] = tRet;
-      // an overloaded coil cannot hold the set-point: supply temperature rises
-      let tSupTarget = c.supplyC;
+      // an overloaded coil cannot hold the set-point: supply temperature rises; zero-capacity non-virtual coolers remove no heat
+      let tSupTarget = !co.virtual && co.capacityKW <= 0 ? tRet : c.supplyC;
       if (co.capacityKW > 0 && q > 1e-6) tSupTarget = Math.max(c.supplyC, tRet - (co.capacityKW * 1000) / (RHO_CP * q));
       const tSup = first ? tSupTarget : this.coolTsup[k] + 0.3 * (tSupTarget - this.coolTsup[k]);
       this.coolTsup[k] = tSup;
@@ -560,7 +564,7 @@ export class ThermalSolver {
     const T = this.T;
     const fW = this.case.flagW;
     const tRef = this.case.supplyC;
-    const beta = 1 / (273.15 + tRef);
+    const beta = 1 / Math.max(1, 273.15 + tRef);
     const g = this.dt * GRAVITY * beta;
     for (let k = 1; k < nz; k++) {
       for (let j = 0; j < ny; j++) {
@@ -909,7 +913,7 @@ export class ThermalSolver {
     // residual: drift of the time-averaged rack inlet / cooler return temperatures (°C per step)
     const res = this.updateAverages();
     this.residual = res;
-    this.streak = Number.isFinite(res) && res < tol ? this.streak + 1 : 0;
+    this.streak = this.stepIndex >= 2 && Number.isFinite(res) && res < tol ? this.streak + 1 : 0;
     if (this.stepIndex >= 80 && this.streak >= 10) {
       // fix v2 2차 (QA): the drift residual alone accepted a −50 % air-side energy balance — also require |balance| < 2 %
       // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
@@ -946,9 +950,11 @@ export class ThermalSolver {
     const P = c.racks.length + c.coolers.length;
     const row = this.histPos * P;
     const hist = this.probeHist;
+    let activeProbes = 0;
     for (let r = 0; r < c.racks.length; r++) {
       const cells = c.racks[r].inlet.cells;
       if (!cells.length) continue;
+      activeProbes++;
       let s = 0;
       let mx = -Infinity;
       for (let q = 0; q < cells.length; q++) {
@@ -964,6 +970,7 @@ export class ThermalSolver {
       const co = c.coolers[k];
       const cells = co.sinkCells.length ? co.sinkCells : co.returnFaces?.cells;
       if (cells && cells.length) {
+        activeProbes++;
         let s = 0;
         for (let q = 0; q < cells.length; q++) s += Ta[cells[q]];
         this.avgTret[k] = s / cells.length;
@@ -971,7 +978,15 @@ export class ThermalSolver {
       hist[row + c.racks.length + k] = this.avgTret[k];
     }
     let res = 0;
-    if (n >= 2) {
+    if (activeProbes === 0) {
+      // No active rack-inlet or cooler-return probes: measure fluid temperature drift directly so diverging or heating rooms cannot falsely converge.
+      for (let i = 0; i < this.N; i++) {
+        if (c.solid[i]) continue;
+        const d = Math.abs(T[i] - Ta[i]);
+        if (!Number.isFinite(d)) { res = Number.NaN; break; }
+        if (d > res) res = d;
+      }
+    } else if (n >= 2) {
       const win = Math.min(n - 1, HIST);
       const old = ((this.histPos - win + HIST + 1) % (HIST + 1)) * P;
       for (let p = 0; p < P; p++) {

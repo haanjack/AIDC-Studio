@@ -535,16 +535,17 @@ export class MGPCG {
       }
       const v = b[c] - Ap[c];
       r[c] = v;
+      if (!Number.isFinite(v)) { rmax = Number.NaN; break; }
       const a = v < 0 ? -v : v;
       if (a > rmax) rmax = a;
     }
     let it = 0;
-    if (rmax > tol) {
+    if (Number.isFinite(rmax) && rmax > tol) {
       this.precondition(r, z);
       p.set(z);
       let rz = 0;
       for (let c = 0; c < n; c++) rz += r[c] * z[c];
-      if (Number.isFinite(rz) && Math.abs(rz) > 1e-30) {
+      if (Number.isFinite(rz) && rz > 1e-30) {
         for (it = 1; it <= maxIter; it++) {
           applyA(L0, p, Ap);
           let pAp = 0;
@@ -556,14 +557,15 @@ export class MGPCG {
             x[c] += alpha * p[c];
             const v = r[c] - alpha * Ap[c];
             r[c] = v;
+            if (!Number.isFinite(v)) { rmax = Number.NaN; break; }
             const a = v < 0 ? -v : v;
             if (a > rmax) rmax = a;
           }
-          if (rmax <= tol || it === maxIter) break;
+          if (!Number.isFinite(rmax) || rmax <= tol || it === maxIter) break;
           this.precondition(r, z);
           let rzNew = 0;
           for (let c = 0; c < n; c++) rzNew += r[c] * z[c];
-          if (!Number.isFinite(rzNew) || Math.abs(rzNew) <= 1e-30) break;
+          if (!Number.isFinite(rzNew) || rzNew <= 1e-30) break;
           const beta = rzNew / rz;
           rz = rzNew;
           for (let c = 0; c < n; c++) p[c] = z[c] + beta * p[c];

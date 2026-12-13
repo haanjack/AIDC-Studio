@@ -65,9 +65,16 @@ function validateHeader(header: NativeFieldHeader) {
     || !hash(header.sceneSha256) || !hash(header.inputSha256) || typeof header.solverVersion !== 'string' || !header.solverVersion.startsWith('cfd-lite/')
     || typeof header.inputsJSON !== 'string' || !['current', 'baseline', 'load', 'supply', 'containment', 'cooling-loss'].includes(header.caseKind)
     || typeof header.converged !== 'boolean' || !Number.isInteger(header.step) || header.step < 0 || !Number.isFinite(header.residual) || header.residual < 0) throw new Error('Invalid native field identity');
-  const inputs = JSON.parse(header.inputsJSON);
-  if (inputs.schema !== 'aidc.thermal-experiment/1' || inputs.solverVersion !== header.solverVersion || inputs.project?.id !== header.projectId || inputs.options?.hallId !== header.hallId
-    || !inputs.project?.halls?.some((h: { id: string }) => h.id === header.hallId)) throw new Error('Native field input identity mismatch');
+  const inputs = JSON.parse(header.inputsJSON) as Record<string, unknown> | null;
+  const proj = inputs && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs.project as Record<string, unknown> | undefined : undefined;
+  const opts = inputs && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs.options as Record<string, unknown> | undefined : undefined;
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)
+    || inputs.schema !== 'aidc.thermal-experiment/1' || inputs.solverVersion !== header.solverVersion
+    || !proj || typeof proj !== 'object' || proj.id !== header.projectId
+    || !opts || typeof opts !== 'object' || opts.hallId !== header.hallId
+    || !Array.isArray(proj.halls) || !proj.halls.some((h: unknown) => !!h && typeof h === 'object' && (h as { id?: unknown }).id === header.hallId)) {
+    throw new Error('Native field input identity mismatch');
+  }
   return lengths(header.grid);
 }
 
@@ -124,7 +131,12 @@ export function decodeNativeField(bytes: Uint8Array): { header: NativeFieldHeade
 export async function verifyNativeField(bytes: Uint8Array, expectedSha256: string, sceneSha256: string) {
   if (bytes.byteLength < 16 || bytes.byteLength > 256 * 1024 * 1024) throw new Error('Truncated or oversized native field');
   if (!hash(expectedSha256) || !hash(sceneSha256)) throw new Error('Missing native field checksum context');
-  const digest = async (value: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(value))), n => n.toString(16).padStart(2, '0')).join('');
+  const digest = async (value: Uint8Array) => {
+    const view = value.buffer instanceof ArrayBuffer
+      ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+      : new Uint8Array(value);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', view)), n => n.toString(16).padStart(2, '0')).join('');
+  };
   const sha256 = await digest(bytes);
   if (sha256 !== expectedSha256) throw new Error('Native field SHA256 mismatch');
   const parsed = decodeNativeField(bytes);

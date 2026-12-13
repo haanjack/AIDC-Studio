@@ -72,7 +72,7 @@ export function buildExperimentCases(baseline: ExperimentInputs): ExperimentCase
   return [
     make('baseline'),
     make('load', loaded, loadedOptions, [...rackIds], racks.length > 0),
-    make('supply', project, { ...options, supplyAirC: (options.supplyAirC ?? project.cooling.supplyAirC) + 2 }),
+    make('supply', project, { ...options, supplyAirC: (options.supplyAirC ?? project.cooling?.supplyAirC ?? 24) + 2 }),
     make('containment', project, { ...options, overrides: { ...options.overrides, containment: 'none' } }, project.containments.filter(c => c.hallId === options.hallId).map(c => c.id), options.overrides?.containment !== 'none' && project.containments.some(c => c.hallId === options.hallId)),
     make('cooling-loss', project, { ...options, disabledCoolerIds: [...(options.disabledCoolerIds ?? []), ...(cooler ? [cooler.id] : [])] }, cooler ? [cooler.id] : [], !!cooler && options.roomCoolers !== 'none'),
   ];

@@ -181,8 +181,9 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const vIdx = (i: number, j: number, k: number) => i + nx * (j + (ny + 1) * k);
   const wIdx = (i: number, j: number, k: number) => i + nx * (j + ny * k);
 
-  /** cells whose centers fall in [a0, a1) — at least one cell for thin objects */
+  /** cells whose centers fall in [a0, a1) — at least one cell for thin positive-extent objects */
   const span = (a0: number, a1: number, o: number, n: number): [number, number] | null => {
+    if (!Number.isFinite(a0) || !Number.isFinite(a1) || a1 <= a0) return null;
     let i0 = Math.ceil((a0 - o) / h - 0.5 - 1e-6);
     let i1 = Math.ceil((a1 - o) / h - 0.5 - 1e-6) - 1;
     if (i1 < i0) {
@@ -441,9 +442,30 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       for (let j = js[0]; j <= js[1]; j++) for (let i = is[0]; i <= is[1]; i++) ceilingOpen[i + nx * j] = 1;
     }
     let openings = 0;
-    for (let n = 0; n < nxny; n++) openings += ceilingOpen[n];
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        if (ceilingOpen[i + nx * j] && !solid[cell(i, j, ceilingK - 1)] && !solid[cell(i, j, ceilingK)]) openings++;
+      }
+    }
     if (openings === 0) {
-      for (let j = 1; j < ny - 1; j += 3) for (let i = 1; i < nx - 1; i += 3) ceilingOpen[i + nx * j] = 1;
+      for (let j = 1; j < ny - 1; j += 3) {
+        for (let i = 1; i < nx - 1; i += 3) {
+          if (!solid[cell(i, j, ceilingK - 1)] && !solid[cell(i, j, ceilingK)]) {
+            ceilingOpen[i + nx * j] = 1;
+            openings++;
+          }
+        }
+      }
+      if (openings === 0) {
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            if (!solid[cell(i, j, ceilingK - 1)] && !solid[cell(i, j, ceilingK)]) {
+              ceilingOpen[i + nx * j] = 1;
+              openings++;
+            }
+          }
+        }
+      }
     }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!ceilingOpen[i + nx * j]) blockW(i, j, ceilingK);
   }
@@ -573,11 +595,13 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
           if (!solid[idx]) out.push(idx);
         }
         sinkCells = Int32Array.from(out);
-      } else if (ceilingK <= 0 || box.k1 < ceilingK - 1) {
-        returnFaces = makeFaceSet(box, 2, 1, 0, 0);
-      } else if (supplyK1 < box.k1) {
-        // Tall room-top cooler reaches the suspended ceiling: return through its upper room-side faces rather than punching into the plenum.
-        returnFaces = makeFaceSet(box, fa.axis, fa.sign, supplyK1 + 1, box.k1);
+      } else {
+        const topClear = ceilingK > 0 ? box.k1 < ceilingK - 1 : box.k1 < nz - 1;
+        if (topClear) returnFaces = makeFaceSet(box, 2, 1, 0, 0);
+        if ((!returnFaces || returnFaces.faces.length === 0) && supplyK1 < box.k1) {
+          // Tall room-top cooler reaches the ceiling or has a blocked top: return through its upper room-side faces.
+          returnFaces = makeFaceSet(box, fa.axis, fa.sign, supplyK1 + 1, box.k1);
+        }
       }
       const airflow = inst.meta?.supplyAirflowM3s;
       coolers.push({
@@ -722,7 +746,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   // No cooler inside the domain (e.g. a region crop): supply through the side boundaries
   // below 2 m and return through the top layer, so heat still has a way out.
   // A real outage must not be silently replaced by unlimited virtual cooling.
-  if (coolers.length === 0 && disabledPlaced === 0) {
+  if (coolers.length === 0 && disabledPlaced === 0 && options.roomCoolers !== 'none') {
     const faces: number[] = [];
     const cells: number[] = [];
     const signs: number[] = [];
