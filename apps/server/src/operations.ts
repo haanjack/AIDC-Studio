@@ -63,8 +63,15 @@ export class OperationsStore {
    const delRev=this.db.prepare('DELETE FROM design_revisions WHERE project_id=? AND hash=?');
    for(const r of staleRevs){delRel.run(projectId,r.hash);delAsset.run(projectId,r.hash);delRev.run(projectId,r.hash);}
   }
-  // Global database caps prevent unbounded SQLite growth across synthetic projectId values.
-  this.db.prepare(`DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY created_at DESC,id DESC LIMIT -1 OFFSET ?)`).run(MAX_GLOBAL_RUNS);
+  // Global database caps prevent unbounded SQLite growth across synthetic projectId values. Runs go with their samples
+  // (samples.run_id references runs(id) without cascade): deleting the runs alone fails the foreign key check and rolls back
+  // the whole transaction — including the new run —, which locked every later run and observation import out.
+  const staleGlobalRuns=this.db.prepare('SELECT id FROM runs ORDER BY created_at DESC,id DESC LIMIT -1 OFFSET ?').all(MAX_GLOBAL_RUNS) as {id:string}[];
+  if(staleGlobalRuns.length){
+   const delSamples=this.db.prepare('DELETE FROM samples WHERE run_id=?');
+   const delRun=this.db.prepare('DELETE FROM runs WHERE id=?');
+   for(const r of staleGlobalRuns){delSamples.run(r.id);delRun.run(r.id);}
+  }
   this.db.prepare(`DELETE FROM observations WHERE rowid IN (SELECT rowid FROM observations ORDER BY observed_at DESC,received_at DESC,event_id DESC LIMIT -1 OFFSET ?)`).run(MAX_GLOBAL_OBSERVATIONS);
   const globalStale=this.db.prepare(`SELECT project_id,hash FROM design_revisions d WHERE NOT EXISTS(SELECT 1 FROM runs r WHERE r.project_id=d.project_id AND r.revision_hash=d.hash) AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.project_id=d.project_id AND o.revision_hash=d.hash) ORDER BY created_at DESC LIMIT -1 OFFSET ?`).all(MAX_GLOBAL_UNREFERENCED_REVISIONS) as {project_id:string;hash:string}[];
   if(globalStale.length){
