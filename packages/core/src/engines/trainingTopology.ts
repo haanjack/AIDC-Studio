@@ -23,7 +23,7 @@ import { analysedBlueprint, simulateTraining, workloadEnv } from './workload.ts'
 import { workloadClusterPeers } from './workloadScope.ts';
 import type { TrainingTopologyPatch } from '../workload/apply.ts';
 
-export type TrainingTopologyReason = 'heads' | 'experts' | 'expert-placement' | 'pool' | 'memory' | 'engine';
+export type TrainingTopologyReason = 'heads' | 'experts' | 'pipeline' | 'expert-placement' | 'pool' | 'memory' | 'engine';
 
 export interface TrainingTopologyCandidate {
   id: string;
@@ -150,6 +150,9 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
     // uneven pipeline stages are legal and stay in the sweep (flagged); heads and experts must divide — framework requirements
     if (heads % tp !== 0) reason = 'heads';
     else if (experts > 0 && experts % ep !== 0) reason = 'experts';
+    // every pipeline stage needs at least one layer, so a depth above the layer count cannot be built. The sweep keeps a
+    // configured value even when it is above its usual limit (layers here), so this is the check that bounds it.
+    else if (pp > layers) reason = 'pipeline';
     // expert parallelism is carved out of the DP·CP ranks (Megatron-Core / DeepSeek-V3), so it cannot exceed them
     else if (experts > 0 && ep > Math.max(1, dp) * cp) reason = 'expert-placement';
     else if (dp < 1) reason = 'pool';

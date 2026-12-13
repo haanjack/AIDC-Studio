@@ -15,6 +15,30 @@ function trainingCase() {
 }
 
 describe('training topology sweep on the placed cluster', () => {
+  it('rejects a configured pipeline depth above the layer count instead of ranking it', () => {
+    const { project, workload } = trainingCase();
+    const layers = workload.model.layers;
+    // every stage of a pipeline needs at least one layer: a configured depth beyond the layer count cannot be built
+    for (const pp of [layers * 2, layers + 7]) {
+      const report = analyzeTrainingWorkloadTopologies(project, { ...workload, training: { ...workload.training!, pp } })!;
+      const configured = report.rejectedList.find((c) => c.selected) ?? report.ranked.find((c) => c.selected);
+      expect(configured, `pp=${pp}`).toBeDefined();
+      expect(configured!.pp).toBe(pp);
+      expect(configured!.status, `pp=${pp}`).toBe('rejected');
+      expect(configured!.reason, `pp=${pp}`).toBe('pipeline');
+      expect(report.ranked.some((c) => c.pp > layers)).toBe(false);
+    }
+    // a depth within the layer count stays in the sweep, uneven stages included
+    const within = analyzeTrainingWorkloadTopologies(project, { ...workload, training: { ...workload.training!, pp: layers - 1 } })!;
+    expect(within.selected).toBeDefined();
+    expect(within.selected!.status).toBe('ok');
+    expect(within.selected!.unevenStages).toBe(true);
+    // one layer per stage is the largest legal depth
+    const full = analyzeTrainingWorkloadTopologies(project, { ...workload, training: { ...workload.training!, pp: layers } })!;
+    expect(full.selected!.status).toBe('ok');
+    expect(full.selected!.unevenStages).toBe(false);
+  });
+
   it('ranks with real signal, keeps the configured topology, and truncates nothing', () => {
     const { project, workload } = trainingCase();
     const report = analyzeTrainingWorkloadTopologies(project, workload)!;
