@@ -206,6 +206,14 @@ export const EN = {
     user: 'User defined',
   },
   units: { kw: 'kW', mw: 'MW', m: 'm', m2: 'm²', mva: 'MVA', lpm: 'LPM', kgm2: 'kg/m²', tbps: 'Tbps', days: 'days' },
+  /** names of the app's own enumerations, which the tables would otherwise print as they are stored (the web interface uses the same names) */
+  labels: {
+    category: { 'gpu-rack': 'GPU rack', 'cpu-rack': 'CPU rack', 'storage-rack': 'Storage rack', 'network-rack': 'Network rack', 'mgmt-rack': 'Management rack', switch: 'Switch', nic: 'NIC', cdu: 'CDU', crah: 'CRAH', 'fan-wall': 'Fan wall', rpp: 'RPP / busway', 'busway-tapoff': 'Busway tap-off', ups: 'UPS', battery: 'BESS', transformer: 'Transformer', generator: 'Generator', switchgear: 'Switchgear', chiller: 'Chiller', 'dry-cooler': 'Dry cooler', 'cooling-tower': 'Cooling tower', other: 'Other' } as Record<string, string>,
+    keepoutKind: { column: 'Column', door: 'Door', egress: 'Egress', ramp: 'Ramp', shaft: 'Shaft', other: 'Other' } as Record<string, string>,
+    domain: { space: 'White space', power: 'Power', cooling: 'Cooling', network: 'Network', thermal: 'Thermal', schedule: 'Schedule', cost: 'Cost', workload: 'Workload', layout: 'Layout' } as Record<string, string>,
+    unit: { ea: 'ea', m: 'm', lot: 'lot', h: 'h', m2: 'm²' } as Record<string, string>,
+    redundancy: { N: 'N', 'N+1': 'N+1', 'N+2': 'N+2', '2N': '2N', '2N+1': '2N+1', DR: 'DR', 'block-redundant': 'Block-redundant' } as Record<string, string>,
+  },
   yes: 'yes', no: 'no',
 };
 

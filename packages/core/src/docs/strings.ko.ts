@@ -194,5 +194,12 @@ export const KO: DocStrings = {
     user: '사용자 정의',
   },
   units: { kw: 'kW', mw: 'MW', m: 'm', m2: 'm²', mva: 'MVA', lpm: 'LPM', kgm2: 'kg/m²', tbps: 'Tbps', days: '일' },
+  labels: {
+    category: { 'gpu-rack': 'GPU 랙', 'cpu-rack': 'CPU 랙', 'storage-rack': '스토리지 랙', 'network-rack': '네트워크 랙', 'mgmt-rack': '관리 랙', switch: '스위치', nic: 'NIC', cdu: 'CDU', crah: 'CRAH', 'fan-wall': '팬월', rpp: 'RPP/버스웨이', 'busway-tapoff': '버스웨이 탭오프', ups: 'UPS', battery: 'BESS', transformer: '변압기', generator: '발전기', switchgear: '배전반', chiller: '칠러', 'dry-cooler': '드라이쿨러', 'cooling-tower': '냉각탑', other: '기타' },
+    keepoutKind: { column: '기둥', door: '문', egress: '피난로', ramp: '경사로', shaft: '샤프트', other: '기타' },
+    domain: { space: '상면', power: '전력', cooling: '냉각', network: '네트워크', thermal: '열', schedule: '일정', cost: '비용', workload: '워크로드', layout: '배치' },
+    unit: { ea: '개', m: 'm', lot: '로트', h: '시간', m2: 'm²' },
+    redundancy: { N: 'N', 'N+1': 'N+1', 'N+2': 'N+2', '2N': '2N', '2N+1': '2N+1', DR: 'DR (분산 이중화)', 'block-redundant': '블록 이중화' },
+  },
   yes: '예', no: '아니오',
 };

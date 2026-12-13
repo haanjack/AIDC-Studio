@@ -153,6 +153,8 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   };
   const hallName = (id: string) => project.halls.find((x) => x.id === id)?.name ?? id;
   const src = (s: SpecSource) => S.sourceLabel[s] ?? s;
+  /** the name of one of the app's own enumerations (category, keep-out kind, issue domain, BOM unit, redundancy); an id that has no name is printed as it is */
+  const name = (group: keyof DocStrings['labels'], id: string | undefined) => (id === undefined ? '-' : S.labels[group][id] ?? id);
   const catOf = (id: string) => findCatalogItem(id)?.category;
   const title = S.docTitle(project.name);
 
@@ -253,7 +255,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   table([S.site.hall, S.site.rackCount, S.site.gpuCount, S.site.occupied, S.site.utilisation, S.site.density, S.site.maxLoad, S.site.violations], a.space.map((sp) => [
     hallName(sp.hallId), n(sp.rackCount), n(sp.gpuCount), `${n(sp.occupiedM2)} m²`, pct(sp.whiteSpaceUtilization), `${n(sp.itDensityKWPerM2, 1)} kW/m²`, `${n(sp.maxFloorLoadKgPerM2)} kg/m²`, sp.clearanceViolations,
   ]));
-  const keepouts = project.halls.flatMap((x) => x.keepouts.map((k) => [x.name, k.label ?? k.id, k.kind, `${n(k.rect.w, 1)} × ${n(k.rect.d, 1)} m @ (${n(k.rect.x, 1)}, ${n(k.rect.y, 1)})`]));
+  const keepouts = project.halls.flatMap((x) => x.keepouts.map((k) => [x.name, k.label ?? k.id, name('keepoutKind', k.kind), `${n(k.rect.w, 1)} × ${n(k.rect.d, 1)} m @ (${n(k.rect.x, 1)}, ${n(k.rect.y, 1)})`]));
   if (keepouts.length) { blank(); h(3, S.site.keepoutTitle); blank(); table([S.site.hall, S.site.keepout, S.site.kind, S.site.sizePos], keepouts); }
   notes('site');
 
@@ -273,7 +275,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
     counts.set(e.catalogId, cc);
   }
   blank(); h(3, S.layout.equipmentTitle); blank();
-  table([S.layout.equipment, S.layout.category, ...project.halls.map((x) => x.name)], [...counts.entries()].map(([id, cc]) => [cc.item?.name ?? id, cc.item?.category ?? '-', ...project.halls.map((x) => cc.byHall.get(x.id) ?? 0)]));
+  table([S.layout.equipment, S.layout.category, ...project.halls.map((x) => x.name)], [...counts.entries()].map(([id, cc]) => [cc.item?.name ?? id, name('category', cc.item?.category), ...project.halls.map((x) => cc.byHall.get(x.id) ?? 0)]));
   B.push({ k: 'sheets' });
   const c = a.cooling;
   const cd = project.cooling;
@@ -406,9 +408,9 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   // ───────── 8. Power resiliency ─────────
   blank(); h(2, S.chapters.resiliency, 'resiliency'); blank(); p(S.resiliency.intro); blank();
   table([S.resiliency.system, S.resiliency.redundancy, S.resiliency.units, S.resiliency.unitCap, S.resiliency.installed, S.resiliency.required], [
-    [S.resiliency.ups, project.power.upsRedundancy, pw.ups.units, `${n(pw.ups.unitKVA)} kVA`, `${n(pw.ups.installedKVA)} kVA`, `${n(pw.ups.requiredKVA)} kVA`],
-    [S.resiliency.generator, project.power.generatorRedundancy, pw.generators.units, `${n(pw.generators.unitKW)} kW`, `${n(pw.generators.installedKW)} kW`, `${n(pw.generators.requiredKW)} kW`],
-    [S.resiliency.transformer, project.power.transformerRedundancy, pw.transformers.units, `${n(pw.transformers.unitKVA)} kVA`, `${n(pw.transformers.installedKVA)} kVA`, `${n(pw.transformers.requiredKVA)} kVA`],
+    [S.resiliency.ups, name('redundancy', project.power.upsRedundancy), pw.ups.units, `${n(pw.ups.unitKVA)} kVA`, `${n(pw.ups.installedKVA)} kVA`, `${n(pw.ups.requiredKVA)} kVA`],
+    [S.resiliency.generator, name('redundancy', project.power.generatorRedundancy), pw.generators.units, `${n(pw.generators.unitKW)} kW`, `${n(pw.generators.installedKW)} kW`, `${n(pw.generators.requiredKW)} kW`],
+    [S.resiliency.transformer, name('redundancy', project.power.transformerRedundancy), pw.transformers.units, `${n(pw.transformers.unitKVA)} kVA`, `${n(pw.transformers.installedKVA)} kVA`, `${n(pw.transformers.requiredKVA)} kVA`],
     [project.power.distribution === 'rpp' ? S.resiliency.rpp : S.resiliency.busway, 'A/B', pw.rpps.units, `${n(pw.rpps.unitKW)} kW`, '-', S.resiliency.maxLoading(pct(pw.rpps.maxLoading))],
   ]);
   blank(); h(3, S.resiliency.strategiesTitle); blank();
@@ -440,7 +442,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
     // a quantity or a unit price that is not a whole number is shown to the cent, so that unit price × quantity is the total
     table([S.bom.domain, S.bom.item, S.bom.qty, S.bom.unit, S.bom.unitPrice, S.bom.total, S.bom.leadTime, S.bom.source], cost.bom.map((l) => [
       S.bom.domainLabel[l.domain] ?? l.domain, l.description,
-      n(l.qty, Number.isInteger(l.qty) ? 0 : 2), l.unit, `$${n(l.unitUSD, Number.isInteger(l.unitUSD) ? 0 : 2)}`, usd(l.totalUSD), l.leadTimeWeeks ? `${l.leadTimeWeeks} ${S.bom.weeks}` : '-', src(l.source),
+      n(l.qty, Number.isInteger(l.qty) ? 0 : 2), name('unit', l.unit), `$${n(l.unitUSD, Number.isInteger(l.unitUSD) ? 0 : 2)}`, usd(l.totalUSD), l.leadTimeWeeks ? `${l.leadTimeWeeks} ${S.bom.weeks}` : '-', src(l.source),
     ]));
   }
   blank(); p(S.bom.deployNote);
@@ -470,7 +472,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   else {
     const en = locale !== 'ko';
     if (en && a.issues.some((i) => !i.messageEn)) { p(S.deploy.issuesLangNote); blank(); }
-    table([S.deploy.severity, S.deploy.domain, S.deploy.message, S.deploy.suggestion], a.issues.map((i) => [S.deploy.sev[i.severity], i.domain, en ? (i.messageEn ?? i.message) : i.message, en ? (i.suggestionEn ?? i.suggestion ?? '-') : (i.suggestion ?? '-')]));
+    table([S.deploy.severity, S.deploy.domain, S.deploy.message, S.deploy.suggestion], a.issues.map((i) => [S.deploy.sev[i.severity], name('domain', i.domain), en ? (i.messageEn ?? i.message) : i.message, en ? (i.suggestionEn ?? i.suggestion ?? '-') : (i.suggestion ?? '-')]));
   }
   blank(); h(3, S.deploy.acceptanceTitle); blank();
   for (const it of S.deploy.acceptance) li(it);
