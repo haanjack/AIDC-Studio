@@ -49,7 +49,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{ap
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{app}"; IconFilename: "{app}\aidc-studio.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\start.bat"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\start.bat"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent shellexec runasoriginaluser
 
 [UninstallDelete]
 ; the app's live data (data\projects, versions, locks, trash, catalog) is intentionally PRESERVED on uninstall

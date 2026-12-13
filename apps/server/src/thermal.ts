@@ -91,12 +91,22 @@ export function encodeThermalResult(result: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(r)) {
     if (['T', 'temperature', 'vel', 'velocity', 'solid'].includes(k)) continue;
+    if (k === 'blockedFaces' && v && typeof v === 'object') {
+      const bf = v as Record<string, unknown>;
+      out[k] = {
+        x: isTypedArray(bf.x) ? b64(bf.x) : null,
+        y: isTypedArray(bf.y) ? b64(bf.y) : null,
+        z: isTypedArray(bf.z) ? b64(bf.z) : null,
+      };
+      continue;
+    }
     out[k] = isTypedArray(v) ? { base64: b64(v), type: v.constructor.name } : v;
   }
   out.encoding = {
     temperature: 'Float32Array little-endian, index = i + nx*(j + ny*k)',
     velocity: 'Float32Array little-endian, xyz interleaved per cell',
     solid: 'Uint8Array',
+    ...(out.blockedFaces ? { blockedFaces: 'Uint8Array base64 per axis (x, y, z)' } : {}),
   };
   out.temperature = isTypedArray(temperature) ? b64(temperature) : null;
   out.velocity = isTypedArray(velocity) ? b64(velocity) : null;

@@ -139,13 +139,25 @@ function clipRegion(region: Rect | undefined, hall: Hall): Rect {
   return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
 }
 
+const MAX_THERMAL_CELLS = 4_000_000;
+
 export function buildThermalCase(project: Project, options: ThermalOptions): ThermalCase {
   const hall = project.halls.find((x) => x.id === options.hallId);
   if (!hall) throw new Error(`thermal: hall not found: ${options.hallId}`);
-  if (!Number.isFinite(hall.clearHeight) || hall.clearHeight <= 0 || !Number.isFinite(hall.ceilingPlenumHeight) || hall.ceilingPlenumHeight < 0 || !Number.isFinite(hall.raisedFloorHeight) || hall.raisedFloorHeight < 0) throw new Error('thermal: invalid hall vertical dimensions');
-  const h = options.cellSize > 0 ? options.cellSize : 0.3;
-  const loadFactor = Math.max(0, options.loadFactor ?? 1);
+  if (!Number.isFinite(hall.width) || hall.width <= 0 || !Number.isFinite(hall.depth) || hall.depth <= 0
+    || !Number.isFinite(hall.clearHeight) || hall.clearHeight <= 0
+    || !Number.isFinite(hall.ceilingPlenumHeight) || hall.ceilingPlenumHeight < 0
+    || !Number.isFinite(hall.raisedFloorHeight) || hall.raisedFloorHeight < 0) {
+    throw new Error('thermal: invalid hall dimensions');
+  }
+  const rawH = options.cellSize;
+  const h = Number.isFinite(rawH) && rawH > 0 ? rawH : 0.3;
+  if (h < 0.05 || h > 5) throw new Error(`thermal: cellSize ${h} m is out of supported range (0.05–5 m)`);
+  const rawLoad = options.loadFactor ?? 1;
+  if (!Number.isFinite(rawLoad) || rawLoad < 0) throw new Error('thermal: invalid loadFactor');
+  const loadFactor = rawLoad;
   const supplyC = options.supplyAirC ?? project.cooling?.supplyAirC ?? 24;
+  if (!Number.isFinite(supplyC) || supplyC <= -273.15 + 1) throw new Error('thermal: invalid supplyAirC');
   const plenum = options.includePlenum !== false && hall.ceilingPlenumHeight > 0;
   const reg = clipRegion(options.region, hall);
   const nx = Math.max(4, Math.round(reg.w / h));
@@ -156,6 +168,9 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const ox = reg.x;
   const oy = reg.y;
   const N = nx * ny * nz;
+  if (!Number.isSafeInteger(N) || N > MAX_THERMAL_CELLS) {
+    throw new Error(`thermal: grid ${nx}×${ny}×${nz} (${N.toLocaleString()} cells) exceeds maximum ${MAX_THERMAL_CELLS.toLocaleString()} cells — increase cellSize`);
+  }
   const nxny = nx * ny;
   const warnings: string[] = [];
   if (hall.raisedFloorHeight > 0) warnings.push('Raised-floor void is excluded: the CFD domain starts at finished floor (z = 0); underfloor supply flow is not solved.');

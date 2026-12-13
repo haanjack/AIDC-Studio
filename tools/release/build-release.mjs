@@ -12,7 +12,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { makeTarGz, makeZip } from './archive.mjs';
@@ -118,7 +118,9 @@ function pruneTests(nmDir) {
   const rec = (d) => {
     for (const name of readdirSync(d)) {
       const full = join(d, name);
-      if (!statSync(full).isDirectory()) continue;
+      let st;
+      try { st = lstatSync(full); } catch { continue; }
+      if (st.isSymbolicLink() || !st.isDirectory()) continue;
       if (NAMES.includes(name)) {
         rmSync(full, { recursive: true, force: true });
         removed++;
@@ -127,7 +129,20 @@ function pruneTests(nmDir) {
   };
   for (const pkg of readdirSync(nmDir)) {
     if (pkg.startsWith('.') || pkg === '.bin') continue;
-    rec(join(nmDir, pkg)); // iterate each package's own children — a package literally named "test" survives
+    const pkgPath = join(nmDir, pkg);
+    let st;
+    try { st = lstatSync(pkgPath); } catch { continue; }
+    if (st.isSymbolicLink() || !st.isDirectory()) continue;
+    if (pkg.startsWith('@')) {
+      for (const scoped of readdirSync(pkgPath)) {
+        const sub = join(pkgPath, scoped);
+        let sst;
+        try { sst = lstatSync(sub); } catch { continue; }
+        if (!sst.isSymbolicLink() && sst.isDirectory()) rec(sub);
+      }
+    } else {
+      rec(pkgPath); // iterate each package's own children — a package literally named "test" survives
+    }
   }
   log(`pruned ${removed} test directories from node_modules`);
 }
@@ -233,7 +248,7 @@ async function buildDesktop() {
       cpSync(join(import.meta.dirname, 'aidc-studio'), join(appPath, 'aidc-studio'));
       chmodSync(join(appPath, 'aidc-studio'), 0o755);
       const tgz = join(OUT, `aidc-studio-${version}-desktop-linux64.tar.gz`);
-      makeTarGz(appPath, tgz, 'aidc-studio-desktop', (name) => /(^|\/)(aidc studio|aidc-studio|chrome_crashpad_handler)$/i.test(name));
+      makeTarGz(appPath, tgz, 'aidc-studio-desktop', (name) => /(^|\/)(aidc studio|aidc-studio|chrome_crashpad_handler|chrome-sandbox|godot)$/i.test(name));
       reportArtifact(tgz, 'Linux desktop tar.gz');
     }
   }

@@ -50,7 +50,8 @@ function startServer(port) {
     ELECTRON_RUN_AS_NODE: '1',
     PORT: String(port),
     HOST: '127.0.0.1', // desktop shell: loopback only
-    AIDC_DATA_DIR: DATA_DIR,
+    AIDC_DEFAULT_DATA_DIR: DATA_DIR,
+    ...(process.env.AIDC_DATA_DIR ? { AIDC_DATA_DIR: process.env.AIDC_DATA_DIR } : {}),
     AIDC_RELEASE_EDITION: 'desktop',
     AIDC_PUBLIC_ASSETS: path.join(PAYLOAD, 'apps', 'web', 'dist', 'assets'),
     AIDC_OPEN: '',

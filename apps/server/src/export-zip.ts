@@ -15,7 +15,8 @@ export interface ZipConfig {
 }
 
 // .gitignore is excluded: the template's ignores (layout.json, models) would hide the exported data.
-const TEMPLATE_EXCLUDE = new Set(['.godot', 'layout.json', 'scene.tscn', 'models', '.import', '.gitignore']);
+// bin / native-runtime.json / tests hold the bundled desktop Godot executable and harness, never project export files.
+const TEMPLATE_EXCLUDE = new Set(['.godot', 'layout.json', 'scene.tscn', 'models', '.import', '.gitignore', 'bin', 'native-runtime.json', 'tests']);
 
 /** Reject any archive entry containing path traversal, backslashes, NUL bytes or drive prefixes (Zip-Slip guard). */
 export function assertSafeZipPath(entryPath: string): string {
@@ -35,7 +36,7 @@ async function addTree(zip: JSZip, src: string, dest: string): Promise<void> {
     if (TEMPLATE_EXCLUDE.has(entry.name) || entry.name.endsWith('.import')) continue;
     const p = join(src, entry.name);
     if (entry.isDirectory()) await addTree(zip, p, `${dest}/${entry.name}`);
-    else zip.file(assertSafeZipPath(`${dest}/${entry.name}`), await readFile(p));
+    else if (entry.isFile()) zip.file(assertSafeZipPath(`${dest}/${entry.name}`), await readFile(p));
   }
 }
 

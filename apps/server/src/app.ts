@@ -352,12 +352,22 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   // ─────────── thermal ───────────
   app.post('/api/thermal', async (req, reply) => {
-    const body = (req.body ?? {}) as { project?: unknown; options?: Record<string, unknown>; timeoutMs?: unknown };
+    const body = (req.body ?? {}) as { project?: unknown; options?: unknown; timeoutMs?: unknown };
     if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'body must be { project, options }' });
+    if (body.options !== undefined && (typeof body.options !== 'object' || body.options === null || Array.isArray(body.options))) {
+      return reply.code(400).send({ error: 'options must be a plain object' });
+    }
     if (body.timeoutMs !== undefined && (typeof body.timeoutMs !== 'number' || !Number.isFinite(body.timeoutMs) || body.timeoutMs <= 0)) {
       return reply.code(400).send({ error: 'timeoutMs must be a positive finite number' });
     }
-    const options = { hallId: body.project.halls[0]?.id, ...(body.options ?? {}) };
+    const rawOpts = (body.options ?? {}) as Record<string, unknown>;
+    if (rawOpts.cellSize !== undefined && (typeof rawOpts.cellSize !== 'number' || !Number.isFinite(rawOpts.cellSize) || rawOpts.cellSize < 0.05 || rawOpts.cellSize > 5)) {
+      return reply.code(400).send({ error: 'options.cellSize must be between 0.05 and 5 m' });
+    }
+    if (rawOpts.maxSteps !== undefined && (typeof rawOpts.maxSteps !== 'number' || !Number.isFinite(rawOpts.maxSteps) || rawOpts.maxSteps < 1 || rawOpts.maxSteps > 5000)) {
+      return reply.code(400).send({ error: 'options.maxSteps must be between 1 and 5000' });
+    }
+    const options = { hallId: body.project.halls[0]?.id, ...rawOpts };
     const controller = new AbortController();
     const onClose = () => { if (!reply.raw.writableEnded) controller.abort(); };
     reply.raw.once('close', onClose);
@@ -367,6 +377,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
       return encodeThermalResult(result);
     } catch (e) {
       if (e instanceof ThermalNotReadyError) return reply.code(501).send({ error: e.message });
+      if (e instanceof Error && /^thermal: /.test(e.message)) return reply.code(400).send({ error: e.message });
       throw e;
     } finally {
       reply.raw.off('close', onClose);
