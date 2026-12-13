@@ -141,10 +141,10 @@ function hardwareProfile(hardware: string, precision: 'fp4' | 'fp8' | 'bf16', pr
   };
 }
 
-type RegressionArchitecture = Pick<ModelPreset, 'paramsB' | 'activeParamsB' | 'layers' | 'hiddenSize' | 'headDim' | 'derived'>
+type RegressionArchitecture = Pick<ModelPreset, 'paramsB' | 'activeParamsB' | 'layers' | 'hiddenSize' | 'headDim' | 'derived' | 'kvCacheLayerFraction'>
   & Pick<WorkloadBlueprint['model'], 'numHeads' | 'kvHeads' | 'moe' | 'mla'>;
 
-function modelKvBytes(preset: RegressionArchitecture, kvLayerFraction = 1): number {
+function modelKvBytes(preset: RegressionArchitecture, kvLayerFraction = preset.kvCacheLayerFraction ?? 1): number {
   if (preset.derived?.kvBytesPerTokenBf16) return preset.derived.kvBytesPerTokenBf16;
   const layers = preset.layers * kvLayerFraction;
   if (preset.mla) return layers * (preset.mla.dLatent + preset.mla.dRope) * 2;
@@ -203,13 +203,21 @@ const coverageKey = (model: string, hardware: string, precision: string, disaggr
 
 function samplesFrom(datasets: InferenceXRegressionDataset[]): TrainingSample[] {
   const groups = new Map<string, { presetId: string; hardware: string; featureRows: number[][]; targets: number[]; runs: number; coverageKey: string }>();
+  const hwCache = new Map<string, ReturnType<typeof hardwareProfile>>();
+  const hwFor = (hardware: string, precision: 'fp4' | 'fp8' | 'bf16') => {
+    const cacheKey = `${hardware.toLowerCase()}|${precision}`;
+    if (hwCache.has(cacheKey)) return hwCache.get(cacheKey);
+    const profile = hardwareProfile(hardware, precision);
+    hwCache.set(cacheKey, profile);
+    return profile;
+  };
   for (const dataset of datasets) {
     const preset = findModelPreset(dataset.presetId);
     if (!preset) continue;
     for (const row of dataset.rows) {
       if (row.benchmark_type && !/single.?turn/i.test(row.benchmark_type)) continue;
       const precision = precisionOf(row.precision);
-      const hardware = row.hardware ? hardwareProfile(row.hardware, precision ?? 'fp8') : undefined;
+      const hardware = row.hardware ? hwFor(row.hardware, precision ?? 'fp8') : undefined;
       const rawOutput = metric(row, 'output_tput_per_gpu', 'output_throughput_per_gpu');
       const medianTpot = metric(row, 'median_tpot');
       const interactivity = metric(row, 'median_intvty', 'median_interactivity') ?? (medianTpot && medianTpot > 0 ? 1 / medianTpot : undefined);
@@ -424,7 +432,7 @@ export function predictInferenceXRegression(model: InferenceXRegressionModel, ta
   const poolGpus = target.servingMode === 'disaggregated' ? pGpus + dGpus : dGpus;
   const vector = features({
     preset: usesPreset ? preset : target.workload.model, hardware, precision: target.precision,
-    kvLayerFraction: usesPreset ? undefined : target.workload.model.kvCacheLayerFraction,
+    kvLayerFraction: usesPreset ? preset.kvCacheLayerFraction : target.workload.model.kvCacheLayerFraction,
     isl: target.workload.inference?.inputTokens ?? 1,
     osl: target.workload.inference?.outputTokens ?? 1,
     interactivity: target.interactivityTokPerSecPerUser,

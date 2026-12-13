@@ -75,7 +75,7 @@ function buildMixedScalableUnitHallInner(project: Project, hallId: string) {
   next.schedule.waves = next.schedule.waves.map(w => ({...w,podIds:w.podIds.filter(id=>!oldPodIds.has(id))})).filter(w=>w.podIds.length);
   // Explicit cable overrides refer to the old stable endpoint identities.
   if (project.network.cableEdits?.some(edit => previous.has(edit.from.equipmentId) || previous.has(edit.to.equipmentId))) throw Error('mixed-cable-edits');
-  const usedIds = new Set(next.equipment.map(e => e.id));
+  const usedIds = new Set([...next.equipment.map(e => e.id), ...next.schedule.waves.map(w => w.id)]);
   const nextId = (base: string) => {
     let id = base;
     for (let i = 2; usedIds.has(id); i++) id = base + '-' + i;
@@ -120,6 +120,7 @@ function buildMixedScalableUnitHallInner(project: Project, hallId: string) {
     next.trays!.push(...(part.trays??[]).map(item=>({...item,id:podKey(item.id),points:item.points.map(move)})));
     next.busways!.push(...(part.busways??[]).map(item=>({...item,id:podKey(item.id),points:item.points.map(move),tapoffs:item.tapoffs.map(t=>({...move(t),equipmentId:ids.get(t.equipmentId)??t.equipmentId}))})));
     next.reservations!.push(...(part.reservations??[]).map(item=>({...item,id:podKey(item.id),rect:move(item.rect),rowId:item.rowId?row(item.rowId):undefined,waveId:item.waveId?waveIds.get(item.waveId):undefined})));
+    next.servicesZones!.push(...(part.servicesZones??[]).map(item=>({...item,rect:move(item.rect)})));
     next.schedule.waves.push(...part.schedule.waves.map(w=>({...w,id:waveIds.get(w.id)!,name:plan.name+' · '+w.name,podIds:w.podIds.map(pod)})));
   }
   hall.mixedScalableUnitLayout = true;

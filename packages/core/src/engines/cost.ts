@@ -1,4 +1,5 @@
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
+import { regionArea } from '../facility/geometry.ts';
 import type { BomLine, CatalogItem, CostAnalysis, PowerAnalysis, SpecSource } from '../model/types.ts';
 import { cableUnitUSD, type Ctx, IT_LOAD_CATEGORIES, itemPriceUSD } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
@@ -91,7 +92,8 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   const pw = r.power;
   const upsItem = findCatalogItem(pd.upsCatalogId);
   addItem('power', upsItem, pw.ups.units);
-  const upsKWh = pw.ups.unitKVA * pd.powerFactor * (pd.batteryMinutes / 60);
+  const pf = Number.isFinite(pd.powerFactor) && pd.powerFactor > 0 ? pd.powerFactor : 0.95;
+  const upsKWh = pw.ups.unitKVA * pf * (pd.batteryMinutes / 60);
   add('power', 'ups-battery', `Li-ion UPS battery string (${pd.batteryMinutes} min, ${Math.round(upsKWh)} kWh)`, pw.ups.units, 'ea', upsKWh * 420, 24);
   addItem('power', findCatalogItem(pd.generatorCatalogId), pw.generators.units);
   addItem('power', findCatalogItem(pd.transformerCatalogId), pw.transformers.units);
@@ -132,7 +134,7 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   laborHours += ((ca.liquidHeatKW + ca.airHeatKW) / 1000) * 300;
 
   // facility / white space
-  const hallArea = project.halls.reduce((s, h) => s + h.width * h.depth, 0);
+  const hallArea = project.halls.reduce((s, h) => s + regionArea(h), 0);
   add('facility', 'shell', 'White-space shell & fit-out', hallArea, 'm2', pr.shellUSDPerM2);
   add('facility', 'bms', 'BMS / EPMS / DCIM integration', hallArea, 'm2', 180);
   add('facility', 'fire', 'Fire detection & suppression', hallArea, 'm2', 220);

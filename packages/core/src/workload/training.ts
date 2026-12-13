@@ -175,7 +175,11 @@ function terms(w: WorkloadBlueprint, d: TrainingTopologyDegrees, dp: number, z: 
   const tc = tp * cp;
   const densePerTok = mode === 'full' ? (2 * h) / tc : mode === 'selective' ? (8 * h + 2 * hKv + 2 * f + 4 * heads) / tc : (12 * h + 4 * hKv + 6 * f) / tc;
   const fEff = topK * fE + shared * fE;
-  const moePerTok = mode === 'full' ? (2 * h) / tc : ((12 * h + 4 * hKv + 2 * h) + 6 * fEff + 6 * E) / tc + (topK * 4 * h) / cp;
+  const moePerTok = mode === 'full'
+    ? (2 * h) / tc
+    : mode === 'selective'
+      ? ((8 * h + 2 * hKv + 4 * heads + 2 * h) + 2 * fEff + 6 * E) / tc + (topK * 4 * h) / cp
+      : ((12 * h + 4 * hKv + 2 * h) + 6 * fEff + 6 * E) / tc + (topK * 4 * h) / cp;
   const stageLayers = Math.ceil(L / pp);
   const moeInStage = moe ? Math.min(stageLayers, Math.ceil((moeLayers * stageLayers) / L)) : 0;
   const denseInStage = stageLayers - moeInStage;

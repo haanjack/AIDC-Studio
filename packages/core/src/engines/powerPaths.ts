@@ -870,7 +870,7 @@ function evaluatePowerScenarioInner(project: Project, analysis: ProjectAnalysis,
   }
 
   const systems = cached?.systems ?? upsSystems(analysis);
-  const pfIT = pd.powerFactor;
+  const pfIT = Number.isFinite(pd.powerFactor) && pd.powerFactor > 0 ? pd.powerFactor : 0.95;
   const criticalKW = pa.ups.requiredKVA * pfIT;
   const critMech = Math.max(0, criticalKW - pa.itDesignKW);
   const sideOfSystem = (s: UpsSystem): 'A' | 'B' | null => (s.side === 'A' || s.side === 'B' ? s.side : null);
@@ -1262,7 +1262,8 @@ export interface ElectricalRoomSizingInput {
  */
 export function sizeElectricalRooms(project: Project, plane: PowerPlane, inp: ElectricalRoomSizingInput): PowerRoom[] {
   const F = ELECTRICAL_ROOM_FOOTPRINT;
-  const cabinetsPerModule = Math.max(1, Math.ceil((inp.moduleKVA * inp.powerFactor * (inp.batteryMinutes / 60) * F.batteryCabinet.margin) / F.batteryCabinet.usableKWh - 1e-9));
+  const pf = Number.isFinite(inp.powerFactor) && inp.powerFactor > 0 ? inp.powerFactor : 0.95;
+  const cabinetsPerModule = Math.max(1, Math.ceil((inp.moduleKVA * pf * (inp.batteryMinutes / 60) * F.batteryCabinet.margin) / F.batteryCabinet.usableKWh - 1e-9));
   const hallById = new Map(project.halls.map((h) => [h.id, h]));
   const rooms: PowerRoom[] = plane.rooms.map((r) => ({ ...r, rect: { ...r.rect } }));
   for (const room of rooms) {

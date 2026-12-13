@@ -16,15 +16,47 @@ export function transportTemperatures(graph:HydraulicGraph,solution:HydraulicSol
   const heat=(edge.kind==='rack'?(rackHeat.get(edge.equipmentId!)??0):0)+Math.abs(q)*friction/60000;
   incoming[to].push({from,flow:Math.abs(q),rise:heat*60/(Math.abs(q)*fluid.densityKgM3/1000*fluid.cpKJkgK)});
  });
- let residualC=Infinity,iterations=0;
- for(;iterations<500;iterations++){
-  residualC=0;
-  for(let i=0;i<temperature.length;i++){
-   if(fixed.has(i)||temperature[i]===null||!incoming[i].length)continue;
-   let energy=0,flow=0;for(const edge of incoming[i]){const t=temperature[edge.from];if(t!==null){energy+=edge.flow*(t+edge.rise);flow+=edge.flow;}}
-   if(!flow)continue;const next=energy/flow;residualC=Math.max(residualC,Math.abs(next-temperature[i]!));temperature[i]=next;
+ const n=temperature.length;
+ // Kahn topological ordering solves acyclic flow chains of any length in a single sweep;
+ // cyclic components fall back to alternating forward/backward Gauss-Seidel sweeps.
+ const inDeg=new Int32Array(n);
+ const outgoing:number[][]=Array.from({length:n},()=>[]);
+ for(let i=0;i<n;i++){
+  if(fixed.has(i)||temperature[i]===null)continue;
+  for(const edge of incoming[i]){
+   inDeg[i]++;
+   outgoing[edge.from].push(i);
   }
-  if(residualC<1e-7)break;
+ }
+ const topoOrder:number[]=[];
+ for(let i=0;i<n;i++)if(inDeg[i]===0)topoOrder.push(i);
+ for(let h=0;h<topoOrder.length;h++){
+  const u=topoOrder[h];
+  for(const v of outgoing[u])if(--inDeg[v]===0)topoOrder.push(v);
+ }
+ const cyclicNodes:number[]=[];
+ if(topoOrder.length<n){for(let i=0;i<n;i++)if(inDeg[i]>0)cyclicNodes.push(i);}
+ const relax=(i:number)=>{
+  if(fixed.has(i)||temperature[i]===null||!incoming[i].length)return 0;
+  let energy=0,flow=0;for(const edge of incoming[i]){const t=temperature[edge.from];if(t!==null){energy+=edge.flow*(t+edge.rise);flow+=edge.flow;}}
+  if(!flow)return 0;const next=energy/flow;const diff=Math.abs(next-temperature[i]!);temperature[i]=next;return diff;
+ };
+ // Single exact pass along the DAG portion
+ for(const i of topoOrder)relax(i);
+ let residualC=0,iterations=1;
+ if(cyclicNodes.length){
+  residualC=Infinity;
+  for(iterations=0;iterations<500;iterations++){
+   residualC=0;
+   const forward=iterations%2===0;
+   for(let k=0;k<cyclicNodes.length;k++){
+    const i=cyclicNodes[forward?k:cyclicNodes.length-1-k];
+    const diff=relax(i);
+    if(diff>residualC)residualC=diff;
+   }
+   // Propagate updated cyclic temperatures into any downstream DAG nodes
+   if(residualC<1e-7){for(const i of topoOrder)relax(i);break;}
+  }
  }
  return {temperature,residualC,iterations,converged:residualC<1e-6};
 }

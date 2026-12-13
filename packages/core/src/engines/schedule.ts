@@ -1,4 +1,5 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { regionArea } from '../facility/geometry.ts';
 import type { CatalogItem, PowerAnalysis, ScheduleAnalysis, ScheduleSettings, ScheduleTask } from '../model/types.ts';
 import { addDays, type Ctx, IT_LOAD_CATEGORIES, parseISO, type Placed } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
@@ -49,7 +50,7 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
     has.add(d.id);
   };
 
-  const hallArea = project.halls.reduce((a, h) => a + h.width * h.depth, 0);
+  const hallArea = project.halls.reduce((a, h) => a + regionArea(h), 0);
   task({ id: 'design', name: 'Design & engineering (IFC)', phase: 'site', durationDays: 90, dependsOn: [] });
   task({ id: 'permits', name: 'Permits & approvals', phase: 'site', durationDays: 75, dependsOn: ['design'] });
   task({ id: 'shell', name: 'White-space fit-out (floor, plenum, fire, lighting)', phase: 'site', durationDays: cal(40 + Math.ceil(hallArea / 40)), dependsOn: ['permits'], qty: Math.round(hallArea) });

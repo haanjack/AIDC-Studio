@@ -201,7 +201,9 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     const cap = cduItem ? (zoned ? cduPrimaryCapacityKW(cduItem, cd) : cduItem.capacity?.coolingKW ?? 0) : 0;
     const rackFlow = zoned ? items.reduce((sum, p) => sum + interpCurve(p.item.cooling?.liquidFlowCurve, cd.tcsSupplyC, p.item.cooling?.liquidFlowLpm ?? 0), 0) : 0;
     const unitFlow = cduItem?.capacity?.liquidFlowLpm ?? 0;
-    const req = unitsFor(Math.max(podLiquid, unitFlow > 0 ? cap * rackFlow / unitFlow : 0), cap, cd.cduRedundancy);
+    const nominalCap = cduItem?.capacity?.coolingKW ?? 0;
+    const sizingCap = cap > 0 ? cap : nominalCap;
+    const req = unitsFor(Math.max(podLiquid, unitFlow > 0 && sizingCap > 0 ? sizingCap * rackFlow / unitFlow : 0), sizingCap, cd.cduRedundancy);
     cduUnits += Math.max(req.units, cdus.length);
     const active = cdus.length > 0 ? Math.min(cdus.length, req.n) : req.n;
     cduPumpKW += active * (cduItem?.power?.typicalKW ?? 0);
@@ -432,7 +434,7 @@ const asConnector = (v: string | undefined): LiquidConnector | undefined => {
 export function evaluateLiquidChecks(ctx: Ctx, inputs: { network?: NetworkAnalysis } = {}): StandardsCheckResult[] {
   const { project } = ctx;
   const cd = project.cooling;
-  const dT = cd.tcsDeltaTK ?? 10;
+  const dT = Number.isFinite(cd.tcsDeltaTK) && (cd.tcsDeltaTK ?? 0) > 0 ? cd.tcsDeltaTK! : 10;
   const out: StandardsCheckResult[] = [];
   let plane: PowerPlane | undefined;
   for (const hall of project.halls) {
@@ -639,7 +641,7 @@ export function evaluateLiquidChecks(ctx: Ctx, inputs: { network?: NetworkAnalys
 
     // CL-08 loop band (hall liquid above the largest band → split loops)
     const dn150 = tcsBandCapacityKW(150, dT);
-    if (hallLiquidKW > dn150 + 1e-9 && confirmed)
+    if (dn150 > 0 && hallLiquidKW > dn150 + 1e-9 && confirmed)
       add({ id: `std-cl08-loop-${hall.id}`, ruleId: 'CL-08', family: 'liquid', status: 'finding', naturalSeverity: 'info', refs: [hall.id], designValue: Math.round(hallLiquidKW), limit: Math.round(dn150), unit: 'kW', basis: 'standard', standardId: 'modular-tcs-wp@dlm1', verification: 'derived',
         ko: `${hall.name}: 홀 액체 부하 ${fmt(hallLiquidKW, 0)} kW가 DN150 루프 용량 ${fmt(dn150, 0)} kW를 넘습니다. 루프를 ${Math.ceil(hallLiquidKW / dn150)}개 이상으로 나누세요.`, en: `${hall.name}: hall liquid load ${fmt(hallLiquidKW, 0)} kW exceeds the DN150 loop capacity of ${fmt(dn150, 0)} kW; split into at least ${Math.ceil(hallLiquidKW / dn150)} loops.` });
 

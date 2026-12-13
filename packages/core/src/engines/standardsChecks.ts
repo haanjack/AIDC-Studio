@@ -534,7 +534,8 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
       }
 
       // ── PW-07 PSU input current per phase vs whip continuous limit ──
-      const V = phaseVoltage(project.power.distributionVoltageV);
+      const distV = Number.isFinite(project.power.distributionVoltageV) && project.power.distributionVoltageV > 0 ? project.power.distributionVoltageV : 415;
+      const V = phaseVoltage(distV);
       const nec = isNecConvention(project.power.deratingFactor);
       const stated = shelf.psuInputA?.[V];
       const inputA = stated ?? (shelf.psuKW * 1000) / (V * shelf.psuInputFactor);

@@ -179,7 +179,10 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (!generated && h.airKW > hall.airCoolingBudgetKW) add({ id: `cooling-air-budget-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: 공기 냉각 부하 ${kw(h.airKW)}가 설비 용량 ${kw(hall.airCoolingBudgetKW)}를 초과합니다.`, refs: [h.hallId], messageEn: `${hall.name}: air cooling load ${kw(h.airKW)} exceeds the plant capacity ${kw(hall.airCoolingBudgetKW)}.` });
     if (h.airKW > 0 && h.crahsPlaced > 0) {
       // polish v2 2차 (cooling): rear doors (rack meta) remove h.rdhxDutyKW before the room units; active doors keep the rack airflow local
-      if (h.crahCapacityKW < h.airKW - (h.rdhxDutyKW ?? 0)) add({ id: `cooling-crah-under-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}보다 작습니다.`, refs: [h.hallId], suggestion: `CRAH를 ${h.crahsRequired - h.crahsPlaced}대 이상 추가하세요.`, messageEn: `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} is below the air heat load ${kw(h.airKW)}.`, suggestionEn: `Add at least ${h.crahsRequired - h.crahsPlaced} CRAH units.` });
+      if (h.crahCapacityKW < h.airKW - (h.rdhxDutyKW ?? 0)) {
+        const addCrahs = Math.max(1, h.crahsRequired - h.crahsPlaced);
+        add({ id: `cooling-crah-under-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}보다 작습니다.`, refs: [h.hallId], suggestion: `CRAH를 ${addCrahs}대 이상 추가하세요.`, messageEn: `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} is below the air heat load ${kw(h.airKW)}.`, suggestionEn: `Add at least ${addCrahs} CRAH units.` });
+      }
       else if (h.crahsPlaced < h.crahsRequired) add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', message: `${hall.name}: CRAH ${h.crahsPlaced}대로 ${project.cooling.crahRedundancy} 이중화(${h.crahsRequired}대)를 충족하지 못합니다.`, refs: [h.hallId], messageEn: `${hall.name}: ${h.crahsPlaced} CRAH units do not meet ${project.cooling.crahRedundancy} redundancy (${h.crahsRequired} required).` });
       if (!h.rdhxDoors && h.airflowPlacedM3s < h.airflowRequiredM3s) add({ id: `cooling-airflow-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 풍량 ${h.airflowPlacedM3s.toFixed(0)} m³/s가 필요 풍량 ${h.airflowRequiredM3s.toFixed(0)} m³/s보다 작습니다 (재순환 위험).`, refs: [h.hallId], messageEn: `${hall.name}: CRAH airflow ${h.airflowPlacedM3s.toFixed(0)} m³/s is below the required ${h.airflowRequiredM3s.toFixed(0)} m³/s (recirculation risk).` });
     } else if (h.airKW > 0 && h.crahsPlaced === 0) {
@@ -218,7 +221,8 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
       const hallLiquid = (ca.perHall ?? []).find((h) => h.hallId === hallId)?.liquidKW ?? 0;
       if ((hallCduCap.get(hallId) ?? 0) < hallLiquid) add({ id: `cooling-cdu-none-${pod.podId}`, severity: 'error', domain: 'cooling', message: `${pod.podId}: 액체 냉각 부하 ${kw(pod.liquidKW)}를 처리할 CDU가 없습니다.`, suggestion: `CDU ${pod.cdusRequired}대를 배치하세요.`, messageEn: `${pod.podId}: no CDU to handle the liquid cooling load ${kw(pod.liquidKW)}.`, suggestionEn: `Place ${pod.cdusRequired} CDUs.` });
     } else if (pod.cduCapacityKW < pod.liquidKW) {
-      add({ id: `cooling-cdu-under-${pod.podId}`, severity: 'error', domain: 'cooling', message: `${pod.podId}: CDU 용량 ${kw(pod.cduCapacityKW)}가 액체 발열 ${kw(pod.liquidKW)}보다 작습니다.`, suggestion: `CDU를 ${pod.cdusRequired - pod.cdusPlaced}대 추가하세요.`, messageEn: `${pod.podId}: CDU capacity ${kw(pod.cduCapacityKW)} is below the liquid heat load ${kw(pod.liquidKW)}.`, suggestionEn: `Add ${pod.cdusRequired - pod.cdusPlaced} CDUs.` });
+      const addCdus = Math.max(1, pod.cdusRequired - pod.cdusPlaced);
+      add({ id: `cooling-cdu-under-${pod.podId}`, severity: 'error', domain: 'cooling', message: `${pod.podId}: CDU 용량 ${kw(pod.cduCapacityKW)}가 액체 발열 ${kw(pod.liquidKW)}보다 작습니다.`, suggestion: `CDU를 ${addCdus}대 추가하세요.`, messageEn: `${pod.podId}: CDU capacity ${kw(pod.cduCapacityKW)} is below the liquid heat load ${kw(pod.liquidKW)}.`, suggestionEn: `Add ${addCdus} CDUs.` });
     } else if (pod.cdusPlaced < pod.cdusRequired) {
       add({ id: `cooling-cdu-redundancy-${pod.podId}`, severity: 'warning', domain: 'cooling', message: `${pod.podId}: CDU ${pod.cdusPlaced}대로 ${project.cooling.cduRedundancy} 이중화(${pod.cdusRequired}대)를 충족하지 못합니다.`, messageEn: `${pod.podId}: ${pod.cdusPlaced} CDUs do not meet ${project.cooling.cduRedundancy} redundancy (${pod.cdusRequired} required).` });
     }
@@ -308,7 +312,8 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     const bp = project.workloads.find((x) => x.id === wl.workloadId);
     if (!bp) continue;
     const addWorkloadIssue = (issue: Issue) => add({ ...issue, workloadId: wl.workloadId });
-    if (wl.peakPowerKW > pw.ups.installedKVA * project.power.powerFactor) {
+    const pf = Number.isFinite(project.power.powerFactor) && project.power.powerFactor > 0 ? project.power.powerFactor : 0.95;
+    if (wl.peakPowerKW > pw.ups.installedKVA * pf) {
       addWorkloadIssue({ id: `workload-peak-ups-${wl.workloadId}`, severity: 'error', domain: 'workload', message: `${bp.name}: 워크로드 피크 ${kw(wl.peakPowerKW)}가 UPS 설치 용량을 초과합니다.`, suggestion: '다양성 계수를 1.0으로 설계하거나 UPS를 증설하세요.', messageEn: `${bp.name}: workload peak ${kw(wl.peakPowerKW)} exceeds the installed UPS capacity.`, suggestionEn: 'Design with a diversity factor of 1.0 or add UPS capacity.' });
     } else if (wl.peakPowerKW > pw.itDesignKW) {
       const ratio = wl.peakPowerKW / pw.itDesignKW;

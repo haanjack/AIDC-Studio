@@ -132,5 +132,10 @@ export function tagScalableUnits(project:Project,hallId:string){
   const shared=e.meta?.sharedService||e.networkRole==='scale-out-spine'||e.networkRole==='scale-out-core';
   if(!shared&&e.podId&&instanceByPod.has(e.podId))e.meta={...e.meta,suDefinitionId:plan.id,suInstance:instanceByPod.get(e.podId)!};
  }
- for(const service of Object.values(plan.services))project.equipment.filter(e=>e.hallId===hallId&&e.catalogId===service.catalogId&&e.meta?.sharedService).sort((a,b)=>a.id.localeCompare(b.id)).forEach((e,i)=>{e.meta={...e.meta,suDefinitionId:plan.id,...(i<service.perUnit*plan.count?{suInstance:1+Math.floor(i/service.perUnit)}:{suShared:true})};});
+ for(const service of Object.values(plan.services))project.equipment.filter(e=>e.hallId===hallId&&e.catalogId===service.catalogId&&e.meta?.sharedService).sort((a,b)=>a.id.localeCompare(b.id)).forEach((e,i)=>{
+  const meta:Record<string,unknown>={...e.meta,suDefinitionId:plan.id};
+  if(i<service.perUnit*plan.count){meta.suInstance=1+Math.floor(i/service.perUnit);delete meta.suShared;}
+  else{meta.suShared=true;delete meta.suInstance;}
+  e.meta=meta as typeof e.meta;
+ });
 }

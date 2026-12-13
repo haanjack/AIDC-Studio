@@ -83,10 +83,10 @@ export interface TrainingTopologyReport {
 }
 
 const POW2 = [1, 2, 4, 8, 16, 32, 64];
-const axis = (limit: number, configured: number, extra: number[] = []) => [...new Set([...POW2, ...extra, configured]
-  .map((v) => Math.max(1, Math.round(v)))
-  .filter((v) => v <= Math.max(1, limit)))]
-  .sort((a, b) => a - b);
+const axis = (limit: number, configured: number, extra: number[] = []) => [...new Set([
+  ...[...POW2, ...extra].map((v) => Math.max(1, Math.round(v))).filter((v) => v <= Math.max(1, limit)),
+  Math.max(1, Math.round(configured)),
+])].sort((a, b) => a - b);
 
 /**
  * Sweep TP / CP / PP / EP for a training blueprint on the placed cluster. Pure: the same project and blueprint give the
@@ -129,6 +129,7 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
 
   const candidates: TrainingTopologyCandidate[] = [];
   let enumerated = 0;
+  let evaluated = 0;
   for (const tp of tpValues) for (const cp of cpValues) for (const pp of ppValues) for (const ep of epValues) {
     enumerated++;
     const group = tp * cp * pp;
@@ -167,6 +168,7 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
       continue;
     }
     // the real pipeline, exactly as the Workload panel's result card runs it
+    evaluated++;
     const candidate: WorkloadBlueprint = { ...analysed, training: { ...t, tp, cp, pp, ep, ...memoryPatch } };
     const traffic = analyzeTraffic({ project, workload: candidate, ctx, network });
     const a = simulateTraining(candidate, workloadEnv(ctx, network, power, candidate, traffic));
@@ -214,7 +216,7 @@ function analyzeTrainingWorkloadTopologiesInner(project: Project, workload: Work
     allocatedGpus: allocated,
     scaleUpDomain: U,
     enumerated,
-    evaluated: candidates.length - rejectedList.filter((c) => c.reason !== 'engine' && c.reason !== 'pool').length,
+    evaluated,
     feasible: ranked.length,
     rejected: rejectedList.length,
     memoryChecked: true,

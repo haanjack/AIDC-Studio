@@ -29,8 +29,8 @@ function flowAndSlope(dp:number,e:HydraulicEdge,f:HydraulicFluid):[number,number
   const k=e.referenceDpKPa!/(e.referenceFlowLpm!**2),q=Math.sign(dp)*Math.sqrt(Math.abs(dp)/k);
   return [q,Math.min(1e5,1/Math.max(1e-8,2*k*Math.max(.05,Math.abs(q))))];
  }
- const q=pipeFlow(dp,e,f),eps=Math.max(.01,Math.abs(q)*1e-4);
- const slope=(pipePressureDropKPa(Math.abs(q)+eps,e.lengthM!,e.dnMM!,f,e.minorK)-pipePressureDropKPa(Math.max(0,Math.abs(q)-eps),e.lengthM!,e.dnMM!,f,e.minorK))/(Math.abs(q)>=eps?2*eps:eps);
+ const q=pipeFlow(dp,e,f),qAbs=Math.abs(q),eps=Math.max(.01,qAbs*1e-4),loQ=Math.max(0,qAbs-eps),hiQ=qAbs+eps;
+ const slope=(pipePressureDropKPa(hiQ,e.lengthM!,e.dnMM!,f,e.minorK)-pipePressureDropKPa(loQ,e.lengthM!,e.dnMM!,f,e.minorK))/Math.max(1e-9,hiQ-loQ);
  return [q,Math.min(1e6,1/Math.max(1e-9,slope))];
 }
 /** Nodal pressure Newton solve with sparse, preconditioned conjugate-gradient steps. Each closed component has one pressure datum. */

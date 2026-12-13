@@ -760,7 +760,7 @@ export function ipPlanCapacity(o: { halls: number; gpusPerHall: number; lanesPer
     { item: `planes (${L.planeBits} bits)`, need: o.planes, capacity: planes, ok: o.planes <= planes },
     { item: `backend host /31 per plane (2^${L.planeShift} addresses)`, need: leavesPerPlane * block, capacity: hostCap, ok: leavesPerPlane * block <= hostCap },
     { item: `backend leaf loopbacks per hall (${n(loCap)} + overflow role)`, need: leavesPerPlane * o.planes, capacity: 2 * loCap, ok: leavesPerPlane * o.planes <= 2 * loCap },
-    { item: `backend leaf ASNs per hall (plane·${n(asnCap)} + leaf)`, need: leavesPerPlane, capacity: asnCap, ok: leavesPerPlane < asnCap },
+    { item: `backend leaf ASNs per hall (plane·${n(asnCap)} + leaf)`, need: leavesPerPlane * o.planes, capacity: asnCap, ok: leavesPerPlane * o.planes <= asnCap },
     { item: `access /24 per hall (${L.accessLeafBits} bits)`, need: o.accessLeavesPerHall, capacity: access, ok: o.accessLeavesPerHall <= access },
     { item: `OOB /24 per hall (${L.oobSwitchBits} bits)`, need: o.oobSwitchesPerHall, capacity: oob, ok: o.oobSwitchesPerHall <= oob },
   ];

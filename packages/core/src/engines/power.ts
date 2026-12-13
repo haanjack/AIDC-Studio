@@ -198,7 +198,7 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   const buswaysBySide = { A: [] as string[], B: [] as string[] };
   for (const b of resolveBusways(project)) buswaysBySide[b.path].push(b.id);
   (['A', 'B'] as const).forEach((p) => {
-    nodes.push({ id: `bus-${p}`, kind: pd.distribution === 'rpp' ? 'rpp' : 'busway', label: `${busLabel} ${p} · ${rppUnits / 2} circuits × ${Math.round(rppRatedKW / pd.powerFactor)} kVA (${rule.profile.toUpperCase()} limit ${Math.round(rule.continuousLimit * 100)} %)`, path: p, ...(buswaysBySide[p].length ? { refs: buswaysBySide[p] } : {}) });
+    nodes.push({ id: `bus-${p}`, kind: pd.distribution === 'rpp' ? 'rpp' : 'busway', label: `${busLabel} ${p} · ${rppUnits / 2} circuits × ${Math.round(rppRatedKW / pf)} kVA (${rule.profile.toUpperCase()} limit ${Math.round(rule.continuousLimit * 100)} %)`, path: p, ...(buswaysBySide[p].length ? { refs: buswaysBySide[p] } : {}) });
     if (busFeeds[p].length) for (const u of busFeeds[p]) edges.push({ from: u, to: `bus-${p}` });
     else edges.push({ from: `swgr-${paths.includes(p) ? p : 'A'}`, to: `bus-${p}` });
   });
@@ -229,7 +229,7 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   const itSum = perHall.reduce((s, h) => s + h.itKW, 0);
   const rooms = plane.rooms.length
     ? sizeElectricalRooms(project, plane, {
-      upsModulesBySide: modulesBySide, moduleKVA: upsUnitKVA, powerFactor: pd.powerFactor, batteryMinutes: pd.batteryMinutes, upsItem: ups,
+      upsModulesBySide: modulesBySide, moduleKVA: upsUnitKVA, powerFactor: pf, batteryMinutes: pd.batteryMinutes, upsItem: ups,
       hallShare: new Map(perHall.map((h) => [h.hallId, itSum > 0 ? h.itKW / itSum : 1 / Math.max(1, perHall.length)])),
     })
     : [];

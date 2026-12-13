@@ -134,10 +134,26 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const t = w.training;
   if (!rack || !c || c.gpus <= 0 || !rack.power) return empty(w, 'GPU 랙(전력 사양 포함)이 배치되지 않아 학습 시뮬레이션을 수행할 수 없습니다.', 'No GPU rack with power specifications is placed — the training simulation cannot run.');
   if (!t) return empty(w, '학습 파라미터(training)가 정의되지 않았습니다.', 'Training parameters are not defined.');
+  if (
+    !Number.isFinite(t.tp) || t.tp <= 0
+    || !Number.isFinite(t.pp) || t.pp <= 0
+    || !Number.isFinite(t.globalBatchTokensM) || t.globalBatchTokensM <= 0
+    || !Number.isFinite(t.tokensB) || t.tokensB <= 0
+    || !Number.isFinite(w.model.seqLen) || w.model.seqLen <= 0
+    || !Number.isFinite(w.model.activeParamsB) || w.model.activeParamsB <= 0
+    || !Number.isFinite(w.model.paramsB) || w.model.paramsB <= 0
+    || !Number.isFinite(c.gpuFlopsPeak) || c.gpuFlopsPeak <= 0
+  ) {
+    return empty(w, '학습 파라미터 또는 모델 사양이 유효하지 않습니다 (0 이하 또는 비유한 값).', 'Training parameters or model specifications are invalid (non-positive or non-finite).');
+  }
+  const tpDeg = Math.max(1, Math.round(t.tp));
+  const ppDeg = Math.max(1, Math.round(t.pp));
+  const epDeg = Math.max(1, Math.round(t.ep ?? 1));
+  const cpDeg = Math.max(1, Math.round(t.cp ?? 1));
   // training memory (workload/training.ts) is estimated BEFORE any early return so the validator and the panel always see it;
   // a floor that does not fit (one sequence, full recompute, ZeRO-3) is a hard stop — no schedule can rescue it
   const allocatedRaw = Math.floor(clamp(w.gpuShare, 0, 1) * env.clusterGpus);
-  const memory = trainingMemoryEstimate(w, { tp: t.tp, cp: t.cp ?? 1, pp: t.pp, ep: t.ep }, c.gpuMemoryGB ?? 0, c.scaleUp.domainSize, allocatedRaw);
+  const memory = trainingMemoryEstimate(w, { tp: tpDeg, cp: cpDeg, pp: ppDeg, ep: epDeg }, c.gpuMemoryGB ?? 0, c.scaleUp.domainSize, allocatedRaw);
   const memFields = memory ? { memory, allocatedGpus: allocatedRaw } : { allocatedGpus: allocatedRaw };
   if (memory && !memory.floorFits) return { ...empty(w, `GPU당 최소 메모리 ${memory.floorGBPerGpu.toFixed(0)} GB(시퀀스 1개 · 전체 재계산 · ZeRO-3)가 가용 HBM ${memory.usableHbmGB.toFixed(0)} GB를 넘습니다 — TP/PP/CP를 늘리세요.`, `Per-GPU memory floor ${memory.floorGBPerGpu.toFixed(0)} GB (one sequence · full recompute · ZeRO-3) exceeds the usable ${memory.usableHbmGB.toFixed(0)} GB HBM — raise TP/PP/CP.`), ...memFields, memoryInfeasible: true };
   const notes: string[] = [];
@@ -148,8 +164,7 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   };
   // v2: the traffic engine's report for this blueprint is the single step-time model (compute, exposed communication, MFU)
   const tr = env.traffic && env.traffic.workloadId === w.id && env.traffic.computeTimeS !== undefined ? env.traffic : undefined;
-  const cpDeg = Math.max(1, Math.round(t.cp ?? 1));
-  const tpp = Math.max(1, t.tp * t.pp * (tr ? cpDeg : 1));
+  const tpp = Math.max(1, tpDeg * ppDeg * (tr ? cpDeg : 1));
   const gpus = Math.floor((clamp(w.gpuShare, 0, 1) * env.clusterGpus) / tpp) * tpp;
   if (gpus < tpp) return { ...empty(w, `GPU ${Math.floor(w.gpuShare * env.clusterGpus)}개로는 TP×PP=${tpp} 모델 병렬 그룹을 구성할 수 없습니다.`, `${Math.floor(w.gpuShare * env.clusterGpus)} GPUs cannot form a TP×PP=${tpp} model-parallel group.`), ...memFields };
   const dp = gpus / tpp;
@@ -166,17 +181,17 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const compute = mfuIn ? (6 * nActive * tokensStep) / (gpus * peakFlopsFor(c, t.precision) * mfuIn) : (6 * nActive * tokensStep) / (gpus * c.gpuFlopsPeak * prec * 0.55);
   const tokensPerReplica = tokensStep / dp;
   const micro = Math.max(1, Math.round(tokensPerReplica / w.model.seqLen));
-  const bubble = t.pp > 1 ? (t.pp - 1) / (micro + t.pp - 1) : 0;
+  const bubble = ppDeg > 1 ? (ppDeg - 1) / (micro + ppDeg - 1) : 0;
   const computeTime = mfuIn ? compute : compute / (1 - bubble);
   if (trainingCalibration && w.calibration?.tflopsPerGpu) note(`벤치마크 보정: 유효 ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s/GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`, `Benchmark calibration: effective ${Math.round(w.calibration.tflopsPerGpu / 1e12).toLocaleString('en-US')} TFLOP/s per GPU → MFU ${((t.mfuAssumed ?? 0) * 100).toFixed(1)} % (${w.calibration.source}).`);
-  const layersPerStage = w.model.layers / t.pp;
-  const tpBps = t.tp <= c.scaleUp.domainSize ? scaleUpBps : soBps;
-  const tpTime = t.tp > 1 && tpBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * (2 * (t.tp - 1)) / t.tp) / tpBps : 0;
+  const layersPerStage = w.model.layers / ppDeg;
+  const tpBps = tpDeg <= c.scaleUp.domainSize ? scaleUpBps : soBps;
+  const tpTime = tpDeg > 1 && tpBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * (2 * (tpDeg - 1)) / tpDeg) / tpBps : 0;
   const ppBps = tpp <= c.scaleUp.domainSize ? scaleUpBps : soBps;
-  const ppTime = t.pp > 1 && ppBps > 0 ? ((t.pp - 1) * 2 * micro * w.model.seqLen * w.model.hiddenSize * 16) / t.tp / ppBps : 0;
+  const ppTime = ppDeg > 1 && ppBps > 0 ? ((ppDeg - 1) * 2 * micro * w.model.seqLen * w.model.hiddenSize * 16) / tpDeg / ppBps : 0;
   const dpRaw = dp > 1 && soBps > 0 ? ((2 * (dp - 1)) / dp) * ((nTotal / tpp) * 16) / soBps : 0;
   const dpTime = dpRaw * 0.4;
-  const epTime = t.ep > 1 && soBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * ((t.ep - 1) / t.ep) * 0.5) / soBps : 0;
+  const epTime = epDeg > 1 && soBps > 0 ? (4 * layersPerStage * w.model.hiddenSize * 16 * tokensPerReplica * ((epDeg - 1) / epDeg) * 0.5) / soBps : 0;
   const commTimeV1 = tpTime + ppTime + dpTime + epTime;
   const scaleLog = Math.log2(Math.max(1, dp / 8));
   const jitter = clamp(1 - 0.015 * scaleLog, 0.7, 1);
@@ -265,7 +280,7 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
     peakPowerKW,
     energyMWh,
     energyCostUSD: energyMWh * 1000 * env.electricityUSDPerKWh,
-    tokensPerKWh: (tokensPerSec * goodput * 3600) / (avgPowerKW * env.pue),
+    tokensPerKWh: avgPowerKW * env.pue > 0 ? (tokensPerSec * goodput * 3600) / (avgPowerKW * env.pue) : 0,
     powerTrace: trace,
     notes,
     notesEn,
@@ -311,6 +326,7 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   const weightBytes = inf.weightPrecision === 'fp16' || inf.weightPrecision === 'bf16' ? 2 : inf.weightPrecision === 'fp4' ? 0.5 : 1;
   const weightsGB = w.model.paramsB * weightBytes;
   const activeGB = w.model.activeParamsB * weightBytes;
+  if (!(c.gpuMemoryGB > 0)) return empty(w, 'GPU HBM 용량 사양이 없어 추론 시뮬레이션을 수행할 수 없습니다.', 'GPU HBM memory capacity is missing — the inference simulation cannot run.');
   const fallback = defaultInferenceParallelism(w, c.gpuMemoryGB, c.scaleUp.domainSize);
   const aggregated = inferenceParallelismFor(inf, 'aggregated', fallback);
   const prefill = inferenceParallelismFor(inf, 'prefill', fallback);

@@ -19,7 +19,8 @@ export function hydraulicFluid(settings:Required<HydraulicSettings>):HydraulicFl
 export function rackReference(project:Project,equipmentId:string,fluid:HydraulicFluid,equipment?:EquipmentInstance){
  const e=equipment??project.equipment.find(e=>e.id===equipmentId)!,item=findCatalogItem(e.catalogId)!;
  const heatNominal=(item.power?.nameplateKW??0)*(item.cooling?.liquidFraction??0),heatKW=heatNominal*(e.loadFactor??1);
- const fallback=heatNominal*60/(fluid.densityKgM3/1000*fluid.cpKJkgK*(project.cooling.tcsDeltaTK??10));
+ const deltaTK=Number.isFinite(project.cooling.tcsDeltaTK)&&(project.cooling.tcsDeltaTK??0)>0?project.cooling.tcsDeltaTK!:10;
+ const fallback=heatNominal*60/(fluid.densityKgM3/1000*fluid.cpKJkgK*deltaTK);
  const referenceFlowLpm=interpCurve(item.cooling?.liquidFlowCurve,project.cooling.tcsSupplyC,item.cooling?.liquidFlowLpm||fallback);
  return {equipment:e,item,heatKW,requiredFlowLpm:referenceFlowLpm*(e.loadFactor??1),referenceFlowLpm:Math.max(.01,referenceFlowLpm)};
 }

@@ -81,10 +81,10 @@ export interface InferenceWorkloadParetoReport {
   };
 }
 
-const powers = (limit: number, configured: number) => [...new Set([1, 2, 4, 8, 16, 32, configured]
-  .map((value) => Math.max(1, Math.round(value)))
-  .filter((value) => value <= Math.max(1, limit)))]
-  .sort((a, b) => a - b);
+const powers = (limit: number, configured: number) => [...new Set([
+  ...[1, 2, 4, 8, 16, 32].filter((value) => value <= Math.max(1, limit)),
+  Math.max(1, Math.round(configured)),
+])].sort((a, b) => a - b);
 
 const topologyKey = (p: InferenceParallelism) => `${p.tp}/${p.pp}/${p.ep}/${p.cp}/${p.expertMapping ?? 'shared'}`;
 

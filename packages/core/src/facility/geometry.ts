@@ -63,9 +63,11 @@ export function regionCells(r:Region):Rect[] {
  cache.set(r,{key,cells});return cells;
 }
 export function regionContainsRect(r:Region,rect:Rect):boolean {
- if(rect.w<0||rect.d<0)return false;
+ if(!Number.isFinite(rect.x)||!Number.isFinite(rect.y)||!Number.isFinite(rect.w)||!Number.isFinite(rect.d)||rect.w<0||rect.d<0)return false;
+ const area=rect.w*rect.d;
+ if(area<=0)return regionContainsPoint(r,{x:rect.x,y:rect.y})&&regionContainsPoint(r,{x:rect.x+rect.w,y:rect.y+rect.d});
  const covered=regionCells(r).reduce((s,c)=>s+Math.max(0,Math.min(c.x+c.w,rect.x+rect.w)-Math.max(c.x,rect.x))*Math.max(0,Math.min(c.y+c.d,rect.y+rect.d)-Math.max(c.y,rect.y)),0);
- return Math.abs(covered-rect.w*rect.d)<=1e-6*Math.max(1,rect.w*rect.d);
+ return covered>0&&Math.abs(covered-area)<=1e-6*area;
 }
 export function regionContainsPolyline(r:Region,points:readonly (Vec2|Vec3)[]):boolean {
  const rings=[regionOutline(r),...r.holes??[]];

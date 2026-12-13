@@ -124,8 +124,10 @@ export function estimateTrayThermals(
         const { elapsed, sampleTimes } = intervals[i];
         const next = at(elapsed);
         temperatures.push(...sampleTimes.map(t => at(t - second)));
-        if (firstLimitSec === null && next >= limit && equilibrium > limit) {
-          firstLimitSec = second - tau * Math.log1p(-(limit - current) / (equilibrium - current));
+        if (firstLimitSec === null && next >= limit) {
+          firstLimitSec = equilibrium > limit
+            ? second - tau * Math.log1p(-(limit - current) / (equilibrium - current))
+            : second + elapsed;
         }
         current = next;
         peakC = Math.max(peakC, current);

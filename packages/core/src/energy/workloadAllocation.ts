@@ -54,24 +54,29 @@ export function allocateEnergyWorkloads(pools:Pool[],jobs:EnergyWorkloadInput[],
     const start=boundaries[i-1],duration=boundaries[i]-start;
     const state=pools.map(pool=>({pool,gpus:pool.gpus,headroom:pool.ratedKW-pool.idleKW}));
     for(const job of active.filter(job=>job.start<=start&&start<job.end)){
+      if(!(job.gpus>0))continue;
       const compatible=state.filter(({pool})=>pool.platform===job.platform&&(!job.target||job.target===pool.target)
         &&(!job.clusterId||job.clusterId===pool.clusterId)&&(!job.fabricId||job.fabricId===pool.fabricId)
         &&(!job.hallIds||job.hallIds.includes(pool.hallId??'')));
       const totalGpus=compatible.reduce((n,s)=>n+s.pool.gpus,0);
       const idlePerGpu=totalGpus?compatible.reduce((n,s)=>n+s.pool.idleKW,0)/totalGpus:0;
-      const requestedKW=Math.max(0,job.computeKW-idlePerGpu*job.gpus);
-      const perGpu=requestedKW/job.gpus;
       const available=compatible.reduce((n,s)=>n+s.gpus,0);
-      const ratio=Math.min(1,job.gpus/Math.max(1,available));
+      const assignedTotal=Math.min(job.gpus,available);
+      const ratio=available>0?assignedTotal/available:0;
+      // Credit baseline idle power only for GPUs actually assigned; unserved GPUs on a saturated pool cannot subtract idle power.
+      const totalPerGpu=job.computeKW/job.gpus;
+      const incrementalPerGpu=Math.max(0,totalPerGpu-idlePerGpu);
+      const incrementalAssignedKW=assignedTotal*incrementalPerGpu;
       let supplied=0;
       for(const s of compatible){
-        const assigned=s.gpus*ratio,kw=Math.min(s.headroom,assigned*perGpu);
+        const assigned=s.gpus*ratio,kw=Math.min(s.headroom,assigned*incrementalPerGpu);
         s.gpus-=assigned;
         s.headroom-=kw;
         supplied+=kw;
         meanKW.set(s.pool.id,meanKW.get(s.pool.id)!+kw*duration);
       }
-      unservedKW+=Math.max(0,requestedKW-supplied)*duration;
+      const unservedGpus=Math.max(0,job.gpus-assignedTotal);
+      unservedKW+=(unservedGpus*totalPerGpu+Math.max(0,incrementalAssignedKW-supplied))*duration;
     }
   }
   const pct=new Map(pools.map(p=>[p.id,p.ratedKW>p.idleKW?100*(meanKW.get(p.id)!-p.idleKW)/(p.ratedKW-p.idleKW):0]));

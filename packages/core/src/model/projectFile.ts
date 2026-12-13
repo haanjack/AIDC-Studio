@@ -52,6 +52,13 @@ export function validateProjectFile(value: unknown): ProjectFileCheck {
     if (project.schedule.adjustments !== undefined) validateScheduleAdjustments(project.schedule.adjustments);
   } catch { return { field: 'schedule.adjustments' }; }
   try {
-    return { project: normalizeLoadedProject(upgradeProject(project)) };
+    const normalized = normalizeLoadedProject(upgradeProject(project));
+    if (!(Number.isFinite(normalized.power.powerFactor) && normalized.power.powerFactor > 0 && normalized.power.powerFactor <= 1)) {
+      normalized.power.powerFactor = 0.95;
+    }
+    if (!(Number.isFinite(normalized.power.distributionVoltageV) && normalized.power.distributionVoltageV > 0)) {
+      normalized.power.distributionVoltageV = 415;
+    }
+    return { project: normalized };
   } catch { return { field: '$' }; }
 }
