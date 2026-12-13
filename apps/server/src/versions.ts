@@ -126,9 +126,9 @@ function versionId(now: Date, existing: StoredVersion[]): string {
 }
 
 function summaryOf(ctx: RouteContext, project: Project): ProjectVersion['summary'] {
-  const out = ctx.analyze(project, { skipPlacement: true });
+  const out = ctx.analyzeSummary(project);
   if (!out.ok) return { gpus: 0, racks: 0, itMW: 0, capexUSD: 0 };
-  const s = out.analysis.summary;
+  const s = out.summary;
   return { gpus: s.gpus, racks: s.racks, itMW: Math.round(s.itMW * 1000) / 1000, capexUSD: Math.round(s.capexUSD), rfs: s.readyForService };
 }
 

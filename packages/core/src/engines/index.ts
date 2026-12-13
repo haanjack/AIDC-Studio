@@ -189,12 +189,56 @@ export function analyzePower(project: Project): PowerAnalysis {
   });
 }
 
+export interface ProjectSummaryMetrics {
+  gpus: number;
+  racks: number;
+  itMW: number;
+  capexUSD: number;
+  readyForService?: string;
+}
+
+function coreFacilityPipeline(project: Project) {
+  const ctx = buildContext(project);
+  const space = analyzeSpaceCtx(ctx);
+  const network = analyzeNetworkCtx(ctx);
+  const cooling = analyzeCoolingCtx(ctx, network);
+  const power = analyzePowerCtx(ctx, network, cooling);
+  return { ctx, space, network, cooling, power };
+}
+
+/**
+ * Lightweight project summary metrics (space, network, cooling, power, cost, schedule).
+ * Skips traffic, workload simulations, placement comparison, validation, power paths,
+ * inter-hall geometry, MaxQ and cooling-topology comparisons so autosave version summaries
+ * do not run discarded analyses on the server event loop.
+ */
+export function analyzeProjectSummary(project: Project): ProjectSummaryMetrics {
+  return withProjectCatalog(project, () => {
+    const { ctx, space, network, cooling, power } = coreFacilityPipeline(project);
+    const cost = analyzeCostCtx(ctx, { network, cooling, power });
+    const schedule = analyzeScheduleCtx(ctx, { network, cooling, power });
+    return {
+      gpus: ctx.gpus,
+      racks: space.reduce((s, h) => s + h.rackCount, 0),
+      itMW: power.itDesignKW / 1000,
+      capexUSD: cost.capexUSD,
+      readyForService: schedule.readyForServiceDate,
+    };
+  });
+}
+
 export function analyzeCost(project: Project): CostAnalysis {
-  return withProjectCatalog(project, () => pipeline(project, undefined, { skipPlacement: true }).cost);
+  return withProjectCatalog(project, () => {
+    const { ctx, network, cooling, power } = coreFacilityPipeline(project);
+    return analyzeCostCtx(ctx, { network, cooling, power });
+  });
 }
 
 export function analyzeSchedule(project: Project): ScheduleAnalysis {
-  return withProjectCatalog(project, () => pipeline(project, undefined, { skipPlacement: true }).schedule);
+  return withProjectCatalog(project, () => {
+    const { ctx, network, cooling, power } = coreFacilityPipeline(project);
+    return analyzeScheduleCtx(ctx, { network, cooling, power });
+  });
 }
 
 export function analyzeWorkloads(project: Project, benchmarkBaseline?: InferenceXBaseline): WorkloadAnalysis[] {

@@ -10,6 +10,7 @@ import { join, normalize, resolve } from 'node:path';
 import releaseManifest from '../../../package.json' with { type: 'json' };
 import {
   analyzeProject,
+  analyzeProjectSummary,
   cableTypes,
   catalogItems,
   EXPORT_FORMATS,
@@ -25,6 +26,7 @@ import {
   type ExportFormat,
   type Project,
   type ProjectAnalysis,
+  type ProjectSummaryMetrics,
 } from '../../../packages/core/src/index.ts';
 import { buildExportZip } from './export-zip.ts';
 import { CatalogStore, catalogLibraryErrors, projectCatalogImageErrors } from './catalogStore.ts';
@@ -75,6 +77,7 @@ function withProjectCatalog<T>(library: CatalogLibrary, project: Project | null 
 }
 
 export type AnalyzeOutcome = { ok: true; analysis: ProjectAnalysis } | { ok: false; status: number; message: string };
+export type AnalyzeSummaryOutcome = { ok: true; summary: ProjectSummaryMetrics } | { ok: false; status: number; message: string };
 
 /** What v2 2차 route modules (llm.ts, versions.ts, locks.ts) get from buildServer. */
 export interface RouteContext {
@@ -93,12 +96,23 @@ export interface RouteContext {
   library: CatalogLibrary;
   /** analyze under builtin ∪ library ∪ project catalog */
   analyze(project: Project, opts?: AnalyzeProjectOptions): AnalyzeOutcome;
+  /** lightweight 5-metric summary under builtin ∪ library ∪ project catalog (for version snapshots) */
+  analyzeSummary(project: Project): AnalyzeSummaryOutcome;
 }
 
 function tryAnalyze(library: CatalogLibrary, project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): AnalyzeOutcome {
   try {
     // analyzeProject resolves project.catalogExtensions itself; the wrapper adds the server library
     return { ok: true, analysis: withProjectCatalog(library, project, () => analyzeProject(project, benchmarkBaseline, opts)) };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
+  }
+}
+
+function tryAnalyzeSummary(library: CatalogLibrary, project: Project): AnalyzeSummaryOutcome {
+  try {
+    return { ok: true, summary: withProjectCatalog(library, project, () => analyzeProjectSummary(project)) };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
@@ -168,6 +182,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
   const benchmarkBaseline = () => readBaseline().snapshot;
   const analyze = (project: Project, opts?: AnalyzeProjectOptions) => tryAnalyze(library, project, benchmarkBaseline(), opts);
+  const analyzeSummary = (project: Project) => tryAnalyzeSummary(library, project);
   app.get('/api/inferencex/baseline', async () => benchmarkBaseline() ?? { datasets: {} });
   app.get<{ Querystring: { revision?: string } }>('/api/inferencex/baseline/sync', async (req, reply) => {
     const { revision, snapshot } = readBaseline();
@@ -408,6 +423,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     store,
     library,
     analyze,
+    analyzeSummary,
   };
   await registerSettingsRoutes(app, routeCtx);
   await registerLlmRoutes(app, routeCtx);
