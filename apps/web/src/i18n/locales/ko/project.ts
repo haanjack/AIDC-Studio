@@ -196,6 +196,7 @@ const project: Record<string, string> = {
   'project.toast.copySaved': '{name} 저장 완료. 최근 프로젝트에서 열 수 있습니다.',
   'project.toast.created': '{name}을(를) 만들고 열었습니다',
   'project.toast.deleted': '{name}을(를) 최근 삭제로 옮겼습니다',
+  'project.toast.deletedNextFailed': '{name}을(를) 최근 삭제로 옮겼습니다. 다음 프로젝트 {next}을(를) 열지 못해 홈으로 이동했습니다. 계속하려면 프로젝트를 여세요.',
   'project.toast.restored': '{name}을(를) 복원했습니다',
   'project.toast.restoredRenamed': '{name}(으)로 복원했습니다 (원래 이름 또는 ID가 사용 중)',
   'project.toast.goneRemote': '{name}이(가) 다른 사용자에 의해 삭제되어 {next}을(를) 열었습니다. 최근 삭제에서 복원할 수 있습니다.',

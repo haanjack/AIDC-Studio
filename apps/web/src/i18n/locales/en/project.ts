@@ -196,6 +196,7 @@ const project: Record<string, string> = {
   'project.toast.copySaved': 'Saved {name}. Open the copy from Recent projects.',
   'project.toast.created': 'Created and opened {name}',
   'project.toast.deleted': 'Moved {name} to Recently deleted',
+  'project.toast.deletedNextFailed': 'Moved {name} to Recently deleted. {next} could not be opened, so you are at Home — open a project to continue.',
   'project.toast.restored': 'Restored {name}',
   'project.toast.restoredRenamed': 'Restored as {name} (the original name or id is in use)',
   'project.toast.goneRemote': '{name} was deleted by another user — opened {next}. It can be restored from Recently deleted.',

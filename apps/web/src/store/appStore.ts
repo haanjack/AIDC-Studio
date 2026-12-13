@@ -1595,14 +1595,21 @@ export const useApp = create<AppState>((set, get) => ({
       }
       set({ projects: list });
       // re-check after the awaits: the user may have switched to another project while the deletion was in flight
+      let nextName: string | undefined;
       if (get().project.id === id) {
         clearTimeout(saveTimer);
         set({ dirty: false });
         const next = pickFallbackProject(list, id);
         if (next) await get().openProject(next, { skipSave: true });
+        // still on the deleted project: there was no other one, or the next one could not be opened (openProject has said why).
+        // Leave it for Home — staying in it, the next edit brought a deleted project back as a browser copy.
+        if (get().project.id === id) {
+          set({ atHome: true });
+          nextName = next ? list.find((p) => p.id === next)?.name ?? next : undefined;
+        }
       }
       await get().refreshTrash();
-      get().notify(tUi('project.toast.deleted', { name }), 'ok');
+      get().notify(nextName ? tUi('project.toast.deletedNextFailed', { name, next: nextName }) : tUi('project.toast.deleted', { name }), nextName ? 'info' : 'ok');
       return { ok: true };
     } catch (e) {
       return projectActionError(e);
