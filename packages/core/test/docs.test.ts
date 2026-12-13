@@ -5,6 +5,37 @@ const project = createNvidiaReferenceProject().project;
 const a: ProjectAnalysis = analyzeProject(project);
 
 describe('design document — locale-aware generator', () => {
+  it('keeps the money aggregates in millions, with their dollar sign', () => {
+    const S = docStrings('en');
+    for (const label of [S.bom.capex, S.bom.opex, S.bom.perMw]) {
+      const row = en.split('\n').find((l) => l.startsWith(`| ${label} |`));
+      expect(row, label).toMatch(/^\| [^|]+ \| \$[\d,.]+M \|$/);
+    }
+  });
+
+  it('states every BOM line total in dollars, so that unit price × quantity reconciles with it', () => {
+    // the BOM detail table, in the order of the analysis (the same item names appear in other tables)
+    const start = en.indexOf(`### ${docStrings('en').bom.detailTitle}`);
+    const section = en.slice(start, en.indexOf('\n### ', start + 1));
+    // the first block after the heading is the table itself
+    const rows = section.split('\n\n')[1].split('\n').filter((l) => l.startsWith('| ') && l.endsWith(' |')).slice(2);
+    expect(a.cost.bom.length).toBeGreaterThan(10);
+    expect(rows).toHaveLength(a.cost.bom.length);
+    for (const [index, line] of a.cost.bom.entries()) {
+      const row = rows[index];
+      expect(row).toContain(`| ${line.description.replace(/\|/g, '\\|')} |`);
+      // columns: domain · item · qty · unit · unit price · total · lead time · source
+      const cells = row.split('|').slice(1, -1).map((c) => c.trim());
+      const amount = (text: string) => Number(text.replace(/[$,]/g, ''));
+      // dollars — a line below $50,000 used to print as "$0.0M"
+      expect(cells[5], line.description).toMatch(/^\$[\d,]+$/);
+      expect(amount(cells[5])).toBeCloseTo(line.totalUSD, 0);
+      // … and unit price × quantity is the total to the precision each is shown with (a cent when it is not a whole number)
+      const shownUnit = Number.isInteger(line.unitUSD) ? 1 : 0.01, shownQty = Number.isInteger(line.qty) ? 1 : 0.01;
+      expect(Math.abs(amount(cells[4]) * amount(cells[2]) - line.totalUSD)).toBeLessThanOrEqual(line.qty * shownUnit / 2 + line.unitUSD * shownQty / 2 + 0.5);
+    }
+  });
+
   const en = generateDesignDocument(project, a, { thermal: { maxInletC: 26.8, rciHi: 100, rti: 95 } });
   const ko = generateDesignDocument(project, a, { locale: 'ko', thermal: { maxInletC: 26.8, rciHi: 100, rti: 95 } });
 

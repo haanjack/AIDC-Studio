@@ -45,9 +45,11 @@ export function docStrings(locale: Locale = 'en'): DocStrings {
 export function makeFormatters(locale: Locale = 'en') {
   const tag = locale === 'ko' ? 'ko-KR' : 'en-US';
   const n = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '-' : v.toLocaleString(tag, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+  /** aggregates (CAPEX, OPEX) in millions; a BOM line total in dollars — at $0.1M a line below $50,000 printed as "$0.0M" */
   const usdM = (v: number) => `$${n(v / 1e6, 1)}M`;
+  const usd = (v: number) => `$${n(v)}`;
   const pct = (v: number, digits = 0) => `${n(v * 100, digits)}%`;
-  return { n, usdM, pct };
+  return { n, usdM, usd, pct };
 }
 
 const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -110,7 +112,7 @@ export function buildDesignDocumentBlocks(project: Project, analysis: ProjectAna
 function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnalysis, opts: DesignDocOptions = {}): DesignDocument {
   const locale: Locale = opts.locale ?? project.locale ?? 'en';
   const S = docStrings(locale);
-  const { n, usdM, pct } = makeFormatters(locale);
+  const { n, usdM, usd, pct } = makeFormatters(locale);
   const includeBom = opts.includeBom ?? true;
   const a = analysis;
   const B: DocBlock[] = [];
@@ -407,8 +409,10 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   blank(); h(3, S.bom.estimateTitle); blank(); p(S.bom.estimateIntro(n(pw.itDesignKW), n(pw.facilityKW), n((pw.avgFacilityKW ?? pw.facilityKW) * 0.85), n(cost.energyMWhPerYear)));
   if (includeBom) {
     blank(); h(3, S.bom.detailTitle); blank();
+    // a quantity or a unit price that is not a whole number is shown to the cent, so that unit price × quantity is the total
     table([S.bom.domain, S.bom.item, S.bom.qty, S.bom.unit, S.bom.unitPrice, S.bom.total, S.bom.leadTime, S.bom.source], cost.bom.map((l) => [
-      S.bom.domainLabel[l.domain] ?? l.domain, l.description, n(l.qty, l.unit === 'lot' ? 2 : 0), l.unit, `$${n(l.unitUSD)}`, usdM(l.totalUSD), l.leadTimeWeeks ? `${l.leadTimeWeeks} ${S.bom.weeks}` : '-', src(l.source),
+      S.bom.domainLabel[l.domain] ?? l.domain, l.description,
+      n(l.qty, Number.isInteger(l.qty) ? 0 : 2), l.unit, `$${n(l.unitUSD, Number.isInteger(l.unitUSD) ? 0 : 2)}`, usd(l.totalUSD), l.leadTimeWeeks ? `${l.leadTimeWeeks} ${S.bom.weeks}` : '-', src(l.source),
     ]));
   }
   blank(); p(S.bom.deployNote);
