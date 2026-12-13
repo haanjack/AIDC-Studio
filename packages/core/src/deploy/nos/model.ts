@@ -16,6 +16,8 @@ export interface NosInterface {
   kind: 'host' | 'uplink' | 'downlink';
   peer: string;
   peerPort: string;
+  /** fabric links: ASN of the switch on the other end (the remote AS of this neighbour; every leaf has its own) */
+  peerAsn?: number;
   speedGbps?: number;
   /** switch-side address with prefix length (host /31, or undefined for unnumbered / access ports) */
   ip?: string;
@@ -99,10 +101,10 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
       push(sw.d, { port: sw.p.port, lane: sw.p.lane, breakout: sw.p.breakout, lanes: 1, kind: 'host', peer: splitEndpoint(sw.host).device, peerPort: splitEndpoint(sw.host).port ?? '', speedGbps: r.speedGbps, ip: isP2p && h?.gw ? `${h.gw}/31` : undefined, vlan: !isP2p ? h?.vlan : undefined, cableId: r.cableId });
       continue;
     }
-    if (da && pa) push(da, { port: pa.port, lane: pa.lane, breakout: pa.breakout, lanes: 1, kind: 'uplink', peer: db?.hostname ?? B.device, peerPort: B.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
-    if (db && pb) push(db, { port: pb.port, lane: pb.lane, breakout: pb.breakout, lanes: 1, kind: 'downlink', peer: da?.hostname ?? A.device, peerPort: A.port ?? '', speedGbps: r.speedGbps, cableId: r.cableId });
+    const asA = da && db ? asnOf.get(da.id) : undefined, asB = da && db ? asnOf.get(db.id) : undefined;
+    if (da && pa) push(da, { port: pa.port, lane: pa.lane, breakout: pa.breakout, lanes: 1, kind: 'uplink', peer: db?.hostname ?? B.device, peerPort: B.port ?? '', peerAsn: asB, speedGbps: r.speedGbps, cableId: r.cableId });
+    if (db && pb) push(db, { port: pb.port, lane: pb.lane, breakout: pb.breakout, lanes: 1, kind: 'downlink', peer: da?.hostname ?? A.device, peerPort: A.port ?? '', peerAsn: asA, speedGbps: r.speedGbps, cableId: r.cableId });
     if (da && db) {
-      const asA = asnOf.get(da.id), asB = asnOf.get(db.id);
       if (asB !== undefined) peerAsns.set(da.id, (peerAsns.get(da.id) ?? new Set()).add(asB));
       if (asA !== undefined) peerAsns.set(db.id, (peerAsns.get(db.id) ?? new Set()).add(asA));
     }

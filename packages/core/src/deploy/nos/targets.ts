@@ -229,10 +229,10 @@ export function renderEos(sw: NosSwitch, _m: NosModel, projectName: string): Gen
   if (sw.loopback) w.line(`router-id ${sw.loopback}`, 'V', undefined, 1);
   w.line(`maximum-paths ${maxPaths(sw)}`, 'A', undefined, 1);
   w.line('neighbor FABRIC peer group', 'U', undefined, 1);
-  const peerAsn = sw.peerAsns.length === 1 ? String(sw.peerAsns[0]) : undefined;
+  // each neighbour states the remote AS of the switch it is cabled to — a spine peers with a different ASN on every leaf
   for (const i of fabricPorts(sw)) {
-    if (peerAsn) w.line(`neighbor interface ${eosName(sw, i)} peer-group FABRIC remote-as ${peerAsn}`, 'A', undefined, 1);
-    else w.line(`neighbor interface ${eosName(sw, i)} peer-group FABRIC peer-filter FABRIC_PEERS`, 'U', `${sw.peerAsns.length} peer ASNs — a single peer ASN uses "remote-as <asn>"; peer-filter form not verified`, 1);
+    if (i.peerAsn !== undefined) w.line(`neighbor interface ${eosName(sw, i)} peer-group FABRIC remote-as ${i.peerAsn}`, 'A', undefined, 1);
+    else w.line(`neighbor interface ${eosName(sw, i)} peer-group FABRIC peer-filter FABRIC_PEERS`, 'U', 'no ASN in the IP plan for the peer; peer-filter form not verified', 1);
   }
   w.comment('');
   w.line('address-family ipv4', 'A', undefined, 1);
@@ -322,8 +322,7 @@ export function renderNxos(sw: NosSwitch, _m: NosModel, projectName: string): Ge
   w.line('bestpath as-path multipath-relax', 'A', undefined, 1);
   for (const i of fabricPorts(sw)) {
     w.line(`neighbor ${nxosName(i)}`, 'A', undefined, 1);
-    const peer = sw.peerAsns.length === 1 ? sw.peerAsns[0] : undefined;
-    w.line(`remote-as ${peer ?? 'external'}`, peer ? 'A' : 'U', peer ? undefined : 'remote-as external keyword not confirmed for NX-OS', 2);
+    w.line(`remote-as ${i.peerAsn ?? 'external'}`, i.peerAsn !== undefined ? 'A' : 'U', i.peerAsn !== undefined ? undefined : 'no ASN in the IP plan for the peer; remote-as external keyword not confirmed for NX-OS', 2);
     w.line('address-family ipv4 unicast', 'A', undefined, 2);
   }
   return [{ path: `${sw.hostname}.nxos.cfg`, content: w.toString(), mime: 'text/plain' }];
