@@ -326,6 +326,9 @@ function decorateIpPlan(
     if (switchDevice) o.switchDevice = switchDevice;
     const v4 = o.ip.split('/')[0].split('.');
     if (v4.length === 4) o.gw = `${v4[0]}.${v4[1]}.${v4[2]}.1`;
+    // the OOB switch's .1 is the SVI of this /24 (the hosts' gateway); the access VLAN is the one the plan documents (10).
+    // The switch configs read both: without them the management switches had no SVI and their ports no access VLAN.
+    o.vlan = 10;
     if (!settings.includeIpv6 || !u) continue;
     const key = `oob|${u.id}`;
     const sid = subnet(5, key);

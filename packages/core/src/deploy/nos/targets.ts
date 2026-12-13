@@ -56,6 +56,8 @@ export function renderSonic(sw: NosSwitch, m: NosModel, projectName: string): Ge
   for (let d = 0; d < 64; d++) dscp[String(d)] = d === ROCE.dataDscp ? String(ROCE.dataTc) : d === ROCE.cnpDscp ? String(cnp) : '0';
   const port: Record<string, Record<string, string>> = {};
   const intf: Record<string, Record<string, string>> = {};
+  // access ports of a VLAN (management and front-end / storage hosts) and the SVIs that terminate them
+  const vlanMember: Record<string, Record<string, string>> = {};
   for (const i of sw.interfaces) {
     const n = sonicName(sw, i);
     port[n] = { speed: String(laneSpeed(sw, i) * 1000), mtu: String(ROCE.mtu), admin_status: 'up', description: desc(i) };
@@ -63,13 +65,17 @@ export function renderSonic(sw: NosSwitch, m: NosModel, projectName: string): Ge
       intf[n] = {};
       intf[`${n}|${i.ip}`] = {};
     } else if (i.kind !== 'host') intf[n] = { ipv6_use_link_local_only: 'enable' };
+    if (i.kind === 'host' && i.vlan !== undefined) vlanMember[`Vlan${safePosInt(i.vlan, 1)}|${n}`] = { tagging_mode: 'untagged' };
   }
+  for (const s of sw.svis) intf[`Vlan${safePosInt(s.vlan, 1)}|${s.ip}`] = {};
   const qosPorts = sw.interfaces.map((i) => sonicName(sw, i));
   const cfg: Record<string, unknown> = {
     DEVICE_METADATA: { localhost: { hostname: sw.hostname, bgp_asn: String(sw.asn ?? ''), docker_routing_config_mode: 'split', type: sw.device.role === 'leaf' ? 'LeafRouter' : 'SpineRouter' } },
     LOOPBACK_INTERFACE: sw.loopback ? { [`Loopback0|${sw.loopback}/32`]: {} } : {},
     PORT: port,
     INTERFACE: intf,
+    ...(sw.svis.length ? { VLAN: Object.fromEntries(sw.svis.map((s) => [`Vlan${safePosInt(s.vlan, 1)}`, { vlan_id: String(safePosInt(s.vlan, 1)) }])) } : {}),
+    ...(Object.keys(vlanMember).length ? { VLAN_MEMBER: vlanMember } : {}),
   };
   if (sw.lossless && qosPorts.length) {
     Object.assign(cfg, {
@@ -88,7 +94,8 @@ export function renderSonic(sw: NosSwitch, m: NosModel, projectName: string): Ge
   notes.comment('config_db.json cannot carry comments — the unverified parts of that file are listed here.');
   notes.line('BUFFER_PG profile names pg_lossless_<speed>_5m_profile', 'U', 'the buffer profile name is platform-specific');
   notes.line('DEVICE_METADATA type SpineRouter (spines)', 'U', 'only LeafRouter is described in the SONiC configuration documentation');
-  notes.line('PORT entries omit lanes / alias / fec: merge into the platform config_db generated from the hwsku', 'U', 'Ethernet<N> numbering assumes 8 lanes per 800G cage / 4 per 400G cage');
+  notes.line('PORT entries omit lanes / alias / fec: merge into the platform config_db generated from the hwsku', 'U', 'Ethernet<N> numbering is derived from the port speed: 8 lanes per 800G cage, 4 per 50G–400G cage, 1 per 1G–25G port');
+  notes.line('VLAN, VLAN_MEMBER (untagged access ports) and INTERFACE "VlanN|a.b.c.d/24" (SVI) on switches with access hosts', 'U', 'key forms per the SONiC configuration documentation; not checked against a lab');
   notes.line('INTERFACE "EthernetN|a.b.c.d/31": {} p2p key form', 'A', 'p2p key form per the SONiC configuration documentation; newer releases changed p2p key handling');
   notes.comment(`DSCP_TO_TC_MAP lists all 64 code points (26 → ${ROCE.dataTc}, 48 → ${cnp}, others → 0).`);
 

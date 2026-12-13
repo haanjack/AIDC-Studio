@@ -2357,7 +2357,8 @@ export interface IpPlan {
     nodeId: string; nic: string; ip: string; ipv6?: string; vlan?: number; gw?: string; ipv6Gw?: string;
     hallId?: string; network?: string; plane?: number; rail?: number; switchDevice?: string;
   }[];
-  oob: { deviceId: string; ip: string; ipv6?: string; gw?: string; ipv6Gw?: string; hallId?: string; switchDevice?: string }[];
+  /** management addresses: `deviceId` is the schedule's host end (`H1.CRAH-E01:MGMT1`); `gw` is the OOB switch's .1 SVI, `vlan` its access VLAN */
+  oob: { deviceId: string; ip: string; ipv6?: string; gw?: string; ipv6Gw?: string; vlan?: number; hallId?: string; switchDevice?: string }[];
   /** T2: capacity / fabric notes (InfiniBand PKeys, overflow warnings, unnumbered fabric) */
   notes?: string[];
 }

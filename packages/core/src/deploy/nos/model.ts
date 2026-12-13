@@ -71,7 +71,12 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
   const isDdc = project.network.scaleOut.fabric === 'drivenets-fse';
   const devices = planDevices(project, analysis, plan);
   const byTia = new Map(devices.filter((d) => d.tia).map((d) => [d.tia!, d]));
-  const hostIp = new Map(plan.hosts.map((h) => [`${h.nodeId}:${h.nic}`, h]));
+  // address of a host end: compute and storage hosts come from plan.hosts (key node : nic), management hosts — BMC, PDU,
+  // switch mgmt0, facility controllers on the OOB switches — from plan.oob (keyed by the schedule's end)
+  const hostIp = new Map<string, { ip: string; gw?: string; vlan?: number }>([
+    ...plan.hosts.map((h) => [`${h.nodeId}:${h.nic}`, h] as const),
+    ...plan.oob.map((o) => [o.deviceId, o] as const),
+  ]);
   const asnOf = new Map(plan.asns.map((a) => [a.deviceId, a.asn]));
   const ifaces = new Map<string, NosInterface[]>();
   const push = (d: PlanDevice, i: NosInterface) => {
