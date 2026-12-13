@@ -857,6 +857,10 @@ export const useApp = create<AppState>((set, get) => ({
     if (!past.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
     const prev = past[past.length - 1];
+    // Undoing a hall removal puts that hall's saved result back on screen while a study may be running in another hall. The
+    // thermal state holds one status, so that run ends here — with its worker (the stash kept the job id but set "done", and
+    // nothing terminated the worker afterwards).
+    if (get().thermal.status === 'running' && hallThermalRestore.has(prev)) get().cancelThermal();
     activateCatalog(prev);
     const thermal = withHallThermal(get().thermal, prev);
     const restored = hallThermalRestore.get(prev);

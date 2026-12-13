@@ -102,3 +102,29 @@ it('removing a hall that is not on screen neither switches halls nor touches the
   expect(state.selection).toEqual([rack.id]);
   expect(state.project.halls.map((hall) => hall.id)).toEqual([removed.id]);
 });
+
+it('undoing the removal while a study runs in the next hall ends that study — worker included — and shows the restored result', () => {
+  const { removed, next } = solvedFirstHall();
+  act(() => useApp.getState().removeHall(removed.id));
+  act(() => useApp.getState().startThermal());
+  const running = FakeWorker.instances.at(-1)!;
+  expect(useApp.getState().thermal).toMatchObject({ status: 'running', options: { hallId: next.id } });
+
+  act(() => useApp.getState().undo());
+  // the thermal state holds one status: the restored result takes the screen, so the run cannot continue beside it
+  expect(running.terminated).toBe(true);
+  expect(useApp.getState().thermal).toMatchObject({ status: 'done', jobId: null, options: { hallId: removed.id } });
+  // a message of the ended run changes nothing
+  running.finish();
+  expect(useApp.getState().thermal).toMatchObject({ status: 'done', jobId: null, options: { hallId: removed.id } });
+
+  // an undo that restores no result (the hall is removed again, an edit in the next hall is undone) leaves a running study alone
+  act(() => useApp.getState().redo());
+  expect(useApp.getState().thermal.status).toBe('idle');
+  act(() => useApp.getState().startThermal());
+  const kept = FakeWorker.instances.at(-1)!;
+  act(() => useApp.getState().update((d) => { d.name = 'named'; }));
+  act(() => useApp.getState().undo());
+  expect(kept.terminated).toBe(false);
+  expect(useApp.getState().thermal).toMatchObject({ status: 'running', jobId: kept.request.jobId });
+});
