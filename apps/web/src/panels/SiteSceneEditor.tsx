@@ -1,7 +1,7 @@
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Color, InstancedMesh, Matrix4 } from 'three';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4 } from 'three';
 import { buildFacilityView, compatibleThermalPlant, facilityConnections, facilityThermalRoutes, linkedThermalPlant, operationsInventory, projectSpaces, resizeSiteSpace, saveFacilityPlacement, type Project } from '@aidc/core';
 import { equipmentMovePosition } from '../view2d/moveEquipment.ts';
 import { useApp } from '../store/appStore.ts';
@@ -16,10 +16,11 @@ function CampusBoxes({boxes,onPick}:{boxes:Box[];onPick?:(id:string)=>void}){
  useLayoutEffect(()=>{
   const mesh=ref.current;if(!mesh)return;
   const matrix=new Matrix4();
+  const color=new Color();
   boxes.forEach((box,i)=>{
    matrix.makeScale(box.w,box.h,box.d).setPosition(box.x+box.w/2,box.z+box.h/2,box.y+box.d/2);
    mesh.setMatrixAt(i,matrix);
-   mesh.setColorAt(i,new Color(box.color));
+   mesh.setColorAt(i,color.set(box.color));
   });
   mesh.instanceMatrix.needsUpdate=true;
   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
@@ -32,6 +33,17 @@ function CampusBoxes({boxes,onPick}:{boxes:Box[];onPick?:(id:string)=>void}){
  return <instancedMesh key={boxes.length} ref={ref} args={[undefined,undefined,boxes.length]} onClick={pick}>
   <boxGeometry args={[1,1,1]}/><meshStandardMaterial roughness={.8}/>
  </instancedMesh>;
+}
+
+function RouteSegments({vertices,color}:{vertices:number[];color:string}){
+ const geometry=useMemo(()=>{
+  const g=new BufferGeometry();
+  g.setAttribute('position',new BufferAttribute(new Float32Array(vertices),3));
+  g.computeBoundingSphere();
+  return g;
+ },[vertices]);
+ useEffect(()=>()=>geometry.dispose(),[geometry]);
+ return <lineSegments geometry={geometry}><lineBasicMaterial color={color}/></lineSegments>;
 }
 
 function editPosition(project:Project,analysis:NonNullable<ReturnType<typeof useApp.getState>['analysis']>,selected:string,position:Position) {
@@ -53,13 +65,16 @@ function editPosition(project:Project,analysis:NonNullable<ReturnType<typeof use
 }
 
 export function SiteSceneEditor(){
- const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),update=useApp(s=>s.update);
+ const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),update=useApp(s=>s.update),activeHallId=useApp(s=>s.hallId);
  const readOnly=useReadOnly(),{t}=useI18n();
- const [selected,setSelected]=useState(''),[draft,setDraft]=useState<Position|null>(null),[placing,setPlacing]=useState(false),[error,setError]=useState(false),[showSystems,setShowSystems]=useState(false);
+ const [selected,setSelected]=useState(''),[draft,setDraft]=useState<Position|null>(null),[placing,setPlacing]=useState(false),[error,setError]=useState(false),[showSystems,setShowSystems]=useState(false),[contextLost,setContextLost]=useState(false);
+ const canvasCleanup=useRef<(() => void)|null>(null);
+ useEffect(()=>{setSelected('');setDraft(null);setPlacing(false);setError(false);},[project.id]);
+ useEffect(()=>()=>canvasCleanup.current?.(),[]);
  const scene=useMemo(()=>buildFacilityView(project,'',false,true),[project]);
- const levels=[...new Set(scene.spaces.map(s=>s.level))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const storeyHeight=Math.max(4,...scene.spaces.map(s=>s.clearHeight+1));
- const allSpaces=new Map(scene.spaces.map(s=>[s.id,s]));
+ const levels=useMemo(()=>[...new Set(scene.spaces.map(s=>s.level))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),[scene]);
+ const storeyHeight=useMemo(()=>Math.max(4,...scene.spaces.map(s=>s.clearHeight+1)),[scene]);
+ const allSpaces=useMemo(()=>new Map(scene.spaces.map(s=>[s.id,s])),[scene]);
  const levelOf=(spaceId:string)=>levels.indexOf(allSpaces.get(spaceId)?.level??'')*storeyHeight;
  const pickedRoom=scene.spaces.find(s=>'room:'+s.id===selected);
  const picked=scene.objects.find(o=>o.id===selected);
@@ -74,14 +89,14 @@ export function SiteSceneEditor(){
  const y1=Math.max(10,project.site.plot?project.site.plot.y+project.site.plot.depthM:0,...scene.spaces.map(s=>s.origin.y+s.depth));
  const cx=(x0+x1)/2,cy=(y0+y1)/2,size=Math.max(x1-x0,y1-y0,10);
  const opts=[{value:'',label:t('workflow.integration.site.select')},...scene.spaces.map(s=>({value:'room:'+s.id,label:s.building+' / '+s.level+' · '+s.name})),...scene.objects.map(o=>({value:o.id,label:o.name}))];
- const boxes=[
-  ...scene.floors.map(f=>({id:'room:'+f.spaceId,x:f.rect.x,y:f.rect.y,z:levelOf(f.spaceId)-.12,w:f.rect.w,d:f.rect.d,h:.12,color:selected==='room:'+f.spaceId?'#358add':'#45576a'})),
-  ...scene.objects.map(o=>({id:o.id,x:o.rect.x,y:o.rect.y,z:levelOf(o.spaceId)+o.elevation,w:o.rect.w,d:o.rect.d,h:o.height,color:o.invalid?'#e06754':selected===o.id?'#58aaff':o.kind==='hall'?'#657e92':'#dab17c'})),
- ];
- const systems=showSystems&&analysis?facilityConnections(project,analysis.power.oneLine.nodes):[];
- const plant=showSystems?linkedThermalPlant(project):[];
- const waterRoutes=showSystems?facilityThermalRoutes(project,plant):[];
- const selectedHallId=pickedRoom?.hallId??hallRack?.hallId??useApp.getState().hallId;
+ const boxes=useMemo(()=>[
+  ...scene.floors.map(f=>({id:'room:'+f.spaceId,x:f.rect.x,y:f.rect.y,z:levels.indexOf(allSpaces.get(f.spaceId)?.level??'')*storeyHeight-.12,w:f.rect.w,d:f.rect.d,h:.12,color:selected==='room:'+f.spaceId?'#358add':'#45576a'})),
+  ...scene.objects.map(o=>({id:o.id,x:o.rect.x,y:o.rect.y,z:levels.indexOf(allSpaces.get(o.spaceId)?.level??'')*storeyHeight+o.elevation,w:o.rect.w,d:o.rect.d,h:o.height,color:o.invalid?'#e06754':selected===o.id?'#58aaff':o.kind==='hall'?'#657e92':'#dab17c'})),
+ ],[scene,levels,allSpaces,storeyHeight,selected]);
+ const systems=useMemo(()=>showSystems&&analysis?facilityConnections(project,analysis.power.oneLine.nodes):[],[showSystems,analysis,project]);
+ const plant=useMemo(()=>showSystems?linkedThermalPlant(project):[],[showSystems,project]);
+ const waterRoutes=useMemo(()=>showSystems?facilityThermalRoutes(project,plant):[],[showSystems,project,plant]);
+ const selectedHallId=pickedRoom?.hallId??hallRack?.hallId??activeHallId;
  const roomRoutes=waterRoutes.filter(route=>route.hallId===selectedHallId||route.assetId===selected);
  const cableIssues=hallRack&&analysis?.issues.filter(issue=>issue.domain==='network'&&issue.refs?.includes(hallRack.id));
  const endpoints=new Map(scene.objects.map(o=>[o.id,[o.rect.x+o.rect.w/2,levelOf(o.spaceId)+o.height,o.rect.y+o.rect.d/2] as const]));
@@ -140,8 +155,18 @@ export function SiteSceneEditor(){
    {error&&<span role="alert" className="section-action-context">{t('workflow.integration.site.invalid')}</span>}
    <button className="btn workflow-primary" disabled={!draft||!analysis||readOnly} onClick={save}>{t('workflow.integration.site.save')}</button>
   </div>
-  <div style={{height:560,minWidth:0}} aria-label={t('workflow.integration.site.title')}>
-   <Canvas camera={{fov:52,position:[cx+size*.9,size*.8,cy+size*1.1],near:.1,far:size*10+200}} dpr={[1,1.5]} frameloop="demand" fallback={<p>{t('workflow.integration.site.fallback')}</p>}>
+  <div style={{height:560,minWidth:0,position:'relative'}} aria-label={t('workflow.integration.site.title')}>
+   {contextLost&&<p role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',background:'rgba(17,25,34,.85)',margin:0,zIndex:2}}>{t('workflow.integration.site.fallback')}</p>}
+   <Canvas camera={{fov:52,position:[cx+size*.9,size*.8,cy+size*1.1],near:.1,far:size*10+200}} dpr={[1,1.5]} frameloop="demand" fallback={<p>{t('workflow.integration.site.fallback')}</p>}
+    onCreated={({gl})=>{
+     canvasCleanup.current?.();
+     const el=gl.domElement;
+     const onLost=(e:Event)=>{e.preventDefault();setContextLost(true);};
+     const onRestored=()=>setContextLost(false);
+     el.addEventListener('webglcontextlost',onLost);
+     el.addEventListener('webglcontextrestored',onRestored);
+     canvasCleanup.current=()=>{el.removeEventListener('webglcontextlost',onLost);el.removeEventListener('webglcontextrestored',onRestored);};
+    }}>
     <color attach="background" args={['#111922']}/>
     <ambientLight intensity={1.4}/><directionalLight position={[size,size,-size]} intensity={2}/>
     <OrbitControls target={[cx,0,cy]} maxPolarAngle={Math.PI/2-.02} makeDefault/>
@@ -154,13 +179,14 @@ export function SiteSceneEditor(){
     {waterRoutes.map(route=>{
      const hallSpace=scene.spaces.find(s=>s.hallId===route.hallId);
      const z=(hallSpace?levelOf(hallSpace.id):0)+.35,sourceZ=levelOf(route.sourceSpaceId)+.35,source=route.points[0];
+     if(!source)return null;
      const vertices=[...(sourceZ===z?[]:[source.x,sourceZ,source.y,source.x,z,source.y]),...route.points.slice(1).flatMap((to,i)=>[route.points[i].x,z,route.points[i].y,to.x,z,to.y])];
-     return <lineSegments key={route.hallId+route.kind}><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array(vertices),3]}/></bufferGeometry><lineBasicMaterial color={route.kind==='fws'?'#50c5e6':'#728ee5'}/></lineSegments>;
+     return <RouteSegments key={route.hallId+route.kind} vertices={vertices} color={route.kind==='fws'?'#50c5e6':'#728ee5'}/>;
     })}
     {systems.map(({connection})=>{
      if(connection?.kind!=='power')return null;
      const from=endpoints.get(connection.assetId),to=endpoints.get('power:'+connection.nodeId);
-     return from&&to?<lineSegments key={connection.assetId}><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array([...from,...to]),3]}/></bufferGeometry><lineBasicMaterial color="#f2bb66"/></lineSegments>:null;
+     return from&&to?<RouteSegments key={connection.assetId} vertices={[...from,...to]} color="#f2bb66"/>:null;
     })}
    </Canvas>
   </div>

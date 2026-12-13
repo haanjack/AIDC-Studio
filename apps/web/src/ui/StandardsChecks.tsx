@@ -29,7 +29,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
     return (
       <div className="row wrap" style={{ gap: 8, alignItems: 'center' }} data-standards-checks="no-profile">
         <span className="hint grow">{t('standards.ui.checks.noProfile')}</span>
-        <button className="btn ghost sm" onClick={() => setPage('site')}>{t('standards.ui.checks.goSite')}</button>
+        <button className="btn ghost sm" data-ro-allow onClick={() => setPage('site')}>{t('standards.ui.checks.goSite')}</button>
       </div>
     );
   }
@@ -53,7 +53,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
         <Seg value={p.strictness} options={[{ value: 'advisory' as const, label: t('standards.strictness.advisory') }, { value: 'gate' as const, label: t('standards.strictness.gate') }]}
           onChange={(v) => update((d) => { if (d.standards) { d.standards.strictness = v; delete d.standards.inferred; } })} />
         <span className="hint grow" data-standards-counts>{t('standards.ui.checks.count', c)}</span>
-        <button className="btn ghost sm" onClick={() => setPage('site')}>{t('standards.ui.checks.goSite')}</button>
+        <button className="btn ghost sm" data-ro-allow onClick={() => setPage('site')}>{t('standards.ui.checks.goSite')}</button>
       </div>
       {p.inferred && <p className="hint" style={{ margin: '0 0 6px', borderLeft: '3px solid var(--warning)', paddingLeft: 8 }}>{t('standards.ui.checks.inferred')}</p>}
       {!groups.length && <p className="hint">{t('standards.ui.checks.none')}</p>}
@@ -85,7 +85,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
         </div>
       ))}
       {!report && (
-        <button className="btn sm" disabled={busy} onClick={runFull} data-standards-full>{busy ? t('standards.ui.checks.running') : t('standards.ui.checks.runFull')}</button>
+        <button className="btn sm" data-ro-allow disabled={busy} onClick={runFull} data-standards-full>{busy ? t('standards.ui.checks.running') : t('standards.ui.checks.runFull')}</button>
       )}
       {report && (
         <div data-standards-full-report>

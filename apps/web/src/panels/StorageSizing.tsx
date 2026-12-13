@@ -1,5 +1,5 @@
 import {DEFAULT_STORAGE_REQUIREMENTS,findCatalogItem,sizeStorage,type Hall,type PodTemplate,type StorageRequirements} from '@aidc/core';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useI18n} from '../i18n/index.ts';
 import {useApp} from '../store/appStore.ts';
 import {NumberField} from '../ui/controls.tsx';
@@ -17,6 +17,9 @@ const fields:{key:keyof StorageRequirements;unit?:string;min:number;step?:number
 export function StorageSizing({hall,template,onUse}:{hall:Hall;template:PodTemplate;onUse:(racks:number)=>void}){
  const {t,num}=useI18n(),project=useApp(s=>s.project),update=useApp(s=>s.update);
  const [requirements,setRequirements]=useState(hall.storageRequirements??DEFAULT_STORAGE_REQUIREMENTS);
+ useEffect(()=>{
+  setRequirements(hall.storageRequirements??DEFAULT_STORAGE_REQUIREMENTS);
+ },[project.id,hall.id,hall.storageRequirements]);
  const fabric=project.network.storage.enabled&&(findCatalogItem(template.gpuRackCatalogId)?.compute?.storagePorts??0)>0?'storage':'frontend';
  const plan=sizeStorage(requirements,template.storageRackCatalogId,fabric);
  const fabricEnabled=project.network[fabric].enabled;
@@ -27,7 +30,7 @@ export function StorageSizing({hall,template,onUse}:{hall:Hall;template:PodTempl
   {!fabricEnabled&&<p role="status">{t('layout.storageSizing.disabled')}</p>}
   <button className="btn sm" disabled={!plan||!fabricEnabled||plan.racks>400} onClick={()=>{
    if(!plan)return;
-   update(d=>{d.halls.find(h=>h.id===hall.id)!.storageRequirements={...requirements};});
+   update(d=>{const target=d.halls.find(h=>h.id===hall.id);if(target)target.storageRequirements={...requirements};});
    onUse(plan.racks);
   }}>{t('layout.storageSizing.use')}</button>
   <p className="hint">{t('layout.storageSizing.hint')}</p>

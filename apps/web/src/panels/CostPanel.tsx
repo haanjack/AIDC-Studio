@@ -79,12 +79,15 @@ export function CostPanel() {
             <div className="row wrap" style={{ marginBottom: 8 }}>
               <h3 style={{ margin: 0 }}><Term id="bom">BOM</Term> <span role="status">{t('cost.bom.count', { n: lines.length })}</span></h3>
               <span className="grow" />
-              <Seg value={domain} wrap options={[{ value: 'all', label: t('cost.bom.all') }, ...(Object.keys(DOMAIN_KEY) as BomLine['domain'][]).map((k) => ({ value: k, label: domainLabel(k) }))]} onChange={setDomain} />
-              <button className="btn sm" onClick={() => {
+              <span data-ro-allow><Seg value={domain} wrap options={[{ value: 'all', label: t('cost.bom.all') }, ...(Object.keys(DOMAIN_KEY) as BomLine['domain'][]).map((k) => ({ value: k, label: domainLabel(k) }))]} onChange={setDomain} /></span>
+              <button className="btn sm" data-ro-allow onClick={() => {
                 // stream E (P5, proposal §6.3): standards columns as display text in the UI language (internal keys never exported)
                 const header = 'domain,itemId,description,qty,unit,unitUSD,totalUSD,leadTimeWeeks,source,standard,standardVersion,specStatus,implementationLevel,verification';
-                const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-                const csv = [header, ...cost.bom.map((l) => { const f = itemStandardsFields(findCatalogItem(l.itemId), uiLocale); return [l.domain, l.itemId, `"${l.description.replace(/"/g, '""')}"`, l.qty, l.unit, l.unitUSD.toFixed(2), l.totalUSD.toFixed(2), l.leadTimeWeeks ?? '', l.source, q(f.standard), q(f.standardVersion), q(f.specStatus), q(f.implementationLevel), q(f.verification)].join(','); })].join('\n');
+                const q = (s: string) => {
+                  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+                  return /[",\n\r]/.test(safe) || safe !== s ? `"${safe.replace(/"/g, '""')}"` : safe;
+                };
+                const csv = [header, ...cost.bom.map((l) => { const f = itemStandardsFields(findCatalogItem(l.itemId), uiLocale); return [q(l.domain), q(l.itemId), q(l.description), l.qty, q(l.unit), l.unitUSD.toFixed(2), l.totalUSD.toFixed(2), l.leadTimeWeeks ?? '', q(l.source), q(f.standard), q(f.standardVersion), q(f.specStatus), q(f.implementationLevel), q(f.verification)].join(','); })].join('\n');
                 downloadText(csv, `${project.id}-bom.csv`, 'text/csv');
               }}><Icon name="download" size={13} />{t('cost.bom.export')}</button>
             </div>
@@ -99,8 +102,16 @@ export function CostPanel() {
                 {
                   key: 'u', header: t('cost.bom.col.unitPrice'), num: true, sortValue: (l) => l.unitUSD,
                   render: (l) => findCatalogItem(l.itemId) ? (
-                    <input type="number" style={{ width: 110 }} defaultValue={Math.round(l.unitUSD)} key={`${l.id}-${l.unitUSD}`}
-                      onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.round(v) !== Math.round(l.unitUSD)) update((d) => { d.pricing.itemOverrides[l.itemId] = v; }); }} />
+                    <input type="number" min={0} style={{ width: 110 }} defaultValue={Math.round(l.unitUSD)} key={`${l.id}-${l.unitUSD}`}
+                      onBlur={(e) => {
+                        const raw = e.target.value.trim();
+                        const v = Number(raw);
+                        if (!raw || !Number.isFinite(v) || v < 0) {
+                          e.target.value = String(Math.round(l.unitUSD));
+                          return;
+                        }
+                        if (Math.round(v) !== Math.round(l.unitUSD)) update((d) => { d.pricing.itemOverrides[l.itemId] = v; });
+                      }} />
                   ) : fmtInt(l.unitUSD),
                 },
                 { key: 't', header: t('cost.bom.col.amount'), num: true, render: (l) => money(l.totalUSD), sortValue: (l) => l.totalUSD },

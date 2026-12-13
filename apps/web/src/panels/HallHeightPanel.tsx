@@ -30,7 +30,8 @@ export function HallHeightPanel({ project, hall, analysis }: { project: Project;
   const profile=current?.profile;
   if(!profile)return <section className="card" data-hall-height role="status"><h3>{t('site.height.title')}</h3><p>{current?.error||t('shell.loading.analysis')}</p></section>;
   const set = (patch: Partial<HallVerticals>) => update(p => {
-    const target = p.halls.find(h => h.id === hall.id)!;
+    const target = p.halls.find(h => h.id === hall.id);
+    if (!target) return;
     target.verticals = { ...target.verticals,...patch };
   });
   const format = (n: number) => `${n.toFixed(2)} m`;
@@ -59,12 +60,12 @@ export function HallHeightPanel({ project, hall, analysis }: { project: Project;
         <text x="40" y="344" fill="currentColor" fontSize="10">{t('site.height.diagramHint')}</text>
       </svg>
       <div>
-        <label className="field"><span>{t('site.height.structural')}</span><input type="number" step="0.1" min="0.1" data-structural-height key={`${hall.id}:${knownHeight}`} defaultValue={knownHeight ?? ''} placeholder={t('site.height.unknown')} onBlur={e=>{ const v=Number(e.target.value); if (!e.target.value.trim()) set({structuralFloorToFloorM:undefined}); else if(Number.isFinite(v)&&v>0)set({structuralFloorToFloorM:v}); }} /></label>
+        <label className="field"><span>{t('site.height.structural')}</span><input type="number" step="0.1" min="0.1" data-structural-height key={`${hall.id}:${knownHeight}`} defaultValue={knownHeight ?? ''} placeholder={t('site.height.unknown')} onBlur={e=>{ const raw=e.target.value.trim(); const v=Number(raw); if (!raw) set({structuralFloorToFloorM:undefined}); else if(Number.isFinite(v)&&v>0)set({structuralFloorToFloorM:v}); else e.target.value=knownHeight===undefined?'':String(knownHeight); }} /></label>
         <p className="hint">{t('site.height.structuralHint')}</p>
         <NumberField label={t('site.height.lowerSlab')} unit="m" step={.05} min={.01} value={profile.lowerSlabM} onChange={slabThicknessM=>set({slabThicknessM})} />
         <NumberField label={t('site.height.upperSlab')} unit="m" step={.05} min={.01} value={profile.upperSlabM} onChange={upperSlabThicknessM=>set({upperSlabThicknessM})} hint={profile.upperSlabEstimated?t('site.height.slabEstimate'):undefined} />
         <NumberField label={t('site.height.maintenance')} unit="m" step={.05} min={0} value={profile.maintenanceM} onChange={topClearanceM=>set({topClearanceM})} />
-        <button className="btn sm" data-height-derive disabled={derivedClear===undefined || derivedClear<=0} onClick={()=>{if(derivedClear!==undefined && derivedClear>0)update(p=>{p.halls.find(h=>h.id===hall.id)!.clearHeight=Number(derivedClear.toFixed(6));});}}>{t('site.height.derive')}</button>
+        <button className="btn sm" data-height-derive disabled={derivedClear===undefined || derivedClear<=0} onClick={()=>{if(derivedClear!==undefined && derivedClear>0)update(p=>{const target=p.halls.find(h=>h.id===hall.id);if(target)target.clearHeight=Number(derivedClear.toFixed(6));});}}>{t('site.height.derive')}</button>
       </div>
     </div>
     <div className="grid-4" style={{marginTop:12}}>

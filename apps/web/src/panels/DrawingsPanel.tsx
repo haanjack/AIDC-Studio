@@ -164,24 +164,40 @@ export function DrawingsPanel() {
     downloadText(built.svg, `${project.id}-${rackElevationFileName(built).replace(/\//g, '_')}`, 'image/svg+xml');
   };
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
+  const zipSeq = useRef(0);
+  useEffect(() => () => {
+    zipSeq.current++;
+    sheets.cancelZip();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
   const onZip = () => {
     if (zipProgress) {
+      zipSeq.current++;
       sheets.cancelZip();
       setZipProgress(null);
       return;
     }
     if (!order.length) return;
+    const seq = ++zipSeq.current;
+    const snapProjectId = project.id;
+    const isFiltered = filtered.length < all.length;
     setZipProgress({ done: 0, total: order.length });
     sheets
-      .zip(order, project.id, project.name, (done, total) => setZipProgress({ done, total }))
+      .zip(order, project.id, project.name, (done, total) => {
+        if (seq === zipSeq.current) setZipProgress({ done, total });
+      })
       .then(({ blob, files }) => {
-        downloadBlob(blob, `${project.id}-drawings${filtered.length < all.length ? '-filtered' : ''}.zip`);
+        if (seq !== zipSeq.current) return;
+        downloadBlob(blob, `${snapProjectId}-drawings${isFiltered ? '-filtered' : ''}.zip`);
         notify(t('drawings.toast.zipExported', { n: files }), 'ok');
       })
       .catch((e: Error) => {
+        if (seq !== zipSeq.current) return;
         if (e.message !== 'cancelled') notify(t('drawings.toast.zipFailed', { msg: e.message }), 'error');
       })
-      .finally(() => setZipProgress(null));
+      .finally(() => {
+        if (seq === zipSeq.current) setZipProgress(null);
+      });
   };
   const onOpen2D = view2dOpen && meta && OPEN_IN_2D_KINDS.has(meta.kind)
     ? () => {

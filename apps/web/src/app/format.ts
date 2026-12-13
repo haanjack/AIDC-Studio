@@ -22,6 +22,7 @@ export function fmtMoney(usd: number | undefined | null, pricing?: Pick<PricingS
   if (usd == null || !Number.isFinite(usd)) return '–';
   if (pricing?.currency === 'KRW') {
     const krw = usd * pricing.fxKRWPerUSD;
+    if (!Number.isFinite(krw)) return '–';
     // fix v2 2차 (QA i18n): 조 / 억 / 만 in the Korean UI, T / B / M / K elsewhere
     const L = currentUiLocale();
     if (L === 'ko') {

@@ -81,7 +81,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
   // polish v2 2차: the topology whose "Place with this topology" filled the draft (applying it removes RDHx doors of the hall)
   const [topoOption, setTopoOption] = useState<CoolingTopologyOption | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (stored) setDraft(stored); }, [hall.id, storedKey]);
+  useEffect(() => { if (stored) setDraft(stored); setTopoOption(null); }, [project.id, hall.id, storedKey]);
   useEffect(() => {
     if (typeof location !== 'undefined' && location.hash === `#${COOLING_PLACEMENT_ANCHOR}`) setTimeout(scrollToPlacement, 120);
   }, []);
@@ -131,7 +131,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
       </Section>
 
       </div>
-      <PlacementSection hall={hall} draft={draft} setDraft={setDraft} topoOption={topoOption} />
+      <PlacementSection hall={hall} draft={draft} setDraft={(next) => { setDraft(next); setTopoOption(null); }} topoOption={topoOption} />
 
       <details className="workspace-details" data-cooling-routing>
         <summary>{t('cooling.design.routing')}</summary>
@@ -885,7 +885,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
     <div className="card" style={{ marginTop: 10 }}>
       <h3>{t('cooling.cmp.title')}</h3>
       <p className="hint" style={{ marginTop: 0 }}>{t('cooling.cmp.intro')}</p>
-      <div className="fields-2">
+      <div className="fields-2" data-ro-allow>
         <div>
           <SelectField label={t('cooling.cmp.alternative')} value={effectiveAlt} options={alternatives.map((o) => ({ value: o, label: optLabel(o) }))} onChange={(v) => setAlt(v)} />
           <Field label={t('cooling.cmp.grid')}>
@@ -896,7 +896,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
           <NumberField label={t('cooling.cmp.steps')} step={50} min={100} value={steps} onChange={(v) => setSteps(Math.round(v))} />
         </div>
       </div>
-      <div className="section-actions" style={{ marginTop: 6 }}>
+      <div className="section-actions" data-ro-allow style={{ marginTop: 6 }}>
         <span className="secondary section-action-context">
           {running && t('cooling.cmp.running', { phase: t(`cooling.cmp.phase.${st.phase ?? 'current'}`), step: st.step })}
           {st.status === 'done' && t('cooling.cmp.done')}
@@ -995,7 +995,7 @@ function CfdSection({ hall }: { hall: Hall }) {
   return (
     <Section title={<Term id="cfd-lite">{t('cooling.cfd.title')}</Term>}>
       <div className="card">
-        <div className="fields-2">
+        <div className="fields-2" data-ro-allow>
           <div>
             {aisleDomains.length > 0 && <SelectField label={t('cooling.sections.domain')}
               value={selectedAisle?.value ?? ''}
@@ -1030,7 +1030,7 @@ function CfdSection({ hall }: { hall: Hall }) {
             <NumberField label={t('cooling.cfd.maxSteps')} step={50} min={50} value={o.maxSteps ?? 600} onChange={(v) => setThermalOptions({ maxSteps: Math.round(v) })} />
           </div>
         </div>
-        <div className="section-actions" style={{ marginTop: 8 }}>
+        <div className="section-actions" data-ro-allow style={{ marginTop: 8 }}>
           <span className="secondary section-action-context" data-cfd-status={thermal.status}>
             {running
               ? t('cooling.cfd.progress', { step: m?.step ?? 0, max: o.maxSteps ?? 600, res: m ? m.residual.toExponential(2) : '–' })
@@ -1167,7 +1167,7 @@ function VisualSection({ hall }: { hall: Hall }) {
   const axisMax = overlays.thermal.axis === 'x' ? hall.width : overlays.thermal.axis === 'y' ? hall.depth : hall.clearHeight + hall.ceilingPlenumHeight;
   return (
     <Section title={t('cooling.viz.title')}>
-      <div className="card">
+      <div className="card" data-ro-allow>
         <div className="field"><label>{t('cooling.viz.field')}</label><Seg value={overlays.thermal.mode} options={(['off', 'slice', 'volume', 'both'] as const).map((v) => ({ value: v, label: t(`cooling.viz.${v}`) }))} onChange={(v) => setThermalOverlay({ mode: v })} /></div>
         <div className="field"><label>{t('cooling.viz.axis')}</label><Seg value={overlays.thermal.axis} options={[{ value: 'z', label: t('cooling.viz.horizontal') }, { value: 'y', label: 'Y' }, { value: 'x', label: 'X' }]} onChange={(v) => setThermalOverlay({ axis: v, position: v === 'z' ? 1.2 : v === 'x' ? hall.width / 2 : hall.depth / 2 })} /></div>
         <div className="field"><label>{t('cooling.viz.position', { m: overlays.thermal.position.toFixed(2) })}</label><input type="range" min={0} max={axisMax} step={0.05} value={overlays.thermal.position} onChange={(e) => setThermalOverlay({ position: Number(e.target.value) })} /></div>

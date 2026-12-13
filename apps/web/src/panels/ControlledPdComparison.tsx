@@ -68,7 +68,7 @@ export function ControlledPdComparison({ project, workload, allocatedGpus, accel
     <p className="hint">{[workload.model.name, accelerator].filter(Boolean).join(' · ')} · {t('workload.controlledPd.fixed', {
       gpus: fmtInt(report?.allocatedGpus ?? allocatedGpus), isl: fmtInt(inf.inputTokens), osl: fmtInt(inf.outputTokens), hit: fmtPct(prompt.hitRatio, 1),
     })}</p>
-    <div style={{ maxWidth: 250 }}>
+    <div style={{ maxWidth: 250 }} data-ro-allow>
       <NumberField label={t('workload.controlledPd.concurrency')} value={concurrentRequests} min={1} step={1}
         validate={Number.isSafeInteger} onChange={setConcurrentRequests}/>
     </div>

@@ -2,7 +2,7 @@
 // posts, rails, U ruler on both sides) with components drawn at their U positions, empty U as blank plates,
 // zero-U PDU / busbar zones, dimension text and overflow / overlap in red. The SVG size never changes with the content:
 // one fixed px-per-mm scale for every rack model, so a 42U and an ORW frame are directly comparable.
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { RACK_MODELS, SCHEMATIC_COLORS, catalogRackLayout, findRackModel, rackUnitLabel, type CatalogItem, type RackModel } from '@aidc/core';
 import { useT } from '../i18n/index.ts';
 
@@ -91,6 +91,9 @@ const f = (x: number) => Math.round(x * 10) / 10;
 
 export function RackBlueprint(props: RackBlueprintProps) {
   const t = useT();
+  const uid = useId();
+  const blankPatId = `bp-blank-${uid}`;
+  const gridPatId = `bp-grid-${uid}`;
   const frame = useMemo(() => resolveFrame(props), [props.rackModel, props.rackModelId, props.item, props.rackUnits]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = useMemo(() => props.entries ?? (props.item ? entriesFromItem(props.item) : []), [props.entries, props.item]);
   const [hover, setHover] = useState<{ e: RackBlueprintEntry; x: number; y: number } | null>(null);
@@ -101,23 +104,26 @@ export function RackBlueprint(props: RackBlueprintProps) {
   const x0 = (SVG_W - fw) / 2;
   const y0 = TOP_PX + (MAX_H_MM - frame.hMm) * s * 0.5;
   const stackMm = frame.ru * frame.pitchMm;
-  if (stackMm > frame.hMm + .00001) return <p className="energy-alert" role="alert">{t('inspector.rackHeightInvalid')}</p>;
+  if (!Number.isFinite(frame.ru) || frame.ru <= 0 || !Number.isFinite(frame.pitchMm) || frame.pitchMm <= 0 || !Number.isFinite(frame.hMm) || frame.hMm <= 0 || stackMm > frame.hMm + .00001) {
+    return <p className="energy-alert" role="alert">{t('inspector.rackHeightInvalid')}</p>;
+  }
+  const ruCount = Math.min(200, Math.floor(frame.ru));
   const capMm = (frame.hMm - stackMm) / 2;
   const pu = frame.pitchMm * s;
   const stackTop = y0 + capMm * s;
-  const stackBottom = stackTop + frame.ru * pu;
+  const stackBottom = stackTop + ruCount * pu;
   const bayX = x0 + ((frame.wMm - frame.bayMm) / 2) * s;
   const bayW = frame.bayMm * s;
   const yOfU = (u: number) => stackBottom - (u - 1) * pu; // bottom edge of unit u
-  const clampU = (u: number) => Math.max(1, Math.min(frame.ru, u));
-  const isOutside = (entry:RackBlueprintEntry) => entry.u < 1 || entry.u + entry.heightU - 1 > frame.ru;
+  const clampU = (u: number) => Math.max(1, Math.min(ruCount, u));
+  const isOutside = (entry:RackBlueprintEntry) => !Number.isFinite(entry.u) || !Number.isFinite(entry.heightU) || entry.heightU <= 0 || entry.u < 1 || entry.u + entry.heightU - 1 > ruCount;
   const visibleEntries = entries.filter(e => e.conflict !== 'overflow' && !isOutside(e));
 
   // occupancy → blank plates
-  const occ = new Array(frame.ru + 1).fill(false);
-  for (const e of visibleEntries) for (let k = e.u; k < e.u + e.heightU; k++) occ[k] = true;
+  const occ = new Array(ruCount + 1).fill(false);
+  for (const e of visibleEntries) for (let k = Math.max(1, Math.floor(e.u)); k < Math.min(ruCount + 1, Math.ceil(e.u + e.heightU)); k++) occ[k] = true;
   const blanks: number[] = [];
-  for (let k = 1; k <= frame.ru; k++) if (!occ[k]) blanks.push(k);
+  for (let k = 1; k <= ruCount; k++) if (!occ[k]) blanks.push(k);
 
   const selected = props.selectedId ? entries.find((e) => e.id === props.selectedId) : undefined;
   const overflowEntries = entries.filter(e => e.conflict === 'overflow' || isOutside(e));
@@ -130,15 +136,15 @@ export function RackBlueprint(props: RackBlueprintProps) {
     <div className="rack-blueprint" style={{ position: 'relative', width: SVG_W, height: SVG_H, flex: `0 0 ${SVG_W}px` }} data-rack-blueprint={frame.form} data-rack-catalog-id={props.item?.id}>
       <svg width={SVG_W} height={SVG_H} viewBox={`0 0 ${SVG_W} ${SVG_H}`} role="img" aria-label={t('catalog.bp.aria', { name: frame.name })} style={{ display: 'block', background: 'var(--viewport-bg)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }} onClick={() => props.onSelect?.(null)}>
         <defs>
-          <pattern id="bp-blank" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern id={blankPatId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--surface-2)" />
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--grid)" strokeWidth="2" />
           </pattern>
-          <pattern id="bp-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <pattern id={gridPatId} width="20" height="20" patternUnits="userSpaceOnUse">
             <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--grid)" strokeWidth="1" />
           </pattern>
         </defs>
-        <rect x="0" y="0" width={SVG_W} height={SVG_H} fill="url(#bp-grid)" />
+        <rect x="0" y="0" width={SVG_W} height={SVG_H} fill={`url(#${gridPatId})`} />
         {/* title + dimension text */}
         <text x={SVG_W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight={600} fill="var(--text-primary)">{frame.name}</text>
         <text x={SVG_W / 2} y={33} textAnchor="middle" fontSize="10" fill="var(--text-secondary)">
@@ -188,7 +194,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
         {[bayX - 2.5, bayX + bayW + 0.5].map((rx, i) => <rect key={i} x={rx} y={stackTop} width={2} height={stackBottom - stackTop} fill="var(--text-muted)" />)}
 
         {/* U ruler on both sides: tick every U, major tick + bold label each 5 U */}
-        {Array.from({ length: frame.ru }, (_, i) => i + 1).map((u) => {
+        {Array.from({ length: ruCount }, (_, i) => i + 1).map((u) => {
           const yc = yOfU(u) - pu / 2;
           const major = u % 5 === 0 || u === 1;
           const tl = major ? 9 : 4;
@@ -205,7 +211,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
 
         {/* blank plates */}
         {blanks.map((u) => (
-          <rect key={`bl${u}`} x={bayX} y={yOfU(u) - pu + 0.4} width={bayW} height={pu - 0.8} fill="url(#bp-blank)" stroke="var(--grid)" strokeWidth="0.5" />
+          <rect key={`bl${u}`} x={bayX} y={yOfU(u) - pu + 0.4} width={bayW} height={pu - 0.8} fill={`url(#${blankPatId})`} stroke="var(--grid)" strokeWidth="0.5" />
         ))}
 
         {/* components */}

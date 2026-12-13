@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { inferenceXRackHardwareKey, projectAgenticPdCapacity, type CatalogItem, type InferenceXCacheBenchmark } from '@aidc/core';
 import { fmt2, fmtInt, fmtPct } from '../app/format.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -17,6 +17,12 @@ export function AgenticPdComparison({ rows, rack, allocatedGpus }: {
   const [tpotMs, setTpotMs] = useState(12);
   const [selection, setSelection] = useState('');
   const hardware = inferenceXRackHardwareKey(rack);
+  useEffect(() => {
+    if (allocatedGpus != null && Number.isFinite(allocatedGpus) && allocatedGpus >= 0) setBudget(allocatedGpus);
+  }, [allocatedGpus]);
+  useEffect(() => {
+    setSelection('');
+  }, [hardware]);
   const matched = rows.filter((row): row is PdRow => row.hardware === hardware && !!row.pd);
   const cohorts = new Map<string, PdRow[]>();
   for (const row of matched) cohorts.set(row.pd.cohort, [...(cohorts.get(row.pd.cohort) ?? []), row]);
@@ -41,7 +47,7 @@ export function AgenticPdComparison({ rows, rack, allocatedGpus }: {
         ? <a href={row.sourceUrl} target="_blank" rel="noreferrer">{t('workload.agenticPd.run')}</a>
         : <span>{t('workload.agenticPd.run')}</span>}
     </p>
-    <div className="fields-3">
+    <div className="fields-3" data-ro-allow>
       <NumberField label={t('workload.agenticPd.budget')} value={budget} min={1} step={1} validate={Number.isSafeInteger} onChange={setBudget}/>
       <NumberField label={t('workload.agenticPd.ttftLimit')} value={ttftS} min={.01} step={.1} unit="s" onChange={setTtftS}/>
       <NumberField label={t('workload.agenticPd.tpotLimit')} value={tpotMs} min={.01} step={.5} unit="ms" onChange={setTpotMs}/>

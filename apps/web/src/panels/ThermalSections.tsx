@@ -108,7 +108,7 @@ export function ThermalSections({result,range}:{result:ThermalResult;range:[numb
  },[result]);
  return <section className="card" data-cfd-sections style={{marginTop:12}}>
   <h3>{t('cooling.sections.title')}</h3>
-  <div className="row wrap" style={{gap:12,marginBottom:10}}>
+  <div className="row wrap" data-ro-allow style={{gap:12,marginBottom:10}}>
    <label>{t('cooling.viz.axis')} <select value={axis} onChange={event=>{setAxis(event.target.value==='y'?'y':'x');setCut(null);}}>
     <option value="x">X</option><option value="y">Y</option>
    </select></label>
@@ -117,7 +117,7 @@ export function ThermalSections({result,range}:{result:ThermalResult;range:[numb
    <label>{t('cooling.sections.height',{m:heightM})} <input type="range" min={origin.z+cellSize/2} max={origin.z+(nz-.5)*cellSize} step={cellSize}
     value={origin.z+(level+.5)*cellSize} onChange={event=>setHeight(Number(event.target.value))}/></label>
   </div>
-  <label className="check"><input type="checkbox" checked={raw} onChange={event=>setRaw(event.target.checked)}/>{t('cooling.sections.raw')}</label>
+  <label className="check" data-ro-allow><input type="checkbox" checked={raw} onChange={event=>setRaw(event.target.checked)}/>{t('cooling.sections.raw')}</label>
   <p className="hint">{t('cooling.sections.help',{cell:cellSize})} {!raw&&t('cooling.sections.smoothHelp')}</p>
   <div style={{display:'flex',flexWrap:'wrap',gap:16}}>
    <div style={{width:`min(100%, ${Math.min(780,520*plan.width/plan.height)}px)`}}>

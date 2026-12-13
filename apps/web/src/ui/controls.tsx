@@ -73,11 +73,12 @@ export function NumberField({
   validate?: (value: number) => boolean; validationMessage?: string;
 }) {
   const controlId=useId();
-  const shown = digits != null ? Number(value.toFixed(digits)) : value;
+  const shown = digits != null && Number.isFinite(value) ? Number(value.toFixed(digits)) : value;
   const [text, setText] = useState(String(shown));
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setText(String(shown)); setInvalid(false); }, [shown]);
   const commit = () => {
+    if (text === String(shown)) return;
     let v = Number(text);
     if (validate && (!text.trim() || !Number.isFinite(v) || !validate(v))) {
       setInvalid(true);
@@ -243,13 +244,13 @@ export function IssueList({ issues, onRefs, limit, renderAction }: {
             {((onRefs && i.refs && i.refs.length > 0) || renderAction || isCoolingPlacementIssue(i)) && (
               <div className="row wrap" style={{ gap: 10, marginTop: 4 }}>
                 {onRefs && i.refs && i.refs.length > 0 && (
-                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => onRefs(i.refs!)}>
+                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} data-ro-allow onClick={() => onRefs(i.refs!)}>
                     {tr('ui.issue.selectRefs', { n: i.refs.length })}
                   </button>
                 )}
                 {/* T4 (F8): "install more CDUs / CRAHs" warnings link to the cooling-equipment placement controls */}
                 {renderAction ? renderAction(i) : isCoolingPlacementIssue(i) && (
-                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={openCoolingPlacement} data-cooling-goto>
+                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} data-ro-allow onClick={openCoolingPlacement} data-cooling-goto>
                     {tr('cooling.place.goto')}
                   </button>
                 )}

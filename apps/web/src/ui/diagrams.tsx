@@ -386,18 +386,21 @@ export function Gantt({ schedule,baseline }: { schedule: ScheduleAnalysis; basel
   );
   if (!tasks.length) return <div className="empty">{tr('ui.gantt.empty')}</div>;
   const baseTasks=new Map(baseline?.tasks.map(t=>[t.id,t]));
-  const t0 = Math.min(...tasks.map((t) => Date.parse(t.start)),...(baseline?.tasks.map(t=>Date.parse(t.start))??[]));
-  const t1 = Math.max(...tasks.map((t) => Date.parse(t.end)), ...schedule.milestones.map((m) => Date.parse(m.date)),...(baseline?.tasks.map(t=>Date.parse(t.end))??[]));
+  const starts = [...tasks.map((t) => Date.parse(t.start)), ...(baseline?.tasks.map(t => Date.parse(t.start)) ?? [])].filter(Number.isFinite);
+  const ends = [...tasks.map((t) => Date.parse(t.end)), ...schedule.milestones.map((m) => Date.parse(m.date)), ...(baseline?.tasks.map(t => Date.parse(t.end)) ?? [])].filter(Number.isFinite);
+  const fallbackMs = Date.now();
+  const t0 = starts.length ? Math.min(...starts) : fallbackMs;
+  const t1 = ends.length ? Math.max(t0 + 86_400_000, ...ends) : t0 + 86_400_000;
   const labelW = 230;
   const plotW = Math.max(200, width - labelW - 16);
   const rowH = 20;
   const top = 34;
-  const sx = (ms: number) => labelW + ((ms - t0) / Math.max(1, t1 - t0)) * plotW;
+  const sx = (ms: number) => labelW + ((Number.isFinite(ms) ? ms : t0) - t0) / Math.max(1, t1 - t0) * plotW;
   const height = top + tasks.length * rowH + 30;
   const months: number[] = [];
   const d = new Date(t0);
   d.setUTCDate(1);
-  while (d.getTime() <= t1) {
+  while (d.getTime() <= t1 && months.length < 600) {
     months.push(d.getTime());
     d.setUTCMonth(d.getUTCMonth() + 1);
   }
@@ -416,7 +419,7 @@ export function Gantt({ schedule,baseline }: { schedule: ScheduleAnalysis; basel
           {tasks.some(t=>t.actualEnd)&&<span className="item"><span className="sw" style={{background:'var(--good)'}}/>{tr('planning.actualEnd')}</span>}
         </div>
         <span className="grow" />
-        <button className="btn ghost sm" onClick={() => setShowTable((v) => !v)}>{showTable ? tr('ui.chart.showChart') : tr('ui.chart.showTable')}</button>
+        <button className="btn ghost sm" data-ro-allow onClick={() => setShowTable((v) => !v)}>{showTable ? tr('ui.chart.showChart') : tr('ui.chart.showTable')}</button>
       </div>
       {showTable ? (
         <DataTable

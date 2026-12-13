@@ -63,11 +63,12 @@ export function TrayThermalStudy({ result }: { result: CduRehearsalResult }) {
   const lowest = trays.reduce((a, b) => a.minimumFlowLpm <= b.minimumFlowLpm ? a : b);
   const chart = lowest.thermal?.points.filter(point => fullWindow || point.second <= 10) ?? [];
   const flow = lowest.flowPoints.filter(point => fullWindow || point.second <= 10);
-  if (!fullWindow && rack.durationSec > 10 && flow.at(-1)!.second < 10) flow.push({ ...flow.at(-1)!, second: 10 });
+  const lastFlow = flow.at(-1);
+  if (!fullWindow && rack.durationSec > 10 && lastFlow && lastFlow.second < 10) flow.push({ ...lastFlow, second: 10 });
 
   return <details className="maintenance-racks">
     <summary>{t('maintenance.tray.title')}</summary>
-    <div data-tray-thermal-study>
+    <div data-tray-thermal-study data-ro-allow>
       <p className="hint">{t('maintenance.tray.assumptions')}</p>
       <div className="maintenance-fields">
         <SelectField label={t('maintenance.tray.rack')} value={rack.id}

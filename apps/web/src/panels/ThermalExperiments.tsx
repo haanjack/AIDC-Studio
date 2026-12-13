@@ -10,7 +10,7 @@ export function ThermalExperiments() {
   return <Section title={t('experiments.title')}>
     <div className="card" data-thermal-experiments>
       <p>{t('experiments.intro')}</p>
-      <div className="row wrap" style={{ gap: 8 }}>
+      <div className="row wrap" style={{ gap: 8 }} data-ro-allow>
         <button className="btn primary" data-experiments-run disabled={!!session?.running || thermal.status === 'running'} onClick={experiments.start}>{t('experiments.run')}</button>
         {session?.running && <button className="btn danger" data-experiments-cancel onClick={experiments.cancel}>{t('experiments.cancel')}</button>}
         {session && <button className="btn" data-experiments-export disabled={session.running} onClick={() => downloadBlob(new Blob([JSON.stringify(experimentBundle(session))], { type: 'application/json' }), `thermal-experiments-${session.id}.json`)}>{t('experiments.export')}</button>}
@@ -30,7 +30,7 @@ export function ThermalExperiments() {
                 <td className="num">{m ? `${m.maxInletC.toFixed(2)} °C` : '—'}</td>
                 <td className="num">{m && base ? `${m.maxInletC - base.maxInletC >= 0 ? '+' : ''}${(m.maxInletC - base.maxInletC).toFixed(2)}` : '—'}</td>
                 <td className="num">{m ? `${m.airHeatKW.toFixed(1)} kW` : '—'}</td><td className="num">{m ? `${(m.balanceError * 100).toFixed(1)}%` : '—'}</td><td className="num">{m?.coolers.length ?? '—'}</td>
-                <td><button className="btn sm" data-experiment-open={c.kind} disabled={!m || session.stale} onClick={() => {
+                <td><button className="btn sm" data-ro-allow data-experiment-open={c.kind} disabled={!m || session.stale} onClick={() => {
                   experiments.select(c.kind);
                   const app = useApp.getState(); app.setOverlays({ airflow: true }); app.setThermalOverlay({ mode: 'slice' }); app.openAnalysis3D();
                 }}>{t('experiments.view')}</button></td>

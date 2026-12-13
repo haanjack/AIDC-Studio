@@ -88,17 +88,29 @@ export function WorkloadRehearsal({ project, analysis, workload, current }: {
       worker.onerror = () => finish();
       worker.onmessageerror = () => finish();
       setBusy(true);
-      worker.postMessage({ project, analysis, workload, library,
-        request: { ...request, offlineRackId: outage.startsWith('rack:') ? outage.slice(5) : undefined,
-          offlineCduId: outage.startsWith('cdu:') ? outage.slice(4) : undefined },
-      } satisfies WorkloadRehearsalJob);
+      const safeInt = (v: number, min: number) => (Number.isFinite(v) ? Math.max(min, Math.round(v)) : min);
+      const safeRequest: RehearsalRequest = {
+        ...request,
+        replicas: safeInt(request.replicas, 1),
+        gpusPerReplica: safeInt(request.gpusPerReplica, 1),
+        reservedGpusPerNode: safeInt(request.reservedGpusPerNode, 0),
+        ...(request.prefill ? { prefill: { replicas: safeInt(request.prefill.replicas, 1), gpusPerReplica: safeInt(request.prefill.gpusPerReplica, 1) } } : {}),
+        offlineRackId: outage.startsWith('rack:') ? outage.slice(5) : undefined,
+        offlineCduId: outage.startsWith('cdu:') ? outage.slice(4) : undefined,
+      };
+      worker.postMessage({ project, analysis, workload, library, request: safeRequest } satisfies WorkloadRehearsalJob);
     } catch {
       clearResult();
       setError(true);
     }
   };
   const numeric = (name: string, value: number, minimum: number, set: (value: number) => void) =>
-    <label>{t(name)}<input type="number" min={minimum} step={1} value={value} onChange={e => set(Number(e.target.value))} /></label>;
+    <label>{t(name)}<input type="number" min={minimum} step={1} value={value} onChange={e => {
+      const raw = e.target.value.trim();
+      const v = Number(raw);
+      if (!raw || !Number.isFinite(v)) return;
+      set(Math.max(minimum, Math.round(v)));
+    }} /></label>;
   const throughput = (row: PlacementTrial) => row.servedRequestsPerSec === undefined ? '—' : num(row.servedRequestsPerSec, 1);
   const byRack = new Map(scopes.racks.map(rack => [rack.id, rack]));
   const rackLoads = trial?.byRack.filter(rack => byRack.get(rack.id)?.hallId === hall?.id) ?? [];

@@ -11,6 +11,7 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
  const project=useApp(s=>s.project),libraryVersion=useApp(s=>s.libraryVersion),update=useApp(s=>s.update),t=useT(),readOnly=useReadOnly();
  const catalog=useMemo(()=>resolveCatalog(project,libraryCache),[project,libraryVersion]);
  const mode=useMemo(()=>withCatalog(catalog,()=>heliosCduLayoutFor(project,hallId)),[catalog,project,hallId]);
+ const hasEnclosure=useMemo(()=>withCatalog(catalog,()=>hasHeliosCduEnclosure(project,hallId)),[catalog,project,hallId]);
  const worker=useRef<Worker|null>(null);
  const [result,setResult]=useState<{project:Project;hallId:string;libraryVersion:number;rows:Comparison}>();
  const [target,setTarget]=useState<HeliosCduLayout|null>(null);
@@ -18,12 +19,15 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  useEffect(()=>{
+  setTarget(null);
+ },[project.id,hallId]);
+ useEffect(()=>{
   worker.current?.terminate();worker.current=null;setBusy(false);setError('');
   return ()=>{worker.current?.terminate();worker.current=null;};
  },[project,hallId,libraryVersion]);
  if(!mode)return null;
  const rows=result?.project===project&&result.hallId===hallId&&result.libraryVersion===libraryVersion?result.rows:undefined;
- const needsEnclosure=mode==='partitioned'&&!hasHeliosCduEnclosure(project,hallId);
+ const needsEnclosure=mode==='partitioned'&&!hasEnclosure;
  const selected=target??(mode==='partitioned'&&!needsEnclosure?'central':'partitioned');
  const chosen=rows?.find(row=>row.mode===selected);
  const valid=chosen?.verifies;
@@ -63,7 +67,8 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
   if(!valid||readOnly||!hasChange||project!==useApp.getState().project||hallId!==useApp.getState().hallId||libraryVersion!==useApp.getState().libraryVersion)return;
   try{
    const next=withCatalog(catalog,()=>withHeliosCduLayout(project,hallId,selected));
-   const hall=next.halls.find(h=>h.id===hallId)!;
+   const hall=next.halls.find(h=>h.id===hallId);
+   if(!hall)return;
    if(chosen?.route)hall.tcsZoneRouting=chosen.route;
    else delete hall.tcsZoneRouting;
    if(update(draft=>{
@@ -84,20 +89,20 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
    <p className="hint">{t('cooling.cduLayout.basis')}</p>
    {needsEnclosure&&<p className="hint">{t('cooling.cduLayout.upgradeEnclosure')}</p>}
    <div className="section-actions" style={{gap:10}}>
-    <select data-cdu-route-objective aria-label={t('cooling.cduLayout.objective')} value={objective}
+    <select data-ro-allow data-cdu-route-objective aria-label={t('cooling.cduLayout.objective')} value={objective}
       disabled={busy} style={{width:'auto'}} onChange={event=>{setObjective(event.target.value as CduRouteObjective);setResult(undefined);}}>
       <option value="aisle">{t('cooling.cduLayout.serviceAisle')}</option>
       <option value="bends">{t('cooling.cduLayout.minBends')}</option>
       <option value="length">{t('cooling.cduLayout.minLength')}</option>
     </select>
-    <select style={{width:'auto',maxWidth:'100%'}} aria-label={t('cooling.cduLayout.title')} value={selected} onChange={event=>setTarget(event.target.value as HeliosCduLayout)}>
+    <select data-ro-allow style={{width:'auto',maxWidth:'100%'}} aria-label={t('cooling.cduLayout.title')} value={selected} onChange={event=>setTarget(event.target.value as HeliosCduLayout)}>
      <option value="central">{t('cooling.cduLayout.central')}</option>
      {(mode==='perimeter'||project.equipment.some(unit=>unit.hallId===hallId&&unit.meta?.headerRouting==='zone-tree'))&&
        <option value="perimeter">{t('cooling.cduLayout.perimeter')}</option>}
      <option value="compact">{t('cooling.cduLayout.compact')}</option>
      <option value="partitioned">{t('cooling.cduLayout.partitioned')}</option>
     </select>
-    <button className={canApply?'btn':'btn workflow-primary'} data-compare-cdu-layouts onClick={calculate} disabled={busy}>
+    <button className={canApply?'btn':'btn workflow-primary'} data-ro-allow data-compare-cdu-layouts onClick={calculate} disabled={busy}>
      {t(busy?'cooling.cduLayout.running':'cooling.cduLayout.compare')}
     </button>
     <button className="btn workflow-primary" data-apply-cdu-layout disabled={!canApply} onClick={apply}>{t('cooling.cduLayout.apply')}</button>

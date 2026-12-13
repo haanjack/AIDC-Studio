@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { effectiveStandardsProfile, inferHallOverrides, pinnedDocuments, STANDARDS_PRESET_IDS, type Hall, type StandardsPresetId } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { useT } from '../i18n/index.ts';
@@ -107,7 +107,7 @@ export function ProjectStandardsSection() {
                 { key: 'dt', header: t('standards.ui.col.date'), render: (r) => r.ref.date || '—' },
                 { key: 's', header: t('standards.ui.col.status'), render: (r) => <span className={`badge ${['draft', 'review', 'roadmap'].includes(r.ref.status) ? 'warn' : ''}`} data-doc-status={r.ref.status}>{t(`standards.status.${r.ref.status}`)}</span> },
                 { key: 'l', header: t('standards.ui.col.licence'), render: (r) => t(`standards.licence.${r.ref.licence}`) },
-                { key: 'u', header: t('standards.ui.col.link'), render: (r) => <a href={r.ref.url} target="_blank" rel="noreferrer">{t('standards.ui.link')}</a> },
+                { key: 'u', header: t('standards.ui.col.link'), render: (r) => (/^https?:\/\//i.test(r.ref.url ?? '') ? <a href={r.ref.url} target="_blank" rel="noreferrer">{t('standards.ui.link')}</a> : <span>—</span>) },
               ]}
               rows={docs}
               rowKey={(r) => r.ref.id}
@@ -128,6 +128,7 @@ export function HallStandardsSection({ hall }: { hall: Hall }) {
   const base = project.standards;
   const has = !!hall.standards && Object.keys(hall.standards).length > 0;
   const [open, setOpen] = useState(has);
+  useEffect(() => { setOpen(has); }, [project.id, hall.id, has]);
   const eff = effectiveStandardsProfile(project, hall);
   // preset label when the profile matches one, otherwise the rack form (avoids repeating the rack form twice)
   const profileText = (x: NonNullable<typeof eff>) => { const id = matchingPresetId(x); return id ? t(`standards.preset.${id}`) : `${t('standards.preset.custom')} · ${t(`standards.rackForm.${x.rackForm}`)}`; };
