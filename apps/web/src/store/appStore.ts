@@ -560,7 +560,13 @@ export const useApp = create<AppState>((set, get) => ({
   async openProject(id, opts) {
     const revision=++projectOpenRevision;
     projectOpenAbort?.abort();projectOpenAbort=new AbortController();
-    if (id === get().project.id && !get().linkedProjectMissing && !opts?.browser && !opts?.loaded) {
+    // "Already open" only when the in-memory copy is the saved one: its base revision is known, it is being created, or there is
+    // no server to read. The built-in start project shares its id with the copy the server seeds; on a first visit it sits under
+    // Home with no base revision, and saving it was impossible (a PUT needs If-Match with that revision) — so the same id is then
+    // opened like any other project and the server copy is read.
+    const origin = get().saveOrigin;
+    const inMemoryIsTheSavedCopy = origin.baseRevision !== null || !!origin.pendingCreation || !get().serverOnline;
+    if (id === get().project.id && inMemoryIsTheSavedCopy && !get().linkedProjectMissing && !opts?.browser && !opts?.loaded) {
       set({ atHome: false,projectLoading:null,recentProjectIds:recordRecentProject(id,get().recentProjectIds) });
       return;
     }
