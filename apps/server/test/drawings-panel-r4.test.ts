@@ -6,7 +6,7 @@ import { analyzeProject, createNvidiaReferenceProject, listDrawings, R4_DRAWING_
 import { drawingOptions } from '../../web/src/panels/drawings/sheetJobs.ts';
 import {
   A1L, A1P, FIT_MARGIN_PX, Lru, PX_PER_MM, buildTree, filterSheets, fitPage, fitWidth, flattenTree, layoutForWidth, matchSheet,
-  paperBadge, parseFilters, parseListW, prebuildOrder, relativeCentre, resolveSelection, screenScale, seriesOf, stepId,
+  paperBadge, parseFilters, parseListW, prebuildOrder, relativeCentre, resolveSelection, screenScale, seriesOf, stepId, duOf, type ListRowGroup,
   viewForMode, zoomAt, DEFAULT_FILTERS,
 } from '../../web/src/panels/drawings/model.ts';
 
@@ -206,4 +206,28 @@ describe('integration r4: the panel list / ZIP / print cover every sheet kind of
       expect(seriesOf(m), m.number).not.toBe('900');
     }
   }, 60_000);
+});
+
+describe('list grouping on the real reference list', () => {
+  it('every rack row sits under its SU node, named by the label the producer emits — never by an internal identifier', () => {
+    const ref = createNvidiaReferenceProject().project;
+    const metas = listDrawings(ref, analyzeProject(ref), drawingOptions(ref));
+    const rows = metas.filter((m) => m.kind === 'rack-elevation' && !!m.group && m.group.zone !== 'type');
+    expect(rows.length).toBeGreaterThan(8);
+    // the panel shows and filters by this key: it is the SU / zone label
+    for (const m of rows) expect(m.group!.groupKey, m.number).toMatch(/^(SU|SV|NC)\d*$|^XX$/);
+    const s200 = buildTree(metas).nodes.find((n) => n.value === '200')!;
+    const flat = flattenTree([s200], () => true);
+    const duNodes = flat.filter((r): r is ListRowGroup => r.type === 'group' && r.level === 'du');
+    expect(duNodes.length).toBeGreaterThan(0);
+    expect(duNodes.every((r) => !r.value.includes('|'))).toBe(true);
+    // a rack row is under an SU node (one bucket per SU), not a node of its own — the series root is the only other group
+    expect(flat.filter((r) => r.type === 'group' && r.level !== 'series').length).toBe(duNodes.length);
+    // the SU filter shows what belongs to that SU — its rack rows among it — and no rack row of another SU
+    const du = duNodes[0]!.value;
+    const shown = filterSheets(metas, { ...DEFAULT_FILTERS, du });
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((m) => duOf(m) === du)).toBe(true);
+    expect(shown.filter((m) => m.kind === 'rack-elevation').length).toBeGreaterThan(0);
+  });
 });

@@ -232,7 +232,9 @@ const listRackRowElevations: SheetLister = (ctx) => {
           zones,
           discipline: tr(L, 'disciplineIt'),
           paper: A1L,
-          group: { hallId: g.hallId, zone: g.zone, groupKey: g.key, ...(g.podId ? { podId: g.podId } : {}), rowId: g.racks[0]?.rack.rowId ?? g.racks[0]?.rack.rowKey, face },
+          // groupKey is what the panel names the group by and filters on (the SU / zone label, as the other sheet kinds use the
+          // pod name); the row group's own key is internal (hall | zone | SU | row) and would be shown verbatim
+          group: { hallId: g.hallId, zone: g.zone, groupKey: g.du, ...(g.podId ? { podId: g.podId } : {}), rowId: g.racks[0]?.rack.rowId ?? g.racks[0]?.rack.rowKey, face },
           build: (meta) => {
             const frame = sheetFrame(meta);
             const c = frame.content;
