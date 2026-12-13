@@ -67,3 +67,12 @@ it('keeps the selected missing-blanking case when the user omits the CFD overlay
  expect(viewer.exportGlb).toHaveBeenCalledWith({native:true,analysis:undefined,containment:'as-designed',blanking:false});
  expect(vi.mocked(api.nativeViewOpen).mock.calls[0][5]).toBeUndefined();
 });
+it('records the app stores back into the project do not change the scene context', () => {
+  const project = { id: 'a', createdAt: 'one', updatedAt: 'one', equipment: [{ catalogId: 'liquid-4u' }] } as unknown as Project;
+  const key = nativeSceneContext(project, 'hall');
+  // a CFD snapshot for the rack elevation documents, and the document language
+  expect(nativeSceneContext({ ...project, thermalSnapshots: [{ hallId: 'hall', at: 'one' }] } as unknown as Project, 'hall')).toBe(key);
+  expect(nativeSceneContext({ ...project, locale: 'ko' } as Project, 'hall')).toBe(key);
+  // the scene itself still counts
+  expect(nativeSceneContext({ ...project, thermalSnapshots: [], equipment: [{ catalogId: 'air-10u' }] } as unknown as Project, 'hall')).not.toBe(key);
+});

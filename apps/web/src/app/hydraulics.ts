@@ -1,6 +1,6 @@
 import {create} from 'zustand';
 import type {HydraulicResult,Project} from '@aidc/core';
-import {libraryCache,useApp} from '../store/appStore.ts';
+import {isDesignOf,libraryCache,useApp} from '../store/appStore.ts';
 export const HYDRAULIC_COLOR_MODES = ['status', 'temperature', 'flow', 'pressure'] as const;
 export type HydraulicColorMode = typeof HYDRAULIC_COLOR_MODES[number];
 interface HydraulicStudyState {
@@ -19,7 +19,8 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
   set({status:'running',result:null,error:null,overlay:false,source:project,sourceHallId:hallId,sourceLibrary:libraryVersion,origin:null});
   try{
    const worker=new Worker(new URL('../workers/hydraulics.worker.ts',import.meta.url),{type:'module'});task=worker;
-   const current=()=>job===revision&&useApp.getState().project===project&&useApp.getState().hallId===hallId&&useApp.getState().libraryVersion===libraryVersion;
+   // a record the app stores back into the project while the study runs (a CFD snapshot) does not make the result late
+   const current=()=>job===revision&&isDesignOf(useApp.getState().project,project)&&useApp.getState().hallId===hallId&&useApp.getState().libraryVersion===libraryVersion;
    const fail=(msg:string)=>{if(current()){worker.terminate();task=null;set({status:'error',error:msg||'Hydraulics worker failed'});}};
    worker.onmessage=event=>{if(!current())return;worker.terminate();task=null;set(event.data.error?{status:'error',error:event.data.error}:{status:'done',result:event.data.result,elapsedMs:event.data.elapsedMs});};
    worker.onerror=event=>fail(event.message||'Hydraulics worker failed');
@@ -28,7 +29,7 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
   }catch(error){task?.terminate();task=null;set({status:'error',error:String(error)});}
  },
  cancel(){++revision;task?.terminate();task=null;set({status:'idle',result:null,overlay:false,error:null});},
- show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||s.source!==app.project||s.sourceHallId!==app.hallId)return;set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays({trays:false,containment:true,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}});app.openAnalysis3D();},
+ show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||!isDesignOf(app.project,s.source)||s.sourceHallId!==app.hallId)return;set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays({trays:false,containment:true,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}});app.openAnalysis3D();},
  hide(){set({overlay:false});},
  adopt(result,origin){++revision;task?.terminate();task=null;const app=useApp.getState();set({status:'done',result,origin,source:app.project,sourceHallId:result.hallId,sourceLibrary:app.libraryVersion,error:null});get().show();},
 }));
@@ -41,7 +42,7 @@ useApp.subscribe((state,prev)=>{
   }
   return;
  }
- if(study.source&&(state.project!==study.source||state.hallId!==study.sourceHallId||state.libraryVersion!==study.sourceLibrary)){
+ if(study.source&&(!isDesignOf(state.project,study.source)||state.hallId!==study.sourceHallId||state.libraryVersion!==study.sourceLibrary)){
   if(['running','done'].includes(study.status)){++revision;task?.terminate();task=null;useHydraulics.setState({status:'stale',overlay:false});}
   else if(study.status==='error'){useHydraulics.setState({status:'idle',error:null,source:null});}
  }

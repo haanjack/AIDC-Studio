@@ -6,7 +6,9 @@ import { useApp } from '../store/appStore.ts';
 import { prepareNativeField, type NativeFieldSource } from './nativeField.ts';
 
 export function nativeSceneContext(project: Project, hallId: string, scenario = '', libraryVersion = 0) {
-  const { updatedAt: _updated, createdAt: _created, ...content } = project;
+  // records the app stores back into the project as it runs are not part of the scene: a CFD snapshot or the document
+  // language must not invalidate an exported scene
+  const { updatedAt: _updated, createdAt: _created, thermalSnapshots: _snapshots, locale: _locale, ...content } = project;
   return JSON.stringify([hallId, scenario, libraryVersion, content]);
 }
 const ended = (session: NativeViewSession | null) => !session || session.phase === 'closed' || session.phase === 'error';

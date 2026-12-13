@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { projectIdFor, type WorkloadAnalysis, type WorkloadBlueprint, type WorkloadTrialRow, type WorkloadTrialRun } from '@aidc/core';
 import webPkg from '../../package.json';
 import { t } from '../i18n/index.ts';
-import { libraryCache, useApp } from '../store/appStore.ts';
+import { isDesignOf, libraryCache, useApp } from '../store/appStore.ts';
 import type { WorkloadStudyRequest } from '../workers/workloadStudy.worker.ts';
 
 type TrialResult = Omit<WorkloadTrialRun, 'id' | 'name' | 'allocation'> & { allocation?: WorkloadBlueprint[] };
@@ -85,9 +85,10 @@ export function saveWorkloadTrial(id: string, name: string): boolean {
   return saved;
 }
 
-// Trials belong to the exact design and benchmark input. Leaving a panel preserves them.
+// Trials belong to the exact design and benchmark input. Leaving a panel preserves them, and so does a record the app
+// stores back into the project (a CFD snapshot, the document language): that is not a design change.
 useApp.subscribe((state, previous) => {
-  if (state.project === previous.project && state.libraryVersion === previous.libraryVersion && state.benchmarkBaseline === previous.benchmarkBaseline) return;
+  if ((state.project === previous.project || isDesignOf(state.project, previous.project)) && state.libraryVersion === previous.libraryVersion && state.benchmarkBaseline === previous.benchmarkBaseline) return;
   for (const worker of workers.values()) worker.terminate();
   workers.clear();
   if (Object.keys(useWorkloadTrials.getState().trials).length) useWorkloadTrials.setState({ trials: {} });

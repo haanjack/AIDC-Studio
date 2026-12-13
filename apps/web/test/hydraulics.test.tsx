@@ -29,3 +29,21 @@ it('cancels superseded work and prevents a cancelled job from returning',()=>{
  expect(old.terminate).toHaveBeenCalled();old.onmessage?.({data:{result:{old:true}}});expect(useHydraulics.getState().status).toBe('running');
  useHydraulics.getState().cancel();fresh.onmessage?.({data:{result:{old:true}}});expect(useHydraulics.getState().status).toBe('idle');expect(useHydraulics.getState().result).toBeNull();
 });
+it('keeps a finished study and its overlay when a CFD snapshot is stored into the project',()=>{
+ const open=vi.fn();useApp.setState({openAnalysis3D:open});useHydraulics.getState().run();const worker=FakeWorker.tasks.at(-1)!;
+ worker.onmessage?.({data:{result:{hallId:initial.hallId},elapsedMs:10}});useHydraulics.getState().show('pressure');
+ expect(useHydraulics.getState().overlay).toBe(true);
+ useApp.getState().update((d)=>{d.thermalSnapshots=[...(d.thermalSnapshots??[]),{hallId:initial.hallId} as never];},{history:false});
+ expect(useHydraulics.getState().status).toBe('done');expect(useHydraulics.getState().overlay).toBe(true);expect(useHydraulics.getState().result).toEqual({hallId:initial.hallId});
+ useHydraulics.getState().hide();useHydraulics.getState().show();expect(open).toHaveBeenCalledTimes(2);
+ // an in-flight study is not cancelled either, and a design edit still ends the finished one
+ useHydraulics.getState().run();const running=FakeWorker.tasks.at(-1)!;
+ useApp.getState().update((d)=>{d.locale='ko';},{history:false});
+ expect(running.terminate).not.toHaveBeenCalled();expect(useHydraulics.getState().status).toBe('running');
+ // … and its result is still taken when it arrives
+ running.onmessage?.({data:{result:{hallId:initial.hallId},elapsedMs:10}});expect(useHydraulics.getState().status).toBe('done');
+ // a design edit ends a running study
+ useHydraulics.getState().run();const last=FakeWorker.tasks.at(-1)!;
+ useApp.setState({project:{...useApp.getState().project,name:'edited after the study'}});
+ expect(last.terminate).toHaveBeenCalled();expect(useHydraulics.getState().status).toBe('stale');
+});

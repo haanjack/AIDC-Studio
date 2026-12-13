@@ -33,3 +33,19 @@ it('adopts the selected energy result for 3D and cancels a conflicting standalon
  expect(old.terminate).toHaveBeenCalled();expect(open).toHaveBeenCalled();expect(useHydraulics.getState().origin).toEqual({hour:0,loadPct:80,outdoorC:30});
  old.onmessage?.({data:{result:{wrong:true},elapsedMs:1}});expect(useHydraulics.getState().result).not.toHaveProperty('wrong');
 });
+it('a CFD snapshot or the document language stored into the project keeps the study; a design edit still ends it',()=>{
+ useEnergy.getState().run();const running=FakeWorker.tasks.at(-1)!;expect(useEnergy.getState().status).toBe('running');
+ // a study in flight survives the records
+ useApp.getState().update((d)=>{d.thermalSnapshots=[...(d.thermalSnapshots??[]),{hallId:initial.hallId} as never];},{history:false});
+ expect(running.terminate).not.toHaveBeenCalled();expect(useEnergy.getState().status).toBe('running');
+ useApp.getState().update((d)=>{d.locale='ko';},{history:false});
+ expect(running.terminate).not.toHaveBeenCalled();expect(useEnergy.getState().status).toBe('running');
+ // … and so does its result
+ running.onmessage?.({data:{kind:'done',result:result(),elapsedMs:1}});expect(useEnergy.getState().status).toBe('done');
+ const open=vi.fn();useApp.setState({openAnalysis3D:open});
+ useApp.getState().update((d)=>{d.thermalSnapshots=[...(d.thermalSnapshots??[]),{hallId:initial.hallId} as never];},{history:false});
+ expect(useEnergy.getState().status).toBe('done');
+ useEnergy.getState().show3D();expect(open).toHaveBeenCalledTimes(1);
+ useApp.getState().update((d)=>{d.name='edited after the study';});
+ expect(useEnergy.getState().status).toBe('stale');
+});

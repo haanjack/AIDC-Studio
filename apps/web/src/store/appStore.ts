@@ -489,6 +489,20 @@ function defaultThermalOptions(project: Project, hallId: string): ThermalOptions
  */
 export const storeHooks: { isReadOnly?: () => boolean; beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string) => boolean } = {};
 
+/** Projects that replaced another without a design change (a CFD snapshot stored back, the document language): newer → replaced. */
+const derivedFrom = new WeakMap<Project, Project>();
+
+/**
+ * Whether `project` is `source`, or replaced it without a design change. Studies keep the project they started from and
+ * compare by identity; a record the app stores back into the project (update with `history: false`) must not count as a
+ * design change and end them. Any real edit produces a project that is not in the chain.
+ */
+export function isDesignOf(project: Project, source: Project | null): boolean {
+  if (!source) return false;
+  for (let p: Project | undefined = project; p; p = derivedFrom.get(p)) if (p === source) return true;
+  return false;
+}
+
 const initial = createReferenceProject().project;
 activateCatalog(initial);
 
@@ -817,6 +831,7 @@ export const useApp = create<AppState>((set, get) => ({
     mutator(draft);
     draft.updatedAt = new Date().toISOString();
     const history = opts?.history ?? true;
+    if (!history) derivedFrom.set(draft, prev);
     activateCatalog(draft);
     const staleHall = draft.halls.length > 0 && !draft.halls.some((hall) => hall.id === get().hallId);
     set({

@@ -1,6 +1,6 @@
 import {create} from 'zustand';
 import {energyNetworkInput,type EnergyResult,type InferenceXBaseline,type Project} from '@aidc/core';
-import {libraryCache,useApp} from '../store/appStore.ts';
+import {isDesignOf,libraryCache,useApp} from '../store/appStore.ts';
 import {useHydraulics} from './hydraulics.ts';
 interface EnergyState {
  status:'idle'|'running'|'done'|'stale'|'error';result:EnergyResult|null;source:Project|null;sourceLibrary:number;sourceBenchmark?:InferenceXBaseline;error:string|null;progress:number;elapsedMs:number;index:number;selecting:boolean;
@@ -15,7 +15,8 @@ export const useEnergy=create<EnergyState>((set,get)=>({
   const sourceBenchmark=project.power.energyStudy?.loadSource==='workloads'?app.benchmarkBaseline:undefined;selectionRequest++;
   set({status:'running',source:project,sourceLibrary:libraryVersion,sourceBenchmark,result:null,error:null,progress:0,index:0,selecting:false});
   try{const task=new Worker(new URL('../workers/energy.worker.ts',import.meta.url),{type:'module'});worker=task;
-   const current=()=>job===revision&&useApp.getState().project===project&&useApp.getState().libraryVersion===libraryVersion
+   // a record the app stores back into the project while the study runs (a CFD snapshot) does not make the result late
+   const current=()=>job===revision&&isDesignOf(useApp.getState().project,project)&&useApp.getState().libraryVersion===libraryVersion
     &&(project.power.energyStudy?.loadSource!=='workloads'||useApp.getState().benchmarkBaseline===sourceBenchmark);
    const fail=(msg:string)=>{if(current()){task.terminate();worker=null;set({status:'error',error:msg||'Energy worker failed',selecting:false});}};
    task.onmessage=event=>{if(!current())return;const data=event.data;
@@ -31,7 +32,7 @@ export const useEnergy=create<EnergyState>((set,get)=>({
  },
  cancel(){++revision;++selectionRequest;worker?.terminate();worker=null;set({status:'idle',result:null,source:null,error:null,selecting:false});},
  select(index){const r=get().result;if(get().status!=='done'||!r||!worker)return;index=Math.max(0,Math.min(r.samples.length-1,index));const request=++selectionRequest;set({index,selecting:index!==r.selected.index});if(index!==r.selected.index){try{worker.postMessage({kind:'select',index,request});}catch(error){worker.terminate();worker=null;set({status:'error',error:String(error),selecting:false});}}},
- show3D(){const s=get(),app=useApp.getState();if(s.status!=='done'||!s.result||s.selecting||s.source!==app.project)return;
+ show3D(){const s=get(),app=useApp.getState();if(s.status!=='done'||!s.result||s.selecting||!isDesignOf(app.project,s.source))return;
   const result=s.result.selected.hydraulics.find(h=>h.hallId===app.hallId);if(!result)return;
   const sample=s.result.samples[s.index];
   useHydraulics.getState().adopt(result,{hour:sample.hour,loadPct:sample.loadPct,outdoorC:sample.outdoorC});
@@ -44,7 +45,7 @@ useApp.subscribe((app,prev)=>{
   if(s.status!=='idle'||s.result||s.error||s.source)useEnergy.setState({status:'idle',result:null,source:null,error:null,progress:0,elapsedMs:0,index:0,selecting:false});
   return;
  }
- if(s.source&&(app.project!==s.source||app.libraryVersion!==s.sourceLibrary||(s.source.power.energyStudy?.loadSource==='workloads'&&app.benchmarkBaseline!==s.sourceBenchmark))){
+ if(s.source&&(!isDesignOf(app.project,s.source)||app.libraryVersion!==s.sourceLibrary||(s.source.power.energyStudy?.loadSource==='workloads'&&app.benchmarkBaseline!==s.sourceBenchmark))){
   if(['running','done'].includes(s.status)){++revision;++selectionRequest;worker?.terminate();worker=null;useEnergy.setState({status:'stale',selecting:false});}
   else if(s.status==='error'){useEnergy.setState({status:'idle',error:null,source:null});}
  }
