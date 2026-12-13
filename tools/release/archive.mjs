@@ -178,10 +178,12 @@ export function makeZip(dir, outFile, prefix = '') {
   for (const e of walk(dir)) {
     if (e.st.isDirectory()) continue; // recorded below via parent walking
     let srcPath = e.full;
+    let srcSt = e.st;
     if (e.st.isSymbolicLink()) {
       try {
         srcPath = realpathSync(e.full);
-        if (lstatSync(srcPath).isDirectory()) continue;
+        srcSt = lstatSync(srcPath);
+        if (srcSt.isDirectory()) continue;
       } catch {
         continue; // skip broken symlinks rather than crashing the build
       }
@@ -192,12 +194,12 @@ export function makeZip(dir, outFile, prefix = '') {
       const d = parts.slice(0, i).join('/');
       if (!seenDirs.has(d)) {
         seenDirs.add(d);
-        emit(d, null, Buffer.alloc(0), e.st.mtime, 0, true);
+        emit(d, null, Buffer.alloc(0), srcSt.mtime, 0, true);
       }
     }
     const data = readFileSync(srcPath); // inline symlink targets
-    const mode = name.endsWith('.sh') || (e.st.mode & 0o111) !== 0 ? 0o755 : 0o644;
-    emit(name, deflateRawSync(data, { level: 9 }), data, e.st.mtime, mode);
+    const mode = name.endsWith('.sh') || (srcSt.mode & 0o111) !== 0 ? 0o755 : 0o644;
+    emit(name, deflateRawSync(data, { level: 9 }), data, srcSt.mtime, mode);
   }
   const cd = [];
   for (const en of entries) {

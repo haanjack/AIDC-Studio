@@ -337,10 +337,10 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   app.post<{ Params: { format: string } }>('/api/export/:format', async (req, reply) => {
     const body = req.body as Record<string, unknown> | undefined;
     const project = isProjectLike(body?.project) ? (body!.project as Project) : isProjectLike(body) ? body : null;
-    if (!project) return reply.code(400).send({ error: 'body must be { project, analysis? } or a Project' });
+    if (!project) return reply.code(400).send({ error: 'body must be { project } or a Project' });
     const upgraded = upgradeProject(project);
-    const analysis = upgraded === project ? body?.analysis as ProjectAnalysis | undefined : undefined;
-    return exportHandler(upgraded, analysis, req.params.format, reply);
+    // Always compute analysis server-side rather than trusting unvalidated client analysis blobs in generated scripts.
+    return exportHandler(upgraded, null, req.params.format, reply);
   });
 
   app.get<{ Params: { id: string; format: string } }>('/api/projects/:id/export/:format', async (req, reply) => {

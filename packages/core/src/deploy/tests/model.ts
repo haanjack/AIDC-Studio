@@ -101,8 +101,10 @@ function testKitForScope(project: Project, analysis: ProjectAnalysis, allRows: C
   const vendor = scope.nodes[0]?.vendor ?? 'other';
   if (vendor === 'other') notes.push(`Accelerator vendor of ${item?.name ?? 'the GPU racks'} is neither NVIDIA nor AMD — the nccl-tests commands are a template; use the vendor's collective benchmark and diagnostics.`);
   if (scope.nodes.some(node => node.estimated)) notes.push('The rack specification implies some server boundaries or GPU counts. Check the physical inventory before running this kit.');
-  const gpusPerNode = scope.nodes[0]?.gpus ?? 0;
-  const nicGbps = c?.scaleOutPortGbps ?? 400;
+  const rawGpusPerNode = Number(scope.nodes[0]?.gpus);
+  const gpusPerNode = Number.isFinite(rawGpusPerNode) && rawGpusPerNode >= 0 ? Math.round(rawGpusPerNode) : 0;
+  const rawNicGbps = Number(c?.scaleOutPortGbps);
+  const nicGbps = Number.isFinite(rawNicGbps) && rawNicGbps > 0 ? rawNicGbps : 400;
   const isIb = scope.scaleOut.fabric.startsWith('ib-');
   const tr = split ? undefined : analysis.network.traffic;
   const lbClass = (tr?.eta?.class ?? scope.scaleOut.loadBalancing ?? 'ecmp') as TestKitModel['lbClass'];

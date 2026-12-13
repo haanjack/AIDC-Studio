@@ -541,6 +541,7 @@ export const REDFISH_POLL_PY = j([
   '#!/usr/bin/env python3',
   '"""Poll a BMC over Redfish (DMTF ThermalMetrics / PowerSupplyMetrics schemas) every 10 s, one JSON line per sample."""',
   'import json',
+  'import os',
   'import sys',
   'import time',
   '',
@@ -588,7 +589,9 @@ export const REDFISH_POLL_PY = j([
   '',
   '',
   'if __name__ == "__main__":',
-  '    poll(sys.argv[1], sys.argv[2], sys.argv[3], sys.stdout)',
+  '    user = sys.argv[2] if len(sys.argv) > 2 else os.environ["BMC_USER"]',
+  '    password = sys.argv[3] if len(sys.argv) > 3 else os.environ["BMC_PASS"]',
+  '    poll(sys.argv[1], user, password, sys.stdout)',
 ]);
 
 export const TEST_THERMAL_PY = j([

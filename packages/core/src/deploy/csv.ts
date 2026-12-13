@@ -3,7 +3,7 @@
 // `toCsv` keeps the contract output ('\n' line ends, no BOM); files written for people use `csvFile`, which adds a
 // UTF-8 BOM so Excel opens Korean text correctly and uses CRLF line ends (RFC 4180 §2.1).
 
-const FORMULA_PREFIX_RE = /^[\t\r ]*[=+\-@]/;
+const FORMULA_PREFIX_RE = /^[\t\r\n ]*[=+\-@]|^[\t\r]/;
 const NUMERIC_LITERAL_RE = /^-?\d+(?:\.\d+)?$/;
 
 export function csvCell(v: unknown): string {

@@ -34,7 +34,14 @@ const sanitizeCliText = (s: string) => s.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ')
 const shellSingleQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const junosQuote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const desc = (i: NosInterface) => sanitizeCliText(`${i.peer}${i.peerPort ? `:${i.peerPort}` : ''}`);
-const laneSpeed = (sw: NosSwitch, i: NosInterface) => i.speedGbps ?? Math.round((sw.device.portGbps ?? 400) / i.lanes);
+const safePosInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : fallback);
+const laneSpeed = (sw: NosSwitch, i: NosInterface) => {
+  const lanes = safePosInt(i.lanes, 1);
+  const raw = typeof i.speedGbps === 'number' && Number.isFinite(i.speedGbps) && i.speedGbps > 0
+    ? Math.round(i.speedGbps)
+    : Math.round(safePosInt(sw.device.portGbps, 400) / lanes);
+  return Math.max(1, raw);
+};
 
 // ───────────────────────────── SONiC (community) ─────────────────────────────
 
@@ -107,7 +114,7 @@ export function renderSonic(sw: NosSwitch, m: NosModel, projectName: string): Ge
   sh.line('set -euo pipefail', 'A');
   for (const [p, lanes] of breakoutPorts(sw)) {
     const i = sw.interfaces.find((x) => x.port === p)!;
-    sh.line(`sudo config interface breakout ${sonicName(sw, { ...i, lane: 1 })} ${lanes}x${laneSpeed(sw, i)}G -f -l -v -y`, 'U', 'breakout mode strings come from the platform platform.json');
+    sh.line(`sudo config interface breakout ${sonicName(sw, { ...i, lane: 1 })} ${safePosInt(lanes, 1)}x${laneSpeed(sw, i)}G -f -l -v -y`, 'U', 'breakout mode strings come from the platform platform.json');
   }
   sh.line('sudo config load /etc/sonic/config_db.json -y', 'U', 'config load flags not checked against the documentation');
   if (sw.lossless) {
@@ -130,7 +137,12 @@ export function renderSonic(sw: NosSwitch, m: NosModel, projectName: string): Ge
 
 // ───────────────────────────── NVIDIA Cumulus Linux 5.18 (NVUE) ─────────────────────────────
 
-export const nvueName = (i: NosInterface) => (i.lanes > 1 ? `swp${i.port}s${i.lane - 1}` : `swp${i.port}`);
+export const nvueName = (i: NosInterface) => {
+  const port = safePosInt(i.port, 1);
+  const lanes = safePosInt(i.lanes, 1);
+  const lane = safePosInt(i.lane, 1);
+  return lanes > 1 ? `swp${port}s${lane - 1}` : `swp${port}`;
+};
 
 export function renderCumulus(sw: NosSwitch, _m: NosModel, projectName: string): GeneratedFile[] {
   const w = new ConfigWriter('#');
@@ -139,17 +151,17 @@ export function renderCumulus(sw: NosSwitch, _m: NosModel, projectName: string):
   w.line('set -euo pipefail', 'A');
   w.line(`nv set system hostname ${sw.hostname}`, 'A');
   if (sw.loopback) w.line(`nv set interface lo ip address ${sw.loopback}/32`, 'A');
-  for (const [p, lanes] of breakoutPorts(sw)) w.line(`nv set interface swp${p} link breakout ${lanes}x`, 'A');
+  for (const [p, lanes] of breakoutPorts(sw)) w.line(`nv set interface swp${safePosInt(p, 1)} link breakout ${safePosInt(lanes, 1)}x`, 'A');
   for (const i of sw.interfaces.filter((x) => x.lanes > 1)) w.line(`nv set interface ${nvueName(i)} link speed ${laneSpeed(sw, i)}G`, 'A');
   // integration v2 2차: peer description on every port (as SONiC / EOS / NX-OS / OS10 / Junos) so the NVUE file names its cabling
   for (const i of sw.interfaces) w.line(`nv set interface ${nvueName(i)} description ${shellSingleQuote(desc(i))}`, 'U', 'NVUE interface description syntax not checked against the documentation');
   for (const i of sw.interfaces) w.line(`nv set interface ${nvueName(i)} link mtu ${ROCE.mtu}`, 'A');
   for (const i of hosts(sw)) {
     if (i.ip) w.line(`nv set interface ${nvueName(i)} ip address ${i.ip}`, 'A');
-    else if (i.vlan !== undefined) w.line(`nv set interface ${nvueName(i)} bridge domain br_default access ${i.vlan}`, 'U', 'access VLAN syntax not checked against the documentation');
+    else if (i.vlan !== undefined) w.line(`nv set interface ${nvueName(i)} bridge domain br_default access ${safePosInt(i.vlan, 1)}`, 'U', 'access VLAN syntax not checked against the documentation');
   }
-  for (const s of sw.svis) w.line(`nv set interface vlan${s.vlan} ip address ${s.ip}`, 'U', 'SVI syntax not checked against the documentation');
-  if (sw.asn !== undefined) w.line(`nv set router bgp autonomous-system ${sw.asn}`, 'A');
+  for (const s of sw.svis) w.line(`nv set interface vlan${safePosInt(s.vlan, 1)} ip address ${s.ip}`, 'U', 'SVI syntax not checked against the documentation');
+  if (sw.asn !== undefined && Number.isFinite(Number(sw.asn))) w.line(`nv set router bgp autonomous-system ${Math.trunc(Number(sw.asn))}`, 'A');
   if (sw.loopback) w.line(`nv set router bgp router-id ${sw.loopback}`, 'A');
   for (const i of fabricPorts(sw)) w.line(`nv set vrf default router bgp neighbor ${nvueName(i)} remote-as external`, 'A');
   if (sw.loopback) w.line(`nv set vrf default router bgp address-family ipv4-unicast network ${sw.loopback}/32`, 'A');

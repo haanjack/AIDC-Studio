@@ -27,14 +27,26 @@ rm -rf "/opt/$APP"
 rm -f "/usr/local/bin/$APP" "/usr/local/share/applications/$APP.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/local/share/applications || true
 
-CLEAN_DATA_BASE="${DATA_BASE%/}"
+CLEAN_DATA_BASE="$DATA_BASE"
+while [ "$CLEAN_DATA_BASE" != "/" ] && [ "${CLEAN_DATA_BASE%/}" != "$CLEAN_DATA_BASE" ]; do
+  CLEAN_DATA_BASE="${CLEAN_DATA_BASE%/}"
+done
 if [ "$PURGE" = "--purge" ]; then
   case "$CLEAN_DATA_BASE" in
     /*) ;;
     *) echo "Refusing to purge non-absolute path: $DATA_BASE" >&2; exit 1 ;;
   esac
+  case "$CLEAN_DATA_BASE" in
+    */../*|*/..|../*|..) echo "Refusing to purge path with parent traversal: $DATA_BASE" >&2; exit 1 ;;
+  esac
   if [ -L "$CLEAN_DATA_BASE" ] || [ "$(basename -- "$CLEAN_DATA_BASE")" != "$APP" ] || [ "$CLEAN_DATA_BASE" = "/$APP" ]; then
     echo "Refusing to purge unsafe path: $DATA_BASE" >&2
+    exit 1
+  fi
+  PARENT_DIR="$(dirname -- "$CLEAN_DATA_BASE")"
+  CANON_PARENT="$(cd "$PARENT_DIR" 2>/dev/null && pwd -P || true)"
+  if [ -z "$CANON_PARENT" ] || [ "$CANON_PARENT" = "/" ]; then
+    echo "Refusing to purge unsafe parent path: $DATA_BASE" >&2
     exit 1
   fi
   if [ -d "$CLEAN_DATA_BASE" ]; then

@@ -47,7 +47,7 @@ Name: "{autoprograms}\{#AppName} Desktop"; Filename: "{app}\{#AppExe}"; WorkingD
 Name: "{autodesktop}\{#AppName} Desktop"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\aidc-studio.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallDelete]
 ; per-user data in %APPDATA%\aidc-studio (projects, versions, locks, server.log) is intentionally PRESERVED

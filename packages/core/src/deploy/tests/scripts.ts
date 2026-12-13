@@ -98,7 +98,9 @@ export function lldpSh(): string {
 }
 
 export function countersSh(m: TestKitModel): string {
-  const safeNics = m.nicNames.map((n) => n.replace(/[^A-Za-z0-9._:/-]/g, '')).filter(Boolean);
+  const safeNics = m.nicNames
+    .map((n) => n.replace(/[^A-Za-z0-9._:/-]/g, ''))
+    .filter((n) => Boolean(n) && !n.includes('..') && !n.startsWith('-') && !n.startsWith('/'));
   return j([
     '#!/usr/bin/env bash',
     '# 10-links: NIC counters before / after a soak (ethtool -S) and optics / eye (mlxlink) → logs/links/<phase>/<host>-<nic>.txt',
@@ -109,8 +111,9 @@ export function countersSh(m: TestKitModel): string {
     `NICS="\${NICS:-${safeNics.join(' ')}}"`,
     'for h in $(hosts_of all); do',
     '  for nic in ${NICS}; do',
+    '    nic_file="${nic//\\//_}"',
     '    # kernel mlx5 counters [V names]: rx_crc_errors_phy rx_symbol_err_phy link_down_events_phy rx_discards_phy rx_prio3_pause_duration',
-    '    ${SSH} "${h}" "ethtool -S ${nic}" > "${OUT}/${h}-${nic}.txt" 2>&1 || true',
+    '    ${SSH} "${h}" "ethtool -S ${nic}" > "${OUT}/${h}-${nic_file}.txt" 2>&1 || true',
     '  done',
     ...(m.vendor === 'nvidia' ? ['  # mstflint mlxlink options: -d -m -c -e --json', '  ${SSH} "${h}" "mlxlink -d mlx5_0 -m -c -e --json" > "${OUT}/${h}-mlxlink.json" 2>&1 || true'] : []),
     'done',
@@ -174,7 +177,11 @@ export function perftestSh(m: TestKitModel): string {
   ]);
 }
 
+const safeInt = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : fallback);
+const safePosNum = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback);
+
 function ncclEnv(m: TestKitModel): string[] {
+  const gpn = safeInt(m.gpusPerNode, 0);
   const hca = m.vendor === 'amd' ? '${NCCL_IB_HCA:?set NCCL_IB_HCA to the backend RDMA devices, e.g. rdma0,...}' : `\${NCCL_IB_HCA:-${m.nicNames.map((_, i) => `mlx5_${i}`).join(',')}}`;
   return [
     `export NCCL_IB_HCA="${hca}"`,
@@ -182,9 +189,9 @@ function ncclEnv(m: TestKitModel): string[] {
     ...(m.isIb ? ['# InfiniBand: no NCCL_IB_GID_INDEX / NCCL_IB_TC'] : ['export NCCL_IB_GID_INDEX="${NCCL_IB_GID_INDEX:-3}"', '# NCCL_IB_TC 106 = DSCP 26 << 2 | ECT(0) (derived) — must match the switch lossless class', 'export NCCL_IB_TC="${NCCL_IB_TC:-106}"']),
     '# network-bound runs so the nominal busbw applies',
     'export NCCL_ALGO="${NCCL_ALGO:-Ring}" NCCL_NVLS_ENABLE=0 NCCL_COLLNET_ENABLE=0',
-    ...((m.scaleUpDomain ?? 0) > m.gpusPerNode
+    ...((m.scaleUpDomain ?? 0) > gpn
       ? [
-          `# NVLink domain (${m.scaleUpDomain} GPUs) spans several nodes: trays of one rack would talk over multi-node NVLink, so the run would not be`,
+          `# NVLink domain (${safeInt(m.scaleUpDomain, 0)} GPUs) spans several nodes: trays of one rack would talk over multi-node NVLink, so the run would not be`,
           '# network-bound. NCCL env docs: "NCCL_MNNVL_ENABLE (since 2.21) … 0: Disable MNNVL support".',
           'export NCCL_MNNVL_ENABLE=0',
         ]
@@ -192,7 +199,7 @@ function ncclEnv(m: TestKitModel): string[] {
     'export NCCL_IB_QPS_PER_CONNECTION="${NCCL_IB_QPS_PER_CONNECTION:-1}" NCCL_CROSS_NIC="${NCCL_CROSS_NIC:-0}"',
     'export NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,NET',
     `# per-plane runs are optional (default: aggregate over all rails); set NCCL_IB_HCA to one plane's devices to measure one plane`,
-    `export NCCL_TESTS_SPLIT="MOD ${m.gpusPerNode}"`,
+    `export NCCL_TESTS_SPLIT="MOD ${gpn}"`,
   ];
 }
 
@@ -204,38 +211,42 @@ export function ncclBuildSh(m: TestKitModel): string {
 
 /** η measurement kit — mpirun form (Open MPI + UCX). */
 export function etaMpirunSh(m: TestKitModel): string {
+  const gpn = safeInt(m.gpusPerNode, 0);
+  const nicGbps = safePosNum(m.nicGbps, 400);
   return j([
     '#!/usr/bin/env bash',
-    `# 30-collectives: η MEASUREMENT KIT (${m.tool}, mpirun). Two scopes with NCCL_TESTS_SPLIT="MOD ${m.gpusPerNode}" (network-only groups, nccl-tests README):`,
+    `# 30-collectives: η MEASUREMENT KIT (${m.tool}, mpirun). Two scopes with NCCL_TESTS_SPLIT="MOD ${gpn}" (network-only groups, nccl-tests README):`,
     '#   single-leaf  — nodes on one leaf: rings never leave the leaf (baseline, η_host)',
-    `#   cross-spine  — one node per leaf / pod interleaved (${m.crossSpineGroups} leaf groups): every ring edge crosses the spine (η_fabric)`,
-    `# η_bus = plateau busbw ÷ (NIC Gb/s ÷ 8) = ÷ ${m.nicGbps / 8} GB/s · η_fabric = η_bus(cross-spine) ÷ η_bus(single-leaf)`,
+    `#   cross-spine  — one node per leaf / pod interleaved (${safeInt(m.crossSpineGroups, 0)} leaf groups): every ring edge crosses the spine (η_fabric)`,
+    `# η_bus = plateau busbw ÷ (NIC Gb/s ÷ 8) = ÷ ${nicGbps / 8} GB/s · η_fabric = η_bus(cross-spine) ÷ η_bus(single-leaf)`,
     '# Output: logs/collectives/<collective>_<scope>.log — first line "# AIDC-KIT eta …" tells the Network panel η calibration box that the run is',
     '# MOD-split (one GPU and one NIC per node per communicator → nominal busbw = NIC Gb/s ÷ 8). Paste the .log text there, or run eta_calibrate.py.',
     'source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"',
     'OUT="${LOG_DIR}/collectives"; mkdir -p "${OUT}"',
     'TESTS="${TESTS:-${KIT_DIR}/nccl-tests/build}"',
-    `GPN=${m.gpusPerNode}`,
+    `GPN=${gpn}`,
     ...ncclEnv(m),
     'for scope in single-leaf cross-spine; do',
     '  HOSTS="${KIT_DIR}/inventory/hostfiles/${scope}.txt"',
     '  N=$(grep -cv "^#" "${HOSTS}" || true)',
     '  [ "${N}" -ge 2 ] || { log "${scope}: fewer than 2 hosts, skipped"; continue; }',
     '  for coll in all_reduce alltoall; do',
-    `    echo "# AIDC-KIT eta scope=\${scope} collective=\${coll} split=MOD:\${GPN} nic_gbps=${m.nicGbps} nics_per_rank=1 nodes=\${N}" > "\${OUT}/\${coll}_\${scope}.log"`,
+    `    echo "# AIDC-KIT eta scope=\${scope} collective=\${coll} split=MOD:\${GPN} nic_gbps=${nicGbps} nics_per_rank=1 nodes=\${N}" > "\${OUT}/\${coll}_\${scope}.log"`,
     '    mpirun -np $(( N * GPN )) -N "${GPN}" --hostfile "${HOSTS}" --bind-to numa \\',
     '      --mca pml ucx --mca btl ^openib -mca oob_tcp_if_exclude docker,lo -mca btl_tcp_if_exclude docker,lo \\',
     '      -x NCCL_IB_HCA -x NCCL_SOCKET_IFNAME -x NCCL_ALGO -x NCCL_NVLS_ENABLE -x NCCL_COLLNET_ENABLE \\',
-    `      -x NCCL_IB_QPS_PER_CONNECTION -x NCCL_CROSS_NIC -x NCCL_DEBUG -x NCCL_DEBUG_SUBSYS -x NCCL_TESTS_SPLIT${(m.scaleUpDomain ?? 0) > m.gpusPerNode ? ' -x NCCL_MNNVL_ENABLE' : ''}${m.isIb ? '' : ' -x NCCL_IB_GID_INDEX -x NCCL_IB_TC'} \\`,
+    `      -x NCCL_IB_QPS_PER_CONNECTION -x NCCL_CROSS_NIC -x NCCL_DEBUG -x NCCL_DEBUG_SUBSYS -x NCCL_TESTS_SPLIT${(m.scaleUpDomain ?? 0) > gpn ? ' -x NCCL_MNNVL_ENABLE' : ''}${m.isIb ? '' : ' -x NCCL_IB_GID_INDEX -x NCCL_IB_TC'} \\`,
     '      "${TESTS}/${coll}_perf" -b 1M -e 16G -f 2 -g 1 -n 20 -w 5 2>&1 | tee -a "${OUT}/${coll}_${scope}.log"',
     '  done',
     'done',
-    'python3 "${KIT_DIR}/30-collectives/eta_calibrate.py" "${OUT}/all_reduce_single-leaf.log" "${OUT}/all_reduce_cross-spine.log" --nic-gbps ' + String(m.nicGbps) + ' --out "${RESULTS_DIR}/eta.json" || true',
+    'python3 "${KIT_DIR}/30-collectives/eta_calibrate.py" "${OUT}/all_reduce_single-leaf.log" "${OUT}/all_reduce_cross-spine.log" --nic-gbps ' + String(nicGbps) + ' --out "${RESULTS_DIR}/eta.json" || true',
   ]);
 }
 
 /** η measurement kit — Slurm srun form (PMIx). */
 export function etaSrunSh(m: TestKitModel): string {
+  const gpn = safeInt(m.gpusPerNode, 0);
+  const nicGbps = safePosNum(m.nicGbps, 400);
   return j([
     '#!/usr/bin/env bash',
     `# 30-collectives: η MEASUREMENT KIT (${m.tool}, Slurm srun --mpi=pmix). Same scopes and outputs as eta_mpirun.sh.`,
@@ -244,14 +255,14 @@ export function etaSrunSh(m: TestKitModel): string {
     'source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"',
     'OUT="${LOG_DIR}/collectives"; mkdir -p "${OUT}"',
     'TESTS="${TESTS:-${KIT_DIR}/nccl-tests/build}"',
-    `GPN=${m.gpusPerNode}`,
+    `GPN=${gpn}`,
     ...ncclEnv(m),
     'for scope in single-leaf cross-spine; do',
     '  HOSTS="${KIT_DIR}/inventory/hostfiles/${scope}.txt"',
     '  N=$(grep -cv "^#" "${HOSTS}" || true)',
     '  [ "${N}" -ge 2 ] || { log "${scope}: fewer than 2 hosts, skipped"; continue; }',
     '  for coll in all_reduce alltoall; do',
-    `    echo "# AIDC-KIT eta scope=\${scope} collective=\${coll} split=MOD:\${GPN} nic_gbps=${m.nicGbps} nics_per_rank=1 nodes=\${N}" > "\${OUT}/\${coll}_\${scope}.log"`,
+    `    echo "# AIDC-KIT eta scope=\${scope} collective=\${coll} split=MOD:\${GPN} nic_gbps=${nicGbps} nics_per_rank=1 nodes=\${N}" > "\${OUT}/\${coll}_\${scope}.log"`,
     '    srun -N "${N}" --ntasks-per-node="${GPN}" --gpus-per-node="${GPN}" --mpi=pmix --label \\',
     '      --nodelist="$(grep -v "^#" "${HOSTS}" | paste -sd, -)" --export=ALL \\',
     '      "${TESTS}/${coll}_perf" -b 1M -e 16G -f 2 -g 1 -n 20 -w 5 2>&1 | tee -a "${OUT}/${coll}_${scope}.log"',
@@ -285,7 +296,7 @@ export function nodeDiagSh(m: TestKitModel): string {
         'done',
         'wait',
         'for h in $(hosts_of all); do',
-        `  \${SSH} "\${h}" "\${TESTS:-/opt/nccl-tests/build}/all_reduce_perf -b 8 -e 8G -f 2 -g ${m.gpusPerNode}" > "\${OUT}/\${h}-nccl-single-node.log" 2>&1 || true`,
+        `  \${SSH} "\${h}" "\${TESTS:-/opt/nccl-tests/build}/all_reduce_perf -b 8 -e 8G -f 2 -g ${safeInt(m.gpusPerNode, 1)}" > "\${OUT}/\${h}-nccl-single-node.log" 2>&1 || true`,
         'done',
       ]);
 }
@@ -337,7 +348,7 @@ export function redfishSh(): string {
     'BMCS="${KIT_DIR}/inventory/bmcs.txt"',
     '[ -s "${BMCS}" ] || { log "inventory/bmcs.txt is empty — add BMC addresses (ip-plan/oob.csv)"; exit 0; }',
     'grep -v "^#" "${BMCS}" | sed "/^$/d" | while read -r bmc; do',
-    '  nohup python3 "${KIT_DIR}/60-thermal-power/redfish_poll.py" "${bmc}" "${BMC_USER:?}" "${BMC_PASS:?}" > "${OUT}/${bmc}.jsonl" 2> "${OUT}/${bmc}.err" &',
+    '  BMC_USER="${BMC_USER:?}" BMC_PASS="${BMC_PASS:?}" nohup python3 "${KIT_DIR}/60-thermal-power/redfish_poll.py" "${bmc}" > "${OUT}/${bmc}.jsonl" 2> "${OUT}/${bmc}.err" &',
     'done',
   ]);
 }
