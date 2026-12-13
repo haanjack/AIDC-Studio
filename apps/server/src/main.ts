@@ -29,7 +29,28 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const app = await buildServer({ logger: true, seed: process.env.AIDC_SEED !== '0' });
-await app.listen({ port, host });
+try {
+  await app.listen({ port, host });
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+  // The launchers start this server and open the browser. Run a second time, this console is what the person sees: say
+  // what happened and where the running server is, not Node's report of the failed listen.
+  await app.close().catch(() => undefined);
+  const local = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
+  console.error(`Port ${port} is already in use${await isAidcStudio(local, port) ? ' — an AIDC Studio server is already running there' : ''}.\n` +
+    `Open http://localhost:${port} in the browser, or start this server on another port: --port <PORT> (or set PORT).`);
+  process.exit(1);
+}
+
+/** Whether what listens at `host:port` is an AIDC Studio server (its health route names it); false when nothing answers in time. */
+async function isAidcStudio(host: string, port: number): Promise<boolean> {
+  try {
+    const response = await fetch(`http://${host}:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+    return response.ok && (await response.json()).name === 'aidc-studio';
+  } catch {
+    return false;
+  }
+}
 
 // AIDC_OPEN=1 → standalone app window (Chromium --app, fallback: default browser); AIDC_OPEN=tab → browser tab
 if (process.env.AIDC_OPEN === '1' || process.env.AIDC_OPEN === 'tab') {
@@ -37,10 +58,25 @@ if (process.env.AIDC_OPEN === '1' || process.env.AIDC_OPEN === 'tab') {
 }
 
 let shuttingDown = false;
-function shutdown(reason: string) {
-  if (shuttingDown) return;
+/**
+ * How long a request that is in flight when the server is told to stop may take to finish. A save takes milliseconds. A chat
+ * stream that is still open, or a long job, holds `app.close()` until it ends — the process then ignored every further signal.
+ */
+const SHUTDOWN_GRACE_MS = 5_000;
+function shutdown(reason: string): void {
+  if (shuttingDown) {
+    // Asked again while still waiting for what is in flight: stop waiting.
+    app.log.warn(`received ${reason} while shutting down — exiting now`);
+    process.exit(1);
+  }
   shuttingDown = true;
   app.log.info(`received ${reason}, shutting down`);
+  const grace = setTimeout(() => {
+    app.log.warn(`in-flight requests did not finish within ${SHUTDOWN_GRACE_MS / 1000} s — closing them`);
+    app.server.closeAllConnections();
+  }, SHUTDOWN_GRACE_MS);
+  // it only matters while the process is waiting to close
+  grace.unref();
   void app.close().then(() => process.exit(0), error => { app.log.error(error); process.exit(1); });
 }
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => shutdown(sig));
