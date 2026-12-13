@@ -43,13 +43,14 @@ if [ "$PURGE" = "--purge" ]; then
     echo "Refusing to purge unsafe path: $DATA_BASE" >&2
     exit 1
   fi
-  PARENT_DIR="$(dirname -- "$CLEAN_DATA_BASE")"
-  CANON_PARENT="$(cd "$PARENT_DIR" 2>/dev/null && pwd -P || true)"
-  if [ -z "$CANON_PARENT" ] || [ "$CANON_PARENT" = "/" ]; then
-    echo "Refusing to purge unsafe parent path: $DATA_BASE" >&2
-    exit 1
-  fi
   if [ -d "$CLEAN_DATA_BASE" ]; then
+    # the parent check guards the deletion; with no data directory there is nothing it could guard
+    PARENT_DIR="$(dirname -- "$CLEAN_DATA_BASE")"
+    CANON_PARENT="$(cd "$PARENT_DIR" 2>/dev/null && pwd -P || true)"
+    if [ -z "$CANON_PARENT" ] || [ "$CANON_PARENT" = "/" ]; then
+      echo "Refusing to purge unsafe parent path: $DATA_BASE" >&2
+      exit 1
+    fi
     rm -rf -- "$CLEAN_DATA_BASE"
     echo "Removed app and data ($CLEAN_DATA_BASE)."
   else
