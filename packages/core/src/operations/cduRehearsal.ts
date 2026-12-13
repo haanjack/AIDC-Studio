@@ -272,9 +272,9 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
     const seconds = new Set([0, input.beforeSec, restoreSec, durationSec]);
     for (let second = sampleStepSec; second < durationSec; second += sampleStepSec) seconds.add(second);
     for (const { row } of tracks) {
-      for (const limit of [row.temperatureLimitSec, row.fullLoadLimitSec]) if (limit !== null) seconds.add(Math.ceil(limit));
+      for (const limit of [row.temperatureLimitSec, row.fullLoadLimitSec]) if (limit !== null) seconds.add(Math.min(durationSec, Math.max(0, Math.ceil(limit))));
     }
-    for (const step of steps) seconds.add(Math.ceil(step.start));
+    for (const step of steps) seconds.add(Math.min(durationSec, Math.max(0, Math.ceil(step.start))));
     let index = 0;
     const points = [...seconds].sort((a, b) => a - b).map(second => {
       while (steps[index + 1] && steps[index + 1].start <= second) index++;
@@ -299,30 +299,33 @@ export function rehearseCduOutage(project: Project, input: CduRehearsalInput, li
     let pumpRecovery: CduRehearsalResult['pumpRecovery'];
     if (ramp) {
       const selected = outage.map(({ actual }) => actual.racks.filter(rack => affected.has(rack.equipmentId)));
-      const points = outage.map(({ offset, speedPct }, i) => ({
-        second: offset, speedPct,
-        minimumFlowLpm: Math.min(...selected[i].map(rack => rack.flowLpm)),
-        minimumFlowRatio: Math.min(...selected[i].map(rack => rack.flowRatio)),
-      }));
-      const lowest = selected.flat().reduce((a, b) => a.flowLpm <= b.flowLpm ? a : b);
-      const rack = tracks.find(track => track.row.id === lowest.equipmentId)!;
-      const recoverySec = recoveryAt(points, input.outageSec);
-      const sampleOffsets = new Set([...offsets, input.outageSec]);
-      if (recoverySec !== null) sampleOffsets.add(recoverySec);
-      let stepIndex = 1;
-      const coolantPoints = [...sampleOffsets].sort((a, b) => a - b).map(second => {
-        const absoluteSec = input.beforeSec + second;
-        while (steps[stepIndex + 1]?.phase === 'outage' && steps[stepIndex + 1].start <= absoluteSec) stepIndex++;
-        const step = steps[stepIndex];
-        return { second, supplyC: step.actual.get(rack.row.id)?.supplyC ?? null,
-          returnC: rack.profile.at(stepIndex, absoluteSec - step.start, absoluteSec) };
-      });
-      pumpRecovery = { boostCduIds: boostIds, recoverySec, points,
-        lowestRack: { tag: lowest.tag, flowLpm: lowest.flowLpm, normalFlowLpm: rack.row.normalFlowLpm,
-          requiredFlowLpm: lowest.requiredFlowLpm, coolant: {
-            normalSupplyC: steps[0].actual.get(rack.row.id)?.supplyC ?? null,
-            normalReturnC: rack.row.initialReturnC, returnLimitC: rack.row.returnLimitC, points: coolantPoints,
-          } } };
+      const allSelected = selected.flat();
+      if (allSelected.length > 0) {
+        const points = outage.map(({ offset, speedPct }, i) => ({
+          second: offset, speedPct,
+          minimumFlowLpm: selected[i].length ? Math.min(...selected[i].map(rack => rack.flowLpm)) : 0,
+          minimumFlowRatio: selected[i].length ? Math.min(...selected[i].map(rack => rack.flowRatio)) : 0,
+        }));
+        const lowest = allSelected.reduce((a, b) => a.flowLpm <= b.flowLpm ? a : b);
+        const rack = tracks.find(track => track.row.id === lowest.equipmentId)!;
+        const recoverySec = recoveryAt(points, input.outageSec);
+        const sampleOffsets = new Set([...offsets, input.outageSec]);
+        if (recoverySec !== null) sampleOffsets.add(recoverySec);
+        let stepIndex = 1;
+        const coolantPoints = [...sampleOffsets].sort((a, b) => a - b).map(second => {
+          const absoluteSec = input.beforeSec + second;
+          while (steps[stepIndex + 1]?.phase === 'outage' && steps[stepIndex + 1].start <= absoluteSec) stepIndex++;
+          const step = steps[stepIndex];
+          return { second, supplyC: step.actual.get(rack.row.id)?.supplyC ?? null,
+            returnC: rack.profile.at(stepIndex, absoluteSec - step.start, absoluteSec) };
+        });
+        pumpRecovery = { boostCduIds: boostIds, recoverySec, points,
+          lowestRack: { tag: lowest.tag, flowLpm: lowest.flowLpm, normalFlowLpm: rack.row.normalFlowLpm,
+            requiredFlowLpm: lowest.requiredFlowLpm, coolant: {
+              normalSupplyC: steps[0].actual.get(rack.row.id)?.supplyC ?? null,
+              normalReturnC: rack.row.initialReturnC, returnLimitC: rack.row.returnLimitC, points: coolantPoints,
+            } } };
+      }
     }
     return { model: CDU_REHEARSAL_MODEL, input: { ...input, pumpRamp: ramp }, sampleStepSec, durationSec, points, pumpRecovery, trayThermalRacks,
       normalGpus: baseline.gpus, normalITKW: baseline.availableITKW, racks: tracks.map(track => track.row),

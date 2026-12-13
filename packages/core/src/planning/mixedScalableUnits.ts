@@ -1,4 +1,5 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { analyzeProject } from '../engines/index.ts';
 import { regionCells, regionContainsRect } from '../facility/geometry.ts';
 import { rectsOverlap } from '../model/geometry.ts';
@@ -44,6 +45,10 @@ function placeSections(project:Project,hall:Hall,sections:readonly {width:number
 
 /** Build each rack-row pattern, then assemble complete sections in a continuous hall. */
 export function buildMixedScalableUnitHall(project: Project, hallId: string) {
+  return withCatalog(resolveCatalog(project), () => buildMixedScalableUnitHallInner(project, hallId));
+}
+
+function buildMixedScalableUnitHallInner(project: Project, hallId: string) {
   const sourceHall = project.halls.find(hall => hall.id === hallId);
   const plans = project.scalableUnits?.filter(plan => plan.hallId === hallId) ?? [];
   if (!sourceHall || plans.length < 2) throw Error('mixed-plans');

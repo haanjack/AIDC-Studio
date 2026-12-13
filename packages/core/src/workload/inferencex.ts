@@ -238,10 +238,10 @@ function physicalGpuCount(row: InferenceXPublicRow): number | null {
 /** Select observed SLO-compliant throughput at the same hardware and stage topology. */
 export function assessInferenceXSimulation(baseline: InferenceXBaseline | undefined, w: WorkloadBlueprint, rack: CatalogItem, gpus: number):
   { basis?: InferenceXSimulationBasis; sloUnverified?: true } {
-  const dataset = w.presetId && baseline?.datasets[w.presetId];
+  const dataset = w.presetId && baseline?.datasets && Object.hasOwn(baseline.datasets, w.presetId) ? baseline.datasets[w.presetId] : undefined;
   const inf = w.inference;
   const gpu = rack.compute;
-  if (!dataset || !inf || !gpu || presetModifiedFields(w).length || inf.cachedPrefixTokens || inf.prefixCacheTrace
+  if (!dataset || !inf || !gpu || !(gpus > 0) || !(inf.inputTokens > 0) || !(inf.outputTokens > 0) || presetModifiedFields(w).length || inf.cachedPrefixTokens || inf.prefixCacheTrace
     || (inf.kvPrecision && inf.kvPrecision !== 'fp8')) return {};
   const hardware = inferenceXRackHardwareKey(rack);
   if (!hardware || (hardware === 'vr200' && gpu.scaleUp.domainSize !== 72)) return {};
@@ -324,8 +324,8 @@ export function inferenceXLatencies(basis: InferenceXSimulationBasis, outputPerD
   const upper = basis.latencyCurve[upperIndex];
   if (upperIndex === 0) return upper; // earliest observed point bounds lower offered load
   const lower = basis.latencyCurve[upperIndex - 1];
-  const fraction = Math.max(0, Math.min(1, (outputPerDecodeGpu - lower.outputTokensPerSecPerGpu) /
-    (upper.outputTokensPerSecPerGpu - lower.outputTokensPerSecPerGpu)));
+  const span = upper.outputTokensPerSecPerGpu - lower.outputTokensPerSecPerGpu;
+  const fraction = span > 1e-12 ? Math.max(0, Math.min(1, (outputPerDecodeGpu - lower.outputTokensPerSecPerGpu) / span)) : 1;
   return {
     ttftMs: lower.ttftMs + fraction * (upper.ttftMs - lower.ttftMs),
     tpotMs: lower.tpotMs + fraction * (upper.tpotMs - lower.tpotMs),
@@ -405,7 +405,8 @@ function score(row: InferenceXPublicRow, match: InferenceXMatch): number {
   if (ttftMs > inf.ttftSloMs) s += 180 + 20 * Math.log2(ttftMs / Math.max(1, inf.ttftSloMs));
   if (tpotMs > inf.tpotSloMs) s += 180 + 20 * Math.log2(tpotMs / Math.max(1, inf.tpotSloMs));
   // Prefer newer rows only after topology, shape and SLO compatibility.
-  const ageDays = row.date ? Math.max(0, (Date.now() - Date.parse(row.date)) / 86400000) : 3650;
+  const parsedDate = row.date ? Date.parse(row.date) : Number.NaN;
+  const ageDays = Number.isFinite(parsedDate) ? Math.max(0, (Date.now() - parsedDate) / 86400000) : 3650;
   return s + Math.min(10, ageDays / 365);
 }
 
@@ -1148,7 +1149,8 @@ function cacheScore(row: InferenceXPublicRow, match: InferenceXMatch): number {
   const rowPrecision = apiPrecision(row.precision);
   if (wantedPrecision && rowPrecision && wantedPrecision !== rowPrecision) score += 35;
   else if (!rowPrecision) score += 12;
-  const ageDays = row.date ? Math.max(0, (Date.now() - Date.parse(row.date)) / 86400000) : 3650;
+  const parsedDate = row.date ? Date.parse(row.date) : Number.NaN;
+  const ageDays = Number.isFinite(parsedDate) ? Math.max(0, (Date.now() - parsedDate) / 86400000) : 3650;
   return score + Math.min(10, ageDays / 365);
 }
 

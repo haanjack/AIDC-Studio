@@ -1,3 +1,4 @@
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { buildCableSchedule } from '../engines/links.ts';
 import { buildIpPlan } from '../engines/ipplan.ts';
 import type { CableRun, CableScheduleRow, IpPlan, Locale, Project, ProjectAnalysis, ThermalSnapshot } from '../model/types.ts';
@@ -84,6 +85,10 @@ export function networkDeliverableData(project: Project, analysis: ProjectAnalys
 }
 
 export function buildDeployBundle(project: Project, analysis: ProjectAnalysis | null, opts: DeployOptions = {}): DeployFile[] {
+  return withCatalog(resolveCatalog(project), () => buildDeployBundleInner(project, analysis, opts));
+}
+
+function buildDeployBundleInner(project: Project, analysis: ProjectAnalysis | null, opts: DeployOptions = {}): DeployFile[] {
   const locale: Locale = opts.locale ?? project.locale ?? 'en';
   const N = netStrings(locale);
   const generatedAt = (analysis?.generatedAt ?? project.updatedAt ?? project.createdAt ?? '').slice(0, 19).replace('T', ' ');

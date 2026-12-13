@@ -1,4 +1,5 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import type { OperationsResult } from './simulation.ts';
 import type { OneLineNode, Project, ProjectAnalysis } from '../model/types.ts';
 import { facilityConnections } from '../facility/connections.ts';
@@ -10,6 +11,9 @@ export interface AssetRelationship { id:string; from:string; to:string; kind:'co
 export interface OperationsInventory { schema:'aidc.assets/1'; assets:OperationsAsset[]; relationships:AssetRelationship[] }
 export const powerNodeAsset=(node:OneLineNode):OperationsAsset=>({id:'power:'+node.id,name:node.label,kind:'power-element',category:node.kind,refId:node.id});
 export function operationsInventory(p:Project,a:ProjectAnalysis):OperationsInventory {
+ return withCatalog(resolveCatalog(p),()=>operationsInventoryInner(p,a));
+}
+function operationsInventoryInner(p:Project,a:ProjectAnalysis):OperationsInventory {
  const assets:OperationsAsset[]=[{id:'site:'+p.id,name:p.site.name,kind:'site',refId:p.id}],relationships:AssetRelationship[]=[];
  const assetById=new Map<string,OperationsAsset>([[assets[0].id,assets[0]]]);
  const add=(asset:OperationsAsset,parent?:string)=>{if(assetById.has(asset.id))return;assetById.set(asset.id,asset);assets.push(asset);if(parent)relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});};

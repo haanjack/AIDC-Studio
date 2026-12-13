@@ -113,7 +113,7 @@ export function ipPlanHtml(project: Project, plan: IpPlan, locale: Locale, gener
     const [raw, p = '32'] = address.split('/');
     const prefix = Number(p);
     const n = ipKey(raw);
-    if (!Number.isFinite(n) || n === Number.MAX_SAFE_INTEGER || prefix < 0 || prefix > 32) return address;
+    if (!Number.isFinite(n) || n === Number.MAX_SAFE_INTEGER || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return address;
     const size = 2 ** (32 - prefix);
     const start = n - (n % size);
     return `${[(start >>> 24) & 255, (start >>> 16) & 255, (start >>> 8) & 255, start & 255].join('.')}/${prefix}`;

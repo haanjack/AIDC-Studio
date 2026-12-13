@@ -19,6 +19,7 @@
 // Gallery fan wall and the L2A room system use the placeable fan-wall catalog item (so "Place with this topology" puts the compared
 // unit in the hall); the CWA CA80 seed is the fallback when the catalog carries no fan-wall item.
 import { catalogItems, findCatalogItem, interpCurve } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { redundantCount } from '../layout/estimates.ts';
 import type {
   CatalogItem,
@@ -402,17 +403,19 @@ function hallInputs(project: Project, analysis: ProjectAnalysis, hall: Hall): Ha
 
 /** The topology option matching the hall's current air-side strategy (placed catalog items tagged `meta.coolingTopology` win). */
 export function currentCoolingTopology(project: Project, hall: Hall): CoolingTopologyOption {
-  for (const e of project.equipment) {
-    if (e.hallId !== hall.id) continue;
-    if (Number(e.meta?.[RDHX_DOOR_META] ?? 0) > 0) return 'rdhx';
-    const tag = findCatalogItem(e.catalogId)?.meta?.coolingTopology;
-    if (typeof tag === 'string' && (COOLING_TOPOLOGY_OPTIONS as string[]).includes(tag)) return tag as CoolingTopologyOption;
-  }
-  const strategy = hall.coolingPlacement?.crahStrategy ?? hall.layoutPolicy?.crahStrategy ?? 'perimeter';
-  if (strategy === 'gallery-fan-wall') return 'gallery-fan-wall';
-  if (strategy === 'in-row' || strategy === 'per-pod') return 'in-row';
-  const fanWalls = project.equipment.some((e) => e.hallId === hall.id && findCatalogItem(e.catalogId)?.category === 'fan-wall');
-  return fanWalls ? 'gallery-fan-wall' : 'perimeter-crah';
+  return withCatalog(resolveCatalog(project), () => {
+    for (const e of project.equipment) {
+      if (e.hallId !== hall.id) continue;
+      if (Number(e.meta?.[RDHX_DOOR_META] ?? 0) > 0) return 'rdhx';
+      const tag = findCatalogItem(e.catalogId)?.meta?.coolingTopology;
+      if (typeof tag === 'string' && (COOLING_TOPOLOGY_OPTIONS as string[]).includes(tag)) return tag as CoolingTopologyOption;
+    }
+    const strategy = hall.coolingPlacement?.crahStrategy ?? hall.layoutPolicy?.crahStrategy ?? 'perimeter';
+    if (strategy === 'gallery-fan-wall') return 'gallery-fan-wall';
+    if (strategy === 'in-row' || strategy === 'per-pod') return 'in-row';
+    const fanWalls = project.equipment.some((e) => e.hallId === hall.id && findCatalogItem(e.catalogId)?.category === 'fan-wall');
+    return fanWalls ? 'gallery-fan-wall' : 'perimeter-crah';
+  });
 }
 
 /** Placement options plus the unit catalog id (CoolingPlacementOptions.crahCatalogId, added by the layout stream; typed locally so this
@@ -496,6 +499,10 @@ export function stripRdhxDoors(project: Project, hallId: string): Project {
  * `regen` = layout/coolingPlacement.regenerateCoolingReport.
  */
 export function planTopologyPlacement(project: Project, analysis: ProjectAnalysis, hallId: string, row: CoolingTopologyRow, base: CoolingPlacementOptions, regen: TopologyRegen): TopologyPlacementPlan {
+  return withCatalog(resolveCatalog(project), () => planTopologyPlacementInner(project, analysis, hallId, row, base, regen));
+}
+
+function planTopologyPlacementInner(project: Project, analysis: ProjectAnalysis, hallId: string, row: CoolingTopologyRow, base: CoolingPlacementOptions, regen: TopologyRegen): TopologyPlacementPlan {
   const hall = project.halls.find((h) => h.id === hallId);
   const none = (reason: string): TopologyPlacementPlan => ({ option: row.option, available: false, reason, matchesRow: false, placedUnits: 0, placedKW: 0 });
   if (!hall) return none('cooling.cfd.variant.noHall');
@@ -794,6 +801,10 @@ function hallRows(project: Project, h: HallIn): (CoolingTopologyRow & { costUSD:
 // ───────────────────────────── project aggregate ─────────────────────────────
 
 export function compareCoolingTopologies(project: Project, analysis: ProjectAnalysis): CoolingTopologyRow[] {
+  return withCatalog(resolveCatalog(project), () => compareCoolingTopologiesInner(project, analysis));
+}
+
+function compareCoolingTopologiesInner(project: Project, analysis: ProjectAnalysis): CoolingTopologyRow[] {
   const perHall = project.halls.map((hall) => hallInputs(project, analysis, hall)).filter((h): h is HallIn => !!h).map((h) => hallRows(project, h));
   if (!perHall.length) return [];
   if (perHall.length === 1) return perHall[0].map(({ costUSD, hallId, ...row }) => { void costUSD; void hallId; return row; });
@@ -864,6 +875,10 @@ export interface TcsLoopEstimate {
  *   gallery: trunk = distance from the nearer row-end gallery wall to the pod, header = L (fed from one end)
  */
 export function tcsLoopBudget(project: Project, hallId: string, placement: CoolingPlacementOptions['cduPlacement']): TcsLoopEstimate[] {
+  return withCatalog(resolveCatalog(project), () => tcsLoopBudgetInner(project, hallId, placement));
+}
+
+function tcsLoopBudgetInner(project: Project, hallId: string, placement: CoolingPlacementOptions['cduPlacement']): TcsLoopEstimate[] {
   const hall = project.halls.find((h) => h.id === hallId);
   if (!hall) return [];
   const orient = hall.layoutPolicy?.orientation ?? 'x';

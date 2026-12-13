@@ -1,3 +1,4 @@
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { rackStandardLine } from '../docs/standardsBasis.ts';
 import type { DrawingSheet, Project, ProjectAnalysis, Rect } from '../model/types.ts';
 import { buildRackContents, rackRowGroups } from '../deploy/rackElevationsData.ts';
@@ -357,16 +358,20 @@ function buildEntry(ctx: SheetContext, entries: readonly SheetEntry[], i: number
 }
 
 export function generateDrawings(project: Project, analysis: ProjectAnalysis | null, opts: DrawingOptions = {}): DrawingSheet[] {
-  const ctx = createSheetContext(project, analysis, opts);
-  const entries = enumerateSheets(ctx);
-  return entries.map((_, i) => buildEntry(ctx, entries, i));
+  return withCatalog(resolveCatalog(project), () => {
+    const ctx = createSheetContext(project, analysis, opts);
+    const entries = enumerateSheets(ctx);
+    return entries.map((_, i) => buildEntry(ctx, entries, i));
+  });
 }
 
 /** Sheet metadata without building any SVG (same ids and order as generateDrawings with the same options). */
 export function listDrawings(project: Project, analysis: ProjectAnalysis | null, opts: DrawingOptions = {}): DrawingSheetMeta[] {
-  const ctx = createSheetContext(project, analysis, opts);
-  enumerateSheets(ctx);
-  return ctx.sheetList;
+  return withCatalog(resolveCatalog(project), () => {
+    const ctx = createSheetContext(project, analysis, opts);
+    enumerateSheets(ctx);
+    return ctx.sheetList;
+  });
 }
 
 /** Build one sheet by id (byte-identical to the same sheet in generateDrawings with the same options). Throws on an unknown id. */
@@ -376,16 +381,19 @@ export function buildDrawing(project: Project, analysis: ProjectAnalysis | null,
 
 /** List once, build many (worker LRU): enumeration and scene caches are shared between builds. */
 export function openDrawingSet(project: Project, analysis: ProjectAnalysis | null, opts: DrawingOptions = {}): { sheets: DrawingSheetMeta[]; build(id: string): DrawingSheet } {
-  const ctx = createSheetContext(project, analysis, opts);
-  const entries = enumerateSheets(ctx);
-  return {
-    sheets: ctx.sheetList,
-    build(id: string) {
-      const i = entries.findIndex((e) => e.id === id);
-      if (i < 0) throw new Error(`drawings: no sheet '${id}'`);
-      return buildEntry(ctx, entries, i);
-    },
-  };
+  const catalog = resolveCatalog(project);
+  return withCatalog(catalog, () => {
+    const ctx = createSheetContext(project, analysis, opts);
+    const entries = enumerateSheets(ctx);
+    return {
+      sheets: ctx.sheetList,
+      build(id: string) {
+        const i = entries.findIndex((e) => e.id === id);
+        if (i < 0) throw new Error(`drawings: no sheet '${id}'`);
+        return withCatalog(catalog, () => buildEntry(ctx, entries, i));
+      },
+    };
+  });
 }
 
 const safeSheetToken = (s: string, fallback = 'sheet') =>

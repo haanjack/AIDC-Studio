@@ -1,4 +1,5 @@
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { buildCableSchedule } from '../engines/links.ts';
 import type { ScalableUnitPlan } from './scalableUnits.ts';
 import type { EquipmentInstance, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
@@ -25,6 +26,9 @@ export interface SuNetworkBoundary {
 
 /** Installed BOM and effective cable plan, counted once even for inter-unit or shared links. */
 export function scalableUnitBom(project:Project,analysis:ProjectAnalysis,hallId:string){
+  return withCatalog(resolveCatalog(project),()=>scalableUnitBomInner(project,analysis,hallId));
+}
+function scalableUnitBomInner(project:Project,analysis:ProjectAnalysis,hallId:string){
   const plans=new Map(project.scalableUnits?.map(p=>[p.id,p.name]));
   const shared='shared';
   const scope=(e:EquipmentInstance|undefined)=>{

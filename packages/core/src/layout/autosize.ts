@@ -12,7 +12,7 @@
 //      what the design needs (never lowered; reported); 'hold': budgets stay binding and validate.ts raises ONE `layout-budget-limited-*`
 //      issue with the exact shortfall (plus its one-click remedy).
 import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
-import { getActiveCatalog, type CatalogIndex } from '../catalog/registry.ts';
+import { getActiveCatalog, resolveCatalog, withCatalog, type CatalogIndex } from '../catalog/registry.ts';
 import { analyzeProject } from '../engines/index.ts';
 import type { Issue, LayoutPolicy, Project, ProjectAnalysis, ServicesZoneMode } from '../model/types.ts';
 import { applyHallLayout, calibrateLayout, growHallToFit, layoutOptionsFromProject, nextPodIndex, normalizePlacement, notchKeepouts, trimHallToLayout } from './fit.ts';
@@ -358,6 +358,10 @@ export function accessPlacementImpacts(before: Project, after: Project, analysis
  * hall moves. Report correction 'room-gap'. Other conflicts keep their 'shift-hall' remedy.
  */
 export function autoSizeHall(d: Project, hallId: string, req: AutoSizeRequest): AutoSizeResult {
+  return withCatalog(resolveCatalog(d), () => autoSizeHallInner(d, hallId, req));
+}
+
+function autoSizeHallInner(d: Project, hallId: string, req: AutoSizeRequest): AutoSizeResult {
   const savedScaleOut = { ...d.network.scaleOut };
   if(req.scaleOutTopology)d.network.scaleOut.topology=req.scaleOutTopology;
   if ('accessPlacement' in req) d.network.scaleOut.accessPlacement = req.accessPlacement;

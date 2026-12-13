@@ -8,6 +8,7 @@
 // safe = adds cooling units / declares hall capacity only (never removes or moves IT racks, never changes a site contract or a plant
 // temperature); every other remedy is offered per issue only.
 import { catalogByCategory, findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { ELECTRICAL_ROOM_GAP_M } from '../engines/powerPaths.ts';
 import { chooseLayoutGrid, rowEndWalls } from './grid.ts';
 import { analyzeProject } from '../engines/index.ts';
@@ -128,6 +129,10 @@ const hasComputeRows = (project: Project, hallId: string) => project.equipment.s
 
 /** Deterministic remedy of one issue, or undefined (see `noRemedyReason`). */
 export function issueRemedy(project: Project, analysis: ProjectAnalysis, issue: Issue): IssueRemedy | undefined {
+  return withCatalog(resolveCatalog(project), () => issueRemedyInner(project, analysis, issue));
+}
+
+function issueRemedyInner(project: Project, analysis: ProjectAnalysis, issue: Issue): IssueRemedy | undefined {
   const id = issue.id;
   const hallId = issueHallId(project, issue);
   const hall = hallId ? project.halls.find((h) => h.id === hallId) : undefined;
@@ -194,10 +199,12 @@ export function issueRemedy(project: Project, analysis: ProjectAnalysis, issue: 
   // fix is computable from the blueprint itself are offered — `workload-inference-memory-*` needs the placed
   // dominant-platform rule, which already exists in the engine, the validator and the panel, and re-deriving it
   // here would add a fourth copy that can drift.
-  if (id === 'workload-share-over') {
-    const total = project.workloads.reduce((sum, w) => sum + (Number.isFinite(w.gpuShare) ? w.gpuShare : 0), 0);
+  if (id === 'workload-share-over' || id.startsWith('workload-share-over-')) {
+    const clusterId = id.startsWith('workload-share-over-') ? id.slice('workload-share-over-'.length) : undefined;
+    const targetWorkloads = clusterId ? project.workloads.filter((w) => w.clusterId === clusterId) : project.workloads;
+    const total = targetWorkloads.reduce((sum, w) => sum + (Number.isFinite(w.gpuShare) ? w.gpuShare : 0), 0);
     if (!(total > 1 + 1e-9)) return undefined;
-    return { issueId: id, kind: 'workload-share', safe: false, key: 'workload-share', params: { total: Math.round(total * 100) } };
+    return { issueId: id, kind: 'workload-share', safe: false, key: clusterId ? `workload-share|${clusterId}` : 'workload-share', params: { total: Math.round(total * 100), ...(clusterId ? { clusterId } : {}) } };
   }
   const epIssue = INFERENCE_EP_RE.exec(id);
   if (epIssue) {
@@ -468,6 +475,10 @@ const hallProblemCount = (p: Project, a: ProjectAnalysis, hallId: string) => a.i
 
 /** Apply one remedy (pure). Returns the input unchanged when the remedy no longer applies. */
 export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
+  return withCatalog(resolveCatalog(project), () => applyRemedyInner(project, remedy));
+}
+
+function applyRemedyInner(project: Project, remedy: IssueRemedy): Project {
   if (project.planning?.mode==='delivery' && ['hall-budget','budget-utility','utility-feeds'].includes(remedy.kind)) return project;
   const d = structuredClone(project);
   const hall = remedy.hallId ? d.halls.find((h) => h.id === remedy.hallId) : undefined;
@@ -543,10 +554,18 @@ export function applyRemedy(project: Project, remedy: IssueRemedy): Project {
       const rep = regenerateCoolingReport(project, hall.id, opts);
       return rep.requiresRegenerate ? project : keepBudgetsFitted(project, rep.project, hall.id);
     }
-    case 'workload-share':
+    case 'workload-share': {
       // The validator's own suggestion: store the proportionally scaled shares the analysis already used.
-      d.workloads = normalizeShares(d.workloads);
+      const cid = typeof remedy.params.clusterId === 'string' && remedy.params.clusterId ? remedy.params.clusterId : undefined;
+      if (cid) {
+        const subset = normalizeShares(d.workloads.filter((w) => w.clusterId === cid));
+        const byId = new Map(subset.map((w) => [w.id, w]));
+        d.workloads = d.workloads.map((w) => byId.get(w.id) ?? w);
+      } else {
+        d.workloads = normalizeShares(d.workloads);
+      }
       return d;
+    }
     case 'workload-topology': {
       const w = d.workloads.find((x) => x.id === String(remedy.params.workloadId));
       const inf = w?.inference;

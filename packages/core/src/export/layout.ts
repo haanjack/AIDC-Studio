@@ -1,6 +1,7 @@
 import { regionCells } from '../facility/geometry.ts';
 import { resolveCableColorCodes, type ResolvedCableColors } from '../model/cableColors.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { footprintSize } from '../model/geometry.ts';
 import type { Containment, EquipmentCategory, Hall, Keepout, Project, ProjectAnalysis } from '../model/types.ts';
 import { CATEGORY_COLORS, r4, selectHalls, toSite, zUpToUnreal, zUpToYUp, type Tuple3 } from './transforms.ts';
@@ -139,6 +140,10 @@ export function equipmentTransform(hall: Hall, x: number, y: number, elevation: 
 }
 
 export function buildLayoutScene(project: Project, analysis?: ProjectAnalysis | null, opts: { hallId?: string } = {}): LayoutScene {
+  return withCatalog(resolveCatalog(project), () => buildLayoutSceneInner(project, analysis, opts));
+}
+
+function buildLayoutSceneInner(project: Project, analysis?: ProjectAnalysis | null, opts: { hallId?: string } = {}): LayoutScene {
   const halls = selectHalls(project, opts.hallId);
   const hallIds = new Set(halls.map((h) => h.id));
   const hallMap = new Map(halls.map((h) => [h.id, h]));

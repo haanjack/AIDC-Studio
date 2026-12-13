@@ -28,17 +28,19 @@ export function cableViewRuns(project:Project,analysis:ProjectAnalysis,mode:Cabl
 }
 /** Use the same planning paths as the 3D renderer; no invented straight-line fallback. Points are site XY / local-floor Z. */
 export function cableConnectionView(project:Project,analysis:ProjectAnalysis,row:CablePlanRow) {
- const runs=cableViewRuns(project,analysis,'all',row.connectionKey),segments:{kind:'hall'|'site';points:Vec3[]}[]=[],skipped:string[]=[];
- const endpoints=[row.fromEndpoint,row.toEndpoint].map(endpoint=>{const e=project.equipment.find(e=>e.id===endpoint.equipmentId),hall=project.halls.find(h=>h.id===e?.hallId);return {endpoint,e,hall};});
- if(!runs.length)return {segments,skipped:['inactive'],endpoints};
- for(const hall of project.halls.filter(h=>endpoints.some(e=>e.hall?.id===h.id))){
-  const geometry=cableRunPaths(hall,project.equipment,runs,project.trays,{allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments});
-  for(const path of geometry.paths)segments.push({kind:'hall',points:path.points.map(p=>({...p,x:p.x+hall.origin.x,y:p.y+hall.origin.y}))});
-  skipped.push(...Object.keys(geometry.skipped));
- }
- if(endpoints[0].hall&&endpoints[1].hall&&endpoints[0].hall.id!==endpoints[1].hall.id){
-  const path=analysis.network.interHallPathways?.find(p=>endpoints.every(e=>p.hallIds.includes(e.hall!.id)));
-  if(path)segments.push({kind:'site',points:path.points});else skipped.push('site-path-missing');
- }
- return {segments,skipped:[...new Set(skipped)],endpoints};
+ return withCatalog(resolveCatalog(project),()=>{
+  const runs=cableViewRuns(project,analysis,'all',row.connectionKey),segments:{kind:'hall'|'site';points:Vec3[]}[]=[],skipped:string[]=[];
+  const endpoints=[row.fromEndpoint,row.toEndpoint].map(endpoint=>{const e=project.equipment.find(e=>e.id===endpoint.equipmentId),hall=project.halls.find(h=>h.id===e?.hallId);return {endpoint,e,hall};});
+  if(!runs.length)return {segments,skipped:['inactive'],endpoints};
+  for(const hall of project.halls.filter(h=>endpoints.some(e=>e.hall?.id===h.id))){
+   const geometry=cableRunPaths(hall,project.equipment,runs,project.trays,{allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments});
+   for(const path of geometry.paths)segments.push({kind:'hall',points:path.points.map(p=>({...p,x:p.x+hall.origin.x,y:p.y+hall.origin.y}))});
+   skipped.push(...Object.keys(geometry.skipped));
+  }
+  if(endpoints[0].hall&&endpoints[1].hall&&endpoints[0].hall.id!==endpoints[1].hall.id){
+   const path=analysis.network.interHallPathways?.find(p=>endpoints.every(e=>p.hallIds.includes(e.hall!.id)));
+   if(path)segments.push({kind:'site',points:path.points});else skipped.push('site-path-missing');
+  }
+  return {segments,skipped:[...new Set(skipped)],endpoints};
+ });
 }

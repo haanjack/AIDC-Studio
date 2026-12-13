@@ -4,6 +4,7 @@
 // Output: one self-contained file (inline CSS, no scripts, no external assets), A4 print rules, a page break per
 // chapter and a table of contents. Language = opts.locale ?? project.locale ?? 'en'.
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { generateDrawings } from '../drawings/index.ts';
 import type { Locale, Project, ProjectAnalysis } from '../model/types.ts';
 import { escapeHtml, htmlId, htmlPage, htmlTable, inlineMarkup, type HtmlTocEntry } from '../deploy/html.ts';
@@ -43,6 +44,10 @@ function numericColumns(rows: (string | number)[][]): number[] {
 }
 
 export function renderDesignDocumentHtml(project: Project, analysis: ProjectAnalysis, opts: DesignDocHtmlOptions = {}): string {
+  return withCatalog(resolveCatalog(project), () => renderDesignDocumentHtmlInner(project, analysis, opts));
+}
+
+function renderDesignDocumentHtmlInner(project: Project, analysis: ProjectAnalysis, opts: DesignDocHtmlOptions = {}): string {
   const doc = buildDesignDocumentBlocks(project, analysis, opts);
   const L = doc.locale;
   const H = HTML_STRINGS[L];

@@ -1,4 +1,5 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import type { Project, ProjectAnalysis } from '../model/types.ts';
 import { exportGodotScene } from './godot.ts';
 import { exportLayoutJson } from './layout.ts';
@@ -73,6 +74,10 @@ or another USD-capable application.
 export const DEPLOY_DRAWING_SHEETS: readonly DrawingSheetKey[] = ['index', 'site', 'plan-upgrade', 'services-plan', 'enlarged-plan', 'section', 'elevation', 'mep-iso', 'row-schematic', 'one-line'];
 
 export function deployExportFiles(project: Project, analysis: ProjectAnalysis | null, portScheduleStreamed?: boolean): ExportFileMap {
+  return withCatalog(resolveCatalog(project), () => deployExportFilesInner(project, analysis, portScheduleStreamed));
+}
+
+function deployExportFilesInner(project: Project, analysis: ProjectAnalysis | null, portScheduleStreamed?: boolean): ExportFileMap {
   const locale = project.locale ?? 'en';
   const files: ExportFileMap = {};
   const data = networkDeliverableData(project, analysis);
@@ -94,6 +99,10 @@ export function deployExportFiles(project: Project, analysis: ProjectAnalysis | 
 }
 
 export function buildExportFiles(project: Project, analysis: ProjectAnalysis | null, format: ExportFormat, opts: ExportFileOptions = {}): ExportFileMap {
+  return withCatalog(resolveCatalog(project), () => buildExportFilesInner(project, analysis, format, opts));
+}
+
+function buildExportFilesInner(project: Project, analysis: ProjectAnalysis | null, format: ExportFormat, opts: ExportFileOptions = {}): ExportFileMap {
   const layout = () => exportLayoutJson(project, analysis, { hallId: opts.hallId });
   switch (format) {
     case 'usd':

@@ -50,6 +50,7 @@ export function simulateOperations(input:OperationsScenario):OperationsResult {
   return {solverVersion:OPERATIONS_SOLVER_VERSION,provenance:'simulated',scenario:s,samples,summary:{requestedITKWh:sum('requestedITKW'),admittedITKWh:sum('admittedITKW'),curtailedITKWh:sum('curtailedITKW'),unservedFacilityKWh:sum('unservedFacilityKW'),gridKWh:sum('gridKW'),peakGridKW:Math.max(...samples.map(r=>r.gridKW)),constrainedMinutes:samples.filter(r=>r.curtailedITKW>1e-6||r.unservedFacilityKW>1e-6).length,finalSoc:samples.at(-1)!.soc}};
 }
 export const operationsCsv=(r:OperationsResult):string=>{
+ if(!r.samples.length)return 'provenance,solverVersion';
  const columns=(Object.keys(r.samples[0]) as (keyof OperationsSample)[]);
  return ['provenance,solverVersion,'+columns.join(','),...r.samples.map(s=>[r.provenance,r.solverVersion,...columns.map(c=>s[c])].join(','))].join('\n');
 };

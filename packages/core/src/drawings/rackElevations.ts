@@ -231,6 +231,7 @@ export function drawRowBand(racks: RackContents[], x: number, y: number, o: Band
   const out: string[] = [];
   const s = o.mmPerM;
   const order = o.face === 'front' ? racks : [...racks].reverse();
+  if (!order.length) return { svg: '', defs, w: 0, h: HEADER_H + 8 };
   const maxH = Math.max(...order.map((r) => Math.max(r.totalU * (r.unit === 'OU' ? 0.048 : 0.04445) + 0.2, 2.0)));
   const floorY = y + HEADER_H + 4 + maxH * s;
   order.forEach((r, i) => {
@@ -367,11 +368,12 @@ export function drawRowKeyPlan(project: Project, g: RackRowGroup, face: RackFace
   const mine = new Set(g.racks.map((r) => r.rack.id));
   // plan y grows downward on paper: paper y = oy + (depth − y)·s
   for (const e of project.equipment) {
-    if (e.hallId !== hall.id || !e.rowId && !e.podId) continue;
+    if (e.hallId !== hall.id) continue;
     const px = ox + e.position.x * s;
     const py = oy + (hall.depth - e.position.y) * s;
     o.push(rect(px - 0.35, py - 0.35, 0.7, 0.7, { fill: mine.has(e.id) ? INK : '#c3c7cb' }));
   }
+  if (!g.racks.length) return o.join('');
   // eye marker on the viewing side of the row
   const xs = g.racks.map((r) => r.rack.x);
   const ys = g.racks.map((r) => r.rack.y);

@@ -274,6 +274,10 @@ export function calibrateFromBenchmark(
     if (!sameAccelerator) warn('accelerator-mismatch', 'warn', `Benchmark accelerator (${srcItem?.name ?? (isRow ? b.accelerator : '?')}) ≠ blueprint rack (${gpuRack.name}) — same MFU assumed, throughput scaled by the peak-FLOPs ratio (estimate).`, `벤치마크 가속기(${srcItem?.name ?? (isRow ? b.accelerator : '?')}) ≠ 블루프린트 랙(${gpuRack.name}) — 같은 MFU를 가정하고 처리량은 피크 FLOPs 비율로 환산합니다 (추정).`);
     const srcPeak = peakFlopsFor(srcRackOrTarget, srcPrec);
     const tgtPeak = peakFlopsFor(target, targetPrec);
+    if (!(srcPeak > 0) || !(tgtPeak > 0)) {
+      warn('peak-inconsistent', 'block', `Catalog peak FLOPs for ${srcItem?.name ?? gpuRack.name} is missing or zero — calibration cannot scale.`, `${srcItem?.name ?? gpuRack.name}의 피크 FLOPs 사양이 0 이하라 보정할 수 없습니다.`);
+      return done({ mode: 'training', mfu: 0, source, tflopsPerGpu: tflops, targetTflopsPerGpu: 0, flopsPerToken, transferEn: 'Missing peak FLOPs specification.', transferKo: '피크 FLOPs 사양이 없습니다.' });
+    }
     const mfu = tflops / srcPeak;
     if (mfu > 1) warn('peak-inconsistent', 'block', `Back-solved MFU ${(mfu * 100).toFixed(0)} % > 100 %: the catalog peak table for ${srcItem?.name ?? gpuRack.name} at ${srcPrec.toUpperCase()} (${fmt(srcPeak / 1e12)} TFLOPS) is inconsistent with the measurement — fix the peak table instead of clamping.`, `역산 MFU ${(mfu * 100).toFixed(0)} % > 100 %: ${srcItem?.name ?? gpuRack.name}의 ${srcPrec.toUpperCase()} 피크 표(${fmt(srcPeak / 1e12)} TFLOPS)가 측정값과 맞지 않습니다 — 잘라내지 말고 피크 표를 고치세요.`);
     const factor = tgtPeak / srcPeak;

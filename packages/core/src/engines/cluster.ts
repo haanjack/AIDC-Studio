@@ -6,6 +6,7 @@
 // (racks with networkRole 'inter-hall-core'), and single-mode trunks between the halls (common reference-design "CIN spine" pattern).
 import type { ClusterDef, NetworkAnalysis, Project } from '../model/types.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { workloadPool } from './workloadScope.ts';
 
 const defaultCluster = (h: { id: string; name: string }): ClusterDef => ({ id: `cluster-${h.id}`, name: h.name, hallIds: [h.id] });
@@ -67,6 +68,10 @@ export function splitCluster(project: Project, clusterId: string): ClusterDef[] 
 
 /** Update pinned workloads as part of the same edit as a cluster join, split or reset. */
 export function setProjectClusters(project: Project, clusters: ClusterDef[] | undefined, previousNetwork?: NetworkAnalysis): number {
+  return withCatalog(resolveCatalog(project), () => setProjectClustersInner(project, clusters, previousNetwork));
+}
+
+function setProjectClustersInner(project: Project, clusters: ClusterDef[] | undefined, previousNetwork?: NetworkAnalysis): number {
   const previous = resolveClusters(project);
   project.clusters = clusters;
   const next = resolveClusters(project);

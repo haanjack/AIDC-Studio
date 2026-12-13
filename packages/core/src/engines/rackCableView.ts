@@ -2,7 +2,7 @@ import type {CableEndpoint,CablePlanRow,CatalogItem,EquipmentInstance,Project,Pr
 import {cablePhysicalEvidence,portPositionMarker} from './cablePhysicalEvidence.ts';
 import {cableEndpointKey} from './cabling.ts';
 import {cableJacket} from '../model/cableColors.ts';
-import {resolveCatalog} from '../catalog/registry.ts';
+import {resolveCatalog,withCatalog} from '../catalog/registry.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {rackSlotMap,slotMapNodeU} from '../layout/rackContents.ts';
 import {rackDeviceLayout} from '../layout/rackDevices.ts';
@@ -78,6 +78,9 @@ export function rackCableLeadSeed({rack,dims,socketPoint,portX,rotationDeg,exitM
 }
 /** Device/fabric bundles in overview; real port-address terminations for a selected rack. Coordinates remain generic. */
 export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={},evidence=project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined){
+ return withCatalog(resolveCatalog(project),()=>rackCableGroupsInner(project,analysis,hallId,options,evidence));
+}
+function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={},evidence=project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined){
  const markers=new Map<string,NonNullable<ReturnType<typeof portPositionMarker>>>();
  const resolve=rackCableResolver(project,analysis,evidence),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
  const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');

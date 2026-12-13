@@ -2,6 +2,7 @@
 // moved / changed) and a fixed KPI vector from analyzeProject. Deterministic; the caller may pass analyses computed
 // under its own catalog (the server runs them under builtin ∪ library ∪ project extensions).
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog } from '../catalog/registry.ts';
 import { analyzeProject } from '../engines/index.ts';
 import type { EquipmentInstance, Project, ProjectAnalysis, VersionDiff } from '../model/types.ts';
 
@@ -71,9 +72,15 @@ export function diffProjectsDetailed(a: Project, b: Project, opts: { analysisA?:
   const moved: string[] = [];
   const changed: string[] = [];
   const fields: Record<string, string[]> = {};
+  const catA = resolveCatalog(a);
+  const catB = resolveCatalog(b);
   const cat = new Map<string, { category: string; added: number; removed: number; moved: number; changed: number }>();
   const bump = (e: EquipmentInstance, key: 'added' | 'removed' | 'moved' | 'changed') => {
-    const category = findCatalogItem(e.catalogId)?.category ?? 'unknown';
+    const item = (key === 'removed' ? catA.items.get(e.catalogId) : catB.items.get(e.catalogId))
+      ?? catB.items.get(e.catalogId)
+      ?? catA.items.get(e.catalogId)
+      ?? findCatalogItem(e.catalogId);
+    const category = item?.category ?? 'unknown';
     const row = cat.get(category) ?? { category, added: 0, removed: 0, moved: 0, changed: 0 };
     row[key]++;
     cat.set(category, row);

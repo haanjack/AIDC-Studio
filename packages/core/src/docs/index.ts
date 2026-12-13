@@ -12,6 +12,7 @@
 // same Markdown as before the block refactor (byte-identical, mermaid diagrams included); the HTML renderer swaps
 // the diagram blocks for inline SVG and adds the drawing-sheet figures (blocks with no Markdown form).
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import type { CatalogItem, DocSection, Locale, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
 import { EN, type DocStrings } from './strings.en.ts';
 import { KO } from './strings.ko.ts';
@@ -103,6 +104,10 @@ export function renderBlocksMarkdown(blocks: DocBlock[]): string {
 }
 
 export function buildDesignDocumentBlocks(project: Project, analysis: ProjectAnalysis, opts: DesignDocOptions = {}): DesignDocument {
+  return withCatalog(resolveCatalog(project), () => buildDesignDocumentBlocksInner(project, analysis, opts));
+}
+
+function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnalysis, opts: DesignDocOptions = {}): DesignDocument {
   const locale: Locale = opts.locale ?? project.locale ?? 'en';
   const S = docStrings(locale);
   const { n, usdM, pct } = makeFormatters(locale);

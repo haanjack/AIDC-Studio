@@ -32,10 +32,10 @@ export function scalableUnitDraft(project:Project,hallId:string):ScalableUnitPla
   const saved=project.scalableUnits?.find(s=>s.hallId===hallId);if(saved)return structuredClone(saved);
   const hall=project.halls.find(h=>h.id===hallId)!;const o=layoutOptionsFromProject(project,hall),t=o.template;
   const racksPerBlock=podSizing(t).racks;
-  const splitAisles=racksPerBlock===7&&o.pods%2===0&&project.network.scaleOut.closWiring?.racksPerLeafGroup===14
+  const splitAisles=racksPerBlock===7&&o.pods>0&&o.pods%2===0&&project.network.scaleOut.closWiring?.racksPerLeafGroup===14
    &&hasHeliosRackLayout(findCatalogItem(t.gpuRackCatalogId)!);
   const blocks=splitAisles?2:1;
-  const count=Math.max(1,o.pods)/blocks;
+  const count=Math.max(1,Math.floor(Math.max(1,o.pods)/blocks));
   const service=(category:string,fallback:string)=>{const eq=project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category===category),local=eq.filter(e=>!e.meta?.sharedService&&!e.podId?.startsWith('pod-services'));const perUnit=Math.floor(local.length/count);return {catalogId:eq[0]?.catalogId??fallback,perUnit,shared:eq.length-perUnit*count};};
   return {id:`su-${hallId}`,hallId,name:'SU 1',count,templateId:o.templateId??'custom',platformId:t.gpuRackCatalogId,computeRacks:racksPerBlock*blocks,basis:'user-defined',
    services:{storage:service('storage-rack',t.storageRackCatalogId??'storage-rack-afa'),cpu:service('cpu-rack',t.cpuRackCatalogId??'cpu-rack-2s-20'),management:service('mgmt-rack',t.mgmtRackCatalogId??'mgmt-rack-42u')},

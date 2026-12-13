@@ -105,7 +105,7 @@ export function oneLineSvg(oneLine: PowerAnalysis['oneLine'], opts: OneLineSvgOp
       for (const n of list) groups.set(`${n.kind}|${n.path ?? ''}`, [...(groups.get(`${n.kind}|${n.path ?? ''}`) ?? []), n]);
       layer = [...groups.entries()].map(([k, g]) => {
         const first = g[0];
-        const id = g.length === 1 ? first.id : `group:${k}`;
+        const id = g.length === 1 ? first.id : `group:${r}:${k}`;
         for (const m of g) alias.set(m.id, id);
         const label = g.length === 1 ? first.label : `${KIND_LABEL[L][first.kind]} × ${g.length}${first.path ? ` (${first.path})` : ''}`;
         const loadKW = g.reduce((s, m) => s + (m.loadKW ?? 0), 0);

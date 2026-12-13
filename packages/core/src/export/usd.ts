@@ -1,5 +1,6 @@
 import { regionCells, regionOutline } from '../facility/geometry.ts';
 import { findCatalogItem } from '../catalog/catalog.ts';
+import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { rackSlotMap } from '../layout/rackContents.ts';
 import { isStorageAssetNode, storageNodeExterior, storageRackExterior, storageUsdBody, STORAGE_NODE_ID, STORAGE_RACK_ASSET, type StorageExterior } from './storageAsset.ts';
 import { rackDeviceLayout } from '../layout/rackDevices.ts';
@@ -175,6 +176,10 @@ function writeEquipment(lines: string[], d: number, name: string, e: EquipmentIn
 
 /** USDA stage (Z-up, metersPerUnit=1): hall shell, containment and equipment with `aidc:*` attributes at the designed positions. */
 export function exportUsda(project: Project, opts: UsdExportOptions = {}): string {
+  return withCatalog(resolveCatalog(project), () => exportUsdaInner(project, opts));
+}
+
+function exportUsdaInner(project: Project, opts: UsdExportOptions = {}): string {
   const generatedAssetRoot = opts.generatedAssetRoot ?? '../apps/web/public/assets';
   const halls = selectHalls(project, opts.hallId);
   const storage: { node?: StorageExterior } = {};

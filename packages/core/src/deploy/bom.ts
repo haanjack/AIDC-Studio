@@ -43,7 +43,7 @@ export const LENGTH_BINS: { max: number; label: string }[] = [
   { max: 3, label: '≤3 m' }, { max: 10, label: '3–10 m' }, { max: 30, label: '10–30 m' }, { max: 50, label: '30–50 m' },
   { max: 100, label: '50–100 m' }, { max: 500, label: '100–500 m' }, { max: Infinity, label: '>500 m' },
 ];
-export const lengthBin = (m: number) => LENGTH_BINS.find((b) => m <= b.max)!.label;
+export const lengthBin = (m: number) => (Number.isFinite(m) ? LENGTH_BINS.find((b) => m <= b.max)?.label : undefined) ?? '>500 m';
 
 const polylineLength = (pts: { x: number; y: number; z: number }[]) => {
   let s = 0;

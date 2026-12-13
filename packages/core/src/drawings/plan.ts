@@ -979,7 +979,7 @@ export function formFactorGroup(hp: HallPrims, vp: DrawingViewport, defs: string
       const fs = Number(p.meta?.frontSign ?? 1) >= 0 ? 1 : -1;
       const alongX = r.w >= r.d;
       // near the front edge inside the footprint
-      const tx = alongX ? b.x + b.w / 2 : b.x + b.w / 2;
+      const tx = alongX ? (fs > 0 ? b.x + b.w - 2.2 : b.x + 2.2) : b.x + b.w / 2;
       const ty = alongX ? b.y + b.h / 2 : fs > 0 ? b.y + 2.2 : b.y + b.h - 2.2;
       const box = textBox(tx, ty, f, MIN_TEXT_MM, 'middle', 'central');
       if (box.w <= b.w - 0.6 && culler.tryPlace(box)) els.push(text(tx, ty, f, { size: MIN_TEXT_MM, anchor: 'middle', baseline: 'central', weight: 700, fill: f === 'ORv3' ? '#2f7d32' : '#3949ab' }).replace('<text ', `<text data-form="${f}" `));

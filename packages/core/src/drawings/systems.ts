@@ -180,7 +180,7 @@ function drawPlenumLayer(sc: IsoScene, scene: HallScene, layer: Layer): void {
   if (!scene.containments.some((c) => c.kind === 'hot-aisle')) {
     // open room: return paths from the rack rows to the CRAHs
     for (const row of scene.rows) {
-      const y = row.axis === 'x' ? row.center - row.frontSign * row.depth : row.center;
+      const y = row.axis === 'x' ? row.center - row.frontSign * row.depth : (row.min + row.max) / 2;
       const x = row.axis === 'x' ? (row.min + row.max) / 2 : row.center - row.frontSign * row.depth;
       const near = crahs.map((k) => ({ k, dd: Math.hypot(k.e.position.x - x, k.e.position.y - y) })).sort((a, b) => a.dd - b.dd)[0];
       if (near) sc.arrow([{ x, y, z: h * 0.5 }, { x: near.k.e.position.x, y: near.k.e.position.y, z: h * 0.5 }], SYSTEM_COLOR['return-air'], 0.5, { dash: '1.5 0.7', depthBias: -30 });

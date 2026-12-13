@@ -41,12 +41,19 @@ export function primName(s: string): string {
 
 /** Returns a function producing unique identifiers within one scope. */
 export function uniqueNamer(): (s: string) => string {
-  const used = new Map<string, number>();
+  const counts = new Map<string, number>();
+  const emitted = new Set<string>();
   return (s: string) => {
     const base = primName(s);
-    const n = used.get(base) ?? 0;
-    used.set(base, n + 1);
-    return n === 0 ? base : `${base}_${n}`;
+    let n = counts.get(base) ?? 0;
+    let cand = n === 0 ? base : `${base}_${n}`;
+    while (emitted.has(cand)) {
+      n++;
+      cand = `${base}_${n}`;
+    }
+    counts.set(base, n + 1);
+    emitted.add(cand);
+    return cand;
   };
 }
 
