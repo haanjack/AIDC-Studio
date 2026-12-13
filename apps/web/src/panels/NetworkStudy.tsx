@@ -76,10 +76,14 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
   return <div data-network-study>
     <h2>{t('network.study.title')}</h2><p className="hint">{t('network.study.hint')}</p>
     <div className="section-actions" style={{ marginBottom: 16 }}>
+      {/* read-only mode keeps the view controls of this exemption usable: the draft is local. Applying it writes the project
+          ("layout" writes the settings and then opens the layout), so those buttons stay outside it. */}
       <span data-ro-allow style={{ display: 'contents' }}>
       {!direct && <button className="btn ghost" onClick={reset}>{t('network.study.reset')}</button>}
+      </span>
       {!direct && <button className="btn" disabled={!valid||running} onClick={()=>apply(true)}>{t('network.study.layout')}</button>}
       {!valid && applyButton}
+      <span data-ro-allow style={{ display: 'contents' }}>
       <button className={valid && !direct ? 'btn' : 'btn primary'} disabled={running} onClick={calculate} data-network-study-run>{t(running?'network.study.running':'network.study.calculate')}</button></span>
       {valid && applyButton}
     </div>
