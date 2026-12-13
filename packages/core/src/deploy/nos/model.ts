@@ -142,5 +142,8 @@ export function buildNosModel(project: Project, analysis: ProjectAnalysis, plan:
   return { switches, ibSwitches, isIbScaleOut, isDdc, planEmpty: plan.loopbacks.length === 0 && plan.asns.length === 0, notes };
 }
 
-/** Physical lanes per front-panel port (800G OSFP = 8, else 4) — derived; platform files are authoritative. */
-export const lanesPerCage = (portGbps?: number) => ((portGbps ?? 400) >= 800 ? 8 : 4);
+/**
+ * Physical lanes per front-panel port, derived from the port speed — platform files are authoritative: 800G OSFP = 8,
+ * 50G–400G QSFP / QSFP-DD = 4, 1G–25G SFP / SFP28 = 1 (the management switches: one lane per access port).
+ */
+export const lanesPerCage = (portGbps?: number) => ((portGbps ?? 400) >= 800 ? 8 : (portGbps ?? 400) >= 50 ? 4 : 1);

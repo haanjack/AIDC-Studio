@@ -19,7 +19,7 @@ const plan: IpPlan = buildIpPlan(project, analysis, { cableSchedule: rows });
 const model = buildNosModel(project, analysis, plan, rows);
 const ETHERNET = ['sonic', 'cumulus-nvue', 'arista-eos', 'cisco-nxos', 'dell-os10', 'juniper-junos'] as const satisfies readonly NosTarget[];
 const NAME: Record<(typeof ETHERNET)[number], (sw: NosSwitch, i: NosInterface) => string> = {
-  sonic: sonicName, 'cumulus-nvue': (_sw, i) => nvueName(i), 'arista-eos': eosName, 'cisco-nxos': (_sw, i) => nxosName(i), 'dell-os10': (_sw, i) => dellName(i), 'juniper-junos': (_sw, i) => junosName(i),
+  sonic: sonicName, 'cumulus-nvue': (_sw, i) => nvueName(i), 'arista-eos': eosName, 'cisco-nxos': (_sw, i) => nxosName(i), 'dell-os10': (_sw, i) => dellName(i), 'juniper-junos': junosName,
 };
 
 /** The generated files of a target, with the config text of each switch under its hostname. */

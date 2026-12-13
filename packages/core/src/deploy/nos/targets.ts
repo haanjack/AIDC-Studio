@@ -380,7 +380,12 @@ export function renderDell(sw: NosSwitch, _m: NosModel, projectName: string): Ge
 
 // ───────────────────────────── Juniper QFX5240 (Junos OS Evolved) ─────────────────────────────
 
-export const junosName = (i: NosInterface) => (i.lanes > 1 ? `et-0/0/${i.port - 1}:${i.lane - 1}` : `et-0/0/${i.port - 1}`);
+/** Junos names a port by its media: ge- (1G), xe- (10G), et- (25G and above, and the uplink cages of a slow switch). */
+export const junosName = (sw: NosSwitch, i: NosInterface) => {
+  const speed = sw.device.portGbps ?? 400;
+  const media = i.port > (sw.device.ports ?? 0) || speed >= 25 ? 'et' : speed >= 10 ? 'xe' : 'ge';
+  return i.lanes > 1 ? `${media}-0/0/${i.port - 1}:${i.lane - 1}` : `${media}-0/0/${i.port - 1}`;
+};
 
 export function renderJunos(sw: NosSwitch, _m: NosModel, projectName: string): GeneratedFile[] {
   const s = new ConfigWriter('#');
@@ -392,13 +397,13 @@ export function renderJunos(sw: NosSwitch, _m: NosModel, projectName: string): G
     s.line(`set interfaces et-0/0/${p - 1} speed ${laneSpeed(sw, sw.interfaces.find((x) => x.port === p)!)}g`, 'A');
   }
   for (const i of sw.interfaces) {
-    s.line(`set interfaces ${junosName(i)} mtu ${ROCE.mtu}`, 'A');
-    s.line(`set interfaces ${junosName(i)} description ${junosQuote(desc(i))}`, 'U', 'description statement not checked against the documentation');
-    if (i.kind === 'host' && i.ip) s.line(`set interfaces ${junosName(i)} unit 0 family inet address ${i.ip}`, 'A');
-    else if (i.kind === 'host' && i.vlan !== undefined) s.line(`set interfaces ${junosName(i)} unit 0 family ethernet-switching vlan members ${i.vlan}`, 'A');
+    s.line(`set interfaces ${junosName(sw, i)} mtu ${ROCE.mtu}`, 'A');
+    s.line(`set interfaces ${junosName(sw, i)} description ${junosQuote(desc(i))}`, 'U', 'description statement not checked against the documentation');
+    if (i.kind === 'host' && i.ip) s.line(`set interfaces ${junosName(sw, i)} unit 0 family inet address ${i.ip}`, 'A');
+    else if (i.kind === 'host' && i.vlan !== undefined) s.line(`set interfaces ${junosName(sw, i)} unit 0 family ethernet-switching vlan members ${i.vlan}`, 'A');
   }
   const up = fabricPorts(sw);
-  for (const i of up) s.line(`set interfaces interface-range fabric-links member ${junosName(i)}`, 'A');
+  for (const i of up) s.line(`set interfaces interface-range fabric-links member ${junosName(sw, i)}`, 'A');
   if (up.length) s.line('set interfaces interface-range fabric-links unit 0 family inet6', 'A');
   s.lines(['set policy-options policy-statement DIRECT-RTS from protocol direct', 'set policy-options policy-statement DIRECT-RTS then accept', 'set policy-options policy-statement lb then load-balance per-packet'], 'A');
   if (sw.peerAsns.length) s.line(`set policy-options as-list fabric-peers members [ ${sw.peerAsns.join(' ')} ]`, 'U', '4-byte values in as-list not confirmed');
