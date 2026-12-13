@@ -44,10 +44,17 @@ export function docStrings(locale: Locale = 'en'): DocStrings {
 /** Locale-aware number formatting shared by the document and deployment generators. */
 export function makeFormatters(locale: Locale = 'en') {
   const tag = locale === 'ko' ? 'ko-KR' : 'en-US';
-  const n = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '-' : v.toLocaleString(tag, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+  // A value that rounds to zero at the requested precision is printed without its sign: "-0 kW" reads as a negative quantity.
+  const n = (v: number | undefined, digits = 0) => {
+    if (v === undefined || !Number.isFinite(v)) return '-';
+    const text = v.toLocaleString(tag, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+    return /^-0(?:\.0+)?$/.test(text) ? text.slice(1) : text;
+  };
+  /** an amount in dollars; the sign of a negative amount goes before the currency symbol */
+  const money = (amount: string) => (amount.startsWith('-') ? `-$${amount.slice(1)}` : `$${amount}`);
   /** aggregates (CAPEX, OPEX) in millions; a BOM line total in dollars — at $0.1M a line below $50,000 printed as "$0.0M" */
-  const usdM = (v: number) => `$${n(v / 1e6, 1)}M`;
-  const usd = (v: number) => `$${n(v)}`;
+  const usdM = (v: number) => money(n(v / 1e6, 1)) + 'M';
+  const usd = (v: number) => money(n(v));
   const pct = (v: number, digits = 0) => `${n(v * 100, digits)}%`;
   return { n, usdM, usd, pct };
 }
