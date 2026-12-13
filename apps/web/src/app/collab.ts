@@ -42,8 +42,10 @@ async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000,
       headers: { ...commonHeaders(), ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
     });
     if (res.status === 401 && !retried && session.requestSecret) {
+      const sentSecret = session.secret;
       const secret = session.requestSecret();
-      if (secret !== null) {
+      // only retry when the prompt produced a different secret (parallel 401s share one prompt)
+      if (secret !== null && secret !== sentSecret) {
         setSharedSecret(secret || null);
         return http<T>(path, init, timeoutMs, true);
       }
@@ -147,6 +149,8 @@ interface CollabState {
 }
 
 const inFlightAcquires = new Map<string, { seq: number; promise: Promise<boolean> }>();
+/** Bumped whenever this tab acquires / releases a project lock so an in-flight GET /lock cannot overwrite a newer local answer. */
+const lockEpoch = new Map<string, number>();
 const latestAcquireSeq = new Map<string, number>();
 let nextAcquireSeq = 0;
 
@@ -176,9 +180,12 @@ export const useCollab = create<CollabState>((set, get) => ({
     const app = useApp.getState();
     if (!app.serverOnline) return publish(null, false);
     const id = app.project.id;
+    const epochAtStart = lockEpoch.get(id) ?? 0;
     try {
       const r = await collabApi.getLock(id);
       if (useApp.getState().project.id !== id || r.status !== 200) return;
+      // A concurrent acquire()/release() (or project switch) changed the lock state while this GET was in flight: its answer is stale.
+      if ((lockEpoch.get(id) ?? 0) !== epochAtStart || inFlightAcquires.has(id)) return;
       const lock = r.body.lock;
       const hasToken = !!session.lockTokens[id];
       const mine = !!lock && get().mine && hasToken;
@@ -200,6 +207,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     if (active && !force) return active.promise;
     const seq = ++nextAcquireSeq;
     latestAcquireSeq.set(id, seq);
+    lockEpoch.set(id, (lockEpoch.get(id) ?? 0) + 1);
     const pending = (async () => {
       try {
         const r = await collabApi.acquireLock(id, { holder: session.displayName ?? t('shell.collab.guest'), clientId: session.clientId, token: session.lockTokens[id], force });
@@ -241,6 +249,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     const id = app.project.id;
     const token = session.lockTokens[id];
     if (!token) return false;
+    lockEpoch.set(id, (lockEpoch.get(id) ?? 0) + 1);
     if (app.dirty) {
       await app.save();
       const after = useApp.getState();
@@ -335,14 +344,15 @@ export function deepLinkUrl(projectId: string, page: PageId, hallId?: string): s
 const initialLink: DeepLink = typeof window !== 'undefined' ? parseDeepLink() : {};
 
 function applyDeepLinkAfterInit() {
-  if (!initialLink.projectId && !initialLink.page) return;
+  if (!initialLink.projectId && !initialLink.page && !initialLink.hall) return;
   let applied = false;
   const apply = () => {
     const s = useApp.getState();
     if(applied || s.bootStatus !== 'ready') return;
     applied = true;
     if (initialLink.projectId && (s.atHome || s.project.id !== initialLink.projectId)) return;
-    if (initialLink.page==='power'&&new URLSearchParams(window.location.search).get('powerTab')==='energy'){s.setPage('simulation');void import('./simulationNav.ts').then(m=>m.openSimulation('energy'));}
+    const powerTab=new URLSearchParams(window.location.search).get('powerTab')??(window.location.hash.split('?')[1]?new URLSearchParams(window.location.hash.split('?')[1]).get('powerTab'):null);
+    if (initialLink.page==='power'&&powerTab==='energy'){s.setPage('simulation');void import('./simulationNav.ts').then(m=>m.openSimulation('energy'));}
     else if (initialLink.page) s.setPage(initialLink.page);
     if (initialLink.hall && s.project.halls.some(h => h.id === initialLink.hall)) s.setHall(initialLink.hall);
   };
@@ -398,6 +408,8 @@ export function startCollab(): void {
     if (s.project.id !== lastProject) {
       const prev = lastProject;
       lastProject = s.project.id;
+      lockEpoch.set(prev, (lockEpoch.get(prev) ?? 0) + 1);
+      lockEpoch.set(lastProject, (lockEpoch.get(lastProject) ?? 0) + 1);
       const token = session.lockTokens[prev];
       if (token && s.serverOnline) void collabApi.releaseLock(prev, token).catch(() => undefined);
       setLockToken(prev, null);

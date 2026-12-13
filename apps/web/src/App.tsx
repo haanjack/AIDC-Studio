@@ -29,7 +29,7 @@ import { AssistantButton, AssistantDrawer } from './ui/AssistantDrawer.tsx';
 // T8: UI i18n (namespace 'shell') + collaboration topbar (lock badge · versions · copy link)
 import { applyDocumentLanguage, useT } from './i18n/index.ts';
 import { CollabBadge, CollabMenuItems, CollabOverlays, ReadOnlyBanner, ReadOnlyFieldset, useReadOnly } from './ui/Collab.tsx';
-import { parseDeepLink } from './app/collab.ts';
+import { parseDeepLink, startCollab } from './app/collab.ts';
 import { HallDialogs, HallTabs } from './ui/HallMenu.tsx';
 // v2-2 project management: project dropdown (<New…> · [Delete] · Recently deleted…) + dialogs
 import { ProjectDialogs, ProjectMenuItems, ProjectTopbar, useProjectDialog } from './ui/ProjectMenu.tsx';
@@ -206,6 +206,8 @@ export function App() {
 
   useEffect(() => {
     const link = parseDeepLink();
+    // the collab hooks (secret prompt, read-only guard, save-conflict handler) must exist before init() fires its first API calls
+    startCollab();
     void s.init(link.projectId, link.invalidProjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

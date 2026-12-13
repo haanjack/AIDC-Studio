@@ -22,6 +22,8 @@ export interface HallThermalStash {
   status: string;
   inputKey?: string | null;
   completed?: unknown;
+  /** thermal options captured with the result so a restored result matches its input key */
+  options?: unknown;
 }
 
 export const hallThermalRestore = new WeakMap<Project, HallThermalStash>();
@@ -34,9 +36,11 @@ export function withHallThermal<T extends ThermalLike<{ id: string; options: { h
     const ids = new Set(th.scenarios.map((sc) => sc.id));
     const scenarios = [...th.scenarios, ...back.scenarios.filter((sc) => !ids.has(sc.id))];
     const result = th.result ?? back.result;
+    const restoreOptions = !th.result && back.result && back.options !== undefined;
     return {
       ...th,
       scenarios,
+      ...(restoreOptions ? { options: back.options } as unknown as Partial<T> : {}),
       ...(th.result || !back.result
         ? {}
         : {

@@ -3,8 +3,8 @@
 // The same `runDocsJob` is the inline fallback when a module worker cannot be created (tests, old browsers).
 import JSZip from 'jszip';
 import {
-  buildDeployBundle, buildExportFiles, cableRunsCsv, cableRunsHtml, generateNosConfigs, generateTestPlan, networkDeliverableData, netStrings, renderDesignDocumentHtml, usesCableRunExport,
-  type CatalogLibrary, type DeployFile, type ExportFormat, type Locale, type NosTarget, type Project, type ProjectAnalysis,
+  buildDeployBundle, buildExportFiles, cableRunsCsv, cableRunsHtml, generateNosConfigs, generateTestPlan, networkDeliverableData, netStrings, renderDesignDocumentHtml, resolveCatalog, usesCableRunExport, withCatalog,
+  type CatalogLibrary, type CatalogIndex, type DeployFile, type ExportFormat, type Locale, type NosTarget, type Project, type ProjectAnalysis,
 } from '@aidc/core';
 
 export type DocsJob =
@@ -35,16 +35,23 @@ export type DocsJobResult =
 export type DocsWorkerRequest = DocsJobInput & { id: number };
 export type DocsWorkerResponse = ({ id: number } & DocsJobResult) | { id: number; type: 'error'; message: string };
 
-type Cache = { key: string; project: Project; analysis: ProjectAnalysis | null; locale: Locale; bundle?: { files: DeployFile[]; data: ReturnType<typeof networkDeliverableData> } };
+type Cache = { key: string; project: Project; analysis: ProjectAnalysis | null; locale: Locale; catalog: CatalogIndex; bundle?: { files: DeployFile[]; data: ReturnType<typeof networkDeliverableData> } };
 let cache: Cache | null = null;
 
 /** Adopt the job's project (a new key) — returns true when the caller must activate the project's catalog. */
 export function adoptDocsInput(input: DocsJobInput): boolean {
   if (input.project && (!cache || cache.key !== input.key)) {
-    cache = { key: input.key, project: input.project, analysis: input.analysis ?? null, locale: input.locale };
+    // resolve the catalog first: a failure here leaves the previous cache intact instead of poisoning the key
+    const catalog = resolveCatalog(input.project, input.library ?? null);
+    cache = { key: input.key, project: input.project, analysis: input.analysis ?? null, locale: input.locale, catalog };
     return true;
   }
   return false;
+}
+
+/** The catalog of the most recently adopted job (null before the first job). */
+export function currentDocsCatalog(): CatalogIndex | null {
+  return cache?.catalog ?? null;
 }
 
 async function zipFiles(files: { path: string; content: string | Uint8Array }[], root?: string): Promise<Blob> {
@@ -57,6 +64,11 @@ export async function runDocsJob(input: DocsJobInput): Promise<DocsJobResult> {
   adoptDocsInput(input);
   const c = cache;
   if (!c || c.key !== input.key) throw new Error('docs job: project data missing for this key');
+  // every entry point (worker and inline fallback) runs under the job's own catalog
+  return withCatalog(c.catalog, () => runDocsJobCached(c, input));
+}
+
+async function runDocsJobCached(c: Cache, input: DocsJobInput): Promise<DocsJobResult> {
   const { project, analysis, locale } = c;
   const bundle = () => {
     if (!analysis) throw new Error('docs job: no analysis');

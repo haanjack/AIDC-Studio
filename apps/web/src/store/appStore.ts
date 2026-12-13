@@ -280,6 +280,8 @@ function activateCatalog(p: Project) {
 }
 const LIBRARY_KEY = 'aidc:catalogLibrary';
 const LIBRARY_DIRTY_KEY = 'aidc:catalogLibraryDirty';
+/** Monotonic counter ordering loadLibrary()/saveLibrary() so a stale response never overwrites a newer library. */
+let librarySeq = 0;
 /** S3: replace the cache contents in place (the object identity is shared with activateCatalog). */
 function setLibraryCache(lib: CatalogLibrary) {
   libraryCache.items = (lib.items ?? []).map((it) => ({ ...it, origin: 'library' as const }));
@@ -808,8 +810,10 @@ export const useApp = create<AppState>((set, get) => ({
     draft.updatedAt = new Date().toISOString();
     const history = opts?.history ?? true;
     activateCatalog(draft);
+    const staleHall = draft.halls.length > 0 && !draft.halls.some((hall) => hall.id === get().hallId);
     set({
       project: draft,
+      ...(staleHall ? { hallId: draft.halls[0].id } : {}),
       ...(opts?.restoredRevision ? { saveOrigin: { ...get().saveOrigin, baseRevision: opts.restoredRevision } } : {}),
       past: history ? [...get().past.slice(-HISTORY_LIMIT + 1), prev] : get().past,
       future: history ? [] : get().future,
@@ -829,7 +833,11 @@ export const useApp = create<AppState>((set, get) => ({
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
     const prev = past[past.length - 1];
     activateCatalog(prev);
-    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, prev) });
+    const thermal = withHallThermal(get().thermal, prev);
+    const restored = hallThermalRestore.get(prev);
+    // the restored result belongs to its hall: switch to it in the same set() so the thermal-cache subscriber sees matching options
+    const hallId = restored?.result && !get().thermal.result ? restored.hallId : prev.halls.some((hall) => hall.id === get().hallId) ? get().hallId : prev.halls[0]?.id;
+    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal, ...(hallId && hallId !== get().hallId ? { hallId } : {}) });
     if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
     get().runAnalysis();
     scheduleSave(get, true);
@@ -1264,7 +1272,7 @@ export const useApp = create<AppState>((set, get) => ({
     // edits saved while offline win over the server copy: push them first, then adopt what the server returns
     if (get().libraryDirty && cachedLib) {
       try {
-        const saved = await api.putCatalogLibrary({ items: cachedLib.items ?? [], cables: cachedLib.cables ?? [] });
+        const saved = await api.putCatalogLibrary({ items: cachedLib.items ?? [], cables: cachedLib.cables ?? [] }, get().project.id);
         setLibraryCache(saved);
         safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
         safeLocal(() => localStorage.removeItem(LIBRARY_DIRTY_KEY), undefined);
@@ -1274,13 +1282,17 @@ export const useApp = create<AppState>((set, get) => ({
         get().notify(tUi('shell.toast.librarySynced', { n: (saved.items ?? []).length }), 'ok');
         return;
       } catch (e) {
-        get().notify(tUi('shell.toast.librarySyncFailed', { msg: (e as Error).message }), 'error');
+        // a rejected PUT (423 locked / 400 invalid) is not an offline state: stop here and keep the local edits for a retry
+        if (isConnectionError(e)) get().notify(tUi('shell.toast.librarySyncFailed', { msg: (e as Error).message }), 'error');
+        else get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
         return; // keep the dirty cache; never let the server copy overwrite it
       }
     }
     try {
+      const seq = ++librarySeq;
       const prevSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
       const lib = await api.getCatalogLibrary();
+      if (seq !== librarySeq) return; // a newer load/save superseded this response
       setLibraryCache(lib);
       const nextSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
       safeLocal(() => localStorage.setItem(LIBRARY_KEY, nextSerialized), undefined);
@@ -1297,16 +1309,25 @@ export const useApp = create<AppState>((set, get) => ({
   async saveLibrary(lib) {
     // polish v2 2차 (QA collab #7): the library is server-global — blocked while another holder has the current project's lock
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return false;
+    const seq = ++librarySeq;
     let saved: CatalogLibrary = lib;
-    let dirty = !get().serverOnline;
+    let dirty = false;
     if (get().serverOnline) {
       try {
         saved = await api.putCatalogLibrary({ items: lib.items ?? [], cables: lib.cables ?? [] }, get().project.id);
       } catch (e) {
+        // only a lost connection keeps the edit as an offline-dirty cache; a server rejection (423 / 400) must not overwrite the library
+        if (!isConnectionError(e) && get().serverOnline) {
+          get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
+          return false;
+        }
         dirty = true;
         get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
       }
+    } else {
+      dirty = true;
     }
+    if (seq !== librarySeq) return !dirty;
     setLibraryCache(saved);
     safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
     if (dirty) safeLocal(() => localStorage.setItem(LIBRARY_DIRTY_KEY, '1'), undefined);
@@ -1389,18 +1410,20 @@ export const useApp = create<AppState>((set, get) => ({
     if (!ok) return false;
     const th = get().thermal;
     const resultGone = th0.result?.options.hallId === id;
+    const completedResult = resultGone && th0.status === 'done';
     // backlog T3 (7): the removed hall's thermal result / scenarios travel with the undo snapshot instead of being lost
     const before = get().past[get().past.length - 1];
     if (before) {
       hallThermalRestore.set(before, {
         hallId: id,
         scenarios: th0.scenarios.filter((sc) => sc.options.hallId === id),
-        result: resultGone ? th0.result : null,
-        metrics: resultGone ? th0.metrics : null,
-        history: resultGone ? th0.history : [],
-        status: resultGone ? th0.status : 'idle',
-        inputKey: resultGone ? th0.inputKey : null,
-        completed: resultGone ? th0.completed : null,
+        result: completedResult ? th0.result : null,
+        metrics: completedResult ? th0.metrics : null,
+        history: completedResult ? th0.history : [],
+        status: completedResult ? th0.status : 'idle',
+        inputKey: completedResult ? th0.inputKey : null,
+        completed: completedResult ? th0.completed : null,
+        options: completedResult ? th0.options : undefined,
       });
     }
     hallThermalDrop.set(get().project, id);
@@ -1508,7 +1531,8 @@ export const useApp = create<AppState>((set, get) => ({
         list = get().projects.filter((p) => p.id !== id);
       }
       set({ projects: list });
-      if (isCurrent) {
+      // re-check after the awaits: the user may have switched to another project while the deletion was in flight
+      if (get().project.id === id) {
         clearTimeout(saveTimer);
         set({ dirty: false });
         const next = pickFallbackProject(list, id);
