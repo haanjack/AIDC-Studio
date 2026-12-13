@@ -1,6 +1,6 @@
 // Project storage settings (GET/PUT /api/settings/data-dir): the stored override, its precedence below
 // AIDC_DATA_DIR, validation, and the loopback/secret write gate.
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -63,6 +63,30 @@ describe('PUT /api/settings/data-dir', () => {
     // a path blocked by an existing regular file cannot become the project store
     await writeFile(join(dir, 'blocker'), 'x');
     expect((await app.inject({ method: 'PUT', url: '/api/settings/data-dir', payload: { dataDir: join(dir, 'blocker', 'projects') } })).statusCode).toBe(400);
+  });
+
+  // as root the permission of a folder does not apply
+  it.skipIf(process.getuid?.() === 0)('rejects a folder that exists but cannot be written to — the store would only have failed after the restart', async () => {
+    const locked = join(dir, 'locked');
+    await mkdir(locked);
+    await chmod(locked, 0o500); // can be read and entered, not written
+    try {
+      const res = await app.inject({ method: 'PUT', url: '/api/settings/data-dir', payload: { dataDir: locked } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatch(/cannot write/);
+      // the setting was not stored, and the folder was left as it was
+      expect(readDataDirOverride(overrideFile)).not.toBe(locked);
+      expect(await readdir(locked)).toEqual([]);
+    } finally { await chmod(locked, 0o700); }
+  });
+
+  it('accepts a folder the server can write to, and leaves nothing behind in it', async () => {
+    const open = join(dir, 'open-projects');
+    await mkdir(open);
+    const res = await app.inject({ method: 'PUT', url: '/api/settings/data-dir', payload: { dataDir: open } });
+    expect(res.statusCode).toBe(200);
+    expect(readDataDirOverride(overrideFile)).toBe(open);
+    expect(await readdir(open)).toEqual([]);
   });
 
   it('null removes the override (reset to the deployment default)', async () => {

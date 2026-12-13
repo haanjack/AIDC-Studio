@@ -16,8 +16,9 @@
 // shared secret (AIDC_SHARED_SECRET, locks.ts) may change it — a remote client must never be able to
 // repoint the project store of a server it can only reach over the network.
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import type { Dirent } from 'node:fs';
-import { mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { DEFAULT_DATA_DIR, readDataDirOverride } from './paths.ts';
@@ -107,10 +108,19 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
       // absolute local path only (must match paths.ts isAbsolute on this OS and never target UNC shares)
       if (!isAbsolute(next) || /^[\\/]{2}/.test(next) || next.includes('\0')) return reply.code(400).send({ error: 'dataDir must be a local absolute path' });
       try {
-        await mkdir(next, { recursive: true }); // validates that the server can actually create / write the folder
+        await mkdir(next, { recursive: true }); // validates that the server can create the folder
       } catch (e) {
         return reply.code(400).send({ error: `cannot create the folder: ${e instanceof Error ? e.message : String(e)}` });
       }
+      // … and write a project file into it. mkdir succeeds for a folder that exists whatever its permissions: a folder the
+      // server cannot write to was accepted here, and every save failed — after the restart that activated the setting.
+      const probe = join(next, `.aidc-studio-write-test-${randomUUID()}`);
+      try {
+        await writeFile(probe, '');
+      } catch (e) {
+        return reply.code(400).send({ error: `cannot write to the folder: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      await rm(probe, { force: true }).catch(() => undefined);
       await mkdir(dirname(overrideFile), { recursive: true });
       await writeFileAtomically(overrideFile, JSON.stringify({ dataDir: next, updatedAt: new Date().toISOString() }, null, 2), 0o600);
       // the env keeps precedence while it is set — the desktop shell unsets its fallback at restart; container
