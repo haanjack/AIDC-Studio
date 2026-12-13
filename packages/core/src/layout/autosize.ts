@@ -292,13 +292,15 @@ const count = (project: Project, hallId: string, cats: string[]) => project.equi
 /** Grids tried after the chosen one when the generated hall still has a run beyond reach (each try is one full generation). */
 export const REACH_GRID_RETRIES = 3;
 
-/** Cable runs of this hall the network analysis could not reach (either end in the hall). */
+/**
+ * Cable runs of this hall the network analysis could not reach (either end in the hall), as their display labels.
+ * A run belongs to the hall through the equipment it connects — by id, not by reading the tags out of the label: a duplicated
+ * hall carries the tags of its source, and a run of the twin was counted for the source too.
+ */
 export function hallUnreachableRuns(project: Project, a: ProjectAnalysis, hallId: string): string[] {
-  const tags = new Set(project.equipment.filter((e) => e.hallId === hallId).map((e) => e.tag));
-  return (a.network.unreachableRuns ?? []).filter((u) => {
-    const m = /^(.*)→(.*) [\d.]+ m @/.exec(u);
-    return !!m && (tags.has(m[1]) || tags.has(m[2]));
-  });
+  const tag = new Map(project.equipment.map((e) => [e.id, { tag: e.tag, hallId: e.hallId }]));
+  return (a.network.cableRuns ?? []).filter((r) => r.unreachable === true && (tag.get(r.fromId)?.hallId === hallId || tag.get(r.toId)?.hallId === hallId))
+    .map((r) => `${tag.get(r.fromId)?.tag ?? r.fromId}→${tag.get(r.toId)?.tag ?? r.toId} ${r.lengthM} m @${r.speedGbps}G`);
 }
 
 export interface AccessPlacementImpact {
