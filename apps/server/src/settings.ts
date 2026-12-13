@@ -43,7 +43,8 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
       return reply.code(403).send({ error: 'folder browsing is loopback-only: set AIDC_SHARED_SECRET on the server to allow it remotely' });
     }
     const asked = typeof req.query.path === 'string' && req.query.path.trim() ? req.query.path.trim() : homedir();
-    if (!isAbsolute(asked) || /^(\\\\|\/\/)/.test(asked) || asked.includes('\0')) return reply.code(400).send({ error: 'path must be a local absolute path' });
+    if (asked.length > 4096) return reply.code(400).send({ error: 'path is too long (max 4096 chars)' });
+    if (!isAbsolute(asked) || /^[\\/]{2}/.test(asked) || asked.includes('\0')) return reply.code(400).send({ error: 'path must be a local absolute path' });
     let entries: Dirent[] = [];
     try {
       entries = await readdir(asked, { withFileTypes: true });
@@ -53,13 +54,19 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
       if (code === 'ENOENT') return reply.code(400).send({ error: 'folder does not exist' });
       return reply.code(400).send({ error: `cannot open the folder: ${code ?? (e instanceof Error ? e.message : String(e))}` });
     }
+    const MAX_BROWSE_DIRS = 2000;
     const dirs: { name: string; path: string }[] = [];
     for (const e of entries) {
+      if (dirs.length >= MAX_BROWSE_DIRS) break;
       if (e.name.startsWith('.')) continue; // dotfiles stay private
-      try {
-        const st = await stat(join(asked, e.name));
-        if (st.isDirectory()) dirs.push({ name: e.name, path: join(asked, e.name) });
-      } catch { /* broken symlink or unreadable — skip */ }
+      if (e.isDirectory()) {
+        dirs.push({ name: e.name, path: join(asked, e.name) });
+      } else if (e.isSymbolicLink()) {
+        try {
+          const st = await stat(join(asked, e.name));
+          if (st.isDirectory()) dirs.push({ name: e.name, path: join(asked, e.name) });
+        } catch { /* broken symlink or unreadable — skip */ }
+      }
     }
     dirs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     const parent = dirname(asked);
@@ -98,7 +105,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
       if (!next) return reply.code(400).send({ error: 'dataDir must not be empty (or null to reset)' });
       if (next.length > 4096) return reply.code(400).send({ error: 'dataDir is too long (max 4096 chars)' });
       // absolute local path only (must match paths.ts isAbsolute on this OS and never target UNC shares)
-      if (!isAbsolute(next) || /^(\\\\|\/\/)/.test(next) || next.includes('\0')) return reply.code(400).send({ error: 'dataDir must be a local absolute path' });
+      if (!isAbsolute(next) || /^[\\/]{2}/.test(next) || next.includes('\0')) return reply.code(400).send({ error: 'dataDir must be a local absolute path' });
       try {
         await mkdir(next, { recursive: true }); // validates that the server can actually create / write the folder
       } catch (e) {

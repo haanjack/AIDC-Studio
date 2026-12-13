@@ -17,6 +17,7 @@ import {
   inferenceXModelName,
   resolveCatalog,
   upgradeProject,
+  validateProjectFile,
   withCatalog,
   type AnalyzeProjectOptions,
   type CatalogLibrary,
@@ -26,10 +27,10 @@ import {
   type ProjectAnalysis,
 } from '../../../packages/core/src/index.ts';
 import { buildExportZip } from './export-zip.ts';
-import { CatalogStore, catalogLibraryErrors } from './catalogStore.ts';
+import { CatalogStore, catalogLibraryErrors, projectCatalogImageErrors } from './catalogStore.ts';
 import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
-import { encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
+import { closeAllThermalJobs, encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
 import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
 import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
@@ -274,7 +275,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   // ─────────── S3: server-global catalog library (data/catalog/custom.json) ───────────
   app.get('/api/catalog/custom', async () => ({ items: library.items ?? [], cables: library.cables ?? [], file: catalogStore.file }));
 
-  app.put('/api/catalog/custom', async (req, reply) => {
+  app.put('/api/catalog/custom', { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const errors = catalogLibraryErrors(body);
     if (errors.length) return reply.code(400).send({ error: 'invalid catalog library', errors: errors.slice(0, 50) });
@@ -312,12 +313,22 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     return p ? withProjectCatalog(library, p, () => summarize(p)) : reply.code(404).send({ error: 'project not found' });
   });
 
+  const validateInputProject = (raw: unknown): { project: Project } | { error: string } => {
+    const checked = validateProjectFile(raw);
+    if ('field' in checked) return { error: `invalid project field: ${checked.field}` };
+    const extErrors = projectCatalogImageErrors(checked.project);
+    if (extErrors.length) return { error: extErrors[0] };
+    return { project: checked.project };
+  };
+
   // ─────────── analysis ───────────
   app.post('/api/analyze', async (req, reply) => {
     const body = req.body as Record<string, unknown> | undefined;
-    const project = isProjectLike(body) ? body : isProjectLike(body?.project) ? (body!.project as Project) : null;
-    if (!project) return reply.code(400).send({ error: 'body must be a Project or { project }' });
-    const out = analyze(upgradeProject(project));
+    const rawProject = isProjectLike(body) ? body : isProjectLike(body?.project) ? body!.project : null;
+    if (!rawProject) return reply.code(400).send({ error: 'body must be a Project or { project }' });
+    const checked = validateInputProject(rawProject);
+    if ('error' in checked) return reply.code(400).send({ error: checked.error });
+    const out = analyze(checked.project);
     return out.ok ? out.analysis : reply.code(out.status).send({ error: out.message });
   });
 
@@ -336,11 +347,12 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   app.post<{ Params: { format: string } }>('/api/export/:format', async (req, reply) => {
     const body = req.body as Record<string, unknown> | undefined;
-    const project = isProjectLike(body?.project) ? (body!.project as Project) : isProjectLike(body) ? body : null;
-    if (!project) return reply.code(400).send({ error: 'body must be { project } or a Project' });
-    const upgraded = upgradeProject(project);
+    const rawProject = isProjectLike(body?.project) ? body!.project : isProjectLike(body) ? body : null;
+    if (!rawProject) return reply.code(400).send({ error: 'body must be { project } or a Project' });
+    const checked = validateInputProject(rawProject);
+    if ('error' in checked) return reply.code(400).send({ error: checked.error });
     // Always compute analysis server-side rather than trusting unvalidated client analysis blobs in generated scripts.
-    return exportHandler(upgraded, null, req.params.format, reply);
+    return exportHandler(checked.project, null, req.params.format, reply);
   });
 
   app.get<{ Params: { id: string; format: string } }>('/api/projects/:id/export/:format', async (req, reply) => {
@@ -351,9 +363,12 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   // ─────────── thermal ───────────
+  app.addHook('onClose', async () => { await closeAllThermalJobs(); });
   app.post('/api/thermal', async (req, reply) => {
     const body = (req.body ?? {}) as { project?: unknown; options?: unknown; timeoutMs?: unknown };
     if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'body must be { project, options }' });
+    const checked = validateInputProject(body.project);
+    if ('error' in checked) return reply.code(400).send({ error: checked.error });
     if (body.options !== undefined && (typeof body.options !== 'object' || body.options === null || Array.isArray(body.options))) {
       return reply.code(400).send({ error: 'options must be a plain object' });
     }
@@ -367,13 +382,13 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (rawOpts.maxSteps !== undefined && (typeof rawOpts.maxSteps !== 'number' || !Number.isFinite(rawOpts.maxSteps) || rawOpts.maxSteps < 1 || rawOpts.maxSteps > 5000)) {
       return reply.code(400).send({ error: 'options.maxSteps must be between 1 and 5000' });
     }
-    const options = { hallId: body.project.halls[0]?.id, ...rawOpts };
+    const options = { hallId: checked.project.halls[0]?.id, ...rawOpts };
     const controller = new AbortController();
     const onClose = () => { if (!reply.raw.writableEnded) controller.abort(); };
     reply.raw.once('close', onClose);
     try {
       // the worker thread activates resolveCatalog(project, library) itself (thermal-worker.ts)
-      const result = await runThermalJob(body.project, options, body.timeoutMs ?? 10 * 60_000, cfg.thermalModule, library, controller.signal);
+      const result = await runThermalJob(checked.project, options, body.timeoutMs ?? 10 * 60_000, cfg.thermalModule, library, controller.signal);
       return encodeThermalResult(result);
     } catch (e) {
       if (e instanceof ThermalNotReadyError) return reply.code(501).send({ error: e.message });

@@ -31,13 +31,16 @@ export function catalogItemErrors(v: unknown, path = 'item'): string[] {
   if (typeof it.model !== 'string') errs.push(`${path}.model: required`);
   if (typeof it.description !== 'string') errs.push(`${path}.description: required (may be empty)`);
   const d = it.dims;
-  if (!d || !isNum(d.w) || !isNum(d.d) || !isNum(d.h) || d.w <= 0 || d.d <= 0 || d.h <= 0) errs.push(`${path}.dims: w/d/h must be positive numbers`);
+  if (!d || !isNum(d.w) || !isNum(d.d) || !isNum(d.h) || d.w <= 0 || d.d <= 0 || d.h <= 0 || d.w > 100 || d.d > 100 || d.h > 100) errs.push(`${path}.dims: w/d/h must be positive numbers ≤ 100`);
   if (!isNum(it.weightKg) || it.weightKg < 0) errs.push(`${path}.weightKg: must be ≥ 0`);
   const c = it.clearance;
   if (!c || !isNum(c.front) || !isNum(c.rear) || !isNum(c.sides)) errs.push(`${path}.clearance: front/rear/sides required`);
   const cost = it.cost;
   if (!cost || !isNum(cost.capexUSD) || !isNum(cost.installHours) || !isNum(cost.leadTimeWeeks)) errs.push(`${path}.cost: capexUSD/installHours/leadTimeWeeks required`);
   if (typeof it.source !== 'string' || !isSource(it.source)) errs.push(`${path}.source: must be one of ${[...SOURCES].join(', ')}`);
+  if (it.asset?.color != null && (typeof it.asset.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(it.asset.color))) {
+    errs.push(`${path}.asset.color: expected #RRGGBB`);
+  }
   if (it.power) {
     const p = it.power;
     if (!isNum(p.nameplateKW) || !isNum(p.typicalKW) || !isNum(p.idleKW) || !isNum(p.peakKW) || !isNum(p.feeds) || !isNum(p.voltageV)) errs.push(`${path}.power: nameplateKW/typicalKW/idleKW/peakKW/feeds/voltageV required`);
@@ -50,9 +53,11 @@ export function catalogItemErrors(v: unknown, path = 'item'): string[] {
   }
   if (it.compute) {
     const x = it.compute;
-    if (!isNum(x.gpus) || !isNum(x.cpus) || !isNum(x.scaleOutPortsPerGpu) || !isNum(x.scaleOutPortGbps) || !isNum(x.gpuMemoryGB) || !isNum(x.gpuFlopsPeak))
-      errs.push(`${path}.compute: gpus/cpus/scaleOutPortsPerGpu/scaleOutPortGbps/gpuMemoryGB/gpuFlopsPeak required`);
-    if (!x.scaleUp || typeof x.scaleUp.kind !== 'string' || !isNum(x.scaleUp.domainSize) || !isNum(x.scaleUp.gbpsPerGpu))
+    if (!isNum(x.gpus) || x.gpus < 0 || x.gpus > 10_000 || !isNum(x.cpus) || x.cpus < 0 || x.cpus > 10_000 || !isNum(x.scaleOutPortsPerGpu) || x.scaleOutPortsPerGpu < 0 || x.scaleOutPortsPerGpu > 256 || !isNum(x.scaleOutPortGbps) || x.scaleOutPortGbps < 0 || x.scaleOutPortGbps > 100_000 || !isNum(x.gpuMemoryGB) || x.gpuMemoryGB < 0 || x.gpuMemoryGB > 1_000_000 || !isNum(x.gpuFlopsPeak) || x.gpuFlopsPeak < 0)
+      errs.push(`${path}.compute: valid non-negative gpus/cpus/scaleOutPortsPerGpu/scaleOutPortGbps/gpuMemoryGB/gpuFlopsPeak required`);
+    if (x.nodesPerRack != null && (!isNum(x.nodesPerRack) || x.nodesPerRack < 1 || x.nodesPerRack > 1024))
+      errs.push(`${path}.compute.nodesPerRack: expected 1..1024`);
+    if (!x.scaleUp || typeof x.scaleUp.kind !== 'string' || !isNum(x.scaleUp.domainSize) || x.scaleUp.domainSize < 0 || x.scaleUp.domainSize > 100_000 || !isNum(x.scaleUp.gbpsPerGpu) || x.scaleUp.gbpsPerGpu < 0 || x.scaleUp.gbpsPerGpu > 1_000_000)
       errs.push(`${path}.compute.scaleUp: kind/domainSize/gbpsPerGpu required`);
   }
   if (it.image != null) errs.push(...catalogImageErrors(it.image, `${path}.image`));
@@ -71,7 +76,7 @@ export function catalogItemErrors(v: unknown, path = 'item'): string[] {
   }
   if (it.switch) {
     const s = it.switch;
-    if (typeof s.fabric !== 'string' || !isNum(s.ports) || !isNum(s.portGbps) || !isNum(s.rackUnits) || typeof s.role !== 'string') errs.push(`${path}.switch: fabric/ports/portGbps/rackUnits/role required`);
+    if (typeof s.fabric !== 'string' || !isNum(s.ports) || s.ports <= 0 || s.ports > 10_000 || !isNum(s.portGbps) || s.portGbps <= 0 || s.portGbps > 100_000 || !isNum(s.rackUnits) || s.rackUnits <= 0 || s.rackUnits > 100 || typeof s.role !== 'string') errs.push(`${path}.switch: valid fabric/ports/portGbps/rackUnits/role required`);
   }
   return errs;
 }
@@ -95,12 +100,36 @@ export function catalogImageErrors(image: unknown, path = 'image'): string[] {
   return errs;
 }
 
-/** Image errors of every `project.catalogExtensions[]` item (the project save path; other extension fields stay unvalidated). */
+const MAX_LIBRARY_ITEMS = 2000;
+const MAX_LIBRARY_CABLES = 500;
+
+/** Image and critical numeric-field errors of `project.catalogExtensions[]` on project save/compute paths. */
 export function projectCatalogImageErrors(project: { catalogExtensions?: unknown }): string[] {
   const ext = project.catalogExtensions;
   if (ext == null) return [];
   if (!Array.isArray(ext)) return ['catalogExtensions: must be an array'];
-  return ext.flatMap((it, i) => (it && typeof it === 'object' && (it as { image?: unknown }).image != null ? catalogImageErrors((it as { image: unknown }).image, `catalogExtensions[${i}].image`) : []));
+  if (ext.length > MAX_LIBRARY_ITEMS) return [`catalogExtensions: at most ${MAX_LIBRARY_ITEMS} items allowed`];
+  const errs: string[] = [];
+  ext.forEach((raw, i) => {
+    if (!raw || typeof raw !== 'object') {
+      errs.push(`catalogExtensions[${i}]: not an object`);
+      return;
+    }
+    const it = raw as Partial<CatalogItem>;
+    if (it.image != null) errs.push(...catalogImageErrors(it.image, `catalogExtensions[${i}].image`));
+    if (it.compute && typeof it.compute === 'object') {
+      const x = it.compute;
+      if (x.gpus != null && (!isNum(x.gpus) || x.gpus < 0 || x.gpus > 10_000)) errs.push(`catalogExtensions[${i}].compute.gpus: expected 0..10000`);
+      if (x.nodesPerRack != null && (!isNum(x.nodesPerRack) || x.nodesPerRack < 1 || x.nodesPerRack > 1024)) errs.push(`catalogExtensions[${i}].compute.nodesPerRack: expected 1..1024`);
+      if (x.scaleOutPortGbps != null && (!isNum(x.scaleOutPortGbps) || x.scaleOutPortGbps < 0 || x.scaleOutPortGbps > 100_000)) errs.push(`catalogExtensions[${i}].compute.scaleOutPortGbps: expected 0..100000`);
+    }
+    if (it.switch && typeof it.switch === 'object') {
+      const s = it.switch;
+      if (s.ports != null && (!isNum(s.ports) || s.ports <= 0 || s.ports > 10_000)) errs.push(`catalogExtensions[${i}].switch.ports: expected 1..10000`);
+      if (s.portGbps != null && (!isNum(s.portGbps) || s.portGbps <= 0 || s.portGbps > 100_000)) errs.push(`catalogExtensions[${i}].switch.portGbps: expected 1..100000`);
+    }
+  });
+  return errs;
 }
 
 export function cableTypeErrors(v: unknown, path = 'cable'): string[] {
@@ -128,6 +157,7 @@ export function catalogLibraryErrors(v: unknown): string[] {
   const errs: string[] = [];
   if (lib.items != null) {
     if (!Array.isArray(lib.items)) errs.push('items must be an array');
+    else if (lib.items.length > MAX_LIBRARY_ITEMS) errs.push(`items: at most ${MAX_LIBRARY_ITEMS} items allowed`);
     else {
       const seen = new Set<string>();
       lib.items.forEach((it, i) => {
@@ -142,6 +172,7 @@ export function catalogLibraryErrors(v: unknown): string[] {
   }
   if (lib.cables != null) {
     if (!Array.isArray(lib.cables)) errs.push('cables must be an array');
+    else if (lib.cables.length > MAX_LIBRARY_CABLES) errs.push(`cables: at most ${MAX_LIBRARY_CABLES} cables allowed`);
     else {
       const seen = new Set<string>();
       lib.cables.forEach((c, i) => {

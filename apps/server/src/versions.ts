@@ -181,17 +181,25 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     await writeFileAtomically(snapshot, json);
     index.push(version);
     const pruned: StoredVersion[] = [];
-    // Cap conflict copies separately so unauthenticated/concurrent conflict copies cannot evict regular history.
-    if (opts.kind === 'conflict-copy') {
-      let conflictCount = index.filter((v) => v.kind === 'conflict-copy').length;
-      while (conflictCount > MAX_CONFLICT_COPIES) {
-        const oldestConflict = index.findIndex((v) => v.kind === 'conflict-copy');
-        if (oldestConflict < 0) break;
-        pruned.push(...index.splice(oldestConflict, 1));
-        conflictCount--;
-      }
+    // Keep conflict-copy and regular retention budgets separate so conflict copies never evict regular history.
+    let conflictCount = 0;
+    let regularCount = 0;
+    for (const v of index) {
+      if (v.kind === 'conflict-copy') conflictCount++;
+      else regularCount++;
     }
-    if (index.length > VERSION_RETENTION) pruned.push(...index.splice(0, index.length - VERSION_RETENTION));
+    while (conflictCount > MAX_CONFLICT_COPIES) {
+      const oldestConflict = index.findIndex((v) => v.kind === 'conflict-copy');
+      if (oldestConflict < 0) break;
+      pruned.push(...index.splice(oldestConflict, 1));
+      conflictCount--;
+    }
+    while (regularCount > VERSION_RETENTION) {
+      const oldestRegular = index.findIndex((v) => v.kind !== 'conflict-copy');
+      if (oldestRegular < 0) break;
+      pruned.push(...index.splice(oldestRegular, 1));
+      regularCount--;
+    }
     if (recoveredCorrupt) {
       await rename(join(dir, 'index.json'), join(dir, `index.corrupt.${Date.now()}.json`)).catch(() => undefined);
     }

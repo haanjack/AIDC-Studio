@@ -233,46 +233,37 @@ export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext
     const holder = cleanDisplayName(body.holder);
     const clientId = typeof body.clientId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.clientId) ? body.clientId : null;
     if (!clientId) return reply.code(400).send({ error: 'clientId (8–80 url-safe chars) is required' });
-    if (!(await ctx.store.exists(id))) return reply.code(404).send({ error: 'project not found' });
     const token = typeof body.token === 'string' ? body.token : undefined;
-    const cur = locks.active(id);
-    if (!cur) {
-      if (locks.count() >= MAX_ACTIVE_LOCKS) return reply.code(503).send({ error: 'too many active project locks' });
-      const rec = locks.grant(id, holder, clientId);
-      return { lock: publicLock(rec), token: rec.token };
-    }
-    if ((token && token === cur.token) || cur.clientId === clientId) {
-      const rec = locks.refresh(cur, holder);
-      return { lock: publicLock(rec), token: rec.token };
-    }
-    if (body.force === true) {
-      const unlock = await acquireMutex(`project:${id}`);
-      try {
-        const active = locks.active(id);
-        if (!active) {
-          const rec = locks.grant(id, holder, clientId);
-          return { lock: publicLock(rec), token: rec.token };
-        }
-        if ((token && token === active.token) || active.clientId === clientId) {
-          const rec = locks.refresh(active, holder);
-          return { lock: publicLock(rec), token: rec.token };
-        }
+    const unlock = await acquireMutex(`project:${id}`);
+    try {
+      if (!(await ctx.store.exists(id))) return reply.code(404).send({ error: 'project not found' });
+      const cur = locks.active(id);
+      if (!cur) {
+        if (locks.count() >= MAX_ACTIVE_LOCKS) return reply.code(503).send({ error: 'too many active project locks' });
+        const rec = locks.grant(id, holder, clientId);
+        return { lock: publicLock(rec), token: rec.token };
+      }
+      if ((token && token === cur.token) || cur.clientId === clientId) {
+        const rec = locks.refresh(cur, holder);
+        return { lock: publicLock(rec), token: rec.token };
+      }
+      if (body.force === true) {
         let head: Awaited<ReturnType<typeof ctx.store.get>> = null;
         try {
           head = await ctx.store.get(id);
         } catch (err) {
           app.log.warn({ err, projectId: id }, 'skipping pre-force-release snapshot for unreadable project');
         }
-        if (head) await recordVersion(ctx, head, { kind: 'pre-force-release', savedBy: holder, note: `before force release by ${holder} (lock held by ${active.holder})` });
-        const previousHolder = active.holder;
+        if (head) await recordVersion(ctx, head, { kind: 'pre-force-release', savedBy: holder, note: `before force release by ${holder} (lock held by ${cur.holder})` });
+        const previousHolder = cur.holder;
         const rec = locks.grant(id, holder, clientId);
         app.log.info({ projectId: id, previousHolder, holder }, 'project lock force-released');
         return { lock: publicLock(rec), token: rec.token, forced: true, previousHolder };
-      } finally {
-        unlock();
       }
+      return reply.code(423).send({ error: `project is being edited by ${cur.holder}`, lock: publicLock(cur) });
+    } finally {
+      unlock();
     }
-    return reply.code(423).send({ error: `project is being edited by ${cur.holder}`, lock: publicLock(cur) });
   });
 
   const release = (id: string, token: string | undefined) => {

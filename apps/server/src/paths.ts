@@ -18,7 +18,7 @@ export const DATA_DIR_OVERRIDE_FILE = join(SETTINGS_DIR, 'data-dir.json');
 export function readDataDirOverride(file: string = DATA_DIR_OVERRIDE_FILE): string | undefined {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as { dataDir?: unknown };
-    if (typeof raw?.dataDir === 'string' && isAbsolute(raw.dataDir) && !/^(\\\\|\/\/)/.test(raw.dataDir) && !raw.dataDir.includes('\0') && raw.dataDir.length <= 4096) return raw.dataDir;
+    if (typeof raw?.dataDir === 'string' && isAbsolute(raw.dataDir) && !/^[\\/]{2}/.test(raw.dataDir) && !raw.dataDir.includes('\0') && raw.dataDir.length <= 4096) return raw.dataDir;
   } catch { /* absent or invalid — fall through to the default */ }
   return undefined;
 }

@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { operationsInventory, resolveCatalog, simulateOperations, validateObservations, validateObservationHistory, withCatalog, type ObservationHistory, type OperationsInventory, type OperationsRun, type OperationsResult, type OperationsScenario, type Project, type ProjectAnalysis, type StoredObservation } from '../../../packages/core/src/index.ts';
+import { operationsInventory, resolveCatalog, simulateOperations, validateObservations, validateObservationHistory, validateProjectFile, withCatalog, type ObservationHistory, type OperationsInventory, type OperationsRun, type OperationsResult, type OperationsScenario, type Project, type ProjectAnalysis, type StoredObservation } from '../../../packages/core/src/index.ts';
+import { projectCatalogImageErrors } from './catalogStore.ts';
 import { isProjectLike, isValidId } from './storage.ts';
 import { headerString, lockManagerFor } from './locks.ts';
 import type { RouteContext } from './app.ts';
@@ -18,6 +19,9 @@ export type StoredOperationsRun=OperationsRun;
 const MAX_RUNS_PER_PROJECT = 100;
 const MAX_OBSERVATIONS_PER_PROJECT = 50_000;
 const MAX_UNREFERENCED_REVISIONS_PER_PROJECT = 20;
+const MAX_GLOBAL_RUNS = 1_000;
+const MAX_GLOBAL_OBSERVATIONS = 250_000;
+const MAX_GLOBAL_UNREFERENCED_REVISIONS = 200;
 
 export class OperationsStore {
  constructor(private db:DatabaseSync) {
@@ -58,6 +62,16 @@ export class OperationsStore {
    const delAsset=this.db.prepare('DELETE FROM assets WHERE project_id=? AND revision_hash=?');
    const delRev=this.db.prepare('DELETE FROM design_revisions WHERE project_id=? AND hash=?');
    for(const r of staleRevs){delRel.run(projectId,r.hash);delAsset.run(projectId,r.hash);delRev.run(projectId,r.hash);}
+  }
+  // Global database caps prevent unbounded SQLite growth across synthetic projectId values.
+  this.db.prepare(`DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY created_at DESC,id DESC LIMIT -1 OFFSET ?)`).run(MAX_GLOBAL_RUNS);
+  this.db.prepare(`DELETE FROM observations WHERE rowid IN (SELECT rowid FROM observations ORDER BY observed_at DESC,received_at DESC,event_id DESC LIMIT -1 OFFSET ?)`).run(MAX_GLOBAL_OBSERVATIONS);
+  const globalStale=this.db.prepare(`SELECT project_id,hash FROM design_revisions d WHERE NOT EXISTS(SELECT 1 FROM runs r WHERE r.project_id=d.project_id AND r.revision_hash=d.hash) AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.project_id=d.project_id AND o.revision_hash=d.hash) ORDER BY created_at DESC LIMIT -1 OFFSET ?`).all(MAX_GLOBAL_UNREFERENCED_REVISIONS) as {project_id:string;hash:string}[];
+  if(globalStale.length){
+   const delRel=this.db.prepare('DELETE FROM relationships WHERE project_id=? AND revision_hash=?');
+   const delAsset=this.db.prepare('DELETE FROM assets WHERE project_id=? AND revision_hash=?');
+   const delRev=this.db.prepare('DELETE FROM design_revisions WHERE project_id=? AND hash=?');
+   for(const r of globalStale){delRel.run(r.project_id,r.hash);delAsset.run(r.project_id,r.hash);delRev.run(r.project_id,r.hash);}
   }
  }
  run(p:Project,a:ProjectAnalysis,scenario:OperationsScenario):StoredOperationsRun {
@@ -112,7 +126,7 @@ export async function registerOperationsRoutes(app:FastifyInstance,ctx:RouteCont
  app.addHook('onClose',async()=>{if(pending)await pending.then(s=>s.close(),()=>undefined);});
  const idOf=(req:{params:unknown})=>(req.params as {projectId:string}).projectId;
  app.addHook('preHandler',async(req,reply)=>{if(req.url.startsWith('/api/operations/')){const id=idOf(req);if(!id||!isValidId(id))return reply.code(400).send({error:'operations-project-id'});}});
- const analyze=(value:unknown,projectId:string)=>{if(!isProjectLike(value)||value.id!==projectId)throw new Error('operations-project');const a=ctx.analyze(value);if(!a.ok)throw new Error(a.message);return {project:value,analysis:a.analysis};};
+ const analyze=(value:unknown,projectId:string)=>{if(!isProjectLike(value)||value.id!==projectId)throw new Error('operations-project');const checked=validateProjectFile(value);if('field' in checked)throw new Error(`operations-project:${checked.field}`);const imgErrs=projectCatalogImageErrors(checked.project);if(imgErrs.length)throw new Error(imgErrs[0]);const a=ctx.analyze(checked.project);if(!a.ok)throw new Error(a.message);return {project:checked.project,analysis:a.analysis};};
  const failure=(reply:{code:(s:number)=>{send:(v:unknown)=>unknown}},e:unknown)=>{const error=e instanceof Error?e.message:String(e);return reply.code(error.includes('node:sqlite')||error.includes('No such built-in')?503:error==='operations-observation-id-conflict'?409:400).send({error});};
  const locks=lockManagerFor(app);
  app.post('/api/operations/:projectId/runs',{bodyLimit:8*1024*1024},async(req,reply)=>{

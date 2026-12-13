@@ -11,6 +11,14 @@ const MIN_THERMAL_TIMEOUT_MS = 1_000;
 const MAX_THERMAL_TIMEOUT_MS = 10 * 60_000;
 const MAX_CONCURRENT_THERMAL_JOBS = 2;
 let activeThermalJobs = 0;
+const activeThermalWorkers = new Set<Worker>();
+
+/** Terminate all in-flight thermal workers (invoked during Fastify server shutdown). */
+export async function closeAllThermalJobs(): Promise<void> {
+  const workers = [...activeThermalWorkers];
+  activeThermalWorkers.clear();
+  await Promise.allSettled(workers.map((w) => w.terminate()));
+}
 
 /** Run the thermal solver in a worker thread (tsx loader flags are inherited through execArgv). */
 export function runThermalJob(
@@ -37,6 +45,7 @@ export function runThermalJob(
         workerData: { project, options, modulePath, library: library ?? null },
         execArgv: process.execArgv,
       });
+      activeThermalWorkers.add(worker);
     } catch (e) {
       activeThermalJobs--;
       reject(e);
@@ -47,6 +56,7 @@ export function runThermalJob(
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
+      activeThermalWorkers.delete(worker);
       activeThermalJobs = Math.max(0, activeThermalJobs - 1);
       void worker.terminate();
       return true;
