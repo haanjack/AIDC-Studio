@@ -57,14 +57,21 @@ export interface AssistantPrompt {
 const CONTROL_TOKENS = [
   '<bos>', '<eos>', '<start_of_turn>', '<end_of_turn>', '<|turn>', '<turn|>', '<|think|>', '<|channel>', '<channel|>', '<|tool_call>', '<tool_call|>',
   '<|im_start|>', '<|im_end|>', '<|endoftext|>', '<|begin_of_text|>', '<|eot_id|>', '<|start_header_id|>', '<|end_header_id|>',
+  // reasoning models and instruction templates that spell their markers another way
+  '<think>', '</think>', '<|thinking>', '<|thinking|>', '<|tool_calls|>', '<|start_of_role|>', '<|end_of_role|>', '<<sys>>', '<</sys>>', '[inst]', '[/inst]',
 ];
 const CONTROL_CHARS = new RegExp('[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]', 'g');
+/** A special token of a chat template: `<|…|>`, with anything short and tag-free between the bars. */
+/** A special token of a chat template: `<|…|>`, or `<|…>` with no bar inside — anything short and tag-free between. */
+const SPECIAL_TOKEN = /<\|[^|<>]{0,40}(?:\|>|>)/g;
+/** An opening or closing fence tag. It ends at the first `>` on its own line, or at the end of the line: it never spans lines. */
+const FENCE_TAG = /<\/?\s*context\b[^>\n]*(?:>|$)/gim;
 
 /** Strip chat-template control tokens, the context fence and control characters from untrusted text; cap its length. */
 export function sanitizeUntrusted(text: unknown, maxChars: number = ASSISTANT_LIMITS.untrustedFieldChars): string {
   let s = typeof text === 'string' ? text : text == null ? '' : String(text);
   for (const tok of CONTROL_TOKENS) s = s.split(tok).join('');
-  s = s.replace(/<\|[^|<>]{0,40}\|>/g, '').replace(/<\/?\s*context\b[^>]*>/gi, '[context-tag removed]');
+  s = s.replace(SPECIAL_TOKEN, '').replace(FENCE_TAG, '[context-tag removed]');
   s = s.replace(CONTROL_CHARS, '');
   return s.length > maxChars ? `${s.slice(0, maxChars)}…` : s;
 }
@@ -72,9 +79,14 @@ export function sanitizeUntrusted(text: unknown, maxChars: number = ASSISTANT_LI
 const ID_RE = /^(term|help|page|analysis):[a-z0-9][a-z0-9._-]{0,80}$/;
 export const isCitationId = (id: string) => ID_RE.test(id);
 
+/** A block title as an attribute value: one line, no angle brackets or quotes — it cannot end the tag or add to it. */
+function attribute(value: string): string {
+  return sanitizeUntrusted(value, 120).replace(/[<>"'\x60\n\r]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 function fence(b: ContextBlock): string {
-  const body = b.trust === 'untrusted' ? sanitizeUntrusted(b.text, ASSISTANT_LIMITS.analysisBlockChars) : b.text.replace(/<\/?\s*context\b[^>]*>/gi, '');
-  return `<context id="${b.id}" trust="${b.trust}" title="${b.title.replace(/"/g, "'").slice(0, 120)}">\n${body}\n</context>`;
+  const body = b.trust === 'untrusted' ? sanitizeUntrusted(b.text, ASSISTANT_LIMITS.analysisBlockChars) : b.text.replace(FENCE_TAG, '');
+  return `<context id="${b.id}" trust="${b.trust}" title="${attribute(b.title)}">\n${body}\n</context>`;
 }
 
 export function systemPrompt(locale: Locale): string {
