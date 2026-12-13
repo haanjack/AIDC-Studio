@@ -15,7 +15,8 @@ export function ObservationInspector({ asset, inventory, metric, observation, da
   const [rule, setRule] = useState<MonitoringRule>(() => storedRule ?? { assetId: asset.id, metric, staleAfterMin: 15 });
   const [dirty, setDirty] = useState(false), [error, setError] = useState(''), [hours, setHours] = useState(24), [history, setHistory] = useState<ObservationHistory | null>(null), [loading, setLoading] = useState(false), [historyError, setHistoryError] = useState('');
   useEffect(() => { setRule(storedRule ?? { assetId: asset.id, metric, staleAfterMin: 15 }); setDirty(false); setError(''); }, [asset.id, metric, storedRule]);
-  const end = observation?.observedAt ?? new Date(now).toISOString(), from = new Date(Date.parse(end) - hours * 3600000).toISOString();
+  const parsedEnd = Date.parse(observation?.observedAt ?? '');
+  const end = Number.isFinite(parsedEnd) ? new Date(parsedEnd).toISOString() : new Date(now).toISOString(), from = new Date(Date.parse(end) - hours * 3600000).toISOString();
   useEffect(() => {
     let active = true; setHistory(null); setHistoryError('');
     if (!online) { setLoading(false); return; }
@@ -56,10 +57,13 @@ export function ObservationHistoryChart({ observations, metric, rule }: { observ
   const { t, num, locale } = useI18n(), root = useRef<HTMLDivElement>(null), [width, setWidth] = useState(600);
   useEffect(() => { if (!root.current) return; const observer = new ResizeObserver(([e]) => setWidth(Math.max(260, e.contentRect.width))); observer.observe(root.current); return () => observer.disconnect(); }, []);
   const model = useMemo(() => {
-    const points = observations.map(o => ({ at: Date.parse(o.observedAt), value: o.value }));
+    const points = observations.map(o => ({ at: Date.parse(o.observedAt), value: o.value })).filter(p => Number.isFinite(p.at) && Number.isFinite(p.value));
+    // every timestamp must be finite before it reaches minAt / maxAt (an Invalid Date would throw in toISOString / Intl)
+    if (!points.length || points.some(p => !Number.isFinite(p.at))) return null;
     const values = [...points.map(p => p.value), ...[rule?.min, rule?.max].filter((v): v is number => v !== undefined)], low = Math.min(...values), high = Math.max(...values), pad = Math.max(1, (high - low) * .1);
     return { points, low: low - pad, high: high + pad, minAt: points[0].at, maxAt: points.at(-1)!.at };
   }, [observations, rule]);
+  if (!model) return null;
   const w = width, h = 200, l = 50, r = 35, top = 20, bottom = 35;
   const x = (at: number) => model.minAt === model.maxAt ? (w + l - r) / 2 : l + (at - model.minAt) / (model.maxAt - model.minAt) * (w - l - r), y = (v: number) => top + (model.high - v) / (model.high - model.low) * (h - top - bottom);
   const time = new Intl.DateTimeFormat(locale === 'ko' ? 'ko-KR' : 'en-US', model.maxAt-model.minAt>=86400000?{month:'numeric',day:'numeric'}:{hour:'2-digit',minute:'2-digit',hour12:false});
@@ -70,7 +74,7 @@ export function ObservationHistoryChart({ observations, metric, rule }: { observ
     {[0, .5, 1].map(f => { const v = model.low + f * (model.high - model.low); return <g key={f}><line x1={l} x2={w - r} y1={y(v)} y2={y(v)} stroke="var(--border)" /><text x={l - 8} y={y(v) + 4} textAnchor="end">{num(v, 1)}</text></g>; })}
     {[rule?.min, rule?.max].filter((v): v is number => v !== undefined).map((v, i) => <line key={i} x1={l} x2={w - r} y1={y(v)} y2={y(v)} stroke="var(--serious)" strokeDasharray="5 4"><title>{`${t('monitor.userLimit')}: ${v} ${OBSERVATION_UNITS[metric]}`}</title></line>)}
     {lines.map((line, i) => <polyline key={i} points={line.map(p => `${x(p.at)},${y(p.value)}`).join(' ')} stroke="var(--accent)" fill="none" strokeWidth="2" />)}
-    {observations.map(o => <circle key={o.id} cx={x(Date.parse(o.observedAt))} cy={y(o.value)} r="3" fill="var(--accent)"><title>{`${o.observedAt} · ${o.value} ${o.unit} · ${o.source}`}</title></circle>)}
+    {model.points.map(p => <circle key={p.at} cx={x(p.at)} cy={y(p.value)} r="3" fill="var(--accent)"><title>{`${new Date(p.at).toISOString()} · ${p.value}`}</title></circle>)}
     {(model.minAt === model.maxAt ? [model.minAt] : [model.minAt, (model.minAt + model.maxAt) / 2, model.maxAt]).map(at => <text key={at} x={x(at)} y={h - 8} textAnchor="middle">{time.format(at)}</text>)}
   </svg><p className="hint">{t('monitor.gapHint')}</p></div>;
 }

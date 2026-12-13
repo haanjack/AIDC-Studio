@@ -57,7 +57,12 @@ export function PowerBudgetCard() {
     stopRef.current?.();
     setBusy(null);
   };
-  useEffect(() => () => stopRef.current?.(), []);
+  useEffect(() => {
+    stopRef.current?.();
+    setBusy(null);
+    setCompleted((prior) => (prior && prior.project !== project ? null : prior));
+    return () => stopRef.current?.();
+  }, [project.id]);
 
   /** One worker job. The panel owns cancellation: stop() terminates it and retires the job id. */
   const run = (msg: Omit<PowerBudgetWorkerSolve, 'id'> | Omit<PowerBudgetWorkerApply, 'id'>, phase: 'solve' | 'apply', done: (m: PowerBudgetWorkerResponse) => void) => {
@@ -178,8 +183,8 @@ export function PowerBudgetCard() {
             <Stat label={tr('power.budget.result.facility')} value={fmtPower(p.facilityKW)} delta={<>PUE {fmt2(p.pue)}</>} />
             <Stat label={tr('power.budget.result.margin')} value={`${fmt2(p.marginMVA)} MVA`} delta={tr('power.budget.result.marginHint', { req: fmt2(p.utilityRequiredMVA), avail: fmt2(p.utilityAvailableMVA) })} />
             <Stat label={tr('power.budget.result.gpus')} value={fmtInt(p.gpus)} />
-            <Stat label={tr('power.budget.result.capex')} value={fmtMoney(p.capexUSD)} />
-            <Stat label={tr('power.budget.result.usdPerMW')} value={fmtMoney(p.usdPerMWIT)} />
+            <Stat label={tr('power.budget.result.capex')} value={fmtMoney(p.capexUSD, project.pricing)} />
+            <Stat label={tr('power.budget.result.usdPerMW')} value={fmtMoney(p.usdPerMWIT, project.pricing)} />
           </div>
           <div style={{ marginTop: 12 }}>
             <BarChart

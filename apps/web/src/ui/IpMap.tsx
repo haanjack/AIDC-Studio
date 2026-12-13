@@ -170,8 +170,8 @@ export function IpMapView({ map }: { map: IpMap }) {
         <svg className="ipmap-bar" width={width} height={22} role="img" aria-label={t('ipmap.bar', { cidr: rangeOf(focus) })}>
           <rect x={0} y={2} width={width} height={18} rx={3} fill="var(--surface-1)" stroke="var(--border)" />
           {focus.children.map((c) => {
-            const x = ((c.start - focus.start) / focus.size) * width;
-            const w = Math.max(2, (c.size / focus.size) * width);
+            const x = ((c.start - focus.start) / Math.max(1, focus.size)) * width;
+            const w = Math.max(2, (c.size / Math.max(1, focus.size)) * width);
             return <rect key={c.id} className={`seg-fill ${hit.has(c.id) ? 'hit' : ''}`} x={x} y={3} width={w} height={16} style={{ fillOpacity: STEP_OPACITY[Math.max(1, stepOf(c))] }} onMouseMove={(e) => tip(e, c)} onClick={() => open(c, focus)} />;
           })}
         </svg>

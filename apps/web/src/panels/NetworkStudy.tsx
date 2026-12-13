@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {FABRIC_SWITCH,buildCableSchedule,buildSwitchUnits,buildExperimentGraph,testExperimentPath,type ExperimentGraph,type FabricTech,type Project,type ProjectAnalysis,type ScaleOutNetwork} from '@aidc/core';
 import {libraryCache,useApp} from '../store/appStore.ts';
 import {useIssueText,useT} from '../i18n/index.ts';
-import {useNetworkNav} from '../app/networkNav.ts';
+import {openReports} from '../app/reportsNav.ts';
 import {useCableFocus} from '../app/cablingNav.ts';
 import {catalogOptions} from '../app/derived.ts';
 import {NumberField,SelectField,Section,DataTable} from '../ui/controls.tsx';
@@ -107,7 +107,7 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
             <SelectField label={t('network.study.failedLink')} value={failedLink} options={[{value:'',label:t('network.study.none')},...graph.links.map(l=>({value:l.id,label:`${nodes.get(l.from)?.label} → ${nodes.get(l.to)?.label} · ${l.fromPort}`}))]} onChange={setFailedLink}/>
             <SelectField label={t('network.study.failedNode')} value={failedNode} options={[{value:'',label:t('network.study.none')},...graph.nodes.map(n=>({value:n.id,label:n.label}))]} onChange={setFailedNode}/></div>
           <button className="btn primary" disabled={!source||!target||source===target} onClick={()=>setResult(testExperimentPath(graph,source,target,failedLink?[failedLink]:[],failedNode?[failedNode]:[]))} data-network-path-test>{t('network.study.runTest')}</button>
-          {result&&<div data-network-path-result role="status"><h3>{t(!result.valid?'network.study.invalidTest':result.surviving?'network.study.reachable':'network.study.disconnected')}</h3><p>{t(result.baseline?'network.study.baselineConnected':'network.study.baselineDisconnected')}</p>{result.surviving&&<ol>{result.surviving.nodes.map(id=><li key={id}>{nodes.get(id)?.label}</li>)}</ol>}{result.surviving?.links.map(id=><button className="btn sm" key={id} disabled={!canInspect} title={!canInspect?t('network.study.inspectAfterApply'):undefined} onClick={()=>{useCableFocus.getState().focus(project.id,id);useNetworkNav.getState().setTab('schedule');}}>{t('network.study.inspectLink')}</button>)}</div>}
+          {result&&<div data-network-path-result role="status"><h3>{t(!result.valid?'network.study.invalidTest':result.surviving?'network.study.reachable':'network.study.disconnected')}</h3><p>{t(result.baseline?'network.study.baselineConnected':'network.study.baselineDisconnected')}</p>{result.surviving&&<ol>{result.surviving.nodes.map(id=><li key={id}>{nodes.get(id)?.label}</li>)}</ol>}{result.surviving?.links.map(id=><button className="btn sm" key={id} disabled={!canInspect} title={!canInspect?t('network.study.inspectAfterApply'):undefined} onClick={()=>{useCableFocus.getState().focus(project.id,id);openReports('cables');}}>{t('network.study.inspectLink')}</button>)}</div>}
         </>}
       </>}
     </PanelTabs>

@@ -6,7 +6,7 @@ import { Section } from '../ui/controls.tsx';
 
 export function ThermalExperiments() {
   const t = useT(), experiments = useThermalExperiments(), thermal = useApp(s => s.thermal);
-  const session = experiments.session, base = session?.cases[0].result?.metrics;
+  const session = experiments.session, base = session?.cases[0]?.result?.metrics;
   return <Section title={t('experiments.title')}>
     <div className="card" data-thermal-experiments>
       <p>{t('experiments.intro')}</p>

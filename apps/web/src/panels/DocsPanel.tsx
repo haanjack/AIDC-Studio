@@ -40,6 +40,13 @@ export function DocsPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [nosTarget, setNosTarget] = useState<NosTarget>(project.network.scaleOut.fabric.startsWith('ib-') ? 'ib-ufm' : 'sonic');
   const [lastResult, setLastResult] = useState<string | null>(null);
+  // a status line or NOS target chosen in another project must not carry over
+  const [docsProjectId, setDocsProjectId] = useState(project.id);
+  if (docsProjectId !== project.id) {
+    setDocsProjectId(project.id);
+    setLastResult(null);
+    setNosTarget(project.network.scaleOut.fabric.startsWith('ib-') ? 'ib-ufm' : 'sonic');
+  }
   const workerRef = useRef<DocsWorkerClient | null>(null);
   useEffect(() => () => workerRef.current?.dispose(), []);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -159,6 +166,7 @@ export function DocsPanel() {
   const exportBundle = (format: CoreExportFormat) =>
     run(`export:${format}`, async () => {
       let blob: Blob;
+      const expectedId = project.id;
       if (serverOnline) {
         blob = await api.exportBundle(format, project, analysis);
       } else {
@@ -166,6 +174,7 @@ export function DocsPanel() {
         if (r.type !== 'zip') return;
         blob = r.blob;
       }
+      if (useApp.getState().project.id !== expectedId) return;
       downloadBlob(blob, `${project.id}-${format}.zip`);
       notify(t('docs.all.done', { format: format.toUpperCase(), suffix: serverOnline ? '' : t('docs.all.offline') }), 'ok');
     }, 'docs.all.failed');

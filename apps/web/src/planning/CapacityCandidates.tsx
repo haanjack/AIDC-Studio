@@ -12,6 +12,8 @@ export function CapacityCandidates() {
   const [result,setResult]=useState<{project:Project;libraryVersion:number;candidates:Candidate[]}|null>(null),[selected,setSelected]=useState('current'),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [progress,setProgress]=useState(0);
   const worker=useRef<Worker|null>(null);
+  const [candidatesProjectId,setCandidatesProjectId]=useState(project.id);
+  if(candidatesProjectId!==project.id){setCandidatesProjectId(project.id);setResult(null);setSelected('current');setError('');setProgress(0);}
   useEffect(()=>{
     worker.current?.terminate();worker.current=null;setBusy(false);
     return ()=>{worker.current?.terminate();worker.current=null;};

@@ -28,7 +28,7 @@ export function SchedulePanel() {
       <div className="card">
         <h3>{tr('schedule.settings.title')}</h3>
         <p className="task-help">{tr('schedule.task.inputs')}</p>
-        <TextField type="date" label={tr('schedule.settings.start')} value={sch.projectStart} onChange={(v) => set('projectStart', v)} />
+        <TextField type="date" label={tr('schedule.settings.start')} value={sch.projectStart} onChange={(v) => { if (v) set('projectStart', v); }} />
         <NumberField label={tr('schedule.settings.workDays')} min={4} max={7} value={sch.workDaysPerWeek} onChange={(v) => set('workDaysPerWeek', Math.round(v))} />
         <NumberField label={tr('schedule.settings.hoursPerDay')} min={6} max={24} value={sch.hoursPerDay} onChange={(v) => set('hoursPerDay', v)} />
         <NumberField label={tr('schedule.settings.crewSize')} unit={tr('schedule.unit.people')} min={2} value={sch.crewSize} onChange={(v) => set('crewSize', Math.round(v))} />
@@ -84,8 +84,8 @@ export function SchedulePanel() {
           <div className="card">
             <LineChart
               title={tr('schedule.ramp.title')}
-              series={[{ key: 'g', name: 'GPU', points: sa.capacityRamp.map((r) => ({ x: Date.parse(r.date), y: r.gpus })) },...(sch.baseline?[{key:'baseline',name:tr('planning.baseline'),points:sch.baseline.capacityRamp.map(r=>({x:Date.parse(r.date),y:r.gpus}))}]:[])]}
-              height={200} step area xFormat={(v) => new Date(v).toISOString().slice(2, 7).replace('-', '.')} yFormat={(v) => fmtInt(v)} yMin={0}
+              series={[{ key: 'g', name: 'GPU', points: sa.capacityRamp.filter((r) => Number.isFinite(Date.parse(r.date))).map((r) => ({ x: Date.parse(r.date), y: r.gpus })) },...(sch.baseline?[{key:'baseline',name:tr('planning.baseline'),points:sch.baseline.capacityRamp.filter(r=>Number.isFinite(Date.parse(r.date))).map(r=>({x:Date.parse(r.date),y:r.gpus}))}]:[])]}
+              height={200} step area xFormat={(v) => Number.isFinite(v) ? new Date(v).toISOString().slice(2, 7).replace('-', '.') : '–'} yFormat={(v) => fmtInt(v)} yMin={0}
             />
           </div>
           <div className="card">

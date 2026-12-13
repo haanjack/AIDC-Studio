@@ -270,7 +270,11 @@ export function LayoutPanel() {
   const [gen, setGen] = useState<{ startedAt: number } | null>(null);
   const genJob = useRef(0);
   const genStop = useRef<(() => void) | null>(null);
-  useEffect(() => () => genStop.current?.(), []);
+  // stop a running hall generation on unmount and on project / hall switches (never leave a stale spinner under the new hall)
+  useEffect(() => {
+    genStop.current?.();
+    return () => genStop.current?.();
+  }, [project.id, hall.id]);
   useEffect(() => () => {
     worker.current?.terminate();
     worker.current = null;
@@ -608,8 +612,15 @@ export function LayoutPanel() {
         const m = ev.data;
         if (m.id !== jobId.current) return;
         if (m.type === 'progress') setFit((s) => ({ ...s, done: m.done, total: m.total }));
-        else if (m.type === 'done') setFit({ status: 'done', done: m.candidates.length, total: m.candidates.length, candidates: m.candidates, ms: m.ms });
-        else setFit((s) => ({ ...s, status: 'error', error: m.message }));
+        else if (m.type === 'done') {
+          w.terminate();
+          if (worker.current === w) worker.current = null;
+          setFit({ status: 'done', done: m.candidates.length, total: m.candidates.length, candidates: m.candidates, ms: m.ms });
+        } else {
+          w.terminate();
+          if (worker.current === w) worker.current = null;
+          setFit((s) => ({ ...s, status: 'error', error: m.message }));
+        }
       };
       w.onerror = (e) => failFit(e.message);
       w.onmessageerror = () => failFit('Fit worker message decode failed');
@@ -642,7 +653,8 @@ export function LayoutPanel() {
     tagScalableUnits(scratch,hall.id);
     const analysis = analyzeProject(scratch, useApp.getState().benchmarkBaseline);
     setForm(nextForm);
-    setProposal({project:scratch,source:project,signature:JSON.stringify([hall.id,mode,nextForm]),analysis,accessImpacts:accessPlacementImpacts(project,scratch,analysis,hall.id)});
+    // the proposal must carry the same signature the review panel computes (including the catalog version) or it is discarded immediately
+    setProposal({project:scratch,source:project,signature:JSON.stringify([hall.id,mode,nextForm,libraryVersion]),analysis,accessImpacts:accessPlacementImpacts(project,scratch,analysis,hall.id)});
     setPreviewProject(null);setPreviewId(null);navigate('review');
   };
 

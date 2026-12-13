@@ -253,7 +253,7 @@ export function RackBlueprint(props: RackBlueprintProps) {
         <text x={SVG_W / 2} y={SVG_H - 26} textAnchor="middle" fontSize="9" fill="var(--text-secondary)">{t('catalog.bp.footer', { d: Math.round(frame.dMm), used: frame.ru - blanks.length, ru: frame.ru, unit: frame.unit, blank: blanks.length })}</text>
         {(['node', 'switch', 'power-shelf', 'mgmt', 'blank'] as const).map((k, i) => (
           <g key={k} transform={`translate(${SVG_W / 2 - 170 + i * 72}, ${SVG_H - 14})`}>
-            <rect x={0} y={-7} width={9} height={9} fill={k === 'blank' ? 'url(#bp-blank)' : colorOf(k)} stroke="var(--axis)" strokeWidth="0.5" />
+            <rect x={0} y={-7} width={9} height={9} fill={k === 'blank' ? `url(#${blankPatId})` : colorOf(k)} stroke="var(--axis)" strokeWidth="0.5" />
             <text x={13} y={1} fontSize="8" fill="var(--text-muted)">{t(`catalog.bp.kind.${k}`)}</text>
           </g>
         ))}

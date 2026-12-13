@@ -104,7 +104,7 @@ export function HomeScreen() {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as Node | null;
       if (!home.current || !(target === document.body || home.current.contains(target))) return;
-      if (matchesShortcut('home.new', e)) { e.preventDefault(); openDialog({ kind: 'newWith', start: 'empty' }); }
+      if (online && matchesShortcut('home.new', e)) { e.preventDefault(); openDialog({ kind: 'newWith', start: 'empty' }); }
       else if (matchesShortcut('home.openFile', e)) { e.preventDefault(); pickFile(); }
     };
     window.addEventListener('keydown', onKey);

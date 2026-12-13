@@ -109,7 +109,7 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
    </div>
    <p className="hint">{t('cooling.cduLayout.routeHint')}</p>
    {error&&<p role="alert">{error}</p>}
-   {rows&&<div data-cdu-comparison-results style={{marginTop:12}}>
+   {rows&&rows.length>0&&<div data-cdu-comparison-results style={{marginTop:12}}>
     <DataTable rows={rows} rowKey={row=>row.mode} columns={[
      {key:'mode',header:t('cooling.cduLayout.title'),render:row=>t(`cooling.cduLayout.${row.mode}`)},
      {key:'route',header:t('cooling.cduLayout.route'),render:row=>row.pipeM===null?'—':

@@ -402,7 +402,8 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                     rows={traffic.fabricGroups} rowKey={group => group.id} columns={[
                       { key: 'fabric', header: t('workload.wiring.fabric'), render: group => group.name },
                       { key: 'peak', header: t('workload.wiring.peak'), render: group => {
-                        const peak = group.perTier.reduce((highest, tier) => tier.utilization > highest.utilization ? tier : highest);
+                        const peak = group.perTier.reduce<typeof group.perTier[number] | undefined>((highest, tier) => !highest || tier.utilization > highest.utilization ? tier : highest, undefined);
+                        if (!peak) return '–';
                         return <StatusLabel severity={peak.utilization > 1 ? 'warning' : 'info'}>{tierLabel(peak.tier)} · {fmtPct(peak.utilization, 1)}</StatusLabel>;
                       } },
                     ]}
@@ -810,7 +811,7 @@ function SensitivitySection() {
     }
   }, [project]);
   const days = analysis?.workloads.find((w) => w.workloadId === traffic?.workloadId)?.timeToTrainDays;
-  if (!sens || !traffic) return null;
+  if (!sens || !traffic || !sens.points.length || !(sens.current.stepTimeS > 0)) return null;
   const pct = sens.spread * 100;
   const daysAt = (step: number) => (days ?? 0) * (step / sens.current.stepTimeS);
   return (

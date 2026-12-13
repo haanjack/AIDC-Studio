@@ -838,7 +838,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               if (file.size > 2 * 1024 * 1024) throw new Error(t('workload.list.importError'));
               const raw = JSON.parse(await file.text()) as unknown;
               const job = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as WorkloadBlueprint : null;
-              const validKind = job && ['llm-pretrain', 'llm-finetune', 'llm-inference', 'hpc-sim', 'multimodal'].includes(job.kind);
+              const validKind = job && ['llm-pretrain', 'llm-finetune', 'llm-inference', 'hpc-simulation'].includes(job.kind);
               const model = job?.model && typeof job.model === 'object' && !Array.isArray(job.model) ? job.model : null;
               const validModel = model && typeof model.name === 'string' && Number.isFinite(model.paramsB) && model.paramsB > 0 && Number.isFinite(model.seqLen) && model.seqLen > 0 && Number.isFinite(model.layers) && model.layers > 0 && Number.isFinite(model.hiddenSize) && model.hiddenSize > 0;
               if (!job || !validKind || !validModel || typeof job.name !== 'string' || !Number.isFinite(job.gpuShare) || !Number.isFinite(job.durationDays)) throw new Error(t('workload.list.importError'));
