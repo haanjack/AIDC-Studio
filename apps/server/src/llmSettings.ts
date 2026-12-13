@@ -20,11 +20,21 @@ export function normalizeBaseUrl(url: string): string | undefined {
   }
 }
 
+/**
+ * The API key travels in a header and the model id in the request body: both are one line. A value with a line break, tab or
+ * NUL inside cannot be sent — and the error that says so quotes the whole value, which must never be echoed to a caller. Such
+ * a value (not the surrounding whitespace a secret file ends with) is not taken.
+ */
+export function singleLine(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && !/[\u0000-\u001F\u007F]/.test(trimmed) ? trimmed : undefined;
+}
+
 export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig {
   return {
     baseUrl: env.LLM_BASE_URL ? normalizeBaseUrl(env.LLM_BASE_URL) : undefined,
-    model: env.LLM_MODEL?.trim() || undefined,
-    apiKey: env.LLM_API_KEY?.trim() || undefined,
+    model: singleLine(env.LLM_MODEL),
+    apiKey: singleLine(env.LLM_API_KEY),
   };
 }
 
@@ -121,8 +131,9 @@ export class LlmSettings {
       return {
         baseUrl,
         profileBaseUrl: typeof raw?.profileBaseUrl === 'string' ? normalizeBaseUrl(raw.profileBaseUrl) : baseUrl,
-        model: typeof raw?.model === 'string' ? raw.model.trim() || undefined : undefined,
-        apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey.trim() || undefined : raw?.apiKey === null ? null : undefined,
+        // a key or model id with a control character inside (a file written by hand or by an older version) is not used
+        model: singleLine(raw?.model),
+        apiKey: singleLine(raw?.apiKey) ?? (raw?.apiKey === null ? null : undefined),
         updatedAt: typeof raw?.updatedAt === 'string' ? raw.updatedAt : undefined,
       };
     } catch {
@@ -157,6 +168,9 @@ export class LlmSettings {
       const value = input[field];
       if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > 1000)) {
         return `${field} must be a string (≤ 1000 chars) or null`;
+      }
+      if (field !== 'baseUrl' && typeof value === 'string' && singleLine(value) === undefined && value.trim()) {
+        return `${field} must be a single line without control characters`;
       }
     }
     const urlInput = (input.baseUrl as string | null | undefined)?.trim();

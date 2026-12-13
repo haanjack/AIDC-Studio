@@ -120,7 +120,8 @@ async function probeModels(cfg: LlmConfig): Promise<ProbeResult> {
     return { ok: true, models };
   } catch (e) {
     const err = e as Error & { cause?: { code?: string } };
-    return { ok: false, models: [], error: err.name === 'TimeoutError' ? 'Model list timed out' : err.cause?.code ?? err.message };
+    // every other path runs its error text through safeModelError; the probe is reached with a key from the settings file too
+    return { ok: false, models: [], error: safeModelError(cfg, err.name === 'TimeoutError' ? 'Model list timed out' : err.cause?.code ?? err.message) };
   }
 }
 
