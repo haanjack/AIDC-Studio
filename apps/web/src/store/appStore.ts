@@ -813,7 +813,6 @@ export const useApp = create<AppState>((set, get) => ({
     const staleHall = draft.halls.length > 0 && !draft.halls.some((hall) => hall.id === get().hallId);
     set({
       project: draft,
-      ...(staleHall ? { hallId: draft.halls[0].id } : {}),
       ...(opts?.restoredRevision ? { saveOrigin: { ...get().saveOrigin, baseRevision: opts.restoredRevision } } : {}),
       past: history ? [...get().past.slice(-HISTORY_LIMIT + 1), prev] : get().past,
       future: history ? [] : get().future,
@@ -821,6 +820,9 @@ export const useApp = create<AppState>((set, get) => ({
       saveStatus: 'editing',
       analysisPending: true,
     });
+    // The active hall left the project (hall removal, version restore): switch through setHall, never by writing hallId here —
+    // setHall is what retargets the thermal study and clears the selection / 2D cut of the hall that is gone.
+    if (staleHall) get().setHall(draft.halls[0].id);
     scheduleSave(get);
     return true;
   },
@@ -835,10 +837,14 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(prev);
     const thermal = withHallThermal(get().thermal, prev);
     const restored = hallThermalRestore.get(prev);
-    // the restored result belongs to its hall: switch to it in the same set() so the thermal-cache subscriber sees matching options
-    const hallId = restored?.result && !get().thermal.result ? restored.hallId : prev.halls.some((hall) => hall.id === get().hallId) ? get().hallId : prev.halls[0]?.id;
-    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal, ...(hallId && hallId !== get().hallId ? { hallId } : {}) });
-    if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
+    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true, saveStatus: 'editing', thermal });
+    // The snapshot put hall A's thermal result back and it is the result on screen now: open hall A (setHall keeps thermal state
+    // that already belongs to the hall it opens, so the result survives the switch — a bare hallId write skipped that
+    // bookkeeping). A result the user produced elsewhere meanwhile stays put: nothing is switched or discarded for it.
+    // Without a restored result an active hall that no longer exists falls back to the first one.
+    if (restored?.result && thermal.result === restored.result) {
+      if (get().hallId !== restored.hallId) get().setHall(restored.hallId);
+    } else if (prev.halls[0] && !prev.halls.some((hall) => hall.id === get().hallId)) get().setHall(prev.halls[0].id);
     get().runAnalysis();
     scheduleSave(get, true);
   },
@@ -1019,13 +1025,17 @@ export const useApp = create<AppState>((set, get) => ({
     const hasReturnPlenum = (hall.ceilingPlenumHeight ?? 0) > 0;
     const selection = (saved?.selection ?? []).filter((id) => state.project.equipment.some((e) => e.id === id && e.hallId === hallId));
     const activeCutId = saved?.view.activeCutId;
+    // Thermal state that already belongs to the hall being opened (undo of a hall removal restores it with the snapshot) is kept;
+    // the state of another hall is reset for the new hall.
+    const current = get().thermal;
+    const keepsThermal = current.options.hallId === hallId && current.status !== 'running' && !!current.inputKey;
     set({
       hallId, hallWorkspaces: workspaces, selection, analysisFocus: null,
       cameraPreset: saved?.cameraPreset ?? 'iso', cameraMode: saved?.cameraMode ?? 'orbit',
       view2d: { ...view, ...(saved?.view ?? { activeCutId: null, elevation: null }),
         activeCutId: activeCutId && view.cuts.some((cut) => cut.id === activeCutId && cut.hallId === hallId) ? activeCutId : null,
         frameRequest: null },
-      thermal: { ...state.thermal, inputKey: null, completed: null, options: { ...state.thermal.options, hallId, region: undefined, cellSize: Math.max(0.2, state.thermal.options.cellSize), includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
+      thermal: keepsThermal ? current : { ...current, inputKey: null, completed: null, options: { ...current.options, hallId, region: undefined, cellSize: Math.max(0.2, current.options.cellSize), includePlenum: hasReturnPlenum, coolerReturn: hasReturnPlenum ? 'plenum' : 'top' }, jobId: null, result: null, metrics: null, history: [], error: null, status: 'idle' },
     });
   },
   select(id, additive = false) {
