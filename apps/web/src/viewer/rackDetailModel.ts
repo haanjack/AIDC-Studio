@@ -413,5 +413,5 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  if(ventGeometries.length){const geometry=mergeGeometries(ventGeometries,false);ventGeometries.forEach(g=>g.dispose());if(geometry){if(detailed)metricSurfaceUV(geometry);parts.push({geometry,material:detailed?industrialMaterial('brushed','#a3a39f',.65):perforatedVentMaterial(),tint:false,castShadow:false});}}
  parts.push(...coolantParts);
  parts.push(...mounting.parts);
- return {parts,source:'procedural',dims:{w,d,h},rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{}),...(labels.length?{labels}:{})};
+ return {parts,source:'procedural',dims:{w,d,h},ownsMaterials:true,rackBlanking,...(mounting.state?{rackMounting:mounting.state}:{}),...(labels.length?{labels}:{})};
 }

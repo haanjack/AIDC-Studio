@@ -539,7 +539,7 @@ export function shellParts(prims: readonly Prim[]): MeshPart[] {
 export function mergeParts(parts: readonly MeshPart[], o: { colors?: boolean; uv?: boolean } = {}): THREE.BufferGeometry | null {
   if (!parts.length) return null;
   let n = 0;
-  for (const p of parts) n += p.g.attributes.position.count;
+  for (const p of parts) n += p.g.index ? p.g.index.count : p.g.attributes.position.count;
   const pos = new Float32Array(n * 3);
   const nor = new Float32Array(n * 3);
   const col = o.colors ? new Float32Array(n * 3) : null;
@@ -547,19 +547,23 @@ export function mergeParts(parts: readonly MeshPart[], o: { colors?: boolean; uv
   let k = 0;
   for (const part of parts) {
     const g = part.g.index ? part.g.toNonIndexed() : part.g;
-    const cnt = g.attributes.position.count;
-    pos.set(g.attributes.position.array as Float32Array, k * 3);
-    if (g.attributes.normal) nor.set(g.attributes.normal.array as Float32Array, k * 3);
-    if (uv) uv.set(g.attributes.uv.array as Float32Array, k * 2);
-    if (col) {
-      const c = part.color ?? new THREE.Color('#ffffff');
-      for (let i = 0; i < cnt; i++) {
-        col[(k + i) * 3] = c.r;
-        col[(k + i) * 3 + 1] = c.g;
-        col[(k + i) * 3 + 2] = c.b;
+    try {
+      const cnt = g.attributes.position.count;
+      pos.set(g.attributes.position.array as Float32Array, k * 3);
+      if (g.attributes.normal) nor.set(g.attributes.normal.array as Float32Array, k * 3);
+      if (uv) uv.set(g.attributes.uv.array as Float32Array, k * 2);
+      if (col) {
+        const c = part.color ?? new THREE.Color('#ffffff');
+        for (let i = 0; i < cnt; i++) {
+          col[(k + i) * 3] = c.r;
+          col[(k + i) * 3 + 1] = c.g;
+          col[(k + i) * 3 + 2] = c.b;
+        }
       }
+      k += cnt;
+    } finally {
+      if (g !== part.g) g.dispose();
     }
-    k += cnt;
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));

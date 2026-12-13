@@ -21,8 +21,8 @@ export function pipeTubeParts<T extends PipeSpan>(input: readonly T[]) {
   const lines = new Map<string,{axis: Axis; spans: T[]}>();
   const spans: T[] = [];
   for (const span of input) {
-    if (span.a.distanceToSquared(span.b) <= 1e-12) continue;
-    const varying = axes.filter(axis => Math.abs(span.a[axis]-span.b[axis])>1e-6);
+    if (span.a.distanceToSquared(span.b) <= 1e-10 || positionKey(span.a) === positionKey(span.b)) continue;
+    const varying = axes.filter(axis => Math.abs(span.a[axis]-span.b[axis])>1e-5);
     if (span.separate || varying.length!==1) {
       spans.push(span);
       continue;
@@ -43,7 +43,7 @@ export function pipeTubeParts<T extends PipeSpan>(input: readonly T[]) {
     const breaks = [...new Set(line.flatMap(span=>[span.a[axis],span.b[axis]]))].sort((a,b)=>a-b);
     for (let i=1;i<breaks.length;i++) {
       const lo=breaks[i-1],hi=breaks[i];
-      if(hi-lo<=1e-6)continue;
+      if(hi-lo<=1e-5)continue;
       let cover:T|undefined;
       for (const candidate of line) if (
         Math.min(candidate.a[axis],candidate.b[axis])<=lo+1e-6 &&
@@ -72,7 +72,8 @@ export function pipeTubeParts<T extends PipeSpan>(input: readonly T[]) {
       const ring: Ring = { center: at, tangent: outward, radius: span.radius };
       const makeRings = () => {
         if (connected.length !== 2) return [ring];
-        const next = connected.find(candidate => candidate !== span)!;
+        const next = connected.find(candidate => candidate !== span);
+        if (!next) return [ring];
         const nextEnd = positionKey(next.a) === positionKey(at) ? next.b : next.a;
         const nextDirection = nextEnd.clone().sub(at).normalize();
         const alignment = direction.dot(nextDirection);

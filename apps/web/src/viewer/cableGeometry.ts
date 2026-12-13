@@ -5,7 +5,7 @@ import {rackRoofPath,metricCablePath,type RackRoofRoute} from './rackRoofRouting
 import type {Vec3} from '@aidc/core';
 /** Small visual service slack with zero endpoint slope, retaining the adjoining
  * fillets' tangents. This is a geometric hanging shape, not a tension solver. */
-class RelaxedLead extends THREE.Curve<THREE.Vector3>{
+export class RelaxedLead extends THREE.Curve<THREE.Vector3>{
  constructor(private start:THREE.Vector3,private end:THREE.Vector3,private sag:number){super();}
  override getPoint(t:number,target=new THREE.Vector3()){
   target.lerpVectors(this.start,this.end,t);target.y-=16*t*t*(1-t)*(1-t)*this.sag;return target;

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {resolveCatalog,type Project} from '@aidc/core';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
-import {physicalRackCords} from './cableGeometry.ts';
+import {physicalRackCords,RelaxedLead} from './cableGeometry.ts';
 import {equipmentMatrix} from './coords.ts';
 import {networkServiceBand} from './rackNetworkProfile.ts';
 import {bevelBox,metricSurfaceUV} from './assets/industrialGeometry.ts';
@@ -31,7 +31,7 @@ function cordBounds(path:T.Curve<T.Vector3>,radius:number,inverse:T.Matrix4) {
     if(curve instanceof T.CubicBezierCurve3)points=[curve.v0,curve.v1,curve.v2,curve.v3];
     else if(curve instanceof T.QuadraticBezierCurve3)points=[curve.v0,curve.v1,curve.v2];
     else if(curve instanceof T.LineCurve3)points=[curve.v1,curve.v2];
-    else if(curve.constructor.name==='RelaxedLead') {
+    else if(curve instanceof RelaxedLead) {
       points=[curve.getPoint(0),curve.getPoint(1)];sag=Math.max(0,(points[0].y+points[1].y)/2-curve.getPoint(.5).y);
     }else return null;
     if(points.some(p=>![p.x,p.y,p.z].every(Number.isFinite)))return null;

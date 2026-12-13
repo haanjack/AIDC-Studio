@@ -615,7 +615,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         </group>
         </GraphicsDetailOverride.Provider>
         {preparingNative && <NativePreparationGate ready={nativeReady} />}
-        <RackDeviceHighlight project={project} analysis={analysis} selection={selection} hallId={hallId}/>
+        <RackDeviceHighlight project={project} analysis={analysis} selection={selection} hallId={hall.id}/>
         <CutPlane3D hall={hall} />
         <FrameGate3D />
         <PreviewIdleGate reason={pauseReason==='native'?pauseReason:null} ready={setSettledPause}/>

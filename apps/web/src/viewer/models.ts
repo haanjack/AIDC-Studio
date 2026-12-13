@@ -166,7 +166,7 @@ function mechModel(item: CatalogItem): EquipmentModel {
   );
   const top =
     kind === 'crah'
-      ? mat('crah-top', () => {
+      ? mat(`crah-top-${w.toFixed(2)}x${d.toFixed(2)}`, () => {
           const t = grilleTexture().clone();
           t.repeat.set(Math.max(1, w * 2), Math.max(1, d * 2));
           t.needsUpdate = true;
@@ -287,7 +287,8 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const groups = baseGeom.groups.length > 0 && Array.isArray(mesh.material) ? baseGeom.groups : [{ start: 0, count: baseGeom.index ? baseGeom.index.count : baseGeom.attributes.position.count, materialIndex: 0 }];
     for (const grp of groups) {
-      const material = materials[grp.materialIndex ?? 0];
+      const material = materials[grp.materialIndex ?? 0] ?? materials[0];
+      if (!material) continue;
       const g = baseGeom.clone();
       if (groups.length > 1) {
         if (g.index) {

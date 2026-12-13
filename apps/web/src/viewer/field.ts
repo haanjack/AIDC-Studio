@@ -53,7 +53,7 @@ export function rasterizeSolids(project: Project, hallId: string, nx: number, ny
   for (const e of project.equipment) {
     if (e.hallId !== hallId) continue;
     const item = findCatalogItem(e.catalogId);
-    if (!item || item.category === 'switch') continue;
+    if (!item || item.category === 'switch' || item.category === 'nic') continue;
     const r = footprintRect(item.dims, e.position, e.rotationDeg);
     const z0 = e.elevation ?? 0;
     const z1 = z0 + item.dims.h;
@@ -244,20 +244,23 @@ export function sampleTemp(f: PreparedField, x: number, y: number, z: number): n
   const gy = (y - f.origin.y) / f.cs - 0.5;
   const gz = (z - f.origin.z) / f.cs - 0.5;
   if (gx < -0.5 || gy < -0.5 || gz < -0.5 || gx > f.nx - 0.5 || gy > f.ny - 0.5 || gz > f.nz - 0.5) return NaN;
-  const i0 = Math.min(f.nx - 2, Math.max(0, Math.floor(gx)));
-  const j0 = Math.min(f.ny - 2, Math.max(0, Math.floor(gy)));
-  const k0 = Math.min(f.nz - 2, Math.max(0, Math.floor(gz)));
+  const i0 = Math.max(0, Math.min(f.nx - 1, Math.floor(gx)));
+  const j0 = Math.max(0, Math.min(f.ny - 1, Math.floor(gy)));
+  const k0 = Math.max(0, Math.min(f.nz - 1, Math.floor(gz)));
+  const i1 = Math.min(f.nx - 1, i0 + 1);
+  const j1 = Math.min(f.ny - 1, j0 + 1);
+  const k1 = Math.min(f.nz - 1, k0 + 1);
   const fx = Math.min(1, Math.max(0, gx - i0));
   const fy = Math.min(1, Math.max(0, gy - j0));
   const fz = Math.min(1, Math.max(0, gz - k0));
   const nx = f.nx;
   const nxy = f.nx * f.ny;
-  const b = i0 + nx * j0 + nxy * k0;
   const T = f.temp;
-  const c00 = T[b] * (1 - fx) + T[b + 1] * fx;
-  const c10 = T[b + nx] * (1 - fx) + T[b + nx + 1] * fx;
-  const c01 = T[b + nxy] * (1 - fx) + T[b + nxy + 1] * fx;
-  const c11 = T[b + nxy + nx] * (1 - fx) + T[b + nxy + nx + 1] * fx;
+  const at = (i: number, j: number, k: number) => T[i + nx * j + nxy * k];
+  const c00 = at(i0, j0, k0) * (1 - fx) + at(i1, j0, k0) * fx;
+  const c10 = at(i0, j1, k0) * (1 - fx) + at(i1, j1, k0) * fx;
+  const c01 = at(i0, j0, k1) * (1 - fx) + at(i1, j0, k1) * fx;
+  const c11 = at(i0, j1, k1) * (1 - fx) + at(i1, j1, k1) * fx;
   return (c00 * (1 - fy) + c10 * fy) * (1 - fz) + (c01 * (1 - fy) + c11 * fy) * fz;
 }
 

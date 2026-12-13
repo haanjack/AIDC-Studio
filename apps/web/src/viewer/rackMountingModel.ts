@@ -13,9 +13,9 @@ export type RackMountingState={schema:'aidc.rack-mounting/1';profile:RackMountin
 const atlases=new Map<number,THREE.Texture>();
 function unitAtlas(units:number){
  if(typeof document==='undefined')return undefined;const cached=atlases.get(units);if(cached)return cached;
- const cell=Math.max(1,Math.min(256,Math.floor(16384/units))),canvas=document.createElement('canvas');canvas.width=Math.max(16,Math.round(cell*.135));canvas.height=cell*units;
+ const cell=Math.max(1,Math.min(64,Math.floor(4096/units))),canvas=document.createElement('canvas');canvas.width=Math.max(16,Math.round(cell*.35));canvas.height=cell*units;
  const ctx=canvas.getContext('2d');if(!ctx)return undefined;
- ctx.fillStyle='#d7dce0';ctx.font=`bold ${Math.max(1,Math.round(cell*.07))}px monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle='#d7dce0';ctx.font=`bold ${Math.max(8,Math.round(cell*.28))}px monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
  for(let u=1;u<=units;u++)ctx.fillText(String(u),canvas.width/2,canvas.height-(u-.5)*cell);
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.name=`rack-unit-atlas-${units}`;atlases.set(units,texture);return texture;
 }

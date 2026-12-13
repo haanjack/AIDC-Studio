@@ -86,6 +86,7 @@ void main() {
     tt += uStep;
   }
   gl_FragColor = vec4(acc.rgb * 1.3, acc.a) * uOpacity;
+  #include <colorspace_fragment>
 }`;
 
 export type ClipRect = [number, number, number, number];
