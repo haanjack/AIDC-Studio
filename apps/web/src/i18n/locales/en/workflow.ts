@@ -129,6 +129,7 @@ export default {
 "workflow.space.plotHint": "The plot boundary is separate from IT hall dimensions. Place halls and support rooms within it. Existing rooms are not cropped or moved automatically.",
 "workflow.su.error.su-template": "Select a valid placement template.",
 "workflow.su.error.su-network": "Select a supported scale-out topology.",
+"workflow.su.error.su-vendor-bom": "The vendor BOM is invalid: it needs 1–2,000 items, each with a scope (per-SU, shared or whole-reference), and whole-number plane matches.",
 "workflow.space.placeDraft": "Place a draft here",
 "workflow.catalog.archetype": "Planning archetype · not a sales model",
 "workflow.catalog.linked": "Reference links available · check individual values",

@@ -58,6 +58,7 @@ const workload: Record<string, string> = {
   'workload.pdSizing.evidence.latency-estimated': '지연은 모델 추정',
   'workload.pdSizing.evidence.scale-extrapolated': '실측 GPU 규모 밖으로 외삽',
   'workload.pdSizing.evidence.regression-extrapolated': '실측 조건 밖으로 외삽 · 지연은 모델 추정',
+  'workload.pdSizing.status.ready':'할당 GPU {gpus}개 안에서 추천 구성을 찾았습니다.',
   'workload.pdSizing.status.unavailable': '현재 모델과 장비 배치로는 P/D 구성을 계산할 수 없습니다.',
   'workload.pdSizing.status.network': '대수 추천을 받으려면 대상 GPU 풀의 네트워크 연결부터 확인하세요.',
   'workload.pdSizing.status.no-match': '할당 GPU {gpus}개 안에서 요청량과 지연 목표를 함께 충족하는 구성을 찾지 못했습니다.',

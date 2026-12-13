@@ -68,6 +68,8 @@ const autosize: Record<string, string> = {
   'autosize.remedy.reshape-hall': "{hall}을(를) {w} × {d} m({aspect}:1, 면적 {pct} %)로 바꾸고 다시 생성해 전기실용 빈 벽을 확보합니다.",
   'autosize.why.reshape-hall': "\"모두 해결\"에서 제외: 홀 형태가 2:1 목표를 넘어(최대 3:1) 케이블 경로가 길어지고 건물 외곽이 바뀝니다.",
   'autosize.remedy.fan-wall': "{hall}의 CRAH {crahs}대를 팬월 {n}대로 바꿉니다: 공랭 용량 {kwFrom} → {kwTo} kW, 벽 길이 {wallFrom} → {wallTo} m, 장비 CAPEX {capex} USD.",
+  'autosize.why.cooling-units':'"모두 해결"에서 제외: 냉각 장비 대수가 바뀌면 냉각 제품과 CAPEX가 바뀝니다.',
+  'autosize.why.hall-budget':'"모두 해결"에서 제외: 홀 예산과 함께 수전 회선 용량도 올리며, 수전 용량은 부지·한전 계약 결정입니다.',
   'autosize.why.fan-wall': "\"모두 해결\"에서 제외: 냉각 제품과 CAPEX가 바뀝니다.",
   'autosize.moreFixes': "다른 해결 방법 보기",
   'autosize.noMoreFixes': "이 이슈에 적용할 다른 해결 방법이 없습니다.",

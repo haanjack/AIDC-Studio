@@ -257,6 +257,7 @@ const power: Record<string, string> = {
   'power.rooms.moved': '{wall} 벽에서 이동',
   'power.rooms.conflict.crah': 'CRAH 벽과 겹침',
   'power.rooms.conflict.cdu-gallery': 'CDU 갤러리와 겹침',
+  'power.rooms.conflict.room':'다른 전기실과 겹침',
   'power.rooms.conflict.hall': '다른 홀과 겹침',
   'power.rooms.hint': '카탈로그에 등록된 UPS 치수와 전·후·측면 여유 공간을 반영한 설치 예시입니다. 배터리 0.6 × 0.9 m, 배전반 섹션 0.8 × 1.2 m, 전면 작업 공간 최소 1.2 m, 그룹 간격 0.6 m는 계획 추정값입니다. 실제 시공은 해당 모델의 설치 가이드와 현장 조건을 바탕으로 전문가가 검토합니다.',
   'power.maxq.budgetBasis': '예산 기준',

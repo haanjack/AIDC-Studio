@@ -59,6 +59,7 @@ const workload: Record<string, string> = {
   'workload.pdSizing.evidence.latency-estimated': 'Modeled latency',
   'workload.pdSizing.evidence.scale-extrapolated': 'Extrapolated beyond the measured GPU scale',
   'workload.pdSizing.evidence.regression-extrapolated': 'Extrapolated beyond measured conditions · modeled latency',
+  'workload.pdSizing.status.ready':'Recommended configuration within the {gpus} allocated GPUs.',
   'workload.pdSizing.status.unavailable': 'P/D sizing is unavailable for the current model and equipment layout.',
   'workload.pdSizing.status.network': 'Check network connections in the selected GPU pool to get a recommendation.',
   'workload.pdSizing.status.no-match': 'No configuration within the {gpus} allocated GPUs met the request rate and latency targets.',

@@ -257,6 +257,7 @@ const power: Record<string, string> = {
   'power.rooms.moved': 'moved from {wall}',
   'power.rooms.conflict.crah': 'CRAH wall conflict',
   'power.rooms.conflict.cdu-gallery': 'CDU gallery conflict',
+  'power.rooms.conflict.room':'overlaps another electrical room',
   'power.rooms.conflict.hall': 'overlaps another hall',
   'power.rooms.hint': 'Installation example using UPS dimensions and front/rear/side clearance recorded in the catalog. Battery 0.6 × 0.9 m, switchboard sections 0.8 × 1.2 m, at least 1.2 m front working space and 0.6 m group gaps are planning estimates. A qualified professional reviews actual construction against the specific model’s installation guide and site conditions.',
   'power.maxq.budgetBasis': 'Budget basis',

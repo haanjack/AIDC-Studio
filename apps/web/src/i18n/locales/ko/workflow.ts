@@ -129,6 +129,7 @@ export default {
 "workflow.space.plotHint": "부지 경계는 홀 상면 크기와 별개입니다. 홀·주변 공간은 이 안에 놓습니다. 기존 공간을 잘라내거나 자동 이동시키지는 않습니다.",
 "workflow.su.error.su-template": "배치 기준을 다시 선택하세요.",
 "workflow.su.error.su-network": "Scale-out 연결 방식을 다시 선택하세요.",
+"workflow.su.error.su-vendor-bom": "벤더 BOM이 올바르지 않습니다. 품목은 1~2,000개여야 하고 각 품목에 적용 범위(SU별·공유·전체 참조)가 있어야 하며 평면 매칭은 정수여야 합니다.",
 "workflow.space.placeDraft": "이 위치에 임시 배치",
 "workflow.catalog.archetype": "계획용 조합 · 판매 모델 아님",
 "workflow.catalog.linked": "참고 자료 링크 있음 · 수치는 별도 확인",

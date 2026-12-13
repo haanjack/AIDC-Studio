@@ -16,6 +16,7 @@ const ko: Record<string, string> = {
   "network.task.clusters": "함께 통신할 홀과 장비를 클러스터로 묶습니다. 홀을 묶거나 나누면 홀 사이 연결과 통신 비용이 달라집니다.",
   "network.task.placement": "네트워크 장비의 위치와 경로를 비교합니다. 선택한 홀의 배치와 프로젝트 전체 연결을 함께 검토하세요.",
   "network.task.traffic": "분석할 워크로드를 고르고 병목 구간을 확인합니다. 측정값으로 보정한 값과 계산상 가정은 구분해 검토하세요.",
+  'network.task.design':'토폴로지 초안을 다듬습니다. 네트워크와 스위치를 정하고 설계안을 검사한 뒤 장치 사이 연결을 시험하고, 확인한 설정을 적용합니다.',
   "network.task.schedule": "케이블 연결의 출발점·도착점·종류·길이를 확인하고 필요한 목록을 내보냅니다.",
   "network.task.ip": "장비·포트별 IP 배정을 확인합니다. 네트워크와 위치 필터로 범위를 좁혀 주소 충돌이나 누락을 살펴보세요.",
   // evidence badges
@@ -587,6 +588,7 @@ const ko: Record<string, string> = {
   'network.ipr.kind.tier': '계층',
   'network.ipr.kind.block': '블록',
   'network.ipr.kind.subnet': '서브넷',
+  'network.ipr.kind.root':'프로젝트',
   'network.ipr.kind.none': '서브넷 없음',
   'network.ipr.entry.nic': 'NIC',
   'network.ipr.entry.mgmt': '인밴드',

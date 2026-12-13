@@ -76,7 +76,9 @@ function setPath<U extends object>(o: U, path: string, v: unknown): U {
 }
 
 interface NumField { path: string; key: string; unit?: string; step?: number; min?: number }
-const FORM_GROUPS: { key: keyof CatalogItem | 'base'; fields: NumField[]; optional?: boolean }[] = [
+/** Keys of the form groups below. Each is also the suffix of the group's heading, `catalog.group.<key>`, so a new group needs that label. */
+const FORM_GROUP_KEYS = ['base', 'power', 'cooling', 'compute', 'switch', 'capacity', 'cost'] as const;
+const FORM_GROUPS: { key: (typeof FORM_GROUP_KEYS)[number]; fields: NumField[]; optional?: boolean }[] = [
   { key: 'base', fields: [
     { path: 'dims.w', key: 'dimsW', unit: 'm', step: 0.01, min: 0.01 }, { path: 'dims.d', key: 'dimsD', unit: 'm', step: 0.01, min: 0.01 }, { path: 'dims.h', key: 'dimsH', unit: 'm', step: 0.01, min: 0.01 },
     { path: 'weightKg', key: 'weight', unit: 'kg', step: 10, min: 0 }, { path: 'rackUnits', key: 'rackUnits', unit: 'U', step: 1, min: 0 },

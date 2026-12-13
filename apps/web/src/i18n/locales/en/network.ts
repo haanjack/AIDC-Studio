@@ -16,6 +16,7 @@ const en: Record<string, string> = {
   "network.task.clusters": "Group halls and equipment that communicate as one cluster. Joining or splitting halls changes inter-hall connectivity and communication costs.",
   "network.task.placement": "Compare network equipment locations and routing. Review the selected hall’s placement alongside project-wide connections.",
   "network.task.traffic": "Choose a workload and inspect communication bottlenecks. Distinguish measured calibration from analytical assumptions.",
+  'network.task.design':'Work on a topology draft: choose the networks and switches, check the design, test connectivity between devices, then apply the settings.',
   "network.task.schedule": "Review cable endpoints, media and lengths, then export the connection schedule you need.",
   "network.task.ip": "Review device and port IP assignments. Filter by network and location to find conflicts or missing addresses.",
   // evidence badges
@@ -587,6 +588,7 @@ const en: Record<string, string> = {
   'network.ipr.kind.tier': 'Tier',
   'network.ipr.kind.block': 'Block',
   'network.ipr.kind.subnet': 'Subnet',
+  'network.ipr.kind.root':'Project',
   'network.ipr.kind.none': 'No subnet',
   'network.ipr.entry.nic': 'NIC',
   'network.ipr.entry.mgmt': 'in-band',

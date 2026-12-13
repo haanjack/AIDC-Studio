@@ -15,6 +15,7 @@ export default {
  'energy.parameter.hxDpKPa':'Rated primary-side CDU / CRAH loss','energy.parameter.primaryMinorK':'Total trunk minor-loss K','energy.parameter.dryCoolerUnits':'Planned dry cooler count','energy.parameter.chillerUnits':'Planned chiller count',
  'energy.parameter.dryApproachK':'Minimum dry cooler approach','energy.parameter.dryRatedOutdoorC':'Dry cooler rated outdoor temperature','energy.parameter.dryRatedSupplyC':'Dry cooler rated supply temperature','energy.parameter.dryRatedReturnC':'Dry cooler rated return temperature',
  'energy.parameter.chwSupplyC':'Air-loop chilled water setpoint','energy.parameter.chillerCop':'Rated chiller COP','energy.parameter.chillerDeratePctPerK':'Capacity derating above 35°C','energy.parameter.chillerCopPenaltyPctPerK':'COP penalty above 35°C',
+ 'energy.parameter.durationHours':'Modelled period',
  'energy.parameter.minFanPct':'Minimum fan speed','energy.parameter.upsEfficiency':'UPS efficiency (0–1)','energy.parameter.distributionLossPct':'Distribution loss','energy.parameter.transformerLossPct':'Transformer loss','energy.parameter.auxiliaryKW':'Lighting / controls and other loads',
  'energy.totalEnergy':'Total study energy','energy.peak':'Peak facility power','energy.pue':'Period energy ratio (estimated PUE)','energy.pendingHeat':'Unrejected thermal energy','energy.issueHours':'Cooling conditions unmet for {n} h',
  'energy.accounting':'Max electrical residual {electrical} kW · heat residual {heat} kW · {ms} ms · residuals measure numerical conservation, not prediction accuracy.',

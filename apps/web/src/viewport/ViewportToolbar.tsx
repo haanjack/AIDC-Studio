@@ -82,7 +82,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
           <div id="analysis-layers" className="layer-controls" hidden={!layersOpen}>
             <details className="layer-display-settings"><summary>{t('shell.layers.display')}</summary><div className="layer-selectors">
               <label>{t('shell.view.color')}<Select value={colorMode} options={COLOR_MODES.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setColorMode(val)} /></label>
-              <label>{t('shell.view.preset')}<Select value={activeLayerPreset(overlays)} options={[...Object.keys(LAYER_PRESETS).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
+              <label>{t('shell.view.preset')}<Select value={activeLayerPreset(overlays)} options={[...(Object.keys(LAYER_PRESETS) as LayerPreset[]).map(value=>({value,label:t(`shell.view.${value}`)})),{value:'custom',label:t('shell.view.custom')}]} onChange={value=>{if(value!=='custom'){s.setOverlays(LAYER_PRESETS[value as LayerPreset]);s.setThermalOverlay({mode:'off'});}}} /></label>
             </div></details>
             <div className="layer-toggle-group" data-layer-group="physical" role="group" aria-label={t('shell.layers.physical')}>
               <span>{t('shell.layers.physical')}</span>

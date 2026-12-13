@@ -15,6 +15,7 @@ export default {
  'energy.parameter.hxDpKPa':'CDU·CRAH 1차측 정격 손실','energy.parameter.primaryMinorK':'주배관 국부 손실 K 합계','energy.parameter.dryCoolerUnits':'드라이쿨러 계획 대수','energy.parameter.chillerUnits':'칠러 계획 대수',
  'energy.parameter.dryApproachK':'드라이쿨러 최소 접근 온도','energy.parameter.dryRatedOutdoorC':'드라이쿨러 정격 외기온','energy.parameter.dryRatedSupplyC':'드라이쿨러 정격 공급 온도','energy.parameter.dryRatedReturnC':'드라이쿨러 정격 환수 온도',
  'energy.parameter.chwSupplyC':'공랭용 냉수 공급 설정','energy.parameter.chillerCop':'칠러 정격 COP','energy.parameter.chillerDeratePctPerK':'35°C 초과 시 용량 감소율','energy.parameter.chillerCopPenaltyPctPerK':'35°C 초과 시 COP 페널티',
+ 'energy.parameter.durationHours':'모델링 기간',
  'energy.parameter.minFanPct':'팬 최소 운전 비율','energy.parameter.upsEfficiency':'UPS 효율 (0–1)','energy.parameter.distributionLossPct':'배전 손실률','energy.parameter.transformerLossPct':'변압기 손실률','energy.parameter.auxiliaryKW':'조명·제어 등 보조 부하',
  'energy.totalEnergy':'기간 전체 소비','energy.peak':'최대 시설 소비전력','energy.pue':'기간 에너지 비율 (추정 PUE)','energy.pendingHeat':'미배출 열에너지 누계','energy.issueHours':'냉각 조건 미충족 {n}시간',
  'energy.accounting':'최대 전력 잔차 {electrical} kW · 열수지 잔차 {heat} kW · 계산 {ms} ms · 잔차는 수치 보존 오차이며 실제 예측 정확도가 아닙니다.',

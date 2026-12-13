@@ -68,6 +68,8 @@ const autosize: Record<string, string> = {
   'autosize.remedy.reshape-hall': "Reshape {hall} to {w} × {d} m ({aspect}:1, area {pct} %) and regenerate it, so one wall is free for the electrical room.",
   'autosize.why.reshape-hall': "Not in \"Fix all\": the hall shape goes beyond the 2:1 target (up to 3:1), with longer cable routes and a different building footprint.",
   'autosize.remedy.fan-wall': "Replace the {crahs} CRAH units of {hall} with {n} fan walls: air cooling {kwFrom} → {kwTo} kW, wall length {wallFrom} → {wallTo} m, equipment CAPEX {capex} USD.",
+  'autosize.why.cooling-units':'Not in "Fix all": the number of cooling units changes the cooling product and its CAPEX.',
+  'autosize.why.hall-budget':'Not in "Fix all": besides the hall budgets it raises the utility feeds, a site / utility contract decision.',
   'autosize.why.fan-wall': "Not in \"Fix all\": this changes the cooling product and its CAPEX.",
   'autosize.moreFixes': "Show other fixes",
   'autosize.noMoreFixes': "No other fix applies to this issue.",
