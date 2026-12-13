@@ -9,6 +9,7 @@ import {
   type CableScheduleRow, type GeneratedFile, type IpPlan, type NosTarget, type Project, type ProjectAnalysis,
 } from '../src/index.ts';
 import { dellName, eosName, junosName, nvueName, nxosName, sonicName } from '../src/deploy/nos/targets.ts';
+import { nvuePortName, topologyDot as ptmOf } from '../src/deploy/cables.ts';
 import type { NosInterface, NosSwitch } from '../src/deploy/nos/model.ts';
 import { nosFixture } from './nos-fixtures.ts';
 
@@ -114,7 +115,8 @@ describe('NOS breakout lanes', () => {
     let splitEnds = 0;
     for (const [, hostA, portA, hostB, portB] of topologyDot(rows, planDevices(project, analysis, plan)).matchAll(/"([^"]+)":"([^"]+)" -- "([^"]+)":"([^"]+)"/g)) {
       for (const [host, port] of [[hostA, portA], [hostB, portB]] as const) {
-        if (!configOf.has(host) || !/^swp\d+(s\d+)?$/.test(port)) continue; // server ends keep the node id and NIC name; switch management ends are not front-panel ports
+        // every switch end named after a front-panel port — access ports and the management switches' UP uplink ports alike
+        if (!configOf.has(host) || !/^(swp\d+(s\d+)?|UP\d+(\/\d+)?)$/.test(port)) continue; // server ends keep the node id and NIC name; switch management ends are not front-panel ports
         switchEnds++;
         if (/s\d+$/.test(port)) splitEnds++;
         expect(configOf.get(host), `${host} ${port}`).toMatch(new RegExp(`^nv set interface ${port} `, 'm'));
@@ -122,6 +124,23 @@ describe('NOS breakout lanes', () => {
     }
     expect(switchEnds).toBeGreaterThan(1000);
     expect(splitEnds).toBeGreaterThan(0);
+    // the management switches' uplink ports (UP1 … after the 48 access ports) are swp49 …, as the NVUE config names them
+    const dot = topologyDot(rows, planDevices(project, analysis, plan));
+    expect(dot).not.toContain('"UP');
+    const uplinkEnds = [...dot.matchAll(/"([^"\s]*-oob-[^"\s]*)":"(swp(?:49|5\d))"/g)].map((m) => [m[1], m[2]] as const);
+    expect(uplinkEnds.length).toBeGreaterThan(50);
+    for (const [host, port] of uplinkEnds) expect(configOf.get(host), `${host} ${port}`).toMatch(new RegExp(`^nv set interface ${port} `, 'm'));
+  });
+
+  it('names the uplink ports of a management switch after its access radix: UP1 on 48 access ports is swp49', () => {
+    expect(nvuePortName('P12')).toBe('swp12');
+    expect(nvuePortName('P12/2')).toBe('swp12s1');
+    expect(nvuePortName('P12', 2)).toBe('swp12s0');
+    expect(nvuePortName('UP1', 1, 48)).toBe('swp49');
+    expect(nvuePortName('UP4', 1, 48)).toBe('swp52');
+    expect(nvuePortName('UP2/2', 1, 48)).toBe('swp50s1');
+    // without the radix the port is left as it is named
+    expect(nvuePortName('UP1')).toBe('UP1');
   });
 
   it('the ends the reference project leaves whole follow the same rule: leaf uplinks and management uplink ports', () => {

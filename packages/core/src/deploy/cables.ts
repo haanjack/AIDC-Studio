@@ -134,8 +134,17 @@ export function cableScheduleHtml(project: Project, rows: CableScheduleRow[], lo
 
 const dq = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
 
-/** Front-panel `P12` / `P12/2` → Cumulus `swp12` / `swp12s1` (split-port naming per the Cumulus Linux 5.18 user guide). */
-export function nvuePortName(port: string, lanes = 1): string {
+/**
+ * Front-panel `P12` / `P12/2` → Cumulus `swp12` / `swp12s1` (split-port naming per the Cumulus Linux 5.18 user guide).
+ * `UP3` / `UP3/1` is a management switch's dedicated uplink port after its access radix: with `accessPorts` (48) it is
+ * `swp51` / `swp51s0`, the name the NVUE configuration gives it; without it the port is left as it is named.
+ */
+export function nvuePortName(port: string, lanes = 1, accessPorts?: number): string {
+  const up = /^UP(\d+)(?:\/(\d+))?$/.exec(port);
+  if (up) {
+    if (accessPorts === undefined) return port;
+    return `swp${accessPorts + Number(up[1])}${up[2] ? `s${Number(up[2]) - 1}` : ''}`;
+  }
   const m = /^P(\d+)(?:\/(\d+))?$/.exec(port);
   if (!m) return port;
   return m[2] || lanes > 1 ? `swp${m[1]}s${Number(m[2] ?? 1) - 1}` : `swp${m[1]}`;
@@ -155,7 +164,7 @@ export function topologyDot(rows: CableScheduleRow[], devices: PlanDevice[] = []
     const d = byTia.get(device);
     if (!d || !port) return [device, port ?? ''];
     const num = /^P(\d+)/.exec(port)?.[1];
-    return [d.hostname, nvuePortName(port, num && breakout.has(`${device}:${num}`) ? 2 : 1)];
+    return [d.hostname, nvuePortName(port, num && breakout.has(`${device}:${num}`) ? 2 : 1, d.ports)];
   };
   const lines = [
     '// AIDC Studio cabling plan for Cumulus Linux PTM (copy to /etc/ptm.d/topology.dot, then check with ptmctl).',
