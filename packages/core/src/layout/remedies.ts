@@ -593,5 +593,6 @@ export function fixAllRemedies(project: Project, opts: { filter?: (r: IssueRemed
     if (!changed) break;
     a = analyzeProject(p, undefined, { skipPlacement: true });
   }
+  if (applied.length > 0 && !a.network.placement) a = analyzeProject(p);
   return { project: p, applied, analysis: a };
 }

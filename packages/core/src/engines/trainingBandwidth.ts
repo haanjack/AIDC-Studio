@@ -104,8 +104,10 @@ export function projectTrainingBandwidthStudy(project: Project, workloadId: stri
     if (!Number.isFinite(idealStepS) || !Number.isFinite(maxStepS) || trials.some(trial => !Number.isFinite(trial.stepS))) return;
     const usesScaleOut = reference.networkGB > 0;
     const startPortGbps = (trials.find(trial => trial.stepS <= maxStepS) ?? trials[trials.length - 1]).portGbps;
-    const stepPortGbps = maxStepS < idealStepS ? undefined : usesScaleOut
-      ? minimumStepPortGbps(maxStepS, startPortGbps, rate => trafficAtPort(rate).stepTimeS) : 0;
+    const stepPortGbps = maxStepS < idealStepS || (usesScaleOut && maxStepS <= idealStepS + 1e-12)
+      ? undefined
+      : usesScaleOut
+        ? minimumStepPortGbps(maxStepS, startPortGbps, rate => trafficAtPort(rate).stepTimeS) : 0;
     const stepRateGbps = stepPortGbps === undefined ? undefined : stepPortGbps * portFactor;
     const windowRateGbps = exchangeWindowMs !== undefined && reference.exchangeMs !== undefined
       ? reference.rateGbps * (reference.exchangeMs / exchangeWindowMs) : undefined;

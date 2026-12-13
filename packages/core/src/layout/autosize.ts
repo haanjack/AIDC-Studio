@@ -492,8 +492,9 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
       for (const f of d.site.utility) if (u.feeds[f.id] !== undefined) f.capacityMVA = u.feeds[f.id];
       utility = { beforeMVA: before.mva, afterMVA: d.site.utility.reduce((s, f) => s + f.capacityMVA, 0), requiredMVA: u.requiredMVA };
     }
-    if (changed) a = analyzeProject(d, undefined, { skipPlacement: true });
+    if (changed) a = analyzeProject(d);
   }
+  if (!a.network.placement) a = analyzeProject(d);
   const perHall = a.cooling.perHall?.find((h) => h.hallId === hallId);
   const pods = new Set(d.equipment.filter(e => e.hallId === hallId).flatMap(e => [e.podId, String(e.meta?.coolingZone ?? '')]));
   const perPod = (a.cooling.perPod ?? []).filter((p) => pods.has(p.podId));

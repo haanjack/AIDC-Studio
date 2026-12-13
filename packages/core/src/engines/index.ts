@@ -272,11 +272,12 @@ function compareFabricsInner(project: Project, fabrics: FabricTech[]): FabricCom
   return fabrics.map((fabric) => {
     const variant: Project = {
       ...project,
-      network: { ...project.network, cableEdits: undefined, scaleOut: { ...project.network.scaleOut, fabric, switchCatalogId: FABRIC_SWITCH[fabric] } },
+      network: { ...project.network, cableEdits: undefined, scaleOut: { ...project.network.scaleOut, fabric, switchCatalogId: FABRIC_SWITCH[fabric], spineSwitchCatalogId: undefined } },
     };
     const ctx = buildContext(variant);
     const net = analyzeNetworkCtx(ctx);
-    const plan = net.plans.find((p) => p.key === 'scale-out');
+    const soPlans = net.plans.filter((p) => p.key === 'scale-out');
+    const plan = soPlans[0];
     const soRuns = net.analysis.cableRuns.filter((r) => plan && (r.fabricKey === 'scale-out' || (r.fabric === plan.label && r.id.startsWith('cr-scale-out'))));
     let cables = 0;
     let transceivers = 0;
@@ -289,9 +290,21 @@ function compareFabricsInner(project: Project, fabrics: FabricTech[]): FabricCom
       cableUSD += r.count * cableUnitUSD(variant, t, r.lengthM);
       xcvrW += r.count * (r.tier === 'endpoint-leaf' ? 1 : 2) * t.transceiverW;
     }
-    const switches = plan ? plan.leaves + plan.spines + plan.cores : 0;
-    const spineSw = plan?.spineSw ?? plan?.sw; // DDC fabrics price NCP leaves and NCF spines separately
-    const networkCapexUSD = (plan ? plan.leaves * itemPriceUSD(variant, plan.sw) + (plan.spines + plan.cores) * itemPriceUSD(variant, spineSw!) : 0) + cableUSD;
+    let switches = 0;
+    let switchUSD = 0;
+    let switchKW = 0;
+    let maxTiers = 0;
+    for (const p of soPlans) {
+      const ss = p.superSpines ?? 0;
+      const localUpper = p.spines + Math.max(0, p.cores - ss);
+      const spineSw = p.spineSw ?? p.sw;
+      const superSw = p.superSpineSw ?? spineSw;
+      switches += p.leaves + p.spines + p.cores;
+      switchUSD += p.leaves * itemPriceUSD(variant, p.sw) + localUpper * itemPriceUSD(variant, spineSw) + ss * itemPriceUSD(variant, superSw);
+      switchKW += p.leaves * (p.sw.power?.nameplateKW ?? 0) + localUpper * (spineSw.power?.nameplateKW ?? 0) + ss * (superSw.power?.nameplateKW ?? 0);
+      if (p.tiers > maxTiers) maxTiers = p.tiers;
+    }
+    const networkCapexUSD = switchUSD + cableUSD;
     // v2 (S2): the same traffic report the main pipeline uses, so the table's train days match the workload panel
     const trainingEff = training ? analysedBlueprint(workloadClusterPeers(project.workloads, net.analysis, training), training) : undefined;
     const traffic = trainingEff ? analyzeTraffic({ project: variant, workload: trainingEff, ctx, network: net }) : undefined;
@@ -302,11 +315,11 @@ function compareFabricsInner(project: Project, fabrics: FabricTech[]): FabricCom
       label: FABRIC_LABEL[fabric],
       switchCatalogId: plan?.sw.id ?? FABRIC_SWITCH[fabric],
       switches,
-      tiers: plan?.tiers ?? 0,
+      tiers: maxTiers,
       cables,
       transceivers,
       networkCapexUSD,
-      networkPowerKW: (plan ? plan.leaves * (plan.sw.power?.nameplateKW ?? 0) + (plan.spines + plan.cores) * (spineSw?.power?.nameplateKW ?? 0) : 0) + xcvrW / 1000,
+      networkPowerKW: switchKW + xcvrW / 1000,
       commEfficiency: net.analysis.commEfficiency,
       commEfficiencyEffective: traffic?.commEfficiencyEffective,
       tokensPerSec: wl?.tokensPerSec,

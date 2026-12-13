@@ -151,7 +151,8 @@ export function nominalInputsFor(
     const nodes = m.kit.nodes ?? m.nodes ?? (m.ranks ? Math.round(m.ranks / m.kit.split) : undefined);
     return { nicGbps, nicsPerNode: Math.max(1, m.kit.nicsPerRank ?? 1), ranksPerNode: 1, ...(nodes ? { ranks: nodes } : {}), split: m.kit.split };
   }
-  const nicsPerNode = compute ? Math.max(1, (compute.gpusPerNode ?? compute.railsPerNode ?? 8) * Math.max(1, compute.scaleOutPortsPerGpu ?? 1)) : 8;
+  const portsPerGpu = compute?.scaleOutPortsPerGpu !== undefined && compute.scaleOutPortsPerGpu > 0 ? compute.scaleOutPortsPerGpu : 1;
+  const nicsPerNode = compute ? Math.max(1, Math.round((compute.gpusPerNode ?? compute.railsPerNode ?? 8) * portsPerGpu)) : 8;
   // polish v2 2차 (QA network m2): a log with several communicator groups but no kit header was run with NCCL_TESTS_SPLIT — treat it
   // like the kit's MOD split (one rank per node per group, the node's NICs shared by the groups) and flag it so the UI warns
   if (m?.groups && m.groups > 1) {
@@ -165,7 +166,7 @@ export function nominalInputsFor(
   const gpn = compute?.gpusPerNode ?? m?.ranksPerNode ?? nicsPerNode;
   if (m?.collective === 'alltoall' && domain > gpn) {
     // r and g both describe the NVLink domain: its NICs (domain × ports per GPU) serve its ranks — (r/g)·(L/8)·(n−1)/(n−g)
-    const domainNics = Math.max(1, domain * Math.max(1, compute?.scaleOutPortsPerGpu ?? 1));
+    const domainNics = Math.max(1, Math.round(domain * portsPerGpu));
     return { nicGbps, nicsPerNode: domainNics, ranksPerNode: domain, ...(m?.ranks ? { ranks: m.ranks } : {}), domainGroup: true };
   }
   return { nicGbps, nicsPerNode, ranksPerNode: m?.ranksPerNode ?? nicsPerNode, ...(m?.ranks ? { ranks: m.ranks } : {}) };

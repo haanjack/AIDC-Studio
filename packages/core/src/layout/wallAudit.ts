@@ -81,7 +81,8 @@ function primSeg(p: Prim, kind: Kind, extra: Partial<Seg> = {}): Seg {
 }
 
 export function auditHallGeometry(project: Project, analysis: ProjectAnalysis, hallId: string, opts: WallAuditOptions = {}): WallAuditReport {
-  const hall = project.halls.find((h) => h.id === hallId) as Hall;
+  const hall = project.halls.find((h) => h.id === hallId);
+  if (!hall) return { hallId, violations: [], counts: {}, coverage: {}, feederSegments: 0, wallCrossings: 0, penetrations: 0 };
   const W = hall.width;
   const D = hall.depth;
   const v: WallAuditViolation[] = [];

@@ -418,7 +418,7 @@ function routeSide(ctx: HallCtx, room: PowerRoom, feeders: readonly FeederRouteI
   };
   const joinPs = placed.map((m) => m.joinP);
   for (const lw of LAYER_TRIES) {
-    const buildCache = new Map<number, { lo: SubBranch[]; hi: SubBranch[]; Tlo: number; Thi: number; loTop: number; hiBot: number; branchLo: number; ok: boolean; basesSnap: number[] }>();
+    const buildCache = new Map<number, { lo: SubBranch[]; hi: SubBranch[]; Tlo: number; Thi: number; loTop: number; hiBot: number; branchLo: number; ok: boolean; basesSnap: number[]; slotsSnap: [number, number][] }>();
     for (let i = 0; i <= Math.ceil((span1 - span0) / PITCH) + 1 && !plan; i++) {
       const ps = center + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * PITCH;
       if (ps < span0 || ps > span1) continue;
@@ -459,7 +459,7 @@ function routeSide(ctx: HallCtx, room: PowerRoom, feeders: readonly FeederRouteI
           }
           if (Number.isNaN(hiBot)) ok = false;
         }
-        cached = { lo, hi, Tlo, Thi, loTop, hiBot, branchLo, ok, basesSnap: bases.slice() };
+        cached = { lo, hi, Tlo, Thi, loTop, hiBot, branchLo, ok, basesSnap: bases.slice(), slotsSnap: placed.map((m) => [m.slot, m.layer]) };
         buildCache.set(loCount, cached);
       }
       if (!cached.ok) continue;
@@ -480,6 +480,10 @@ function routeSide(ctx: HallCtx, room: PowerRoom, feeders: readonly FeederRouteI
       }
       if (Number.isNaN(aW)) continue;
       for (let ci = 0; ci < cached.basesSnap.length; ci++) bases[ci] = cached.basesSnap[ci];
+      for (let mi = 0; mi < placed.length; mi++) {
+        placed[mi].slot = cached.slotsSnap[mi][0];
+        placed[mi].layer = cached.slotsSnap[mi][1];
+      }
       plan = { ps, lo, hi, loTop, hiBot, aW };
     }
     if (plan) break;

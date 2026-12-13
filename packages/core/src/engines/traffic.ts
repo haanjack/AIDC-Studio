@@ -392,10 +392,14 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   const epBytesNic = moe && ep > 1 ? tokensPerGpu * moeLayersStage * Math.min(kTop, M) * h * 3 * ((ep - 1) / ep) : 0;
   if (ep > 1 && !moe) notes.push(`EP=${ep} is set but the model has no MoE block (model.moe) — expert all-to-all bytes are not counted.`);
 
-  // ── placement onto tiers ──
+  // ── placement onto tiers ([TP, CP, PP, DP] order: CP is inner to PP) ──
   const gLeaf = Math.max(U, fabric.gpusPerLeafDomain);
   const gSpine = Math.max(gLeaf, fabric.gpusPerSpineDomain);
-  const members = (domain: number) => Math.max(1, Math.min(gradientPeers, Math.floor(domain / (tp * pp))));
+  const members = (domain: number) => {
+    const cpIn = Math.max(1, Math.min(cp, Math.floor(domain / tp)));
+    const dpIn = Math.max(1, Math.min(dp, Math.floor(domain / (tp * cp * pp))));
+    return Math.max(1, Math.min(gradientPeers, cpIn * dpIn));
+  };
   const mU = members(U);
   const mL = members(gLeaf);
   const mS = members(gSpine);
@@ -835,10 +839,10 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   if (gpus < unit) return undefined;
   const notes: string[] = [];
   if (clusterGpus < ctx.gpus) notes.push(`${jobLabel} sized inside cluster '${plan.clusterName ?? plan.clusterId}' (${clusterGpus} of ${ctx.gpus} GPUs) — ${jobLabel === 'Training job' ? 'collectives' : 'traffic'} never cross clusters.`);
-  const portsPerGpu = Math.max(1, c.scaleOutPortsPerGpu);
+  const portsPerGpu = Math.max(0, c.scaleOutPortsPerGpu);
   const portsPerPlane = portsPerGpu * nicPlaneCount(so.planesPerNic) / physicalPlaneCount(so.planes);
   const switchPortGbps = plan.sw.switch?.portGbps ?? c.scaleOutPortGbps;
-  const lanes = Math.max(1, Math.round(c.scaleOutPortGbps / nicPlaneCount(so.planesPerNic) / switchPortGbps));
+  const lanes = Math.max(1, Math.round(c.scaleOutPortGbps / nicPlaneCount(so.planesPerNic) / Math.max(1, switchPortGbps)));
   // GPUs per leaf domain = average GPUs of the pods that carry scale-out endpoints
   let podGpus = 0;
   let pods = 0;
@@ -850,7 +854,7 @@ function buildTrafficEnvelope(input: TrafficInput, allocationMultiple: number, p
   }
   const gpusPerLeafDomain = pods > 0 ? podGpus / pods : clusterGpus;
   const k = plan.sw.switch?.ports ?? 64;
-  const gpusPerSpineDomain = plan.gpusPerSpineDomain ?? (plan.tiers >= 3 && plan.kind !== 'ddc' ? Math.max(gpusPerLeafDomain, (Math.floor(k / 2) * plan.downPerLeaf) / (portsPerPlane * lanes)) : clusterGpus);
+  const gpusPerSpineDomain = plan.gpusPerSpineDomain ?? (plan.tiers >= 3 && plan.kind !== 'ddc' && portsPerPlane > 0 ? Math.max(gpusPerLeafDomain, (Math.floor(k / 2) * plan.downPerLeaf) / (portsPerPlane * lanes)) : clusterGpus);
   const isIb = so.fabric.startsWith('ib-');
   const eta = etaFor(so);
   const nicGbps = c.scaleOutPortGbps * portsPerGpu;

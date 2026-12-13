@@ -955,9 +955,10 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
             const {feedPoints,header,risers}=selected;
             push({...feed,id:`tcs-${sys}:${safe(centralZone.id)}:gallery-feed`,points:feedPoints,...(serviceAisle?{serviceAisle:true}:{})});
             push({...feed,id:`tcs-${sys}:${safe(centralZone.id)}:gallery-header`,points:header});
+            const riserFlow = round6(centralZone.flow / Math.max(1, risers.length));
             for(const {unit,tip,dnMM,points} of risers){
               const riserId=`tcs-${sys}:${safe(unit.tag||unit.id)}:riser`;
-              push({...feed,id:riserId,kind:'riser',part:undefined,equipmentId:unit.id,cduIds:[unit.id],dnMM,points});
+              push({...feed,flowLpm:riserFlow,id:riserId,kind:'riser',part:undefined,equipmentId:unit.id,cduIds:[unit.id],dnMM,points});
               fittings.push({id:`iv:${riserId}`,kind:'isolation-valve',at:V(axis,tip[axis],tip[normal],tip.z+.1),
                 equipmentId:unit.id,runId:riserId});
             }

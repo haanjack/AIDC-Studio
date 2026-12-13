@@ -973,11 +973,12 @@ export function chooseCable(project: Project, gbps: number, lengthM: number): { 
   const speedOk = types.filter((t) => t.kind !== 'power' && (gbps <= 1 ? t.kind === 'cat6a' || t.kind === 'smf' && t.gbps === 1 : t.kind !== 'cat6a' && t.gbps >= gbps));
   const cls = speedOk.length ? Math.min(...speedOk.map((t) => t.gbps)) : 0;
   const pool = speedOk.filter((t) => t.gbps === cls);
+  const hasSmf = pool.some((t) => mediumOf(t) === 'smf');
   const allowed = pool.filter((t) => {
     const medium = mediumOf(t);
     if ((t.kind === 'dac' || t.kind === 'acc') && lengthM > cab.maxCopperM) return false;
     if ((t.kind === 'aec' || t.kind === 'acc') && !cab.allowActiveCopper) return false;
-    if (cab.preferSingleMode && (medium === 'mmf' || medium === 'aoc')) return false;
+    if (cab.preferSingleMode && hasSmf && (medium === 'mmf' || medium === 'aoc')) return false;
     return lengthM >= t.minReachM && lengthM <= t.maxReachM;
   });
   if (allowed.length > 0) {

@@ -220,12 +220,12 @@ export function cableRunPaths(hall: Hall, items: readonly EquipmentInstance[], r
   // A moved cabinet can retain its logical row assignment. Bridge from its actual roof to the row tray at overhead height.
   const rowDrop = (equipment: EquipmentInstance, dims: Dims, row: RowGroup, lane: number, trayZ: number): Vec3[] => {
     const along = A(equipment.position);
-    if (Math.abs(Pp(equipment.position) - row.center) < 1e-6) return [V(along, lane, dims.h), V(along, lane, trayZ)];
+    const roof = (equipment.elevation ?? 0) + dims.h;
+    if (Math.abs(Pp(equipment.position) - row.center) < 1e-6) return [V(along, lane, roof), V(along, lane, trayZ)];
     const rect = footprintRect(dims, equipment.position, equipment.rotationDeg);
     const edge = Pp(rect), span = axis === 'x' ? rect.d : rect.w;
     const termination = Math.max(edge, Math.min(edge + span, lane));
-    if (Math.abs(termination - lane) < 1e-6) return [V(along, lane, dims.h), V(along, lane, trayZ)];
-    const roof = (equipment.elevation ?? 0) + dims.h;
+    if (Math.abs(termination - lane) < 1e-6) return [V(along, lane, roof), V(along, lane, trayZ)];
     const bridge = Math.max(trayZ, roof + .1);
     return [V(along, termination, roof), V(along, termination, bridge), V(along, lane, bridge), V(along, lane, trayZ)];
   };

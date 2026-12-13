@@ -280,7 +280,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
       for (let i = 0; i < 4; i++) down({ category: 'power-shelf', label: `PS-B${i + 1}`, model: 'Power shelf', side: 'B', source });
     }
     // top two units: switches mounted here by the network analysis, else the two management ToR positions
-    if (sws.length) stackSwitches(st, sws, lookup, totalU, totalU - 1);
+    if (sws.length) topSwitchesOrReserved(st, sws, lookup, totalU, 2);
     else for (let i = 0; i < 2; i++) st.put(totalU - i, { units: 1, category: 'reserved', label: `MG${i + 1}`, model: 'Management switch position (not in network analysis)', source });
   } else if (item.category === 'gpu-rack' && c && isRackScale(item)) {
     // Use declared tray sizes when available. Older conceptual racks have a fixed 4U planning node.
@@ -329,6 +329,7 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     }
     for (let i = lower; i < nodes; i++) node();
     if (torU) topSwitchesOrReserved(st, sws, lookup, totalU, 2);
+    else if (sws.length) stackSwitches(st, sws, lookup, totalU, totalU + 1);
   } else if (item.category === 'gpu-rack' && c) {
     // HGX / UBB8-style nodes: ToR positions (2 × 1U) at the top, nodes stacked below (engines/links.ts nodeU)
     const perNode = c.gpusPerNode ?? Math.max(1, c.scaleUp.domainSize || 8);
