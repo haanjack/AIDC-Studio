@@ -64,6 +64,18 @@ const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 /** rows of the per-pod table; a hall with more pods gets a note under the table */
 const POD_TABLE_ROWS = 30;
 
+/**
+ * An instant for the documents and the deployment files: `2026-12-13T14:56:28.123Z` → `2026-12-13 14:56:28 UTC`. The zone is
+ * stated when the timestamp states it (the app writes toISOString()), and is not claimed otherwise.
+ */
+export function docTimestamp(iso: string | undefined): string {
+  const text = (iso ?? '').trim();
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec(text);
+  if (!m) return text.slice(0, 19).replace('T', ' ');
+  const zone = m[3] === 'Z' || m[3] === '+00:00' ? ' UTC' : m[3] ? ` ${m[3]}` : '';
+  return `${m[1]} ${m[2]}${zone}`;
+}
+
 export function mdTable(headers: string[], rows: (string | number)[][]): string {
   const head = `| ${headers.map(esc).join(' | ')} |`;
   const sep = `| ${headers.map(() => '---').join(' | ')} |`;
@@ -149,7 +161,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
   table([S.meta.item, S.meta.value], [
     [S.meta.client, project.client ?? S.meta.na],
     [S.meta.author, project.author ?? S.meta.na],
-    [S.meta.generated, a.generatedAt.slice(0, 19).replace('T', ' ')],
+    [S.meta.generated, docTimestamp(a.generatedAt)],
     [S.meta.projectId, project.id],
   ]);
 

@@ -1,4 +1,5 @@
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
+import { docTimestamp } from '../docs/index.ts';
 import { buildCableSchedule } from '../engines/links.ts';
 import { buildIpPlan } from '../engines/ipplan.ts';
 import type { CableRun, CableScheduleRow, IpPlan, Locale, Project, ProjectAnalysis, ThermalSnapshot } from '../model/types.ts';
@@ -93,7 +94,7 @@ export function buildDeployBundle(project: Project, analysis: ProjectAnalysis | 
 function buildDeployBundleInner(project: Project, analysis: ProjectAnalysis | null, opts: DeployOptions = {}): DeployFile[] {
   const locale: Locale = opts.locale ?? project.locale ?? 'en';
   const N = netStrings(locale);
-  const generatedAt = (analysis?.generatedAt ?? project.updatedAt ?? project.createdAt ?? '').slice(0, 19).replace('T', ' ');
+  const generatedAt = docTimestamp(analysis?.generatedAt ?? project.updatedAt ?? project.createdAt);
   let bom = buildWaveBom(project, analysis, locale);
   if (opts.waveIds?.length) bom = { ...bom, lines: bom.lines.filter((l) => opts.waveIds!.includes(l.waveId)) };
   const plan = buildRackPlan(project, analysis, locale);

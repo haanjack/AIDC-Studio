@@ -8,7 +8,7 @@ import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { openDrawingSet } from '../drawings/index.ts';
 import type { Locale, Project, ProjectAnalysis } from '../model/types.ts';
 import { escapeHtml, htmlId, htmlPage, htmlTable, inlineMarkup, type HtmlTocEntry } from '../deploy/html.ts';
-import { buildDesignDocumentBlocks, docStrings, type DesignDocOptions, type DocBlock, type DocChapter } from './index.ts';
+import { buildDesignDocumentBlocks, docStrings, docTimestamp, type DesignDocOptions, type DocBlock, type DocChapter } from './index.ts';
 import { scheduleGanttSvg } from './svg/gantt.ts';
 import { oneLineSvg } from './svg/oneLine.ts';
 import { fabricTopologySvg } from './svg/topology.ts';
@@ -149,7 +149,7 @@ function renderDesignDocumentHtmlInner(project: Project, analysis: ProjectAnalys
   flushList();
   if (inSection) out.push('</section>');
 
-  const generated = analysis.generatedAt.slice(0, 19).replace('T', ' ');
+  const generated = docTimestamp(analysis.generatedAt);
   const subtitle = [project.client, generated].filter(Boolean).join(' · ');
   const body = `${metaTable}\n${out.join('\n')}`;
   return htmlPage(doc.title, body, L, { subtitle, toc, tocTitle: H.contents, footer: `${project.name} · ${generated} · ${H.generatedBy}` });
