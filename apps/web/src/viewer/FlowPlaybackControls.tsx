@@ -1,6 +1,7 @@
 import { useFlowPlayback } from '../app/flowPlayback.ts';
 import { useT } from '../i18n/index.ts';
 import type { ScalarField } from './types.ts';
+import { fmtNum } from '../app/format.ts';
 
 export function FlowPlaybackControls({ ready, provenance }: { ready: boolean; provenance?: ScalarField['provenance'] }) {
   const t = useT(), { options, update } = useFlowPlayback();
@@ -10,7 +11,7 @@ export function FlowPlaybackControls({ ready, provenance }: { ready: boolean; pr
     {ready && <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
       <button className="btn sm" data-flow-pause aria-pressed={options.paused} onClick={() => update({ paused: !options.paused })}>{t(options.paused ? 'flow.resume' : 'flow.pause')}</button>
       <label>{t('flow.speed')} <select data-flow-speed value={options.speed} onChange={e => update({ speed: Number(e.target.value) })}>{[.25, .5, 1, 2, 4].map(v => <option key={v} value={v}>{v}×</option>)}</select></label>
-      <label>{t('flow.density')} <select data-flow-density value={options.count} onChange={e => update({ count: Number(e.target.value) })}>{[4000, 10000, 20000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}</select></label>
+      <label>{t('flow.density')} <select data-flow-density value={options.count} onChange={e => update({ count: Number(e.target.value) })}>{[4000, 10000, 20000].map(v => <option key={v} value={v}>{fmtNum(v)}</option>)}</select></label>
     </div>}
     <small style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)' }}>{t('flow.caption')}</small>
   </div>;

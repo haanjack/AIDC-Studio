@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import type { FabricAnalysis, OneLineNode, PowerAnalysis, ScheduleAnalysis, ScheduleTask, ScheduleBaseline, TrafficReport } from '@aidc/core';
 import { SERIES, useWidth } from './charts.tsx';
 import { DataTable, StatusLabel } from './controls.tsx';
-import { fmtDate, fmtPower } from '../app/format.ts';
+import { fmtNum, fmtDate, fmtPower } from '../app/format.ts';
 import { useT } from '../i18n/index.ts';
 
 // ───────────────────────── One-line diagram ─────────────────────────
@@ -136,7 +136,7 @@ export function OneLineDiagram({ oneLine, onNodeClick, nodeStates }: { oneLine: 
                 {linked && <text x={layout.NODE_W - 8} y={15} textAnchor="end" style={{ fill: 'var(--accent)', fontSize: 11 }}>↗</text>}
                 <text x={10} y={29} style={{ fill: 'var(--text-primary)', fontSize: 11.5 }}>{n.label.length > 19 ? `${n.label.slice(0, 18)}…` : n.label}</text>
                 <text x={10} y={41} style={{ fill: 'var(--text-secondary)', fontSize: 10.5 }}>
-                  {[n.ratingKVA ? `${Math.round(n.ratingKVA).toLocaleString()} kVA` : '', n.loadKW ? fmtPower(n.loadKW) : ''].filter(Boolean).join(' · ')}
+                  {[n.ratingKVA ? `${fmtNum(Math.round(n.ratingKVA))} kVA` : '', n.loadKW ? fmtPower(n.loadKW) : ''].filter(Boolean).join(' · ')}
                 </text>
                 <title>{`${n.label}\n${kindLabel(n.kind)}${n.ratingKVA ? `\n${tr('power.oneline.rating', { v: n.ratingKVA })}` : ''}${n.loadKW ? `\n${tr('power.oneline.load', { v: fmtPower(n.loadKW) })}` : ''}${linked ? `\n${tr('power.oneline.linked', { n: n.refs!.length })}` : ''}`}</title>
               </g>
@@ -286,7 +286,7 @@ export function TrafficBottleneckMap({ traffic, workloadName }: { traffic: Traff
                 <text x={9} y={48} style={{ fill: color, fontSize: compactNode ? 19 : 22, fontWeight: 700 }}>{trafficPct(tier.utilization)}</text>
                 <text x={9} y={65} style={{ fill: 'var(--text-muted)', fontSize: compactNode ? 9 : 10.5 }}>{tierState === 'idle' ? tr('network.traffic.pathNotTraversed') : <>{tr(rateMode ? 'network.traffic.pathSteady' : 'network.traffic.pathBurst')} · {tr('network.traffic.pathAverage')} {trafficPct(avg)}</>}</text>
                 <text x={9} y={84} style={{ fill: 'var(--text-secondary)', fontSize: compactNode ? 9 : 10.5 }}>{tr(bytesKey, { value: tier.bytesPerStepGB.toFixed(1) })}</text>
-                <text x={9} y={100} style={{ fill: 'var(--text-secondary)', fontSize: compactNode ? 9 : 10.5 }}>{tr(aggregateMode ? capacityShortKey : tier.tier === 'scale-up' ? 'network.traffic.pathCapacityShortScaleUp' : 'network.traffic.pathCapacityShortEndpoint', { value: Math.round(tier.capacityGBps ?? 0).toLocaleString() })}</text>
+                <text x={9} y={100} style={{ fill: 'var(--text-secondary)', fontSize: compactNode ? 9 : 10.5 }}>{tr(aggregateMode ? capacityShortKey : tier.tier === 'scale-up' ? 'network.traffic.pathCapacityShortScaleUp' : 'network.traffic.pathCapacityShortEndpoint', { value: fmtNum(Math.round(tier.capacityGBps ?? 0)) })}</text>
                 <title>{`${fullTierLabel(tier.tier)}\n${tr(rateMode ? 'network.traffic.pathSteady' : 'network.traffic.pathBurst')}: ${trafficPct(tier.utilization)}\n${tr('network.traffic.pathAverage')}: ${trafficPct(avg)}\n${tr(bytesKey, { value: tier.bytesPerStepGB.toFixed(2) })}\n${tr(capacityKey, { value: (tier.capacityGBps ?? 0).toFixed(1) })}`}</title>
               </g>
             );
@@ -352,7 +352,7 @@ export function FabricTopology({ fabric, endpointLabel = 'GPU/NIC' }: { fabric: 
           <g key={r.name}>
             <text x={4} y={ri * rowH + 14} style={{ fill: 'var(--text-secondary)', fontSize: 11.5 }}>{r.name}</text>
             <text x={4} y={ri * rowH + 28} style={{ fill: 'var(--text-muted)', fontSize: 10.5 }}>
-              {r.count.toLocaleString()}{ri < rows.length - 1 ? ` × ${r.ports}p (↓${r.down} ↑${r.up})` : ` ${tr('ui.diagram.ports')}`}
+              {fmtNum(r.count)}{ri < rows.length - 1 ? ` × ${r.ports}p (↓${r.down} ↑${r.up})` : ` ${tr('ui.diagram.ports')}`}
             </text>
             {positions[ri].map((x, i) => (
               <rect key={i} x={x} y={ri * rowH + 14} width={boxW} height={ri < rows.length - 1 ? 20 : 14} rx={3}
@@ -360,7 +360,7 @@ export function FabricTopology({ fabric, endpointLabel = 'GPU/NIC' }: { fabric: 
             ))}
             {r.count > positions[ri].length && (
               <text x={width - 4} y={ri * rowH + 50} textAnchor="end" style={{ fill: 'var(--text-muted)', fontSize: 10.5 }}>
-                {tr('ui.diagram.shownOf', { shown: positions[ri].length, total: r.count.toLocaleString() })}
+                {tr('ui.diagram.shownOf', { shown: positions[ri].length, total: fmtNum(r.count) })}
               </text>
             )}
           </g>
@@ -485,7 +485,7 @@ export function Gantt({ schedule,baseline }: { schedule: ScheduleAnalysis; basel
               <div className="t-title">{phaseLabel(hover.t.phase)}{hover.t.critical ? ` · ${tr('ui.gantt.critical')}` : ''}</div>
               <div style={{ fontWeight: 600 }}>{hover.t.name}</div>
               <div className="t-name">{fmtDate(hover.t.start)} → {fmtDate(hover.t.end)} ({tr('ui.gantt.days', { n: hover.t.durationDays.toFixed(0) })})</div>
-              {hover.t.qty != null && <div className="t-name">{tr('ui.gantt.qty', { n: hover.t.qty.toLocaleString() })}</div>}
+              {hover.t.qty != null && <div className="t-name">{tr('ui.gantt.qty', { n: fmtNum(hover.t.qty) })}</div>}
             </div>
           )}
         </div>

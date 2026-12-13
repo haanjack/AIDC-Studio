@@ -13,6 +13,8 @@ export interface EquipmentTooltipExtras {
   /** colour-mode value of the rack */
   value?: number;
   roleLabel: (role: string) => string;
+  /** a number as the interface language writes it (the caller's fmtNum): like the translator, it comes from the caller */
+  num: (value: number) => string;
 }
 
 export function equipmentTooltip(t: Tr, e: EquipmentInstance, item: CatalogItem, x: EquipmentTooltipExtras): { title: string; lines: string[] } {
@@ -24,7 +26,7 @@ export function equipmentTooltip(t: Tr, e: EquipmentInstance, item: CatalogItem,
       : `GPU ${item.compute.gpus}`;
     lines.push(`${amount} · ${item.compute.gpuModel}`);
   }
-  if (item.capacity?.coolingKW) lines.push(t('shell.viewer.tip.coolingCapacity', { kw: item.capacity.coolingKW.toLocaleString() }));
+  if (item.capacity?.coolingKW) lines.push(t('shell.viewer.tip.coolingCapacity', { kw: x.num(item.capacity.coolingKW) }));
   if (x.inletC !== undefined && Number.isFinite(x.inletC)) lines.push(t('shell.viewer.tip.inletTemp', { c: x.inletC.toFixed(1) }));
   if (x.value !== undefined) lines.push(t('shell.viewer.tip.value', { v: x.value.toFixed(1) }));
   if (e.networkRole) lines.push(t('shell.viewer.tip.role', { role: x.roleLabel(e.networkRole) }));

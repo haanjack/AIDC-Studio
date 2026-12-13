@@ -1,5 +1,5 @@
 import type { PricingSettings } from '@aidc/core';
-import { currentUiLocale, translate } from '../i18n/index.ts';
+import { currentUiLocale, intlTag, translate } from '../i18n/index.ts';
 import type { UiLocale } from '../i18n/locale.ts';
 
 const nf0 = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
@@ -7,6 +7,11 @@ const nf1 = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
 
 export const fmtInt = (v: number | undefined | null) => (v == null || !Number.isFinite(v) ? '–' : nf0.format(v));
+/**
+ * A number as the interface language writes it: what `x.toLocaleString()` gives (grouped, up to three fraction digits),
+ * in the UI locale — `x.toLocaleString()` alone follows the locale of the browser, which may group thousands differently.
+ */
+export const fmtNum = (v: number) => v.toLocaleString(intlTag(currentUiLocale()));
 export const fmt1 = (v: number | undefined | null) => (v == null || !Number.isFinite(v) ? '–' : nf1.format(v));
 export const fmt2 = (v: number | undefined | null) => (v == null || !Number.isFinite(v) ? '–' : nf2.format(v));
 export const fmtPct = (v: number | undefined | null, digits = 0) => (v == null || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(digits)}%`);

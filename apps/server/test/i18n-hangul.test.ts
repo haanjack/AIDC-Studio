@@ -6,50 +6,11 @@
 // Allow-list (use sparingly, e.g. a language endonym such as '한국어' that is shown in its own script in every locale):
 //   - a line containing `i18n-allow`             → that line is skipped
 //   - a line containing `i18n-allow-next-line`   → the following line is skipped
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+//
+// The comment stripper, the source walk and the allow-list live in i18n-scan.ts, shared with the other UI i18n guards.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-
-const WEB_SRC = resolve(import.meta.dirname, '../../web/src');
-const LOCALES = join(WEB_SRC, 'i18n', 'locales');
-const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힣]/;
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (p === LOCALES || name === 'node_modules') continue;
-      walk(p, out);
-    } else if ((name.endsWith('.tsx') || name.endsWith('.ts')) && !name.endsWith('.d.ts')) out.push(p);
-  }
-  return out;
-}
-
-/**
- * Blank out comments while keeping line numbers. Heuristic, not a parser: `/*` only opens a comment at the start of a
- * line or after whitespace / `{ ( , ;` (so `accept="image/*"` is not a comment), and `//` only after start or whitespace
- * (so `'http://…'` is not a comment).
- */
-export function stripComments(src: string): string {
-  const blanked = src.replace(/(^|[\s{(,;])\/\*[\s\S]*?\*\//g, (m, lead: string) => lead + m.slice(lead.length).replace(/[^\n]/g, ' '));
-  return blanked
-    .split('\n')
-    // [^\n]* instead of .* : JS `.` does not match \r, so a CRLF working tree (Windows checkout) would leave the comment unstripped
-    .map((line) => line.replace(/(^|\s)\/\/[^\n]*$/, '$1'))
-    .join('\n');
-}
-
-export function hangulLines(src: string): { line: number; text: string }[] {
-  const raw = src.split('\n');
-  const code = stripComments(src).split('\n');
-  const hits: { line: number; text: string }[] = [];
-  code.forEach((line, i) => {
-    if (!HANGUL.test(line)) return;
-    if (raw[i].includes('i18n-allow') || (i > 0 && raw[i - 1].includes('i18n-allow-next-line'))) return;
-    hits.push({ line: i + 1, text: raw[i].trim().slice(0, 120) });
-  });
-  return hits;
-}
+import { hangulLines, sourcePath, walkSources, WEB_SRC } from './i18n-scan.ts';
 
 describe('UI i18n: no hard-coded Hangul in .ts / .tsx', () => {
   it('the comment stripper and allow-list behave', () => {
@@ -71,8 +32,8 @@ describe('UI i18n: no hard-coded Hangul in .ts / .tsx', () => {
 
   it('every .ts / .tsx outside i18n/locales is free of Hangul literals', () => {
     const offenders: string[] = [];
-    for (const file of walk(WEB_SRC)) {
-      for (const h of hangulLines(readFileSync(file, 'utf8'))) offenders.push(`${relative(WEB_SRC, file).split(sep).join('/')}:${h.line}  ${h.text}`);
+    for (const file of walkSources()) {
+      for (const h of hangulLines(readFileSync(file, 'utf8'))) offenders.push(`${sourcePath(WEB_SRC, file)}:${h.line}  ${h.text}`);
     }
     expect(offenders, `Move these strings to apps/web/src/i18n/locales/{en,ko}/<ns>.ts (or mark a deliberate exception with // i18n-allow)`).toEqual([]);
   });

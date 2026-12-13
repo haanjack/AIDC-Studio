@@ -40,6 +40,7 @@ import { HomeScreen } from './ui/HomeScreen.tsx';
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
 import { ViewportToolbar } from './viewport/ViewportToolbar.tsx';
 import { AnalysisWindow } from './viewport/AnalysisWindow.tsx';
+import { fmtNum } from './app/format.ts';
 
 /** r4: 'scroll' = the panel body scrolls (today); 'fill' = the page lays out its own full-height columns (Drawings, stream D). */
 type PageBodyMode = 'scroll' | 'fill';
@@ -309,7 +310,7 @@ export function App() {
   const dataDirSettings = s.dataDirSettings;
   const openDialog = useProjectDialog((s2) => s2.open);
   const analysisInfo = s.analysisError ? apiErrorInfo(s.analysisError) : null;
-  const kpiText = summary ? `${summary.gpus.toLocaleString()} GPU · ${summary.itMW.toFixed(1)} MW IT · PUE ${summary.pue.toFixed(2)}` : '';
+  const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · PUE ${summary.pue.toFixed(2)}` : '';
 
   if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
@@ -345,7 +346,7 @@ export function App() {
             <Icon name="chevron" size={12} />
           </button>
         )}
-        {summary && <span className="pill kpi-pill" title={kpiText}><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{summary.gpus.toLocaleString()} GPU · </span><span className="kpi-mw">{summary.itMW.toFixed(1)} MW IT · </span>PUE {summary.pue.toFixed(2)}</span>}
+        {summary && <span className="pill kpi-pill" title={kpiText}><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{fmtNum(summary.gpus)} GPU · </span><span className="kpi-mw">{summary.itMW.toFixed(1)} MW IT · </span>PUE {summary.pue.toFixed(2)}</span>}
         <CollabBadge />
         <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}
           aria-expanded={actionsOpen} aria-controls="project-actions" aria-label={t('shell.topbar.more')} title={t('shell.topbar.more')}>

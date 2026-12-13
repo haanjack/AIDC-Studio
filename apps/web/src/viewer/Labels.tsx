@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { findCatalogItem, footprintRect, scalableUnitMembership, type EquipmentInstance, type Hall } from '@aidc/core';
 import { planToThree } from './coords.ts';
+import { fmtNum } from '../app/format.ts';
 
 interface PodLabel {
   key: string;
@@ -149,8 +150,8 @@ export function Labels({ hall, items, selection=[], catalogKey }: { hall: Hall; 
         const power = l.kw >= 1000 ? `${(l.kw / 1000).toFixed(2)} MW` : `${Math.round(l.kw)} kW`;
         const details = [
           rackTypes,
-          l.gpus > 0 && `${l.gpus.toLocaleString()} GPU`,
-          l.acceleratorChips > 0 && t('shell.label.acceleratorChips', { n: l.acceleratorChips.toLocaleString() }),
+          l.gpus > 0 && `${fmtNum(l.gpus)} GPU`,
+          l.acceleratorChips > 0 && t('shell.label.acceleratorChips', { n: fmtNum(l.acceleratorChips) }),
           power,
         ].filter(Boolean).join(' · ');
         return (

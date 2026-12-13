@@ -45,11 +45,13 @@ export function buildProjectOptions(args: {
   canManage: boolean;
   /** server advertises GET/PUT /api/settings/data-dir (health feature 'data-dir-settings') */
   canStorage?: boolean;
+  /** BCP 47 tag of the interface language: the list is collated in its order (English when not given) */
+  locale?: string;
   labels: ProjectMenuLabels;
 }): ProjectOption[] {
   const { projects, current, trashCount, canManage, canStorage, labels } = args;
   const items = projects.some((p) => p.id === current.id) ? [...projects] : [...projects, { id: current.id, name: current.name, updatedAt: '' }];
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const collator = new Intl.Collator(args.locale ?? 'en', { numeric: true, sensitivity: 'base' });
   // the open project shows its in-memory name (a rename is visible before the list refreshes)
   const named = items.map((p) => (p.id === current.id ? { ...p, name: current.name } : p));
   named.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));

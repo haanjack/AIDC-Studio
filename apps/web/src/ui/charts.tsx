@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DataTable } from './controls.tsx';
 import { useT } from '../i18n/index.ts';
+import { fmtNum } from '../app/format.ts';
 
 /**
  * Chart kit following the dataviz method: thin marks (≤24px bars, 4px rounded data-end,
@@ -109,7 +110,7 @@ export interface BarDatum { label: string; values: Record<string, number>; id?: 
 
 /** Horizontal bar chart — single series or stacked (part-to-whole). */
 export function BarChart({
-  title, data, series, format = (v) => v.toLocaleString(), rowHeight = 30, labelWidth = 150, onBarClick, maxValue, actions,
+  title, data, series, format = (v) => fmtNum(v), rowHeight = 30, labelWidth = 150, onBarClick, maxValue, actions,
 }: {
   title?: ReactNode; data: BarDatum[]; series: SeriesDef[]; format?: (v: number) => string; rowHeight?: number; labelWidth?: number;
   onBarClick?: (d: BarDatum) => void; maxValue?: number; actions?: ReactNode;
@@ -213,7 +214,7 @@ export interface LineSeries extends SeriesDef { points: LinePoint[] }
 
 /** Multi-series line chart with crosshair snapping to the nearest X; optional area wash for a single series. */
 export function LineChart({
-  title, series, height = 200, xFormat = (v) => String(v), yFormat = (v) => v.toLocaleString(), yMin, yMax, area, refLines, xRefLines, actions, step, showPoints,
+  title, series, height = 200, xFormat = (v) => String(v), yFormat = (v) => fmtNum(v), yMin, yMax, area, refLines, xRefLines, actions, step, showPoints,
 }: {
   title?: ReactNode; series: LineSeries[]; height?: number; xFormat?: (v: number) => string; yFormat?: (v: number) => string;
   yMin?: number; yMax?: number; area?: boolean; refLines?: { y: number; label: string }[]; xRefLines?: { x: number; label: string }[]; actions?: ReactNode; step?: boolean; showPoints?: boolean;

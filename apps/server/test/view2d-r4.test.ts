@@ -506,7 +506,7 @@ describe('synthetic benchmark list + shared tooltip (T10)', () => {
     const { project } = createNvidiaReferenceProject();
     const e = project.equipment.find((x) => x.networkRole)!;
     const t = (k: string, p?: Record<string, string | number>) => `${k}${p ? JSON.stringify(p) : ''}`;
-    const tip = equipmentTooltip(t, e, { name: 'Rack X', category: 'gpu-rack', power: { nameplateKW: 100 } } as never, { inletC: 27.25, roleLabel: (r) => `role:${r}` });
+    const tip = equipmentTooltip(t, e, { name: 'Rack X', category: 'gpu-rack', power: { nameplateKW: 100 } } as never, { inletC: 27.25, roleLabel: (r) => `role:${r}`, num: (v) => v.toLocaleString('en-US') });
     expect(tip.title).toBe(e.tag);
     expect(tip.lines[0]).toBe('Rack X');
     expect(tip.lines.some((l) => l.startsWith('shell.viewer.tip.inletTemp'))).toBe(true);

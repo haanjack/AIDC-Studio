@@ -41,7 +41,7 @@ import {
 } from '@aidc/thermal';
 import { isDesignOf, libraryCache, useApp } from '../store/appStore.ts';
 import { catalogOptions } from '../app/derived.ts';
-import { fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
+import { fmtNum, fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
 import { DataTable, Field, Meter, NumberField, Section, Seg, Select, SelectField, Stat, StatusLabel, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -695,7 +695,7 @@ function TopologyDetail({ hall, row, onPlace }: { hall: Hall; row: CoolingTopolo
       <DataTable
         columns={[
           { key: 'l', header: t('cooling.topo.coef.label'), render: (c: NonNullable<CoolingTopologyRow['coefficients']>[number]) => c.label },
-          { key: 'v', header: t('cooling.topo.coef.value'), num: true, render: (c) => `${Number(c.value.toFixed(3)).toLocaleString()} ${c.unit}` },
+          { key: 'v', header: t('cooling.topo.coef.value'), num: true, render: (c) => `${fmtNum(Number(c.value.toFixed(3)))} ${c.unit}` },
           { key: 't', header: t('cooling.topo.coef.type'), render: (c) => <span className={`badge ${c.sourceType === 'estimate' ? 'src-estimate' : c.sourceType === 'vendor-claim' ? 'src-vendor-datasheet' : ''}`}>{srcLabel(t, c.sourceType)}</span> },
           { key: 's', header: t('cooling.topo.coef.source'), render: (c) => (c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source) },
         ]}

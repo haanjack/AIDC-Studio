@@ -6,6 +6,7 @@ import {useT} from '../i18n/index.ts';
 import {Stat} from '../ui/controls.tsx';
 import {useReadOnly} from '../ui/Collab.tsx';
 import {useIssueText} from '../i18n/index.ts';
+import { fmtNum } from '../app/format.ts';
 
 export type LayoutReviewSection = 'compute'|'capacity'|'geometry'|'cooling'|'network'|'budget';
 export interface LayoutReviewRow {id:LayoutReviewSection;label:string;value:string;detail?:string}
@@ -73,12 +74,12 @@ export function LayoutInstalledSummary({ hall }: { hall: Project['halls'][number
   return <section className="workspace-summary" data-layout-installed>
     <h3>{t('layout.review.installed')}</h3>
     <div className="grid-4">
-      <Stat label={t('layout.review.installedRacks')} value={compute.length.toLocaleString()} />
-      <Stat label="GPU" value={gpus.toLocaleString()} />
-      <Stat label={t('layout.review.installedEquipment')} value={installed.length.toLocaleString()} />
+      <Stat label={t('layout.review.installedRacks')} value={fmtNum(compute.length)} />
+      <Stat label="GPU" value={fmtNum(gpus)} />
+      <Stat label={t('layout.review.installedEquipment')} value={fmtNum(installed.length)} />
       <Stat label={t('layout.review.installedArea')} value={`${hall.width} × ${hall.depth} m`} />
     </div>
-    {accelerators.length>0&&<p className="hint" data-layout-accelerators>{t('workflow.su.companionCount',{racks:accelerators.length,chips:chips.toLocaleString()})}</p>}
+    {accelerators.length>0&&<p className="hint" data-layout-accelerators>{t('workflow.su.companionCount',{racks:accelerators.length,chips:fmtNum(chips)})}</p>}
     {!installed.length&&<p className="hint">{t('layout.review.empty')}</p>}
   </section>;
 }

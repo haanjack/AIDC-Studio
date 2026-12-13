@@ -6,6 +6,7 @@ import { useT } from '../i18n/index.ts';
 import { Icon } from './icons.tsx';
 import { useReadOnly } from './Collab.tsx';
 import { useModal } from './useModal.ts';
+import { fmtNum } from '../app/format.ts';
 
 // Data hall lifecycle UI: workspace tabs, the shared manage menu and hall dialogs.
 
@@ -215,7 +216,7 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
       <div className="field"><label htmlFor="hall-add-d">{t('halls.field.depth')}</label><input id="hall-add-d" type="number" min={1} step="any" value={d} onChange={(e) => setD(Number(e.target.value))} /></div>
       <div className="field"><label htmlFor="hall-add-h">{t('halls.field.clearHeight')}</label><input id="hall-add-h" type="number" min={1} step="any" value={h} onChange={(e) => setH(Number(e.target.value))} /></div>
       <p className="hint" style={{ margin: 0 }}>
-        {area > 0 ? t('halls.add.area', { a: area.toLocaleString() }) : ''} · {t('halls.add.hint', { h, tile: preview.tileSize, x: preview.origin.x.toFixed(1), y: preview.origin.y.toFixed(1) })}
+        {area > 0 ? t('halls.add.area', { a: fmtNum(area) }) : ''} · {t('halls.add.hint', { h, tile: preview.tileSize, x: preview.origin.x.toFixed(1), y: preview.origin.y.toFixed(1) })}
       </p>
       <DialogButtons onClose={onClose} label={t('halls.add.confirm')} disabled={readOnly || !name.trim() || taken || !(w > 0) || !(d > 0) || !(h > 0)} />
     </form>

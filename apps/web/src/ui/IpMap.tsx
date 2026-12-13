@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { findInIpMap, ipMapPath, rangeLabel, type IpMap, type IpMapMatch, type IpMapNode } from '@aidc/core';
 import { useT } from '../i18n/index.ts';
+import { fmtNum } from '../app/format.ts';
 
 // Nested block map of the IP plan (Network › IP map). Cells: squarified treemap of the focused node's children with one nested level;
 // area ∝ log₂(addresses) so a /24 stays visible next to a /10 — the bar above shows the true address positions. Colour: one hue, by utilisation.
@@ -231,7 +232,7 @@ export function IpMapView({ map }: { map: IpMap }) {
             <div className="secondary">{t(`ipmap.kind.${hover.node.kind}`)}</div>
             <div><strong>{hover.node.label}</strong></div>
             <div className="mono">{rangeOf(hover.node)}</div>
-            <div>{t('ipmap.used', { used: hover.node.used.toLocaleString(), size: hover.node.size.toLocaleString() })} · {pctText(hover.node.utilisation)}</div>
+            <div>{t('ipmap.used', { used: fmtNum(hover.node.used), size: fmtNum(hover.node.size) })} · {pctText(hover.node.utilisation)}</div>
             {hover.node.purpose && <div className="hint" style={{ margin: 0 }}>{hover.node.purpose}</div>}
             {hover.node.children.length > 0 && <div className="hint" style={{ margin: 0 }}>{t('ipmap.children', { n: hover.node.children.length })}</div>}
           </div>
@@ -252,7 +253,7 @@ export function IpMapView({ map }: { map: IpMap }) {
           <strong>{detail.label}</strong>
           <span className="mono secondary">{rangeOf(detail)}</span>
           <span className="grow" />
-          <span className="secondary">{t('ipmap.used', { used: detail.used.toLocaleString(), size: detail.size.toLocaleString() })} · {pctText(detail.utilisation)}</span>
+          <span className="secondary">{t('ipmap.used', { used: fmtNum(detail.used), size: fmtNum(detail.size) })} · {pctText(detail.utilisation)}</span>
         </div>
         {detail.purpose && <div className="hint">{detail.purpose}</div>}
         {detail.members && detail.members.length > 0 && (
@@ -270,7 +271,7 @@ export function IpMapView({ map }: { map: IpMap }) {
             <thead><tr><th>{t('ipmap.col.name')}</th><th>{t('ipmap.col.range')}</th><th>{t('ipmap.col.used')}</th><th>{t('ipmap.col.size')}</th><th>{t('ipmap.col.util')}</th></tr></thead>
             <tbody>
               {focus.children.slice(0, 400).map((c) => (
-                <tr key={c.id}><td>{c.label}</td><td className="mono">{rangeOf(c)}</td><td>{c.used.toLocaleString()}</td><td>{c.size.toLocaleString()}</td><td>{pctText(c.utilisation)}</td></tr>
+                <tr key={c.id}><td>{c.label}</td><td className="mono">{rangeOf(c)}</td><td>{fmtNum(c.used)}</td><td>{fmtNum(c.size)}</td><td>{pctText(c.utilisation)}</td></tr>
               ))}
             </tbody>
           </table>

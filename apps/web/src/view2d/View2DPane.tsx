@@ -26,6 +26,7 @@ import { tokens } from './palette2d.ts';
 import type { BuildRequest, PrimInfo, Scene2D } from './scene.ts';
 import './view2d.css';
 import { hallPlanFrames, hallAutoFrames, hallViewKey } from '../app/hallViewCache.ts';
+import { fmtNum } from '../app/format.ts';
 
 const EQUIPMENT = new Set(['rack', 'unit']);
 const POWER = new Set(['busway', 'tapoff', 'circuit', 'feeder']);
@@ -394,7 +395,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     if (EQUIPMENT.has(prim.emitter) && prim.refId) {
       const e = eqById.get(prim.refId);
       const item = e ? findCatalogItem(e.catalogId) : undefined;
-      if (e && item) return equipmentTooltip(t, e, item, { roleLabel: (role) => networkRoleLabel(t, role) });
+      if (e && item) return equipmentTooltip(t, e, item, { roleLabel: (role) => networkRoleLabel(t, role), num: fmtNum });
     }
     const m = prim.meta ?? {};
     const lines: string[] = [];
@@ -904,7 +905,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       )}
       <div className="v2d-status">
         {loading && <span className="hint">{t('view2d.building')}</span>}
-        {scene && <span className="hint" data-v2d-counts>{t('view2d.counts', { items: scene.counts.items.toLocaleString(), ms: Math.round(scene.ms.total) })}{scene.clearance.length ? ` · ${t('view2d.clearance', { n: scene.clearance.length })}` : ''}</span>}
+        {scene && <span className="hint" data-v2d-counts>{t('view2d.counts', { items: fmtNum(scene.counts.items), ms: Math.round(scene.ms.total) })}{scene.clearance.length ? ` · ${t('view2d.clearance', { n: scene.clearance.length })}` : ''}</span>}
         <span ref={readoutRef} className="mono v2d-readout" data-v2d-readout />
       </div>
     </div>

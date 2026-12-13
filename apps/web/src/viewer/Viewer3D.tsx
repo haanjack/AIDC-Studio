@@ -18,6 +18,7 @@ import { nativeReflectionVolumes } from './assets/nativeReflections.ts';
 import { GraphicsDetailOverride } from './GraphicsDetail.tsx';
 import { Airflow } from './Airflow.tsx';
 import { FlowPlaybackControls } from './FlowPlaybackControls.tsx';
+import { fmtNum } from '../app/format.ts';
 import { useFlowPlayback } from '../app/flowPlayback.ts';
 import { AIR_PATH_COLORS, AirPathOverlay } from './AirPaths.tsx';
 import { CameraRig, type RigHandle } from './CameraRig.tsx';
@@ -557,7 +558,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
 
   // r4: one tooltip builder for the 3D view and the 2D view (view2d/equipmentTooltip.ts)
   const tooltip = (e: EquipmentInstance, item: CatalogItem) =>
-    equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r) });
+    equipmentTooltip(t, e, item, { inletC: prepared && RACK_CATS.has(item.category) ? rackInletTemp(prepared, e, item) : undefined, value: rackValues?.[e.id], roleLabel: (r) => roleLabel(t, r), num: fmtNum });
 
   const runs = useMemo(()=>analysis&&(overlays.cables||preparingNative)?cableViewRuns(project,analysis,'all',preparingNative?undefined:props.focusedCableKey):EMPTY_RUNS,[project,analysis,props.focusedCableKey,preparingNative,overlays.cables]);
   const interRackRuns=useMemo(()=>runs.filter(run=>run.fromId!==run.toId),[runs]);

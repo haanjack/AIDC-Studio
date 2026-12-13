@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cleanProjectName, copyProjectName, DEFAULT_NEW_PROJECT_PRESET, findGpuExample, GPU_EXAMPLES, gpuExampleSizing, PROJECT_NAME_MAX, STANDARDS_PRESET_IDS, STANDARDS_PRESETS, uniqueProjectName, type GpuExampleId, type StandardsPresetId } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../store/appStore.ts';
-import { useI18n } from '../i18n/index.ts';
+import { intlTag, useI18n } from '../i18n/index.ts';
 import { useCollab } from '../app/collab.ts';
 import { api, type DataDirSettings, type ProjectListItem } from '../app/api.ts';
 import { apiErrorInfo, buildProjectOptions, deleteBlockReason, projectMenuAction, projectNameError, type ProjectNameError } from '../app/projectMenu.ts';
@@ -61,6 +61,7 @@ export function ProjectTopbar() {
   const trashCount = useApp((s) => s.trash.length);
   const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
   const projectName = useApp((s) => s.projectLoading?.name ?? s.project.name);
+  const uiLocale = useApp((s) => s.uiLocale);
   const openDialog = useProjectDialog((s) => s.open);
   const tooltip = useTooltip();
 
@@ -85,6 +86,7 @@ export function ProjectTopbar() {
     trashCount,
     canManage: serverOnline && projectAdmin,
     canStorage: dataDirSettings,
+    locale: intlTag(uiLocale),
     labels: { tooltip },
   });
   const current = available.find(p => p.id === projectId) ?? { id: projectId, name: projectName, updatedAt: '' };
