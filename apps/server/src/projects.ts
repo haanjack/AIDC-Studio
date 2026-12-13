@@ -482,6 +482,14 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
       if (imageErrors.length) return reply.code(400).send({ error: 'invalid catalog extension image', details: imageErrors });
       const updatedAt = nextProjectRevision(previous?.updatedAt);
       const saved: Project = { ...body, id, name, createdAt: previous?.createdAt ?? body.createdAt ?? updatedAt, updatedAt };
+      // A reset to the template replaces the whole design with one save. What it replaces is kept as a version of its own:
+      // as it is, the reset would be an autosave of the same person a few minutes later and coalesce away the snapshot of the
+      // last minutes of work on the old design (versions.ts AUTOSAVE_COALESCE_MS).
+      if (previous && headerString(req.headers['x-aidc-before']) === 'template-reset') {
+        try {
+          await recordVersion(ctx, previous, { kind: 'pre-reset', savedBy: userFromHeader(req.headers['x-aidc-user']), note: 'before the reset to the reference template' });
+        } catch (error) { app.log.warn({ err: error }, 'pre-reset snapshot failed'); }
+      }
       const receipt = headerString(req.headers['x-aidc-save-receipt']);
       await ctx.store.put(saved, { saveReceipt: receipt && /^[A-Za-z0-9_.-]{12,80}$/.test(receipt) ? receipt : undefined });
       try {

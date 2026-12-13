@@ -36,6 +36,34 @@ const put = (p: Project, headers: Record<string, string> = {}) => app.inject({ m
 const versions = async (id: string) => (await app.inject({ method: 'GET', url: `/api/projects/${id}/versions` })).json() as { id: string; kind: string; savedBy?: string; note?: string; summary: { gpus: number } }[];
 
 describe('versions', () => {
+  it('keeps the replaced design as a version of its own when a save is a reset to the template', async () => {
+    const p = await createProject();
+    const user = { 'x-aidc-user': encodeURIComponent('김 엔지니어') };
+    const edited = structuredClone(p);
+    edited.equipment[0].position.x += 1;
+    expect((await put(edited, user)).statusCode).toBe(200);
+    // the reset replaces the whole design with one save, by the same person a few minutes later
+    const reset = structuredClone(p);
+    reset.name = edited.name;
+    const res = await put(reset, { ...user, 'x-aidc-before': 'template-reset' });
+    expect(res.statusCode, res.body).toBe(200);
+    // newest first: the reset state, the design as it was right before it, and the autosave that already held that design (the
+    // reset no longer coalesces over it, because a version of another kind lies in between)
+    const list = await versions(p.id);
+    expect(list.slice(0, 2).map((v) => [v.kind, v.savedBy])).toEqual([['autosave', '김 엔지니어'], ['pre-reset', '김 엔지니어']]);
+    expect(list.slice(2).map((v) => v.kind)).toEqual(['autosave']);
+    const kept = (await app.inject(`/api/projects/${p.id}/versions/${list[1].id}`)).json() as Project;
+    expect(kept.equipment[0].position.x).toBe(edited.equipment[0].position.x);
+    expect((kept.name)).toBe(edited.name);
+    // an ordinary save is still an autosave that coalesces the previous one away, and an unknown reason is ignored
+    const q = await createProject();
+    const qEdited = structuredClone(q);
+    qEdited.equipment[0].position.x += 1;
+    await put(qEdited, user);
+    expect((await put(q, { ...user, 'x-aidc-before': 'something-else' })).statusCode).toBe(200);
+    expect((await versions(q.id)).map((v) => v.kind)).toEqual(['autosave']);
+  });
+
   it('snapshots changed saves, skips unchanged, coalesces autosaves, keeps manual versions', async () => {
     const p = await createProject();
     const user = { 'x-aidc-user': encodeURIComponent('김 엔지니어') };

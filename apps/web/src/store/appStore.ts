@@ -438,6 +438,8 @@ let analysisWorker:Worker|null=null;
 export type ProjectActionResult = { ok: true; id?: string } | { ok: false; code?: string; message: string; suggestion?: string; holder?: string };
 /** a create / delete / restore is switching projects — list polling must not treat the old id as "deleted elsewhere" */
 let projectOpBusy = false;
+/** Set by resetProjectToTemplate: the next server save replaces the whole design, and the server keeps what it replaces. */
+let saveBefore: 'template-reset' | undefined;
 let goneHandling = false;
 function projectAdminBlocked(get: () => AppState): ProjectActionResult | null {
   if (!get().serverOnline) return { ok: false, code: 'offline', message: tUi('project.offlineTitle') };
@@ -937,7 +939,10 @@ export const useApp = create<AppState>((set, get) => ({
       };
       if (!publish || !await reconnectServer()) { setLocal(); return; }
       try {
-        const send = (project: Project, revision: string | null) => api.saveProject(project, revision, !!pendingCreation, saveReceipt);
+        // an ordinary save keeps the four-argument call; only the save that replaces the whole design says so
+        const send = (project: Project, revision: string | null) => saveBefore
+          ? api.saveProject(project, revision, !!pendingCreation, saveReceipt, saveBefore)
+          : api.saveProject(project, revision, !!pendingCreation, saveReceipt);
         const publish = (revision: string | null) => send(p, revision).catch(error => {
           const info = apiErrorInfo(error);
           if (!pendingCreation || info.code !== 'name-taken' || !info.suggestion) throw error;
@@ -1374,10 +1379,19 @@ export const useApp = create<AppState>((set, get) => ({
       } else {
         fresh = createReferenceProject().project;
       }
-      if (get().project !== current) return;
+      // the project changed while the template was being prepared (an edit, another project opened): the reset must not
+      // replace that — and it must not pass silently either
+      if (get().project !== current) {
+        get().notify(tUi('shell.toast.templateResetCancelled'), 'info');
+        return;
+      }
       fresh = { ...fresh, id: current.id, name: current.name, createdAt: current.createdAt };
       get().replaceProject(fresh, { saveOrigin: get().saveOrigin });
-      await get().save();
+      // The design that was replaced stays one Undo step away — the confirmation says so — and this save tells the server to keep
+      // it as a 'pre-reset' version: as a plain autosave it would coalesce away the snapshot of the last minutes of work on it.
+      set({ past: [current], future: [] });
+      saveBefore = 'template-reset';
+      try { await get().save(); } finally { saveBefore = undefined; }
       void get().refreshProjects();
       if (get().saveStatus === 'failed') {
         get().notify(tUi('shell.toast.templateResetFailed', { msg: tUi('shell.topbar.saveFailed') }), 'error');

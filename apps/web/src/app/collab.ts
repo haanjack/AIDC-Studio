@@ -67,7 +67,7 @@ async function http<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000,
 const enc = encodeURIComponent;
 
 export interface StoredVersion extends ProjectVersion {
-  kind: 'autosave' | 'manual' | 'pre-restore' | 'pre-force-release' | 'conflict-copy';
+  kind: 'autosave' | 'manual' | 'pre-restore' | 'pre-force-release' | 'pre-reset' | 'conflict-copy';
   sha256: string;
   bytes: number;
 }

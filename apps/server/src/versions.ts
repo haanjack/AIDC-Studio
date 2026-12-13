@@ -40,7 +40,7 @@ export const VERSION_RETENTION = 50;
 /** Autosaves by the same person within this window replace the previous autosave snapshot — estimate. */
 export const AUTOSAVE_COALESCE_MS = 10 * 60_000;
 
-export type VersionKind = 'autosave' | 'manual' | 'pre-restore' | 'pre-force-release' | 'conflict-copy';
+export type VersionKind = 'autosave' | 'manual' | 'pre-restore' | 'pre-force-release' | 'pre-reset' | 'conflict-copy';
 
 export interface StoredVersion extends ProjectVersion {
   kind: VersionKind;

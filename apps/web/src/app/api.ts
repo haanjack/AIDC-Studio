@@ -169,10 +169,11 @@ export const api = {
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }, 'gpuCount' in body && typeof body.gpuCount==='number' && body.gpuCount>8192 ? 120000 : 15000),
   createProjectFile: (project: Project) =>
     request<Project>('/api/projects/import', { method: 'POST', headers: { 'x-aidc-import-id': project.id }, body: JSON.stringify(project) }, 120_000),
-  async saveProject(p: Project, baseRevision: string | null, publishingFile = false, saveReceipt?: string) {
+  /** `before: 'template-reset'` — this save replaces the whole design; the server keeps what it replaces as a 'pre-reset' version. */
+  async saveProject(p: Project, baseRevision: string | null, publishingFile = false, saveReceipt?: string, before?: 'template-reset') {
     await session.lockAcquisitions[p.id];
     const headers = { ...saveHeaders(p.id, baseRevision), ...(publishingFile ? { 'x-aidc-import-id': p.id } : {}),
-      ...(saveReceipt ? { 'x-aidc-save-receipt': saveReceipt } : {}),
+      ...(saveReceipt ? { 'x-aidc-save-receipt': saveReceipt } : {}), ...(before ? { 'x-aidc-before': before } : {}),
     };
     return request<Project>(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p), headers }, publishingFile ? 120_000 : 15_000);
   },
