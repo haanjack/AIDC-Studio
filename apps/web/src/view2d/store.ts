@@ -111,10 +111,23 @@ export function parseView2dState(raw: string | null): Partial<View2DState> {
     if (typeof o.annotations === 'boolean') out.annotations = o.annotations;
     if (typeof o.snap === 'boolean') out.snap = o.snap;
     if (o.tool === 'select' || o.tool === 'pan' || o.tool === 'measure' || o.tool === 'cut') out.tool = o.tool;
-    if (Array.isArray(o.cuts)) out.cuts = o.cuts.filter((c) => c && typeof c.id === 'string' && (c.axis === 'x' || c.axis === 'y') && Number.isFinite(c.at) && (c.look === 1 || c.look === -1));
+    if (Array.isArray(o.cuts)) {
+      out.cuts = o.cuts.filter((c) => {
+        if (!c || typeof c.id !== 'string' || typeof c.hallId !== 'string' || typeof c.label !== 'string') return false;
+        if ((c.axis !== 'x' && c.axis !== 'y') || !Number.isFinite(c.at) || (c.look !== 1 && c.look !== -1)) return false;
+        if (c.window !== undefined && (!c.window || typeof c.window !== 'object' || !Number.isFinite(c.window.u0) || !Number.isFinite(c.window.u1))) return false;
+        return true;
+      });
+    }
     if (typeof o.activeCutId === 'string' || o.activeCutId === null) out.activeCutId = o.activeCutId;
-    if (o.depth === 'cut' || o.depth === 'next-row' || o.depth === 'wall' || (typeof o.depth === 'number' && o.depth >= 0)) out.depth = o.depth;
-    if (o.elevation && typeof o.elevation === 'object' && 'kind' in o.elevation) out.elevation = o.elevation;
+    if (o.depth === 'cut' || o.depth === 'next-row' || o.depth === 'wall' || (typeof o.depth === 'number' && Number.isFinite(o.depth) && o.depth >= 0)) out.depth = o.depth;
+    if (o.elevation && typeof o.elevation === 'object' && 'kind' in o.elevation) {
+      const el = o.elevation as Record<string, unknown>;
+      const valid = (el.kind === 'wall' && (el.wall === 'N' || el.wall === 'S' || el.wall === 'E' || el.wall === 'W'))
+        || (el.kind === 'row-face' && typeof el.rowId === 'string' && (el.face === 'front' || el.face === 'rear'))
+        || (el.kind === 'aisle-end' && typeof el.containmentId === 'string' && (el.end === 0 || el.end === 1));
+      if (valid) out.elevation = o.elevation;
+    }
     return out;
   } catch {
     return {};
@@ -241,7 +254,7 @@ export function createView2dSlice(set: SetFn, get: GetFn): View2DSlice {
       if (args.mode === '3d') return get().openAnalysis3D();
       const mode = args.mode;
       const v = get().view2d;
-      const p: Partial<View2DState> = { mode };
+      const p: Partial<View2DState> = { mode, ...(mode !== 'plan' && v.tool === 'cut' ? { tool: 'select' as const } : {}) };
       if (args.cut) {
         const exists = v.cuts.some((c) => c.id === args.cut!.id);
         p.cuts = exists ? v.cuts.map((c) => (c.id === args.cut!.id ? { ...args.cut! } : c)) : [...v.cuts, { ...args.cut }];

@@ -644,12 +644,12 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
       const selectedEquipment = prim?.refId ? eqById.get(prim.refId) : undefined;
       items.push({ label: t('view2d.quick.crossSection'), run: () => { v.addCut(selectedEquipment ? crossSectionThroughEquipment(selectedEquipment, rows) ?? crossSectionThroughRow(row, rows, x, y) : crossSectionThroughRow(row, rows, x, y)); v.setMode('section'); } });
       items.push({ label: t('view2d.quick.rowSection'), run: () => { v.addCut(longSectionThroughRow(row)); v.setMode('section'); } });
-      items.push({ label: t('view2d.quick.rowFace'), run: () => v.set({ mode: 'elevation', elevation: { kind: 'row-face', rowId: row.id, face: 'front' } }) });
+      items.push({ label: t('view2d.quick.rowFace'), run: () => v.set({ mode: 'elevation', elevation: { kind: 'row-face', rowId: row.id, face: 'front' }, ...(v.tool === 'cut' ? { tool: 'select' } : {}) }) });
     }
     const cont = project.containments.find((c) => c.hallId === hall.id && x >= c.rect.x && x <= c.rect.x + c.rect.w && y >= c.rect.y && y <= c.rect.y + c.rect.d);
     const aisle = cont?.rect ?? aisleAt(rows, 1.2, x, y);
     if (aisle) items.push({ label: t('view2d.quick.longSection'), run: () => { v.addCut(longSectionAlongAisle(aisle, hall.id)); v.setMode('section'); } });
-    if (cont) items.push({ label: t('view2d.quick.aisleEnd'), run: () => v.set({ mode: 'elevation', elevation: { kind: 'aisle-end', containmentId: cont.id, end: 0 } }) });
+    if (cont) items.push({ label: t('view2d.quick.aisleEnd'), run: () => v.set({ mode: 'elevation', elevation: { kind: 'aisle-end', containmentId: cont.id, end: 0 }, ...(v.tool === 'cut' ? { tool: 'select' } : {}) }) });
     items.push({ label: t('view2d.quick.sectionHereX'), run: () => { v.addCut({ hallId: hall.id, kind: 'free', axis: 'y', at: y, look: 1, depthM: DEFAULT_CUT_DEPTH_M }); v.setMode('section'); } });
     items.push({ label: t('view2d.quick.sectionHereY'), run: () => { v.addCut({ hallId: hall.id, kind: 'free', axis: 'x', at: x, look: 1, depthM: DEFAULT_CUT_DEPTH_M }); v.setMode('section'); } });
     setMenu({ x: sx, y: sy, items });
@@ -807,7 +807,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     let cy = rect.y + rect.d / 2;
     let cz = localInfo.z1 ?? 2;
     if (space !== 'plan' && scene?.cut) {
-      const w = frameToWorld(scene.cut, cx, 0);
+      const sDepth = scene.packed.depth[localIdx];
+      const w = frameToWorld(scene.cut, cx, Number.isFinite(sDepth) ? sDepth : 0);
       cz = cy;
       cx = w.x;
       cy = w.y;

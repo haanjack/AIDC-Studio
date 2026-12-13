@@ -180,7 +180,10 @@ ctx.onmessage = (ev: MessageEvent<DrawlistWorkerRequest>) => {
     auditCache.clear();
     return;
   }
-  if (!project) return;
+  if (!project) {
+    post({ type: 'error', gen, key: m.key, message: '2D worker project not initialized' });
+    return;
+  }
   if (m.type === 'build') {
     try {
       pendingAudit = null;

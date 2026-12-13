@@ -34,24 +34,26 @@ function getWorker(): Worker {
   return worker;
 }
 
-function send(m: DrawlistWorkerRequest) {
+function send(m: DrawlistWorkerRequest): boolean {
   try {
     getWorker().postMessage(m);
+    return true;
   } catch (e) {
     resetWorker(e instanceof Error ? e.message : String(e));
+    return false;
   }
 }
 
-/** Post the project + effective catalog library when they changed; returns the current generation. */
-export function syncProject(project: Project, analysis: ProjectAnalysis | null, library: CatalogLibrary | null = libraryCache, libraryVersion = useApp.getState().libraryVersion): number {
+/** Post the project + effective catalog library when they changed; returns true when synced. */
+export function syncProject(project: Project, analysis: ProjectAnalysis | null, library: CatalogLibrary | null = libraryCache, libraryVersion = useApp.getState().libraryVersion): boolean {
   if (project !== postedProject || analysis !== postedAnalysis || libraryVersion !== postedLibraryVersion) {
     gen++;
     postedProject = project;
     postedAnalysis = analysis;
     postedLibraryVersion = libraryVersion;
-    send({ type: 'project', gen, project, analysis, library });
+    return send({ type: 'project', gen, project, analysis, library });
   }
-  return gen;
+  return true;
 }
 
 export interface DrawListState {
@@ -94,9 +96,10 @@ export function useDrawList(project: Project, analysis: ProjectAnalysis | null, 
       setState({ scene: null, loading: false, error: null });
       return;
     }
-    syncProject(project, analysis, libraryCache, libraryVersion);
     setState((s) => ({ ...s, loading: true, error: null }));
-    send({ type: 'build', key, ...req });
+    if (syncProject(project, analysis, libraryCache, libraryVersion)) {
+      send({ type: 'build', key, ...req });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return state;
@@ -105,7 +108,6 @@ export function useDrawList(project: Project, analysis: ProjectAnalysis | null, 
 let exportSeq = 0;
 /** "Export current view" as SVG, built in the worker from the same draw list. */
 export function exportSvgInWorker(project: Project, analysis: ProjectAnalysis | null, r: Omit<ExportSvgRequest, 'type' | 'key'>): Promise<string> {
-  syncProject(project, analysis, libraryCache, useApp.getState().libraryVersion);
   const key = `svg-${++exportSeq}`;
   return new Promise((resolve, reject) => {
     const onMsg = (m: DrawlistWorkerResponse) => {
@@ -118,6 +120,8 @@ export function exportSvgInWorker(project: Project, analysis: ProjectAnalysis | 
       }
     };
     listeners.add(onMsg);
-    send({ type: 'export-svg', key, ...r });
+    if (syncProject(project, analysis, libraryCache, useApp.getState().libraryVersion)) {
+      send({ type: 'export-svg', key, ...r });
+    }
   });
 }

@@ -411,7 +411,7 @@ export class Canvas2DRenderer {
         else byRow.set(r, [i]);
       }
       for (const ids of byRow.values()) {
-        const wide = ids.length > 1 && bx[ids[ids.length - 1] * 4] - bx[ids[0] * 4] > bx[ids[ids.length - 1] * 4 + 1] - bx[ids[0] * 4 + 1] ? 0 : 1;
+        const wide = ids.length > 1 && Math.abs(bx[ids[ids.length - 1] * 4] - bx[ids[0] * 4]) >= Math.abs(bx[ids[ids.length - 1] * 4 + 1] - bx[ids[0] * 4 + 1]) ? 0 : 1;
         const ax = wide === 0 ? 0 : 1;
         ids.sort((p, q) => bx[p * 4 + ax] - bx[q * 4 + ax]);
         let cur: [number, number, number, number] | null = null;
@@ -475,9 +475,11 @@ export class Canvas2DRenderer {
 
   /** Is item i drawn at the current band / layers (pick + marquee use this). */
   visibleItem(i: number): boolean {
-    const p = this.scene?.packed;
-    if (!p) return false;
-    return p.lodMin[i] <= Math.max(this.band, 1) && this.layerOn(this.layerOf[i]) && KINDS[p.kind[i]] !== 'text';
+    const s = this.scene;
+    const p = s?.packed;
+    if (!s || !p) return false;
+    const effectiveBand = s.space === 'plan' ? Math.max(this.band, 1) : 3;
+    return p.lodMin[i] <= effectiveBand && this.layerOn(this.layerOf[i]) && KINDS[p.kind[i]] !== 'text';
   }
 
   // ───────────── base frame ─────────────
@@ -1174,18 +1176,20 @@ export class Canvas2DRenderer {
     }
   }
 
-  /** Visible items whose box touches the world rect. */
+  /** Visible items whose box touches the world rect (excludes ghost/out-of-cut items). */
   queryRect(r: Rect): number[] {
-    if (!this.grid) return [];
-    return this.grid.query(r.x, r.y, r.w, r.d).filter((i) => this.visibleItem(i));
+    if (!this.grid || !this.scene) return [];
+    const role = this.scene.packed.role;
+    return this.grid.query(r.x, r.y, r.w, r.d).filter((i) => this.visibleItem(i) && ROLES[role[i]] !== 'ghost');
   }
 
   /** Rect items near a world point (snapping): corners and edge midpoints within `tol`. */
   snapPoints(x: number, y: number, tol: number): { x: number; y: number; kind: 'corner' | 'mid' }[] {
     if (!this.grid || !this.scene) return [];
+    const role = this.scene.packed.role;
     const out: { x: number; y: number; kind: 'corner' | 'mid' }[] = [];
     for (const i of this.grid.pick(x, y, tol)) {
-      if (!this.visibleItem(i) || this.kindOf(i) !== 'rect') continue;
+      if (!this.visibleItem(i) || ROLES[role[i]] === 'ghost' || this.kindOf(i) !== 'rect') continue;
       const r = this.itemRect(i);
       if (r.w * this.view.ppm < 3 && r.d * this.view.ppm < 3) continue;
       const xs = [r.x, r.x + r.w];

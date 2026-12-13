@@ -153,7 +153,8 @@ export function cutPlanSpan(c: Pick<DrawingCut, 'axis' | 'look' | 'window'>): [n
 /** Quick cut: transverse section across the rows of a pod at a plan point (plane ⟂ the row axis). */
 export function crossSectionThroughRow(row: RowGroup, rows: readonly RowGroup[], x: number, y: number, look: 1 | -1 = 1): Omit<DrawingCut, 'id' | 'label'> {
   const scopeId = sectionScopeId(row.podId, row.id);
-  const pod = rows.filter((r) => r.axis === row.axis && sameSectionScope(r.podId, scopeId));
+  const matched = rows.filter((r) => r.axis === row.axis && sameSectionScope(r.podId, scopeId));
+  const pod = matched.length ? matched : [row];
   const cs = pod.map((r) => r.center);
   const lo = Math.min(...cs) - 2.5;
   const hi = Math.max(...cs) + 2.5;
