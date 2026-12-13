@@ -20,7 +20,13 @@ export function rackCableRoutePaths(...args:Parameters<typeof cableRunPaths>){
  const trim=(point:Vec3,next:Vec3,rackId:string)=>{
   const rack=equipment.get(rackId);if(!rack||!findCatalogItem(rack.catalogId)?.category.endsWith('-rack'))return point;
   const length=Math.hypot(next.x-point.x,next.y-point.y,next.z-point.z);if(length<1e-6)return point;
-  const t=Math.min(.4,.28/length);return {x:point.x+(next.x-point.x)*t,y:point.y+(next.y-point.y)*t,z:point.z+(next.z-point.z)*t};
+  let t=Math.min(.4,.28/length);
+  if(next.z>point.z+1e-6){
+   // Keep the vertical riser handoff below the roof-routing safe band (trayHeight - 0.09) with margin for multi-layer roof bends.
+   const maxZ=Math.max(point.z+.02,hall.trayHeight-.2);
+   if(point.z+(next.z-point.z)*t>maxZ)t=Math.max(0,Math.min(t,(maxZ-point.z)/(next.z-point.z)));
+  }
+  return {x:point.x+(next.x-point.x)*t,y:point.y+(next.y-point.y)*t,z:point.z+(next.z-point.z)*t};
  };
  return {...geometry,paths:geometry.paths.map(path=>{
   const run=byRun.get(path.runId);if(!run||path.points.length<2)return path;
