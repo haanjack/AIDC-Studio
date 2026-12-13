@@ -2,7 +2,7 @@ import { normalizeLoadedProject } from '../layout/halls.ts';
 import { validatePlanning } from '../planning/readiness.ts';
 import { validateScheduleAdjustments } from '../planning/schedule.ts';
 import type { Project } from './types.ts';
-import { upgradeProject } from './upgrade.ts';
+import { isStandardsProfile, upgradeProject } from './upgrade.ts';
 import { validClosWiring } from './referenceWiring.ts';
 
 const sections = ['site', 'power', 'cooling', 'network', 'schedule', 'pricing'] as const;
@@ -23,6 +23,10 @@ export function validateProjectFile(value: unknown): ProjectFileCheck {
   for (const list of lists) if (!isRecordList(value[list])) return { field: list };
 
   const project = value as unknown as Project;
+  // the engines read the standards profile's rack power and liquid unconditionally: a value of another shape is refused here
+  // (a project that is loaded anyway gets the inferred profile, see upgradeProject)
+  if (project.standards != null && !isStandardsProfile(project.standards)) return { field: 'standards' };
+  if (project.halls.some((hall) => hall.standards != null && !isRecord(hall.standards))) return { field: 'halls.standards' };
   if (!isRecord(project.site.climate)) return { field: 'site.climate' };
   if (!isRecordList(project.site.utility)) return { field: 'site.utility' };
   for (const key of ['scaleOut', 'frontend', 'storage', 'oob', 'cabling'] as const) {

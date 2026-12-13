@@ -79,14 +79,18 @@ export function upgradeProject(p: Project): Project {
     patch({ cableExtensions: p.cableExtensions.map((c) => ({ ...c, source: canonicalSpecSource(c.source) ?? c.source })) });
   }
 
-  // 2–3. standards profile
-  if (!out.standards) patch({ standards: inferProfile(out) });
+  // 2–3. standards profile. A file written by hand or by another tool can carry a value that is not a profile (a string, an
+  // empty or partial object): the engines read its liquid and rack power unconditionally, so it is replaced by the profile
+  // inferred from the racks — exactly as when the field is absent.
+  if (!isStandardsProfile(out.standards)) patch({ standards: inferProfile(out) });
   else {
     const s = canonicalProfile(out.standards);
     if (s !== out.standards) patch({ standards: s });
   }
-  if (out.halls?.some((h) => h.standards && canonicalOverride(h.standards) !== h.standards)) {
-    patch({ halls: out.halls.map((h) => (h.standards ? withHallStandards(h, canonicalOverride(h.standards)) : h)) });
+  // a hall override is partial by nature, but it is an object; one that is not (a string, a number, an array) is dropped
+  const brokenOverride = (h: Hall) => h.standards != null && !isRecord(h.standards);
+  if (out.halls?.some((h) => brokenOverride(h) || (h.standards && canonicalOverride(h.standards) !== h.standards))) {
+    patch({ halls: out.halls.map((h) => brokenOverride(h) ? withoutHallStandards(h) : h.standards ? withHallStandards(h, canonicalOverride(h.standards)) : h) });
   }
 
   // 4. the unedited seed note of the retired blueprint generator → today's neutral seed note (display text only)
@@ -96,6 +100,26 @@ export function upgradeProject(p: Project): Project {
 
 function withHallStandards(h: Hall, s: HallStandardsOverride): Hall {
   return s === h.standards ? h : { ...h, standards: s };
+}
+
+function withoutHallStandards(h: Hall): Hall {
+  const rest = { ...h };
+  delete rest.standards;
+  return rest;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Whether a value is a standards profile as the engines read it: an object with a rack form, a rack power and a liquid block.
+ * Used by the file boundary (validateProjectFile) to reject other shapes by field.
+ */
+export function isStandardsProfile(value: unknown): value is StandardsProfile {
+  if (!isRecord(value)) return false;
+  const profile = value as Partial<StandardsProfile>;
+  return typeof profile.rackForm === 'string' && profile.rackForm.length > 0
+    && typeof profile.rackPower === 'string' && profile.rackPower.length > 0
+    && isRecord(profile.liquid);
 }
 
 function itemNeedsUpgrade(it: CatalogItem): boolean {
