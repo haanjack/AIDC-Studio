@@ -106,24 +106,58 @@ export function pipeTubeParts<T extends PipeSpan>(input: readonly T[]) {
     };
     const start = atEnd(span.a, span.b, true);
     const end = atEnd(span.b, span.a, false);
-    const geometry = tubeGeometry([...start.rings, ...end.rings], start.cap, end.cap);
+    const geometry = tubeGeometry(start.rings, end.rings, start.cap, end.cap);
     return { span, geometry };
   });
 }
 
-function tubeGeometry(rings: Ring[], capStart: boolean, capEnd: boolean) {
-  const positions: number[] = [], normals: number[] = [];
-  const vertices = rings.map(({center, tangent, radius}) => {
-    // Both halves use the same reference plane, including when oriented in reverse.
-    const reference = Math.abs(tangent.y) > .9999 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0);
-    const side = reference.cross(tangent).normalize();
-    const up = tangent.clone().cross(side);
-    return Array.from({length: SIDES}, (_, index) => {
-      const angle = index * Math.PI * 2 / SIDES;
-      const normal = side.clone().multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle));
-      return { point: center.clone().addScaledVector(normal,radius), normal };
-    });
+function baseFrame(tangent: THREE.Vector3): { side: THREE.Vector3; up: THREE.Vector3 } {
+  const reference = Math.abs(tangent.y) > .9999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const side = reference.cross(tangent).normalize();
+  const up = tangent.clone().cross(side).normalize();
+  return { side, up };
+}
+
+function transportFrame(prevSide: THREE.Vector3, tangent: THREE.Vector3): { side: THREE.Vector3; up: THREE.Vector3 } {
+  const projected = prevSide.clone().addScaledVector(tangent, -prevSide.dot(tangent));
+  if (projected.lengthSq() < 1e-10) return baseFrame(tangent);
+  const side = projected.normalize();
+  const up = tangent.clone().cross(side).normalize();
+  return { side, up };
+}
+
+function ringVertices(ring: Ring, frame: { side: THREE.Vector3; up: THREE.Vector3 }) {
+  return Array.from({ length: SIDES }, (_, index) => {
+    const angle = index * Math.PI * 2 / SIDES;
+    const normal = frame.side.clone().multiplyScalar(Math.cos(angle)).addScaledVector(frame.up, Math.sin(angle));
+    return { point: ring.center.clone().addScaledVector(normal, ring.radius), normal };
   });
+}
+
+function tubeGeometry(startRings: Ring[], endRings: Ring[], capStart: boolean, capEnd: boolean) {
+  const rings = [...startRings, ...endRings];
+  const positions: number[] = [], normals: number[] = [];
+  // Parallel-transport frames inward from each outer elbow seam so vertical-to-horizontal elbows never flip 180° or twist 90°,
+  // while both outer seams keep the exact deterministic orientation expected by adjacent pipe halves.
+  const startFrames: { side: THREE.Vector3; up: THREE.Vector3 }[] = [];
+  for (let i = 0; i < startRings.length; i++) {
+    startFrames.push(i === 0 ? baseFrame(startRings[0].tangent) : transportFrame(startFrames[i - 1].side, startRings[i].tangent));
+  }
+  const endFrames: { side: THREE.Vector3; up: THREE.Vector3 }[] = new Array(endRings.length);
+  for (let i = endRings.length - 1; i >= 0; i--) {
+    endFrames[i] = i === endRings.length - 1 ? baseFrame(endRings[i].tangent) : transportFrame(endFrames[i + 1].side, endRings[i].tangent);
+  }
+  const frames = [...startFrames, ...endFrames];
+  const vertices = rings.map((ring, idx) => ringVertices(ring, frames[idx]));
+  // Across the straight barrel junction between startRings and endRings, align vertex indices by nearest integer multiple of 2π/SIDES.
+  const seamIdx = startRings.length;
+  let barrelShift = 0;
+  if (seamIdx > 0 && seamIdx < rings.length) {
+    const sf = startFrames[seamIdx - 1];
+    const ef = endFrames[0];
+    const angle = Math.atan2(ef.side.dot(sf.up), ef.side.dot(sf.side));
+    barrelShift = ((Math.round(angle / (Math.PI * 2 / SIDES)) % SIDES) + SIDES) % SIDES;
+  }
   const vertex = (point: THREE.Vector3, normal: THREE.Vector3) => {
     positions.push(point.x, point.y, point.z);
     normals.push(normal.x, normal.y, normal.z);
@@ -131,11 +165,16 @@ function tubeGeometry(rings: Ring[], capStart: boolean, capEnd: boolean) {
   const face = (...triangle: (typeof vertices)[number]) => {
     for (const {point, normal} of triangle) vertex(point, normal);
   };
-  for (let i = 1; i < rings.length; i++) for (let side = 0; side < SIDES; side++) {
-    const next = (side + 1) % SIDES;
-    const a = vertices[i-1], b = vertices[i];
-    face(a[side], a[next], b[side]);
-    face(a[next], b[next], b[side]);
+  for (let i = 1; i < rings.length; i++) {
+    const shift = i === seamIdx ? barrelShift : 0;
+    const a = vertices[i - 1], b = vertices[i];
+    for (let side = 0; side < SIDES; side++) {
+      const a0 = (side + shift) % SIDES;
+      const a1 = (a0 + 1) % SIDES;
+      const b1 = (side + 1) % SIDES;
+      face(a[a0], a[a1], b[side]);
+      face(a[a1], b[b1], b[side]);
+    }
   }
   for (const [index, capped, reverse] of [[0, capStart, true], [rings.length - 1, capEnd, false]] as const) {
     if (!capped) continue;

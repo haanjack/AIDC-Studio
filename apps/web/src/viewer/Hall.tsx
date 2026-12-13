@@ -36,23 +36,27 @@ function boxAt(list: THREE.BufferGeometry[], cx: number, cy: number, cz: number,
   const g = new THREE.BoxGeometry(sx, sz, sy);
   g.translate(cx, cz, -cy);
   list.push(g.toNonIndexed());
+  g.dispose();
 }
 
 export function mergeNonIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (!parts.length) return null;
   const hasUv = parts.every((p) => p.attributes.uv);
+  // expand indexed inputs first: their vertex count is the index count, not position.count
+  const expanded = parts.map((p0) => (p0.index ? p0.toNonIndexed() : p0));
   let n = 0;
-  for (const p of parts) n += p.attributes.position.count;
+  for (const p of expanded) n += p.attributes.position.count;
   const pos = new Float32Array(n * 3);
   const nor = new Float32Array(n * 3);
   const uv = hasUv ? new Float32Array(n * 2) : null;
   let o = 0;
-  for (const p0 of parts) {
-    const p = p0.index ? p0.toNonIndexed() : p0;
+  for (let i = 0; i < expanded.length; i++) {
+    const p = expanded[i];
     pos.set(p.attributes.position.array as Float32Array, o * 3);
     if (p.attributes.normal) nor.set(p.attributes.normal.array as Float32Array, o * 3);
     if (uv && p.attributes.uv) uv.set(p.attributes.uv.array as Float32Array, o * 2);
     o += p.attributes.position.count;
+    if (p !== parts[i]) p.dispose();
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

@@ -28,6 +28,7 @@ export interface PreparedField {
   solidTex: THREE.Data3DTexture;
   dispose(): void;
   /** @internal scratch + caches */
+  _disposed?: boolean;
   _filled: Uint8Array;
   _raster: { equipment: unknown; hallId: string; mask: Uint8Array } | null;
   _solidRef: Uint8Array | null;
@@ -95,6 +96,7 @@ function allocateField(nx: number, ny: number, nz: number, cs: number, origin: {
     tempTex,
     solidTex,
     dispose() {
+      this._disposed = true;
       tempTex.dispose();
       solidTex.dispose();
     },
@@ -115,9 +117,9 @@ export function prepareField(field: ScalarField, anchor: { x: number; y: number 
   const origin = { x: field.grid.origin.x + (anchor?.x ?? 0), y: field.grid.origin.y + (anchor?.y ?? 0), z: field.grid.origin.z };
   const key = [nx, ny, nz, cs, origin.x, origin.y, origin.z].join('|');
   let pf: PreparedField;
-  if (prev && prev.key === key) pf = prev;
+  if (prev && !prev._disposed && prev.key === key) pf = prev;
   else {
-    prev?.dispose();
+    // Caller disposes superseded PreparedField instances in a commit-phase effect (never during React render).
     pf = allocateField(nx, ny, nz, cs, origin, key);
   }
 

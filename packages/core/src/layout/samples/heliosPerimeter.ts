@@ -447,7 +447,8 @@ function placeCompactGallery(project:Project,hall:Hall,cdus:EquipmentInstance[],
   const zones=(project.servicesZones??[]).filter(zone=>zone.hallId===hall.id).map(zone=>zone.rect);
   const last=Math.max(...extents.map(item=>item[normal]+item[across]),...overhead,...zones.map(item=>item[normal]+item[across]));
   if(!hall.outline&&!hall.holes?.length&&last+margin<depth){
-    const snapped=round6(Math.ceil((last+margin)/hall.tileSize)*hall.tileSize);
+    const tile=Number.isFinite(hall.tileSize)&&hall.tileSize>0?hall.tileSize:0.6;
+    const snapped=round6(Math.ceil((last+margin)/tile)*tile);
     if(axis==='x')hall.depth=Math.min(hall.depth,snapped);
     else hall.width=Math.min(hall.width,snapped);
   }
@@ -882,10 +883,12 @@ function evaluateLayout(draft:Project,hallId:string,mode:HeliosCduLayout,metrics
       failoverCount++;
     }
   }
+  const minNormalLpm=normal.racks.length?Math.min(...normal.racks.map(r=>r.flowLpm)):null;
+  const maxRequiredLpm=normal.racks.length?Math.max(...normal.racks.map(r=>r.requiredFlowLpm)):null;
   return {mode,pipeM:routes.reduce((sum,edge)=>sum+edge.lengthM!,0),racks:normal.racks.length,cdus:units.length,
     farthestRack:farthestRack?.tag??null,farthestRouteM:farthest?dist[farthest.from]:null,
-    farthestRackDpKPa:farthestRack?.dpKPa??null,minimumNormalLpm:Math.min(...normal.racks.map(r=>r.flowLpm)),
+    farthestRackDpKPa:farthestRack?.dpKPa??null,minimumNormalLpm:minNormalLpm,
     minimumFailoverLpm:failoverCount?minimumFailoverLpm:null,
-    minClearanceMm:minClearance*1000,requiredFlowLpm:Math.max(...normal.racks.map(r=>r.requiredFlowLpm)),
+    minClearanceMm:minClearance*1000,requiredFlowLpm:maxRequiredLpm??0,
     failoverCount,totalM2,itM2,...metrics(prepared.network.runs),verifies:geometryVerified&&healthy(normal)&&failuresVerified};
 }

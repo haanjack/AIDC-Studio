@@ -85,8 +85,10 @@ void main() {
     acc.a += (1.0 - acc.a) * a;
     tt += uStep;
   }
-  gl_FragColor = vec4(acc.rgb * 1.3, acc.a) * uOpacity;
+  // front-to-back accumulated premultiplied colour: convert to straight RGB for the output colour space, then premultiply again
+  gl_FragColor = vec4(acc.a > 1e-5 ? (acc.rgb / acc.a) * 1.3 : vec3(0.0), acc.a * uOpacity);
   #include <colorspace_fragment>
+  #include <premultiplied_alpha_fragment>
 }`;
 
 export type ClipRect = [number, number, number, number];

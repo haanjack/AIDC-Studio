@@ -417,14 +417,16 @@ export function shellPrims(hall: Hall, project: Pick<Project,'equipment'|'contai
 function shapedShell(hall: Hall, original: Prim[]): Prim[] {
   const out: Prim[] = [], cells = regionCells(hall), T = WALL_THICKNESS_M, H = hall.clearHeight + Math.max(0,hall.ceilingPlenumHeight);
   for (const p of original) {
-    if (p.emitter === 'wall' || (p.emitter === 'door' && p.layer === 'doors')) continue;
+    // interior CDU gallery doors are not perimeter openings: keep them as drawn
+    if (p.emitter === 'door' && p.layer === 'doors' && !(p.refId ?? p.id).startsWith('cdu-gallery-door')) continue;
+    if (p.emitter === 'wall') continue;
     if ((p.emitter === 'room' && p.layer === 'hall-outline') || p.emitter === 'slab' || p.emitter === 'ceiling') {
       cells.forEach((c,i)=>out.push({...p,id:`${p.id}#cell${i}`,a:v(c.x,c.y,p.a.z),b:v(c.x+c.w,c.y+c.d,p.b.z)}));
     } else if (p.emitter !== 'light' || regionContainsPolyline(hall,[p.a,p.b])) out.push(p);
   }
   const edges = [regionOutline(hall),...hall.holes??[]].flatMap((ring,ri)=>ring.map((a,i)=>({a,b:ring[(i+1)%ring.length],id:`${ri}-${i}`})));
   const doorEdge = new Map<string,string>();
-  for (const k of hall.keepouts.filter(k=>k.kind==='door')) {
+  for (const k of hall.keepouts.filter(k=>k.kind==='door'&&!k.id.startsWith('cdu-gallery-door'))) {
     const x=k.rect.x+k.rect.w/2,y=k.rect.y+k.rect.d/2;
     const edge=edges.map(e=>({e,dist:Math.hypot(x-Math.max(Math.min(e.a.x,e.b.x),Math.min(Math.max(e.a.x,e.b.x),x)),y-Math.max(Math.min(e.a.y,e.b.y),Math.min(Math.max(e.a.y,e.b.y),y)))})).sort((a,b)=>a.dist-b.dist)[0];
     if(edge && edge.dist <= Math.max(k.rect.w,k.rect.d)+T)doorEdge.set(k.id,edge.e.id);

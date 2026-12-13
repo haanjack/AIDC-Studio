@@ -266,6 +266,16 @@ function inRowVariant(project: Project, base: ThermalOptions): ThermalVariant {
             break;
           }
         }
+        // If all non-network slots are taken, fall back to any unpicked slot (network rack) before skipping.
+        if (picks.includes(idx)) {
+          for (let d = 1; d < m; d++) {
+            const cand = [idx + d, idx - d].find((k) => k >= 0 && k < m && !picks.includes(k));
+            if (cand !== undefined) {
+              idx = cand;
+              break;
+            }
+          }
+        }
         if (!picks.includes(idx)) picks.push(idx);
       }
       if (picks.length < u) short += u - picks.length;

@@ -463,18 +463,19 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const prepared = useMemo(
     () => {
       if (!field || !hall) return null;
+      // superseded fields are disposed in an effect (after commit), never synchronously during render
       const pf = prepareField(field, fieldAnchor, project, hall.id, prevField.current);
-      prevField.current = pf;
       return pf;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [field, fieldAnchor?.x, fieldAnchor?.y, hall?.id, needsRaster ? project.equipment : null],
   );
   useEffect(() => {
-    if (!prepared && prevField.current) {
-      prevField.current.dispose();
-      prevField.current = null;
-    }
+    // the committed field is the live one; anything else previously prepared (including a discarded render) is released
+    const keep = prepared ?? null;
+    const stale = prevField.current !== keep ? prevField.current : null;
+    prevField.current = keep;
+    stale?.dispose();
   }, [prepared]);
   useEffect(
     () => () => {
