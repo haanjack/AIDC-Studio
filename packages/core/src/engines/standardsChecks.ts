@@ -257,7 +257,7 @@ function groupRacks(items: readonly Placed[]): Group[] {
     if (!IT_LOAD_CATEGORIES.has(p.item.category)) continue;
     const meta = p.e.meta ?? {};
     const key = `${p.item.id}|${meta.powerShelves ?? ''}|${meta.crossBrace ?? ''}|${meta.ownRails ?? ''}|${meta.supportShelfSets ?? ''}`;
-    m.set(key, [...(m.get(key) ?? []), p]);
+    { const l = m.get(key); if (l) l.push(p); else m.set(key, [p]); }
   }
   return [...m].map(([key, racks]) => ({ key, racks }));
 }
@@ -621,7 +621,7 @@ export function evaluateNetworkChecks(ctx: Ctx, network?: NetworkAnalysis): Stan
 
   // NW-02 / NW-03 per compute model
   const models = new Map<string, Placed[]>();
-  for (const p of ctx.placed) if (p.item.category === 'gpu-rack' && p.item.compute) models.set(p.item.id, [...(models.get(p.item.id) ?? []), p]);
+  for (const p of ctx.placed) if (p.item.category === 'gpu-rack' && p.item.compute) { const l = models.get(p.item.id); if (l) l.push(p); else models.set(p.item.id, [p]); }
   for (const [id, g] of models) {
     const c = g[0].item.compute!;
     const tag = `${g[0].item.name} (${tagList(g)})`;

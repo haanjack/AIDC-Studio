@@ -201,7 +201,7 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
   drafts.forEach((d) => visit(d.id));
   const finish = Math.max(0, ...ef.values());
   const successors = new Map<string, string[]>();
-  for (const d of drafts) for (const dep of d.dependsOn) successors.set(dep, [...(successors.get(dep) ?? []), d.id]);
+  for (const d of drafts) for (const dep of d.dependsOn) { const l = successors.get(dep); if (l) l.push(d.id); else successors.set(dep, [d.id]); }
   const ls = new Map<string, number>();
   const lateStart = (id: string): number => {
     const known = ls.get(id);

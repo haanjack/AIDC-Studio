@@ -16,7 +16,7 @@ export interface CapacityCandidate {
   retainedSupport:true;
 }
 function evaluate(project:Project,id:string,nodesPerRack?:number,before?:ProjectAnalysis,provided?:ProjectAnalysis):CapacityCandidate {
-  const analysis=provided??analyzeProject(project),readiness=analyzeReadiness(project,analysis);
+  const analysis=provided??analyzeProject(project,undefined,{skipPlacement:true}),readiness=analyzeReadiness(project,analysis);
   const errorIds=analysis.issues.filter(i=>i.severity==='error'&&!i.id.startsWith('power-utility')).map(i=>i.id);
   const workload=analysis.workloads.find(w=>w.gpusRequired!==undefined)??analysis.workloads[0];
   return {id,nodesPerRack,gpuRacks:analysis.summary.gpuRacks,gpus:analysis.summary.gpus,
@@ -31,7 +31,7 @@ function evaluate(project:Project,id:string,nodesPerRack?:number,before?:Project
 export function compareCapacityCandidates(input:Project,onProgress?:(completed:number)=>void):CapacityCandidate[] {
   const base=structuredClone(input);
   base.planning={...base.planning,mode:planningMode(base)};
-  const before=analyzeProject(base);
+  const before=analyzeProject(base,undefined,{skipPlacement:true});
   let completed=0;
   const probe=(project:Project,id:string,count?:number,provided?:ProjectAnalysis)=>{const result=evaluate(project,id,count,before,provided);onProgress?.(++completed);return result;};
   const results=[probe(base,'current',undefined,before)],catalog=resolveCatalog(base);

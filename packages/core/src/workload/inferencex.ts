@@ -637,15 +637,44 @@ function measuredConditions(rows: InferenceXPublicRow[], publicModel: string): M
   });
 }
 
-function localPrediction(points: MeasuredCondition[], target: PredictionTarget): {
+const NEIGHBOURS = 12;
+/** The `NEIGHBOURS` closest points to `target` (bounded max-heap: O(N log k) instead of a full sort per prediction). `skip` leaves one condition out for holdout validation. */
+function nearestPoints(points: MeasuredCondition[], target: PredictionTarget, skip?: string): Array<{ point: MeasuredCondition; distance: number; weight: number }> {
+  const heap: Array<{ point: MeasuredCondition; distance: number }> = [];
+  const worse = (i: number, j: number) => heap[i].distance < heap[j].distance; // max-heap on distance
+  const swap = (i: number, j: number) => { const t = heap[i]; heap[i] = heap[j]; heap[j] = t; };
+  const push = (entry: { point: MeasuredCondition; distance: number }) => {
+    heap.push(entry);
+    let i = heap.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (!worse(i, p)) break; swap(i, p); i = p; }
+    if (heap.length > NEIGHBOURS) {
+      heap[0] = heap[heap.length - 1];
+      heap.pop();
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1, r = l + 1;
+        let top = k;
+        if (l < heap.length && worse(l, top)) top = l;
+        if (r < heap.length && worse(r, top)) top = r;
+        if (top === k) break;
+        swap(k, top); k = top;
+      }
+    }
+  };
+  for (const point of points) {
+    if (skip !== undefined && point.key === skip) continue;
+    push({ point, distance: pointDistance(point, target) });
+  }
+  return heap
+    .sort((a, b) => a.distance - b.distance)
+    .map((entry) => ({ ...entry, weight: 1 / Math.pow(0.20 + entry.distance, 2) }));
+}
+
+function localPrediction(points: MeasuredCondition[], target: PredictionTarget, skip?: string): {
   value: number; nearestDistance: number; neighbours: Array<{ point: MeasuredCondition; distance: number; weight: number }>;
 } | undefined {
   if (!points.length) return undefined;
-  const neighbours = points
-    .map((point) => ({ point, distance: pointDistance(point, target), weight: 0 }))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, 12)
-    .map((entry) => ({ ...entry, weight: 1 / Math.pow(0.20 + entry.distance, 2) }));
+  const neighbours = nearestPoints(points, target, skip);
   const weightSum = neighbours.reduce((sum, entry) => sum + entry.weight, 0);
   const logValue = neighbours.reduce((sum, entry) => sum + entry.weight * Math.log(entry.point.output), 0) / weightSum;
   return { value: Math.exp(logValue), nearestDistance: neighbours[0].distance, neighbours };
@@ -655,9 +684,9 @@ function holdoutValidation(points: MeasuredCondition[]): InferenceXHoldoutCase[]
   if (points.length < 3) return [];
   const cases: InferenceXHoldoutCase[] = [];
   for (const held of points) {
-    const predicted = localPrediction(points.filter((point) => point.key !== held.key), {
+    const predicted = localPrediction(points, {
       isl: held.isl, osl: held.osl, interactivity: held.interactivity, tp: held.tp, ep: held.ep, accelerators: held.accelerators,
-    });
+    }, held.key);
     if (!predicted) continue;
     cases.push({
       conditionKey: held.key,
@@ -943,7 +972,7 @@ export function inferenceXPerformanceCurves(rows: InferenceXPublicRow[], match: 
       const tp = Math.max(1, number(row.decode_tp ?? row.prefill_tp) ?? 1);
       const ep = Math.max(1, number(row.decode_ep ?? row.prefill_ep) ?? 1);
       const key = conditionKey(row, apiPrecision(row.precision), tp, ep);
-      groups.set(key, [...(groups.get(key) ?? []), row]);
+      { const l = groups.get(key); if (l) l.push(row); else groups.set(key, [row]); }
     }
     const measuredPoints = [...groups.entries()].map(([key, group]): InferenceXPerformanceCurvePoint => {
       const representative = [...group].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];

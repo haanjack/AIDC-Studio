@@ -450,7 +450,7 @@ export function evaluateLiquidChecks(ctx: Ctx, inputs: { network?: NetworkAnalys
     const lpmKW = tcsLpmPerKW(fluid, dT);
     const add = (r: Omit<ResultInput, 'hallId' | 'domain'> & { domain?: ResultInput['domain'] }) => out.push(makeResult(profile, { domain: 'cooling', hallId: hall.id, ...r }));
     const groups = new Map<string, Placed[]>();
-    for (const p of liquidRacks) groups.set(p.item.id, [...(groups.get(p.item.id) ?? []), p]);
+    for (const p of liquidRacks) { const l = groups.get(p.item.id); if (l) l.push(p); else groups.set(p.item.id, [p]); }
     const rackList = (g: Placed[]) => `${g.slice(0, 3).map((x) => x.e.tag).join(', ')}${g.length > 3 ? ` +${g.length - 3}` : ''}`;
     const refsOf = (g: Placed[]) => [hall.id, ...g.slice(0, 6).map((x) => x.e.id)];
     const hallLiquidKW = liquidRacks.reduce((s, p) => s + (p.item.power?.nameplateKW ?? 0) * (p.item.cooling?.liquidFraction ?? 0), 0);
@@ -539,7 +539,7 @@ export function evaluateLiquidChecks(ctx: Ctx, inputs: { network?: NetworkAnalys
 
     // ── per compute model (air and liquid): CL-15 air module limit, OAM envelope note, CL-16 baseboard envelope
     const computeGroups = new Map<string, Placed[]>();
-    for (const p of items) if (p.item.accelModule) computeGroups.set(p.item.id, [...(computeGroups.get(p.item.id) ?? []), p]);
+    for (const p of items) if (p.item.accelModule) { const l = computeGroups.get(p.item.id); if (l) l.push(p); else computeGroups.set(p.item.id, [p]); }
     for (const [itemId, g] of computeGroups) {
       const item = g[0].item;
       const am = item.accelModule!;
