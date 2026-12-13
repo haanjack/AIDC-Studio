@@ -1,6 +1,6 @@
 import { resolveCatalog, withCatalog, type CatalogLibrary } from '../catalog/registry.ts';
 import { energyNetworkInput, energySnapshot, prepareEnergy } from '../energy/index.ts';
-import { analyzeNetwork, analyzeProject } from '../engines/index.ts';
+import { analyzeProject } from '../engines/index.ts';
 import { cableViewRuns } from '../engines/cableView.ts';
 import { workloadPlatform, workloadPool } from '../engines/workloadScope.ts';
 import { cableRunPaths } from '../layout/geometry3d.ts';
@@ -92,20 +92,24 @@ export function evaluateDesignComparison(
       cooling: { ...project.cooling, hydraulics: { ...project.cooling.hydraulics, offlineCduIds: offlineCduId ? [offlineCduId] : [] } },
     };
     const blueprint = conditions.workload;
-    const network = blueprint?.inference && analyzeNetwork(study);
-    const pinned = network && blueprint && workloadPool(network, blueprint);
-    const pool = pinned && pinned.hallIds.includes(hallId) ? pinned
-      : network ? network.workloadPools?.find(candidate => candidate.hallIds.includes(hallId)) : undefined;
-    if (blueprint?.inference && pool) {
-      const calibration = blueprint.calibration?.targetRackCatalogId === pool.rackCatalogId ? blueprint.calibration : undefined;
-      study.workloads = [{
-        ...blueprint, calibration, clusterId: pool.clusterId, computePoolId: pool.id, targetHallChoices: undefined,
-        durationDays: Math.max(1 / 24, blueprint.durationDays),
-        inference: { ...blueprint.inference, requestsPerSec: conditions.requestsPerSec ?? blueprint.inference.requestsPerSec },
-      }];
-    }
-
-    const analysis = analyzeProject(study, benchmark);
+    let selectedPool: ReturnType<typeof workloadPool>;
+    const analysis = analyzeProject(study, benchmark, {
+      skipPlacement: true,
+      resolveWorkloads: blueprint?.inference ? (network) => {
+        const pinned = workloadPool(network, blueprint);
+        selectedPool = pinned && pinned.hallIds.includes(hallId) ? pinned
+          : network.workloadPools?.find(candidate => candidate.hallIds.includes(hallId));
+        if (!selectedPool) return [];
+        const calibration = blueprint.calibration?.targetRackCatalogId === selectedPool.rackCatalogId ? blueprint.calibration : undefined;
+        study.workloads = [{
+          ...blueprint, calibration, clusterId: selectedPool.clusterId, computePoolId: selectedPool.id, targetHallChoices: undefined,
+          durationDays: Math.max(1 / 24, blueprint.durationDays),
+          inference: { ...blueprint.inference!, requestsPerSec: conditions.requestsPerSec ?? blueprint.inference!.requestsPerSec },
+        }];
+        return study.workloads;
+      } : undefined,
+    });
+    const pool = selectedPool;
     const workload = analysis.workloads[0];
     const equipment = new Map(study.equipment.map(item => [item.id, item]));
     const opticalRuns = cableViewRuns(study, analysis, 'scale-out-optical');

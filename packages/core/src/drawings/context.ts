@@ -27,6 +27,8 @@ export interface DrawingOptions {
   thermal?: ThermalSnapshot[] | null;
   /** D2: cable-schedule rows for port / cable counts on the rack elevation sheets (default: none) */
   cableSchedule?: CableScheduleRow[];
+  /** Optional precomputed rack contents to avoid rebuilding during bundled exports. */
+  rackContents?: import('../deploy/rackElevationsData.ts').RackContents[];
   /** D2: per-SU rack row sheets (opt-in) — 'all', 'none' (default when omitted), or SU labels / row-group keys (SU01, SV, NC, XX …) */
   rackRows?: 'all' | 'none' | string[];
 }

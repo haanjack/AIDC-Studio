@@ -214,18 +214,25 @@ export function drawServicesPlan(ctx: SheetContext, hall: Hall, meta: SheetMeta)
   // busway tags (one per busway, A at the low end, B at the high end) + circuit end ticks
   const busEls: string[] = [];
   const circuitsByBusway = new Map<string, Prim[]>();
+  const buswaysByRefId = new Map<string, Prim[]>();
+  const roomTagBySide = new Map<string, string>();
   for (const p of hp.prims) {
-    if (p.emitter !== 'circuit' || typeof p.meta?.buswayId !== 'string') continue;
-    const l = circuitsByBusway.get(p.meta.buswayId);
-    if (l) l.push(p);
-    else circuitsByBusway.set(p.meta.buswayId, [p]);
+    if (p.emitter === 'circuit' && typeof p.meta?.buswayId === 'string') {
+      const l = circuitsByBusway.get(p.meta.buswayId);
+      if (l) l.push(p);
+      else circuitsByBusway.set(p.meta.buswayId, [p]);
+    } else if (p.emitter === 'busway' && p.refId) {
+      const l = buswaysByRefId.get(p.refId);
+      if (l) l.push(p);
+      else buswaysByRefId.set(p.refId, [p]);
+    } else if (p.layer === 'electrical-rooms' && typeof p.meta?.side === 'string' && p.tag && !roomTagBySide.has(p.meta.side)) {
+      roomTagBySide.set(p.meta.side, p.tag);
+    }
   }
-  const roomTagOf = (side: string) => hp.prims.find((p) => p.layer === 'electrical-rooms' && p.meta?.side === side)?.tag ?? `SWBD ${side}`;
-  const seenBus = new Set<string>();
-  for (const p of hp.prims) {
-    if (p.emitter !== 'busway' || !p.refId || seenBus.has(p.refId)) continue;
-    seenBus.add(p.refId);
-    const segs = hp.prims.filter((q) => q.emitter === 'busway' && q.refId === p.refId);
+  const rowById = new Map(rows.map((r) => [r.rowId, r]));
+  const roomTagOf = (side: string) => roomTagBySide.get(side) ?? `SWBD ${side}`;
+  for (const [refId, segs] of buswaysByRefId) {
+    const p = segs[0];
     const bbs = segs.map((q) => primAabb(q));
     const x0 = Math.min(...bbs.map((q) => q.min.x));
     const x1 = Math.max(...bbs.map((q) => q.max.x));
@@ -233,13 +240,13 @@ export function drawServicesPlan(ctx: SheetContext, hall: Hall, meta: SheetMeta)
     const y1 = Math.max(...bbs.map((q) => q.max.y));
     const alongX = x1 - x0 >= y1 - y0;
     const side = String(p.meta?.side ?? 'A');
-    const row = rows.find((r) => r.rowId === p.rowId);
-    const rowLabel = row ? `${duName(row.podId) || row.rowId}-${row.letter}` : p.refId;
-    const circs = circuitsByBusway.get(p.refId) ?? [];
+    const row = p.rowId ? rowById.get(p.rowId) : undefined;
+    const rowLabel = row ? `${duName(row.podId) || row.rowId}-${row.letter}` : refId;
+    const circs = circuitsByBusway.get(refId) ?? [];
     const ks = circs.map((q) => Number(q.meta?.circuit ?? 0)).filter((k) => k > 0);
     const tag = `BW-${side}-${rowLabel}${ks.length ? ` · ${compactList(ks)}` : ''} · ${roomTagOf(side)}`;
     const fill = side === 'B' ? SYSTEM_COLOR['busway-b'] : '#8a4f00';
-    const attrs = `data-busway="${esc(p.refId)}"`;
+    const attrs = `data-busway="${esc(refId)}"`;
     if (alongX) {
       const yc = (y0 + y1) / 2;
       if (side === 'A') {

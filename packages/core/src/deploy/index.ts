@@ -44,6 +44,8 @@ export interface DeployOptions {
   ipPlan?: IpPlan;
   /** D2: CFD-lite snapshots for rack-elevations.html / rack-summary.csv (default project.thermalSnapshots) */
   thermal?: ThermalSnapshot[] | null;
+  /** Optional precomputed rack contents to avoid rebuilding during bundled exports. */
+  rackContents?: import('./rackElevationsData.ts').RackContents[];
 }
 
 export { buildWaveBom, waveBomCsv, waveBomMarkdown, lengthBin, LENGTH_BINS, COMMON_WAVE, waveOf, reconcileBom } from './bom.ts';
@@ -97,7 +99,7 @@ function buildDeployBundleInner(project: Project, analysis: ProjectAnalysis | nu
   const plan = buildRackPlan(project, analysis, locale);
   const { cableSchedule, cableRuns, ipPlan } = networkDeliverableData(project, analysis, opts);
   const devices = planDevices(project, analysis, ipPlan);
-  const rackElev = rackElevationDeployFiles(project, analysis, { locale, thermal: opts.thermal, cableSchedule, generatedAt });
+  const rackElev = rackElevationDeployFiles(project, analysis, { locale, thermal: opts.thermal, cableSchedule, contents: opts.rackContents, generatedAt });
   const precomputedIpRows = ipPlanRows(ipPlan, devices);
 
   const files: DeployFile[] = [

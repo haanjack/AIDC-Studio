@@ -34,12 +34,14 @@ export function scheduleGanttSvg(schedule: ScheduleAnalysis, opts: GanttSvgOptio
   const a0 = Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) / 86_400_000;
   const a1 = Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 1) / 86_400_000;
   const months: number[] = [];
-  for (let y = s.getUTCFullYear(), mo = s.getUTCMonth(); ; mo++) {
+  for (let y = s.getUTCFullYear(), mo = s.getUTCMonth(); months.length < 600; mo++) {
     const d = Date.UTC(y, mo, 1) / 86_400_000;
     if (d > a1) break;
     months.push(d);
   }
-  const quarterly = months.length > 30;
+  const yearly = months.length > 120;
+  const quarterly = !yearly && months.length > 30;
+  const yearStep = yearly ? Math.max(1, Math.ceil(months.length / 12 / 15)) : 1;
 
   const LABEL_W = 250, CHART_W = 700, M = 14, ROW = 17, HEAD = 18, TOP = 62;
   const phases = GANTT_PHASES.filter((p) => tasks.some((t) => t.phase === p));
@@ -71,12 +73,15 @@ export function scheduleGanttSvg(schedule: ScheduleAnalysis, opts: GanttSvgOptio
   const axisY = TOP - 8;
   months.forEach((d, i) => {
     const date = new Date(d * 86_400_000);
-    const isQ = date.getUTCMonth() % 3 === 0;
+    const mo = date.getUTCMonth();
+    const isY = mo === 0;
+    const isQ = mo % 3 === 0;
+    if (yearly && (!isY || (date.getUTCFullYear() - s.getUTCFullYear()) % yearStep !== 0)) return;
     if (quarterly && !isQ) return;
     const x = sx(d);
     body.push(line(x, axisY + 2, x, height - M, i === 0 ? INK2 : RULE, isQ ? 0.8 : 0.4));
     if (x < X0 + CHART_W - 20) {
-      const label = quarterly ? `${date.getUTCFullYear()} Q${Math.floor(date.getUTCMonth() / 3) + 1}` : isQ || months.length <= 14 ? `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}` : String(date.getUTCMonth() + 1).padStart(2, '0');
+      const label = yearly ? String(date.getUTCFullYear()) : quarterly ? `${date.getUTCFullYear()} Q${Math.floor(mo / 3) + 1}` : isQ || months.length <= 14 ? `${date.getUTCFullYear()}-${String(mo + 1).padStart(2, '0')}` : String(mo + 1).padStart(2, '0');
       body.push(text(x + 2, axisY, label, { size: 9, fill: INK2 }));
     }
   });

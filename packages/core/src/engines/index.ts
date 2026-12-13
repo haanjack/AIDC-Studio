@@ -75,6 +75,8 @@ function withProjectCatalog<T>(project: Project, fn: () => T): T {
 export interface AnalyzeProjectOptions {
   /** Skip the 4-candidate spine-placement comparison (used by intermediate layout/remedy probes). */
   skipPlacement?: boolean;
+  /** Derive workloads once the network topology & workload pools are available, avoiding a second analyzeNetwork pass. */
+  resolveWorkloads?: (network: import('../model/types.ts').NetworkAnalysis) => import('../model/types.ts').WorkloadBlueprint[];
 }
 
 function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions) {
@@ -83,28 +85,31 @@ function pipeline(project: Project, benchmarkBaseline?: InferenceXBaseline, opts
   const network = analyzeNetworkCtx(ctx);
   const cooling = analyzeCoolingCtx(ctx, network);
   const power = analyzePowerCtx(ctx, network, cooling);
+  const resolvedWorkloads = opts?.resolveWorkloads ? opts.resolveWorkloads(network.analysis) : project.workloads;
+  const effProject = opts?.resolveWorkloads ? { ...project, workloads: resolvedWorkloads } : project;
+  const effCtx = opts?.resolveWorkloads ? { ...ctx, project: effProject } : ctx;
   // Each workload uses its own traffic estimate. The network panel can display one estimate or their aggregate.
-  const eligible = project.workloads.filter(w => w.kind === 'llm-inference' ? !!w.inference : w.kind !== 'hpc-simulation' && !!w.training)
-    .map(w => analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, w), w));
-  const aggregateSelected = project.network.trafficWorkloadId === AGGREGATE_TRAFFIC_ID
-    || (!project.network.trafficWorkloadId && eligible.length > 1);
-  const selected = eligible.find((w) => w.id === project.network.trafficWorkloadId)
+  const eligible = resolvedWorkloads.filter(w => w.kind === 'llm-inference' ? !!w.inference : w.kind !== 'hpc-simulation' && !!w.training)
+    .map(w => analysedBlueprint(workloadClusterPeers(resolvedWorkloads, network.analysis, w), w));
+  const aggregateSelected = effProject.network.trafficWorkloadId === AGGREGATE_TRAFFIC_ID
+    || (!effProject.network.trafficWorkloadId && eligible.length > 1);
+  const selected = eligible.find((w) => w.id === effProject.network.trafficWorkloadId)
     ?? eligible.find(w => w.kind !== 'llm-inference')
     ?? eligible.find(w => w.kind === 'llm-inference');
   const trafficByWorkload = new Map(eligible.flatMap(workload => {
-    const report = analyzeTraffic({ project, workload, ctx, network });
+    const report = analyzeTraffic({ project: effProject, workload, ctx: effCtx, network });
     return report ? [[workload.id, report] as const] : [];
   }));
   const traffic = aggregateSelected
-    ? analyzeAggregateTraffic({ project, workloads: eligible, ctx, network, reports: trafficByWorkload })
+    ? analyzeAggregateTraffic({ project: effProject, workloads: eligible, ctx: effCtx, network, reports: trafficByWorkload })
     : selected && trafficByWorkload.get(selected.id);
   if (traffic) network.analysis.traffic = traffic;
-  const workloads = analyzeWorkloadsCtx(ctx, network, power, trafficByWorkload, benchmarkBaseline);
-  const cost = analyzeCostCtx(ctx, { network, cooling, power });
-  const schedule = analyzeScheduleCtx(ctx, { network, cooling, power });
-  const placement = opts?.skipPlacement ? undefined : analyzePlacement({ project, ctx, network });
+  const workloads = analyzeWorkloadsCtx(effCtx, network, power, trafficByWorkload, benchmarkBaseline);
+  const cost = analyzeCostCtx(effCtx, { network, cooling, power });
+  const schedule = analyzeScheduleCtx(effCtx, { network, cooling, power });
+  const placement = opts?.skipPlacement ? undefined : analyzePlacement({ project: effProject, ctx: effCtx, network });
   if (placement) network.analysis.placement = placement;
-  return { ctx, space, network, cooling, power, workloads, cost, schedule };
+  return { ctx: effCtx, space, network, cooling, power, workloads, cost, schedule };
 }
 
 export function analyzeProject(project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): ProjectAnalysis {

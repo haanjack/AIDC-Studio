@@ -15,6 +15,8 @@ export interface RackElevationDocOptions {
   locale?: Locale;
   thermal?: ThermalSnapshot[] | null;
   cableSchedule?: CableScheduleRow[];
+  /** Optional precomputed rack contents to avoid rebuilding during bundled exports. */
+  contents?: RackContents[];
   generatedAt?: string;
   /** SU count above which the HTML is split per SU (D-10 default 16) */
   splitAboveDu?: number;
@@ -192,7 +194,7 @@ export function rackSummaryCsv(contents: RackContents[]): string {
 
 /** Deploy-bundle files: rack-elevations.html (+ per-SU split) · rack-contents.csv · rack-summary.csv. */
 export function rackElevationDeployFiles(project: Project, analysis: ProjectAnalysis | null, opts: RackElevationDocOptions = {}): { path: string; content: string; rows?: number }[] {
-  const contents = buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
+  const contents = opts.contents ?? buildRackContents(project, analysis, { thermal: opts.thermal, cableSchedule: opts.cableSchedule });
   return [
     ...rackElevationsHtmlFiles(project, analysis, { ...opts, contents }),
     { path: 'rack-contents.csv', content: rackContentsCsv(contents), rows: contents.reduce((s, r) => s + r.units.length + r.zeroU.length + 1, 0) },

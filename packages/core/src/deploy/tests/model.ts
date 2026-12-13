@@ -120,29 +120,34 @@ function testKitForScope(project: Project, analysis: ProjectAnalysis, allRows: C
     id: node.tiaId, hostname: node.hostname, rackTag: node.rackTag, rackId: node.rackId, nodeKey: node.id,
     gpus: node.gpus, podId: node.podId, leafByNic: node.leafByNic, ipByNic: node.ipByNic,
   })).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  const deviceByTia = new Map(allDevices.flatMap(device => device.tia ? [[device.tia, device] as const] : []));
-  const coverage = new Set<string>();
-  const neighbors = new Map<string, string[]>();
-  const endpoints = allRows.map(row => ({ row, a: splitEndpoint(row.fromPort).device, b: splitEndpoint(row.toPort).device }));
-  for (const { row, a, b } of endpoints) {
-    const key = row.fabricKey ?? row.fabric;
-    if (nodeHostname(a) && deviceByTia.has(b)) coverage.add(JSON.stringify([key, b]));
-    if (nodeHostname(b) && deviceByTia.has(a)) coverage.add(JSON.stringify([key, a]));
-    if (!deviceByTia.has(a) || !deviceByTia.has(b)) continue;
-    const ak = JSON.stringify([key, a]), bk = JSON.stringify([key, b]);
-    if (!neighbors.has(ak)) neighbors.set(ak, []);
-    if (!neighbors.has(bk)) neighbors.set(bk, []);
-    neighbors.get(ak)!.push(bk);
-    neighbors.get(bk)!.push(ak);
-  }
-  for (const node of coverage) for (const peer of neighbors.get(node) ?? []) coverage.add(peer);
-  const switchLabels = new Set([...coverage].map(key => JSON.parse(key)[1] as string));
-  const devices = split ? allDevices.filter(device => device.tia && switchLabels.has(device.tia)) : allDevices;
-  const rows = split ? endpoints.filter(({ row, a, b }) => {
-    const key = row.fabricKey ?? row.fabric;
-    return nodeHostname(a) || nodeHostname(b)
-      || (coverage.has(JSON.stringify([key, a])) && coverage.has(JSON.stringify([key, b])));
-  }).map(item => item.row) : allRows;
+  const { devices, rows } = split ? (() => {
+    const deviceByTia = new Map(allDevices.flatMap(device => device.tia ? [[device.tia, device] as const] : []));
+    const coverage = new Set<string>();
+    const neighbors = new Map<string, string[]>();
+    const endpoints = allRows.map(row => ({ row, a: splitEndpoint(row.fromPort).device, b: splitEndpoint(row.toPort).device }));
+    for (const { row, a, b } of endpoints) {
+      const key = row.fabricKey ?? row.fabric;
+      if (nodeHostname(a) && deviceByTia.has(b)) coverage.add(`${key}\0${b}`);
+      if (nodeHostname(b) && deviceByTia.has(a)) coverage.add(`${key}\0${a}`);
+      if (!deviceByTia.has(a) || !deviceByTia.has(b)) continue;
+      const ak = `${key}\0${a}`, bk = `${key}\0${b}`;
+      let al = neighbors.get(ak); if (!al) neighbors.set(ak, (al = []));
+      let bl = neighbors.get(bk); if (!bl) neighbors.set(bk, (bl = []));
+      al.push(bk);
+      bl.push(ak);
+    }
+    for (const node of coverage) for (const peer of neighbors.get(node) ?? []) coverage.add(peer);
+    const switchLabels = new Set<string>();
+    for (const key of coverage) switchLabels.add(key.slice(key.indexOf('\0') + 1));
+    return {
+      devices: allDevices.filter(device => device.tia && switchLabels.has(device.tia)),
+      rows: endpoints.filter(({ row, a, b }) => {
+        const key = row.fabricKey ?? row.fabric;
+        return nodeHostname(a) || nodeHostname(b)
+          || (coverage.has(`${key}\0${a}`) && coverage.has(`${key}\0${b}`));
+      }).map(item => item.row),
+    };
+  })() : { devices: allDevices, rows: allRows };
   const byTia = new Map(devices.filter((d) => d.tia).map((d) => [d.tia!, d]));
   const wiredNodes = nodeList.filter(node => Object.keys(node.leafByNic).length);
   if (wiredNodes.length < nodeList.length) notes.push('The node inventory includes unwired hosts. Leaf-based test hostfiles use hosts with planned scale-out links.');

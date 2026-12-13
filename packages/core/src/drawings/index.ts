@@ -206,7 +206,7 @@ const listRackRowElevations: SheetLister = (ctx) => {
   const { project, analysis, opts, locale: L } = ctx;
   if (opts.rackRows === undefined || opts.rackRows === 'none') return [];
   const S = rackElevationStrings(L);
-  const contents = buildRackContents(project, analysis, { hallId: opts.hallId, thermal: opts.thermal, cableSchedule: opts.cableSchedule });
+  const contents = opts.rackContents ?? buildRackContents(project, analysis, { hallId: opts.hallId, thermal: opts.thermal, cableSchedule: opts.cableSchedule });
   const filter = Array.isArray(opts.rackRows) ? new Set(opts.rackRows) : null;
   const groups = rackRowGroups(contents, project).filter((g) => !filter || filter.has(g.du) || filter.has(g.key));
   const multiHall = ctx.multiHall; // hall prefix only when several halls hold equipment

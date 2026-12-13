@@ -164,7 +164,7 @@ function circuitKW(plane: PowerPlane, analysis: ProjectAnalysis | null): Map<str
   return m;
 }
 
-export function hallOneLineModel(project: Project, analysis: ProjectAnalysis | null, hall: Hall, opts: { maxFoldsPerColumn?: number } = {}): HallOneLineModel {
+export function hallOneLineModel(project: Project, analysis: ProjectAnalysis | null, hall: Hall, opts: { maxFoldsPerColumn?: number | ((rowCount: number) => number) } = {}): HallOneLineModel {
   const plane = buildPowerPlane(project, analysis);
   const pd = project.power;
   const eqById = new Map(project.equipment.map((e) => [e.id, e]));
@@ -245,27 +245,7 @@ export function hallOneLineModel(project: Project, analysis: ProjectAnalysis | n
     for (const [k, f] of m) f.racks = rackSets.get(k)!.size;
     return [...m.values()].sort((a, b) => (blockOrder.get(a.blockId) ?? 99) - (blockOrder.get(b.blockId) ?? 99) || a.side.localeCompare(b.side) || a.label.localeCompare(b.label, 'en', { numeric: true }));
   };
-  const maxPer = opts.maxFoldsPerColumn ?? 22;
-  const colCount = (fs: OneLineFold[]) => {
-    const n = new Map<string, number>();
-    for (const f of fs) {
-      const col = f.blockId || f.side;
-      n.set(col, (n.get(col) ?? 0) + 1);
-    }
-    return Math.max(0, ...n.values());
-  };
-  let foldLevel: HallOneLineModel['foldLevel'] = 'row';
-  let folds = build('row');
-  if (colCount(folds) > maxPer) {
-    foldLevel = 'pod';
-    folds = build('pod');
-    if (colCount(folds) > maxPer) {
-      foldLevel = 'side';
-      folds = build('side');
-    }
-  }
-
-  // cords per row
+  // cords per row (computed before folds so callers can size maxFoldsPerColumn from row count in one pass)
   const rows = new Map<string, OneLineCordRow>();
   for (const r of plane.racks) {
     if (r.hallId !== hall.id || (!r.circuits.A && !r.circuits.B)) continue;
@@ -290,6 +270,27 @@ export function hallOneLineModel(project: Project, analysis: ProjectAnalysis | n
     else row.circuitsB++;
     row.worstPct = Math.max(row.worstPct, pct(kwOf.get(c.id) ?? 0, c.limitKW));
   }
+  const sortedRows = [...rows.values()].sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+
+  const maxPer = typeof opts.maxFoldsPerColumn === 'function' ? opts.maxFoldsPerColumn(sortedRows.length) : (opts.maxFoldsPerColumn ?? 22);
+  const colCount = (fs: OneLineFold[]) => {
+    const n = new Map<string, number>();
+    for (const f of fs) {
+      const col = f.blockId || f.side;
+      n.set(col, (n.get(col) ?? 0) + 1);
+    }
+    return Math.max(0, ...n.values());
+  };
+  let foldLevel: HallOneLineModel['foldLevel'] = 'row';
+  let folds = build('row');
+  if (colCount(folds) > maxPer) {
+    foldLevel = 'pod';
+    folds = build('pod');
+    if (colCount(folds) > maxPer) {
+      foldLevel = 'side';
+      folds = build('side');
+    }
+  }
   return {
     hallId: hall.id,
     voltageV: plane.voltageV,
@@ -301,7 +302,7 @@ export function hallOneLineModel(project: Project, analysis: ProjectAnalysis | n
     blocks,
     folds,
     foldLevel,
-    rows: [...rows.values()].sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true })),
+    rows: sortedRows,
   };
 }
 
@@ -328,13 +329,19 @@ export function drawOneLineSheet(ctx: SheetContext, hall: Hall, meta: SheetMeta)
   const ySwbd = hasA ? ySite + 3 * rankH : ySite;
   const yBlocks = ySwbd + rankH;
   const yFolds = (hasA ? yBlocks + rankH : ySwbd + rankH) + 4;
-  const probeRows = hallOneLineModel(project, analysis, hall, { maxFoldsPerColumn: 999 }).rows.length;
-  const tableRows = Math.min(probeRows, 24);
-  const tableH = 8 + (tableRows + 1) * 4.2;
   const notesH = 5 + 5 * 3.6;
-  const foldsH = bottom - notesH - tableH - 8 - yFolds;
   const pitch = 9.8;
-  const model = hallOneLineModel(project, analysis, hall, { maxFoldsPerColumn: Math.max(3, Math.floor(foldsH / pitch)) });
+  const model = hallOneLineModel(project, analysis, hall, {
+    maxFoldsPerColumn: (rowCount) => {
+      const tRows = Math.min(rowCount, 24);
+      const tH = 8 + (tRows + 1) * 4.2;
+      const fH = bottom - notesH - tH - 8 - yFolds;
+      return Math.max(3, Math.floor(fH / pitch));
+    },
+  });
+  const tableRows = Math.min(model.rows.length, 24);
+  const tableH = 8 + (tableRows + 1) * 4.2;
+  const foldsH = bottom - notesH - tableH - 8 - yFolds;
   const foldLabel = model.foldLevel === 'row' ? s(L, 'foldRow') : model.foldLevel === 'pod' ? s(L, 'foldPod') : s(L, 'foldSide');
 
   body.push(`<g data-layer="notes">${text(c.x + 8, c.y + 9, `${TITLE[L]} — ${hall.name}`, { size: 4.2, weight: 700, fill: INK })}${text(c.x + 8, c.y + 15, `${s(L, 'sub', { fold: foldLabel })} · UPS ${model.redundancy}`, { size: 2.4, fill: INK_SOFT })}</g>`);

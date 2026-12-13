@@ -36,23 +36,36 @@ function operationsInventoryInner(p:Project,a:ProjectAnalysis):OperationsInvento
  for(const e of a.power.oneLine.edges)relationships.push({id:JSON.stringify(['feeds',e.from,e.to]),from:'power:'+e.from,to:'power:'+e.to,kind:'feeds'});
  for(const r of a.network.cableRuns)if(eqIds.has(r.fromId)&&eqIds.has(r.toId))relationships.push({id:'cable:'+r.id,from:'equipment:'+r.fromId,to:'equipment:'+r.toId,kind:'cabled-to',count:r.count});
  const inventory:OperationsInventory={schema:'aidc.assets/1',assets,relationships};
+ const placedParents=new Map<string,string>();
  for(const {placement,problems} of facilityPlacementReview(p,inventory))if(!problems.length){
   const asset=assetById.get(placement.assetId)!;asset.spaceId=placement.spaceId;asset.placementId=placement.id;
-  const i=relationships.findIndex(r=>r.kind==='contains'&&r.to===asset.id);if(i>=0)relationships.splice(i,1);
-  const parent='space:'+placement.spaceId;relationships.push({id:JSON.stringify(['contains',parent,asset.id]),from:parent,to:asset.id,kind:'contains'});
+  placedParents.set(asset.id,'space:'+placement.spaceId);
  }
- for(const {connection} of facilityConnections(p,a.power.oneLine.nodes)){
+ if(placedParents.size){
+  let write=0;
+  for(let read=0;read<relationships.length;read++){
+   const rel=relationships[read];
+   if(rel.kind==='contains'&&placedParents.has(rel.to))continue;
+   relationships[write++]=rel;
+  }
+  relationships.length=write;
+  for(const [assetId,parent] of placedParents)relationships.push({id:JSON.stringify(['contains',parent,assetId]),from:parent,to:assetId,kind:'contains'});
+ }
+ const connections=facilityConnections(p,a.power.oneLine.nodes);
+ const chwPlants=connections.filter(entry=>entry.connection?.kind==='chw');
+ const cduEquipment=p.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
+ const airEquipment=p.equipment.filter(e=>{const cat=findCatalogItem(e.catalogId)?.category;return cat==='crah'||cat==='fan-wall';});
+ for(const {connection} of connections){
   if(!connection||!assetById.get(connection.assetId)?.placementId)continue;
   if(connection.kind==='power'){
    relationships.push({id:'bound:'+connection.assetId,from:connection.assetId,to:'power:'+connection.nodeId,kind:'represents'});
    continue;
   }
-  const categories=connection.kind==='fws'?['cdu']:connection.kind==='chw'?['crah','fan-wall']:[];
-  if(categories.length){
-   for(const equipment of p.equipment.filter(e=>categories.includes(findCatalogItem(e.catalogId)?.category??''))){
+  if(connection.kind==='fws'||connection.kind==='chw'){
+   for(const equipment of connection.kind==='fws'?cduEquipment:airEquipment){
     relationships.push({id:'water:'+connection.assetId+':'+equipment.id,from:connection.assetId,to:'equipment:'+equipment.id,kind:'cools'});
    }
-  }else for(const plant of facilityConnections(p,[]).filter(entry=>entry.connection?.kind==='chw')){
+  }else for(const plant of chwPlants){
    relationships.push({id:'condenser:'+connection.assetId+':'+plant.assetId,from:connection.assetId,to:plant.assetId,kind:'cools'});
   }
  }

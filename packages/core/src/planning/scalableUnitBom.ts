@@ -1,6 +1,6 @@
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
-import { buildCableSchedule } from '../engines/links.ts';
+import { fabricKeyOfRun } from '../engines/links.ts';
 import type { ScalableUnitPlan } from './scalableUnits.ts';
 import type { EquipmentInstance, Project, ProjectAnalysis, SpecSource } from '../model/types.ts';
 
@@ -46,7 +46,7 @@ function scalableUnitBomInner(project:Project,analysis:ProjectAnalysis,hallId:st
   const byTag=new Map(project.equipment.map(e=>[e.tag,e]));
   const lines=new Map<string,SuBomRow>(), boundaries=new Map<string,SuNetworkBoundary>();
   const add=(row:SuBomRow)=>{
-    const key=JSON.stringify([row.scope,row.kind,row.model,row.modelId,row.unitId,row.role,row.fabricKey,row.plane,row.source,row.reference]);
+    const key=`${row.scope}\0${row.kind}\0${row.model}\0${row.modelId??''}\0${row.unitId??''}\0${row.role??''}\0${row.fabricKey??''}\0${row.plane??''}\0${row.source}\0${row.reference??''}`;
     const existing=lines.get(key);
     if(existing)existing.qty+=row.qty;
     else lines.set(key,row);
@@ -76,22 +76,35 @@ function scalableUnitBomInner(project:Project,analysis:ProjectAnalysis,hallId:st
     add({scope:scope(e),kind:'unplaced-switch',model:(model?.name??sw.catalogId)+' · '+sw.role,qty:sw.count,source:model?.source??'estimate',reference:model?.links?.[0]?.url});
   }
   const types=new Map(cableTypes().map(type=>[type.id,type]));
-  for(const cable of buildCableSchedule(project,analysis)){
-    const from=(cable.fromEndpoint&&byId.get(cable.fromEndpoint.equipmentId))??byTag.get(cable.fromRack);
-    const to=(cable.toEndpoint&&byId.get(cable.toEndpoint.equipmentId))??byTag.get(cable.toRack);
+  const tallyLink=(from:EquipmentInstance|undefined,to:EquipmentInstance|undefined,fabric:string,plane:number,tier:string,cableTypeId:string,count:number)=>{
+    if(count<=0)return;
     // A cross-hall trunk belongs to its source hall in the BOM, and appears in both halls' boundary review.
-    if(from?.hallId!==hallId&&to?.hallId!==hallId)continue;
+    if(from?.hallId!==hallId&&to?.hallId!==hallId)return;
     const fromScope=boundaryScope(from),toScope=boundaryScope(to);
-    const fabric=cable.fabricKey??cable.fabric,plane=cable.plane??1,tier=cable.tier??'';
-    const key=JSON.stringify([from?.hallId,fromScope,to?.hallId,toScope,fabric,plane,tier]);
+    const key=`${from?.hallId??''}\0${fromScope}\0${to?.hallId??''}\0${toScope}\0${fabric}\0${plane}\0${tier}`;
     const existing=boundaries.get(key);
-    if(existing)existing.links++;
-    else boundaries.set(key,{from:fromScope,to:toScope,fabric,plane,tier,links:1});
-    if(from&&from.hallId!==hallId)continue;
-    const type=types.get(cable.cableTypeId),owner=fromScope===toScope?fromScope:shared;
+    if(existing)existing.links+=count;
+    else boundaries.set(key,{from:fromScope,to:toScope,fabric,plane,tier,links:count});
+    if(from&&from.hallId!==hallId)return;
+    const type=types.get(cableTypeId),owner=fromScope===toScope?fromScope:shared;
     const unitId=owner===shared?undefined:scalableUnitMembership(from)?.definition;
-    add({scope:owner,kind:'cable',unitId,modelId:cable.cableTypeId,role:tier,fabricKey:fabric,plane,model:type?.name??cable.cableTypeId,qty:1,source:type?.source??'estimate'});
-    if(type&&type.transceiverUSD>0)add({scope:owner,kind:'optic',unitId,modelId:type.id,role:tier,fabricKey:fabric,plane,model:type.name,qty:2,source:type.source});
+    add({scope:owner,kind:'cable',unitId,modelId:cableTypeId,role:tier,fabricKey:fabric,plane,model:type?.name??cableTypeId,qty:count,source:type?.source??'estimate'});
+    if(type&&type.transceiverUSD>0)add({scope:owner,kind:'optic',unitId,modelId:type.id,role:tier,fabricKey:fabric,plane,model:type.name,qty:count*2,source:type.source});
+  };
+  const plan=analysis.network.cablePlan;
+  if(plan){
+    for(const cable of plan.rows){
+      if(cable.state!=='active')continue;
+      const from=(cable.fromEndpoint&&byId.get(cable.fromEndpoint.equipmentId))??byTag.get(cable.fromRack);
+      const to=(cable.toEndpoint&&byId.get(cable.toEndpoint.equipmentId))??byTag.get(cable.toRack);
+      tallyLink(from,to,cable.fabricKey??cable.fabric,cable.plane??1,cable.tier??'',cable.cableTypeId,1);
+    }
+  }else{
+    for(const run of analysis.network.cableRuns){
+      const from=byId.get(run.fromId),to=byId.get(run.toId);
+      if(!from||!to)continue;
+      tallyLink(from,to,fabricKeyOfRun(run),run.plane??1,run.tier??'endpoint-leaf',run.cableTypeId,Math.max(0,Math.ceil(run.count)));
+    }
   }
   const length=(points:readonly {x:number;y:number;z:number}[])=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-points[i].x,p.y-points[i].y,p.z-points[i].z),0);
   for(const tray of project.trays??[])if(tray.hallId===hallId)add({scope:shared,kind:'tray',model:tray.kind+' · '+tray.widthM+' m',qty:length(tray.points),source:'estimate'});

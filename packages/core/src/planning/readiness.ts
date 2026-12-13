@@ -41,50 +41,117 @@ export function supplyAt(project: Project, date: string, feedIds?: string[]) {
 }
 
 /** Small max-flow check: shared feeders cannot be counted twice by independent waves. */
-function supplyFits(project: Project, date: string, demands: {kw:number; feedIds?:string[]}[]): boolean {
-  const combined=new Map<string,{kw:number;feedIds?:string[]}>();
-  for(const demand of demands){const key=demand.feedIds?JSON.stringify([...demand.feedIds].sort()):'*',old=combined.get(key);if(old)old.kw+=demand.kw;else combined.set(key,{...demand});}
-  demands=[...combined.values()];
-  const {feeds}=supplyAt(project,date), contingency=project.planning?.supplyPolicy==='normal'?[undefined]:[undefined,...new Set(feeds.map(f=>f.substation))];
-  for (const lost of contingency) {
-    const active=feeds.filter(f=>lost===undefined||f.substation!==lost), n=active.length+demands.length+2, sink=n-1;
-    const residual=Array.from({length:n},()=>Array<number>(n).fill(0));
-    const required=demands.reduce((s,d)=>s+d.kw,0);
-    active.forEach((f,i)=>{
-      residual[0][1+i]=f.capacityMVA*1000*.95*(1-(project.planning?.reservePct??0)/100);
-      demands.forEach((d,j)=>{if(!d.feedIds||d.feedIds.includes(f.id))residual[1+i][1+active.length+j]=required;});
-    });
-    demands.forEach((d,j)=>{residual[1+active.length+j][sink]=d.kw;});
-    let flow=0;
-    while(flow+1e-6<required) {
-      const parent=Array<number>(n).fill(-1), queue=[0];parent[0]=0;
-      for(let q=0;q<queue.length&&parent[sink]<0;q++)for(let j=1;j<n;j++)if(parent[j]<0&&residual[queue[q]][j]>1e-6){parent[j]=queue[q];queue.push(j);}
-      if(parent[sink]<0)break;
-      let amount=required-flow;
-      for(let j=sink;j!==0;j=parent[j])amount=Math.min(amount,residual[parent[j]][j]);
-      for(let j=sink;j!==0;j=parent[j]){residual[parent[j]][j]-=amount;residual[j][parent[j]]+=amount;}
-      flow+=amount;
+interface DemandBucket { kw: number; feedSet?: Set<string> }
+
+function supplyFitsPrepared(
+  feeds: { id: string; substation: string; capacityKW: number }[],
+  contingency: (string | undefined)[],
+  buckets: Iterable<DemandBucket>,
+): boolean {
+  const demands: DemandBucket[] = [];
+  let required = 0;
+  for (const b of buckets) {
+    if (b.kw > 0) {
+      demands.push(b);
+      required += b.kw;
     }
-    if(flow+1e-6<required)return false;
+  }
+  if (required <= 1e-6) return true;
+  for (const lost of contingency) {
+    const active = lost === undefined ? feeds : feeds.filter((f) => f.substation !== lost);
+    const n = active.length + demands.length + 2;
+    const sink = n - 1;
+    const residual = Array.from({ length: n }, () => new Float64Array(n));
+    for (let i = 0; i < active.length; i++) {
+      const f = active[i];
+      residual[0][1 + i] = f.capacityKW;
+      for (let j = 0; j < demands.length; j++) {
+        const d = demands[j];
+        if (!d.feedSet || d.feedSet.has(f.id)) residual[1 + i][1 + active.length + j] = required;
+      }
+    }
+    for (let j = 0; j < demands.length; j++) residual[1 + active.length + j][sink] = demands[j].kw;
+    let flow = 0;
+    const parent = new Int32Array(n);
+    const queue = new Int32Array(n);
+    while (flow + 1e-6 < required) {
+      parent.fill(-1);
+      parent[0] = 0;
+      let qh = 0;
+      let qt = 0;
+      queue[qt++] = 0;
+      while (qh < qt && parent[sink] < 0) {
+        const u = queue[qh++];
+        const row = residual[u];
+        for (let j = 1; j < n; j++) {
+          if (parent[j] < 0 && row[j] > 1e-6) {
+            parent[j] = u;
+            queue[qt++] = j;
+          }
+        }
+      }
+      if (parent[sink] < 0) break;
+      let amount = required - flow;
+      for (let j = sink; j !== 0; j = parent[j]) amount = Math.min(amount, residual[parent[j]][j]);
+      for (let j = sink; j !== 0; j = parent[j]) {
+        residual[parent[j]][j] -= amount;
+        residual[j][parent[j]] += amount;
+      }
+      flow += amount;
+    }
+    if (flow + 1e-6 < required) return false;
   }
   return true;
 }
+
+interface ServiceGroupIndex {
+  inventoryCategory: Map<string, string | undefined>;
+  validRacks: Set<string>;
+  offlineByIncident: Set<string>;
+}
+
+function buildServiceGroupIndex(project: Project, date: string): ServiceGroupIndex {
+  const catalog = resolveCatalog(project);
+  const inventoryCategory = new Map<string, string | undefined>();
+  const validRacks = new Set<string>();
+  for (const e of project.equipment) {
+    validRacks.add(e.id);
+    inventoryCategory.set('equipment:' + e.id, catalog.items.get(e.catalogId)?.category);
+  }
+  for (const e of project.facilityEquipment ?? []) {
+    inventoryCategory.set('facility:' + e.id, catalog.items.get(e.catalogId)?.category);
+  }
+  const offlineByIncident = new Set<string>();
+  for (const i of project.planning?.incidents ?? []) {
+    if (i.start <= date && (!i.end || date < i.end)) offlineByIncident.add(i.assetId);
+  }
+  return { inventoryCategory, validRacks, offlineByIncident };
+}
+
+function serviceGroupAtIndexed(group: FacilityServiceGroup, date: string, idx: ServiceGroupIndex) {
+  const allowedCategories = FACILITY_SERVICE_CATEGORIES[group.service];
+  const invalidUnitIds = new Set<string>();
+  const offlineIds: string[] = [];
+  const active: FacilityServiceGroup['units'] = [];
+  for (const u of group.units) {
+    const cat = idx.inventoryCategory.get(u.assetId);
+    const bad = !idx.inventoryCategory.has(u.assetId) || !allowedCategories.includes(cat ?? '');
+    if (bad) invalidUnitIds.add(u.assetId);
+    if (bad || (u.availableFrom && u.availableFrom > date) || idx.offlineByIncident.has(u.assetId)) {
+      offlineIds.push(u.assetId);
+    } else {
+      active.push(u);
+    }
+  }
+  const reserveKW = group.redundancy === 'n+1' && !offlineIds.length ? Math.max(0, ...active.map((u) => u.capacityKW)) : 0;
+  const invalid = [...invalidUnitIds, ...group.rackIds.filter((id) => !idx.validRacks.has(id))];
+  return { group, capacityKW: invalid.length ? 0 : Math.max(0, active.reduce((s, u) => s + u.capacityKW, 0) - reserveKW), offline: offlineIds, invalid };
+}
+
 export function serviceGroupAt(project: Project, group: FacilityServiceGroup, date: string) {
-  const inventoryIds=new Set([...project.equipment.map(e=>'equipment:'+e.id),...(project.facilityEquipment??[]).map(e=>'facility:'+e.id)]);
-  const validRacks=new Set(project.equipment.map(e=>e.id));
-  const catalog=resolveCatalog(project);
-  const unitCategory=(id:string)=>{const equipment=id.startsWith('equipment:')?project.equipment.find(e=>id==='equipment:'+e.id):(project.facilityEquipment??[]).find(e=>id==='facility:'+e.id);return equipment?catalog.items.get(equipment.catalogId)?.category:undefined;};
-  const invalidUnits=group.units.filter(u=>!inventoryIds.has(u.assetId)||!FACILITY_SERVICE_CATEGORIES[group.service].includes(unitCategory(u.assetId)??''));
-  const offline=group.units.filter(u=>invalidUnits.includes(u)||u.availableFrom&&u.availableFrom>date
-    ||project.planning?.incidents?.some(i=>i.assetId===u.assetId&&i.start<=date&&(!i.end||date<i.end)));
-  const active=group.units.filter(u=>!offline.includes(u));
-  const reserveKW=group.redundancy==='n+1'&&!offline.length?Math.max(0,...active.map(u=>u.capacityKW)):0;
-  const invalid=[...invalidUnits.map(u=>u.assetId),...group.rackIds.filter(id=>!validRacks.has(id))];
-  return {group,capacityKW:invalid.length?0:Math.max(0,active.reduce((s,u)=>s+u.capacityKW,0)-reserveKW),offline:offline.map(u=>u.assetId),invalid};
+  return serviceGroupAtIndexed(group, date, buildServiceGroupIndex(project, date));
 }
-function waveFor(project: Project,e:EquipmentInstance) {
-  return project.schedule.waves.find(w=>w.id===e.waveId)??project.schedule.waves.find(w=>e.podId&&w.podIds.includes(e.podId))??project.schedule.waves[0];
-}
+
 export interface RackReadiness {
   id:string; tag:string; hallId:string; waveId?:string; gpus:number; itKW:number;
   installedDate?:string; readyDate?:string; installed:boolean; admitted:boolean; serviceable:boolean;
@@ -95,43 +162,118 @@ export function analyzeReadiness(project: Project, analysis: ProjectAnalysis, re
   validatePlanning(project.planning);
   const mode=planningMode(project), date=requestedDate??project.planning?.asOf??analysis.schedule.readyForServiceDate;
   if(!validPlanningDate(date))throw new Error('planning-date');
-  const catalog=resolveCatalog(project), supply=supplyAt(project,date), groups=(project.planning?.serviceGroups??[]).map(g=>serviceGroupAt(project,g,date));
+  const catalog=resolveCatalog(project), supply=supplyAt(project,date);
+  const groupIdx = buildServiceGroupIndex(project, date);
+  const groups=(project.planning?.serviceGroups??[]).map(g=>serviceGroupAtIndexed(g,date,groupIdx));
+  const eqById = new Map(project.equipment.map((e) => [e.id, e]));
+  const hallById = new Map(project.halls.map((h) => [h.id, h]));
+  const taskEndById = new Map(analysis.schedule.tasks.map((t) => [t.id, t.end]));
+  const powerHallById = new Map(analysis.power.perHall.map((h) => [h.hallId, h]));
+  const coolingHallById = new Map((analysis.cooling.perHall ?? []).map((h) => [h.hallId, h]));
+  const waveById = new Map(project.schedule.waves.map((w) => [w.id, w]));
+  const waveByPodId = new Map<string, (typeof project.schedule.waves)[number]>();
+  for (const w of project.schedule.waves) {
+    for (const pid of w.podIds) if (!waveByPodId.has(pid)) waveByPodId.set(pid, w);
+  }
+  const firstWave = project.schedule.waves[0];
+  const waveForIndexed = (e: EquipmentInstance) =>
+    (e.waveId ? waveById.get(e.waveId) : undefined) ?? (e.podId ? waveByPodId.get(e.podId) : undefined) ?? firstWave;
+
+  const groupsByRackId = new Map<string, (typeof groups)[number][]>();
+  for (const g of groups) {
+    for (const rid of g.group.rackIds) {
+      const list = groupsByRackId.get(rid);
+      if (list) list.push(g);
+      else groupsByRackId.set(rid, [g]);
+    }
+  }
+
+  const globalDesignErrors: string[] = [];
+  const designErrorsByRef = new Map<string, string[]>();
+  for (const issue of analysis.issues) {
+    if (issue.severity !== 'error' || /^(power-utility|layout-budget-limited|power-hall-budget|schedule)/.test(issue.id)) continue;
+    const tag = 'design:' + issue.id;
+    if (!issue.refs?.length) {
+      globalDesignErrors.push(tag);
+    } else {
+      for (const ref of issue.refs) {
+        const list = designErrorsByRef.get(ref);
+        if (list) list.push(tag);
+        else designErrorsByRef.set(ref, [tag]);
+      }
+    }
+  }
+
   const gpuRacks=project.equipment.flatMap(e=>{const item=catalog.items.get(e.catalogId);return item?.category==='gpu-rack'?[{e,item}]:[];});
   const gpuKW=gpuRacks.reduce((s,{item})=>s+(item.power?.nameplateKW??0)*project.power.diversityFactor,0);
   // Keep all support and mechanical overhead. Admission never assumes idle plant disappears.
   const fixedKW=Math.max(0,analysis.power.facilityKW-gpuKW);
   const hallGpuKW=new Map<string,number>();
   const hallGpuLiquid=new Map<string,number>(),hallGpuAir=new Map<string,number>();
-  for(const {e,item} of gpuRacks)hallGpuKW.set(e.hallId,(hallGpuKW.get(e.hallId)??0)+(item.power?.nameplateKW??0)*project.power.diversityFactor);
-  for(const {e,item} of gpuRacks){const heat=item.power?.nameplateKW??0,liquid=heat*(item.cooling?.liquidFraction??0);hallGpuLiquid.set(e.hallId,(hallGpuLiquid.get(e.hallId)??0)+liquid);hallGpuAir.set(e.hallId,(hallGpuAir.get(e.hallId)??0)+heat-liquid);}
-  const used=new Map<string,number>(), admittedDemands:{kw:number;feedIds?:string[]}[]=[{kw:fixedKW}];
-  const findEnd=(id:string)=>analysis.schedule.tasks.find(t=>t.id===id)?.end;
+  for(const {e,item} of gpuRacks){
+    const heat=item.power?.nameplateKW??0,liquid=heat*(item.cooling?.liquidFraction??0);
+    hallGpuKW.set(e.hallId,(hallGpuKW.get(e.hallId)??0)+heat*project.power.diversityFactor);
+    hallGpuLiquid.set(e.hallId,(hallGpuLiquid.get(e.hallId)??0)+liquid);
+    hallGpuAir.set(e.hallId,(hallGpuAir.get(e.hallId)??0)+heat-liquid);
+  }
+  const reserveScale = 1000 * 0.95 * (1 - (project.planning?.reservePct ?? 0) / 100);
+  const preparedFeeds = supply.feeds.map((f) => ({ id: f.id, substation: f.substation, capacityKW: f.capacityMVA * reserveScale }));
+  const contingency = project.planning?.supplyPolicy === 'normal' ? [undefined] : [undefined, ...new Set(supply.feeds.map((f) => f.substation))];
+  const admittedBuckets = new Map<string, DemandBucket>([['*', { kw: fixedKW }]]);
+  const feedKeyCache = new Map<readonly string[], { key: string; feedSet: Set<string> }>();
+  const feedBucketMeta = (feedIds?: string[]) => {
+    if (!feedIds) return { key: '*', feedSet: undefined };
+    let cached = feedKeyCache.get(feedIds);
+    if (!cached) {
+      const sorted = [...feedIds].sort();
+      cached = { key: 'f:' + sorted.join('\0'), feedSet: new Set(sorted) };
+      feedKeyCache.set(feedIds, cached);
+    }
+    return cached;
+  };
+
+  const used=new Map<string,number>();
   const rows: RackReadiness[]=gpuRacks.map(({e,item})=>{
-    const w=waveFor(project,e), waveId=w?.id??'wave-all';
+    const w=waveForIndexed(e), waveId=w?.id??'wave-all';
     return {id:e.id,tag:e.tag,hallId:e.hallId,waveId,gpus:item.compute?.gpus??0,itKW:(item.power?.nameplateKW??0)*project.power.diversityFactor,
-      installedDate:findEnd(`${waveId}-rack`),readyDate:findEnd(`${waveId}-handover`),installed:false,admitted:false,serviceable:false,blockers:[]};
+      installedDate:taskEndById.get(`${waveId}-rack`),readyDate:taskEndById.get(`${waveId}-handover`),installed:false,admitted:false,serviceable:false,blockers:[]};
   }).sort((a,b)=>(a.readyDate??'9999').localeCompare(b.readyDate??'9999')||a.id.localeCompare(b.id));
   for (const row of rows) {
-    const equipment=project.equipment.find(e=>e.id===row.id)!, item=catalog.items.get(equipment.catalogId)!, hall=project.halls.find(h=>h.id===row.hallId);
-    const liquidFraction=item.cooling?.liquidFraction??0, heat=item.power?.nameplateKW??0, w=waveFor(project,equipment);
+    const equipment=eqById.get(row.id)!, item=catalog.items.get(equipment.catalogId)!, hall=hallById.get(row.hallId);
+    const liquidFraction=item.cooling?.liquidFraction??0, heat=item.power?.nameplateKW??0, w=waveForIndexed(equipment);
     row.installed=!!row.installedDate&&row.installedDate<=date;
     if (mode==='reference')continue;
-    const otherHallKW=Math.max(0,(analysis.power.perHall.find(h=>h.hallId===row.hallId)?.itKW??0)-(hallGpuKW.get(row.hallId)??0));
-    const thermal=analysis.cooling.perHall?.find(h=>h.hallId===row.hallId);
+    const otherHallKW=Math.max(0,(powerHallById.get(row.hallId)?.itKW??0)-(hallGpuKW.get(row.hallId)??0));
+    const thermal=coolingHallById.get(row.hallId);
     const otherLiquid=Math.max(0,(thermal?.liquidKW??0)-(hallGpuLiquid.get(row.hallId)??0)),otherAir=Math.max(0,(thermal?.airKW??0)-(hallGpuAir.get(row.hallId)??0));
+    const rackGroups = groupsByRackId.get(row.id) ?? [];
     const resources=[{key:'hall:'+row.hallId,limit:Math.max(0,(hall?.itPowerBudgetKW??0)-otherHallKW),demand:row.itKW},
       {key:'hall-liquid:'+row.hallId,limit:Math.max(0,(hall?.liquidCoolingBudgetKW??0)-otherLiquid),demand:heat*liquidFraction},
       {key:'hall-air:'+row.hallId,limit:Math.max(0,(hall?.airCoolingBudgetKW??0)-otherAir),demand:heat*(1-liquidFraction)},
-      ...groups.filter(g=>g.group.rackIds.includes(row.id)).map(g=>({key:'group:'+g.group.id,limit:g.capacityKW,demand:g.group.service==='power'?row.itKW:heat*(g.group.service==='liquid'?liquidFraction:1-liquidFraction)}))];
+      ...rackGroups.map(g=>({key:'group:'+g.group.id,limit:g.capacityKW,demand:g.group.service==='power'?row.itKW:heat*(g.group.service==='liquid'?liquidFraction:1-liquidFraction)}))];
     // Existing engineering findings are retained. An unrelated rack-local error need not stop this rack.
-    const errors=analysis.issues.filter(i=>i.severity==='error'&&!/^(power-utility|layout-budget-limited|power-hall-budget|schedule)/.test(i.id)
-      &&(!i.refs?.length||i.refs.some(id=>[row.id,row.hallId,equipment.podId].includes(id))));
-    for(const issue of errors)row.blockers.push('design:'+issue.id);
+    const seenDesign = new Set<string>();
+    for (const tag of globalDesignErrors) { seenDesign.add(tag); row.blockers.push(tag); }
+    for (const ref of [row.id, row.hallId, equipment.podId]) {
+      if (!ref) continue;
+      for (const tag of designErrorsByRef.get(ref) ?? []) {
+        if (!seenDesign.has(tag)) { seenDesign.add(tag); row.blockers.push(tag); }
+      }
+    }
     for(const resource of resources)if((used.get(resource.key)??0)+resource.demand>resource.limit+1e-6)row.blockers.push(resource.key);
-    const demand={kw:row.itKW,feedIds:w?.utilityFeedIds};
-    if(!supplyFits(project,date,[...admittedDemands,demand]))row.blockers.push('supply');
+    const { key: fKey, feedSet } = feedBucketMeta(w?.utilityFeedIds);
+    const prevBucket = admittedBuckets.get(fKey);
+    if (prevBucket) prevBucket.kw += row.itKW;
+    else admittedBuckets.set(fKey, { kw: row.itKW, feedSet });
+    const fits = supplyFitsPrepared(preparedFeeds, contingency, admittedBuckets.values());
+    if (!fits) row.blockers.push('supply');
     row.admitted=!row.blockers.length;
-    if(row.admitted){admittedDemands.push(demand);for(const resource of resources)used.set(resource.key,(used.get(resource.key)??0)+resource.demand);}
+    if(row.admitted){
+      for(const resource of resources)used.set(resource.key,(used.get(resource.key)??0)+resource.demand);
+    } else {
+      if (prevBucket) prevBucket.kw -= row.itKW;
+      else admittedBuckets.delete(fKey);
+    }
     if(!row.readyDate||row.readyDate>date)row.blockers.push('schedule');
     row.serviceable=row.admitted&&!row.blockers.length;
   }

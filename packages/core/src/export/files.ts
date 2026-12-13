@@ -6,7 +6,7 @@ import { exportLayoutJson } from './layout.ts';
 import { exportUsda } from './usd.ts';
 import { generateDrawings, openDrawingSet, rackElevationFileName, type DrawingSheetKey } from '../drawings/index.ts';
 import { buildCableSchedule } from '../engines/links.ts';
-import { buildDeployBundle, networkDeliverableData, usesCableRunExport } from '../deploy/index.ts';
+import { buildDeployBundle, buildRackContents, networkDeliverableData, usesCableRunExport, type RackContents } from '../deploy/index.ts';
 import { escapeHtml, htmlPage } from '../deploy/html.ts';
 import { NOS_TARGETS, buildNosModel, generateNosConfigs } from '../deploy/nos/index.ts';
 import { generateTestPlan } from '../deploy/tests/index.ts';
@@ -77,11 +77,17 @@ export function deployExportFiles(project: Project, analysis: ProjectAnalysis | 
   return withCatalog(resolveCatalog(project), () => deployExportFilesInner(project, analysis, portScheduleStreamed));
 }
 
-function deployExportFilesInner(project: Project, analysis: ProjectAnalysis | null, portScheduleStreamed?: boolean): ExportFileMap {
+interface SharedExportCache {
+  layoutJson?: string;
+  networkData?: ReturnType<typeof networkDeliverableData>;
+  rackContents?: RackContents[];
+}
+
+function deployExportFilesInner(project: Project, analysis: ProjectAnalysis | null, portScheduleStreamed?: boolean, cache?: SharedExportCache): ExportFileMap {
   const locale = project.locale ?? 'en';
   const files: ExportFileMap = {};
-  const data = networkDeliverableData(project, analysis);
-  for (const f of buildDeployBundle(project, analysis, { locale, ...data, portScheduleStreamed })) files[f.path] = f.content;
+  const data = cache?.networkData ?? networkDeliverableData(project, analysis);
+  for (const f of buildDeployBundle(project, analysis, { locale, ...data, portScheduleStreamed, rackContents: cache?.rackContents })) files[f.path] = f.content;
   // r4 drawing sheets (001 · 002 · 101 upgrade · 111 · 121 · 301/302 · 311 · 411 · 601 · 611), text in project.locale
   const drawings = openDrawingSet(project, analysis, { locale, sheets: [...DEPLOY_DRAWING_SHEETS] });
   for (const m of drawings.sheets) {
@@ -102,8 +108,13 @@ export function buildExportFiles(project: Project, analysis: ProjectAnalysis | n
   return withCatalog(resolveCatalog(project), () => buildExportFilesInner(project, analysis, format, opts));
 }
 
-function buildExportFilesInner(project: Project, analysis: ProjectAnalysis | null, format: ExportFormat, opts: ExportFileOptions = {}): ExportFileMap {
-  const layout = () => exportLayoutJson(project, analysis, { hallId: opts.hallId });
+function buildExportFilesInner(project: Project, analysis: ProjectAnalysis | null, format: ExportFormat, opts: ExportFileOptions = {}, cache?: SharedExportCache): ExportFileMap {
+  const layout = () => {
+    if (cache?.layoutJson !== undefined) return cache.layoutJson;
+    const json = exportLayoutJson(project, analysis, { hallId: opts.hallId });
+    if (cache) cache.layoutJson = json;
+    return json;
+  };
   switch (format) {
     case 'usd':
       return {
@@ -130,16 +141,22 @@ function buildExportFilesInner(project: Project, analysis: ProjectAnalysis | nul
       // S5: printable A1 SVG sheets (plans 1xx · rack elevations 2xx · systems iso 4xx); text follows project.locale
       const files: ExportFileMap = {};
       // finish v2 2차 (QA rack-elevations M4): the cable schedule marks cabled switch ports (without it every port glyph was drawn hollow)
-      const cableSchedule = analysis && !usesCableRunExport(analysis) ? buildCableSchedule(project, analysis) : undefined;
-      for (const sheet of generateDrawings(project, analysis, { hallId: opts.hallId, rackRows: 'all', cableSchedule })) files[rackElevationFileName(sheet)] = sheet.svg; // D2: per-SU rack row sheets under 200-rack-elevations/<SU>/
+      const cableSchedule = cache?.networkData
+        ? (cache.networkData.cableRuns ? undefined : cache.networkData.cableSchedule)
+        : (analysis && !usesCableRunExport(analysis) ? buildCableSchedule(project, analysis) : undefined);
+      const rackContents = !opts.hallId ? cache?.rackContents : undefined;
+      for (const sheet of generateDrawings(project, analysis, { hallId: opts.hallId, rackRows: 'all', cableSchedule, rackContents })) files[rackElevationFileName(sheet)] = sheet.svg; // D2: per-SU rack row sheets under 200-rack-elevations/<SU>/
       return files;
     }
     case 'deploy':
-      return deployExportFiles(project, analysis, opts.portScheduleStreamed);
+      return deployExportFilesInner(project, analysis, opts.portScheduleStreamed, cache);
     case 'all': {
       const out: ExportFileMap = {};
+      const networkData = networkDeliverableData(project, analysis);
+      const rackContents = buildRackContents(project, analysis, { cableSchedule: networkData.cableSchedule });
+      const shared: SharedExportCache = { networkData, rackContents };
       for (const f of ['usd', 'godot', 'unreal', 'json', 'docs', 'deploy', 'drawings'] as const) {
-        for (const [k, v] of Object.entries(buildExportFiles(project, analysis, f, opts))) out[`${f}/${k}`] = v;
+        for (const [k, v] of Object.entries(buildExportFilesInner(project, analysis, f, opts, shared))) out[`${f}/${k}`] = v;
       }
       return out;
     }

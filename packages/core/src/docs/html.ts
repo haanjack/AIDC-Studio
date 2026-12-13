@@ -5,7 +5,7 @@
 // chapter and a table of contents. Language = opts.locale ?? project.locale ?? 'en'.
 import { findCatalogItem } from '../catalog/catalog.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
-import { generateDrawings } from '../drawings/index.ts';
+import { openDrawingSet } from '../drawings/index.ts';
 import type { Locale, Project, ProjectAnalysis } from '../model/types.ts';
 import { escapeHtml, htmlId, htmlPage, htmlTable, inlineMarkup, type HtmlTocEntry } from '../deploy/html.ts';
 import { buildDesignDocumentBlocks, docStrings, type DesignDocOptions, type DocBlock, type DocChapter } from './index.ts';
@@ -130,8 +130,9 @@ function renderDesignDocumentHtmlInner(project: Project, analysis: ProjectAnalys
         toc.push({ id, label: H.sheetsTitle, level: 2 });
         out.push(`<h3 id="${id}">${escapeHtml(H.sheetsTitle)}</h3>`);
         try {
-          const sheets = generateDrawings(project, analysis, { locale: L, sheets: ['plan', 'rack-elevation'] });
-          const pick = [sheets.find((x) => x.kind === 'plan'), sheets.find((x) => x.kind === 'rack-elevation')].filter((x): x is NonNullable<typeof x> => !!x);
+          const drawingSet = openDrawingSet(project, analysis, { locale: L, sheets: ['plan', 'rack-elevation'] });
+          const pickMeta = [drawingSet.sheets.find((x) => x.kind === 'plan'), drawingSet.sheets.find((x) => x.kind === 'rack-elevation')].filter((x): x is NonNullable<typeof x> => !!x);
+          const pick = pickMeta.map((m) => drawingSet.build(m.id));
           for (const sh of pick) {
             const svg = sh.svg.replace(/^<\?xml[^>]*>\s*/, '');
             out.push(figure(`<img alt="${escapeHtml(sh.title)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`, H.sheet(sh.number, sh.title)));
