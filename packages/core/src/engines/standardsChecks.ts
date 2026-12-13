@@ -559,7 +559,7 @@ export function evaluateRackPowerChecks(ctx: Ctx): StandardsCheckResult[] {
     if (sidecar.length) {
       const totalKW = sidecar.reduce((s, p) => s + (p.item.power?.nameplateKW ?? 0), 0);
       const powerRacks = items.filter((p) => !!p.item.powerRack);
-      const V = project.power.distributionVoltageV;
+      const V = Number.isFinite(project.power.distributionVoltageV) && project.power.distributionVoltageV > 0 ? project.power.distributionVoltageV : 415;
       const rating = powerRacks[0]?.item.powerRack?.ratingKWByInputV[V] ?? SIDECAR_RATING_KW[V] ?? SIDECAR_RATING_KW[400];
       const linkKW = powerRacks[0]?.item.powerRack?.linkKW ?? 100;
       const links = sidecar.reduce((s, p) => s + Math.ceil((p.item.power?.nameplateKW ?? 0) / linkKW - 1e-9), 0);
