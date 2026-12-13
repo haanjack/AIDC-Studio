@@ -116,6 +116,13 @@ function SiteSettings() {
   const setClimate = (k: keyof typeof site.climate, v: number) => update((d) => { d.site.climate[k] = v; });
   const setFeed = (id: string, patch: Partial<UtilityFeed>) => update((d) => { const f = d.site.utility.find((x) => x.id === id); if (f) Object.assign(f, patch); });
   const setHallField = <K extends keyof Hall>(k: K, v: Hall[K]) => update((d) => { const h = d.halls.find((x) => x.id === hall.id); if (h) h[k] = v; });
+  // A facility input of zero is "unspecified": the key goes, and so does the object once it holds nothing.
+  const setFacility = <K extends keyof NonNullable<Hall['facility']>>(k: K, v: number) => update((d) => {
+    const h = d.halls.find((x) => x.id === hall.id);
+    if (!h) return;
+    const { [k]: _cleared, ...rest } = h.facility ?? {};
+    h.facility = v > 0 ? { ...rest, [k]: v } : Object.keys(rest).length ? rest : undefined;
+  });
 
   const p = analysis?.power;
   const ratio = p && p.utilityAvailableMVA > 0 ? p.utilityRequiredMVA / p.utilityAvailableMVA : 0;
@@ -161,6 +168,15 @@ function SiteSettings() {
               <Meter ratio={hallPower.utilization} />
             </div>
           )}
+          <div data-site-facility-inputs style={{ marginTop: 12 }}>
+            <p className="secondary">{t('site.hall.facilityInputs')}</p>
+            <p className="hint">{t('site.hall.facilityInputsHint')}</p>
+            <div className="fields-2">
+              <NumberField label={t('site.hall.generatorAcceptance')} unit="s" min={0} step={1} value={hall.facility?.generatorAcceptanceS ?? 0} onChange={(v) => setFacility('generatorAcceptanceS', v)} hint={t('site.hall.generatorAcceptanceHint')} />
+              <NumberField label={t('site.hall.shelfAirflow')} unit="LFM" min={0} step={50} value={hall.facility?.shelfAirflowLFM ?? 0} onChange={(v) => setFacility('shelfAirflowLFM', v)} hint={t('site.hall.shelfAirflowHint')} />
+              <NumberField label={t('site.hall.manifoldPressure')} unit="psig" min={0} step={5} value={hall.facility?.tcsManifoldPsig ?? 0} onChange={(v) => setFacility('tcsManifoldPsig', v)} hint={t('site.hall.manifoldPressureHint')} />
+            </div>
+          </div>
         </div>
 
         <HallHeightPanel project={project} hall={hall} analysis={analysis} />
