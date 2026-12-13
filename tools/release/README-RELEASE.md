@@ -37,7 +37,15 @@ upper cable routes are diagnostics, and the current exterior assets are generic 
 To include the engine in a desktop distribution, set `AIDC_GODOT_BUNDLE_WIN` or
 `AIDC_GODOT_BUNDLE_LINUX` to the corresponding Godot binary before running the release builder.
 Place Godot's official `LICENSE.txt` and `COPYRIGHT.txt` beside that input binary. The builder copies
-the binary and both notices into the packaged app and records its SHA256 in `native-runtime.json`.
+the binary and both notices into the packaged app and records its SHA256 and SHA512 in `native-runtime.json`.
+It refuses a file that is not an executable of the platform — the other platform's build, an ARM64 or
+32-bit build, a truncated download, or Godot's `_console.exe` launcher (which only starts the real
+executable) — so the build fails there instead of shipping a native view that cannot start.
+
+To check the input against the publisher's checksum, set `AIDC_GODOT_SHA512_WIN` or
+`AIDC_GODOT_SHA512_LINUX` to the line for that file in the Godot release's `SHA512-SUMS.txt`
+(`AIDC_GODOT_SHA256_…` takes a SHA-256 instead). The build then fails on a mismatch and records
+`"integrity": "sha512"` in the manifest; without a checksum the manifest says `"unverified"`.
 It omits development `.godot` and Python caches. The binary is an explicit local build input and is
 not committed to this repository. Without a bundled binary, configure `AIDC_GODOT_BIN` on the
 target PC. macOS packaging and execution have not been verified.

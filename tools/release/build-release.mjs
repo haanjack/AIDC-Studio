@@ -232,9 +232,14 @@ async function buildDesktop() {
       quiet: true,
     });
     if (!appPath) throw new Error(`No packaged application returned for ${platform}`);
-    const nativeSource = process.env[target === 'win' ? 'AIDC_GODOT_BUNDLE_WIN' : 'AIDC_GODOT_BUNDLE_LINUX'];
-    const native = await stageGodotRuntime(join(appPath, 'resources', 'app', 'engines', 'godot'), nativeSource, platform);
-    log(native.bundled ? `bundled Godot for ${platform}, SHA256 ${native.sha256}` : `Godot runtime not bundled for ${platform}; AIDC_GODOT_BIN is required on the target PC`);
+    const host = target === 'win' ? 'WIN' : 'LINUX';
+    const nativeSource = process.env[`AIDC_GODOT_BUNDLE_${host}`];
+    // the publisher's checksums of that file, when the build is given them: a file that does not match stops the build
+    const expected = { sha512: process.env[`AIDC_GODOT_SHA512_${host}`], sha256: process.env[`AIDC_GODOT_SHA256_${host}`] };
+    const native = await stageGodotRuntime(join(appPath, 'resources', 'app', 'engines', 'godot'), nativeSource, platform, expected);
+    if (!native.bundled) log(`Godot runtime not bundled for ${platform}; AIDC_GODOT_BIN is required on the target PC`);
+    else if (native.integrity === 'unverified') log(`bundled Godot for ${platform}, SHA256 ${native.sha256} — NOT checked against the publisher's checksum (set AIDC_GODOT_SHA512_${host} to the line for that file in the release's SHA512-SUMS.txt)`);
+    else log(`bundled Godot for ${platform}, SHA256 ${native.sha256} — matches the given ${native.integrity}`);
     if (target === 'win') {
       const exe = 'AIDC Studio.exe';
       if (!existsSync(join(appPath, exe))) throw new Error('Packaged Windows executable missing');
