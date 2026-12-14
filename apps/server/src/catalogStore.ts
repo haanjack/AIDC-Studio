@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writeFileAtomically } from './storage.ts';
@@ -231,6 +232,15 @@ export function catalogLibraryErrors(v: unknown): string[] {
     }
   }
   return errs;
+}
+
+/**
+ * The revision of a library: a digest of its content. It changes whenever the content does — by whoever, by hand too — and
+ * is the same after a restart. Sent with the library (GET /api/catalog/custom, as a field and as its ETag); a save that is
+ * made on a revision no longer current is refused with 412 (PUT).
+ */
+export function libraryRevision(lib: CatalogLibrary): string {
+  return createHash('sha256').update(JSON.stringify([lib.items ?? [], lib.cables ?? []])).digest('hex').slice(0, 24);
 }
 
 /** Strip registry-only fields and tag the library origin. */

@@ -29,7 +29,7 @@ import {
   type ProjectSummaryMetrics,
 } from '../../../packages/core/src/index.ts';
 import { buildExportZip } from './export-zip.ts';
-import { CatalogStore, catalogLibraryErrors, projectCatalogImageErrors } from './catalogStore.ts';
+import { CatalogStore, catalogLibraryErrors, libraryRevision, projectCatalogImageErrors } from './catalogStore.ts';
 import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
 import { closeAllThermalJobs, encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
@@ -37,8 +37,8 @@ import { closeAllThermalJobs, encodeThermalResult, runThermalJob, ThermalNotRead
 import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
 import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
 import { registerSettingsRoutes } from './settings.ts';
-import { acquireMutex, registerVersionRoutes } from './versions.ts';
-import { redactUrl, registerLockRoutes } from './locks.ts';
+import { acquireMutex, parseIfMatch, registerVersionRoutes } from './versions.ts';
+import { headerString, redactUrl, registerLockRoutes } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
 import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
 import { createLatestReleaseLookup } from './releaseInfo.ts';
@@ -179,6 +179,8 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   const library: CatalogLibrary = { items: [], cables: [] };
   lastLibrary = library;
+  // its revision (a digest of its content), for the saves made on a condition — see libraryRevision
+  let libraryRev = libraryRevision(library);
   const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
   const benchmarkBaseline = () => readBaseline().snapshot;
   const analyze = (project: Project, opts?: AnalyzeProjectOptions) => tryAnalyze(library, project, benchmarkBaseline(), opts);
@@ -200,6 +202,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const loaded = await catalogStore.load();
     library.items = loaded.library.items;
     library.cables = loaded.library.cables;
+    libraryRev = libraryRevision(library);
     if (loaded.errors.length) app.log.warn({ errors: loaded.errors }, 'catalog library ignored (invalid custom.json)');
   }
 
@@ -289,22 +292,38 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   // ─────────── S3: server-global catalog library (data/catalog/custom.json) ───────────
   // loadError: the file on disk is not a library, so the library is empty until it is put right or replaced.
-  app.get('/api/catalog/custom', async () => ({
-    items: library.items ?? [], cables: library.cables ?? [], file: catalogStore.file,
-    ...(catalogStore.loadErrors().length ? { loadError: catalogStore.loadErrors().slice(0, 50) } : {}),
-  }));
+  // revision: of the library as it is — a field, and the ETag. A save is made on it (If-Match), as a project's is.
+  app.get('/api/catalog/custom', async (_req, reply) => {
+    reply.header('etag', `"${libraryRev}"`);
+    return {
+      items: library.items ?? [], cables: library.cables ?? [], file: catalogStore.file, revision: libraryRev,
+      ...(catalogStore.loadErrors().length ? { loadError: catalogStore.loadErrors().slice(0, 50) } : {}),
+    };
+  });
 
   app.put('/api/catalog/custom', { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const errors = catalogLibraryErrors(body);
     if (errors.length) return reply.code(400).send({ error: 'invalid catalog library', errors: errors.slice(0, 50) });
+    const tags = parseIfMatch(headerString(req.headers['if-match']));
     const unlock = await acquireMutex(`catalog:${catalogStore.file}`);
     try {
+      // A save replaces the library whole. Made on a revision that is no longer current, it would take away what was saved
+      // in the meantime — by another editor, or by whoever came while this one was offline — and neither would be told.
+      // It is refused, with the library as it is: to be merged with and made again on its revision.
+      if (tags && !tags.includes('*') && !tags.includes(libraryRev)) {
+        return reply.code(412).send({
+          code: 'library-changed', error: 'the catalog library was changed since your base revision — merge and save again',
+          revision: libraryRev, items: library.items ?? [], cables: library.cables ?? [],
+        });
+      }
       const saved = await catalogStore.save({ items: body.items as CatalogLibrary['items'], cables: body.cables as CatalogLibrary['cables'] });
       library.items = saved.items;
       library.cables = saved.cables;
+      libraryRev = libraryRevision(library);
+      reply.header('etag', `"${libraryRev}"`);
       // setAside: the file that could not be loaded, copied aside as it was replaced by this save.
-      return { items: saved.items, cables: saved.cables, file: catalogStore.file, ...(catalogStore.setAside ? { setAside: catalogStore.setAside } : {}) };
+      return { items: saved.items, cables: saved.cables, file: catalogStore.file, revision: libraryRev, ...(catalogStore.setAside ? { setAside: catalogStore.setAside } : {}) };
     } finally {
       unlock();
     }
