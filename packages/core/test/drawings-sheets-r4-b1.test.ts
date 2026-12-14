@@ -7,6 +7,7 @@ import { hallOneLineModel } from '../src/drawings/oneLineSheet.ts';
 import { enlargedWindow, formFactorOf, primRowSlots, structuralAxes } from '../src/drawings/plan.ts';
 import { unsleevedCrossings } from '../src/drawings/services.ts';
 import { analysisOf, emptyHallProject, podProject, rcuProject, refProject, rootPaper, sheetProblems } from './drawings-r4-helpers.ts';
+import { applyHallLayout, buildExportFiles, createNvidiaReferenceProject, DEPLOY_DRAWING_SHEETS, generateDrawings, generateHallLayout, R4_DRAWING_SHEETS, rackElevationFileName, resolveLayoutTemplate, type HallLayoutOptions } from '../src/index.ts';
 
 const B1_KINDS = new Set(['site', 'plan', 'services-plan', 'enlarged-plan', 'one-line']);
 const SHEETS = ['site', 'plan-upgrade', 'services-plan', 'enlarged-plan', 'section', 'one-line'] as const;
@@ -257,6 +258,50 @@ describe('r4 B1 121 enlarged SU plan (T7)', () => {
     expect(sheetProblems(sv.svg, sv.paper!)).toEqual([]);
     expect(svgStructure(sv.svg).dimensions).toContain(`3'-11"`);
     expect(svgStructure(sv.svg).dimensions).not.toContain('0.60');
+  });
+});
+
+describe('r4 B1 121 — the support blocks of the SUs', () => {
+  // With the services zone "support-hac", each SU's support block is a pod of its own (pod-services-01 …), and the drawing scene
+  // named every one of them "Services", as the central band: five pods in a hall of four, five enlarged plans under the number
+  // 121-Services and the file name that comes of it — in a ZIP or the deploy bundle four of the five were written over, and the
+  // index listed five.
+  const supportHall = () => {
+    const { project } = createNvidiaReferenceProject({ pods: 1, calibrate: false });
+    const hall = { ...project.halls[0], width: 0, depth: 0, keepouts: [] };
+    const template = resolveLayoutTemplate('rack-scale-liquid-du')!;
+    const opts: HallLayoutOptions = { hall, pods: 4, template: template.pod, services: { spineRacks: 'auto', storageRacks: 8, cpuRacks: 4, mgmtRacks: 2 }, crahCatalogId: 'vertiv-cw375', crahs: 'auto', crahRedundancy: 'N+1', marginM: 1, podsPerWave: 2, templateId: 'rack-scale-liquid-du', columns: 1, servicesZone: 'support-hac', spinePlacement: 'central-end' } as HallLayoutOptions;
+    return applyHallLayout(project, hall.id, generateHallLayout(opts), opts);
+  };
+
+  it('each has a sheet of its own — a number and a file no other sheet has', () => {
+    const p = supportHall();
+    const servicePods = new Set(p.equipment.map((e) => e.podId).filter((id) => id?.startsWith('pod-services')));
+    expect(servicePods.size).toBeGreaterThanOrEqual(4);
+    const all = generateDrawings(p, analysisOf(p), { locale: 'en', sheets: [...R4_DRAWING_SHEETS], rackRows: 'all' });
+    const numbers = all.map((sheet) => sheet.number);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    const enlarged = all.filter((sheet) => sheet.kind === 'enlarged-plan').map((sheet) => sheet.number);
+    for (const n of [1, 2, 3, 4]) expect(enlarged).toContain(`121-SU0${n}-support`);
+    expect(enlarged).toContain('121-Services');
+    const files = all.map((sheet) => rackElevationFileName(sheet));
+    expect(new Set(files).size).toBe(files.length);
+    const support = all.find((sheet) => sheet.number === '121-SU01-support')!;
+    expect(support.title).toBe('Enlarged pod plan — SU01 support');
+    expect(support.group?.podId).toBe('pod-services-01');
+  });
+
+  it('so the deploy bundle ships every drawing sheet its index lists', () => {
+    const p = supportHall(), a = analysisOf(p);
+    const sheets = generateDrawings(p, a, { locale: 'en', sheets: [...DEPLOY_DRAWING_SHEETS] });
+    const files = Object.keys(buildExportFiles(p, a, 'deploy')).filter((name) => name.startsWith('drawings/'));
+    expect(sheets.length).toBeGreaterThan(40);
+    expect(new Set(files).size).toBe(files.length);
+    expect(files).toHaveLength(sheets.length);
+    const index = sheets.find((sheet) => sheet.kind === 'index')!;
+    const listed = [...index.svg.matchAll(/>(121-[^<]+)</g)].map((m) => m[1]);
+    expect(listed).toEqual(expect.arrayContaining(['121-SU01-support', '121-SU04-support', '121-Services']));
+    expect(new Set(listed).size).toBe(listed.length);
   });
 });
 

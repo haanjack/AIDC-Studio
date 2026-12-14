@@ -131,6 +131,11 @@ function unionRect(rects: Rect[]): Rect {
 }
 
 function podName(id: string, index: number): string {
+  // the support block of SU nn is named as the layout names it (layout/generate.ts, placeSupport: "SU01 support"); the central
+  // services band is "Services". All of them "Services", their sheets shared a number and a file name — 121-Services was
+  // written five times over on a hall of four pods, four enlarged plans lost in the export.
+  const support = /^pod-services-(\d+)$/.exec(id);
+  if (support) return `SU${pad2(Number(support[1]))} support`;
   if (id.startsWith('pod-services')) return 'Services';
   const m = /^pod-(\d+)$/.exec(id);
   if (m) return `SU${pad2(Number(m[1]))}`;

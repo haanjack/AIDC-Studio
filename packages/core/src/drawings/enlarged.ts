@@ -64,7 +64,8 @@ export function listEnlargedPlans(ctx: SheetContext): SheetEntry[] {
       // is split along its long axis into 1:50 windows 121-…-a / -b / …, joined by match lines. The first keeps the unsplit id.
       const wins = enlargedWindows(ctx, h, pod.id);
       const n = wins.length > 1 ? wins.length : 1;
-      const base = `121-${ctx.multiHall ? `${code}-` : ''}${pod.name}`;
+      // a number has no space in it ("SU01 support" → 121-SU01-support); the title keeps the name
+      const base = `121-${ctx.multiHall ? `${code}-` : ''}${pod.name.replace(/\s+/g, '-')}`;
       const numbers = Array.from({ length: n }, (_, k) => (n > 1 ? `${base}-${partLetter(k)}` : base));
       for (let k = 0; k < n; k++) {
         out.push({
