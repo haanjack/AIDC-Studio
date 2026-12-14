@@ -10,6 +10,11 @@ export interface Placed {
 }
 
 export const IT_LOAD_CATEGORIES: ReadonlySet<string> = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'mgmt-rack']);
+/**
+ * Electrical-room cooling as a share of the UPS and transformer losses made in those rooms: a planning assumption, about COP 3.3.
+ * The energy study takes the same figure as the default of its hourly one.
+ */
+export const ELECTRICAL_ROOM_COOLING_SHARE = 0.3;
 export const RACK_CATEGORIES: ReadonlySet<string> = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'network-rack', 'mgmt-rack']);
 export { FACILITY_ENDPOINT_CATEGORIES } from '../catalog/managementPorts.ts';
 

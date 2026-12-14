@@ -1,6 +1,7 @@
 import type {Project} from '../model/types.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import type {EnergySettings} from './types.ts';
+import { ELECTRICAL_ROOM_COOLING_SHARE } from '../engines/context.ts';
 export function defaultEnergySettings(project:Project):EnergySettings {
  const liquid=project.equipment.reduce((s,e)=>{const i=findCatalogItem(e.catalogId);return s+(i?.power?.nameplateKW??0)*(i?.cooling?.liquidFraction??0);},0);
  const total=project.equipment.reduce((s,e)=>{const i=findCatalogItem(e.catalogId);return s+(i?.category.endsWith('-rack')?i.power?.nameplateKW??0:0);},0);
@@ -13,13 +14,13 @@ export function defaultEnergySettings(project:Project):EnergySettings {
   dryCoolerUnits:project.cooling.heatRejection==='hybrid'||project.cooling.heatRejection==='dry-cooler'?Math.ceil((project.cooling.heatRejection==='dry-cooler'?total:liquid)*1.15/2000)+(total>0?1:0):0,
   chillerUnits:extra>0?Math.ceil(extra*1.25/chiller)+1:0,dryApproachK:6,dryRatedOutdoorC:20,dryRatedSupplyC:30,dryRatedReturnC:40,chwSupplyC:18,
   chillerCop:project.cooling.heatRejection==='water-cooled-chiller'?6:3.3,chillerDeratePctPerK:1,chillerCopPenaltyPctPerK:2,minFanPct:30,
-  upsEfficiency:.97,distributionLossPct:1,transformerLossPct:1.5,auxiliaryKW:total>0?50*project.halls.length:0};
+  upsEfficiency:.97,distributionLossPct:1,transformerLossPct:1.5,auxiliaryKW:total>0?50*project.halls.length:0,electricalRoomCop:1/ELECTRICAL_ROOM_COOLING_SHARE};
 }
 export function energySettings(project:Project,input:Partial<EnergySettings>=project.power.energyStudy??{}):EnergySettings {
  const defaults=defaultEnergySettings(project);
  const durationHours=input.durationHours??defaults.durationHours;
  const s={...defaults,...input,points:input.points??defaults.points.filter(point=>point.hour<durationHours)};
- const ranges:Partial<Record<keyof EnergySettings,[number,number]>>={durationHours:[1,168],primaryLengthM:[0,10000],primaryDnMM:[0,1000],primaryBranchDnMM:[0,1000],primaryPumpSpeedPct:[0,120],primaryPumpDpKPa:[1,2000],primaryEfficiency:[.05,1],hxDpKPa:[.1,5000],primaryMinorK:[0,500],dryCoolerUnits:[0,10000],chillerUnits:[0,10000],dryApproachK:[1,30],dryRatedOutdoorC:[-30,50],dryRatedSupplyC:[0,80],dryRatedReturnC:[1,95],chwSupplyC:[2,25],chillerCop:[1,12],chillerDeratePctPerK:[0,5],chillerCopPenaltyPctPerK:[0,10],minFanPct:[0,100],upsEfficiency:[.5,1],distributionLossPct:[0,10],transformerLossPct:[0,10],auxiliaryKW:[0,1e6]};
+ const ranges:Partial<Record<keyof EnergySettings,[number,number]>>={durationHours:[1,168],primaryLengthM:[0,10000],primaryDnMM:[0,1000],primaryBranchDnMM:[0,1000],primaryPumpSpeedPct:[0,120],primaryPumpDpKPa:[1,2000],primaryEfficiency:[.05,1],hxDpKPa:[.1,5000],primaryMinorK:[0,500],dryCoolerUnits:[0,10000],chillerUnits:[0,10000],dryApproachK:[1,30],dryRatedOutdoorC:[-30,50],dryRatedSupplyC:[0,80],dryRatedReturnC:[1,95],chwSupplyC:[2,25],chillerCop:[1,12],electricalRoomCop:[1,12],chillerDeratePctPerK:[0,5],chillerCopPenaltyPctPerK:[0,10],minFanPct:[0,100],upsEfficiency:[.5,1],distributionLossPct:[0,10],transformerLossPct:[0,10],auxiliaryKW:[0,1e6]};
  for(const [key,[lo,hi]] of Object.entries(ranges)){const value=s[key as keyof EnergySettings];if(typeof value!=='number'||!Number.isFinite(value)||value<lo||value>hi)throw Error(`energy-input:${key}`);}
  if(!Number.isInteger(s.durationHours)||!Number.isInteger(s.dryCoolerUnits)||!Number.isInteger(s.chillerUnits)||s.dryRatedReturnC<=s.dryRatedSupplyC||s.dryRatedSupplyC<=s.dryRatedOutdoorC)throw Error('energy-rating');
  if([s.dryCoolerOutageUnits??0,s.chillerOutageUnits??0].some(n=>!Number.isInteger(n)||n<0||n>10000))throw Error('energy-outage');

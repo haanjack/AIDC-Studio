@@ -14,7 +14,7 @@ const PARAMETERS:{key:keyof Omit<EnergySettings,'points'|'loadSource'|'workloadS
  {key:'dryCoolerOutageUnits',min:0,max:10000},{key:'chillerOutageUnits',min:0,max:10000},
  {key:'dryApproachK',unit:'K',min:1,max:30},{key:'dryRatedOutdoorC',unit:'°C',min:-30,max:50},{key:'dryRatedSupplyC',unit:'°C',min:0,max:80},{key:'dryRatedReturnC',unit:'°C',min:1,max:95},
  {key:'chwSupplyC',unit:'°C',min:2,max:25},{key:'chillerCop',min:1,max:12,step:.1},{key:'chillerDeratePctPerK',unit:'%/K',min:0,max:5,step:.1},{key:'chillerCopPenaltyPctPerK',unit:'%/K',min:0,max:10,step:.1},
- {key:'minFanPct',unit:'%',min:0,max:100},{key:'upsEfficiency',min:.5,max:1,step:.005},{key:'distributionLossPct',unit:'%',min:0,max:10,step:.1},{key:'transformerLossPct',unit:'%',min:0,max:10,step:.1},{key:'auxiliaryKW',unit:'kW',min:0,max:1e6},
+ {key:'minFanPct',unit:'%',min:0,max:100},{key:'upsEfficiency',min:.5,max:1,step:.005},{key:'distributionLossPct',unit:'%',min:0,max:10,step:.1},{key:'transformerLossPct',unit:'%',min:0,max:10,step:.1},{key:'auxiliaryKW',unit:'kW',min:0,max:1e6},{key:'electricalRoomCop',min:1,max:12,step:.1},
 ];
 export function EnergyWorkspace(){
  const project=useApp((s)=>s.project);
@@ -100,7 +100,7 @@ export function EnergyWorkspace(){
    <LineChart title={t('energy.powerChart')} height={200} step series={[
     {key:'facility',name:t('energy.facility'),points:result.samples.map(s=>({x:s.hour,y:s.facilityKW}))},
     {key:'it',name:'IT',points:result.samples.map(s=>({x:s.hour,y:s.itKW}))},
-    {key:'cooling',name:t('energy.cooling'),points:result.samples.map(s=>({x:s.hour,y:s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.dryFanKW+s.chillerKW}))},
+    {key:'cooling',name:t('energy.cooling'),points:result.samples.map(s=>({x:s.hour,y:s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.electricalRoomCoolingKW+s.dryFanKW+s.chillerKW}))},
    ]} xFormat={x=>`${x}:00`} yFormat={v=>`${num(v,0)} kW`} xRefLines={[{x:study.index,label:''}]} refLines={sample.gridLimitKW===null?[]:[{y:sample.gridLimitKW,label:t('energy.supplyLimit')}]}/>
    <div className="energy-hour"><label>{t('energy.replay')} <strong>{sample.hour}:00–{sample.hour+1}:00</strong><input aria-label={t('energy.replay')} data-energy-hour type="range" min={0} max={result.samples.length-1} value={study.index} onChange={e=>study.select(Number(e.target.value))}/></label><span>{t(sample.workloadInput?'workflow.integration.energy.supportCondition':'energy.condition',{load:sample.loadPct,outdoor:sample.outdoorC})}</span><button className="btn" data-energy-3d disabled={study.selecting} onClick={()=>study.show3D()}>{t(study.selecting?'energy.selecting':'energy.show3d')}</button></div>
    <div className="grid-4 energy-sample-stats"><Stat label={t('energy.facility')} value={kw(sample.facilityKW)} delta={t('energy.overBudget',{v:fmt(sample.overBudgetKW)})}/><Stat label={t('energy.fwsTemp')} value={`${fmt(sample.fwsSupplyC)} / ${fmt(sample.fwsReturnC)} °C`}/><Stat label={t('energy.tcsTemp')} value={`${fmt(sample.tcsSupplyMaxC)} / ${fmt(sample.tcsReturnMaxC)} °C`}/><Stat label={t('energy.externalHeat')} value={kw(sample.externalHeatKW)} delta={`${t('energy.unremoved')} ${kw(sample.unremovedKW)}`}/></div>
@@ -116,7 +116,7 @@ export function EnergyWorkspace(){
    <div className="energy-columns"><div><h3>{t('energy.flowTitle')}</h3><p className="hint">{t('energy.flowHint')}</p><EnergyFlow sample={sample}/></div><div><BarChart title={t('energy.breakdown')} data={[
     {label:t('energy.compute'),values:{power:sample.itKW-sample.networkKW}}, {label:t('energy.network'),values:{power:sample.networkKW}},
     {label:t('energy.tcsPump'),values:{power:sample.tcsPumpKW}},{label:t('energy.primaryPump'),values:{power:sample.primaryPumpKW}},
-    {label:t('energy.crah'),values:{power:sample.crahFanKW}},{label:t('energy.outdoorPlant'),values:{power:sample.dryFanKW+sample.chillerKW}},
+    {label:t('energy.crah'),values:{power:sample.crahFanKW}},{label:t('energy.electricalRoom'),values:{power:sample.electricalRoomCoolingKW}},{label:t('energy.outdoorPlant'),values:{power:sample.dryFanKW+sample.chillerKW}},
     {label:t('energy.losses'),values:{power:sample.upsLossKW+sample.distributionLossKW+sample.transformerLossKW}},{label:t('energy.auxiliary'),values:{power:sample.auxiliaryKW}},
    ]} series={[{key:'power',name:'kW'}]} format={v=>kw(v)}/></div></div>
    <details className="energy-inputs" data-energy-circuits><summary>{t('energy.circuits')}</summary><p className="hint">{t('energy.circuitsHint')}</p><DataTable rows={result.circuits} rowKey={r=>r.id} maxHeight={320} columns={[
@@ -128,7 +128,7 @@ export function EnergyWorkspace(){
    ]}/></details>
    <details className="energy-inputs" data-energy-roles><summary>{t('energy.roles')}</summary><DataTable rows={[
     {id:'ups',power:sample.upsLossKW},{id:'transformer',power:sample.transformerLossKW},{id:'distribution',power:sample.distributionLossKW},
-    {id:'tcsPump',power:sample.tcsPumpKW},{id:'primaryPump',power:sample.primaryPumpKW},{id:'crah',power:sample.crahFanKW},{id:'dryCooler',power:sample.dryFanKW},{id:'chiller',power:sample.chillerKW},
+    {id:'tcsPump',power:sample.tcsPumpKW},{id:'primaryPump',power:sample.primaryPumpKW},{id:'crah',power:sample.crahFanKW},{id:'electricalRoom',power:sample.electricalRoomCoolingKW},{id:'dryCooler',power:sample.dryFanKW},{id:'chiller',power:sample.chillerKW},
    ]} rowKey={r=>r.id} maxHeight={360} columns={[{key:'role',header:t('energy.equipment'),render:r=>t(`energy.role.${r.id}`)},{key:'purpose',header:t('energy.purpose'),render:r=>t(`energy.purpose.${r.id}`)},{key:'power',header:t('energy.consumption'),num:true,render:r=>kw(r.power)}]}/><p className="hint">{t('energy.ratedVsDraw')}</p></details>
    <details className="energy-inputs"><summary>{t('energy.hourTable')}</summary><DataTable rows={result.samples} rowKey={r=>String(r.hour)} maxHeight={350} columns={[
     {key:'hour',header:'h',render:r=>r.hour},{key:'load',header:'%',num:true,render:r=>r.loadPct},{key:'weather',header:t('energy.outdoor'),num:true,render:r=>r.outdoorC},
@@ -143,7 +143,9 @@ function EnergyFlow({sample:s}:{sample:EnergySnapshot}){
  const {t,num}=useI18n(),value=(v:number)=>`${num(v,0)} kW`;
  return <div className="energy-flow" data-energy-flow>
   <div className="energy-flow-row"><span>{t('energy.liquidIT')}<strong>{value(s.liquidITKW)}</strong></span><b aria-hidden>→</b><span>CDU · TCS<strong>{value(s.liquidCollectedKW)}</strong><small>{t('energy.captured')}</small></span><b aria-hidden>→</b><span>FWS<strong>{value(s.liquidCoolingDemandKW)}</strong></span></div>
-  <div className="energy-flow-row"><span>{t('energy.airAndLoss')}<strong>{value(s.airITKW+s.upsLossKW+s.distributionLossKW+s.transformerLossKW+s.auxiliaryKW+Math.max(0,s.tcsPumpKW-s.tcsHydraulicKW))}</strong></span><b aria-hidden>→</b><span>CRAH<strong>{value(s.airCollectedKW)}</strong><small>{t('energy.captured')}</small></span><b aria-hidden>→</b><span>CHW<strong>{value(s.airCoolingDemandKW)}</strong></span></div>
+  <div className="energy-flow-row"><span>{t('energy.airAndLoss')}<strong>{value(s.airITKW+s.distributionLossKW+s.auxiliaryKW+Math.max(0,s.tcsPumpKW-s.tcsHydraulicKW))}</strong></span><b aria-hidden>→</b><span>CRAH<strong>{value(s.airCollectedKW)}</strong><small>{t('energy.captured')}</small></span><b aria-hidden>→</b><span>CHW<strong>{value(s.airCoolingDemandKW)}</strong></span></div>
+  {/* the UPS and the transformers are in the electrical rooms: their heat is taken out there, and goes outdoors with the power of that cooling */}
+  <div className="energy-flow-row" data-energy-electrical-rooms><span>{t('energy.electricalRooms')}<strong>{value(s.upsLossKW+s.transformerLossKW)}</strong></span><b aria-hidden>→</b><span>{t('energy.roomCooling')}<strong>{value(s.electricalRoomCoolingKW)}</strong></span><b aria-hidden>→</b><span>{t('energy.outdoors')}<strong>{value(s.upsLossKW+s.transformerLossKW+s.electricalRoomCoolingKW)}</strong></span></div>
   <p className="hint">{t('energy.toPlant')}</p><div className="energy-flow-out"><span>{t('energy.outdoorPlant')}<strong>{value(s.plantHeatKW)}</strong></span><b aria-hidden>→</b><span>{t('energy.externalHeat')}<strong>{value(s.externalHeatKW)}</strong><small>{t('energy.outdoorMotorHeat',{v:num(s.directHeatKW,1)})}</small></span></div>
   <p className={s.unremovedKW>1e-4?'energy-alert':'hint'}>{t('energy.balanceLine',{power:num(s.facilityKW,1),out:num(s.externalHeatKW,1),pending:num(s.unremovedKW,1),residual:num(s.heatResidualKW,6)})}</p>
  </div>;

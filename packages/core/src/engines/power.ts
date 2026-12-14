@@ -1,6 +1,6 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
 import type { OneLineNode, PowerAnalysis } from '../model/types.ts';
-import { type Ctx, IT_LOAD_CATEGORIES, unitsFor } from './context.ts';
+import { type Ctx, ELECTRICAL_ROOM_COOLING_SHARE, IT_LOAD_CATEGORIES, unitsFor } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import { buildPowerPlane, resolveBusways, sizeElectricalRooms, sizeUpsBlocks } from './powerPaths.ts';
 import { upsBlocks } from '../layout/estimates.ts';
@@ -57,7 +57,7 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   const ancillaryKW = itDesignKW * 0.006 + 50 * project.halls.length;
   const preXfmr = itDesignKW + mechBase + upsLoss + distLoss + ancillaryKW;
   const xfmrLoss = preXfmr * 0.015;
-  const elecRoomCooling = (upsLoss + xfmrLoss) * 0.3;
+  const elecRoomCooling = (upsLoss + xfmrLoss) * ELECTRICAL_ROOM_COOLING_SHARE;
   const mechanicalKW = mechBase + elecRoomCooling;
   const lossesKW = upsLoss + distLoss + xfmrLoss + ancillaryKW;
   const facilityKW = itDesignKW + mechanicalKW + lossesKW;

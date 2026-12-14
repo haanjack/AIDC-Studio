@@ -1,6 +1,7 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
+import {ELECTRICAL_ROOM_COOLING_SHARE} from '../src/engines/context.ts';
 import {describe,expect,it} from 'vitest';
-import {createGpuExampleProject,createEmptyProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant} from '../src/index.ts';
+import {analyzeEnergy,createGpuExampleProject,createEmptyProject,createNvidiaReferenceProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant} from '../src/index.ts';
 const base=heliosCapacityFixture(),project=()=>structuredClone(base);
 const settings=(p=base)=>({...defaultEnergySettings(p),durationHours:1,points:[{hour:0,loadPct:100,outdoorC:20}]});
 const prepare=(p=project(),overrides:Partial<ReturnType<typeof settings>>={})=>prepareEnergy(p,{...settings(p),...overrides},{kwByHall:{[p.halls[0].id]:40},supplyLimitKW:5000});
@@ -18,7 +19,7 @@ describe('coupled electrical and heat balance',()=>{
   const prepared=prepare(),r=runEnergy(prepared),s=r.samples[0];
   expect(s.tcsPumpKW).toBeCloseTo(r.selected.hydraulics.reduce((a,h)=>a+h.estimatedPumpKW,0),8);
   expect(s.primaryPumpKW).toBeCloseTo(prepared.circuits.reduce((a,c)=>a+c.flowLpm*c.dpKPa/60000/prepared.settings.primaryEfficiency,0),8);
-  const components=s.itKW+s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.dryFanKW+s.chillerKW+s.upsLossKW+s.distributionLossKW+s.transformerLossKW+s.auxiliaryKW;
+  const components=s.itKW+s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.dryFanKW+s.chillerKW+s.electricalRoomCoolingKW+s.upsLossKW+s.distributionLossKW+s.transformerLossKW+s.auxiliaryKW;
   expect(s.facilityKW).toBeCloseTo(components,8);expect(s.externalHeatKW+s.unremovedKW).toBeCloseTo(components,5);
   expect(s.upsLossKW).toBeCloseTo((s.itKW+s.tcsPumpKW+s.crahFanKW)*(1/prepared.settings.upsEfficiency-1),5);
   expect(s.facilityKW-s.transformerLossKW).toBeCloseTo(s.facilityKW*(1-prepared.settings.transformerLossPct/100),6);
@@ -35,6 +36,35 @@ describe('coupled electrical and heat balance',()=>{
   expect(sample.workloadInput?.computeKW).toBeCloseTo(itRacks.filter(isCompute).reduce((sum,e)=>sum+itPowerAtLoad(e.catalogId,0,e.loadFactor),0));
   expect(sample.itKW).toBeCloseTo(itRacks.reduce((sum,e)=>sum+itPowerAtLoad(e.catalogId,isCompute(e)?0:75,e.loadFactor),0));
   expect(sample.externalHeatKW+sample.unremovedKW).toBeCloseTo(sample.facilityKW,5);
+ });
+ it('cools the hall with what is made in it: the UPS and transformer losses are the electrical rooms\', taken out by the rooms\' cooling',()=>{
+  const prepared=prepare(),s=energySnapshot(prepared,0).sample;
+  // the hall's air — IT air heat, the CDU pumps' motor losses, the distribution losses, the auxiliary load, the CRAH fans' own heat — and all of it taken out
+  expect(s.unremovedKW).toBe(0);
+  expect(s.airCollectedKW).toBeCloseTo(s.airITKW+Math.max(0,s.tcsPumpKW-s.tcsHydraulicKW)+s.distributionLossKW+s.auxiliaryKW+s.crahFanKW,5);
+  expect(s.upsLossKW+s.transformerLossKW).toBeGreaterThan(0);
+  expect(s.electricalRoomCoolingKW).toBeCloseTo((s.upsLossKW+s.transformerLossKW)/prepared.settings.electricalRoomCop,8);
+  // the design's figure by default: 30 % of the losses as cooling power
+  expect(prepared.settings.electricalRoomCop).toBeCloseTo(1/ELECTRICAL_ROOM_COOLING_SHARE,12);
+  // the rooms' cooling is in the facility's input, and the rooms' heat goes out with its power
+  expect(s.directHeatKW).toBeCloseTo(s.dryFanKW+Math.max(0,s.primaryPumpKW-s.primaryHydraulicKW)+s.upsLossKW+s.transformerLossKW+s.electricalRoomCoolingKW,8);
+  expect(s.externalHeatKW).toBeCloseTo(s.directHeatKW+s.plantHeatKW,8);
+  // a rooms' cooling that works harder costs more — and is counted
+  const hard=energySnapshot(prepare(project(),{electricalRoomCop:1}),0).sample;
+  expect(hard.electricalRoomCoolingKW).toBeCloseTo(hard.upsLossKW+hard.transformerLossKW,8);
+  expect(hard.facilityKW).toBeGreaterThan(s.facilityKW);expect(hard.unremovedKW).toBe(0);
+  expect(hard.externalHeatKW).toBeCloseTo(hard.facilityKW,5);
+  expect(()=>energySettings(base,{...settings(),electricalRoomCop:0})).toThrow('energy-input:electricalRoomCop');
+ });
+ it('has a PUE at full load on the GB300 reference, whose CRAHs take the hall\'s heat',()=>{
+  // They used to be given the electrical rooms' losses too: 697 kW over what they take at full load, so the heat went "unremoved" and no hour at full load had a PUE
+  const r=analyzeEnergy(createNvidiaReferenceProject().project);
+  expect(r.samples.length).toBeGreaterThan(12);
+  expect(r.samples.filter(s=>s.loadPct===100).length).toBeGreaterThan(0);
+  expect(r.samples.every(s=>s.unremovedKW<1e-4&&s.pue!==null)).toBe(true);
+  expect(r.summary.pue).toBeGreaterThan(1.1);expect(r.summary.pue).toBeLessThan(1.3);
+  expect(r.summary.thermalIssueHours).toBe(0);
+  expect(r.assumptions).toContain('ups-and-transformer-heat-to-electrical-rooms');expect(r.assumptions).not.toContain('electrical-losses-to-indoor-air');
  });
  it('keeps heat balance when the plant is undersized, and does not present a valid operating PUE',()=>{
   const s=energySnapshot(prepare(project(),{chillerUnits:0,dryCoolerUnits:0}),0).sample;
@@ -74,7 +104,12 @@ describe('primary loop and external plant physics',()=>{
    const s=energySnapshot(prepare(p,{points:[{hour:0,loadPct:100,outdoorC}]}),0).sample;
    expect(s.facilityKW).toBeGreaterThan(s.itKW);
    expect(s.externalHeatKW+s.unremovedKW).toBeCloseTo(s.facilityKW,5);
-   if(mode==='dry-cooler'){expect(s.chillerKW).toBe(0);expect(s.unremovedKW).toBeGreaterThan(0);expect(s.pue).toBeNull();}
+   if(mode==='dry-cooler'){
+    expect(s.chillerKW).toBe(0);
+    // the chilled loop is dry too: at 40 °C outdoors it cannot hold the setpoint, and none of the hall's air heat is claimed removed; in cold weather it takes it all
+    if(outdoorC===40){expect(s.unremovedKW).toBeGreaterThan(0);expect(s.pue).toBeNull();}
+    else{expect(s.unremovedKW).toBeLessThan(1e-4);expect(s.pue).not.toBeNull();}
+   }
    if(mode==='water-cooled-chiller')expect(s.warnings).toContain('tower-boundary');
   }
  });

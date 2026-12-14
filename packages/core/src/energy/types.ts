@@ -11,6 +11,8 @@ export interface EnergySettings {
  primaryLengthM:number;primaryDnMM:number;primaryBranchDnMM:number;primaryPumpSpeedPct:number;primaryPumpDpKPa:number;primaryEfficiency:number;hxDpKPa:number;primaryMinorK:number;
  dryCoolerUnits:number;chillerUnits:number;dryApproachK:number;dryRatedOutdoorC:number;dryRatedSupplyC:number;dryRatedReturnC:number;chwSupplyC:number;chillerCop:number;chillerDeratePctPerK:number;chillerCopPenaltyPctPerK:number;minFanPct:number;
  upsEfficiency:number;distributionLossPct:number;transformerLossPct:number;auxiliaryKW:number;
+ /** COP of the electrical rooms' cooling, which takes out the UPS and transformer losses made there */
+ electricalRoomCop:number;
 }
 export interface EnergyScenario {settings:EnergySettings}
 export interface PrimaryCircuit {
@@ -22,7 +24,7 @@ export interface PrimaryCircuit {
 }
 export interface EnergySnapshot {
  hour:number;loadPct:number;outdoorC:number;itKW:number;networkKW:number;liquidITKW:number;airITKW:number;
- tcsPumpKW:number;tcsHydraulicKW:number;primaryPumpKW:number;primaryHydraulicKW:number;crahFanKW:number;dryFanKW:number;chillerKW:number;
+ tcsPumpKW:number;tcsHydraulicKW:number;primaryPumpKW:number;primaryHydraulicKW:number;crahFanKW:number;dryFanKW:number;chillerKW:number;electricalRoomCoolingKW:number;
  upsLossKW:number;distributionLossKW:number;transformerLossKW:number;auxiliaryKW:number;facilityKW:number;pue:number|null;
  fwsSupplyC:number|null;fwsReturnC:number|null;tcsSupplyMaxC:number|null;tcsReturnMaxC:number|null;
  liquidCoolingDemandKW:number;airCoolingDemandKW:number;liquidCollectedKW:number;airCollectedKW:number;

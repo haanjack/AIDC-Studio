@@ -105,10 +105,15 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  const warmUnits=isDry?dryCount*warmShare:0,coldUnits=mode==='dry-cooler'?dryCount-warmUnits:0;
  const warmDry=dryCoil(liquidPlantLoad,fwsCapacity,project.cooling.fwsSupplyC,outdoorC,warmUnits,dryUnitKW,dryUnitFanKW,s);
  const fwsSupplyC=isDry&&liquidPlantLoad>0?warmDry.supplyC:project.cooling.fwsSupplyC;
- let upsLossKW=0,distributionLossKW=0,transformerLossKW=0,crahFanKW=0,dryFanKW=0,chillerKW=0,airCollected=0,airRequired=0,dryRemovedKW=0,chillerRemovedKW=0,dryCapacityKW=0,chillerCapacityKW=0,liquidPlantRemoved=0,airPlantRemoved=0;
+ let upsLossKW=0,distributionLossKW=0,transformerLossKW=0,electricalRoomCoolingKW=0,crahFanKW=0,dryFanKW=0,chillerKW=0,airCollected=0,airRequired=0,dryRemovedKW=0,chillerRemovedKW=0,dryCapacityKW=0,chillerCapacityKW=0,liquidPlantRemoved=0,airPlantRemoved=0;
  let electricalIterationResidual=Infinity;
+ // Where the losses are made decides what cools them, as the design has it (engines/power.ts): the IT hall's air takes the IT air heat, the
+ // CDU pumps' motor losses, the distribution losses (busways, tap-offs) and the auxiliary load, and its CRAHs take that out. The
+ // UPS and the transformers sit in the electrical rooms and at the substation: their heat is the rooms', taken out by the rooms'
+ // cooling at electricalRoomCop, and goes outdoors with the power of that cooling — not through the hall's CRAHs. (Counted in the
+ // hall's air, they overloaded them at full load: on the GB300 reference, 697 kW more than its CRAHs take, so no PUE.)
  for(let iteration=0;iteration<60;iteration++){
-  const indoor=airITKW+Math.max(0,tcsPumpKW-tcsHydraulicKW)+upsLossKW+distributionLossKW+transformerLossKW+s.auxiliaryKW;
+  const indoor=airITKW+Math.max(0,tcsPumpKW-tcsHydraulicKW)+distributionLossKW+s.auxiliaryKW;
   const crahCapacity=sum(prepared.crahs.map(({item})=>item.capacity?.coolingKW??0));
   const ratio=crahCapacity>0?clamp(indoor/crahCapacity,s.minFanPct/100,1):0;
   crahFanKW=indoor>0?sum(prepared.crahs.map(({item})=>item.power?.nameplateKW??0))*ratio**3:0;
@@ -126,9 +131,10 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
   chillerKW=chiller.powerKW;dryFanKW=isDry?warmDry.fanKW+(mode==='dry-cooler'?coldDry.fanKW:0):0;
   dryRemovedKW=isDry?warmDry.removedKW+(mode==='dry-cooler'?coldAtSetpoint:0):0;
   chillerRemovedKW=chiller.removedKW;dryCapacityKW=warmDry.capacityKW+(mode==='dry-cooler'?coldDry.capacityKW:0);chillerCapacityKW=chiller.capacityKW;
+  electricalRoomCoolingKW=(upsLossKW+transformerLossKW)/s.electricalRoomCop;
   const critical=itKW+(project.power.mechanicalOnUps?tcsPumpKW+crahFanKW:0);
   const nextUps=critical*(1/s.upsEfficiency-1),nextDistribution=critical*s.distributionLossPct/100;
-  const downstream=itKW+tcsPumpKW+primaryPumpKW+crahFanKW+dryFanKW+chillerKW+nextUps+nextDistribution+s.auxiliaryKW;
+  const downstream=itKW+tcsPumpKW+primaryPumpKW+crahFanKW+dryFanKW+chillerKW+electricalRoomCoolingKW+nextUps+nextDistribution+s.auxiliaryKW;
   const nextTransformer=downstream*(1/(1-s.transformerLossPct/100)-1);
   electricalIterationResidual=Math.max(Math.abs(nextUps-upsLossKW),Math.abs(nextDistribution-distributionLossKW),Math.abs(nextTransformer-transformerLossKW));
   if(electricalIterationResidual<1e-7)break;
@@ -144,9 +150,9 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  const tcsSupply=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.supplyC===null?[]:[r.supplyC])),tcsReturn=hydraulics.flatMap(h=>h.racks.flatMap(r=>r.returnC===null?[]:[r.returnC]));
  const eqById=new Map(project.equipment.map(e=>[e.id,e]));
  const overTempRacks=sum(hydraulics.map(h=>h.racks.filter(r=>{const item=findCatalogItem(eqById.get(r.equipmentId)!.catalogId)!;return r.supplyC!==null&&r.supplyC>(item.cooling?.maxCoolantSupplyC??65)||r.returnC!==null&&r.returnC>(item.liquidInterface?.maxFluidC??65);}).length));
- const coolingKW=tcsPumpKW+primaryPumpKW+crahFanKW+dryFanKW+chillerKW;
+ const coolingKW=tcsPumpKW+primaryPumpKW+crahFanKW+dryFanKW+chillerKW+electricalRoomCoolingKW;
  const facilityKW=itKW+coolingKW+upsLossKW+distributionLossKW+transformerLossKW+s.auxiliaryKW;
- const directHeatKW=dryFanKW+Math.max(0,primaryPumpKW-primaryHydraulicKW),plantHeatKW=dryRemovedKW+chillerRemovedKW+chillerKW,externalHeatKW=directHeatKW+plantHeatKW;
+ const directHeatKW=dryFanKW+Math.max(0,primaryPumpKW-primaryHydraulicKW)+upsLossKW+transformerLossKW+electricalRoomCoolingKW,plantHeatKW=dryRemovedKW+chillerRemovedKW+chillerKW,externalHeatKW=directHeatKW+plantHeatKW;
  const warnings:string[]=[];
  if(circuits.some(c=>c.disconnectedAssetId))warnings.push('disconnected-plant');
  if(unremovedKW>1e-4)warnings.push('unremoved');if(overTempRacks)warnings.push('temperature');
@@ -158,7 +164,7 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  if(workload&&workload.summary.unservedKW>1e-5)warnings.push('workload-power-cap');
  const hydraulicConverged=hydraulics.every(h=>h.converged)&&circuits.every(c=>c.solution.converged);
  const overBudgetKW=network.supplyLimitKW===null?0:Math.max(0,facilityKW-network.supplyLimitKW);if(overBudgetKW>1e-5)warnings.push('supply-limit');
- const sample:EnergySnapshot={hour,loadPct,outdoorC,itKW,networkKW,liquidITKW,airITKW,tcsPumpKW,tcsHydraulicKW,primaryPumpKW,primaryHydraulicKW,crahFanKW,dryFanKW,chillerKW,upsLossKW,distributionLossKW,transformerLossKW,auxiliaryKW:s.auxiliaryKW,facilityKW,
+ const sample:EnergySnapshot={hour,loadPct,outdoorC,itKW,networkKW,liquidITKW,airITKW,tcsPumpKW,tcsHydraulicKW,primaryPumpKW,primaryHydraulicKW,crahFanKW,dryFanKW,chillerKW,electricalRoomCoolingKW,upsLossKW,distributionLossKW,transformerLossKW,auxiliaryKW:s.auxiliaryKW,facilityKW,
   pue:itKW>0&&unremovedKW<1e-4&&overTempRacks===0&&hydraulicConverged&&electricalIterationResidual<1e-7?facilityKW/itKW:null,fwsSupplyC:fwsCapacity>1e-9&&liquidPlantUnremoved<=1e-4?fwsSupplyC:null,fwsReturnC:fwsCapacity>1e-9&&liquidPlantUnremoved<=1e-4?fwsSupplyC+liquidPlantLoad/fwsCapacity:null,tcsSupplyMaxC:tcsSupply.length?Math.max(...tcsSupply):null,tcsReturnMaxC:tcsReturn.length?Math.max(...tcsReturn):null,
   liquidCoolingDemandKW:liquidPlantLoad,airCoolingDemandKW:airCollected+chwHydraulic,liquidCollectedKW:liquidCollected,airCollectedKW:airCollected,
   fwsFlowLpm,chwFlowLpm,dryRemovedKW,chillerRemovedKW,dryCapacityKW,chillerCapacityKW,unremovedKW,externalHeatKW,directHeatKW,plantHeatKW,heatResidualKW:facilityKW-externalHeatKW-unremovedKW,
@@ -171,8 +177,8 @@ export function runEnergy(prepared:PreparedEnergy,onProgress?:(completed:number,
  const total=(fn:(s:EnergySnapshot)=>number)=>sum(samples.map(fn));
  const facilityKWh=total(s=>s.facilityKW),itKWh=total(s=>s.itKW);
  const thermalIssueHours=samples.filter(s=>s.unremovedKW>1e-4||s.overTempRacks>0).length;
- return {model:'aidc-energy-thermal/1',sourceProjectId:prepared.project.id,settings:prepared.settings,linkedPlant:[...prepared.plantBanks.dryBank,...prepared.plantBanks.chillerBank,...prepared.plantBanks.towerBank].map(p=>({assetId:p.connection.assetId,catalogId:p.item.id,circuit:p.connection.kind,capacityKW:p.item.capacity!.coolingKW!})),references:[...ENERGY_REFERENCE_IDS],assumptions:[...(prepared.settings.loadSource==='workloads'?['workload-mean-compute-kw','shared-per-server-model-rack-load']:[]),'catalog-idle-linear-load','fixed-network-power','fixed-speed-pumps','equivalent-facility-pipe-network','estimated-pump-and-hx-curves','inferred-dry-coil-UA','estimated-chiller-COP-and-derating','quasi-steady-hourly-no-thermal-storage','electrical-losses-to-indoor-air','pump-motor-losses-outdoor','not-live-telemetry','not-vendor-or-field-validated'],samples,circuits:prepared.circuits,selected:{index:0,hydraulics:energySnapshot(prepared,0,true).hydraulics},
-  summary:{facilityKWh,itKWh,coolingKWh:total(s=>s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.dryFanKW+s.chillerKW),lossKWh:total(s=>s.upsLossKW+s.distributionLossKW+s.transformerLossKW),auxiliaryKWh:total(s=>s.auxiliaryKW),externalHeatKWh:total(s=>s.externalHeatKW),unremovedKWh:total(s=>s.unremovedKW),peakKW:Math.max(...samples.map(s=>s.facilityKW)),pue:itKWh>0&&samples.every(s=>s.pue!==null)?facilityKWh/itKWh:null,maxElectricalResidualKW:Math.max(...samples.map(s=>Math.abs(s.electricalResidualKW))),maxHeatResidualKW:Math.max(...samples.map(s=>Math.abs(s.heatResidualKW))),overBudgetHours:samples.filter(s=>s.overBudgetKW>1e-5).length,thermalIssueHours}};
+ return {model:'aidc-energy-thermal/1',sourceProjectId:prepared.project.id,settings:prepared.settings,linkedPlant:[...prepared.plantBanks.dryBank,...prepared.plantBanks.chillerBank,...prepared.plantBanks.towerBank].map(p=>({assetId:p.connection.assetId,catalogId:p.item.id,circuit:p.connection.kind,capacityKW:p.item.capacity!.coolingKW!})),references:[...ENERGY_REFERENCE_IDS],assumptions:[...(prepared.settings.loadSource==='workloads'?['workload-mean-compute-kw','shared-per-server-model-rack-load']:[]),'catalog-idle-linear-load','fixed-network-power','fixed-speed-pumps','equivalent-facility-pipe-network','estimated-pump-and-hx-curves','inferred-dry-coil-UA','estimated-chiller-COP-and-derating','quasi-steady-hourly-no-thermal-storage','distribution-and-auxiliary-heat-to-indoor-air','ups-and-transformer-heat-to-electrical-rooms','pump-motor-losses-outdoor','not-live-telemetry','not-vendor-or-field-validated'],samples,circuits:prepared.circuits,selected:{index:0,hydraulics:energySnapshot(prepared,0,true).hydraulics},
+  summary:{facilityKWh,itKWh,coolingKWh:total(s=>s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.dryFanKW+s.chillerKW+s.electricalRoomCoolingKW),lossKWh:total(s=>s.upsLossKW+s.distributionLossKW+s.transformerLossKW),auxiliaryKWh:total(s=>s.auxiliaryKW),externalHeatKWh:total(s=>s.externalHeatKW),unremovedKWh:total(s=>s.unremovedKW),peakKW:Math.max(...samples.map(s=>s.facilityKW)),pue:itKWh>0&&samples.every(s=>s.pue!==null)?facilityKWh/itKWh:null,maxElectricalResidualKW:Math.max(...samples.map(s=>Math.abs(s.electricalResidualKW))),maxHeatResidualKW:Math.max(...samples.map(s=>Math.abs(s.heatResidualKW))),overBudgetHours:samples.filter(s=>s.overBudgetKW>1e-5).length,thermalIssueHours}};
 }
 export function analyzeEnergy(project:Project,input:Partial<EnergySettings>=project.power.energyStudy??{}):EnergyResult {
  return withCatalog(resolveCatalog(project),()=>runEnergy(prepareEnergy(project,input,energyNetworkInput(project,analyzeProject(project)))));
