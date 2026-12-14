@@ -46,6 +46,8 @@ export interface StoredVersion extends ProjectVersion {
   kind: VersionKind;
   sha256: string;
   bytes: number;
+  /** the editing session an autosave was made in (the client id of the lock it was saved under): consecutive autosaves of one session replace each other */
+  session?: string;
 }
 
 // ─────────── per-key async mutex (single process) ───────────
@@ -136,7 +138,7 @@ function summaryOf(ctx: RouteContext, project: Project): ProjectVersion['summary
  * Store a snapshot for an active project. Skip an autosave whose content equals the newest version.
  * Serialised per project; prunes to VERSION_RETENTION.
  */
-export async function recordVersion(ctx: RouteContext, project: Project, opts: { kind: VersionKind; savedBy?: string; note?: string }): Promise<StoredVersion | null> {
+export async function recordVersion(ctx: RouteContext, project: Project, opts: { kind: VersionKind; savedBy?: string; note?: string; session?: string }): Promise<StoredVersion | null> {
   if (!isValidId(project.id)) return null;
   const release = await acquireMutex(`versions:${project.id}`);
   try {
@@ -161,9 +163,15 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
     const now = new Date();
     const id = versionId(now, index);
     const savedBy = opts.savedBy ? cleanDisplayName(opts.savedBy) : undefined;
+    const session = opts.session ? String(opts.session).slice(0, 80) : undefined;
     let replaced: StoredVersion | undefined;
-    if (opts.kind === 'autosave' && last?.kind === 'autosave' && last.savedBy === savedBy && now.getTime() - Date.parse(last.savedAt) < AUTOSAVE_COALESCE_MS) {
-      replaced = index.pop();
+    if (opts.kind === 'autosave' && last?.kind === 'autosave' && now.getTime() - Date.parse(last.savedAt) < AUTOSAVE_COALESCE_MS) {
+      // "By the same person" is the same editing session (the lock the save was made under), not the same display name: two people
+      // who chose no name — or the same name — are two people. Measured: the next editor's first save, within the window, took the
+      // previous one's last state out of the history and deleted its file. A version made without a lock has no session known; those
+      // replace each other by name, as they did.
+      const sameSession = session !== undefined || last.session !== undefined ? last.session === session : last.savedBy === savedBy;
+      if (sameSession) replaced = index.pop();
     }
     const json = JSON.stringify(project);
     const version: StoredVersion = {
@@ -171,6 +179,7 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
       projectId: project.id,
       savedAt: now.toISOString(),
       ...(savedBy ? { savedBy } : {}),
+      ...(session ? { session } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
       summary: summaryOf(ctx, project),
       kind: opts.kind,
@@ -216,8 +225,9 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
   }
 }
 
+/** The history as it is told to a client: newest first, and without the editing sessions (they are the server's to tell autosaves apart by). */
 export async function listVersions(ctx: RouteContext, projectId: string): Promise<StoredVersion[]> {
-  return (await readIndex(ctx, projectId)).slice().reverse();
+  return (await readIndex(ctx, projectId)).slice().reverse().map(({ session: _session, ...version }) => version);
 }
 
 export async function readVersion(ctx: RouteContext, projectId: string, vid: string): Promise<Project | null> {

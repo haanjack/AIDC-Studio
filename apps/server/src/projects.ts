@@ -493,7 +493,10 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
       const receipt = headerString(req.headers['x-aidc-save-receipt']);
       await ctx.store.put(saved, { saveReceipt: receipt && /^[A-Za-z0-9_.-]{12,80}$/.test(receipt) ? receipt : undefined });
       try {
-        await recordVersion(ctx, saved, { kind: 'autosave', savedBy: userFromHeader(req.headers['x-aidc-user']) });
+        // the editing session the save was made in: the lock it carries the token of (versions.ts — whose autosave replaces whose)
+        const lock = locks.active(id);
+        const session = lock && headerString(req.headers['x-aidc-lock']) === lock.token ? lock.clientId : undefined;
+        await recordVersion(ctx, saved, { kind: 'autosave', savedBy: userFromHeader(req.headers['x-aidc-user']), session });
       } catch (error) { app.log.warn({ err: error }, 'version snapshot failed'); }
       reply.header('etag', `"${updatedAt}"`);
       return reply.code(previous ? 200 : 201).send(saved);
