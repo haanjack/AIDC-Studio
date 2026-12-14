@@ -313,6 +313,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 interface PendingProjectSave {
   project: Project;
   publish: boolean;
+  /** Whether anything of the project was not on the server when the save began. */
+  changed: boolean;
   origin: ProjectSaveOrigin;
   task: Promise<void>;
   draftQueue: Promise<void>;
@@ -489,7 +491,7 @@ function defaultThermalOptions(project: Project, hallId: string): ThermalOptions
  * T8 collaboration hooks (set by app/collab.ts; no import cycle): `beforeEdit` returns false to block update/undo/redo
  * while another person holds the project lock; `onSaveError` returns true when it handled a save failure (412 / 423).
  */
-export const storeHooks: { isReadOnly?: () => boolean; beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string) => boolean } = {};
+export const storeHooks: { isReadOnly?: () => boolean; beforeEdit?: () => boolean; onSaveError?: (e: Error, p: Project, attempt?: string, changed?: boolean) => boolean } = {};
 
 /** Projects that replaced another without a design change (a CFD snapshot stored back, the document language): newer → replaced. */
 const derivedFrom = new WeakMap<Project, Project>();
@@ -947,7 +949,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
     clearTimeout(saveTimer);
     const active: PendingProjectSave = {
-      project: p, publish, origin, task: Promise.resolve(), draftQueue: Promise.resolve(),
+      project: p, publish, changed: get().dirty || saveStatus === 'browser', origin, task: Promise.resolve(), draftQueue: Promise.resolve(),
       stagedProject: saveStatus === 'browser' && origin.savedAttempt ? p : undefined,
     };
     const saveReceipt = publish ? newSaveAttempt() : undefined;
@@ -1017,7 +1019,7 @@ export const useApp = create<AppState>((set, get) => ({
       } catch (e) {
         if (isConnectionError(e)) set({ serverOnline: false });
         const hasDraft = setLocal();
-        if (storeHooks.onSaveError?.(e as Error, p, attempt)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
+        if (storeHooks.onSaveError?.(e as Error, p, attempt, active.changed)) return; // T8: 412 revision conflict / 423 locked → conflict copy + reload
         // v2-2 project management: deleted by another client (404) · rename refused by the name rule (400 / 409)
         const info = apiErrorInfo(e);
         if (info.status === 404 && get().projectAdmin) {

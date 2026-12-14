@@ -395,6 +395,7 @@ const shell: Record<string, string> = {
   'shell.collab.lockLost': 'The edit lock was taken by {name}. This browser is now read-only; unsaved edits were kept as a conflict copy version.',
   'shell.collab.conflict': 'The project was changed elsewhere. Your edits were saved as a conflict-copy version and the latest server copy was loaded.',
   'shell.collab.conflictFailed': 'Save conflict — could not store the conflict copy: {message}',
+  'shell.collab.reloadFailed': 'Save conflict — your edits were saved as a conflict-copy version, but the latest server copy could not be loaded. They are kept in this browser.',
   'shell.collab.displayName': 'Display name',
   "shell.collab.namePromptTitle": "Editor display name",
   'shell.collab.namePromptBody': 'Your display name is shown on the edit lock and saved versions. No account is needed; it is stored in this browser only.',

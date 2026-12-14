@@ -388,6 +388,7 @@ const shell: Record<string, string> = {
   'shell.collab.lockLost': '{name}이(가) 편집 잠금을 가져갔습니다. 이 브라우저는 읽기 전용이 되었고, 저장되지 않은 편집은 충돌 사본 버전으로 보관했습니다.',
   'shell.collab.conflict': '다른 곳에서 프로젝트가 변경되었습니다. 내 편집은 충돌 사본 버전으로 저장하고 최신 서버 사본을 불러왔습니다.',
   'shell.collab.conflictFailed': '저장 충돌 — 충돌 사본을 저장하지 못했습니다: {message}',
+  'shell.collab.reloadFailed': '저장 충돌 — 내 편집은 충돌 사본 버전으로 저장했지만 최신 서버 사본을 불러오지 못했습니다. 편집은 이 브라우저에 보관됩니다.',
   'shell.collab.displayName': '표시 이름',
   "shell.collab.namePromptTitle": "편집자 표시 이름",
   'shell.collab.namePromptBody': '표시 이름은 편집 잠금과 저장된 버전에 표시됩니다. 계정은 필요 없고 이 브라우저에만 저장됩니다.',

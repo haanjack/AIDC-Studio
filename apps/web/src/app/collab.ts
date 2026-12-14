@@ -153,7 +153,8 @@ interface CollabState {
   setNamePromptOpen(v: boolean): void;
   setVersionsOpen(v: boolean): void;
   refreshLock(): Promise<void>;
-  acquire(force?: boolean): Promise<boolean>;
+  /** `handleLoss` false: finding the lock this tab held in another's hands is left to the caller (handleSaveConflict does it once). */
+  acquire(force?: boolean, options?: { handleLoss?: boolean }): Promise<boolean>;
   release(): Promise<boolean>;
 }
 
@@ -211,7 +212,7 @@ export const useCollab = create<CollabState>((set, get) => ({
       /* keep the previous state */
     }
   },
-  async acquire(force = false) {
+  async acquire(force = false, options = {}) {
     const app = useApp.getState();
     if (!app.serverOnline) return true;
     const id = app.project.id;
@@ -227,14 +228,18 @@ export const useCollab = create<CollabState>((set, get) => ({
           try {
             r = await collabApi.acquireLock(id, { holder: session.displayName ?? t('shell.collab.guest'), clientId: session.clientId, token: session.lockTokens[id], force });
             break;
-          } catch {
-            // The request failed before it was answered — it timed out while the page was busy, or the connection dropped.
-            // Whether the server granted the lock is not known: it may have, and then holds it for this tab for its TTL with
-            // no token here to save with. This tab's next save would be refused by its own lock. So the answer is not "no
-            // lock": ask again. The server answers a client that holds the lock with that lock and its token (locks.ts), so
-            // asking again is safe whoever holds it.
+          } catch (error) {
+            // Asked again only when the request timed out in this page — the page was busy for longer than the request's
+            // 8 s, and the answer may have been lost after the server granted the lock. Whether it did is not known: it may
+            // have, and then holds the lock for this tab for its TTL with no token here to save with, so the answer is not
+            // "no lock": ask again. The server answers a client that holds the lock with that lock and its token (locks.ts),
+            // so asking again is safe whoever holds it.
+            // For any other failure — the server cannot be reached — the request is not asked again here: a save waits on
+            // this, and measured, six tries with their waits held every save and every switch of project for 30 s. If the
+            // lock was granted all the same, this tab's next save is refused with 423 by its own lock, and that asks again.
             const app = useApp.getState();
-            if (attempt >= LOCK_ACQUIRE_RETRY.attempts || app.project.id !== id || !app.serverOnline || latestAcquireSeq.get(id) !== seq) return false;
+            const lostAnswer = (error as { name?: string } | null)?.name === 'AbortError';
+            if (!lostAnswer || attempt >= LOCK_ACQUIRE_RETRY.attempts || app.project.id !== id || !app.serverOnline || latestAcquireSeq.get(id) !== seq) return false;
             await new Promise((resolve) => setTimeout(resolve, LOCK_ACQUIRE_RETRY.delayMs * (attempt + 1)));
           }
         }
@@ -256,7 +261,7 @@ export const useCollab = create<CollabState>((set, get) => ({
           const wasMine = get().mine;
           setLockToken(id, null);
           publish(r.body.lock, false);
-          if (wasMine) await onLockLost(r.body.lock);
+          if (wasMine && options.handleLoss !== false) await onLockLost(r.body.lock);
           return false;
         }
         return false;
@@ -290,58 +295,103 @@ export const useCollab = create<CollabState>((set, get) => ({
   },
 }));
 
-async function saveConflictCopy(p: Project, savedAttempt?: string): Promise<boolean> {
+async function saveConflictCopy(p: Project): Promise<boolean> {
   const r = await collabApi.saveVersion(p.id, { kind: 'conflict-copy', project: p, savedBy: session.displayName ?? undefined }).catch((e: Error) => ({ status: 0, body: { error: e.message } as unknown as StoredVersion }));
   if (r.status !== 201) {
     useApp.getState().notify(t('shell.collab.conflictFailed', { message: String((r.body as unknown as { error?: string })?.error ?? r.status) }), 'error');
     return false;
   }
-  await settleProjectDraft(p.id, savedAttempt);
   return true;
 }
 
-async function reloadHead(project: Project) {
+/** How the loading of a head ended: in place; not tried in place, something else being shown by then — another project, or a newer edit of this one; or failed, the head not being fetchable (the local copy stays). */
+type HeadLoading = 'loaded' | 'superseded' | 'failed';
+
+/** Loads the head of `project` in its place, when it is still what is shown. */
+async function reloadHead(project: Project): Promise<HeadLoading> {
   try {
     const head = await api.getProject(project.id);
-    if (useApp.getState().project === project) useApp.getState().replaceProject(head);
+    if (useApp.getState().project !== project) return 'superseded';
+    useApp.getState().replaceProject(head);
+    return 'loaded';
   } catch {
-    /* stay on the local copy */
+    return 'failed'; // stay on the local copy
   }
+}
+
+/**
+ * Saves `project` as a conflict copy and loads the head in its place. The browser draft of `savedAttempt` is let go only
+ * once the copy is on the server and the head is in place, or something else is shown: with the draft let go and the head
+ * not loaded, the edit was in neither, and nothing said so (the message went on to say the server copy was loaded).
+ */
+async function copyAndLoadHead(project: Project, savedAttempt?: string): Promise<{ copied: boolean; loaded: boolean }> {
+  if (!(await saveConflictCopy(project))) return { copied: false, loaded: false };
+  const loading = await reloadHead(project);
+  // The draft is the copy's now, once the head is in place or something else is shown; kept while the head is not in place.
+  if (loading !== 'failed') await settleProjectDraft(project.id, savedAttempt);
+  if (loading === 'failed') useApp.getState().notify(t('shell.collab.reloadFailed'), 'error');
+  // Superseded by a newer edit of this project, the head was not loaded; by another project, that is not this one to load.
+  return { copied: true, loaded: loading === 'loaded' || (loading === 'superseded' && useApp.getState().project.id !== project.id) };
 }
 
 async function onLockLost(lock: ProjectLock | null) {
   const app = useApp.getState();
-  if (!app.dirty || await saveConflictCopy(app.project, app.saveOrigin.savedAttempt)) await reloadHead(app.project);
+  if (app.dirty) await copyAndLoadHead(app.project, app.saveOrigin.savedAttempt);
+  else await reloadHead(app.project);
   useApp.getState().notify(t('shell.collab.lockLost', { name: lock?.holder ?? '?' }), 'error');
 }
 
 let conflictBusy = false;
-async function handleSaveConflict(status: '412' | '423', p: Project, attempt?: string) {
-  if (conflictBusy) return;
+/** A refusal that came in while one was being handled: handled when that one is done. */
+let conflictWaiting: { status: '412' | '423'; p: Project; attempt?: string; changed?: boolean } | null = null;
+
+/**
+ * What becomes of a save the server refused: 412, another save moved the base revision; 423, another person holds the edit
+ * lock. `p` is the snapshot that was sent; `changed` whether it carried anything that was not on the server.
+ */
+async function handleSaveConflict(status: '412' | '423', p: Project, attempt?: string, changed?: boolean) {
+  if (conflictBusy) {
+    // Two saves of this project were in flight and both were refused. Dropped, the edits of the second reached no conflict
+    // copy and nothing was reloaded. It is handled when the first is done, for the edits as they are by then.
+    conflictWaiting = { status, p, attempt, changed };
+    return;
+  }
   conflictBusy = true;
   try {
-    if (status === '423' && useApp.getState().serverOnline) {
+    const open = useApp.getState();
+    // The edits as they are now, while this is still the open project: a save in flight carries a snapshot older than the
+    // edits made after it went. For another project the snapshot is what there is, and nothing of it is shown here.
+    const current = open.project.id === p.id ? open.project : p;
+    const shown = (): boolean => useApp.getState().project.id === current.id;
+    // Whether there is anything of this project to copy. Not when it is the open project with nothing unsaved: the refusal of
+    // a save that changed nothing (a clean project saved by hand), or a refusal handled already, by the handling of another.
+    const unsaved = open.project.id !== p.id || (changed !== false && open.dirty);
+    if (status === '423' && shown() && open.serverOnline) {
       // Whether the lock that refused this save is this tab's own — its token lost: session storage cleared, a duplicated
       // tab, an acquisition whose answer never arrived. The server gives a client its own lock back; another person's lock
       // answers 423 again, and that takes the conflict path below. Refused by its own lock, the edit is not a conflict.
-      if (await useCollab.getState().acquire()) {
+      // The lock being another person's now is seen to below, once: not here by acquire() as well, with a copy of the
+      // snapshot among it.
+      if (await useCollab.getState().acquire(false, { handleLoss: false })) {
         // Saved again once this save has finished failing: a save started from inside it would wait on it.
         setTimeout(() => { void useApp.getState().save(); }, 0);
         return;
       }
     }
-    const copied = await saveConflictCopy(p, attempt);
-    if (copied) await reloadHead(p);
-    if (status === '423') {
-      setLockToken(p.id, null);
-      await useCollab.getState().refreshLock();
-      useApp.getState().notify(t('shell.collab.lockLost', { name: useCollab.getState().lock?.holder ?? '?' }), 'error');
-    } else if (copied) {
-      useApp.getState().notify(t('shell.collab.conflict'), 'error');
-    }
-    void useCollab.getState().refreshLock();
+    const { copied, loaded } = unsaved ? await copyAndLoadHead(current, attempt) : { copied: false, loaded: false };
+    if (status === '423') setLockToken(current.id, null);
+    if (shown()) await useCollab.getState().refreshLock();
+    // Said of the open project: that the lock is another's, or that the edits were copied and the head loaded. Of another
+    // project, that its edits were copied. (A copy that could not be made, or a head that could not be loaded, said so.)
+    if (status === '423' && shown()) useApp.getState().notify(t('shell.collab.lockLost', { name: useCollab.getState().lock?.holder ?? '?' }), 'error');
+    else if (copied && loaded) useApp.getState().notify(t('shell.collab.conflict'), 'error');
   } finally {
     conflictBusy = false;
+    if (conflictWaiting) {
+      const again = conflictWaiting;
+      conflictWaiting = null;
+      void handleSaveConflict(again.status, again.p, again.attempt, again.changed);
+    }
   }
 }
 
@@ -427,7 +477,7 @@ export function startCollab(): void {
     return true;
   };
 
-  storeHooks.onSaveError = (e, p, attempt) => {
+  storeHooks.onSaveError = (e, p, attempt, changed) => {
     // backlog T3 (5): the server refuses to overwrite an existing project without the base revision (If-Match) — say so, stay online
     if (/^428\b/.test(e.message)) {
       useApp.getState().notify(t('project.toast.revisionRequired', { name: p.name }), 'error');
@@ -435,7 +485,7 @@ export function startCollab(): void {
     }
     const m = /^(412|423)\b/.exec(e.message);
     if (!m) return false;
-    void handleSaveConflict(m[1] as '412' | '423', p, attempt);
+    void handleSaveConflict(m[1] as '412' | '423', p, attempt, changed);
     return true;
   };
 
