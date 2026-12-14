@@ -8,6 +8,8 @@ const RDHX_WATER_IN_C = 30;
 const RDHX_APPROACH_C = 1;
 /** relative air-side energy balance |air heat − removed| ÷ air heat required for convergence */
 const BALANCE_TOL = 0.02;
+/** What is said of a solution that ended without its balance closing: the field is not a steady state. */
+const unclosedWarning = (m: ThermalMetrics): string => `the air-side energy balance did not close: ${m.airHeatKW.toFixed(1)} kW of heat go into the air and ${m.removedKW.toFixed(1)} kW are taken out, so this is not a steady state`;
 const GRAVITY = 9.81;
 const RHO_CP = RHO_AIR * CP_AIR;
 /** effective turbulent thermal diffusivity (m²/s) on top of the upwind numerical diffusion */
@@ -204,6 +206,8 @@ export class ThermalSolver {
   private residual = Infinity;
   private streak = 0;
   private done = false;
+  /** Ended with the energy balance closed — converged. Ended without it is not (see stepOnce). */
+  private closed = false;
   private hotspotCache: ThermalMetrics['hotspots'] = [];
   private hotspotStep = -1;
   private readonly hotspotExclude: Uint8Array;
@@ -311,8 +315,13 @@ export class ThermalSolver {
     return this.stepIndex;
   }
 
-  get isConverged(): boolean {
+  /** Ended: nothing more comes of going on. */
+  get finished(): boolean {
     return this.done;
+  }
+
+  get isConverged(): boolean {
+    return this.done && this.closed;
   }
 
   // ─────────────────────────── devices ───────────────────────────
@@ -919,6 +928,10 @@ export class ThermalSolver {
       // (or the drift has been steady for 25× the streak window, so a case that cannot close still terminates)
       const bal = this.computeBalanceError();
       if (Number.isFinite(bal) && (Math.abs(bal) < BALANCE_TOL || this.streak >= 250)) {
+        // Steady, and closed: converged. Steady and not closed: ended all the same — going on would not close it — and reported
+        // as what it is. Measured before: a hall with heat going in and nothing taking it out was "converged" with a 100 % balance
+        // error; slow drift is no sign of a steady state, that hall was heating at 0.007 °C a step.
+        this.closed = Math.abs(bal) < BALANCE_TOL;
         this.done = true;
       }
     }
@@ -1098,7 +1111,7 @@ export class ThermalSolver {
     return {
       step: this.stepIndex,
       residual: this.residual,
-      converged: this.done,
+      converged: this.isConverged,
       elapsedMs: this.elapsed,
       racks,
       coolers,
@@ -1162,6 +1175,7 @@ export class ThermalSolver {
 
   snapshot(): ThermalResult {
     const c = this.case;
+    const metrics = this.metrics(true);
     const { nx, ny, nz } = c.grid;
     const N = this.N;
     const velocity = new Float32Array(N * 3);
@@ -1190,12 +1204,12 @@ export class ThermalSolver {
     for (let n = 0; n < N; n++) if (c.solid[n]) temperature[n] = c.supplyC;
     return {
       grid: { ...c.grid, origin: { ...c.grid.origin } },
-      warnings: [...c.warnings],
+      warnings: this.done && !this.closed ? [...c.warnings, unclosedWarning(metrics)] : [...c.warnings],
       temperature,
       velocity,
       solid: new Uint8Array(c.solid),
       blockedFaces: { x: c.flagU.slice(), y: c.flagV.slice(), z: c.flagW.slice() },
-      metrics: this.metrics(true),
+      metrics,
       options: c.options,
     };
   }

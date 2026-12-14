@@ -19,7 +19,7 @@ export async function runThermal(
   const snapshotEvery = hooks.snapshotEvery ?? 0;
   let lastSnapshotStep = 0;
   let chunkStart = now();
-  while (solver.steps < maxSteps && !solver.isConverged) {
+  while (solver.steps < maxSteps && !solver.finished) {
     if (hooks.signal?.aborted) throw new Error('aborted');
     solver.stepOnce();
     if (now() - chunkStart >= CHUNK_MS) {
