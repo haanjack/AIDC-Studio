@@ -95,7 +95,7 @@ All arrays are preallocated typed arrays, with no per-step allocations in the ke
 * `maxInletC` / `avgInletC` — IT intake max/avg (time-averaged cells adjacent to the inlet faces).
 * `rciHi` / `rciLo` — Rack Cooling Index (Herrlin), ASHRAE A1: recommended 18–27 °C, allowable 15–32 °C, evaluated on each rack's max intake.
 * `rti` — Return Temperature Index = (T_return − T_supply)/ΔT_IT × 100 (≈100 balanced, < 100 bypass, > 100 recirculation).
-* `shi` — Supply Heat Index = Σ Q(T_in − T_sup) / Σ Q(T_ex − T_sup).
+* `shi` — Supply Heat Index = Σ Q(T_in − T_sup) / Σ Q(T_ex − T_sup): 0 = no recirculation, 1 = all of it. T_in is the rack's effective inlet (incl. the modelled no-blanking recirculation), T_ex its exhaust, and T_sup the flow-weighted **actual** cooler supply temperature (the setpoint only when no cooler flows) — a cooler that cannot reach its setpoint is not recirculation.
 * `airHeatKW`, `removedKW`, `balanceError` — injected air-side heat vs enthalpy removed by CRAHs.
 * `hotspots` — up to 10 hottest occupied-zone cells outside contained hot aisles, ≥ 1 m apart.
 
