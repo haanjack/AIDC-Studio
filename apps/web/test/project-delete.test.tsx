@@ -7,6 +7,7 @@ import { act } from '@testing-library/react';
 import { createReferenceProject, type Project } from '@aidc/core';
 import { useApp, type ProjectActionResult } from '../src/store/appStore.ts';
 import { api } from '../src/app/api.ts';
+import { readCachedProject, writeCachedProject } from '../src/app/projectDrafts.ts';
 
 const initial = useApp.getState();
 const project = (id: string, name: string): Project => ({ ...structuredClone(initial.project), id, name, updatedAt: '2026-12-13T09:00:00.000Z' });
@@ -49,4 +50,21 @@ it('with no other project left, the workspace goes to Home as well', async () =>
   vi.mocked(api.listProjects).mockResolvedValue([]);
   await act(async () => { await useApp.getState().deleteProject('proj-a'); });
   expect(useApp.getState().atHome).toBe(true);
+});
+
+// Measured before this was seen to: with the project saved, its copy cached for an offline start and it the one last opened,
+// deleting it (and nothing else to open) put the workspace on Home — and left the deleted project the current one, with the
+// workspace "opened": the brand button offered "Back to work: Hall A" and returned to the deleted project, and a start
+// without the server reopened it from the cached copy.
+it('and Home is the first visit again: nothing to go back to, nothing cached to reopen, nothing left as last opened', async () => {
+  await writeCachedProject(a);
+  localStorage.setItem('aidc:lastProjectId', a.id);
+  useApp.setState({ workspaceOpened: true });
+  vi.mocked(api.listProjects).mockResolvedValue([]);
+  await act(async () => { await useApp.getState().deleteProject('proj-a'); });
+  const state = useApp.getState();
+  expect(state).toMatchObject({ atHome: true, workspaceOpened: false, saveOrigin: { baseRevision: null } });
+  expect(state.project.id).not.toBe('proj-a');
+  expect(localStorage.getItem('aidc:lastProjectId')).toBeNull();
+  expect(await readCachedProject()).toBeNull();
 });

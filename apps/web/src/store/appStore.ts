@@ -1591,6 +1591,9 @@ export const useApp = create<AppState>((set, get) => ({
         if (get().project.id === id && get().dirty) return { ok: false, message: tUi('shell.loading.saveRequired') };
       }
       await api.deleteProject(id);
+      // Its copy in this browser goes with it: cached for a start without the server, it
+      // would reopen a project that is no more.
+      await removeOfflineProject(id);
       let list: ProjectListItem[];
       try {
         list = await api.listProjects();
@@ -1606,9 +1609,12 @@ export const useApp = create<AppState>((set, get) => ({
         const next = pickFallbackProject(list, id);
         if (next) await get().openProject(next, { skipSave: true });
         // still on the deleted project: there was no other one, or the next one could not be opened (openProject has said why).
-        // Leave it for Home — staying in it, the next edit brought a deleted project back as a browser copy.
+        // Leave it for Home — staying in it, the next edit brought a deleted project back as a browser copy — and leave it
+        // altogether: as the current one it was still "the work to go back to", and as the one last opened it was reopened.
         if (get().project.id === id) {
-          set({ atHome: true });
+          get().replaceProject(initial);
+          safeLocal(() => localStorage.removeItem(LAST_ID_KEY), undefined);
+          set({ atHome: true, workspaceOpened: false, saveOrigin: { baseRevision: null } });
           nextName = next ? list.find((p) => p.id === next)?.name ?? next : undefined;
         }
       }
