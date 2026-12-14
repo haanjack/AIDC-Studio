@@ -38,7 +38,7 @@ import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
 import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
 import { registerSettingsRoutes } from './settings.ts';
 import { acquireMutex, parseIfMatch, registerVersionRoutes } from './versions.ts';
-import { headerString, redactUrl, registerLockRoutes } from './locks.ts';
+import { headerString, redactUrl, registerLockRoutes, routedPath } from './locks.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
 import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
 import { createLatestReleaseLookup } from './releaseInfo.ts';
@@ -140,7 +140,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   const app = Fastify({ logger, bodyLimit: 32 * 1024 * 1024, requestTimeout: 120_000, routerOptions: { maxParamLength: PROJECT_ROUTE_PARAM_LENGTH } });
   registerLlmAccess(app);
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
+    const path = routedPath(req);
     if (!path.startsWith('/api/') || path === '/api/chat' || path.startsWith('/api/llm/')) return;
     const host = req.headers.host;
     const sharedSecretConfigured = !!process.env.AIDC_SHARED_SECRET;

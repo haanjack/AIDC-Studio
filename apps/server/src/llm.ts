@@ -10,6 +10,7 @@ import {
 import type { RouteContext } from './app.ts';
 import { endpointLocality, isBlockedHost, isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
 import { acquireMutex } from './versions.ts';
+import { routedPath } from './locks.ts';
 
 export { endpointLocality, llmConfigFromEnv } from './llmSettings.ts';
 
@@ -23,7 +24,7 @@ const SETTINGS_BODY_BYTES = 16 * 1024;
 export function registerLlmAccess(app: FastifyInstance) {
   const sharedSecretConfigured = !!process.env.AIDC_SHARED_SECRET;
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
+    const path = routedPath(req);
     if (path !== '/api/chat' && !path.startsWith('/api/llm/')) return;
     const host = req.headers.host;
     const hasProxy = !!(req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']);

@@ -19,7 +19,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ProjectLock } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
 import { isValidId } from './storage.ts';
@@ -186,10 +186,10 @@ const RELEASE_PATH = /^\/api\/projects\/[^/]+\/lock\/release$/;
 function installSharedSecret(app: FastifyInstance, secret: string | undefined): void {
   if (!secret) return;
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
-    if (!path.startsWith('/api/') || path === '/api/health') return;
+    const route = routedPath(req);
+    if (!route.startsWith('/api/') || route === '/api/health') return;
     // the beacon release carries the secret in its body (checked by the route after parsing); a header works there too
-    if (req.method === 'POST' && RELEASE_PATH.test(path)) return;
+    if (req.method === 'POST' && RELEASE_PATH.test(route)) return;
     if (!sharedSecretOk(headerString(req.headers['x-aidc-secret']), secret)) {
       return reply.code(401).send({ error: 'shared secret required (x-aidc-secret header)', sharedSecret: true });
     }
@@ -199,6 +199,28 @@ function installSharedSecret(app: FastifyInstance, secret: string | undefined): 
 /** Redact secrets and lock tokens from a logged URL (Fastify request serializer, apps/server/src/app.ts). */
 export function redactUrl(url: string): string {
   return url.replace(/([?&](?:secret|token|apiKey|api_key|key)=)[^&#]*/gi, '$1[redacted]');
+}
+
+/**
+ * What the gates of the API decide on: the route the router dispatched this request to — its pattern, percent-encoding resolved:
+ * `/api/%6C%6Cm/settings` and `/%61pi/llm/settings` are `/api/llm/settings`. Every gate (the shared secret, the LAN rule of the AI
+ * routes, the project lock on the catalog library, the operations project id) asks this. Deciding on the raw text of the URL, a
+ * gate was stepped around by encoding a letter of it: measured, without the shared secret, from another machine on the LAN,
+ * `GET /%61pi/projects` answered the project list of a server shared behind a secret.
+ *
+ * A request that matched no route, or a catch-all (`*`, `/*` — the CORS preflight, static files) carries no route of its own: the
+ * request's path is taken, decoded once as the router decodes a segment. Decoding more than the router would (`%2F` read as a
+ * separator) only brings a request under a gate it was not going to pass anyway.
+ */
+export function routedPath(req: Pick<FastifyRequest, 'routeOptions' | 'url'>): string {
+  const route = req.routeOptions.url;
+  if (route && route !== '*' && !route.endsWith('*')) return route;
+  const raw = req.url.split('?')[0];
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -212,7 +234,7 @@ export async function registerLockRoutes(app: FastifyInstance, ctx: RouteContext
   // so a read-only viewer cannot change catalog data the holder's project resolves. Requests without the project header (scripts,
   // the catalog import tool) are not project-scoped and stay allowed — the library has no lock of its own.
   app.addHook('preHandler', async (req, reply) => {
-    if (req.method !== 'PUT' || req.url.split('?')[0] !== '/api/catalog/custom') return;
+    if (req.method !== 'PUT' || routedPath(req) !== '/api/catalog/custom') return;
     const projectId = headerString(req.headers['x-aidc-project']);
     if (!projectId || !isValidId(projectId)) return;
     const cur = locks.active(projectId);

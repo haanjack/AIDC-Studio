@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { operationsInventory, resolveCatalog, simulateOperations, validateObservations, validateObservationHistory, validateProjectFile, withCatalog, type ObservationHistory, type OperationsInventory, type OperationsRun, type OperationsResult, type OperationsScenario, type Project, type ProjectAnalysis, type StoredObservation } from '../../../packages/core/src/index.ts';
 import { projectCatalogImageErrors } from './catalogStore.ts';
 import { isProjectLike, isValidId } from './storage.ts';
-import { headerString, lockManagerFor } from './locks.ts';
+import { headerString, lockManagerFor, routedPath } from './locks.ts';
 import type { RouteContext } from './app.ts';
 
 function canonical(value:unknown):string {
@@ -132,7 +132,7 @@ export async function registerOperationsRoutes(app:FastifyInstance,ctx:RouteCont
  const store=()=>pending??=openOperationsStore(ctx.dataDir).catch(e=>{pending=undefined;throw e;});
  app.addHook('onClose',async()=>{if(pending)await pending.then(s=>s.close(),()=>undefined);});
  const idOf=(req:{params:unknown})=>(req.params as {projectId:string}).projectId;
- app.addHook('preHandler',async(req,reply)=>{if(req.url.startsWith('/api/operations/')){const id=idOf(req);if(!id||!isValidId(id))return reply.code(400).send({error:'operations-project-id'});}});
+ app.addHook('preHandler',async(req,reply)=>{if(routedPath(req).startsWith('/api/operations/')){const id=idOf(req);if(!id||!isValidId(id))return reply.code(400).send({error:'operations-project-id'});}});
  const analyze=(value:unknown,projectId:string)=>{if(!isProjectLike(value)||value.id!==projectId)throw new Error('operations-project');const checked=validateProjectFile(value);if('field' in checked)throw new Error(`operations-project:${checked.field}`);const imgErrs=projectCatalogImageErrors(checked.project);if(imgErrs.length)throw new Error(imgErrs[0]);const a=ctx.analyze(checked.project);if(!a.ok)throw new Error(a.message);return {project:checked.project,analysis:a.analysis};};
  const failure=(reply:{code:(s:number)=>{send:(v:unknown)=>unknown}},e:unknown)=>{const error=e instanceof Error?e.message:String(e);return reply.code(error.includes('node:sqlite')||error.includes('No such built-in')?503:error==='operations-observation-id-conflict'?409:400).send({error});};
  const locks=lockManagerFor(app);
