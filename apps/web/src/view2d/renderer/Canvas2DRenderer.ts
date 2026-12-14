@@ -1124,7 +1124,17 @@ export class Canvas2DRenderer {
 
   // ───────────── picking ─────────────
 
-  /** Topmost pickable item at a screen point (pick rank first, then draw order), or null. */
+  /**
+   * Topmost pickable item at a screen point, or null.
+   *
+   * What contains the point, first: by pick rank, and among equals the one drawn last (the one on top). Only where nothing
+   * contains the point is what lies within tolPx of it taken, the nearest, then by rank, then the one drawn last.
+   *
+   * The tolerance used to be applied to filled footprints as well, and a tie went to the later-drawn item: a point inside a rack
+   * also "hit" the rack next to it, and at hall zoom (4 px ≈ 0.3 m) the neighbour — or an in-row unit — was picked, selected and
+   * dragged in place of the rack under the pointer; measured on the GB300 reference at 13 px/m, the centre of 125 of 135 racks
+   * picked another object, and 57 % of the points inside racks did.
+   */
   pick(sx: number, sy: number, tolPx = 4): number | null {
     if (!this.grid || !this.scene) return null;
     const [x, y] = screenToWorld(this.view, this.w, this.h, sx, sy);
@@ -1132,20 +1142,28 @@ export class Canvas2DRenderer {
     const p = this.scene.packed;
     const ghostRole = ROLES.indexOf('ghost');
     const hits = this.grid.pick(x, y, tol, (i) => p.role[i] !== ghostRole && this.visibleItem(i) && this.exactHit(i, x, y, tol));
-    let best: number | null = null;
-    let bestRank = Infinity;
-    for (const i of hits) {
+    if (!hits.length) return null;
+    const inside = hits.filter((i) => this.shapeDistance(i, x, y) <= 0);
+    const rankOf = (i: number): number => {
       const prim = this.primOf(i);
-      const rank = prim ? PICK_RANK[prim.emitter] ?? 20 : 20;
-      if (rank < bestRank || (rank === bestRank && best !== null && i > best)) {
-        best = i;
-        bestRank = rank;
-      }
-    }
-    return best;
+      return prim ? PICK_RANK[prim.emitter] ?? 20 : 20;
+    };
+    // the lowest key wins: rank, then (of what is merely near) the distance, then the last drawn
+    const keyOf = (i: number): [number, number, number] => [rankOf(i), inside.length ? 0 : this.shapeDistance(i, x, y), -i];
+    /** whether b comes before a */
+    const before = (a: number, b: number): boolean => {
+      const ka = keyOf(a);
+      const kb = keyOf(b);
+      return kb[0] !== ka[0] ? kb[0] < ka[0] : kb[1] !== ka[1] ? kb[1] < ka[1] : kb[2] < ka[2];
+    };
+    return (inside.length ? inside : hits).reduce((a, b) => (before(a, b) ? b : a));
   }
 
-  exactHit(i: number, x: number, y: number, tol: number): boolean {
+  /**
+   * How far a world point is from an item's shape: at most 0 when the point is on or in it, else how far outside it is. An item
+   * drawn as an outline only is "in" on its stroke alone: its distance is to the stroke, from inside or from outside.
+   */
+  shapeDistance(i: number, x: number, y: number): number {
     const p = this.scene!.packed;
     const a = p.ptsStart[i];
     const b = p.ptsStart[i + 1];
@@ -1156,24 +1174,43 @@ export class Canvas2DRenderer {
         const x1 = Math.max(pts[a], pts[a] + pts[a + 2]);
         const y0 = Math.min(pts[a + 1], pts[a + 1] + pts[a + 3]);
         const y1 = Math.max(pts[a + 1], pts[a + 1] + pts[a + 3]);
-        const fill = this.itemStyle(i).fill !== null;
-        const inside = x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol;
-        if (!inside) return false;
-        if (fill) return true;
-        // outline-only: near an edge
-        return Math.min(Math.abs(x - x0), Math.abs(x - x1), Math.abs(y - y0), Math.abs(y - y1)) <= tol || (x1 - x0) * this.view.ppm < 10 || (y1 - y0) * this.view.ppm < 10;
+        if (this.itemStyle(i).fill !== null) return Math.max(x0 - x, x - x1, y0 - y, y - y1);
+        return Math.min(Math.abs(x - x0), Math.abs(x - x1), Math.abs(y - y0), Math.abs(y - y1));
       }
       case 'circle':
-        return Math.hypot(x - pts[a], y - pts[a + 1]) <= pts[a + 2] + tol;
+        return Math.hypot(x - pts[a], y - pts[a + 1]) - pts[a + 2];
       case 'polygon':
-        if (pointInPolygon(x, y, pts, a, b)) return true;
-      // falls through: edge distance
-      case 'polyline':
-        for (let j = a + 2; j + 1 < b; j += 2) if (segDist(x, y, pts[j - 2], pts[j - 1], pts[j], pts[j + 1]) <= tol) return true;
-        return false;
+        if (pointInPolygon(x, y, pts, a, b)) return -1;
+      // falls through: the distance to the nearest edge
+      case 'polyline': {
+        let d = Infinity;
+        for (let j = a + 2; j + 1 < b; j += 2) d = Math.min(d, segDist(x, y, pts[j - 2], pts[j - 1], pts[j], pts[j + 1]));
+        return d;
+      }
       default:
-        return false;
+        return Infinity;
     }
+  }
+
+  /**
+   * Whether a world point is in an item, or within `tol` of it (see shapeDistance) — with one allowance for an item drawn
+   * as a thin outline, under 10 px across: a point in it is in it, though farther than `tol` from both of its long edges.
+   *
+   * The rect used to be read on its own here, as two corners where a packed rect is x, y, width, depth: a rack at x = 7.5 m,
+   * 0.6 m wide was tested as the box from 0.6 m to 7.5 m. Picking then worked only through the hit grid's box and the
+   * tolerance, and so picked the neighbour (see pick). It is read in one place now.
+   */
+  exactHit(i: number, x: number, y: number, tol: number): boolean {
+    if (this.shapeDistance(i, x, y) <= tol) return true;
+    const p = this.scene!.packed;
+    if (KINDS[p.kind[i]] !== 'rect' || this.itemStyle(i).fill !== null) return false;
+    const a = p.ptsStart[i];
+    const x0 = Math.min(p.pts[a], p.pts[a] + p.pts[a + 2]);
+    const x1 = Math.max(p.pts[a], p.pts[a] + p.pts[a + 2]);
+    const y0 = Math.min(p.pts[a + 1], p.pts[a + 1] + p.pts[a + 3]);
+    const y1 = Math.max(p.pts[a + 1], p.pts[a + 1] + p.pts[a + 3]);
+    const thin = (x1 - x0) * this.view.ppm < 10 || (y1 - y0) * this.view.ppm < 10;
+    return thin && x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol;
   }
 
   /** Visible items whose box touches the world rect (excludes ghost/out-of-cut items). */
