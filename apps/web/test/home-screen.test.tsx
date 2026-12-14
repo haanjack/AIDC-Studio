@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Home (start) screen: what there is to reopen decides the order, and the full list reaches every project.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/appStore.ts';
 import { formatDate } from '../src/i18n/index.ts';
 import { HomeScreen } from '../src/ui/HomeScreen.tsx';
@@ -18,6 +18,9 @@ const many = (count: number) => Array.from({ length: count }, (_, i) => item(i +
 /** The window the tests run in (happy-dom starts them at 1024×768, which has no room for the hall plan's frame). */
 const setWindow = (width: number, height: number) =>
   (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width, height });
+/** The window changing under a screen that is up: what React does with it is flushed here, effects and the updates they make — a
+ *  sleep after it let the screen be asked before that was done, under the load of a whole run. */
+const resize = (width: number, height: number) => act(() => setWindow(width, height));
 
 beforeEach(() => {
   setWindow(1600, 1000);
@@ -249,11 +252,9 @@ describe('the hall plan and the window', () => {
     setWindow(1024, 768);
     const { container } = render(<HomeScreen />);
     expect(container.querySelector('.home-plan')).toBeNull();
-    setWindow(1600, 1000);
-    await settle();
-    const plan = container.querySelector<HTMLElement>('[data-home-plan="example"]');
-    expect(plan?.dataset.homePlanState).toBe('drawn');
-    expect(plan!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
+    resize(1600, 1000);
+    await waitFor(() => expect(container.querySelector<HTMLElement>('[data-home-plan="example"]')?.dataset.homePlanState).toBe('drawn'));
+    expect(container.querySelector('[data-home-plan="example"]')!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
   });
 });
 
@@ -290,8 +291,7 @@ describe('the recent list and the window height', () => {
     expect(container.querySelector('[data-home-all]')).toBeNull();
   });
 
-  it('the list follows the window while the screen is open, and the focus survives the row it was on leaving the list', async () => {
-    const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 60));
+  it('the list follows the window while the screen is open, and the focus survives the row it was on leaving the list', () => {
     setWindow(1600, 1000);
     useApp.setState({ projects: many(8) });
     const { container } = render(<HomeScreen />);
@@ -301,16 +301,14 @@ describe('the recent list and the window height', () => {
     row(0).focus();
     fireEvent.keyDown(list, { key: 'End' });
     expect(document.activeElement).toBe(row(7));
-    setWindow(1600, 800);
-    await settle();
+    resize(1600, 800);
     expect(rows(container)).toHaveLength(5);
     // the eighth row is gone: the focus is on the row that took over the tab stop, not lost to the page
     expect(document.activeElement).toBe(row(0));
     expect(row(0).tabIndex).toBe(0);
     fireEvent.keyDown(list, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(row(1));
-    setWindow(1600, 1000);
-    await settle();
+    resize(1600, 1000);
     expect(rows(container)).toHaveLength(8);
     expect(document.activeElement).toBe(row(1));
     expect(row(1).tabIndex).toBe(0);
