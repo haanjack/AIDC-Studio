@@ -127,8 +127,8 @@ function versionId(now: Date, existing: StoredVersion[]): string {
   return id;
 }
 
-function summaryOf(ctx: RouteContext, project: Project): ProjectVersion['summary'] {
-  const out = ctx.analyzeSummary(project);
+async function summaryOf(ctx: RouteContext, project: Project): Promise<ProjectVersion['summary']> {
+  const out = await ctx.analyzeSummary(project);
   if (!out.ok) return { gpus: 0, racks: 0, itMW: 0, capexUSD: 0 };
   const s = out.summary;
   return { gpus: s.gpus, racks: s.racks, itMW: Math.round(s.itMW * 1000) / 1000, capexUSD: Math.round(s.capexUSD), rfs: s.readyForService };
@@ -181,7 +181,7 @@ export async function recordVersion(ctx: RouteContext, project: Project, opts: {
       ...(savedBy ? { savedBy } : {}),
       ...(session ? { session } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
-      summary: summaryOf(ctx, project),
+      summary: await summaryOf(ctx, project),
       kind: opts.kind,
       sha256,
       bytes: Buffer.byteLength(json),
@@ -340,7 +340,7 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
       };
       const imageErrors = projectCatalogImageErrors(project);
       if (imageErrors.length) return reply.code(400).send({ code: 'invalid-image', error: 'Invalid catalog extension in project file', details: imageErrors });
-      const analysis = ctx.analyze(project);
+      const analysis = await ctx.analyze(project);
       if (!analysis.ok) return reply.code(422).send({ code: 'invalid-import', error: analysis.message });
       const preRestore = await recordVersion(ctx, current, { kind: 'pre-restore', savedBy: userFromHeader(req.headers['x-aidc-user']), note: 'Before restoring a project file' });
       await ctx.store.put(project);
@@ -357,8 +357,7 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
     const load = async (ref: string | undefined): Promise<Project | null> => (!ref || ref === 'current' ? ctx.store.get(id) : readVersion(ctx, id, ref));
     const [a, b] = await Promise.all([load(req.query.from), load(req.query.to ?? 'current')]);
     if (!a || !b) return reply.code(404).send({ error: 'version not found' });
-    const outA = ctx.analyze(a, { skipPlacement: true });
-    const outB = ctx.analyze(b, { skipPlacement: true });
+    const [outA, outB] = await Promise.all([ctx.analyze(a, { skipPlacement: true }), ctx.analyze(b, { skipPlacement: true })]);
     if (!outA.ok || !outB.ok) return reply.code(500).send({ error: `analysis failed: ${!outA.ok ? outA.message : !outB.ok ? outB.message : ''}` });
     const details = withCatalog(resolveCatalog(b, ctx.library), () => diffProjectsDetailed(a, b, { analysisA: outA.analysis, analysisB: outB.analysis }));
     return { from: req.query.from ?? 'current', to: req.query.to ?? 'current', ...details };

@@ -9,8 +9,6 @@ import { existsSync, statSync } from 'node:fs';
 import { join, normalize, resolve } from 'node:path';
 import releaseManifest from '../../../package.json' with { type: 'json' };
 import {
-  analyzeProject,
-  analyzeProjectSummary,
   cableTypes,
   catalogItems,
   EXPORT_FORMATS,
@@ -29,6 +27,10 @@ import {
   type ProjectSummaryMetrics,
 } from '../../../packages/core/src/index.ts';
 import { closeAllExportJobs, runExportJob } from './export.ts';
+import { analysisPool, analyzeInWorker, analyzeJsonInWorker, analyzeSummaryInWorker, type AnalysisOutcome, type AnalysisSummaryOutcome } from './analysis-jobs.ts';
+/** as the route modules name them */
+export type AnalyzeOutcome = AnalysisOutcome;
+export type AnalyzeSummaryOutcome = AnalysisSummaryOutcome;
 import { CatalogStore, catalogLibraryErrors, libraryRevision, projectCatalogImageErrors } from './catalogStore.ts';
 import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
@@ -77,9 +79,6 @@ function withProjectCatalog<T>(library: CatalogLibrary, project: Project | null 
   return withCatalog(resolveCatalog(project ?? undefined, library), fn);
 }
 
-export type AnalyzeOutcome = { ok: true; analysis: ProjectAnalysis } | { ok: false; status: number; message: string };
-export type AnalyzeSummaryOutcome = { ok: true; summary: ProjectSummaryMetrics } | { ok: false; status: number; message: string };
-
 /** What v2 2차 route modules (llm.ts, versions.ts, locks.ts) get from buildServer. */
 export interface RouteContext {
   /** project store directory (versions / locks live in sibling folders — r2-platform.md §4) */
@@ -95,29 +94,10 @@ export interface RouteContext {
   store: ProjectStore;
   /** server-global catalog library (mutated in place by PUT /api/catalog/custom) */
   library: CatalogLibrary;
-  /** analyze under builtin ∪ library ∪ project catalog */
-  analyze(project: Project, opts?: AnalyzeProjectOptions): AnalyzeOutcome;
-  /** lightweight 5-metric summary under builtin ∪ library ∪ project catalog (for version snapshots) */
-  analyzeSummary(project: Project): AnalyzeSummaryOutcome;
-}
-
-function tryAnalyze(library: CatalogLibrary, project: Project, benchmarkBaseline?: InferenceXBaseline, opts?: AnalyzeProjectOptions): AnalyzeOutcome {
-  try {
-    // analyzeProject resolves project.catalogExtensions itself; the wrapper adds the server library
-    return { ok: true, analysis: withProjectCatalog(library, project, () => analyzeProject(project, benchmarkBaseline, opts)) };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
-  }
-}
-
-function tryAnalyzeSummary(library: CatalogLibrary, project: Project): AnalyzeSummaryOutcome {
-  try {
-    return { ok: true, summary: withProjectCatalog(library, project, () => analyzeProjectSummary(project)) };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return { ok: false, status: /not implemented/i.test(message) ? 501 : 500, message };
-  }
+  /** analyze under builtin ∪ library ∪ project catalog — on a worker thread, so the event loop goes on serving (analysis-jobs.ts) */
+  analyze(project: Project, opts?: AnalyzeProjectOptions): Promise<AnalyzeOutcome>;
+  /** lightweight 5-metric summary under builtin ∪ library ∪ project catalog (for version snapshots), on a worker thread too */
+  analyzeSummary(project: Project): Promise<AnalyzeSummaryOutcome>;
 }
 
 function sendZip(reply: FastifyReply, zip: { buffer: Buffer; filename: string }) {
@@ -187,8 +167,9 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   let libraryRev = libraryRevision(library);
   const readBaseline = createInferenceXBaselineReader(inferenceXBaselineFile(cfg.dataDir));
   const benchmarkBaseline = () => readBaseline().snapshot;
-  const analyze = (project: Project, opts?: AnalyzeProjectOptions) => tryAnalyze(library, project, benchmarkBaseline(), opts);
-  const analyzeSummary = (project: Project) => tryAnalyzeSummary(library, project);
+  // analyzeProject resolves project.catalogExtensions itself; the worker adds the server library
+  const analyze = (project: Project, opts?: AnalyzeProjectOptions) => analyzeInWorker(project, library, benchmarkBaseline(), opts);
+  const analyzeSummary = (project: Project) => analyzeSummaryInWorker(project, library);
   app.get('/api/inferencex/baseline', async () => benchmarkBaseline() ?? { datasets: {} });
   app.get<{ Querystring: { revision?: string } }>('/api/inferencex/baseline/sync', async (req, reply) => {
     const { revision, snapshot } = readBaseline();
@@ -371,8 +352,9 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (!rawProject) return reply.code(400).send({ error: 'body must be a Project or { project }' });
     const checked = validateInputProject(rawProject);
     if ('error' in checked) return reply.code(400).send({ error: checked.error });
-    const out = analyze(checked.project);
-    return out.ok ? out.analysis : reply.code(out.status).send({ error: out.message });
+    // the analysis comes as JSON text from the worker and goes out as it is: nothing of it is taken apart or written out on this thread
+    const out = await analyzeJsonInWorker(checked.project, library, benchmarkBaseline());
+    return out.ok ? reply.type('application/json').send(out.json) : reply.code(out.status).send({ error: out.message });
   });
 
   // ─────────── export ───────────
@@ -409,6 +391,8 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
 
   // ─────────── thermal ───────────
   app.addHook('onClose', async () => { await closeAllThermalJobs(); await closeAllExportJobs(); });
+  // the analysis workers that sit without a job are let go; one with a job in flight (a save's summary) finishes it
+  app.addHook('onClose', async () => { analysisPool.retireIdle(); });
   app.post('/api/thermal', async (req, reply) => {
     const body = (req.body ?? {}) as { project?: unknown; options?: unknown; timeoutMs?: unknown };
     if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'body must be { project, options }' });

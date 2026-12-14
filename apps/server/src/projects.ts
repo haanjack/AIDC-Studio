@@ -95,12 +95,12 @@ async function move(from: string, to: string, options: { keepSourceOnCopy?: bool
 
 const stamp = (d: Date) => d.toISOString().replace(/[-:.]/g, '');
 
-function checkProjectFile(body: unknown, analyze?: RouteContext['analyze']) {
+async function checkProjectFile(body: unknown, analyze?: RouteContext['analyze']) {
   const checked = validateProjectFile(body);
   if ('field' in checked) return { status: 400, body: { code: 'invalid-import', error: 'Invalid AIDC project file', field: checked.field } };
   const imageErrors = projectCatalogImageErrors(checked.project);
   if (imageErrors.length) return { status: 400, body: { code: 'invalid-image', error: 'invalid catalog extension', details: imageErrors } };
-  const result = analyze?.(checked.project);
+  const result = await analyze?.(checked.project);
   if (result && !result.ok) return { status: 422, body: { code: 'invalid-import', error: result.message } };
   return { project: checked.project };
 }
@@ -156,7 +156,7 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
     let defaultName = PROJECT_TEMPLATE_NAMES.reference;
     let source: string;
     if (importing || Object.hasOwn(body, 'schemaVersion') || Object.hasOwn(body, 'halls') || Object.hasOwn(body, 'equipment')) {
-      const checked = checkProjectFile(body, importing ? ctx.analyze : undefined);
+      const checked = await checkProjectFile(body, importing ? ctx.analyze : undefined);
       if (!checked.project) return reply.code(checked.status).send(checked.body);
       project = checked.project;
       requestedName = project.name;
@@ -452,7 +452,7 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
 
       let body = req.body;
       if (importing) {
-        const checked = checkProjectFile(body, ctx.analyze);
+        const checked = await checkProjectFile(body, ctx.analyze);
         if (!checked.project) return reply.code(checked.status).send(checked.body);
         if (checked.project.id !== id) return reply.code(400).send({ code: 'invalid-import', error: 'The project ID does not match the draft', field: 'id' });
         body = checked.project;

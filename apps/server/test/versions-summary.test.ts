@@ -22,7 +22,7 @@ it('recordVersion uses the lightweight analyzeSummary path and never calls full 
   await store.put(project);
 
   const fullAnalyze = vi.fn(() => { throw new Error('full analyze must not be called for version summaries'); });
-  const fastSummary = vi.fn(() => ({
+  const fastSummary = vi.fn(async () => ({
     ok: true as const,
     summary: { gpus: 1152, racks: 30, itMW: 2.3456, capexUSD: 12345678.9, readyForService: '2027-06-01' },
   }));
@@ -46,7 +46,7 @@ it('recordVersion uses the lightweight analyzeSummary path and never calls full 
   // When analyzeSummary fails, recordVersion still stores the snapshot with zeroed fallback summary
   const failingCtx: RouteContext = {
     ...ctx,
-    analyzeSummary: () => ({ ok: false as const, status: 500, message: 'boom' }),
+    analyzeSummary: async () => ({ ok: false as const, status: 500, message: 'boom' }),
   };
   const fallback = await recordVersion(failingCtx, project, { kind: 'manual', note: 'fallback' });
   expect(fallback?.summary).toEqual({ gpus: 0, racks: 0, itMW: 0, capexUSD: 0 });

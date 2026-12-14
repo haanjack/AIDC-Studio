@@ -18,11 +18,12 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build -w @aidc/web
 # Precompile the server with esbuild. Output keeps the source layout and file names (apps/server/src/main.ts,
-# apps/server/src/thermal-worker.ts, apps/server/src/export-worker.ts, packages/thermal/src/index.ts) because the
+# apps/server/src/thermal-worker.ts, apps/server/src/export-worker.ts, apps/server/src/analysis-worker.ts, packages/thermal/src/index.ts)
+# because the
 # server resolves the workers and the thermal module by those paths; the files contain plain ESM JavaScript, which Node 24 loads unchanged. Code splitting
 # gives the workers and the thermal module one shared @aidc/core instance (as in the tsx dev setup).
 # npm packages stay external and are installed in the runtime stage.
-RUN node_modules/.bin/esbuild apps/server/src/main.ts apps/server/src/thermal-worker.ts apps/server/src/export-worker.ts packages/thermal/src/index.ts \
+RUN node_modules/.bin/esbuild apps/server/src/main.ts apps/server/src/thermal-worker.ts apps/server/src/export-worker.ts apps/server/src/analysis-worker.ts packages/thermal/src/index.ts \
       --bundle --splitting --platform=node --format=esm --target=node24 \
       --external:fastify --external:@fastify/cors --external:@fastify/static --external:jszip \
       --outbase=. --outdir=/out '--out-extension:.js=.ts' '--chunk-names=apps/server/src/chunks/[name]-[hash]' \
