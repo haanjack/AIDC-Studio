@@ -40,6 +40,7 @@ import { HomeScreen } from './ui/HomeScreen.tsx';
 import { ViewportPanes } from './viewport/ViewportPanes.tsx';
 import { ViewportToolbar } from './viewport/ViewportToolbar.tsx';
 import { AnalysisWindow } from './viewport/AnalysisWindow.tsx';
+import { warmSurfaceMaps } from './viewer/assets/surfaceMapsWarmup.ts';
 import { fmtNum } from './app/format.ts';
 
 /** r4: 'scroll' = the panel body scrolls (today); 'fill' = the page lays out its own full-height columns (Drawings, stream D). */
@@ -211,6 +212,14 @@ export function App() {
     startCollab();
     void s.init(link.projectId, link.invalidProjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The 3D view's surface maps are made in the background before the view opens (surfaceMapsWarmup.ts): made by the view
+  // itself when it first drew with them, they held the page for up to a second a kind.
+  useEffect(() => {
+    const start = () => { void warmSurfaceMaps(); };
+    const handle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(start) : window.setTimeout(start, 1500);
+    return () => { if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(handle); else window.clearTimeout(handle); };
   }, []);
 
   useEffect(() => {

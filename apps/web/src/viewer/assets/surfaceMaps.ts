@@ -5,6 +5,7 @@ import {CABLE_JACKET_TILE_M,CABLE_JACKET_SURFACE_MODEL} from '../cableSurfaceUV.
  * The maps can be exported as ordinary glTF images; they do not depend on custom shaders.
  */
 export type SurfaceKind = 'powder' | 'brushed' | 'galvanized' | 'epoxy' | 'ribbed-rubber' | 'cable-jacket';
+export const SURFACE_KINDS: readonly SurfaceKind[] = ['powder', 'brushed', 'galvanized', 'epoxy', 'ribbed-rubber', 'cable-jacket'];
 /** Sixteen corrugations per texture tile, each at a generic 3.5 mm pitch. */
 export const RIBBED_HOSE_REPEAT_M = 16*.0035;
 const cache = new Map<string, { normal: THREE.Texture; roughness: THREE.Texture }>();
@@ -29,10 +30,16 @@ function periodicGrain(columns: number, rows: number, seed: number) {
   };
 }
 
-export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
-  const key = `${kind}:${resolution}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
+/** A surface's two maps as pixels. */
+export interface SurfaceData { normal: Uint8Array; roughness: Uint8Array }
+
+/**
+ * The pixels of a surface's maps. A million pixels each, with its noise and its normals: 0.25–0.45 s of a desktop CPU for a
+ * kind at 1024, during which nothing else runs. The 3D view used to make them when it first drew with a kind — the first
+ * opening, the first switch to the presentation preset — and the page stood still for it; they are made in the background
+ * before that now (surfaceMapsWarmup.ts), by this same function in a worker.
+ */
+export function surfaceMapsData(kind: SurfaceKind, resolution: 512 | 1024 = 1024): SurfaceData {
   const roughness = new Uint8Array(resolution * resolution * 4);
   const normal = new Uint8Array(roughness.length);
   const height = new Float32Array(resolution * resolution);
@@ -86,6 +93,34 @@ export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
       normal[i + 3] = 255;
     }
   }
+  return { normal, roughness };
+}
+
+/** Maps made in the background, waiting for `surfaceMaps` to take them. */
+const ready = new Map<string, SurfaceData>();
+/**
+ * Keeps maps made in the background for the next `surfaceMaps` of that kind. Says whether it keeps them: not for a kind made
+ * already — those pixels would be held for nothing.
+ */
+export function acceptSurfaceMaps(kind: SurfaceKind, resolution: 512 | 1024, data: SurfaceData): boolean {
+  const key = `${kind}:${resolution}`;
+  if (cache.has(key)) return false;
+  ready.set(key, data);
+  return true;
+}
+
+/** How many kinds' pixels are held for the view to take: none once the view has drawn with every kind. */
+export function surfaceMapsHeld(): number {
+  return ready.size;
+}
+
+export function surfaceMaps(kind: SurfaceKind, resolution: 512 | 1024 = 1024) {
+  const key = `${kind}:${resolution}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = ready.get(key);
+  if (made) ready.delete(key);
+  const { normal, roughness } = made ?? surfaceMapsData(kind, resolution);
   const texture = (data: Uint8Array, suffix: string) => {
     // GLTFExporter bakes normal-map conventions with drawImage. A canvas-backed image
     // supports that path in browsers; typed arrays keep asset generation usable in Node.
