@@ -111,7 +111,7 @@ export function ArchitecturePanel() {
     () => catalogItems()
       .filter((x) => x.category === 'gpu-rack' && x.meta?.placeable !== false)
       .sort(comparePlatformsForDisplay),
-    [libraryVersion],
+    [libraryVersion, project.catalogExtensions],
   );
   const platform = findCatalogItem(platformId);
   const psum = platform ? platformSummary(platform, locale) : null;
@@ -127,7 +127,7 @@ export function ArchitecturePanel() {
     } catch {
       return null;
     }
-  }, [template, platform]);
+  }, [template, platform, libraryVersion, project.catalogExtensions]);
   const scaleUp = platform?.compute?.scaleUp;
   const referenceUnit = template?.referenceUnit && platform && template.referenceUnit.platformIds.includes(platform.id)
     ? template.referenceUnit

@@ -11,6 +11,7 @@ import {useReadOnly} from '../ui/Collab.tsx';
 export function HydraulicsPanel(){
  const project=useApp((s)=>s.project);
  const hallId=useApp((s)=>s.hallId);
+ const libraryVersion=useApp((s)=>s.libraryVersion);
  const update=useApp((s)=>s.update);
  const study=useHydraulics(),t=useT();
  const readOnly=useReadOnly();
@@ -18,7 +19,7 @@ export function HydraulicsPanel(){
  const [previous,setPrevious]=useState<{projectId:string;result:HydraulicResult}|null>(null);
  const settings={...DEFAULT_HYDRAULIC_SETTINGS,...project.cooling.hydraulics};
  const result=study.status==='done'&&study.source===project&&study.sourceHallId===hallId?study.result:null;
- const cdus=useMemo(()=>project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category==='cdu'),[project,hallId]);
+ const cdus=useMemo(()=>project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category==='cdu'),[project,hallId,libraryVersion]);
  const hallEquipmentIds=new Set(project.equipment.filter(e=>e.hallId===hallId).map(e=>e.id));
  const stoppedCdus=cdus.filter(c=>settings.offlineCduIds.includes(c.id));
  const closedRackCount=settings.closedRackIds.filter(id=>hallEquipmentIds.has(id)).length;

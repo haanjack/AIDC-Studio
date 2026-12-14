@@ -66,6 +66,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
   const project = useApp((s) => s.project);
   const hallId = useApp((s) => s.hallId);
   const analysis = useApp((s) => s.analysis);
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const update = useApp((s) => s.update);
   const overlays = useApp((s) => s.overlays);
   const setOverlays = useApp((s) => s.setOverlays);
@@ -125,7 +126,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
     } catch {
       return [];
     }
-  }, [project, compareSet, tab]);
+  }, [project, compareSet, tab, libraryVersion]);
 
   const cableRows = (na?.cablesByType ?? []).map((c) => {
     const ct = cableTypes().find((x) => x.id === c.cableTypeId);
@@ -688,6 +689,7 @@ function gpuRackOf(equipment: { catalogId: string }[]): CatalogItem | undefined 
 function CalibrationBox() {
   const t = useT();
   const project = useApp((s) => s.project);
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const update = useApp((s) => s.update);
   const so = project.network.scaleOut;
   const setSO = (patch: Partial<ScaleOutNetwork>) => update((d) => { Object.assign(d.network.scaleOut, patch); });
@@ -710,7 +712,7 @@ function CalibrationBox() {
     setRpn(null);
     setRanks(null);
   }
-  const rack = useMemo(() => gpuRackOf(project.equipment), [project.equipment]);
+  const rack = useMemo(() => gpuRackOf(project.equipment), [project.equipment, project.catalogExtensions, libraryVersion]);
   const c = rack?.compute;
   const spread = useMemo(() => parseCollectiveLog(spreadLog), [spreadLog]);
   const packed = useMemo(() => parseCollectiveLog(packedLog), [packedLog]);
@@ -813,6 +815,7 @@ function SensitivitySection() {
   const t = useT();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
+  const libraryVersion = useApp((s) => s.libraryVersion);
   const traffic = analysis?.network.traffic;
   const sens = useMemo(() => {
     try {
@@ -820,7 +823,7 @@ function SensitivitySection() {
     } catch {
       return undefined;
     }
-  }, [project]);
+  }, [project, libraryVersion]);
   const days = analysis?.workloads.find((w) => w.workloadId === traffic?.workloadId)?.timeToTrainDays;
   if (!sens || !traffic || !sens.points.length || !(sens.current.stepTimeS > 0)) return null;
   const pct = sens.spread * 100;

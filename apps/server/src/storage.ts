@@ -128,7 +128,7 @@ export class ProjectStore {
   async read(id: string): Promise<StoredProject | null> {
     try {
       const stored = parseStoredProject(await readFile(this.file(id), 'utf8'));
-      return { ...stored, project: upgradeProject(stored.project) };
+      return { ...stored, project: withCatalog(resolveCatalog(stored.project, this.library), () => upgradeProject(stored.project)) };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;

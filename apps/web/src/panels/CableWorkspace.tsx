@@ -14,7 +14,7 @@ import { useModal } from '../ui/useModal.ts';
 const PAGE_SIZE = 50;
 export function CableWorkspace() {
   const { t, num } = useI18n();
-  const project = useApp(s => s.project), analysis = useApp(s => s.analysis);
+  const project = useApp(s => s.project), analysis = useApp(s => s.analysis), libraryVersion = useApp(s => s.libraryVersion);
   const update = useApp(s => s.update);
   const focus = useCableFocus();
   const detailsId = useId();
@@ -49,7 +49,7 @@ export function CableWorkspace() {
     const types = new Map(cableTypes().map(c => [c.id, c.name]));
     const notes = new Map((project.network.cableEdits ?? []).map(e => [e.id, e.notes]));
     return { baseline, units, plan, active, summary, conflictCount, manualCount, disabledCount, activeLengthKm, types, notes };
-  }, [project, analysis]);
+  }, [project, analysis, libraryVersion]);
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!data) return [] as CablePlanRow[];
@@ -194,7 +194,7 @@ export function CableWorkspace() {
 }
 
 function CableEditor({initial,baseline,units,onClose}:{initial:CableEdit;baseline:ReturnType<typeof buildGeneratedCableSchedule>;units:ReturnType<typeof buildSwitchUnits>;onClose:()=>void}) {
-  const {t}=useI18n(), project=useApp(s=>s.project), update=useApp(s=>s.update);
+  const {t}=useI18n(), project=useApp(s=>s.project), libraryVersion=useApp(s=>s.libraryVersion), update=useApp(s=>s.update);
   const ref=useRef<HTMLFormElement>(null);useModal(ref,onClose);
   const [draft,setDraft]=useState(initial);
   const inventory=useMemo(()=>cablePortInventory(baseline,units),[baseline,units]);
@@ -216,7 +216,7 @@ function CableEditor({initial,baseline,units,onClose}:{initial:CableEdit;baselin
     const preview = resolveCablePlan(next, baseline, units).rows.filter(r => r.state === 'conflict');
     return [...new Set(preview.filter(r => r.editId === draft.id || r.problems.includes('port-occupied')).flatMap(r => r.problems))];
   }, [project, baseline, units, draft.id, draft.from, draft.to, draft.cableTypeId, draft.lengthM, draft.disabled]);
-  const allCableTypes = useMemo(() => cableTypes(), []);
+  const allCableTypes = useMemo(() => cableTypes(), [project.cableExtensions, libraryVersion]);
   const endpoint=(side:'from'|'to')=><fieldset><legend>{t(side==='from'?'network.sch.col.from':'network.sch.col.to')}</legend>
     <label>{t('cabling.rack')}<select value={draft[side].equipmentId} onChange={e=>setDraft({...draft,[side]:{equipmentId:e.target.value,port:''}})}>{equipmentWithPorts.map(e=><option key={e.id} value={e.id}>{hallNameById.get(e.hallId)} · {e.tag}</option>)}</select></label>
     <label>{t('cabling.port')}<input data-autofocus={side==='from'?'':undefined} list={`cable-${side}-ports`} value={draft[side].port} onChange={e=>setDraft({...draft,[side]:{...draft[side],port:e.target.value}})} /><datalist id={`cable-${side}-ports`}>{(portsByEquipment.get(draft[side].equipmentId)??[]).map(p=><option key={cableEndpointKey(p.endpoint)} value={p.endpoint.port} />)}</datalist></label></fieldset>;

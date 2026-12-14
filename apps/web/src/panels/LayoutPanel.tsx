@@ -331,7 +331,7 @@ export function LayoutPanel() {
     notify(t('layout.reg.toast', { name: item.name, template: tpl.name, slot: slotLabel(slot), layer: t(target === 'project' ? 'layout.reg.targetProject' : 'layout.reg.targetLibrary') }), 'ok');
   };
 
-  const sizing = useMemo(() => { try { return podSizing(form.template); } catch { return null; } }, [form.template]);
+  const sizing = useMemo(() => { try { return podSizing(form.template); } catch { return null; } }, [form.template, project.catalogExtensions, libraryVersion]);
   const setT = (patch: Partial<PodTemplate>) => setForm((f) => ({ ...f, template: { ...f.template, ...patch } }));
   const setContainment = (containment: PodTemplate['containment']) => setForm((f) => ({
     ...f,

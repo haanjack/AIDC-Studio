@@ -20,6 +20,7 @@ export function EnergyWorkspace(){
  const project=useApp((s)=>s.project);
  const analysis=useApp((s)=>s.analysis);
  const analysisPending=useApp((s)=>s.analysisPending);
+ const libraryVersion=useApp((s)=>s.libraryVersion);
  const update=useApp((s)=>s.update);
  const study=useEnergy(),{t,num}=useI18n(),[invalid,setInvalid]=useState('');
  const { settings, invalidStored } = useMemo(() => {
@@ -42,7 +43,7 @@ export function EnergyWorkspace(){
    });
   }
   return map;
- }, [project]);
+ }, [project, libraryVersion]);
  const skippedJobs=analysis?.workloads.filter(w=>!w.computeRackCatalogId||w.gpus<=0||w.memoryInfeasible||w.memoryOverBudget)??[];
  const wiringJobs=analysis?.workloads.filter(w=>w.gpus>0&&w.networkReadiness).length??0;
  const result=study.status==='done'&&study.source===project?study.result:null,sample=result?.samples[study.index];

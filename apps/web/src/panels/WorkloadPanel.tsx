@@ -1567,11 +1567,13 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
     notify(t('workload.cache.cleared'), 'info');
   };
 
+  const libraryVersion = useApp((s) => s.libraryVersion);
+  const catalogExtensions = useApp((s) => s.project.catalogExtensions);
   const accOptions = useMemo(() => {
     const racks = catalogItems().filter((i) => i.category === 'gpu-rack' && (i.compute?.gpus ?? 0) > 0).map((i) => ({ value: i.id, label: i.name }));
     const nodes = NODE_SPECS.filter((n) => n.gpu).map((n) => ({ value: n.id, label: n.name }));
     return [...racks, ...nodes];
-  }, []);
+  }, [libraryVersion, catalogExtensions]);
 
   const input: BenchmarkRow | UserMeasurement | undefined = mode === 'row'
     ? row

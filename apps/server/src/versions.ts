@@ -224,7 +224,8 @@ export async function readVersion(ctx: RouteContext, projectId: string, vid: str
   if (!isValidId(vid) || vid === 'index') return null;
   try {
     const snapshot = JSON.parse(await readFile(join(versionsDir(ctx, projectId), `${vid}.json`), 'utf8')) as Project;
-    return upgradeProject({ ...snapshot, id: projectId });
+    const candidate = { ...snapshot, id: projectId };
+    return withCatalog(resolveCatalog(candidate, ctx.library), () => upgradeProject(candidate));
   } catch {
     return null;
   }

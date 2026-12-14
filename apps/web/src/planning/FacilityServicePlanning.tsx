@@ -11,8 +11,8 @@ export function FacilityServicePlanning() {
   return <FacilityServicePlanningBody key={project.id}/>;
 }
 function FacilityServicePlanningBody() {
-  const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),update=useApp(s=>s.update),setSelection=useApp(s=>s.setSelection),t=useT();
-  const catalog=useMemo(()=>resolveCatalog(project),[project]),report=useMemo(()=>analysis?analyzeReadiness(project,analysis):null,[project,analysis]);
+  const project=useApp(s=>s.project),analysis=useApp(s=>s.analysis),libraryVersion=useApp(s=>s.libraryVersion),update=useApp(s=>s.update),setSelection=useApp(s=>s.setSelection),t=useT();
+  const catalog=useMemo(()=>resolveCatalog(project),[project,libraryVersion]),report=useMemo(()=>analysis?analyzeReadiness(project,analysis):null,[project,analysis]);
   const [name,setName]=useState(''),[service,setService]=useState<FacilityServiceGroup['service']>('liquid'),[redundancy,setRedundancy]=useState<FacilityServiceGroup['redundancy']>('n+1'),[rackIds,setRackIds]=useState<string[]>([]),[assetIds,setAssetIds]=useState<string[]>([]),[capacities,setCapacities]=useState<Record<string,number>>({}),[groupSource,setGroupSource]=useState('');
   const [editingId,setEditingId]=useState('');
   const [incidentAsset,setIncidentAsset]=useState(''),[start,setStart]=useState(project.planning?.asOf??project.schedule.projectStart),[end,setEnd]=useState(''),[reason,setReason]=useState(''),[source,setSource]=useState(''),[taskId,setTaskId]=useState(''),[error,setError]=useState('');
