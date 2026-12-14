@@ -1319,8 +1319,11 @@ export const useApp = create<AppState>((set, get) => ({
     if (!get().serverOnline) return;
     // edits saved while offline win over the server copy: push them first, then adopt what the server returns
     if (get().libraryDirty && cachedLib) {
+      const seq = ++librarySeq;
       try {
         const saved = await api.putCatalogLibrary({ items: cachedLib.items ?? [], cables: cachedLib.cables ?? [] }, get().project.id);
+        // A library saved while this push was in flight is the newer one: this answer is not adopted over it.
+        if (seq !== librarySeq) return;
         setLibraryCache(saved);
         safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
         safeLocal(() => localStorage.removeItem(LIBRARY_DIRTY_KEY), undefined);

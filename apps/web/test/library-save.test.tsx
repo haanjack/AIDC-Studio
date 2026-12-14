@@ -66,3 +66,30 @@ it('no request is made and nothing is saved while another holder has the project
   expect(put).not.toHaveBeenCalled();
   expect(savedHere()).toBe(false);
 });
+
+// Measured before this was seen to: the push of an offline edit to the server was slow; while it was in flight the user
+// saved the library as they had it now; the push's answer came back and put the offline edit's library in its place — in the
+// cache and in localStorage.
+it('a slow push of the offline edits does not overwrite a library saved after it started', async () => {
+  const offline = withItem();
+  (offline.items[offline.items.length - 1] as { id: string }).id = 'old-offline-item';
+  localStorage.setItem(CACHE_KEY, JSON.stringify(offline));
+  useApp.setState({ ...initial, uiLocale: 'en', serverOnline: true, libraryDirty: true });
+  const now = { items: [{ ...libraryCache.items[0], id: 'new-saved-item' }], cables: [] } as CatalogLibrary;
+  let letGo!: (lib: CatalogLibrary) => void;
+  const put = vi.spyOn(api, 'putCatalogLibrary')
+    .mockImplementationOnce(() => new Promise<CatalogLibrary>((resolve) => { letGo = resolve; }))
+    .mockResolvedValueOnce(now);
+  let loading!: Promise<void>;
+  await act(async () => { loading = useApp.getState().loadLibrary(); });
+  expect(put).toHaveBeenCalledTimes(1);                 // the push of the offline edit is in flight
+  let ok!: boolean;
+  await act(async () => { ok = await useApp.getState().saveLibrary(now); });
+  expect(ok).toBe(true);
+  expect(libraryCache.items.some((item) => item.id === 'new-saved-item')).toBe(true);
+  // the push's answer comes late
+  await act(async () => { letGo(offline); await loading; });
+  expect(libraryCache.items.some((item) => item.id === 'old-offline-item')).toBe(false);
+  expect(libraryCache.items.some((item) => item.id === 'new-saved-item')).toBe(true);
+  expect(localStorage.getItem(CACHE_KEY)).not.toContain('old-offline-item');
+});
