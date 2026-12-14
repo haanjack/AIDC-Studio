@@ -48,6 +48,13 @@ class FakeRenderer {
   localClippingEnabled = false;
   clippingPlanes: THREE.Plane[] = [];
   target: unknown = null;
+  /** three.js's canvas: its drawing buffer is what a resize reallocates. */
+  domElement = { width: 300, height: 150, style: {} as Record<string, string> };
+  pixelRatio = 1;
+  width = 300;
+  height = 150;
+  resizes: [number, number][] = [];
+  contextLosses = 0;
   compiled: THREE.Object3D[] = [];
   /** Every compile(): the scene, the camera, and the scene it is compiled against. */
   compiledWith: [THREE.Object3D, unknown, THREE.Scene | null | undefined][] = [];
@@ -58,6 +65,15 @@ class FakeRenderer {
   constructor(public gl: FakeGl) {}
   getContext() { return this.gl; }
   getRenderTarget() { return this.target; }
+  getPixelRatio() { return this.pixelRatio; }
+  setSize(width: number, height: number, updateStyle?: boolean) {
+    this.resizes.push([width, height]);
+    this.width = width; this.height = height;
+    this.domElement.width = Math.floor(width * this.pixelRatio); this.domElement.height = Math.floor(height * this.pixelRatio);
+    if (updateStyle !== false) { this.domElement.style.width = width + 'px'; this.domElement.style.height = height + 'px'; }
+  }
+  setPixelRatio(ratio: number) { this.pixelRatio = ratio; this.setSize(this.width, this.height, false); }
+  forceContextLoss() { this.contextLosses++; }
   setRenderTarget(target: unknown) { this.target = target; }
   compile(scene: THREE.Object3D, camera?: unknown, target?: THREE.Scene | null) {
     this.compiled.push(scene);
@@ -536,6 +552,81 @@ describe('the frame the gate lets through', () => {
     expect(renderer.info.resets).toBe(2);
     gate.submitted();
     expect(gate.framesDrawn).toBe(2);
+  });
+});
+
+describe('what reaches the GPU from outside the frames', () => {
+  const buffer = (r: FakeRenderer) => [r.domElement.width, r.domElement.height];
+  /** A view with nothing left to link, so that only the GPU's room decides a frame. */
+  const settled = () => { const r = rig(); r.gate.ready(null, r.scene, r.camera); return r; };
+
+  it('a resize that reallocates the drawing buffer waits for the GPU to have room; the last one asked for is made', () => {
+    const {gl, renderer, scene, camera, gate} = settled();
+    gate.submitted();                              // the GPU has a frame
+    renderer.setSize(800, 600);
+    renderer.setSize(1000, 700);
+    expect(buffer(renderer)).toEqual([300, 150]);  // not yet
+    expect(renderer.resizes).toEqual([]);
+    // its style is set at once: the canvas takes the place it is given while the drawing buffer waits
+    expect([renderer.domElement.style.width, renderer.domElement.style.height]).toEqual(['1000px', '700px']);
+    expect(gate.ready(null, scene, camera)).toBe(false);
+    expect(buffer(renderer)).toEqual([300, 150]);
+    gl.syncs[0].signalled = true;
+    expect(gate.ready(null, scene, camera)).toBe(true);
+    expect(buffer(renderer)).toEqual([1000, 700]);
+    expect(renderer.resizes).toEqual([[1000, 700]]);
+  });
+
+  it('a resize to the size the buffer already has is made as it comes', () => {
+    const {renderer, scene, camera, gate} = settled();
+    renderer.setSize(300, 150);
+    expect(renderer.resizes).toEqual([[300, 150]]);
+    expect(buffer(renderer)).toEqual([300, 150]);
+    expect(gate.ready(null, scene, camera)).toBe(true);
+  });
+
+  it('a new pixel ratio is a resize too: it waits, keeps the size that was waiting, and is made with the ratio', () => {
+    const {gl, renderer, scene, camera, gate} = settled();
+    gate.submitted();
+    renderer.setSize(1000, 700);
+    renderer.setPixelRatio(2);                      // three.js asks with the size it last applied: older than the one waiting
+    expect(buffer(renderer)).toEqual([300, 150]);
+    gl.syncs[0].signalled = true;
+    expect(gate.ready(null, scene, camera)).toBe(true);
+    expect(buffer(renderer)).toEqual([2000, 1400]);
+    expect(renderer.resizes).toEqual([[1000, 700]]);
+  });
+
+  it('a pixel ratio on its own reallocates the buffer, and waits as much', () => {
+    const {gl, renderer, scene, camera, gate} = settled();
+    gate.submitted();
+    renderer.setPixelRatio(2);
+    expect(buffer(renderer)).toEqual([300, 150]);
+    gl.syncs[0].signalled = true;
+    gate.ready(null, scene, camera);
+    expect(buffer(renderer)).toEqual([600, 300]);
+  });
+
+  it('losing the context — the view closing — waits for the GPU to be done with its frames', () => {
+    vi.useFakeTimers();
+    try {
+      const {gl, renderer, scene, camera, gate} = settled();
+      gate.submitted();
+      renderer.forceContextLoss();
+      vi.advanceTimersByTime(1000);
+      expect(renderer.contextLosses).toBe(0);        // the GPU still has the frame
+      gl.syncs[0].signalled = true;
+      vi.advanceTimersByTime(200);
+      expect(renderer.contextLosses).toBe(1);
+      vi.advanceTimersByTime(1000);
+      expect(renderer.contextLosses).toBe(1);        // once
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('losing the context with nothing with the GPU is at once', () => {
+    const {renderer, scene, camera} = settled();
+    renderer.forceContextLoss();
+    expect(renderer.contextLosses).toBe(1);
   });
 });
 

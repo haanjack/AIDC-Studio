@@ -347,6 +347,53 @@ function createSurvey() {
   };
 }
 
+/**
+ * Two calls reach the GPU from outside the frames: react-three-fiber resizes the view when the window, the panel or the
+ * resolution changes, and loses the context when the view closes. Both are answered by the GPU process in its turn, behind
+ * whatever it is doing — measured on a desktop GPU, a resize took 4.0 s behind the pipelines a new preset had it build, and
+ * the page stood still. Both are made when the GPU has room, by the next `ready` (the canvas's style at once, so that it
+ * takes the place it is given); the returned function makes what is waiting.
+ */
+function deferToGpu(renderer: THREE.WebGLRenderer, pacer: GpuPacer): () => void {
+  const canvas = renderer.domElement;
+  const setSize = renderer.setSize, setPixelRatio = renderer.setPixelRatio, forceContextLoss = renderer.forceContextLoss;
+  let resize: { width: number; height: number; updateStyle: boolean | undefined } | null = null;
+  /** Whether the call is three.js's own, from setPixelRatio: it carries the size three.js last applied, older than one waiting. */
+  let fromThree = false;
+  renderer.setSize = (width, height, updateStyle) => {
+    if (fromThree && resize) return;
+    const ratio = renderer.getPixelRatio();
+    // Nothing to reallocate: made as it comes.
+    if (canvas.width === Math.floor(width * ratio) && canvas.height === Math.floor(height * ratio)) return setSize.call(renderer, width, height, updateStyle);
+    resize = { width, height, updateStyle };
+    if (updateStyle !== false) {
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+    }
+  };
+  renderer.setPixelRatio = (ratio) => {
+    fromThree = true;
+    try {
+      setPixelRatio.call(renderer, ratio);
+    } finally {
+      fromThree = false;
+    }
+  };
+  renderer.forceContextLoss = () => {
+    const whenFree = (): void => {
+      if (pacer.idle()) forceContextLoss.call(renderer);
+      else setTimeout(whenFree, 100);
+    };
+    whenFree();
+  };
+  return () => {
+    if (!resize) return;
+    const waiting = resize;
+    resize = null;
+    setSize.call(renderer, waiting.width, waiting.height, waiting.updateStyle);
+  };
+}
+
 /** The side a shadow caster is drawn with in the shadow-map pass: the side its material is not (three.js's own table). */
 const SHADOW_SIDE: Record<number, number> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
 
@@ -492,6 +539,7 @@ export function createProgramGate(renderer: THREE.WebGLRenderer): ProgramGate {
   if (!pacer) { pacer = new GpuPacer(renderer.getContext() as GL); pacers.set(renderer, pacer); }
   const survey = createSurvey();
   const shadows = createShadowLinker(renderer);
+  const resizeWhenFree = deferToGpu(renderer, pacer);
   /** Object codes whose programs are linked, for `knownState`. */
   const known = new Set<number>();
   const owed: (() => void)[] = [];
@@ -515,6 +563,7 @@ export function createProgramGate(renderer: THREE.WebGLRenderer): ProgramGate {
         held = 'gpu';
         return false;
       }
+      resizeWhenFree();                              // now that the GPU has room, a resize is not waited for
       if (links.waiting) {
         if (!links.done()) {
           held = 'links';
