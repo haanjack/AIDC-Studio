@@ -328,7 +328,7 @@ export async function registerVersionRoutes(app: FastifyInstance, ctx: RouteCont
         updatedAt: nextProjectRevision(current.updatedAt),
       };
       const imageErrors = projectCatalogImageErrors(project);
-      if (imageErrors.length) return reply.code(400).send({ code: 'invalid-image', error: 'Invalid catalog image in project file', details: imageErrors });
+      if (imageErrors.length) return reply.code(400).send({ code: 'invalid-image', error: 'Invalid catalog extension in project file', details: imageErrors });
       const analysis = ctx.analyze(project);
       if (!analysis.ok) return reply.code(422).send({ code: 'invalid-import', error: analysis.message });
       const preRestore = await recordVersion(ctx, current, { kind: 'pre-restore', savedBy: userFromHeader(req.headers['x-aidc-user']), note: 'Before restoring a project file' });

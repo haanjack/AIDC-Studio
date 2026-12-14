@@ -99,7 +99,7 @@ function checkProjectFile(body: unknown, analyze?: RouteContext['analyze']) {
   const checked = validateProjectFile(body);
   if ('field' in checked) return { status: 400, body: { code: 'invalid-import', error: 'Invalid AIDC project file', field: checked.field } };
   const imageErrors = projectCatalogImageErrors(checked.project);
-  if (imageErrors.length) return { status: 400, body: { code: 'invalid-image', error: 'invalid catalog extension image', details: imageErrors } };
+  if (imageErrors.length) return { status: 400, body: { code: 'invalid-image', error: 'invalid catalog extension', details: imageErrors } };
   const result = analyze?.(checked.project);
   if (result && !result.ok) return { status: 422, body: { code: 'invalid-import', error: result.message } };
   return { project: checked.project };
@@ -479,7 +479,7 @@ export async function registerProjectRoutes(app: FastifyInstance, ctx: RouteCont
         name = cleanProjectName(name);
       }
       const imageErrors = importing ? [] : projectCatalogImageErrors(body);
-      if (imageErrors.length) return reply.code(400).send({ error: 'invalid catalog extension image', details: imageErrors });
+      if (imageErrors.length) return reply.code(400).send({ error: 'invalid catalog extension', details: imageErrors });
       const updatedAt = nextProjectRevision(previous?.updatedAt);
       const saved: Project = { ...body, id, name, createdAt: previous?.createdAt ?? body.createdAt ?? updatedAt, updatedAt };
       // A reset to the template replaces the whole design with one save. What it replaces is kept as a version of its own:

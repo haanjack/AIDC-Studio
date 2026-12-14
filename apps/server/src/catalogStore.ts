@@ -103,30 +103,57 @@ export function catalogImageErrors(image: unknown, path = 'image'): string[] {
 const MAX_LIBRARY_ITEMS = 2000;
 const MAX_LIBRARY_CABLES = 500;
 
-/** Image and critical numeric-field errors of `project.catalogExtensions[]` on project save/compute paths. */
-export function projectCatalogImageErrors(project: { catalogExtensions?: unknown }): string[] {
-  const ext = project.catalogExtensions;
+/**
+ * What a project may carry as catalog extensions, on the paths that take a project in: save, restore, import, analysis.
+ *
+ * An extension takes the place of the catalog item with the same id, whole. Measured before this was looked at: a project
+ * saved with `{ id: 'nvidia-gb300-nvl72' }` among its extensions — no category, no dims — took the built-in rack's place;
+ * its summary and its analysis answered 500, and the project list left the project out.
+ *
+ * What is required is what analysis reads of every item — its id, category, name and dims — and, for a field that is there,
+ * that it is well formed. Older files carry no more of an item than those four, and are not refused for what they never had.
+ * Cable extensions likewise: id, kind and name, and what is there well formed.
+ */
+export function projectCatalogImageErrors(project: { catalogExtensions?: unknown; cableExtensions?: unknown }): string[] {
+  return [
+    ...extensionErrors(project.catalogExtensions, 'catalogExtensions', catalogItemErrors, MAX_LIBRARY_ITEMS),
+    ...extensionErrors(project.cableExtensions, 'cableExtensions', cableTypeErrors, MAX_LIBRARY_CABLES),
+  ];
+}
+
+/** Of each kind, the fields analysis reads of every entry. */
+const READ_OF_EVERY: Record<'catalogExtensions' | 'cableExtensions', readonly string[]> = {
+  catalogExtensions: ['id', 'category', 'name', 'dims'],
+  cableExtensions: ['id', 'kind', 'name'],
+};
+
+function extensionErrors(
+  ext: unknown,
+  field: 'catalogExtensions' | 'cableExtensions',
+  check: (entry: unknown, path: string) => string[],
+  limit: number,
+): string[] {
   if (ext == null) return [];
-  if (!Array.isArray(ext)) return ['catalogExtensions: must be an array'];
-  if (ext.length > MAX_LIBRARY_ITEMS) return [`catalogExtensions: at most ${MAX_LIBRARY_ITEMS} items allowed`];
+  if (!Array.isArray(ext)) return [`${field}: must be an array`];
+  if (ext.length > limit) return [`${field}: at most ${limit} entries allowed`];
   const errs: string[] = [];
+  const seen = new Set<unknown>();
   ext.forEach((raw, i) => {
     if (!raw || typeof raw !== 'object') {
-      errs.push(`catalogExtensions[${i}]: not an object`);
+      errs.push(`${field}[${i}]: not an object`);
       return;
     }
-    const it = raw as Partial<CatalogItem>;
-    if (it.image != null) errs.push(...catalogImageErrors(it.image, `catalogExtensions[${i}].image`));
-    if (it.compute && typeof it.compute === 'object') {
-      const x = it.compute;
-      if (x.gpus != null && (!isNum(x.gpus) || x.gpus < 0 || x.gpus > 10_000)) errs.push(`catalogExtensions[${i}].compute.gpus: expected 0..10000`);
-      if (x.nodesPerRack != null && (!isNum(x.nodesPerRack) || x.nodesPerRack < 1 || x.nodesPerRack > 1024)) errs.push(`catalogExtensions[${i}].compute.nodesPerRack: expected 1..1024`);
-      if (x.scaleOutPortGbps != null && (!isNum(x.scaleOutPortGbps) || x.scaleOutPortGbps < 0 || x.scaleOutPortGbps > 100_000)) errs.push(`catalogExtensions[${i}].compute.scaleOutPortGbps: expected 0..100000`);
+    const path = `${field}[${i}]`;
+    for (const error of check(raw, path)) {
+      // "<path>.<field>…: what is wrong" → the entry's own field it is about
+      const about = error.slice(path.length + 1, error.indexOf(':', path.length)).split('.')[0];
+      const there = Object.hasOwn(raw, about) && (raw as Record<string, unknown>)[about] != null;
+      if (READ_OF_EVERY[field].includes(about) || there) errs.push(error);
     }
-    if (it.switch && typeof it.switch === 'object') {
-      const s = it.switch;
-      if (s.ports != null && (!isNum(s.ports) || s.ports <= 0 || s.ports > 10_000)) errs.push(`catalogExtensions[${i}].switch.ports: expected 1..10000`);
-      if (s.portGbps != null && (!isNum(s.portGbps) || s.portGbps <= 0 || s.portGbps > 100_000)) errs.push(`catalogExtensions[${i}].switch.portGbps: expected 1..100000`);
+    const { id } = raw as { id?: unknown };
+    if (typeof id === 'string') {
+      if (seen.has(id)) errs.push(`${path}.id: ${id} twice`);
+      seen.add(id);
     }
   });
   return errs;
