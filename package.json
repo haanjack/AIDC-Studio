@@ -25,6 +25,7 @@
     "quality:assets": "node tools/quality/asset-review.mjs",
     "quality:workspace": "node --import tsx tools/quality/workspace-review.mjs",
     "quality:flow": "node --import tsx tools/quality/flow-review.mjs",
+    "quality:viewer-stall": "node --import tsx tools/quality/viewer-stall-review.mjs",
     "quality:experiments": "node --import tsx tools/quality/experiments-review.mjs",
     "thermal:replay": "node --import tsx tools/quality/thermal-replay.mjs",
     "quality:handoff": "node --import tsx tools/quality/handoff-review.mjs",

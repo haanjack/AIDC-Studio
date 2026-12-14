@@ -25,6 +25,10 @@ export const viewerStatus = {
   flowCount: 0,
   flowElapsed: 0,
   hoverChanges: 0,
+  /** Why the last frame held was held (see programGate.ts): 'gpu' | 'links' | null, and how many frames each held. */
+  hold: null as 'gpu' | 'links' | null,
+  holds: { gpu: 0, links: 0 },
+  gpuFrameMs: 0,
 };
 
 declare global {

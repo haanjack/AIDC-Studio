@@ -4,7 +4,7 @@ import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
 import {RackCableDrops,type RackCableSummary} from './RackCableDrops.tsx';
 import {RackPortHardware} from './RackPortHardware.tsx';
 import { cableJacket, cableViewRuns, cableViewRows, rackCableGroups, resolveCatalog, type CablePlanRow, type CableRun } from '@aidc/core';
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import * as THREE from 'three';
 import { Canvas, events as createPointerEvents, useFrame, useThree, type GLProps } from '@react-three/fiber';
@@ -45,6 +45,7 @@ import { CutPlane3D } from '../view2d/CutPlane3D.tsx';
 import { FrameGate3D, useGesture2D } from '../view2d/FrameGate3D.tsx';
 import { graphicsDpr, useGraphics } from '../app/graphics.ts';
 import {PreviewIdleGate,usePreviewActivity,type PreviewPauseReason} from './PreviewActivity.tsx';
+import {linkBefore, programGate} from './programGate.ts';
 
 // Canvas creation is asynchronous. A workspace can close before its event source mounts.
 function viewerPointerEvents(store: Parameters<typeof createPointerEvents>[0]) {
@@ -174,6 +175,8 @@ function SceneSetup({ items, shadowKey, contextLost, restoreNonce, onContextLost
   const scene = useThree((s) => s.scene);
   const shadowFrames = useRef(240);
   const healthyFrames = useRef(0);
+  const errorCheckDue = useRef(false);
+  const gate = useMemo(() => programGate(gl), [gl]);
   const healthyNotified = useRef(false);
   const graphics = useGraphics(s => s.options);
   useEffect(() => {
@@ -203,15 +206,30 @@ function SceneSetup({ items, shadowKey, contextLost, restoreNonce, onContextLost
       viewerStatus.suspended=false;viewerStatus.suspendReason='';
     };
   }, [gl, onContextLost, onContextRestored]);
-  useEffect(() => {
+  // Before the first frame, so that the scene's programs are made for the environment they will be drawn with.
+  useLayoutEffect(() => {
     if (contextLost) return;
     const ctx = gl.getContext();
     if (!ctx || ctx.isContextLost()) return;
+    // A restored context has none of its programs: what was linked is not any more.
+    programGate(gl).reset();
     const pmrem = new THREE.PMREMGenerator(gl);
     const room = new RoomEnvironment();
-    const target = pmrem.fromScene(room, 0.04);
-    const env = target.texture;
-    scene.environment = env;
+    // The environment filter has programs of its own — with the shaders new to the machine, about a second of the first
+    // opening on a desktop GPU. They are linked first, in one go with the scene's and the passes': the filter is run once
+    // drawing nothing, and its target stands in for the real one while the GPU links. A program asks for a filtered
+    // environment, not for one in particular, so the ones linked against the stand-in are the ones the real one needs.
+    const filter = () => { const made = pmrem.fromScene(room, 0.04); scene.environment = made.texture; return made; };
+    let standIn: THREE.WebGLRenderTarget | null = null;
+    let target: THREE.WebGLRenderTarget | null = null;
+    let alive = true;
+    linkBefore(gl, () => { standIn = filter(); }, () => {
+      // The view may have closed while the GPU was linking.
+      if (!alive) return;
+      target = filter();
+      standIn?.dispose();
+      standIn = null;
+    });
     scene.environmentIntensity = 0.55;
     scene.background = new THREE.Color('#0a0d11');
     gl.toneMapping = THREE.NoToneMapping;
@@ -226,7 +244,9 @@ function SceneSetup({ items, shadowKey, contextLost, restoreNonce, onContextLost
       /* ignore */
     }
     return () => {
-      target.dispose();
+      alive = false;
+      target?.dispose();
+      standIn?.dispose();
       room.dispose();
       pmrem.dispose();
       scene.environment = null;
@@ -236,33 +256,44 @@ function SceneSetup({ items, shadowKey, contextLost, restoreNonce, onContextLost
     gl.shadowMap.needsUpdate = true;
     shadowFrames.current = Math.max(shadowFrames.current, 90);
   }, [gl, items, graphics, shadowKey]);
+  // Counted per frame drawn (the gate's framesDrawn; the draw itself is at priority 1), not per animation frame: with a GPU
+  // that is behind, animation frames go by in which nothing is drawn, and those are not frames of the view.
+  const counted = useRef(gate.framesDrawn);
+  const drawnAt = useRef(0);
   useFrame((state, dt) => {
-    if (state.gl.getContext().isContextLost()) return;
+    const ctx = state.gl.getContext();
+    if (ctx.isContextLost()) return;
+    const drawn = gate.framesDrawn;
+    if (drawn === counted.current) return;
+    counted.current = drawn;
     if (!healthyNotified.current && ++healthyFrames.current >= 30) {
       healthyNotified.current = true;
       onHealthy();
     }
-    state.gl.info.reset();
+    // For the next frame drawn: every 15th of the first 90, and whenever a model is still loading.
     if (shadowFrames.current > 0 && (shadowFrames.current-- % 15 === 0 || viewerStatus.glbPending > 0)) state.gl.shadowMap.needsUpdate = true;
     viewerStatus.frames++;
-    perf.t += dt;
+    const now = performance.now();
+    perf.t += drawnAt.current ? (now - drawnAt.current) / 1000 : dt;
+    drawnAt.current = now;
     perf.n++;
     if (perf.t >= 1) {
       viewerStatus.fps = Math.round((perf.n / perf.t) * 10) / 10;
       perf.t = 0;
       perf.n = 0;
     }
-  }, -1);
-  useFrame((state) => {
-    const ctx = state.gl.getContext();
-    if (ctx.isContextLost()) return;
     viewerStatus.drawCalls = state.gl.info.render.calls;
     viewerStatus.triangles = state.gl.info.render.triangles;
-    if (viewerStatus.frames % 120 === 30) {
-      const err = ctx.getError();
-      if (err && !viewerStatus.glError) viewerStatus.glError = err;
-    }
+    if (viewerStatus.frames % 120 === 30) errorCheckDue.current = true;
   }, 2);
+  useFrame(() => {
+    if (!errorCheckDue.current || !gate.gpuIdle()) return;
+    // getError() is answered once the GPU has done everything it was given. It is asked for only when there is nothing:
+    // behind a frame that takes seconds (software rendering), it held the page for that long.
+    errorCheckDue.current = false;
+    const err = gl.getContext().getError();
+    if (err && !viewerStatus.glError) viewerStatus.glError = err;
+  }, -1);
   return null;
 }
 const perf = { t: 0, n: 0 };

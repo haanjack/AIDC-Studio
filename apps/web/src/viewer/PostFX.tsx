@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { viewerStatus } from './status.ts';
+import { programGate } from './programGate.ts';
 
 /**
  * Replaces NaN / Inf / negative colours with black. Some GL backends (e.g. ANGLE-OpenGL on Mesa radeonsi)
@@ -38,6 +39,10 @@ export interface PostFXProps {
  * If the composited frame reads back black (seen with N8AO on ANGLE-OpenGL / Mesa radeonsi) the viewer
  * steps down: without AO, then plain rendering.
  * Rendered at useFrame priority 1 (replaces R3F's default render).
+ *
+ * A frame that would be the first to use a program — this chain made new by a preset switched, an overlay opened, the view
+ * opened — does not draw until the GPU has linked the programs (see programGate.ts): drawn at once, it would wait for each
+ * link in turn and freeze the page.
  */
 export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed = false, onBlackFrame }: PostFXProps) {
   const gl = useThree((s) => s.gl);
@@ -45,6 +50,7 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
+  const gate = useMemo(() => programGate(gl), [gl]);
 
   const composer = useMemo(() => {
     const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
@@ -116,7 +122,15 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
       probe.current = null;
       return;
     }
+    if (!gate.ready(composer, scene, camera)) {
+      viewerStatus.hold = gate.held;
+      if (gate.held) viewerStatus.holds[gate.held]++;
+      return;
+    }
+    viewerStatus.hold = null;
+    viewerStatus.gpuFrameMs = Math.round(gate.gpuLatency);
     composer.render(delta);
+    gate.submitted();
     if (ctx.isContextLost()) {
       probe.current = null;
       return;
@@ -176,6 +190,7 @@ export function PostFX({ ao = true, nanGuard = true, aoHalfRes = true, detailed 
 /** Fallback renderer without post-processing (renderer-side ACES tone mapping). */
 export function PlainRender() {
   const gl = useThree((s) => s.gl);
+  const gate = useMemo(() => programGate(gl), [gl]);
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     viewerStatus.postfx = false;
@@ -187,8 +202,10 @@ export function PlainRender() {
   useFrame(({ gl: r, scene, camera }) => {
     const ctx = r.getContext();
     if (!ctx || ctx.isContextLost()) return;
+    if (!gate.ready(null, scene, camera)) return;   // see PostFX: the programs are linked before the first frame that uses them
     r.setRenderTarget(null);
     r.render(scene, camera);
+    gate.submitted();
   }, 1);
   return null;
 }
