@@ -93,3 +93,23 @@ it('a slow push of the offline edits does not overwrite a library saved after it
   expect(libraryCache.items.some((item) => item.id === 'new-saved-item')).toBe(true);
   expect(localStorage.getItem(CACHE_KEY)).not.toContain('old-offline-item');
 });
+
+it('a slow load started earlier does not overwrite a library pushed from offline edits after it', async () => {
+  const stale = { items: [{ ...libraryCache.items[0], id: 'stale-server-item' }], cables: [] } as CatalogLibrary;
+  const offline = { items: [{ ...libraryCache.items[0], id: 'pushed-offline-item' }], cables: [] } as CatalogLibrary;
+  useApp.setState({ ...initial, uiLocale: 'en', serverOnline: true, libraryDirty: false });
+  let resolveGet!: (lib: CatalogLibrary) => void;
+  vi.spyOn(api, 'getCatalogLibrary').mockImplementationOnce(() => new Promise<CatalogLibrary>((r) => { resolveGet = r; }));
+  vi.spyOn(api, 'putCatalogLibrary').mockResolvedValueOnce(offline);
+  let earlyLoad!: Promise<void>;
+  await act(async () => { earlyLoad = useApp.getState().loadLibrary(); });
+  // while that load is in flight, an offline-dirty push runs and succeeds
+  localStorage.setItem(CACHE_KEY, JSON.stringify(offline));
+  useApp.setState({ libraryDirty: true });
+  await act(async () => { await useApp.getState().loadLibrary(); });
+  expect(libraryCache.items.some((item) => item.id === 'pushed-offline-item')).toBe(true);
+  // the earlier load now arrives late — must not overwrite the pushed library
+  await act(async () => { resolveGet(stale); await earlyLoad; });
+  expect(libraryCache.items.some((item) => item.id === 'stale-server-item')).toBe(false);
+  expect(libraryCache.items.some((item) => item.id === 'pushed-offline-item')).toBe(true);
+});
