@@ -6,6 +6,7 @@ import { delimiter, join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { inspectSceneGlb, nativeFieldContext, verifyNativeField, NATIVE_SCENE_MAX_BYTES, type NativeViewSession } from '@aidc/core';
 import { REPO_ROOT } from './paths.ts';
+import { isLocalRequest } from './localRequest.ts';
 
 /** Server-owned executable/configuration. None of these paths or arguments come from HTTP. */
 export interface NativeViewOptions {
@@ -18,9 +19,7 @@ export interface NativeViewOptions {
 
 function localHost(value: string) { return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(value.toLowerCase()); }
 function localRequest(req: FastifyRequest) {
-  const h = req.headers;
-  if (h.forwarded || h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-forwarded-proto']) return false;
-  if (!['127.0.0.1', '::1'].includes(req.ip.replace(/^::ffff:/, ''))) return false;
+  if (!isLocalRequest(req)) return false;
   try {
     if (!localHost(new URL(`http://${req.headers.host}`).hostname)) return false;
     return !req.headers.origin || localHost(new URL(req.headers.origin).hostname);

@@ -1,5 +1,6 @@
 import { buildServer } from './app.ts';
 import { openUi } from './open-app.ts';
+import { isLoopbackAddress, parseProxyTrust } from './localRequest.ts';
 import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({
@@ -18,7 +19,9 @@ if (values.help) {
   sh start.sh [--remote] [--host <IP>] [--port <PORT>]  packaged server
 
 Defaults: HOST=127.0.0.1, PORT=8787. CLI options override environment variables.
-Remote access URL: http://<server-IP>:<port> (not http://0.0.0.0).`);
+Remote access URL: http://<server-IP>:<port> (not http://0.0.0.0).
+Behind a reverse proxy: AIDC_TRUST_PROXY=<proxy addresses | loopback>, so that local-only operations stay local.
+  The proxy must send X-Forwarded-For (nginx: proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;).`);
   process.exit(0);
 }
 const port = Number(values.port ?? process.env.PORT ?? 8787);
@@ -40,6 +43,15 @@ try {
   console.error(`Port ${port} is already in use${await isAidcStudio(local, port) ? ' — an AIDC Studio server is already running there' : ''}.\n` +
     `Open http://localhost:${port} in the browser, or start this server on another port: --port <PORT> (or set PORT).`);
   process.exit(1);
+}
+
+// What the local-only gates (the folder browser, the storage and AI settings, native rendering) take for the server's own
+// browser. Said once, here, where the person who started the server reads it.
+const trust = parseProxyTrust();
+if (trust.loopback || trust.addresses.size || trust.ranges.length) {
+  app.log.info(`reverse proxies trusted (AIDC_TRUST_PROXY=${process.env.AIDC_TRUST_PROXY}): what they forward is this computer's own only for a client they name in X-Forwarded-For as loopback — they must send it`);
+} else if (host === '0.0.0.0' || host === '::' || !isLoopbackAddress(host)) {
+  app.log.info('a reverse proxy forwards to this server? set AIDC_TRUST_PROXY: without it, every caller it forwards on this host passes as this computer\'s own browser (folder browsing, storage and AI settings, native rendering)');
 }
 
 /** Whether what listens at `host:port` is an AIDC Studio server (its health route names it); false when nothing answers in time. */

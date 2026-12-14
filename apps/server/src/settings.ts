@@ -25,14 +25,7 @@ import { DEFAULT_DATA_DIR, readDataDirOverride } from './paths.ts';
 import type { RouteContext } from './app.ts';
 import { writeFileAtomically } from './storage.ts';
 import { acquireMutex } from './versions.ts';
-
-/** used by the storage dialog's folder browser: one directory level, names only (never file names). */
-function isLoopbackClient(req: { ip?: string; headers?: Record<string, string | string[] | undefined> }): boolean {
-  const h = req.headers;
-  if (h && (h.forwarded || h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-forwarded-proto'])) return false;
-  const ip = String(req.ip ?? '').replace(/^::ffff:/, '').replace(/^::1$/, '127.0.0.1');
-  return ip === '127.0.0.1' || ip === '[::1]';
-}
+import { isLocalRequest } from './localRequest.ts';
 
 export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
   const overrideFile = ctx.dataDirOverrideFile;
@@ -40,7 +33,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
   // folder browser for the storage dialog: directory names one level at a time, starting at the user's
   // home folder. Same write gate as PUT — a remote client must not be able to read the server's disk layout.
   app.get<{ Querystring: { path?: string } }>('/api/settings/browse', async (req, reply) => {
-    if (!isLoopbackClient(req) && !process.env.AIDC_SHARED_SECRET) {
+    if (!isLocalRequest(req) && !process.env.AIDC_SHARED_SECRET) {
       return reply.code(403).send({ error: 'folder browsing is loopback-only: set AIDC_SHARED_SECRET on the server to allow it remotely' });
     }
     const asked = typeof req.query.path === 'string' && req.query.path.trim() ? req.query.path.trim() : homedir();
@@ -87,7 +80,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, ctx: RouteCon
 
   app.put('/api/settings/data-dir', { bodyLimit: 8 * 1024 }, async (req, reply: FastifyReply) => {
     // same write gate as the LLM settings: loopback client or the LAN shared secret — never a plain remote client
-    if (!isLoopbackClient(req) && !process.env.AIDC_SHARED_SECRET) {
+    if (!isLocalRequest(req) && !process.env.AIDC_SHARED_SECRET) {
       return reply.code(403).send({ error: 'Storage settings are read-only from the LAN: set AIDC_SHARED_SECRET on the server to allow changing them remotely' });
     }
     const body = (req.body ?? {}) as Record<string, unknown>;

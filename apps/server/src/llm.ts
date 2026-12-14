@@ -11,6 +11,7 @@ import type { RouteContext } from './app.ts';
 import { endpointLocality, isBlockedHost, isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
 import { acquireMutex } from './versions.ts';
 import { routedPath } from './locks.ts';
+import { isLocalRequest, peerAddress } from './localRequest.ts';
 
 export { endpointLocality, llmConfigFromEnv } from './llmSettings.ts';
 
@@ -27,9 +28,9 @@ export function registerLlmAccess(app: FastifyInstance) {
     const path = routedPath(req);
     if (path !== '/api/chat' && !path.startsWith('/api/llm/')) return;
     const host = req.headers.host;
-    const hasProxy = !!(req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']);
-    const loopbackIp = isLoopbackHost(req.ip);
-    const loopbackClient = loopbackIp && (sharedSecretConfigured || !hasProxy);
+    const loopbackIp = isLoopbackHost(peerAddress(req));
+    // the server's own browser — or a client a trusted proxy names as that (AIDC_TRUST_PROXY); a shared secret admits the rest
+    const loopbackClient = isLocalRequest(req);
     const tlsProxy = sharedSecretConfigured && loopbackIp && req.headers['x-forwarded-proto'] === 'https';
     const self = `${tlsProxy ? 'https' : req.protocol}://${host ?? ''}`;
     if (!host || /[/?#@\s\\]/.test(host) || !URL.canParse(self)) return reply.code(403).send({ error: 'Invalid AI request host' });

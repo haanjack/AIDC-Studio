@@ -39,6 +39,7 @@ import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
 import { registerSettingsRoutes } from './settings.ts';
 import { acquireMutex, parseIfMatch, registerVersionRoutes } from './versions.ts';
 import { headerString, redactUrl, registerLockRoutes, routedPath } from './locks.ts';
+import { isLocalRequest, parseProxyTrust, peerAddress } from './localRequest.ts';
 // v2-2 project management: list · create (templates / copy) · recoverable delete (trash) · restore · rename rule
 import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts';
 import { createLatestReleaseLookup } from './releaseInfo.ts';
@@ -128,6 +129,8 @@ function sendZip(reply: FastifyReply, zip: { buffer: Buffer; filename: string })
 }
 
 export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInstance> {
+  // read once here, so that a value that cannot be read stops the server before it listens
+  parseProxyTrust();
   const cfg = {
     dataDir: opts.dataDir ?? DEFAULTS.dataDir,
     webDist: opts.webDist ?? DEFAULTS.webDist,
@@ -144,8 +147,9 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     if (!path.startsWith('/api/') || path === '/api/chat' || path.startsWith('/api/llm/')) return;
     const host = req.headers.host;
     const sharedSecretConfigured = !!process.env.AIDC_SHARED_SECRET;
-    const loopbackClient = isLoopbackHost(req.ip);
-    const tlsProxy = sharedSecretConfigured && loopbackClient && req.headers['x-forwarded-proto'] === 'https';
+    // the server's own browser, or a client a trusted proxy names as that (AIDC_TRUST_PROXY): the one whose Host is held to this computer
+    const loopbackClient = isLocalRequest(req);
+    const tlsProxy = sharedSecretConfigured && isLoopbackHost(peerAddress(req)) && req.headers['x-forwarded-proto'] === 'https';
     const self = `${tlsProxy ? 'https' : req.protocol}://${host ?? ''}`;
     if (!host || /[/?#@\s\\]/.test(host) || !URL.canParse(self)) return reply.code(403).send({ error: 'Invalid request host' });
     const authority = new URL(self);

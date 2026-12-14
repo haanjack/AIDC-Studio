@@ -74,3 +74,20 @@ remote 명령은 서버의 네트워크 접속을 허용합니다. 인터넷에�
 기존의 공유 암호 기능은 `AIDC_SHARED_SECRET` 환경변수로 설정할 수 있습니다. 여러 사람이 같은 서버에 접속하면 서버에 저장된 프로젝트를 함께 사용합니다.
 
 다른 컴퓨터나 컨테이너 네트워크를 통해 AI 연결을 사용하려면 공유 암호를 설정하세요. 같은 서버에서 HTTPS 리버스 프록시를 운영한다면 프록시가 원래 `Host`와 `X-Forwarded-Proto: https`를 전달하도록 설정하세요.
+
+### 리버스 프록시 뒤의 로컬 전용 기능
+
+폴더 탐색, 저장소 설정, AI 설정, 네이티브 렌더링은 서버 컴퓨터의 브라우저에서만 열리도록 되어 있습니다. 같은 컴퓨터의 리버스 프록시가 전달하는 요청은 모두 `127.0.0.1`에서 옵니다. nginx의 기본 설정은 그대로 둡니다(`Host`를 업스트림 주소로, `X-Forwarded-*` 없음). 그러면 서버는 프록시 뒤의 모든 호출자를 서버 컴퓨터의 브라우저로 보고, 로컬 전용 기능이 네트워크에 열립니다. 요청만으로는 구별할 수 없으므로 프록시를 서버에 알리세요.
+
+```sh
+AIDC_TRUST_PROXY=loopback sh start.sh --remote          # 같은 컴퓨터의 프록시
+AIDC_TRUST_PROXY=10.0.0.0/8,192.168.1.5 sh start.sh --remote   # 다른 컴퓨터의 프록시: 주소 또는 IPv4 대역
+```
+
+신뢰된 프록시가 전달한 요청의 클라이언트는 `X-Forwarded-For`(또는 `Forwarded`)의 **마지막** 주소로 정합니다 — 프록시가 덧붙인 실제 피어입니다. 프록시가 클라이언트를 밝히지 않은 요청은 다른 사람의 요청으로 봅니다. 로컬 전용 기능을 프록시를 통해 쓰려면 프록시가 `X-Forwarded-For`를 보내야 하며, 같은 컴퓨터의 프록시를 신뢰하면 포트에 직접 연결한 브라우저는 더 이상 로컬로 보지 않습니다.
+
+```nginx
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
