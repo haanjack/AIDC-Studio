@@ -40,6 +40,7 @@ import {
   type ThermalWorkerResponse,
 } from '@aidc/thermal';
 import { isDesignOf, libraryCache, useApp } from '../store/appStore.ts';
+import { comparisonOutlived } from './thermalComparisonState.ts';
 import { catalogOptions } from '../app/derived.ts';
 import { fmtNum, fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
@@ -766,8 +767,8 @@ function disposeCmpWorker(reason = 'cancelled') {
 }
 
 useApp.subscribe((state, prev) => {
-  // a record the app stores back into the project (a CFD snapshot, the document language) does not cancel a running comparison
-  if (!isDesignOf(state.project, prev.project) || state.libraryVersion !== prev.libraryVersion) {
+  // what outlives a comparison, and what does not: thermalComparisonState.ts
+  if (comparisonOutlived(state, prev)) {
     cmpRunGen++;
     disposeCmpWorker('cancelled');
     if (cmpState.status !== 'idle' || cmpState.current || cmpState.alternative || cmpState.unavailable || cmpState.error) {
