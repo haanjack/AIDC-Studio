@@ -82,6 +82,13 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     if (space === 'elevation' && elevation && elevation !== v.elevation) v.set({ elevation });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [space, elevation]);
+  // a hall that has cuts has one active — the last, as after a cut is removed. With none (a reload opens the project on a hall
+  // other than the one whose cut was active, as does opening a project), Section said there was no section, over a hall of
+  // sections, and its "All row sections" made them all a second time
+  useEffect(() => {
+    if (!activeCut && hallCuts.length) v.set({ activeCutId: hallCuts[hallCuts.length - 1].id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCut, hallCuts]);
 
   const req = useMemo<Omit<BuildRequest, 'type' | 'key'> | null>(() => {
     if (!hall) return null;

@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createGpuExampleProject, createReferenceProject, rowGroupsFromEquipment, type DrawingCut, type Project } from '@aidc/core';
+import { longSectionThroughRow } from '../src/view2d/cutTool.ts';
 import { useApp } from '../src/store/appStore.ts';
 import { createView2dSlice, type View2DSlice } from '../src/view2d/store.ts';
 import { selectViewportMode } from '../src/viewport/selectMode.ts';
 import { View2DPane } from '../src/view2d/View2DPane.tsx';
-import { installView2dDom, installView2dEnv, pane, settle } from './helpers/view2d-harness.ts';
+import { installView2dDom, installView2dEnv, pane, setView2dProject, settle } from './helpers/view2d-harness.ts';
 
 // The sections (2D cuts) are per-user view state kept by hall id — and a hall id is unique only within a project: every
 // bundled template has "hall-a". They were kept in one record whatever the project, so opening another project showed the
@@ -133,6 +134,43 @@ describe('2D cuts are the project\'s', () => {
     expect(useApp.getState().hallId).toBe(HALL);
     expect(useApp.getState().view2d.activeCutId).toBeNull();
     expect(useApp.getState().view2d.cuts).toEqual(other.cuts);
+  });
+});
+
+describe('a hall with cuts and none active', () => {
+  for (const mode of ['plan', 'section'] as const) {
+    it(`in ${mode}: the last of them is active — Section does not say there is no section, and offer the row sections a second time`, async () => {
+      const project = createReferenceProject({ pods: 1 }).project;
+      setView2dProject(project);
+      // the project reopened on a hall other than the one whose cut was active (see above): the hall has its row sections, none active
+      let made: DrawingCut[] = [];
+      act(() => { made = useApp.getState().view2d.addCuts(rowGroupsFromEquipment(HALL, project.equipment).map((row) => longSectionThroughRow(row))); });
+      act(() => useApp.getState().view2d.set({ activeCutId: null, mode }));
+      const view = render(<View2DPane showToolbar />);
+      await settle(300);
+      expect(made.length).toBeGreaterThan(1);
+      expect(useApp.getState().view2d.activeCutId).toBe(made[made.length - 1].id);
+      expect(useApp.getState().view2d.cuts).toEqual(made);
+      expect(view.container.querySelector('[data-v2d-auto-section]')).toBeNull();
+      expect(view.container.querySelector('[data-v2d-cutpicker]')?.textContent).not.toContain('—');
+      if (mode === 'section') expect(pane().scene?.cut?.id).toBe(made[made.length - 1].id);
+    });
+  }
+
+  it('with no cut in the hall, still offers to make the row sections — once', async () => {
+    const project = createReferenceProject({ pods: 1 }).project;
+    setView2dProject(project, { view2d: { ...useApp.getState().view2d, mode: 'section', cuts: [], activeCutId: null } });
+    const rows = rowGroupsFromEquipment(HALL, project.equipment);
+    const view = render(<View2DPane showToolbar={false} />);
+    await settle();
+    const button = view.container.querySelector('[data-v2d-auto-section]') as HTMLButtonElement | null;
+    expect(button).not.toBeNull();
+    fireEvent.click(button!);
+    await settle(300);
+    expect(useApp.getState().view2d.cuts).toHaveLength(rows.length);
+    expect(useApp.getState().view2d.activeCutId).not.toBeNull();
+    // they are made, and one is active: the offer is gone
+    expect(view.container.querySelector('[data-v2d-auto-section]')).toBeNull();
   });
 });
 
