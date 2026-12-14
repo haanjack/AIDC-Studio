@@ -206,7 +206,7 @@ const NPU_FULL_RACKS: CatalogItem[] = [
     notes: 'Public: 42U, 8 (+1) GroqNode, 64 LPUs, 4 × 17.2 kW PSUs (2 redundant) → nameplate = 2 × 17.2 kW usable; LPU max 375 W / avg 240 W; 230 MB SRAM at ~80 TB/s per LPU. Proprietary RealScale chip-to-chip interconnect (domain 64; per-LPU fabric bandwidth is not declared). Typical/idle kW, weight, airflow and price are estimates.',
   },
   {
-    id: 'sambanova-sn40l-16', category: 'gpu-rack', vendor: 'SambaNova', model: 'SambaRack SN40L-16', name: 'SambaNova SN40L-16 rack (16 RDU, ~10 kW)',
+    id: 'sambanova-sn40l-16', category: 'gpu-rack', vendor: 'SambaNova', model: 'SambaRack SN40L-16', name: 'SambaNova SN40L-16 rack (16 RDU, ~10 kW)', rackUnits: 42,
     description: 'SambaNova DataScale rack with 16 × SN40L RDUs (3-tier memory: 520 MB SRAM, 64 GB HBM, 1.5 TB DDR per RDU); ~10 kW typical (7–14.5 kW), air-cooled. SN50 successor lists the same 16-chip rack.',
     dims: { w: 0.6, d: 1.2, h: 2.0 }, weightKg: 800, clearance: { front: 1.2, rear: 0.9, sides: 0 },
     power: { nameplateKW: 14.5, typicalKW: 10, idleKW: 3, peakKW: 14.5, feeds: 2, voltageV: 415 },
