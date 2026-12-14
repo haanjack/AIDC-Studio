@@ -351,10 +351,12 @@ function createSurvey() {
  * Two calls reach the GPU from outside the frames: react-three-fiber resizes the view when the window, the panel or the
  * resolution changes, and loses the context when the view closes. Both are answered by the GPU process in its turn, behind
  * whatever it is doing — measured on a desktop GPU, a resize took 4.0 s behind the pipelines a new preset had it build, and
- * the page stood still. Both are made when the GPU has room, by the next `ready` (the canvas's style at once, so that it
- * takes the place it is given); the returned function makes what is waiting.
+ * the page stood still. Both are made when the GPU has nothing of ours left: by the next `ready` after its last frame is
+ * done (the canvas's style at once, so that it takes the place it is given) — one frame still with a fast GPU is one frame
+ * it may be busy with for seconds, behind which the resize waited again (measured: 3.2 s) — and the context is lost once the
+ * GPU is done.
  */
-function deferToGpu(renderer: THREE.WebGLRenderer, pacer: GpuPacer): () => void {
+function deferToGpu(renderer: THREE.WebGLRenderer, pacer: GpuPacer): { apply: () => void; waiting: () => boolean } {
   const canvas = renderer.domElement;
   const setSize = renderer.setSize, setPixelRatio = renderer.setPixelRatio, forceContextLoss = renderer.forceContextLoss;
   let resize: { width: number; height: number; updateStyle: boolean | undefined } | null = null;
@@ -386,11 +388,14 @@ function deferToGpu(renderer: THREE.WebGLRenderer, pacer: GpuPacer): () => void 
     };
     whenFree();
   };
-  return () => {
-    if (!resize) return;
-    const waiting = resize;
-    resize = null;
-    setSize.call(renderer, waiting.width, waiting.height, waiting.updateStyle);
+  return {
+    waiting: () => resize !== null,
+    apply: () => {
+      if (!resize) return;
+      const waiting = resize;
+      resize = null;
+      setSize.call(renderer, waiting.width, waiting.height, waiting.updateStyle);
+    },
   };
 }
 
@@ -539,7 +544,7 @@ export function createProgramGate(renderer: THREE.WebGLRenderer): ProgramGate {
   if (!pacer) { pacer = new GpuPacer(renderer.getContext() as GL); pacers.set(renderer, pacer); }
   const survey = createSurvey();
   const shadows = createShadowLinker(renderer);
-  const resizeWhenFree = deferToGpu(renderer, pacer);
+  const deferred = deferToGpu(renderer, pacer);
   /** Object codes whose programs are linked, for `knownState`. */
   const known = new Set<number>();
   const owed: (() => void)[] = [];
@@ -563,13 +568,20 @@ export function createProgramGate(renderer: THREE.WebGLRenderer): ProgramGate {
         held = 'gpu';
         return false;
       }
-      resizeWhenFree();                              // now that the GPU has room, a resize is not waited for
       if (links.waiting) {
         if (!links.done()) {
           held = 'links';
           return false;
         }
         finishFirstUse(renderer);        // the links are done, and with them the GPU: the moment to ask
+      }
+      if (deferred.waiting()) {
+        // A resize waits for the GPU to have nothing of ours: not one frame still with it, however fast the GPU has shown itself.
+        if (!pacer.idle()) {
+          held = 'gpu';
+          return false;
+        }
+        deferred.apply();
       }
       // What arrived while the GPU was linking is seen by this survey, and linked before anything is drawn with it.
       while (owed.length) owed.shift()!();

@@ -577,6 +577,25 @@ describe('what reaches the GPU from outside the frames', () => {
     expect(renderer.resizes).toEqual([[1000, 700]]);
   });
 
+  it('with a fast GPU and one frame still with it, a resize waits for that frame: the GPU may be busy with it for long', () => {
+    const {gl, renderer, scene, camera, gate} = settled();
+    const now = vi.spyOn(performance, 'now');
+    let at = 0;
+    now.mockImplementation(() => at);
+    try {
+      gate.submitted();
+      at += 10; gl.syncs[0].signalled = true;
+      expect(gate.ready(null, scene, camera)).toBe(true);
+      gate.submitted();                              // a frame with this quick GPU
+      renderer.setSize(1000, 700);
+      expect(gate.ready(null, scene, camera)).toBe(false);   // has room for a frame, not for a resize
+      expect(buffer(renderer)).toEqual([300, 150]);
+      gl.syncs[1].signalled = true;
+      expect(gate.ready(null, scene, camera)).toBe(true);
+      expect(buffer(renderer)).toEqual([1000, 700]);
+    } finally { now.mockRestore(); }
+  });
+
   it('a resize to the size the buffer already has is made as it comes', () => {
     const {renderer, scene, camera, gate} = settled();
     renderer.setSize(300, 150);
