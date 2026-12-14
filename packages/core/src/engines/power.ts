@@ -124,7 +124,10 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   }
   const fed = new Set(plane.racks.filter((r) => r.circuits.A || r.circuits.B).map((r) => r.id));
   const rppPerPod: NonNullable<PowerAnalysis['rppPerPod']> = [];
-  for (const [pod, items] of ctx.byPod) {
+  // the pods in the order of their ids, not as the equipment list meets them: the table and the loads of the one-line diagram
+  // come out the same whichever way the equipment is listed
+  for (const pod of [...ctx.byPod.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+    const items = ctx.byPod.get(pod)!;
     const rackKWOf = (p: (typeof items)[number]) => (IT_LOAD_CATEGORIES.has(p.item.category) ? p.item.power?.nameplateKW ?? 0 : 0) + (switchKWByRack.get(p.e.id) ?? 0);
     const kw = items.reduce((s, p) => s + rackKWOf(p), 0);
     if (kw <= 0) continue;
@@ -205,7 +208,10 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   for (const r of rppPerPod) {
     const first = ctx.byPod.get(r.podId)?.find((p) => IT_LOAD_CATEGORIES.has(p.item.category));
     const name = first?.e.tag.split('-')[0] ?? r.podId;
-    const podRacks = (ctx.byPod.get(r.podId) ?? []).filter((p) => IT_LOAD_CATEGORIES.has(p.item.category) || p.item.category === 'network-rack').map((p) => p.e.id);
+    const podRacks = (ctx.byPod.get(r.podId) ?? [])
+      .filter((p) => IT_LOAD_CATEGORIES.has(p.item.category) || p.item.category === 'network-rack')
+      .sort((x, y) => x.e.tag.localeCompare(y.e.tag, undefined, { numeric: true }) || x.e.id.localeCompare(y.e.id))
+      .map((p) => p.e.id);
     nodes.push({ id: `load-${r.podId}`, kind: 'load', label: `${name} · ${Math.round(r.kwPerPath).toLocaleString('en-US')} kW`, loadKW: r.kwPerPath, ...(podRacks.length ? { refs: podRacks } : {}) });
     edges.push({ from: 'bus-A', to: `load-${r.podId}` }, { from: 'bus-B', to: `load-${r.podId}` });
   }
