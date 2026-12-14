@@ -24,10 +24,42 @@ const LOCALE_LABEL: Record<Locale, string> = { en: 'English', ko: '한국어' };
 /** yield to the browser so the busy state paints before the job is posted (generation itself runs in workers/docs.worker.ts) */
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 30));
 
+/**
+ * Identifies what the documents are written from: the project as saved, its analysis, the language, the catalog — and the CFD
+ * snapshots, which are stored into the project as a record (no new analysis) and read by the rack elevations.
+ */
+const docsKey = (project: Project, generatedAt: string | undefined, locale: Locale, libraryVersion: number) =>
+  `${project.id}|${project.updatedAt}|${generatedAt ?? 'none'}|${locale}|${libraryVersion}|${project.thermalSnapshots?.length ?? 0}:${project.thermalSnapshots?.at(-1)?.id ?? ''}`;
+
+/**
+ * A document is written from a project and the analysis of that project, as a pair. While the analysis is being recomputed — in a
+ * worker, for the large projects — the store holds the previous one next to the new project. Measured: a rack moved, and a
+ * deliverable asked for before the new analysis arrived carried the cable lengths from before the move (BOM total 13,894 m for
+ * 13,890 m). Waits for the analysis of the project; null once another project was opened in the meantime.
+ */
+async function analysisSettled(projectId: string): Promise<{ project: Project; analysis: ProjectAnalysis | null } | null> {
+  const settled = () => {
+    const state = useApp.getState();
+    return state.project.id === projectId && !state.analysisPending ? { project: state.project, analysis: state.analysis } : null;
+  };
+  const ready = settled();
+  if (ready) return ready;
+  // another project is open already: there is nothing of this one left to wait for
+  if (useApp.getState().project.id !== projectId) return null;
+  return new Promise((resolve) => {
+    const unsubscribe = useApp.subscribe(() => {
+      const pair = settled();
+      if (pair) { unsubscribe(); resolve(pair); }
+      else if (useApp.getState().project.id !== projectId) { unsubscribe(); resolve(null); }
+    });
+  });
+}
+
 export function DocsPanel() {
   const t = useT();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
+  const analysisPending = useApp((s) => s.analysisPending);
   const update = useApp((s) => s.update);
   const openProjectDialog = useProjectDialog((s) => s.open);
   const serverOnline = useApp((s) => s.serverOnline);
@@ -58,42 +90,55 @@ export function DocsPanel() {
   const isIb = project.network.scaleOut.fabric.startsWith('ib-');
   const cableRunExport = usesCableRunExport(analysis);
 
+  // the document without a worker: not from an analysis that is being recomputed either
   const syncHtml = useMemo(() => {
-    if (!analysis || typeof Worker !== 'undefined') return '';
+    if (!analysis || analysisPending || typeof Worker !== 'undefined') return '';
     try {
       const m = completedThermalMetrics;
       return renderDesignDocumentHtml(project, analysis, { locale, includeBom: true, thermal: m ? { maxInletC: m.maxInletC, rciHi: m.rciHi, rti: m.rti } : undefined });
     } catch (e) {
       return `<!doctype html><p>${String((e as Error).message).replace(/[<&]/g, '')}</p>`;
     }
-  }, [project, analysis, completedThermalMetrics, locale]);
+  }, [project, analysis, analysisPending, completedThermalMetrics, locale]);
   const [asyncHtml, setAsyncHtml] = useState<{ key: string; html: string } | null>(null);
-  const designKey = `${project.id}|${project.updatedAt}|${analysis?.generatedAt ?? 'none'}|${locale}|${libraryVersion}|${completedThermalMetrics ? `${completedThermalMetrics.maxInletC}:${completedThermalMetrics.rciHi}:${completedThermalMetrics.rti}` : 'none'}`;
+  const designKey = `${docsKey(project, analysis?.generatedAt, locale, libraryVersion)}|${completedThermalMetrics ? `${completedThermalMetrics.maxInletC}:${completedThermalMetrics.rciHi}:${completedThermalMetrics.rti}` : 'none'}`;
   useEffect(() => {
     if (!analysis || typeof Worker === 'undefined') return;
     let active = true;
     const m = completedThermalMetrics;
     const thermal = m ? { maxInletC: m.maxInletC, rciHi: m.rciHi, rti: m.rti } : undefined;
-    workerRef.current ??= createDocsWorkerClient();
-    const key = `${project.id}|${project.updatedAt}|${analysis.generatedAt}|${locale}|${libraryVersion}`;
-    workerRef.current
-      .run({ key, project, analysis, locale, library: libraryCache, job: { kind: 'design-html', thermal } })
-      .then((res) => {
-        if (active && res.type === 'html') setAsyncHtml({ key: designKey, html: res.html });
-      })
-      .catch((e: Error) => {
-        if (active) setAsyncHtml({ key: designKey, html: `<!doctype html><p>${String(e.message).replace(/[<&]/g, '')}</p>` });
-      });
+    void (async () => {
+      // waits while the analysis is being recomputed; that the analysis arrived re-runs this effect with it, and this run is over
+      const pair = await analysisSettled(project.id);
+      if (!active || !pair) return;
+      workerRef.current ??= createDocsWorkerClient();
+      workerRef.current
+        .run({ key: docsKey(project, analysis.generatedAt, locale, libraryVersion), project, analysis, locale, library: libraryCache, job: { kind: 'design-html', thermal } })
+        .then((res) => {
+          if (active && res.type === 'html') setAsyncHtml({ key: designKey, html: res.html });
+        })
+        .catch((e: Error) => {
+          if (active) setAsyncHtml({ key: designKey, html: `<!doctype html><p>${String(e.message).replace(/[<&]/g, '')}</p>` });
+        });
+    })();
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designKey, project, analysis, locale, libraryVersion, completedThermalMetrics]);
   const html = typeof Worker === 'undefined' ? syncHtml : (asyncHtml?.key === designKey ? asyncHtml.html : '');
 
-  /** deliverable jobs run in a module worker (bundle cached there per project / analysis / locale); inline fallback without Worker */
-  const job = (a: ProjectAnalysis | null, j: DocsJob, zipRoot?: string): Promise<DocsJobResult> => {
+  /**
+   * Deliverable jobs run in a module worker (bundle cached there per project / analysis / locale); inline fallback without Worker.
+   * A deliverable is written from the project and the analysis of that project as a pair: while the analysis is being recomputed
+   * the job waits for it (analysisSettled). Null when another project was opened in the meantime.
+   */
+  const job = async (j: DocsJob, zipRoot?: string): Promise<DocsJobResult | null> => {
+    const pair = await analysisSettled(project.id);
+    if (!pair) return null;
+    const { analysis: settled, project: current } = pair;
+    if (!settled) throw new Error('docs job: no analysis');
     workerRef.current ??= createDocsWorkerClient();
-    const key = `${project.id}|${project.updatedAt}|${a?.generatedAt ?? 'none'}|${locale}|${libraryVersion}`;
-    return workerRef.current.run({ key, project, analysis: a, locale, library: libraryCache, job: j, zipRoot });
+    const key = docsKey(current, settled.generatedAt, locale, libraryVersion);
+    return workerRef.current.run({ key, project: current, analysis: settled, locale, library: libraryCache, job: j, zipRoot });
   };
 
   const run = async (id: string, fn: () => Promise<void> | void, errKey = 'docs.deploy.error') => {
@@ -118,16 +163,16 @@ export function DocsPanel() {
     run(`file:${path}`, async () => {
       if (!analysis) return;
       const expectedId = project.id;
-      const r = await job(analysis, { kind: 'file', path });
-      if (useApp.getState().project.id !== expectedId) return;
+      const r = await job({ kind: 'file', path });
+      if (!r || useApp.getState().project.id !== expectedId) return;
       const f = r.type === 'file' ? r.file : undefined;
       if (!f) return;
       // finish v2 2차 (QA rack-elevations M5): above 16 SUs rack-elevations.html is an index whose chapters live in rack-elevations/ —
       // download index + chapters together so the links work
       if (path.endsWith('.html') && typeof f.content === 'string' && f.content.includes(`href="${path.replace(/\.html$/, '')}/`)) {
         const root = `${project.id}-${path.replace(/\.html$/, '')}-${locale}`;
-        const z = await job(analysis, { kind: 'files', path }, root);
-        if (useApp.getState().project.id !== expectedId) return;
+        const z = await job({ kind: 'files', path }, root);
+        if (!z || useApp.getState().project.id !== expectedId) return;
         if (z.type === 'zip') downloadBlob(z.blob, `${root}.zip`);
         return;
       }
@@ -142,8 +187,8 @@ export function DocsPanel() {
       if (!analysis) return;
       const expectedId = project.id;
       const root = `${project.id}-nos-${nosTarget}`;
-      const r = await job(analysis, { kind: 'nos', target: nosTarget }, root);
-      if (useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
+      const r = await job({ kind: 'nos', target: nosTarget }, root);
+      if (!r || useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
       downloadBlob(r.blob, `${root}.zip`);
       const msg = t('docs.nos.done', { target: NOS_TARGET_LABEL[nosTarget], files: r.files, verify: r.verify ?? 0 });
       setLastResult(msg);
@@ -155,8 +200,8 @@ export function DocsPanel() {
       if (!analysis) return;
       const expectedId = project.id;
       const root = `${project.id}-tests`;
-      const r = await job(analysis, { kind: 'tests' }, root);
-      if (useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
+      const r = await job({ kind: 'tests' }, root);
+      if (!r || useApp.getState().project.id !== expectedId || r.type !== 'zip') return;
       downloadBlob(r.blob, `${root}.zip`);
       const msg = t('docs.tests.done', { files: r.files, single: r.single ?? 0, cross: r.cross ?? 0 });
       setLastResult(msg);
@@ -170,8 +215,8 @@ export function DocsPanel() {
       if (serverOnline) {
         blob = await api.exportBundle(format, project, analysis);
       } else {
-        const r = await job(analysis, { kind: 'export', format });
-        if (r.type !== 'zip') return;
+        const r = await job({ kind: 'export', format });
+        if (!r || r.type !== 'zip') return;
         blob = r.blob;
       }
       if (useApp.getState().project.id !== expectedId) return;
