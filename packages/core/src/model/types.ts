@@ -1515,6 +1515,8 @@ export interface CoolingAnalysis {
     hallId: Id;
     liquidKW: number;
     airKW: number;
+    /** what the room units must take: the air heat with their own fans' heat, in the design unit's fan input per kW */
+    roomLoadKW?: number;
     crahsPlaced: number;
     crahsRequired: number;
     crahCapacityKW: number;

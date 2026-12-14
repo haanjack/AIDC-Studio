@@ -180,9 +180,12 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (!generated && h.airKW > hall.airCoolingBudgetKW) add({ id: `cooling-air-budget-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: 공기 냉각 부하 ${kw(h.airKW)}가 설비 용량 ${kw(hall.airCoolingBudgetKW)}를 초과합니다.`, refs: [h.hallId], messageEn: `${hall.name}: air cooling load ${kw(h.airKW)} exceeds the plant capacity ${kw(hall.airCoolingBudgetKW)}.` });
     if (h.airKW > 0 && h.crahsPlaced > 0) {
       // polish v2 2차 (cooling): rear doors (rack meta) remove h.rdhxDutyKW before the room units; active doors keep the rack airflow local
-      if (h.crahCapacityKW < h.airKW - (h.rdhxDutyKW ?? 0)) {
+      // what the room units must take: the air heat, and (behind no rear doors) their own fans' heat with it — as the engine counts them
+      const doorDutyKW = h.rdhxDutyKW ?? 0;
+      const roomLoadKW = doorDutyKW > 0 ? h.airKW - doorDutyKW : h.roomLoadKW ?? h.airKW;
+      if (h.crahCapacityKW < roomLoadKW) {
         const addCrahs = Math.max(1, h.crahsToAdd);
-        add({ id: `cooling-crah-under-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}보다 작습니다.`, refs: [h.hallId], suggestion: `CRAH를 ${addCrahs}대 이상 추가하세요.`, messageEn: `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} is below the air heat load ${kw(h.airKW)}.`, suggestionEn: `Add at least ${addCrahs} CRAH units.` });
+        add({ id: `cooling-crah-under-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 실내 부하 ${kw(roomLoadKW)}보다 작습니다.`, refs: [h.hallId], suggestion: `CRAH를 ${addCrahs}대 이상 추가하세요.`, messageEn: `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} is below the room load ${kw(roomLoadKW)}.`, suggestionEn: `Add at least ${addCrahs} CRAH units.` });
       }
       else if (h.crahsToAdd > 0) {
         // the count says it when the units are all of the design size; with units of more than one size in the hall (or of another
@@ -193,7 +196,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
         if (!standby || (designKW > 0 && Math.abs(h.crahCapacityKW - h.crahsPlaced * designKW) <= 1e-6 * h.crahCapacityKW)) {
           add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', message: `${hall.name}: CRAH ${h.crahsPlaced}대로 ${project.cooling.crahRedundancy} 이중화(${h.crahsRequired}대)를 충족하지 못합니다.`, refs: [h.hallId], messageEn: `${hall.name}: ${h.crahsPlaced} CRAH units do not meet ${project.cooling.crahRedundancy} redundancy (${h.crahsRequired} required).` });
         } else {
-          const target = (1 + standby.load) * h.airKW + standby.largest * (h.crahLargestUnitKW || designKW);
+          const target = (1 + standby.load) * roomLoadKW + standby.largest * (h.crahLargestUnitKW || designKW);
           const units = `${h.crahsToAdd} CRAH unit${h.crahsToAdd === 1 ? '' : 's'}${designKW > 0 ? ` of ${kw(designKW)}` : ''}`;
           // by kW — or, the kW being enough, by the air the units move
           const needFlow = h.airflowRequiredM3s * 1.1;
@@ -201,11 +204,11 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
           add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', refs: [h.hallId],
             message: byAir
               ? `${hall.name}: CRAH 풍량 ${h.airflowPlacedM3s.toFixed(0)} m³/s가 필요 풍량 ${needFlow.toFixed(0)} m³/s의 ${project.cooling.crahRedundancy} 이중화를 충족하지 못합니다.`
-              : `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}의 ${project.cooling.crahRedundancy} 이중화를 충족하지 못합니다 (설치 용량 ${kw(target)} 필요).`,
+              : `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 실내 부하 ${kw(roomLoadKW)}의 ${project.cooling.crahRedundancy} 이중화를 충족하지 못합니다 (설치 용량 ${kw(target)} 필요).`,
             suggestion: `CRAH ${h.crahsToAdd}대를 추가하세요 (${kw(designKW)} 유닛 기준).`,
             messageEn: byAir
               ? `${hall.name}: CRAH airflow ${h.airflowPlacedM3s.toFixed(0)} m³/s does not meet ${project.cooling.crahRedundancy} redundancy for the ${needFlow.toFixed(0)} m³/s of air the hall needs.`
-              : `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} does not meet ${project.cooling.crahRedundancy} redundancy for the air heat of ${kw(h.airKW)} (${kw(target)} of installed capacity required).`,
+              : `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} does not meet ${project.cooling.crahRedundancy} redundancy for the room load of ${kw(roomLoadKW)} (${kw(target)} of installed capacity required).`,
             suggestionEn: `Add ${units}.` });
         }
       }

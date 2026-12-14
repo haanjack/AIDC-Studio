@@ -5,6 +5,7 @@ import {
   compareCoolingTopologiesForHall,
   coolingPlacementFor,
   createNvidiaReferenceProject,
+  createReferenceProject,
   currentCoolingTopology,
   fanWallSeed,
   planTopologyPlacement,
@@ -39,6 +40,23 @@ describe('cooling topology comparison (T4, r2-platform.md §2.2)', () => {
     expect(b.unitKW).toBe(375);
     expect(b.positionsLost).toBe(0);
     expect(b.costBasis).toBe('catalog');
+  });
+
+  it('and on the neutral hall, whose 400 kW units have more fan to the kW: the engine counts the fans\' heat, as this does', () => {
+    // 1,584 kW of air heat in 400 kW units of a 14 kW fan each: four units by the air heat alone; the fans' heat makes it
+    // 1,639 kW, five. The engine said five (N 4 + 1) while this comparison said six (N 5): the two tables of one hall — and of
+    // the perimeter-CRAH option — disagreed.
+    const { project: neutral } = createReferenceProject();
+    const a = analyzeProject(neutral);
+    const hall = a.cooling.perHall!.find((h) => h.hallId === 'hall-a')!;
+    const perimeter = compareCoolingTopologiesForHall(neutral, a, 'hall-a').find((r) => r.option === 'perimeter-crah')!;
+    expect(hall.airKW).toBeLessThan(4 * 400);
+    expect(hall.roomLoadKW!).toBeGreaterThan(4 * 400);
+    expect(hall.roomLoadKW!).toBeLessThan(5 * 400);
+    expect(hall.roomLoadKW).toBeCloseTo(perimeter.requiredKW!, 6);
+    expect(perimeter.unitsN).toBe(5);
+    expect(hall.crahsRequired).toBe(perimeter.units);
+    expect(hall.crahsRequired).toBe(6);
   });
 
   it('applies the formulas: capacity + airflow count, redundancy, spare and fan heat', () => {

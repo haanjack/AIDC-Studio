@@ -55,12 +55,15 @@ const POD01_CDUS = ['vertiv-xdu2300', 'cdu-row-l2l-700'];
 /** pod-01: two 2300 kW units — N+1 */
 const POD01_CDUS_N1 = ['vertiv-xdu2300'];
 const of = (n: number, id: string) => Array<string>(n).fill(id);
+/** kW as validate writes them (thousands separated, no decimals) */
+const kwText = (kw: number) => Math.round(kw).toLocaleString('en-US');
 
 afterEach(() => setActiveCatalog(null));
 
-/** numbers rounded: the sums are taken over the equipment list, and floating-point addition keeps an order to its last bits */
+/** numbers rounded: the sums are taken over the equipment list, and floating-point addition keeps an order to its last bits (a room
+ *  load, the air heat times 1.035, sits a rounding step apart at the sixth decimal for the two orders) */
 const rounded = (value: unknown): unknown =>
-  typeof value === 'number' ? Math.round(value * 1e6) / 1e6 : Array.isArray(value) ? value.map(rounded) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rounded(v)])) : value;
+  typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : Array.isArray(value) ? value.map(rounded) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rounded(v)])) : value;
 
 describe('cooling units of more than one model in a hall', () => {
   it('the order of the equipment list changes nothing', () => {
@@ -82,7 +85,7 @@ describe('cooling units of more than one model in a hall', () => {
   it('six 400 kW units and a 30 kW one for 1584 kW of air heat: enough, and nothing is added', () => {
     const a = analyse(hall(SIX_BY_400_AND_ONE_BY_30, POD01_CDUS_N1));
     expect(hallA(a).airKW).toBeCloseTo(1585.7, 1);
-    expect(hallA(a)).toMatchObject({ crahsPlaced: 7, crahsRequired: 5, crahCapacityKW: 2430, crahLargestUnitKW: 400, crahsToAdd: 0 });
+    expect(hallA(a)).toMatchObject({ crahsPlaced: 7, crahsRequired: 6, crahCapacityKW: 2430, crahLargestUnitKW: 400, crahsToAdd: 0 });
     // pod-01: two 2300 kW units for 1018 kW of liquid heat
     expect(pod01(a).liquidKW).toBeCloseTo(1017.6, 1);
     expect(pod01(a)).toMatchObject({ cdusPlaced: 2, cdusRequired: 2, cduCapacityKW: 4600, cduLargestUnitKW: 2300, cdusToAdd: 0 });
@@ -102,10 +105,25 @@ describe('cooling units of more than one model in a hall', () => {
     expect(a.cooling.fanKW - dryFanKW).toBeCloseTo((6 * fanOf('crah-generic-400') + fanOf('crah-inrow-generic-30')) * ratio ** 3, 9);
   });
 
+  it('the fans\' heat is the design unit\'s, and a unit that publishes none is counted by the air heat alone', () => {
+    const plain = analyse(hall(SIX_BY_400_AND_ONE_BY_30, POD01_CDUS_N1));
+    // the 400 kW design unit's 14 kW of fan per unit: 1,641 kW of room load for 1,586 kW of air heat — five by heat, six with N+1
+    expect(hallA(plain).roomLoadKW).toBeCloseTo(hallA(plain).airKW * (1 + fanOf('crah-generic-400') / kwOf('crah-generic-400')), 9);
+    expect(hallA(plain).crahsRequired).toBe(6);
+    expect(plain.cooling.crahs.requiredKW).toBeCloseTo(plain.cooling.perHall!.reduce((sum, h) => sum + (h.roomLoadKW ?? 0), 0), 9);
+    // the same unit declared without fan power, as the design unit: the room load is the air heat, and four carry it (five with N+1)
+    const p = hall(SIX_BY_400_AND_ONE_BY_30, POD01_CDUS_N1);
+    p.catalogExtensions = [{ ...structuredClone(cat('crah-generic-400')), id: 'crah-400-no-fan', power: { ...cat('crah-generic-400').power!, nameplateKW: 0 } }];
+    p.cooling.crahCatalogId = 'crah-400-no-fan';
+    const a = analyse(p);
+    expect(hallA(a).roomLoadKW).toBeCloseTo(hallA(a).airKW, 9);
+    expect(hallA(a).crahsRequired).toBe(5);
+  });
+
   it('short in capacity though not in count: the units to add are worked out from the kW missing', () => {
-    // 3 × 400 + 10 × 30 = 1500 kW for 1584 kW: thirteen units, five "required" — and under the load
+    // 3 × 400 + 10 × 30 = 1500 kW for 1584 kW of air heat (1,641 kW with the fans'): thirteen units, six "required" — and under the load
     const a = analyse(hall([...of(3, 'crah-generic-400'), ...of(10, 'crah-inrow-generic-30')], POD01_CDUS_N1));
-    expect(hallA(a)).toMatchObject({ crahsPlaced: 13, crahsRequired: 5, crahCapacityKW: 1500 });
+    expect(hallA(a)).toMatchObject({ crahsPlaced: 13, crahsRequired: 6, crahCapacityKW: 1500 });
     // two 400 kW units: the load, and the largest unit out besides
     expect(hallA(a).crahsToAdd).toBe(2);
     expect(coolingIssues(a)).toEqual(['cooling-crah-under-hall-a']);
@@ -117,7 +135,7 @@ describe('cooling units of more than one model in a hall', () => {
   it('enough in all, but not with the largest unit out: N+1 is not met, and one design unit makes it so', () => {
     // 4 × 400 + 10 × 30 = 1900 kW for 1584 kW; a 400 kW unit out leaves 1500 kW
     const a = analyse(hall([...of(4, 'crah-generic-400'), ...of(10, 'crah-inrow-generic-30')], POD01_CDUS_N1));
-    expect(hallA(a)).toMatchObject({ crahsPlaced: 14, crahsRequired: 5, crahCapacityKW: 1900, crahsToAdd: 1 });
+    expect(hallA(a)).toMatchObject({ crahsPlaced: 14, crahsRequired: 6, crahCapacityKW: 1900, crahsToAdd: 1 });
     expect(coolingIssues(a)).toEqual(['cooling-crah-redundancy-hall-a']);
     expect(coolingBom(a).filter((line) => line.startsWith('crah-generic-400'))).toEqual(['crah-generic-400 x5']);
   });
@@ -145,24 +163,24 @@ describe('cooling units of more than one model in a hall', () => {
   });
 
   it('units larger than the design one, fewer of them than the design count: the count asks for more, the kW says the hall is fine', () => {
-    // four 600 kW fan walls = 2400 kW for 1584 kW: with one out, 1800 kW. In 400 kW units the hall asks for five; four are placed
+    // four 600 kW fan walls = 2400 kW for 1584 kW of air heat (1,641 kW with the fans'): with one out, 1800 kW. In 400 kW units the hall asks for six; four are placed
     const fine = analyse(hall(of(4, 'fanwall-generic-600'), POD01_CDUS_N1));
-    expect(hallA(fine)).toMatchObject({ crahsPlaced: 4, crahsRequired: 5, crahCapacityKW: 2400, crahLargestUnitKW: 600, crahsToAdd: 0 });
+    expect(hallA(fine)).toMatchObject({ crahsPlaced: 4, crahsRequired: 6, crahCapacityKW: 2400, crahLargestUnitKW: 600, crahsToAdd: 0 });
     expect(coolingIssues(fine)).toEqual([]);
     expect(coolingBom(fine).filter((line) => line.startsWith('crah-generic-400'))).toEqual([]);
-    // three: 1800 kW, and 1200 kW with one out — one 400 kW unit makes it 2200 (1600 kW with a 600 out)
+    // three: 1800 kW, and 1200 kW with one out — one 400 kW unit makes it 2200 (1600 kW with a 600 out: under the 1,641 kW), two: 2600 (2000 kW)
     const short = analyse(hall(of(3, 'fanwall-generic-600'), POD01_CDUS_N1));
-    expect(hallA(short)).toMatchObject({ crahsPlaced: 3, crahsRequired: 5, crahsToAdd: 1 });
+    expect(hallA(short)).toMatchObject({ crahsPlaced: 3, crahsRequired: 6, crahsToAdd: 2 });
     expect(coolingIssues(short)).toEqual(['cooling-crah-redundancy-hall-a']);
-    expect(short.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!.suggestionEn).toBe('Add 1 CRAH unit of 400 kW.');
+    expect(short.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!.suggestionEn).toBe('Add 2 CRAH units of 400 kW.');
   });
 
   it('by 2N: half the capacity may be out', () => {
     const p = hall(of(6, 'crah-generic-400'), POD01_CDUS_N1);
     p.cooling.crahRedundancy = '2N';
-    // six 400 kW units = 2400 kW: half is 1200, under the 1584 kW — two more make 3200 (1600 half); the count says the same (8 − 6)
+    // six 400 kW units = 2400 kW: half is 1200, under the 1,641 kW of room load — three more make 3600 (1800 half); the count says the same (10 − 6)
     const a = analyse(p);
-    expect(hallA(a)).toMatchObject({ crahsPlaced: 6, crahsRequired: 8, crahsToAdd: 2 });
+    expect(hallA(a)).toMatchObject({ crahsPlaced: 6, crahsRequired: 10, crahsToAdd: 3 });
     expect(coolingIssues(a)).toEqual(['cooling-crah-redundancy-hall-a']);
     // of mixed sizes the same standby is said in kW: three 400 kW units and twenty 30 kW ones (1800 kW — the load, not half again)
     const mixed = hall([...of(3, 'crah-generic-400'), ...of(20, 'crah-inrow-generic-30')], POD01_CDUS_N1);
@@ -170,34 +188,65 @@ describe('cooling units of more than one model in a hall', () => {
     const m = analyse(mixed);
     const h = hallA(m);
     // by kW, and by air: half of what is placed must still move the air needed
-    const byKW = Math.ceil((2 * h.airKW - 1800) / 400);
+    const byKW = Math.ceil((2 * (h.roomLoadKW ?? h.airKW) - 1800) / 400);
     expect(h.crahCapacityKW).toBe(1800);
     const byAir = Math.ceil((2 * h.airflowRequiredM3s * 1.1 - h.airflowPlacedM3s) / flowOf('crah-generic-400'));
     expect(h.crahsToAdd).toBe(Math.max(byKW, byAir));
     expect(coolingIssues(m)).toEqual(['cooling-crah-redundancy-hall-a']);
-    expect(m.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!.messageEn).toMatch(/2N redundancy for the air heat of 1,5[0-9.]+ kW \(3,1[0-9.]+ kW of installed capacity required\)/);
+    expect(m.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!.messageEn).toMatch(/2N redundancy for the room load of 1,6[0-9.]+ kW \(3,2[0-9.]+ kW of installed capacity required\)/);
   });
 
   it('a hall of small units only, under the load: the units added are the largest from then on, and one of them may be out', () => {
     // ten 30 kW units = 300 kW for 1586 kW. Four 400 kW units make 1900 kW — 1500 kW with a 400 kW unit out: five (2300 kW)
     const a = analyse(hall(of(10, 'crah-inrow-generic-30'), POD01_CDUS_N1));
-    expect(hallA(a)).toMatchObject({ crahsPlaced: 10, crahsRequired: 5, crahCapacityKW: 300, crahLargestUnitKW: 30, crahsToAdd: 5 });
+    expect(hallA(a)).toMatchObject({ crahsPlaced: 10, crahsRequired: 6, crahCapacityKW: 300, crahLargestUnitKW: 30, crahsToAdd: 5 });
     expect(a.issues.find((i) => i.id === 'cooling-crah-under-hall-a')!.suggestionEn).toBe('Add at least 5 CRAH units.');
     expect(coolingBom(a).filter((line) => line.startsWith('crah-generic-400'))).toEqual(['crah-generic-400 x5']);
   });
 
-  it('enough kW, not enough air: units are added for the air, and it is the air that is said of', () => {
-    // ten Vertiv CW181 (181 kW, 6.67 m³/s each): 1810 kW — 1629 kW with one out, the 1586 kW of heat carried — and 67 m³/s of
-    // air for the 100 m³/s the hall needs. Two 400 kW units (27.6 m³/s each) bring it to 122 m³/s — 94 m³/s with one of those
-    // out, the largest from then on: three (150 m³/s, 122 with one out)
+  it('the room units are sized for their own fans\' heat: what one out leaves must still take the air heat and it', () => {
+    // ten Vertiv CW181 (181 kW, 6.67 m³/s each): 1810 kW — 1629 kW with one out: the 1586 kW of air heat carried, and not the
+    // 1,641 kW the room units have to take with their fans' heat (the design unit's 14 kW per 400 kW). So it is short in kW — and
+    // in air too (67 m³/s for the 100 m³/s the hall needs): the air asks for more units than the kW, and of the kW it is said
     const a = analyse(hall(of(10, 'vertiv-cw181'), POD01_CDUS_N1));
     const h = hallA(a);
+    expect(h.roomLoadKW).toBeCloseTo(h.airKW * (1 + fanOf('crah-generic-400') / kwOf('crah-generic-400')), 9);
     expect(h.crahCapacityKW - h.crahLargestUnitKW).toBeGreaterThanOrEqual(h.airKW);
+    expect(h.crahCapacityKW - h.crahLargestUnitKW).toBeLessThan(h.roomLoadKW!);
+    const byAir = Math.ceil((h.airflowRequiredM3s * 1.1 + flowOf('crah-generic-400') - h.airflowPlacedM3s) / flowOf('crah-generic-400'));
+    expect(h.crahsToAdd).toBe(byAir);
     expect(h.crahsToAdd).toBe(3);
     expect(coolingIssues(a)).toEqual(['cooling-airflow-hall-a', 'cooling-crah-redundancy-hall-a']);
     const issue = a.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!;
-    expect(issue.messageEn).toMatch(/^Example Hall 1: CRAH airflow 67 m³\/s does not meet N\+1 redundancy for the 100 m³\/s of air the hall needs\.$/);
+    expect(issue.messageEn).toBe(`Example Hall 1: CRAH capacity 1,810 kW does not meet N+1 redundancy for the room load of ${kwText(h.roomLoadKW!)} kW (${kwText(h.roomLoadKW! + 181)} kW of installed capacity required).`);
     expect(issue.suggestionEn).toBe('Add 3 CRAH units of 400 kW.');
+    // four 400 kW units = 1,600 kW: the 1,586 kW of air heat, and not the 1,641 kW the units have to take — under the load
+    const four = analyse(hall(of(4, 'crah-generic-400'), POD01_CDUS_N1));
+    const f = hallA(four);
+    expect(f.crahCapacityKW).toBeGreaterThanOrEqual(f.airKW);
+    expect(f.crahCapacityKW).toBeLessThan(f.roomLoadKW!);
+    expect(coolingIssues(four)).toEqual(['cooling-crah-under-hall-a']);
+    const under = four.issues.find((i) => i.id === 'cooling-crah-under-hall-a')!;
+    expect(under.messageEn).toBe(`Example Hall 1: CRAH capacity 1,600 kW is below the room load ${kwText(f.roomLoadKW!)} kW.`);
+    // two make 2,400 kW: the load and the largest unit out
+    expect(f.crahsToAdd).toBe(2);
+    expect(under.suggestionEn).toBe('Add at least 2 CRAH units.');
+  });
+
+  it('the kW enough, the air not: units are added for the air, and it is the air that is said of', () => {
+    // eleven Vertiv CW181: 1991 kW — 1810 kW with one out, the room load taken — and 73 m³/s of air for the 100 m³/s the hall
+    // needs. Two 400 kW units (27.6 m³/s each) bring it to 129 m³/s — 101 with one of those out, the largest from then on
+    const a = analyse(hall(of(11, 'vertiv-cw181'), POD01_CDUS_N1));
+    const h = hallA(a);
+    expect(h.crahCapacityKW - h.crahLargestUnitKW).toBeGreaterThanOrEqual(h.roomLoadKW!);
+    expect(h.airflowPlacedM3s).toBeLessThan(h.airflowRequiredM3s);
+    const byAir = Math.ceil((h.airflowRequiredM3s * 1.1 + flowOf('crah-generic-400') - h.airflowPlacedM3s) / flowOf('crah-generic-400'));
+    expect(h.crahsToAdd).toBe(byAir);
+    expect(h.crahsToAdd).toBe(2);
+    expect(coolingIssues(a)).toEqual(['cooling-airflow-hall-a', 'cooling-crah-redundancy-hall-a']);
+    const issue = a.issues.find((i) => i.id === 'cooling-crah-redundancy-hall-a')!;
+    expect(issue.messageEn).toMatch(/^Example Hall 1: CRAH airflow 73 m³\/s does not meet N\+1 redundancy for the 100 m³\/s of air the hall needs\.$/);
+    expect(issue.suggestionEn).toBe('Add 2 CRAH units of 400 kW.');
   });
 
   it('a redundancy sized by count (block-redundant): the units to add are the count missing', () => {

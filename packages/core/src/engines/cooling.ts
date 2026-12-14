@@ -17,7 +17,8 @@ import { cduPrimaryCapacityKW } from '../hydraulics/index.ts';
  *  Switches + switch-side optics reject to air in the hall hosting the network rack.
  *  Liquid flow: Q[LPM] from the asset's requiredLiquidFlowRate curve at the TCS supply temperature,
  *    else Q = P / (cp·ΔT) with ΔT = 10 K.  Airflow from requiredAirFlowRate at the supply-air temperature.
- *  CRAH count = redundancy(max(ceil(air kW / unit kW), ceil(1.1·airflow / unit airflow))).
+ *  CRAH count = redundancy(max(ceil(room kW / unit kW), ceil(1.1·airflow / unit airflow))), the room's load being the air heat
+ *    with the room units' own fan heat (the design unit's fan input per kW of capacity).
  *  Heat rejection: hybrid = liquid loop → adiabatic dry coolers (warm water), air loop → chillers w/ free cooling.
  *  Climate: dry-bulb ~ N(annualMean, σ) with σ = (designDB − mean)/2.65 (0.4 % design point);
  *    wet-bulb mean ≈ annualMean − 3 K.  Chillers: COP 3.3 (air-cooled) / 6.0 (water-cooled) at design,
@@ -105,6 +106,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
 
   let liquidKW = 0;
   let airKW = 0;
+  let roomLoad = 0;
   let tcsFlowLpm = 0;
   let requiredAirflow = 0;
   let placedAirflow = 0;
@@ -158,7 +160,13 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     const crahItem = crahDesign;
     const unitKW = crahItem?.capacity?.coolingKW ?? 0;
     const unitFlow = crahItem?.capacity?.airflowM3s ?? 0;
-    const nHeat = unitKW > 0 ? Math.ceil(hAir / unitKW - 1e-9) : 0;
+    // The room units take the room's heat and their own fans': a unit's fan power ends in its airstream, and its coil takes it out
+    // with the room's heat. The topology comparison counts it (engines/coolingTopology.ts: Q_req = Σ q_air·(1 + fanHeat)) and so
+    // does the energy study; not counting it here, the two said five and six units of the same hall (400 kW units for 1,584 kW
+    // of air heat: 1,639 kW with the fans'). In the design unit's ratio of fan input to capacity.
+    const fanPerKW = unitKW > 0 ? (crahItem?.power?.nameplateKW ?? 0) / unitKW : 0;
+    const roomLoadKW = hAir * (1 + fanPerKW);
+    const nHeat = unitKW > 0 ? Math.ceil(roomLoadKW / unitKW - 1e-9) : 0;
     const nFlow = unitFlow > 0 ? Math.ceil((hFlow * 1.1) / unitFlow - 1e-9) : 0;
     let req = hAir > 0 ? unitsFor(Math.max(nHeat, nFlow), 1, cd.crahRedundancy).units : 0;
     if (doors > 0) req = rdhxRoomUnits(Math.max(0, hAir - doorDuty), doorDuty, maxDoorDuty, crahItem, cd.crahRedundancy).inst;
@@ -168,7 +176,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     const hLargestFlow = crahs.reduce((m, p) => Math.max(m, p.item.capacity?.airflowM3s ?? 0), 0);
     // (with rear doors the count is the doors' own rule, rdhxRoomUnits: by count here)
     const hToAdd = doors > 0 ? Math.max(req - crahs.length, 0) : unitsStillToAdd({
-      loadKW: hAir, placedKW: hPlacedKW, largestKW: hLargestKW || unitKW, unitKW, redundancy: cd.crahRedundancy, byCount: req - crahs.length,
+      loadKW: roomLoadKW, placedKW: hPlacedKW, largestKW: hLargestKW || unitKW, unitKW, redundancy: cd.crahRedundancy, byCount: req - crahs.length,
       flow: { need: hFlow * 1.1, placed: hPlacedFlow, largest: hLargestFlow || unitFlow, unit: unitFlow },
     });
     placedFanKW += crahs.reduce((s, p) => s + (p.item.power?.nameplateKW ?? 0), 0);
@@ -176,6 +184,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
       hallId: hall.id,
       liquidKW: hLiquid,
       airKW: hAir,
+      roomLoadKW,
       crahsPlaced: crahs.length,
       crahsRequired: req,
       crahsToAdd: hToAdd,
@@ -187,6 +196,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     });
     liquidKW += hLiquid;
     airKW += hAir;
+    roomLoad += roomLoadKW;
     requiredAirflow += hFlow;
     placedAirflow += hPlacedFlow;
   }
@@ -304,7 +314,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     liquidHeatKW: liquidKW,
     airHeatKW: airKW,
     cdus: { units: cduUnits, unitKW: cduDesign?.capacity?.coolingKW ?? 0, requiredKW: liquidKW, tcsFlowLpm },
-    crahs: { units: crahInstalled, unitKW: crahUnitKW, requiredKW: airKW, airflowM3s: installedFlow, requiredAirflowM3s: requiredAirflow },
+    crahs: { units: crahInstalled, unitKW: crahUnitKW, requiredKW: roomLoad, airflowM3s: installedFlow, requiredAirflowM3s: requiredAirflow },
     chillers: { units: chillers.units, unitKW: chiller?.capacity?.coolingKW ?? 0, requiredKW: chillerLoad },
     fwsFlowLpm: fwsKgS * 60,
     pumpKW,
