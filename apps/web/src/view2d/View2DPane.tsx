@@ -52,6 +52,9 @@ function targetValid(tg: ElevationTarget | null, rows: { id: string }[], contain
   return containments.some((c) => c.id === tg.containmentId && c.hallId === hallId);
 }
 
+/** The last frame request taken by a pane (its nonce): one is taken once, and not again on the pane's next mount. */
+let appliedFrameNonce = 0;
+
 export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const t = useT();
   const previewProject = useApp((st) => st.previewProject);
@@ -319,7 +322,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
 
   useEffect(() => requestDraw('overlay'), [localPrim, hallCuts, activeCut, measure, requestDraw]);
 
-  // selection fit / open() frame requests
+  // selection fit / open() frame requests — each taken once (see appliedFrameNonce)
   const fitSelection = useCallback(() => {
     const r = rendererRef.current;
     if (!r) return;
@@ -335,7 +338,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   }, [setView]);
   useEffect(() => {
     const fr = v.frameRequest;
-    if (!fr) return;
+    if (!fr || fr.nonce === appliedFrameNonce) return;
+    appliedFrameNonce = fr.nonce;
     if (fr.selection) return fitSelection();
     pendingFrame.current = fr;
     const r = rendererRef.current;
@@ -480,12 +484,33 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   };
 
   const cutDragSnap = useRef<ReturnType<typeof snapCtx> | null>(null);
+  /**
+   * Lets a gesture go whose pointer-up did not arrive — the window lost the focus while a button was held, the button went up
+   * outside the page — as a pointer-up would, committing nothing of it: the pan stays where it is; a marquee, a cut line or a
+   * move preview is let go. Without this the gesture went on with the next moves of the pointer, with no button held: the view
+   * kept panning under a hovering mouse, and a move drag left its preview on the plan for good.
+   */
+  const abandonGesture = () => {
+    if (!ptr.current) return;
+    ptr.current = null;
+    marquee.current = null;
+    cutPreview.current = null;
+    cutDragSnap.current = null;
+    snapMark.current = null;
+    moving.current = null;
+    setMoveDraft(null);
+    requestDraw('gesture');
+    requestDraw('overlay');
+  };
+
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     const r = rendererRef.current;
     if (!r) return;
     setMenu(null);
     rootRef.current?.focus({ preventScroll: true });
     if (e.button === 2) return;
+    // a press while a gesture is still on: the one before never saw its pointer-up
+    abandonGesture();
     const [sx, sy] = local(e);
     const tool = v.tool;
     let mode:NonNullable<typeof ptr.current>['mode'] = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
@@ -508,7 +533,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     const [sx, sy] = local(e);
     updateReadout(sx, sy);
     const p = ptr.current;
-    if (p && p.id === e.pointerId) {
+    if (p && p.id === e.pointerId && e.buttons === 0) abandonGesture(); // no button held: the pointer went up where this page did not see it
+    if (p && ptr.current && p.id === e.pointerId) {
       const dx = sx - p.sx;
       const dy = sy - p.sy;
       if (!p.moved && Math.hypot(dx, dy) > 4) {
@@ -678,6 +704,15 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [setView]);
+
+  // the window losing the focus ends what is held: the key-up of a Space held on this pane goes to another window, and a
+  // button held on it is let go there (the pane's own blur, below, is for the focus going to another element of the page)
+  useEffect(() => {
+    const onBlur = () => { spaceHeld.current = false; abandonGesture(); };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ───────────── keys (scope view2d) ─────────────
 
@@ -861,7 +896,10 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => { moving.current=null;setMoveDraft(null);ptr.current = null; marquee.current = null; cutPreview.current = null; requestDraw('overlay'); }}
+        onPointerCancel={abandonGesture}
+        onLostPointerCapture={abandonGesture}
+        // the focus leaving the pane: a Space held here gets its key-up elsewhere — later left-drags would pan instead of marquee or move
+        onBlur={() => { spaceHeld.current = false; abandonGesture(); }}
         onPointerLeave={() => { if (!ptr.current) { hovered.current = null; setTip(null); clearTimeout(tipTimer.current); requestDraw('overlay'); } }}
         onPointerEnter={() => {
           const a = document.activeElement;
