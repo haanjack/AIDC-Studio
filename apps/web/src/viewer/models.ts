@@ -352,7 +352,7 @@ function toUint32Index(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 export function modelUrl(item: CatalogItem, lod1 = false, base = '/assets/models/'): string | null {
   const glb = item.asset?.glb;
-  if (!glb) return null;
+  if (!glb || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.glb$/.test(glb)) return null;   // a file of the models directory, by its name
   return base + (lod1 ? glb.replace(/\.glb$/i, '_lod1.glb') : glb);
 }
 

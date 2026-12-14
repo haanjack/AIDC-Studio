@@ -35,21 +35,38 @@ export function catalogItemErrors(v: unknown, path = 'item'): string[] {
   if (!isNum(it.weightKg) || it.weightKg < 0) errs.push(`${path}.weightKg: must be ≥ 0`);
   const c = it.clearance;
   if (!c || !isNum(c.front) || !isNum(c.rear) || !isNum(c.sides)) errs.push(`${path}.clearance: front/rear/sides required`);
+  else if (c.front < 0 || c.rear < 0 || c.sides < 0) errs.push(`${path}.clearance: front/rear/sides must be ≥ 0`);
   const cost = it.cost;
   if (!cost || !isNum(cost.capexUSD) || !isNum(cost.installHours) || !isNum(cost.leadTimeWeeks)) errs.push(`${path}.cost: capexUSD/installHours/leadTimeWeeks required`);
+  else if (cost.capexUSD < 0 || cost.installHours < 0 || cost.leadTimeWeeks < 0) errs.push(`${path}.cost: capexUSD/installHours/leadTimeWeeks must be ≥ 0`);
   if (typeof it.source !== 'string' || !isSource(it.source)) errs.push(`${path}.source: must be one of ${[...SOURCES].join(', ')}`);
   if (it.asset?.color != null && (typeof it.asset.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(it.asset.color))) {
     errs.push(`${path}.asset.color: expected #RRGGBB`);
+  }
+  // A model file is loaded from the models directory by this name: a path in it would be followed out of the directory.
+  if (it.asset?.glb != null && (typeof it.asset.glb !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.glb$/.test(it.asset.glb))) {
+    errs.push(`${path}.asset.glb: a .glb file name — letters, digits, . _ -`);
   }
   if (it.power) {
     const p = it.power;
     if (!isNum(p.nameplateKW) || !isNum(p.typicalKW) || !isNum(p.idleKW) || !isNum(p.peakKW) || !isNum(p.feeds) || !isNum(p.voltageV)) errs.push(`${path}.power: nameplateKW/typicalKW/idleKW/peakKW/feeds/voltageV required`);
     else if (p.nameplateKW < 0 || p.typicalKW > p.peakKW + 1e-9 || p.idleKW > p.nameplateKW + 1e-9) errs.push(`${path}.power: expect idle ≤ nameplate and typical ≤ peak`);
+    else if (p.typicalKW < 0 || p.idleKW < 0 || p.peakKW < 0 || p.feeds < 0 || p.voltageV <= 0) errs.push(`${path}.power: nothing negative; voltageV > 0`);
   }
   if (it.cooling) {
     const k = it.cooling;
     if (!isNum(k.liquidFraction) || k.liquidFraction < 0 || k.liquidFraction > 1) errs.push(`${path}.cooling.liquidFraction: 0..1`);
     if (!isNum(k.airflowM3s) || !isNum(k.liquidFlowLpm) || !isNum(k.maxInletC)) errs.push(`${path}.cooling: airflowM3s/liquidFlowLpm/maxInletC required`);
+    // The curves are interpolated on every analysis (interpCurve): a point that is not two numbers crashed it for every
+    // project with the rack; the temperatures must rise for the interpolation to mean anything.
+    for (const name of ['airflowCurve', 'liquidFlowCurve'] as const) {
+      const curve = k[name] as unknown;
+      if (curve == null) continue;
+      const points = Array.isArray(curve) && curve.length <= 64 ? (curve as unknown[]) : null;
+      if (!points || !points.every((point) => Array.isArray(point) && point.length === 2 && isNum(point[0]) && isNum(point[1]) && point[0] >= -100 && point[0] <= 300 && point[1] >= 0)) {
+        errs.push(`${path}.cooling.${name}: expected [[temperature °C, flow]…] with finite numbers`);
+      } else if (points.some((point, i) => i > 0 && (point as number[])[0] <= (points[i - 1] as number[])[0])) errs.push(`${path}.cooling.${name}: temperatures must increase`);
+    }
   }
   if (it.compute) {
     const x = it.compute;
@@ -170,6 +187,7 @@ export function cableTypeErrors(v: unknown, path = 'cable'): string[] {
   if (typeof c.name !== 'string' || !c.name.trim()) errs.push(`${path}.name: required`);
   for (const k of ['gbps', 'maxReachM', 'minReachM', 'cableUSD', 'cableUSDPerM', 'transceiverUSD', 'transceiverW', 'latencyNsPerM'] as const) {
     if (!isNum(c[k])) errs.push(`${path}.${k}: number required`);
+    else if (c[k] < 0 || (k === 'gbps' && c[k] === 0)) errs.push(`${path}.${k}: must be ${k === 'gbps' ? '>' : '≥'} 0`);
   }
   if (isNum(c.minReachM) && isNum(c.maxReachM) && c.minReachM > c.maxReachM) errs.push(`${path}: minReachM > maxReachM`);
   if (typeof c.source !== 'string' || !isSource(c.source)) errs.push(`${path}.source: invalid`);

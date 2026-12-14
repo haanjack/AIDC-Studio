@@ -44,5 +44,9 @@ export function modelFileOf(url: string): string {
 /** True when the model URL points at a manifest-listed redistributable model. */
 export async function isModelAllowed(url: string, fetcher?: Fetcher): Promise<boolean> {
   const files = await loadModelIndex(undefined, fetcher);
+  // A file of the models directory by its name. A path that climbs out of the directory is not one, whatever it ends in:
+  // /assets/models/../../api/x.glb was allowed, its name after the last slash being a listed model's.
+  const path = url.split(/[?#]/)[0];
+  if (!/^(?:https?:\/\/[^/]+)?\/assets\/models\/[^/]+$/.test(path) || /%2e|%2f|%5c|\\/i.test(path)) return false;
   return files.has(modelFileOf(url));
 }
