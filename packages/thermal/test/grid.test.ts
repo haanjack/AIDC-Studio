@@ -24,22 +24,25 @@ describe('the grid over the hall', () => {
     expect(field.warnings.join('\n')).not.toMatch(/Grid .* is laid over the declared/);
   });
 
-  it('a region narrower than the smallest grid is walled at its bounds, not padded with open air', () => {
-    const region = { x: 4.5, y: 1, w: 1, d: 8 };
-    const field = build(simpleHall({ rackKW: 10, rackFlow: 1 }), { cellSize: .5, region });
-    const { nx, ny, nz, cellSize: h, origin } = field.grid;
-    expect(nx).toBe(4);                                   // 2.0 m for 1.0 m asked: the smallest grid
-    const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-    const beyond = (i: number, j: number) => origin.x + (i + .5) * h >= region.x + region.w;
-    // every cell beyond what was asked for is solid, all the way up; and the region itself has air
-    let walled = 0, open = 0;
-    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      if (beyond(i, j)) { if (field.solid[at(i, j, k)] === 1) walled++; else throw new Error(`cell ${i},${j},${k} is beyond the region and is not wall`); }
-      else if (field.solid[at(i, j, k)] === 0) open++;
-    }
-    expect(walled).toBe(2 * ny * nz);
-    expect(open).toBeGreaterThan(0);
-    // the rack in the region is in the case
-    expect(field.racks.map((rack) => rack.tag)).toEqual(['R1']);
-  });
+  // the region is padded to the smallest grid — in x only, and in both x and y
+  for (const region of [{ x: 4.5, y: 1, w: 1, d: 8 }, { x: 4.5, y: 4.5, w: 1, d: 1 }]) {
+    it(`a region narrower than the smallest grid (${region.w} × ${region.d} m) is walled at its bounds, not padded with open air`, () => {
+      const field = build(simpleHall({ rackKW: 10, rackFlow: 1 }), { cellSize: .5, region });
+      const { nx, ny, nz, cellSize: h, origin } = field.grid;
+      expect([nx, ny]).toEqual([4, Math.max(4, region.d / h)]); // 2.0 m where 1.0 m was asked: the smallest grid
+      const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
+      // a cell whose centre lies beyond what was asked for — on either side — is wall, all the way up
+      let walled = 0, open = 0;
+      for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const beyond = origin.x + (i + .5) * h >= region.x + region.w || origin.y + (j + .5) * h >= region.y + region.d;
+        const solid = field.solid[at(i, j, k)] === 1;
+        if (beyond) { if (!solid) throw new Error(`cell ${i},${j},${k} lies beyond the region and is not wall`); walled++; }
+        else if (!solid) open++;
+      }
+      expect(walled).toBeGreaterThan(0);
+      expect(open).toBeGreaterThan(0);                        // and the region itself has air
+      // the rack in the region is in the case
+      expect(field.racks.map((rack) => rack.tag)).toEqual(['R1']);
+    });
+  }
 });
