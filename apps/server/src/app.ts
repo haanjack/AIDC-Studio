@@ -28,7 +28,7 @@ import {
   type ProjectAnalysis,
   type ProjectSummaryMetrics,
 } from '../../../packages/core/src/index.ts';
-import { buildExportZip } from './export-zip.ts';
+import { closeAllExportJobs, runExportJob } from './export.ts';
 import { CatalogStore, catalogLibraryErrors, libraryRevision, projectCatalogImageErrors } from './catalogStore.ts';
 import { DEFAULTS, DATA_DIR_OVERRIDE_FILE, DATA_DIR_SOURCE } from './paths.ts';
 import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts';
@@ -372,16 +372,18 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   // ─────────── export ───────────
-  const exportHandler = async (project: Project, analysisIn: ProjectAnalysis | null | undefined, format: string, reply: FastifyReply) => {
+  const exportHandler = async (project: Project, format: string, reply: FastifyReply) => {
     if (!EXPORT_FORMATS.includes(format as ExportFormat)) return reply.code(400).send({ error: `unknown format '${format}' (expected ${EXPORT_FORMATS.join(', ')})` });
-    let analysis = analysisIn ?? null;
-    if (!analysis) {
-      const out = analyze(project);
-      if (out.ok) analysis = out.analysis;
+    try {
+      // the bundle, the analysis of the project it is built from included, is made in a worker thread (export.ts): on this thread
+      // it took the event loop for as long as it took to make — seconds, for a hall of a few hundred items
+      const zip = await runExportJob({ project, format: format as ExportFormat, library: { items: library.items, cables: library.cables }, baseline: benchmarkBaseline(), templatesRoot: zipCfg.templatesRoot, modelsDir: zipCfg.modelsDir });
+      return sendZip(reply, zip);
+    } catch (e) {
+      const status = (e as { statusCode?: unknown }).statusCode;
+      if (typeof status === 'number' && status >= 400 && status < 600) return reply.code(status).send({ error: (e as Error).message });
+      throw e;
     }
-    // buildExportZip is async (zip packaging); it runs the synchronous catalog-dependent generation under this index
-    const zip = await buildExportZip(project, analysis, format as ExportFormat, { ...zipCfg, catalog: resolveCatalog(project, library) });
-    return sendZip(reply, zip);
   };
 
   app.post<{ Params: { format: string } }>('/api/export/:format', async (req, reply) => {
@@ -391,18 +393,18 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     const checked = validateInputProject(rawProject);
     if ('error' in checked) return reply.code(400).send({ error: checked.error });
     // Always compute analysis server-side rather than trusting unvalidated client analysis blobs in generated scripts.
-    return exportHandler(checked.project, null, req.params.format, reply);
+    return exportHandler(checked.project, req.params.format, reply);
   });
 
   app.get<{ Params: { id: string; format: string } }>('/api/projects/:id/export/:format', async (req, reply) => {
     if (!isValidId(req.params.id)) return reply.code(400).send({ error: 'invalid project id' });
     const p = await store.get(req.params.id);
     if (!p) return reply.code(404).send({ error: 'project not found' });
-    return exportHandler(p, null, req.params.format, reply);
+    return exportHandler(p, req.params.format, reply);
   });
 
   // ─────────── thermal ───────────
-  app.addHook('onClose', async () => { await closeAllThermalJobs(); });
+  app.addHook('onClose', async () => { await closeAllThermalJobs(); await closeAllExportJobs(); });
   app.post('/api/thermal', async (req, reply) => {
     const body = (req.body ?? {}) as { project?: unknown; options?: unknown; timeoutMs?: unknown };
     if (!isProjectLike(body.project)) return reply.code(400).send({ error: 'body must be { project, options }' });

@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { DEFAULTS } from './paths.ts';
+import { workerExecArgv } from './worker-exec-argv.ts';
 
 export class ThermalNotReadyError extends Error {
   statusCode = 501;
@@ -20,7 +21,7 @@ export async function closeAllThermalJobs(): Promise<void> {
   await Promise.allSettled(workers.map((w) => w.terminate()));
 }
 
-/** Run the thermal solver in a worker thread (tsx loader flags are inherited through execArgv). */
+/** Run the thermal solver in a worker thread. */
 export function runThermalJob(
   project: unknown,
   options: unknown,
@@ -43,7 +44,7 @@ export function runThermalJob(
     try {
       worker = new Worker(new URL('./thermal-worker.ts', import.meta.url), {
         workerData: { project, options, modulePath, library: library ?? null },
-        execArgv: process.execArgv,
+        execArgv: workerExecArgv(),
       });
       activeThermalWorkers.add(worker);
     } catch (e) {

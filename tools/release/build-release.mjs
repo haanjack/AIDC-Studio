@@ -6,7 +6,7 @@
  *
  * Mirrors the Dockerfile runtime stage exactly (same boundaries as LICENSE-AUDIT M9 / R-1.6): the web bundle is
  * prebuilt, the server is precompiled with esbuild into plain ESM JavaScript (same file names and layout, so the
- * worker and the thermal module keep resolving by path), and only @aidc/server's production dependencies are
+ * workers and the thermal module keep resolving by path), and only @aidc/server's production dependencies are
  * installed — they are pure JavaScript, so one payload serves both OSes and only the launcher (start.bat /
  * start.sh) differs. Build tools (TypeScript, Vite, tsx, esbuild) and the Python asset pipeline are NOT shipped.
  */
@@ -54,7 +54,7 @@ function prepare() {
 /** Precompile the server (esbuild, same flags as the Dockerfile build stage). */
 async function compileServer() {
   await esbuild.build({
-    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/thermal-worker.ts', 'packages/thermal/src/index.ts'],
+    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/thermal-worker.ts', 'apps/server/src/export-worker.ts', 'packages/thermal/src/index.ts'],
     bundle: true,
     splitting: true,
     platform: 'node',
