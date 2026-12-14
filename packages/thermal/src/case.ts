@@ -877,6 +877,31 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       warnings.push(`${c.tag}: supply and return are in disconnected air volumes`);
     }
   }
+  const cooledComps = new Set<number>();
+  for (const c of coolers) {
+    for (let i = 0; i < c.supply.cells.length; i++) cooledComps.add(component[c.supply.cells[i]]);
+  }
+  const uncooledByComp = new Map<number, string[]>();
+  const noteHeated = (cells: Int32Array, tag: string) => {
+    if (!cells.length) return;
+    const comp = component[cells[0]];
+    if (comp < 0 || cooledComps.has(comp)) return;
+    let list = uncooledByComp.get(comp);
+    if (!list) uncooledByComp.set(comp, (list = []));
+    list.push(tag);
+  };
+  for (const r of racks) {
+    const fullyDoorCooled = (r.doorFraction !== undefined && r.doorFraction >= 1) || (r.doorKW !== undefined && r.doorKW >= r.airKW);
+    if (r.airKW <= 0 || fullyDoorCooled) continue;
+    noteHeated(r.exhaust.cells.length ? r.exhaust.cells : r.fallbackCells, r.tag);
+  }
+  for (const hs of heatSources) {
+    if (hs.watts > 0) noteHeated(hs.cells, hs.tag);
+  }
+  for (const tags of uncooledByComp.values()) {
+    const shown = tags.slice(0, 5).join(', ') + (tags.length > 5 ? ` (+${tags.length - 5} more)` : '');
+    warnings.push(`heated air volume has no cooler (${shown}) — heat cannot be removed from this zone`);
+  }
 
   return {
     grid: { nx, ny, nz, cellSize: h, origin: { x: ox, y: oy, z: 0 } },

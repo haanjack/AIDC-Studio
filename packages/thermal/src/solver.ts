@@ -1037,8 +1037,7 @@ export class ThermalSolver {
     let nInlet = 0;
     let overHi = 0;
     let underLo = 0;
-    let shiNum = 0;
-    let shiDen = 0;
+    let inletFlowSum = 0;
     let dtFlowSum = 0;
     let flowSum = 0;
     for (let r = 0; r < c.racks.length; r++) {
@@ -1073,8 +1072,8 @@ export class ThermalSolver {
         nInlet++;
         if (inletMax > RCI_REC_MAX) overHi += inletMax - RCI_REC_MAX;
         if (inletMax < RCI_REC_MIN) underLo += RCI_REC_MIN - inletMax;
-        shiNum += q * (this.avgTin[r] - c.supplyC);
-        shiDen += q * (this.avgTin[r] + dT - c.supplyC);
+        // SHI uses the effective rack inlet (including no-blanking recirculation) and the actual cooler supply below.
+        inletFlowSum += q * inletAvg;
         dtFlowSum += q * dT;
         flowSum += q;
       }
@@ -1109,7 +1108,10 @@ export class ThermalSolver {
     const rciHi = nInlet > 0 ? 100 * (1 - overHi / (nInlet * (RCI_ALLOW_MAX - RCI_REC_MAX))) : 100;
     const rciLo = nInlet > 0 ? 100 * (1 - underLo / (nInlet * (RCI_REC_MIN - RCI_ALLOW_MIN))) : 100;
     const dTe = flowSum > 0 ? dtFlowSum / flowSum : 0;
-    const rti = qRet > 0 && dTe > 0 ? (100 * (tRetSum / qRet - tSupSum / qRet)) / dTe : 0;
+    const tSupply = qRet > 0 ? tSupSum / qRet : c.supplyC;
+    const rti = qRet > 0 && dTe > 0 ? (100 * (tRetSum / qRet - tSupply)) / dTe : 0;
+    const shiNum = inletFlowSum - flowSum * tSupply;
+    const shiDen = inletFlowSum + dtFlowSum - flowSum * tSupply;
     if (includeHotspots || this.hotspotStep < 0 || this.stepIndex - this.hotspotStep >= 20) {
       this.hotspotCache = this.findHotspots();
       this.hotspotStep = this.stepIndex;
