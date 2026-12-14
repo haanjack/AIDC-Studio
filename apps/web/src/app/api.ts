@@ -194,7 +194,7 @@ export const api = {
     request<{ project: Project; originalId: string; renamedId: boolean; renamedName: boolean }>(`/api/projects/trash/${encodeURIComponent(entry)}/restore`, { method: 'POST' }, 30000),
   // S3: catalog (builtin ∪ library merged) and the server-global library (data/catalog/custom.json)
   getCatalog: () => request<{ items: CatalogItem[]; cables: CableType[] }>('/api/catalog'),
-  getCatalogLibrary: () => request<CatalogLibrary & { file?: string }>('/api/catalog/custom', {}, 8000),
+  getCatalogLibrary: () => request<CatalogLibrary & { file?: string; loadError?: string[] }>('/api/catalog/custom', {}, 8000),
   inferenceXBaseline: () => request<InferenceXBaseline>('/api/inferencex/baseline'),
   syncInferenceXBaseline: (revision?: string) => request<{ revision: string; baseline?: InferenceXBaseline }>(`/api/inferencex/baseline/sync${revision ? `?revision=${encodeURIComponent(revision)}` : ''}`),
   importInferenceXBaseline: () => request<{ imported: number; models: { model: string; error?: string }[] }>(

@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writeFileAtomically } from './storage.ts';
 import { CATALOG_IMAGE_MAX_BYTES, catalogImageDataUrlBytes, type CableType, type CatalogItem, type CatalogLibrary } from '../../../packages/core/src/index.ts';
@@ -227,6 +227,16 @@ export function normalizeLibrary(lib: CatalogLibrary): Required<CatalogLibrary> 
 export class CatalogStore {
   constructor(readonly dir: string) {}
 
+  /** Why the file was not loaded, when it was not: it is there and is not a library. */
+  private unloadable: string[] = [];
+  /** Where the file that could not be loaded was copied before it was replaced by the last save; null when it was not. */
+  setAside: string | null = null;
+
+  /** Why the library on disk was not loaded; nothing, when it was or when there was none. */
+  loadErrors(): string[] {
+    return this.unloadable;
+  }
+
   get file(): string {
     return join(this.dir, CATALOG_FILE);
   }
@@ -235,21 +245,41 @@ export class CatalogStore {
     await mkdir(this.dir, { recursive: true });
   }
 
-  /** Load the library; a missing or unreadable file yields an empty library (never throws at boot). */
+  /**
+   * Load the library; a missing or unreadable file yields an empty library (never throws at boot). A file that is there
+   * and is not a library is left where it is — so that it can be put right by hand — and said of (loadErrors).
+   */
   async load(): Promise<{ library: Required<CatalogLibrary>; errors: string[] }> {
     try {
       const raw = JSON.parse(await readFile(this.file, 'utf8')) as unknown;
       const errors = catalogLibraryErrors(raw);
-      if (errors.length) return { library: { items: [], cables: [] }, errors };
+      if (errors.length) {
+        this.unloadable = errors;
+        return { library: { items: [], cables: [] }, errors };
+      }
       return { library: normalizeLibrary(raw as CatalogLibrary), errors: [] };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { library: { items: [], cables: [] }, errors: [] };
-      return { library: { items: [], cables: [] }, errors: [`${this.file}: ${(e as Error).message}`] };
+      this.unloadable = [`${this.file}: ${(e as Error).message}`];
+      return { library: { items: [], cables: [] }, errors: this.unloadable };
     }
   }
 
   async save(lib: CatalogLibrary): Promise<Required<CatalogLibrary>> {
     const norm = normalizeLibrary(lib);
+    this.setAside = null;
+    if (this.unloadable.length) {
+      // The file that could not be loaded is copied aside before it is replaced. Measured before: two good items and a bad
+      // one were dropped at startup, and adding one item wrote the file with that item alone.
+      const aside = `${this.file.replace(/\.json$/, '')}.corrupt-${new Date().toISOString().replace(/[-:.]/g, '')}.json`;
+      try {
+        await copyFile(this.file, aside);
+        this.setAside = aside;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;   // taken away by hand in the meantime: nothing to keep
+      }
+      this.unloadable = [];
+    }
     await mkdir(dirname(this.file), { recursive: true });
     await writeFileAtomically(this.file, JSON.stringify({ ...norm, updatedAt: new Date().toISOString() }, null, 2));
     return norm;

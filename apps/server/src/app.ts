@@ -288,7 +288,11 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   // ─────────── S3: server-global catalog library (data/catalog/custom.json) ───────────
-  app.get('/api/catalog/custom', async () => ({ items: library.items ?? [], cables: library.cables ?? [], file: catalogStore.file }));
+  // loadError: the file on disk is not a library, so the library is empty until it is put right or replaced.
+  app.get('/api/catalog/custom', async () => ({
+    items: library.items ?? [], cables: library.cables ?? [], file: catalogStore.file,
+    ...(catalogStore.loadErrors().length ? { loadError: catalogStore.loadErrors().slice(0, 50) } : {}),
+  }));
 
   app.put('/api/catalog/custom', { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -299,7 +303,8 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
       const saved = await catalogStore.save({ items: body.items as CatalogLibrary['items'], cables: body.cables as CatalogLibrary['cables'] });
       library.items = saved.items;
       library.cables = saved.cables;
-      return { items: saved.items, cables: saved.cables, file: catalogStore.file };
+      // setAside: the file that could not be loaded, copied aside as it was replaced by this save.
+      return { items: saved.items, cables: saved.cables, file: catalogStore.file, ...(catalogStore.setAside ? { setAside: catalogStore.setAside } : {}) };
     } finally {
       unlock();
     }

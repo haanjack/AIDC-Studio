@@ -1341,6 +1341,8 @@ export const useApp = create<AppState>((set, get) => ({
       const prevSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
       const lib = await api.getCatalogLibrary();
       if (seq !== librarySeq) return; // a newer load/save superseded this response
+      // the server's file is not a library: what came back is empty, and the user is told why.
+      if (lib.loadError?.length) get().notify(tUi('shell.toast.libraryLoadFailed', { msg: lib.loadError.slice(0, 3).join('; ') }), 'error');
       setLibraryCache(lib);
       const nextSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
       safeLocal(() => localStorage.setItem(LIBRARY_KEY, nextSerialized), undefined);
