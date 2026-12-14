@@ -1067,7 +1067,8 @@ export class ThermalSolver {
       // heat actually injected by the exhaust (can be < airKW only if the ΔT cap triggers)
       airHeat += q > 0 ? (RHO_CP * q * dT) / 1000 : rk.fallbackCells.length ? rk.airKW : 0;
       if (q > 0) {
-        if (inletMax > maxInlet) maxInlet = inletMax;
+        // (a NaN compares with nothing: taken as it is, so that it is seen)
+        if (inletMax > maxInlet || Number.isNaN(inletMax)) maxInlet = inletMax;
         sumInlet += inletAvg;
         nInlet++;
         if (inletMax > RCI_REC_MAX) overHi += inletMax - RCI_REC_MAX;
@@ -1120,7 +1121,9 @@ export class ThermalSolver {
       elapsedMs: this.elapsed,
       racks,
       coolers,
-      maxInletC: nInlet && Number.isFinite(maxInlet) ? maxInlet : c.supplyC,
+      // With racks to take a temperature from, what they have is reported — not a number too: reported as the supply
+      // temperature, a field that had gone to NaN read as a healthy hall.
+      maxInletC: nInlet ? maxInlet : c.supplyC,
       avgInletC: nInlet ? sumInlet / nInlet : c.supplyC,
       rciHi,
       rciLo,
@@ -1209,7 +1212,7 @@ export class ThermalSolver {
     for (let n = 0; n < N; n++) if (c.solid[n]) temperature[n] = c.supplyC;
     return {
       grid: { ...c.grid, origin: { ...c.grid.origin } },
-      warnings: this.done && !this.closed ? [...c.warnings, unclosedWarning(metrics)] : [...c.warnings],
+      warnings: [...c.warnings, ...(this.done && !this.closed ? [unclosedWarning(metrics)] : []), ...(Number.isFinite(metrics.maxInletC) && Number.isFinite(metrics.avgInletC) ? [] : ['the solution is not a finite number: an input is not a number (NaN)'])],
       temperature,
       velocity,
       solid: new Uint8Array(c.solid),

@@ -553,31 +553,44 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     const lf = Math.max(0, inst.loadFactor ?? loadFactor);
     if (RACK_CATEGORIES.has(item.category)) {
       const liquid = item.cooling?.liquidFraction ?? 0;
+      // What a run is told about this rack is taken as given, unless it is not a number ≥ 0: then it is not taken, and said.
+      const askedHeat = overrides[inst.id];
+      const heatOverride = askedHeat !== undefined && (!Number.isFinite(askedHeat) || askedHeat < 0)
+        ? (warnings.push(`${inst.tag}: heat override is not a number ≥ 0 (${String(askedHeat)}) — ignored`), undefined)
+        : askedHeat;
       let airKW: number;
-      if (overrides[inst.id] !== undefined) airKW = overrides[inst.id];
+      if (heatOverride !== undefined) airKW = heatOverride;
       else if (item.category === 'network-rack') airKW = NETWORK_RACK_AIR_KW;
       else airKW = (item.power?.nameplateKW ?? 0) * lf * (1 - liquid);
       if (item.category !== 'network-rack' && liquid > 0) rackLiquidKW.set(inst.id, (item.power?.nameplateKW ?? 0) * lf * liquid);
-      const designKW = item.category === 'network-rack' ? airKW : (item.power?.nameplateKW ?? 0) * (1 - liquid);
+      // The heat a rack is designed to give its air — what its airflow is worked out from when it says none. For a rack cooled
+      // by liquid that is little or nothing; with a heat override it is what the override says.
+      const designKW = item.category === 'network-rack' || heatOverride !== undefined ? airKW : (item.power?.nameplateKW ?? 0) * (1 - liquid);
       let nominal = item.cooling?.airflowM3s ?? 0;
       if (nominal <= 0 && designKW > 0) nominal = (designKW * 1000) / (RHO_AIR * CP_AIR * DESIGN_DELTA_T);
       const fa = frontAxis(inst.rotationDeg);
       const inlet = makeFaceSet(box, fa.axis, fa.sign, box.k0, box.k1);
       const exhaust = makeFaceSet(box, fa.axis, fa.sign > 0 ? -1 : 1, box.k0, box.k1);
       const blanking = blankingOverride !== undefined ? blankingOverride : inst.blanking !== false;
-      const flowOverride = options.airflowOverridesM3s?.[inst.id];
+      const askedFlow = options.airflowOverridesM3s?.[inst.id];
+      const flowOverride = askedFlow !== undefined && (!Number.isFinite(askedFlow) || askedFlow < 0)
+        ? (warnings.push(`${inst.tag}: airflow override is not a number ≥ 0 (${String(askedFlow)}) — ignored`), undefined)
+        : askedFlow;
+      const flow = flowOverride ?? nominal;
+      // A rack that heats with nothing to carry it: the heat goes to the room, from the cells around the rack. It used to go out.
+      if (airKW > 0 && flow <= 0) warnings.push(`${inst.tag}: no airflow — its heat goes to the room`);
       racks.push({
         id: inst.id,
         tag: inst.tag,
         catalogId: item.id,
         airKW,
-        nominalAirflowM3s: flowOverride ?? nominal,
+        nominalAirflowM3s: flow,
         airflowCurve: flowOverride !== undefined || item.category === 'network-rack' ? undefined : item.cooling?.airflowCurve,
         flowScale: flowOverride !== undefined || item.category === 'network-rack' ? 1 : Math.max(0.4, lf),
         recirculation: blanking ? 0 : RECIRCULATION_NO_BLANKING,
         inlet,
         exhaust,
-        fallbackCells: inlet.faces.length && exhaust.faces.length ? new Int32Array(0) : neighborCells(box),
+        fallbackCells: inlet.faces.length && exhaust.faces.length && flow > 0 ? new Int32Array(0) : neighborCells(box),
       });
       if (!inlet.faces.length || !exhaust.faces.length) warnings.push(`${inst.tag}: inlet or exhaust face is blocked — heat released without airflow`);
     } else if (COOLER_CATEGORIES.has(item.category)) {
@@ -679,8 +692,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     const ids = rdhx.rackIds ? new Set(rdhx.rackIds) : null;
     for (const r of racks) {
       if (r.aux || (ids && !ids.has(r.id))) continue;
-      if (rdhx.doorKW !== undefined) r.doorKW = Math.max(0, rdhx.doorKW);
-      if (rdhx.fraction !== undefined) r.doorFraction = clamp(rdhx.fraction, 0, 1);
+      if (rdhx.doorKW !== undefined && !Number.isFinite(rdhx.doorKW)) warnings.push(`${r.tag}: rear-door heat exchanger power is not a number (${String(rdhx.doorKW)} kW) — ignored`);
+      else if (rdhx.doorKW !== undefined) r.doorKW = Math.max(0, rdhx.doorKW);
+      if (rdhx.fraction !== undefined && !Number.isFinite(rdhx.fraction)) warnings.push(`${r.tag}: rear-door heat exchanger fraction is not a number (${String(rdhx.fraction)}) — ignored`);
+      else if (rdhx.fraction !== undefined) r.doorFraction = clamp(rdhx.fraction, 0, 1);
     }
   } else if (!rdhx) {
     // polish v2 2차: doors placed with "Place with this topology" live in the rack meta (rated kW) — simulate them as designed
