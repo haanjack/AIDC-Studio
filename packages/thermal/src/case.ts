@@ -160,8 +160,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   if (!Number.isFinite(supplyC) || supplyC <= -273.15 + 1) throw new Error('thermal: invalid supplyAirC');
   const plenum = options.includePlenum !== false && hall.ceilingPlenumHeight > 0;
   const reg = clipRegion(options.region, hall);
-  const nx = Math.max(4, Math.round(reg.w / h));
-  const ny = Math.max(4, Math.round(reg.d / h));
+  // The grid covers the hall (the region asked for): rounded up, never down. Rounded to the nearest cell, a hall of 10.18 m
+  // at 0.4 m had a grid of 10.0 m, and a unit standing at x = 10.10 m — inside the hall — fell outside it and was left out.
+  const nx = Math.max(4, Math.ceil(reg.w / h - 1e-9));
+  const ny = Math.max(4, Math.ceil(reg.d / h - 1e-9));
   const height = hall.clearHeight + (plenum ? hall.ceilingPlenumHeight : 0);
   const nz = Math.max(4, Math.round(height / h));
   const ceilingK = plenum ? clamp(Math.round(hall.clearHeight / h), 2, nz - 1) : -1;
@@ -175,6 +177,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const warnings: string[] = [];
   if (hall.raisedFloorHeight > 0) warnings.push('Raised-floor void is excluded: the CFD domain starts at finished floor (z = 0); underfloor supply flow is not solved.');
   if (Math.abs(nz*h-height)>1e-6) warnings.push(`Vertical grid top ${Number((nz*h).toFixed(6))} m approximates the declared ${Number(height.toFixed(6))} m height at ${h} m cell size.`);
+  if (Math.abs(nx*h-reg.w)>1e-6 || Math.abs(ny*h-reg.d)>1e-6) warnings.push(`Grid ${Number((nx * h).toFixed(3))} × ${Number((ny * h).toFixed(3))} m is laid over the declared ${Number(reg.w.toFixed(3))} × ${Number(reg.d.toFixed(3))} m area at ${h} m cell size: its walls are within one cell of the hall's.`);
 
   const cell = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   const uIdx = (i: number, j: number, k: number) => i + (nx + 1) * (j + ny * k);
@@ -196,6 +199,14 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   };
 
   const solid = new Uint8Array(N);
+  // Beyond the hall or region asked for — a region narrower than the smallest grid is padded to it — there is no room:
+  // the padding is wall, not air the crop is open to.
+  if (nx * h > reg.w + 1e-9 || ny * h > reg.d + 1e-9) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const beyond = ox + (i + 0.5) * h >= reg.x + reg.w || oy + (j + 0.5) * h >= reg.y + reg.d;
+      if (beyond) for (let k = 0; k < nz; k++) solid[cell(i, j, k)] = 1;
+    }
+  }
   if (hall.outline?.length || hall.holes?.length) {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       if (!regionContainsPoint(hall, { x: ox + (i + 0.5) * h, y: oy + (j + 0.5) * h })) {

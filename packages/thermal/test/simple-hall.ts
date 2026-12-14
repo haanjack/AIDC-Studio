@@ -3,6 +3,8 @@ import { createReferenceProject, findCatalogItem } from '../../core/src/index.ts
 export interface SimpleHall {
   hallW?: number; hallD?: number; clearH?: number; plenumH?: number;
   rackKW?: number; rackFlow?: number; rackLiquid?: number; crahKW?: number; crahFlow?: number; includeCrah?: boolean;
+  /** the rack's width and where it stands */
+  rackW?: number; rackX?: number;
   /** a full-height wall across the hall, between the cooler and the rack */
   partition?: boolean;
 }
@@ -28,12 +30,13 @@ export function simpleHall(opts: SimpleHall = {}) {
 
   const rack = structuredClone(project.equipment.find(e => findCatalogItem(e.catalogId)?.category === 'gpu-rack')!);
   const crah = structuredClone(project.equipment.find(e => findCatalogItem(e.catalogId)?.category === 'crah')!);
-  Object.assign(rack, { id: 'rack-1', tag: 'R1', position: { x: 5, y: 5 }, rotationDeg: 180, loadFactor: 1, blanking: true, meta: {} });
+  Object.assign(rack, { id: 'rack-1', tag: 'R1', position: { x: opts.rackX ?? 5, y: 5 }, rotationDeg: 180, loadFactor: 1, blanking: true, meta: {} });
   Object.assign(crah, { id: 'crah-1', tag: 'C1', position: { x: 5, y: 1.5 }, rotationDeg: 0, meta: {} });
   if (opts.rackKW !== undefined || opts.rackFlow !== undefined || opts.rackLiquid !== undefined) {
     const item = structuredClone(findCatalogItem(rack.catalogId)!);
     item.id = 'custom-rack-1';
     item.power = { ...item.power!, nameplateKW: opts.rackKW ?? 20 };
+    if (opts.rackW !== undefined) item.dims = { ...item.dims, w: opts.rackW };
     item.cooling = { ...item.cooling!, liquidFraction: opts.rackLiquid ?? 0, airflowM3s: opts.rackFlow ?? 1.5, maxInletC: 35 };
     rack.catalogId = item.id;
     project.catalogExtensions = [...(project.catalogExtensions ?? []), item];
