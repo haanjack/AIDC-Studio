@@ -271,7 +271,7 @@ export function analysisContextBlocks(project: Project, analysis: ProjectAnalysi
       `liquid heat ${f0(c.liquidHeatKW)} kW; air heat ${f0(c.airHeatKW)} kW; partial PUE ${f1(c.partialPue, 2)}; WUE ${f1(c.wueLPerKWh, 2)} L/kWh`,
       `CDU ${c.cdus.units} × ${f0(c.cdus.unitKW)} kW (required ${f0(c.cdus.requiredKW)} kW, TCS ${f0(c.cdus.tcsFlowLpm)} LPM)`,
       `CRAH ${c.crahs.units} × ${f0(c.crahs.unitKW)} kW (required ${f0(c.crahs.requiredKW)} kW; airflow ${f1(c.crahs.airflowM3s)} of ${f1(c.crahs.requiredAirflowM3s)} m³/s required)`,
-      `chillers ${c.chillers.units} × ${f0(c.chillers.unitKW)} kW${c.dryCoolers ? `; dry coolers ${c.dryCoolers.units} × ${f0(c.dryCoolers.unitKW)} kW` : ''}; pumps ${f0(c.pumpKW)} kW, fans ${f0(c.fanKW)} kW, chillers ${f0(c.chillerKW)} kW`,
+      `chillers ${c.chillers.units} × ${f0(c.chillers.unitKW)} kW${c.dryCoolers ? `; dry coolers ${c.dryCoolers.units} × ${f0(c.dryCoolers.unitKW)} kW` : ''}${c.towers ? `; cooling towers ${c.towers.units} × ${f0(c.towers.unitKW)} kW (condenser heat ${f0(c.towers.requiredKW)} kW)` : ''}; pumps ${f0(c.pumpKW)} kW, fans ${f0(c.fanKW)} kW, chillers ${f0(c.chillerKW)} kW`,
       `supply air ${str(project.cooling.supplyAirC)} °C`,
     ].join('\n'),
   });

@@ -163,6 +163,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
                 { n: 'CDU', units: ca.cdus.units, unit: ca.cdus.unitKW, req: ca.cdus.requiredKW },
                 { n: 'CRAH', units: ca.crahs.units, unit: ca.crahs.unitKW, req: ca.crahs.requiredKW },
                 { n: t('cooling.chiller'), units: ca.chillers.units, unit: ca.chillers.unitKW, req: ca.chillers.requiredKW },
+                ...(ca.towers ? [{ n: t('cooling.tower'), units: ca.towers.units, unit: ca.towers.unitKW, req: ca.towers.requiredKW }] : []),
               ]}
               rowKey={(r) => r.n}
             />

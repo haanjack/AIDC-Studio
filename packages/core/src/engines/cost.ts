@@ -126,6 +126,7 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   if (ca.crahs.units > crahPlacedN) addItem('cooling', findCatalogItem(cd.crahCatalogId), ca.crahs.units - crahPlacedN);
   addItem('cooling', findCatalogItem(cd.chillerCatalogId), ca.chillers.units);
   addItem('cooling', findCatalogItem('drycooler-2000'), ca.dryCoolers?.units ?? 0);
+  addItem('cooling', findCatalogItem('coolingtower-1500'), ca.towers?.units ?? 0);
   const liquidRacks = ctx.placed.filter((p) => (p.item.cooling?.liquidFraction ?? 0) > 0).length;
   add('cooling', 'tcs-manifold', 'TCS row manifolds, hoses & quick disconnects (per liquid-cooled rack)', liquidRacks, 'ea', 9_000, 14);
   laborHours += liquidRacks * 6;

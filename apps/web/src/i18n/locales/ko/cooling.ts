@@ -35,6 +35,7 @@ const cooling: Record<string, string> = {
   'cooling.cdu': 'CDU',
   'cooling.crah': 'CRAH',
   'cooling.chiller': '칠러/쿨러',
+  'cooling.tower': '냉각탑 (응축 열)',
   'cooling.cduRedundancy': 'CDU 이중화',
   'cooling.crahRedundancy': 'CRAH 이중화',
   'cooling.chillerRedundancy': '칠러 이중화',

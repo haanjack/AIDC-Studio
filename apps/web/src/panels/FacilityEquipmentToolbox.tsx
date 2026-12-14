@@ -5,7 +5,7 @@ import { NumberField } from '../ui/controls.tsx';
 import { randomUuid } from '../app/session.ts';
 import { Icon } from '../ui/icons.tsx';
 
-const defaults: Partial<Record<EquipmentCategory, string>> = { ups: 'ups-generic-500', transformer: 'xfmr-3000', switchgear: 'switchgear-lv-4000a', generator: 'genset-2500', battery: 'bess-2mw', rpp: 'rpp-800a', cdu: 'cdu-row-l2l-700', crah: 'crah-generic-100', chiller: 'chiller-ac-1500', 'dry-cooler': 'drycooler-2000', 'network-rack': 'network-rack-48u' };
+const defaults: Partial<Record<EquipmentCategory, string>> = { ups: 'ups-generic-500', transformer: 'xfmr-3000', switchgear: 'switchgear-lv-4000a', generator: 'genset-2500', battery: 'bess-2mw', rpp: 'rpp-800a', cdu: 'cdu-row-l2l-700', crah: 'crah-generic-100', chiller: 'chiller-ac-1500', 'dry-cooler': 'drycooler-2000', 'cooling-tower': 'coolingtower-1500', 'network-rack': 'network-rack-48u' };
 export function FacilityEquipmentToolbox({ roomId, disabled, armed, armedRotation, onArm, onAutomatic, onCancel, onDesign }: {
   roomId: string; disabled: boolean; armed: boolean; onArm: (request: FacilityEquipmentRequest) => void;
   armedRotation?: FacilityEquipmentRequest['rotation'];

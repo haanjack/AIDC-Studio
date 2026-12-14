@@ -1500,6 +1500,8 @@ export interface CoolingAnalysis {
   wueLPerKWh: number;
   /** dry coolers (hybrid / dry-cooler heat rejection) */
   dryCoolers?: { units: number; unitKW: number; requiredKW: number };
+  /** cooling towers (water-cooled-chiller heat rejection): sized by the condenser heat — the cooling load and the compressors' input */
+  towers?: { units: number; unitKW: number; requiredKW: number };
   /** annual-average mechanical power (economizer-weighted) */
   annualMechanicalKW?: number;
   perPod?: {

@@ -340,6 +340,15 @@ const BUILTIN_CATALOG: CatalogItem[] = [
     cost: { capexUSD: 260_000, installHours: 160, leadTimeWeeks: 24 },
     asset: { color: '#c7cacc' }, source: 'estimate', notes: 'Estimate. Generic facility plant archetype; capacity, power, dimensions, mass and price are planning estimates.',
   },
+  {
+    id: 'coolingtower-1500', category: 'cooling-tower', vendor: 'Generic', model: 'Cooling tower cell 1.5 MW', name: 'Cooling Tower Cell (1.5 MW heat rejection)',
+    description: 'Induced-draft counterflow cooling tower cell; the condenser heat of a water-cooled chiller plant goes to the air through these.',
+    dims: { w: 6.1, d: 3.7, h: 4.6 }, weightKg: 8000, clearance: { front: 2, rear: 2, sides: 2 },
+    power: { nameplateKW: 18, typicalKW: 10, idleKW: 1, peakKW: 20, feeds: 1, voltageV: 480 },
+    capacity: { coolingKW: 1500 },
+    cost: { capexUSD: 70_000, installHours: 120, leadTimeWeeks: 20 },
+    asset: { color: '#c7cacc' }, source: 'estimate', notes: 'Estimate. Generic facility plant archetype (a cell rejecting 1.5 MW of condenser heat at an 18 kW fan): capacity, power, dimensions, mass and price are planning estimates.',
+  },
 
   // ─────────────── Power ───────────────
   {

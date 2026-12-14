@@ -294,6 +294,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
     [S.layout.crah, S.layout.crahVal(c.crahs.units, n(c.crahs.unitKW), cd.crahRedundancy, n(c.crahs.airflowM3s, 1), n(c.crahs.requiredAirflowM3s, 1))],
     [S.layout.chiller, S.layout.unitVal(c.chillers.units, n(c.chillers.unitKW), n(c.chillers.requiredKW))],
     [S.layout.dryCooler, c.dryCoolers ? S.layout.unitVal(c.dryCoolers.units, n(c.dryCoolers.unitKW), n(c.dryCoolers.requiredKW)) : '-'],
+    ...(c.towers ? [[S.layout.coolingTower, S.layout.unitVal(c.towers.units, n(c.towers.unitKW), n(c.towers.requiredKW))]] : []),
     [S.layout.fwsFlow, `${n(c.fwsFlowLpm)} LPM`],
     [S.layout.pumpFanComp, `${n(c.pumpKW)} / ${n(c.fanKW)} / ${n(c.chillerKW)} kW`],
     [S.layout.annualMech, `${n(c.annualMechanicalKW)} kW`],

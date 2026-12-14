@@ -35,6 +35,7 @@ const cooling: Record<string, string> = {
   'cooling.cdu': 'CDU',
   'cooling.crah': 'CRAH',
   'cooling.chiller': 'Chiller / cooler',
+  'cooling.tower': 'Cooling tower (condenser heat)',
   'cooling.cduRedundancy': 'CDU redundancy',
   'cooling.crahRedundancy': 'CRAH redundancy',
   'cooling.chillerRedundancy': 'Chiller redundancy',

@@ -91,6 +91,7 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
   if (ca.crahs.units > 0) procure('proc-crah', 'CRAHs', ofCategory('crah')[0]?.item ?? findCatalogItem(cd.crahCatalogId));
   if (ca.chillers.units > 0) procure('proc-chiller', 'chillers', findCatalogItem(cd.chillerCatalogId));
   if ((ca.dryCoolers?.units ?? 0) > 0) procure('proc-drycooler', 'dry coolers', findCatalogItem('drycooler-2000'));
+  if ((ca.towers?.units ?? 0) > 0) procure('proc-tower', 'cooling towers', findCatalogItem('coolingtower-1500'));
   if (pw.ups.units > 0) procure('proc-ups', 'UPS systems', findCatalogItem(pd.upsCatalogId));
   if (pw.generators.units > 0) procure('proc-gen', 'generators', findCatalogItem(pd.generatorCatalogId));
   if (pw.transformers.units > 0) procure('proc-xfmr', 'transformers & switchgear', findCatalogItem(pd.transformerCatalogId));
@@ -117,8 +118,8 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
   task({ id: 'gens', name: 'Generators, fuel system & paralleling gear', phase: 'power', durationDays: crewDays(genHours, 'electrical', 15), dependsOn: ['proc-gen', 'shell'], crew: 'electrical', qty: pw.generators.units, laborHours: genHours });
   if (bess) task({ id: 'bess', name: 'BESS installation', phase: 'power', durationDays: crewDays(200 * 4, 'electrical', 10), dependsOn: ['proc-bess', 'mvlv'], crew: 'electrical' });
   const plantMW = (ca.liquidHeatKW + ca.airHeatKW) / 1000;
-  const plantHours = ca.chillers.units * 240 + (ca.dryCoolers?.units ?? 0) * 160 + plantMW * 300;
-  task({ id: 'cooling-plant', name: 'Heat rejection plant & facility water piping', phase: 'cooling', durationDays: crewDays(plantHours, 'mechanical', 30), dependsOn: ['proc-chiller', 'proc-drycooler', 'shell'], crew: 'mechanical', laborHours: plantHours });
+  const plantHours = ca.chillers.units * 240 + (ca.dryCoolers?.units ?? 0) * 160 + (ca.towers?.units ?? 0) * 120 + plantMW * 300;
+  task({ id: 'cooling-plant', name: 'Heat rejection plant & facility water piping', phase: 'cooling', durationDays: crewDays(plantHours, 'mechanical', 30), dependsOn: ['proc-chiller', 'proc-drycooler', 'proc-tower', 'shell'], crew: 'mechanical', laborHours: plantHours });
   task({ id: 'energize', name: 'Permanent power energization', phase: 'power', durationDays: cal(5), dependsOn: ['mvlv', 'ups', ...feedTasks], crew: 'electrical' });
 
   // per wave

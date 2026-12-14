@@ -86,6 +86,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
   const crahDesign = findCatalogItem(cd.crahCatalogId);
   const chiller = findCatalogItem(cd.chillerCatalogId);
   const dryCooler = findCatalogItem('drycooler-2000');
+  const tower = findCatalogItem('coolingtower-1500');
 
   // network heat per hall (switches + switch-side optics)
   const switchKWByHall = new Map<string, number>();
@@ -271,7 +272,11 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
   const waterCooled = cd.heatRejection === 'water-cooled-chiller';
   const copDesign = waterCooled ? 6.0 : 3.3;
   const copAnnual = waterCooled ? 7.5 : 5.0;
+  // a water-cooled chiller gives its cooling load and its compressors' input to the condenser water, which the towers give to the air
+  const condenserHeatKW = waterCooled ? chillerLoad * (1 + 1 / copDesign) : 0;
+  const towers = unitsFor(condenserHeatKW, tower?.capacity?.coolingKW ?? 1500, cd.chillerRedundancy);
   const econFrac = cd.economizer ? clamp(project.site.climate.economizerHours / 8760, 0, 1) : 0;
+  // water-cooled: the condenser side's auxiliaries — the towers' fans (18 kW a cell, about 1.2 % of the condenser heat) and the condenser-water pumps — as 1.5 % of the load
   const chillerCompressorKW = chillerLoad / copDesign + (waterCooled ? chillerLoad * 0.015 : 0);
   const chillerAnnualKW = chillerLoad * (econFrac / 25 + (1 - econFrac) / copAnnual) + (waterCooled ? chillerLoad * 0.012 : 0);
 
@@ -308,6 +313,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     partialPue: (itForRatio + mechAnnualKW) / itForRatio,
     wueLPerKWh: (adiabaticLPerH + towerLPerH) / itForRatio,
     dryCoolers: { units: dry.units, unitKW: dryCooler?.capacity?.coolingKW ?? 0, requiredKW: dryLoad },
+    ...(waterCooled ? { towers: { units: towers.units, unitKW: tower?.capacity?.coolingKW ?? 0, requiredKW: condenserHeatKW } } : {}),
     annualMechanicalKW: mechAnnualKW,
     perPod,
     perHall,

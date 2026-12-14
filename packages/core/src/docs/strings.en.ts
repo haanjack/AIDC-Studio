@@ -71,7 +71,7 @@ export const EN = {
     designTemp: 'Design temperature', fws: 'FWS supply / return', tcs: 'TCS supply', supplyAir: 'Supply air', rejection: 'Heat rejection', economizer: ' + economizer',
     rejectionVal: { 'air-cooled-chiller': 'air-cooled chiller', 'water-cooled-chiller': 'water-cooled chiller', 'dry-cooler': 'dry cooler', hybrid: 'hybrid (chiller + dry cooler)' },
     balanceTitle: '3.4 Heat balance',
-    liquidHeat: 'Liquid heat (CDU → TCS)', airHeat: 'Air heat (CRAH)', cdu: 'CDU', crah: 'CRAH', chiller: 'Chiller', dryCooler: 'Dry cooler', fwsFlow: 'FWS flow', pumpFanComp: 'Pumps / fans / compressors (design)',
+    liquidHeat: 'Liquid heat (CDU → TCS)', airHeat: 'Air heat (CRAH)', cdu: 'CDU', crah: 'CRAH', chiller: 'Chiller', dryCooler: 'Dry cooler', coolingTower: 'Cooling tower (condenser heat)', fwsFlow: 'FWS flow', pumpFanComp: 'Pumps / fans / compressors (design)',
     annualMech: 'Annual-average mechanical power', ppue: 'pPUE (cooling)', wue: 'WUE',
     cduVal: (u: number, kw: string, red: string, lpm: string) => `${u} × ${kw} kW (${red}) · TCS flow ${lpm} LPM`,
     crahVal: (u: number, kw: string, red: string, af: string, req: string) => `${u} × ${kw} kW (${red}) · airflow ${af} / required ${req} m³/s`,

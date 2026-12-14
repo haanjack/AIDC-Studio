@@ -67,7 +67,7 @@ export const KO: DocStrings = {
     designTemp: '설계 온도', fws: 'FWS 공급 / 환수', tcs: 'TCS 공급', supplyAir: '급기', rejection: '열 방출 방식', economizer: ' + 이코노마이저',
     rejectionVal: { 'air-cooled-chiller': '공랭 칠러', 'water-cooled-chiller': '수랭 칠러', 'dry-cooler': '드라이쿨러', hybrid: '하이브리드 (칠러 + 드라이쿨러)' },
     balanceTitle: '3.4 열 수지',
-    liquidHeat: '액체 발열 (CDU → TCS)', airHeat: '공기 발열 (CRAH)', cdu: 'CDU', crah: 'CRAH', chiller: '칠러', dryCooler: '드라이쿨러', fwsFlow: 'FWS 유량', pumpFanComp: '펌프 / 팬 / 압축기 (설계)',
+    liquidHeat: '액체 발열 (CDU → TCS)', airHeat: '공기 발열 (CRAH)', cdu: 'CDU', crah: 'CRAH', chiller: '칠러', dryCooler: '드라이쿨러', coolingTower: '냉각탑 (응축 열)', fwsFlow: 'FWS 유량', pumpFanComp: '펌프 / 팬 / 압축기 (설계)',
     annualMech: '연평균 기계 동력', ppue: 'pPUE (냉각)', wue: 'WUE',
     cduVal: (u, kw, red, lpm) => `${u} × ${kw} kW (${red}) · TCS 유량 ${lpm} LPM`,
     crahVal: (u, kw, red, af, req) => `${u} × ${kw} kW (${red}) · 풍량 ${af} / 필요 ${req} m³/s`,

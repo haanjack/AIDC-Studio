@@ -10,7 +10,7 @@ import {
 const PRIVATE = /docs\/(research|legal)|aidc-private|\/home\/|file:\/\//;
 const PUBLIC_URL = /^https:\/\/[^\s]+$/;
 /** Facility plant has no rack, liquid or compute standard to declare; everything else generic must say which standard it follows. */
-const PLANT_CATEGORIES = new Set(['chiller', 'dry-cooler', 'generator', 'transformer', 'rpp', 'battery', 'busway-tapoff', 'switchgear']);
+const PLANT_CATEGORIES = new Set(['chiller', 'dry-cooler', 'cooling-tower', 'generator', 'transformer', 'rpp', 'battery', 'busway-tapoff', 'switchgear']);
 const VERIFICATION = ['verified', 'derived', 'estimate', 'unverified'];
 
 describe('P6 provenance guard — catalog', () => {
