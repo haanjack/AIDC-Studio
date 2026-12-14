@@ -121,8 +121,10 @@ export function resolveCatalog(project?: Pick<Project, 'catalogExtensions' | 'ca
   const b = library === undefined ? (activeIndex.base ?? activeIndex) : builtinCatalog();
   const libBase = library?.items?.length || library?.cables?.length
     ? memoResolve(b, library?.items, library?.cables, () => {
-      // stream T4 (#4): registration-only library records add meta.templateSlots to the current base item instead of hiding it
-      const libItems = library?.items?.length ? tag(mergeRegistrationRecords(b.items, library.items), 'library') : [];
+      // stream T4 (#4): registration-only library records add meta.templateSlots to the current base item instead of hiding it.
+      // The library's own items are tagged first; a record then comes back as the base item it registers — with that item's
+      // origin. (Tagged after the merge, the built-in item came out 'library': shown as one the user may edit or delete.)
+      const libItems = library?.items?.length ? mergeRegistrationRecords(b.items, tag(library.items, 'library')) : [];
       const libCables = library?.cables?.length ? tag(library.cables, 'library') : [];
       return makeIndex([...b.items.values(), ...libItems], [...b.cables.values(), ...libCables]);
     })
@@ -131,7 +133,9 @@ export function resolveCatalog(project?: Pick<Project, 'catalogExtensions' | 'ca
   const extCables = project?.cableExtensions;
   if (!extItems?.length && !extCables?.length) return libBase;
   return memoResolve(libBase, extItems, extCables, () => {
-    const prjItems = extItems?.length ? tag(extItems, 'project') : [];
+    // a registration-only record among the extensions is a registration here too: merged into the item it registers, as one in
+    // the library is. Taken for an item, it put a 1 × 1 × 1 m, 0 kW placeholder where the built-in item was.
+    const prjItems = extItems?.length ? mergeRegistrationRecords(libBase.items, tag(extItems, 'project')) : [];
     const prjCables = extCables?.length ? tag(extCables, 'project') : [];
     return makeIndex([...libBase.items.values(), ...prjItems], [...libBase.cables.values(), ...prjCables], libBase);
   });

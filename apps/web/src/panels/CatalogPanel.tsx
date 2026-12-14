@@ -4,9 +4,9 @@ import {addedEquipmentTag,rackConfigurationSeed,validateCustomRackFrame,applyRac
 import { announcedSpec } from '@aidc/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  CATALOG_IMAGE_MAX_BYTES, MFU_BASIS, allowedThumbnails, MFU_PRECISIONS, NODE_SPECS, RACK_MODELS, cableTypes, catalogImage, catalogImageDataUrlBytes, catalogItems, composeRack, isSafeCatalogImageSrc,
-  findCatalogItem, findNodeSpec, findRackModel, findStandard, itemStandardsChips, standardCitation, maxNodesPerRack, mfuBasisFor, moveRackComponent, placeRackComponents, rackComponentsFor, setCatalogThumbnails,
-  type CableType, type CatalogItem, type CatalogLibrary, type EquipmentCategory, type SpecSource, type UMapEntry,
+  CATALOG_IMAGE_MAX_BYTES, MFU_BASIS, allowedThumbnails, MFU_PRECISIONS, NODE_SPECS, RACK_MODELS, cableTypes, catalogImage, catalogImageDataUrlBytes, catalogItems, composeRack, isSafeCatalogImageSrc, isRegistrationRecord,
+  findCatalogItem, findNodeSpec, findRackModel, findStandard, itemStandardsChips, standardCitation, maxNodesPerRack, mfuBasisFor, moveRackComponent, placeRackComponents, rackComponentsFor, registerPlatformInProject, setCatalogThumbnails,
+  type CableType, type CatalogItem, type CatalogLibrary, type EquipmentCategory, type Project, type SpecSource, type UMapEntry,
 } from '@aidc/core';
 import { libraryCache, useApp } from '../store/appStore.ts';
 import { findFreeSpot, isPlaceable } from '../app/derived.ts';
@@ -124,11 +124,24 @@ const DEFAULT_BLOCK: Record<string, unknown> = {
 };
 
 /** Client-side validation (mirrors apps/server/src/catalogStore.ts). `t` is optional so non-React callers keep working. */
+/**
+ * A registration-only library record is not an item: it registers the built-in item of its id for its slots
+ * (`meta.templateSlots`: "<templateId>:<slotId>"), and takes the item's specs from the built-in one at resolve time. Measured: a
+ * library exported with one in it did not import again — a GPU rack "needs compute.gpus > 0", a switch its switch block.
+ */
+export function isRegistrationSlots(tags: unknown): tags is string[] {
+  return Array.isArray(tags) && tags.length > 0 && tags.every((tag) => typeof tag === 'string' && /^[^:\s]+:\S+$/.test(tag));
+}
+
 export function validateCatalogItem(it: CatalogItem, takenIds: Set<string>, t: T = (k) => k): string[] {
   const e: string[] = [];
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   if (!ID_RE.test(it.id)) e.push(t('catalog.val.id'));
   if (takenIds.has(it.id)) e.push(t('catalog.val.idTaken', { id: it.id }));
+  if (isRegistrationRecord(it)) {
+    if (!isRegistrationSlots(it.meta?.templateSlots)) e.push(t('catalog.val.registrationSlots'));
+    return e;
+  }
   if (!it.name?.trim()) e.push(t('catalog.val.name'));
   if (!it.category) e.push(t('catalog.val.category'));
   if (!(num(it.dims?.w) && it.dims.w > 0 && num(it.dims?.d) && it.dims.d > 0 && num(it.dims?.h) && it.dims.h > 0)) e.push(t('catalog.val.dims'));
@@ -157,6 +170,35 @@ export function validateCatalogItem(it: CatalogItem, takenIds: Set<string>, t: T
     e.push(t('catalog.val.imageType'));
   }
   return e;
+}
+
+/**
+ * A catalog file brought into the project layer. Items and cables take the place of what the project has with the same id, as
+ * the import always did. A registration-only record is not an item: it registers its item for its slots in the project
+ * (templateRegistry). Measured before: placed among the project's extensions, it took the place of the built-in item it is a
+ * registration for — a 1 × 1 × 1 m, 0 kW placeholder where the rack was.
+ */
+export function mergeImportedIntoProject(project: Project, items: CatalogItem[], cables: CableType[]): number {
+  const byId = new Map((project.catalogExtensions ?? []).map((x) => [x.id, x]));
+  const cById = new Map((project.cableExtensions ?? []).map((x) => [x.id, x]));
+  // the import validates first (validateCatalogItem): a record that comes here has its slots
+  let registrations = 0;
+  for (const x of items) {
+    if (!isRegistrationRecord(x)) { byId.set(x.id, x); continue; }
+    for (const tag of x.meta!.templateSlots as string[]) {
+      const at = tag.indexOf(':');
+      if (registerPlatformInProject(project, tag.slice(0, at), tag.slice(at + 1), x.id)) registrations++;
+    }
+  }
+  for (const x of cables) cById.set(x.id, x);
+  project.catalogExtensions = [...byId.values()];
+  project.cableExtensions = [...cById.values()];
+  return registrations;
+}
+
+/** Whether the server library holds a registration record for the item — a built-in item, registered to a template slot from the library. */
+function hasLibraryRegistration(item: CatalogItem): boolean {
+  return (libraryCache.items ?? []).some((x) => x.id === item.id && isRegistrationRecord(x));
 }
 
 function stripOrigin<U extends { origin?: unknown }>(x: U): U {
@@ -246,7 +288,8 @@ export function CatalogPanel() {
     if (used && !window.confirm(t('catalog.confirmDelete', { name: item.name, n: used }))) return;
     let ok = false;
     if (item.origin === 'project') ok = update((d) => { d.catalogExtensions = (d.catalogExtensions ?? []).filter((x) => x.id !== item.id); });
-    else if (item.origin === 'library') ok = await saveLibrary({ items: (libraryCache.items ?? []).filter((x) => x.id !== item.id).map(stripOrigin), cables: (libraryCache.cables ?? []).map(stripOrigin) });
+    // a built-in item's registration record in the library (meta.registrationOnly) is removed as a library item is
+    else if (item.origin === 'library' || hasLibraryRegistration(item)) ok = await saveLibrary({ items: (libraryCache.items ?? []).filter((x) => x.id !== item.id).map(stripOrigin), cables: (libraryCache.cables ?? []).map(stripOrigin) });
     if (!ok) return;
     setSelectedId(null);
     setDraft(null);
@@ -334,15 +377,9 @@ export function CatalogPanel() {
       const cleanItems = lib.items.map(stripOrigin);
       const cleanCables = lib.cables.map(stripOrigin);
       let ok = false;
+      let registrations = 0;
       if (target === 'project') {
-        ok = update((d) => {
-          const byId = new Map((d.catalogExtensions ?? []).map((x) => [x.id, x]));
-          cleanItems.forEach((x) => byId.set(x.id, x));
-          d.catalogExtensions = [...byId.values()];
-          const cById = new Map((d.cableExtensions ?? []).map((x) => [x.id, x]));
-          cleanCables.forEach((x) => cById.set(x.id, x));
-          d.cableExtensions = [...cById.values()];
-        });
+        ok = update((d) => { registrations = mergeImportedIntoProject(d, cleanItems, cleanCables); });
       } else {
         const byId = new Map((libraryCache.items ?? []).map((x) => [x.id, stripOrigin(x)]));
         cleanItems.forEach((x) => byId.set(x.id, x));
@@ -352,7 +389,10 @@ export function CatalogPanel() {
       }
       if (!ok) return;
       const layer = target === 'project' ? t('catalog.layer.project') : useApp.getState().libraryDirty ? t('catalog.layer.libraryOffline') : t('catalog.layer.library');
-      notify(t('catalog.import.merged', { items: cleanItems.length, cables: cleanCables.length, layer }), 'ok');
+      notify([
+        t('catalog.import.merged', { items: cleanItems.filter((x) => !isRegistrationRecord(x)).length, cables: cleanCables.length, layer }),
+        ...(registrations ? [t('catalog.import.registrations', { n: registrations })] : []),
+      ].join(' '), 'ok');
     } catch (e) {
       notify(t('catalog.import.failed', { msg: (e as Error).message }), 'error');
     }
@@ -560,7 +600,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
         {draft ? (
           <ItemEditor draft={draft} setDraft={setDraft} onCancel={() => setDraft(null)} onSave={onSave} target={target} takenIds={takenIds(selected && selected.origin === target && selected.id === draft.id ? draft.id : undefined)} />
         ) : selected ? (
-          <ItemDetail item={selected} used={usedCount(selected.id)} onClone={() => onClone(selected)} onEdit={() => setDraft(structuredClone(selected))} onDelete={() => onDelete(selected)} onConfigure={() => onConfigure(selected)} target={target} />
+          <ItemDetail item={selected} used={usedCount(selected.id)} onClone={() => onClone(selected)} onEdit={() => setDraft(structuredClone(selected))} onDelete={() => onDelete(selected)} onConfigure={() => onConfigure(selected)} onUnregister={hasLibraryRegistration(selected) ? () => onDelete(selected) : undefined} target={target} />
         ) : (
           <Section title={t('catalog.detail.title')}><Empty>{t('catalog.detail.empty', { layer: originLabel(t, target) })}</Empty></Section>
         )}
@@ -676,7 +716,7 @@ function StandardsDetail({ item }: { item: CatalogItem }) {
   );
 }
 
-function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target }: { item: CatalogItem; used: number; onClone: () => void; onEdit: () => void; onDelete: () => void; onConfigure: () => void; target: Target }) {
+function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, onUnregister, target }: { item: CatalogItem; used: number; onClone: () => void; onEdit: () => void; onDelete: () => void; onConfigure: () => void; /** given when the server library holds a registration record for this built-in item */ onUnregister?: () => void; target: Target }) {
   const t = useT();
   const origin = item.origin ?? 'builtin';
   const editable = origin !== 'builtin';
@@ -693,6 +733,8 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, target
           <button className="btn sm" onClick={onClone} title={t('catalog.detail.cloneTooltip', { layer: originLabel(t, target) })}><Icon name="copy" size={13} />{t('catalog.detail.clone')}</button>
           {editable && <button className="btn sm" onClick={onEdit}>{t('catalog.detail.edit')}</button>}
           {editable && <button className="btn danger sm" onClick={onDelete} title={t('catalog.detail.deleteTooltip')}><Icon name="trash" size={13} /></button>}
+          {/* a built-in item is not to be edited or deleted — its registration in the server library is */}
+          {onUnregister && <button className="btn danger sm" data-unregister onClick={onUnregister} title={t('catalog.detail.unregister')}><Icon name="trash" size={13} /></button>}
         </>
       }
     >
