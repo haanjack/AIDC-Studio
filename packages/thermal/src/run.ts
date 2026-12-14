@@ -59,19 +59,28 @@ export function handleThermalWorkerMessage(req: ThermalWorkerRequest, post: (msg
   jobs.get(req.jobId)?.abort();
   jobs.set(req.jobId, controller);
   const { jobId } = req;
+  // A newer run with the same jobId replaces `jobs.get(jobId)`: the superseded run must stay silent so its
+  // abort does not post a fake "cancelled" error (or stale progress/done) under the new run's jobId.
+  // An explicit `{ type: 'cancel', jobId }` aborts without replacing the entry, so it still posts 'cancelled'.
+  const isCurrent = () => jobs.get(jobId) === controller;
   void (async () => {
     try {
       const result = await runThermal(req.project, req.options, {
         snapshotEvery: req.snapshotEvery,
         signal: controller.signal,
-        onProgress: (metrics, snapshot) => post({ type: 'progress', jobId, metrics, snapshot }, snapshot ? transferables(snapshot) : undefined),
+        onProgress: (metrics, snapshot) => {
+          if (!isCurrent()) return;
+          post({ type: 'progress', jobId, metrics, snapshot }, snapshot ? transferables(snapshot) : undefined);
+        },
       });
-      post({ type: 'done', jobId, result }, transferables(result));
+      if (isCurrent()) post({ type: 'done', jobId, result }, transferables(result));
     } catch (e) {
-      const message = controller.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e);
-      post({ type: 'error', jobId, message });
+      if (isCurrent()) {
+        const message = controller.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e);
+        post({ type: 'error', jobId, message });
+      }
     } finally {
-      if (jobs.get(jobId) === controller) jobs.delete(jobId);
+      if (isCurrent()) jobs.delete(jobId);
     }
   })();
 }
