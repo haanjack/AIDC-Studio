@@ -1,6 +1,7 @@
 // r4 stream C (spec §3.2, r4-ux §B.1): the `view2d` slice of the app store. Created here and mounted by store/appStore.ts as
 // `view2d: createView2dSlice(set, get)`. Per-user view state persisted in localStorage['aidc:view2d'] (try/catch), never in the
-// project: mode, split, theme, units, layers, tools, cuts (A–A …, "not saved to project" until drawingCuts is persisted, P1).
+// project: mode, split, theme, units, layers, tools, and the cuts (A–A …, "not saved to project" until drawingCuts is persisted,
+// P1) — those per project, in localStorage['aidc:view2d:cuts']: a hall id is unique only within a project.
 // C → D hand-off: `useApp.getState().view2d.open({ mode, hallId, frame | cutId | cut | elevation })`.
 import { LAYERS, LAYER_PRESETS, type DrawingCut, type DrawingUnits, type ElevationTarget, type LayerId, type LayerPresetId, type Rect, type SectionDepthPreset, type Space2D } from '@aidc/core';
 import { DEFAULT_CUT_DEPTH_M, flipCut, flipTarget, nextCutLabel, nudgeCut } from './cutTool.ts';
@@ -66,12 +67,23 @@ export interface View2DActions {
   cycle(dir: 1 | -1, targets?: ElevationTarget[]): void;
   requestFrame(r: Omit<FrameRequest, 'nonce'>): void;
   open(args: View2DOpenArgs): void;
+  /**
+   * The view state for the project being opened, on its hall `hallId`: that project's own cuts, and — of them — the one that
+   * was active. The cuts in the state are the project's that is being left (put away as they change, see patch). The rest of
+   * the view (mode, layers, …) is the user's and stays. Called before the project is set, for every project that replaces
+   * another.
+   */
+  forProject(projectId: string, hallId: string): View2DSlice;
 }
 
 export type View2DSlice = View2DState & View2DActions;
 
 const STORE_KEY = 'aidc:view2d';
-const PERSIST: (keyof View2DState)[] = ['mode', 'split', 'splitRatio', 'splitAxis', 'theme', 'units', 'layers', 'layersOpen', 'annotations', 'snap', 'tool', 'cuts', 'activeCutId', 'depth', 'elevation'];
+/** the cuts of each project the user made sections in, by project id */
+const CUTS_KEY = 'aidc:view2d:cuts';
+/** appStore's LAST_ID_KEY: the project that was open when the browser was last closed */
+const LAST_PROJECT_ID_KEY = 'aidc:lastProjectId';
+const PERSIST: (keyof View2DState)[] = ['mode', 'split', 'splitRatio', 'splitAxis', 'theme', 'units', 'layers', 'layersOpen', 'annotations', 'snap', 'tool', 'depth', 'elevation'];
 const LAYER_IDS = new Set<string>(LAYERS.map((l) => l.id));
 
 export const DEFAULT_VIEW2D: View2DState = {
@@ -93,6 +105,49 @@ export const DEFAULT_VIEW2D: View2DState = {
   frameRequest: null,
 };
 
+/** A cut as it was stored: one with an id, a hall, a label and a place — anything else is left out. */
+function isStoredCut(c: unknown): c is DrawingCut {
+  const cut = c as Partial<DrawingCut> | null;
+  if (!cut || typeof cut.id !== 'string' || typeof cut.hallId !== 'string' || typeof cut.label !== 'string') return false;
+  if ((cut.axis !== 'x' && cut.axis !== 'y') || !Number.isFinite(cut.at) || (cut.look !== 1 && cut.look !== -1)) return false;
+  if (cut.window !== undefined && (!cut.window || typeof cut.window !== 'object' || !Number.isFinite(cut.window.u0) || !Number.isFinite(cut.window.u1))) return false;
+  return true;
+}
+
+/** The cuts of one project as they were left: those of its halls, and which was active. */
+interface ProjectCuts {
+  cuts: DrawingCut[];
+  activeCutId: string | null;
+}
+type CutArchive = Record<string, ProjectCuts>;
+
+function readCutArchive(): CutArchive {
+  const out: CutArchive = {};
+  try {
+    const o = JSON.parse(localStorage.getItem(CUTS_KEY) ?? 'null') as Record<string, { cuts?: unknown; activeCutId?: unknown }> | null;
+    for (const [id, entry] of Object.entries(o ?? {})) {
+      if (!id || !entry || typeof entry !== 'object' || !Array.isArray(entry.cuts)) continue;
+      const cuts = entry.cuts.filter(isStoredCut);
+      if (cuts.length) out[id] = { cuts, activeCutId: typeof entry.activeCutId === 'string' ? entry.activeCutId : null };
+    }
+  } catch {
+    /* storage blocked, or an unreadable record: no cuts */
+  }
+  return out;
+}
+
+/** Puts a project's cuts where they are kept for when it is opened again — none, and the project has no entry. */
+function putCuts(projectId: string, cuts: readonly DrawingCut[], activeCutId: string | null): void {
+  try {
+    const all = readCutArchive();
+    if (cuts.length) all[projectId] = { cuts: [...cuts], activeCutId };
+    else delete all[projectId];
+    localStorage.setItem(CUTS_KEY, JSON.stringify(all));
+  } catch {
+    /* storage blocked: no cuts next time */
+  }
+}
+
 /** Parse persisted state defensively (unknown keys and bad values fall back to defaults). */
 export function parseView2dState(raw: string | null): Partial<View2DState> {
   if (!raw) return {};
@@ -111,14 +166,8 @@ export function parseView2dState(raw: string | null): Partial<View2DState> {
     if (typeof o.annotations === 'boolean') out.annotations = o.annotations;
     if (typeof o.snap === 'boolean') out.snap = o.snap;
     if (o.tool === 'select' || o.tool === 'pan' || o.tool === 'measure' || o.tool === 'cut') out.tool = o.tool;
-    if (Array.isArray(o.cuts)) {
-      out.cuts = o.cuts.filter((c) => {
-        if (!c || typeof c.id !== 'string' || typeof c.hallId !== 'string' || typeof c.label !== 'string') return false;
-        if ((c.axis !== 'x' && c.axis !== 'y') || !Number.isFinite(c.at) || (c.look !== 1 && c.look !== -1)) return false;
-        if (c.window !== undefined && (!c.window || typeof c.window !== 'object' || !Number.isFinite(c.window.u0) || !Number.isFinite(c.window.u1))) return false;
-        return true;
-      });
-    }
+    // cuts and activeCutId are no longer kept here, but in the cuts archive: they are read once more, to be taken there (load)
+    if (Array.isArray(o.cuts)) out.cuts = o.cuts.filter(isStoredCut);
     if (typeof o.activeCutId === 'string' || o.activeCutId === null) out.activeCutId = o.activeCutId;
     if (o.depth === 'cut' || o.depth === 'next-row' || o.depth === 'wall' || (typeof o.depth === 'number' && Number.isFinite(o.depth) && o.depth >= 0)) out.depth = o.depth;
     if (o.elevation && typeof o.elevation === 'object' && 'kind' in o.elevation) {
@@ -134,9 +183,21 @@ export function parseView2dState(raw: string | null): Partial<View2DState> {
   }
 }
 
+/**
+ * The stored view. Up to the cuts archive, the cuts of every project the user sectioned were kept in this one record, all by
+ * hall id — so the sections made in one project's hall-a were shown in the next project's hall-a. They are taken as those of
+ * the project that was open last, and moved to its place in the archive; without that project, they are let go.
+ */
 function load(): Partial<View2DState> {
   try {
-    return parseView2dState(localStorage.getItem(STORE_KEY));
+    const stored = parseView2dState(localStorage.getItem(STORE_KEY));
+    if (stored.cuts?.length || stored.activeCutId !== undefined) {
+      const last = localStorage.getItem(LAST_PROJECT_ID_KEY);
+      if (last && stored.cuts?.length) putCuts(last, stored.cuts, stored.activeCutId ?? null);
+      persist({ ...DEFAULT_VIEW2D, ...stored });
+    }
+    const { cuts: _cuts, activeCutId: _activeCutId, ...view } = stored;
+    return view;
   } catch {
     return {};
   }
@@ -154,6 +215,7 @@ function persist(s: View2DState) {
 
 interface Host {
   view2d: View2DSlice;
+  project: { id: string };
   hallId: string;
   analysis3dOpen: boolean;
   openAnalysis3D(options?: { split?: boolean }): void;
@@ -166,14 +228,34 @@ let nonce = 0;
 let cutSeq = 0;
 
 export function createView2dSlice(set: SetFn, get: GetFn): View2DSlice {
+  /** the project whose cuts are in the state; null until forProject opened one — until then they are the store's project's */
+  let cutsOfProject: string | null = null;
+  const owner = () => cutsOfProject ?? get().project.id;
+  /** whether a project's cuts were ever taken out for this session: before that the state has none, however they were left */
+  let takenOut = false;
   const patch = (p: Partial<View2DState>) => {
     set((s) => ({ view2d: { ...s.view2d, ...p } }));
-    persist(get().view2d);
+    const v = get().view2d;
+    persist(v);
+    if ('cuts' in p || 'activeCutId' in p) putCuts(owner(), v.cuts, v.activeCutId);
   };
   const init: View2DState = { ...DEFAULT_VIEW2D, ...load() };
   return {
     ...init,
     set: patch,
+    forProject(projectId, hallId) {
+      const v = get().view2d;
+      const from = owner();
+      cutsOfProject = projectId;
+      if (projectId === from && takenOut) return v;
+      takenOut = true;
+      const kept = readCutArchive()[projectId];
+      const activeCutId = kept?.activeCutId;
+      return {
+        ...v, cuts: kept?.cuts ?? [],
+        activeCutId: kept && activeCutId && kept.cuts.some((cut) => cut.id === activeCutId && cut.hallId === hallId) ? activeCutId : null,
+      };
+    },
     setMode(mode) {
       if (mode === '3d') return get().openAnalysis3D();
       const v = get().view2d;

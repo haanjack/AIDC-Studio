@@ -758,6 +758,8 @@ export const useApp = create<AppState>((set, get) => ({
     activateCatalog(p);
     set({
       project: p,
+      // the sections are the project's (hall ids are unique only within a project): those of the project left are put away, this one's taken out
+      view2d: get().view2d.forProject(p.id, hallId),
       recentProjectIds:recordRecentProject(p.id,get().recentProjectIds),
       projectLoading:null,linkedProjectMissing:false,analysis:null,analysisPending:false,analysisError:null,
       hallWorkspaces: {},

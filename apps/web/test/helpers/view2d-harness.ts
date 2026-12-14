@@ -48,12 +48,17 @@ export async function installView2dEnv(): Promise<void> {
   vi.stubGlobal('self', realSelf);
 }
 
-/** the store as the pane needs it for `project` (on its first hall, the plan view, nothing selected) */
-export function setView2dProject(project: Project, extra: Record<string, unknown> = {}): void {
+/** the DOM as the pane needs it: an 800 × 600 canvas, and Worker as the inline one */
+export function installView2dDom(): void {
   vi.stubGlobal('Worker', InlineWorker);
   Element.prototype.getBoundingClientRect = function () {
     return { x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON() {} } as DOMRect;
   };
+}
+
+/** the store as the pane needs it for `project` (on its first hall, the plan view, nothing selected) */
+export function setView2dProject(project: Project, extra: Record<string, unknown> = {}): void {
+  installView2dDom();
   const initial = useApp.getState();
   const analysis = project.equipment.length > 200 ? null : analyzeProject(project);
   useApp.setState({
@@ -70,6 +75,8 @@ export const settle = async (ms = 40): Promise<void> => {
 };
 
 export interface View2dHandle {
+  /** the scene drawn — the section's cut among it (null while none is built) */
+  scene: { space: string; hallId: string; cut?: { id: string; hallId: string; kind?: string; axis: string; at: number } } | null;
   renderer: {
     view: { cx: number; cy: number; ppm: number };
     w: number;
