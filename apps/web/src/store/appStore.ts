@@ -27,6 +27,7 @@ import { randomUuid } from '../app/session.ts';
 import type { View2DState } from '../view2d/store.ts';
 import { createView2dSlice, type View2DSlice } from '../view2d/store.ts';
 import type { CameraPose } from '../viewer/types.ts';
+import { mergeLibraries, type MergeOutcome } from '../app/libraryMerge.ts';
 
 export type NavigationMode = 'detailed' | 'compact';
 
@@ -280,6 +281,17 @@ function activateCatalog(p: Project) {
 }
 const LIBRARY_KEY = 'aidc:catalogLibrary';
 const LIBRARY_DIRTY_KEY = 'aidc:catalogLibraryDirty';
+/** What this browser had before its offline edits: kept while they are dirty, to merge them with the server's library when they are pushed. */
+const LIBRARY_BASE_KEY = 'aidc:catalogLibraryBase';
+/** The library as kept in the browser, with the revision of the server's library it came from. */
+type CachedLibrary = CatalogLibrary & { revision?: string };
+/**
+ * The revision of the server's library that the one here came from (GET /api/catalog/custom). A save is made on it (If-Match):
+ * the server refuses it — 412, with the library as it is — when that is no longer current, and the two are merged (putLibraryMerged).
+ * Undefined: not known, and the save is made without a condition.
+ */
+let libraryRevision: string | undefined;
+const cacheText = (): string => JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables, ...(libraryRevision ? { revision: libraryRevision } : {}) });
 /** Monotonic counter ordering loadLibrary()/saveLibrary() so a stale response never overwrites a newer library. */
 let librarySeq = 0;
 /** S3: replace the cache contents in place (the object identity is shared with activateCatalog). */
@@ -505,6 +517,42 @@ export function isDesignOf(project: Project, source: Project | null): boolean {
   if (!source) return false;
   for (let p: Project | undefined = project; p; p = derivedFrom.get(p)) if (p === source) return true;
   return false;
+}
+
+/**
+ * Put a library to the server, made on `revision` — the revision of the library this one was edited from. The server refuses
+ * (412) a save made on a revision that is no longer current, and sends the library as it is: the two are merged with what this
+ * browser had before (`base`, when it is known; libraryMerge.ts) and that is saved once more, on the server's revision. A
+ * second refusal — changed again in the meantime — is thrown to the caller.
+ *
+ * Measured before there was a condition on a save: two people each added an entry to the same library; the later save, made
+ * whole, took the other's away — and neither was told.
+ */
+async function putLibraryMerged(mine: Required<CatalogLibrary>, base: CatalogLibrary | null, revision: string | undefined, projectId: string): Promise<{ saved: CatalogLibrary & { revision?: string }; outcome: MergeOutcome }> {
+  let sent: Required<CatalogLibrary> = mine;
+  let outcome: MergeOutcome = { kept: 0, conflicts: [] };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const saved = await api.putCatalogLibrary(sent, projectId, revision);
+      return { saved, outcome };
+    } catch (e) {
+      const err = e as { status?: number; body?: { revision?: unknown; items?: CatalogLibrary['items']; cables?: CatalogLibrary['cables'] } };
+      const current = err.body;
+      if (err.status !== 412 || attempt > 0 || typeof current?.revision !== 'string') throw e;
+      const merged = mergeLibraries(base, sent, { items: current.items ?? [], cables: current.cables ?? [] });
+      sent = merged.library;
+      outcome = merged.outcome;
+      revision = current.revision;
+    }
+  }
+}
+const libraryChanged = (e: unknown): boolean => (e as { status?: number } | null)?.status === 412;
+/** What became of a save that had to be merged with the library as the server had it. */
+function sayMerged(notify: (text: string, kind?: 'info' | 'error' | 'ok') => void, outcome: MergeOutcome) {
+  const names = outcome.conflicts.slice(0, 5).join(', ') + (outcome.conflicts.length > 5 ? ' …' : '');
+  if (outcome.kept && outcome.conflicts.length) notify(tUi('shell.toast.libraryKeptConflict', { n: outcome.kept, names }), 'info');
+  else if (outcome.kept) notify(tUi('shell.toast.libraryKept', { n: outcome.kept }), 'info');
+  else if (outcome.conflicts.length) notify(tUi('shell.toast.libraryConflict', { names }), 'info');
 }
 
 const initial = createReferenceProject().project;
@@ -1306,10 +1354,12 @@ export const useApp = create<AppState>((set, get) => ({
   async loadLibrary() {
     // offline cache first so the catalog page works without the server
     const cached = safeLocal(() => localStorage.getItem(LIBRARY_KEY), null);
-    let cachedLib: CatalogLibrary | null = null;
+    let cachedLib: CachedLibrary | null = null;
     if (cached) {
-      cachedLib = safeLocal(() => JSON.parse(cached) as CatalogLibrary, null);
+      cachedLib = safeLocal(() => JSON.parse(cached) as CachedLibrary, null);
       if (cachedLib) {
+        // the revision of the server's library these came from — what an offline edit was made on
+        libraryRevision = typeof cachedLib.revision === 'string' ? cachedLib.revision : undefined;
         setLibraryCache(cachedLib);
         activateCatalog(get().project);
         set({ libraryVersion: get().libraryVersion + 1 });
@@ -1321,20 +1371,28 @@ export const useApp = create<AppState>((set, get) => ({
     if (get().libraryDirty && cachedLib) {
       const seq = ++librarySeq;
       try {
-        const saved = await api.putCatalogLibrary({ items: cachedLib.items ?? [], cables: cachedLib.cables ?? [] }, get().project.id);
+        // what this browser had before the offline edits (kept by saveLibrary): with it, an entry deleted here is told from one never had
+        const base = safeLocal(() => JSON.parse(localStorage.getItem(LIBRARY_BASE_KEY) ?? 'null') as CatalogLibrary | null, null);
+        // made on the revision the edits came from; the server's library changed since — merged with it, and nothing of either is lost
+        const { saved, outcome } = await putLibraryMerged({ items: cachedLib.items ?? [], cables: cachedLib.cables ?? [] }, base, libraryRevision, get().project.id);
         // A library saved while this push was in flight is the newer one: this answer is not adopted over it.
         if (seq !== librarySeq) return;
         setLibraryCache(saved);
-        safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
+        libraryRevision = saved.revision;
+        safeLocal(() => localStorage.setItem(LIBRARY_KEY, cacheText()), undefined);
         safeLocal(() => localStorage.removeItem(LIBRARY_DIRTY_KEY), undefined);
+        safeLocal(() => localStorage.removeItem(LIBRARY_BASE_KEY), undefined);
         activateCatalog(get().project);
         set({ libraryDirty: false, libraryVersion: get().libraryVersion + 1 });
         get().runAnalysis();
         get().notify(tUi('shell.toast.librarySynced', { n: (saved.items ?? []).length }), 'ok');
+        if (outcome.kept || outcome.conflicts.length) sayMerged(get().notify, outcome);
         return;
       } catch (e) {
+        // changed on the server while the merged push was in flight: nothing is on the server; the edits stay here, to be pushed again
+        if (libraryChanged(e)) get().notify(tUi('shell.toast.libraryChanged', { msg: (e as Error).message }), 'error');
         // a rejected PUT (423 locked / 400 invalid) is not an offline state: stop here and keep the local edits for a retry
-        if (isConnectionError(e)) get().notify(tUi('shell.toast.librarySyncFailed', { msg: (e as Error).message }), 'error');
+        else if (isConnectionError(e)) get().notify(tUi('shell.toast.librarySyncFailed', { msg: (e as Error).message }), 'error');
         else get().notify(tUi('shell.toast.librarySaveFailed', { msg: (e as Error).message }), 'error');
         return; // keep the dirty cache; never let the server copy overwrite it
       }
@@ -1347,8 +1405,9 @@ export const useApp = create<AppState>((set, get) => ({
       // the server's file is not a library: what came back is empty, and the user is told why.
       if (lib.loadError?.length) get().notify(tUi('shell.toast.libraryLoadFailed', { msg: lib.loadError.slice(0, 3).join('; ') }), 'error');
       setLibraryCache(lib);
+      libraryRevision = lib.revision;
       const nextSerialized = JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables });
-      safeLocal(() => localStorage.setItem(LIBRARY_KEY, nextSerialized), undefined);
+      safeLocal(() => localStorage.setItem(LIBRARY_KEY, cacheText()), undefined);
       if (nextSerialized !== prevSerialized) {
         activateCatalog(get().project);
         set({ libraryVersion: get().libraryVersion + 1 });
@@ -1363,13 +1422,23 @@ export const useApp = create<AppState>((set, get) => ({
     // polish v2 2차 (QA collab #7): the library is server-global — blocked while another holder has the current project's lock
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return false;
     const seq = ++librarySeq;
-    let saved: CatalogLibrary = lib;
+    // what this browser had before this save: should the server refuse it — the library changed there —, it tells an entry deleted
+    // here from one never had
+    const base: CatalogLibrary = { items: (libraryCache.items ?? []).slice(), cables: (libraryCache.cables ?? []).slice() };
+    let saved: CatalogLibrary & { revision?: string } = lib;
+    let outcome: MergeOutcome = { kept: 0, conflicts: [] };
     let dirty = false;
     if (get().serverOnline) {
       try {
-        saved = await api.putCatalogLibrary({ items: lib.items ?? [], cables: lib.cables ?? [] }, get().project.id);
+        // made on the revision of the library this one was edited from
+        ({ saved, outcome } = await putLibraryMerged({ items: lib.items ?? [], cables: lib.cables ?? [] }, base, libraryRevision, get().project.id));
       } catch (e) {
         const msg = (e as Error).message;
+        // changed on the server while the merged save was in flight: nothing is saved — here or there — and the change is still where it was made
+        if (libraryChanged(e) && get().serverOnline) {
+          get().notify(tUi('shell.toast.libraryChanged', { msg }), 'error');
+          return false;
+        }
         // only a lost connection keeps the edit as an offline-dirty cache that syncs later; a server rejection (423 / 400 / 413)
         // saves nothing — neither on the server nor in the browser — and says so
         if (!isConnectionError(e) && get().serverOnline) {
@@ -1384,10 +1453,16 @@ export const useApp = create<AppState>((set, get) => ({
     }
     if (seq !== librarySeq) return !dirty;
     setLibraryCache(saved);
-    safeLocal(() => localStorage.setItem(LIBRARY_KEY, JSON.stringify({ items: libraryCache.items, cables: libraryCache.cables })), undefined);
-    if (dirty) safeLocal(() => localStorage.setItem(LIBRARY_DIRTY_KEY, '1'), undefined);
-    else safeLocal(() => localStorage.removeItem(LIBRARY_DIRTY_KEY), undefined);
+    // on the server: what it says its revision is. Kept offline: the one the edits were made on, to push them on.
+    if (!dirty) libraryRevision = saved.revision;
+    safeLocal(() => localStorage.setItem(LIBRARY_KEY, cacheText()), undefined);
+    if (dirty) {
+      safeLocal(() => localStorage.setItem(LIBRARY_DIRTY_KEY, '1'), undefined);
+      // what the edits were made on, kept the first time; it goes when they are on the server
+      if (!safeLocal(() => localStorage.getItem(LIBRARY_BASE_KEY), null)) safeLocal(() => localStorage.setItem(LIBRARY_BASE_KEY, JSON.stringify(base)), undefined);
+    } else safeLocal(() => { localStorage.removeItem(LIBRARY_DIRTY_KEY); localStorage.removeItem(LIBRARY_BASE_KEY); }, undefined);
     set({ libraryDirty: dirty });
+    if (!dirty && (outcome.kept || outcome.conflicts.length)) sayMerged(get().notify, outcome);
     activateCatalog(get().project);
     set({ libraryVersion: get().libraryVersion + 1 });
     get().runAnalysis();

@@ -194,7 +194,8 @@ export const api = {
     request<{ project: Project; originalId: string; renamedId: boolean; renamedName: boolean }>(`/api/projects/trash/${encodeURIComponent(entry)}/restore`, { method: 'POST' }, 30000),
   // S3: catalog (builtin ∪ library merged) and the server-global library (data/catalog/custom.json)
   getCatalog: () => request<{ items: CatalogItem[]; cables: CableType[] }>('/api/catalog'),
-  getCatalogLibrary: () => request<CatalogLibrary & { file?: string; loadError?: string[] }>('/api/catalog/custom', {}, 8000),
+  // revision: of the library as it is on the server — a save is made on it (putCatalogLibrary)
+  getCatalogLibrary: () => request<CatalogLibrary & { file?: string; loadError?: string[]; revision?: string }>('/api/catalog/custom', {}, 8000),
   inferenceXBaseline: () => request<InferenceXBaseline>('/api/inferencex/baseline'),
   syncInferenceXBaseline: (revision?: string) => request<{ revision: string; baseline?: InferenceXBaseline }>(`/api/inferencex/baseline/sync${revision ? `?revision=${encodeURIComponent(revision)}` : ''}`),
   importInferenceXBaseline: () => request<{ imported: number; models: { model: string; error?: string }[] }>(
@@ -203,12 +204,17 @@ export const api = {
   inferenceXBenchmarks: (presetId: string, refresh = false) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}${refresh ? '&refresh=true' : ''}`, {}, 20000),
   inferenceXAgenticBenchmarks: (presetId: string) => request<{ model: string; rows: InferenceXPublicRow[]; fetchedAt: string; cached: boolean }>(`/api/inferencex/benchmarks?presetId=${encodeURIComponent(presetId)}&sequence=agentic-traces`, {}, 20000),
   // polish v2 2차: the current project and its lock token go along — the server refuses (423) while another holder has that project's lock
-  putCatalogLibrary: async (lib: CatalogLibrary, projectId?: string) => {
+  // revision: the revision of the library this save was made from (If-Match). The server refuses (412) a save made on a revision
+  // that is no longer current, with the library as it is; the store merges the two and saves once more (appStore putLibraryMerged).
+  putCatalogLibrary: async (lib: CatalogLibrary, projectId?: string, revision?: string) => {
     const put = (token: string | undefined) =>
-      request<CatalogLibrary & { file?: string }>('/api/catalog/custom', {
+      request<CatalogLibrary & { file?: string; revision?: string }>('/api/catalog/custom', {
         method: 'PUT',
         body: JSON.stringify(lib),
-        headers: projectId ? { 'x-aidc-project': projectId, ...(token ? { 'x-aidc-lock': token } : {}) } : {},
+        headers: {
+          ...(projectId ? { 'x-aidc-project': projectId, ...(token ? { 'x-aidc-lock': token } : {}) } : {}),
+          ...(revision ? { 'if-match': `"${revision}"` } : {}),
+        },
       });
     const sent = projectId ? session.lockTokens[projectId] : undefined;
     try {
