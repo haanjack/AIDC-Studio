@@ -52,6 +52,23 @@ function letGo(entry: Entry): void {
   dispose(entry.model, entry.ownsMaterials);
 }
 
+/**
+ * The model kept for `scope` and `key`, when there is one — asked for, not built. Asking counts as showing it: a model a
+ * group shows is not the next to go when room has to be made.
+ */
+export function peekModel(scope: object, key: string): EquipmentModel | undefined {
+  const found = scopes.get(scope)?.get(key);
+  if (!found) return undefined;
+  shown(found);
+  return found.model;
+}
+
+/** Shown: it moves to the back of the order, and is not the next to go. */
+function shown(entry: Entry): void {
+  order.splice(order.indexOf(entry), 1);
+  order.push(entry);
+}
+
 /** How much geometry the cache keeps, in bytes. */
 export function modelCacheBytes(): number {
   return held;
@@ -73,8 +90,7 @@ export function cachedModel<T extends EquipmentModel>(scope: object, key: string
   const entries = scopes.get(scope);
   const found = entries?.get(key);
   if (found) {
-    order.splice(order.indexOf(found), 1);
-    order.push(found);
+    shown(found);
     return found.model as T;
   }
   const model = make();

@@ -19,7 +19,8 @@ import type { EquipmentMove } from './types.ts';
 import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
 import type { CablePalette } from './cableAppearance.ts';
 import { useT } from '../i18n/index.ts';
-import { cachedModel } from './modelCache.ts';
+import { cachedModel, peekModel } from './modelCache.ts';
+import { buildLater } from './modelQueue.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -57,6 +58,41 @@ const WHITE = new THREE.Color(1, 1, 1);
 /** The library's version, when the catalog key carries one: a model is kept under the library it was built from. */
 const libraryStamp = (catalogKey?: unknown): string => typeof catalogKey === 'object' && catalogKey && 'libraryVersion' in catalogKey ? String((catalogKey as { libraryVersion?: unknown }).libraryVersion) : '';
 
+/** The equipment's footprint as one box: what a group shows until its model is built, and all a compact view shows. */
+function boxModel(item: CatalogItem): EquipmentModel {
+  const {w,d,h}=item.dims,geometry=new THREE.BoxGeometry(w,h,d).translate(0,h/2,0);
+  const material=new THREE.MeshStandardMaterial({color:item.asset?.color??'#738496',roughness:.85});
+  return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
+}
+
+/** A model to build, kept under `scope` by `key` (modelCache.ts). `instead`: what is shown for good when `build` cannot make it. */
+interface ModelPlan { scope: object; key: string; ownsMaterials: boolean; build: () => EquipmentModel; instead?: () => EquipmentModel }
+
+function makeModel(plan: ModelPlan): EquipmentModel {
+  try { return cachedModel(plan.scope, plan.key, plan.ownsMaterials, plan.build); }
+  catch (error) { if (!plan.instead) throw error; return plan.instead(); }
+}
+
+/**
+ * The plan's model: the one kept already, at once; else what `standIn` gives until it is built — in a task of its own, after
+ * the other groups' (modelQueue.ts). Built where React renders, as they were, the first models of the 3D view held the page
+ * for all of them at once: measured on a desktop, 1.3–1.8 s at the first opening of a view and 1.5–2.5 s at the first switch
+ * to the presentation preset. One a task, the page gets a turn between each.
+ */
+function useBuiltModel(plan: ModelPlan | null, standIn: () => EquipmentModel | undefined): EquipmentModel | undefined {
+  const kept = plan ? peekModel(plan.scope, plan.key) : undefined;
+  const [built, setBuilt] = useState<{ plan: ModelPlan; model: EquipmentModel } | null>(null);
+  useEffect(() => {
+    if (!plan || peekModel(plan.scope, plan.key)) return;
+    let alive = true;
+    const cancel = buildLater(() => {
+      if (alive) setBuilt({ plan, model: makeModel(plan) });
+    });
+    return () => { alive = false; cancel(); };
+  }, [plan]);
+  return kept ?? (plan && built?.plan === plan ? built.model : standIn());
+}
+
 /** The cable colours a model is built with: they are in a cached model's key. */
 const paletteKey = (palette?: CablePalette) => palette ? Object.values(palette).map(entry => entry.color).join(',') : '';
 
@@ -80,25 +116,27 @@ function EquipmentGroup({ catalogKey, modelKey, directHose, statusLeds, item, ra
   const serviceKind = (detailed || item.category === 'cdu') && item.dims.w > 0.15 && item.dims.d > 0.15 && item.dims.h > 0.15
     ? serviceAssetKind(item.category)
     : null;
-  const fallback=useMemo<EquipmentModel>(()=>{
-    if(compact){
-      const {w,d,h}=item.dims,geometry=new THREE.BoxGeometry(w,h,d).translate(0,h/2,0);
-      const material=new THREE.MeshStandardMaterial({color:item.asset?.color??'#738496',roughness:.85});
-      return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
-    }
-    // Built once and kept (modelCache.ts): opening the view again, or switching the preset back, shows what was built before.
-    // Kept under the item: equipmentModelGroups tells a changed catalog by the item being another object, and the item is the
-    // same object for as long as the catalog is — across openings of the view, which the catalog key made in Viewer3D is not.
+  // Built once and kept (modelCache.ts), by the group's key: opening the view again, or switching the preset back, shows what
+  // was built before. Kept under the item: equipmentModelGroups tells a changed catalog by the item being another object, and
+  // the item is the same object for as long as the catalog is — across openings of the view, unlike the catalog key of Viewer3D.
+  const plan = useMemo<ModelPlan | null>(() => {
+    if (compact) return null;
     const scope = item, version = libraryStamp(catalogKey);
     const colours = paletteKey(palette), rack = detailed&&!parametricDetail;
-    if (parametricDetail === 'orw-frame') return cachedModel(scope, `${version}|${modelKey}|frame`, true, () => wideRackFrame(item.dims,false));
-    if (detail && rackMap) return cachedModel(scope, `${version}|${modelKey}|${rack}|${colours}`, true, () => rackDetailModel(item,rackMap,findCatalogItem,rack,palette,blanking));
-    if (serviceKind) {
-      try { return cachedModel(scope, `${version}|${modelKey}|service|${detailed}`, false, () => serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose)); }
-      catch { /* slim/custom service dimensions fall back to procedural box */ }
-    }
-    return proceduralModel(item,rackMap);
+    if (parametricDetail === 'orw-frame') return { scope, key: `${version}|${modelKey}|frame`, ownsMaterials: true, build: () => wideRackFrame(item.dims,false) };
+    if (detail && rackMap) return { scope, key: `${version}|${modelKey}|${rack}|${colours}`, ownsMaterials: true, build: () => rackDetailModel(item,rackMap,findCatalogItem,rack,palette,blanking) };
+    // Slim or custom service dimensions are more than the service builder can make: the procedural model stands in for good.
+    if (serviceKind) return { scope, key: `${version}|${modelKey}|service|${detailed}`, ownsMaterials: false, build: () => serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose), instead: () => proceduralModel(item,rackMap) };
+    return null;
   },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail,directHose,catalogKey,modelKey]);
+  const box = useMemo(() => boxModel(item), [item]);
+  const procedural = useMemo(() => compact ? undefined : proceduralModel(item, rackMap), [compact, item, rackMap]);
+  const lastBuilt = useRef<EquipmentModel | undefined>(undefined);
+  // A model kept already is shown at once; one to build, once it is built. Until then the group shows what it showed last —
+  // through a switch of the preset, the model of the preset before — or, where there is none, its footprint.
+  // Every branch above gives a model: the box stands in for the one case there is none of them.
+  const fallback = useBuiltModel(plan, () => compact ? box : plan ? lastBuilt.current ?? box : procedural) ?? box;
+  useEffect(() => { if (fallback && fallback !== box && fallback !== procedural) lastBuilt.current = fallback; }, [fallback, box, procedural]);
   const referenceExterior = reference?.glb;
   const usdFile = reference?.nearUsd;
   // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
@@ -162,12 +200,15 @@ function EquipmentGroup({ catalogKey, modelKey, directHose, statusLeds, item, ra
     });
     return () => { alive = false; };
   }, [needsUsd, usdFile]);
-  const nearModel = useMemo(() => {
-    if (!nearby) return;
+  const nearPlan = useMemo<ModelPlan | null>(() => {
+    if (!nearby) return null;
     const scope = item, version = libraryStamp(catalogKey), colours = paletteKey(palette);
-    if (parametricDetail === 'orw-frame') return cachedModel(scope, `${version}|${modelKey}|near-frame`, true, () => wideRackFrame(item.dims,true));
-    if (parametricDetail === 'helios-rack' && rackMap) return cachedModel(scope, `${version}|${modelKey}|near|${colours}`, true, () => rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking));
+    if (parametricDetail === 'orw-frame') return { scope, key: `${version}|${modelKey}|near-frame`, ownsMaterials: true, build: () => wideRackFrame(item.dims,true) };
+    if (parametricDetail === 'helios-rack' && rackMap) return { scope, key: `${version}|${modelKey}|near|${colours}`, ownsMaterials: true, build: () => rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking) };
+    return null;
   }, [nearby,parametricDetail,item,rackMap,palette,blanking,catalogKey,modelKey]);
+  // The near detail comes once it is built: until then the group shows its model.
+  const nearModel = useBuiltModel(nearPlan, () => undefined);
   useEffect(() => () => { if (nearModel) disposeProcedural(nearModel,true); },[nearModel]);
   const nearModelParts = useCaptionedParts(nearModel, labelFont);
   const nearParts = needsUsd && usd?.file === usdFile ? usd?.parts : nearModelParts;
