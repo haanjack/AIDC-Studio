@@ -115,6 +115,59 @@ export function unitsFor(requiredKW: number, unitKW: number, redundancy: Redunda
   return { n, units: redundantCount(n, redundancy) };
 }
 
+/** How much capacity must stand by, by redundancy: a × the load, and k × the largest unit. null: sized by count (the block redundancies). */
+export function standbyOf(redundancy: Redundancy | string): { load: number; largest: number } | null {
+  switch (redundancy) {
+    case 'N':
+      return { load: 0, largest: 0 };
+    case 'N+1':
+      return { load: 0, largest: 1 };
+    case 'N+2':
+      return { load: 0, largest: 2 };
+    case '2N':
+      return { load: 1, largest: 0 };
+    case '2N+1':
+      return { load: 1, largest: 1 };
+    default:
+      return null;
+  }
+}
+
+/** Units of `unit` still to add for one constraint: what is placed, less what stands by, must still carry the load. */
+function unitsShortOf(load: number, placedCap: number, largest: number, unit: number, standby: { load: number; largest: number }): number {
+  if (load <= 0 || unit <= 0) return 0;
+  const target = (largestUnit: number) => (1 + standby.load) * load + standby.largest * largestUnit;
+  const first = Math.ceil((target(largest) - placedCap) / unit - 1e-9);
+  if (first <= 0) return 0;
+  // a unit is added: from then on the largest unit may be the one added
+  return Math.max(first, Math.ceil((target(Math.max(largest, unit)) - placedCap) / unit - 1e-9));
+}
+
+/**
+ * The units a hall (a pod) is still short of, in the design unit. By capacity: a hall may hold units of more than one size, and a
+ * count says nothing of capacity — thirteen small units can be under the load where the design count asks for five, and two large
+ * ones can carry it with the largest out where it asks for three more. What is placed, less what the redundancy may take out of
+ * it, must still carry the load (and move the air, where that is asked): so many design units are added as that takes.
+ * For a hall of the design model this is the required count less the placed ones, to the unit; with a redundancy sized by count
+ * (block-redundant) it is that, and no more.
+ */
+export function unitsStillToAdd(need: {
+  loadKW: number; placedKW: number; largestKW: number; unitKW: number; redundancy: Redundancy | string;
+  /** the same for airflow (m³/s), where the units are sized for it too */
+  flow?: { need: number; placed: number; largest: number; unit: number };
+  /** the required count less the placed ones — what is added when the redundancy has no capacity rule */
+  byCount: number;
+}): number {
+  const { loadKW, placedKW, largestKW, unitKW, redundancy, byCount } = need;
+  if (byCount >= 0 && (unitKW <= 0 || loadKW <= 0)) return Math.max(0, byCount);
+  const standby = standbyOf(redundancy);
+  if (!standby) return Math.max(0, byCount);
+  return Math.max(
+    unitsShortOf(loadKW, placedKW, largestKW, unitKW, standby),
+    need.flow ? unitsShortOf(need.flow.need, need.flow.placed, need.flow.largest, need.flow.unit, standby) : 0,
+  );
+}
+
 export function isFeedAKey(i: number): 'A' | 'B' {
   return i % 2 === 0 ? 'A' : 'B';
 }

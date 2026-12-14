@@ -1502,7 +1502,13 @@ export interface CoolingAnalysis {
   dryCoolers?: { units: number; unitKW: number; requiredKW: number };
   /** annual-average mechanical power (economizer-weighted) */
   annualMechanicalKW?: number;
-  perPod?: { podId: Id; liquidKW: number; cdusPlaced: number; cdusRequired: number; cduCapacityKW: number }[];
+  perPod?: {
+    podId: Id; liquidKW: number; cdusPlaced: number; cdusRequired: number; cduCapacityKW: number;
+    /** the CDUs still to add, in the design unit (cdusRequired less the placed ones — or, the units being of more than one size, what the kW missing asks for) */
+    cdusToAdd: number;
+    /** the largest CDU placed (kW): with N+1, what may be out and the load still carried */
+    cduLargestUnitKW: number;
+  }[];
   perHall?: {
     hallId: Id;
     liquidKW: number;
@@ -1512,6 +1518,10 @@ export interface CoolingAnalysis {
     crahCapacityKW: number;
     airflowPlacedM3s: number;
     airflowRequiredM3s: number;
+    /** the units still to add, in the design unit (crahsRequired less the placed ones — or, the units being of more than one size, what the kW missing asks for) */
+    crahsToAdd: number;
+    /** the largest unit placed (kW): with N+1, what may be out and the load still carried */
+    crahLargestUnitKW: number;
     /** polish v2 2차: rear doors attached to racks (EquipmentInstance.meta.rdhxDoorKW) and the air heat they remove (kW) */
     rdhxDoors?: number;
     rdhxDutyKW?: number;

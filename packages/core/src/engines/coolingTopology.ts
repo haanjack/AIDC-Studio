@@ -544,18 +544,22 @@ function planTopologyPlacementInner(project: Project, analysis: ProjectAnalysis,
   }
   const want = row.units - (row.rackUnits ?? 0);
   const c = count(rep.project, rowUnit);
+  // The hall is filled with the compared unit now, where the option has one of its own (a gallery fan wall, an in-row unit): it is
+  // the project's unit to add when a hall is short from here on (project.cooling.crahCatalogId). The cooling engine sizes a hall in
+  // that unit — in what is placed, so the count it asks of this hall is the count in it — and the BOM tops a hall up with it.
+  const placed: Project = rowUnit ? { ...rep.project, cooling: { ...rep.project.cooling, crahCatalogId: rowUnit } } : rep.project;
   const honoured = rep.project !== project && !rep.requiresRegenerate && c.n === want;
   if (row.option === 'in-row' || row.option === 'sidecar-l2a') {
     // enabled only when the layout engine extends the rows in place with the compared unit
     if (!honoured) return { ...none(rep.requiresRegenerate ? 'cooling.topo.inPlacePending' : 'cooling.topo.unitClassPending'), opts };
-    return { option: row.option, available: true, opts, project: rep.project, matchesRow: true, placedUnits: c.n, placedKW: c.kw };
+    return { option: row.option, available: true, opts, project: placed, matchesRow: true, placedUnits: c.n, placedKW: c.kw };
   }
   const all = count(rep.project);
   return {
     option: row.option,
     available: true,
     opts,
-    project: rep.project,
+    project: placed,
     matchesRow: honoured,
     ...(honoured ? {} : { reason: row.option === 'gallery-fan-wall' ? 'cooling.topo.galleryCrahClass' : 'cooling.topo.place.countDiffers' }),
     placedUnits: all.n,

@@ -17,7 +17,7 @@ import type {
   WorkloadAnalysis,
 } from '../model/types.ts';
 import type { CoolingResult } from './cooling.ts';
-import { type Ctx, parseISO } from './context.ts';
+import { type Ctx, parseISO, standbyOf } from './context.ts';
 import { clearanceZones, FootprintIndex, findClearanceIntrusions, floorItems, floorLoadKgPerM2 } from './space.ts';
 import { normalizeTemplate } from '../layout/generate.ts';
 import { liquidHeatKW, redundantCount } from '../layout/estimates.ts'; // polish: gallery group redundancy
@@ -181,10 +181,34 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (h.airKW > 0 && h.crahsPlaced > 0) {
       // polish v2 2차 (cooling): rear doors (rack meta) remove h.rdhxDutyKW before the room units; active doors keep the rack airflow local
       if (h.crahCapacityKW < h.airKW - (h.rdhxDutyKW ?? 0)) {
-        const addCrahs = Math.max(1, h.crahsRequired - h.crahsPlaced);
+        const addCrahs = Math.max(1, h.crahsToAdd);
         add({ id: `cooling-crah-under-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}보다 작습니다.`, refs: [h.hallId], suggestion: `CRAH를 ${addCrahs}대 이상 추가하세요.`, messageEn: `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} is below the air heat load ${kw(h.airKW)}.`, suggestionEn: `Add at least ${addCrahs} CRAH units.` });
       }
-      else if (h.crahsPlaced < h.crahsRequired) add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', message: `${hall.name}: CRAH ${h.crahsPlaced}대로 ${project.cooling.crahRedundancy} 이중화(${h.crahsRequired}대)를 충족하지 못합니다.`, refs: [h.hallId], messageEn: `${hall.name}: ${h.crahsPlaced} CRAH units do not meet ${project.cooling.crahRedundancy} redundancy (${h.crahsRequired} required).` });
+      else if (h.crahsToAdd > 0) {
+        // the count says it when the units are all of the design size; with units of more than one size in the hall (or of another
+        // size than the design's) a count says nothing of capacity — a hundred small units and five large ones are not five units —
+        // and it is said in kW: what is placed, less the largest unit, against the air heat
+        const designKW = findCatalogItem(project.cooling.crahCatalogId)?.capacity?.coolingKW ?? 0;
+        const standby = standbyOf(project.cooling.crahRedundancy);
+        if (!standby || (designKW > 0 && Math.abs(h.crahCapacityKW - h.crahsPlaced * designKW) <= 1e-6 * h.crahCapacityKW)) {
+          add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', message: `${hall.name}: CRAH ${h.crahsPlaced}대로 ${project.cooling.crahRedundancy} 이중화(${h.crahsRequired}대)를 충족하지 못합니다.`, refs: [h.hallId], messageEn: `${hall.name}: ${h.crahsPlaced} CRAH units do not meet ${project.cooling.crahRedundancy} redundancy (${h.crahsRequired} required).` });
+        } else {
+          const target = (1 + standby.load) * h.airKW + standby.largest * (h.crahLargestUnitKW || designKW);
+          const units = `${h.crahsToAdd} CRAH unit${h.crahsToAdd === 1 ? '' : 's'}${designKW > 0 ? ` of ${kw(designKW)}` : ''}`;
+          // by kW — or, the kW being enough, by the air the units move
+          const needFlow = h.airflowRequiredM3s * 1.1;
+          const byAir = h.crahCapacityKW >= target;
+          add({ id: `cooling-crah-redundancy-${h.hallId}`, severity: 'warning', domain: 'cooling', refs: [h.hallId],
+            message: byAir
+              ? `${hall.name}: CRAH 풍량 ${h.airflowPlacedM3s.toFixed(0)} m³/s가 필요 풍량 ${needFlow.toFixed(0)} m³/s의 ${project.cooling.crahRedundancy} 이중화를 충족하지 못합니다.`
+              : `${hall.name}: CRAH 용량 ${kw(h.crahCapacityKW)}가 공기 발열 ${kw(h.airKW)}의 ${project.cooling.crahRedundancy} 이중화를 충족하지 못합니다 (설치 용량 ${kw(target)} 필요).`,
+            suggestion: `CRAH ${h.crahsToAdd}대를 추가하세요 (${kw(designKW)} 유닛 기준).`,
+            messageEn: byAir
+              ? `${hall.name}: CRAH airflow ${h.airflowPlacedM3s.toFixed(0)} m³/s does not meet ${project.cooling.crahRedundancy} redundancy for the ${needFlow.toFixed(0)} m³/s of air the hall needs.`
+              : `${hall.name}: CRAH capacity ${kw(h.crahCapacityKW)} does not meet ${project.cooling.crahRedundancy} redundancy for the air heat of ${kw(h.airKW)} (${kw(target)} of installed capacity required).`,
+            suggestionEn: `Add ${units}.` });
+        }
+      }
       if (!h.rdhxDoors && h.airflowPlacedM3s < h.airflowRequiredM3s) add({ id: `cooling-airflow-${h.hallId}`, severity: 'error', domain: 'cooling', message: `${hall.name}: CRAH 풍량 ${h.airflowPlacedM3s.toFixed(0)} m³/s가 필요 풍량 ${h.airflowRequiredM3s.toFixed(0)} m³/s보다 작습니다 (재순환 위험).`, refs: [h.hallId], messageEn: `${hall.name}: CRAH airflow ${h.airflowPlacedM3s.toFixed(0)} m³/s is below the required ${h.airflowRequiredM3s.toFixed(0)} m³/s (recirculation risk).` });
     } else if (h.airKW > 0 && h.crahsPlaced === 0) {
       add({ id: `cooling-crah-none-${h.hallId}`, severity: 'warning', domain: 'cooling', message: `${hall.name}: 공기 발열 ${kw(h.airKW)}에 대한 CRAH가 배치되지 않았습니다 (필요 ${h.crahsRequired}대).`, refs: [h.hallId], messageEn: `${hall.name}: no CRAH placed for the air heat load ${kw(h.airKW)} (${h.crahsRequired} required).` });
@@ -222,10 +246,23 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
       const hallLiquid = (ca.perHall ?? []).find((h) => h.hallId === hallId)?.liquidKW ?? 0;
       if ((hallCduCap.get(hallId) ?? 0) < hallLiquid) add({ id: `cooling-cdu-none-${pod.podId}`, severity: 'error', domain: 'cooling', message: `${pod.podId}: 액체 냉각 부하 ${kw(pod.liquidKW)}를 처리할 CDU가 없습니다.`, suggestion: `CDU ${pod.cdusRequired}대를 배치하세요.`, messageEn: `${pod.podId}: no CDU to handle the liquid cooling load ${kw(pod.liquidKW)}.`, suggestionEn: `Place ${pod.cdusRequired} CDUs.` });
     } else if (pod.cduCapacityKW < pod.liquidKW) {
-      const addCdus = Math.max(1, pod.cdusRequired - pod.cdusPlaced);
+      const addCdus = Math.max(1, pod.cdusToAdd);
       add({ id: `cooling-cdu-under-${pod.podId}`, severity: 'error', domain: 'cooling', message: `${pod.podId}: CDU 용량 ${kw(pod.cduCapacityKW)}가 액체 발열 ${kw(pod.liquidKW)}보다 작습니다.`, suggestion: `CDU를 ${addCdus}대 추가하세요.`, messageEn: `${pod.podId}: CDU capacity ${kw(pod.cduCapacityKW)} is below the liquid heat load ${kw(pod.liquidKW)}.`, suggestionEn: `Add ${addCdus} CDUs.` });
-    } else if (pod.cdusPlaced < pod.cdusRequired) {
-      add({ id: `cooling-cdu-redundancy-${pod.podId}`, severity: 'warning', domain: 'cooling', message: `${pod.podId}: CDU ${pod.cdusPlaced}대로 ${project.cooling.cduRedundancy} 이중화(${pod.cdusRequired}대)를 충족하지 못합니다.`, messageEn: `${pod.podId}: ${pod.cdusPlaced} CDUs do not meet ${project.cooling.cduRedundancy} redundancy (${pod.cdusRequired} required).` });
+    } else if (pod.cdusToAdd > 0) {
+      // as for the room units above: by count when the units are all of the design size, by kW otherwise
+      const designKW = findCatalogItem(project.cooling.cduCatalogId)?.capacity?.coolingKW ?? 0;
+      const standby = standbyOf(project.cooling.cduRedundancy);
+      if (!standby || (designKW > 0 && Math.abs(pod.cduCapacityKW - pod.cdusPlaced * designKW) <= 1e-6 * pod.cduCapacityKW)) {
+        add({ id: `cooling-cdu-redundancy-${pod.podId}`, severity: 'warning', domain: 'cooling', message: `${pod.podId}: CDU ${pod.cdusPlaced}대로 ${project.cooling.cduRedundancy} 이중화(${pod.cdusRequired}대)를 충족하지 못합니다.`, messageEn: `${pod.podId}: ${pod.cdusPlaced} CDUs do not meet ${project.cooling.cduRedundancy} redundancy (${pod.cdusRequired} required).` });
+      } else {
+        const target = (1 + standby.load) * pod.liquidKW + standby.largest * (pod.cduLargestUnitKW || designKW);
+        const units = `${pod.cdusToAdd} CDU unit${pod.cdusToAdd === 1 ? '' : 's'}${designKW > 0 ? ` of ${kw(designKW)}` : ''}`;
+        add({ id: `cooling-cdu-redundancy-${pod.podId}`, severity: 'warning', domain: 'cooling',
+          message: `${pod.podId}: CDU 용량 ${kw(pod.cduCapacityKW)}가 액체 발열 ${kw(pod.liquidKW)}의 ${project.cooling.cduRedundancy} 이중화를 충족하지 못합니다 (설치 용량 ${kw(target)} 필요).`,
+          suggestion: `CDU ${pod.cdusToAdd}대를 추가하세요 (${kw(designKW)} 유닛 기준).`,
+          messageEn: `${pod.podId}: CDU capacity ${kw(pod.cduCapacityKW)} does not meet ${project.cooling.cduRedundancy} redundancy for the liquid heat of ${kw(pod.liquidKW)} (${kw(target)} of installed capacity required).`,
+          suggestionEn: `Add ${units}.` });
+      }
     }
   }
   for (const p of ctx.placed) {

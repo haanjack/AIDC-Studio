@@ -4,7 +4,7 @@ import type { CatalogItem, CoolingAnalysis, Hall, NetworkAnalysis, Project } fro
 import { buildPowerPlane, type PowerPlane } from './powerPaths.ts'; // QA (standards): CL-09 reads the power plane's circuits
 import { pipeVelocityMs, TCS_FLUIDS, tcsBandCapacityKW, tcsKWForFlow, tcsLpmPerKW } from '../layout/pipes.ts';
 import type { CduClassKey, CduRatingBasis, ConnectorKey, FluidKey, IteCoolingClass } from '../standards/types.ts';
-import { clamp, type Ctx, IT_LOAD_CATEGORIES, type Placed, podKey, unitsFor } from './context.ts';
+import { clamp, type Ctx, IT_LOAD_CATEGORIES, type Placed, podKey, unitsFor, unitsStillToAdd } from './context.ts';
 import type { NetworkResult } from './network.ts';
 import { RDHX_DOOR_META, rdhxDoorDuty, rdhxRoomUnits } from './coolingTopology.ts';
 import { type CheckBasis, fmt, hallProfile, makeResult, num, type ResultInput, type StandardsCheckResult } from './standardsBasis.ts';
@@ -107,6 +107,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
   let tcsFlowLpm = 0;
   let requiredAirflow = 0;
   let placedAirflow = 0;
+  let placedFanKW = 0;
   let cduPumpKW = 0;
   const perHall: NonNullable<CoolingAnalysis['perHall']> = [];
 
@@ -150,7 +151,10 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     hFlow += switchAirflowByHall.get(hall.id) ?? 0;
 
     const crahs = items.filter((p) => p.item.category === 'crah' || p.item.category === 'fan-wall');
-    const crahItem = crahs[0]?.item ?? crahDesign;
+    // Sized in the design unit (project.cooling.crahCatalogId) — the unit that is added when the hall is short — never in whichever
+    // placed unit comes first in the equipment list: with two models in a hall, the required count, the BOM and the redundancy verdict
+    // depended on the order of the list (measured: 5 units one way, 54 the other, 47 more 400 kW units and $7.0M of capex apart).
+    const crahItem = crahDesign;
     const unitKW = crahItem?.capacity?.coolingKW ?? 0;
     const unitFlow = crahItem?.capacity?.airflowM3s ?? 0;
     const nHeat = unitKW > 0 ? Math.ceil(hAir / unitKW - 1e-9) : 0;
@@ -158,13 +162,24 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     let req = hAir > 0 ? unitsFor(Math.max(nHeat, nFlow), 1, cd.crahRedundancy).units : 0;
     if (doors > 0) req = rdhxRoomUnits(Math.max(0, hAir - doorDuty), doorDuty, maxDoorDuty, crahItem, cd.crahRedundancy).inst;
     const hPlacedFlow = crahs.reduce((s, p) => s + (p.item.capacity?.airflowM3s ?? 0), 0);
+    const hPlacedKW = crahs.reduce((s, p) => s + (p.item.capacity?.coolingKW ?? 0), 0);
+    const hLargestKW = crahs.reduce((m, p) => Math.max(m, p.item.capacity?.coolingKW ?? 0), 0);
+    const hLargestFlow = crahs.reduce((m, p) => Math.max(m, p.item.capacity?.airflowM3s ?? 0), 0);
+    // (with rear doors the count is the doors' own rule, rdhxRoomUnits: by count here)
+    const hToAdd = doors > 0 ? Math.max(req - crahs.length, 0) : unitsStillToAdd({
+      loadKW: hAir, placedKW: hPlacedKW, largestKW: hLargestKW || unitKW, unitKW, redundancy: cd.crahRedundancy, byCount: req - crahs.length,
+      flow: { need: hFlow * 1.1, placed: hPlacedFlow, largest: hLargestFlow || unitFlow, unit: unitFlow },
+    });
+    placedFanKW += crahs.reduce((s, p) => s + (p.item.power?.nameplateKW ?? 0), 0);
     perHall.push({
       hallId: hall.id,
       liquidKW: hLiquid,
       airKW: hAir,
       crahsPlaced: crahs.length,
       crahsRequired: req,
-      crahCapacityKW: crahs.reduce((s, p) => s + (p.item.capacity?.coolingKW ?? 0), 0),
+      crahsToAdd: hToAdd,
+      crahLargestUnitKW: hLargestKW,
+      crahCapacityKW: hPlacedKW,
       airflowPlacedM3s: hPlacedFlow,
       airflowRequiredM3s: hFlow,
       ...(doors > 0 ? { rdhxDoors: doors, rdhxDutyKW: doorDuty } : {}),
@@ -196,27 +211,43 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     const podLiquid = items.reduce((s, p) => s + (IT_LOAD_CATEGORIES.has(p.item.category) ? (p.item.power?.nameplateKW ?? 0) * (p.item.cooling?.liquidFraction ?? 0) : 0), 0);
     const cdus = items.filter((p) => p.item.category === 'cdu');
     if (podLiquid <= 0 && cdus.length === 0) continue;
-    const cduItem = cdus[0]?.item ?? cduDesign;
+    // in the design unit, as the room units are above
+    const cduItem = cduDesign;
     const zoned = cdus.some(p => p.e.meta?.coolingZone === pod);
     const cap = cduItem ? (zoned ? cduPrimaryCapacityKW(cduItem, cd) : cduItem.capacity?.coolingKW ?? 0) : 0;
     const rackFlow = zoned ? items.reduce((sum, p) => sum + interpCurve(p.item.cooling?.liquidFlowCurve, cd.tcsSupplyC, p.item.cooling?.liquidFlowLpm ?? 0), 0) : 0;
     const unitFlow = cduItem?.capacity?.liquidFlowLpm ?? 0;
     const nominalCap = cduItem?.capacity?.coolingKW ?? 0;
     const sizingCap = cap > 0 ? cap : nominalCap;
-    const req = unitsFor(Math.max(podLiquid, unitFlow > 0 && sizingCap > 0 ? sizingCap * rackFlow / unitFlow : 0), sizingCap, cd.cduRedundancy);
-    cduUnits += Math.max(req.units, cdus.length);
+    const needKW = Math.max(podLiquid, unitFlow > 0 && sizingCap > 0 ? sizingCap * rackFlow / unitFlow : 0);
+    const req = unitsFor(needKW, sizingCap, cd.cduRedundancy);
+    const placedCapKW = (item: CatalogItem) => (zoned ? cduPrimaryCapacityKW(item, cd) : item.capacity?.coolingKW ?? 0);
+    const pPlacedKW = cdus.reduce((s, p) => s + placedCapKW(p.item), 0);
+    const pLargestKW = cdus.reduce((m, p) => Math.max(m, placedCapKW(p.item)), 0);
+    const toAdd = unitsStillToAdd({ loadKW: needKW, placedKW: pPlacedKW, largestKW: pLargestKW || sizingCap, unitKW: sizingCap, redundancy: cd.cduRedundancy, byCount: req.units - cdus.length });
+    cduUnits += cdus.length + toAdd;
+    // the pumps of the units running (n of them) — each its own; the design unit's for a pod with none placed
     const active = cdus.length > 0 ? Math.min(cdus.length, req.n) : req.n;
-    cduPumpKW += active * (cduItem?.power?.typicalKW ?? 0);
-    perPod.push({ podId: pod, liquidKW: podLiquid, cdusPlaced: cdus.length, cdusRequired: req.units, cduCapacityKW: cdus.reduce((s, p) => s + (zoned ? cduPrimaryCapacityKW(p.item, cd) : p.item.capacity?.coolingKW ?? 0), 0) });
+    cduPumpKW += cdus.length > 0 ? (cdus.reduce((s, p) => s + (p.item.power?.typicalKW ?? 0), 0) * active) / cdus.length : active * (cduItem?.power?.typicalKW ?? 0);
+    perPod.push({
+      podId: pod, liquidKW: podLiquid, cdusPlaced: cdus.length, cdusRequired: req.units, cduCapacityKW: pPlacedKW, cdusToAdd: toAdd, cduLargestUnitKW: pLargestKW,
+    });
   }
 
+  // in the order of their ids, not of the equipment list (the groups are walked as the pods are met in it): the same design
+  // gives the same table whichever way its equipment is listed
+  perPod.sort((a, b) => a.podId.localeCompare(b.podId, undefined, { numeric: true }));
   const crahRequired = perHall.reduce((s, h) => s + h.crahsRequired, 0);
-  const crahInstalled = perHall.reduce((s, h) => s + Math.max(h.crahsPlaced, h.crahsRequired), 0);
+  const crahToAdd = perHall.reduce((s, h) => s + h.crahsToAdd, 0);
+  const crahInstalled = perHall.reduce((s, h) => s + h.crahsPlaced, 0) + crahToAdd;
   const crahUnitKW = crahDesign?.capacity?.coolingKW ?? 0;
   const crahUnitFlow = crahDesign?.capacity?.airflowM3s ?? 0;
-  const installedFlow = Math.max(placedAirflow, crahInstalled * crahUnitFlow);
+  // what the units placed move, and the design unit's airflow for those still to be added — not the design unit's for every unit
+  // placed: a hall of in-row units moved a tenth of what the design unit's airflow taken for each of them said
+  const installedFlow = placedAirflow + crahToAdd * crahUnitFlow;
   const flowRatio = installedFlow > 0 ? clamp((requiredAirflow * 1.1) / installedFlow, 0.3, 1) : 0;
-  const crahFanKW = crahInstalled * (crahDesign?.power?.nameplateKW ?? 0) * flowRatio ** 3;
+  // each placed unit's own fan, the design unit's for those still to be added
+  const crahFanKW = (placedFanKW + crahToAdd * (crahDesign?.power?.nameplateKW ?? 0)) * flowRatio ** 3;
 
   // heat rejection plant
   const liquidReject = liquidKW + cduPumpKW * 0.9;
