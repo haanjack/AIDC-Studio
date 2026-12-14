@@ -413,6 +413,7 @@ describe('view2d store slice (T10)', () => {
     const halls: string[] = [];
     const host = {
       hallId,
+      project: { id: 'project' },
       analysis3dOpen: false,
       openAnalysis3D: ({ split = false } = {}) => { host.analysis3dOpen = true; host.view2d.set({ split }); },
       setHall: (id: string) => { halls.push(id); host.hallId = id; },
