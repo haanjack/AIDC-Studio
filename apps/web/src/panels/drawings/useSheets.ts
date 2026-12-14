@@ -193,7 +193,10 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
         rerender();
         return;
       case 'sheet':
-        if (m.key !== s.listedKey) return;
+        // of the generation asked for last, only: one finished after an edit (its re-list still on its way, so the old key was
+        // still the listed one) is late and of a superseded design — taken for the next generation's, it was shown as the current
+        // sheet and, the cache holding it, never built again
+        if (m.key !== s.sentKey) return;
         s.inflight.delete(m.id);
         s.cache.set(m.id, m.sheet);
         s.ms.set(m.id, m.ms);
@@ -201,7 +204,7 @@ export function useSheets(project: Project, analysis: ProjectAnalysis | null, li
         rerender();
         return;
       case 'sheet-error':
-        if (m.key !== s.listedKey) return;
+        if (m.key !== s.sentKey) return;
         s.inflight.delete(m.id);
         s.errors.set(m.id, m.message);
         rerender();
