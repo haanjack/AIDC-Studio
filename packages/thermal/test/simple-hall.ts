@@ -3,6 +3,8 @@ import { createReferenceProject, findCatalogItem } from '../../core/src/index.ts
 export interface SimpleHall {
   hallW?: number; hallD?: number; clearH?: number; plenumH?: number;
   rackKW?: number; rackFlow?: number; crahKW?: number; crahFlow?: number; includeCrah?: boolean;
+  /** a full-height wall across the hall, between the cooler and the rack */
+  partition?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export function simpleHall(opts: SimpleHall = {}) {
   hall.clearHeight = opts.clearH ?? 4;
   hall.ceilingPlenumHeight = opts.plenumH ?? 0;
   hall.raisedFloorHeight = 0;
-  hall.keepouts = [];
+  hall.keepouts = opts.partition ? [{ id: 'wall', kind: 'other', rect: { x: 0, y: 3, w: hall.width, d: 0.5 } }] : [];
   hall.outline = undefined;
   hall.holes = undefined;
   project.containments = [];

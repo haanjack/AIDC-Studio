@@ -715,6 +715,7 @@ export class ThermalSolver {
     const sink = this.sink;
     const heat = this.heat;
     const invRhoCp = 1 / RHO_CP;
+    const supplyC = this.case.supplyC;
     const k0 = forward ? 0 : nz - 1;
     const kEnd = forward ? nz : -1;
     const dk = forward ? 1 : -1;
@@ -857,7 +858,11 @@ export class ThermalSolver {
             }
           }
           // with an exactly divergence-free flux out + sink == inflow; the max() keeps the update
-          // bounded while the pressure solve is still converging
+          // bounded while the pressure solve is still converging. Where more leaves the cell than enters it, the
+          // difference is made up with air at the supply temperature — not with air at 0 °C, which is what the update
+          // did: it solved for the temperature itself, and so pulled every such cell towards zero. Solved for the
+          // excess over the supply temperature, the deficit of inflow is supply air; the two differ by this term only.
+          if (out > inflow) num += (out - inflow) * supplyC;
           T[c] = num / (vdt + (out > inflow ? out : inflow) + dif);
         }
       }
