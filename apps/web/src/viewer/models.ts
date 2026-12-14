@@ -31,6 +31,8 @@ export interface EquipmentModel {
   dims: { w: number; d: number; h: number };
   /** Custom per-model materials are disposed with this model; shared material-cache entries are not. */
   ownsMaterials?: boolean;
+  /** Kept by the model cache (modelCache.ts) past whoever shows it: not disposed by them, by the cache when it makes room. */
+  shared?: boolean;
 }
 
 /** A caption plate: an unsegmented plane whose own vertices carry where it sits and which way it faces. */

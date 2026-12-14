@@ -19,6 +19,7 @@ import type { EquipmentMove } from './types.ts';
 import { serviceAssetKind, serviceEquipmentModel } from './assets/serviceEquipment.ts';
 import type { CablePalette } from './cableAppearance.ts';
 import { useT } from '../i18n/index.ts';
+import { cachedModel } from './modelCache.ts';
 
 const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -28,6 +29,10 @@ export interface HoverInfo {
 
 interface GroupProps {
   directHose:boolean;
+  /** The library's version is taken from it (see Viewer3D): a cached model is not shown from another library. */
+  catalogKey?:unknown;
+  /** The group's visual key (equipmentModelGroups): all that the model is built from but the catalog, the preset and the colours. */
+  modelKey:string;
   statusLeds:boolean;
   compact?:boolean;
   blanking:boolean;
@@ -49,7 +54,14 @@ interface GroupProps {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** The library's version, when the catalog key carries one: a model is kept under the library it was built from. */
+const libraryStamp = (catalogKey?: unknown): string => typeof catalogKey === 'object' && catalogKey && 'libraryVersion' in catalogKey ? String((catalogKey as { libraryVersion?: unknown }).libraryVersion) : '';
+
+/** The cable colours a model is built with: they are in a cached model's key. */
+const paletteKey = (palette?: CablePalette) => palette ? Object.values(palette).map(entry => entry.color).join(',') : '';
+
 function disposeProcedural(model: EquipmentModel, ownsMaterials: boolean) {
+  if (model.shared) return;   // the model cache's to dispose
   for (const part of model.parts) {
     part.geometry.dispose();
     if (ownsMaterials || model.ownsMaterials) {
@@ -61,7 +73,7 @@ function disposeProcedural(model: EquipmentModel, ownsMaterials: boolean) {
 /** above this many instances of one catalog item the viewer loads the LOD1 GLB */
 export const LOD1_MIN_INSTANCES = 60;
 
-function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette, compact, reference, near, detailLimit }: GroupProps) {
+function EquipmentGroup({ catalogKey, modelKey, directHose, statusLeds, item, rackMap, detail, blanking, instances, colors, editMode, onHover, onSelect, onFocusEquipment, onDragStart, suppressClick, palette, compact, reference, near, detailLimit }: GroupProps) {
   const t = useT();
   const detailed = useDetailedGraphics();
   const parametricDetail = item.asset?.parametricDetail;
@@ -74,14 +86,19 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
       const material=new THREE.MeshStandardMaterial({color:item.asset?.color??'#738496',roughness:.85});
       return {parts:[{geometry,material,tint:true,castShadow:false}],source:'procedural',dims:item.dims,ownsMaterials:true};
     }
-    if (parametricDetail === 'orw-frame') return wideRackFrame(item.dims,false);
-    if (detail && rackMap) return rackDetailModel(item,rackMap,findCatalogItem,detailed&&!parametricDetail,palette,blanking);
+    // Built once and kept (modelCache.ts): opening the view again, or switching the preset back, shows what was built before.
+    // Kept under the item: equipmentModelGroups tells a changed catalog by the item being another object, and the item is the
+    // same object for as long as the catalog is — across openings of the view, which the catalog key made in Viewer3D is not.
+    const scope = item, version = libraryStamp(catalogKey);
+    const colours = paletteKey(palette), rack = detailed&&!parametricDetail;
+    if (parametricDetail === 'orw-frame') return cachedModel(scope, `${version}|${modelKey}|frame`, true, () => wideRackFrame(item.dims,false));
+    if (detail && rackMap) return cachedModel(scope, `${version}|${modelKey}|${rack}|${colours}`, true, () => rackDetailModel(item,rackMap,findCatalogItem,rack,palette,blanking));
     if (serviceKind) {
-      try { return serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose); }
+      try { return cachedModel(scope, `${version}|${modelKey}|service|${detailed}`, false, () => serviceEquipmentModel(serviceKind,item.dims,detailed,item.cdu?.pipeConnections,directHose)); }
       catch { /* slim/custom service dimensions fall back to procedural box */ }
     }
     return proceduralModel(item,rackMap);
-  },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail,directHose]);
+  },[item,rackMap,detail,detailed,serviceKind,palette,blanking,compact,parametricDetail,directHose,catalogKey,modelKey]);
   const referenceExterior = reference?.glb;
   const usdFile = reference?.nearUsd;
   // LOD choice follows the instance count on every render: the effect below re-runs when the count crosses LOD1_MIN_INSTANCES (an edit,
@@ -147,9 +164,10 @@ function EquipmentGroup({ directHose, statusLeds, item, rackMap, detail, blankin
   }, [needsUsd, usdFile]);
   const nearModel = useMemo(() => {
     if (!nearby) return;
-    if (parametricDetail === 'orw-frame') return wideRackFrame(item.dims,true);
-    if (parametricDetail === 'helios-rack' && rackMap) return rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking);
-  }, [nearby,parametricDetail,item,rackMap,palette,blanking]);
+    const scope = item, version = libraryStamp(catalogKey), colours = paletteKey(palette);
+    if (parametricDetail === 'orw-frame') return cachedModel(scope, `${version}|${modelKey}|near-frame`, true, () => wideRackFrame(item.dims,true));
+    if (parametricDetail === 'helios-rack' && rackMap) return cachedModel(scope, `${version}|${modelKey}|near|${colours}`, true, () => rackDetailModel(item,rackMap,findCatalogItem,true,palette,blanking));
+  }, [nearby,parametricDetail,item,rackMap,palette,blanking,catalogKey,modelKey]);
   useEffect(() => () => { if (nearModel) disposeProcedural(nearModel,true); },[nearModel]);
   const nearModelParts = useCaptionedParts(nearModel, labelFont);
   const nearParts = needsUsd && usd?.file === usdFile ? usd?.parts : nearModelParts;
@@ -494,7 +512,7 @@ export function EquipmentLayer({ hall, project, directHoseCdus, items, analysis,
   return (
     <group>
       {groups.map((g) => (
-        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} item={g.item} statusLeds={statusLeds} directHose={g.directHose} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
+        <EquipmentGroup key={`${g.key}|${g.item.asset?.glb ?? ''}`} modelKey={g.key} catalogKey={catalogKey} item={g.item} statusLeds={statusLeds} directHose={g.directHose} rackMap={g.rackMap} reference={g.reference} near={near} detailLimit={detailLimit} detail={g.detail} compact={compact} blanking={g.blanking} instances={g.instances} colors={colors} editMode={editMode} onHover={onHover} onSelect={onSelect} onFocusEquipment={onFocusEquipment} onDragStart={onDragStart} suppressClick={() => performance.now() < suppressClickUntil.current} palette={palette} />
       ))}
       {statusLeds && <EquipmentStatusLeds groups={groups} compact={!!compact} animate={animateStatusLeds} project={project} analysis={analysis} />}
       <Frames ids={selection} byId={byId} material={selectMat} thickness={0.025} catalogKey={catalogKey} />
