@@ -103,6 +103,10 @@ async function waitReady(port, timeoutMs = 30000) {
   }
 }
 
+function isAppOrigin(url) {
+  try { return new URL(url).origin === appOrigin; } catch { return false; }
+}
+
 /**
  * Whether a permission is granted. The app is a local page with no use for the camera, the location, notifications or the
  * clipboard to read from: all of those are refused, as are requests and checks that cannot be attributed to the app's window.
@@ -118,8 +122,7 @@ async function waitReady(port, timeoutMs = 30000) {
 function grantPermission(webContents, permission, from, details) {
   if (permission !== 'clipboard-sanitized-write' || !win || webContents !== win.webContents) return false;
   const attributed = typeof from === 'string' && from ? from : details?.requestingUrl;
-  if (typeof attributed !== 'string' || !attributed) return false;
-  try { return new URL(attributed).origin === appOrigin; } catch { return false; }
+  return typeof attributed === 'string' && isAppOrigin(attributed);
 }
 
 function createWindow(port) {
@@ -152,11 +155,7 @@ function createWindow(port) {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
-    try {
-      if (new URL(url).origin !== appOrigin) event.preventDefault();
-    } catch {
-      event.preventDefault();
-    }
+    if (!isAppOrigin(url)) event.preventDefault();
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'quit' }] },
@@ -180,12 +179,31 @@ async function main() {
   createWindow(port);
 }
 
-app.on('before-quit', event => {
+async function releaseProjectLock() {
+  const page = win?.webContents;
+  if (!page || page.isDestroyed() || !isAppOrigin(page.getURL())) return;
+  let deadline;
+  try {
+    await Promise.race([
+      page.executeJavaScript('window.aidcReleaseProjectLock?.()'),
+      new Promise(resolve => { deadline = setTimeout(resolve, 5000); }),
+    ]);
+  } catch {
+    // The renderer may have closed or crashed while the app was quitting.
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+app.on('before-quit', async event => {
   if (shutdownDone || !child || child.exitCode !== null) { quitting = true; return; }
   event.preventDefault();
   if (quitting) return;
   quitting = true;
   const server = child;
+  // Quit is emitted before pagehide; keep the server open until the editor releases its lock.
+  await releaseProjectLock();
+  if (child !== server) { app.quit(); return; }
   let forceKill = null;
   const terminate = () => {
     server.kill();

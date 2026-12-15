@@ -6,16 +6,18 @@
 // read. It does write the clipboard — "Copy link" (navigator.clipboard.writeText), which Chromium asks for as
 // 'clipboard-sanitized-write' — and the shell used to refuse that too, so in the desktop edition "Copy link" always ended in
 // "could not copy". It is granted to the app's own page only.
+import childProcess, { type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const SHELL = new URL('../../../tools/release/desktop-main.cjs', import.meta.url);
 
 const ELECTRON_STUB = `
-const { tmpdir } = require('node:os');
+const { resolve } = require('node:path');
 const record = (globalThis.__aidcShellStub = { windows: [], opened: [], menus: [], appHandlers: {}, quit: 0 });
 class BrowserWindow {
   constructor(options) {
@@ -49,12 +51,12 @@ module.exports = {
     isPackaged: true,
     getAppPath: () => process.cwd(),
     setPath() {},
-    getPath: () => tmpdir(),
+    getPath: () => resolve(__dirname, '..', '..'),
     // this is the one instance: the shell registers its second-instance handler
     requestSingleInstanceLock: () => true,
     quit() { record.quit++; },
     on(event, fn) { record.appHandlers[event] = fn; },
-    whenReady: () => ({ then() {} }),
+    whenReady: () => ({ then(fn) { record.start = fn; } }),
   },
   BrowserWindow,
   Menu: { buildFromTemplate: (template) => template, setApplicationMenu: (menu) => { record.menus.push(menu); } },
@@ -64,16 +66,22 @@ module.exports = {
 `;
 
 let dir: string | undefined;
-afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = undefined; delete (globalThis as unknown as { __aidcShellStub?: unknown }).__aidcShellStub; });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = undefined;
+  delete (globalThis as unknown as { __aidcShellStub?: unknown }).__aidcShellStub;
+});
 
 /** the shell, loaded against the stand-in; its `createWindow(port)` then builds a window out of the stand-in */
-function loadShell(port = 8787): { shell: { createWindow(port: number): void }; win: any; record: any } {
+function loadShell(port: number | null = 8787): { shell: { createWindow(port: number): void }; win: any; record: any } {
   dir = mkdtempSync(join(tmpdir(), 'aidc-shell-'));
   mkdirSync(join(dir, 'node_modules', 'electron'), { recursive: true });
   writeFileSync(join(dir, 'node_modules', 'electron', 'index.js'), ELECTRON_STUB);
   writeFileSync(join(dir, 'desktop-main.cjs'), readFileSync(SHELL, 'utf8'));
   const shell = createRequire(import.meta.url)(join(dir, 'desktop-main.cjs'));
-  shell.createWindow(port);
+  if (port !== null) shell.createWindow(port);
   const record = (globalThis as unknown as { __aidcShellStub: any }).__aidcShellStub;
   return { shell, win: record.windows.at(-1), record };
 }
@@ -100,6 +108,44 @@ describe('desktop shell — the window', () => {
     win.minimized = true;
     record.appHandlers['second-instance']();
     expect([win.focused, win.restored, win.minimized]).toEqual([2, 1, false]);
+  });
+
+  it('keeps the server alive until the editor acknowledges the edit lock release on Quit', async () => {
+    const server = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      exitCode: null as number | null,
+      connected: true,
+      send: vi.fn(),
+      kill: vi.fn(),
+    });
+    vi.spyOn(childProcess, 'spawn').mockReturnValue(server as unknown as ChildProcess);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })));
+    const { record } = loadShell(null);
+    await record.start();
+    const win = record.windows.at(-1);
+    let acknowledge!: () => void;
+    const release = new Promise<void>(resolve => { acknowledge = resolve; });
+    win.webContents.isDestroyed = () => false;
+    win.webContents.getURL = () => win.loaded;
+    win.webContents.executeJavaScript = vi.fn(() => release);
+    const event = { preventDefault: vi.fn() };
+    try {
+      const quitting = record.appHandlers['before-quit'](event);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      expect(win.webContents.executeJavaScript).toHaveBeenCalledWith('window.aidcReleaseProjectLock?.()');
+      expect(server.send).not.toHaveBeenCalled();
+      await record.appHandlers['before-quit'](event);
+      expect(win.webContents.executeJavaScript).toHaveBeenCalledOnce();
+      acknowledge();
+      await quitting;
+      expect(server.send).toHaveBeenCalledExactlyOnceWith({ type: 'aidc:shutdown' }, expect.any(Function));
+    } finally {
+      acknowledge();
+      server.exitCode = 0;
+      server.emit('exit', 0);
+    }
+    expect(record.quit).toBe(1);
   });
 });
 

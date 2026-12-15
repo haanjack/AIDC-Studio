@@ -166,6 +166,7 @@ const inFlightAcquires = new Map<string, { seq: number; promise: Promise<boolean
 const lockEpoch = new Map<string, number>();
 const latestAcquireSeq = new Map<string, number>();
 let nextAcquireSeq = 0;
+let desktopClosing = false;
 
 function publish(lock: ProjectLock | null, mine: boolean) {
   useCollab.setState({ lock, mine });
@@ -213,6 +214,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     }
   },
   async acquire(force = false, options = {}) {
+    if (desktopClosing) return false;
     const app = useApp.getState();
     if (!app.serverOnline) return true;
     const id = app.project.id;
@@ -288,7 +290,8 @@ export const useCollab = create<CollabState>((set, get) => ({
       if (after.project.id !== id || after.dirty) return false;
     }
     if (session.lockTokens[id] !== token) return false;
-    await collabApi.releaseLock(id, token).catch(() => undefined);
+    const released = await collabApi.releaseLock(id, token).catch(() => null);
+    if (released?.status !== 204 || session.lockTokens[id] !== token) return false;
     setLockToken(id, null);
     if (useApp.getState().project.id === id) publish(null, false);
     return true;
@@ -450,6 +453,12 @@ function applyDeepLinkAfterInit() {
 
 // ─────────── lifecycle ───────────
 
+declare global {
+  interface Window {
+    aidcReleaseProjectLock?: () => Promise<boolean>;
+  }
+}
+
 let started = false;
 /** Wire store hooks, timers and listeners once (called from the topbar component). */
 export function startCollab(): void {
@@ -466,6 +475,7 @@ export function startCollab(): void {
   };
 
   storeHooks.beforeEdit = () => {
+    if (desktopClosing) return false;
     const app = useApp.getState();
     if (!app.serverOnline || app.saveOrigin.pendingCreation) return true;
     const c = useCollab.getState();
@@ -521,6 +531,13 @@ export function startCollab(): void {
     const c = useCollab.getState();
     if (c.mine && useApp.getState().serverOnline) void c.acquire();
   }, LOCK_HEARTBEAT_MS);
+
+  // The desktop shell waits for the release before stopping its local server.
+  window.aidcReleaseProjectLock = async () => {
+    desktopClosing = true;
+    await session.lockAcquisitions[useApp.getState().project.id];
+    return useCollab.getState().release();
+  };
 
   window.addEventListener('pagehide', () => {
     const s = useApp.getState();
