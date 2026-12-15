@@ -60,11 +60,12 @@ setInterval(()=>{if(existsSync(arg('bridge-control'))){try{if(JSON.parse(readFil
 
 it('requires the local app origin and never exposes an executable launch to LAN or remote sites', async () => {
   const { app } = await fixture();
-  for (const extra of [{ remoteAddress: '192.0.2.4' }, { headers: { host: 'localhost', origin: 'https://attacker.example' } }, { headers: { host: 'rebind.example' } }]) {
+  for (const extra of [{ remoteAddress: '192.0.2.4' }, { headers: { host: 'localhost', origin: 'https://attacker.example' } }, { headers: { host: 'rebind.example' } }, { headers: { host: 'localhost:8787', origin: 'http://localhost:5173', 'sec-fetch-site': 'same-site' } }]) {
     const response = await app.inject({ method: 'GET', url: '/api/native-view', headers: { host: 'localhost' }, ...extra });
     expect(response.statusCode).toBe(403);
   }
-  expect((await app.inject({ method: 'GET', url: '/api/native-view', headers: { host: 'localhost', origin: 'http://localhost:5173' } })).json().available).toBe(true);
+  // from the app's own origin
+  expect((await app.inject({ method: 'GET', url: '/api/native-view', headers: { host: 'localhost:5173', origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' } })).json().available).toBe(true);
 });
 
 it('bounds large detailed-scene transfers independently from the smaller numerical field budget',async()=>{

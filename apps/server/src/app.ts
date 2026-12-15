@@ -137,26 +137,15 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
       const loc = endpointLocality(authority.origin);
       if (loc !== 'loopback' && loc !== 'lan') return reply.code(403).send({ error: 'Invalid request host' });
     }
+    // An origin is allowed its own requests only. A page on another port of this computer was allowed too, while both were on
+    // loopback — but with CORS off it could read no answer, so all that the allowance let through was blind requests with side
+    // effects: measured, from http://localhost:3000, a text/plain form created a project, took a version snapshot and made the
+    // server fetch the benchmark site. Nothing needs it: the server serves the app, and in development the dev server proxies
+    // /api under its own origin.
     const origin = req.headers.origin;
-    let originAllowed = true;
-    if (origin) {
-      if (origin === authority.origin) {
-        originAllowed = true;
-      } else {
-        try {
-          const parsed = new URL(origin);
-          originAllowed = isLoopbackHost(authority.hostname) && isLoopbackHost(parsed.hostname) && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
-        } catch {
-          originAllowed = false;
-        }
-      }
-      if (!originAllowed) return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
-    }
+    if (origin && origin !== authority.origin) return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
     const site = req.headers['sec-fetch-site'];
-    if (site && site !== 'same-origin' && site !== 'none') {
-      const localSameSite = site === 'same-site' && !!origin && originAllowed && isLoopbackHost(authority.hostname);
-      if (!localSameSite) return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
-    }
+    if (site && site !== 'same-origin' && site !== 'none') return reply.code(403).send({ error: 'Cross-origin API requests are not allowed' });
   });
   await app.register(cors, { origin: false, exposedHeaders: ['content-disposition'] });
   await registerNativeViewRoutes(app, cfg, opts.nativeView);

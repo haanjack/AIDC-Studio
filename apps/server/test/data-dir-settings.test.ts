@@ -149,8 +149,9 @@ describe('GET /api/settings/browse (folder picker)', () => {
     const rebind = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: 'rebind.example' } });
     expect(rebind.statusCode).toBe(403);
 
-    const devLoopback = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: '127.0.0.1:8787', origin: 'http://localhost:5173' } });
-    expect(devLoopback.statusCode).toBe(200);
+    // another port of this computer is another origin too (origin-gates.test.ts)
+    const otherPort = await app.inject({ method: 'GET', url: '/api/projects', headers: { host: '127.0.0.1:8787', origin: 'http://localhost:5173', 'sec-fetch-site': 'same-site' } });
+    expect(otherPort.statusCode).toBe(403);
 
     expect((await app.inject({ method: 'GET', url: '/api/projects/CON' })).statusCode).toBe(400);
     expect((await app.inject({ method: 'GET', url: '/api/projects/nul.1' })).statusCode).toBe(400);

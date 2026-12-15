@@ -21,8 +21,13 @@ function localHost(value: string) { return ['localhost', '127.0.0.1', '[::1]', '
 function localRequest(req: FastifyRequest) {
   if (!isLocalRequest(req)) return false;
   try {
-    if (!localHost(new URL(`http://${req.headers.host}`).hostname)) return false;
-    return !req.headers.origin || localHost(new URL(req.headers.origin).hostname);
+    const own = new URL(`http://${req.headers.host}`);
+    if (!localHost(own.hostname)) return false;
+    // the app's own origin only: another port of this computer is another origin too (as app.ts has it; the server's hook
+    // refuses it first — this gate is what stands when the routes are mounted on their own)
+    if (!req.headers.origin) return true;
+    const origin = new URL(req.headers.origin);
+    return (origin.protocol === 'http:' || origin.protocol === 'https:') && origin.host === own.host;
   } catch { return false; }
 }
 
