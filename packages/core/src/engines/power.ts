@@ -1,10 +1,11 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
-import type { OneLineNode, PowerAnalysis } from '../model/types.ts';
+import type { EquipmentInstance, OneLineNode, PowerAnalysis } from '../model/types.ts';
 import { builtHallIds, type Ctx, ELECTRICAL_ROOM_COOLING_SHARE, IT_LOAD_CATEGORIES, unitsFor } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import { buildPowerPlane, resolveBusways, sizeElectricalRooms, sizeUpsBlocks } from './powerPaths.ts';
 import { upsBlocks } from '../layout/estimates.ts';
 import type { NetworkResult } from './network.ts';
+import { comparePlaces, rackPlace, rowsRunAlongY, type Place } from './rowOrder.ts';
 
 /**
  * Electrical load build-up and infrastructure sizing.
@@ -132,10 +133,16 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   }
   const fed = new Set(plane.racks.filter((r) => r.circuits.A || r.circuits.B).map((r) => r.id));
   const rppPerPod: NonNullable<PowerAnalysis['rppPerPod']> = [];
+  // where a rack stands, row by row (which way the rows run is read from the network racks, as the network engine reads it)
+  const rowsAlongY = rowsRunAlongY([...ctx.byPod.values()].flat().filter((p) => p.item.category === 'network-rack' && p.e.networkRole !== 'inter-hall-core').map((p) => p.e));
+  const placeOfRack = (e: EquipmentInstance): Place => rackPlace(rowsAlongY, e);
   // the pods in the order of their ids, not as the equipment list meets them: the table and the loads of the one-line diagram
   // come out the same whichever way the equipment is listed
   for (const pod of [...ctx.byPod.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
-    const items = ctx.byPod.get(pod)!;
+    // summed row by row, as the layout generator lists the racks: the last bits of a sum of floats keep the order of its terms,
+    // and the equipment list has no order of its own (the same design listed another way came to 3,384.3000000000002 kW a path
+    // for 3,384.2999999999997)
+    const items = [...ctx.byPod.get(pod)!].sort((a, b) => comparePlaces(placeOfRack(a.e), placeOfRack(b.e)));
     const rackKWOf = (p: (typeof items)[number]) => (IT_LOAD_CATEGORIES.has(p.item.category) ? p.item.power?.nameplateKW ?? 0 : 0) + (switchKWByRack.get(p.e.id) ?? 0);
     const kw = items.reduce((s, p) => s + rackKWOf(p), 0);
     if (kw <= 0) continue;

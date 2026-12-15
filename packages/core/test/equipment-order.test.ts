@@ -5,10 +5,8 @@ import { analyzeProject, createNvidiaReferenceProject, createReferenceProject, r
 // measured, with the reference hall's list reversed, the diagram drew "SVC" where "SU01" had been, the pods of the table came in
 // another order, and every load's racks were referred to as the list had them. Both are in an order of their own now — the pods
 // by id, a load's racks by tag — the same whichever way the equipment is listed.
-// (Open, and not claimed here: the network engine places a pod's switches first-fit into its network racks in the order of the
-// list, and hands a rack's links to the nearest leaf with room; so the cabling still depends on that order — the MI355X sample
-// with its list reversed, 594 m of OOB cable from one row's racks for 330 m — and with it whatever reads the switch heat of a
-// rack. Making that order-independent is a change of placement policy, not of ordering.)
+// (The network engine placed a pod's switches first-fit into its network racks in the order of the list too — the MI355X sample
+// with its list reversed came to six UPS for five. It has an order of its own now, the same as the generator's: network-order.test.ts.)
 const analyse = (p: Project) => {
   setActiveCatalog(resolveCatalog(p));
   return analyzeProject(p) as unknown as Record<string, unknown>;

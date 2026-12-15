@@ -5,6 +5,7 @@ import { prepareWorkloadPools } from './workloadScope.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { switchesPerNetworkRack } from '../layout/estimates.ts';
 import { detectRowGroups } from '../layout/rows.ts';
+import { comparePlaces, firstPlace, rackPlace, rowsRunAlongY, type Place } from './rowOrder.ts';
 import { hasHeliosRackLayout, rackChassisFitsDepth, rackTopUnits, rackTotalU, rackUnitPitchM } from '../layout/rackContents.ts';
 import { trunkSleeveSpot } from '../layout/trunkSleeves.ts';
 import { manhattan } from '../model/geometry.ts';
@@ -16,6 +17,7 @@ import type {
   ClusterDef,
   ClosWiringPolicy,
   ClusterNetworkSummary,
+  EquipmentInstance,
   EtaCalibration,
   EtaSourceType,
   FabricAnalysis,
@@ -418,6 +420,15 @@ function endpointLinks(rack: Placed, ports: number, gbps: number, swGbps: number
     return { rack, links: ports * lanes, gbps: swGbps, switchPorts: ports * lanes };
   }
   return { rack, links: ports, gbps, switchPorts: (ports * gbps) / swGbps };
+}
+
+/** A fabric's endpoint groups in an order of their own: row by row, by where the first of a group's racks stands (a rack with a
+ *  management switch of its own is a group by itself), then by key — and the pod-less facility groups of a hall (CRAHs, CDUs on
+ *  the walls; keys "hall:…") after the pods, as the generator lists the facility equipment last.
+ *  The equipment list gave the order before; the leaves are placed, and the endpoints wired, group by group, and the OOB leaf
+ *  capacity is shared across them: who comes first takes the nearest leaf's last ports. */
+function groupsInOrder<V>(byPod: ReadonlyMap<string, V>, place: (key: string, group: V) => Place): [string, V][] {
+  return [...byPod].sort(([ka, a], [kb, b]) => Number(ka.startsWith('hall:')) - Number(kb.startsWith('hall:')) || comparePlaces(place(ka, a), place(kb, b)) || ka.localeCompare(kb));
 }
 
 function collectEndpoints(ctx: Ctx, key: Exclude<FabricKey, 'oob'>, swGbps: number, planes = 1): Map<string, EndpointLinks[]> {
@@ -1235,11 +1246,37 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
       hosts.push(host);
     }
   }
+  // which way the rows of the scope run, read from its network racks
+  const rowsAlongY = rowsRunAlongY(hosts.filter((h) => !h.tor).map((h) => h.rack.e));
+  /** where a rack stands, row by row: across the rows first, then along its row, then its tag */
+  const placeOfRack = (e: EquipmentInstance): Place => rackPlace(rowsAlongY, e);
+  /** where each pod stands: where its first of these racks stands, row by row */
+  const podPlace = new Map<string, Place>();
+  for (const h of hosts) {
+    const key = podKey(h.rack.e), k = placeOfRack(h.rack.e), first = podPlace.get(key);
+    if (!first || comparePlaces(k, first) < 0) podPlace.set(key, k);
+  }
+  /** a group's place: that of its first rack, row by row */
+  const placeOfGroup = (eps: readonly EndpointLinks[]): Place => firstPlace(eps.map((ep) => placeOfRack(ep.rack.e)));
+  /** a fabric's pods by the place of their endpoints — for the leaves, where the plan has the endpoints by pod */
+  const leavesInOrder = (plan: FabricPlan) => groupsInOrder(plan.leavesByPod, (key) => placeOfGroup(plan.endpointsByPod.get(key) ?? []));
+  // The hosts in an order of their own: the network racks, then the racks lending space at their top; a pod where its first rack
+  // stands, and in it the racks row by row. Where racks were equally eligible — a pod's two leaf racks, the racks of the services
+  // row — the equipment list gave the order they were tried in, and the first-fit took whichever came first: the switches, the
+  // cables, and with the switch heat of a rack its busway circuits and the UPS blocks moved with the order of the list. Measured
+  // on the MI355X sample with its list reversed: 5 → 6 UPS, 16 → 18 circuits, $0.64 M; on the reference hall, one leaf rack given
+  // 15 leaves for 1 and 6 % of its scale-out cable length. The layout generator lists the racks pod by pod and row by row, the
+  // network racks of a fabric before the racks lending space at their top, which is this order: of 38 generated configurations
+  // (the bundled samples, other example sizes, ToR and rack-top leaves) 36 come out as they did to the byte, and the other two
+  // are the same design with the same cable runs in another order. The racks' loads are reported in this order too.
+  hosts.sort((a, b) => Number(!!a.tor) - Number(!!b.tor)
+    || comparePlaces(podPlace.get(podKey(a.rack.e))!, podPlace.get(podKey(b.rack.e))!)
+    || comparePlaces(placeOfRack(a.rack.e), placeOfRack(b.rack.e)) || a.rack.e.id.localeCompare(b.rack.e.id));
   const unplaced: NonNullable<NetworkAnalysis['unplacedSwitches']> = [];
 
   const podCentroid = (pod: string, plan?: FabricPlan) => {
     const eps = plan?.endpointsByPod.get(pod) ?? [];
-    const pts = eps.length ? eps.map((e) => siteXY(e.rack)) : (ctx.byPod.get(pod) ?? []).map(siteXY);
+    const pts = eps.length ? [...eps].sort((a, b) => a.rack.e.tag.localeCompare(b.rack.e.tag) || a.rack.e.id.localeCompare(b.rack.e.id)).map((e) => siteXY(e.rack)) : [...(ctx.byPod.get(pod) ?? [])].sort((a, b) => a.e.tag.localeCompare(b.e.tag) || a.e.id.localeCompare(b.e.id)).map(siteXY);
     if (!pts.length) return { x: 0, y: 0 };
     return { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
   };
@@ -1317,9 +1354,9 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const hasDedicatedRacks = (pod: string) => podHosts(pod, ['scale-out-leaf', 'frontend', 'mixed', 'storage', 'oob']).length > 0;
 
   // (a) scale-out leaves in their pods
-  for (const plan of soPlans) for (const [pod, n] of plan.leavesByPod) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
+  for (const plan of soPlans) for (const [pod, n] of leavesInOrder(plan)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
   // (b) aux leaves in pods with dedicated network racks
-  for (const plan of auxPlans) for (const [pod, n] of plan.leavesByPod) if (hasDedicatedRacks(pod)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
+  for (const plan of auxPlans) for (const [pod, n] of leavesInOrder(plan)) if (hasDedicatedRacks(pod)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
   // (c) spines / cores per placement policy, biggest switches first
   const central: { plan: FabricPlan; role: Role; count: number }[] = [];
   for (const plan of [...soPlans, ...auxPlans]) {
@@ -1329,7 +1366,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   central.sort((a, b) => (spineSwOf(b.plan).power?.nameplateKW ?? 0) - (spineSwOf(a.plan).power?.nameplateKW ?? 0));
   for (const c of central) place(c.plan, c.role, undefined, c.count, spineHostsFor(c.plan));
   // (d) aux leaves in pods without dedicated racks (e.g. services row)
-  for (const plan of auxPlans) for (const [pod, n] of plan.leavesByPod) if (!hasDedicatedRacks(pod)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
+  for (const plan of auxPlans) for (const [pod, n] of leavesInOrder(plan)) if (!hasDedicatedRacks(pod)) place(plan, 'leaf', pod, n, leafCandidates(plan, pod));
 
   // OOB: endpoints now include the management port of every placed switch — including the OOB leaves themselves (fix v2 2차: the
   // first pass cannot know where OOB leaves land, so their mgmt0 ports were missing; re-size once with the placed OOB leaves counted)
@@ -1382,7 +1419,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         }
       }
       tagPlan(oobPlan, scope.auxSuffix);
-      for (const [pod, n] of oobPlan.leavesByPod) place(oobPlan, 'leaf', pod, n, leafCandidates(oobPlan, pod));
+      for (const [pod, n] of leavesInOrder(oobPlan)) place(oobPlan, 'leaf', pod, n, leafCandidates(oobPlan, pod));
       const now = new Map(hosts.map((h) => [h, oobCount(h)] as const));
       const same = hosts.every((h) => (now.get(h) ?? 0) === (oobInHost.get(h) ?? 0));
       oobInHost = now;
@@ -1452,8 +1489,8 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   for (const plan of plans) {
     const missingBefore = unconnected;
     plan.wiring = { missingLinks: 0, outOfReach: 0 };
-    // endpoints → leaves
-    for (const [pod, eps] of plan.endpointsByPod) {
+    // endpoints → leaves, group by group in their own order (groupsInOrder): the OOB leaf capacity is shared across the pods
+    for (const [pod, eps] of groupsInOrder(plan.endpointsByPod, (_key, group) => placeOfGroup(group))) {
       const podless = plan.key === 'oob' && pod.startsWith('hall:');
       const leafHosts = podless ? hostsWith(plan, 'leaf') : hostsWith(plan, 'leaf', pod);
       if (!leafHosts.length) {
@@ -1673,6 +1710,7 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
   const nicGbps = (ctx.gpuRack?.compute?.scaleOutPortGbps ?? 0) * (ctx.gpuRack?.compute?.scaleOutPortsPerGpu ?? 1);
   const lanes = nicGbps > 0 && soPlan.linkGbps > 0 ? Math.max(1, Math.round((ctx.gpuRack?.compute?.scaleOutPortGbps ?? 0) / (soSw.switch?.portGbps ?? 800))) : 1;
 
+  // in the hosts' order: the network racks, then the racks lending space at their top
   const rackLoads: NetworkRackLoad[] = hosts
     .filter((h) => !h.tor || h.entries.length > 0)
     .map((h) => ({
