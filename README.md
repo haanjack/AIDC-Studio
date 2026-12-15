@@ -4,9 +4,18 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![Cold aisle of an 8,064-GPU AMD Helios MI455X data centre hall rendered in AIDC Studio's 3D viewport](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
+## AIDC Studio in 37 seconds
 
-The demo follows one design from the Home screen through layout, network, workload, simulations and the cost reports.
+Watch a 6,912-GPU hall take shape, from individual racks to scalable units, cooling equipment and cable trays. Glide down the aisle, then explore airflow, coolant paths and a simulated CDU outage in other example projects.
+
+https://github.com/user-attachments/assets/a2ad06f9-e38c-467c-965c-15252574510e
+
+[Download the showcase (MP4)](docs/media/aidc-studio-showcase.mp4?raw=true)
+
+<details>
+<summary>Full walkthrough and topic demos</summary>
+
+**Full walkthrough (2:11).** Follow one design from the Home screen through layout, network, workload, simulations and the cost reports.
 
 https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
 
@@ -28,6 +37,8 @@ What-if: size the cluster for a target duration, five thermal cases on one camer
 
 https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 
+</details>
+
 ## What you can do
 
 | Task | What to check |
@@ -47,6 +58,8 @@ Compare options with the simulated results and check the chosen design against p
 ## Try a reference project
 
 Open **Tutorial** on Home to work through a two-rack GPU cluster. Choose **Example project** to try other layouts and scales, including AMD Instinct and Helios, NVIDIA DGX and NVL72, a Rubin–Groq hall, and Tenstorrent Blackhole. The reference guide lists the vendor specifications and planning assumptions for each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md)
+
+[![Cold aisle of an 8,064-GPU AMD Helios MI455X data centre hall rendered in AIDC Studio's 3D viewport](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
 
 The line-up passes six reference racks in one hall: the Instinct MI355X in liquid cooling (eight servers per rack) and in air cooling, the Helios MI455X rackscale, DGX B300, GB300 NVL72 and Vera Rubin NVL72.
 
