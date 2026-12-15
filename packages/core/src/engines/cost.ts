@@ -1,7 +1,7 @@
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { regionArea } from '../facility/geometry.ts';
 import type { BomLine, CatalogItem, CostAnalysis, PowerAnalysis, SpecSource } from '../model/types.ts';
-import { cableUnitUSD, type Ctx, IT_LOAD_CATEGORIES, itemPriceUSD } from './context.ts';
+import { builtHallIds, cableUnitUSD, type Ctx, IT_LOAD_CATEGORIES, itemPriceUSD } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import type { NetworkResult } from './network.ts';
 
@@ -14,7 +14,8 @@ import type { NetworkResult } from './network.ts';
  *  HV (≥ 35 kV) customer substation 2.0 M USD + 60 k USD/MVA per feed (MV: 450 k USD per feed),
  *  electrical balance-of-system 6 % of power equipment, TCS manifolds/hoses 9 k USD per liquid-cooled rack,
  *  FWS piping 140 k USD/MW liquid heat, CHW piping 90 k USD/MW air heat, BMS/EPMS 180 USD/m²,
- *  fire detection & suppression 220 USD/m², containment 380 USD/m² walls + 320 USD/m² roof, cable tray 1.1 k USD/rack.
+ *  fire detection & suppression 220 USD/m², containment 380 USD/m² walls + 320 USD/m² roof, cable tray 1.1 k USD/rack —
+ *  the per-m² lines for the halls that hold equipment only (context.ts builtHallIds): an empty hall is land, not a building.
  *  Labor = Σ catalog installHours + 0.4 h/optical cable + 0.25 h/copper cable + 6 h/liquid rack piping, × laborUSDPerHour.
  *  OPEX = annual facility energy at 85 % average IT utilization × tariff + 2 % of CAPEX maintenance.
  */
@@ -26,7 +27,8 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   let laborHours = 0;
 
   const add = (domain: BomLine['domain'], itemId: string, description: string, qty: number, unit: BomLine['unit'], unitUSD: number, leadTimeWeeks?: number, source: SpecSource = 'estimate') => {
-    if (!(qty > 0) || !Number.isFinite(unitUSD)) return;
+    // nothing, or what costs nothing (a lot of 6 % of no power equipment in an empty project), is no line
+    if (!(qty > 0) || !(unitUSD > 0) || !Number.isFinite(unitUSD)) return;
     const id = `${domain}:${itemId}`;
     const existing = lines.find((l) => l.id === id);
     if (existing) {
@@ -100,7 +102,8 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   add('power', 'lv-switchgear', 'LV main switchgear line-up (per transformer)', pw.transformers.units, 'ea', 260_000, 30);
   laborHours += pw.transformers.units * 80;
   addItem('power', findCatalogItem(pd.rppCatalogId), pw.rpps.units);
-  for (const f of project.site.utility) {
+  // the substation brings in the power of a plant: with none (no IT to power — engines/power.ts) there is none to bring in
+  for (const f of pw.transformers.units > 0 ? project.site.utility : []) {
     if (f.voltageKV >= 35) add('power', 'hv-substation', `Customer HV substation bay + main transformer (${f.voltageKV} kV)`, 1, 'ea', 2_000_000 + 60_000 * f.capacityMVA, 60);
     else add('power', 'mv-switchgear', `MV incoming switchgear (${f.voltageKV} kV)`, 1, 'ea', 450_000, 36);
   }
@@ -134,8 +137,10 @@ export function analyzeCostCtx(ctx: Ctx, r: { network: NetworkResult; cooling: C
   add('cooling', 'chw-piping', 'Chilled water piping for CRAHs (per MW air heat)', ca.airHeatKW / 1000, 'lot', 90_000, 16);
   laborHours += ((ca.liquidHeatKW + ca.airHeatKW) / 1000) * 300;
 
-  // facility / white space
-  const hallArea = project.halls.reduce((s, h) => s + regionArea(h), 0);
+  // facility / white space — of the halls that get built (an empty hall is land: the empty project came to $17.1 M, with its
+  // shell, and the "expansion" hall of the samples cost $2.4 M of shell for nothing in it)
+  const built = builtHallIds(project);
+  const hallArea = project.halls.reduce((s, h) => s + (built.has(h.id) ? regionArea(h) : 0), 0);
   add('facility', 'shell', 'White-space shell & fit-out', hallArea, 'm2', pr.shellUSDPerM2);
   add('facility', 'bms', 'BMS / EPMS / DCIM integration', hallArea, 'm2', 180);
   add('facility', 'fire', 'Fire detection & suppression', hallArea, 'm2', 220);

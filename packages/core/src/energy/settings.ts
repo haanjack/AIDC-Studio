@@ -1,7 +1,7 @@
 import type {Project} from '../model/types.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import type {EnergySettings} from './types.ts';
-import { ELECTRICAL_ROOM_COOLING_SHARE } from '../engines/context.ts';
+import { builtHallIds, ELECTRICAL_ROOM_COOLING_SHARE } from '../engines/context.ts';
 export function defaultEnergySettings(project:Project):EnergySettings {
  const liquid=project.equipment.reduce((s,e)=>{const i=findCatalogItem(e.catalogId);return s+(i?.power?.nameplateKW??0)*(i?.cooling?.liquidFraction??0);},0);
  const total=project.equipment.reduce((s,e)=>{const i=findCatalogItem(e.catalogId);return s+(i?.category.endsWith('-rack')?i.power?.nameplateKW??0:0);},0);
@@ -14,7 +14,7 @@ export function defaultEnergySettings(project:Project):EnergySettings {
   dryCoolerUnits:project.cooling.heatRejection==='hybrid'||project.cooling.heatRejection==='dry-cooler'?Math.ceil((project.cooling.heatRejection==='dry-cooler'?total:liquid)*1.15/2000)+(total>0?1:0):0,
   chillerUnits:extra>0?Math.ceil(extra*1.25/chiller)+1:0,dryApproachK:6,dryRatedOutdoorC:20,dryRatedSupplyC:30,dryRatedReturnC:40,chwSupplyC:18,
   chillerCop:project.cooling.heatRejection==='water-cooled-chiller'?6:3.3,chillerDeratePctPerK:1,chillerCopPenaltyPctPerK:2,minFanPct:30,
-  upsEfficiency:.97,distributionLossPct:1,transformerLossPct:1.5,auxiliaryKW:total>0?50*project.halls.length:0,electricalRoomCop:1/ELECTRICAL_ROOM_COOLING_SHARE};
+  upsEfficiency:.97,distributionLossPct:1,transformerLossPct:1.5,auxiliaryKW:total>0?50*builtHallIds(project).size:0,electricalRoomCop:1/ELECTRICAL_ROOM_COOLING_SHARE};
 }
 export function energySettings(project:Project,input:Partial<EnergySettings>=project.power.energyStudy??{}):EnergySettings {
  const defaults=defaultEnergySettings(project);

@@ -19,8 +19,8 @@
   "gpus": 3840,
   "racks": 128,
   "itKW": 5116.609,
-  "pue": 1.15781,
-  "capexUSD": 256243633,
+  "pue": 1.14785,
+  "capexUSD": 253439297,
   "errors": 0,
   "warnings": 0,
   "issues": [

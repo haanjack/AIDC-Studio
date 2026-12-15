@@ -15,8 +15,10 @@ const analysis = analyzeProject(project);
 const result = analyzeEnergy(project);
 const HOUR = 13;
 const sample = result.samples[HOUR];
-/** as the panel writes a whole number of kW in English */
+/** as the flow writes a whole number of kW in English */
 const kw = (value: number) => `${Math.round(value).toLocaleString('en-US')} kW`;
+/** as the ledger and the roles write one decimal */
+const kw1 = (value: number) => `${value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW`;
 
 beforeEach(() => {
   useApp.setState({ ...initial, project, analysis, analysisPending: false, bootStatus: 'ready', serverOnline: false, dirty: false, uiLocale: 'en' } as typeof initial);
@@ -48,7 +50,7 @@ it('the flow shows the hall\'s air without the electrical rooms\' losses, and th
   expect(within(ledger).getAllByText('Electrical-room cooling').length).toBeGreaterThan(0);
   const roles = within(view.container.querySelector('[data-energy-roles]') as HTMLElement);
   const row = roles.getByText('Electrical-room cooling').closest('tr')!;
-  expect(row.textContent).toContain(kw(sample.electricalRoomCoolingKW));
+  expect(row.textContent).toContain(kw1(sample.electricalRoomCoolingKW));
   // the rooms' cooling COP is an input of its own, at the design's figure
   const cop = within(view.container).getByLabelText('Electrical-room cooling COP') as HTMLInputElement;
   expect(Number(cop.value)).toBeCloseTo(1 / 0.3, 12);

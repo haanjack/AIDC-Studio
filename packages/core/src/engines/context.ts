@@ -11,6 +11,17 @@ export interface Placed {
 
 export const IT_LOAD_CATEGORIES: ReadonlySet<string> = new Set(['gpu-rack', 'cpu-rack', 'storage-rack', 'mgmt-rack']);
 /**
+ * The halls that hold something: the ones that get built. A hall with no equipment in it is land — the hall of an empty
+ * project, the "expansion" hall of the samples — and gets no shell, no lighting and no plant (engines/cost.ts, power.ts,
+ * schedule.ts). They cost both: the empty project came to $17.1 M, with two 154 kV substation bays and two 2.5 MW generators
+ * for nothing at all.
+ */
+export function builtHallIds(project: Pick<Project, 'equipment'>): Set<string> {
+  const built = new Set<string>();
+  for (const e of project.equipment) built.add(e.hallId);
+  return built;
+}
+/**
  * Electrical-room cooling as a share of the UPS and transformer losses made in those rooms: a planning assumption, about COP 3.3.
  * The energy study takes the same figure as the default of its hourly one.
  */

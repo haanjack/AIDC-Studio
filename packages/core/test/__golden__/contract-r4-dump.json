@@ -2,32 +2,32 @@
   "note": "Approved EN and KO reference and POD drawing output digests",
   "cases": {
     "ref-en": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "f9c14aa678bd68bb855009ce6dd5108f1f9114988a1a1a2317dfd75f3dc1b7ba",
       "sheets": 4
     },
     "ref-ko": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "474ad5f0ec845fd222f56f884be00a8752f78030b8b5d7e3e51311e4426d843d",
       "sheets": 4
     },
     "ref-default": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "f9c14aa678bd68bb855009ce6dd5108f1f9114988a1a1a2317dfd75f3dc1b7ba",
       "sheets": 4
     },
     "ref-null": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "24789d2b1614a91fe6013dc6d39b04de9dbc4986d07eac5710efa11f1dbff963",
       "sheets": 4
     },
     "ref-rows-en": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "5da80febf0f666231f5bf43ea1400ff912419ae1d6d93c86bb9d61de22ebff98",
       "sheets": 24
     },
     "ref-rows-ko": {
-      "input": "31cb0b349e8bf629e7687618aa600773831b76f9e0429682784be570809c74ec",
+      "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
       "output": "8ccf0d0ee57eb068d8345a7d8ac8ef50ac75f6ddd588e949865746452c701340",
       "sheets": 24
     },

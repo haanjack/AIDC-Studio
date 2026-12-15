@@ -1,6 +1,6 @@
 import { findCatalogItem } from '../catalog/catalog.ts';
 import type { OneLineNode, PowerAnalysis } from '../model/types.ts';
-import { type Ctx, ELECTRICAL_ROOM_COOLING_SHARE, IT_LOAD_CATEGORIES, unitsFor } from './context.ts';
+import { builtHallIds, type Ctx, ELECTRICAL_ROOM_COOLING_SHARE, IT_LOAD_CATEGORIES, unitsFor } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import { buildPowerPlane, resolveBusways, sizeElectricalRooms, sizeUpsBlocks } from './powerPaths.ts';
 import { upsBlocks } from '../layout/estimates.ts';
@@ -13,7 +13,8 @@ import type { NetworkResult } from './network.ts';
  *  Mechanical at design scales with IT design / IT nameplate (loads track heat).
  *  Losses: UPS double conversion η = 97 % on the critical load (IT + UPS-backed mechanical),
  *    transformers 1.5 % of facility load (MV + LV stages), LV distribution 1 % of IT,
- *    electrical-room cooling = 30 % of UPS + transformer losses, ancillary (lighting/BMS/security) 0.6 % IT + 50 kW/hall.
+ *    electrical-room cooling = 30 % of UPS + transformer losses, ancillary (lighting/BMS/security) 0.6 % IT + 50 kW per built
+ *    hall (one that holds equipment); with no IT to power there is no plant — no UPS, generators or transformers.
  *  Utility: required MVA = design facility kW / 0.95 site PF.
  *    Firm capacity rule: feeds grouped by substation; with ≥ 2 independent substations firm = total − largest
  *    substation group (N−1); with a single substation firm = total but flagged as a single point of failure.
@@ -54,7 +55,8 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   const criticalKW = itDesignKW + criticalMech;
   const upsLoss = criticalKW * (1 / UPS_EFF - 1);
   const distLoss = itDesignKW * 0.01;
-  const ancillaryKW = itDesignKW * 0.006 + 50 * project.halls.length;
+  // lighting, BMS and security for the halls that get built — not for an empty one (context.ts builtHallIds)
+  const ancillaryKW = itDesignKW * 0.006 + 50 * builtHallIds(project).size;
   const preXfmr = itDesignKW + mechBase + upsLoss + distLoss + ancillaryKW;
   const xfmrLoss = preXfmr * 0.015;
   const elecRoomCooling = (upsLoss + xfmrLoss) * ELECTRICAL_ROOM_COOLING_SHARE;
@@ -91,8 +93,14 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   const pf = pd.powerFactor > 0 ? pd.powerFactor : 0.95;
   const distV = pd.distributionVoltageV > 0 ? pd.distributionVoltageV : 415;
   const upsUnitKVA = ups?.capacity?.powerKVA ?? 1000;
+  // With no IT to power there is no plant: the UPS, the generators and the transformers are sized for the IT load and for what
+  // cools it. Sized for the rest, the hall's own lighting asked for two 2.5 MW generators and two 3 MVA transformers in an
+  // empty project.
+  // IT to power: an IT rack's nameplate — not itDesignKW, which carries the network load of whatever is placed, a CRAH's
+  // management port included (0.1 kW, enough to ask for two 2.5 MW generators with it)
+  const itToPower = rackNameplate > 0;
   const upsRequiredKVA = criticalKW / pf;
-  let upsUnits = unitsFor(upsRequiredKVA, upsUnitKVA, pd.upsRedundancy);
+  let upsUnits = itToPower ? unitsFor(upsRequiredKVA, upsUnitKVA, pd.upsRedundancy) : { n: 0, units: 0 };
   const blockRedundant = pd.upsRedundancy === 'block-redundant' || pd.upsRedundancy === 'DR';
   const upsSizing = blockRedundant && upsUnits.n > 0
     ? sizeUpsBlocks(plane, { baseModules: upsUnits.n, moduleKVA: upsUnitKVA, powerFactor: pf, diversity: pd.diversityFactor, critMechKW: criticalMech, override: pd.upsBlocks })
@@ -100,10 +108,10 @@ export function analyzePowerCtx(ctx: Ctx, net: NetworkResult, cool: CoolingResul
   if (upsSizing) upsUnits = { n: upsUnits.n, units: upsSizing.modules };
   const genUnitKW = gen?.capacity?.powerKW ?? 2500;
   const genRequiredKW = facilityKW / 0.95;
-  const genUnits = unitsFor(genRequiredKW, genUnitKW, pd.generatorRedundancy);
+  const genUnits = itToPower ? unitsFor(genRequiredKW, genUnitKW, pd.generatorRedundancy) : { n: 0, units: 0 };
   const xfmrUnitKVA = xfmr?.capacity?.powerKVA ?? 3000;
   const xfmrRequiredKVA = facilityKW / SITE_PF;
-  const xfmrUnits = unitsFor(xfmrRequiredKVA, xfmrUnitKVA, pd.transformerRedundancy);
+  const xfmrUnits = itToPower ? unitsFor(xfmrRequiredKVA, xfmrUnitKVA, pd.transformerRedundancy) : { n: 0, units: 0 };
 
   // busway / RPP circuits per pod, counted from the plane (see header)
   const rule = plane.rule;
