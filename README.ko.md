@@ -4,9 +4,16 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![AIDC Studio 3D 뷰어에서 렌더링한 8,064 GPU AMD Helios MI455X 데이터센터 홀의 콜드 통로](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
+## 랙 한 대에서 데이터센터까지
 
-영상에서는 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라 갑니다.
+랙을 한 대씩 놓고 확장 단위(SU)로 늘려 6,912 GPU 상면을 완성합니다. 설비가 들어선 통로를 걸어 보고, 공기와 냉각수의 흐름, CDU가 멈췄을 때 랙 유량이 어떻게 바뀌는지 확인합니다. 37초 영상입니다.
+
+[쇼케이스 MP4 다운로드](docs/media/aidc-studio-showcase.mp4?raw=true)
+
+<details>
+<summary>전체 사용법과 주제별 영상</summary>
+
+**전체 사용법 (2분 11초).** 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라갑니다.
 
 https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
 
@@ -20,13 +27,15 @@ https://github.com/user-attachments/assets/3817edb6-61ed-408b-b043-74df823080d6
 
 https://github.com/user-attachments/assets/c2c9cd9e-42d9-4504-8fce-c242ca7ee524
 
-냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업, CDU 한 대 정지와 정전 리허설.
+냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업과 CDU 한 대 정지 리허설.
 
 https://github.com/user-attachments/assets/75efb7e9-2187-411a-9ba4-a47a1f475b61
 
 What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하는 다섯 열 케이스, 두 설계 나란히 비교.
 
 https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
+
+</details>
 
 ## 주요 기능
 
@@ -47,6 +56,8 @@ https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 ## 예시 프로젝트 열기
 
 홈의 **튜토리얼**에서 GPU 랙 두 대로 구성한 클러스터를 실습할 수 있습니다. **예시 프로젝트**에는 AMD Instinct와 Helios, NVIDIA DGX와 NVL72, Rubin·Groq 혼합 상면, Tenstorrent Blackhole 등 여러 구성이 있습니다. 예제별로 참고한 제조사 사양과 설계 가정은 레퍼런스에 정리했습니다. [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)
+
+[![AIDC Studio 3D 뷰어에서 렌더링한 8,064 GPU AMD Helios MI455X 데이터센터 홀의 콜드 통로](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
 
 여섯 종의 참고 랙을 한 홀에 나란히 세워 카메라가 지나갑니다: 수냉(랙당 서버 8대)·공랭 Instinct MI355X, Helios MI455X, DGX B300, GB300 NVL72, Vera Rubin NVL72.
 
