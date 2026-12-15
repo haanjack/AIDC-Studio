@@ -4,16 +4,7 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-## 랙 한 대에서 데이터센터까지
-
-랙을 한 대씩 놓다가 확장 단위(SU)로 늘리고, 냉각 설비와 케이블 트레이를 설치해 GPU 6,912대 규모의 상면을 완성합니다. 37초 동안 랙 사이를 눈높이에서 둘러보고, 다른 예제에서 공기와 냉각수의 흐름과 CDU 정지 시 랙 유량의 변화를 확인합니다.
-
-https://github.com/user-attachments/assets/a2ad06f9-e38c-467c-965c-15252574510e
-
-[쇼케이스 MP4 다운로드](docs/media/aidc-studio-showcase.mp4?raw=true)
-
-<details>
-<summary>전체 사용법과 주제별 영상</summary>
+[![AIDC Studio 3D 뷰어에서 가까이 본 AMD Helios 랙과 네트워크 케이블](docs/images/hero-helios-racks.jpg)](docs/images/hero-helios-racks.jpg)
 
 **전체 사용법 (2분 11초).** 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라갑니다.
 
@@ -37,8 +28,6 @@ What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하
 
 https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 
-</details>
-
 ## 주요 기능
 
 | 작업 | 확인할 수 있는 내용 |
@@ -58,8 +47,6 @@ https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
 ## 예시 프로젝트 열기
 
 홈의 **튜토리얼**에서 GPU 랙 두 대로 구성한 클러스터를 실습할 수 있습니다. **예시 프로젝트**에는 AMD Instinct와 Helios, NVIDIA DGX와 NVL72, Rubin·Groq 혼합 상면, Tenstorrent Blackhole 등 여러 구성이 있습니다. 예제별로 참고한 제조사 사양과 설계 가정은 레퍼런스에 정리했습니다. [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)
-
-[![AIDC Studio 3D 뷰어에서 렌더링한 8,064 GPU AMD Helios MI455X 데이터센터 홀의 콜드 통로](docs/images/hero-helios.jpg)](docs/images/hero-helios.jpg)
 
 여섯 종의 참고 랙을 한 홀에 나란히 세워 카메라가 지나갑니다: 수냉(랙당 서버 8대)·공랭 Instinct MI355X, Helios MI455X, DGX B300, GB300 NVL72, Vera Rubin NVL72.
 
