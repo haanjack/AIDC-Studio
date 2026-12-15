@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /** Exercise the compiled server from each native package, using isolated temporary project data. */
 import assert from 'node:assert/strict';
-import {spawn, spawnSync} from 'node:child_process';
-import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -10,6 +11,7 @@ import {join, resolve} from 'node:path';
 const root = resolve(import.meta.dirname, '../..');
 const temporary = await mkdtemp(join(tmpdir(), 'aidc-release-smoke-'));
 const win = process.platform === 'win32';
+const mac = process.platform === 'darwin';
 // every request of this test times out on its own, so a packaged server that accepts the connection and then stalls is
 // reported as that — instead of holding each attempt for the client default (300 s) until the CI job times out with no diagnostic
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -26,10 +28,11 @@ const freePort = () => new Promise((resolve, reject) => {
 
 async function check(kind, payload, runtime) {
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const child = spawn(runtime, [join(payload, 'apps/server/src/main.ts')], {
+  const macLauncher = mac && kind === 'server';
+  const child = spawn(macLauncher ? '/bin/sh' : runtime, [join(payload, macLauncher ? 'start.sh' : 'apps/server/src/main.ts')], {
     cwd: payload,
     env: {...process.env, ...(kind === 'desktop' ? {ELECTRON_RUN_AS_NODE: '1'} : {}),
-      HOST: '127.0.0.1', PORT: String(port), AIDC_OPEN: '', AIDC_SEED: '1',
+      HOST: '127.0.0.1', PORT: String(port), AIDC_OPEN: '0', AIDC_SEED: '1',
       AIDC_DATA_DIR: join(temporary, kind, 'projects'),
       AIDC_PUBLIC_ASSETS: join(payload, 'apps/web/dist/assets'), AIDC_WEB_DIST: join(payload, 'apps/web/dist')},
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -94,10 +97,64 @@ async function check(kind, payload, runtime) {
   }
 }
 
+async function checkMacWindow(executable, version) {
+  const { _electron: electron } = await import('playwright');
+  const env = { ...process.env, AIDC_DESKTOP_USER_DATA: join(temporary, 'profile'), AIDC_DATA_DIR: join(temporary, 'window/projects') };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const application = await electron.launch({ executablePath: executable, env, timeout: 45_000 });
+  try {
+    assert.equal(await application.evaluate(({ app }) => app.isPackaged && app.getVersion()), version);
+    const page = await application.firstWindow({ timeout: 45_000 });
+    await page.waitForURL('http://127.0.0.1:*/**');
+    await page.locator('.topbar').waitFor();
+    const health = await page.request.get(new URL('/api/health', page.url()).href, { timeout: REQUEST_TIMEOUT_MS });
+    assert(health.ok());
+    assert.equal((await health.json()).version, version);
+    const exited = application.waitForEvent('close', { timeout: 15_000 });
+    await application.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); });
+    await exited;
+  } finally {
+    await application.close();
+  }
+}
+
+async function checkMacPackages() {
+  const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  const dist = join(root, 'dist-release');
+  const server = join(temporary, 'mac-server');
+  await mkdir(server);
+  execFileSync('tar', ['-xzf', join(dist, `aidc-studio-${version}-server-macos.tar.gz`), '-C', server], { stdio: 'inherit' });
+  const results = [await check('server', join(server, 'aidc-studio'), process.execPath)];
+  for (const arch of ['x64', 'arm64']) {
+    const zip = join(dist, `aidc-studio-${version}-desktop-macos-${arch}.zip`);
+    if (arch !== process.arch && !existsSync(zip)) continue;
+    const folder = join(temporary, `mac-desktop-${arch}`);
+    await mkdir(folder);
+    execFileSync('ditto', ['-x', '-k', zip, folder], { stdio: 'inherit' });
+    const app = join(folder, 'AIDC Studio.app');
+    const executable = join(app, 'Contents/MacOS/AIDC Studio');
+    const bundleVersion = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(app, 'Contents/Info.plist')], { encoding: 'utf8' });
+    assert.equal(bundleVersion.trim(), version);
+    const slice = arch === 'x64' ? 'x86_64' : 'arm64';
+    execFileSync('lipo', [executable, '-verify_arch', slice], { stdio: 'inherit' });
+    execFileSync('lipo', [join(app, 'Contents/Frameworks/Electron Framework.framework/Electron Framework'), '-verify_arch', slice], { stdio: 'inherit' });
+    execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+    if (arch === process.arch) {
+      const runtime = await check('desktop', join(app, 'Contents/Resources/app'), executable);
+      await checkMacWindow(executable, version);
+      results.push({ ...runtime, arch, verifiedArchive: true, windowLaunched: true });
+    } else {
+      results.push({ kind: 'desktop', arch, version, verifiedArchive: true, windowLaunched: false });
+    }
+  }
+  return results;
+}
+
 try {
-  const results = [];
-  results.push(await check('server', join(root, '.release/aidc-studio'), process.execPath));
-  results.push(await check('desktop', join(desktop, 'resources/app'), join(desktop, win ? 'AIDC Studio.exe' : 'AIDC Studio')));
+  const results = mac ? await checkMacPackages() : [
+    await check('server', join(root, '.release/aidc-studio'), process.execPath),
+    await check('desktop', join(desktop, 'resources/app'), join(desktop, win ? 'AIDC Studio.exe' : 'AIDC Studio')),
+  ];
   console.log(JSON.stringify({platform: process.platform, passed: true, results, logs: temporary}, null, 2));
 } catch (error) {
   console.error(error);

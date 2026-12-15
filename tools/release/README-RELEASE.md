@@ -24,6 +24,18 @@ on Windows and `~/.config/AIDC Studio` on Linux. The projects are under `data/pr
 To use a different project folder, set `AIDC_DATA_DIR` before launching the app. Keep your existing
 projects in their current folder or copy them to the new location.
 
+## macOS — desktop and server
+
+Download the desktop ZIP for your Mac: `macos-arm64` for Apple silicon (M-series) or `macos-x64`
+for Intel. Extract it and move **AIDC Studio.app** to Applications. Node.js is included. Projects and
+the server log live under `~/Library/Application Support/AIDC Studio`.
+
+The app is ad-hoc signed and has not been notarized by Apple. If macOS blocks the first launch,
+see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
+
+The macOS server tarball works with either architecture. Install Node.js 24, extract the tarball,
+and run `sh start.sh` from the `aidc-studio` folder. Verify downloads against `MACOS-SHA256SUMS`.
+
 ## Native Godot graphics
 
 Project editing uses the desktop app's Electron window. High-fidelity 3D uses a separate native Godot
@@ -48,7 +60,7 @@ To check the input against the publisher's checksum, set `AIDC_GODOT_SHA512_WIN`
 `"integrity": "sha512"` in the manifest; without a checksum the manifest says `"unverified"`.
 It omits development `.godot` and Python caches. The binary is an explicit local build input and is
 not committed to this repository. Without a bundled binary, configure `AIDC_GODOT_BIN` on the
-target PC. macOS packaging and execution have not been verified.
+target computer. Bundling Godot is supported on Windows and Linux.
 
 ```powershell
 $env:AIDC_GODOT_BUNDLE_WIN = 'C:/tools/Godot/Godot_v4.7.2-stable_win64.exe'
@@ -163,16 +175,21 @@ Apache-2.0 (see `LICENSE`, `NOTICE`, `TRADEMARKS.md`). Third-party licences: `TH
 ## Building release targets
 
 `npm run release` builds the server and desktop editions for Windows x64 and Linux x64.
-Choose `--platform win|linux|all` and `--edition server|desktop|all` to narrow the targets.
+Choose `--platform win|linux|mac|all` and `--edition server|desktop|all` to narrow the targets.
 Windows portable ZIPs can be built on Linux; Windows setup executables require Inno Setup 6 on a Windows host.
 Use `--require-installers` for release jobs so a missing compiler fails the build. `AIDC_ISCC` can point to the compiler.
+Build the macOS packages on a Mac. The desktop build defaults to the Node.js architecture on the build
+host; `--arch x64` or `--arch arm64` selects either Electron runtime. A Mac can package both, but desktop
+execution checks must use a compatible Mac.
 `ELECTRON_CACHE` selects the Electron download cache.
 
 ```sh
 npm run release -- --platform win
 npm run release -- --platform win --require-installers  # on Windows
 npm run release -- --platform linux
-node tools/release/smoke-release.mjs                   # after building both editions for the host OS
+npm run release -- --platform mac --arch x64             # on macOS
+npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
+node tools/release/smoke-release.mjs                     # after building both editions for the host OS
 ```
 
 The **Windows release** workflow runs manually or on `v*` tags. A manual run without

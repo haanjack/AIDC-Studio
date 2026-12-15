@@ -9,6 +9,7 @@ const about: Record<string, string> = {
   'about.update.edition.server': '서버판',
   'about.update.platform.win32': 'Windows',
   'about.update.platform.linux': 'Linux',
+  'about.update.platform.darwin': 'macOS',
   'about.update.platform.other': '기타 플랫폼',
   'about.update.serverVersion': '서버 버전 {version}',
   'about.update.check': '업데이트 확인',

@@ -18,9 +18,15 @@ export function createLatestReleaseLookup(token?: string, fetchRelease = fetch) 
       };
       const version = versionFromReleaseTag(tag);
       if (!version || draft || prerelease || !Array.isArray(assets)) return null;
-      const packageNames = ['linux', 'win32'].flatMap(platform => (['desktop', 'server'] as const)
-        .flatMap(edition => releaseAssetNames(version, { platform, arch: 'x64', edition })));
-      return { tag, version, assets: packageNames.filter(name => assets.some(asset => asset?.name === name && asset.state === 'uploaded')) };
+      const runtimes = [
+        { platform: 'linux', arch: 'x64' },
+        { platform: 'win32', arch: 'x64' },
+        { platform: 'darwin', arch: 'x64' },
+        { platform: 'darwin', arch: 'arm64' },
+      ];
+      const packageNames = new Set(runtimes.flatMap(runtime => (['desktop', 'server'] as const)
+        .flatMap(edition => releaseAssetNames(version, { ...runtime, edition }))));
+      return { tag, version, assets: [...packageNames].filter(name => assets.some(asset => asset?.name === name && asset.state === 'uploaded')) };
     } catch { return null; }
   }
 

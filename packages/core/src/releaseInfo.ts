@@ -17,8 +17,13 @@ export function versionFromReleaseTag(tag: unknown): string | undefined {
 }
 
 export function releaseAssetNames(version: string, runtime: ReleaseRuntime): string[] {
-  if (runtime.arch !== 'x64' || !/^\d+\.\d+\.\d+$/.test(version)) return [];
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return [];
   const name = `aidc-studio-${version}`;
+  if (runtime.platform === 'darwin') {
+    if (runtime.arch !== 'x64' && runtime.arch !== 'arm64') return [];
+    return runtime.edition === 'desktop' ? [`${name}-desktop-macos-${runtime.arch}.zip`] : [`${name}-server-macos.tar.gz`];
+  }
+  if (runtime.arch !== 'x64') return [];
   if (runtime.platform === 'linux') return [`${name}-${runtime.edition}-linux64.tar.gz`];
   if (runtime.platform !== 'win32') return [];
   return runtime.edition === 'desktop' ? [`${name}-desktop-win64-setup.exe`, `${name}-desktop-win64-portable.zip`]

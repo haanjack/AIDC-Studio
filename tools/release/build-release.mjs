@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-/** Build native release archives of AIDC Studio for Windows and Linux (no Docker needed on the target host).
+/** Build native release archives of AIDC Studio (no Docker needed on the target host).
  *
- *   npm run release [-- --platform win|linux|all] [--edition server|desktop|all] [--skip-build]
+ *   npm run release [-- --platform win|linux|mac|all] [--edition server|desktop|all] [--arch x64|arm64] [--skip-build]
  *   Packages are written to dist-release/.
  *
  * Mirrors the Dockerfile runtime stage exactly (same boundaries as LICENSE-AUDIT M9 / R-1.6): the web bundle is
  * prebuilt, the server is precompiled with esbuild into plain ESM JavaScript (same file names and layout, so the
  * workers and the thermal module keep resolving by path), and only @aidc/server's production dependencies are
- * installed — they are pure JavaScript, so one payload serves both OSes and only the launcher (start.bat /
+ * installed — they are pure JavaScript, so one payload serves every OS and only the launcher (start.bat /
  * start.sh) differs. Build tools (TypeScript, Vite, tsx, esbuild) and the Python asset pipeline are NOT shipped.
  */
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,8 +26,8 @@ let targets;
 try { targets = releaseTargets(process.argv.slice(2)); }
 catch (error) { console.error(`[release] ${error.message}`); process.exit(1); }
 if (targets.help) {
-  console.log('npm run release -- [--platform win|linux|all] [--edition server|desktop|all] [--skip-build] [--require-installers] [--dry-run]');
-  console.log('Default: both platforms and editions. Windows installers need a Windows host with Inno Setup 6.');
+  console.log('npm run release -- [--platform win|linux|mac|all] [--edition server|desktop|all] [--arch x64|arm64] [--skip-build] [--require-installers] [--dry-run]');
+  console.log('Default: both editions for Windows and Linux. The mac target needs a Mac; Windows installers need Inno Setup 6 on Windows.');
   process.exit(0);
 }
 if (targets.dryRun) { console.log(JSON.stringify(targets, null, 2)); process.exit(0); }
@@ -94,8 +94,10 @@ function copyPayload() {
   // launchers (zip / tar.gz) + installers (Windows setup, Linux install.sh) + icons (shortcut / .desktop)
   cpSync(join(import.meta.dirname, 'start.bat'), join(STAGE, 'start.bat'));
   cpSync(join(import.meta.dirname, 'start.sh'), join(STAGE, 'start.sh'));
-  cpSync(join(import.meta.dirname, 'install.sh'), join(STAGE, 'install.sh'));
-  cpSync(join(import.meta.dirname, 'uninstall.sh'), join(STAGE, 'uninstall.sh'));
+  if (targets.platforms.includes('linux') || targets.platforms.includes('win')) {
+    cpSync(join(import.meta.dirname, 'install.sh'), join(STAGE, 'install.sh'));
+    cpSync(join(import.meta.dirname, 'uninstall.sh'), join(STAGE, 'uninstall.sh'));
+  }
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(STAGE, 'aidc-studio.ico'));
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.png'), join(STAGE, 'aidc-studio.png'));
   cpSync(join(import.meta.dirname, 'README-RELEASE.md'), join(STAGE, 'README-RELEASE.md'));
@@ -107,7 +109,7 @@ function installDeps() {
   // only bare package names), and the junction crashes Windows bsdtar / duplicates zip content
   rmSync(join(STAGE, 'node_modules', '@aidc'), { recursive: true, force: true });
   pruneTests(join(STAGE, 'node_modules'));
-  log('production dependencies installed (pure JavaScript — identical on Windows and Linux)');
+  log('production dependencies installed (pure JavaScript)');
 }
 
 /** Drop package test directories (test/tests/__tests__/test-d inside a package): ~4 MB the server never loads,
@@ -147,23 +149,17 @@ function pruneTests(nmDir) {
   log(`pruned ${removed} test directories from node_modules`);
 }
 
-function archive(archiveOnly) {
-  mkdirSync(OUT, { recursive: true });
-  const files = [];
-  if (!archiveOnly || archiveOnly === 'win') {
+function archive(platform) {
+  if (platform === 'win') {
     const zip = join(OUT, `aidc-studio-${version}-win64.zip`);
-    const r = makeZip(STAGE, zip, 'aidc-studio');
-    files.push([zip, `zip, ${r.files} files`]);
+    const { files } = makeZip(STAGE, zip, 'aidc-studio');
+    reportArtifact(zip, `zip, ${files} files`);
+    return;
   }
-  if (!archiveOnly || archiveOnly === 'linux') {
-    const tgz = join(OUT, `aidc-studio-${version}-server-linux64.tar.gz`);
-    const r = makeTarGz(STAGE, tgz, 'aidc-studio');
-    files.push([tgz, `tar.gz, ${r.files} files`]);
-  }
-  for (const [f, what] of files) {
-    const buf = readFileSync(f);
-    log(`artifact ${f} — ${what}, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
-  }
+  const suffix = platform === 'mac' ? 'macos' : 'linux64';
+  const tgz = join(OUT, `aidc-studio-${version}-server-${suffix}.tar.gz`);
+  const { files } = makeTarGz(STAGE, tgz, 'aidc-studio');
+  reportArtifact(tgz, `tar.gz, ${files} files`);
 }
 
 /** Native Windows installer compiler; portable packages can be cross-built. */
@@ -195,8 +191,33 @@ function reportArtifact(file, description) {
   log(`artifact ${file} — ${description}, ${(buf.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(buf).digest('hex').slice(0, 16)}…`);
 }
 
+function macIcon(source) {
+  const iconset = join(ROOT, '.release', 'aidc-studio.iconset');
+  const icon = join(ROOT, '.release', 'aidc-studio.icns');
+  mkdirSync(iconset);
+  for (const size of [16, 32, 128, 256, 512]) {
+    for (const scale of [1, 2]) {
+      const pixels = String(size * scale);
+      const name = `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`;
+      execFileSync('sips', ['-z', pixels, pixels, source, '--out', join(iconset, name)]);
+    }
+  }
+  execFileSync('iconutil', ['-c', 'icns', iconset, '-o', icon]);
+  return icon;
+}
+
+function archiveMacDesktop(appPath, arch) {
+  const app = join(appPath, 'AIDC Studio.app');
+  const zip = join(OUT, `aidc-studio-${version}-desktop-macos-${arch}.zip`);
+  // Seal the renamed bundle and helpers while retaining Electron's runtime flags and entitlements.
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', '--preserve-metadata=entitlements,flags,runtime', app], { stdio: 'inherit' });
+  // The Windows ZIP writer inlines symlinks; the macOS framework needs the links intact.
+  execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, zip], { stdio: 'inherit' });
+  reportArtifact(zip, 'macOS desktop ZIP');
+}
+
 /** Electron desktop edition → fully standalone app (bundled Node 24: no Node.js install needed).
- *  Windows: folder + zip + Inno setup. Linux: folder + tar.gz. macOS is not packaged (signing). */
+ *  Windows: portable ZIP + Inno setup. Linux: tar.gz. macOS: ad-hoc signed app in a ZIP. */
 const ELECTRON_VERSION = '44.5.1'; // Chromium 152, bundled Node 24.21 — loads the .ts-named compiled server
 
 async function buildDesktop() {
@@ -216,22 +237,30 @@ async function buildDesktop() {
   const outDir = join(ROOT, '.release', 'electron-out');
   rmSync(outDir, { recursive: true, force: true });
   for (const target of targets.platforms) {
-    const platform = target === 'win' ? 'win32' : 'linux';
-    log(`packaging Electron ${ELECTRON_VERSION} for ${platform}-x64…`);
+    const platform = { win: 'win32', linux: 'linux', mac: 'darwin' }[target];
+    const arch = target === 'mac' ? targets.arch ?? process.arch : 'x64';
+    const icons = join(import.meta.dirname, 'icons');
+    const icon = target === 'win' ? join(icons, 'aidc-studio.ico') : join(icons, 'aidc-studio.png');
+    log(`packaging Electron ${ELECTRON_VERSION} for ${platform}-${arch}…`);
     const [appPath] = await packager({
       dir: appDir,
       out: outDir,
       electronVersion: ELECTRON_VERSION,
       download: process.env.ELECTRON_CACHE ? {cacheRoot: process.env.ELECTRON_CACHE} : undefined,
       platform,
-      arch: 'x64',
+      arch,
       asar: false,
       prune: false, // Payload deps are already production-only; the shell manifest has none.
-      icon: join(import.meta.dirname, 'icons', target === 'win' ? 'aidc-studio.ico' : 'aidc-studio.png'),
+      icon: target === 'mac' ? macIcon(icon) : icon,
+      ...(target === 'mac' ? { appBundleId: 'io.github.haanjack.aidc-studio' } : {}),
       overwrite: true,
       quiet: true,
     });
     if (!appPath) throw new Error(`No packaged application returned for ${platform}`);
+    if (target === 'mac') {
+      archiveMacDesktop(appPath, arch);
+      continue;
+    }
     const host = target === 'win' ? 'WIN' : 'LINUX';
     const nativeSource = process.env[`AIDC_GODOT_BUNDLE_${host}`];
     // the publisher's checksums of that file, when the build is given them: a file that does not match stops the build

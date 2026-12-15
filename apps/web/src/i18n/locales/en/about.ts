@@ -10,6 +10,7 @@ const about: Record<string, string> = {
   'about.update.edition.server': 'Server',
   'about.update.platform.win32': 'Windows',
   'about.update.platform.linux': 'Linux',
+  'about.update.platform.darwin': 'macOS',
   'about.update.platform.other': 'Other platform',
   'about.update.serverVersion': 'Server version {version}',
   'about.update.check': 'Check for updates',

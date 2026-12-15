@@ -20,6 +20,14 @@ describe('release target selection', () => {
   it('can build only a Linux desktop without producing Windows artifacts', () => {
     expect(plan('--platform', 'linux', '--edition', 'desktop')).toMatchObject({platforms: ['linux'], editions: ['desktop']});
   });
+  it('selects both editions of macOS explicitly', () => {
+    expect(plan('--platform', 'mac')).toMatchObject({platforms: ['mac'], editions: ['server', 'desktop']});
+  });
+  it('allows selecting the macOS desktop architecture', () => {
+    expect(plan('--platform', 'mac', '--edition', 'desktop', '--arch', 'arm64')).toMatchObject({
+      platforms: ['mac'], editions: ['desktop'], arch: 'arm64',
+    });
+  });
   it.each(['win', 'linux'])('preserves the legacy --only %s server command', platform => {
     expect(plan('--only', platform)).toMatchObject({platforms: [platform], editions: ['server']});
   });
@@ -27,9 +35,11 @@ describe('release target selection', () => {
     expect(plan('--only', 'desktop')).toMatchObject({platforms: ['win', 'linux'], editions: ['desktop']});
   });
   it.each([
-    ['--platform'], ['--platform', 'mac'], ['--edition', 'mobile'], ['--only', 'unknown'],
+    ['--platform'], ['--platform', 'freebsd'], ['--edition', 'mobile'], ['--only', 'unknown'],
     ['--platform', 'win', '--platform', 'linux'], ['--only', 'win', '--edition', 'desktop'], ['--unknown'],
     ['--platform', '--skip-build'], ['--platform', 'linux', '--require-installers'],
+    ['--platform', 'linux', '--arch', 'arm64'], ['--platform', 'mac', '--arch', 'universal'],
+    ['--platform', 'mac', '--edition', 'server', '--arch', 'x64'],
   ])('rejects invalid options before packaging: %j', (...args) => {
     const result = run(...args, '--dry-run');
     expect(result.status).toBe(1);

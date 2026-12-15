@@ -141,6 +141,8 @@ function ReleaseUpdates() {
   };
 
   const installed = runtime?.releaseRuntime;
+  const platform = installed?.platform;
+  const platformLabel = platform === 'win32' || platform === 'linux' || platform === 'darwin' ? platform : 'other';
   const currentVersion = runtime?.version ?? webPkg.version;
   const latestTag = typeof latest === 'object' ? latest.tag : undefined;
   const latestVersion = versionFromReleaseTag(latestTag);
@@ -150,7 +152,7 @@ function ReleaseUpdates() {
   return <section className="about-section" data-about-section="updates">
     <h4>{t('about.update.title')}</h4>
     {installed && <p data-release-edition>
-      {t(`about.update.edition.${installed.edition}`)} · {t(`about.update.platform.${installed.platform === 'win32' || installed.platform === 'linux' ? installed.platform : 'other'}`)} · {installed.arch}
+      {t(`about.update.edition.${installed.edition}`)} · {t(`about.update.platform.${platformLabel}`)} · {installed.arch}
       {runtime?.version !== webPkg.version && <> · {t('about.update.serverVersion', { version: currentVersion })}</>}
     </p>}
     <div className="row wrap about-update-actions">

@@ -22,3 +22,21 @@ it('matches published package names while filtering unrelated and incomplete upl
 it('returns the browser sign-in fallback when private release metadata is unavailable', async () => {
   expect(await createLatestReleaseLookup(undefined, async () => new Response(null, { status: 404 }))()).toBeNull();
 });
+
+it('finds both macOS desktop architectures and lists the common server download once', async () => {
+  const version = '0.1.17';
+  const intel = 'aidc-studio-0.1.17-desktop-macos-x64.zip';
+  const appleSilicon = 'aidc-studio-0.1.17-desktop-macos-arm64.zip';
+  const server = 'aidc-studio-0.1.17-server-macos.tar.gz';
+  expect(releaseAssetNames(version, { platform: 'darwin', arch: 'x64', edition: 'desktop' })).toEqual([intel]);
+  expect(releaseAssetNames(version, { platform: 'darwin', arch: 'arm64', edition: 'desktop' })).toEqual([appleSilicon]);
+  for (const arch of ['x64', 'arm64']) {
+    expect(releaseAssetNames(version, { platform: 'darwin', arch, edition: 'server' })).toEqual([server]);
+  }
+  const load = createLatestReleaseLookup(undefined, async () => Response.json({
+    tag_name: `v${version}`,
+    assets: [intel, appleSilicon, server].map(name => ({ name, state: 'uploaded' })),
+  }));
+  const release = await load();
+  expect(release?.assets.sort()).toEqual([intel, appleSilicon, server].sort());
+});
