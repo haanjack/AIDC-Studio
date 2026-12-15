@@ -1,7 +1,7 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {ELECTRICAL_ROOM_COOLING_SHARE} from '../src/engines/context.ts';
 import {describe,expect,it} from 'vitest';
-import {analyzeEnergy,createGpuExampleProject,createEmptyProject,createNvidiaReferenceProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant} from '../src/index.ts';
+import {analyzeEnergy,analyzeProject,createGpuExampleProject,createEmptyProject,createNvidiaReferenceProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant,DRY_CHW_APPROACH_ISSUE_ID} from '../src/index.ts';
 const base=heliosCapacityFixture(),project=()=>structuredClone(base);
 const settings=(p=base)=>({...defaultEnergySettings(p),durationHours:1,points:[{hour:0,loadPct:100,outdoorC:20}]});
 const prepare=(p=project(),overrides:Partial<ReturnType<typeof settings>>={})=>prepareEnergy(p,{...settings(p),...overrides},{kwByHall:{[p.halls[0].id]:40},supplyLimitKW:5000});
@@ -69,6 +69,7 @@ describe('coupled electrical and heat balance',()=>{
  it('keeps heat balance when the plant is undersized, and does not present a valid operating PUE',()=>{
   const s=energySnapshot(prepare(project(),{chillerUnits:0,dryCoolerUnits:0}),0).sample;
   expect(s.unremovedKW).toBeGreaterThan(0);expect(s.pue).toBeNull();expect(s.warnings).toContain('unremoved');
+  expect(s.warnings).toContain('no-active-chiller');
   expect(s.externalHeatKW+s.unremovedKW).toBeCloseTo(s.facilityKW,5);expect(s.tcsSupplyMaxC).toBeNull();
  });
  it('loses heat transport when primary flow stops while IT and secondary pumps still consume power',()=>{
@@ -123,6 +124,31 @@ describe('primary loop and external plant physics',()=>{
   const s=settings(),dry=dryCoil(5000,100,30,40,1,2000,45,s);
   expect(dry.removedKW).toBe(2000);expect(dry.supplyC).toBeGreaterThanOrEqual(46);expect(dry.fanKW).toBe(45);
   expect(dryCoil(0,100,30,20,1,2000,45,s).fanKW).toBe(0);
+ });
+ it('flags an impossible dry-only chilled-water target at the design temperature, regardless of installed capacity',()=>{
+  const p=createGpuExampleProject('dgx-b300',1152);
+  p.cooling.heatRejection='dry-cooler';
+  p.site.climate.designDryBulbC=33.5;
+  p.power.energyStudy={durationHours:2,points:[{hour:0,loadPct:100,outdoorC:8},{hour:1,loadPct:100,outdoorC:33.5}],dryCoolerUnits:12};
+  const analysis=analyzeProject(p);
+  expect(analysis.cooling.dryChwTemperatureLimit).toEqual({outdoorC:33.5,minSupplyC:39.5,targetC:18});
+  expect(analysis.issues).toContainEqual(expect.objectContaining({id:DRY_CHW_APPROACH_ISSUE_ID,severity:'error'}));
+  const result=analyzeEnergy(p);
+  expect(result.samples[0].pue).not.toBeNull();
+  expect(result.samples[0].warnings).not.toContain('dry-chw-approach');
+  expect(result.samples[1].warnings).toContain('dry-chw-approach');
+  expect(result.samples[1].unremovedKW).toBeCloseTo(2515.8,1);
+  expect(result.summary.pue).toBeNull();
+
+  p.site.climate.designDryBulbC=8;
+  expect(analyzeProject(p).cooling.dryChwTemperatureLimit).toBeUndefined();
+  p.site.climate.designDryBulbC=33.5;
+  p.cooling.heatRejection='air-cooled-chiller';
+  expect(analyzeProject(p).cooling.dryChwTemperatureLimit).toBeUndefined();
+  const withOutage=analyzeEnergy(p,{...p.power.energyStudy,chillerUnits:3,chillerOutageUnits:1});
+  expect(withOutage.samples[1].chillerCapacityKW).toBe(3000);
+  expect(withOutage.samples[1].unremovedKW).toBeLessThan(1e-4);
+  expect(withOutage.summary.pue).toBeGreaterThan(1);
  });
  it('derates hot air-cooled chillers and never claims cooling without electrical input',()=>{
   const s=settings(),mild=chillerPlant(1000,25,1,1500,false,s),hot=chillerPlant(1000,45,1,1500,false,s);

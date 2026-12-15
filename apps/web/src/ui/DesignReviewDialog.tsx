@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { issueHallId, type Issue, type Severity } from '@aidc/core';
-import { isCoolingPlacementIssue, openCoolingPlacement } from '../app/coolingNav.ts';
+import { DRY_CHW_APPROACH_ISSUE_ID, issueHallId, type Issue, type Severity } from '@aidc/core';
+import { isCoolingPlacementIssue, openCoolingPlacement, openHeatRejection } from '../app/coolingNav.ts';
 import { openSimulation } from '../app/simulationNav.ts';
 import { openWorkloadResults } from '../app/workloadNav.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -47,6 +47,7 @@ export function DesignReviewDialog({ projectId, onClose }: { projectId: string; 
       if (equipment.length) state.setSelection(equipment.map(e => e.id));
     }
     if (isCoolingPlacementIssue(issue)) openCoolingPlacement();
+    else if (issue.id === DRY_CHW_APPROACH_ISSUE_ID) openHeatRejection();
     else if (issue.domain === 'thermal') openSimulation('cfd');
     else state.setPage(issue.domain === 'space' ? 'site' : issue.domain);
   };
@@ -68,7 +69,8 @@ export function DesignReviewDialog({ projectId, onClose }: { projectId: string; 
         <div key={severity} className="design-review-body">
           {matches.length > 0 ? <IssueList issues={matches.slice(0, limit)} renderAction={issue => (
             <button type="button" className="design-text-link" onClick={() => openArea(issue)}>
-              {issue.workloadId ? t('overview.review.workloadResult') : t('overview.review.openArea', { area: t(`ui.domain.${issue.domain}`) })}<Icon name="chevron" size={14} />
+              {issue.id === DRY_CHW_APPROACH_ISSUE_ID ? t('energy.openHeatRejection')
+                : issue.workloadId ? t('overview.review.workloadResult') : t('overview.review.openArea', { area: t(`ui.domain.${issue.domain}`) })}<Icon name="chevron" size={14} />
             </button>
           )} /> : <p className="hint" role="status">{t('overview.review.empty')}</p>}
           {matches.length > limit && <button type="button" className="btn sm" onClick={() => setLimit(limit + PAGE_SIZE)}>

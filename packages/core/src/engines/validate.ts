@@ -16,7 +16,7 @@ import type {
   SpaceAnalysis,
   WorkloadAnalysis,
 } from '../model/types.ts';
-import type { CoolingResult } from './cooling.ts';
+import { DRY_CHW_APPROACH_ISSUE_ID, type CoolingResult } from './cooling.ts';
 import { type Ctx, parseISO, standbyOf } from './context.ts';
 import { clearanceZones, FootprintIndex, findClearanceIntrusions, floorItems, floorLoadKgPerM2 } from './space.ts';
 import { normalizeTemplate } from '../layout/generate.ts';
@@ -171,6 +171,19 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
 
   // ── cooling ──
   const ca = r.cooling.analysis;
+  const chwLimit = ca.dryChwTemperatureLimit;
+  if (chwLimit) {
+    const outdoor = Number(chwLimit.outdoorC.toFixed(2));
+    const minimum = Number(chwLimit.minSupplyC.toFixed(2));
+    const target = Number(chwLimit.targetC.toFixed(2));
+    add({
+      id: DRY_CHW_APPROACH_ISSUE_ID, severity: 'error', domain: 'cooling',
+      message: `설계 외기 ${outdoor}°C에서 드라이쿨러의 최저 공급수온은 ${minimum}°C로, 공랭용 냉수 설정 ${target}°C를 맞출 수 없습니다.`,
+      messageEn: `At the design outdoor temperature of ${outdoor}°C, dry coolers can supply water no colder than ${minimum}°C. The chilled-water target is ${target}°C.`,
+      suggestion: '냉각 구성 → 열 방출에서 공랭 칠러 등 냉수를 공급할 수 있는 방식을 검토한 뒤 소비전력·열수지를 다시 계산하세요.',
+      suggestionEn: 'In Cooling configuration → Heat rejection, review a chilled-water option such as an air-cooled chiller, then rerun Power and heat balance.',
+    });
+  }
   for (const h of ca.perHall ?? []) {
     const hall = project.halls.find((x) => x.id === h.hallId)!;
     const generated = !!hall.layoutPolicy && project.purpose !== 'reference-cfd';

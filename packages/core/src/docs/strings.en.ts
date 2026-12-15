@@ -23,7 +23,7 @@ export const EN = {
   overview: {
     metric: 'Metric', value: 'Value',
     halls: 'Data halls', racks: 'Racks (GPU racks)', gpus: 'GPUs', itLoad: 'IT design load', facility: 'Facility power (design conditions)',
-    pue: 'PUE (annualised / design)', capex: 'CAPEX', capexPerGpu: 'CAPEX per GPU', rfs: 'Final ready-for-service (RFS)', issues: 'Validation issues',
+    pue: 'PUE (annualised / design)', pueUnavailable: 'Unavailable: chilled-water target unmet', capex: 'CAPEX', capexPerGpu: 'CAPEX per GPU', rfs: 'Final ready-for-service (RFS)', issues: 'Validation issues',
     issuesVal: (e: number, w: number) => `${e} errors · ${w} warnings`,
     challengesTitle: '1.1 Design challenges',
     challengesIntro: 'High-density AI compute changes every discipline of the facility at once. The main challenges this design addresses:',

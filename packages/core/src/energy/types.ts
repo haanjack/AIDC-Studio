@@ -1,5 +1,10 @@
 import type {HydraulicGraph,HydraulicResult,HydraulicSolution} from '../hydraulics/types.ts';
 export interface EnergyPoint {hour:number;loadPct:number;outdoorC:number}
+export interface DryChwTemperatureLimit {
+  outdoorC: number;
+  minSupplyC: number;
+  targetC: number;
+}
 /** All defaults are editable planning assumptions. Units are explicit; no control outputs. */
 export interface EnergySettings {
  points:EnergyPoint[];durationHours:number;

@@ -27,6 +27,8 @@ const cooling: Record<string, string> = {
   'cooling.tcsSupply.hint': 'Technology cooling system (secondary loop) supply temperature',
   'cooling.supplyAir': 'Supply air temperature',
   'cooling.heatRejection': 'Heat rejection',
+  'cooling.heatRejectionStudyError': 'At {hour}:00 ({outdoor}°C outdoors), dry coolers can deliver water no colder than {minimum}°C. The chilled-water target is {target}°C.',
+  'cooling.heatRejectionFix': 'Select an air-cooled chiller or another chilled-water option, then rerun the study.',
   'cooling.hr.air-cooled-chiller': 'Air-cooled chiller',
   'cooling.hr.water-cooled-chiller': 'Water-cooled chiller',
   'cooling.hr.dry-cooler': 'Dry cooler',

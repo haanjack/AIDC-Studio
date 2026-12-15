@@ -401,6 +401,19 @@ textarea { padding-block: 6px; resize: vertical; font-family: var(--mono); font-
 .field > label { color: var(--text-secondary); font-size: var(--font-label); }
 .field .unit { color: var(--text-secondary); font-size: var(--font-label); margin-inline-start: 5px; }
 .field .with-unit { display: flex; align-items: center; }
+.field[data-field-error] :is(input, select)[aria-invalid='true'] { border-color: var(--error-text); outline-offset: 2px; }
+.field-error {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--error-text);
+  font-size: var(--font-label);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.field-error svg { flex: none; margin-block-start: 2px; }
 .fields-2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
 [data-training-bandwidth] { container-type: inline-size; }
 [data-training-bandwidth] .fields-2 { align-items: start; }
@@ -1862,6 +1875,8 @@ input.dwg-search { width: 100%; }
 .energy-trace{max-width:700px;margin:12px 0}
 .energy-trace-row{display:grid;grid-template-columns:90px 1fr 1fr 28px;gap:16px;align-items:center;padding:5px 0}
 .energy-summary,.energy-sample-stats{margin:14px 0}
+.energy-summary .stat .value{white-space:normal}
+.energy-pue-issue .btn{margin-block-start:8px}
 .energy-hour{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 0}
 .energy-hour>label{flex:1;min-width:200px}
 .energy-hour input{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;accent-color:var(--accent)}

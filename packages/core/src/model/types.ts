@@ -1498,6 +1498,8 @@ export interface CoolingAnalysis {
   chillerKW: number;
   partialPue: number;
   wueLPerKWh: number;
+  /** Dry-only chilled-water target is below the approach limit at the site's design dry bulb. */
+  dryChwTemperatureLimit?: import('../energy/types.ts').DryChwTemperatureLimit;
   /** dry coolers (hybrid / dry-cooler heat rejection) */
   dryCoolers?: { units: number; unitKW: number; requiredKW: number };
   /** cooling towers (water-cooled-chiller heat rejection): sized by the condenser heat — the cooling load and the compressors' input */

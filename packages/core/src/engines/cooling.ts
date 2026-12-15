@@ -9,6 +9,7 @@ import type { NetworkResult } from './network.ts';
 import { RDHX_DOOR_META, rdhxDoorDuty, rdhxRoomUnits } from './coolingTopology.ts';
 import { type CheckBasis, fmt, hallProfile, makeResult, num, type ResultInput, type StandardsCheckResult } from './standardsBasis.ts';
 import { cduPrimaryCapacityKW } from '../hydraulics/index.ts';
+import { dryChwTemperatureLimit } from '../energy/settings.ts';
 
 /**
  * Cooling heat balance and plant sizing.
@@ -32,6 +33,7 @@ const RHO_AIR = 1.18;
 const CP_AIR = 1.006;
 const PUMP_KPA = 245;
 const PUMP_ETA = 0.72;
+export const DRY_CHW_APPROACH_ISSUE_ID = 'cooling-dry-chw-approach';
 
 export interface CoolingResult {
   analysis: CoolingAnalysis;
@@ -309,6 +311,9 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
   const mechDesignKW = pumpKW + fanKW + chillerCompressorKW;
   const mechAnnualKW = pumpKW + crahFanKW * 0.85 + dryFanAnnualKW + chillerAnnualKW;
   const itForRatio = Math.max(1, liquidKW + airKW);
+  const chwLimit = cd.heatRejection === 'dry-cooler' && roomLoad > 1e-4
+    ? dryChwTemperatureLimit(project.site.climate.designDryBulbC, project.power.energyStudy ?? undefined)
+    : undefined;
 
   const analysis: CoolingAnalysis = {
     liquidHeatKW: liquidKW,
@@ -322,6 +327,7 @@ export function analyzeCoolingCtx(ctx: Ctx, net: NetworkResult): CoolingResult {
     chillerKW: chillerCompressorKW,
     partialPue: (itForRatio + mechAnnualKW) / itForRatio,
     wueLPerKWh: (adiabaticLPerH + towerLPerH) / itForRatio,
+    ...(chwLimit ? { dryChwTemperatureLimit: chwLimit } : {}),
     dryCoolers: { units: dry.units, unitKW: dryCooler?.capacity?.coolingKW ?? 0, requiredKW: dryLoad },
     ...(waterCooled ? { towers: { units: towers.units, unitKW: tower?.capacity?.coolingKW ?? 0, requiredKW: condenserHeatKW } } : {}),
     annualMechanicalKW: mechAnnualKW,

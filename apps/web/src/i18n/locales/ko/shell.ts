@@ -110,6 +110,7 @@ const shell: Record<string, string> = {
   'shell.topbar.undo': '되돌리기 (Ctrl+Z)',
   'shell.topbar.redo': '다시 실행 (Ctrl+Shift+Z)',
   'shell.topbar.analysisMs': '분석 {ms} ms',
+  'shell.topbar.designPue': '설계 PUE {value}',
   'shell.topbar.errors': '오류 {n}',
   'shell.topbar.warnings': '경고 {n}',
   'shell.topbar.validated': '자동 검사 오류 없음',

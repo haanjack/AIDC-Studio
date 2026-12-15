@@ -132,7 +132,7 @@ function PowerDesignPanel() {
         <div className="grid-4">
           <Stat label={<Term id="nameplate">{tr('power.load.nameplate')}</Term>} value={fmtPower(a.itNameplateKW)} delta={tr('power.load.design', { v: fmtPower(a.itDesignKW) })} />
           <Stat label={<Term id="edpp">{tr('power.load.peak')}</Term>} value={fmtPower(a.itPeakKW)} delta={tr('power.load.peakDelta')} />
-          <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {fmt2(a.pue)}</>} />
+          <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {analysis?.cooling.dryChwTemperatureLimit ? tr('energy.pueUnavailable') : fmt2(a.pue)}</>} />
           <Stat label={tr('site.feeds.headroom')} value={`${fmt2(a.utilityAvailableMVA - a.utilityRequiredMVA)} MVA`}
             delta={`${tr('power.utility.reqAvail')}: ${fmt2(a.utilityRequiredMVA)} / ${fmt2(a.utilityAvailableMVA)} MVA`} />
         </div>

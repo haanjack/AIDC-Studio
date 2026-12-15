@@ -7,7 +7,7 @@ import type {Project,ProjectAnalysis} from '../model/types.ts';
 import {facilityThermalRoutes,linkedThermalPlant} from '../facility/connections.ts';
 import {allocateEnergyWorkloads,energyGpuPools,type EnergyWorkloadInput} from './workloadAllocation.ts';
 import {primaryCircuits} from './primary.ts';
-import {energySettings} from './settings.ts';
+import {CHW_SETPOINT_TOLERANCE_C,dryChwTemperatureLimit,energySettings} from './settings.ts';
 import {chillerPlant,dryCoil} from './plant.ts';
 import type {EnergyResult,EnergySettings,EnergySnapshot} from './types.ts';
 export * from './types.ts';export * from './settings.ts';export * from './plant.ts';export * from './primary.ts';
@@ -106,6 +106,7 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  const warmDry=dryCoil(liquidPlantLoad,fwsCapacity,project.cooling.fwsSupplyC,outdoorC,warmUnits,dryUnitKW,dryUnitFanKW,s);
  const fwsSupplyC=isDry&&liquidPlantLoad>0?warmDry.supplyC:project.cooling.fwsSupplyC;
  let upsLossKW=0,distributionLossKW=0,transformerLossKW=0,electricalRoomCoolingKW=0,crahFanKW=0,dryFanKW=0,chillerKW=0,airCollected=0,airRequired=0,dryRemovedKW=0,chillerRemovedKW=0,dryCapacityKW=0,chillerCapacityKW=0,liquidPlantRemoved=0,airPlantRemoved=0;
+ let chillerLoad=0;
  let electricalIterationResidual=Infinity;
  // Where the losses are made decides what cools them, as the design has it (engines/power.ts): the IT hall's air takes the IT air heat, the
  // CDU pumps' motor losses, the distribution losses (busways, tap-offs) and the auxiliary load, and its CRAHs take that out. The
@@ -122,8 +123,8 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
   const airPlantLoad=airCollected+chwHydraulic;
   const coldDry=dryCoil(airPlantLoad,chwCapacity,s.chwSupplyC,outdoorC,coldUnits,dryUnitKW,dryUnitFanKW,s);
   // No bounded chilled-water operating point is claimed above the cold-loop setpoint.
-  const coldAtSetpoint=coldDry.supplyC<=s.chwSupplyC+.01?coldDry.removedKW:0;
-  const chillerLoad=(isDry?0:liquidPlantLoad)+(mode==='dry-cooler'?0:airPlantLoad);
+  const coldAtSetpoint=coldDry.supplyC<=s.chwSupplyC+CHW_SETPOINT_TOLERANCE_C?coldDry.removedKW:0;
+  chillerLoad=(isDry?0:liquidPlantLoad)+(mode==='dry-cooler'?0:airPlantLoad);
   const chiller=chillerPlant(chillerLoad,outdoorC,chillerCount,chillerUnitKW,waterCooled,s);
   const liquidShare=chillerLoad>0?(isDry?0:liquidPlantLoad)/chillerLoad:0;
   liquidPlantRemoved=isDry?warmDry.removedKW:chiller.removedKW*liquidShare;
@@ -155,6 +156,8 @@ export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false)
  const directHeatKW=dryFanKW+Math.max(0,primaryPumpKW-primaryHydraulicKW)+upsLossKW+transformerLossKW+electricalRoomCoolingKW,plantHeatKW=dryRemovedKW+chillerRemovedKW+chillerKW,externalHeatKW=directHeatKW+plantHeatKW;
  const warnings:string[]=[];
  if(circuits.some(c=>c.disconnectedAssetId))warnings.push('disconnected-plant');
+ if(mode==='dry-cooler'&&airRequired>1e-4&&dryChwTemperatureLimit(outdoorC,s))warnings.push('dry-chw-approach');
+ if(chillerCount===0&&chillerLoad>1e-4)warnings.push('no-active-chiller');
  if(unremovedKW>1e-4)warnings.push('unremoved');if(overTempRacks)warnings.push('temperature');
  if(fwsSupplyC>project.cooling.fwsSupplyC+.1)warnings.push('warm-fws');
  if(hydraulics.some(h=>h.racks.some(r=>r.status==='low-flow')))warnings.push('low-flow');

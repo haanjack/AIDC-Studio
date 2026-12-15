@@ -175,7 +175,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
     [S.overview.gpus, n(a.summary.gpus)],
     [S.overview.itLoad, `${n(a.summary.itMW, 2)} MW`],
     [S.overview.facility, `${n(a.summary.facilityMW, 2)} MW`],
-    [S.overview.pue, `${n(a.power.pue, 3)} / ${n(a.power.designPue, 3)}`],
+    [S.overview.pue, a.cooling.dryChwTemperatureLimit ? S.overview.pueUnavailable : `${n(a.power.pue, 3)} / ${n(a.power.designPue, 3)}`],
     [S.overview.capex, usdM(a.summary.capexUSD)],
     [S.overview.capexPerGpu, `$${n(a.cost.usdPerGpu)}`],
     [S.overview.rfs, a.summary.readyForService],
@@ -298,7 +298,7 @@ function buildDesignDocumentBlocksInner(project: Project, analysis: ProjectAnaly
     [S.layout.fwsFlow, `${n(c.fwsFlowLpm)} LPM`],
     [S.layout.pumpFanComp, `${n(c.pumpKW)} / ${n(c.fanKW)} / ${n(c.chillerKW)} kW`],
     [S.layout.annualMech, `${n(c.annualMechanicalKW)} kW`],
-    [S.layout.ppue, n(c.partialPue, 3)],
+    [S.layout.ppue, c.dryChwTemperatureLimit ? S.overview.pueUnavailable : n(c.partialPue, 3)],
     [S.layout.wue, `${n(c.wueLPerKWh, 3)} L/kWh`],
   ]);
   if (c.perPod?.length) {

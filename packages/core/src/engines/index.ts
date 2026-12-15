@@ -41,7 +41,7 @@ export { AGGREGATE_TRAFFIC_ID, MFU_DEFAULT, OVERLAP_DEFAULT, analyzeAggregateTra
 export { OVERLAP_FRAMEWORKS, buildTrafficSpec, etaSensitivity, overlapDefaults, projectEtaSensitivity, type EtaSensitivityPoint, type OverlapDefault, type OverlapFramework, type ProjectEtaSensitivity } from './traffic.ts'; // v2 2차 (T2)
 export { PLACEMENT_LABEL, evaluatePlacementCandidate, type PlacementOptions } from './placement.ts';
 export { clearanceZones, findClearanceIntrusions, floorLoadKgPerM2 } from './space.ts';
-export { airDeltaT, dryBulbFraction, wetBulbFraction } from './cooling.ts';
+export { airDeltaT, DRY_CHW_APPROACH_ISSUE_ID, dryBulbFraction, wetBulbFraction } from './cooling.ts';
 export { simulateInference, simulateTraining, simulateWorkload, trainingInputsValid, type WorkloadEnv } from './workload.ts';
 export { analyzeInferenceWorkloadPareto, paretoPointPatch, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceWorkloadParetoSeries } from './inferencePareto.ts';
 export { analyzeControlledPdComparison, analyzePdSizing, pdSizingPatch, type PdSizingCandidate, type PdSizingReport } from './pdSizing.ts';

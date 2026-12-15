@@ -319,7 +319,10 @@ export function App() {
   const dataDirSettings = s.dataDirSettings;
   const openDialog = useProjectDialog((s2) => s2.open);
   const analysisInfo = s.analysisError ? apiErrorInfo(s.analysisError) : null;
-  const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · PUE ${summary.pue.toFixed(2)}` : '';
+  const designPueLabel = summary ? t('shell.topbar.designPue', {
+    value: analysis?.cooling.dryChwTemperatureLimit ? t('energy.pueUnavailable') : summary.pue.toFixed(2),
+  }) : '';
+  const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · ${designPueLabel}` : '';
 
   if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
 
@@ -355,7 +358,7 @@ export function App() {
             <Icon name="chevron" size={12} />
           </button>
         )}
-        {summary && <span className="pill kpi-pill" title={kpiText}><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{fmtNum(summary.gpus)} GPU · </span><span className="kpi-mw">{summary.itMW.toFixed(1)} MW IT · </span>PUE {summary.pue.toFixed(2)}</span>}
+        {summary && <span className="pill kpi-pill" title={kpiText}><span className="dot" style={{ background: 'var(--accent)' }} /><span className="kpi-gpus">{fmtNum(summary.gpus)} GPU · </span><span className="kpi-mw">{summary.itMW.toFixed(1)} MW IT · </span>{designPueLabel}</span>}
         <CollabBadge />
         <button type="button" className="btn ghost sm topbar-more" ref={moreActions} onClick={() => setActionsOpen(open => !open)}
           aria-expanded={actionsOpen} aria-controls="project-actions" aria-label={t('shell.topbar.more')} title={t('shell.topbar.more')}>

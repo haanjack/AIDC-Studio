@@ -1,9 +1,10 @@
-import {useMemo,useState} from 'react';
-import {ENERGY_REFERENCE_IDS,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
+import {useMemo,useRef,useState} from 'react';
+import {ENERGY_REFERENCE_IDS,dryChwTemperatureLimit,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
 import {useApp} from '../store/appStore.ts';
 import {useEnergy} from '../app/energy.ts';
+import {openHeatRejection} from '../app/coolingNav.ts';
 import {useI18n} from '../i18n/index.ts';
-import {DataTable,NumberField,SelectField,Stat} from '../ui/controls.tsx';
+import {DataTable,NumberField,SelectField,Stat,StatusIcon} from '../ui/controls.tsx';
 import {LineChart,BarChart} from '../ui/charts.tsx';
 import {downloadText} from '../app/api.ts';
 
@@ -23,11 +24,17 @@ export function EnergyWorkspace(){
  const libraryVersion=useApp((s)=>s.libraryVersion);
  const update=useApp((s)=>s.update);
  const study=useEnergy(),{t,num}=useI18n(),[invalid,setInvalid]=useState('');
+ const assumptions=useRef<HTMLDetailsElement>(null);
+ const replay=useRef<HTMLInputElement>(null);
  const { settings, invalidStored } = useMemo(() => {
   try { return { settings: energySettings(project), invalidStored: false }; }
   catch { return { settings: energySettings(project, {}), invalidStored: true }; }
- }, [project]);
- const linkedPlant = useMemo(() => linkedThermalPlant(project), [project]);
+ }, [project, libraryVersion]);
+ const linkedPlant = useMemo(() => linkedThermalPlant(project), [project, libraryVersion]);
+ const linkedChillers = linkedPlant.filter(plant => plant.connection.kind === 'chw').length;
+ const designChillerUnits = analysisPending ? undefined : analysis?.cooling.chillers.units;
+ const showChillerCounts = project.cooling.heatRejection !== 'dry-cooler' && designChillerUnits !== undefined
+  && settings.chillerUnits !== designChillerUnits && linkedChillers === 0;
  const targets = useMemo(() => {
   const map = new Map<string, { label: string; hallId: string; platform: string; fabricId: unknown }>();
   const suById = new Map((project.scalableUnits ?? []).map((u) => [u.id, u]));
@@ -47,7 +54,39 @@ export function EnergyWorkspace(){
  const skippedJobs=analysis?.workloads.filter(w=>!w.computeRackCatalogId||w.gpus<=0||w.memoryInfeasible||w.memoryOverBudget)??[];
  const wiringJobs=analysis?.workloads.filter(w=>w.gpus>0&&w.networkReadiness).length??0;
  const result=study.status==='done'&&study.source===project?study.result:null,sample=result?.samples[study.index];
- const patch=(value:Partial<EnergySettings>)=>{try{energySettings(project,{...settings,...value});setInvalid('');update(p=>{p.power.energyStudy={...settings,...value};});}catch{setInvalid(t('energy.invalid'));}};
+ const pueUnavailable=result?.summary.pue===null&&result.summary.itKWh>0;
+ const failedSamples=pueUnavailable?result.samples.filter(row=>row.pue===null):[];
+ const dryChwHour=failedSamples.find(row=>row.warnings.includes('dry-chw-approach'));
+ const chwLimit=dryChwHour&&result?dryChwTemperatureLimit(dryChwHour.outdoorC,result.settings):undefined;
+ const noActiveChiller=failedSamples.some(row=>row.warnings.includes('no-active-chiller'));
+ const totalChillers = linkedChillers || settings.chillerUnits;
+ const offlineChillers = settings.chillerOutageUnits ?? 0;
+ const chillerField = totalChillers === 0 ? 'chillerUnits' : 'chillerOutageUnits';
+ const needsChillers = project.cooling.heatRejection !== 'dry-cooler' && (noActiveChiller || (analysis?.cooling.chillers.requiredKW ?? 0) > 0);
+ const chillerError = !invalidStored && needsChillers && offlineChillers >= totalChillers
+  ? t(`energy.fieldError.${chillerField}`, { total: totalChillers, offline: offlineChillers })
+  : undefined;
+ const pueIssueMessage = chwLimit && dryChwHour
+  ? t('energy.pueDryChw', {
+   hour: dryChwHour.hour, outdoor: num(chwLimit.outdoorC, 2), minimum: num(chwLimit.minSupplyC, 2), target: num(chwLimit.targetC, 2),
+  })
+  : noActiveChiller ? chillerError ?? t('energy.warning.no-active-chiller') : t('energy.invalidPue');
+ const patch=(value:Partial<EnergySettings>)=>{
+  const overrides={...(invalidStored?{}:project.power.energyStudy),...value};
+  try{
+   energySettings(project,overrides);
+   setInvalid('');
+   update(p=>{p.power.energyStudy=overrides;});
+  }catch{setInvalid(t('energy.invalid'));}
+ };
+ const openChillerField = () => {
+  const details = assumptions.current;
+  if (!details) return;
+  details.open = true;
+  const input = details.querySelector<HTMLInputElement>(`#energy-${chillerField}`);
+  input?.closest('.field')?.scrollIntoView({ block: 'center' });
+  (input && !input.disabled ? input : details.querySelector('summary'))?.focus({ preventScroll: true });
+ };
  const fmt=(n:number|null|undefined,d=1)=>n==null?'—':num(n,d);
  const kw=(n:number|null|undefined)=>`${fmt(n)} kW`;
  const preset=(kind:'daily'|'idle'|'summer')=>patch({durationHours:24,points:kind==='idle'?[{hour:0,loadPct:0,outdoorC:20}]:kind==='summer'?[{hour:0,loadPct:60,outdoorC:28},{hour:8,loadPct:90,outdoorC:34},{hour:13,loadPct:100,outdoorC:40},{hour:20,loadPct:60,outdoorC:32}]:[{hour:0,loadPct:30,outdoorC:18},{hour:8,loadPct:80,outdoorC:25},{hour:13,loadPct:100,outdoorC:32},{hour:20,loadPct:50,outdoorC:24}]});
@@ -92,17 +131,32 @@ export function EnergyWorkspace(){
    <button className="btn sm" disabled={settings.points.length>=settings.durationHours} onClick={()=>{const hour=Array.from({length:settings.durationHours},(_,i)=>i).find(h=>!settings.points.some(p=>p.hour===h));if(hour!==undefined){const prior=settings.points.filter(p=>p.hour<hour).at(-1)!;patch({points:[...settings.points,{...prior,hour}]});}}}>{t('energy.addHour')}</button>
    <SelectField label={t('energy.duration')} value={settings.durationHours} options={[24,48,168].map(n=>({value:n,label:`${n} h`}))} onChange={v=>patch({durationHours:Number(v)})}/>
   </details>
-  <details className="energy-inputs" data-energy-assumptions><summary>{t('energy.inputs')}</summary><p className="hint">{t('energy.inputHint')}</p><button className="btn sm" onClick={()=>{setInvalid('');update(p=>{p.power.energyStudy={};});}}>{t('energy.reset')}</button><div className="fields-3">{PARAMETERS.map(p=><NumberField key={p.key} label={t(`energy.parameter.${p.key}`)} value={settings[p.key]??0} unit={p.unit} min={p.min} max={p.max} step={p.step??1} onChange={value=>patch({[p.key]:value})}/>)}</div></details>
-  {result&&sample&&<section className="energy-results" data-energy-results data-ro-allow>
-   <div className="grid-4 energy-summary"><Stat label={t('energy.totalEnergy')} value={`${fmt(result.summary.facilityKWh,0)} kWh`}/><Stat label={t('energy.peak')} value={kw(result.summary.peakKW)}/><Stat label={t('energy.pue')} value={fmt(result.summary.pue,3)}/><Stat label={t('energy.pendingHeat')} value={`${fmt(result.summary.unremovedKWh,0)} kWh`} delta={t('energy.issueHours',{n:result.summary.thermalIssueHours})}/></div>
-   <p className="hint">{t('energy.accounting',{electrical:fmt(result.summary.maxElectricalResidualKW,7),heat:fmt(result.summary.maxHeatResidualKW,7),ms:fmt(study.elapsedMs,0)})}</p>
-   {result.summary.pue===null&&result.summary.itKWh>0&&<p className="energy-alert">{t('energy.invalidPue')}</p>}
+   <details ref={assumptions} className="energy-inputs" data-energy-assumptions>
+    <summary>{t('energy.inputs')}{showChillerCounts&&<small className="hint"> · {t('energy.chillerCounts',{study:settings.chillerUnits,design:designChillerUnits})}</small>}</summary>
+    <p className="hint">{t('energy.inputHint')}</p>
+    <button className="btn sm" onClick={()=>{setInvalid('');update(p=>{p.power.energyStudy={};});}}>{t('energy.reset')}</button>
+     <div className="fields-3">{PARAMETERS.map(p=><NumberField key={p.key} id={`energy-${p.key}`} label={t(`energy.parameter.${p.key}`)}
+      value={settings[p.key]??0} unit={p.unit} min={p.min} max={p.max} step={p.step??1}
+      error={p.key===chillerField?chillerError:undefined} onChange={value=>patch({[p.key]:value})}/>)}</div>
+   </details>
+   {result&&sample&&<section className="energy-results" data-energy-results data-ro-allow>
+    <div className="grid-4 energy-summary"><Stat label={t('energy.totalEnergy')} value={`${fmt(result.summary.facilityKWh,0)} kWh`}/><Stat label={t('energy.peak')} value={kw(result.summary.peakKW)}/><Stat label={t('energy.pue')} value={pueUnavailable?t('energy.pueUnavailable'):fmt(result.summary.pue,3)}/><Stat label={t('energy.pendingHeat')} value={`${fmt(result.summary.unremovedKWh,0)} kWh`} delta={t('energy.issueHours',{n:result.summary.thermalIssueHours})}/></div>
+    {pueUnavailable&&<div className="issue error energy-pue-issue">
+     <StatusIcon severity="error"/>
+     <div>
+       <div className="msg" role="status">{pueIssueMessage}</div>
+      {chwLimit?<button type="button" className="btn sm" onClick={openHeatRejection}>{t('energy.openHeatRejection')}</button>
+        :noActiveChiller?<button type="button" className="btn sm" onClick={openChillerField}>{t('energy.openField',{field:t(`energy.parameter.${chillerField}`)})}</button>
+       :failedSamples.length>0&&<button type="button" className="btn sm" onClick={()=>{study.select(failedSamples[0].hour);replay.current?.focus();}}>{t('energy.openFailedHour')}</button>}
+     </div>
+    </div>}
+    <p className="hint">{t('energy.accounting',{electrical:fmt(result.summary.maxElectricalResidualKW,7),heat:fmt(result.summary.maxHeatResidualKW,7),ms:fmt(study.elapsedMs,0)})}</p>
    <LineChart title={t('energy.powerChart')} height={200} step series={[
     {key:'facility',name:t('energy.facility'),points:result.samples.map(s=>({x:s.hour,y:s.facilityKW}))},
     {key:'it',name:'IT',points:result.samples.map(s=>({x:s.hour,y:s.itKW}))},
     {key:'cooling',name:t('energy.cooling'),points:result.samples.map(s=>({x:s.hour,y:s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.electricalRoomCoolingKW+s.dryFanKW+s.chillerKW}))},
    ]} xFormat={x=>`${x}:00`} yFormat={v=>`${num(v,0)} kW`} xRefLines={[{x:study.index,label:''}]} refLines={sample.gridLimitKW===null?[]:[{y:sample.gridLimitKW,label:t('energy.supplyLimit')}]}/>
-   <div className="energy-hour"><label>{t('energy.replay')} <strong>{sample.hour}:00–{sample.hour+1}:00</strong><input aria-label={t('energy.replay')} data-energy-hour type="range" min={0} max={result.samples.length-1} value={study.index} onChange={e=>study.select(Number(e.target.value))}/></label><span>{t(sample.workloadInput?'workflow.integration.energy.supportCondition':'energy.condition',{load:sample.loadPct,outdoor:sample.outdoorC})}</span><button className="btn" data-energy-3d disabled={study.selecting} onClick={()=>study.show3D()}>{t(study.selecting?'energy.selecting':'energy.show3d')}</button></div>
+    <div className="energy-hour"><label>{t('energy.replay')} <strong>{sample.hour}:00–{sample.hour+1}:00</strong><input ref={replay} aria-label={t('energy.replay')} data-energy-hour type="range" min={0} max={result.samples.length-1} value={study.index} onChange={e=>study.select(Number(e.target.value))}/></label><span>{t(sample.workloadInput?'workflow.integration.energy.supportCondition':'energy.condition',{load:sample.loadPct,outdoor:sample.outdoorC})}</span><button className="btn" data-energy-3d disabled={study.selecting} onClick={()=>study.show3D()}>{t(study.selecting?'energy.selecting':'energy.show3d')}</button></div>
    <div className="grid-4 energy-sample-stats"><Stat label={t('energy.facility')} value={kw(sample.facilityKW)} delta={t('energy.overBudget',{v:fmt(sample.overBudgetKW)})}/><Stat label={t('energy.fwsTemp')} value={`${fmt(sample.fwsSupplyC)} / ${fmt(sample.fwsReturnC)} °C`}/><Stat label={t('energy.tcsTemp')} value={`${fmt(sample.tcsSupplyMaxC)} / ${fmt(sample.tcsReturnMaxC)} °C`}/><Stat label={t('energy.externalHeat')} value={kw(sample.externalHeatKW)} delta={`${t('energy.unremoved')} ${kw(sample.unremovedKW)}`}/></div>
    {sample.workloadInput&&<p data-energy-workload-result>{t('workflow.integration.energy.actual',{jobs:sample.workloadInput.activeIds.length,kw:fmt(sample.workloadInput.computeKW),unserved:fmt(sample.workloadInput.unservedKW)})}</p>}
    {!!sample.workloadInput?.byUnit?.length&&<details data-energy-su-results>

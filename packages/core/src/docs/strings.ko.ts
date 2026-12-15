@@ -21,7 +21,7 @@ export const KO: DocStrings = {
   overview: {
     metric: '지표', value: '값',
     halls: '데이터 홀', racks: '랙 (GPU 랙)', gpus: 'GPU', itLoad: 'IT 설계 부하', facility: '시설 전력 (설계 조건)',
-    pue: 'PUE (연평균 / 설계)', capex: 'CAPEX', capexPerGpu: 'GPU당 CAPEX', rfs: '최종 서비스 개시 (RFS)', issues: '검증 이슈',
+    pue: 'PUE (연평균 / 설계)', pueUnavailable: '산정 불가: 냉수 설정 온도 미충족', capex: 'CAPEX', capexPerGpu: 'GPU당 CAPEX', rfs: '최종 서비스 개시 (RFS)', issues: '검증 이슈',
     issuesVal: (e, w) => `오류 ${e} · 경고 ${w}`,
     challengesTitle: '1.1 설계 과제',
     challengesIntro: '고밀도 AI 컴퓨트는 시설의 모든 분야를 동시에 바꾼다. 본 설계가 다루는 주요 과제:',

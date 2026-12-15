@@ -27,6 +27,8 @@ const cooling: Record<string, string> = {
   'cooling.tcsSupply.hint': 'Technology cooling system (2차측) 공급 온도',
   'cooling.supplyAir': '급기 온도',
   'cooling.heatRejection': '열 방출',
+  'cooling.heatRejectionStudyError': '시뮬레이션 {hour}시(외기 {outdoor}°C): 드라이쿨러의 최저 공급수온 {minimum}°C로는 냉수 목표 {target}°C를 맞출 수 없습니다.',
+  'cooling.heatRejectionFix': '공랭 칠러 등 냉수를 공급할 수 있는 방식으로 바꾼 뒤 다시 계산하세요.',
   'cooling.hr.air-cooled-chiller': '공랭 칠러',
   'cooling.hr.water-cooled-chiller': '수랭 칠러',
   'cooling.hr.dry-cooler': '드라이쿨러',

@@ -5,6 +5,20 @@ import { useApp } from '../store/appStore.ts';
 // without importing a panel module (no controls ↔ panel import cycle); CoolingPanel re-exports both helpers.
 
 export const COOLING_PLACEMENT_ANCHOR = 'cooling-placement';
+export const HEAT_REJECTION_ANCHOR = 'cooling-heat-rejection';
+
+export function openHeatRejection(): void {
+  const state = useApp.getState();
+  state.setPage('cooling');
+  state.setPanelCollapsed(false);
+  requestAnimationFrame(() => {
+    const target = document.getElementById(HEAT_REJECTION_ANCHOR);
+    if (!target) return;
+    target.scrollIntoView({ block: 'center' });
+    const select = target.querySelector<HTMLSelectElement>('select:not(:disabled)');
+    (select ?? target).focus({ preventScroll: true });
+  });
+}
 
 /** Validation issues whose fix is a CDU / CRAH count or placement change ("CDU를 더 설치하세요"). */
 export function isCoolingPlacementIssue(issue: Issue): boolean {

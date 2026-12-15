@@ -113,6 +113,7 @@ const shell: Record<string, string> = {
   'shell.topbar.undo': 'Undo (Ctrl+Z)',
   'shell.topbar.redo': 'Redo (Ctrl+Shift+Z)',
   'shell.topbar.analysisMs': 'Analysis {ms} ms',
+  'shell.topbar.designPue': 'Design PUE {value}',
   'shell.topbar.errors': 'Errors {n}',
   'shell.topbar.warnings': 'Warnings {n}',
   'shell.topbar.validated': 'No automatic check errors',

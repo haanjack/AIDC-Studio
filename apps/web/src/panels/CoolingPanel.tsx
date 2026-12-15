@@ -10,6 +10,8 @@ import {
   compareCoolingTopologiesForHall,
   coolingPlacementFor,
   currentCoolingTopology,
+  DRY_CHW_APPROACH_ISSUE_ID,
+  dryChwTemperatureLimit,
   findCatalogItem,
   planTopologyPlacement,
   RDHX_DOOR_META,
@@ -42,14 +44,16 @@ import {
 import { isDesignOf, libraryCache, useApp } from '../store/appStore.ts';
 import { comparisonOutlived } from './thermalComparisonState.ts';
 import { catalogOptions } from '../app/derived.ts';
+import { useEnergy } from '../app/energy.ts';
 import { fmtNum, fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
+import { openSimulation } from '../app/simulationNav.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
 import { DataTable, Field, Meter, NumberField, Section, Seg, Select, SelectField, Stat, StatusLabel, Toggle } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { redundancyOptions } from './PowerPanel.tsx';
 import { Term } from '../ui/Term.tsx';
-import { useT } from '../i18n/index.ts';
-import { COOLING_PLACEMENT_ANCHOR, isCoolingPlacementIssue, scrollToCoolingPlacement as scrollToPlacement } from '../app/coolingNav.ts';
+import { useI18n, useIssueText, useT } from '../i18n/index.ts';
+import { COOLING_PLACEMENT_ANCHOR, HEAT_REJECTION_ANCHOR, isCoolingPlacementIssue, scrollToCoolingPlacement as scrollToPlacement } from '../app/coolingNav.ts';
 
 const ASHRAE_REC = 27;
 const ASHRAE_ALLOW = 32;
@@ -63,7 +67,8 @@ export { COOLING_PLACEMENT_ANCHOR, isCoolingPlacementIssue, openCoolingPlacement
 // ───────────────────────────── panel ─────────────────────────────
 
 export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'}={}) {
-  const t = useT();
+  const { t, num } = useI18n();
+  const { msg } = useIssueText();
   const project = useApp((s) => s.project);
   const analysis = useApp((s) => s.analysis);
   const update = useApp((s) => s.update);
@@ -71,9 +76,32 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
   const setThermalOptions = useApp((s) => s.setThermalOptions);
 
   const c = project.cooling;
+  const dryOnly = c.heatRejection === 'dry-cooler';
+  const study = useEnergy(s => mode === 'configuration' && dryOnly && s.status === 'done' && isDesignOf(project, s.source) ? s.result : null);
   const set = <K extends keyof CoolingDesign>(k: K, v: CoolingDesign[K]) => update((d) => { d.cooling[k] = v; });
+  const setHeatRejection = (next: CoolingDesign['heatRejection']) => update(draft => {
+    const previous = draft.cooling.heatRejection;
+    const study = draft.power.energyStudy;
+    // Older projects saved defaults for equipment the previous mode did not use.
+    if (previous === 'dry-cooler' && next !== 'dry-cooler' && study?.chillerUnits === 0) delete study.chillerUnits;
+    const usedDryCoolers = previous === 'dry-cooler' || previous === 'hybrid';
+    const usesDryCoolers = next === 'dry-cooler' || next === 'hybrid';
+    if (!usedDryCoolers && usesDryCoolers && study?.dryCoolerUnits === 0) delete study.dryCoolerUnits;
+    draft.cooling.heatRejection = next;
+  });
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const ca = analysis?.cooling;
+  const chwIssue = dryOnly ? analysis?.issues.find(issue => issue.id === DRY_CHW_APPROACH_ISSUE_ID) : undefined;
+  const hotHour = study?.samples.find(sample => sample.warnings.includes('dry-chw-approach'));
+  const studyLimit = study && hotHour ? dryChwTemperatureLimit(hotHour.outdoorC, study.settings) : undefined;
+  let heatRejectionError: string | undefined;
+  if (chwIssue) {
+    heatRejectionError = msg(chwIssue);
+  } else if (hotHour && studyLimit) {
+    heatRejectionError = t('cooling.heatRejectionStudyError', {
+      hour: hotHour.hour, outdoor: num(studyLimit.outdoorC, 2), minimum: num(studyLimit.minSupplyC, 2), target: num(studyLimit.targetC, 2),
+    });
+  }
 
   // placement draft lives here so the topology table can pre-fill it ("이 방식으로 배치")
   const stored = useMemo(() => (mode === 'cfd' ? null : coolingPlacementFor(hall)), [mode, hall]);
@@ -95,7 +123,7 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
           <div className="grid-3">
             <Stat label={<Term id="heat-capture">{t('cooling.liquidLoad')}</Term>} value={fmtPower(ca.liquidHeatKW)} delta={`TCS ${fmtInt(ca.cdus.tcsFlowLpm)} LPM`} />
             <Stat label={t('cooling.airLoad')} value={fmtPower(ca.airHeatKW)} delta={t('cooling.airflowNeeded', { v: fmt1(ca.crahs.requiredAirflowM3s) })} />
-            <Stat label={<Term id="ppue">{t('cooling.ppue')}</Term>} value={fmt2(ca.partialPue)} delta={<><Term id="wue">WUE</Term> {fmt2(ca.wueLPerKWh)} L/kWh</>} />
+            <Stat label={<Term id="ppue">{t('cooling.ppue')}</Term>} value={chwIssue ? t('energy.pueUnavailable') : fmt2(ca.partialPue)} delta={<><Term id="wue">WUE</Term> {fmt2(ca.wueLPerKWh)} L/kWh</>} />
           </div>
       </section>}
       <div className="card" data-task-primary="cooling">
@@ -106,12 +134,16 @@ export function CoolingPanel({mode='configuration'}:{mode?:'configuration'|'cfd'
             <NumberField label={t('cooling.fwsReturn')} unit="°C" step={0.5} value={c.fwsReturnC} onChange={(v) => set('fwsReturnC', v)} />
             <NumberField label={<Term id="tcs">{t('cooling.tcsSupply')}</Term>} unit="°C" step={0.5} value={c.tcsSupplyC} onChange={(v) => set('tcsSupplyC', v)} />
             <NumberField label={t('cooling.supplyAir')} unit="°C" step={0.5} value={c.supplyAirC} onChange={(v) => { set('supplyAirC', v); setThermalOptions({ supplyAirC: v }); }} />
-            <SelectField
-              label={<Term id="dry-cooler">{t('cooling.heatRejection')}</Term>}
-              value={c.heatRejection}
-              options={(['air-cooled-chiller', 'water-cooled-chiller', 'dry-cooler', 'hybrid'] as const).map((v) => ({ value: v, label: t(`cooling.hr.${v}`) }))}
-              onChange={(v) => set('heatRejection', v)}
-            />
+            <div id={HEAT_REJECTION_ANCHOR} tabIndex={-1}>
+              <SelectField
+                label={<Term id="dry-cooler">{t('cooling.heatRejection')}</Term>}
+                value={c.heatRejection}
+                options={(['air-cooled-chiller', 'water-cooled-chiller', 'dry-cooler', 'hybrid'] as const).map((v) => ({ value: v, label: t(`cooling.hr.${v}`) }))}
+                onChange={setHeatRejection}
+                error={heatRejectionError ? `${heatRejectionError} ${t('cooling.heatRejectionFix')}` : undefined}
+              />
+              <button type="button" className="btn sm" data-ro-allow onClick={() => openSimulation('energy')}>{t('energy.openStudy')}</button>
+            </div>
           </div>
           <div>
             <details className="workspace-details" data-cooling-equipment>

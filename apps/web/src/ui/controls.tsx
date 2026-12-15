@@ -46,33 +46,37 @@ export function SearchField({ label, placeholder, value, onChange, guideRegion }
   </div>;
 }
 
-/** Hints remain visible and are associated with the labelled control. */
-export function Field({ label, children, hint, controlId }: { label: ReactNode; children: ReactNode; hint?: ReactNode; controlId?: string }) {
+/** Field help and errors stay visible and are associated with the labelled control. */
+export function Field({ label, children, hint, error, controlId }: { label: ReactNode; children: ReactNode; hint?: ReactNode; error?: ReactNode; controlId?: string }) {
   const id = useId();
-  const descriptionId = `${controlId ?? id}-hint`;
+  const hintId = `${controlId ?? id}-hint`;
+  const errorId = `${controlId ?? id}-error`;
+  const description = [error != null && errorId, hint != null && hintId].filter(Boolean).join(' ');
   useEffect(() => {
     if (!controlId) return;
     const control = document.getElementById(controlId);
-    if (hint != null) control?.setAttribute('aria-describedby', descriptionId);
+    if (description) control?.setAttribute('aria-describedby', description);
     else control?.removeAttribute('aria-describedby');
-  }, [controlId, descriptionId, hint]);
+  }, [controlId, description]);
   return (
-    <div className="field">
+    <div className="field" data-field-error={error != null ? '' : undefined}>
       <label htmlFor={controlId}>{label}</label>
       <div>{children}</div>
-      {hint != null && <div id={descriptionId} className="hint" style={{ marginTop: 3 }}>{hint}</div>}
+      {error != null && <div id={errorId} className="field-error"><StatusIcon severity="error" /><span>{error}</span></div>}
+      {hint != null && <div id={hintId} className="hint" style={{ marginTop: 3 }}>{hint}</div>}
     </div>
   );
 }
 
 /** Commits on blur / Enter so typing doesn't flood undo history and re-analysis. */
 export function NumberField({
-  label, value, onChange, step = 1, min, max, unit, digits, hint, disabled, commitOnInput=false, validate, validationMessage,
+  id, label, value, onChange, step = 1, min, max, unit, digits, hint, error, disabled, commitOnInput=false, validate, validationMessage,
 }: {
-  label: ReactNode; value: number; onChange: (v: number) => void; step?: number | 'any'; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; disabled?: boolean; commitOnInput?: boolean;
+  id?: string; label: ReactNode; value: number; onChange: (v: number) => void; step?: number | 'any'; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; error?: ReactNode; disabled?: boolean; commitOnInput?: boolean;
   validate?: (value: number) => boolean; validationMessage?: string;
 }) {
-  const controlId=useId();
+  const generatedId=useId();
+  const controlId=id??generatedId;
   const shown = digits != null && Number.isFinite(value) ? Number(value.toFixed(digits)) : value;
   const [text, setText] = useState(String(shown));
   const [invalid, setInvalid] = useState(false);
@@ -92,10 +96,10 @@ export function NumberField({
     else setText(String(shown));
   };
   return (
-    <Field label={label} hint={invalid ? <span role="alert">{validationMessage}</span> : hint} controlId={controlId}>
+    <Field label={label} hint={invalid ? <span role="alert">{validationMessage}</span> : hint} error={error} controlId={controlId}>
       <div className="with-unit">
         <input
-          id={controlId} type="number" value={text} step={step} min={min} max={max} disabled={disabled} aria-invalid={invalid||undefined}
+          id={controlId} type="number" value={text} step={step} min={min} max={max} disabled={disabled} aria-invalid={invalid || error != null || undefined}
           onChange={(e) => {const raw=e.target.value;setText(raw);setInvalid(false);const n=Number(raw);if(commitOnInput&&raw.trim()!==''&&Number.isFinite(n)&&(!validate||validate(n))&&(min===undefined||n>=min)&&(max===undefined||n<=max)&&n!==value)onChange(n);}} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
@@ -121,19 +125,19 @@ export function TextField({ label, value, onChange, hint, type = 'text' }: { lab
 
 export interface Option<T extends string | number> { value: T; label: string; /** optional <optgroup> label; when any option carries one the select renders groups */ group?: string }
 
-export function SelectField<T extends string | number>({ label, value, options, onChange, hint, disabled }: { label: ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: ReactNode; disabled?: boolean }) {
+export function SelectField<T extends string | number>({ label, value, options, onChange, hint, error, disabled }: { label: ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: ReactNode; error?: ReactNode; disabled?: boolean }) {
   const controlId=useId();
   return (
-    <Field label={label} hint={hint} controlId={controlId}>
-      <Select id={controlId} value={value} options={options} onChange={onChange} disabled={disabled} />
+    <Field label={label} hint={hint} error={error} controlId={controlId}>
+      <Select id={controlId} value={value} options={options} onChange={onChange} disabled={disabled} invalid={error != null} />
       {(options.find(o=>o.value===value)?.label.length??0)>35 && <div className="selected-option">{options.find(o=>o.value===value)?.label}</div>}
     </Field>
   );
 }
 
-export function Select<T extends string | number>({ value, options, onChange, id, ariaLabel, disabled }: { id?: string; ariaLabel?:string; value: T; options: Option<T>[]; onChange: (v: T) => void; disabled?: boolean }) {
+export function Select<T extends string | number>({ value, options, onChange, id, ariaLabel, invalid, disabled }: { id?: string; ariaLabel?:string; value: T; options: Option<T>[]; onChange: (v: T) => void; invalid?: boolean; disabled?: boolean }) {
   return (
-    <select id={id} aria-label={ariaLabel} disabled={disabled}
+    <select id={id} aria-label={ariaLabel} aria-invalid={invalid || undefined} disabled={disabled}
       value={String(value)}
       onChange={(e) => {
         const o = options.find((x) => String(x.value) === e.target.value);
