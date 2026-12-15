@@ -77,17 +77,19 @@ describe('picking in the plan', () => {
     });
   }
 
-  it('in edit mode, a rack dragged by its middle at hall zoom is the rack that moves', async () => {
+  // zoomed in to where a rack is 10 px wide: smaller than 8 px a press does not start a move (view2d-move.test.tsx)
+  it('in edit mode, a rack dragged by its middle is the rack that moves', async () => {
     const project = createNvidiaReferenceProject({ pods: 1 }).project;
     const { handle, root } = await mount(project, { editMode: true });
-    await atZoom(handle, 10);
+    const ppm = 17;
+    await atZoom(handle, ppm);
     const rack = project.equipment.find((e) => e.tag === 'SU01-A-02')!;
     const rect = instanceRect(rack, findCatalogItem(rack.catalogId)!);
     const [sx, sy] = screen(handle, rect.x + rect.w / 2, rect.y + rect.d / 2);
     // a way of 1.2 m in which the rack may move (so the drop is accepted)
     const d = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }].find((dd) => equipmentMovePosition(project, rack.id, rack.position.x + 1.2 * dd.x, rack.position.y + 1.2 * dd.y))!;
     const before = new Map(useApp.getState().project.equipment.map((e) => [e.id, { ...e.position }]));
-    const dx = 1.2 * 10 * d.x, dy = -1.2 * 10 * d.y;   // 1.2 m in pixels (the screen's y is down)
+    const dx = 1.2 * ppm * d.x, dy = -1.2 * ppm * d.y;   // 1.2 m in pixels (the screen's y is down)
     pointer(root, 'pointerDown', sx, sy, 1);
     pointer(root, 'pointerMove', sx + dx / 2, sy + dy / 2, 1);
     pointer(root, 'pointerMove', sx + dx, sy + dy, 1);

@@ -46,6 +46,7 @@ const view2d: Record<string, string> = {
   'view2d.exportPng': 'PNG — 현재 화면 (2배)',
   'view2d.toast.exported': '{name} 내보냄',
   'view2d.toast.exportFailed': '내보내기 실패: {msg}',
+  'view2d.toast.zoomInToMove': '확대한 뒤 {name}을(를) 끌어 옮기세요. 화면에서 너무 작아 드래그로 옮길 수 없습니다',
   'view2d.north': '평면 북',
   'view2d.target.wall': '벽',
   'view2d.target.row-face': '열 전면',

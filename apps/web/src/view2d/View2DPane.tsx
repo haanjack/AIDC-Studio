@@ -1,5 +1,5 @@
 import {instanceRect,type Project} from '@aidc/core';
-import {equipmentMovePosition} from './moveEquipment.ts';
+import {DRAG_THRESHOLD_PX, equipmentMovePosition, movableOnScreen} from './moveEquipment.ts';
 import {useReadOnly} from '../ui/Collab.tsx';
 import {worldToScreen} from './viewXform.ts';
 // r4 stream C (spec §3.2–§3.4): the in-app 2D view pane — Plan · Section · Elevation of the current hall.
@@ -127,6 +127,8 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
   const spaceHeld = useRef(false);
   const camera = useRef<OverlayState['camera']>(null);
   const moving=useRef<{id:string;x:number;y:number;source:Project}|null>(null);
+  /** the tag of an item a press is on that is too small on screen to move (moveEquipment.ts MOVE_MIN_PX): said when the press turns into a drag */
+  const tooSmallToMove=useRef<string|null>(null);
   const [moveDraft,setMoveDraft]=useState<{x:number;y:number;w:number;h:number;tag:string}|null>(null);
   const [measure, setMeasure] = useState<{ pts: Pt2[]; active: boolean }>({ pts: [], active: false });
   const measureRef = useRef(measure);
@@ -498,6 +500,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     cutDragSnap.current = null;
     snapMark.current = null;
     moving.current = null;
+    tooSmallToMove.current = null;
     setMoveDraft(null);
     requestDraw('gesture');
     requestDraw('overlay');
@@ -516,7 +519,12 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     let mode:NonNullable<typeof ptr.current>['mode'] = e.button === 1 || spaceHeld.current || tool === 'pan' ? 'pan' : tool === 'cut' && space === 'plan' ? 'cut' : 'click';
     cutDragSnap.current = mode === 'cut' ? snapCtx() : null;
     const hit=r.pick(sx,sy),prim=hit===null?undefined:r.primOf(hit),equipment=prim?.refId?eqById.get(prim.refId):undefined;
-    if(mode==='click'&&tool==='select'&&!(e.ctrlKey||e.metaKey||e.shiftKey)&&space==='plan'&&editMode&&!readOnly&&!previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:storeProject};selectEquipment(equipment.id);}
+    // a press on equipment, in edit mode with the Select tool, moves it — unless it is too small on screen to be dragged (moveEquipment.ts)
+    tooSmallToMove.current=null;
+    if(mode==='click'&&tool==='select'&&!(e.ctrlKey||e.metaKey||e.shiftKey)&&space==='plan'&&editMode&&!readOnly&&!previewProject&&equipment&&EQUIPMENT.has(prim?.emitter??'')){
+      if(movableOnScreen(equipment,findCatalogItem(equipment.catalogId),r.view.ppm)){mode='move';moving.current={id:equipment.id,x:equipment.position.x,y:equipment.position.y,source:storeProject};selectEquipment(equipment.id);}
+      else tooSmallToMove.current=equipment.tag;
+    }
     ptr.current = { id: e.pointerId, sx, sy, mode, moved: false, view0: r.view, button: e.button };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -537,9 +545,13 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     if (p && ptr.current && p.id === e.pointerId) {
       const dx = sx - p.sx;
       const dy = sy - p.sy;
-      if (!p.moved && Math.hypot(dx, dy) > 4) {
+      if (!p.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
         p.moved = true;
-        if (p.mode === 'click' && v.tool === 'select') p.mode = 'marquee';
+        if (p.mode === 'click' && v.tool === 'select') {
+          p.mode = 'marquee';
+          // dragged what cannot be moved at this zoom: say why it does not move
+          if (tooSmallToMove.current) { notify(t('view2d.toast.zoomInToMove', { name: tooSmallToMove.current }), 'info'); tooSmallToMove.current = null; }
+        }
       }
       if (!p.moved) return;
       if(p.mode==='move'&&moving.current){const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),m=moving.current,step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,x=m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),y=m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]),equipment=eqById.get(m.id),item=equipment?findCatalogItem(equipment.catalogId):undefined;if(!equipment||!item){moving.current=null;setMoveDraft(null);return;}const rect=instanceRect({...equipment,position:{...equipment.position,x,y}},item);const [left,top]=worldToScreen(r.view,r.w,r.h,rect.x,rect.y+rect.d);setMoveDraft({x:left,y:top,w:rect.w*r.view.ppm,h:rect.d*r.view.ppm,tag:`${x.toFixed(2)}, ${y.toFixed(2)} m`});}
@@ -580,9 +592,13 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     const p = ptr.current;
     if (!r || !p || p.id !== e.pointerId) return;
     ptr.current = null;
+    tooSmallToMove.current = null;
     const [sx, sy] = local(e);
     const st = useApp.getState();
-    if(p.mode==='move'){const m=moving.current;moving.current=null;setMoveDraft(null);if(!m||!p.moved||!st.editMode||st.project!==m.source||readOnly||st.previewProject)return;const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,equipment=st.project.equipment.find(e=>e.id===m.id),item=equipment?findCatalogItem(equipment.catalogId):undefined;if(!equipment||!item)return;const position=equipmentMovePosition(st.project,m.id,m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]));if(!position){st.notify(t('workflow.layout.invalidMove'),'error');return;}st.update(d=>{const target=d.equipment.find(e=>e.id===m.id);if(target)target.position=position;});return;}
+    if(p.mode==='move'){const m=moving.current;moving.current=null;setMoveDraft(null);if(!m||!p.moved||!st.editMode||st.project!==m.source||readOnly||st.previewProject)return;const start=screenToWorld(p.view0,r.w,r.h,p.sx,p.sy),end=screenToWorld(p.view0,r.w,r.h,sx,sy),step=v.snap&&!e.altKey?(hall?.tileSize??.6):0,equipment=st.project.equipment.find(e=>e.id===m.id),item=equipment?findCatalogItem(equipment.catalogId):undefined;if(!equipment||!item)return;const position=equipmentMovePosition(st.project,m.id,m.x+(step?Math.round((end[0]-start[0])/step)*step:end[0]-start[0]),m.y+(step?Math.round((end[1]-start[1])/step)*step:end[1]-start[1]));if(!position){st.notify(t('workflow.layout.invalidMove'),'error');return;}
+      // a drag that the snap brings back where it started (a click with wander, less than half a tile at this zoom) moved nothing: not an undo entry
+      if(position.x===equipment.position.x&&position.y===equipment.position.y)return;
+      st.update(d=>{const target=d.equipment.find(e=>e.id===m.id);if(target)target.position=position;});return;}
     if (p.mode === 'pan') {
       requestDraw('gesture');
       return;

@@ -63,7 +63,7 @@ export function setView2dProject(project: Project, extra: Record<string, unknown
   const analysis = project.equipment.length > 200 ? null : analyzeProject(project);
   useApp.setState({
     ...initial, project, analysis, hallId: project.halls[0].id, uiLocale: 'en', bootStatus: 'ready', serverOnline: false,
-    editMode: false, selection: [], previewProject: null, analysisPending: false,
+    editMode: false, selection: [], previewProject: null, analysisPending: false, toast: null,
     view2d: { ...initial.view2d, mode: 'plan', split: false, frameRequest: null, cuts: [], activeCutId: null, tool: 'select', snap: true, elevation: null },
     ...extra,
   } as typeof initial);

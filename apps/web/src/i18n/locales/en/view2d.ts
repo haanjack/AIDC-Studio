@@ -47,6 +47,7 @@ const view2d: Record<string, string> = {
   'view2d.exportPng': 'PNG — current view (2×)',
   'view2d.toast.exported': 'Exported {name}',
   'view2d.toast.exportFailed': 'Export failed: {msg}',
+  'view2d.toast.zoomInToMove': 'Zoom in to drag {name}: it is too small on screen to move',
   'view2d.north': 'PLAN N',
   'view2d.target.wall': 'Wall',
   'view2d.target.row-face': 'Row face',
