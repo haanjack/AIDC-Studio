@@ -6,7 +6,9 @@
 
 ## AIDC Studio in 37 seconds
 
-Watch a 6,912-GPU example take shape: one rack at a time, then by scalable unit, then with cooling equipment and overhead services. Walk the finished aisle, follow airflow and coolant, and see how a simulated CDU outage changes rack flow.
+Watch a 6,912-GPU hall take shape, from individual racks to scalable units, cooling equipment and cable trays. Glide down the aisle, then explore airflow, coolant paths and a simulated CDU outage in other example projects.
+
+https://github.com/user-attachments/assets/a2ad06f9-e38c-467c-965c-15252574510e
 
 [Download the showcase (MP4)](docs/media/aidc-studio-showcase.mp4?raw=true)
 
