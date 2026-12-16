@@ -2,7 +2,7 @@
 import {afterEach,expect,it} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {
-  analyzeProject,autoSizeHall,buildCableSchedule,buildExperimentGraph,buildSwitchUnits,
+  defaultTrainingWorkload,analyzeProject,autoSizeHall,buildCableSchedule,buildExperimentGraph,buildSwitchUnits,
   createGpuExampleProject,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,tagScalableUnits,
 } from '@aidc/core';
 import {ConnectivityStudy} from '../src/panels/ConnectivityStudy.tsx';
@@ -326,4 +326,76 @@ it('compares physical paths through the shared spine and keeps port failures in 
   click('[data-net-trace]');
   expect(count('[data-wire-device="spine"]')).toBe(1);
   expect(count('[data-wire-device="leaf"]')).toBe(2);
+});
+
+it('replays overlapping cable and NIC outages without changing clock, other rails or saved workloads',()=>{
+  useApp.setState({uiLocale:'en'});
+  const study=mi355xStudy(2);
+  study.project.workloads=[defaultTrainingWorkload('train')];
+  study.analysis=analyzeProject(study.project);
+  const before=JSON.stringify(study.project);
+  render(<ConnectivityStudy {...study} fabric="scale-out" setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const text=(selector:string)=>document.querySelector(selector)!.textContent!;
+  const estimate=()=>text('[data-net-estimate]');
+  click('[data-net-mode="workload"]');
+  const seek=(time:number)=>fireEvent.change(screen.getByLabelText('Simulation time'),{target:{value:String(time)}});
+  const healthy=estimate();
+  const r0='[data-net-rail="0"]',r1='[data-net-rail="1"]';
+  expect(text(r0)).toContain('51.2 Tb/s');
+  seek(40);
+  click('[data-net-play]');
+  click('[data-net-fault="cable"]');
+  expect(screen.getByText('Pause')).toBeTruthy();
+  expect(document.querySelector('[data-net-sample="40"]')).toBeTruthy();
+  const degraded=estimate();
+  expect(degraded).toContain('87.5%');
+  expect(text(r0)).toContain('50.8 Tb/s');
+  expect(text(r1)).toContain('51.2 Tb/s');
+  seek(54);
+  click('[data-net-fault="nic"]');
+  expect(document.querySelectorAll('[data-net-repair]')).toHaveLength(2);
+  expect(estimate()).toEqual(degraded);
+  click(r1);
+  seek(80);
+  click('[data-net-repair]');
+  expect(estimate()).toEqual(degraded);
+  expect(text(r0)).toContain('127 / 128');
+  click('[data-net-repair]');
+  expect(text(r0)).toContain('128 / 128');
+  expect(estimate()).toContain(healthy);
+  seek(52);
+  expect(estimate()).toEqual(degraded);
+  click('[data-net-clear]');
+  expect(estimate()).toEqual(healthy);
+  expect(JSON.stringify(study.project)).toEqual(before);
+});
+
+it('keeps the traffic paths mounted between quiet and busy samples in the overview and SU wiring',()=>{
+  useApp.setState({uiLocale:'en'});
+  const study=mi355xStudy(2);
+  const trace=study.analysis.network.traffic!.trafficTrace!;
+  for(const [t,value] of [[0,0],[40,120]]) {
+    trace[t]={...trace[t],leafGBps:value,spineGBps:value};
+  }
+  render(<ConnectivityStudy {...study} fabric="scale-out" setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const seek=(value:number)=>fireEvent.change(screen.getByLabelText('Simulation time'),{target:{value:String(value)}});
+  click('[data-net-mode="workload"]');
+  fireEvent.change(screen.getByLabelText('Playback speed'),{target:{value:'30'}});
+  const paths=()=>Array.from(document.querySelectorAll<SVGPathElement>('.net-flow'));
+  for(const detail of [false,true]){
+    if(detail)fireEvent.dblClick(document.querySelector('[data-network-group="endpoint"]')!);
+    seek(0);
+    const idle=paths();
+    expect(idle.length).toBeGreaterThan(0);
+    expect(idle.every(p=>p.style.opacity==='0')).toBe(true);
+    seek(40);
+    expect(paths().length).toBe(idle.length);
+    expect(paths().every((p,i)=>p===idle[i]&&Number(p.style.opacity)>0)).toBe(true);
+    click('[data-net-play]');
+    expect(document.querySelector('.net-demand')!.textContent).toContain('30 s avg');
+    click('[data-net-play]');
+    expect(document.querySelector('.net-demand')!.textContent).not.toContain('avg');
+  }
 });

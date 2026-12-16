@@ -313,6 +313,7 @@ interface GroupBytes {
   timeS: number;
   /** scale-out (NIC) part of timeS */
   nicS: number;
+  tierTimeS: {leaf:number; spine:number; core:number};
   /** scale-up part of timeS — exposable now that the compute divisor holds no communication */
   suS: number;
   exposedS: number;
@@ -322,6 +323,53 @@ interface GroupBytes {
   tier: string;
   f: number;
   windowS: number;
+}
+
+// Baseline and replay must share the same compute window and pipeline accounting.
+function evaluateStep(groups:Record<Group, Pick<GroupBytes,'f'|'timeS'>>, comp:number, bubble:number, windowS:(g:Group)=>number) {
+  const G = Object.keys(groups) as Group[];
+  const hidden: Partial<Record<Group, number>> = {};
+  let requested = 0;
+  for (const g of G) {
+    const hid = Math.min(groups[g].f * groups[g].timeS, windowS(g));
+    hidden[g] = hid;
+    requested += hid;
+  }
+  const scale = requested > comp ? comp / requested : 1;
+  const exposedBy: Partial<Record<Group, number>> = {};
+  let inPipe = 0;
+  let outside = 0;
+  for (const g of G) {
+    const e = Math.max(0, groups[g].timeS - (hidden[g] ?? 0) * scale);
+    exposedBy[g] = e;
+    if (g === 'tp' || g === 'cp') inPipe += e; else outside += e;
+  }
+  return { comp, hidden, scale, exposedBy, exposed: inPipe + outside, step: (comp + inPipe) * (1 + bubble) + outside };
+}
+
+/** Synchronous training with traffic redistributed over surviving paths. Preserve the
+ * calibrated compute path, local communication and overlap limits. A disconnected
+ * required tier stalls the step. Missing model data cannot yield a prediction. */
+export function replayTrainingStep(report:TrafficReport, remaining:Record<'leaf'|'spine'|'core',number|null>) {
+  const {stepTimeS:baseline,overlap,computeTimeS,pipelineBubble:bubble}=report;
+  if(report.mode!=='training'||!overlap||!computeTimeS||bubble===undefined||!(baseline>0))return;
+  const groups={} as Record<Group,Pick<GroupBytes,'f'|'timeS'>>;
+  for(const g of Object.keys(overlap) as Group[]) {
+    const {tierTimeS,suCommS,f}=overlap[g];
+    if(!tierTimeS||suCommS===undefined)return;
+    let nic=0;
+    for(const tier of ['leaf','spine','core'] as const) {
+      if(!tierTimeS[tier])continue;
+      const fraction=remaining[tier];
+      if(fraction===null)return;
+      if(fraction<=0)return {baseline,step:null,throughput:0};
+      nic=Math.max(nic,tierTimeS[tier]/fraction);
+    }
+    groups[g]={timeS:suCommS+nic,f};
+  }
+  const {step}=evaluateStep(groups,computeTimeS/(1+bubble),bubble,g=>overlap[g].windowS);
+  if(!Number.isFinite(step))return;
+  return {baseline,step,throughput:baseline/step};
 }
 
 /** Pure traffic model — everything the panel shows comes from here. */
@@ -425,7 +473,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   const windowShare = (g: Group) => (g === 'dp' ? (recompute ? 0.75 : 2 / 3) : 1);
 
   const divBw = (bytes: number, bw: number) => (bytes <= 0 ? 0 : bw > 0 ? bytes / bw : Number.POSITIVE_INFINITY);
-  const nicTime = (byTier: Record<Tier, number>, etaG: number, ring: boolean): number => {
+  const nicTimes = (byTier: Record<Tier, number>, etaG: number, ring: boolean) => {
     // slowest tier wins: leaf link at busbw; spine/core links see the oversubscription and the load-balancing efficiency
     const leafT = divBw(byTier.leaf, nicCap);
     if (ring) {
@@ -434,21 +482,22 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
       const crossT = divBw(byTier.leaf, nicCap * Math.min(1, etaG / os));
       const spineT = hasSpine && byTier.spine > 0 ? crossT : 0;
       const coreT = hasCore && byTier.core > 0 ? crossT : 0;
-      return Math.max(leafT, spineT, coreT);
+      return {leaf:leafT, spine:spineT, core:coreT};
     }
     // alltoall (EP): only the crossing share of the bytes rides the spine / core
     const spineT = hasSpine ? divBw(byTier.spine * os, nicCap * etaG) : 0;
     const coreT = hasCore ? divBw(byTier.core * os, nicCap * etaG) : 0;
-    return Math.max(leafT, spineT, coreT);
+    return {leaf:leafT, spine:spineT, core:coreT};
   };
   const groups: Record<Group, GroupBytes> = {} as Record<Group, GroupBytes>;
   const mk = (g: Group, total: number, byTier: Record<Tier, number>, tier: string): GroupBytes => {
     const suS = divBw(byTier['scale-up'], suCap);
-    const nicS = nicTime(byTier, etaOf(g), g !== 'ep');
+    const tierTimeS = nicTimes(byTier, etaOf(g), g !== 'ep');
+    const nicS = Math.max(tierTimeS.leaf, tierTimeS.spine, tierTimeS.core);
     const f = fOf(g);
     const crossesMultipath = (hasSpine && byTier.spine > 0) || (hasCore && byTier.core > 0);
     // exposure is evaluated once every group exists (shared overlap budget) — see evaluate() in the step section
-    const gb: GroupBytes = { total, byTier, timeS: suS + nicS, suS, nicS, exposedS: 0, hiddenS: 0, state: 'hidden', crossesMultipath, tier, f, windowS: 0 };
+    const gb: GroupBytes = { total, byTier, timeS: suS + nicS, suS, nicS, tierTimeS, exposedS: 0, hiddenS: 0, state: 'hidden', crossesMultipath, tier, f, windowS: 0 };
     groups[g] = gb;
     return gb;
   };
@@ -533,23 +582,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   // collectives, so (1 + β) multiplies compute plus those two exposures; DP / PP / EP exposure sits outside the pipeline.
   const evaluate = (eta: number) => {
     const comp = compFor(eta);
-    const hidden: Partial<Record<Group, number>> = {};
-    let requested = 0;
-    for (const g of G) {
-      const hid = Math.min(groups[g].f * groups[g].timeS, windowShare(g) * comp);
-      hidden[g] = hid;
-      requested += hid;
-    }
-    const scale = requested > comp ? comp / requested : 1;
-    const exposedBy: Partial<Record<Group, number>> = {};
-    let inPipe = 0;
-    let outside = 0;
-    for (const g of G) {
-      const e = Math.max(0, groups[g].timeS - (hidden[g] ?? 0) * scale);
-      exposedBy[g] = e;
-      if (g === 'tp' || g === 'cp') inPipe += e; else outside += e;
-    }
-    return { comp, hidden, scale, exposedBy, exposed: inPipe + outside, step: (comp + inPipe) * (1 + bubble) + outside };
+    return evaluateStep(groups, comp, bubble, g => windowShare(g) * comp);
   };
   // training.mfuAssumed is an END-TO-END target (paper / MLPerf MFUs are wall clock): invert for η_k with the very model
   // that will predict the exposure, so calibration and prediction can never disagree by the communication terms.
@@ -705,7 +738,7 @@ export function computeTraffic(spec: TrafficSpec): TrafficReport {
   if (worst > 1) notes.push(`Tier over capacity in its burst window (×${worst.toFixed(2)}) — collectives are throttled; effective efficiency ×${congestion.toFixed(2)}.`);
 
   const overlap = Object.fromEntries(
-    G.map((g) => [g, { f: groups[g].f, windowS: groups[g].windowS, nicCommS: groups[g].nicS, exposedS: groups[g].exposedS, suCommS: groups[g].suS, commS: groups[g].timeS, hiddenS: groups[g].hiddenS, state: groups[g].state, sourceType: spec.overlap?.[g] != null ? 'user' : odef[g].sourceType, citation: spec.overlap?.[g] != null ? 'User-entered overlap fraction' : odef[g].citation, ...(odef[g].url ? { url: odef[g].url } : {}), ...(odef[g].measureIt ? { measureIt: true } : {}) }]),
+    G.map((g) => [g, { f: groups[g].f, windowS: groups[g].windowS, nicCommS: groups[g].nicS, tierTimeS: groups[g].tierTimeS, exposedS: groups[g].exposedS, suCommS: groups[g].suS, commS: groups[g].timeS, hiddenS: groups[g].hiddenS, state: groups[g].state, sourceType: spec.overlap?.[g] != null ? 'user' : odef[g].sourceType, citation: spec.overlap?.[g] != null ? 'User-entered overlap fraction' : odef[g].citation, ...(odef[g].url ? { url: odef[g].url } : {}), ...(odef[g].measureIt ? { measureIt: true } : {}) }]),
   ) as NonNullable<TrafficReport['overlap']>;
 
   return {

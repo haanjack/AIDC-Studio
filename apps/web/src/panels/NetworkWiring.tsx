@@ -1,3 +1,4 @@
+import {TrafficStroke} from './TrafficStroke.tsx';
 import {useMemo, useState} from 'react';
 import type {ExperimentGraph, ExperimentGroup, ExperimentLink, ExperimentNode} from '@aidc/core';
 import {fmtInt,fmtNum} from '../app/format.ts';
@@ -47,13 +48,17 @@ function CableLayer({layout,offline,live,route,focus,pins}:{
     const layers=[...normal].map(([tier,lines])=>({tier,d:lines.join(''),opacity:opacity(lines.length)}));
     return {layers,lost:lost.join(''),path:path.join(''),loss:opacity(lost.length)};
   },[layout,offline,routes]);
-  const active=[],lost=[],traffic=[];
+  const active=[],lost=[];
+  const traffic=new Map<keyof LiveTraffic['frame'],string[]>();
   for(const {link,d} of layout.wires){
     if(pins?!pins.includes(link):link.from!==focus&&link.to!==focus)continue;
     if(offline.has(link.id)){lost.push(d);continue;}
     active.push(d);
     const tier=live?.scope.links.get(link.id);
-    if(live&&tier&&tier!=='endpoint'&&live.frame[tier].demand>0)traffic.push(d);
+    if(tier&&tier!=='endpoint'){
+      if(!traffic.has(tier))traffic.set(tier,[]);
+      traffic.get(tier)!.push(d);
+    }
   }
   return <svg className="wire-cables" width={layout.width} height={layout.height} aria-hidden="true">
     {base.layers.map(({tier,d,opacity})=><path key={tier} data-wire-tier={tier} d={d} opacity={opacity}/>)}
@@ -61,7 +66,8 @@ function CableLayer({layout,offline,live,route,focus,pins}:{
     <path d={active.join('')} className="wire-trace" opacity={pins?1:Math.min(1,4/Math.sqrt(active.length||1))}/>
     <path d={lost.join('')} className="wire-lost" strokeWidth="1.6"/>
     <path d={base.path} className="wire-route"/>
-    {!!traffic.length&&<path d={traffic.join('')} className={'wire-flow'+(live?.playing?' net-pulse':'')}/>}
+    {live&&[...traffic].map(([tier,lines])=>
+      <TrafficStroke key={tier} wire d={lines.join('')} live={live} load={live.frame[tier]}/>)}
   </svg>;
 }
 

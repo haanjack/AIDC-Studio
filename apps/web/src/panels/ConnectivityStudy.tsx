@@ -1,3 +1,4 @@
+import {TrafficStroke} from './TrafficStroke.tsx';
 import {amdHall} from './SwitchPicker.tsx';
 import {useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -8,7 +9,7 @@ import {
 } from '@aidc/core';
 import {useT, type Translator} from '../i18n/index.ts';
 import {useApp} from '../store/appStore.ts';
-import {LoadSummary,ReplayBar,SwitchService,useNetworkReplay,type LiveTraffic,type Swap} from './NetworkReplay.tsx';
+import {FaultControls,FaultSummary,TrainingHistory,LoadSummary,ReplayBar,SwitchService,useNetworkReplay,type LiveTraffic,type Swap} from './NetworkReplay.tsx';
 import {fmtInt,fmtNum,fmtPct} from '../app/format.ts';
 import {openReports} from '../app/reportsNav.ts';
 import {useCableFocus} from '../app/cablingNav.ts';
@@ -107,13 +108,12 @@ function Topology({groups,impact,selected,failedNode,path,select,project,choose,
             : `M${top.x} ${start} C${top.x} ${mid+12} ${bottom.x} ${mid-12} ${bottom.x} ${end}`;
           const upper=groupsById.get(a.y<b.y?edge.from:edge.to)!.role;
           const load=live && upper!=='endpoint' && trafficEdges.has(JSON.stringify([edge.from,edge.to].sort())) ? live.frame[upper] : undefined;
-          const moving=load && load.demand>0 && edge.active>0;
           const label=t('network.map.bundle',{n:fmtInt(edge.active),rate:rate(edge.activeGbps)});
-          return <g key={i} className={edge.active===0?'lost':moving?'flow':edge.onPath?'route':''}>
+          return <g key={i} className={edge.active===0?'lost':edge.onPath?'route':''}>
             <title>{describe(edge.from)} ↔ {describe(edge.to)} · {label}</title>
-            <path d={d} fill="none" strokeWidth={edge.onPath?4:2} stroke="currentColor" />
-            {moving && <path d={d} fill="none" strokeWidth={4} strokeLinecap="round" stroke="currentColor"
-              className={live?.playing?'net-pulse':'net-still'} strokeDasharray="8 15"/>}
+            <path d={d} fill="none" strokeWidth={edge.onPath?4:2} stroke="currentColor"
+              className={load&&load.demand>0&&!live?.stalled&&edge.active>0?'net-carrying':undefined} />
+            {live&&load&&edge.active>0&&<TrafficStroke d={d} live={live} load={load}/>}
             {((!flat && (parents.get(lo)===1 || children.get(hi)===1 || edge.onPath)) || edges.length===1) &&
               <g transform={`translate(${bottomLabel?bottom.x:topLabel?top.x:(a.x+b.x)/2},${bottomLabel?end-16:topLabel?start+16:mid})`}>
                 <rect x="-110" y="-12" width="220" height="24" fill="var(--bg-panel)"/>
@@ -308,11 +308,12 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     }
     if(!testing&&inside&&area)return unitWiring(graph,area.racks);
   },[graph,inside,area,trace,testing,from,to,result]);
-  const impact=useMemo(()=>experimentImpact(graph,membership,failedNode,failedLink,result.surviving?.links??[]),
-    [graph,membership,failedNode,failedLink,result]);
-  const fullImpact=useMemo(()=>graph===full?impact:experimentImpact(full,fullGroups.membership,failedNode,failedLink,[]),
-    [full,graph,fullGroups,impact,failedNode,failedLink]);
-  const replay=useNetworkReplay(project,analysis,full,fullImpact.offline,replaying);
+  const replay=useNetworkReplay(project,analysis,full,failedNode,replaying);
+  const cuts=replaying?replay.faults.cuts:failedLink;
+  const impact=useMemo(()=>experimentImpact(graph,membership,failedNode,cuts,result.surviving?.links??[]),
+    [graph,membership,failedNode,cuts,result]);
+  const fullImpact=useMemo(()=>graph===full?impact:experimentImpact(full,fullGroups.membership,failedNode,cuts,[]),
+    [full,graph,fullGroups,impact,failedNode,cuts]);
   const trafficEdges=useMemo(()=>{
     const edges=new Set<string>();
     if(replaying)for(const l of graph.links) {
@@ -323,12 +324,13 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   },[replaying,replay.live?.scope,graph,impact,membership]);
   const availability=useMemo(()=>railMap.availability(fullImpact.offline),[railMap,fullImpact]);
   const planes=useMemo(()=>{
-    const byPlane=new Map<number,{rails:number;up:number;total:number;affected:boolean}>();
-    for(const {r,hosts,up} of availability){
+    const byPlane=new Map<number,{rails:number;up:number;total:number;affected:boolean;accessGbps:number|null}>();
+    for(const {r,access,up} of availability){
       const key=r.plane??0;
-      const row=byPlane.get(key)??{rails:0,up:0,total:0,affected:false};
+      const row=byPlane.get(key)??{rails:0,up:0,total:0,affected:false,accessGbps:0};
+      row.accessGbps=row.accessGbps===null||access.activeGbps===null?null:row.accessGbps+access.activeGbps;
       row.rails++;row.up+=up;row.total+=r.uplinks.size;
-      row.affected ||= hosts<r.hosts.size||up<r.uplinks.size;
+      row.affected ||= access.active<access.count||up<r.uplinks.size;
       byPlane.set(key,row);
     }
     return [...byPlane];
@@ -447,7 +449,8 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     selectDevice(id);
   };
   const switchMode=(next:typeof mode)=>{
-    setMode(next);failLink('');failNode('');setSwap(undefined);replay.play(false);
+    if(next===mode)return;
+    replay.faults.clear();setMode(next);failLink('');failNode('');setSwap(undefined);replay.play(false);
     setTrace(false);
     if(next==='test'){
       const start=area?(areaOf(selected)===branch?selected:area.hosts[0].id):from;
@@ -490,9 +493,11 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   const serviceLinks=useMemo(()=>serviceNode?full.links.filter(l=>l.from===serviceNode.id||l.to===serviceNode.id):[],[serviceNode,full]);
   const serviceCapacity=useMemo(()=>{
     if(!swap)return;
-    const during=experimentImpact(graph,membership,swap.node,'',[]);
-    return during.uplinks.count?during.uplinks:during.all;
-  },[graph,membership,swap]);
+    const before=experimentImpact(graph,membership,'',cuts,[]);
+    const during=experimentImpact(graph,membership,swap.node,cuts,[]);
+    return {ratedGbps:(before.uplinks.count?before.uplinks:before.all).activeGbps,
+      activeGbps:(during.uplinks.count?during.uplinks:during.all).activeGbps};
+  },[graph,membership,swap,cuts]);
   const content=<div className="net-study" data-wide-branches={areas.size>4||level==='rack'} data-ro-allow>
     <div className="net-bar">
       <h3>{t(canInspect?'network.map.title':'network.study.proposedTopology')}</h3>
@@ -539,30 +544,32 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           onClick={()=>changeRail('',id)}>
           {id?t('network.map.plane',{n:id}):t('network.map.singlePlane')}
           <span className={row.affected?'net-error':''}>{row.rails} · {row.up} / {row.total}</span>
+          {replaying&&<span className={row.affected?'net-error':''}>NIC {rate(row.accessGbps)}</span>}
         </button>)}
       </div>
     </div>}
     {!!railMap.options.length&&(planes.length<=1||plane!==undefined)&&<div className="net-rails">
       <button type="button" data-net-rail="all" aria-pressed={!railKey} onClick={()=>changeRail('')}>
-        {t('network.map.rails')}<span>{t('network.map.coverage')}</span><span>{t('network.map.perLeaf')}</span>
+        {t('network.map.rails')}<span>{t('network.map.coverage')}</span><span>{t(replaying?'network.fault.rates':'network.map.perLeaf')}</span>
       </button>
       <div className="net-rail-list">
-        {availability.filter(({r})=>plane===undefined||(r.plane??0)===plane).map(({key,r,hosts,up})=>{
-          const offline=hosts<r.hosts.size||up<r.uplinks.size;
+        {availability.filter(({r})=>plane===undefined||(r.plane??0)===plane).map(({key,r,hosts,up,access,uplink})=>{
+          const offline=access.active<access.count||up<r.uplinks.size;
           const range=spread([...r.leaves].map(id=>leaves.get(id)!.liveHosts.size));
           const label=t('network.map.rail',{n:r.rail});
           const title=t('network.map.railCounts',{hosts:fmtInt(r.hosts.size),leaves:r.leaves.size,links:fmtInt(r.uplinks.size)});
           return <button type="button" key={key} data-net-rail={r.rail} aria-pressed={railKey===key}
-            title={title+' · '+t('network.map.perLeaf')+' '+range} onClick={()=>changeRail(key)}>{label}
+            title={title+' · '+t('network.map.perLeaf')+' '+range+' · NIC '+rate(access.ratedGbps)+' → '+rate(access.activeGbps)+' · '+t('network.map.uplinks')+' '+rate(uplink.ratedGbps)+' → '+rate(uplink.activeGbps)} onClick={()=>changeRail(key)}>{label}
               <span className={offline?'net-error':''}>{r.hosts.size>=1000||r.uplinks.size>=1000?
                 hosts+'/'+r.hosts.size+' · '+up+'/'+r.uplinks.size:hosts+' / '+r.hosts.size+' · '+up+' / '+r.uplinks.size}</span>
-              <span className={offline?'net-error':'net-rail-range'}>{range}</span>
+              <span className={offline?'net-error':'net-rail-range'}>{replaying?
+                <>{rate(access.activeGbps)} · {rate(uplink.activeGbps)}</>:range}</span>
             </button>;
         })}
       </div>
     </div>}
     {!device||!group||from===to ? <p>{t('network.map.empty')}</p> : <>
-    {replaying && <><ReplayBar replay={replay}/><LoadSummary replay={replay}/></>}
+    {replaying && <><ReplayBar replay={replay}/><LoadSummary replay={replay}/><FaultSummary replay={replay}/></>}
     {testing&&<div className="net-results" role="status" data-network-path-result>
       <div>{t(impact.uplinks.count?'network.map.uplinks':'network.map.total')}
         <strong>{fault && <small>{rate(total.ratedGbps)} → </small>}{rate(total.activeGbps)}
@@ -619,7 +626,8 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           <span>{t('network.map.removed')} <b>{rate(serviceCapacity.activeGbps)}</b></span>
           <span>{t('network.map.installed')} <b>{rate(serviceCapacity.ratedGbps)}</b></span>
         </div>}
-        {replaying&&<p className="caption">{t('network.map.workloadScope')}</p>}
+        {replaying&&<TrainingHistory replay={replay}/>}
+        {replaying&&<p className="caption">{replay.preview&&t('network.fault.exampleHint')} {t('network.map.workloadScope')} {replay.training&&t('network.fault.method')}</p>}
       </div>
       <div className="net-detail">
         <div className="net-bar"><h3>{t('network.map.devices')}</h3><span>{groupName(group,project,t)} · {t(`network.map.${group.role}`)}</span>
@@ -669,6 +677,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           <button className="btn danger" data-network-fail type="button" onClick={()=>failNode(failedNode===selected?'':selected)}>
             {t(selected===failedNode?'network.map.repair':'network.map.fail')}</button>
         </div>}
+        {replay.live&&<div className="net-inject">{t('network.fault.hint')}</div>}
         <div className="net-ports" key={selected+(side??"")}>
           {shownPorts.map(link=>{
             const local=link.from===selected;
@@ -678,9 +687,11 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
             return <div key={link.id} className={impact.offline.has(link.id)?'net-error':onPath?'net-active':''}>
               <div>
                 <button type="button" className="net-peer" onClick={()=>choose(other)}>{local?link.fromPort:link.toPort} ↔ {nodes.get(other)?.label}</button>
-                <span>{local?link.toPort:link.fromPort} · {rate(link.gbps||null)} {rail!==undefined?'· '+t('network.map.rail',{n:rail}):''} {impact.offline.has(link.id)?t('network.map.down'):onPath?t('network.map.path'):''}</span>
+                <span>{local?link.toPort:link.fromPort} · {rate(link.gbps||null)} {rail!==undefined?'· '+t('network.map.rail',{n:rail}):''} {replay.live?<small style={{visibility:impact.offline.has(link.id)?'visible':'hidden'}}>{t('network.map.down')}</small>:
+                  impact.offline.has(link.id)?t('network.map.down'):onPath?t('network.map.path'):''}</span>
               </div>
               <button type="button" className="btn sm" title={t(canInspect?'network.study.inspectLink':'network.study.inspectAfterApply')} disabled={!canInspect} onClick={()=>inspect(link.id)}>{t('network.map.inspect')}</button>
+              {replaying&&<FaultControls replay={replay} link={link}/>}
               {testing&&<button type="button" className="btn sm" data-network-fail-link onClick={()=>failLink(failedLink===link.id?'':link.id)}>{t(failedLink===link.id?'network.map.repair':'network.map.cut')}</button>}
             </div>;
           })}

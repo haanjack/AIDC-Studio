@@ -119,7 +119,9 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-timeline input {opacity:.65;cursor:pointer}
 .net-demand,.net-comparison {color:var(--text-secondary);padding:8px 0;gap:8px 22px;border-block:1px solid var(--border)}
 .net-demand b,.net-comparison b {color:var(--text-primary)}
-.net-load,.net-plot .flow {color:var(--success-text)}
+.net-load {color:var(--success-text)}
+.net-flow {stroke:var(--success-text);stroke-dasharray:8 15;stroke-width:3.5}
+.net-plot .net-carrying {stroke:color-mix(in srgb,var(--success-text) 58%,var(--text-muted))}
 .net-node .net-model {font-size:.85em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .net-spec,.net-service {display:grid;gap:5px;font-size:13px;margin:6px 0 12px;overflow-wrap:anywhere}
 .net-spec span,.net-service small {color:var(--text-secondary)}
@@ -132,7 +134,11 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-study .net-results {padding-block:8px}
 @keyframes net-activity {to{stroke-dashoffset:46}}
 @media (prefers-reduced-motion:no-preference) {
- .net-pulse {animation:net-activity 1.15s linear infinite}
+ .net-plot g:not(.lost) path:first-of-type {transition:stroke .38s ease}
+ .net-plot g:not(.lost),.net-ports>div:not(.net-error) {transition:color .35s ease}
+ .net-flow {animation:net-activity 1.15s linear infinite;transition:opacity .38s ease}
+ .net-events>div[data-active=false] {transition:background-color .35s ease,color .35s ease}
+ .net-fault-actions .btn[aria-pressed=false] {transition:color .35s ease,border-color .35s ease}
 }
 .net-rails button {padding:4px 10px;font-weight:600}
 .net-rails button span {display:block;font-size:12px;font-weight:400;margin-top:2px}
@@ -140,7 +146,24 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-comparison {font-size:13px}
 .net-comparison strong {font-weight:500}
 .net-left .caption {font-size:13px}
+.net-player button[data-net-play] {min-width:80px}
+.net-player>strong {min-width:100px;text-align:right}
+.net-player button[data-net-play]+span {min-width:110px}
+.net-demand {display:grid;grid-template-columns:175px 205px repeat(3,minmax(300px,1fr));gap:8px 14px;align-items:center}
+.net-demand small {margin-left:8px;color:var(--info-text)}
+.net-demand>span:not(:first-child) {display:grid;grid-template-columns:max-content 112px 74px 88px;align-items:center;white-space:nowrap}
+.net-demand>span:first-child+span {grid-template-columns:max-content 112px}
+.net-demand b,.net-demand em,.net-demand span>span:last-of-type:not(:first-child) {text-align:right}
 .net-demand em {margin-left:4px}
+@container (max-width:1450px) {
+ .net-demand {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (max-width:1040px) {
+ .net-demand {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:700px) {
+ .net-demand {grid-template-columns:1fr}
+}
 .net-study .net-bar.net-layers .net-summary {flex:auto}
 @container (max-width:1340px) {
  .net-rails button {padding-inline:5px}
@@ -173,3 +196,42 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-attachments b {font-family:var(--mono);color:var(--text-primary)}
 .net-attachments button:hover {background:var(--surface-2)}
 .net-attachments button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft)}
+
+/* Workload replay. Keep the comparison beside the trace, even when a fault
+   belongs to a device hidden by the current rail filter. */
+.net-estimate,.net-events>div,.net-fault-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px}
+.net-estimate {min-height:42px;padding:6px 0;color:var(--text-secondary);border-bottom:1px solid var(--border)}
+.net-estimate strong,.net-estimate b {color:var(--text-primary)}
+.net-estimate button {margin-left:auto}
+@container (min-width:1350px) {
+ .net-estimate:has(>strong)>span:nth-child(2) {min-width:220px}
+ .net-estimate:has(>strong)>span:nth-child(3) {min-width:306px}
+ .net-estimate:has(>strong)>strong:nth-child(4) {min-width:88px}
+}
+.net-timeline .net-outage {position:absolute;bottom:-2px;height:4px;min-width:3px;background:var(--error-text);pointer-events:none}
+.net-events {height:72px;overflow:auto;scrollbar-gutter:stable;font-size:13px;border-bottom:1px solid var(--border)}
+.net-events>div {min-height:35px;padding:3px 8px;color:var(--text-secondary);gap:6px 14px}
+.net-events>div[data-active=true] {color:var(--error-text);background:color-mix(in srgb,var(--error-text) 7%,transparent)}
+.net-events button:first-child {border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px;font:inherit}
+.net-events span:first-of-type {flex:1;overflow-wrap:anywhere}
+.net-events .net-events-empty {height:100%;color:var(--text-muted)}
+.net-events button:first-child {min-width:112px;text-align:left}
+.net-events>div>:last-child {min-width:84px;text-align:center}
+.net-fault-actions {gap:4px;justify-content:end;max-width:48%}
+.net-fault-actions .btn {display:grid;place-items:center;padding-inline:6px}
+.net-fault-actions .btn span {grid-area:1/1;color:inherit;font:inherit}
+.net-fault-actions .btn span[aria-hidden] {visibility:hidden}
+.net-fault-actions .btn[aria-pressed=true] {border-color:var(--error-text);color:var(--error-text)}
+.net-inject {margin-top:10px;font-size:13px;color:var(--text-secondary)}
+.net-study:has(.net-estimate) .net-rail-list button {padding-inline:3px}
+.net-study:has(.net-estimate) .net-members {max-height:112px;overflow:auto}
+.net-training-history {margin:14px 0 10px;border-top:1px solid var(--border);padding-top:12px;color:var(--text-secondary);font-size:13px}
+.net-training-history>div:first-child {display:flex;flex-wrap:wrap;gap:6px 20px}
+.net-training-history b,.net-training-history strong {color:var(--text-primary)}
+.net-history-plot {position:relative;margin:8px 0 0 68px;height:52px;background:var(--surface-2)}
+.net-history-plot div {position:absolute;right:calc(100% + 6px);top:-7px;line-height:33px;text-align:right}
+.net-history-plot svg,.net-history-plot input {position:absolute;inset:0;width:100%;height:100%;margin:0}
+.net-history-plot input {opacity:0;cursor:crosshair}
+.net-history-plot:focus-within {outline:2px solid var(--info-text)}
+.net-history-times {display:flex;justify-content:space-between;margin:4px 0 0 68px;color:var(--text-muted)}
+.net-expanded .net-study:has(.net-estimate) .net-ports {max-height:clamp(170px,100vh - 825px,560px)}

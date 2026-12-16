@@ -6,8 +6,7 @@
 .wire-cables {position:absolute;inset:0;fill:none;stroke:var(--text-muted)}
 .wire-trace {stroke:var(--info-text);stroke-width:1.65}
 .wire-lost {stroke:var(--error-text);stroke-dasharray:4 3}
-.wire-route,.wire-flow {stroke:var(--success-text);stroke-width:2.4}
-.wire-flow {stroke-dasharray:8 15}
+.wire-route,.wire-cables .wire-flow {stroke:var(--success-text);stroke-width:2.4}
 .wire-row {position:absolute;left:0;width:100%;display:flex;align-items:center}
 .wire-row>span {font-size:13px;color:var(--text-secondary)}
 .wire-row>span b {display:block;font-size:16px;color:var(--text-primary)}

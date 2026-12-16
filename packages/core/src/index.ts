@@ -41,6 +41,8 @@ export * from './engines/storageScenario.ts';
 // and layout already imports engines, so re-exporting it there would close an engines → layout → engines cycle.
 export * from './engines/powerBudget.ts';
 export * from './engines/networkExperiment.ts';
+export * from './engines/networkFaults.ts';
+export {replayTrainingStep} from './engines/traffic.ts';
 export * from './export/index.ts';
 export * from './docs/index.ts';
 // v2 contract modules (stubs until the streams land)

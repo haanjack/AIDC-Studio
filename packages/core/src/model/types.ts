@@ -1830,6 +1830,8 @@ export interface TrafficReport {
     f: number; windowS: number; nicCommS: number; exposedS: number; sourceType: EvidenceSourceType | 'user'; citation: string; url?: string; measureIt?: boolean;
     /** training-roofline-model: scale-up part of the group's communication time (now exposable) and the total before overlap */
     suCommS?: number; commS?: number; hiddenS?: number;
+    /** Candidate transfer times before selecting the slowest scale-out tier. */
+    tierTimeS?: {leaf:number; spine:number; core:number};
     /** compute-vs-communication balance of this group: f = 0 → critical-path; window saturated → comm-bound; else overlap-limited / hidden */
     state?: 'hidden' | 'overlap-limited' | 'comm-bound' | 'critical-path';
   }>;

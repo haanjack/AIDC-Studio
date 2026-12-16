@@ -190,13 +190,14 @@ export interface ExperimentBundle extends LinkTotals {from: string; to: string; 
 /** Count each physical cable once, including parallel and intra-group links.
  * Link rates are one-way nameplate capacity, independent of the reachability test. */
 export function experimentImpact(graph: ExperimentGraph, membership: Map<string,ExperimentGroup>,
-  failedNode: string, failedLink: string, path: readonly string[]) {
+  failedNode: string, failedLink: string | ReadonlySet<string>, path: readonly string[]) {
   const bundles = new Map<string,ExperimentBundle>();
   const all = totals(), uplinks = totals();
   const offline = new Set<string>(), highlighted = new Set(path);
   for (const link of graph.links) {
     const a = membership.get(link.from)!, b = membership.get(link.to)!;
-    const active = link.id !== failedLink && link.from !== failedNode && link.to !== failedNode;
+    const cut = typeof failedLink === 'string' ? link.id === failedLink : failedLink.has(link.id);
+    const active = !cut && link.from !== failedNode && link.to !== failedNode;
     if (!active) offline.add(link.id);
     addLink(all,link.gbps,active);
     if ((a.role === 'leaf' && b.role === 'spine') || (a.role === 'spine' && b.role === 'leaf'))
@@ -322,13 +323,56 @@ export function railTopology(graph:ExperimentGraph) {
     });
     return {nodes:graph.nodes.filter(n=>included.has(n.id)),links,unresolved:graph.unresolved};
   }
+  const speeds=new Map(graph.links.map(l=>[l.id,l.gbps]));
   function availability(offline:Set<string>) {
     return options.map(([key,r])=>{
       const hosts=new Set<string>();
       for(const [link,host] of r.access)if(!offline.has(link))hosts.add(host);
-      const up=[...r.uplinks].filter(id=>!offline.has(id)).length;
-      return {key,r,hosts:hosts.size,up};
+      const access=totals(), uplink=totals();
+      for(const id of r.access.keys())addLink(access,speeds.get(id)!,!offline.has(id));
+      for(const id of r.uplinks)addLink(uplink,speeds.get(id)!,!offline.has(id));
+      return {key,r,hosts:hosts.size,up:uplink.active,access,uplink};
     });
   }
   return {options,select,availability};
+}
+
+function fraction(t:LinkTotals) {
+  if(t.active===t.count)return 1;
+  if(!t.active)return 0;
+  return t.ratedGbps&&t.activeGbps!==null?t.activeGbps/t.ratedGbps:null;
+}
+
+/** A synchronous step waits on the slowest participating host. Assume traffic
+ * can move across that host's remaining NICs. Use the busiest loss fraction
+ * among surviving leaf uplink groups, and pooled capacity at the shared core.
+ * The workload specifies a rack pool, not a rank-to-host placement. */
+export function workloadBottleneck(graph:ExperimentGraph,scope:ReturnType<typeof workloadLinks>,
+  offline:ReadonlySet<string>,capacity:Record<'leaf'|'spine'|'core',LinkTotals>) {
+  const roles=new Map(graph.nodes.map(n=>[n.id,n.role]));
+  const hosts=new Map<string,LinkTotals>(), leaves=new Map<string,LinkTotals>();
+  const liveLeaves=new Set<string>();
+  for(const l of graph.links) {
+    const tier=scope.links.get(l.id);
+    if(tier!=='leaf'&&tier!=='spine')continue;
+    const [lower,upper]=roles.get(l.to)===tier?[l.from,l.to]:[l.to,l.from];
+    if(roles.get(lower)===tier)continue;
+    const active=!offline.has(l.id);
+    if(tier==='leaf'&&active)liveLeaves.add(upper);
+    const map=tier==='leaf'?hosts:leaves;
+    const t=map.get(lower)??{active:0,count:0,activeGbps:0,ratedGbps:0};
+    addLink(t,l.gbps,active);
+    map.set(lower,t);
+  }
+  function worst(groups:Map<string,LinkTotals>,eligible?:Set<string>) {
+    let min:number|null=1;
+    for(const [id,t] of groups) {
+      if(eligible&&!eligible.has(id))continue;
+      const f=fraction(t);
+      if(f===0)return 0;
+      min=f===null||min===null?null:Math.min(min,f);
+    }
+    return min;
+  }
+  return {leaf:worst(hosts),spine:worst(leaves,liveLeaves),core:fraction(capacity.core)};
 }
