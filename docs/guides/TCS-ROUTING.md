@@ -10,6 +10,12 @@ flowchart LR
   R --> C
 ```
 
+## 랙에서 서버까지
+
+What-if 영상의 MI355X 예제에서는 수랭 랙마다 공급관과 환수관이 한 번씩 분기한다. 랙 위의 검은 부품은 분기 밸브다. 짧은 호스 두 개가 각각의 밸브에서 랙 후면 양쪽의 매니폴드까지 이어진다. 공급 매니폴드는 서버 8대에 냉각수를 나눠 주고, 환수 매니폴드는 각 서버에서 나온 냉각수를 모은다.
+
+이 예제는 범용 랙 모델을 사용한다. [Lenovo의 인로우 매니폴드 구성](https://pubs.lenovo.com/hdc_rackcabinet/options_38u_manifold)에서도 공급과 환수에 별도의 연결 호스를 쓴다. 실제 연결 방식과 규격은 랙과 매니폴드에 따라 달라진다.
+
 ## 자동 배치 규칙
 
 - **정상 순환을 유지한다.** 펌프와 랙을 거치는 순환은 필요하다. 자동 배치에서는 공급관끼리 또는 환수관끼리 두 지점을 여러 경로로 잇는 고리를 제거한다. 별도 격리 밸브와 우회 운전 계획을 갖춘 링형 설비의 적합성은 이 모델의 평가 범위 밖이다.
@@ -39,4 +45,4 @@ Helios 1,008 GPU 예제는 랙 14대에 CDU 4대를 배치하며 기본 운전�
 npm test -- pipe-forest layout-pipes tcs-routing cdu-pipe-connections cdu-rehearsal
 ```
 
-[배관 영상](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/cooling.mp4)에서 공용 헤더와 MI355X 포트 조회 과정을 볼 수 있다. 실제 설치 전에는 현장 장애물, 보수 공간, 관경과 펌프 성능을 별도로 검토해야 한다.
+[배관 영상](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/cooling.mp4)에서 공용 헤더와 MI355X 포트 조회 과정을 볼 수 있다. 실제 설치 전에는 현장 장애물, 보수 공간, 관경과 펌프 성능을 별도로 검토해야 한다.
