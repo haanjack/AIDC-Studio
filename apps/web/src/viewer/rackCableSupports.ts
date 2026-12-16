@@ -4,11 +4,12 @@ import {resolveCatalog,type Project} from '@aidc/core';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
 import {physicalRackCords,RelaxedLead} from './cableGeometry.ts';
 import {equipmentMatrix} from './coords.ts';
+import {rackBundleTies} from './rackBundleTies.ts';
 import {networkServiceBand} from './rackNetworkProfile.ts';
 import {bevelBox,metricSurfaceUV} from './assets/industrialGeometry.ts';
 import {mountingPlate} from './rackMountingHardware.ts';
 
-export const CABLE_SUPPORT_MODEL='sidewall-retention-bands/2';
+export const CABLE_SUPPORT_MODEL='rack-retention-bands/3';
 type Component={kind:'band'|'anchor'|'fastener';center:[number,number,number];size:[number,number,number]};
 export interface CableSupport {
   rackId:string;side:number;face:number;heightM:number;nominalHeightM:number;cages:number;components:Component[];
@@ -151,6 +152,27 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
       const key=JSON.stringify([support.rackId,c.kind]),bucket=buckets.get(key)??{rackId:support.rackId,kind:c.kind,geometries:[]};bucket.geometries.push(g);buckets.set(key,bucket);
     }
   }
+  const catalog=resolveCatalog(project),ties:{rackId:string;count:number}[]=[];
+  const cabinets=new Map<string,PhysicalRackJacket[]>();
+  for(const j of jackets){
+    const members=cabinets.get(j.group.rackId)??[];
+    members.push(j);cabinets.set(j.group.rackId,members);
+  }
+  for(const [rackId,members] of cabinets){
+    const rack=racks.get(rackId);
+    if(!rack)continue;
+    const item=catalog.items.get(rack.catalogId);
+    if(!item||!['network-rack','gpu-rack'].includes(item.category))continue;
+    const matrix=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation);
+    const straps=rackBundleTies(members,matrix,item.dims,item.category==='network-rack');
+    if(straps.length){
+      ties.push({rackId,count:straps.length});
+      const key=JSON.stringify([rackId,'band']);
+      const bucket=buckets.get(key)??{rackId,kind:'band' as const,geometries:[]};
+      bucket.geometries.push(...straps);
+      buckets.set(key,bucket);
+    }
+  }
   for(const bucket of buckets.values()){const geometry=mergeGeometries(bucket.geometries,false);bucket.geometries.forEach(g=>g.dispose());if(geometry)parts.push({rackId:bucket.rackId,kind:bucket.kind,geometry});}
-  return {...plan,parts,record:{schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-sidewall-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around occupied straight network manager stems; conservative cord-hull guard. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
+  return {...plan,parts,record:{ties,schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-rack-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around straight network stems and flexible wraps around gathered front leads and risers. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
 }

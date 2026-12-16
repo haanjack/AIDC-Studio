@@ -13,7 +13,15 @@ export class CableReservations{
   // fallback beyond the exact 48-bit packed coordinate range.
   return s.cells=keys;
  }
- clear(s:Segment){const seen=new Set<Segment>();for(const key of this.keys(s))for(const p of this.bins.get(key)??[]){if(p.owner===s.owner||seen.has(p))continue;seen.add(p);if(s.lo.x>p.hi.x||s.hi.x<p.lo.x||s.lo.y>p.hi.y||s.hi.y<p.lo.y||s.lo.z>p.hi.z||s.hi.z<p.lo.z)continue;if(cableSegmentDistanceSquared(s.a,s.b,p.a,p.b).distanceSquared<(s.r+p.r)**2)return false;}return true;}
+ clear(s:Segment){
+  // A short capsule touches very few bins. Repeating a bounds check on a
+  // shared boundary is cheaper than building a Set for every trial segment.
+  for(const key of this.keys(s))for(const p of this.bins.get(key)??[]){
+   if(s.lo.x>p.hi.x||s.hi.x<p.lo.x||s.lo.y>p.hi.y||s.hi.y<p.lo.y||s.lo.z>p.hi.z||s.hi.z<p.lo.z||p.owner===s.owner)continue;
+   if(cableSegmentDistanceSquared(s.a,s.b,p.a,p.b).distanceSquared<(s.r+p.r)**2)return false;
+  }
+  return true;
+ }
  sample(curves:readonly T.Curve<T.Vector3>[],owner:string,radius:number,check=false){
   const list:Segment[]=[];for(const c of curves){const points=cableCapsulePoints(c);for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],r=radius+.00015,s={owner,a,b,r,lo:a.clone().min(b).addScalar(-r),hi:a.clone().max(b).addScalar(r)};if(check&&!this.clear(s))return null;list.push(s);}}return list;
  }

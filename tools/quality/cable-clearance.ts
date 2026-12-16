@@ -21,6 +21,8 @@ export const CABLE_PLANNER_SOURCES=[
  'apps/web/src/viewer/rackRoofRouting.ts',
  'apps/web/src/viewer/rackDetailModel.ts',
  'apps/web/src/viewer/rackCableSupports.ts',
+ 'apps/web/src/viewer/rackBundleTies.ts',
+ 'apps/web/src/viewer/rackJacketShading.ts',
  'apps/web/src/viewer/cableLaneAssignment.ts',
  'packages/core/src/layout/rackDevices.ts',
  'packages/core/src/engines/rackCableView.ts',

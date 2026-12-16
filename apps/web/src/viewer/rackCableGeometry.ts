@@ -7,6 +7,7 @@ import {collectorPoint,collectorLead} from './cableCollector.ts';
 import {CableObstacles,cablePipeNetwork} from './cableObstacles.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
 import {previewLocalCords,physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from './physicalRackJackets.ts';
+import {rackJacketShading} from './rackJacketShading.ts';
 import {rackCableSupportGeometry} from './rackCableSupports.ts';
 
 type Point = [number,number,number];
@@ -19,6 +20,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const view=rackCableGroups(project,analysis,hallId,{connectionKey,rackIds,detail:true,limit:detail?1024:65536});
  const packingView=detail&&view.groups.length?rackCableGroups(project,analysis,hallId,{rackIds:[...new Set(view.groups.map(g=>g.rackId))],detail:true,limit:65536}):view;
  const jackets=detail||physicalOverview?physicalRackJackets(project,packingView.groups):undefined;
+ const shade=rackJacketShading(jackets?.values()??[]);
  const hall=project.halls.find(h=>h.id===hallId);
  const obstacles=hall?new CableObstacles(hall,project.equipment,cablePipeNetwork(project,hall,analysis)):undefined;
  let collectorCount=0,unroutedCollectors=0;
@@ -88,7 +90,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
       if(lead){for(const curve of lead.curves)path.add(curve);collectorCount++;}
       else if(start.distanceTo(target)>.001)unroutedCollectors++;
      }
-     bucket.tubes.push(cableTubeGeometry(path,jacket.radiusM,cableRadialSegments(!!options.detailed)));
+     bucket.tubes.push(shade(cableTubeGeometry(path,jacket.radiusM,cableRadialSegments(!!options.detailed)),jacket));
     }
    }
   }

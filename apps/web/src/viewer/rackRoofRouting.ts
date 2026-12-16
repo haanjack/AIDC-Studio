@@ -126,9 +126,12 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
    const members=all.filter(j=>Math.sign(local(j.points[3]).x)===side),sourceRows=new Map<string,PhysicalRackJacket[]>(),bands=new Map<string,number>();
    if(!members.length)continue;
    for(const j of members){const p=local(j.points[3]),key=p.y.toFixed(9),row=sourceRows.get(key)??[];row.push(j);sourceRows.set(key,row);}
+   // With a three-column front bank, keep single rear leads out of
+   // the middle column so they clear the central run of collectors.
+   const singleBand=[...sourceRows.values()].some(row=>row.length===3)?2:1;
    for(const row of sourceRows.values()){
     row.sort((a,b)=>Math.abs(local(a.points[3]).x)-Math.abs(local(b.points[3]).x));
-    row.forEach((j,i)=>bands.set(j.key,row.length===1?1:i===0?0:i===row.length-1?2:1));
+    row.forEach((j,i)=>bands.set(j.key,row.length===1?singleBand:i===0?0:i===row.length-1?2:1));
    }
    const counts=[0,1,2].map(b=>members.filter(j=>bands.get(j.key)===b).length),widths:number[]=counts.map(n=>n?1:0);
    if(columns<widths.reduce((sum,w)=>sum+w,0)){for(const j of members){j.roofFits=false;j.roofFailure='anchor-capacity';}continue;}

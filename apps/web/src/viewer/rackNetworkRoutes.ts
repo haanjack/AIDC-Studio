@@ -5,8 +5,8 @@ import {networkServiceBand} from './rackNetworkProfile.ts';
 export type NetworkServiceRole='service-fan'|'side-return'|'manager-transition'|'vertical-manager';
 export interface NetworkServiceRoute {segments:Vec3[][];roles:NetworkServiceRole[];profile:'elliptic-source-grid/1';bandWidthM:number;columns:number}
 type Jacket=PhysicalRackJacket;
-type End={j:Jacket;x:number;d:number;z:number;lane:number;turn:number;rx:number;ry:number;endD:number};
-type Row={u:number;face:number;side:number;desired:number;height:number;radius:number;ends:End[]};
+type End={j:Jacket;x:number;d:number;z:number;lane:number;turn:number;rx:number;ry:number;startD:number;endD:number};
+type Row={compact:boolean;width:number;u:number;face:number;side:number;desired:number;height:number;radius:number;ends:End[]};
 // Nested thick jackets need depth separation through the fan, in addition to
 // the lateral column gap. Endpoint spacing alone did not clear their arcs.
 const COLUMN_GAP_M=.0006,FAN_DEPTH_GAP_M=.00075,k=4/3*Math.tan(Math.PI/8);
@@ -18,42 +18,75 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
   if(!band||all.some(j=>!j.group.deviceEnvelope||!Number.isFinite(j.group.deviceEnvelope.centerZ)||!Number.isFinite(j.group.deviceEnvelope.heightM)||j.group.deviceEnvelope.heightM<=0))continue;
   const a=rack.rotationDeg*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
   const local=(p:Vec3)=>({x:c*(p.x-rack.position.x)+s*(p.y-rack.position.y),d:-s*(p.x-rack.position.x)+c*(p.y-rack.position.y),z:p.z}),world=(p:{x:number;d:number;z:number}):Vec3=>({x:rack.position.x+c*p.x-s*p.d,y:rack.position.y+s*p.x+c*p.d,z:p.z});
-  const {minX,maxX}=band,width=band.widthM,devices=new Map<string,{u:number;centerZ:number;heightM:number;face:number;side:number;members:Jacket[]}>(),rows:Row[]=[];
+  const {minX,maxX}=band,devices=new Map<string,{u:number;centerZ:number;heightM:number;face:number;side:number;members:Jacket[]}>(),rows:Row[]=[];
   for(const j of all){const side=Math.sign(local(j.points[3]).x)||1,face=Math.cos((j.group.rotationDeg-rack.rotationDeg)*Math.PI/180)>=0?1:-1,key=JSON.stringify([j.group.uStart,side,face]),envelope=j.group.deviceEnvelope!,bin=devices.get(key)??{u:j.group.uStart,...envelope,side,face,members:[]};bin.members.push(j);devices.set(key,bin);}
   for(const bin of devices.values()){
    const ordered=[...bin.members].sort((a,b)=>b.points[0].z-a.points[0].z||bin.side*(local(b.points[0]).x-local(a.points[0]).x)),clusters:Jacket[][]=[];
    for(const j of ordered){let cluster=clusters.at(-1);if(!cluster||Math.abs(cluster[0].points[0].z-j.points[0].z)>.004){cluster=[];clusters.push(cluster);}cluster.push(j);}
+   // Shallow switches need the entire service width. Keep their leads
+   // within the face height, including when two adjacent rows are populated.
+   const compact=bin.heightM<.070;
+   const width=compact?band.widthM:band.widthM-Math.min(.005,band.widthM*.15);
    const deviceRows:Row[]=[];
    for(const cluster of clusters){let row:Row|undefined,used=0;
     for(const j of cluster.sort((a,b)=>bin.side*(local(b.points[0]).x-local(a.points[0]).x))){const p=local(j.points[0]),diameter=2*j.radiusM,gap=row?.ends.length?COLUMN_GAP_M:0;
-     if(!row||used+gap+diameter>width){row={u:bin.u,face:bin.face,side:bin.side,desired:cluster.reduce((sum,j)=>sum+j.points[0].z,0)/cluster.length,height:0,radius:0,ends:[]};deviceRows.push(row);used=0;}
-     const lane=minX+used+(row.ends.length?COLUMN_GAP_M:0)+j.radiusM,turn=Math.max(.014,5.6*j.radiusM);row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;
+     if(!row||used+gap+diameter>width){row={compact,width,u:bin.u,face:bin.face,side:bin.side,desired:cluster.reduce((sum,j)=>sum+j.points[0].z,0)/cluster.length,height:0,radius:0,ends:[]};deviceRows.push(row);used=0;}
+     const lane=minX+used+(row.ends.length?COLUMN_GAP_M:0)+j.radiusM;
+     // Nest the returns around a common centre, with extra room for 1U
+     // patch panels that fill the outer columns beside the front post.
+     const turn=Math.max(compact ? .021 : .018,5.6*j.radiusM)+lane-minX;
+     row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,startD:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;
     }
    }
    const diameters=deviceRows.map(row=>2*row.radius),maxRadius=Math.max(...deviceRows.map(row=>row.radius)),bounds={min:bin.centerZ-bin.heightM/2+maxRadius+.001,max:bin.centerZ+bin.heightM/2-maxRadius-.001};
    let heights:number[],heightFits=true;try{heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075,bounds);}catch{heightFits=false;heights=serviceShelfHeights(deviceRows.map(r=>r.desired),diameters,.00075);}
+   // Clear the protruding uplink boots before sweeping the shorter
+   // plugs sideways. Keep the turn behind the front corner post.
+   const leadPlane=compact?Math.min(item.dims.d/2-.11,Math.max(...deviceRows.flatMap(row=>row.ends.map(e=>e.d)))+.025):0;
    for(const[i,row]of deviceRows.entries()){row.height=heights[i];let previous:End|undefined;
-    for(const e of row.ends){const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z))),startD=e.d+axial,lower=e.rx>0?1.03*Math.sqrt(rmin*e.rx):Math.max(.02,1.03*Math.sqrt(rmin*.005)),prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+Math.max(FAN_DEPTH_GAP_M,previous.j.radiusM-.0025,e.j.radiusM-.0025)+Math.max(0,e.turn-previous.turn):0;e.endD=Math.max(startD+lower,prior);e.ry=e.endD-startD;
+    for(const e of row.ends){
+     const rmin=5.2*e.j.radiusM,axial=Math.max(.015,1.05*Math.sqrt(6*rmin*Math.abs(row.height-e.z)));
+     e.startD=Math.max(e.d+axial,leadPlane,compact&&previous?previous.startD:0);
+     const lower=e.rx>0?(e.rx<.05?1.20:1.05)*Math.sqrt(rmin*e.rx):Math.max(.02,1.03*Math.sqrt(rmin*.005));
+     const prior=previous?previous.endD+previous.j.radiusM+e.j.radiusM+Math.max(FAN_DEPTH_GAP_M,previous.j.radiusM-.0025,e.j.radiusM-.0025):0;
+     e.endD=Math.max(e.startD+lower,prior);
+     e.ry=e.endD-e.startD;
      e.j.serviceFits=heightFits&&e.rx>0&&e.ry<=e.rx*e.rx/rmin/1.03&&e.endD+e.j.radiusM<item.dims.d/2-.002&&e.lane+e.j.radiusM<=maxX+1e-9;e.j.managerFits&&=width>=2*e.j.radiusM;previous=e;
     }rows.push(row);
    }
   }
   for(const side of [-1,1])for(const face of [-1,1]){
-   const active=rows.filter(r=>r.side===side&&r.face===face).sort((a,b)=>b.height-a.height||b.u-a.u),upper=Math.min(item.dims.d/2-.16,...active.flatMap(row=>row.ends.map(e=>e.endD-e.turn-.035-.008)));
+   const active=rows.filter(r=>r.side===side&&r.face===face).sort((a,b)=>b.height-a.height||b.u-a.u),upper=item.dims.d/2-.1605;
    if(!active.length)continue;
-   // Share the side channel between the two faces only if both are populated.
-   // A dense single-face switch bank can use the open rear part of the same
-   // gutter. Centre the rows there, retaining the front/rear turning clearance.
+   // Pack consecutive ports as one bank. A partial row can use free
+   // columns beside the row above it. Never turn through an occupied stem.
    const shared=rows.some(row=>row.side===side&&row.face!==face);
-   const span=active.reduce((sum,row)=>sum+2*row.radius+.00075,-.00075);
-   const center=!shared&&span>upper-.025;
-   const lower=center?-.5*item.dims.d+.16:.025;
-   let targetD=center?Math.min(upper,span/2-active[0].radius):upper,previousRadius=0;
-   for(const row of active){if(previousRadius)targetD-=previousRadius+row.radius+.00075;previousRadius=row.radius;
-    for(const e of row.ends){const {j}=e,segments:Vec3[][]=[],roles:NetworkServiceRole[]=[],point=(x:number,d:number,z:number)=>world({x:x*side,d:d*face,z}),add=(p:number[][],role:NetworkServiceRole)=>{segments.push(p.map(([x,d,z])=>point(x,d,z)));roles.push(role);},axial=Math.max(.015,1.05*Math.sqrt(6*5.2*j.radiusM*Math.abs(row.height-e.z))),startD=e.d+axial,preX=e.lane-e.turn,z=row.height,r=.035;
-     add([[e.x,e.d,e.z],[e.x,e.d+axial/3,e.z],[e.x,startD-axial/3,z],[e.x,startD,z]],'service-fan');
+   const lower=shared ? .025 : -item.dims.d/2+.16;
+   const placed:{lo:number;hi:number;back:number}[]=[];
+   for(const row of active){
+    const {width}=row;
+    const last=row.ends.at(-1)!;
+    const rowWidth=last.lane+last.j.radiusM-minX;
+    const starts=new Set([minX,...placed.map(p=>p.hi+COLUMN_GAP_M)]);
+    const maxEntry=Math.min(...row.ends.map(e=>e.endD-e.turn-.037));
+    let offset=0,front=-Infinity;
+    for(const lo of starts){
+     if(lo+rowWidth>minX+width+1e-9)continue;
+     let limit=Math.min(upper-row.radius,maxEntry-(lo-minX));
+     for(const p of placed){
+      if(lo+rowWidth+COLUMN_GAP_M<=p.lo+1e-9||lo>=p.hi+COLUMN_GAP_M-1e-9)continue;
+      limit=Math.min(limit,p.back-.00075-row.radius);
+     }
+     if(limit>front+1e-9){front=limit;offset=lo-minX;}
+    }
+    const targetD=Number.isFinite(front)?front:lower;
+    placed.push({lo:minX+offset,hi:minX+offset+rowWidth,back:targetD-row.radius});
+    for(const e of row.ends){
+     e.lane+=offset;e.turn+=offset;
+     const {j}=e,segments:Vec3[][]=[],roles:NetworkServiceRole[]=[],point=(x:number,d:number,z:number)=>world({x:x*side,d:d*face,z}),add=(p:number[][],role:NetworkServiceRole)=>{segments.push(p.map(([x,d,z])=>point(x,d,z)));roles.push(role);},startD=e.startD,axial=startD-e.d,preX=e.lane-e.turn,z=row.height-(row.compact?0:.009),r=.035;
+     add([[e.x,e.d,e.z],[e.x,e.d+axial/3,e.z],[e.x,startD-axial/3,row.height],[e.x,startD,row.height]],'service-fan');
      const safeRx=Math.max(0,e.rx);
-     add([[e.x,startD,z],[e.x,startD+k*e.ry,z],[preX-k*safeRx,e.endD,z],[preX,e.endD,z]],'service-fan');
+     add([[e.x,startD,row.height],[e.x,startD+k*e.ry,row.height],[preX-k*safeRx,e.endD,z],[preX,e.endD,z]],'service-fan');
      add([[preX,e.endD,z],[preX+k*e.turn,e.endD,z],[e.lane,e.endD-e.turn+k*e.turn,z],[e.lane,e.endD-e.turn,z]],'side-return');
      add([[e.lane,e.endD-e.turn,z],[e.lane,targetD+r,z]],'side-return');
      add([[e.lane,targetD+r,z],[e.lane,targetD+r-k*r,z],[e.lane,targetD,z+r-k*r],[e.lane,targetD,z+r]],'manager-transition');

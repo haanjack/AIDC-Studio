@@ -35,7 +35,8 @@ function candidates(pair:Pair,item:CatalogItem,space:CableReservations){
  const add=(curves:Cubic[])=>{
   probes++;const shape=curves.length>1?curves.slice(0,-1).map(c=>{const tangent=c.v3.clone().sub(c.v2).normalize();return[...c.v3.toArray().map(v=>Math.round(v/.008)),...tangent.toArray().map(v=>Math.round(v/.25))].join(',');}).join('|'):undefined;
   if(shape&&shapes.has(shape)||!inside(curves))return;
-  const samples=space.sample(curves,pair.id,radius,true);if(!samples||!bendFits(curves,radius))return;
+  if(!bendFits(curves,radius))return;
+  const samples=space.sample(curves,pair.id,radius,true);if(!samples)return;
   const path=new T.CurvePath<T.Vector3>();curves.forEach(c=>path.add(c));const points=path.getPoints(12);
   if(out.some(c=>c.points.every((p,i)=>p.distanceTo(points[i])<.003)))return;
   out.push({curves,samples,points,length:path.getLength()});if(shape)shapes.add(shape);
@@ -71,11 +72,11 @@ function candidates(pair:Pair,item:CatalogItem,space:CableReservations){
    const curve=new T.CubicBezierCurve3(start,start.clone().addScaledVector(first,ha),end.clone().addScaledVector(last,-hb),end);
    if(!inside([curve]))continue;const projection=[curve.v0,curve.v1,curve.v2,curve.v3].map(p=>p.dot(axis));
    if(projection.some((p,i)=>i>0&&p<projection[i-1]-1e-8))continue;
-   if(space.sample([curve],pair.id,radius,true)&&bendFits([curve],radius))return curve;
+   if(bendFits([curve],radius)&&space.sample([curve],pair.id,radius,true))return curve;
   }
  };
  const initial=out.length,heights=Math.abs(delta.y)>.2?[.75,.5,.25]:[.5,.25,.75];
- escaped:for(const tz of heights)for(const tx of [.5,0,1,.25,.75])for(const depth of [.1,.13,.07,.15])for(const tilt of [0,.5,1,2]){
+ escaped:for(const tilt of [1,0,.5,2])for(const tz of heights)for(const tx of [.5,.25,.75,0,1])for(const depth of [.1,.13,.07,.15]){
   if(probes>120000)break escaped;
   const mid=p.clone().lerp(q,tx).addScaledVector(n,depth);mid.y=p.y+(q.y-p.y)*tz;
   if(!space.sample([new T.LineCurve3(mid,mid)],pair.id,radius,true))continue;
@@ -84,23 +85,53 @@ function candidates(pair:Pair,item:CatalogItem,space:CableReservations){
   for(const e of escapeA){const c=half(e,mid,tangent,n,false);if(c){left.push([e.curve,c]);if(left.length>=3)break;}}
   if(!left.length)continue;
   for(const e of escapeB){const c=half(e,mid,tangent,nq,true);if(c){right.push([c,new T.CubicBezierCurve3(e.curve.v3,e.curve.v2,e.curve.v1,e.curve.v0)]);if(right.length>=3)break;}}
-  for(const a of left)for(const b of right)add([...a,...b]);
-  if(out.length>=initial+32)break escaped;
+  // Each midpoint and tangent gets one feasible pair of escapes. Sampling
+  // many near-identical elbows can exhaust the budget on a single path.
+  const count=out.length;
+  spread:for(const a of left)for(const b of right){add([...a,...b]);if(out.length>count)break spread;}
+  if(out.length>=initial+64)break escaped;
  }
  // A compact two-part elbow can fit where separate axial escapes cannot.
  if(!out.length)compact();
  return{candidates:out.sort((a,b)=>a.length-b.length),probes};
 }
 
-function select(plans:Plan[],fixed:CableReservations){
- const space=fixed.fork(),assigned=new Map<string,Candidate>();let branches=0;
- const visit=(remaining:Plan[]):boolean=>{
-  if(!remaining.length)return true;if(++branches>1000)return false;
-  let chosen:Plan|undefined,available:Candidate[]|undefined;
-  for(const plan of remaining){const viable=plan.candidates.filter(c=>space.clearList(c.samples));if(!viable.length)return false;if(!available||viable.length<available.length){chosen=plan;available=viable;}}
-  for(const c of available!){space.add(c.samples);assigned.set(chosen!.id,c);if(visit(remaining.filter(p=>p!==chosen)))return true;assigned.delete(chosen!.id);space.remove(c.samples);}
+// Each candidate already clears the fixed jackets. Check each pair of
+// candidates at most once and discard choices that leave a neighbour
+// with no exit before branching on a dense patch panel.
+function select(plans:Plan[]){
+ const assigned=new Map<string,Candidate>(),compatibility=new Map<Candidate,Map<Candidate,boolean>>();
+ let branches=0;
+ function clears(a:Candidate,b:Candidate){
+  const hit=compatibility.get(a)?.get(b)??compatibility.get(b)?.get(a);
+  if(hit!==undefined)return hit;
+  const space=new CableReservations();
+  space.add(a.samples);
+  const clear=space.clearList(b.samples),row=compatibility.get(a)??new Map<Candidate,boolean>();
+  row.set(b,clear);compatibility.set(a,row);
+  return clear;
+ }
+ function visit(remaining:Plan[]):boolean{
+  if(!remaining.length)return true;
+  if(++branches>1000)return false;
+  let changed=true;
+  while(changed){
+   changed=false;
+   for(const plan of remaining){
+    const before=plan.candidates;
+    plan.candidates=before.filter(a=>remaining.every(other=>other===plan||other.candidates.some(b=>clears(a,b))));
+    if(!plan.candidates.length)return false;
+    changed ||= plan.candidates.length<before.length;
+   }
+  }
+  const [next,...rest]=remaining.sort((a,b)=>a.candidates.length-b.candidates.length);
+  for(const choice of next.candidates){
+   assigned.set(next.id,choice);
+   if(visit(rest.map(p=>({...p,candidates:p.candidates.filter(b=>clears(choice,b))}))))return true;
+   assigned.delete(next.id);
+  }
   return false;
- };
+ }
  return{complete:visit(plans),assigned,branches};
 }
 
@@ -121,7 +152,7 @@ export function packNetworkLocalCords(project:Project,jackets:Iterable<PhysicalR
   if(!result){
    const fixed=new CableReservations(),ids=new Set(pairs.map(p=>p.id));
    for(const cord of physicalRackCords(all).values())if(cord.representative.localCord&&ids.has(cord.representative.localCord.id))for(const j of cord.ends){const start=v(j.points[0]),axis=v(j.points[1]).sub(start).normalize();fixed.add(fixed.sample([new T.LineCurve3(start,start.clone().addScaledVector(axis,.007))],j.localCord!.id,j.radiusM)!);}else fixed.add(fixed.sample(flatten(cord.path),cord.key,cord.representative.radiusM)!);
-   let probes=0;const plans:Plan[]=pairs.map(p=>{const built=candidates(p,item,fixed);probes+=built.probes;return{...p,candidates:built.candidates};}),selected=select(plans,fixed),records:Record[]=[];
+   let probes=0;const plans:Plan[]=pairs.map(p=>{const built=candidates(p,item,fixed);probes+=built.probes;return{...p,candidates:built.candidates};}),selected=select(plans),records:Record[]=[];
    if(selected.complete)for(const p of pairs)records.push({id:p.id,a:p.a.key,b:p.b.key,segments:selected.assigned.get(p.id)!.curves.map(c=>[c.v0,c.v1,c.v2,c.v3].map(plain))});
    result={records,complete:selected.complete,branches:selected.branches,probes};cache.set(key,result);if(cache.size>24)cache.delete(cache.keys().next().value!);
   }else{cache.delete(key);cache.set(key,result);}

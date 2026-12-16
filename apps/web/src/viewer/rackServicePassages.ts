@@ -17,6 +17,39 @@ export function serviceShelfHeights(desired:readonly number[],diameters:readonly
  }return heights;
 }
 
+const frontInset=.16,bankPitch=.0049,bankLevels=5,strapGap=.0045;
+export function frontStrapGroup(depth:number,cabinetDepth:number){
+ return Math.floor((cabinetDepth/2-frontInset-depth)/(bankPitch*bankLevels+strapGap));
+}
+
+// Feed the two scale-out columns and the auxiliary column independently.
+// All three turn inboard of the risers. Reserve a small strap gap between
+// banks instead of lining the whole wall with a single row of jackets.
+function frontBanks(leads:PhysicalRackJacket[],halfWidth:number,front:number){
+ const layout=new Map<PhysicalRackJacket,{inner:number;outer:number;depth:number}>();
+ if(!leads.length||leads.some(j=>j.radiusM>.00225)||halfWidth<.299)return layout;
+ let rank=0;
+ for(let start=0;start<leads.length;){
+  // Start a new bank at each tray. Members of an outer column must never
+  // return through the upward bend of an earlier tray on an inner column.
+  let end=start+1;
+  while(end<leads.length&&leads[end].group.uStart===leads[start].group.uStart)end++;
+  const tray=leads.slice(start,end);
+  const data=tray.filter(j=>j.group.fabricKey==='scale-out');
+  const paired=data.length%2===0&&data.every((j,i)=>j===tray[i])&&tray.length-data.length<=data.length/2;
+  for(const [i,j] of tray.entries()){
+   const aux=paired&&i>=data.length;
+   const col=paired?(aux?2:i%2):i%3;
+   const level=rank+(paired?(aux?i-data.length:Math.floor(i/2)):Math.floor(i/3));
+   const depth=front-.0025-level*bankPitch-Math.floor(level/bankLevels)*strapGap;
+   layout.set(j,{inner:halfWidth-.0422+col*bankPitch,outer:halfWidth-.0268+col*bankPitch,depth});
+  }
+  rank+=paired?data.length/2:Math.ceil(tray.length/3);
+  start=end;
+ }
+ return layout;
+}
+
 /** Reserve an inner passage for incoming leads and a distinct outer vertical
  * manager. Higher shelves turn nearer their source face. No project, socket or
  * logical connection is moved; insufficient service/depth room is reported. */
@@ -63,22 +96,25 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
   // low host row must not raise every higher fan and erase its service drop.
   const heights=gpu&&heightFits?serviceShelfHeights(desired,diameters,shelfGap,{min:lower,max:upper}):unbounded;
   const shift=!gpu&&heightFits?Math.max(lower-heights.at(-1)!,Math.min(0,upper-heights[0])):0;
-  let cursor=item.dims.d/2-.16;
+  let cursor=item.dims.d/2-frontInset;
+  const banks=frontBanks(gpu&&bin.face>0?ordered:[],item.dims.w/2,cursor);
   let pairedDepth:number|undefined;
   for(const [i,row]of rows.entries()){
    const next=rows[i+1];
-   const pair=gpu&&bin.face>0&&pairedDepth===undefined&&next&&
-    row.members[0].j.group.fabricKey==='scale-out'&&next.members[0].j.group.fabricKey==='scale-out'&&
+   const pair=!banks.size&&gpu&&bin.face>0&&pairedDepth===undefined&&next&&
+    row.members[0].j.group.fabricKey===next.members[0].j.group.fabricKey&&
+    row.members[0].j.group.uStart===next.members[0].j.group.uStart&&
     row.diameter+next.diameter+laneGap<=.0145;
    const laneDiameter=pair?Math.max(row.diameter,next.diameter):row.diameter;
-   const depth=pairedDepth??((cursor-laneDiameter/2)*bin.face),height=heights[i]+shift;
-   // Two neighbouring scale-out shelves can share one depth slot. Keep the
+   const slot=banks.get(row.members[0].j);
+   const depth=slot?.depth??pairedDepth??((cursor-laneDiameter/2)*bin.face),height=heights[i]+shift;
+   // Two adjacent ports from the same device can share one depth slot. Keep the
    // higher lead on the inside so the lower lead can sweep out underneath it.
    const offset=pairedDepth!==undefined?(rows[i-1].diameter+laneGap)/2:pair?-(next.diameter+laneGap)/2:0;
    const approachOffset=pairedDepth!==undefined?offset+(row.diameter+laneGap)/2:0;
    let innerCursor=item.dims.w/2-.045+.0007;
    for(const {j,x}of row.members){
-    const inner=(innerCursor+j.radiusM+approachOffset)*bin.side,outer=(item.dims.w/2-.022+x-row.width/2+offset)*bin.side,r=.045,rise=.08;
+    const inner=(slot?.inner??(innerCursor+j.radiusM+approachOffset))*bin.side,outer=(slot?.outer??(item.dims.w/2-(gpu&&bin.face>0?.026:.022)+x-row.width/2+offset))*bin.side,r=.045,rise=.08;
     innerCursor+=2*j.radiusM+.00035;
     const source=local(j.points[1]),outsideDepth=Math.max(source.d*bin.face,depth*bin.face+r+.04)*bin.face;
     j.serviceFits=heightFits&&Math.abs(inner)+j.radiusM<item.dims.w/2-.03&&Math.abs(outsideDepth)+j.radiusM<item.dims.d/2-.001;
@@ -93,10 +129,11 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
      j.serviceFits&&=room>0;
     }
    }
-   if(pairedDepth===undefined)cursor-=laneDiameter+laneGap;
+   if(slot)cursor=Math.min(cursor,slot.depth-.0025);
+   else if(pairedDepth===undefined)cursor-=laneDiameter+laneGap;
    pairedDepth=pair?depth:undefined;
   }
-  const key=JSON.stringify([rack.id,bin.side]),used=item.dims.d/2-.16-cursor,prior=occupiedDepth.get(key)??{used:0,jackets:[]},all=[...prior.jackets,...bin.jackets];
+  const key=JSON.stringify([rack.id,bin.side]),used=item.dims.d/2-frontInset-cursor,prior=occupiedDepth.get(key)??{used:0,jackets:[]},all=[...prior.jackets,...bin.jackets];
   if(used+prior.used>item.dims.d-.32)for(const j of all)j.managerFits=false;
   occupiedDepth.set(key,{used:prior.used+used,jackets:all});
  }

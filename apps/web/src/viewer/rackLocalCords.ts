@@ -115,7 +115,9 @@ function managementCurves(rack:EquipmentInstance,a:PhysicalRackJacket,b:Physical
  const lift=Math.abs(trunk-p.x)<.043?.043:0;
  const cross=q.y-(side>0?.036:0);
  // Pass under the outboard uplink cages before rising to the access ports.
- const dogleg=side>0&&trunk-q.x>.16;
+ // On a single management switch there is no lower uplink row to bypass.
+ const pairedAccess=[a,b].some(j=>/:oob[01]$/.test(j.group.port??''));
+ const dogleg=pairedAccess&&side>0&&trunk-q.x>.16;
  const rise=trunk-.121,approach=dogleg?cross-.065:cross,turn=approach-.041;
 
  if(turn-.10<=p.y+lift)return [];

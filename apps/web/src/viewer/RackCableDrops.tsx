@@ -39,7 +39,13 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
   return {geometry:cableTubeGeometry(connected.path,connected.radiusM,cableRadialSegments(detailed)),material};
  },[connected,detailed,purposeColors]);
  useEffect(()=>()=>{connectedMesh?.geometry.dispose();connectedMesh?.material.dispose();},[connectedMesh]);
- const materials=useMemo(()=>new Map([...new Set(data.buckets.map(bucket=>purposeColors?.[bucket.kind].color??bucket.color))].map(color=>[color,cableJacketMaterial(color)])),[data,purposeColors]);
+ const materials=useMemo(()=>new Map([...new Set(data.buckets.map(bucket=>purposeColors?.[bucket.kind].color??bucket.color))].map(color=>{
+  const finish=cableJacketMaterial(color);
+  // Preserve the role hue but use a darker polymer under the inspection lights.
+  // The individually selected lead keeps the full tracing colour.
+  if(!highlightedRole){finish.color.multiplyScalar(.33);finish.vertexColors=true;}
+  return [color,finish] as const;
+ })),[data,purposeColors,highlightedRole]);
  useEffect(()=>()=>{for(const material of materials.values())material.dispose();},[materials]);
  const hardwareMaterials=useMemo(()=>Object.fromEntries(Object.entries(PORT_HARDWARE_COLORS).map(([kind,color])=>[kind,portHardwareMaterial(kind as PortHardwareKind,color)])),[]);
  const supportMaterials=useMemo(()=>({band:industrialMaterial('powder','#263238',0),anchor:industrialMaterial('powder','#3b474e',.15),fastener:industrialMaterial('brushed','#8c989f',.75)}),[]);
