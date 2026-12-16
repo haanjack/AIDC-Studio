@@ -1,56 +1,34 @@
 # AIDC Studio
 
-**Open-source software for designing and validating AI data centres.** Plan compute and storage racks, connect their network, power and cooling systems, and estimate how the design will handle a workload. AIDC Studio runs in a browser or as an Electron desktop app.
+**Plan an AI data centre and test how it will run.** Place racks, connect power, cooling and networks, then run a workload against the design. AIDC Studio is open source and runs in a browser or as a desktop app.
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![Close-up of AMD Helios racks and network cabling in AIDC Studio’s 3D view](docs/images/hero-helios-racks.jpg)](docs/images/hero-helios-racks.jpg)
+[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4)
 
-**Full walkthrough (2:11).** Follow one design from the Home screen through layout, network, workload, simulations and the cost reports.
+**[▶ Watch the tour · 1:56](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4)** · [Download MP4](https://raw.githubusercontent.com/haanjack/AIDC-Studio/main/docs/media/studio-tour.mp4)
 
-https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
+Start with one AMD Helios rack, build out a scalable unit (SU) and walk the finished aisle. At [**0:58**](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4#t=58) the tour switches to a separate AMD Instinct MI355X study. Follow a workload through the cooling, power and network models, then compare 512 and 1,024 GPUs and rehearse a CDU outage.
 
-**Watch by topic** — a short pass over one part of the app.
+## Explore by task
 
-Workload simulation: job settings, the training estimate, inference targets, P/D placement and storage scenarios.
+Pick a preview to play the full clip. The videos are silent and use short English chapter titles.
 
-https://github.com/user-attachments/assets/3817edb6-61ed-408b-b043-74df823080d6
-
-Airflow: solve the hall, 20,000 tracers, the cold aisle, vertical and horizontal cuts, inlet temperatures.
-
-https://github.com/user-attachments/assets/c2c9cd9e-42d9-4504-8fce-c242ca7ee524
-
-Coolant path and a CDU failure: pipes by temperature, flow and pressure, a rack close-up, a stopped CDU and the outage rehearsal.
-
-https://github.com/user-attachments/assets/75efb7e9-2187-411a-9ba4-a47a1f475b61
-
-What-if: size the cluster for a target duration, five thermal cases on one camera, two designs side by side.
-
-https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
-
-## What you can do
-
-| Task | What to check |
+| Design question | Demo |
 | --- | --- |
-| **Plan the cluster and site** | Build repeatable scalable units (SUs) from compute, CPU and storage racks, network equipment and cooling. Mix SU types in a hall and connect them to the equipment rooms and outdoor plant that serve it. |
-| **Review the layout and network** | Preview rack rows and aisles before applying the layout. Inspect equipment and clearance in 2D and 3D. Check network rails and planes, cable routes and reach, and IPv4/IPv6 address plans. |
-| **Size inference, training and storage** | Compare estimated inference throughput and latency with targets, review suggested prefill and decode server counts, and estimate training time. Simulate checkpoint traffic and KV cache offload to see where storage or network capacity limits the design. |
-| **Study cooling and rehearse operations** | Use a workload schedule to calculate hourly power demand and heat balance. Inspect airflow and coolant flow in 3D. Simulate a cooling distribution unit (CDU) shutdown and compare available GPUs and job wait times through recovery. |
-| **Prepare project deliverables** | Search equipment and cables in the catalogue and find downloads in the documents workspace. Export BOMs, rack schedules, drawings, cable CSVs and 3D models from the same design. |
+| **What fits in this hall?**<br><br>Configure GPU, CPU and storage racks, switches and cooling as a repeatable SU. Set out the hall and support rooms, check the floor plan, then inspect the installed rows in 3D. | [![Building a Helios rack row and routing overhead services](docs/media/planning.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/planning.mp4)<br>[▶ SU and site planning · 0:54](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/planning.mp4) |
+| **Where does this port lead?**<br><br>Pick a server port to see the connector, speed, cable length and switch endpoint. Trace the physical route and check the workload’s bandwidth demand. | [![Inspecting a connected GPU server port and its optical cable](docs/media/network.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/network.mp4)<br>[▶ Ports, cables and traffic · 0:28](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/network.mp4) |
+| **How much power does the workload need?**<br><br>See why the model misses its latency targets even when it serves the requested traffic. Replay the IT power trace and explore a separate hourly facility study, including cooling demand. | [![Simulated IT power, electrical paths and hourly demand](docs/media/workload-power.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/workload-power.mp4)<br>[▶ Workloads and power · 0:36](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/workload-power.mp4) |
+| **Does coolant reach every rack?**<br><br>Inspect the Helios headers, then select a cooling distribution unit (CDU) port in the MI355X study. Read its direction, pipe and calculated flow, review rack temperatures and follow the air through the hall. [Routing checks](docs/guides/TCS-ROUTING.md) | [![Shared headers, calculated coolant flow and air temperature](docs/media/cooling.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/cooling.mp4)<br>[▶ Liquid cooling and airflow · 0:56](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/cooling.mp4) |
+| **What changes if capacity doubles or a CDU stops?**<br><br>Compare two MI355X layouts under common conditions. In an outage rehearsal, follow available GPUs, rack return temperature and the job queue as cooling recovers. | [![Comparing designs and replaying a CDU outage](docs/media/what-if.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/what-if.mp4)<br>[▶ What-if studies · 0:40](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/what-if.mp4) |
 
-Compare options with the simulated results and check the chosen design against project-specific engineering requirements before construction or procurement. [Storage scenarios](docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios) · [CDU rehearsal](docs/guides/USER-MANUAL.md#rehearse-a-cdu-outage)
-
-| Air temperature (0.2 m CFD-lite grid) | Liquid cooling hydraulics |
-| --- | --- |
-| [![Air temperature slice showing the warmer aisle between two rack rows](docs/images/product-cfd.jpg)](docs/images/product-cfd.jpg) | [![Rack and CDU piping coloured by calculated coolant flow rate](docs/images/product-liquid-hydraulics.jpg)](docs/images/product-liquid-hydraulics.jpg) |
+The figures are model estimates for planning. Verify the selected design against site and equipment requirements before procurement or installation. [Download the videos](docs/media/) · [Storage scenarios](docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios) · [CDU rehearsal](docs/guides/USER-MANUAL.md#rehearse-a-cdu-outage)
 
 ## Try a reference project
 
-Open **Tutorial** on Home to work through a two-rack GPU cluster. Choose **Example project** to try other layouts and scales, including AMD Instinct and Helios, NVIDIA DGX and NVL72, a Rubin–Groq hall, and Tenstorrent Blackhole. The reference guide lists the vendor specifications and planning assumptions for each sample. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md)
+Choose **Tutorial** on Home to build a two-rack GPU cluster. **Example project** includes AMD Instinct and Helios, NVIDIA DGX and NVL72, Rubin–Groq and Tenstorrent Blackhole configurations. [Cluster references](docs/guides/CLUSTER-REFERENCES.ko.md) list the source specifications and planning assumptions.
 
-The line-up passes six reference racks in one hall: the Instinct MI355X in liquid cooling (eight servers per rack) and in air cooling, the Helios MI455X rackscale, DGX B300, GB300 NVL72 and Vera Rubin NVL72.
-
-https://github.com/user-attachments/assets/1a36b7ea-3bfd-4846-8cde-e5af8598a95a
+Export bills of materials, cable schedules, drawings and 3D models from the same project in **Documents**.
 
 ## What's new
 

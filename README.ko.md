@@ -1,56 +1,34 @@
 # AIDC Studio
 
-**AI 데이터센터를 설계하고 검증하는 오픈소스 도구입니다.** 컴퓨트·스토리지 랙을 배치하고 네트워크와 전력·냉각 설비를 연결합니다. 계획한 설비에서 워크로드를 돌릴 때 필요한 용량과 예상 성능을 비교할 수 있습니다. 웹 브라우저와 Electron 데스크톱 앱에서 실행합니다.
+**AI 데이터센터를 설계하고 워크로드를 돌려 예상 성능을 확인하는 오픈소스 도구입니다.** 랙을 배치하고 전력·냉각 설비와 네트워크를 연결해 용량과 병목을 점검합니다. 웹 브라우저와 데스크톱 앱에서 사용할 수 있습니다.
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![AIDC Studio 3D 뷰어에서 가까이 본 AMD Helios 랙과 네트워크 케이블](docs/images/hero-helios-racks.jpg)](docs/images/hero-helios-racks.jpg)
+[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall.jpg)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4)
 
-**전체 사용법 (2분 11초).** 홈 화면부터 배치, 네트워크, 워크로드, 시뮬레이션, 비용 보고서까지 한 설계를 따라갑니다.
+**[▶ 전체 영상 보기 · 1분 56초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4)** · [MP4 다운로드](https://raw.githubusercontent.com/haanjack/AIDC-Studio/main/docs/media/studio-tour.mp4)
 
-https://github.com/user-attachments/assets/f5ce322b-1185-4204-97d4-7598341cb106
+AMD Helios 랙 한 대에서 확장 단위(SU)와 설비까지 설치하고, 완성된 홀의 통로를 따라 들어갑니다. [**58초부터**](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/studio-tour.mp4#t=58) 별도의 AMD Instinct MI355X 설계로 넘어갑니다. 워크로드와 열·전력·네트워크를 분석하고 GPU 512개와 1,024개 구성을 비교한 뒤 CDU 정지와 복구를 모의합니다.
 
-**주제별 데모** — 앱의 한 부분씩 짧게 훑어 보는 영상입니다.
+## 기능별 데모
 
-워크로드 시뮬레이션: 작업 설정, 학습 추정, 추론 목표 대비 성능, P/D 배치와 스토리지 시나리오.
+미리보기를 누르면 해당 영상이 열립니다. 영상은 무음이며 장면이 바뀔 때 짧은 영문 제목이 표시됩니다.
 
-https://github.com/user-attachments/assets/3817edb6-61ed-408b-b043-74df823080d6
-
-기류 시뮬레이션: 홀 계산, 20,000 추적자, 콜드 통로, 수직·수평 단면, 입구 온도.
-
-https://github.com/user-attachments/assets/c2c9cd9e-42d9-4504-8fce-c242ca7ee524
-
-냉각수 경로와 CDU 정지: 온도·유량·압력으로 본 배관, 랙 클로즈업과 CDU 한 대 정지 리허설.
-
-https://github.com/user-attachments/assets/75efb7e9-2187-411a-9ba4-a47a1f475b61
-
-What-if: 목표 기간에 맞춘 클러스터 산정, 한 카메라로 비교하는 다섯 열 케이스, 두 설계 나란히 비교.
-
-https://github.com/user-attachments/assets/4c4703fe-251e-4066-90f1-90d6c3ec2053
-
-## 주요 기능
-
-| 작업 | 확인할 수 있는 내용 |
+| 설계할 때 확인할 내용 | 데모 |
 | --- | --- |
-| **클러스터와 부지 계획** | 컴퓨트·CPU·스토리지 랙, 네트워크 장비와 냉각 설비를 묶어 확장 단위(SU)를 구성합니다. 한 상면에 서로 다른 SU를 배치하고 장비실과 실외 설비를 연결합니다. |
-| **랙 배치와 네트워크 검토** | 랙 열과 통로를 미리 보고 배치를 적용합니다. 2D 도면과 3D 화면에서 장비와 여유 공간을 살펴보고, 네트워크 레일·플레인, 케이블 경로와 도달 거리, IPv4/IPv6 주소 계획을 점검합니다. |
-| **추론·학습과 스토리지 용량 산정** | 예상 추론 처리량과 지연을 목표와 비교하고 추천 Prefill·Decode 서버 대수를 검토합니다. 학습 시간도 추정할 수 있습니다. 체크포인트 전송과 KV 캐시 오프로딩을 시뮬레이션해 스토리지나 네트워크에서 병목이 생기는지 확인합니다. |
-| **전력·냉각과 정비 리허설** | 워크로드 일정에 맞춰 시간별 전력과 열수지를 계산하고 공기 흐름과 냉각수 유량을 확인합니다. 냉각수 분배 장치(CDU)가 멈춘 상황을 가정해 가용 GPU와 작업 대기 시간이 복구까지 어떻게 바뀌는지 비교합니다. |
-| **검색과 설계 산출물** | 카탈로그에서 장비와 케이블을 찾고, 문서·내보내기에서 필요한 파일을 검색합니다. 같은 설계에서 BOM, 랙 명세, 도면, 케이블 CSV와 3D 모델을 내보냅니다. |
+| **이 홀에 랙을 얼마나 놓을 수 있을까?**<br><br>GPU·CPU·스토리지 랙과 스위치, 냉각 장비를 하나의 SU로 구성합니다. 데이터 홀과 전기실, 기계실의 위치를 정하고 평면도와 3D에서 상면과 통로를 확인합니다. | [![Helios 랙과 상부 설비를 설치하는 과정](docs/media/planning.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/planning.mp4)<br>[▶ SU 구성과 상면 계획 · 54초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/planning.mp4) |
+| **이 포트는 어디로 연결될까?**<br><br>서버 포트를 선택해 규격, 속도, 케이블 길이와 반대쪽 스위치 포트를 확인합니다. 케이블 경로를 따라가고 워크로드에 필요한 대역폭을 점검합니다. | [![GPU 서버 포트와 광케이블 연결 확인](docs/media/network.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/network.mp4)<br>[▶ 포트·케이블·네트워크 · 28초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/network.mp4) |
+| **워크로드에는 전력이 얼마나 필요할까?**<br><br>요청 처리량을 충족해도 첫 토큰과 후속 토큰이 늦어지는 사례를 보고 IT 전력 변화를 재생합니다. 별도의 시간대별 전력 분석에서 냉각 설비를 포함한 전체 소비 전력도 확인합니다. | [![워크로드 전력 변화와 시간대별 소비 전력](docs/media/workload-power.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/workload-power.mp4)<br>[▶ 워크로드와 전력 · 36초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/workload-power.mp4) |
+| **모든 랙에 냉각수가 충분히 공급될까?**<br><br>Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장치(CDU)의 포트를 선택합니다. 공급·환수 방향, 연결 배관과 계산 유량을 확인하고 랙별 온도와 홀 내부 기류를 살펴봅니다. [배관 배치 검증](docs/guides/TCS-ROUTING.md) | [![공용 배관과 계산 유량, 공기 온도 분포](docs/media/cooling.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/cooling.mp4)<br>[▶ 수랭과 공기 흐름 · 56초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/cooling.mp4) |
+| **GPU를 두 배로 늘리거나 CDU 한 대가 멈춘다면?**<br><br>같은 조건에서 두 MI355X 설계의 결과를 비교합니다. CDU 정지와 복구에 따라 가용 GPU 수, 랙 환수 온도, 작업 대기열이 어떻게 바뀌는지도 확인합니다. | [![설계 비교와 CDU 정지 시뮬레이션](docs/media/what-if.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/what-if.mp4)<br>[▶ 설계 비교와 장애 대응 · 40초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@553e72459297ecc093d888f3ea42d7cfdaed28a2/docs/media/what-if.mp4) |
 
-시뮬레이션 결과로 설계안을 비교할 수 있습니다. 구매나 시공 전에는 프로젝트 조건에 맞춰 선택한 설계를 검토하세요. [스토리지망 시나리오](docs/guides/USER-MANUAL-FEATURES.ko.md#스토리지망-부하-시나리오) · [CDU 정비 리허설](docs/guides/USER-MANUAL.ko.md#cdu-정비-리허설-실행)
-
-| 공기 온도 분포 (CFD-lite 0.2 m 격자) | 수랭 배관망 유량 |
-| --- | --- |
-| [![두 랙 열 사이의 온도가 높게 나타난 공기 온도 단면](docs/images/product-cfd.jpg)](docs/images/product-cfd.jpg) | [![계산한 냉각수 유량을 색으로 표시한 랙과 CDU 배관](docs/images/product-liquid-hydraulics.jpg)](docs/images/product-liquid-hydraulics.jpg) |
+시뮬레이션 수치는 계획 단계의 추정값입니다. 구매·시공 전에는 현장 조건과 장비별 요구사항을 확인하세요. [영상 파일 모음](docs/media/) · [스토리지 시나리오](docs/guides/USER-MANUAL-FEATURES.ko.md) · [CDU 정지 실습](docs/guides/USER-MANUAL.ko.md)
 
 ## 예시 프로젝트 열기
 
-홈의 **튜토리얼**에서 GPU 랙 두 대로 구성한 클러스터를 실습할 수 있습니다. **예시 프로젝트**에는 AMD Instinct와 Helios, NVIDIA DGX와 NVL72, Rubin·Groq 혼합 상면, Tenstorrent Blackhole 등 여러 구성이 있습니다. 예제별로 참고한 제조사 사양과 설계 가정은 레퍼런스에 정리했습니다. [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)
+홈의 **튜토리얼**에서 GPU 랙 두 대로 구성한 클러스터를 실습할 수 있습니다. **예시 프로젝트**에는 AMD Instinct와 Helios, NVIDIA DGX와 NVL72, Rubin·Groq 혼합 상면, Tenstorrent Blackhole 등 여러 구성이 있습니다. 예제별 제조사 사양과 계획 가정은 [클러스터 레퍼런스](docs/guides/CLUSTER-REFERENCES.ko.md)에 정리했습니다.
 
-여섯 종의 참고 랙을 한 홀에 나란히 세워 카메라가 지나갑니다: 수냉(랙당 서버 8대)·공랭 Instinct MI355X, Helios MI455X, DGX B300, GB300 NVL72, Vera Rubin NVL72.
-
-https://github.com/user-attachments/assets/1a36b7ea-3bfd-4846-8cde-e5af8598a95a
+**문서**에서 같은 설계의 자재 명세서, 케이블 목록, 도면과 3D 모델을 내보낼 수 있습니다.
 
 ## 최신 변경점
 
