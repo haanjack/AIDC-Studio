@@ -12,13 +12,14 @@ AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평
 
 ## 기능별 데모
 
-미리보기를 누르면 무음 영상이 재생됩니다. 네트워크 토폴로지 데모에는 한국어 자막이 있습니다.
+미리보기를 누르면 무음 영상이 재생됩니다. 네트워크 토폴로지와 케이블·NIC 장애 데모에는 한국어 자막이 있습니다.
 
 | 설계할 때 확인할 내용 | 데모 |
 | --- | --- |
 | **SU를 데이터 홀에 어떻게 배치할까?**<br><br>GPU·CPU·스토리지 랙과 스위치, 냉각 장비를 하나의 SU로 구성합니다. 배치안을 계산해 적용하고, 평면도에서 두 줄의 랙을 확대한 뒤 3D에서 통로와 상부 케이블 트레이를 확인합니다. | [![Helios 랙 구성과 데이터 홀 평면도, 3D 통로](docs/media/planning.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/planning.mp4)<br>[SU 구성과 데이터 홀 배치 · 1분 29초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/planning.mp4) |
 | **이 포트는 어디로 연결될까?**<br><br>400Gb/s 광케이블의 길이와 연결된 스위치 포트를 확인합니다. 서버 관리 포트에서 상부 트레이를 거쳐 스위치까지 배선을 따라간 뒤 워크로드에 필요한 대역폭을 점검합니다. | [![랙 전면 케이블 다발과 서버에서 스위치까지의 배선 경로](docs/media/network.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/network.mp4)<br>[포트·케이블·네트워크 · 1분 2초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/network.mp4) |
 | **두 SU의 서버는 리프 스위치에 어떻게 연결될까?**<br><br>MI355X GPU를 SU당 512개씩 총 1,024개 배치한 설계에서 서버 포트부터 Rail 0까지 배선을 따라갑니다. 각 Pod의 리프 두 대가 서버 64대를 32대씩 나눠 맡습니다. 학습 시뮬레이션을 일시 정지하고 리프 한 대를 교체하며 Rail 0과 전체 망의 업링크 용량 변화를 비교합니다. | [![스파인 스위치 10대를 공유하는 두 Pod와 Pod 01에서 분리한 리프 스위치 한 대](docs/media/rail-topology.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@ba82155076a34e6916a07fa09d91cc059b5ec84c/docs/media/rail-topology-ko.mp4)<br>[네트워크 토폴로지 · 1분 45초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@ba82155076a34e6916a07fa09d91cc059b5ec84c/docs/media/rail-topology-ko.mp4) |
+| **케이블이나 NIC가 끊기면 학습에 어떤 영향이 있을까?**<br><br>MI355X SU 두 개에서 학습을 재생합니다. Rail 0의 400 Gb/s 케이블을 끊은 뒤 Rail 1의 NIC도 중단합니다. 하나씩 복구하며 Rail별 가용 대역폭과 학습 처리량 추정치가 어떻게 바뀌는지 확인합니다. | [![Rail 0과 Rail 1에 장애가 발생한 학습 시뮬레이션 화면](docs/media/network-fault-replay-ko.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@e2681fcb918e58010c282d522df826bde04b0ac6/docs/media/network-fault-replay-ko.mp4)<br>[케이블·NIC 장애 · 21초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@e2681fcb918e58010c282d522df826bde04b0ac6/docs/media/network-fault-replay-ko.mp4) |
 | **워크로드에는 전력이 얼마나 필요할까?**<br><br>요청 처리량을 충족해도 첫 토큰과 후속 토큰이 늦어지는 사례를 보고 IT 전력 변화를 재생합니다. 별도의 시간대별 전력 분석에서 냉각 설비를 포함한 전체 소비 전력도 확인합니다. | [![워크로드 전력 변화와 시간대별 소비 전력](docs/media/workload-power.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/workload-power.mp4)<br>[워크로드와 전력 · 53초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/workload-power.mp4) |
 | **모든 랙에 냉각수가 충분히 공급될까?**<br><br>Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장치(CDU)의 포트를 선택합니다. 공급·환수 방향, 연결 배관과 계산 유량을 확인하고 랙별 온도와 홀 내부 기류를 살펴봅니다. [배관 배치 검증](docs/guides/TCS-ROUTING.md) | [![공용 배관과 계산 유량, 공기 온도 분포](docs/media/cooling.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/cooling.mp4)<br>[수랭과 공기 흐름 · 1분 8초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/cooling.mp4) |
 | **SU를 하나 더 배치하거나 CDU·스위치 한 대가 멈추면?**<br><br>같은 조건에서 512 GPU를 갖춘 MI355X SU 1개와 동일한 SU 2개를 비교합니다. 각 SU의 마지막 수랭 랙까지 이어지는 공급·환수관을 확인합니다. CDU 정지와 복구를 살펴본 뒤 스파인 스위치 한 대가 멈췄을 때 두 SU 사이의 경로와 전체 업링크 용량이 어떻게 바뀌는지 확인합니다. | [![별도 냉각 회로를 갖춘 512 GPU SU 두 개](docs/media/what-if.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/what-if.mp4)<br>[설계 비교와 장애 대응 · 1분 13초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/what-if.mp4) |
@@ -33,7 +34,7 @@ AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평
 
 ## 최신 변경점
 
-**v0.1.18** SU를 더블클릭해 전체 배선을 열고 Rail별로 포트와 연결 상대를 확인하세요. 워크로드를 재생하며 스위치를 교체하거나 두 SU 사이의 대체 경로를 시험할 수 있습니다. 랙 내부 케이블과 수랭 배관도 개선했습니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.18) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.19** 워크로드를 재생하면서 케이블이나 NIC를 하나씩 중단하고 복구할 수 있습니다. 장애가 겹칠 때 Rail별 대역폭과 학습 스텝 시간, 처리량 추정치를 비교해 보세요. 30배속에서는 평균 부하를 표시해 토폴로지를 안정적으로 볼 수 있습니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.19) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## 설치와 실행
 
@@ -41,12 +42,12 @@ AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
-| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
-| [macOS 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.18/aidc-studio-0.1.18-server-macos.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풀고 `aidc-studio` 폴더에서 `sh start.sh`를 실행합니다. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
+| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
+| [macOS 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-macos.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풀고 `aidc-studio` 폴더에서 `sh start.sh`를 실행합니다. |
 
 릴리스에는 Windows 포터블 ZIP과 체크섬도 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 
