@@ -33,6 +33,24 @@ it('the study of the reference hall has a PUE at that hour', () => {
   expect(sample.pue).not.toBeNull();
 });
 
+it('keeps hourly variations legible under a distant site limit and shows near limits in the chart', () => {
+  const withLimit = (gridLimitKW: number) => ({ ...result, samples: result.samples.map(s => ({ ...s, gridLimitKW })) });
+  useEnergy.setState({ result: withLimit(10 * result.summary.peakKW) });
+  const view = render(<EnergyWorkspace />);
+  const line = () => [...view.container.querySelectorAll('svg text')].some(e => e.textContent === 'Supply limit');
+  expect(line()).toBe(false);
+  expect(view.getByText(/Supply limit ·/).textContent).toContain('kW');
+  fireEvent.click(view.getByText('Show full scale'));
+  expect(line()).toBe(true);
+  fireEvent.click(view.getByText('Zoom to variation'));
+  expect(line()).toBe(false);
+  view.unmount();
+  useEnergy.setState({ result: withLimit(.9 * result.summary.peakKW) });
+  const near = render(<EnergyWorkspace />);
+  expect(near.queryByText('Show full scale')).toBeNull();
+  expect(near.getByText('Supply limit').tagName.toLowerCase()).toBe('text');
+});
+
 it('the flow shows the hall\'s air without the electrical rooms\' losses, and those on a line of their own', () => {
   const view = render(<EnergyWorkspace />);
   const flow = view.container.querySelector('[data-energy-flow]')!;

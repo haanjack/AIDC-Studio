@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { createNvidiaReferenceProject, findCatalogItem, instanceRect, type Project } from '@aidc/core';
 import { View2DPane } from '../src/view2d/View2DPane.tsx';
 import { worldToScreen } from '../src/view2d/viewXform.ts';
@@ -29,6 +30,12 @@ function rackPoint(handle: View2dHandle, tag: string) {
 beforeAll(async () => { await installView2dEnv(); });
 beforeEach(() => { setView2dProject(project); });
 afterEach(() => { cleanup(); delete (window as { __aidcView2d?: unknown }).__aidcView2d; });
+
+it('draws the plan after a StrictMode renderer restart cancels the first pending frame', async () => {
+  const rendered = render(<StrictMode><View2DPane showToolbar={false} /></StrictMode>);
+  await settle();
+  await vi.waitFor(() => expect(rendered.container.querySelector('.v2d-canvas')?.getAttribute('data-ppm')).toBeTruthy());
+});
 
 async function mount(extra: Record<string, unknown> = {}) {
   setView2dProject(project, extra);

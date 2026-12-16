@@ -92,7 +92,15 @@ it('distinguishes detachable optical modules, integrated AOC/DAC plugs and RJ45 
  for(const [i,c] of variants.entries()){
   const termination=cableTermination(port,c),plug=cablePlugGeometry({...base,termination});expect(termination.attachment).toBe(expected[i]);
   expect(plug.optic.length>0).toBe(i<2);expect(plug.copper.length>0).toBe(i===4);expect(plug.boot.length).toBeGreaterThan(0);
-  if(i===0)expect(termination.fibre).toBe('mpo');if(i===1){expect(termination.fibre).toBe('lc');expect(plug.optic).toHaveLength(2);}
+  if(i===0)expect(termination.fibre).toBe('mpo');
+  if(i===1){
+   expect(termination.fibre).toBe('lc');
+   // Duplex LC has two plug bodies and a single bridge across their latches.
+   expect(plug.optic).toHaveLength(3);
+   const [left,right,bridge]=plug.optic.map(g=>{g.computeBoundingSphere();return g.boundingSphere!.center;});
+   expect(left.distanceTo(right)).toBeCloseTo(.007,5);
+   expect(bridge.distanceTo(left)).toBeCloseTo(bridge.distanceTo(right),5);
+  }
   for(const g of Object.values(plug).flat()){expect([...g.attributes.position.array].every(Number.isFinite)).toBe(true);g.dispose();}
  }
  function viewGroup(){return rackCableGroups(project,analysis,rack.hallId,{rackIds:[rack.id],detail:true}).groups.find(g=>g.port?.includes(':be'))!;}

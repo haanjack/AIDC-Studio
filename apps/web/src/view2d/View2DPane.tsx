@@ -259,6 +259,9 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     return () => {
       ro.disconnect();
       cancelAnimationFrame(draw.current.raf);
+      // React can restart this effect with the same ref. A cancelled handle
+      // would suppress every subsequent redraw, leaving the plan blank.
+      draw.current.raf = 0;
       clearTimeout(draw.current.settle);
       clearTimeout(tipTimer.current);
       gesture2D.set(false); // unmounted mid-gesture (Digit1 while panning): never leave the 3D loop paused
