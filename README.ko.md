@@ -4,11 +4,11 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall.jpg)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4)
+[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall.jpg)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@1d89ca997fcd6b1b4047f43583133e19c96c9029/docs/media/studio-tour.mp4)
 
-**[전체 영상 · 2분 40초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4)**
+**[전체 영상 · 2분 40초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@1d89ca997fcd6b1b4047f43583133e19c96c9029/docs/media/studio-tour.mp4)**
 
-AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평면도에서 랙 열과 통로를 확인한 뒤, 같은 배치를 3D로 보며 상부 트레이에서 랙 전면의 케이블 다발까지 따라갑니다. 별도의 AMD Instinct MI355X 설계에서는 워크로드에 따른 냉각·전력·네트워크 수요를 살펴보고 GPU 512개와 1,024개 구성을 비교한 뒤 CDU 정지와 복구를 모의합니다.
+AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평면도에서 랙 열과 통로를 확인한 뒤, 같은 배치를 3D로 보며 상부 트레이에서 랙 전면의 케이블 다발까지 따라갑니다. 별도의 AMD Instinct MI355X 설계에서는 워크로드에 따른 냉각·전력·네트워크 수요를 살펴보고 512 GPU SU 1개와 1,024 GPU를 갖춘 SU 2개 구성을 비교한 뒤 CDU 정지와 복구를 모의합니다.
 
 ## 기능별 데모
 
@@ -20,7 +20,7 @@ AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평
 | **이 포트는 어디로 연결될까?**<br><br>400Gb/s 광케이블의 길이와 연결된 스위치 포트를 확인합니다. 서버 관리 포트에서 상부 트레이를 거쳐 스위치까지 배선을 따라간 뒤 워크로드에 필요한 대역폭을 점검합니다. | [![랙 전면 케이블 다발과 서버에서 스위치까지의 배선 경로](docs/media/network.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/network.mp4)<br>[포트·케이블·네트워크 · 1분 2초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/network.mp4) |
 | **워크로드에는 전력이 얼마나 필요할까?**<br><br>요청 처리량을 충족해도 첫 토큰과 후속 토큰이 늦어지는 사례를 보고 IT 전력 변화를 재생합니다. 별도의 시간대별 전력 분석에서 냉각 설비를 포함한 전체 소비 전력도 확인합니다. | [![워크로드 전력 변화와 시간대별 소비 전력](docs/media/workload-power.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/workload-power.mp4)<br>[워크로드와 전력 · 53초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/workload-power.mp4) |
 | **모든 랙에 냉각수가 충분히 공급될까?**<br><br>Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장치(CDU)의 포트를 선택합니다. 공급·환수 방향, 연결 배관과 계산 유량을 확인하고 랙별 온도와 홀 내부 기류를 살펴봅니다. [배관 배치 검증](docs/guides/TCS-ROUTING.md) | [![공용 배관과 계산 유량, 공기 온도 분포](docs/media/cooling.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/cooling.mp4)<br>[수랭과 공기 흐름 · 1분 8초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/cooling.mp4) |
-| **GPU를 두 배로 늘리거나 CDU 한 대가 멈춘다면?**<br><br>같은 조건에서 MI355X GPU 512개와 1,024개 구성을 비교합니다. 공랭 랙이 시작되는 위치와 마지막 수랭 랙까지 이어지는 공급·환수관을 확인합니다. CDU 정지와 복구에 따른 가용 GPU 수, 랙 환수 온도, 작업 대기열도 살펴봅니다. | [![1,024 GPU 구성의 수랭 랙과 공랭 랙](docs/media/what-if.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@a97a35e7851c77bfb9690b03c756b7a37885052c/docs/media/what-if.mp4)<br>[설계 비교와 장애 대응 · 1분 4초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@a97a35e7851c77bfb9690b03c756b7a37885052c/docs/media/what-if.mp4) |
+| **SU를 하나 더 배치하거나 CDU·스위치 한 대가 멈추면?**<br><br>같은 조건에서 512 GPU를 갖춘 MI355X SU 1개와 동일한 SU 2개를 비교합니다. 각 SU의 마지막 수랭 랙까지 이어지는 공급·환수관을 확인합니다. CDU 정지와 복구를 살펴본 뒤 스파인 스위치 한 대가 멈췄을 때 두 SU 사이의 경로와 전체 업링크 용량이 어떻게 바뀌는지 확인합니다. | [![별도 냉각 회로를 갖춘 512 GPU SU 두 개](docs/media/what-if.webp)](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@1d89ca997fcd6b1b4047f43583133e19c96c9029/docs/media/what-if.mp4)<br>[설계 비교와 장애 대응 · 1분 13초](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@1d89ca997fcd6b1b4047f43583133e19c96c9029/docs/media/what-if.mp4) |
 
 시뮬레이션 수치는 계획 단계의 추정값입니다. 구매·시공 전에는 현장 조건과 장비별 요구사항을 확인하세요. [영상 파일 모음](docs/media/) · [스토리지 시나리오](docs/guides/USER-MANUAL-FEATURES.ko.md) · [CDU 정지 실습](docs/guides/USER-MANUAL.ko.md)
 
