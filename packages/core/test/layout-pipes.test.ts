@@ -151,7 +151,8 @@ describe('r4 B2 layout/pipes.ts buildPipes', () => {
         for (const c of cols) expect(box.x0 < c.rect.x + c.rect.w && box.x1 > c.rect.x && box.y0 < c.rect.y + c.rect.d && box.y1 > c.rect.y, `${r.id} in ${c.id}`).toBe(false);
       }
     }
-    expect(n.runs.some((r) => /tcs-S:pod-01-a:row#2$/.test(r.id))).toBe(true);
+    // The service lead-in belongs to the CDU feed, with the row starting at the last tee.
+    expect(n.runs.filter(r => baseId(r.id) === 'tcs-S:SU01-A-CDU1:link:pod-01')).toHaveLength(2);
     checkConservation(n);
     // POD: real columns, no CDUs → branches and headers, no risers
     const pod = podProject();

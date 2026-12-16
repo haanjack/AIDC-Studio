@@ -158,7 +158,7 @@ export function optimizeHeliosCduPlacement(project: Project, rack: CatalogItem, 
   const finalists: { placements: Placement[]; length: number; clustering: number }[] = [];
   const accept = () => {
     const score=measure();
-    if(score.trunks===2*treeZones.size && improves(score,before)) finalists.push({...score,placements:snapshot()});
+    if(score.trunks===before.trunks+2*treeZones.size && improves(score,before)) finalists.push({...score,placements:snapshot()});
   };
   enableTrunks();
   if(treeZones.size)accept();

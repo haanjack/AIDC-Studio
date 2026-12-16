@@ -1,5 +1,5 @@
 {
- "input": "0cab16940dec3f9cabf7a7d088b1f927020a31100d368ab7a6c7bbb8d6ea98ce",
+ "input": "143507ee3362e79b0e8b1b7baaf58c287444a18867130d9526937516240c3a84",
  "number": "111",
  "kind": "services-plan",
  "paper": {
@@ -27,9 +27,9 @@
   "tray-t2": 15,
   "drops": 147,
   "cdu-crah": 22,
-  "pipes": 356,
+  "pipes": 344,
   "circuits": 68,
-  "tags": 173
+  "tags": 183
  },
  "tags": [
   "34 circuits",

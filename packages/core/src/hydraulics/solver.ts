@@ -95,6 +95,27 @@ export function solveHydraulicGraph(graph:HydraulicGraph,fluid:HydraulicFluid,ma
    const trial=evaluate(candidate);
    if(trial.norm<current.norm){pressure.set(candidate);current=trial;accepted=true;break;}
   }
+  // A pump near shutoff has a very steep flow curve on one side and a
+  // closed check valve on the other. A Newton step can cross several such
+  // thresholds at once, increasing the residual norm even as it approaches
+  // the solution. For these monotone flow laws the directional derivative
+  // of the pressure potential is residual · delta. Bisect to its minimum
+  // along this step, retaining the original mass-balance stopping criterion.
+  if(!accepted && dot(current.residual,delta)<0){
+   let low=0,high=1;
+   for(let k=0;k<32;k++){
+    const scale=(low+high)/2;
+    for(let i=0;i<n;i++)candidate[i]=freeMask[i]?pressure[i]+delta[i]*scale:pressure[i];
+    const trial=evaluate(candidate);
+    if(dot(trial.residual,delta)<0)low=scale;
+    else high=scale;
+   }
+   if(low>0){
+    for(let i=0;i<n;i++)if(freeMask[i])pressure[i]+=delta[i]*low;
+    current=evaluate(pressure);
+    accepted=true;
+   }
+  }
   if(!accepted)break;
  }
  const residual=maxResidual(current.residual);

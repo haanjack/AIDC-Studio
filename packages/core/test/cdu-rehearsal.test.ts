@@ -83,8 +83,12 @@ describe('CDU outage rehearsal', () => {
     expect(ramp.points.find(point => point.second === 0.5)?.speedPct).toBe(52.42);
     expect(ramp.points.at(-1)).toMatchObject({ second: 2.5, speedPct: 61 });
     expect(ramp.points.at(-1)!.minimumFlowRatio).toBeGreaterThan(1);
-    expect(ramp.recoverySec).toBeGreaterThan(1);
-    expect(ramp.recoverySec).toBeLessThan(1.25);
+    // The common trunk changes the pressure losses and the 100% flow crossing.
+    const restored = ramp.points.findIndex(point => point.minimumFlowRatio >= 1);
+    expect(restored).toBeGreaterThan(0);
+    expect(ramp.recoverySec).toBeGreaterThan(ramp.points[restored - 1].second);
+    expect(ramp.recoverySec).toBeLessThanOrEqual(ramp.points[restored].second);
+    expect(ramp.recoverySec).toBeCloseTo(1.342, 2);
     const coolant = ramp.lowestRack.coolant;
     expect(coolant.points[0]).toMatchObject({ second: 0, returnC: coolant.normalReturnC });
     expect(coolant.points.find(point => point.second === ramp.recoverySec)?.returnC).toBeGreaterThan(coolant.normalReturnC!);
