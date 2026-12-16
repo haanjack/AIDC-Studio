@@ -10,8 +10,6 @@
 
 AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평면도에서 랙 열과 통로를 확인한 뒤, 같은 배치를 3D로 보며 상부 트레이에서 랙 전면의 케이블 다발까지 따라갑니다. 별도의 AMD Instinct MI355X 설계에서는 워크로드에 따른 냉각·전력·네트워크 수요를 살펴보고 GPU 512개와 1,024개 구성을 비교한 뒤 CDU 정지와 복구를 모의합니다.
 
-[0:16 SU 구성](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=16) · [0:31 데이터 홀 배치](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=31) · [1:04 랙 내부 배선](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=64) · [1:12 MI355X 워크로드](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=72) · [1:57 스위치](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=117) · [2:13 설계 비교](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=133)
-
 ## 기능별 데모
 
 미리보기를 누르면 해당 영상이 열립니다. 영상은 무음이며 장면이 바뀔 때 짧은 영문 제목이 표시됩니다.

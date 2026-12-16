@@ -10,8 +10,6 @@
 
 Start with one AMD Helios rack and configure a scalable unit (SU). Check the rows and aisles on the floor plan, then follow the same layout in 3D from the overhead trays to the cable bundles inside a rack. A separate AMD Instinct MI355X study traces cooling, power and network demand, compares 512 and 1,024 GPUs and simulates a CDU outage and recovery.
 
-[0:16 SU design](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=16) · [0:31 Hall layout](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=31) · [1:04 Rack cabling](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=64) · [1:12 MI355X workload](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=72) · [1:57 Switches](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=117) · [2:13 What-if](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@91ec19e2d91728174cd7fa14e02ffe5327dddb43/docs/media/studio-tour.mp4#t=133)
-
 ## Explore by task
 
 Pick a preview to play the full clip. The videos are silent and use short English chapter titles.
