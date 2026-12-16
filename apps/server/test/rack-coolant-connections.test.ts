@@ -1,5 +1,6 @@
 import {beforeAll,expect,it} from 'vitest';
-import {analyzeProject,buildHallPrims,buildHallPipes,rowGroupsFromEquipment,planRackCoolantNetwork,createReferenceProject,rackCoolantConnections,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
+import {Line3,Vector3} from 'three';
+import {createGpuExampleProject,TCS_PIPE_CLEARANCE_M,type Vec3,analyzeProject,buildHallPrims,buildHallPipes,rowGroupsFromEquipment,planRackCoolantNetwork,createReferenceProject,rackCoolantConnections,type Project,type ProjectAnalysis} from '../../../packages/core/src/index.ts';
 import {connectivityReview} from '../../web/src/viewer/connectivityReview.ts';
 import {infrastructureReview} from '../../web/src/viewer/infrastructureReview.ts';
 let project:Project,analysis:ProjectAnalysis;
@@ -32,6 +33,34 @@ it('joins referenced supply/return endpoints exactly and preserves hydraulic run
   }
   expect(infrastructureReview(prims)?.rackConnections).toEqual(net.rackConnections);
   expect(JSON.stringify({project,analysis})).toBe(before);
+});
+
+it.each([128,512,1024])('keeps MI355X rack hoses clear of the opposite circuit at %i GPUs',count=>{
+  const design=createGpuExampleProject('mi355x',count);
+  const scene=buildHallPrims(design,analyzeProject(design),{hallId:design.halls[0].id,detail:'pod'});
+  const connections=scene.pipes!.rackConnections!;
+  const point=(p:Vec3)=>new Vector3(p.x,p.y,p.z);
+  const pipes=scene.prims.filter(p=>p.emitter==='pipe').map(p=>({
+    prim:p,line:new Line3(point(p.a),point(p.b)),
+  }));
+  const a=new Vector3(),b=new Vector3();
+  for(const circuit of ['supply','return']){
+    const hoses=connections.filter(c=>c.circuit===circuit);
+    expect(new Set(hoses.map(c=>c.equipmentId)).size).toBe(count/64);
+    const opposite=pipes.filter(p=>p.prim.system===(circuit==='supply'?'cdu-return':'cdu-supply'));
+    expect(opposite.some(p=>p.prim.meta?.kind==='branch')).toBe(true);
+    for(const hose of hoses){
+      // A straight section between two clear bends used to cross the supply drop.
+      for(let i=1;i<hose.points.length;i++){
+        const span=new Line3(point(hose.points[i-1]),point(hose.points[i]));
+        for(const {prim,line} of opposite){
+          const clearance=hose.radiusM+prim.halfW+TCS_PIPE_CLEARANCE_M.value;
+          if(span.distanceSqToLine3(line,a,b)<clearance**2-1e-10)
+            throw new Error(`${hose.id} segment ${i} too close to ${prim.id}`);
+        }
+      }
+    }
+  }
 });
 
 it('rejects absent and ambiguous branch references without choosing a nearby pipe',()=>{
