@@ -10,11 +10,11 @@ export function rackJacketShading(jackets:Iterable<PhysicalRackJacket>){
  const key=(id:string,x:number,y:number)=>id+'/'+x+'/'+y;
  for(const j of jackets){
   if(j.localCord||!j.points[4])continue;
-  const p=j.points[3],id=key(j.group.rackId,cell(p.x),cell(p.y)),list=bins.get(id)??[];
+  const p=j.frontRun?.stem??j.points[3],id=key(j.group.rackId,cell(p.x),cell(p.y)),list=bins.get(id)??[];
   list.push(j);bins.set(id,list);
  }
  return (geometry:T.BufferGeometry,j:PhysicalRackJacket)=>{
-  const [port,exit,,stem,top]=j.points;
+  const [port,exit,,,top]=j.points,stem=j.frontRun?.stem??j.points[3];
   const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal');
   const colors=new Uint8Array(3*position.count);
   const axis=new T.Vector2(exit.x-port.x,exit.y-port.y).normalize();
@@ -23,7 +23,7 @@ export function rackJacketShading(jackets:Iterable<PhysicalRackJacket>){
    for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++){
     const others=bins.get(key(j.group.rackId,cell(stem.x)+i,cell(stem.y)+k))??[];
     for(const other of others)if(other!==j){
-     const p=other.points[3];
+     const p=other.frontRun?.stem??other.points[3];
      if(Math.hypot(p.x-stem.x,p.y-stem.y)<j.radiusM+other.radiusM*2.5)near.push(other);
     }
    }
@@ -37,7 +37,7 @@ export function rackJacketShading(jackets:Iterable<PhysicalRackJacket>){
    if(near.length&&z>=stem.z-.001&&z<=top.z+.001){
     let visibility=1;
     for(const other of near){
-     const p=other.points[3];
+     const p=other.frontRun?.stem??other.points[3];
      if(z<p.z||z>other.points[4].z+.001)continue;
      const d2=((x-p.x)**2+(y-p.y)**2)/other.radiusM**2;
      visibility=Math.min(visibility,.23+.77*T.MathUtils.smoothstep(d2,1,4.5));

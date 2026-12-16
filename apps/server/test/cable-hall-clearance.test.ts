@@ -91,25 +91,36 @@ it('changes lane around a pipe, and rejects a complete blockage instead of drawi
   expect(blocked.failure).toBe('rack-interference');
 });
 
-it('uses the free rear channel for a single-face switch bank without moving its socket exits',()=>{
+it('keeps the rear channel for overflow behind the front bundles of a single-face switch bank',()=>{
   const project=createGpuExampleProject('helios-mi455x',1008),hall=project.halls[0],analysis=analyzeProject(project);
   const rack=project.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='network-rack')!;
   const view=rackCableGroups(project,analysis,hall.id,{rackIds:[rack.id],detail:true,limit:65536});
   const jackets=physicalRackJackets(project,view.groups);
   const obstacles=new CableObstacles(hall,project.equipment,cablePipeNetwork(project,hall,analysis));
   const angle=rack.rotationDeg*Math.PI/180,depth=findCatalogItem(rack.catalogId)!.dims.d;
-  const rows=new Set<number>();
+  const rows=new Set<number>(),frontSides=new Set<number>();
   expect(jackets.size).toBeGreaterThan(1000);
   for(const j of jackets.values()){
     const p=j.points[3];
     const d=(p.y-rack.position.y)*Math.cos(angle)-(p.x-rack.position.x)*Math.sin(angle);
-    rows.add(d);
-    expect(Math.abs(d)+j.radiusM).toBeLessThan(depth/2-.16);
+    if(j.frontRun){
+      const {stem}=j.frontRun;
+      const x=stem.x-rack.position.x,y=stem.y-rack.position.y;
+      frontSides.add(Math.sign(x*Math.cos(angle)+y*Math.sin(angle)));
+      const riserDepth=y*Math.cos(angle)-x*Math.sin(angle);
+      expect(riserDepth+j.radiusM).toBeLessThan(depth/2);
+      expect(d).toBeLessThan(riserDepth-j.radiusM);
+      expect(d-j.radiusM).toBeGreaterThan(depth/2-.1);
+    }else{
+      rows.add(d);
+      expect(Math.abs(d)+j.radiusM).toBeLessThan(depth/2-.16);
+    }
     expect(j.serviceFits&&j.managerFits&&j.roofFits).toBe(true);
     const path=physicalJacketPath(j);
     expect(path.getPoint(0).distanceTo(v(j.group.points[0]))).toBeLessThan(1e-7);
     expect(obstacles.hit(path,j.radiusM,rack.id)).toBeUndefined();
   }
+  expect(frontSides).toEqual(new Set([-1,1]));
   expect(Math.min(...rows)).toBeLessThan(0);
   expect(Math.max(...rows)).toBeGreaterThan(0);
 },30000);

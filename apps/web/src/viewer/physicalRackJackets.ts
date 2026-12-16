@@ -1,3 +1,4 @@
+import {dressFrontBundles} from './rackFrontBundles.ts';
 import {resolveCatalog,withCatalog,buildHallPipes,rowGroupsFromEquipment,planRackCoolantNetwork,pipeOdM,type Project,type RackCableGroup} from '@aidc/core';
 import {cableLaneAssignment} from './cableLaneAssignment.ts';
 import {packRackServicePassages} from './rackServicePassages.ts';
@@ -10,9 +11,10 @@ import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute}
 import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='unbound-local-collectors/1';
+export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/1';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
+ frontRun?:{segments:Point[][];stem:Point};
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
  radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];unresolvedLocalCollector?:true;serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
 }
@@ -90,6 +92,7 @@ export function physicalRackJackets(project:Project,groups:readonly RackCableGro
    endpoint.z=handoff;
   });
  }
+ dressFrontBundles(project,jackets.values());
  packSurfaceRoofRoutes(project,jackets.values());
  const pipes:RoofPipe[]=[];
  const coolant=withCatalog(catalog,()=>project.halls.flatMap(hall=>{

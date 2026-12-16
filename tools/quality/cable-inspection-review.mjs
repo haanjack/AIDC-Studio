@@ -29,7 +29,7 @@ if(physicalCableRecords.length&&physicalCableRecords.every(s=>['aidc.patch-cable
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.jacketCount,0),sockets.size);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.managerOverflows,0),0);
  assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.roofOverflows,0),0);
- if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1','compact-host-service-cords/1','managed-switch-service-cords/1','elliptic-network-service-cords/1','reserved-network-local-cords/1','unbound-local-collectors/1'].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
+ if(physicalCableRecords.every(s=>['separate-service-passages/1','reserved-roof-bends/1','isolated-gpu-service-shelves/1','joined-local-service-cords/1','reserved-compute-service-cords/1','compact-host-service-cords/1','managed-switch-service-cords/1','elliptic-network-service-cords/1','reserved-network-local-cords/1','unbound-local-collectors/1',RACK_CABLE_GEOMETRY_MODEL].includes(s.geometryModel)))assert.equal(physicalCableRecords.reduce((sum,s)=>sum+s.serviceOverflows,0),0);
  for(const s of physicalCableRecords)if(s.schema==='aidc.patch-cable-geometry/3'){assert.equal(s.cordCount+s.localCordCount,s.jacketCount);}
  for(const s of physicalCableRecords)if(s.reservedLocalCordCount!==undefined){assert.ok(Number.isInteger(s.reservedLocalCordCount)&&s.reservedLocalCordCount>=0&&s.reservedLocalCordCount<=s.localCordCount);assert.equal(s.localRouteFailures,0);}
  for(const s of physicalCableRecords)if(s.plannedFanCount!==undefined){assert.ok(Number.isInteger(s.fanReservationFailures)&&s.fanReservationFailures>=0&&s.fanReservationFailures<=s.plannedFanCount);assert.ok(s.networkRouteCount?s.maximumServiceColumns>=1&&s.maximumServiceColumns<=s.networkRouteCount:s.maximumServiceColumns>=0&&s.maximumServiceColumns<=2);}
@@ -42,7 +42,7 @@ const currentModel=physicalCableRecords.length&&physicalCableRecords.every(s=>s.
 const actualPoints=g=>physical?.get(physicalJacketKey(g))?.points??g.points,cablePoints=actualPoints(cable);
 const v=p=>new THREE.Vector3(p.x,p.z,-p.y),up=new THREE.Vector3(0,1,0),angle=rack.rotationDeg*Math.PI/180,right=new THREE.Vector3(Math.cos(angle),0,-Math.sin(angle));
 const front=g=>new THREE.Vector3(-Math.sin(g.rotationDeg*Math.PI/180),0,-Math.cos(g.rotationDeg*Math.PI/180));
-const manager=v(cablePoints[3]),sign=Math.sign(manager.clone().sub(v({...rack.position,z:rack.elevation??0})).dot(right))||1;
+const manager=v(physical?.get(physicalJacketKey(cable))?.frontRun?.stem??cablePoints[3]),sign=Math.sign(manager.clone().sub(v({...rack.position,z:rack.elevation??0})).dot(right))||1;
 const pose=(name,target,offset,port)=>({name,position:target.clone().add(offset).toArray(),target:target.toArray(),up:[0,1,0],verticalFovDeg:45,nearM:.02,farM:source.review.camera.farM,rackId:rack.id,port});
 const socketCenter=node.reduce((sum,g)=>sum.add(v(g.socketPoint)),new THREE.Vector3()).multiplyScalar(1/node.length);
 const shots=[

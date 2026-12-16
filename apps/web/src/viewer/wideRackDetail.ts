@@ -51,7 +51,10 @@ export function wideRackFrame(dims: Dims, detailed: boolean, enclosed = false): 
         }
       }
     }
-    box('top-side-members', frame, .049, canopy, d, x, h - canopy / 2, 0);
+    // The enclosed inspection model carries full cable risers through
+    // both sides of the roof. Keep a folded edge outside the brush slot.
+    const edge = enclosed ? .014 : .049;
+    box('top-side-members', frame, edge, canopy, d, enclosed ? side * (w - edge) / 2 : x, h - canopy / 2, 0);
     if (enclosed) {
       box('side-skin', '#3e454c', .012, uprightHeight-.014, d-.073, side * (w / 2 - .006), deck + uprightHeight / 2, 0);
       if (detailed) for (const y of [deck + .038, h - canopy - .038]) {

@@ -89,8 +89,11 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // sidewall instead of reaching across that plane with 25 mm fingers.
  const gpuManager=item.category==='gpu-rack',managerInset=gpuManager?.020:.0295;
  if(!networkBand)for(const x of [-w/2+managerInset,w/2-managerInset])for(const z of [-d/2+.12,d/2-.12]){
-  add('manager','#151c24',.012,h-.18,.02,x,h/2,z);
-  for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
+  // Leave room at the head of the front channel for the bend through
+  // the overhead brush opening. The rear manager retains its full height.
+  const relief=gpuManager&&z<0 ? .42 : 0;
+  add('manager','#151c24',.012,h-.18-relief,.02,x,(h-relief)/2,z);
+  for(let y=.18;y<h-.08-relief;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
  }
  }
  if(item.category.endsWith('-rack')&&(detailed||helios)){
