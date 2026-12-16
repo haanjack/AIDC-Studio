@@ -5,6 +5,7 @@ import {cableSegmentDistanceSquared} from './cablePathClearance.ts';
 
 export interface RackRoofRoute {segments:Vec3[][];layer:number;radiusM:number;anchorOffsetM:number;logicalAnchor:Vec3;handoff:'unbound-representative-route';fits:boolean;strategy?:string}
 type FixedTrace={rackId:string;radiusM:number;path:T.Curve<T.Vector3>;signature:string;coolant?:boolean};
+export type RoofPipe={hallId:string;a:Vec3;b:Vec3;radius:number};
 type CachedRoof={key:string;roofRoute?:RackRoofRoute;roofFits:boolean;roofFailure?:string;height:number;before:Vec3;end:Vec3};
 // Geometry-only, bounded process-local cache. Both storage and retrieval clone
 // the plain records: a selected view cannot mutate a later native export.
@@ -71,13 +72,18 @@ function routeSegments(start:Vec3,target:Vec3,side:number,height:number,radius:n
  * column order, then a sampled capsule reservation selects a free height. The
  * original logical anchor is retained on group and route metadata; independent
  * cabinet collectors do not assert a connected upstream harness. */
-export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRackJacket>,fixed:readonly FixedTrace[]=[]){
+export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRackJacket>,fixed:readonly FixedTrace[]=[],pipes:readonly RoofPipe[]=[]){
  const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),byRack=new Map<string,PhysicalRackJacket[]>();
  for(const j of jackets)if(j.group.routing==='overhead'&&j.points.length>5){const bin=byRack.get(j.group.rackId)??[];bin.push(j);byRack.set(j.group.rackId,bin);}
  for(const [id,all]of byRack){
   const rack=racks.get(id);if(!rack)continue;const item=catalog.items.get(rack.catalogId);if(!item)continue;
   const hall=project.halls.find(h=>h.id===rack.hallId),safe=(hall?.trayHeight??Infinity)-.09,rackFixed=fixed.filter(f=>f.rackId===id);
-  const cacheKey=JSON.stringify([item.dims,rack.position,rack.rotationDeg,rack.elevation??0,safe,all.map(j=>[j.key,j.radiusM,j.managerFits,j.group.uStart,j.group.port,j.group.label,j.group.rotationDeg,j.points[3],j.group.points.at(-1)]),rackFixed.map(f=>[f.radiusM,f.signature])]);
+  // A row header may pass over many cabinets without belonging to any rack connection.
+  const reach=Math.hypot(item.dims.w,item.dims.d)/2+.02;
+  const nearby=pipes.filter(({hallId,a,b,radius})=>hallId===rack.hallId&&
+   Math.min(a.z,b.z)-radius<=safe+.01&&Math.max(a.z,b.z)+radius>=(rack.elevation??0)+item.dims.h-.12&&
+   (['x','y'] as const).every(k=>Math.min(a[k],b[k])-radius<=rack.position[k]+reach&&Math.max(a[k],b[k])+radius>=rack.position[k]-reach));
+  const cacheKey=JSON.stringify([item.dims,rack.position,rack.rotationDeg,rack.elevation??0,safe,all.map(j=>[j.key,j.radiusM,j.managerFits,j.group.uStart,j.group.port,j.group.label,j.group.rotationDeg,j.points[3],j.group.points.at(-1)]),rackFixed.map(f=>[f.radiusM,f.signature]),nearby]);
   const cached=roofCache.get(cacheKey);
   if(cached){roofCache.delete(cacheKey);roofCache.set(cacheKey,cached);applyCached(all,cached);continue;}
   // Snap only rack-local planning coordinates (1 nm) so a rotated cabinet has
@@ -102,6 +108,11 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
   const roofTop=(rack.elevation??0)+item.dims.h-.0075,plateHalf=item.dims.w/2-.045;
   const plateStarts=all.map(j=>{const x=Math.abs(local(j.points[3]).x),advance=Math.max(0,Math.min(radius,x-plateHalf-j.radiusM)),rise=Math.sqrt(Math.max(0,2*radius*advance-advance*advance));return roofTop+j.radiusM+.002-rise;});
   const roofFloor=Math.max(...plateStarts,...all.map(j=>j.points[3].z+.01))+radius;
+  // Reject blocked outlet columns before assigning the jackets. Raising a bend
+  // cannot clear a header that occupies the vertical leg above that bend.
+  const headers=nearby.map(p=>({a:v(local(p.a)),b:v(local(p.b)),radius:p.radius}));
+  const clearsPipes=(a:T.Vector3,b:T.Vector3,r:number)=>headers.every(p=>
+   cableSegmentDistanceSquared(a,b,p.a,p.b).distanceSquared>=(r+p.radius)**2);
   const fixedSamples:Sample[]=[];
   const flatten=(path:T.Curve<T.Vector3>):T.Curve<T.Vector3>[]=>path instanceof T.CurvePath?path.curves.flatMap(flatten):[path];
   for(const trace of rackFixed)for(const curve of flatten(trace.path)){
@@ -126,13 +137,24 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
    type Slot={j:PhysicalRackJacket;start:Vec3;anchor:Vec3;target:Vec3;column:number;row:number;sourceRow:string};
    const slots:Slot[]=[],occupied=new Set<string>(),groups=new Map<string,PhysicalRackJacket[]>();
    for(const j of members){const anchor=collectorAnchor(j),key=JSON.stringify([anchor.x,anchor.y,bands.get(j.key)]),g=groups.get(key)??[];g.push(j);groups.set(key,g);}
-   for(const group of [...groups.values()].sort((a,b)=>collectorAnchor(a[0]).y-collectorAnchor(b[0]).y||bands.get(a[0].key)!-bands.get(b[0].key)!)){
-    const anchor=collectorAnchor(group[0]),band=bands.get(group[0].key)!,cells:{column:number;row:number;x:number;y:number}[]=[];
-    for(let row=Math.ceil((anchor.y-.1)/pitch);row<=Math.floor((anchor.y+.1)/pitch);row++)for(let column=begin[band];column<begin[band]+widths[band];column++)if(!occupied.has(`${column}/${row}`))cells.push({column,row,x:anchor.x+side*(maxRadius+.000375+column*pitch),y:row*pitch});
-    cells.sort((a,b)=>Math.abs(a.y-anchor.y)-Math.abs(b.y-anchor.y)||a.column-b.column||a.row-b.row);
-    const chosen=cells.slice(0,group.length).sort((a,b)=>a.row-b.row||a.column-b.column);group.sort((a,b)=>local(a.points[3]).y-local(b.points[3]).y||Math.abs(local(a.points[3]).x)-Math.abs(local(b.points[3]).x)||compare(a,b));
-    group.forEach((j,i)=>{const cell=chosen[i];if(!cell){j.roofFits=false;j.roofFailure='anchor-capacity';return;}occupied.add(`${cell.column}/${cell.row}`);const start=local(j.points[3]);slots.push({j,start,anchor:collectorAnchor(j),target:{x:cell.x,y:cell.y,z:j.group.points.at(-1)!.z},column:cell.column,row:cell.row,sourceRow:start.y.toFixed(9)});});
-   }
+   const assign=(preferManager:boolean,columnCost:number)=>{
+    slots.length=0;
+    occupied.clear();
+    for(const group of [...groups.values()].sort((a,b)=>collectorAnchor(a[0]).y-collectorAnchor(b[0]).y||bands.get(a[0].key)!-bands.get(b[0].key)!)){
+     const anchor=collectorAnchor(group[0]),band=bands.get(group[0].key)!,cells:{column:number;row:number;x:number;y:number}[]=[];
+     const search=headers.length ? .23 : .1,edge=item.dims.d/2-.04;
+     for(let row=Math.ceil(Math.max(-edge,anchor.y-search)/pitch);row<=Math.floor(Math.min(edge,anchor.y+search)/pitch);row++)for(let column=begin[band];column<begin[band]+widths[band];column++)if(!occupied.has(`${column}/${row}`))cells.push({column,row,x:anchor.x+side*(maxRadius+.000375+column*pitch),y:row*pitch});
+     const outlets=cells.filter(p=>clearsPipes(new T.Vector3(p.x,p.y,roofFloor),new T.Vector3(p.x,p.y,Math.max(anchor.z,Number.isFinite(safe)?safe:0)),maxRadius));
+     // An extra outlet column also consumes a layer of bend height under a pipe.
+     const center=group.reduce((sum,j)=>sum+local(j.points[3]).y,0)/group.length;
+     const confined=outlets.length<cells.length;
+     const cost=(p:typeof cells[number])=>confined?Math.abs(p.y-(preferManager?center:anchor.y))+p.column*pitch*columnCost:Math.abs(p.y-anchor.y);
+     outlets.sort((a,b)=>cost(a)-cost(b)||a.column-b.column||a.row-b.row);
+     const chosen=outlets.slice(0,group.length).sort((a,b)=>a.row-b.row||a.column-b.column);group.sort((a,b)=>local(a.points[3]).y-local(b.points[3]).y||Math.abs(local(a.points[3]).x)-Math.abs(local(b.points[3]).x)||compare(a,b));
+     group.forEach((j,i)=>{const cell=chosen[i];if(!cell)return;occupied.add(`${cell.column}/${cell.row}`);const start=local(j.points[3]);slots.push({j,start,anchor:collectorAnchor(j),target:{x:cell.x,y:cell.y,z:j.group.points.at(-1)!.z},column:cell.column,row:cell.row,sourceRow:start.y.toFixed(9)});});
+    }
+   };
+   assign(true,1);
    const fanAcross=side*(Math.min(...members.map(j=>Math.abs(local(j.points[3]).x)))-radius-2*maxRadius-.0005);
    type Placement={slot:Slot;height:number;layer:number;pieces:Vec3[][];minRadius:number};
    type Failure={slot:Slot;reason:string};
@@ -153,7 +175,7 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
        // 0.3 mm total reserve fits the unchanged 0.5 mm manager gap. A 3 mm
        // chord at a 50 mm radius deviates by about 0.023 mm from its curve.
        const points=samples(candidate.pieces,slot.j.radiusM+.00015);
-       if(target.z<=safe&&localReserved.fits(points)){accepted=candidate;selected=points;break;}
+       if(target.z<=safe&&points.every(p=>clearsPipes(p.a,p.b,p.radius))&&localReserved.fits(points)){accepted=candidate;selected=points;break;}
        if(target.z>safe){reason='headroom';break;}
       }
       if(!accepted){localFailed.push({slot,reason});continue;}
@@ -168,9 +190,22 @@ export function packRackRoofRoutes(project:Project,jackets:Iterable<PhysicalRack
     return {strategy,placed,failed};
    };
    let best=solve('tight');
-   for(const strategy of [...strategies.slice(1),'mixed']){
-    if(!best.failed.length)break;const candidate=solve(strategy);if(candidate.failed.length<best.failed.length)best=candidate;
+   if(best.failed.length&&headers.length){
+    // Moving the outlet across a header can free more space than changing
+    // the order of the jackets within the same grid.
+    for(const [manager,cost] of [[false,1],[true,2],[false,0],[true,4],[true,0],[false,3],[true,9]] as const){
+     assign(manager,cost);
+     const candidate=solve('tight');
+     if(candidate.placed.length>best.placed.length)best=candidate;
+     if(!best.failed.length)break;
+    }
+    if(best.failed.length)assign(true,1);
    }
+   for(const strategy of [...strategies.slice(1),'mixed']){
+    if(!best.failed.length)break;const candidate=solve(strategy);if(candidate.placed.length>best.placed.length)best=candidate;
+   }
+   // Do not leak a failure from a discarded grid into the winning assignment.
+   for(const j of members){j.roofFits=false;j.roofFailure='anchor-capacity';}
    for(const {slot,reason}of best.failed){slot.j.roofFits=false;slot.j.roofFailure=reason;}
    for(const p of best.placed){
     const {slot,height,layer}=p,segments=p.pieces.map(points=>points.map(world)),endpoint=segments.at(-1)!.at(-1)!;

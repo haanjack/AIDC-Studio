@@ -1,3 +1,4 @@
+import {cablePipeNetwork} from './cableObstacles.ts';
 import {resolveCatalog,withCatalog,type Project,type ProjectAnalysis} from '@aidc/core';
 import {trayCableRoutePaths} from './trayCableRouting.ts';
 
@@ -7,5 +8,5 @@ export function cableSizingRoutes(project:Project,analysis:ProjectAnalysis,hallI
   if(!hall)return [];
   return withCatalog(resolveCatalog(project),()=>trayCableRoutePaths(hall,project.equipment,
     analysis.network.cableRuns.filter(run=>run.fromId!==run.toId),project.trays,
-    {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments}).paths);
+    {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments},cablePipeNetwork(project,hall,analysis)).paths);
 }

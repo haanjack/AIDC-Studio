@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { rackCableGroups, TrayRouteNetwork, type CablePlanRow, type Hall, type Project, type ProjectAnalysis, type Vec3 } from '@aidc/core';
 import { physicalRackJackets } from './physicalRackJackets.ts';
 import { physicalJacketPath } from './cableGeometry.ts';
-import { trayCurveAboveCeiling, trayRunCurve } from './trayCableRouting.ts';
+import { CableObstacles, cablePipeNetwork } from './cableObstacles.ts';
+import { clearTrayRoute, trayRunCurve } from './trayCableRouting.ts';
 
 class ReversedCurve extends THREE.Curve<THREE.Vector3> {
   constructor(private readonly source: THREE.Curve<THREE.Vector3>) { super(); }
@@ -39,14 +40,13 @@ export function connectedRackCable(project: Project, analysis: ProjectAnalysis, 
   const radiusM = first.radiusM;
   if (Math.abs(radiusM - last.radiusM) > 1e-6) return;
   const network = new TrayRouteNetwork((project.trays ?? []).filter(tray => tray.hallId === hall.id));
-  const route = network.route(hallPoint(a.getPoint(1)), hallPoint(b.getPoint(1)), {
-    fabricKey: row.fabricKey, radiusM, ceilingM: hall.clearHeight,
-  }).route;
+  const obstacles = new CableObstacles(hall,project.equipment,cablePipeNetwork(project,hall,analysis));
+  if (obstacles.hit(a,radiusM,first.group.rackId) || obstacles.hit(b,radiusM,last.group.rackId)) return;
+  const {route} = clearTrayRoute(network,obstacles,hallPoint(a.getPoint(1)),hallPoint(b.getPoint(1)),radiusM,hall.clearHeight,row.fabricKey);
   if (!route) return;
   const tray = trayRunCurve(route.points, route, radiusM);
   // Both rack leads point towards the tray, so the destination lead joins in reverse.
-  if (trayCurveAboveCeiling(tray, radiusM, hall.clearHeight) ||
-      a.getPoint(1).distanceTo(tray.getPoint(0)) > 1e-6 || b.getPoint(1).distanceTo(tray.getPoint(1)) > 1e-6 ||
+  if (a.getPoint(1).distanceTo(tray.getPoint(0)) > 1e-6 || b.getPoint(1).distanceTo(tray.getPoint(1)) > 1e-6 ||
       a.getTangent(1).dot(tray.getTangent(0)) < 0.999 || b.getTangent(1).dot(tray.getTangent(1)) > -0.999) return;
   const path = new THREE.CurvePath<THREE.Vector3>();
   for (const segment of sections(a)) path.add(segment);

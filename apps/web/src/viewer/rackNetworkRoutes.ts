@@ -39,7 +39,16 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    }
   }
   for(const side of [-1,1])for(const face of [-1,1]){
-   const active=rows.filter(r=>r.side===side&&r.face===face).sort((a,b)=>b.height-a.height||b.u-a.u),upper=Math.min(item.dims.d/2-.16,...active.flatMap(row=>row.ends.map(e=>e.endD-e.turn-.035-.008)));let targetD=upper,previousRadius=0;
+   const active=rows.filter(r=>r.side===side&&r.face===face).sort((a,b)=>b.height-a.height||b.u-a.u),upper=Math.min(item.dims.d/2-.16,...active.flatMap(row=>row.ends.map(e=>e.endD-e.turn-.035-.008)));
+   if(!active.length)continue;
+   // Share the side channel between the two faces only if both are populated.
+   // A dense single-face switch bank can use the open rear part of the same
+   // gutter. Centre the rows there, retaining the front/rear turning clearance.
+   const shared=rows.some(row=>row.side===side&&row.face!==face);
+   const span=active.reduce((sum,row)=>sum+2*row.radius+.00075,-.00075);
+   const center=!shared&&span>upper-.025;
+   const lower=center?-.5*item.dims.d+.16:.025;
+   let targetD=center?Math.min(upper,span/2-active[0].radius):upper,previousRadius=0;
    for(const row of active){if(previousRadius)targetD-=previousRadius+row.radius+.00075;previousRadius=row.radius;
     for(const e of row.ends){const {j}=e,segments:Vec3[][]=[],roles:NetworkServiceRole[]=[],point=(x:number,d:number,z:number)=>world({x:x*side,d:d*face,z}),add=(p:number[][],role:NetworkServiceRole)=>{segments.push(p.map(([x,d,z])=>point(x,d,z)));roles.push(role);},axial=Math.max(.015,1.05*Math.sqrt(6*5.2*j.radiusM*Math.abs(row.height-e.z))),startD=e.d+axial,preX=e.lane-e.turn,z=row.height,r=.035;
      add([[e.x,e.d,e.z],[e.x,e.d+axial/3,e.z],[e.x,startD-axial/3,z],[e.x,startD,z]],'service-fan');
@@ -51,7 +60,7 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
      add([[e.lane,targetD,z+r],[e.lane,targetD,z+r+.025]],'vertical-manager');
      segments[0][0]={...j.points[0]};
      if(j.group.routing==='local')j.unresolvedLocalCollector=true;
-     j.serviceRoute={segments,roles,profile:band.profile,bandWidthM:width,columns:row.ends.length};j.serviceFits&&=targetD-row.radius>.025&&e.endD-e.turn>=targetD+r+.001;j.points[3]=point(e.lane,targetD,z+r+.025);j.points[4].x=j.points[3].x;j.points[4].y=j.points[3].y;delete j.serviceArcHandleM;delete j.fanWaypoints;j.serviceColumns=row.ends.length;
+     j.serviceRoute={segments,roles,profile:band.profile,bandWidthM:width,columns:row.ends.length};j.serviceFits&&=targetD-row.radius>lower&&e.endD-e.turn>=targetD+r+.001;j.points[3]=point(e.lane,targetD,z+r+.025);j.points[4].x=j.points[3].x;j.points[4].y=j.points[3].y;delete j.serviceArcHandleM;delete j.fanWaypoints;j.serviceColumns=row.ends.length;
     }
    }
   }

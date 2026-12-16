@@ -13,6 +13,8 @@ export type TrayRouteFailure='no-start-tray'|'no-end-tray'|'disconnected-trays'|
 export interface RegisteredTrayRoute {
   points:Vec3[];backbone:Vec3[];centres:Vec3[];trayIds:string[];minimumWidthM:number;intakeDistancesM:[number,number];
   basis:'registered-centrelines/1';junctionToleranceM:number;laneFraction:number;
+  /** Local width at each attachment; a narrow remote branch need not force a waterfall. */
+  intakeWidthsM?:[number,number];
   /** Fractions of original stored tray segments traversed by the routing graph. */
   sections?: {trayId:string;segmentIndex:number;from:number;to:number}[];
 }
@@ -50,10 +52,11 @@ export class TrayRouteNetwork {
     this.edges=this.points.map(()=>[]);
     for(const s of this.segments){s.nodes=s.nodes.map(find);for(let i=1;i<s.nodes.length;i++){const a=s.nodes[i-1],b=s.nodes[i];if(a===b)continue;const length=(s.cuts[i]-s.cuts[i-1])*s.length;this.edges[a].push({to:b,length,segment:s});this.edges[b].push({to:a,length,segment:s});}}
   }
-  route(from:Vec3,to:Vec3,options:{fabricKey?:string;radiusM?:number;centerAboveDeckM?:number;maxIntakeM?:number;ceilingM?:number;laneFraction?:number}={}):{route?:RegisteredTrayRoute;failure?:TrayRouteFailure}{
+  route(from:Vec3,to:Vec3,options:{fabricKey?:string;radiusM?:number;centerAboveDeckM?:number;maxIntakeM?:number;ceilingM?:number;laneFraction?:number;preferLocalIntakes?:boolean;exclude?:ReadonlySet<string>}={}):{route?:RegisteredTrayRoute;failure?:TrayRouteFailure}{
     const radius=options.radiusM??.004,above=options.centerAboveDeckM??.05,maxIntake=options.maxIntakeM??1.25,lane=Math.max(-1,Math.min(1,options.laneFraction??0));
     if(![from.x,from.y,from.z,to.x,to.y,to.z,radius,above,maxIntake,lane].every(Number.isFinite)||radius<=0||above<radius||maxIntake<=0||options.ceilingM!==undefined&&!Number.isFinite(options.ceilingM))throw new RangeError('Invalid tray-route bounds');
-    const allowed=(s:Segment)=>s.tray.widthM>=radius*2+.03&&(!options.fabricKey||!s.tray.carries?.length||s.tray.carries.includes(options.fabricKey));
+    const usableWidth=(s:Segment)=>s.tray.kind==='drop'?Math.min(.3,s.tray.widthM):s.tray.widthM;
+    const allowed=(s:Segment)=>!options.exclude?.has(s.tray.id)&&usableWidth(s)>=radius*2+.03&&(!options.fabricKey||!s.tray.carries?.length||s.tray.carries.includes(options.fabricKey));
     const attachments=(point:Vec3):Attachment[]=>this.segments.filter(s=>allowed(s)&&Math.abs(s.a.z-s.b.z)<EPS&&s.a.z+above>point.z+radius).flatMap(segment=>{
       const d=sub(segment.b,segment.a),t=clamp(dot(sub(point,segment.a),d)/dot(d,d)),p=lerp(segment.a,segment.b,t),horizontal=Math.hypot(point.x-p.x,point.y-p.y);
       return horizontal<=maxIntake?[{segment,t,point:p,cost:horizontal+Math.abs(p.z+above-point.z)}]:[];
@@ -74,7 +77,11 @@ export class TrayRouteNetwork {
     const attach = (a: Attachment, which: number) => {
       const node = n + extraPoints.length;
       extraPoints.push(a.point);
-      add(which, node, a.cost, { attachment: a });
+      // Charge for unsupported travel outside the intake. A diagonal jump to a
+      // cross-tray should not beat the ladder directly over a cabinet.
+      const span=Math.hypot(pointAt(which).x-a.point.x,pointAt(which).y-a.point.y);
+      const penalty=options.preferLocalIntakes?4*Math.max(0,span+radius+.012-usableWidth(a.segment)/2):0;
+      add(which, node, a.cost+penalty, { attachment: a });
       for (let i = 0; i < a.segment.nodes.length; i++) add(node, a.segment.nodes[i], Math.abs(a.t - a.segment.cuts[i]) * a.segment.length, { segment: a.segment });
       return node;
     };
@@ -146,7 +153,7 @@ export class TrayRouteNetwork {
     const first = via[chain[1]]!.attachment!, last = via[end]!.attachment!, backbone: Vec3[] = [], widths: number[] = [], ids: string[] = [], sections: NonNullable<RegisteredTrayRoute['sections']> = [];
     for (let i = 1; i < chain.length - 1; i++) {
       const p = pointAt(chain[i]), incoming = via[chain[i]]?.segment, outgoing = via[chain[i + 1]]?.segment;
-      const width = Math.min(incoming?.tray.widthM ?? Infinity, outgoing?.tray.widthM ?? Infinity);
+      const width = Math.min(incoming?usableWidth(incoming):Infinity, outgoing?usableWidth(outgoing):Infinity);
       if (!backbone.length || distance(backbone.at(-1)!, p) > EPS) { backbone.push({ ...p }); widths.push(width); } else widths[widths.length - 1] = Math.min(widths.at(-1)!, width);
       if (outgoing && !ids.includes(outgoing.tray.id)) ids.push(outgoing.tray.id);
       if (outgoing) { const direction = sub(outgoing.b, outgoing.a), den = outgoing.length ** 2, ta = clamp(dot(sub(p, outgoing.a), direction) / den), tb = clamp(dot(sub(pointAt(chain[i + 1]), outgoing.a), direction) / den); if (Math.abs(ta - tb) * outgoing.length > EPS) sections.push({ trayId: outgoing.tray.id, segmentIndex: outgoing.index, from: Math.min(ta, tb), to: Math.max(ta, tb) }); }
@@ -156,9 +163,25 @@ export class TrayRouteNetwork {
     let previousNormal:{x:number;y:number}|null=null;
     for(const normal of normals)if(normal){const reverse=previousNormal?normal.x*previousNormal.x+normal.y*previousNormal.y<0:Math.abs(normal.x)>Math.abs(normal.y)?normal.x<0:normal.y<0;if(reverse){normal.x=-normal.x;normal.y=-normal.y;}previousNormal=normal;}
     const around=(index:number,step:number)=>{for(let i=index;i>=0&&i<normals.length;i+=step)if(normals[i])return normals[i];return null;};
-    const offset=backbone.map((p,i)=>{const a=around(i-1,-1),b=around(i,1),one=a??b??{x:1,y:0},two=b??a??one,x=one.x+two.x,y=one.y+two.y,d=Math.max(1e-9,x*one.x+y*one.y),scale=Math.min(1/d,2/Math.max(1e-9,Math.hypot(x,y))),room=Math.max(0,widths[i]/2-radius-.015),m=room*lane;return{x:p.x+x*scale*m,y:p.y+y*scale*m,z:p.z+above};});
+    // Use one displacement through a width transition. Bound the miter at
+    // elbows and keep the same XY at both ends of a vertical riser. Two
+    // opposing miters must leave a forward leg even on a short bridge.
+    const room=Math.max(0,Math.min(...widths)/2-radius-.015);
+    const offset=backbone.map((p,i)=>{
+      const a=around(i-1,-1),b=around(i,1),one=a??b??{x:1,y:0},two=b??a??one;
+      const x=one.x+two.x,y=one.y+two.y;
+      let limit=room;
+      if(a&&b&&Math.abs(a.x*b.y-a.y*b.x)>EPS){
+        let lo=i,hi=i;
+        while(lo>0&&!normals[lo-1])lo--;
+        while(hi<normals.length&&!normals[hi])hi++;
+        limit=Math.min(room,.4*distance(backbone[lo-1],backbone[lo]),.4*distance(backbone[hi],backbone[hi+1]));
+      }
+      const m=limit*lane/Math.hypot(x,y);
+      return{x:p.x+x*m,y:p.y+y*m,z:p.z+above};
+    });
     const pointsOut:Vec3[]=[];for(const p of [from,{x:from.x,y:from.y,z:offset[0].z},...offset,{x:to.x,y:to.y,z:offset.at(-1)!.z},to])if(!pointsOut.length||distance(pointsOut.at(-1)!,p)>EPS)pointsOut.push({...p});
     const ceiling=options.ceilingM;if(ceiling!==undefined&&pointsOut.some(p=>p.z+radius>ceiling))return{failure:'above-ceiling'};
-    return{route:{points:pointsOut,backbone:backbone.map(p=>({...p})),centres:offset.map(p=>({...p})),trayIds:ids,sections,minimumWidthM:Math.min(...widths),intakeDistancesM:[first.cost,last.cost],basis:'registered-centrelines/1',junctionToleranceM:EPS,laneFraction:lane}};
+    return{route:{points:pointsOut,backbone:backbone.map(p=>({...p})),centres:offset.map(p=>({...p})),trayIds:ids,sections,minimumWidthM:Math.min(...widths),intakeDistancesM:[first.cost,last.cost],intakeWidthsM:[usableWidth(first.segment),usableWidth(last.segment)],basis:'registered-centrelines/1',junctionToleranceM:EPS,laneFraction:lane}};
   }
 }

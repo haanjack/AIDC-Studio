@@ -573,6 +573,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const finishNative = useCallback(() => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current = null; setNativePreview(''); setPreparingNative(false); }, []);
   const nativeReady = useCallback(() => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.resolve(); }, []);
   useEffect(() => () => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.reject(new Error('The viewer was closed.')); nativePreparation.current = null; }, []);
+  const [blockedCables,setBlockedCables]=useState(0);
   const [rackCableSummary,setRackCableSummary]=useState<RackCableSummary>({groups:0,unknown:0,omitted:0});
   const graphics = useGraphics(s => s.options);
   const maxDpr = compact?1:graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
@@ -662,9 +663,9 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={hallPrims} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {showCables && <group visible={overlays.cables||!!inspectedCable} userData={{aidcInterior:"detail"}}>
-          {runs.length > 0 && <CableRuns scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
+          {runs.length > 0 && <CableRuns onBlocked={setBlockedCables} scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
             runs={connected&&!preparingNative?EMPTY_RUNS:interRackRuns} lineMode={!preparingNative && !focusedRow && !graphics.detailed}
-            trays={project.trays} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments}
+            trays={project.trays} pipes={hallPrims?.pipes} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments}
             cables={cableTypes} highlightedRole={highlightRole} purposeColors={purposeColors} />}
           {labelRow&&labelRole&&<CableEndLabels ends={cableEndLabels(labelRow,localEquipment,focusPoints)} role={roleName(labelRole)} color={palette[labelRole].color}/>}
 
@@ -713,7 +714,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
       {largeHall&&!preparingNative&&<button className="btn sm" style={{position:'absolute',top:12,right:12}} onClick={()=>setFullDetail(v=>!v)}>{t(compact?'shell.analysis.fullDetail':'shell.analysis.compact')}</button>}
       {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
       {overlays.cables&&analysis&&<div className="rack-cable-status">
-        <div role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{rackCableSummary.unrouted?` · ${t('cabling.visual.unrouted',{n:rackCableSummary.unrouted})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}</div>
+        <div role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{(blockedCables||rackCableSummary.unrouted)?` · ${t('cabling.visual.unrouted',{n:blockedCables+(rackCableSummary.unrouted??0)})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}</div>
         <label>{t('cabling.visual.colorMode')} <select data-cable-color-mode value={cableColorMode}
           onChange={event=>setCableColorMode(event.target.value==='jacket'?'jacket':'purpose')}>
           <option value="purpose">{t('cabling.visual.purposeColors')}</option>

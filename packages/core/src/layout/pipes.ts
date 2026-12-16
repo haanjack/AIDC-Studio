@@ -264,21 +264,25 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
   let rackH = 0;
   for (const row of [...rows].filter((r) => r.hallId === hall.id).sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))) {
     const racks: LiquidRack[] = [];
+    let rowTop = 0;
     for (const id of row.memberIds) {
       const e = eqById.get(id);
       if (!e) continue;
       const it = findCatalogItem(e.catalogId);
       if (!it || !RACK_CATEGORIES_FOR_ROWS.has(it.category)) continue;
+      // Headers also cross air-cooled cabinets sharing a liquid row. A raised
+      // cabinet still sets the overhead clearance even if it draws no coolant.
+      const top = (e.elevation ?? 0) + it.dims.h;
+      rowTop = Math.max(rowTop, top);
       const lf = it.cooling?.liquidFraction ?? 0;
       if (!(lf > 0)) continue;
       const fa = footAlong(e, row.axis);
       if (!fa) continue;
       const kw = opts.kwByRack?.get(e.id) ?? (it.power?.nameplateKW ?? 0) * lf;
-      const top = (e.elevation ?? 0) + it.dims.h;
-      rackH = Math.max(rackH, top);
       racks.push({ e, a0: fa[0], a1: fa[1], a: (fa[0] + fa[1]) / 2, top, kw, flow: round6(kw * (opts.lpmPerKW ?? TCS_LPM_PER_KW.value)), ...(e.meta?.rcu !== undefined ? { loop: String(e.meta.rcu) } : {}) });
     }
     if (!racks.length) continue;
+    rackH = Math.max(rackH, rowTop);
     racks.sort((p, q) => p.a - q.a || (p.e.id < q.e.id ? -1 : 1));
     // T1b routing rule: the headers sit in the rear lane between the busway / tap-off band and the rack rear (hot-aisle containment);
     // the supply nearest the busway, the return beside it, or stacked above it when the lane is too narrow

@@ -1,3 +1,4 @@
+import {cablePipeNetwork} from './cableObstacles.ts';
 import {
   cablePortReview, cableViewRows, estimateCableInstallation, rackSlotMap, rackDeviceLayout,
   rackCoolantExterior, resolveCatalog, withCatalog,
@@ -30,7 +31,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
     const active = rows.filter(row => row.state === 'active');
     const geometry = trayCableRoutePaths(hall, project.equipment,
       analysis.network.cableRuns.filter(run => run.fromId !== run.toId), project.trays,
-      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments});
+      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments},prims?.pipes??cablePipeNetwork(project,hall,analysis));
     const routes = new Map(geometry.paths.flatMap(path => (path.sourceRunIds ?? [path.runId]).map(id => [id, path] as const)));
     const routeFailures = new Map(geometry.record.failures.map(f => [f.runId, f.reason]));
     const {describe: endpoint, sharedCages, positionCounts, rejected, template} = cablePortReview(project, analysis, hallId);

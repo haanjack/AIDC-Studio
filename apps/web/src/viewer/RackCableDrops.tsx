@@ -31,7 +31,7 @@ function PortPositionMarkers({markers}:{markers:ReturnType<typeof buildRackCable
  * visible cage through the manager. Installed plugs live in RackPortHardware. */
 export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected,highlightedRole,purposeColors}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind;color:string};highlightedRole?:CableVisualKind;purposeColors?:CablePalette}){
  const detailed=useDetailedGraphics();
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,includeContext:true,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
  const connectedMesh=useMemo(()=>{
   if(!connected)return;
   const material=cableJacketMaterial(purposeColors?.[connected.kind].color??connected.color,true);
@@ -46,8 +46,8 @@ export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSu
  useEffect(()=>()=>Object.values(supportMaterials).forEach(material=>material.dispose()),[supportMaterials]);
  useEffect(()=>()=>Object.values(hardwareMaterials).forEach(material=>material.dispose()),[hardwareMaterials]);
  useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
- useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unlocatedEndpoints.length,omitted:data.omitted,unrouted:data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
- return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,unlocatedEndpoints:data.unlocatedEndpoints,omitted:data.omitted,scope:'Management planning and sourced coordinate markers carry their basis; unresolved endpoints have no position.'}}}>
+ useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unlocatedEndpoints.length,omitted:data.omitted,unrouted:data.unroutedCollectors+data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
+ return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',representativeIntakes:data.collectorCount,unroutedCollectors:data.unroutedCollectors,hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,unlocatedEndpoints:data.unlocatedEndpoints,omitted:data.omitted,scope:'Management planning and sourced coordinate markers carry their basis; unresolved endpoints have no position.'}}}>
   {data.sockets&&<mesh geometry={data.sockets} material={hardwareMaterials.dark} raycast={()=>null}/>}
   {data.collars&&<mesh geometry={data.collars} material={hardwareMaterials.metal} raycast={()=>null}/>}
   {data.optics&&<mesh geometry={data.optics} material={hardwareMaterials.optic} raycast={()=>null}/>}

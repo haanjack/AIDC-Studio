@@ -96,7 +96,7 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
   // hall-generated per-rack ladders retain their existing row convention.
   const approaches=new Map<string,Prim[]>();
   for(const p of byEmitter(prims,'tray'))if(barAxis(p)&&p.refId&&p.meta?.kind==='drop'){const list=approaches.get(p.refId)??[];list.push(p);approaches.set(p.refId,list);}
-  const registeredRisers=byEmitter(prims,'drop').filter(p=>p.meta?.kind==='drop'&&p.refId);
+  const registeredRisers=byEmitter(prims,'drop').filter(p=>(p.meta?.kind==='drop'||p.meta?.kind==='rack-drop')&&p.refId);
   for (const p of byEmitter(prims, 'tray', 'drop')) {
     if (p.emitter === 'drop') {
       const box=primAabb(p),height=box.max.z-box.min.z;
