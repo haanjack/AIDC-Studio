@@ -12,6 +12,7 @@
 //      what the design needs (never lowered; reported); 'hold': budgets stay binding and validate.ts raises ONE `layout-budget-limited-*`
 //      issue with the exact shortfall (plus its one-click remedy).
 import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
+import { scaleOutForSwitch } from '../model/referenceWiring.ts';
 import { getActiveCatalog, resolveCatalog, withCatalog, type CatalogIndex } from '../catalog/registry.ts';
 import { analyzeProject } from '../engines/index.ts';
 import type { Issue, LayoutPolicy, Project, ProjectAnalysis, ServicesZoneMode } from '../model/types.ts';
@@ -89,10 +90,20 @@ export function fabricSwitchFor(project: Project, hallId: string, requested: str
 
 const zoneOf = (project: Project, req: AutoSizeRequest): ServicesZoneMode => (req.servicesZone === 'auto' ? defaultServicesZone(project.growth) : req.servicesZone);
 
+function layoutScaleOut(project:Project, req:AutoSizeRequest, sw:ReturnType<typeof fabricSwitchFor>) {
+  let network=project.network.scaleOut;
+  if(req.scaleOutTopology&&!sw.kept){
+    const model=findCatalogItem(sw.switchCatalogId);
+    if(model?.switch)network=scaleOutForSwitch(network,findCatalogItem(network.switchCatalogId),model);
+    network={...network,topology:req.scaleOutTopology};
+  }
+  return 'accessPlacement' in req?{...network,accessPlacement:req.accessPlacement}:network;
+}
+
 /** Options without the grid (template, services, cooling, zone) — the grid chooser probes these. */
 export function autoSizeBaseOptions(project: Project, hall: Project['halls'][number], req: AutoSizeRequest): HallLayoutOptions {
   const sw = fabricSwitchFor(project, hall.id, req.template.scaleOutSwitchCatalogId);
-  if ('accessPlacement' in req) project = { ...project, network: { ...project.network, scaleOut: { ...project.network.scaleOut, accessPlacement: req.accessPlacement } } };
+  project={...project,network:{...project.network,scaleOut:layoutScaleOut(project,req,sw)}};
   const models = heliosCoolingModels(project, hall, req.template);
   return layoutOptionsFromProject(project, hall, {
     template: { ...req.template, scaleOutSwitchCatalogId: sw.switchCatalogId,
@@ -365,8 +376,7 @@ export function autoSizeHall(d: Project, hallId: string, req: AutoSizeRequest): 
 
 function autoSizeHallInner(d: Project, hallId: string, req: AutoSizeRequest): AutoSizeResult {
   const savedScaleOut = { ...d.network.scaleOut };
-  if(req.scaleOutTopology)d.network.scaleOut.topology=req.scaleOutTopology;
-  if ('accessPlacement' in req) d.network.scaleOut.accessPlacement = req.accessPlacement;
+  d.network.scaleOut=layoutScaleOut(d,req,fabricSwitchFor(d,hallId,req.template.scaleOutSwitchCatalogId));
   const r = autoSizeHallGrid(d, hallId, req);
   if (!r.ok) {
     d.network.scaleOut = savedScaleOut;

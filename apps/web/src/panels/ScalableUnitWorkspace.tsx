@@ -1,3 +1,4 @@
+import {SwitchPicker,scaleOutModels} from './SwitchPicker.tsx';
 import {SuVendorBom} from './SuVendorBom.tsx';
 import {MixedScalableUnitLayout} from './MixedScalableUnitLayout.tsx';
 import {openCatalogItem} from '../app/catalogNav.ts';
@@ -39,9 +40,11 @@ export function ScalableUnitWorkspace(){
  const selectPlatform = (id: string) => {
   if (id === plan.platformId) return;
   const template=computePlacementTemplate(id,plan.templateId,project);
-  const reference=project.network.scaleOut.accessPlacement==='reference'?findGpuReferenceForRack(id):undefined;
+  const preferAmd=findCatalogItem(id)?.compute?.accelerator?.vendor==='AMD'&&findCatalogItem(plan.network.switchCatalogId)?.vendor==='NVIDIA';
+  const reference=project.network.scaleOut.accessPlacement==='reference'||preferAmd?findGpuReferenceForRack(id):undefined;
   if (template) patch({platformId:id,templateId:template.id,vendorBom:undefined,
-   ...(reference?{network:{switchCatalogId:reference.scaleOutSwitchId,topology:'rail-optimized'}}:{})});
+   ...(reference?{network:{switchCatalogId:reference.scaleOutSwitchId,topology:'rail-optimized'}}:
+     preferAmd?{network:{...plan.network,switchCatalogId:'generic-roce-400'}}:{})});
  };
  const choosePlan=(next:ScalableUnitPlan)=>{
   setPlan(structuredClone(next));
@@ -108,7 +111,7 @@ export function ScalableUnitWorkspace(){
    {layout?.networkPodRacks&&plan.computeRacks>=layout.networkPodRacks&&<p className="hint">{t('workflow.su.heliosPods',{racks:layout.networkPodRacks,pods:layout.blocksPerUnit})}</p>}
    <h3>{t('workflow.su.components')}</h3><p className="hint">{t('workflow.su.sharedHint')}</p>
    {(['storage','cpu','management'] as const).map(role=><fieldset className="su-service" key={role}><legend>{t(`workflow.su.${role}`)}</legend><SelectField label={t('workflow.su.model')} value={plan.services[role].catalogId} options={categoryOptions({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role])} onChange={catalogId=>patch({services:{...plan.services,[role]:{...plan.services[role],catalogId}}})}/><div className="fields-2"><NumberField label={t('workflow.su.perUnit')} min={0} max={100} value={plan.services[role].perUnit} onChange={perUnit=>patch({services:{...plan.services,[role]:{...plan.services[role],perUnit:Math.round(perUnit)}}})}/><NumberField label={t('workflow.su.shared')} min={0} max={100} value={plan.services[role].shared} onChange={shared=>patch({services:{...plan.services,[role]:{...plan.services[role],shared:Math.round(shared)}}})}/></div></fieldset>)}
-   <SelectField label={t('workflow.su.switch')} value={plan.network.switchCatalogId} options={categoryOptions('switch')} onChange={switchCatalogId=>patch({network:{...plan.network,switchCatalogId}})}/>
+   <SwitchPicker key={plan.platformId} label={t('workflow.su.switch')} fabric={project.network.scaleOut.fabric} value={plan.network.switchCatalogId} amd={platform?.compute?.accelerator?.vendor==='AMD'} models={scaleOutModels('leaf')} onChange={switchCatalogId=>patch({network:{...plan.network,switchCatalogId}})}/>
    {networkReference && <p className="hint"><a href={networkReference.reference.url} target="_blank" rel="noreferrer">{networkReference.reference.title}</a></p>}
    <SelectField label={t('workflow.su.topology')} value={plan.network.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={topology=>patch({network:{...plan.network,topology:topology as ScalableUnitPlan['network']['topology']}})}/>
    <SelectField label="CDU" value={plan.cooling.catalogId} options={categoryOptions('cdu')} onChange={catalogId=>patch({cooling:{...plan.cooling,catalogId}})}/>

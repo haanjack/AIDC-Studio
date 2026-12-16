@@ -134,6 +134,9 @@ export interface ComputeSpec {
 
 export interface NetworkSwitchSpec {
   fabric: FabricTech;
+  /** Other fabric profiles supported at the same logical port count and speed. */
+  alternateFabrics?: FabricTech[];
+  asic?: string;
   ports: number; // logical ports at portGbps
   portGbps: number;
   rackUnits: number;

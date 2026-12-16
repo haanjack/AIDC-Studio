@@ -1,4 +1,15 @@
-import type { ClosWiringPolicy, ScaleOutNetwork } from './types.ts';
+import type { CatalogItem, ClosWiringPolicy, ScaleOutNetwork } from './types.ts';
+
+/** Use the same fabric for the SU preview, hall sizing and installed equipment.
+ * A new port mode invalidates a spine and plane split chosen for the old mode. */
+export function scaleOutForSwitch(current:ScaleOutNetwork, previous:CatalogItem|undefined, next:CatalogItem) {
+  const sw=next.switch!;
+  const fabric=sw.alternateFabrics?.includes(current.fabric)?current.fabric:sw.fabric;
+  const compatible=current.fabric===fabric&&previous?.switch?.portGbps===sw.portGbps;
+  return {...current,switchCatalogId:next.id,fabric,...(compatible?{}:{
+    spineSwitchCatalogId:undefined,planes:undefined,planesPerNic:undefined,loadBalancing:undefined,
+  })};
+}
 
 // NVIDIA NVL72 Enterprise network architecture, Tables 5–6: two racks share a leaf
 // group, with paired spines per plane. Rail count and port speeds come from the equipment.

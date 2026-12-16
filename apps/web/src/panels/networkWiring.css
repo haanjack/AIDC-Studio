@@ -1,0 +1,48 @@
+.wire-view {container-type:inline-size}
+.wire-heading {margin:0 0 14px}
+.wire-heading .btn {display:flex;align-items:center;gap:6px}
+.wire-heading .net-summary {text-align:right}
+.wire-chart {position:relative}
+.wire-cables {position:absolute;inset:0;fill:none;stroke:var(--text-muted)}
+.wire-trace {stroke:var(--info-text);stroke-width:1.65}
+.wire-lost {stroke:var(--error-text);stroke-dasharray:4 3}
+.wire-route,.wire-flow {stroke:var(--success-text);stroke-width:2.4}
+.wire-flow {stroke-dasharray:8 15}
+.wire-row {position:absolute;left:0;width:100%;display:flex;align-items:center}
+.wire-row>span {font-size:13px;color:var(--text-secondary)}
+.wire-row>span b {display:block;font-size:16px;color:var(--text-primary)}
+.wire-bank {position:absolute;top:0;bottom:0;border:1px solid var(--border-strong);background:var(--surface-1);padding:2px;border-radius:var(--radius-sm)}
+.wire-bank>b {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:center;font-size:12px;font-weight:550;color:var(--text-secondary);line-height:21px}
+.wire-bank>div {display:grid;gap:2px}
+.wire-bank button,.wire-grid button {min-width:0;border:1px solid transparent;border-radius:3px;font:12px var(--mono);color:var(--text-primary);background:var(--surface-3);padding:0;height:25px}
+.wire-bank button[data-peer=true] {color:var(--info-text);background:var(--info-soft);border-color:var(--accent-border)}
+.wire-bank button[aria-pressed=true] {color:var(--on-action);background:var(--action-primary)}
+.wire-bank button[data-down=true] {color:var(--error-text);background:var(--error-soft);border-color:var(--error-text);text-decoration:line-through}
+.wire-bank button:hover,.wire-bank button[aria-pressed=true],.wire-grid button:enabled:hover,.wire-grid button[aria-pressed=true],.wire-chart button:focus-visible {outline:2px solid var(--info-text);outline-offset:-1px}
+.wire-ports {margin-top:16px;border-top:1px solid var(--border);padding-top:12px;font-size:13px;color:var(--text-secondary)}
+.wire-ports b {color:var(--text-primary)}
+.wire-key {display:flex;flex-wrap:wrap;gap:6px 14px;margin-left:auto}
+.wire-key span {display:flex;gap:5px;align-items:center}
+.wire-key span::before {content:'';width:11px;height:11px;border-radius:2px}
+.wire-grid {display:grid;grid-template-columns:repeat(32,1fr);gap:3px;margin:10px 0 6px;max-height:232px;overflow:auto}
+.wire-grid button {height:26px}
+.wire-ports button[data-state=downstream],.wire-key [data-state=downstream]::before {background:var(--info-soft);color:var(--info-text);border:1px solid var(--accent-border)}
+.wire-ports button[data-state=upstream],.wire-key [data-state=upstream]::before {background:var(--success-soft);color:var(--success-text);border:1px solid color-mix(in srgb,var(--success-text) 38%,transparent)}
+.wire-ports button[data-state=unused],.wire-key [data-state=unused]::before {background:transparent;color:var(--text-muted);border:1px solid var(--border);opacity:1}
+.wire-ports button[data-state=outside],.wire-key [data-state=outside]::before {background:var(--surface-2);color:var(--text-secondary);border:1px dashed var(--text-muted)}
+.wire-ports button[data-state=down],.wire-key [data-state=down]::before {background:var(--error-soft);color:var(--error-text);border:1px solid var(--error-border);text-decoration:line-through}
+.wire-links {line-height:26px;max-height:104px;overflow:auto}
+.wire-links button {display:block;min-height:26px;text-align:left;padding:0;background:none;border:none;color:var(--info-text);font-family:var(--mono)}
+.wire-links button:enabled:hover {text-decoration:underline}
+.wire-links button:disabled {color:var(--text-secondary);opacity:1}
+.net-detail .net-drill {margin-left:auto}
+.net-pair {margin-top:10px}
+.net-pair label {display:flex;align-items:center;gap:6px;max-width:100%}
+.net-pair select {max-width:240px}
+@container (max-width:970px) {
+ .wire-grid {grid-template-columns:repeat(16,1fr)}
+ .wire-key {margin-left:0}
+}
+@container (max-width:500px) {
+ .wire-grid {grid-template-columns:repeat(8,1fr)}
+}

@@ -3,7 +3,7 @@ import { findCatalogItem, getCatalogItem } from '../catalog/catalog.ts';
 import { defaultCoolingItem } from './coolingPlacement.ts'; // stream C (P3): neutral fallback, never a vendor id
 import { chipComputeTflops, computeCountsOf } from '../catalog/checks.ts';
 import { leafPortSplit, sizeFabricFromCounts } from '../engines/radix.ts';
-import { analyzeCooling, analyzePower, analyzeProject } from '../engines/index.ts';
+import { analyzeCooling, analyzePower, analyzeProject, FABRIC_SPINE_SWITCH } from '../engines/index.ts';
 import { footprintRect, rectsOverlap, round6 } from '../model/geometry.ts';
 import type { EquipmentInstance, Hall, LayoutPolicy, Project, ProjectAnalysis, Rect, ServicesZoneRecord, SpinePlacement } from '../model/types.ts';
 import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, generateHallLayout, keepoutBlockRect, networkRacksFor, planCentralRacks, podSizing, type FabricOptions, type HallLayout, type HallLayoutOptions, type PodTemplate, type ServicesRow, type Wall } from './generate.ts';
@@ -210,7 +210,7 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const wavePods = project.schedule.waves.map((w) => w.podIds.filter((p) => isComputePod(p) && hallPods.has(p)).length).filter((n) => n > 0);
   const n = project.network;
   const fabrics: FabricOptions = {
-    scaleOut: { closWiring: wiringForDesign(n.scaleOut), topology: n.scaleOut.topology, planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId, accessPlacement: n.scaleOut.accessPlacement },
+    scaleOut: { closWiring: wiringForDesign(n.scaleOut), topology: n.scaleOut.topology, planes: n.scaleOut.planes ?? 1, planesPerNic: n.scaleOut.planesPerNic, spineSwitchCatalogId: n.scaleOut.spineSwitchCatalogId ?? FABRIC_SPINE_SWITCH[n.scaleOut.fabric], accessPlacement: n.scaleOut.accessPlacement },
     frontend: { enabled: n.frontend.enabled, switchCatalogId: n.frontend.switchCatalogId, oversubscription: n.frontend.oversubscription },
     storage: { enabled: n.storage.enabled, switchCatalogId: n.storage.switchCatalogId, oversubscription: n.storage.oversubscription },
     oob: { enabled: n.oob.enabled, switchCatalogId: n.oob.switchCatalogId },

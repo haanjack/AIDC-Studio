@@ -1,7 +1,8 @@
+import {SwitchPicker} from './SwitchPicker.tsx';
 import {useEffect,useMemo,useState} from 'react';
 import {
   catalogItems,findCatalogItem,replacementFit,workloadCapacity,workloadFrame,workloadLinks,
-  type ExperimentGraph,type ExperimentLink,type ExperimentNode,type Project,type ProjectAnalysis,
+  type ExperimentGraph,type ExperimentLink,type ExperimentNode,type FabricTech,type Project,type ProjectAnalysis,
 } from '@aidc/core';
 import {libraryCache,useApp} from '../store/appStore.ts';
 import {fmtInt,fmtPct,fmtPower,fmtNum} from '../app/format.ts';
@@ -102,7 +103,7 @@ export function LoadSummary({replay:r}:{replay:Replay}) {
   </div>;
 }
 
-export function SwitchService({node,links,swap,setSwap}:{node:ExperimentNode;links:ExperimentLink[];
+export function SwitchService({node,links,swap,setSwap,amd,fabric}:{node:ExperimentNode;links:ExperimentLink[];amd:boolean;fabric?:FabricTech;
   swap?:Swap;setSwap:(swap?:Swap)=>void}) {
   const t=useT();
   const unit=node.unit;
@@ -111,19 +112,24 @@ export function SwitchService({node,links,swap,setSwap}:{node:ExperimentNode;lin
   const original=item.switch;
   if(!swap)return <button type="button" data-net-swap className="btn" onClick={()=>setSwap({node:node.id,model:item.id,stage:'plan'})}>{t('network.map.swap')}</button>;
   // Match the installed transport family and occupied space. No rewiring, optics or software changes assumed.
-  const family=(f:string)=>f.startsWith('ib-')?'ib':f.startsWith('drivenets-')?'ddc':'ethernet';
-  const options=catalogItems().filter(c=>c.switch && c.category==='switch' &&
-    family(c.switch.fabric)===family(original.fabric) && c.switch.portGbps===original.portGbps &&
-    c.switch.rackUnits<=original.rackUnits && c.dims.d<=item.dims.d && c.dims.w<=item.dims.w &&
-    (c.id===item.id || !(original.netPorts||original.uplinkPorts||c.switch.netPorts||c.switch.uplinkPorts)));
-  const model=findCatalogItem(swap.model);
+  const network=fabric&&original.alternateFabrics?.includes(fabric)?fabric:original.fabric;
+  const family=(f:FabricTech)=>f.startsWith('roce-')||f.startsWith('spectrumx-')?'roce':f;
+  const options=catalogItems().filter(c=>{
+    if(c.id===item.id)return true;
+    const sw=c.switch;
+    if(!sw||c.category!=='switch'||sw.portGbps!==original.portGbps)return false;
+    if(sw.role!=='any'&&sw.role!==unit.role)return false;
+    if(original.fabricPorts||original.netPorts||original.uplinkPorts||sw.fabricPorts||sw.netPorts||sw.uplinkPorts)return false;
+    return [sw.fabric,...sw.alternateFabrics??[]].some(f=>family(f)===family(network))
+      &&sw.rackUnits<=original.rackUnits&&c.dims.d<=item.dims.d&&c.dims.w<=item.dims.w;
+  });
+  const model=options.find(c=>c.id===swap.model);
   const fits=model && replacementFit(node,links,model);
   return <div className="net-service">
     <div className="net-bar"><strong>{t(`network.map.${swap.stage}`)}</strong><span>{node.label}</span>
       <button type="button" className="btn sm" onClick={()=>setSwap()}>{t('network.map.reset')}</button></div>
     <span>{item.name}</span>
-    {swap.stage==='plan'?<Select ariaLabel={t('network.map.model')} value={swap.model}
-      options={options.map(c=>({value:c.id,label:c.id===item.id?t('network.map.identical'):c.name}))}
+    {swap.stage==='plan'?<SwitchPicker label={t('network.map.model')} value={swap.model} models={options} amd={amd} original={item.id} fabric={network}
       onChange={model=>setSwap({...swap,model})}/>:<strong>→ {model?.name}</strong>}
     <div>{original.ports} → {model?.switch?.ports} × {unit.portGbps} Gb/s · {fmtPower(item.power?.typicalKW)} → {fmtPower(model?.power?.typicalKW)}</div>
     {!fits?<em>{t('network.map.mismatch')}</em>:swap.stage!=='installed'&&

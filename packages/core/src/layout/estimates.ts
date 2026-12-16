@@ -1,3 +1,4 @@
+import { sizeDdcPods } from '../engines/ddc.ts';
 import { getCatalogItem } from '../catalog/catalog.ts';
 import { breakoutFactor, nicPlaneCount, physicalPlaneCount, rackGroups, railsForDomain, sizeFabricFromPodPorts } from '../engines/radix.ts';
 import type { CatalogItem, ClosWiringPolicy } from '../model/types.ts';
@@ -21,7 +22,7 @@ export function switchesPerNetworkRack(sw: CatalogItem, rack: CatalogItem = getC
  * generator reserves the racks the engine will actually fill (identical to v0.1 for the GB300 + Q3400 reference).
  */
 export function leafSwitchesFor(endpoints: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, planeCount = 1, planesPerNic = 1, rackLocal = false, wiring?: ClosWiringPolicy, rackPorts?: readonly number[], railOptimized = true) {
-  const r = estimateClos(endpoints, 1, sw, oversubscription, gpuRack, false, planeCount, planesPerNic, sw, rackLocal, wiring, rackPorts, railOptimized);
+  const r = estimateFabric(endpoints, 1, sw, oversubscription, gpuRack, false, planeCount, planesPerNic, sw, rackLocal, wiring, rackPorts, railOptimized);
   return {leaves: r.leaves, downPerLeaf: r.downPerLeaf, upPerLeaf: r.upPerLeaf};
 }
 
@@ -34,7 +35,7 @@ export function scaleOutRackPorts(item: CatalogItem, sw: CatalogItem, planeCount
     * breakoutFactor(c.scaleOutPortGbps / lanes, sw.switch?.portGbps ?? c.scaleOutPortGbps);
 }
 
-function estimateClos(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack: CatalogItem | undefined, joined: boolean, planeCount: number, planesPerNic: number, spineSw: CatalogItem, rackLocal: boolean, wiring?: ClosWiringPolicy, rackPorts?: readonly number[], railOptimized = true) {
+function estimateFabric(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack: CatalogItem | undefined, joined: boolean, planeCount: number, planesPerNic: number, spineSw: CatalogItem, rackLocal: boolean, wiring?: ClosWiringPolicy, rackPorts?: readonly number[], railOptimized = true) {
   const planes = physicalPlaneCount(planeCount), b = nicPlaneCount(planesPerNic);
   const k = sw.switch?.ports ?? 64, spineK = spineSw.switch?.ports ?? k;
   const c = gpuRack?.compute;
@@ -50,6 +51,12 @@ function estimateClos(endpointsPerPod: number, pods: number, sw: CatalogItem, ov
     const demands = Array.from({length: pods}, () => perRack.filter(ports => ports > 0)).flat();
     switchPortsByPod = rackGroups(demands, groupSize).map(group => group.reduce((a, b) => a + b, 0));
   }
+  if (sw.switch?.fabric === 'drivenets-fse') {
+    const r = sizeDdcPods(switchPortsByPod, (c?.scaleOutPortGbps ?? 800) / b, rails,
+      sw.switch, spineSw.id === sw.id ? undefined : spineSw.switch);
+    return {leaves: r.leaves * planes, spines: r.leaves > 1 ? r.ncf * planes : 0, cores: 0,
+      tiers: r.leaves > 1 ? 2 as const : 1 as const, downPerLeaf: r.perNcp, upPerLeaf: r.fabricPorts};
+  }
   const opts = {switchPortsByPod, rails, k, spineK, oversubscription, wiring};
   let r = sizeFabricFromPodPorts(opts);
   if (joined && planes === 1 && r.tiers >= 2) {
@@ -60,7 +67,7 @@ function estimateClos(endpointsPerPod: number, pods: number, sw: CatalogItem, ov
 }
 
 export function spineSwitchesFor(endpointsPerPod: number, pods: number, sw: CatalogItem, oversubscription: number, gpuRack?: CatalogItem, joined = false, planeCount = 1, planesPerNic = 1, spineSw = sw, rackLocal = false, wiring?: ClosWiringPolicy | 'dgx-b300' | 'gb300-superpod', rackPorts?: readonly number[], railOptimized = true) {
-  const {spines, cores, tiers, leaves} = estimateClos(endpointsPerPod, pods, sw, oversubscription, gpuRack, joined, planeCount, planesPerNic, spineSw, rackLocal, typeof wiring === 'string' ? {uniformSpineLinks: true} : wiring, rackPorts, railOptimized);
+  const {spines, cores, tiers, leaves} = estimateFabric(endpointsPerPod, pods, sw, oversubscription, gpuRack, joined, planeCount, planesPerNic, spineSw, rackLocal, typeof wiring === 'string' ? {uniformSpineLinks: true} : wiring, rackPorts, railOptimized);
   return {spines, cores, tiers, leaves};
 }
 

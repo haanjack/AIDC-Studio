@@ -1,6 +1,26 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {expect,it} from 'vitest';
 import {analyzeProject,buildMixedScalableUnitHall,type VendorSuBom,buildSwitchUnits,createGpuExampleProject,DGX_B300_PUBLIC_ONE_SU,scalableUnitDraft,scalableUnitLayout,saveScalableUnit,autoSizeHall,tagScalableUnits,findCatalogItem,duplicateHall,removeHall,unregisteredPlatforms} from '../src/index.ts';
+it('sizes a scheduled fabric in whole rail groups and installs its dedicated spine after an SU handoff',()=>{
+ const p=createGpuExampleProject('mi355x',512),hall=p.halls[0];
+ const plan={...scalableUnitDraft(p,hall.id),count:2};
+ plan.network.switchCatalogId='drivenets-5300r';
+ const layout=scalableUnitLayout(p,plan);
+ saveScalableUnit(p,plan);
+ expect(p.network.scaleOut.fabric).toBe('roce-generic-400');
+ const result=autoSizeHall(p,hall.id,{...layout,templateId:plan.templateId,crahCatalogId:p.cooling.crahCatalogId,
+  marginM:1,podsPerWave:2,autoSize:true,rightSize:true,crahStrategy:'perimeter',crahWalls:'auto',servicesZone:'row-ends',
+  grid:{auto:false,orientation:'x',columns:2}});
+ expect(result.ok).toBe(true);
+ expect(p.network.scaleOut.fabric).toBe('drivenets-fse');
+ const a=analyzeProject(p);
+ const units=buildSwitchUnits(p,a).filter(u=>u.fabricKey==='scale-out');
+ expect(a.network.unconnectedLinks).toBe(0);
+ expect(units.filter(u=>u.role==='spine'&&u.catalogId==='drivenets-9300f')).toHaveLength(5);
+ for(let rail=0;rail<8;rail++){
+  expect(units.filter(u=>u.role==='leaf'&&u.catalogId==='drivenets-5300r'&&u.rail===rail)).toHaveLength(4);
+ }
+});
 it('restores the installed MI355X rack count instead of using a different template default',()=>{
  const p=createGpuExampleProject('mi355x',2048),s=scalableUnitDraft(p,p.halls[0].id),layout=scalableUnitLayout(p,s);
  expect(s).toMatchObject({platformId:'amd-mi355x-dlc-8x',computeRacks:16,count:2});

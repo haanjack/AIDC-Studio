@@ -1,9 +1,10 @@
+import {SwitchPicker,SpinePicker,scaleOutModels,selectLeaf} from './SwitchPicker.tsx';
 import {useEffect,useRef,useState} from 'react';
 import {FABRIC_SWITCH,type FabricTech,type Project,type ProjectAnalysis,type ScaleOutNetwork} from '@aidc/core';
 import {libraryCache,useApp} from '../store/appStore.ts';
 import {useIssueText,useT} from '../i18n/index.ts';
 import {NetworkTopology} from './ConnectivityStudy.tsx';
-import {catalogOptions} from '../app/derived.ts';
+import {SCALE_OUT_FABRICS} from '../app/derived.ts';
 import {NumberField,SelectField,DataTable} from '../ui/controls.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 
@@ -78,8 +79,10 @@ export function NetworkStudy({active=true}:{active?:boolean}) {
     <p className="caption" role="status">{t(valid?'network.study.current':'network.study.pending')}</p>
     <PanelTabs label={t('network.study.navigation')} value={tab} options={(direct?['topology']:['topology','placement']).map(value=>({value,label:t(`network.study.tab.${value}`)}))} onChange={setTab}>
       {tab==='topology'&&<div>
-        <div className="fields-2">{direct?<p data-direct-compute>{/^https?:\/\//i.test(direct.reference ?? '') ? <a href={direct.reference} target="_blank" rel="noreferrer">{direct.name}</a> : <span>{direct.name}</span>}</p>:<><SelectField label={t('network.fabric.fabric')} value={draft.fabric} options={Object.keys(FABRIC_SWITCH).map(value=>({value,label:t(`network.fabricName.${value}`)}))} onChange={value=>set({fabric:value as FabricTech,switchCatalogId:FABRIC_SWITCH[value as FabricTech],loadBalancing:undefined})}/>
-          <SelectField label={t('network.fabric.switch')} value={draft.switchCatalogId} options={catalogOptions(['switch'])} onChange={switchCatalogId=>set({switchCatalogId})}/>
+        <div className="fields-2">{direct?<p data-direct-compute>{/^https?:\/\//i.test(direct.reference ?? '') ? <a href={direct.reference} target="_blank" rel="noreferrer">{direct.name}</a> : <span>{direct.name}</span>}</p>:<><SelectField label={t('network.fabric.fabric')} value={draft.fabric} options={SCALE_OUT_FABRICS.map(value=>({value,label:t(`network.fabricName.${value}`)}))} onChange={value=>set({fabric:value as FabricTech,switchCatalogId:FABRIC_SWITCH[value as FabricTech],spineSwitchCatalogId:undefined,loadBalancing:undefined})}/>
+          <SwitchPicker label={t('network.fabric.switch')} fabric={draft.fabric} value={draft.switchCatalogId} models={scaleOutModels('leaf',draft.fabric)}
+            onChange={id=>set(selectLeaf(draft,id))}/>
+          <SpinePicker network={draft} onChange={spineSwitchCatalogId=>set({spineSwitchCatalogId})}/>
           <SelectField label={t('network.fabric.topology')} value={draft.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={value=>set({topology:value as ScaleOutNetwork['topology']})}/>
           <SelectField label={t('network.fabric.tiers')} value={String(draft.tiers)} options={['auto','2','3'].map(value=>({value,label:value}))} onChange={value=>set({tiers:value==='auto'?'auto':Number(value) as 2|3})}/>
           <NumberField label={t('network.fabric.oversub')} value={draft.oversubscription} min={0.1} step={.01} onChange={oversubscription=>set({oversubscription})}/></>}

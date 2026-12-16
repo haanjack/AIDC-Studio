@@ -1,5 +1,6 @@
 import {validateVendorSuBom,type VendorSuBom} from './vendorSuBom.ts';
 import type {Project} from '../model/types.ts';
+import {scaleOutForSwitch} from '../model/referenceWiring.ts';
 import {findCatalogItem} from '../catalog/catalog.ts';
 import {resolveCatalog,withCatalog} from '../catalog/registry.ts';
 import {layoutOptionsFromProject} from '../layout/fit.ts';
@@ -21,10 +22,8 @@ export interface ScalableUnitPlan {
 export function scalableUnitFabric(project:Project,plan:ScalableUnitPlan):Project['network']['scaleOut'] {
  return withCatalog(resolveCatalog(project),()=>{
   const current=project.network.scaleOut;
-  const next=findCatalogItem(plan.network.switchCatalogId)!.switch!, previous=findCatalogItem(current.switchCatalogId)?.switch;
-  const fabric=next.fabric, compatible=previous?.fabric===fabric && previous.portGbps===next.portGbps;
-  return {...current,...(compatible?{}:{spineSwitchCatalogId:undefined,planes:undefined,planesPerNic:undefined}),
-   ...plan.network,fabric,spinePlacement:'distributed',separateRoom:false};
+  const fabric=scaleOutForSwitch(current,findCatalogItem(current.switchCatalogId),findCatalogItem(plan.network.switchCatalogId)!);
+  return {...fabric,...plan.network,spinePlacement:'distributed',separateRoom:false};
  });
 }
 export function scalableUnitDraft(project:Project,hallId:string):ScalableUnitPlan {
@@ -89,7 +88,7 @@ function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
   template.cdusPerPod=plan.cooling.unitsPerSU/blocks;template.cdusExact=true;
  }else{template.cdusPerPod='auto';template.cdusExact=false;}
  const suScaleOut=scalableUnitFabric(project,plan);
- const sizingFabrics=baseOpts.fabrics?{...baseOpts.fabrics,scaleOut:{...baseOpts.fabrics.scaleOut,topology:suScaleOut.topology,planes:suScaleOut.planes??baseOpts.fabrics.scaleOut?.planes??1,planesPerNic:suScaleOut.planesPerNic,closWiring:suScaleOut.closWiring,accessPlacement:suScaleOut.accessPlacement,spineSwitchCatalogId:suScaleOut.spineSwitchCatalogId}}:undefined;
+ const sizingFabrics=baseOpts.fabrics?{...baseOpts.fabrics,scaleOut:{...baseOpts.fabrics.scaleOut,topology:suScaleOut.topology,planes:suScaleOut.planes??1,planesPerNic:suScaleOut.planesPerNic,closWiring:suScaleOut.closWiring,accessPlacement:suScaleOut.accessPlacement,spineSwitchCatalogId:suScaleOut.spineSwitchCatalogId}}:undefined;
  const n=podSizing(template,sizingFabrics),total=(key:keyof ScalableUnitPlan['services'])=>plan.services[key].perUnit*plan.count+plan.services[key].shared;
  const models=heliosCoolingModels(project,hall,template);
  const podsPerZone=networkPodRacks===3?4:splitAisles?2:1;

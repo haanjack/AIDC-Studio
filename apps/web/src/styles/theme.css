@@ -400,6 +400,10 @@ textarea { padding-block: 6px; resize: vertical; font-family: var(--mono); font-
 .field { display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; gap: 8px; padding: 3px 0; }
 .field > label { color: var(--text-secondary); font-size: var(--font-label); }
 .field .unit { color: var(--text-secondary); font-size: var(--font-label); margin-inline-start: 5px; }
+[data-switch-picker] .field > .hint { grid-column: 1 / -1; line-height: 1.55; text-wrap: pretty; }
+[data-switch-picker] .field > .hint > span { display: block; }
+[data-switch-picker] .field > div { min-width: 0; }
+.net-service [data-switch-picker] .field { grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); }
 .field .with-unit { display: flex; align-items: center; }
 .field[data-field-error] :is(input, select)[aria-invalid='true'] { border-color: var(--error-text); outline-offset: 2px; }
 .field-error {

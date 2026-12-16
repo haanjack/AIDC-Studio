@@ -1,3 +1,4 @@
+import {amdHall} from './SwitchPicker.tsx';
 import {useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {
@@ -14,6 +15,8 @@ import {useCableFocus} from '../app/cablingNav.ts';
 import {SearchField, Select} from '../ui/controls.tsx';
 import {useModal} from '../ui/useModal.ts';
 import {branchPages} from './networkBranches.ts';
+import {NetworkWiring} from './NetworkWiring.tsx';
+import {address,unitWiring} from './wiringLayout.ts';
 import './connectivityStudy.css';
 
 type Level = Parameters<typeof groupExperiment>[2];
@@ -25,7 +28,7 @@ const spread = (counts:number[]) => {
   const min=Math.min(...counts), max=Math.max(...counts);
   return min===max?fmtInt(min):fmtInt(min)+'–'+fmtInt(max);
 };
-const address = (node:ExperimentNode) => node.label.split(' · ').at(-1)!;
+const areaKey=(g:ExperimentGroup)=>JSON.stringify([g.hallId,g.podId,g.definition,g.label]);
 
 function Expanded({close,children}:{close:()=>void; children:ReactNode}) {
   const ref = useRef<HTMLDivElement>(null);
@@ -45,7 +48,8 @@ function groupName(group:ExperimentGroup, project:Project, t:Translator) {
   return [project.halls.length>1 || !label ? hall : '',group.scope==='su'?podName(group.podId):'',unit,label].filter(Boolean).join(' · ');
 }
 
-function Topology({groups,impact,selected,failedNode,path,select,project,choose,live,trafficEdges,leaves,available,expanded}:{
+function Topology({groups,impact,selected,failedNode,path,select,project,choose,live,trafficEdges,leaves,available,expanded,drill}:{
+  drill:(g:ExperimentGroup)=>(()=>void)|undefined;
   leaves:ReturnType<typeof leafConnections>; available:number; expanded:boolean;
   live?:LiveTraffic;trafficEdges:Set<string>;groups:ExperimentGroup[];impact:Impact;selected:string;failedNode:string;path:Path;
   select:(id:string)=>void;project:Project;choose:(id:string)=>void;
@@ -139,14 +143,16 @@ function Topology({groups,impact,selected,failedNode,path,select,project,choose,
         const switches=g.role==='spine' && g.racks.size===1 && g.members.length<=Math.min(12,Math.floor((width-40)/34)) && rows[0].length===1 && rows[0][0]===g;
         const style={left:x*100/width+'%',top:y*100/height+'%',width:(switches?Math.min(width-24,690):Math.min(width/columns-28,356))*100/width+'%',height:box*100/height+'%'};
         if(switches) return <div className="net-node net-spines" key={g.id} style={style}>
-          <span><b>{title} · {g.members.length}</b><span>{loadText??active?.label??model}</span>
+          <span><b>{title} · {g.members.length} · {g.members[0].unit?.rackTag}</b><span>{loadText??active?.label??model}</span>
             {failed ? <em>{t('network.map.offline',{name:address(failed)})}</em> :
               !!lost.get(g.id) && <em>{t('network.map.lost',{n:lost.get(g.id)!})}</em>}</span>
           <div>{g.members.map(n=><button key={n.id} type="button" aria-pressed={n.id===selected}
             className={n===failed?'lost':route.has(n.id)?'route':''} data-network-group="spine"
             title={n.label} onClick={()=>choose(n.id)}>{address(n)}</button>)}</div>
         </div>;
-        return <button type="button" key={g.id} data-network-group={g.role} title={title}
+        const open=drill(g);
+        return <button type="button" key={g.id} data-network-group={g.role}
+          title={open?title+' · '+t('network.map.doubleClick'):title} onDoubleClick={open}
           className={'net-node'+(active?' in-path':'')+(failed?' has-failure':'')}
           style={style}
           aria-pressed={g.members.some(n=>n.id===selected)} onClick={()=>select(g.id)}>
@@ -243,26 +249,29 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   const [mode,setMode]=useState<'browse'|'workload'|'test'>('browse');
   const testing=mode==='test', replaying=mode==='workload';
   const [swap,setSwap]=useState<Swap>();
+  const amd=useMemo(()=>!!swap&&amdHall(project,full.nodes.find(n=>n.id===swap.node)?.hallId??hallId),[project,full,hallId,swap?.node]);
   const [level,setLevel]=useState<Level>('unit');
   const [windowIndex,setWindowIndex]=useState(0);
   const [width,setWidth]=useState(1040);
   const chart=useRef<HTMLDivElement>(null);
   const [portFilter,filterPorts]=useState<{id:string;side:'hosts'|'uplinks'}>();
   const [branch,setBranch]=useState('');
+  const [inside,setInside]=useState<{parent:string;origin:string}>();
+  const [trace,setTrace]=useState(false);
   const locations=useMemo(()=>new Map(project.equipment.map(e=>[e.id,e])),[project]);
-  const unitGroups=useMemo(()=>groupExperiment(graph,project.equipment,'unit'),[graph,project.equipment]);
+  const fullGroups=useMemo(()=>groupExperiment(full,project.equipment,'unit'),[full,project.equipment]);
+  const unitGroups=useMemo(()=>graph===full?fullGroups:groupExperiment(graph,project.equipment,'unit'),
+    [graph,full,fullGroups,project.equipment]);
   const {areas,pods,sus}=useMemo(()=>{
-    const areas=new Map<string,{name:string;racks:Set<string>}>();
+    const areas=new Map<string,{name:string;racks:Set<string>;hosts:ExperimentNode[]}>();
     const pods=new Set<string>(), sus=new Set<string>();
     for(const g of unitGroups.groups) {
       if(g.role!=='endpoint')continue;
       if(g.scope!=='su'&&g.scope!=='pod')continue;
-      const key=JSON.stringify([g.hallId,g.podId,g.definition,g.label]);
+      const key=areaKey(g);
       if(g.podId)pods.add(JSON.stringify([g.hallId,g.podId]));
       if(g.scope==='su')sus.add(JSON.stringify([g.hallId,g.definition,g.label]));
-      const area=areas.get(key)??{name:groupName(g,project,t),racks:new Set<string>()};
-      for(const id of g.racks)area.racks.add(id);
-      areas.set(key,area);
+      areas.set(key,{name:groupName(g,project,t),racks:g.racks,hosts:g.members});
     }
     return {areas,pods:pods.size,sus:sus.size};
   },[unitGroups,project,t]);
@@ -291,10 +300,18 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   const cut=savedCut&&(graph===full||graph.links.includes(savedCut))?savedCut:undefined;
   const result=useMemo(()=>testing?testExperimentPath(graph,from,to,cut?[cut.id]:[],nodes.has(failedNode)?[failedNode]:[])
     :{baseline:null,surviving:null},[graph,from,to,failedNode,nodes,cut,testing]);
+  const wiring=useMemo(()=>{
+    if(testing&&trace){
+      const points=new Set([from,to,...(result.baseline?.nodes??[]),...(result.surviving?.nodes??[])]);
+      const cables=new Set([...(result.baseline?.links??[]),...(result.surviving?.links??[])]);
+      return {nodes:graph.nodes.filter(n=>points.has(n.id)),links:graph.links.filter(l=>cables.has(l.id))};
+    }
+    if(!testing&&inside&&area)return unitWiring(graph,area.racks);
+  },[graph,inside,area,trace,testing,from,to,result]);
   const impact=useMemo(()=>experimentImpact(graph,membership,failedNode,failedLink,result.surviving?.links??[]),
     [graph,membership,failedNode,failedLink,result]);
-  const fullImpact=useMemo(()=>graph===full?impact:experimentImpact(full,groupExperiment(full,project.equipment,'hall').membership,failedNode,failedLink,[]),
-    [full,graph,project,impact,failedNode,failedLink]);
+  const fullImpact=useMemo(()=>graph===full?impact:experimentImpact(full,fullGroups.membership,failedNode,failedLink,[]),
+    [full,graph,fullGroups,impact,failedNode,failedLink]);
   const replay=useNetworkReplay(project,analysis,full,fullImpact.offline,replaying);
   const trafficEdges=useMemo(()=>{
     const edges=new Set<string>();
@@ -317,25 +334,39 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     return [...byPlane];
   },[availability]);
   const leaves=useMemo(()=>leafConnections(full,fullImpact.offline),[full,fullImpact.offline]);
-  const [selected,setSelected]=useState(from);
+  const [selection,setSelected]=useState(from);
   const [pageOverride,setPage]=useState<number>();
+  const inView=useMemo(()=>wiring&&new Set(wiring.nodes.map(n=>n.id)),[wiring]);
+  const visibleLinks=useMemo(()=>wiring&&new Set(wiring.links.map(l=>l.id)),[wiring]);
+  const visibleLeaves=useMemo(()=>wiring?leafConnections({...wiring,unresolved:0},fullImpact.offline):leaves,
+    [wiring,leaves,fullImpact.offline]);
+  // A repair or rail change can remove the selected alternate hop.
+  const selected=inView&&!inView.has(selection)?wiring?.nodes.find(n=>n.role==='spine')?.id??wiring?.nodes[0]?.id??selection:selection;
   const device=nodes.get(selected);
   const group=membership.get(selected);
-  const page=pageOverride ?? Math.floor((group?.members.findIndex(n=>n.id===selected)??0)/10);
+  const members=group?.members.filter(n=>!inView||inView.has(n.id))??[];
+  const memberRacks=new Set(members.map(n=>n.rackId));
+  const page=pageOverride ?? Math.floor(Math.max(0,members.findIndex(n=>n.id===selected))/10);
   const fault=!!(failedNode||failedLink);
   const total=impact.uplinks.count?impact.uplinks:impact.all;
   const loss=total.ratedGbps!==null && total.ratedGbps>0 && total.activeGbps!==null ? (total.ratedGbps-total.activeGbps)/total.ratedGbps*100 : null;
   const changed=result.baseline?.links.some((l,i)=>l!==result.surviving?.links[i]) || result.baseline?.links.length!==result.surviving?.links.length;
   const status=!result.baseline?'absent':!result.surviving?'disconnected':changed?'alternate':fault?'unchanged':'connected';
+  const selectDevice=(id:string)=>{
+    setSearch('');setRack('');setSelected(id);filterPorts(undefined);
+    setPage(undefined);
+  };
   const choose=(id:string)=>{
+    if(inView&&!inView.has(id)){
+      setInside(undefined);setTrace(false);setBranch('');
+    }
     if(area&&!area.racks.has(nodes.get(id)?.rackId??'')&&!displayed.includes(membership.get(id)!))setBranch('');
     const target=membership.get(id);
     if(visible && target && !visible.groups.includes(target)){
       const index=windows.findIndex(w=>w.groups.includes(target));
       if(index>=0)setWindowIndex(index);
     }
-    setSearch('');setRack('');setSelected(id);filterPorts(undefined);
-    setPage(undefined);
+    selectDevice(id);
   };
   const inspect=(id:string)=>{
     setExpanded(false);
@@ -343,9 +374,9 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     openReports('cables');
   };
   const matches=search.trim() ? graph.nodes.filter(n=>n.label.toLowerCase().includes(search.trim().toLowerCase()))
-    : group?.members.filter(n=>!rack||rack===n.rackId) ?? [];
-  const selectedPorts=ports.get(selected)??[];
-  const leaf=leaves.get(selected);
+    : members.filter(n=>!rack||rack===n.rackId);
+  const selectedPorts=(ports.get(selected)??[]).filter(l=>!visibleLinks||visibleLinks.has(l.id));
+  const leaf=visibleLeaves.get(selected);
   const side=leaf&&portFilter?.id===selected?portFilter.side:undefined;
   const shownPorts=side?selectedPorts.filter(l=>nodes.get(l.from===selected?l.to:l.from)?.role===(side==='hosts'?'endpoint':'spine')):selectedPorts;
   const displayed=useMemo(()=>{
@@ -388,11 +419,44 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   };
   const location=locations.get(device?.rackId??'');
   const item=findCatalogItem((swap?.stage==='installed'&&swap.node===selected?swap.model:device?.unit?.catalogId)??location?.catalogId??'');
+  const drill=(g:ExperimentGroup)=>{
+    if(testing||level!=='unit'||(g.role!=='leaf'&&g.role!=='endpoint')||!areas.has(areaKey(g)))return;
+    return ()=>{
+      const origin=g.members.find(n=>n.id===selected)??g.members[0];
+      setInside({parent:branch,origin:origin.id});
+      choose(origin.id);
+      setBranch(areaKey(g));
+    };
+  };
+  const back=()=>{
+    if(testing){setTrace(false);return;}
+    setBranch(inside&&areas.has(inside.parent)?inside.parent:'');
+    if(inside&&nodes.has(inside.origin))choose(inside.origin);
+    setInside(undefined);
+  };
+  const areaOf=(id:string)=>{
+    const g=unitGroups.membership.get(id);
+    return g?.role==='endpoint'&&areas.has(areaKey(g))?areaKey(g):'';
+  };
+  const areaOptions=[...areas].map(([value,a])=>({value,label:a.name}));
+  const changeEnd=(source:boolean,key:string)=>{
+    const other=source?to:from;
+    const id=areas.get(key)?.hosts.find(n=>n.id!==other)?.id;
+    if(!id)return;
+    if(source)setFrom(id);else setTo(id);
+    selectDevice(id);
+  };
   const switchMode=(next:typeof mode)=>{
-    setMode(next);if(next==='test')setBranch('');failLink('');failNode('');setSwap(undefined);replay.play(false);
+    setMode(next);failLink('');failNode('');setSwap(undefined);replay.play(false);
+    setTrace(false);
     if(next==='test'){
-      const route=testExperimentPath(graph,from,to).baseline;
-      choose(route?.nodes.find(id=>nodes.get(id)?.role==='spine')??route?.nodes[1]??from);
+      const start=area?(areaOf(selected)===branch?selected:area.hosts[0].id):from;
+      const end=area&&areaOf(to)===branch
+        ? [...areas.values()].find(a=>a!==area)?.hosts[0].id??area.hosts.find(n=>n.id!==start)?.id??from : to;
+      setFrom(start);setTo(end);setBranch('');setInside(undefined);
+      const route=testExperimentPath(graph,start,end).baseline;
+      choose(route?.nodes.find(id=>nodes.get(id)?.role==='spine')??route?.nodes[1]??start);
+      setTrace(!!inside);
       setFocus(level==='rack'||!!windows.length);
     }
   };
@@ -411,7 +475,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     // The area contains server racks. A serving leaf usually sits in a
     // different rack, so use the cable to keep the selected SU in view.
     const host=area&&next.nodes.find(n=>n.role==='endpoint'&&area.racks.has(n.rackId));
-    if(area&&!host)setBranch('');
+    if(area&&!host){setBranch('');setInside(undefined);}
     let nextSelected=ids.has(selected)?selected:host?.id??start;
     if(device?.role==='leaf'&&!ids.has(selected)){
       const access=host&&next.links.find(l=>l.from===host.id||l.to===host.id);
@@ -420,7 +484,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           n.unit?.podId===device.unit?.podId&&n.unit?.clusterId===device.unit?.clusterId)?.id;
       if(peer)nextSelected=peer;
     }
-    setSelected(nextSelected);setRack('');setSearch('');setPage(undefined);
+    selectDevice(nextSelected);
   };
   const serviceNode=swap?full.nodes.find(n=>n.id===swap.node):undefined;
   const serviceLinks=useMemo(()=>serviceNode?full.links.filter(l=>l.from===serviceNode.id||l.to===serviceNode.id):[],[serviceNode,full]);
@@ -446,22 +510,25 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
       <Select ariaLabel={t('network.study.fabric')} value={fabric} options={['scale-out','frontend','storage','oob'].map(value=>({value,label:value}))} onChange={setFabric}/>
       <Select ariaLabel={t('network.map.groupBy')} value={level} options={(['hall','pod','unit','rack'] as const).map(value=>({value,label:t(`network.map.${value}`)}))}
         onChange={v=>{
+          setInside(undefined);setTrace(false);
           setLevel(v);setRack('');setSearch('');setFocus(v==='rack'||(v!=='hall'&&areas.size>columns));
           setPage(undefined);if(v==='hall'||v==='pod')setBranch('');
         }}/>
       {!testing && areas.size>0 && <Select ariaLabel={t('network.map.area')} value={branch}
-        options={[{value:'',label:t('network.map.allAreas')},...[...areas].map(([value,a])=>({value,label:a.name}))]}
+        options={[{value:'',label:t('network.map.allAreas')},...areaOptions]}
         onChange={value=>{
           const a=areas.get(value);
           if(a){
             setLevel('unit');
-            choose(graph.nodes.find(n=>a.racks.has(n.rackId)&&n.role==='endpoint')?.id??graph.nodes.find(n=>a.racks.has(n.rackId))!.id);
+            selectDevice(a.hosts[0].id);
+            if(inside)setInside({...inside,origin:a.hosts[0].id});
           }
+          else setInside(undefined);
           setBranch(value);
         }}/>}
-      {testing&&<button className={'btn'+(focus?' active':'')} data-network-focus type="button" aria-pressed={focus}
+      {testing&&!trace&&<button className={'btn'+(focus?' active':'')} data-network-focus type="button" aria-pressed={focus}
         onClick={()=>setFocus(!focus)}>{t('network.map.focus')}</button>}
-      <span className="net-summary">{(visible||area)&&t('network.map.fullScope')+' · '}{t(impact.uplinks.count?'network.map.uplinks':'network.map.total')} · <b>{rate(total.activeGbps)}</b> · {fmtInt(total.active)} / {fmtInt(total.count)}</span>
+      <span className="net-summary">{(visible||area||wiring)&&t('network.map.fullScope')+' · '}{t(impact.uplinks.count?'network.map.uplinks':'network.map.total')} · <b>{rate(total.activeGbps)}</b> · {fmtInt(total.active)} / {fmtInt(total.count)}</span>
     </div>
     {planes.length>1&&<div className="net-rails net-planes">
       <button type="button" data-net-plane="all" aria-pressed={plane===undefined} onClick={()=>changeRail('',null)}>
@@ -505,16 +572,34 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
       <div>{t('network.map.path')}<strong className={result.surviving?'net-active':'net-error'}>{t(`network.map.${status}`)}</strong></div>
       <button type="button" className="btn" data-network-restore disabled={!fault} onClick={()=>{failLink('');failNode('')}}>{t('network.map.restore')}</button>
     </div>}
+    {testing&&<div className="net-bar net-pair">
+      {areas.size>1&&[true,false].map(source=>{
+        const id=source?from:to,other=source?to:from,key=areaOf(id);
+        const label=t(source?'network.map.sourceArea':'network.map.targetArea');
+        const options=areaOptions.filter(o=>areas.get(o.value)!.hosts.some(n=>n.id!==other));
+        return <label key={label}>{label}
+          <Select ariaLabel={label} value={key} options={key?options:[{value:'',label:nodes.get(id)?.label??'—'},...options]}
+            onChange={v=>changeEnd(source,v)}/>
+        </label>;
+      })}
+      {!trace&&<button type="button" className="btn" data-net-trace onClick={()=>{setTrace(true);selectDevice(selected)}}>{t('network.map.trace')}</button>}
+    </div>}
     <div className="net-body">
       <div className="net-left">
         <div ref={chart}>
+        {wiring?<NetworkWiring key={JSON.stringify([branch,railKey,plane,testing])}
+          membership={fullGroups.membership} areaName={g=>groupName(g,project,t)} visible={visibleLinks!}
+          wiring={wiring} full={full} width={width} racks={racks} title={testing?t('network.map.path'):area!.name}
+          device={device} portCount={item?.switch?.ports} failed={failedNode} offline={fullImpact.offline}
+          live={replay.live} route={testing?result.surviving?.links??[]:undefined} choose={choose} back={back}/>:<>
         {visible&&<BranchNavigation pages={windows} index={visibleIndex} jump={jump} offline={nodes.get(failedNode)}
           label={t(visible.first.scope==='pod'?'network.map.pod':`network.map.${level}`)}/>}
-        <Topology expanded={expanded} available={width} leaves={leaves} groups={visible?.groups??displayed} live={replay.live} trafficEdges={trafficEdges} impact={impact} selected={selected} choose={choose} failedNode={failedNode} path={result.surviving}
+        <Topology drill={drill} expanded={expanded} available={width} leaves={leaves} groups={visible?.groups??displayed} live={replay.live} trafficEdges={trafficEdges} impact={impact} selected={selected} choose={choose} failedNode={failedNode} path={result.surviving}
           project={project} select={id=>{
             const g=groups.find(x=>x.id===id)!;
             choose(result.surviving?.nodes.find(n=>membership.get(n)===g)??g.members[0].id);
           }}/>
+        </>}
         </div>
         {testing&&<div className="net-paths">
           {!result.baseline && <div>{nodes.get(from)?.label} → {nodes.get(to)?.label}</div>}
@@ -537,10 +622,13 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
         {replaying&&<p className="caption">{t('network.map.workloadScope')}</p>}
       </div>
       <div className="net-detail">
-        <div className="net-bar"><h3>{t('network.map.devices')}</h3><span>{groupName(group,project,t)} · {t(`network.map.${group.role}`)}</span></div>
+        <div className="net-bar"><h3>{t('network.map.devices')}</h3><span>{groupName(group,project,t)} · {t(`network.map.${group.role}`)}</span>
+          {!wiring&&drill(group)&&<button type="button" className="btn sm net-drill" data-net-drill onClick={drill(group)}
+            title={t('network.map.doubleClick')}>{t('network.map.wiring')}</button>}
+        </div>
         <div className="net-filter">
-          <Select ariaLabel={t('network.study.rack')} value={rack} options={[{value:'',label:t('network.map.allRacks')},...[...group.racks].map(id=>({value:id,label:racks.get(id)||id}))]}
-            onChange={v=>{setRack(v);setSearch('');setPage(0);setSelected(group.members.find(n=>!v||n.rackId===v)!.id)}}/>
+          <Select ariaLabel={t('network.study.rack')} value={rack} options={[{value:'',label:t('network.map.allRacks')},...[...memberRacks].map(id=>({value:id,label:racks.get(id)||id}))]}
+            onChange={v=>{setRack(v);setSearch('');setPage(0);const first=members.find(n=>!v||n.rackId===v);if(first)setSelected(first.id)}}/>
           <SearchField label={t('network.map.search')} placeholder={t('network.map.search')} value={search} onChange={v=>{setSearch(v);setRack('');setPage(0)}}/>
         </div>
         <div className="net-members">
@@ -548,7 +636,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
             onClick={()=>{if(search)choose(n.id);else {setSelected(n.id);filterPorts(undefined);}}}>
             <span>{n.label}</span>
             {n.id===failedNode?<b className="net-error">{t('network.map.down')}</b>:result.surviving?.nodes.includes(n.id)?<b className="net-active">{t('network.map.path')}</b>:
-              leaves.has(n.id)?<b className="net-member-count">{t('network.map.hostCount',{n:leaves.get(n.id)!.liveHosts.size})}</b>:null}
+              visibleLeaves.has(n.id)?<b className="net-member-count">{t('network.map.hostCount',{n:visibleLeaves.get(n.id)!.liveHosts.size})}</b>:null}
           </button>)}
           {!matches.length && <span>{t('network.map.noMatches')}</span>}
         </div>
@@ -573,8 +661,8 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
             <b>{k==='hosts'?leaf.liveHosts.size:leaf.liveUplinks} / {k==='hosts'?leaf.hosts.size:leaf.uplinks}</b>
           </button>)}
         </div>}
-        {replaying&&(swap||device.unit)&&<SwitchService node={serviceNode??device}
-          links={swap?serviceLinks:selectedPorts} swap={swap} setSwap={setSwap}/>}
+        {replaying&&(swap||device.unit)&&<SwitchService node={serviceNode??device} amd={amd} fabric={fabric==='scale-out'?project.network.scaleOut.fabric:undefined}
+          links={swap?serviceLinks:fullGroups.ports.get(device.id)??[]} swap={swap} setSwap={setSwap}/>}
         {testing&&<div className="net-bar">
           <button className="btn sm" type="button" disabled={selected===from} onClick={()=>{if(selected===to)setTo(from);setFrom(selected)}}>{t('network.map.source')}</button>
           <button className="btn sm" type="button" disabled={selected===to} onClick={()=>{if(selected===from)setFrom(to);setTo(selected)}}>{t('network.map.target')}</button>
@@ -602,5 +690,5 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
     {!replaying&&<p className="caption">{t(testing?'network.map.scope':'network.map.explore')}</p>}
     </>}
   </div>;
-  return expanded?<Expanded close={()=>setExpanded(false)}>{content}</Expanded>:content;
+  return expanded?<Expanded close={wiring?back:()=>setExpanded(false)}>{content}</Expanded>:content;
 }

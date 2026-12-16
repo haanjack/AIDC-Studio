@@ -1,3 +1,4 @@
+import {SwitchPicker,scaleOutModels} from './SwitchPicker.tsx';
 import {LayoutEquipmentTree} from './LayoutEquipmentTree.tsx';
 import {StorageSizing} from './StorageSizing.tsx';
 import {addedEquipmentTag,uniqueEquipmentTag, acceleratorSlotsForPrimary, accessPlacementImpacts, compatibleAccelerators, findGpuReferenceForRack, tagScalableUnits, type AccessPlacementImpact} from '@aidc/core';
@@ -871,7 +872,8 @@ export function LayoutPanel() {
                 <summary>{t('layout.review.section.network')}</summary>
               <SelectField label={t('network.fabric.accessPlacement')} value={form.accessPlacement ?? 'saved'} options={(['reference', 'switch-racks', 'rack-top', 'management-top', 'saved'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setForm(previous => ({ ...previous, accessPlacement: value === 'saved' ? undefined : value }))} hint={t('network.fabric.accessLayoutHint')} />
               <div style={{ display: 'contents' }} data-scaleout-switch={fabricSw?.switchCatalogId ?? form.template.scaleOutSwitchCatalogId} data-switch-inherited={fabricSw?.kept ? '1' : '0'}>
-                <SelectField label={t('layout.field.scaleOutSwitch')} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId} options={catalogOptions(['switch'])} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
+                <SwitchPicker label={t('layout.field.scaleOutSwitch')} fabric={project.network.scaleOut.fabric} value={fabricSw?.kept ? fabricSw.switchCatalogId : form.template.scaleOutSwitchCatalogId}
+                  amd={selectedRack?.compute?.accelerator?.vendor==='AMD'} models={scaleOutModels('leaf',form.scaleOutTopology&&!fabricSw?.kept?undefined:project.network.scaleOut.fabric)} onChange={(v) => setT({ scaleOutSwitchCatalogId: v })}
                   hint={fabricSw?.kept ? <span data-switch-hint style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{t('autosize.form.switchInherited', { halls: fabricSw.halls.map((id) => project.halls.find((h) => h.id === id)?.name ?? id).join(', ') })}</span> : undefined} />
               </div>
               <NumberField label={<Term id="oversubscription">{t('layout.field.oversubscription')}</Term>} step={0.01} min={0.1} value={form.template.oversubscription} onChange={(v) => setT({ oversubscription: v })} unit=": 1" />

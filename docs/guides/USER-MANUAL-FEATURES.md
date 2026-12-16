@@ -77,9 +77,14 @@ These estimates use the connections designed for one hall and the entered traffi
 
 Open **Network topology** in **Network configuration** or **Simulations → Network performance → Network design**. For a large installation, select **Expand view**.
 
-1. In **Explore**, choose a pod or SU. If the design uses multiple planes, choose a plane before selecting a rail. Select a leaf group to see the host count for each switch. A host with multiple links to one leaf counts once on that leaf. Filter the ports by **Hosts** or **Uplinks** and select a peer to follow a cable.
+In the SU editor, filter by logical port count and speed, then choose a model. Changing the filter keeps the installed model selected. For AMD systems, use **Include NVIDIA switches** to see those candidates too. Check both fabric and port configuration against the [AMD MI3XX design examples](https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html). A 51.2 Tb/s switch can expose 64 × 800 Gb/s or 128 × 400 Gb/s. The catalog’s Tomahawk 5 model uses two 400 Gb/s logical ports per cage across 64 cages. The DriveNets FSE design pairs Jericho3-AI leaves with Ramon3 spines and reserves 18 network ports and 20 fabric ports on each leaf.
+
+1. In **Explore**, group by **Scalable unit**. Double-click an SU’s host or leaf box, or select it and choose **Open wiring**. The drawing follows every mapped cable from the hosts up to the shared switches. Select a plane if present, then a rail to isolate its wiring. Choose **Overview** to return.
+   - Select a switch to see its numbered ports. A dashed outline means a port is wired outside the current view. Select a port to highlight its cable and select the peer below the grid to follow it. A port with breakout lanes can list several peers.
+   - The leaf’s host count counts each server once, even if several cables connect it to that leaf. Filter the port list by **Hosts** or **Uplinks**.
 2. In **Workload**, pause at a sample and select a leaf. Choose **Replace switch**, **Take switch offline** and then **Connect replacement**. If the offline device is on another page, select the range marked with an exclamation point to jump to it. **End scenario** returns to the original design. The rehearsal leaves the saved wiring unchanged.
-3. In **Path test**, set a source and destination. Disable a device or a link to compare the available physical paths.
+   - A replacement must preserve existing port numbers and speeds, including links to other SUs. Verify the physical cage mapping, optics, firmware and network settings separately.
+3. In **Path test**, choose the source and destination SUs under **From** and **To**. Each choice selects a server. Use **Set source** and **Set destination** to test specific devices. **Show path wiring** follows the physical hops between them. Disable a device or a link to compare the original path and a surviving path. The rack name locates the switch. The shared label reflects the groups it serves.
 
 For example, place two 512-GPU MI355X SUs in separate pods with two leaves per rail in each pod. Each leaf serves 32 hosts. With 38 uplinks at 400 Gb/s per leaf, taking one leaf offline reduces that rail’s capacity from 60.8 Tb/s to 45.6 Tb/s. Select **All rails** to compare the change across the fabric.
 

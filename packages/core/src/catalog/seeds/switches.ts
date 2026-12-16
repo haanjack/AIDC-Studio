@@ -53,7 +53,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'broadcom-th5-64x800', vendor: 'Generic (Broadcom)', model: 'Tomahawk 5 64×800G', name: 'Generic Tomahawk 5 (800GbE ×64, 51.2T)',
     description: 'Merchant-silicon 51.2 Tb/s Ethernet switch on Broadcom Tomahawk 5 (BCM78900), 64 × 800G OSFP, 2RU, RoCEv2 — class representative (DriveNets 2500S, Dell Z9864F, Juniper QFX5240, Arista 7060X6…).',
-    switch: { fabric: 'ese-uec-400', ports: 128, portGbps: 400, rackUnits: 2, role: 'any' },
+    switch: { fabric: 'ese-uec-400', alternateFabrics: ['roce-generic-400'], asic: 'Tomahawk 5', ports: 128, portsPerCage: 2, portGbps: 400, rackUnits: 2, role: 'any' },
     power: { nameplateKW: 1.7, typicalKW: 1.07, idleKW: 0.5, peakKW: 1.7, feeds: 2, voltageV: 230 },
     weightKg: 22, cost: { capexUSD: 80_000, installHours: 4, leadTimeWeeks: 12 }, source: 'estimate',
     notes: '64 × OSFP800 modelled as 128 × 400G logical ports (ESE convention, S2). Power = DriveNets 2500S (TH5) typical 1,066 W / max 1,684 W without optics as the class value. Add ~15–17 W per 800G optic.',
@@ -69,7 +69,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'drivenets-2500s', vendor: 'DriveNets', model: '2500S', name: 'DriveNets 2500S (ESE, 800G ×64, TH5)',
     description: 'Endpoint Scheduled Ethernet standalone leaf/spine/super-spine on Tomahawk 5 (BCM78900), 64 × OSFP800 (51.2T), 2RU 580 mm deep, 2 × 3,000 W PSU, 3+1 fans.',
-    switch: { fabric: 'ese-uec-400', ports: 128, portGbps: 400, rackUnits: 2, role: 'any' },
+    switch: { fabric: 'ese-uec-400', asic: 'Tomahawk 5', ports: 128, portsPerCage: 2, portGbps: 400, rackUnits: 2, role: 'any' },
     dims: { w: 0.44, d: 0.58, h: 0.087 },
     power: { nameplateKW: 1.684, typicalKW: 1.066, idleKW: 0.5, peakKW: 1.684, feeds: 2, voltageV: 230 },
     weightKg: 22, cost: { capexUSD: 90_000, installHours: 4, leadTimeWeeks: 14 }, source: 'vendor-datasheet',
@@ -79,7 +79,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'drivenets-5300r', vendor: 'DriveNets', model: '5300R', name: 'DriveNets 5300R (FSE NCP leaf, 18 net + 20 fabric ×800G)',
     description: 'Fabric Scheduled Ethernet NCP (leaf) on Jericho3-AI (BCM88892): 18 × OSFP800 network ports + 20 × OSFP800 fabric ports (14.4T network), 2RU, 21 kg, 1+1 PSU, 3+1 fans; VOQ + cell spraying to 9300F NCFs.',
-    switch: { fabric: 'drivenets-fse', ports: 38, portGbps: 800, rackUnits: 2, role: 'leaf', netPorts: 18, fabricPorts: 20 },
+    switch: { fabric: 'drivenets-fse', asic: 'Jericho3-AI', ports: 38, portGbps: 800, rackUnits: 2, role: 'leaf', netPorts: 18, fabricPorts: 20 },
     dims: { w: 0.44, d: 0.6482, h: 0.087 },
     power: { nameplateKW: 1.14, typicalKW: 0.782, idleKW: 0.4, peakKW: 1.14, feeds: 2, voltageV: 230 },
     weightKg: 21, cost: { capexUSD: 75_000, installHours: 4, leadTimeWeeks: 14 }, source: 'vendor-datasheet',
@@ -89,7 +89,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'drivenets-9300f', vendor: 'DriveNets', model: '9300F', name: 'DriveNets 9300F (FSE NCF spine, 800G ×128)',
     description: 'Fabric Scheduled Ethernet NCF (fabric/spine, cluster only) on 2 × Ramon3 (BCM88920): 128 × OSFP800 (102.4T), 6RU, 63 kg, 2+1 PSU, 7+1 fans.',
-    switch: { fabric: 'drivenets-fse', ports: 128, portGbps: 800, rackUnits: 6, role: 'spine', fabricPorts: 128 },
+    switch: { fabric: 'drivenets-fse', asic: 'Ramon3', ports: 128, portGbps: 800, rackUnits: 6, role: 'spine', fabricPorts: 128 },
     dims: { w: 0.44, d: 0.6682, h: 0.263 },
     power: { nameplateKW: 1.918, typicalKW: 1.113, idleKW: 0.6, peakKW: 1.918, feeds: 3, voltageV: 230 },
     weightKg: 63, cost: { capexUSD: 220_000, installHours: 8, leadTimeWeeks: 16 }, source: 'vendor-datasheet',
@@ -108,7 +108,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'arista-7700r4c-38pe', vendor: 'Arista', model: '7700R4C-38PE', name: 'Arista 7700R4C-38PE (DES leaf, 800G ×38)',
     description: 'Arista Distributed Etherlink Switch leaf (Jericho3-AI class): 38 × 800G OSFP (18 network + 20 fabric), 2RU.',
-    switch: { fabric: 'roce-generic-800', ports: 38, portGbps: 800, rackUnits: 2, role: 'leaf', netPorts: 18, fabricPorts: 20 },
+    switch: { fabric: 'roce-generic-800', asic: 'Jericho3-AI', ports: 38, portGbps: 800, rackUnits: 2, role: 'leaf', netPorts: 18, fabricPorts: 20 },
     power: { nameplateKW: 1.84, typicalKW: 0.593, idleKW: 0.35, peakKW: 1.84, feeds: 2, voltageV: 230 },
     weightKg: 22, cost: { capexUSD: 85_000, installHours: 4, leadTimeWeeks: 14 }, source: 'public-spec',
     links: [{ label: 'Arista AI networking', url: 'https://www.arista.com/en/solutions/ai-networking' }],
@@ -117,7 +117,7 @@ export const SWITCH_CATALOG: CatalogItem[] = [
   SW({
     id: 'arista-7720r4-128pe', vendor: 'Arista', model: '7720R4-128PE', name: 'Arista 7720R4-128PE (DES spine, 800G ×128)',
     description: 'Arista Distributed Etherlink Switch spine (Ramon3 class): 128 × 800G OSFP, 6RU.',
-    switch: { fabric: 'roce-generic-800', ports: 128, portGbps: 800, rackUnits: 6, role: 'spine' },
+    switch: { fabric: 'roce-generic-800', asic: 'Ramon3', ports: 128, portGbps: 800, rackUnits: 6, role: 'spine', fabricPorts: 128 },
     power: { nameplateKW: 3.848, typicalKW: 1.032, idleKW: 0.6, peakKW: 3.848, feeds: 3, voltageV: 230 },
     weightKg: 65, cost: { capexUSD: 240_000, installHours: 8, leadTimeWeeks: 16 }, source: 'public-spec',
     links: [{ label: 'Arista AI networking', url: 'https://www.arista.com/en/solutions/ai-networking' }],

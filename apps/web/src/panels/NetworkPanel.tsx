@@ -1,3 +1,4 @@
+import {SwitchPicker,SpinePicker,scaleOutModels,selectLeaf} from './SwitchPicker.tsx';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
 import {useWorkloadNav} from '../app/workloadNav.ts';
 import {NetworkStudy} from './NetworkStudy.tsx';
@@ -160,8 +161,8 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
             </p>:<>
             <div className="fields-2">
               <div>
-                <SelectField label={t('network.fabric.fabric')} value={so.fabric} options={SCALE_OUT_FABRICS.map((f) => ({ value: f, label: t(`network.fabricName.${f}`) }))} onChange={(v) => setSO({ fabric: v, switchCatalogId: FABRIC_SWITCH[v], loadBalancing: undefined })} />
-                <SelectField label={t('network.fabric.switch')} value={so.switchCatalogId} options={switchOptionsFor(so.fabric)} onChange={(v) => setSO({ switchCatalogId: v })} />
+                <SelectField label={t('network.fabric.fabric')} value={so.fabric} options={SCALE_OUT_FABRICS.map((f) => ({ value: f, label: t(`network.fabricName.${f}`) }))} onChange={(v) => setSO({ fabric: v, switchCatalogId: FABRIC_SWITCH[v], spineSwitchCatalogId: undefined, loadBalancing: undefined })} />
+                <SwitchPicker label={t('network.fabric.switch')} fabric={so.fabric} value={so.switchCatalogId} models={scaleOutModels('leaf',so.fabric)} onChange={id=>setSO(selectLeaf(so,id))} />
                 {so.accessPlacement === 'rack-top' && so.fabric !== 'drivenets-fse'
                   ? <p className="hint">{t('network.fabric.rackTopTopology')}</p>
                   : <SelectField label={<Term id="rail-optimized">{t('network.fabric.topology')}</Term>} value={so.topology} options={[{ value: 'rail-optimized', label: 'Rail-optimized' }, { value: 'fat-tree', label: 'Fat-tree' }, { value: 'leaf-spine', label: 'Leaf-spine' }]} onChange={(v) => setSO({ topology: v })} />}
@@ -171,7 +172,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                 <SelectField label={<Term id="tiers">{t('network.fabric.tiers')}</Term>} value={String(so.tiers)} options={[{ value: 'auto', label: t('network.common.auto') }, { value: '2', label: '2-tier' }, { value: '3', label: '3-tier' }]} onChange={(v) => setSO({ tiers: v === 'auto' ? 'auto' : (Number(v) as 2 | 3) })} />
                 <SelectField label={t('network.fabric.physicalPlanes')} value={String(so.planes??1)} options={[1,2,4,8].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planes:Number(v)})} hint={t('network.fabric.physicalPlanesHint')} />
                 <SelectField label={t('network.fabric.planesPerNic')} value={String(so.planesPerNic??1)} options={[1,2,4].map(n=>({value:String(n),label:String(n)}))} onChange={v=>setSO({planesPerNic:Number(v)})} hint={t('network.fabric.planesPerNicHint')} />
-                <SelectField label={t('network.fabric.spineSwitch')} value={so.spineSwitchCatalogId??''} options={[{value:'',label:t('network.fabric.sameAsLeaf')},...switchOptionsFor(so.fabric).filter(o=>findCatalogItem(o.value)?.switch?.portGbps===findCatalogItem(so.switchCatalogId)?.switch?.portGbps)]} onChange={v=>setSO({spineSwitchCatalogId:v||undefined})} />
+                <SpinePicker network={so} onChange={spineSwitchCatalogId=>setSO({spineSwitchCatalogId})}/>
                 <NumberField label={<Term id="oversubscription">{t('network.fabric.oversub')}</Term>} unit=": 1" step={0.01} min={0.1} value={so.oversubscription} onChange={(v) => setSO({ oversubscription: v })} hint={traffic ? t('network.fabric.oversubHint', { n: traffic.minOversubscription }) : undefined} />
                 <SelectField label={t('network.fabric.accessPlacement')} value={so.accessPlacement ?? 'saved'} options={(['reference', 'switch-racks', 'rack-top', 'management-top', 'saved'] as const).map(value => ({ value, label: t(`network.fabric.access.${value}`) }))} onChange={value => setSO({ accessPlacement: value === 'saved' ? undefined : value })} hint={t('network.fabric.accessLayoutHint')} />
                 {!so.accessPlacement && <SelectField label={t('network.fabric.leafPlacement')} value={normalizeLeafPlacement(so.leafPlacement)} options={[{ value: 'end-of-row', label: 'End-of-row' }, { value: 'mid-row', label: 'Mid-row' }, { value: 'tor', label: t('network.fabric.leafTor') }]} onChange={(v) => setSO({ leafPlacement: v })} />}
@@ -298,7 +299,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                       sortValue: (r) => etaFor(r.fabric === so.fabric ? so : { fabric: r.fabric }).value,
                     },
                     { key: 't', header: t('network.col.trainDays'), num: true, render: (r) => <span>{fmtDuration(r.timeToTrainDays, useApp.getState().uiLocale)}{(r.extrapolated || r.feasible === false) && <span className="badge src-estimate" title={t('network.badge.estimateTitle')}> {t('network.badge.estimate')}</span>}</span>, sortValue: (r) => (r.feasible === false ? Number.POSITIVE_INFINITY : (r.timeToTrainDays ?? Number.POSITIVE_INFINITY)) },
-                    { key: 'a', header: '', render: (r) => (r.fabric === so.fabric ? <span className="badge">{t('network.common.current')}</span> : <button className="btn sm" onClick={() => setSO({ fabric: r.fabric, switchCatalogId: FABRIC_SWITCH[r.fabric], loadBalancing: undefined })}>{t('network.common.apply')}</button>) },
+                    { key: 'a', header: '', render: (r) => (r.fabric === so.fabric ? <span className="badge">{t('network.common.current')}</span> : <button className="btn sm" onClick={() => setSO({ fabric: r.fabric, switchCatalogId: FABRIC_SWITCH[r.fabric], spineSwitchCatalogId: undefined, loadBalancing: undefined })}>{t('network.common.apply')}</button>) },
                   ]}
                   rows={comparison}
                   rowKey={(r) => r.fabric}
