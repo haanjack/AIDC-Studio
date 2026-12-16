@@ -13,24 +13,14 @@ on:
 permissions:
   contents: read
 
-env:
-  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-  GH_REPO: ${{ github.repository }}
-
 jobs:
   mac:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
     timeout-minutes: 30
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,41 +30,30 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Verify version and native architecture
+      - name: Verify version and Intel host
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
           test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
-          test "$(node -p process.arch)" = "${{ matrix.arch }}"
+          test "$(node -p process.arch)" = x64
+          echo "Building $(git rev-parse HEAD) on $(uname -m)"
       - run: npm ci
-      - run: npm run release -- --platform mac
-      - name: Check archives, signatures, server and desktop window
-        run: node tools/release/smoke-release.mjs
-      - name: Attach native packages to the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build Intel desktop and shared server
+        run: npm run release -- --platform mac --arch x64
+      - name: Package Apple silicon desktop on Intel
+        run: npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
+      - name: Verify both archives and signatures, run the Intel app and server
         run: |
-          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
-          base="dist-release/aidc-studio-${RELEASE_TAG#v}"
-          files=("$base-desktop-macos-${{ matrix.arch }}.zip")
-          if [[ "${{ matrix.arch }}" = arm64 ]]; then
-            files+=("$base-server-macos.tar.gz")
-          fi
-          shasum -a 256 "${files[@]}"
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
-
-  checksums:
-    needs: mac
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Hash the three uploaded macOS packages
+          test -s "dist-release/aidc-studio-${RELEASE_TAG#v}-desktop-macos-arm64.zip"
+          node tools/release/smoke-release.mjs
+      - name: Attach macOS packages and checksums to the draft
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist-release
         run: |
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
           base="aidc-studio-${RELEASE_TAG#v}"
-          gh release download "$RELEASE_TAG" --pattern "$base-*-macos*"
-          sha256sum "$base-desktop-macos-arm64.zip" "$base-desktop-macos-x64.zip" "$base-server-macos.tar.gz" > MACOS-SHA256SUMS
-          gh release upload "$RELEASE_TAG" MACOS-SHA256SUMS --clobber
+          files=("$base-desktop-macos-arm64.zip" "$base-desktop-macos-x64.zip" "$base-server-macos.tar.gz")
+          shasum -a 256 "${files[@]}" > MACOS-SHA256SUMS
+          shasum -a 256 -c MACOS-SHA256SUMS
+          gh release upload "$RELEASE_TAG" "${files[@]}" MACOS-SHA256SUMS --clobber
