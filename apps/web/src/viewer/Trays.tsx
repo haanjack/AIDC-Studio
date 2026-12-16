@@ -39,6 +39,7 @@ export function Trays({ hall, prims, project, rods: showRods = false,hidePipes=f
       supply: new THREE.MeshStandardMaterial({ color: '#1e63c8', roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }),
       return: new THREE.MeshStandardMaterial({ color: '#c62828', roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }),
       fitting: new THREE.MeshStandardMaterial({ color: '#2f3a44', roughness: 0.5, metalness: 0.6 }),
+      union: new THREE.MeshStandardMaterial({ color: '#a9b3bb', roughness: .32, metalness: .72 }),
       rods: new THREE.MeshStandardMaterial({ color: '#6b7178', roughness: 0.5, metalness: 0.6 }),
     }),
     [detailed],

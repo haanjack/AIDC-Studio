@@ -119,6 +119,8 @@ export function heliosFaceRelief(device: RackDevice, ports: readonly DeviceFaceP
         const x = side * (w / 2 - .031);
         box('tray-latch', '#a2abb0', .024, h * .72, .013, x, y, z, .72);
         box('tray-latch-grip', '#314550', .012, h * .48, .016, x, y, z - .007, .45);
+        box('tray-release', '#b4663c', .009, h * .12, .004, x, y - h*.14, z - .016, .25);
+        for (const dy of [-.29,.29]) box('tray-pivot', '#485861', .016, .002, .003, x, y+h*dy, z-.007, .57);
         box('tray-guide', '#818d95', .038, .003, .012, x, y - h/2 + .003, z, .67);
         box('tray-status', '#368abb', .004, .004, .002, side * (w / 2 - .052), y+h*.31, z - .006, .2);
       }
@@ -134,6 +136,8 @@ export function heliosFaceRelief(device: RackDevice, ports: readonly DeviceFaceP
           const top = Math.max(...bank.map(port=>port.z+port.heightM/2))+.003;
           for(const edge of [bottom,top]) box('nic-bank-bezel','#2b3d47',right-left,.003,.007,(left+right)/2,y+edge,z-.002,.52);
           for(const edge of [left,right]) box('nic-bank-bezel','#2b3d47',.003,top-bottom,.007,edge,y+(bottom+top)/2,z-.002,.52);
+          for(const edge of [left,right]) box('nic-bank-clasp','#93a2ab',.004,.006,.004,edge,y+(bottom+top)/2,z-.006,.68);
+          box('nic-bank-lock','#818d95',.015,.002,.002,(left+right)/2,y+bottom,z-.006,.62);
         }
       } else {
         box('switch-release', '#63717d', .10, .014, .009, w*.28, y, z, .53);

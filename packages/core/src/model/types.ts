@@ -247,6 +247,8 @@ export interface CatalogItem {
     /** Physical node mounted in each default storage slot. Rack totals describe wired capacity. */
     nodeSpecId?: string;
     managementSwitches?: number;
+    /** Tray front face with two pairs of network connectors flanking the service ports. */
+    computeTrayPanel?: 'paired-nic-banks/1';
     powerShelf?: { perBank: number; units: number; kw: number };
   };
   asset?: {
@@ -2180,7 +2182,11 @@ export interface ScheduleAnalysis {
   totalLaborHours: number;
 }
 
-export interface WorkloadTimePoint { t: number; powerKW: number; utilization: number }
+export interface WorkloadTimePoint {
+  t: number; powerKW: number; utilization: number;
+  /** Fraction of training substeps spent in compute. Null during checkpoint writes. */
+  trainingComputeFraction?: number | null;
+}
 
 export interface WorkloadComputePool {
   id: Id;

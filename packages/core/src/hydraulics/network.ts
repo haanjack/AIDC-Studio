@@ -1,7 +1,7 @@
 import {findCatalogItem,interpCurve} from '../catalog/catalog.ts';
 import {buildHallPipes,TCS_FLUIDS} from '../layout/pipes.ts';
 import {rowGroupsFromEquipment} from '../layout/rows.ts';
-import {cduWorldPorts} from '../layout/cduPorts.ts';
+import {cduPipeOwner,cduWorldPorts,connectsCduPort} from '../layout/cduPorts.ts';
 import {planRackCoolantNetwork} from '../layout/rackCoolantConnections.ts';
 import type {EquipmentInstance,PipeNetwork,Project,Vec3} from '../model/types.ts';
 import type {HydraulicEdge,HydraulicFluid,HydraulicGraph,HydraulicSettings} from './types.ts';
@@ -194,7 +194,7 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
    if(r.system==='tcs-supply'&&!supplyBranchByRack.has(r.equipmentId))supplyBranchByRack.set(r.equipmentId,r);
    else if(r.system==='tcs-return'&&!returnBranchByRack.has(r.equipmentId))returnBranchByRack.set(r.equipmentId,r);
   }
-  const cduOwner=r.cduPort?r.cduIds[0]:(r.kind==='riser'||r.kind==='drop')?r.equipmentId:undefined;
+  const cduOwner=cduPipeOwner(r);
   if(cduOwner){
    let list=cduRunsById.get(cduOwner);
    if(!list){list=[];cduRunsById.set(cduOwner,list);}
@@ -213,7 +213,7 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
    const ports=cduWorldPorts(e,item.dims,item.cdu?.pipeConnections),sPort=ports.find(p=>p.id==='tcs-supply')!,rPort=ports.find(p=>p.id==='tcs-return')!;
    const cduRuns=cduRunsById.get(e.id)??[];
    const connectedAt=(port:typeof sPort)=>cduRuns.some(run=>
-    run.system===port.id&&length(run.cduPort??run.points[0],port.tip)<1e-5);
+    connectsCduPort(run,port));
    const blocked=!connectedAt(sPort)||!connectedAt(rPort);
    const nominalFlow=item.capacity?.liquidFlowLpm??(item.cdu?.ratedKW??item.capacity?.coolingKW??1000)*1.5,head=item.cdu?.availableDpKPa??100;
    const loop=root(e.id);

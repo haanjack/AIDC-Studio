@@ -237,12 +237,14 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
   const idle = np.idleKW;
   const computeFrac = computeTimeEff / Math.max(1e-9, computeTimeEff + commTime);
   const ckptStart = 240;
+  const computeShare: (number|null)[] = [];
   const target: number[] = [];
   const utilArr: number[] = [];
   for (let s = 0; s < WINDOW_S; s++) {
     if (s >= ckptStart && s < ckptStart + delta) {
       target.push(racks * idle + netShare);
       utilArr.push(0.05);
+      computeShare.push(null);
       continue;
     }
     let inCompute = 0;
@@ -251,11 +253,13 @@ export function simulateTraining(w: WorkloadBlueprint, env: WorkloadEnv): Worklo
       if (phase < computeFrac * stepTime) inCompute++;
     }
     const f = inCompute / 10;
+    computeShare.push(f);
     target.push(racks * (lo + (hi - lo) * f) + netShare);
     utilArr.push(0.35 + 0.65 * f);
   }
   const ramp = (np.rampUpKWps ?? np.nameplateKW) * racks;
   const trace = shapeTrace(target, ramp, racks * np.nameplateKW * 0.9 + netShare, env.powerSmoothing, (i) => utilArr[i]);
+  trace.forEach((sample,i)=>{sample.trainingComputeFraction=computeShare[i];});
   const steady = racks * (lo + (hi - lo) * computeFrac) + netShare;
   const floorKW = racks * np.nameplateKW * 0.9 + netShare;
   const steadyEff = env.powerSmoothing === 'rack-level' ? Math.max(steady, floorKW) : steady;

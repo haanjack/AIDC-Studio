@@ -44,7 +44,11 @@ export function linearLuminaireModel(length:number,detailed=true,width=.08,heigh
   const wall=.003,cap=Math.min(.008,length*.08),lip=.008;
   box('housing',length,wall,width,0,height/2-wall/2,0);
   for(const side of [-1,1]) {
-    box('housing',length,height-wall,wall,0,-wall/2,side*(width/2-wall/2));
+    const recess=detailed?.0015:0;
+    box('housing',length,height-wall,wall,0,-wall/2,side*(width/2-wall/2-recess));
+    if(detailed)for(const y of [-.28,0,.28]){
+      box('housing',length-2*cap,.002,recess,0,height*y,side*(width/2-recess/2));
+    }
     box('housing',length,wall,lip,0,-height/2+wall/2,side*(width/2-lip/2));
     box('endcaps',cap,height,width,side*(length/2-cap/2),0,0);
   }
@@ -54,7 +58,9 @@ export function linearLuminaireModel(length:number,detailed=true,width=.08,heigh
     for(let i=0;i<clips;i++) {
       const x=-length/2+Math.min(.035,length*.2)+i*Math.max(0,length-Math.min(.07,length*.4))/(clips-1);
       box('endcaps',Math.min(.018,length*.15),.007,width-.01,x,height/2-.006,0);
+      if(i>0&&i<clips-1)box('endcaps',.006,.001,width-2*lip,x,-height/2+.001,0);
       for(const side of [-1,1]) {
+        box('endcaps',.012,height*.78,.0016,x,0,side*(width/2-.0008));
         const screw=new THREE.CylinderGeometry(.0014,.0014,.0014,8);screw.translate(x,-height/2+.001,side*(width/2-.004));add('fasteners',screw);
       }
     }

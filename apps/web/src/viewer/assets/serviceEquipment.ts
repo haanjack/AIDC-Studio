@@ -41,6 +41,35 @@ export function serviceAssetKind(category: string): ServiceAssetKind | null {
   return null;
 }
 
+/** One instanced metal part for the four recessed SimReady sanitary flanges.
+ * Keep the manufacturer's roof and use the connection points in its local frame. */
+export function cduFlanges(item:CatalogItem, directHose:boolean){
+  const connections=item.cdu?.pipeConnections;
+  if(!connections?.flangeDiameterMM)return [];
+  const pieces:THREE.BufferGeometry[]=[];
+  for(const port of cduLocalPorts(item.dims,connections)){
+    if(directHose&&port.circuit==='tcs')continue;
+    const {x,y,z}=port.tip,r=port.radiusM,flange=connections.flangeDiameterMM/2000;
+    const profile=[[r,-.08],[r,-.016],[flange,-.007],[flange,-.001],[flange-.001,0],
+      [r+.002,0],[r+.001,-.002],[r,-.002],[r-.001,0],[r-.004,0],[r-.004,-.08]];
+    const metal=new THREE.LatheGeometry(profile.map(([a,b])=>new THREE.Vector2(a,b)),48).translate(x,z,-y);
+    const band=new THREE.CylinderGeometry(r+.0008,r+.0008,.015,40,1,true).translate(x,z-.032,-y);
+    const bore=new THREE.CircleGeometry(r-.004,40).rotateX(-Math.PI/2).translate(x,z-.078,-y);
+    for(const g of [metal,band,bore]){
+      const color=new THREE.Color(g===metal?'#bbc3c6':g===bore?'#0c1821':port.direction==='supply'?'#216dcc':'#c52f32');
+      const colors=new Float32Array(g.attributes.position.count*3);
+      for(let i=0;i<colors.length;i+=3)color.toArray(colors,i);
+      g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+      pieces.push(g);
+    }
+  }
+  const geometry=mergeGeometries(pieces,false)!;
+  pieces.forEach(g=>g.dispose());
+  geometry.userData.component='cdu-sanitary-flanges';
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.63});
+  return [{geometry,material,tint:false,castShadow:true}];
+}
+
 /** Generic serviceable cabinet, not a manufacturer's internal assembly.
  * Footprint-centred, base Y=0, front -Z. Doors/fans/ports have actual recesses and openings.
  * Material buckets bound draw calls independently of the number of screws, blades and grille holes.
@@ -111,6 +140,16 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
       const width = (w - .055) / doors, x = (door - (doors - 1) / 2) * width;
       box('doors', kind === 'cdu' ? '#c2c8ce' : '#8795a1', width - .005, height, .012, x, h - height / 2 - .025, front, .35, true);
       box('latch', '#3b4853', .014, Math.min(.18, h * .12), .03, x + width * .3, h * .55, front - .018, .8);
+      if(kind==='cdu' && detailed){
+        const handle=x+width*.3;
+        box('latch', '#3b4853', .035, Math.min(.24,h*.16), .006, handle,h*.55,front-.008,.8);
+        tube('fastener','#566874',.006,.005,[handle,h*.55+.05,front-.034],true,8);
+        for(const fraction of [.34,.62,.91]){
+          const hinge=x+(door===0?-1:1)*(width/2-.012);
+          tube('coupling','#a9b3bb',.008,.062,[hinge,h*fraction,front-.006]);
+          tube('latch','#3b4853',.009,.006,[hinge,h*fraction,front-.006]);
+        }
+      }
     }
     const grille = detailed ? perforatedPanel(w - .07, h * .2, .007, 500) : new THREE.PlaneGeometry(w - .07, h * .2);
     grille.rotateY(Math.PI); grille.translate(0, h * .15, front - .004); add('grille', '#687987', grille, .65);
@@ -146,7 +185,11 @@ export function serviceEquipmentModel(kind: ServiceAssetKind, dims: { w: number;
     if(directHose && port.circuit==='tcs')continue;
     const key=port.circuit==='fws'?'fws-ports':port.id,color=port.circuit==='fws'?'#7d8993':port.direction==='supply'?'#216dcc':'#c52f32',height=port.tip.z-port.base.z;
     tube(key,color,port.radiusM,height,[port.base.x,port.base.z+height/2,-port.base.y]);
-    tube(key,color,port.radiusM*1.25,.016,[port.tip.x,port.tip.z-.008,-port.tip.y]);
+    const flange=(connections?.flangeDiameterMM??port.radiusM*2500)/2000;
+    const profile=[[port.radiusM,-.024],[flange,-.014],[flange,-.002],[flange-.002,0],[port.radiusM,0]];
+    const rim=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),32);
+    add('coupling','#a9b3bb',rim.translate(port.tip.x,port.tip.z,-port.tip.y),.75);
+    tube('coupling','#a9b3bb',port.radiusM*1.08,.009,[port.tip.x,port.base.z+.012,-port.tip.y],false,24);
     if(port.capped)tube(key,color,port.radiusM*1.3,.014,[port.tip.x,port.tip.z+.007,-port.tip.y]);
   }
   if (detailed) for (const x of [-w / 2 + .04, w / 2 - .04]) for (const y of [.09, h - .04]) tube('fastener', '#566874', .003, .004, [x, y, front - .008], true, 6);

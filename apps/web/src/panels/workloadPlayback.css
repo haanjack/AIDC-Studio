@@ -1,0 +1,27 @@
+.workload-playback {
+  margin-block: 16px;
+  padding-block: 12px;
+  border-block: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.trace-controls, .trace-readings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.trace-controls { margin-block: 10px 14px; }
+.trace-controls select { width: auto; }
+.trace-controls [data-trace-play] { min-width: 80px; }
+.trace-controls input[type="range"] { flex: 1 1 120px; width: auto; accent-color: var(--accent); cursor: pointer; }
+.trace-readings { gap: 8px 24px; }
+.trace-readings > span { display: inline-flex; align-items: center; gap: 8px; }
+.trace-time { font-family: var(--mono); white-space: nowrap; }
+.trace-readings strong, .trace-time { color: var(--text-primary); }
+.trace-meter { display: inline-block; width: 82px; height: 6px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.trace-meter i { display: block; height: 100%; background: var(--series-3); }
+.trace-meter.phase { background: var(--series-4); }
+.trace-meter.phase i { background: var(--series-1); }

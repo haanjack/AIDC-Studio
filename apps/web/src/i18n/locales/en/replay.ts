@@ -1,0 +1,17 @@
+export default {
+  'replay.zoom': 'Zoom to variation',
+  'replay.full': 'Show full scale',
+  'replay.checkpoint': 'Checkpoint',
+  'replay.writing': 'Writing checkpoint',
+  'replay.trace': 'Simulated IT power',
+  'replay.time': 'Simulation time',
+  'replay.rate': 'Playback speed',
+  'replay.play': 'Play',
+  'replay.pause': 'Pause',
+  'replay.again': 'Replay',
+  'replay.peak': 'Jump to peak',
+  'replay.util': 'Utilization',
+  'replay.flowPlay': 'Play flow',
+  'replay.flowPause': 'Pause flow',
+  'replay.arrows': 'Arrows indicate the calculated flow direction.',
+};

@@ -1,4 +1,5 @@
-import {useEffect,useMemo} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
+import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
 import {pipeOdM,type HydraulicPipeStatus,type HydraulicResult} from '@aidc/core';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -37,13 +38,89 @@ export function hydraulicRange(result:HydraulicResult,mode:HydraulicColorMode):[
  const lo=mode==='flow'?0:Math.min(...values),hi=Math.max(...values);return [lo,Math.max(lo+1,hi)];
 }
 
+type Segment = ReturnType<typeof hydraulicSegments>[number];
+
+/** Lay out directional markers in world space, leaving elbows clear. Old snapshots
+ * without signed edge results have no direction information. */
+export function flowMarkers(segments:Segment[],limit=2048){
+ const up=new THREE.Vector3(0,1,0);
+ const markers=[];
+ for(const s of segments){
+  if(!s.flowDirection || s.offlineCduConnection || s.status==='unverified'||s.status==='no-flow'||
+     s.flowLpm<1e-4 || !Number.isFinite(s.velocityMs)||s.velocityMs<=0)continue;
+  const a=planToThree(s.a.x,s.a.y,s.a.z), b=planToThree(s.b.x,s.b.y,s.b.z);
+  const start=s.flowDirection>0?a:b, end=s.flowDirection>0?b:a;
+  const dir=end.clone().sub(start),radius=pipeOdM(s.dnMM)/2;
+  const distance=dir.length()-radius*5;
+  if(distance<radius*2)continue;
+  dir.normalize();
+  start.addScaledVector(dir,radius*2.5);
+  const rotation=new THREE.Quaternion().setFromUnitVectors(up,dir);
+  const count=Math.min(24,Math.max(1,Math.round(distance/Math.max(.8,radius*24))));
+  const spacing=distance/count;
+  const matrix=new THREE.Matrix4().makeRotationFromQuaternion(rotation).scale(new THREE.Vector3(radius,radius,radius));
+  const speed=Math.min(1.25,s.velocityMs*.45/spacing);
+  for(let i=0;i<count;i++){
+   markers.push({start:start.clone().addScaledVector(dir,i*spacing),vector:dir.clone().multiplyScalar(spacing),speed,matrix:matrix.clone()});
+   if(markers.length>=limit)return markers;
+  }
+ }
+ return markers;
+}
+
+// A pair of contrasting chevrons wrapped around the pipe stays visible at any camera angle.
+function flowChevron(){
+ const positions:number[]=[], colors:number[]=[];
+ for(let i=0;i<32;i++){
+  for(const [offset,shade] of [[-.48,.025],[0,.96]]){
+   for(const [k,y] of [[i,0],[i+1,0],[i+1,.48],[i,0],[i+1,.48],[i,.48]]){
+    const angle=k*Math.PI/16;
+    positions.push(1.07*Math.sin(angle),.55-Math.abs(k%8-4)*.29+offset+y,1.07*Math.cos(angle));
+    colors.push(shade,shade,shade);
+   }
+  }
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ return g;
+}
+
+function FlowArrows({markers}:{markers:ReturnType<typeof flowMarkers>}){
+ const mesh=useRef<THREE.InstancedMesh>(null);
+ const time=useRef(0);
+ const running=useHydraulics(s=>s.animateFlow);
+ const geometry=useMemo(flowChevron,[]);
+ const scratch=useMemo(()=>new THREE.Vector3(),[]);
+ useEffect(()=>()=>geometry.dispose(),[geometry]);
+ const dirty=useRef(true);
+ useEffect(()=>{dirty.current=true;time.current=0;},[markers]);
+ useFrame((_,delta)=>{
+  if(!mesh.current||(!running&&!dirty.current))return;
+  if(running)time.current+=Math.min(.1,delta);
+  markers.forEach(({start,vector,speed,matrix},i)=>{
+   const progress=(.5+time.current*speed)%1;
+   mesh.current!.setMatrixAt(i,matrix.setPosition(scratch.copy(start).addScaledVector(vector,progress)));
+  });
+  mesh.current.instanceMatrix.needsUpdate=true;
+  dirty.current=false;
+ });
+ return <instancedMesh ref={mesh} args={[geometry,undefined,markers.length]} frustumCulled={false}
+   name="hydraulic-flow-direction" raycast={()=>null}>
+   <meshBasicMaterial vertexColors toneMapped={false} side={THREE.DoubleSide}/>
+ </instancedMesh>;
+}
+
 /** A continuous mesh over solved edges. Each edge retains its own reading. */
 export function HydraulicOverlay({result,mode}:{result:HydraulicResult;mode:HydraulicColorMode}){
  const focusRunId=useHydraulics(s=>s.focusRunId);
  const range=useMemo(()=>mode==='status'?[0,1]:hydraulicRange(result,mode),[result,mode]);
- const geometry=useMemo(()=>{
+ const segments=useMemo(()=>{
   const pipes=focusRunId?result.pipes.filter(pipe=>pipe.runId===focusRunId):result.pipes;
-  const segments=hydraulicSegments({...result,pipes});
+  return hydraulicSegments({...result,pipes});
+ },[result,focusRunId]);
+ const markers=useMemo(()=>result.converged?flowMarkers(segments):[],[result,segments]);
+ const geometry=useMemo(()=>{
   const parts=pipeTubeParts(segments.map(segment=>({
    reading:segment,circuit:segment.circuit,separate:segment.separate,
    a:planToThree(segment.a.x,segment.a.y,segment.a.z),
@@ -62,15 +139,16 @@ export function HydraulicOverlay({result,mode}:{result:HydraulicResult;mode:Hydr
   const merged=parts.length?mergeGeometries(parts.map(part=>part.geometry)):null;
   for(const part of parts)part.geometry.dispose();
   return merged;
- },[result,focusRunId,range,mode]);
+ },[segments,range,mode]);
  useEffect(()=>()=>geometry?.dispose(),[geometry]);
  if(!geometry)return null;
- return <mesh geometry={geometry} name="hydraulic-pipe-results" raycast={()=>null} userData={{hydraulicModel:result.model,colorMode:mode}}>
+ return <><mesh geometry={geometry} name="hydraulic-pipe-results" raycast={()=>null} userData={{hydraulicModel:result.model,colorMode:mode}}>
   <meshBasicMaterial vertexColors toneMapped={false}/>
- </mesh>;
+ </mesh>{markers.length>0&&<FlowArrows markers={markers}/>}</>;
 }
 
 export function HydraulicLegend({result,mode}:{result:HydraulicResult;mode:HydraulicColorMode}){
+ const animate=useHydraulics(s=>s.animateFlow);
  const origin=useHydraulics(s=>s.origin);
  const focusRunId=useHydraulics(s=>s.focusRunId);
  const t=useT();
@@ -78,6 +156,7 @@ export function HydraulicLegend({result,mode}:{result:HydraulicResult;mode:Hydra
  const visibleSegments=useMemo(()=>hydraulicSegments(focusRunId?{...result,pipes:result.pipes.filter(pipe=>pipe.runId===focusRunId)}:result),[result,focusRunId]);
  const hasReadings=mode!=='status'&&visibleSegments.some(segment=>segment.flowLpm>=1e-4&&reading(segment,mode)!==null);
  const hasOfflineConnections=visibleSegments.some(segment=>segment.offlineCduConnection);
+ const arrows=useMemo(()=>result.converged&&flowMarkers(visibleSegments,1).length>0,[result,visibleSegments]);
  return <aside className="hydraulic-legend" data-hydraulics-legend aria-label={t('hydraulics.legend')}>
   <div className="row" style={{justifyContent:'space-between',gap:12}}><strong>{t('hydraulics.legend')}</strong><button className="btn ghost sm" onClick={()=>useHydraulics.getState().hide()}>{t('hydraulics.hide')}</button></div>
   <label className="row" style={{gap:10,margin:'8px 0'}}>{t('hydraulics.color')}<select value={mode} onChange={e=>useHydraulics.setState({colorMode:e.target.value as HydraulicColorMode})}>{HYDRAULIC_COLOR_MODES.map(value=><option key={value} value={value}>{t(`hydraulics.color.${value}`)}{value!=='status'&&` (${UNITS[value]})`}</option>)}</select></label>
@@ -90,7 +169,12 @@ export function HydraulicLegend({result,mode}:{result:HydraulicResult;mode:Hydra
     {hasOfflineConnections&&<small><span aria-hidden style={{color:OFFLINE_CDU_COLOR}}>● </span>{t('hydraulics.offlineCduPipe')}</small>}
     <small>{t('hydraulics.missing')}</small>
   </>}
-  {focusRunId&&<button className="btn ghost sm" onClick={()=>useHydraulics.setState({focusRunId:undefined})}>{t('hydraulics.allPipes')}</button>}
+  {arrows&&<small>{t('replay.arrows')}</small>}
+  <div className="row" style={{gap:8,flexWrap:'wrap',marginBlock:6}}>
+   {arrows&&<button className="btn sm" data-flow-play onClick={()=>useHydraulics.setState({animateFlow:!animate})}>
+    {t(animate?'replay.flowPause':'replay.flowPlay')}</button>}
+   {focusRunId&&<button className="btn ghost sm" onClick={()=>useHydraulics.setState({focusRunId:undefined})}>{t('hydraulics.allPipes')}</button>}
+  </div>
   {origin&&<small>{t('energy.selectedOrigin',origin)}</small>}
   <small>{t('hydraulics.cduPorts')}</small>
   {mode==='pressure'&&<small>{t('hydraulics.pressureDatum')}</small>}

@@ -6,6 +6,7 @@ const INSTALLATION = 'https://www.vertiv.com/49eab6/globalassets/shared/vertiv-c
 
 export const XDU2300_CONNECTIONS: CduPipeConnections = {
   diameterMM: 152.4,
+  flangeDiameterMM: 166.9, // SL-80095, DN150 sanitary flange outside diameter
   // ConnectionPoints, SimReady XDU2300AA0S000F. Plan X = −USD Y, plan Y = USD X.
   top: {
     'tcs-supply': { x: 0.442230, y: -0.378803, z: 2.301887 },

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {socketCollar} from './socketCollar.ts';
 import {rackDeviceLayout,rackDevicePortPanel,hybridGpuRegions,hybridNicBracket,compactHostRegions,serverCoolingProfile,HELIOS_REAR_CARTRIDGE,type CatalogItem,type RackSlotMap} from '@aidc/core';
 import type {EquipmentModel,ModelPart,RackLabelPlacement} from './models.ts';
 import {CABLE_APPEARANCE,cableVisualKind,type CablePalette} from './cableAppearance.ts';
@@ -239,7 +240,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
     serviceVents.push({x:mgmt.x,z,widthM:.012,heightM:.0014});
    }
   }
-  if (heliosClose) heliosFaceRelief(device,panel.ports,item.compute?.gpusPerNode ?? 4,add);
+  if (helios) heliosFaceRelief(device,panel.ports,item.compute?.gpusPerNode ?? 4,add);
   if (helios && slot.category === 'switch') heliosSwitchCarrier(faceWidth, mh, device.centerM, faceZ);
   // Chassis walls surround a hollow volume. The front plate is perforated using the same port map as the cables.
   for(const x of [-bodyWidth/2+wall/2,bodyWidth/2-wall/2])add(bodyKey,bodyColor,wall,mh,device.depthM,x,device.centerM,faceZ+device.depthM/2,shellMetalness);
@@ -250,6 +251,30 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   if(!hybrid&&!compact)add(bodyKey,bodyColor,bodyWidth,mh,wall,0,device.centerM,faceZ+device.depthM-wall/2,shellMetalness);
   const ventZones=serverVentZones(device,panel);
   const frontPorts=panel.ports.filter(p=>p.face!=='rear'),brackets=new Map<string,{x:number;z:number;widthM:number;heightM:number}>();
+  // Compact NVL and ORW sleds have very little free space between port rows.
+  // Cut individual vent fields only in clear areas of the actual face map.
+  const switchTray=slot.category==='scaleup-switch-tray';
+  const sled=(goldTray||helios&&(switchTray||slot.category==='compute-tray'))&&!hybrid&&mh<.10;
+  if(sled){
+   const pitch=faceWidth*.76/(helios?8:6);
+   const heightM=switchTray?mh*.52:Math.min(.012,mh*.25);
+   const z=switchTray?0:-device.heightM*.20;
+   for(let i=0;i<(helios?8:6);i++){
+    const x=(i-(helios?3.5:2.5))*pitch,widthM=pitch-.009;
+    if(frontPorts.some(p=>Math.abs(p.x-x)<(p.widthM+widthM)/2+.003&&Math.abs(p.z-z)<(p.heightM+heightM)/2+.003))continue;
+    if(helios&&switchTray&&Math.abs(x-device.widthM*.28)<widthM/2+.052)continue;
+    ventZones.push({x,z,widthM,heightM});
+   }
+  }
+  // Q3400 side indicator arrays share their centres with the live status lights.
+  for(const side of [-1,1]){
+   const lamps=frontPorts.flatMap(p=>p.indicator&&Math.sign(p.indicator.x)===side&&p.logicalLane===0?[p.indicator]:[]);
+   if(!lamps.length)continue;
+   const xs=lamps.map(p=>p.x),ys=lamps.map(p=>p.z);
+   const left=Math.min(...xs),right=Math.max(...xs),top=Math.max(...ys),bottom=Math.min(...ys);
+   add('switch-diagnostics','#141d25',right-left+.005,top-bottom+.006,.001, (left+right)/2,device.centerM+(top+bottom)/2,faceZ-.0025,.18);
+   for(const p of lamps)put('switch-lens','#495762',new THREE.BoxGeometry(.0024,.0026,.0005).translate(p.x,device.centerM+p.z,faceZ-.0031),.15);
+  }
   if (panel.frontBezel === 'dgx-b300') {
    const top = mh/2-.010;
    const bottom = Math.max(-mh*.27, ...frontPorts.map(port => port.z+port.heightM/2+.012));
@@ -287,7 +312,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    rear.rotateY(Math.PI);rear.translate(0,device.centerM,faceZ+device.depthM+.002);faceBucket.geometries.push(rear);
   }
   for(const vent of ventZones){
-   const grille=detailed?perforatedPanel(vent.widthM,vent.heightM):new THREE.PlaneGeometry(vent.widthM,vent.heightM),uv=grille.getAttribute('uv');
+   const grille=detailed?perforatedPanel(vent.widthM,vent.heightM,.006,sled?32:600):new THREE.PlaneGeometry(vent.widthM,vent.heightM),uv=grille.getAttribute('uv');
    if(!detailed)for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*vent.widthM/.0045,uv.getY(i)*vent.heightM/.0045);
    grille.rotateY(Math.PI);grille.translate(vent.x,device.centerM+vent.z,faceZ-.0025);ventGeometries.push(grille);
    add('vent-backing','#0c141a',vent.widthM,vent.heightM,.002,vent.x,device.centerM+vent.z,faceZ+.009,.05);
@@ -326,9 +351,22 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    const cage=port.cage??port.name;if(cages.has(cage))continue;cages.add(cage);
    const x=port.x,y=device.centerM+port.z,pw=port.widthM,ph=port.heightM,rear=port.face==='rear',mouth=faceZ+(rear?device.depthM:0),inward=rear?-1:1;
    // Four cage walls extend into the open chassis; the dark pocket is recessed, not a block on the face.
-   const frameKey=neutralSwitch?'neutral-port-frame':'port-frame',frameColor=neutralSwitch?'#3c4142':'#aaa9a5';
+   const frameKey=neutralSwitch?'neutral-port-frame':'port-frame',frameColor=neutralSwitch?'#3c4142':'#566570';
    const throatDepth=neutralSwitch?.016:.030;
    const throatCenter=mouth+inward*(throatDepth/2-.001);
+   if(!neutralSwitch){
+    const collar=socketCollar(pw,ph);
+    if(rear)collar.rotateY(Math.PI);
+    put('port-shield','#bbc3c6',collar.translate(x,y,mouth-inward*.0019),.68);
+    if(port.form!=='rj45'){
+     const tongue=new THREE.BoxGeometry(pw*.58,.0004,.004);
+     put('port-key','#303c43',tongue.translate(x,y-ph/2+.00085,mouth-inward*.003),.35);
+     if(detailed)for(const side of [-1,1]){
+      const spring=new THREE.BoxGeometry(.00045,ph*.42,.006);
+      put('port-shield','#bbc3c6',spring.translate(x+side*(pw/2-.0014),y,mouth+inward*.004),.68);
+     }
+    }
+   }
    for(const dx of [-pw/2+.0006,pw/2-.0006])add(frameKey,frameColor,.0012,ph,throatDepth,x+dx,y,throatCenter,neutralSwitch?.04:.6);
    for(const dy of [-ph/2+.0006,ph/2-.0006])add(frameKey,frameColor,pw,.0012,throatDepth,x,y+dy,throatCenter,neutralSwitch?.04:.6);
    if(neutralSwitch){
@@ -336,7 +374,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
     for(const dy of [-ph/2+.00035,ph/2-.00035])add('neutral-port-rim','#787c7a',pw,.0007,.0016,x,y+dy,mouth-inward*.0006,.43);
    }
    add('port-socket','#090f15',pw-.002,ph-.002,.001,x,y,mouth+inward*throatDepth,.1);
-   if((hybrid||compact)&&port.form==='rj45'){
+   if(port.form==='rj45'&&(hybrid||compact||detailed)){
     for(let pin=0;pin<8;pin++)add('rj45-contact','#bfa774',.0007,.0006,.006,x+(pin-3.5)*.0012,y-.004,mouth+inward*.008,.75);
    }
   }
@@ -354,6 +392,13 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
    if(typeof document!=='undefined'&&panel.profile==='layered-io')for(const band of panel.bands){
     const geometry=new THREE.PlaneGeometry(device.widthM*.16,.006);geometry.rotateY(Math.PI);geometry.translate(-device.widthM*.39,device.centerM+band.z+(band.role==='scale-out'?.022:.016),faceZ-.014);
     label(band.label,geometry);
+   }
+  }else if(sled&&switchTray){
+   if(!helios)for(const side of [-1,1]){
+    const x=side*faceWidth*.42;
+    add('nvlink-ejector','#272727',.017,mh*.75,.011,x,device.centerM,faceZ-.007,.4);
+    add('nvlink-tab','#c8b497',.012,mh*.40,.015,x,device.centerM,faceZ-.015,.65);
+    add('nvlink-release','#57544d',.008,.003,.003,x,device.centerM+mh*.1,faceZ-.023,.3);
    }
   }else if(!panel.ports.length&&!compact){
    // Recessed ventilation and handles distinguish a server chassis from the network port bank.

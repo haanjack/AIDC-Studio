@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import type { NativePort } from './nativePorts.ts';
+
+interface SceneOptions { interior?: boolean; ports?: ReadonlyMap<string, NativePort[]> }
 
 /** Standard GLB packing, also used if FileReader cannot re-read the exporter's final Blob. */
 export function packGlb(json: Record<string, any>, buffers: ArrayBuffer[]): ArrayBuffer {
@@ -22,7 +25,7 @@ export function packGlb(json: Record<string, any>, buffers: ArrayBuffer[]): Arra
 }
 
 /** Preserve wide-line endpoints for importers that do not execute Three.js Line2 shaders. */
-export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: { interior?: boolean } = {}) {
+export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: SceneOptions = {}) {
   const root = source.clone(true), materials = new Map<THREE.Material, THREE.Material>(), geometry = new Set<THREE.BufferGeometry>();
   const wideLines: THREE.Mesh[] = [];
   const instanced: THREE.InstancedMesh[] = [];
@@ -69,6 +72,8 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
       if(options.interior && batch.userData.inspectionSlots?.length){
         node.userData.aidcRackInspection={rackName:batch.userData.inspectionRackNames[i],slots:batch.userData.inspectionSlots};
       }
+      const ports=options.interior&&options.ports?.get(batch.userData.equipmentIds?.[i]);
+      if(ports&&ports.length)node.userData.aidcPorts=ports;
       group.add(node);
     }
     batch.parent.add(group);
@@ -122,7 +127,7 @@ export function portableSceneSnapshot(source: THREE.Object3D, extras: Record<str
   } };
 }
 
-export async function exportSceneGlb(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: { interior?: boolean } = {}): Promise<ArrayBuffer> {
+export async function exportSceneGlb(source: THREE.Object3D, extras: Record<string, unknown> = {}, options: SceneOptions = {}): Promise<ArrayBuffer> {
   const snapshot = portableSceneSnapshot(source, extras, options);
   try {
     const exporter = new GLTFExporter();

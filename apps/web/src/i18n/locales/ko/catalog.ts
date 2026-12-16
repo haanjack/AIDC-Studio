@@ -387,7 +387,7 @@ const catalog: Record<string, string> = {
   "catalog.bp.overflow_one": '넘침: {n} {unit} 들어가지 않음',
   "catalog.bp.conflicts_one": '충돌 {n}건 — 빨간 블록은 넘침 또는 겹침',
   // stream B (P2): 의도된 카탈로그 값 변경의 1회 알림 (catalog/dataChanges.ts)
-  "catalog.dataChange.xdu2300": '카탈로그 갱신: Vertiv XDU2300 CDU가 공개 데이터시트 값을 씁니다 — 정격 전력 {beforeKW} → {afterKW} kW, 운전 중량 {beforeKg} → {afterKg} kg. 이 프로젝트에 표시되는 CDU 전력과 중량이 달라질 수 있습니다.',
+  "catalog.dataChange.xdu2300": '2.3 MW CDU에 공개 데이터시트 값을 반영했습니다. 정격 전력은 {beforeKW} → {afterKW} kW, 운전 중량은 {beforeKg} → {afterKg} kg으로 변경됐습니다. 이 프로젝트의 CDU 전력과 중량이 달라질 수 있습니다.',
   "catalog.evidence.link": "링크",
 };
 

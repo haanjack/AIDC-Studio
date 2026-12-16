@@ -1,9 +1,17 @@
 import {round6} from '../model/geometry.ts';
-import type {Dims,EquipmentInstance,Vec3} from '../model/types.ts';
+import type {Dims,EquipmentInstance,PipeRun,Vec3} from '../model/types.ts';
 import type {CduPipeConnections,CduPipePortId} from '../standards/types.ts';
 
 /** Ports use local X-right, Y-front, Z-up. Use the manufacturer's top flange centres when declared. */
 export interface CduPort {id:CduPipePortId;circuit:'tcs'|'fws';direction:'supply'|'return';base:Vec3;tip:Vec3;radiusM:number;capped:boolean}
+export function cduPipeOwner(run:PipeRun){
+ return run.cduPort?run.cduIds[0]:(run.kind==='riser'||run.kind==='drop')?run.equipmentId:undefined;
+}
+/** Dedicated hoses have a separate visible take-off and hydraulic connection. */
+export function connectsCduPort(run:PipeRun,port:CduPort){
+ const start=run.cduPort??run.points[0];
+ return run.system===port.id&&!!start&&Math.hypot(start.x-port.tip.x,start.y-port.tip.y,start.z-port.tip.z)<1e-5;
+}
 export function cduLocalPorts(dims:Dims, connections?:CduPipeConnections):CduPort[]{
  const offset=Math.min(.15,dims.w*.22),height=.08,radiusM=Math.min(.045,dims.w*.06,dims.d*.06);
  return (['tcs','fws'] as const).flatMap(circuit=>(['supply','return'] as const).map(direction=>{

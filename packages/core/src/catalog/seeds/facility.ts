@@ -29,18 +29,18 @@ const cdu = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'vendor' | 'mode
 
 export const FACILITY_CATALOG: CatalogItem[] = [
   {
-    id: 'liebert-cwa-fanwall-600', category: 'fan-wall', vendor: 'Vertiv', model: 'Liebert CWA class (600 kW)', name: 'Fan-wall unit, chilled-water (600 kW class)',
-    description: 'Thermal-wall / fan-wall chilled-water air handler mounted in the wall between the hall and the mechanical gallery (Liebert CWA class): EC fan array, ~42 m³/s at 12 K ΔT, slab-floor halls, serviced from the gallery.',
+    id: 'liebert-cwa-fanwall-600', category: 'fan-wall', vendor: 'Vertiv', model: 'Chilled-water fan wall · 600 kW', name: 'Fan-wall unit, chilled-water (600 kW class)',
+    description: 'Thermal-wall / fan-wall chilled-water air handler mounted in the wall between the hall and the mechanical gallery. The EC fan array delivers approximately 42 m³/s at 12 K ΔT. The unit serves slab-floor halls and is accessible from the gallery.',
     dims: { w: 3.6, d: 1.5, h: 3.0 }, weightKg: 2600, clearance: { front: 1.5, rear: 1.0, sides: 0.1 },
     power: { nameplateKW: 24, typicalKW: 14, idleKW: 3, peakKW: 24, feeds: 1, voltageV: 480 },
     capacity: { coolingKW: 600, airflowM3s: 41.5 },
     cost: { capexUSD: 165_000, installHours: 96, leadTimeWeeks: 20 },
     asset: { glb: 'generic_fanwall_3600x3000.glb', usd: 'usd/Generic/generic_fanwall_3600x3000.usd', color: '#cfd2d4' }, source: 'estimate',
     links: [{ label: 'Vertiv Liebert CWA', url: 'https://www.vertiv.com/en-us/products-catalog/thermal-management/room-cooling/liebert-cwa-thermal-wall/' }],
-    notes: 'Class estimate: airflow = 600 kW / (1.2 kg/m³ × 1.005 kJ/kg·K × 12 K) ≈ 41.5 m³/s; fan power ≈ 4 % of cooling. Hall-level N+1 (units = ceil(air kW / 600) + 1) (AIDC Studio class rule); the exact CWA model table was not re-checked.',
+    notes: 'Class estimate: airflow = 600 kW / (1.2 kg/m³ × 1.005 kJ/kg·K × 12 K) ≈ 41.5 m³/s; fan power ≈ 4 % of cooling. Hall-level N+1 (units = ceil(air kW / 600) + 1) (AIDC Studio class rule); the exact model table was not re-checked.',
   },
   cdu({
-    id: 'vertiv-coolchip-cdu-2300', vendor: 'Vertiv', model: 'CoolChip CDU 2300', name: 'Vertiv CoolChip CDU 2300 (2,300 kW @ 4 °C ATD)',
+    id: 'vertiv-coolchip-cdu-2300', vendor: 'Vertiv', model: 'Liquid-to-liquid CDU · 2,300 kW at 4 °C ATD', name: 'CDU (2,300 kW at 4 °C ATD)',
     description: 'Liquid-to-liquid CDU for in-row or perimeter installation. Rated 2,300 kW at 4 °C approach, with 6-inch flanges and redundant pumps.',
     dims: XDU2300_DIMS, weightKg: 1793,
     power: { nameplateKW: 47.8, typicalKW: 30, idleKW: 8, peakKW: 47.8, feeds: 2, voltageV: 480 },

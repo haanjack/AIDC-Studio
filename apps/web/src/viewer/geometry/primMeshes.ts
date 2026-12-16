@@ -159,6 +159,51 @@ export function buswayParts(prims: readonly Prim[]): MeshPart[] {
   return out;
 }
 
+/** Orient the union and actuator on the actual run, including hose departures. */
+function fittingParts(prim: Prim, segments: THREE.Line3[]): MeshPart[] {
+  const p = new THREE.Vector3(prim.a.x,prim.a.z,-prim.a.y);
+  const up = new THREE.Vector3(0,1,0), axis = up.clone(), point = new THREE.Vector3();
+  const r = prim.halfW, kind = prim.meta?.kind;
+  for (const segment of segments) {
+    if (segment.distanceSq() && segment.closestPointToPoint(p,true,point).distanceToSquared(p) <= 1e-6) {
+      segment.delta(axis).normalize();
+      break;
+    }
+  }
+  const orientation = new THREE.Quaternion().setFromUnitVectors(up,axis);
+  const out: MeshPart[] = [];
+  const add = (mat:string,g:THREE.BufferGeometry,body=false) => {
+    g.applyQuaternion(orientation).translate(p.x,p.y,p.z);
+    out.push({mat,g:g.toNonIndexed(),...(body?{primId:prim.id}:{deco:true})});
+    g.dispose();
+  };
+  const coupling = kind==='hose-coupling'||kind==='qd-manifold';
+  // A spherical centre retains the point primitive envelope for oblique hose runs.
+  const straight = Math.max(Math.abs(axis.x),Math.abs(axis.y),Math.abs(axis.z)) > .999999;
+  if(straight) {
+    const profile = [[0,-1],[.74,-1],[.74,-.65],[.86,-.65],[1,-.42],[1,.42],[.86,.65],[.74,.65],[.74,1],[0,1]];
+    add('fitting', new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x*r,y*r)),16),true);
+  } else {
+    const g=new THREE.SphereGeometry(r,12,8).translate(p.x,p.y,p.z);
+    out.push({mat:'fitting',g:g.toNonIndexed(),primId:prim.id});
+    g.dispose();
+  }
+  for(const sign of [-1,1]){
+    add('union',new THREE.CylinderGeometry(r*.98,r*.98,r*.19,coupling?6:16).translate(0,sign*r*.78,0));
+    add(prim.system==='cdu-return'?'return':'supply',new THREE.CylinderGeometry(r*.89,r*.89,r*.09,12).translate(0,sign*r*.93,0));
+  }
+  if(coupling){
+    add('union',new THREE.CylinderGeometry(r*1.04,r*1.04,r*.45,12));
+  }else if(kind==='strainer'){
+    add('union',new THREE.CylinderGeometry(r*.55,r*.55,1.2*r,8).translate(0,r*1.08,0).rotateZ(-Math.PI/3));
+  }else{
+    add('union',new THREE.CylinderGeometry(r*.24,r*.24,r*.7,10).rotateZ(Math.PI/2).translate(r*1.24,0,0));
+    if(kind==='epiv')add('fitting',new THREE.BoxGeometry(r*.72,r*1.25,r*.93).translate(r*1.78,0,0));
+    else add(prim.system==='cdu-return'?'return':'supply',new THREE.BoxGeometry(r*.24,r*2.2,r*.42).translate(r*1.56,r*.73,0));
+  }
+  return out;
+}
+
 export function pipeParts(prims: readonly Prim[]): MeshPart[] {
   const pipePrims=byEmitter(prims,'pipe');
   const hoses=new Set(pipePrims.flatMap(prim=>prim.meta?.medium==='hose'&&typeof prim.meta.runId==='string'?[prim.meta.runId]:[]));
@@ -168,11 +213,19 @@ export function pipeParts(prims: readonly Prim[]): MeshPart[] {
     a: new THREE.Vector3(prim.a.x, prim.a.z, -prim.a.y),
     b: new THREE.Vector3(prim.b.x, prim.b.z, -prim.b.y),
   }));
+  const runs = new Map<string,THREE.Line3[]>();
+  for (const {prim,a,b} of pipes) {
+    const id = prim.meta?.runId;
+    if(typeof id!=='string')continue;
+    const segments=runs.get(id)??[];
+    segments.push(new THREE.Line3(a,b));
+    runs.set(id,segments);
+  }
   return [
     ...pipeTubeParts(pipes).map(({span,geometry}) => ({
       mat: span.circuit === 'cdu-return' ? 'return' : 'supply', g: geometry, primId: span.prim.id,
     })),
-    ...byEmitter(prims,'fitting').map(p => ({mat:'fitting',g:aabbBox(primAabb(p)),primId:p.id})),
+    ...byEmitter(prims,'fitting').flatMap(p => fittingParts(p,runs.get(String(p.meta?.runId))??[])),
   ];
 }
 

@@ -17,6 +17,7 @@ export { plural, pluralKey } from './plural.ts';
 
 export type Dictionary = Record<string, string>;
 export type TParams = Record<string, string | number>;
+export type Translator = (key: string, params?: TParams) => string;
 
 const NAMESPACE_MODULES = import.meta.glob<Dictionary>('./locales/*/*.ts', { eager: true, import: 'default' });
 
@@ -76,7 +77,7 @@ export function t(key: string, params?: TParams): string {
 }
 
 /** Reactive translator bound to the store's UI locale (components re-render on locale change). */
-export function useT(): (key: string, params?: TParams) => string {
+export function useT(): Translator {
   const locale = useApp((s) => s.uiLocale);
   return useCallback((key: string, params?: TParams) => translate(locale, key, params), [locale]);
 }

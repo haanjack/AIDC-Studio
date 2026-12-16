@@ -67,7 +67,7 @@ export const FAN_INPUT_PER_KW_ESTIMATE = 0.035;
 /** A — Vertiv Liebert CWA CA80 thermal wall (gallery). */
 export const SEED_FAN_WALL_CWA80: CoolingUnitSeed = {
   id: 'seed-liebert-cwa-ca80',
-  product: 'Vertiv Liebert CWA CA80 (thermal wall, gallery side)',
+  product: 'Chilled-water fan wall (500 kW, gallery side)',
   unitKW: 500,
   airflowM3s: 150_000 / 3600,
   inputKW: 21.7,
@@ -89,7 +89,7 @@ export const SEED_FAN_WALL_CWA80: CoolingUnitSeed = {
 /** C — Vertiv Liebert CRV CR050 in-row (600 mm). */
 export const SEED_INROW_CRV050: CoolingUnitSeed = {
   id: 'seed-liebert-crv-cr050',
-  product: 'Vertiv Liebert CRV CR050 (in-row, 600 mm)',
+  product: 'In-row cooler (57.9 kW, 600 mm)',
   unitKW: 57.9,
   airflowM3s: 7410 / 3600,
   inputKW: FAN_INPUT_PER_KW_ESTIMATE * 57.9,
@@ -109,7 +109,7 @@ export const SEED_INROW_CRV050: CoolingUnitSeed = {
 /** D — Vertiv CoolChip CDU 70 liquid-to-air sidecar. */
 export const SEED_L2A_CDU70: CoolingUnitSeed = {
   id: 'seed-vertiv-coolchip-cdu70',
-  product: 'Vertiv CoolChip CDU 70 (liquid-to-air sidecar)',
+  product: 'Liquid-to-air CDU (70 kW sidecar)',
   unitKW: 70,
   airflowM3s: 10_100 / 3600,
   inputKW: FAN_INPUT_PER_KW_ESTIMATE * 70,

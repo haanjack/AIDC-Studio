@@ -39,7 +39,7 @@ except ImportError:  # pragma: no cover
 # Per-asset conversion settings are passed in by the caller (e.g. generic_build.py _cfg(), or a JSON file via --config).
 # Keys: usd (path relative to the source root), front ('+x' | '-x' | '+y' | '-y'), frontEvidence, tris, lod1, and optionally
 # footprintFrom, cullInterior, crop_textures, lod1MinPart, snapNormalsDeg, snapNormalsLod1Deg,
-# interiorBoundsM, interiorKeepMeshes, partTriangleLimits, materialTriangleLimits, materialOverrides, minPartM, weldToleranceM.
+# interiorBoundsM, interiorKeepMeshes, partTriangleLimits, materialTriangleLimits, materialOverrides, omitMaterials, minPartM, weldToleranceM.
 # The converter only reads USD stages authored by the AIDC pipeline (or supplied by the user); it ships no third-party asset table.
 ASSETS: dict[str, dict] = {}
 
@@ -603,6 +603,12 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
     src = src_root / cfg['usd']
     log(f'{name}: reading {src}')
     groups, footprint, up = extract(src, cfg.get('footprintFrom'), cfg.get('interiorBoundsM'), cfg.get('interiorKeepMeshes', ()))
+    # Omit dedicated nameplate meshes from both the near USD and the two GLBs.
+    # A changed material name in an upstream revision needs to be reviewed.
+    for key in cfg.get('omitMaterials', ()):
+        if key not in groups:
+            raise ValueError(f'{name}: missing material selected for omission: {key}')
+        del groups[key]
     if up != 'Z':
         raise RuntimeError(f'{name}: expected Z-up stage, got {up}')
     if footprint is None:
@@ -657,16 +663,16 @@ def convert(name: str, cfg: dict, src_root: Path, out_dir: Path):
             tris = np.concatenate(parts)
             tex_bytes = None
             uv = None
-            if g.textured and all(u is not None for u in g.uv):
+            material = replace(g.mat, **cfg.get('materialOverrides', {}).get(key, {}))
+            if material.texture and g.textured and all(u is not None for u in g.uv):
                 uv_src = np.concatenate(g.uv)
                 if cfg.get('crop_textures'):
-                    tex_bytes, uv, _ = cropped_texture(g.mat.texture, uv_src)
+                    tex_bytes, uv, _ = cropped_texture(material.texture, uv_src)
                 else:
-                    tex_bytes, _ = full_texture(g.mat.texture)
+                    tex_bytes, _ = full_texture(material.texture)
                     uv = np.stack([uv_src[..., 0], 1 - uv_src[..., 1]], -1)
             T = to_gltf_frame(tris, cfg['front'], center, zmin)
-            overrides = cfg.get('materialOverrides', {}).get(key, {})
-            mi = b.add_material(replace(g.mat, **overrides), tex_bytes)
+            mi = b.add_material(material, tex_bytes)
             if uv is not None:
                 # un-indexed textured cards: normal points away from the asset's vertical axis
                 pos = T.reshape(-1, 3)

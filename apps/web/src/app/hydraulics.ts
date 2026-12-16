@@ -9,6 +9,7 @@ interface HydraulicStudyState {
  source:Project|null;sourceHallId:string;sourceLibrary:number;overlay:boolean;colorMode:HydraulicColorMode;
  origin:{hour:number;loadPct:number;outdoorC:number}|null;
  focusRunId?:string;
+ animateFlow:boolean;
  run():void;cancel():void;show(mode?:HydraulicColorMode,focusRunId?:string):void;hide():void;
  adopt(result:HydraulicResult,origin:{hour:number;loadPct:number;outdoorC:number}):void;
 }
@@ -34,6 +35,7 @@ function restoreLayers(){
  }
 }
 export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
+ animateFlow:!(typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
  status:'idle',result:null,error:null,elapsedMs:0,source:null,sourceHallId:'',sourceLibrary:0,overlay:false,colorMode:'flow',origin:null,
  run(){
   task?.terminate();const job=++revision,{project,hallId,libraryVersion}=useApp.getState();

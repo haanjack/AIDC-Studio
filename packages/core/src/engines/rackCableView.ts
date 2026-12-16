@@ -36,6 +36,15 @@ export function rackCableRoutePaths(...args:Parameters<typeof cableRunPaths>){
   return {...path,points};
  })};
 }
+/** Resolve explicit U positions and node addresses against the installed slots. */
+export function rackEndpointUnit(map:ReturnType<typeof rackSlotMap>,port:string){
+ const direct=/^U(\d+):/.exec(port),node=/(?:^|:)N(\d+):/.exec(port);
+ const nodeUnit=node?slotMapNodeU(map,Number(node[1])-1):undefined;
+ if(!direct)return nodeUnit;
+ const unit=Number(direct[1]);
+ return node&&nodeUnit!==unit?undefined:unit;
+}
+
 /** Cache rack maps during a view build; thousands of ports share the same device stack. */
 function rackCableResolver(project:Project,analysis:ProjectAnalysis,evidence?: ReturnType<typeof cablePhysicalEvidence>){
  const catalog=resolveCatalog(project),equipment=new Map(project.equipment.map(e=>[e.id,e])),loads=new Map(analysis.network.rackLoads?.map(l=>[l.rackId,l]));
@@ -45,9 +54,7 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis,evidence?: R
  return (endpoint:CableEndpoint,index:number)=>{
   const rack=equipment.get(endpoint.equipmentId),item=rack?catalog.items.get(rack.catalogId):undefined,load=loads.get(endpoint.equipmentId);
   if(!maps.has(endpoint.equipmentId))maps.set(endpoint.equipmentId,item&&item.category.endsWith('-rack')?rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity}):undefined);
-  const map=maps.get(endpoint.equipmentId),direct=/^U(\d+):/.exec(endpoint.port),node=/(?:^|:)N(\d+):/.exec(endpoint.port);
-  const nodeUnit=node&&map?slotMapNodeU(map,Number(node[1])-1):undefined;
-  const u=direct?(node&&nodeUnit!==Number(direct[1])?undefined:Number(direct[1])):nodeUnit;
+  const map=maps.get(endpoint.equipmentId),u=map?rackEndpointUnit(map,endpoint.port):undefined;
   const slot=u&&map?map.slots.find(s=>s.uStart<=u&&s.uEnd>=u&&!['blank','reserved'].includes(s.category)):undefined;
   if(rack&&item&&map&&!layouts.has(rack.id))layouts.set(rack.id,rackDeviceLayout(item,map,id=>catalog.items.get(id),rack.id));
   const device=slot?layouts.get(endpoint.equipmentId)?.devices.find(d=>d.slot===slot):undefined;

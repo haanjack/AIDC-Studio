@@ -214,8 +214,10 @@ export interface LineSeries extends SeriesDef { points: LinePoint[] }
 
 /** Multi-series line chart with crosshair snapping to the nearest X; optional area wash for a single series. */
 export function LineChart({
+  cursorX, onSeek,
   title, series, height = 200, xFormat = (v) => String(v), yFormat = (v) => fmtNum(v), yMin, yMax, area, refLines, xRefLines, actions, step, showPoints,
 }: {
+  cursorX?: number; onSeek?: (x: number) => void;
   title?: ReactNode; series: LineSeries[]; height?: number; xFormat?: (v: number) => string; yFormat?: (v: number) => string;
   yMin?: number; yMax?: number; area?: boolean; refLines?: { y: number; label: string }[]; xRefLines?: { x: number; label: string }[]; actions?: ReactNode; step?: boolean; showPoints?: boolean;
 }) {
@@ -229,7 +231,7 @@ export function LineChart({
   const xMax = xs.length ? Math.max(...xs) : 1;
   const yLo = yMin ?? Math.min(0, ...ys, ...(refLines?.map((r) => finiteOr(r.y, 0)) ?? []));
   const yHiRaw = yMax ?? Math.max(...ys, ...(refLines?.map((r) => finiteOr(r.y, 0)) ?? []), yLo + 1e-9);
-  const yTicks = niceTicks(yLo, yHiRaw, 4);
+  const yTicks = niceTicks(yLo, yHiRaw, 4).filter(value=>value>=yLo);
   const yHi = Math.max(yHiRaw, yTicks[yTicks.length - 1] ?? yHiRaw);
   // Tick text is part of the chart's required width; reserve it rather than letting it spill out of the SVG.
   const yLabelBand = Math.max(52, ...yTicks.map((v) => Math.ceil(yFormat(v).length * 6.7 + 10)));
@@ -304,6 +306,14 @@ export function LineChart({
       <div ref={ref} style={{ position: 'relative' }}>
         <svg
           width={width} height={height}
+          style={onSeek ? {cursor:'crosshair'} : undefined}
+          onClick={onSeek && (e => {
+            const rect=e.currentTarget.getBoundingClientRect();
+            const px=e.clientX-rect.left,py=e.clientY-rect.top;
+            if(px<pad.l||px>pad.l+plotW||py<pad.t||py>pad.t+plotH||!finiteSeries[0])return;
+            const point=nearest(finiteSeries[0],xMin+(px-pad.l)*(xMax-xMin)/plotW);
+            if(point)onSeek(point.x);
+          })}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const px = e.clientX - rect.left;
@@ -345,6 +355,16 @@ export function LineChart({
               ))}
             </g>
           ))}
+          {cursorX != null && cursorX>=xMin && cursorX<=xMax && (
+            <g data-chart-cursor={cursorX} pointerEvents="none">
+              <line x1={sx(cursorX)} x2={sx(cursorX)} y1={pad.t} y2={pad.t+plotH} stroke="var(--text-primary)" strokeWidth={1.5} />
+              {finiteSeries.map((s,i)=>{
+                const p=nearest(s,cursorX);
+                return p && p.x===cursorX && <circle key={s.key} cx={sx(p.x)} cy={sy(p.y)} r={5}
+                  fill={colorOf(i)} stroke="var(--surface-1)" strokeWidth={2}/>;
+              })}
+            </g>
+          )}
           {snapX != null && (
             <g>
               <line x1={sx(snapX)} x2={sx(snapX)} y1={pad.t} y2={pad.t + plotH} style={{ stroke: 'var(--axis)', strokeWidth: 1 }} />

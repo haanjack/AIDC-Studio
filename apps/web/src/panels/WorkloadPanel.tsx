@@ -21,6 +21,7 @@ import { DataTable, Empty, Field, NumberField, Section, Seg, Select, SelectField
 import { Icon } from '../ui/icons.tsx';
 import { Term } from '../ui/Term.tsx';
 import { WorkloadTargets, workloadTargetStatus } from './WorkloadTargets.tsx';
+import { WorkloadPlayback } from './WorkloadPlayback.tsx';
 import { WorkloadTrial, WorkloadTrialHistory } from './WorkloadTrial.tsx';
 import { WorkloadRehearsal } from './WorkloadRehearsal.tsx';
 import { WorkloadStorageStudy } from './WorkloadStorageStudy.tsx';
@@ -1228,6 +1229,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               }}>{t(trainLoading ? 'workload.trainSweep.running' : 'workload.trainSweep.run')}</button>
             </>}
           </div>
+          {wa.powerTrace.length > 1 && !analysisPending && <WorkloadPlayback
+            key={`${wl.id}/${analysis?.generatedAt}`} trace={wa.powerTrace} designKW={analysis?.power.itDesignKW} />}
           {wa.inferenceXEvidence && <p className="hint" role="status">{t(`workload.sim.evidence.${wa.inferenceXEvidence}`)}</p>}
           {wa.inferenceXRegression && <p className="hint">{t('workload.sim.regressionRange', { low: fmt2(wa.inferenceXRegression.lowerRequestsPerSec), high: fmt2(wa.inferenceXRegression.upperRequestsPerSec) })}</p>}
           {wa.inferenceXBasis && <p className="workload-run-basis" data-workload-inferencex>
@@ -1287,13 +1290,6 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             </div>
           )}
           {inf && <InferenceThroughputCharts inf={inf} wa={wa} t={t} />}
-          {wa.powerTrace.length > 1 && (
-            <div style={{ marginTop: 12 }}>
-              <LineChart title={t('workload.res.profile')} series={[{ key: 'p', name: t('workload.res.itPower'), points: wa.powerTrace.map((p) => ({ x: p.t, y: p.powerKW })) }]}
-                height={220} area xFormat={(v) => `${Math.round(v)}s`} yFormat={(v) => fmtPower(v)} yMin={0}
-                refLines={analysis?.power ? [{ y: analysis.power.itDesignKW, label: t('workload.res.itDesign', { p: fmtPower(analysis.power.itDesignKW) }) }] : undefined} />
-            </div>
-          )}
           {notesOf(wa).length>0&&<ul className="hint">{notesOf(wa).map((note,i)=><li key={i}>{note}</li>)}</ul>}
           </details>}
           {tr && trainReport && trainReport.workloadId === wl.id && (

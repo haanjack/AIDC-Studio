@@ -36,7 +36,16 @@ export function compactHostRelief(device:RackDevice,panel:ReturnType<typeof rack
   for(const dy of [-bh/2+.001,bh/2-.001])box('host-carrier-fold','#5b6873',bw-.001,.0015,.007,x,y+dy,.007,'front',.5);
   const latchW=r.storage?bw*.65:.009,latchH=r.storage?.005:bh*.64,latchX=r.storage?x:x+bw*.39,latchY=r.storage?y-bh*.39:y;
   box('host-carrier-latch','#82939e',latchW,latchH,.003,latchX,latchY,.010,'front',.65);
-  box('host-carrier-release','#40697f',latchW*.55,Math.min(.003,latchH*.55),.0018,latchX,latchY,.012,'front',.1);
+  box('host-carrier-release',r.storage?'#bc8650':'#40697f',latchW*.68,Math.min(.004,latchH*.65),.0018,latchX,latchY,.012,'front',.1);
+  // Pivoting pulls follow the long edge, clear of the perforated carrier faces.
+  const span=r.storage?bh*.65:bw*.68;
+  const px=r.storage?x-bw*.388:x, py=r.storage?y:y-bh*.36;
+  box('host-bail','#697986',r.storage?.002:span,r.storage?span:.002,.0028,px,py,.010,'front',.62);
+  for(const side of [-1,1]){
+   const pinX=r.storage?px:px+side*span/2,pinY=r.storage?py+side*span/2:py;
+   box('host-bail','#697986',.0025,.0025,.005,pinX,pinY,.008,'front',.62);
+   if(detailed)add('host-pivot','#acb6bd',new THREE.CylinderGeometry(.001,.001,.0008,8).rotateX(Math.PI/2),pinX,pinY,.0116,'front',.75);
+  }
   box('host-carrier-id-window','#0c1821',Math.min(.006,bw*.42),.003,.0008,x,y+bh*.38,.008,'front',.05);
  }
  // Front rack ears, formed grips and a recessed control strip.
@@ -46,6 +55,7 @@ export function compactHostRelief(device:RackDevice,panel:ReturnType<typeof rack
   const gripH=Math.min(.035,h*.45);
   for(const dy of [-gripH/2,gripH/2])box('host-grip-foot','#a3b0ba',.009,.004,.016,x,dy,.016,'front',.65);
   box('host-grip','#24323d',.006,gripH,.006,x,0,.025,'front',.15);
+  if(detailed)for(let i=-2;i<=2;i++)box('host-grip-rib','#42535f',.0064,.001,.0012,x,i*gripH*.13,.028,'front',.1);
  }
  const controlX=-w/2+.023;
  box('host-control-strip','#17222c',.009,h-.020,.003,controlX,0,.008,'front',.1);

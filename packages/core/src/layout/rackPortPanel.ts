@@ -92,7 +92,7 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
   const role=(['scale-out','frontend','storage','oob'].includes(slot.fabricKey??'')?slot.fabricKey:'network') as PortRole;
   for(let p=1;p<=slot.ports;p++){
    const cage=Math.floor((p-1)/lanes),position=groupedOsfp?groupedOsfpCage(device,cage):bank(cage);
-   ports.push({name:`P${p}`,role,form,...position,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes});
+   ports.push({name:`P${p}`,role,form,...position,basis:'generic',cage:`C${cage+1}`,logicalLane:(p-1)%lanes,logicalLanes:lanes,portGbps:component?.switch?.portGbps});
   }
   // Management and fabric management use sockets separate from the data bank.
   if(hasMgmt)ports.push({name:'mgmt0',role:'oob',form:'rj45',x:device.widthM*(groupedOsfp?-.439:.5)-(groupedOsfp?0:.013),z:groupedOsfp?-device.heightM*.085:0,...portOpening('rj45'),basis:'generic',cage:'mgmt'});
@@ -108,17 +108,39 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
   const nics=node?.nics.filter(n=>n.role===role),specPorts=nics?.reduce((n,s)=>n+s.count*s.portsPerNic,0);
   const count=Math.min(256,specPorts??Math.max(0,Math.round((role==='scale-out'?(c?.gpus??0)*(c?.scaleOutPortsPerGpu??0):role==='frontend'?c?.frontendPorts??0:role==='storage'?c?.storagePorts??0:c?.oobPorts??nodes)/nodes)));
   if(!count)continue;
-  const speed=nics?.[0]?.portGbps??(role==='scale-out'?c?.scaleOutPortGbps:role==='frontend'?c?.frontendPortGbps:role==='storage'?c?.storagePortGbps:1)??100;
-  const adapter=nics?.[0]?.catalogId?lookup(nics[0].catalogId):undefined,form=formFor(speed,adapter?.model);
+  const fallback=role==='scale-out'?c?.scaleOutPortGbps:role==='frontend'?c?.frontendPortGbps:role==='storage'?c?.storagePortGbps:1;
+  // Different NICs serving the same fabric can have different rates and openings.
+  const specs:{speed?:number;form:PortForm}[]=[];
+  for(const nic of nics??[]){
+   const model=nic.catalogId?lookup(nic.catalogId)?.model:undefined;
+   const speed=nic.portGbps??fallback,form=formFor(speed??100,model);
+   for(let i=0;i<nic.count*nic.portsPerNic&&specs.length<count;i++)specs.push({speed,form});
+  }
+  while(specs.length<count)specs.push({speed:fallback,form:formFor(fallback??100)});
   const z=(layered?({'scale-out':.30,frontend:.04,storage:-.19,oob:-.37}[role]):role==='scale-out'?.19:-.20)*device.heightM;
   const center=layered?(role==='oob'?-device.widthM*.30:0):role==='scale-out'?0:role==='frontend'?-device.widthM*.28:role==='storage'?device.widthM*.09:device.widthM*.36;
   const span=device.widthM*(layered?(role==='scale-out'?.76:role==='oob'?.12:.40):(role==='scale-out'?.76:.18));
-  const columns=Math.min(count,Math.max(1,Math.floor(span/(portOpening(form).widthM+.009))));
+  const openingWidth=Math.max(...specs.map(spec=>portOpening(spec.form).widthM));
+  const columns=Math.min(count,Math.max(1,Math.floor(span/(openingWidth+.009))));
   bands.push({role,z,label:role==='scale-out'?'RDMA / NIC':role==='frontend'?'HOST / FRONT-END':role==='storage'?'STORAGE NIC':'BMC'});
   for(let i=0;i<count;i++){
+   const {speed,form}=specs[i];
    const col=i%columns,rows=Math.ceil(count/columns),row=Math.floor(i/columns),rowCount=Math.min(columns,count-row*columns);
    const x=center+(rowCount===1?0:(col/(rowCount-1)-.5)*span),dz=(row-(rows-1)/2)*.018;
-   ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic'});
+   ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic',portGbps:speed});
+  }
+ }
+ // Four NIC mouths on the fitted GB300 SimReady face form two pairs.
+ // Measured on the 665 px front projection at columns 516, 471, 214 and 170
+ // (flipped X, 658 mm frame fitted to 600 mm). Lane order is schematic.
+ const nics=ports.filter(p=>p.role==='scale-out');
+ if(item.rackComposition?.computeTrayPanel==='paired-nic-banks/1'&&slot.category==='compute-tray'&&nics.length===4&&ports.length===7
+   &&ports.filter(p=>p.role==='frontend').length===1&&ports.filter(p=>p.role==='oob').length===2){
+  const centers=[-.1675,-.1263,.108,.148];
+  nics.forEach((port,i)=>{port.x=centers[i];port.z=.0045;});
+  for(const port of ports){
+   if(port.role==='frontend'){port.x=.074;port.z=.007;}
+   if(port.role==='oob'){port.x=port.name==='oob0'?-.076:-.054;port.z=.004;}
   }
  }
  const frontBezel = node?.meta?.frontBezel === 'dgx-b300' ? 'dgx-b300' as const : undefined;

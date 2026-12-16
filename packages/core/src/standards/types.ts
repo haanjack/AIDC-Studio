@@ -221,6 +221,7 @@ export interface ItemLiquidInterface {
 export type CduPipePortId = 'tcs-supply' | 'tcs-return' | 'fws-supply' | 'fws-return';
 export interface CduPipeConnections {
   diameterMM: number;
+  flangeDiameterMM?: number;
   /** Top flange centres in metres in the equipment's local floor-based frame. */
   top: Record<CduPipePortId, { x: number; y: number; z: number }>;
 }

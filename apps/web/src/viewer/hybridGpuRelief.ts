@@ -35,6 +35,7 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
   for(const x of [-w*.405,w*.405]){
     for(const dy of [-h*.055,h*.055])box('gpu-tray-handle','#a2afb7',.011,.008,.030,x,gpu.z+dy,.022,.7);
     box('gpu-tray-grip','#26343d',.010,h*.11,.012,x,gpu.z,.037,.15);
+    if(detailed)for(let i=-2;i<=2;i++)box('gpu-tray-grip','#26343d',.009,.0014,.0012,x,gpu.z+i*h*.015,.043,.15);
     box('gpu-tray-release','#597e96',.009,.010,.006,x,gpu.z-h*.08,.016,.2);
   }
   for(const y of [gpu.z-gpu.heightM/2-.005,regions.hostTray.z+regions.hostTray.heightM/2+.003])box('tier-divider','#303e48',w*.88,.004,.032,0,y,.009,.55);
@@ -44,6 +45,10 @@ export function hybridGpuRelief(device:RackDevice,panel:ReturnType<typeof rackDe
     if(!device.mounting?.fits){box('rack-ear','#737d84',.025,h-.012,.009,x,0,.004,.7);for(const y of [-h*.40,h*.40])screw(x,y,.011);}
     for(const y of [-h*.13,h*.13])box('pull-mount','#b4bcc1',.018,.013,.038,x,y,device.mounting?.fits ? .024 : .021,.75);
     box('pull-grip','#1b2228',.015,h*.26,.017,x,0,.042,.1);
+    for(const side of [-1,1]){
+      box('pull-collar','#879198',.016,.004,.018,x,side*h*.117,.042,.7);
+      box('pull-catch','#597e96',.009,.006,.002,x,side*h*.087,.051,.2);
+    }
     box('release-tab','#557184',.012,.019,.006,x,-h*.19,.013,.2);
   }
   // Boot/service carriers belong to the bottom approximately 1U host tray.

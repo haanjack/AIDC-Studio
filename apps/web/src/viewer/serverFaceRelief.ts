@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {RackDevice,DeviceFacePort,rackDevicePortPanel} from '@aidc/core';
 import {rackFrontPanelGeometry} from './rackFrontPanelGeometry.ts';
+import {bevelBox} from './assets/industrialGeometry.ts';
 import {hybridGpuRelief,type ChassisPiece} from './hybridGpuRelief.ts';
 /** Original serviceable chassis relief. Coordinates are device-local, front at z=0, outward toward -z. */
 export function serverFaceRelief(device:RackDevice,panel:ReturnType<typeof rackDevicePortPanel>,cooling:'air'|'liquid'=panel.chassisCooling??'liquid',detailed=false):ChassisPiece[]{
@@ -25,7 +26,14 @@ export function serverFaceRelief(device:RackDevice,panel:ReturnType<typeof rackD
  const gripH=Math.min(.095,mh*.62);
  for(const x of [-device.widthM/2+.022,device.widthM/2-.022]){
   for(const y of [-gripH/2,gripH/2])box('handle','#a1a19d',.014,.010,.040,x,y,-.020);
-  box('handle-grip','#202c36',.012,gripH+.008,.014,x,0,-.044);
+  const grip=bevelBox(.012,gripH+.008,.014,.0025).translate(x,0,-.044);
+  add('handle-grip','#202c36',grip,.15);
+  for(const y of [-gripH/2,gripH/2]){
+   const pivot=new THREE.CylinderGeometry(.003,.003,.0016,10).rotateX(Math.PI/2).translate(x,y,-.051);
+   add('handle-pivot','#a1a19d',pivot,.72);
+   if(detailed)box('handle-slot','#202c36',.0035,.00065,.0005,x,y,-.052);
+  }
+  if(detailed)for(let i=-2;i<=2;i++)box('handle-rib','#47515a',.009,.001,.001,x,i*gripH*.11,-.051);
  }
  if(panel.profile==='layered-io'){
   // Public GPU-server photos show tall PCIe brackets rather than isolated square sockets.

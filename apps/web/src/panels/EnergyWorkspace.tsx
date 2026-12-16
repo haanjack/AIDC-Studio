@@ -151,11 +151,12 @@ export function EnergyWorkspace(){
      </div>
     </div>}
     <p className="hint">{t('energy.accounting',{electrical:fmt(result.summary.maxElectricalResidualKW,7),heat:fmt(result.summary.maxHeatResidualKW,7),ms:fmt(study.elapsedMs,0)})}</p>
-   <LineChart title={t('energy.powerChart')} height={200} step series={[
+   <LineChart title={t('energy.powerChart')} height={200} step cursorX={sample.hour}
+    onSeek={hour=>study.select(result.samples.findIndex(s=>s.hour===hour))} series={[
     {key:'facility',name:t('energy.facility'),points:result.samples.map(s=>({x:s.hour,y:s.facilityKW}))},
     {key:'it',name:'IT',points:result.samples.map(s=>({x:s.hour,y:s.itKW}))},
     {key:'cooling',name:t('energy.cooling'),points:result.samples.map(s=>({x:s.hour,y:s.tcsPumpKW+s.primaryPumpKW+s.crahFanKW+s.electricalRoomCoolingKW+s.dryFanKW+s.chillerKW}))},
-   ]} xFormat={x=>`${x}:00`} yFormat={v=>`${num(v,0)} kW`} xRefLines={[{x:study.index,label:''}]} refLines={sample.gridLimitKW===null?[]:[{y:sample.gridLimitKW,label:t('energy.supplyLimit')}]}/>
+   ]} xFormat={x=>`${x}:00`} yFormat={v=>`${num(v,0)} kW`} refLines={sample.gridLimitKW===null?[]:[{y:sample.gridLimitKW,label:t('energy.supplyLimit')}]}/>
     <div className="energy-hour"><label>{t('energy.replay')} <strong>{sample.hour}:00–{sample.hour+1}:00</strong><input ref={replay} aria-label={t('energy.replay')} data-energy-hour type="range" min={0} max={result.samples.length-1} value={study.index} onChange={e=>study.select(Number(e.target.value))}/></label><span>{t(sample.workloadInput?'workflow.integration.energy.supportCondition':'energy.condition',{load:sample.loadPct,outdoor:sample.outdoorC})}</span><button className="btn" data-energy-3d disabled={study.selecting} onClick={()=>study.show3D()}>{t(study.selecting?'energy.selecting':'energy.show3d')}</button></div>
    <div className="grid-4 energy-sample-stats"><Stat label={t('energy.facility')} value={kw(sample.facilityKW)} delta={t('energy.overBudget',{v:fmt(sample.overBudgetKW)})}/><Stat label={t('energy.fwsTemp')} value={`${fmt(sample.fwsSupplyC)} / ${fmt(sample.fwsReturnC)} °C`}/><Stat label={t('energy.tcsTemp')} value={`${fmt(sample.tcsSupplyMaxC)} / ${fmt(sample.tcsReturnMaxC)} °C`}/><Stat label={t('energy.externalHeat')} value={kw(sample.externalHeatKW)} delta={`${t('energy.unremoved')} ${kw(sample.unremovedKW)}`}/></div>
    {sample.workloadInput&&<p data-energy-workload-result>{t('workflow.integration.energy.actual',{jobs:sample.workloadInput.activeIds.length,kw:fmt(sample.workloadInput.computeKW),unserved:fmt(sample.workloadInput.unservedKW)})}</p>}

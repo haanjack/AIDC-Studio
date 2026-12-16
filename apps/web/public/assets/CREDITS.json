@@ -769,11 +769,11 @@
       "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sha256": "9a12152d1527c7143869d12352a630970237321e0c70f8599831083eb1646d6a",
-      "bytes": 2177536,
+      "sha256": "43cdd74b9d49155a68d97f1050256c3a70c0a21dd881158ae932ee56bf993cdd",
+      "bytes": 2140988,
       "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
       "modified": true,
-      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials"
+      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials. Removed front badges and lettering and used plain display glass."
     },
     {
       "path": "models/vertiv_xdu2300_simready_lod1.glb",
@@ -789,11 +789,11 @@
       "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sha256": "b2c2ad4aa2ec99d72fa6312e660c9c221b558083e7dd46566ccd239cd28fae2d",
-      "bytes": 490888,
+      "sha256": "51f0993897da222e3e2838eb47a0c6e192b90d1510f3c31113ae9a4704576825",
+      "bytes": 473280,
       "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
       "modified": true,
-      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials"
+      "modifications": "Converted the exterior to GLB, simplified and reoriented with web-compatible materials. Removed front badges and lettering and used plain display glass."
     },
     {
       "path": "models/vertiv_xdu2300_near.usdc.gz",
@@ -809,11 +809,11 @@
       "payloadSha256": "f3800a5550d71005835ed2f35b5f3cfcad8139a9bcee102ec93ebd8a0d2e2baf",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sha256": "310e535131bbd7aca10e2a1056ee7bfc8bc9da33489f3f8aeab8189be3570560",
-      "bytes": 7001043,
+      "sha256": "f5dd63e02b4ab25dd6eda3e419791fe9ecb71beee956f373dc64e1ada09b7c80",
+      "bytes": 6911992,
       "generator": "tools/asset-pipeline/usd_to_glb.py with vertiv-xdu2300-simready.json",
       "modified": true,
-      "modifications": "Reoriented the exterior, translated materials to USD Preview Surface and compressed the OpenUSD crate"
+      "modifications": "Reoriented the exterior, translated materials to USD Preview Surface and compressed the OpenUSD crate. Removed front badges and lettering."
     },
     {
       "path": "models/generic_storage_nvme_24.glb",

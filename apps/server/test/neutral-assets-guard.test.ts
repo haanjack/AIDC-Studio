@@ -3,6 +3,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { CATALOG, getCatalogItem } from '@aidc/core';
+import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js';
 import { describe, expect, it } from 'vitest';
 import { termRe } from '../../../packages/core/test/guard-terms.ts';
 
@@ -20,6 +23,38 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe('neutral product assets (N1a)', () => {
+  it('uses equipment type and capacity as labels while retaining the original supplier and source IDs', () => {
+    const items = CATALOG.filter(item => item.vendor === 'Vertiv');
+    expect(items.map(item => item.id)).toContain('vertiv-xdu2300');
+    for (const item of items) {
+      expect([item.name, item.model, item.description].join(' '), item.id).not.toMatch(/vertiv|coolchip|xdu\d|liebert/i);
+      expect(item.name, item.id).toMatch(/\b(?:MW|kW|kVA)\b/);
+    }
+  });
+
+  it('keeps the CDU display and housing without the raised lettering or a branded screen at any distance', () => {
+    const ref = getCatalogItem('vertiv-xdu2300').asset!.referenceExterior!;
+    const { assets } = JSON.parse(readFileSync(join(ASSETS, 'CREDITS.json'), 'utf8')) as {
+      assets: { path: string; sha256: string; bytes: number }[];
+    };
+    const load = (name: string) => {
+      const data = readFileSync(join(ASSETS, 'models', name));
+      expect(assets.find(a => a.path === 'models/' + name)).toMatchObject({
+        bytes: data.length, sha256: createHash('sha256').update(data).digest('hex'),
+      });
+      return data;
+    };
+    for (const name of [ref.glb, ref.glb.replace('.glb', '_lod1.glb')]) {
+      const file = load(name);
+      const doc = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+      expect(doc.materials.map((m: { name: string }) => m.name).sort()).toEqual(['Black_Matte', 'Screen', 'vertiv_black']);
+      expect(doc.images ?? []).toHaveLength(0);
+    }
+    const scene = new USDLoader().parse(new Uint8Array(gunzipSync(load(ref.nearUsd!))).buffer);
+    expect(scene.getObjectByName('WhiteMode')).toBeUndefined();
+    for (const part of ['Black_Matte', 'Screen', 'vertiv_black']) expect(scene.getObjectByName(part)).toBeDefined();
+  });
+
   it('no pack-derived models, thumbnails or reference-CFD files under apps/web/public/assets', () => {
     const files = walk(ASSETS).map((p) => relative(ASSETS, p));
     const bad = files.filter((f) => /(^|\/)(gb300|xdu1350|xdu2300|cw084|cw181|cw375)(_lod1)?\.(glb|png)$/i.test(f) || /^cfd\//.test(f) || termRe('<t>_', 'i').test(f));

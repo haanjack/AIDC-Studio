@@ -8,10 +8,10 @@
     "tris": 48000,
     "lod1": 14000,
     "weldToleranceM": 0.00004,
+    "omitMaterials": ["WhiteMode"],
     "materialOverrides": {
       "Black_Matte": { "base": [0.025, 0.026, 0.027], "metallic": 0.12, "roughness": 0.65 },
-      "WhiteMode": { "base": [0.68, 0.70, 0.73], "metallic": 0.35, "roughness": 0.52 },
-      "Screen": { "base": [0.035, 0.065, 0.085], "metallic": 0.1, "roughness": 0.35 }
+      "Screen": { "base": [0.035, 0.065, 0.085], "metallic": 0.1, "roughness": 0.35, "texture": null }
     }
   }
 }

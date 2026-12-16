@@ -262,6 +262,17 @@ export function fetchGltf(url: string): Promise<GLTF | null> {
   return p;
 }
 
+/** Register the two compute stacks and top-of-rack bays in the sampled GB300 exterior
+ * to the planned slot map. Move each stack rigidly, taking up the difference in
+ * the plinth, U28 blank, upper brace and cap. Preserve the authored outer bounds.
+ * Source: GB300/simready_usd/gb300.usda via tools/asset-pipeline/gb300_exterior.py. */
+export function fittedGb300Height(y: number) {
+  const bottom = -.04445 * THREE.MathUtils.clamp(y/.32,0,1);
+  if(y < 1.348) return y + bottom * THREE.MathUtils.clamp((1.348-y)/.012,0,1);
+  const switchOffset = .074 * THREE.MathUtils.clamp((y-2.010)/.072,0,1);
+  return y + switchOffset * THREE.MathUtils.clamp((2.45-y)/.238,0,1);
+}
+
 /**
  * Bake a GLTF scene into parts, merged per material and fitted to the catalog footprint
  * (X/Z scaled to catalog width/depth, base at y = 0). A reference exterior
@@ -305,6 +316,12 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
       }
       g.clearGroups();
       g.applyMatrix4(m);
+      if(!preserveReferenceFrame && item.id==='nvidia-gb300-nvl72' && item.asset?.glb==='nvidia_dgx_gb300_simready.glb'){
+        const position=g.getAttribute('position');
+        for(let i=0;i<position.count;i++)position.setY(i,fittedGb300Height(position.getY(i)));
+        g.computeBoundingBox();
+        g.computeBoundingSphere();
+      }
       // keep only attributes common to merging
       for (const name of Object.keys(g.attributes)) {
         if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);

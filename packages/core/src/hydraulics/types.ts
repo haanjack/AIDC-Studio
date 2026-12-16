@@ -36,7 +36,7 @@ export interface HydraulicPumpResult {
 export type HydraulicPipeStatus = 'normal' | 'check' | 'offline-cdu' | 'no-flow' | 'unverified';
 export interface HydraulicPipeResult {
  runId:string;medium?:'hose';flowLpm:number;velocityMs:number;frictionDpKPa:number;relativePressureKPa:number;
- segments:{a:Vec3;b:Vec3;dnMM:number;flowLpm:number;relativePressureKPa:number;temperatureC:number|null;velocityMs:number;offlineCduConnection?:true;status:HydraulicPipeStatus}[];
+ segments:{a:Vec3;b:Vec3;dnMM:number;flowLpm:number;flowDirection?:-1|0|1;relativePressureKPa:number;temperatureC:number|null;velocityMs:number;offlineCduConnection?:true;status:HydraulicPipeStatus}[];
  temperatureC:number|null;system:'tcs-supply'|'tcs-return';points:Vec3[];dnMM:number;
 }
 export interface HydraulicLoopResult {

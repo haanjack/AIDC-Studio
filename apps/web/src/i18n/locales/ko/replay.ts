@@ -1,0 +1,17 @@
+export default {
+  'replay.zoom': '변동 구간 확대',
+  'replay.full': '전체 눈금 보기',
+  'replay.checkpoint': '체크포인트',
+  'replay.writing': '체크포인트 저장 중',
+  'replay.trace': '시뮬레이션 구간의 IT 전력',
+  'replay.time': '시뮬레이션 경과 시간',
+  'replay.rate': '재생 속도',
+  'replay.play': '재생',
+  'replay.pause': '일시정지',
+  'replay.again': '다시 재생',
+  'replay.peak': '최고 전력 시점',
+  'replay.util': '이용률',
+  'replay.flowPlay': '흐름 재생',
+  'replay.flowPause': '흐름 일시정지',
+  'replay.arrows': '화살표는 계산된 흐름 방향을 나타냅니다.',
+};

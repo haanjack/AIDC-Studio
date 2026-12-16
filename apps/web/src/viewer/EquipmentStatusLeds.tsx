@@ -96,6 +96,20 @@ function ledPositions(group: EquipmentModelGroup, devices?: readonly RackDevice[
       const inRackCdu = slot.catalogId && findCatalogItem(slot.catalogId)?.meta?.rackVisual === 'in-rack-cdu';
       if (slot.category === 'patch-panel' || kind === 'passive' && !inRackCdu) return [];
       if (kind === 'network' && slot.ports && !reference) return [];
+      if (reference?.glb === 'nvidia_dgx_gb300_simready.glb') {
+        // The trays sit well behind the cabinet door plane. Mount a small status lens
+        // beside the outer NIC instead of projecting a full-height strip over the rack.
+        if (slot.category !== 'compute-tray') return [];
+        const nic = rackDevicePortPanel(item, device, findCatalogItem).ports.find(p => p.role === 'scale-out');
+        if (!nic) return [];
+        const mouth = rackDeviceSocket(device, nic);
+        return [{x:mouth.x+nic.widthM/2+.004, y:mouth.z, z:-mouth.y-.018, size:.003, service:false, slot:slot.uStart*5}];
+      }
+      if (!reference && (kind === 'storage'||kind === 'server') && heightM<=.100
+        && rackDevicePortPanel(item,device,findCatalogItem).chassis==='compact-host/1') {
+        // Align with the top lens of the compact host control strip.
+        return [{x:-widthM/2+.023,y:device.centerM+.007,z:-frontM-.011,size:.0025,service:false,slot:slot.uStart*5}];
+      }
       const dgxB300 = item.id.startsWith('nvidia-dgx-b300-') && kind === 'server';
       const z = reference ? -d / 2 - .006 : -frontM - (dgxB300 ? .028 : .019);
       const y = baseM + heightM * (dgxB300 ? .11 : .27);

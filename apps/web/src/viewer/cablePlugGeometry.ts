@@ -51,7 +51,11 @@ export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotat
   };
   if(t.attachment==='rj45') {
     box(copper,.012,.010,.021,0,0,.009,.0003);
-    box(copper,.005,.002,.015,0,.006,.012,.0002);
+    const clip=new THREE.BoxGeometry(.005,.0012,.014).rotateX(.15).translate(0,.0062,-.012);
+    place(copper,clip);
+    box(copper,.006,.0015,.002,0,.007,.0165);
+    for(const side of [-1,1])box(dark,.001,.003,.006,side*.004,.005,.016);
+    for(let i=0;i<3;i++)box(dark,.009,.0006,.0008,0,-.005,.011+i*.0026);
     for(let i=0;i<8;i++)box(contact,.0007,.0008,.008,(i-3.5)*.0011,-.003,-.003);
     strainRelief(.019,t.exitM,.006);
   } else {
@@ -59,9 +63,23 @@ export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotat
     box(metal,w,h,.056,0,0,0,.00035);
     if(t.form==='osfp')for(let i=0;i<6;i++)box(metal,w*.85,.0015,.0015,0,h/2+.0008,.008+i*.003);
     pullBail(w,h);
+    for(const side of [-1,1]){
+      box(dark,.00065,h*.50,.012,side*w*.5,0,.021);
+      box(metal,.001,h*.24,.002,side*(w*.5+.00025),0,.016);
+    }
     if(t.attachment==='optic') {
-      if(t.fibre==='lc')for(const x of [-.0035,.0035])box(optic,.0055,.006,.016,x,0,.036,.00025);
-      else box(optic,.011,.007,.016,0,0,.036,.0003);
+      if(t.fibre==='lc'){
+        for(const x of [-.0035,.0035]){
+          box(optic,.0055,.006,.016,x,0,.036,.00025);
+          box(dark,.002,.001,.008,x,.0033,.035);
+        }
+        box(optic,.009,.0012,.003,0,.0041,.040);
+      }else{
+        box(optic,.011,.007,.016,0,0,.036,.0003);
+        box(dark,.003,.001,.005,0,.0037,.033);
+        for(const side of [-1,1])for(let i=0;i<3;i++)
+          box(optic,.001,.005,.0008,side*.0056,0,.038+i*.002);
+      }
       strainRelief(.044,t.exitM,.005);
     } else {
       strainRelief(.028,t.exitM,t.attachment==='direct-copper'?.007:.0055);
