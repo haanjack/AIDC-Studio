@@ -113,12 +113,13 @@ export function prepareWorkloadPools(ctx: Ctx, network: NetworkResult): void {
       }
       const rack = [...counts].sort((a, b) => b[1] - a[1])[0][0];
       const id = JSON.stringify([hallIds, fabricId, platform]);
+      const rackIds = compatible.map(({ e }) => e.id).sort();
       const pool: WorkloadComputePool = {
-        id, clusterId, hallIds: [...new Set(compatible.map(({ e }) => e.hallId))].sort(),
+        id, clusterId, rackIds, hallIds: [...new Set(compatible.map(({ e }) => e.hallId))].sort(),
         fabricId, fabricName: installed?.name, rackCatalogId: rack.id, gpus,
       };
       scopes.set(id, {
-        pool, rack, plan: plans[0], rackIds: new Set(compatible.map(({ e }) => e.id)),
+        pool, rack, plan: plans[0], rackIds: new Set(rackIds),
         scaleOut: installed?.scaleOut ?? ctx.project.network.scaleOut, transportId, readiness,
       });
     }

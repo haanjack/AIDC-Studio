@@ -2189,6 +2189,8 @@ export interface WorkloadTimePoint {
 }
 
 export interface WorkloadComputePool {
+  /** Installed racks eligible for this workload, before GPU share allocation. */
+  rackIds?: Id[];
   id: Id;
   clusterId?: Id;
   hallIds: Id[];

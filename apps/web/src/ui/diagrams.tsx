@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import type { FabricAnalysis, OneLineNode, PowerAnalysis, ScheduleAnalysis, ScheduleTask, ScheduleBaseline, TrafficReport } from '@aidc/core';
+import type { OneLineNode, PowerAnalysis, ScheduleAnalysis, ScheduleTask, ScheduleBaseline, TrafficReport } from '@aidc/core';
 import { SERIES, useWidth } from './charts.tsx';
 import { DataTable, StatusLabel } from './controls.tsx';
 import { fmtNum, fmtDate, fmtPower } from '../app/format.ts';
@@ -305,67 +305,6 @@ export function TrafficBottleneckMap({ traffic, workloadName }: { traffic: Traff
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ───────────────────────── Fabric topology ─────────────────────────
-
-export function FabricTopology({ fabric, endpointLabel = 'GPU/NIC' }: { fabric: FabricAnalysis; endpointLabel?: string }) {
-  const tr = useT();
-  const [ref, width] = useWidth<HTMLDivElement>();
-  const tiers = [...fabric.tiers].reverse(); // top: core/spine
-  const rows = [...tiers.map((t) => ({ name: t.name, count: t.switches, ports: t.portsPerSwitch, down: t.downlinks, up: t.uplinks })), { name: endpointLabel, count: fabric.endpoints, ports: 0, down: 0, up: 0 }];
-  const rowH = 74;
-  const height = rows.length * rowH + 8;
-  const labelWidth = Math.min(180, Math.max(140, width * 0.25));
-  const plotWidth = Math.max(34, width - labelWidth - 12);
-  const maxBoxes = Math.max(1, Math.floor(plotWidth / 34));
-  const boxW = 24;
-
-  const positions = rows.map((r) => {
-    const n = Math.min(r.count, maxBoxes);
-    const span = Math.max(0, n - 1) * 34;
-    const start = labelWidth + Math.max(0, (plotWidth - span - boxW) / 2);
-    return Array.from({ length: n }, (_, i) => start + i * 34);
-  });
-
-  return (
-    <div ref={ref}>
-      <svg width={width} height={height} role="img" aria-label={tr('ui.diagram.topologyAria')}>
-        {rows.slice(0, -1).map((_, ri) => {
-          const top = positions[ri];
-          const bot = positions[ri + 1];
-          const lines: ReactElement[] = [];
-          const step = Math.max(1, Math.floor((top.length * bot.length) / 260));
-          let k = 0;
-          top.forEach((tx, i) =>
-            bot.forEach((bx, j) => {
-              if ((i * 7 + j * 3) % step !== 0) return;
-              lines.push(<line key={`${i}-${j}`} x1={tx + boxW / 2} y1={ri * rowH + 34} x2={bx + boxW / 2} y2={(ri + 1) * rowH + 14} style={{ stroke: SERIES[ri % 3], strokeWidth: 1, opacity: 0.22 }} />);
-              k++;
-            }),
-          );
-          return <g key={ri}>{lines}</g>;
-        })}
-        {rows.map((r, ri) => (
-          <g key={r.name}>
-            <text x={4} y={ri * rowH + 14} style={{ fill: 'var(--text-secondary)', fontSize: 11.5 }}>{r.name}</text>
-            <text x={4} y={ri * rowH + 28} style={{ fill: 'var(--text-muted)', fontSize: 10.5 }}>
-              {fmtNum(r.count)}{ri < rows.length - 1 ? ` × ${r.ports}p (↓${r.down} ↑${r.up})` : ` ${tr('ui.diagram.ports')}`}
-            </text>
-            {positions[ri].map((x, i) => (
-              <rect key={i} x={x} y={ri * rowH + 14} width={boxW} height={ri < rows.length - 1 ? 20 : 14} rx={3}
-                style={{ fill: ri < rows.length - 1 ? 'var(--surface-3)' : SERIES[0], stroke: ri < rows.length - 1 ? SERIES[ri % 3] : 'none', strokeWidth: 1 }} />
-            ))}
-            {r.count > positions[ri].length && (
-              <text x={width - 4} y={ri * rowH + 50} textAnchor="end" style={{ fill: 'var(--text-muted)', fontSize: 10.5 }}>
-                {tr('ui.diagram.shownOf', { shown: positions[ri].length, total: fmtNum(r.count) })}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
     </div>
   );
 }

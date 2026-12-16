@@ -73,6 +73,18 @@ These estimates use the connections designed for one hall and the entered traffi
 - Select a row in **Cable schedule** to inspect both ports and the route. Open it in 3D or edit its cable type and ports. Review manual connections flagged as conflicts after changes to equipment.
 - Export filtered active connections as CSV or HTML. **Topology JSON** exports the complete active physical graph.
 
+### Check rail wiring and rehearse a switch replacement
+
+Open **Network topology** in **Network configuration** or **Simulations → Network performance → Network design**. For a large installation, select **Expand view**.
+
+1. In **Explore**, choose a pod or SU. If the design uses multiple planes, choose a plane before selecting a rail. Select a leaf group to see the host count for each switch. A host with multiple links to one leaf counts once on that leaf. Filter the ports by **Hosts** or **Uplinks** and select a peer to follow a cable.
+2. In **Workload**, pause at a sample and select a leaf. Choose **Replace switch**, **Take switch offline** and then **Connect replacement**. If the offline device is on another page, select the range marked with an exclamation point to jump to it. **End scenario** returns to the original design. The rehearsal leaves the saved wiring unchanged.
+3. In **Path test**, set a source and destination. Disable a device or a link to compare the available physical paths.
+
+For example, place two 512-GPU MI355X SUs in separate pods with two leaves per rail in each pod. Each leaf serves 32 hosts. With 38 uplinks at 400 Gb/s per leaf, taking one leaf offline reduces that rail’s capacity from 60.8 Tb/s to 45.6 Tb/s. Select **All rails** to compare the change across the fabric.
+
+Capacity sums the one-way ratings of active links in the selected fabric or rail. Paging through SUs keeps that scope. Moving dashes indicate eligible links. Tier load estimates the effect of serving the same workload demand with the remaining capacity. The rehearsal does not predict individual packet paths or training throughput.
+
 ## 3D view
 
 - Open **3D view** beside the hall tabs. Drag with the left mouse button to orbit. Drag with the middle or right button to pan and scroll to zoom.

@@ -1497,33 +1497,42 @@ function analyzeScope(ctx: Ctx, scope: ScopeOpts = {}): NetworkResult {
         unconnected += eps.reduce((s, e) => s + e.links, 0);
         continue;
       }
-      const sorted = [...eps].sort((a, b) => a.rack.e.tag.localeCompare(b.rack.e.tag));
       const railSpread = plan.key === 'scale-out' && plan.topology === 'rail-optimized' && !torMode;
+      const sorted = [...eps].sort((a, b) => railSpread
+        ? a.rack.e.id.localeCompare(b.rack.e.id)
+        : a.rack.e.tag.localeCompare(b.rack.e.tag));
       if (railSpread) {
-        // fix v2 2차 (QA B2/B3): leaf i of the pod (rack-tag order, then top-down — links.ts SwitchUnit.rail) serves rail i mod R;
-        // each endpoint's links are split per rail over the racks holding that rail's leaves, capped at their free downlinks
-        // (the excess is unconnected instead of landing on uplink ports)
+        // Keep a rotation per (pod, plane, rail) across *physical leaves*, including repeated
+        // leaves in one rack. Rounding a fresh rack-level split for every source rack biases
+        // the same destination on every remainder. Only aggregate after assigning the links.
         const R = Math.max(1, rails);
-        const lh = [...leafHosts].sort((a, b) => a.h.rack.e.tag.localeCompare(b.h.rack.e.tag) || a.h.rack.e.id.localeCompare(b.h.rack.e.id));
-        let off = 0;
-        const room = lh.map((x) => {
-          const r = new Array<number>(R).fill(0);
-          for (let i = 0; i < x.n; i++) r[(off + i) % R] += plan.downPerLeaf;
-          off += x.n;
-          return r;
+        // Match buildSwitchUnits and the run order in links.ts. Renaming a rack must not move its NICs.
+        const lh = [...leafHosts].sort((a, b) => a.h.rack.e.id.localeCompare(b.h.rack.e.id));
+        const destinations = Array.from({length: R}, () => [] as {rack: number; room: number}[]);
+        const next = new Array<number>(R).fill(0);
+        let ordinal = 0;
+        lh.forEach(({n}, rack) => {
+          for (let i = 0; i < n; i++) destinations[ordinal++ % R].push({rack, room: plan.downPerLeaf});
         });
         for (const ep of sorted) {
           const portsPerLink = ep.switchPorts / ep.links;
           const perRail = distribute(ep.links, new Array<number>(R).fill(1));
           const take = lh.map(() => new Array<number>(R).fill(0));
           for (let r = 0; r < R; r++) {
-            const capLinks = room.map((x) => Math.floor(x[r] / portsPerLink + 1e-9));
-            const shares = allocateByCapacity(perRail[r], capLinks);
-            shares.forEach((s, i) => {
-              take[i][r] += s;
-              room[i][r] -= s * portsPerLink;
-            });
-            unconnected += perRail[r] - shares.reduce((s, v) => s + v, 0);
+            const leaves = destinations[r];
+            let remaining = perRail[r], skipped = 0;
+            while (remaining > 0 && skipped < leaves.length) {
+              const leaf = leaves[next[r]++ % leaves.length];
+              if (leaf.room + 1e-9 < portsPerLink) {
+                skipped++;
+                continue;
+              }
+              take[leaf.rack][r]++;
+              leaf.room -= portsPerLink;
+              remaining--;
+              skipped = 0;
+            }
+            unconnected += remaining;
           }
           lh.forEach((x, i) => addRun(plan, 'endpoint-leaf', ep.rack, x.h.rack, ep.gbps, take[i].reduce((s, v) => s + v, 0), take[i]));
         }

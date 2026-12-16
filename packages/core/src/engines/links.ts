@@ -6,7 +6,7 @@
 //   switch units   every rack's switches (analysis.network.rackLoads) are stacked from the top of the rack in the order the rack-plan
 //                  deliverable uses (deploy/rackplan.ts umapFor: role name, then catalog id); a unit's U is the lowest RU it occupies.
 //   switch ports   downlinks P1…Pd first, uplinks P(d+1)…P(d+u) (tier counts from analysis.network.fabrics); when the link is slower
-//                  than the switch port (breakout) lanes are numbered P12/1, P12/2. Units of one role in a rack fill in U order.
+//                  than the switch port (breakout) lanes are numbered P12/1, P12/2. Same-rail leaves share NICs, ties in U order.
 //   node NICs      endpoint racks are split into nodes (compute.nodesPerRack; NVL72 compute trays at their public-spec U positions,
 //                  catalog meta.umap node entries for composed racks, top-down HGX servers otherwise); NIC names per network:
 //                  be<i> scale-out, fe<i> front-end, st<i> storage, bmc / oob<i> management; network racks give each switch's mgmt0.
@@ -49,9 +49,9 @@ export interface SwitchUnit {
   uplinks: number;
   podId?: string;
   clusterId?: string;
-  /** index within (hall, fabricKey, role) in rack-tag / U order — the loopback / ASN / hostname index */
+  /** index within (hall, fabricKey, role) in rack ID / U order — the loopback / ASN / hostname index */
   index: number;
-  /** rail-optimized scale-out leaf: rail served (leaf i of its pod in rack-tag / U order → i mod rails) */
+  /** rail-optimized scale-out leaf: rail served (leaf i of its pod and plane in rack ID / U order → i mod rails) */
   rail?: number;
   rails?: number;
 }
@@ -78,7 +78,7 @@ function fabricFor(analysis: ProjectAnalysis, key: FabricKey, label: string): Fa
 
 const hallCode = (project: Project, hallId: string) => `H${Math.max(0, project.halls.findIndex((h) => h.id === hallId)) + 1}`;
 
-/** Every switch unit with its U position and port split, in rack-tag order. */
+/** Every switch unit with its U position and port split, in stable rack ID order. */
 export function buildSwitchUnits(project: Project, analysis: ProjectAnalysis): SwitchUnit[] {
   return withCatalog(resolveCatalog(project), () => buildSwitchUnitsInner(project, analysis));
 }
@@ -157,7 +157,7 @@ function buildSwitchUnitsInner(project: Project, analysis: ProjectAnalysis): Swi
   const railPos = new Map<string, number>();
   for (const u of units) {
     if (!u.rails) continue;
-    const k = `${u.hallId}|${u.clusterId ?? ''}|${u.fabric}|${u.podId ?? ''}`;
+    const k = `${u.hallId}|${u.clusterId ?? ''}|${u.fabric}|${u.plane ?? ''}|${u.podId ?? ''}`;
     const i = railPos.get(k) ?? 0;
     railPos.set(k, i + 1);
     u.rail = i % u.rails;
@@ -191,6 +191,7 @@ export function cablePortU(equipment: EquipmentInstance | undefined, port: strin
 
 interface PortCursor {
   down: number;
+  downLinks: number;
   up: number;
 }
 
@@ -230,7 +231,7 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
   const cursors = new Map<string, PortCursor>();
   const cursor = (u: SwitchUnit) => {
     let c = cursors.get(u.id);
-    if (!c) cursors.set(u.id, (c = { down: 0, up: 0 }));
+    if (!c) cursors.set(u.id, (c = { down: 0, downLinks: 0, up: 0 }));
     return c;
   };
   // breakout port being filled per unit side (lanes of one link speed); a port is never shared by a whole-port link and breakout
@@ -261,6 +262,7 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
   const takeOn = (u: SwitchUnit, side: 'down' | 'up', linkGbps: number): string => {
     const lanes = lanesFor(u, linkGbps);
     const c = cursor(u);
+    if (side === 'down') c.downLinks++;
     const ok = `${u.id}|${side}|${lanes}`;
     const open = lanes > 1 ? openPort.get(ok) : undefined;
     let index: number;
@@ -416,19 +418,22 @@ function generatedCableRows(project: Project, analysis: ProjectAnalysis): Iterab
     const left = (r: number) => st!.q[r].length - st!.next[r];
     let rail = -1;
     // the analysis fixes cables per rail for the bundle (CableRun.railCounts); otherwise the rail with the most NIC slots left
-    if (wantRail !== undefined && wantRail < R && left(wantRail) > 0 && cands.some((u) => u.rail === wantRail)) rail = wantRail;
+    if (wantRail !== undefined) {
+      if (wantRail < R && left(wantRail) > 0) rail = wantRail;
+    }
     else for (const u of cands) if (left(u.rail!) > 0 && (rail < 0 || left(u.rail!) > left(rail) || (left(u.rail!) === left(rail) && u.rail! < rail))) rail = u.rail!;
     let leaf: SwitchUnit | undefined;
     let k: number;
     if (rail >= 0) {
-      leaf = cands.find((u) => u.rail === rail);
+      // The rack allocation already balanced this rail across racks. Balance its local
+      // units across all runs, counting individual NIC links even on a breakout port.
+      for (const u of cands) {
+        if (u.rail === rail && (!leaf || cursor(u).downLinks < cursor(leaf).downLinks)) leaf = u;
+      }
       k = st.q[rail][st.next[rail]++];
     } else {
-      // no rail-matched slot: any leaf with room, next NIC of the fullest queue (flagged by the rail tests when it happens)
-      leaf = cands[0] ?? (podLeaves.length ? podLeaves : leaves).find((u) => hasRoom(u, 'down', gbps));
-      let r = -1;
-      for (let x = 0; x < R; x++) if (left(x) > 0 && (r < 0 || left(x) > left(r))) r = x;
-      k = r >= 0 ? st.q[r][st.next[r]++] : st.extra++;
+      // Surface a missing match as unresolved. Never silently substitute another rail.
+      k = st.extra++;
     }
     const n = nicAt(rack, st.item, 'scale-out', st.L, k);
     return [{ u: n.u, port: n.port }, end(leaf, leaf ? takeOn(leaf, 'down', gbps) : '?')];

@@ -1,0 +1,226 @@
+// @vitest-environment happy-dom
+import {afterEach,expect,it} from 'vitest';
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {
+  analyzeProject,autoSizeHall,buildCableSchedule,buildExperimentGraph,buildSwitchUnits,
+  createGpuExampleProject,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,tagScalableUnits,
+} from '@aidc/core';
+import {ConnectivityStudy} from '../src/panels/ConnectivityStudy.tsx';
+import {useApp} from '../src/store/appStore.ts';
+
+const initial=useApp.getState();
+afterEach(()=>{cleanup();useApp.setState(initial);});
+
+function mi355xStudy(count:number) {
+  const project=createGpuExampleProject('mi355x',512);
+  const hallId=project.halls[0].id;
+  const unit={...scalableUnitDraft(project,hallId),count};
+  const layout=scalableUnitLayout(project,unit);
+  saveScalableUnit(project,unit);
+  const result=autoSizeHall(project,hallId,{
+    ...layout,templateId:unit.templateId,autoSize:true,rightSize:true,budgets:'fit',marginM:1,podsPerWave:2,
+    crahStrategy:'perimeter',crahWalls:'auto',crahCatalogId:project.cooling.crahCatalogId,servicesZone:'row-ends',
+    reserveServicePositions:false,grid:{auto:false,orientation:'x',columns:Math.ceil(Math.sqrt(count))},
+  });
+  expect(result.ok).toBe(true);
+  tagScalableUnits(project,hallId);
+  const analysis=analyzeProject(project);
+  const graph=buildExperimentGraph(buildCableSchedule(project,analysis).filter(l=>l.fabricKey==='scale-out'),
+    buildSwitchUnits(project,analysis),project.equipment);
+  return {project,analysis,hallId,graph};
+}
+
+it('drills into a 2 SU cable schedule, removes a spine or a port, and restores the plan',()=>{
+  useApp.setState({uiLocale:'en'});
+  const {project,analysis,graph,hallId}=mi355xStudy(2);
+  expect(graph.nodes).toHaveLength(170);
+  expect(graph.links).toHaveLength(2240);
+  const before=JSON.stringify(project);
+  render(<ConnectivityStudy project={project} analysis={analysis} hallId={hallId} graph={graph} fabric="scale-out"
+    setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const status=()=>screen.getByRole('status').textContent;
+  click('[data-network-expand]');
+  expect(screen.queryByText('Fail device')).toBeNull();
+  expect(screen.getByText('Pod 01 · SU 1 · Hosts',{selector:'b'})).toBeTruthy();
+  expect(document.querySelectorAll('[data-net-rail]')).toHaveLength(9);
+  for(let rail=0;rail<8;rail++){
+    click('[data-net-rail="'+rail+'"]');
+    const balanced=[...document.querySelectorAll('.net-distribution strong')].map(el=>el.textContent);
+    expect(balanced).toEqual(['32 · 32','32 · 32']);
+    expect(document.querySelectorAll('.net-ports .net-peer')).toHaveLength(1);
+  }
+  click('[data-net-rail="0"]');
+  expect(document.querySelector('.net-layers')?.textContent).toContain('60.8 Tb/s');
+  click('.net-peer');
+  expect([...document.querySelectorAll('.net-member-count')].map(el=>el.textContent)).toEqual(['32 hosts','32 hosts']);
+  click('[data-net-ports="hosts"]');
+  expect(document.querySelectorAll('.net-peer')).toHaveLength(32);
+  click('[data-net-ports="uplinks"]');
+  expect(document.querySelectorAll('.net-peer')).toHaveLength(38);
+  click('[data-net-ports="uplinks"]');
+  expect(document.querySelectorAll('.net-peer')).toHaveLength(70);
+  click('[data-net-mode="workload"]');
+  expect(document.querySelector('[data-net-sample]')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Simulation time'),{target:{value:'42'}});
+  click('[data-net-swap]');
+  const model=screen.getByLabelText('Replacement switch');
+  fireEvent.change(model,{target:{value:'switch-eth-13t-32x400'}});
+  expect(document.querySelector('[data-net-stage]')).toBeNull();
+  fireEvent.change(model,{target:{value:'nvidia-sn5600-128x400'}});
+  click('[data-net-stage]');
+  expect(document.querySelector('.net-layers')?.textContent).toContain('45.6 Tb/s');
+  expect(document.querySelector('[data-net-rail="0"]')?.textContent).toContain('114 / 152');
+  expect(document.querySelector('[data-net-rail="0"]')?.textContent).toContain('96 / 128');
+  expect(document.querySelector('[data-net-ports="hosts"] b')?.textContent).toBe('0 / 32');
+  expect(document.querySelector('[data-net-ports="uplinks"] b')?.textContent).toBe('0 / 38');
+  for(let rail=1;rail<8;rail++){
+    expect(document.querySelector('[data-net-rail="'+rail+'"]')?.textContent).toContain('128 / 128 · 152 / 152');
+  }
+  click('[data-net-rail="all"]');
+  expect(document.querySelector('.net-layers')?.textContent).toContain('471.2 Tb/s');
+  click('[data-net-rail="0"]');
+  expect(document.querySelector('[data-net-sample]')?.getAttribute('data-net-sample')).toBe('42');
+  click('[data-net-stage]');
+  expect(document.querySelector('.net-layers')?.textContent).toContain('60.8 Tb/s');
+  expect(document.querySelector('.net-spec')?.textContent).toContain('SN5600');
+  expect(document.querySelector('[data-net-ports="hosts"] b')?.textContent).toBe('32 / 32');
+  click('[data-net-rail="all"]');
+  fireEvent.click(screen.getByRole('button',{name:'Path test'}));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(document.querySelectorAll('[data-network-group="endpoint"]')).toHaveLength(2);
+  expect(status()).toContain('486.4 Tb/s');
+  click('[data-network-fail]');
+  expect(status()).toContain('Alternate path');
+  expect(status()).toContain('437.6 Tb/s');
+  fireEvent.change(screen.getByLabelText('Group by'),{target:{value:'rack'}});
+  expect(document.querySelector('[data-network-focus]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(status()).toContain('437.6 Tb/s');
+  click('[data-network-restore]');
+  click('.net-ports .net-active [data-network-fail-link]');
+  expect(status()).toContain('486 Tb/s');
+  click('[data-network-restore]');
+  click('[data-network-group="endpoint"]');
+  click('[data-network-fail]');
+  expect(status()).toContain('Disconnected');
+  click('[data-network-restore]');
+  expect(status()).toContain('Connected');
+  expect(JSON.stringify(project)).toBe(before);
+});
+
+
+it('preserves the selected SU and isolates an existing device or cable fault across rail filters',()=>{
+  useApp.setState({uiLocale:'en'});
+  render(<ConnectivityStudy {...mi355xStudy(2)} fabric="scale-out" setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const areas=screen.getByLabelText('Pod and SU') as HTMLSelectElement;
+  const rail0=()=>document.querySelector('[data-net-rail="0"]')?.textContent;
+  const status=()=>screen.getByRole('status').textContent;
+  fireEvent.change(areas,{target:{value:areas.options[2].value}});
+  click('[data-net-rail="0"]');
+  click('.net-node[data-network-group="leaf"]');
+  click('[data-net-rail="7"]');
+  expect(areas.selectedIndex).toBe(2);
+  expect(document.querySelectorAll('[data-network-group="endpoint"]')).toHaveLength(1);
+  expect(document.querySelector('.net-device')?.textContent).toContain('SU02-');
+  expect(document.querySelector('.net-spec')?.textContent).toContain('Rail 7');
+  fireEvent.change(areas,{target:{value:''}});
+  click('[data-net-rail="0"]');
+  click('[data-net-mode="test"]');
+  click('.net-node[data-network-group="leaf"]');
+  click('[data-network-fail]');
+  expect(status()).toContain('45.6 Tb/s');
+  click('[data-net-rail="1"]');
+  expect(rail0()).toContain('96 / 128 · 114 / 152');
+  expect(status()).toContain('60.8 Tb/s');
+  expect(status()).toContain('Path unchanged');
+  click('[data-net-rail="0"]');
+  expect(status()).toContain('45.6 Tb/s');
+  click('[data-network-restore]');
+  click('[data-network-fail-link]');
+  const duringCut=rail0();
+  click('[data-net-rail="1"]');
+  expect(rail0()).toBe(duringCut);
+  expect(status()).toContain('Path unchanged');
+  click('[data-net-rail="0"]');
+  expect(document.querySelector('.net-failures')?.textContent).toContain('Links offline · 1');
+  click('[data-network-restore]');
+  expect(rail0()).toContain('128 / 128 · 152 / 152');
+});
+
+it('separates the eight Helios planes and follows a shared leaf to both physical pods',()=>{
+  useApp.setState({uiLocale:'en'});
+  const project=createGpuExampleProject('helios-mi455x',1008);
+  const analysis=analyzeProject(project);
+  const graph=buildExperimentGraph(buildCableSchedule(project,analysis).filter(l=>l.fabricKey==='scale-out'),
+    buildSwitchUnits(project,analysis),project.equipment);
+  render(<ConnectivityStudy project={project} analysis={analysis} hallId={project.halls[0].id}
+    graph={graph} fabric="scale-out" setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  expect(document.querySelectorAll('[data-net-plane]')).toHaveLength(9);
+  expect(document.querySelectorAll('[data-net-rail]')).toHaveLength(0);
+  for(const plane of [1,2,8]) {
+    click('[data-net-plane="'+plane+'"]');
+    expect(document.querySelectorAll('[data-net-rail]')).toHaveLength(5);
+    expect(document.querySelector('.net-layers')?.textContent).toContain('204.8 Tb/s');
+    click('[data-net-rail="0"]');
+    expect(document.querySelectorAll('[data-network-group="endpoint"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-network-group="leaf"]')).toHaveLength(1);
+    click('.net-node[data-network-group="leaf"]');
+    expect(document.querySelector('.net-spec')?.textContent).toContain('Plane '+plane);
+    expect(document.querySelector('[data-net-ports="hosts"] b')?.textContent).toBe('252 / 252');
+    expect(document.querySelector('[data-net-ports="uplinks"] b')?.textContent).toBe('256 / 256');
+    expect(document.querySelector('.net-layers')?.textContent).toContain('51.2 Tb/s');
+  }
+  click('[data-net-plane="all"]');
+  expect(document.querySelectorAll('[data-net-rail]')).toHaveLength(0);
+});
+
+it('keeps the backbone and labels visible while paging through 16 SUs and focusing the last rack',()=>{
+  useApp.setState({uiLocale:'en'});
+  const {project,analysis,graph,hallId}=mi355xStudy(16);
+  expect(graph.nodes.length).toBeGreaterThan(1500);
+  render(<ConnectivityStudy project={project} analysis={analysis} hallId={hallId} graph={graph} fabric="scale-out"
+    setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const visited=new Set<string>();
+  for(let i=0;i<4;i++) {
+    if(i)click('[data-net-forward]');
+    expect(document.querySelectorAll('[data-network-group="core"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-network-group="spine"]')).toHaveLength(1);
+    expect(document.querySelectorAll('.net-plot svg text')).toHaveLength(9);
+    expect(document.querySelectorAll('[data-network-group="endpoint"]')).toHaveLength(4);
+    document.querySelectorAll('[data-network-group="endpoint"] b').forEach(e=>visited.add(e.textContent!));
+  }
+  expect(visited.size).toBe(16);
+  expect(document.querySelector('[data-net-forward]')?.hasAttribute('disabled')).toBe(true);
+  click('[data-net-rail="7"]');
+  expect(document.querySelector('.net-navigate [aria-current]')?.textContent).toContain('13–16');
+  expect(document.querySelectorAll('.net-distribution strong')).toHaveLength(4);
+  click('[data-net-back]');
+  expect(document.querySelector('.net-navigate [aria-current]')?.textContent).toContain('9–12');
+  click('[data-net-window="3"]');
+  click('.net-node[data-network-group="leaf"]');
+  click('[data-net-mode="workload"]');
+  click('[data-net-swap]');
+  click('[data-net-stage]');
+  click('[data-net-window="0"]');
+  expect(document.querySelector('.net-navigate [aria-current]')?.textContent).toBe('1–4');
+  expect(document.querySelector('[data-net-window="3"]')?.textContent).toContain('!');
+  expect(document.querySelector('[data-net-window="3"]')?.getAttribute('aria-label')).toContain('SU13-');
+  click('[data-net-window="3"]');
+  expect(document.querySelector('.net-device')?.textContent).toContain('SU13-');
+  expect(document.querySelector('.net-attachments')?.textContent).toContain('0 / 32');
+  click('[data-net-stage]');
+  expect(document.querySelector('.net-navigate em')).toBeNull();
+  click('[data-net-mode="browse"]');
+  const areas=screen.getByLabelText('Pod and SU') as HTMLSelectElement;
+  fireEvent.change(areas,{target:{value:areas.options[16].value}});
+  expect(document.querySelector('.net-navigate')).toBeNull();
+  expect(document.querySelector('.net-device')?.textContent).toContain('SU16-');
+  expect(document.querySelector('.net-layers .net-summary')?.textContent).toContain('All pods');
+  fireEvent.change(screen.getByLabelText('Group by'),{target:{value:'rack'}});
+  click('[data-net-forward]');
+  expect(document.querySelector('.net-navigate [aria-current]')?.textContent).toContain('5–8');
+  expect(document.querySelectorAll('[data-network-group="spine"]')).toHaveLength(1);
+});

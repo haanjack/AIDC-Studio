@@ -18,7 +18,8 @@ import { fmt1, fmt2, fmtDuration, fmtInt, fmtMoney, fmtPct, fmtPower } from '../
 import { useT } from '../i18n/index.ts';
 import { BarChart, LineChart } from '../ui/charts.tsx';
 import { DataTable, Empty, Meter, NumberField, Section, Seg, SelectField, Stat, StatusLabel, Toggle } from '../ui/controls.tsx';
-import { FabricTopology, TrafficBottleneckMap } from '../ui/diagrams.tsx';
+import { NetworkTopology } from './ConnectivityStudy.tsx';
+import { TrafficBottleneckMap } from '../ui/diagrams.tsx';
 import { Term } from '../ui/Term.tsx';
 import { IpMapView } from '../ui/IpMap.tsx';
 import { useNetworkNav, type NetworkTabId } from '../app/networkNav.ts';
@@ -151,6 +152,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
       <NetworkStudy active={tab==='design'}/>
       {tab === 'fabric' && (
         <>
+          <NetworkTopology project={project} analysis={analysis} hallId={hallId}/>
           <Section title={t('network.fabric.scaleOut')}>
             {net.directCompute?.hallId===hallId?<p data-direct-compute>
               {/^https?:\/\//i.test(net.directCompute.reference ?? '') ? <a href={net.directCompute.reference} target="_blank" rel="noreferrer">{net.directCompute.name}</a> : <span>{net.directCompute.name}</span>}
@@ -247,12 +249,6 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
                     rowKey={(f) => f.name}
                   />
                 </div>
-                {na.fabrics[0] && (
-                  <div className="card" style={{ marginTop: 10 }}>
-                    <h3>{t('network.analysis.topology', { name: na.fabrics[0].name })}</h3>
-                    <FabricTopology fabric={na.fabrics[0]} />
-                  </div>
-                )}
               </Section>
 
               <Section title={t('network.bom.title')}>
