@@ -202,8 +202,9 @@ accept `--ssr auto|on|off` and `--ssil auto|on|off`; GI can be controlled separa
 
 **Equipment indicators** is on by default. It controls server status LEDs and CDU
 control screens independently of the room lights. **Rack interior lights** switches
-on the recessed white fixtures and lights the equipment inside nearby compute racks.
-The rack interior lights are off by default. **Demo equipment finish** is on by default and applies a charcoal finish to the CDU and rack
+on hidden lights aimed at nearby server and switch faces. The housings stay dark.
+The lights start off. Launch with `--rack-demo` to enable the lights, equipment
+indicators and demo finish together. Use `--rack-interior-lights` for lighting alone. **Demo equipment finish** is on by default and applies a charcoal finish to the CDU and rack
 frame with satin steel tones on supported chassis. Turn the switch off to restore
 the original finish. These controls use material roles in new exports and apply
 to the current Godot session.

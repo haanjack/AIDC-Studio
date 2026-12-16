@@ -20,13 +20,28 @@ const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical
  * lanes retain one exterior lead; this does not assert a manufacturer breakout
  * map or connect the representative tray trunks into rated physical harnesses. */
-export function physicalRackJackets(project:Project,groups:readonly RackCableGroup[]){
- const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),jackets=new Map<string,PhysicalRackJacket>();
+function collectJackets(groups:readonly RackCableGroup[]){
+ const jackets=new Map<string,PhysicalRackJacket>();
  for(const group of groups){
   const key=physicalJacketKey(group),prior=jackets.get(key);
   if(prior){if(group.port&&!prior.logicalAddresses.includes(group.port))prior.logicalAddresses.push(group.port);if(group.localConnectionKey&&!prior.localConnectionKeys!.includes(group.localConnectionKey))prior.localConnectionKeys!.push(group.localConnectionKey);continue;}
   jackets.set(key,{key,group,points:group.points.map(p=>({...p})),leadGuides:group.leadGuides?.map(p=>({...p})),radiusM:group.termination.radiusM,managerFits:group.managerFits!==false,roofFits:true,logicalAddresses:group.port?[group.port]:[],localConnectionKeys:group.localConnectionKey?[group.localConnectionKey]:[]});
  }
+ return jackets;
+}
+
+// A distant cabinet needs the same patch leads but no mesh or roof solver.
+// Include every logical address of a cage so shared breakouts remain unbound.
+export function previewLocalCords(project:Project,groups:readonly RackCableGroup[]){
+ const keys=new Set(groups.filter(g=>g.routing==='local'&&g.fabricKey==='oob').map(physicalJacketKey));
+ if(!keys.size)return;
+ const jackets=collectJackets(groups.filter(g=>keys.has(physicalJacketKey(g))));
+ packRackLocalCords(project,jackets.values());
+ return jackets;
+}
+
+export function physicalRackJackets(project:Project,groups:readonly RackCableGroup[]){
+ const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),jackets=collectJackets(groups);
  const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
  classifyRackLocalCords(jackets.values());
  packNetworkSurfaceRoutes(project,jackets.values());

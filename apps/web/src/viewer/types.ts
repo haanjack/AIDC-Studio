@@ -4,6 +4,9 @@ export interface ViewerOverlays {
   containment: boolean;
   ceiling: boolean;
   equipmentLeds: boolean;
+  rackLighting?: boolean;
+  rackDemo?: boolean;
+  demoLighting?: boolean;
   labels: boolean;
   cables: boolean;
   trays: boolean;
@@ -123,3 +126,8 @@ export const DEFAULT_OVERLAYS: ViewerOverlays = {
   airPaths: false,
   heatmapFloor: false,
 };
+
+/** The demo starts lit and keeps its temporary override separate from the workspace. */
+export function rackLightingEnabled(overlays:Pick<ViewerOverlays,'rackDemo'|'rackLighting'|'demoLighting'>){
+  return overlays.rackDemo ? overlays.demoLighting ?? true : !!overlays.rackLighting;
+}

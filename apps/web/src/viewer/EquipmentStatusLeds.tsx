@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {RackReplayContext,indicatorGain} from './RackDemo.tsx';
+import { useContext,useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -198,21 +199,20 @@ export function EquipmentStatusLeds({ groups, compact, animate, project, analysi
   }, [analysis, compact, groups, project]);
   const batches = useMemo(() => buildLedBatches(groups, compact, connected), [groups, compact, connected]);
   const lastStep = useRef(-1);
+  const replay=useContext(RackReplayContext);
   useEffect(() => () => batches.forEach(batch => { batch.geometry.dispose(); batch.material.dispose(); }), [batches]);
   useLayoutEffect(() => {
     lastStep.current = -1;
     if (!animate) for (const { material } of batches) material.emissiveIntensity = .85;
-  }, [animate, batches]);
+  }, [animate, batches,replay]);
   useFrame(({ clock }) => {
     if (!animate) return;
-    const step = Math.floor(clock.elapsedTime * 20);
+    const step = Math.floor((replay?.elapsed??clock.elapsedTime) * 20);
     if (step === lastStep.current) return;
     lastStep.current = step;
     for (const { material, phase } of batches) {
-      const isPort = phase >= PORT_PHASE_START;
-      const period = isPort ? .8 : phase < PHASE_COUNT ? 1.75 : 3.2;
-      const t = (step / (20 * period) + (phase % PHASE_COUNT) / PHASE_COUNT) % 1;
-      material.emissiveIntensity = (isPort ? .28 : .09) + 1.75 * (1 - THREE.MathUtils.smoothstep(t, .14, .29));
+      const load=phase>=PORT_PHASE_START?replay?.current.port:replay?.current.compute;
+      material.emissiveIntensity=indicatorGain(step/20,phase,load);
     }
   });
   return <group name="equipment-status-leds">{batches.map(batch =>

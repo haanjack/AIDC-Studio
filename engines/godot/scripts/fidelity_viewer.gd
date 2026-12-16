@@ -157,6 +157,10 @@ func _ready() -> void:
 		elif argument.begins_with("--ssr="): _effect_modes.ssr = argument.trim_prefix("--ssr=")
 		elif argument.begins_with("--ssil="): _effect_modes.ssil = argument.trim_prefix("--ssil=")
 		elif argument == "--original-finish": _demo_finish = false
+		elif argument == "--rack-demo":
+			_demo_finish = true
+			_rack_leds = true
+			_rack_interior_lights = true
 		elif argument == "--rack-leds-off": _rack_leds = false
 		elif argument == "--rack-interior-lights": _rack_interior_lights = true
 		elif argument.begins_with("--gi-subdivisions="): _gi_subdivisions = argument.trim_prefix("--gi-subdivisions=").to_int()
@@ -952,7 +956,7 @@ func _build_ui() -> void:
 		_rack_interior_control = CheckButton.new()
 		_rack_interior_control.text = "Rack interior lights"
 		_rack_interior_control.button_pressed = _rack_interior_lights
-		_rack_interior_control.tooltip_text = "Light equipment inside nearby compute racks with recessed white fixtures."
+		_rack_interior_control.tooltip_text = "Light nearby server and switch faces with hidden lights."
 		_rack_interior_control.toggled.connect(func(on: bool) -> void:
 			_rack_interior_lights = on
 			_equipment_finish.set_interior_lights(on, camera.global_position))

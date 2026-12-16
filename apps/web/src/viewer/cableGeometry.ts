@@ -47,7 +47,12 @@ export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[],ser
    // Complete the arch outside the device face before returning in depth at
    // the inner side passage. A direct cubic to approach cut through the body.
    const axis=points[1].clone().sub(points[0]).normalize(),entry=outside.clone().addScaledVector(axis,Math.max(axis.dot(points[0].clone().sub(outside)),axis.dot(approach.clone().sub(outside))+.003));
-   path.add(new THREE.CubicBezierCurve3(points[0],points[0].clone().addScaledVector(axis,serviceArcHandleM),entry.clone().addScaledVector(axis,serviceArcHandleM),entry));
+   // The first shelf can lie in front of a recessed switch socket. Extend
+   // the straight part of the boot before bending, avoiding a tight return.
+   const setback=points[0].distanceTo(entry)<.09?Math.max(0,axis.dot(entry.clone().sub(points[0]))):0;
+   const start=points[0].clone().addScaledVector(axis,setback);
+   if(setback>1e-7)path.add(new THREE.LineCurve3(points[0],start));
+   path.add(new THREE.CubicBezierCurve3(start,start.clone().addScaledVector(axis,serviceArcHandleM),entry.clone().addScaledVector(axis,serviceArcHandleM),entry));
    path.add(new THREE.LineCurve3(entry,approach));
   }
   path.add(new THREE.CubicBezierCurve3(approach,approach.clone().addScaledVector(direction,handle),inner.clone().addScaledVector(vertical,-handle),inner));
@@ -110,7 +115,7 @@ export function cableTubeGeometry(path:THREE.Curve<THREE.Vector3>,radius:number,
 }
 /** Circular fillets with tangent continuity. Endpoint legs have only one corner,
  * so they can use more of their length than an edge shared by two corners. */
-function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THREE.Vector3>{
+export function filletedLead(points:THREE.Vector3[],radius:number,slack=true):THREE.CurvePath<THREE.Vector3>{
  const path=new THREE.CurvePath<THREE.Vector3>();let current=points[0].clone();
  for(let i=1;i<points.length-1;i++){
   const corner=points[i],incoming=corner.clone().sub(points[i-1]),outgoing=points[i+1].clone().sub(corner),inLength=incoming.length(),outLength=outgoing.length();
@@ -121,7 +126,7 @@ function filletedLead(points:THREE.Vector3[],radius:number):THREE.CurvePath<THRE
   const start=corner.clone().addScaledVector(incoming,-trim),end=corner.clone().addScaledVector(outgoing,trim);
   if(current.distanceToSquared(start)>1e-12){
    const length=current.distanceTo(start);
-   path.add(i===2&&length>.06?new RelaxedLead(current,start,Math.min(.02,length*.035)):new THREE.LineCurve3(current,start));
+   path.add(slack&&i===2&&length>.06?new RelaxedLead(current,start,Math.min(.02,length*.035)):new THREE.LineCurve3(current,start));
   }
   path.add(new THREE.CubicBezierCurve3(start,start.clone().addScaledVector(incoming,handle),end.clone().addScaledVector(outgoing,-handle),end));current=end;
  }

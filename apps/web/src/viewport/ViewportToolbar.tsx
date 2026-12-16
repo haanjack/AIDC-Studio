@@ -1,6 +1,7 @@
 // View controls for the 2D workspace and the explicitly opened 3D analysis window.
 import { useShallow } from 'zustand/react/shallow';
 import {LAYER_PRESETS,activeLayerPreset,type LayerPreset} from '../viewer/layerPresets.ts';
+import {rackLightingEnabled} from '../viewer/types.ts';
 import { WalkTools } from './WalkTools.tsx';
 import { useApp, type CameraPreset } from '../store/appStore.ts';
 import type { ColorMode } from '../viewer/index.ts';
@@ -51,6 +52,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
   const t = useT();
   const readOnly = useReadOnly();
   const bindings = useShortcuts((state) => state.overrides);
+  const rackLit=rackLightingEnabled(s.overlays);
   const { overlays, colorMode, editMode, cameraPreset, focusId, canViewRear } = s;
   const splitLabel = t('shell.analysis.splitOpen');
 
@@ -90,12 +92,17 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
               {overlayBtn('ceiling', t('shell.overlay.ceiling'))}
               {overlayBtn('trays', t('shell.overlay.trays'))}
               {overlayBtn('cables', t('shell.overlay.cables'))}
+              <button data-overlay="rackLighting" aria-pressed={rackLit}
+                className={`btn sm ${rackLit?'active':''}`}
+                onClick={()=>s.setOverlays(overlays.rackDemo?{demoLighting:!rackLit}:{rackLighting:!rackLit})}>{t('shell.overlay.rackLighting')}</button>
               {overlayBtn('equipmentLeds', t('shell.overlay.equipmentLeds'))}
               {overlayBtn('labels', t('shell.overlay.labels'))}
               <PowerOverlayButton />
             </div>
             <div className="layer-toggle-group" role="group" aria-label={t('shell.layers.analysis')}>
               <span>{t('shell.layers.analysis')}</span>
+              <button data-overlay="rackDemo" aria-pressed={!!overlays.rackDemo} className={`btn sm ${overlays.rackDemo?'active':''}`}
+                title={t('shell.overlay.rackDemoHint')} onClick={()=>s.setOverlays({rackDemo:!overlays.rackDemo,demoLighting:undefined})}>{t('shell.overlay.rackDemo')}</button>
               {overlayBtn('airflow', t('shell.overlay.airflow'), airflowAvailable)}
               <button data-overlay="thermal" disabled={!thermalAvailable} aria-pressed={thermalAvailable&&overlays.thermal.mode!=='off'} className={`btn sm ${thermalAvailable&&overlays.thermal.mode!=='off'?'active':''}`} onClick={() => s.setThermalOverlay({ mode: overlays.thermal.mode === 'off' ? 'slice' : 'off' })}>{t('shell.overlay.thermal')}</button>
               {!thermalAvailable&&(onOpenThermal?<button className="btn ghost sm" onClick={onOpenThermal}>{t('shell.layers.openThermal')}</button>:<span>{t('shell.layers.noThermal')}</span>)}

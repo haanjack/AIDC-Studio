@@ -6,7 +6,7 @@ import {physicalCordKey,physicalCordPath,physicalJacketLead,rackPatchLead,rounde
 import {collectorPoint,collectorLead} from './cableCollector.ts';
 import {CableObstacles,cablePipeNetwork} from './cableObstacles.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
-import {physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from './physicalRackJackets.ts';
+import {previewLocalCords,physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from './physicalRackJackets.ts';
 import {rackCableSupportGeometry} from './rackCableSupports.ts';
 
 type Point = [number,number,number];
@@ -37,6 +37,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const selected=new Set(rackIds);
  const context=options.includeContext&&selected.size&&!connectionKey
   ?rackCableGroups(project,analysis,hallId,{detail:true,limit:65536}).groups.filter(g=>!selected.has(g.rackId)):[];
+ const preview=physicalOverview?undefined:previewLocalCords(project,detail?context:view.groups);
  for(const group of [...view.groups,...context]){
   const overview=!detail||(!connectionKey&&!selected.has(group.rackId));
   const jacketKey=physicalJacketKey(group),jacket=jackets?.get(jacketKey);
@@ -92,17 +93,21 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
    }
   }
   if(overview){
+   const local=preview?.get(jacketKey);
    const fanKey=JSON.stringify([group.rackId,group.socketPoint,points[0].toArray(),key]),newFan=!fans.has(fanKey);
    if(newFan){
     fans.add(fanKey);
     if(physicalOverview){bucket.leads++;}
-    else sample(rackPatchLead(points,guides),24,bucket.lines);
+    else if(local?.localCord?.segments){
+     // Draw each half from its socket to the common midpoint.
+     const lead=physicalJacketLead(local) as THREE.CurvePath<THREE.Vector3>;
+     for(const curve of lead.curves)sample(curve,4,bucket.lines);
+    }else sample(rackPatchLead(points,guides),24,bucket.lines);
     if(options.includePortHardware!==false)connectorLines.push([group.socketPoint.x,group.socketPoint.z,-group.socketPoint.y],points[0].toArray() as Point);
    }
    const tail=points.slice(3);
    if(group.routing==='local'){
-    const curve=roundedPath(tail,.14);
-    if(!physicalOverview)sample(curve,8,bucket.trunks);
+    if(!physicalOverview&&!local?.localCord?.segments)sample(roundedPath(tail,.14),8,bucket.trunks);
    }else if(group.routing==='overhead'){
     if(!bundledFans.has(fanKey)){bundledFans.add(fanKey);bucket.bundledCords++;}
     const stemKey=JSON.stringify([group.rackId,key,group.managerChannelId]);

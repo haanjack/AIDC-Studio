@@ -93,7 +93,7 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   for(let y=.18;y<h-.08;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
  }
  }
- if(item.category==='gpu-rack'&&(detailed||helios)){
+ if(item.category.endsWith('-rack')&&(detailed||helios)){
   // Recess the diffusers along the inner edge of each front upright.
   for(const [side,name] of [[-1,'left'],[1,'right']] as const){
    const x=side*(w/2-(helios?.052:.036)),z=-d/2+.032;

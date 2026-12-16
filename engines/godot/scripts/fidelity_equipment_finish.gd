@@ -46,8 +46,8 @@ func bind(source_materials: Array, imported_materials: Array[Material]) -> void:
 			var gain := LED_GAIN if name_ == LED else 1.0
 			indicators.append({"material": material, "enabled": material.emission_enabled, "energy": material.emission_energy_multiplier * gain, "phase": phase})
 		elif INTERIOR_STRIPS.has(name_):
-			material.emission = RACK_LIGHT_COLOR
-			material.emission_energy_multiplier = 0.45
+			# The recessed housing only locates the invisible key and rim lights.
+			material.emission_enabled = false
 			_strip_sides[material] = INTERIOR_STRIPS[name_]
 
 func apply(demo_finish: bool, rack_leds: bool) -> void:
@@ -84,8 +84,8 @@ func configure_interior_lights(imported: Node3D) -> void:
 		if not _strip_sides.has(material): continue
 		var bounds := mesh.get_aabb()
 		var inward: float = _strip_sides[material]
-		var origin := mesh.to_global(bounds.get_center() + Vector3(inward * 0.025, 0, -0.02))
-		var aim := (mesh.global_basis * Vector3(inward, 0, 0.60)).normalized()
+		var origin := mesh.to_global(bounds.get_center() + Vector3(inward * 0.005, 0, -0.12))
+		var aim := (mesh.global_basis * Vector3(inward, 0, 0.95)).normalized()
 		_fixtures.append({"origin": origin, "aim": aim, "height": bounds.size.y * mesh.global_basis.y.length()})
 	var lights_per_strip := 1 if _area else 2
 	for i: int in mini(_fixtures.size(), MAX_ACTIVE_STRIPS) * lights_per_strip:
@@ -109,8 +109,6 @@ func has_interior_lights() -> bool:
 
 func set_interior_lights(enabled: bool, camera_position: Vector3) -> void:
 	_interior_enabled = enabled
-	for material: BaseMaterial3D in _strip_sides:
-		material.emission_enabled = enabled
 	_next_update = 0.0
 	if enabled:
 		update_interior_lights(0.0, camera_position)
@@ -136,7 +134,7 @@ func update_interior_lights(delta: float, camera_position: Vector3) -> void:
 		var height: float = fixture.height
 		var aim: Vector3 = fixture.aim
 		if _area:
-			_lights[slot].set("area_size", Vector2(0.03, height))
+			_lights[slot].set("area_size", Vector2(0.075, height))
 			_place_light(_lights[slot], origin, aim)
 			slot += 1
 		else:

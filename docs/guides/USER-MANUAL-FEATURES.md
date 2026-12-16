@@ -78,6 +78,8 @@ These estimates use the connections designed for one hall and the entered traffi
 - Open **3D view** beside the hall tabs. Drag with the left mouse button to orbit. Drag with the middle or right button to pan and scroll to zoom.
 - Choose a view task to show the layers for layout, networking, cooling or architecture. Use **Layers** to adjust individual layers and **Advanced options** to access external renderers.
 - Choose a camera preset or use **Walk** to look along aisles. Select equipment to inspect specifications, connections, simulated results, and imported observations.
+- In **Layers**, enable **Rack lighting** to see highlights on nearby server and switch faces. It starts off. **Rack demo** turns it on temporarily and restores your lighting choice when the demo ends.
+- With **Equipment LEDs** on, **Rack demo** plays available workload and network traces at 30× speed. The flashes illustrate compute load and peak network utilization across the simulated fabric. Use the time and power readout to pause or resume. If a trace is unavailable, those LEDs keep their usual pattern.
 - Use **Show with 2D** to compare with the plan. **PNG** saves the view. **GLB** saves the selected hall's 3D model.
 
 ## Catalog

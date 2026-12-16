@@ -1,3 +1,6 @@
+import {RackLighting} from './RackLighting.tsx';
+import {rackReplay,RackDemoClock,RackDemoReadout,RackReplayContext} from './RackDemo.tsx';
+import {useWorkloadNav} from '../app/workloadNav.ts';
 import {cableAppearance,cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {connectedRackCable} from './connectedRackCable.ts';
 import {RackDeviceHighlight} from './RackDeviceHighlight.tsx';
@@ -72,6 +75,7 @@ const createViewerRenderer: Extract<GLProps, (props: never) => unknown> = (defau
   return new THREE.WebGLRenderer({ ...attrs, canvas, context });
 };
 
+import {rackLightingEnabled} from './types.ts';
 import type { ColorMode, ViewerApi, Viewer3DProps } from './types.ts';
 
 type Legend =
@@ -442,6 +446,8 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const hydraulicResult=hydraulicStudy.overlay&&hydraulicStudy.status==='done'&&isDesignOf(project,hydraulicStudy.source)&&hydraulicStudy.sourceHallId===hallId?hydraulicStudy.result:null;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
   const [preparingNative, setPreparingNative] = useState(false);
+  const selectedWorkload=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:'');
+  const replay=useMemo(()=>overlays.rackDemo?rackReplay(analysis,selectedWorkload):undefined,[analysis,selectedWorkload,overlays.rackDemo]);
   const [fullDetail,setFullDetail]=useState(false);
   const [cableRole,setCableRole]=useState<CableVisualKind>();
   const [cableColorMode,setCableColorMode]=useState<"purpose" | "jacket">("purpose");
@@ -654,6 +660,9 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         {graphics.adaptive && !compact && !suspended && !preparingNative && <PerformanceMonitor key={maxDpr} onDecline={() => setDpr(d => Math.max(minDpr, d - .125))} onIncline={() => setDpr(d => Math.min(maxDpr, d + .125))} />}
         <SceneSetup items={items} shadowKey={shadowKey} contextLost={contextLost} restoreNonce={restoreNonce} onContextLost={handleContextLost} onContextRestored={handleContextRestored} onHealthy={handleHealthy} />
         <HallLights hall={hall} items={items} />
+        {!preparingNative&&rackLightingEnabled(overlays)&&<RackLighting items={items} project={project}/>}
+        <RackReplayContext.Provider value={preparingNative?undefined:replay}>
+        {replay&&!preparingNative&&<RackDemoClock/>}
         <GraphicsDetailOverride.Provider value={preparingNative ? true : null}>
         <group ref={exportRoot} visible={!preparingNative} name="aidc-hall" userData={{aidcCableColors:{hallId:hall.id,codes:palette},aidcCableHighlights:cableHighlights}}>
           <HallShell hall={hall} overlays={overlays} prims={hallPrims} />
@@ -678,6 +687,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           )}
         </group>
         </GraphicsDetailOverride.Provider>
+        </RackReplayContext.Provider>
         {!!coolantPorts.length && <CduTargets sockets={coolantPorts} choose={choosePort} />}
         {selected && active && <SocketMarker equipment={selected} socket={active} />}
         {preparingNative && <NativePreparationGate ready={nativeReady} />}
@@ -728,6 +738,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <div className="cable-role-legend">{cableColorMode==='purpose'&&[...highlights.keys()].sort().map(role=><span key={role} data-cable-legend={role}><i style={{background:palette[role].color}}/>{roleName(role)}</span>)}</div>
         <small>{t(highlightRole?'cabling.visual.highlightHint':cableColorMode==='purpose'?'cabling.visual.purposeHint':'cabling.visual.jacketHint')}</small>
       </div>}
+      {replay&&!preparingNative&&!overlays.airflow&&<RackDemoReadout replay={replay} name={project.workloads.find(w=>w.id===replay.workloadId)?.name}/>}
       {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
       {hydraulicResult&&!preparingNative&&<HydraulicLegend result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}

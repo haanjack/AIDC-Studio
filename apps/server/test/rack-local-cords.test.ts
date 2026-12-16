@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import * as T from 'three';
 import {createGpuExampleProject,createReferenceProject,analyzeProject,rackCableGroups,cableViewRows,findCatalogItem} from '../../../packages/core/src/index.ts';
 import type {Project,RackCableGroup} from '../../../packages/core/src/index.ts';
-import {physicalJacketKey,type PhysicalRackJacket} from '../../web/src/viewer/physicalRackJackets.ts';
+import {physicalJacketKey,physicalRackJackets,previewLocalCords,type PhysicalRackJacket} from '../../web/src/viewer/physicalRackJackets.ts';
 import {packRackLocalCords} from '../../web/src/viewer/rackLocalCords.ts';
 import {physicalJacketPath,physicalRackCords,cableTubeGeometry} from '../../web/src/viewer/cableGeometry.ts';
 import {equipmentMatrix} from '../../web/src/viewer/coords.ts';
@@ -96,4 +96,43 @@ it('reports unresolved logical connections even when their visible endpoints sha
  const {analysis,groups}=resolve(source),expected=expectedLocal(source,analysis,groups),cages=new Set(groups.map(physicalJacketKey)),computeIds=new Set(source.equipment.filter(e=>['cpu-rack','storage-rack'].includes(findCatalogItem(e.catalogId)?.category??'')).map(e=>e.id)),computeCages=new Set(groups.filter(g=>computeIds.has(g.rackId)&&g.routing!=='local').map(physicalJacketKey)),view=buildRackCableGeometry(source,analysis,source.halls[0].id,[],undefined,{physicalOverview:true,includePortHardware:false});
  try{expect(view.buckets.reduce((sum,b)=>sum+b.physical!.unresolvedLocalConnectionCount,0)).toBe(expected.shared.length);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.localCordCount,0)).toBe(expected.simple.length);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.jacketCount,0)).toBe(cages.size);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.cordCount,0)).toBe(cages.size-expected.simple.length);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.plannedFanCount,0)).toBe(computeCages.size);expect(view.buckets.reduce((sum,b)=>sum+b.physical!.fanReservationFailures,0)).toBe(0);expect(view.buckets.flatMap(b=>b.physical!.portSpeedIssues).every(p=>p.linkGbps>p.portGbps)).toBe(true);}
  finally{for(const b of view.buckets){b.tubes?.dispose();b.boots?.dispose();}}
+});
+
+it.each([
+ ['helios-mi455x',216,18,0],['helios-mi455x',216,18,1],['gb300-nvl72',144,32,0],['gb200-nvl72',576,32,0],
+ ['vr-nvl72',576,32,0],['dgx-b300',32,0,0],['mi355x',512,0,0],
+] as const)('dresses %s (%i GPUs, %i local cords, rack %i) without crossing the other jackets', (gpu,count,expected,index)=>{
+ const project=createGpuExampleProject(gpu,count),analysis=analyzeProject(project);
+ const rack=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='gpu-rack')[index];
+ const {groups}=rackCableGroups(project,analysis,rack.hallId,{detail:true,rackIds:[rack.id],limit:65536});
+ const jackets=physicalRackJackets(project,groups),preview=previewLocalCords(project,groups);
+ const cords=[...physicalRackCords(jackets.values()).values()];
+ const pairs=cords.filter(c=>c.representative.localCord);
+ expect(pairs).toHaveLength(expected);
+ expect([...jackets.values()].filter(j=>j.serviceFits===false).map(j=>j.group.port)).toEqual([]);
+ const inverse=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation).invert();
+ const dims=findCatalogItem(rack.catalogId)!.dims;
+ for(const {ends,path} of pairs){
+  expect(ends).toHaveLength(2);
+  const [a,b]=[...ends].sort((a,b)=>a.localCord!.end.localeCompare(b.localCord!.end));
+  expect(preview!.get(a.key)!.localCord?.segments).toEqual(a.localCord!.segments);
+  expect(path.getPoint(0).distanceTo(v(a.points[0]))).toBeLessThan(1e-8);
+  expect(path.getPoint(1).distanceTo(v(b.points[0]))).toBeLessThan(1e-8);
+  expect(path.getTangent(0).dot(v(a.points[1]).sub(v(a.points[0])).normalize())).toBeGreaterThan(.99999);
+  expect(path.getTangent(1).dot(v(b.points[1]).sub(v(b.points[0])).normalize())).toBeLessThan(-.99999);
+  expect(path.curves.some(c=>{
+   const start=c.getPoint(0).applyMatrix4(inverse),end=c.getPoint(1).applyMatrix4(inverse);
+   return Math.abs(start.x)>dims.w/2-.095&&Math.abs(end.x-start.x)<1e-6&&Math.abs(end.y-start.y)>.08;
+  })).toBe(true);
+  for(const p of path.getPoints(4).map(p=>p.applyMatrix4(inverse))){
+   expect(Math.abs(p.z)+a.radiusM).toBeLessThan(dims.d/2);
+   expect(Math.abs(p.x)+a.radiusM).toBeLessThan(dims.w/2);
+  }
+ }
+ const traces=cords.map(({key,path,representative:j})=>({key,path,rackId:rack.id,port:j.group.port,radiusM:j.radiusM}));
+ const clearance=auditCableClearance(traces,{curveStepM:.0015,toleranceM:0});
+ expect(clearance.penetratingJacketPairs,JSON.stringify(clearance.witnesses.slice(0,2))).toBe(0);
+ const bends=auditCableBends(traces);
+ expect(bends.continuityPass).toBe(true);
+ expect(bends.minimum!.insideRadiusToDiameter).toBeGreaterThan(2);
 });
