@@ -202,4 +202,9 @@ the checkout matches the source tag; it does not publish the draft.
 The workflow checks both packaged server runtimes and silently installs both setup files into separate
 temporary folders. The server setup check verifies the installed product name and the Start menu shortcut.
 
+The **macOS release** workflow builds on native Apple silicon and Intel runners for version tags.
+To retry, run it manually with the existing tag as `release_tag`. Keep the release in draft until
+both desktops, the shared server archive and `MACOS-SHA256SUMS` have been uploaded. Each runner
+checks the code signature, opens the packaged desktop window and tests the packaged server.
+
 Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.

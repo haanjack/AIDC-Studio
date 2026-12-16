@@ -1,0 +1,80 @@
+name: macOS release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag with a draft release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag || github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify version and native architecture
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
+          test "$(node -p process.arch)" = "${{ matrix.arch }}"
+      - run: npm ci
+      - run: npm run release -- --platform mac
+      - name: Check archives, signatures, server and desktop window
+        run: node tools/release/smoke-release.mjs
+      - name: Attach native packages to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
+          base="dist-release/aidc-studio-${RELEASE_TAG#v}"
+          files=("$base-desktop-macos-${{ matrix.arch }}.zip")
+          if [[ "${{ matrix.arch }}" = arm64 ]]; then
+            files+=("$base-server-macos.tar.gz")
+          fi
+          shasum -a 256 "${files[@]}"
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+
+  checksums:
+    needs: mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Hash the three uploaded macOS packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
+          base="aidc-studio-${RELEASE_TAG#v}"
+          gh release download "$RELEASE_TAG" --pattern "$base-*-macos*"
+          sha256sum "$base-desktop-macos-arm64.zip" "$base-desktop-macos-x64.zip" "$base-server-macos.tar.gz" > MACOS-SHA256SUMS
+          gh release upload "$RELEASE_TAG" MACOS-SHA256SUMS --clobber
