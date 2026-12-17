@@ -22,8 +22,6 @@ Open the hall model across the full app window, inspect a rack alongside its flo
 | --- | --- |
 | `aidc-studio-0.1.3-desktop-linux64.tar.gz` | Extract the archive and run `aidc-studio-desktop/aidc-studio`. |
 | `aidc-studio-0.1.3-linux64.tar.gz` | With Node.js 24 installed, extract the archive and run `sh start.sh`. |
-| `SHA256SUMS` | Verify the Linux archives. |
-| `aidc-studio-0.1.3-workspace-demo.webm` | Watch a silent recording of the 2D and 3D workspace in use. |
 
 The test suite reported 1,999 passes and two skips. We started the extracted Linux server and opened a project in the packaged Electron app.
 

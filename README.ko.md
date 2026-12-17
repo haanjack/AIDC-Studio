@@ -49,7 +49,7 @@ AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평
 | macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
 | [macOS 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-macos.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풀고 `aidc-studio` 폴더에서 `sh start.sh`를 실행합니다. |
 
-릴리스에는 Windows 포터블 ZIP과 체크섬도 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
+Windows 포터블 ZIP도 제공합니다. 각 패키지의 SHA-256 값은 GitHub 릴리스에서 확인할 수 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 
 ### 소스에서 실행
 

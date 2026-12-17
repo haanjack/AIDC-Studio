@@ -45,7 +45,7 @@ jobs:
         run: |
           test -s "dist-release/aidc-studio-${RELEASE_TAG#v}-desktop-macos-arm64.zip"
           node tools/release/smoke-release.mjs
-      - name: Attach macOS packages and checksums to the draft
+      - name: Verify checksums and attach macOS packages to the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -56,4 +56,4 @@ jobs:
           files=("$base-desktop-macos-arm64.zip" "$base-desktop-macos-x64.zip" "$base-server-macos.tar.gz")
           shasum -a 256 "${files[@]}" > MACOS-SHA256SUMS
           shasum -a 256 -c MACOS-SHA256SUMS
-          gh release upload "$RELEASE_TAG" "${files[@]}" MACOS-SHA256SUMS --clobber
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber

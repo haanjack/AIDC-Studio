@@ -1,7 +1,9 @@
 # AIDC Studio — native release package
 
 Each archive contains the built web app, compiled server and production dependencies. The server edition
-runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime. [Downloads and checksums](https://github.com/haanjack/AIDC-Studio/releases/latest)
+runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime.
+Compare the SHA-256 hash of your download with the digest GitHub lists for that package on the
+[release page](https://github.com/haanjack/AIDC-Studio/releases/latest).
 
 ## Check for updates
 
@@ -34,7 +36,7 @@ The app is ad-hoc signed and has not been notarized by Apple. If macOS blocks th
 see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
 
 The macOS server tarball works with either architecture. Install Node.js 24, extract the tarball,
-and run `sh start.sh` from the `aidc-studio` folder. Verify downloads against `MACOS-SHA256SUMS`.
+and run `sh start.sh` from the `aidc-studio` folder.
 
 ## Native Godot graphics
 
@@ -192,10 +194,13 @@ npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
 node tools/release/smoke-release.mjs                     # after building both editions for the host OS
 ```
 
+Attach only installers and runnable desktop and server archives to GitHub releases. Keep demo
+videos and supporting material in the repository and link them from the READMEs.
+
 The **Windows release** workflow runs manually or on `v*` tags. A manual run without
 `release_tag` uploads the server ZIP, desktop portable ZIP, both setup executables, and checksums
 as a workflow artifact. Tag runs, or manual runs with an existing `release_tag`, attach the four
-packages and `WINDOWS-SHA256SUMS` directly to that GitHub release, avoiding Actions artifact
+packages directly to that GitHub release, avoiding Actions artifact
 storage quotas. Create the release draft before the attachment step. The workflow verifies that
 the checkout matches the source tag; it does not publish the draft.
 
@@ -205,6 +210,6 @@ temporary folders. The server setup check verifies the installed product name an
 The **macOS release** workflow uses an Intel Mac to build both desktop ZIPs and the shared server
 archive. It launches the Intel desktop and server and checks both ZIPs, versions, architectures and
 code signatures. It cannot test a native Apple silicon launch. Run it manually with an existing
-`release_tag` to retry a draft release. The workflow attaches all three packages and `MACOS-SHA256SUMS`.
+`release_tag` to retry a draft release. The workflow verifies checksums locally and attaches all three packages.
 
 Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.

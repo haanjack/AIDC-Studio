@@ -20,8 +20,6 @@
 
 - `aidc-studio-0.1.3-desktop-linux64.tar.gz` — 압축 해제 후 `aidc-studio-desktop/aidc-studio` 실행
 - `aidc-studio-0.1.3-linux64.tar.gz` — Node.js 24 환경에서 `sh start.sh` 실행
-- `SHA256SUMS` — 두 Linux 배포판의 체크섬
-- `aidc-studio-0.1.3-workspace-demo.webm` — 3D와 2D 분할 화면을 조작하는 무음 영상
 
 전체 테스트에서 1,999개가 통과했습니다. 2개는 건너뛰었습니다. Linux 서버판은 압축을 푼 뒤 실행했습니다. 데스크톱판은 Electron에서 프로젝트가 열리는 것을 확인했습니다.
 

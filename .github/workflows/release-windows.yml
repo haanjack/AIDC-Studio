@@ -93,6 +93,7 @@ jobs:
           if (-not (Test-Path "$target\AIDC Studio.exe")) { throw 'Installed executable missing' }
           if (-not (Test-Path "$target\resources\app\apps\web\dist\index.html")) { throw 'Installed web application missing' }
       - name: Write checksums
+        if: inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           Get-ChildItem dist-release -File | Sort-Object Name | ForEach-Object {
@@ -108,10 +109,9 @@ jobs:
         run: |
           gh release view $env:AIDC_RELEASE_TAG --json tagName
           if ($LASTEXITCODE -ne 0) { throw 'Create the release draft before attaching packages' }
-          Copy-Item dist-release/SHA256SUMS dist-release/WINDOWS-SHA256SUMS
           $files = @(Get-ChildItem dist-release -File | Where-Object { $_.Extension -in '.exe', '.zip' } | ForEach-Object { $_.FullName })
           if ($files.Count -ne 4) { throw 'Expected four Windows packages' }
-          gh release upload $env:AIDC_RELEASE_TAG @files dist-release/WINDOWS-SHA256SUMS --clobber
+          gh release upload $env:AIDC_RELEASE_TAG @files --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
       - uses: actions/upload-artifact@v4
         if: inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/v')
