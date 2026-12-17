@@ -33,6 +33,10 @@ __pycache__/
 **/__screenshots__/
 deck-p*.png
 
+# Publish recordings in AIDC-Studio-Media. Keep the preview images here.
+/docs/media/**/*.mp4
+/docs/media/**/*.webm
+
 # Local writing drafts and humanization reports
 /_workspace/
 /.codex-attachments/

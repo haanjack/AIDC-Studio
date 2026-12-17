@@ -45,4 +45,4 @@ Helios 1,008 GPU 예제는 랙 14대에 CDU 4대를 배치하며 기본 운전�
 npm test -- pipe-forest layout-pipes tcs-routing cdu-pipe-connections cdu-rehearsal
 ```
 
-[배관 영상](https://cdn.jsdelivr.net/gh/haanjack/AIDC-Studio@4048c947b4e81a6d5e32b8be50a7ccc5973e4c0e/docs/media/cooling.mp4)에서 공용 헤더와 MI355X 포트 조회 과정을 볼 수 있다. 실제 설치 전에는 현장 장애물, 보수 공간, 관경과 펌프 성능을 별도로 검토해야 한다.
+[배관 영상](https://haanjack.github.io/AIDC-Studio-Media/videos/cooling-ko.mp4)에서 공용 헤더와 MI355X 포트 조회 과정을 볼 수 있다. 실제 설치 전에는 현장 장애물, 보수 공간, 관경과 펌프 성능을 별도로 검토해야 한다.

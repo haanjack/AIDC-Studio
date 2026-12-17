@@ -194,8 +194,10 @@ npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
 node tools/release/smoke-release.mjs                     # after building both editions for the host OS
 ```
 
-Attach only installers and runnable desktop and server archives to GitHub releases. Keep demo
-videos and supporting material in the repository and link them from the READMEs.
+Attach only installers and runnable desktop and server archives to GitHub releases.
+Publish recordings in [AIDC-Studio-Media](https://github.com/haanjack/AIDC-Studio-Media/tree/main/videos).
+Check playback at `https://haanjack.github.io/AIDC-Studio-Media/videos/<filename>.mp4`
+before updating the READMEs and user guides. Keep preview images in `docs/media/` here.
 
 The **Windows release** workflow runs manually or on `v*` tags. A manual run without
 `release_tag` uploads the server ZIP, desktop portable ZIP, both setup executables, and checksums
