@@ -55,8 +55,14 @@ describe('neutralization integration: catalog ↔ manifest ↔ files ↔ credits
     for (const p of Object.values(thumbs)) expect(existsSync(join(ASSETS, p)), p).toBe(true);
   });
 
+  it('ships the MIT notice for the original assets alongside CREDITS.json', () => {
+    const notice = readFileSync(join(ASSETS, 'LICENSE-MIT.txt'), 'utf8');
+    expect(notice).toContain('MIT License');
+    expect(notice).toContain('Permission is hereby granted');
+  });
+
   it('CREDITS.json covers every shipped asset file with a matching sha256, and nothing else', () => {
-    const shipped = walk(ASSETS).map((f) => relative(ASSETS, f).split(sep).join('/')).filter((p) => !/^(manifest\.json|CREDITS\.json|models\/_models_report\.json)$/.test(p)).sort();
+    const shipped = walk(ASSETS).map((f) => relative(ASSETS, f).split(sep).join('/')).filter((p) => !/^(manifest\.json|CREDITS\.json|LICENSE-MIT\.txt|models\/_models_report\.json)$/.test(p)).sort();
     const listed = credits.assets.map((a) => a.path).sort();
     expect(listed).toEqual(shipped);
     for (const a of credits.assets) {
