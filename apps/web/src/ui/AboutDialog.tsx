@@ -6,9 +6,7 @@ import webPkg from '../../package.json';
 
 /** Application identity, licences, notices and credits, rendered inside Settings. */
 const BASE = import.meta.env.BASE_URL ?? '/';
-const NOTICES_URL = `${BASE}THIRD_PARTY_NOTICES.txt`;
 const CREDITS_URL = `${BASE}assets/CREDITS.json`;
-const LICENSE_URL = 'https://www.apache.org/licenses/LICENSE-2.0';
 
 /** AIDC Studio's own generated assets (CREDITS.json licence 'MIT (AIDC Studio original)') are counted, not listed. */
 export const isOwnCredit = (c: AssetCredit): boolean => /AIDC Studio original/i.test(c.license ?? '');
@@ -54,7 +52,6 @@ export function normalizeCredits(json: unknown): AssetCredit[] {
 export function AboutContent() {
   const t = useT();
   const [credits, setCredits] = useState<AssetCredit[] | null | 'loading'>('loading');
-  const [noticesOpen, setNoticesOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,17 +74,14 @@ export function AboutContent() {
     <section className="about-section" data-about-section="license">
       <h4>{t('about.license.title')}</h4>
       <p className="hint">{t('about.license.body')}</p>
-      <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">{t('about.license.link')}</a>
+      <LegalDocument file="LICENSE.txt" label={t('about.license.link')} />
+      <LegalDocument file="NOTICE.txt" label={t('about.license.notice')} />
     </section>
 
     <section className="about-section" data-about-section="notices">
       <h4>{t('about.notices.title')}</h4>
       <p className="hint">{t('about.notices.body')}</p>
-      <details className="about-details" data-about-notices onToggle={(e) => setNoticesOpen(e.currentTarget.open)}>
-        <summary>{t('about.notices.link')}</summary>
-        {noticesOpen && <NoticesText />}
-      </details>
-      <a href={NOTICES_URL} download="THIRD_PARTY_NOTICES.txt" data-about-notices-download>{t('about.notices.download')}</a>
+      <LegalDocument file="THIRD_PARTY_NOTICES.txt" label={t('about.notices.link')} />
     </section>
 
     {credits !== null && <details className="about-details about-section" data-about-section="credits">
@@ -168,18 +162,34 @@ function ReleaseUpdates() {
   </section>;
 }
 
-function NoticesText() {
+function LegalDocument({ file, label }: { file: string; label: string }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const url = `${BASE}${file}`;
+  return <>
+    <details className="about-details" data-about-notices={file} onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>{label}</summary>
+      {open && <LegalDocumentText url={url} label={label} />}
+    </details>
+    <a href={url} download={file} data-about-notices-download={file}>{t('about.notices.download', { file })}</a>
+  </>;
+}
+
+function LegalDocumentText({ url, label }: { url: string; label: string }) {
   const t = useT();
   const [state, setState] = useState<{ text: string } | { error: true } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(NOTICES_URL, { signal: controller.signal })
-      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+    fetch(url, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error(`Unable to load ${url}`);
+        return r.text();
+      })
       .then((text) => { if (!controller.signal.aborted) setState({ text }); })
       .catch(() => { if (!controller.signal.aborted) setState({ error: true }); });
     return () => controller.abort();
-  }, []);
+  }, [url]);
   if (!state) return <p className="hint" role="status">{t('about.notices.loading')}</p>;
   if ('error' in state) return <p className="hint" role="alert">{t('about.notices.error')}</p>;
-  return <pre className="about-notices-text" tabIndex={0} aria-label={t('about.notices.title')} data-about-notices-text>{state.text}</pre>;
+  return <pre className="about-notices-text" tabIndex={0} aria-label={label} data-about-notices-text>{state.text}</pre>;
 }

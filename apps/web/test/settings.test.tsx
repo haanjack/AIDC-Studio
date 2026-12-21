@@ -172,33 +172,43 @@ describe('application information in settings', () => {
     expect(view.queryByRole('link', { name: 'aidc-studio-0.1.7-server-win64-setup.exe' })).toBeNull();
   });
 
-  it('uses the existing settings dialog and shows bundled notice text verbatim', async () => {
-    const notice = 'Copyright <Example>\nLicense line 2';
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.endsWith('CREDITS.json') ? JSON.stringify({ assets: [] }) : notice, { status: 200 })));
+  it('opens and downloads the three bundled legal documents in settings', async () => {
+    const documents = {
+      'LICENSE.txt': 'Apache License\nLicense line 2',
+      'NOTICE.txt': 'AIDC Studio\nCopyright <Example>',
+      'THIRD_PARTY_NOTICES.txt': 'Third-party notices\nCopyright <Third Party>',
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const text = Object.entries(documents).find(([file]) => url === `/${file}`)?.[1];
+      return text ? new Response(text) : Response.json({ assets: [] });
+    }));
     useSettings.setState({ tab: 'about' });
     const { container } = render(<SettingsDialog />);
     expect(container.querySelectorAll('[role="dialog"]').length).toBe(1);
     expect(container.querySelector('[data-about-content]')!.textContent).toContain('AIDC Studio');
     expect(container.querySelector('[data-about-section="license"]')!.textContent).toContain('Apache');
     expect(container.querySelector('.settings-footer')!.textContent).toBe('Done');
-    const download = container.querySelector('[data-about-notices-download]')!;
-    expect(download.getAttribute('href')).toBe('/THIRD_PARTY_NOTICES.txt');
-    expect(download.getAttribute('download')).toBe('THIRD_PARTY_NOTICES.txt');
-    const details = container.querySelector('[data-about-notices]') as HTMLDetailsElement;
-    details.open = true;
-    fireEvent(details, new Event('toggle'));
-    await waitFor(() => expect(container.querySelector('[data-about-notices-text]')?.textContent).toBe(notice));
-    expect(container.querySelector('[data-about-notices-text]')!.children.length).toBe(0);
+    for (const [file, text] of Object.entries(documents)) {
+      const download = container.querySelector(`[data-about-notices-download="${file}"]`)!;
+      expect(download.getAttribute('href')).toBe(`/${file}`);
+      expect(download.getAttribute('download')).toBe(file);
+      const details = container.querySelector<HTMLDetailsElement>(`[data-about-notices="${file}"]`)!;
+      details.open = true;
+      fireEvent(details, new Event('toggle'));
+      const documentText = () => details.querySelector('[data-about-notices-text]');
+      await waitFor(() => expect(documentText()?.textContent).toBe(text));
+      expect(documentText()!.children.length).toBe(0);
+    }
   });
 
-  it('keeps the notice download available when reading the bundled text fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+  it.each([503, 200])('keeps notice download available when the server returns HTML with status %i', async (status) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html>', { status, headers: { 'Content-Type': 'text/html' } })));
     useSettings.setState({ tab: 'about' });
     const { container } = render(<SettingsDialog />);
-    const details = container.querySelector('[data-about-notices]') as HTMLDetailsElement;
+    const details = container.querySelector<HTMLDetailsElement>('[data-about-notices="NOTICE.txt"]')!;
     details.open = true;
     fireEvent(details, new Event('toggle'));
-    await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded'));
-    expect(container.querySelector('[data-about-notices-download]')).not.toBeNull();
+    await waitFor(() => expect(details.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded'));
+    expect(container.querySelector('[data-about-notices-download="NOTICE.txt"]')).not.toBeNull();
   });
 });
