@@ -22,7 +22,7 @@ const quarter=4/3*Math.tan(Math.PI/8);
 function position(profile:Profile,stack:number,channel:number,row:number,rank:number){
  switch(profile){
   case 'switch':return {inset:.054+stack*.0058,recess:.036-rank*.0056+.0006*((3*row)%4)};
-  case 'wide':return {inset:.132-stack*.0049,recess:.08-channel*.0068};
+  case 'wide':return {inset:.132-stack*.0048,recess:.08-channel*.0068};
   case 'mixed':return {inset:.077-stack*.0068,recess:.079-channel*.008};
   case 'fiber':return {inset:.077-stack*.0054,recess:.079-channel*.0062};
  }
@@ -59,9 +59,10 @@ function intake(run:Run,profile:Profile,point:Point,top:number,w:number,d:number
   run.segments.push([from,{...from,z:top-out},{...to,z:top-into},to]);
  };
  if(profile==='wide'){
-  // Three across at the roof. Denser trays require a third depth lane.
-  end.x=w-.042+(channel%3)*.007;
-  end.d=d-.201-stack*(dense ? .0162 : .012)+Math.floor(channel/3)*(dense ? .0054 : .006);
+  // Keep the lateral order all the way to the roof. Stagger each trio
+  // in depth so the bundle clears the power bank without doubling back.
+  end.x=w-.0465+channel*(dense ? .00485 : .006);
+  end.d=d-.245-stack*(dense ? .0162 : .012)+Math.floor(channel/3)*(dense ? .0054 : .006);
  }
  const finish=point(end.x,end.d,top-.055-(profile==='fiber'&&d<.58?col*.001:0));
  if(profile==='switch'){
@@ -69,18 +70,20 @@ function intake(run:Run,profile:Profile,point:Point,top:number,w:number,d:number
   move(point(end.x-.034,end.d+.015,top-.161),.221,.191);
   move(finish,.127,.091);
  }else if(profile==='wide'){
-  move(point(w-.195+stack*(dense ? .0094 : .0084),d-.115+channel*(dense ? .0105 : .013),top-.433),.527,.471);
-  move(point(w-(dense ? .09 : .082)+channel*.011,end.d,top-.157),.353,.237);
-  move(finish,.123,.089);
+  move(point(w-.132+stack*.0048+channel*.0049,d-.130-stack*.0054+channel*.007,top-.35),.492,.421);
+  move(finish,.25,.15);
  }else{
   const mixed=profile==='mixed';
+  // Spread adjacent layers in depth before turning into the roof slots.
+  // Flush faceplates need a longer first bend to separate the jackets.
+  // Shallow cabinets need the turn to start farther out to clear the PSU.
   const shallow=d<.58;
-  const x=mixed?w-.108+stack*.0125+col*.002:w-(shallow ? .082 : .093)+stack*.010+col*.003;
-  const depth=mixed?d-.085+channel*.012:d-.096+channel*.010;
-  if(flush)move(point(w-.096+stack*.0054,d-.063+channel*.007,top-.489),.54,.517);
-  move(point(x,shallow?d-.076+channel*.007:depth,top-.425),flush ? .467 : .474,flush ? .448 : .449);
-  const lane=w-(shallow ? .035 : .048)+col*(shallow ? .009 : mixed ? .021 : .015)+level*(mixed ? .0006 : .00004);
-  move(point(lane,d-(mixed ? .074 : .087)-level*(shallow ? .012 : .014),top-.185),.337,.248);
+  const x=w-(shallow ? .063 : .077)+stack*(mixed ? .0068 : .0056)+channel*.0024;
+  const depth=d-(shallow ? .083 : .096)+channel*.007-stack*.004;
+  if(flush)move(point(w-.077+stack*.0054,d-.056+channel*.0075,top-.489),.54,.517);
+  move(point(x,depth,top-(flush ? .395 : .425)),flush ? .458 : .474,flush ? .426 : .449);
+  const lane=w-(shallow ? .038 : mixed ? .039 : .042)+col*(shallow ? .010 : mixed ? .014 : .011)+stack*(mixed ? .001 : .00035);
+  move(point(lane,d-(mixed ? .091 : .098)-level*.010,top-.185),.337,.248);
   move(finish,.142,.098);
  }
  return finish;
@@ -204,7 +207,7 @@ export function dressFrontBundles(project:Project,jackets:Iterable<Jacket>){
      const stack=net?below:wide?row:Math.floor(level/2),channel=wide?(leads.length%2?(rank+1)%leads.length:rank):col*2+1-level%2;
      const {inset,recess}=position(profile,stack,channel,row,rank);
      const flush=profile==='fiber'&&d-src.d<.08;
-     const bx=w-inset-(flush ? .016 : 0),bd=flush?d-.03+channel*.0051:dense?d-.081+channel*.005:d-recess;
+     const bx=w-inset,bd=flush?d-.03+channel*.0051:dense?d-.081+channel*.005:d-recess;
      const run=fan(profile,point,j.points[0],src,bx,bd,rank,floor,top-(net ? .251 : wide ? .57 : flush ? .566 : .498),dense);
      if(!run)continue;
      if(net){end.x=bx+.034;end.d=bd-.05;}

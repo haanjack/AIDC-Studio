@@ -11,7 +11,7 @@ import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute}
 import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/2';
+export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/3';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  frontRun?:{segments:Point[][];stem:Point};

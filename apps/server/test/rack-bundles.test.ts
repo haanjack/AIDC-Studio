@@ -18,6 +18,20 @@ function fixture(count:number,category:'gpu-rack'|'network-rack'|'cpu-rack'|'sto
  const analysis=analyzeProject(project);
  const view=rackCableGroups(project,analysis,rack.hallId,{rackIds:[rack.id],detail:true,limit:65536});
  const members=[...physicalRackJackets(project,view.groups).values()];
+ // Exclude the service loop at the port. Each metre of backtracking adds
+ // two metres to the total travel of the riser along the affected axis.
+ const inverse=world.clone().invert();
+ const reversal=(axis:number[])=>{
+  const travel=axis.slice(1).reduce((sum,p,i)=>sum+Math.abs(p-axis[i]),0);
+  return (travel-Math.abs(axis.at(-1)!-axis[0]))/2;
+ };
+ for(const j of members){
+  if(!j.frontRun)continue;
+  const path=j.frontRun.segments.slice(2).flat().map(p=>new T.Vector3(p.x,p.z,-p.y).applyMatrix4(inverse));
+  const lateralLimit=item.asset?.parametricDetail==='helios-rack'?0:.006;
+  expect(reversal(path.map(p=>p.x)),j.key).toBeLessThan(lateralLimit+1e-6);
+  expect(reversal(path.map(p=>p.z)),j.key).toBeLessThan(1e-6);
+ }
  const traces=[...physicalRackCords(members).values()].map(({key,representative:j,path})=>({
   key,rackId:rack.id,port:j.group.port,radiusM:j.radiusM,path
  }));
@@ -147,14 +161,17 @@ it.each(['cpu-rack','storage-rack'] as const)('wraps %s leads on their port face
 });
 
 it.each([
- ['mi355x',128,'hpe-xd685-mi355x-8x'],
- ['gb200-nvl72',144,'lenovo-vr-nvl72'],
- ['gb200-nvl72',144,'rackscale-liquid-72'],
-] as const)('fits front bundles around other leads on %s %i %s',(gpu,count,id)=>{
+ ['mi355x',128,'hpe-xd685-mi355x-8x',96],
+ ['mi355x',128,'ubb8-oam-dlc-hpr-5x',60],
+ ['mi355x',128,'ubb8-oam-air-orv3-4x',48],
+ ['mi355x',128,'nvidia-dgx-b300-4x',56],
+ ['gb200-nvl72',144,'lenovo-vr-nvl72',39],
+ ['gb200-nvl72',144,'rackscale-liquid-72',23],
+] as const)('fits front bundles around other leads on %s %i %s (%i leads)',(gpu,count,id,minimum)=>{
  const sample=fixture(count,'gpu-rack',undefined,gpu,id);
  const {members,traces}=sample;
  checkHardware(sample);
- expect(members.filter(j=>j.frontRun).length).toBeGreaterThan(20);
+ expect(members.filter(j=>j.frontRun).length).toBeGreaterThanOrEqual(minimum);
  expect(members.every(j=>j.roofFits)).toBe(true);
  expect(auditCableClearance(traces,{curveStepM:.002,toleranceM:0}).penetratingJacketPairs).toBe(0);
 },30000);
