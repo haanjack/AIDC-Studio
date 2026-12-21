@@ -5,7 +5,7 @@ import { useDetailedGraphics } from './GraphicsDetail.tsx';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cableJacket, type PipeNetwork, type CableType, type CableRun, type CableTray, type Containment, type EquipmentInstance, type Hall, type WallPenetration } from '@aidc/core';
+import { cableJacket, type Prim, type PipeNetwork, type CableType, type CableRun, type CableTray, type Containment, type EquipmentInstance, type Hall, type WallPenetration } from '@aidc/core';
 import {Line} from '@react-three/drei';
 import {cableVisualKind,type CableVisualKind,type CablePalette} from './cableAppearance.ts';
 import { trayJacketSampleGeometry } from './assets/industrialGeometry.ts';
@@ -18,14 +18,14 @@ import {trayCableRoutePaths,trayRunCurve} from './trayCableRouting.ts';
  * Cable bundles: rows along X or Y, the 4 000-bundle budget per hall, row-less CRAH / CDU endpoints via the main tray, inter-hall trunks
  * to their trunk sleeve and out along the site pathway, detours around columns / shafts.
  */
-export function CableRuns({ hall, items, runs, trays, pipes, allEquipment, sleeves, containments, onBlocked, lineMode=false, scaleOutFabric='', cables, highlightedRole, purposeColors }: {
-  hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; pipes?: PipeNetwork; allEquipment?: EquipmentInstance[];
+export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments, onBlocked, lineMode=false, scaleOutFabric='', cables, highlightedRole, purposeColors }: {
+  hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; pipes?: PipeNetwork; prims?: readonly Prim[]; allEquipment?: EquipmentInstance[];
   onBlocked?:(count:number)=>void; sleeves?: WallPenetration[]; containments?: Containment[]; lineMode?: boolean; scaleOutFabric?: string;
   cables: ReadonlyMap<string, CableType>; highlightedRole?: CableVisualKind; purposeColors?: CablePalette;
 }) {
   const detailed = useDetailedGraphics();
   const prepared = useMemo(() => {
-    const geo = trayCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments },pipes);
+    const geo = trayCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments },pipes,prims);
     const byRun = new Map(runs.map(run => [run.id, run]));
     const batches = new Map<string, { role: CableVisualKind; jacket: ReturnType<typeof cableJacket>; geometries: THREE.BufferGeometry[] }>();
     let sampledStrands=0;
@@ -62,7 +62,7 @@ export function CableRuns({ hall, items, runs, trays, pipes, allEquipment, sleev
       return [{key, role, jacket, geometry, lines}];
     });
     return {meshes:out,record:{...geo.record,blockedPaths:geo.paths.filter(p=>p.blocked).length,sampledStrands,display:lineMode?'planning-lines':'sampled-jackets'}};
-  }, [hall, items, runs, trays, pipes, allEquipment, sleeves, containments,lineMode,scaleOutFabric,detailed,cables]);
+  }, [hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments,lineMode,scaleOutFabric,detailed,cables]);
   const {meshes}=prepared;
   useEffect(()=>{onBlocked?.(prepared.record.blockedPaths);return ()=>onBlocked?.(0);},[onBlocked,prepared]);
 

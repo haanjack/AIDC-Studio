@@ -1,6 +1,5 @@
-import {cablePipeNetwork} from './cableObstacles.ts';
 import {
-  cablePortReview, cableViewRows, estimateCableInstallation, rackSlotMap, rackDeviceLayout,
+  buildHallPrims, cablePortReview, cableViewRows, estimateCableInstallation, rackSlotMap, rackDeviceLayout,
   rackCoolantExterior, resolveCatalog, withCatalog,
   type HallPrims, type Project, type ProjectAnalysis, type Vec3,
 } from '@aidc/core';
@@ -29,9 +28,10 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
     const projectActive = allRows.filter(row => row.state === 'active');
     const rows = allRows.filter(row => [row.fromEndpoint, row.toEndpoint].some(end => equipment.get(end.equipmentId)?.hallId === hallId));
     const active = rows.filter(row => row.state === 'active');
+    const scene=prims?.detail==='pod'?prims:buildHallPrims(project,analysis,{hallId,detail:'pod'});
     const geometry = trayCableRoutePaths(hall, project.equipment,
       analysis.network.cableRuns.filter(run => run.fromId !== run.toId), project.trays,
-      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments},prims?.pipes??cablePipeNetwork(project,hall,analysis));
+      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments},scene.pipes,scene.prims);
     const routes = new Map(geometry.paths.flatMap(path => (path.sourceRunIds ?? [path.runId]).map(id => [id, path] as const)));
     const routeFailures = new Map(geometry.record.failures.map(f => [f.runId, f.reason]));
     const {describe: endpoint, sharedCages, positionCounts, rejected, template} = cablePortReview(project, analysis, hallId);

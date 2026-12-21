@@ -9,7 +9,7 @@ import {networkServiceBand} from './rackNetworkProfile.ts';
 import {bevelBox,metricSurfaceUV} from './assets/industrialGeometry.ts';
 import {mountingPlate} from './rackMountingHardware.ts';
 
-export const CABLE_SUPPORT_MODEL='rack-retention-bands/3';
+export const CABLE_SUPPORT_MODEL='rack-retention-bands/4';
 type Component={kind:'band'|'anchor'|'fastener';center:[number,number,number];size:[number,number,number]};
 export interface CableSupport {
   rackId:string;side:number;face:number;heightM:number;nominalHeightM:number;cages:number;components:Component[];
@@ -162,7 +162,7 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
     const rack=racks.get(rackId);
     if(!rack)continue;
     const item=catalog.items.get(rack.catalogId);
-    if(!item||!['network-rack','gpu-rack'].includes(item.category))continue;
+    if(!item||!['network-rack','gpu-rack','cpu-rack','storage-rack','mgmt-rack'].includes(item.category))continue;
     const matrix=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation);
     const straps=rackBundleTies(members,matrix,item.dims,item.category==='network-rack');
     if(straps.length){
@@ -174,5 +174,5 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
     }
   }
   for(const bucket of buckets.values()){const geometry=mergeGeometries(bucket.geometries,false);bucket.geometries.forEach(g=>g.dispose());if(geometry)parts.push({rackId:bucket.rackId,kind:bucket.kind,geometry});}
-  return {...plan,parts,record:{ties,schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-rack-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around straight network stems and flexible wraps around gathered front leads and risers. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
+  return {...plan,parts,record:{ties,schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-rack-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around straight network stems and flexible wraps around gathered leads and front or rear risers. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
 }

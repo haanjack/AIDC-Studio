@@ -8,6 +8,7 @@
 // parts per material and own the materials.
 import * as THREE from 'three';
 import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
+import {barAxis,rackGuideBoxes,trayProfile} from './trayHardware.ts';
 import { pipeTubeParts } from './pipeTubes.ts';
 import { ladderTrayGeometry,verticalCableLadderGeometry } from '../assets/industrialGeometry.ts';
 
@@ -39,17 +40,6 @@ const aabbBox = (b: Aabb3) => boxBetween(b.min.x, b.min.y, b.min.z, b.max.x, b.m
 /** Box in an along / across frame: `axis` = direction of `a`, `p` perpendicular in plan. */
 function frameBox(axis: 'x' | 'y', a0: number, a1: number, p0: number, p1: number, z0: number, z1: number): THREE.BufferGeometry {
   return axis === 'x' ? boxBetween(a0, p0, z0, a1, p1, z1) : boxBetween(p0, a0, z0, p1, a1, z1);
-}
-
-/** Plan axis of an axis-parallel horizontal bar / tube (null for vertical or oblique). */
-function barAxis(p: Prim): 'x' | 'y' | null {
-  const dx = Math.abs(p.b.x - p.a.x);
-  const dy = Math.abs(p.b.y - p.a.y);
-  const dz = Math.abs(p.b.z - p.a.z);
-  if (dz > EPS) return null;
-  if (dx > EPS && dy <= EPS) return 'x';
-  if (dy > EPS && dx <= EPS) return 'y';
-  return null;
 }
 
 /** True when a bar / tube is neither axis-parallel nor vertical (drawn oriented; the parity test counts and skips these). */
@@ -89,6 +79,7 @@ const ROD_STEP = 2.4;
  */
 export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed?: boolean } = {}): MeshPart[] {
   const out: MeshPart[] = [];
+  const trays=byEmitter(prims,'tray');
   const rowAxes=new Map<string,'x'|'y'>();
   for(const p of byEmitter(prims,'tray')){const axis=barAxis(p);if(p.rowId&&axis&&!rowAxes.has(p.rowId))rowAxes.set(p.rowId,axis);}
   // A registered riser shares its refId with the approach segments of its
@@ -100,6 +91,12 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
   for (const p of byEmitter(prims, 'tray', 'drop')) {
     if (p.emitter === 'drop') {
       const box=primAabb(p),height=box.max.z-box.min.z;
+      if(p.meta?.kind==='rack-drop'){
+        for(const {bounds,deco} of rackGuideBoxes(p,trays)){
+          out.push({mat:'tray',g:aabbBox(bounds),...(deco?{deco:true}:{primId:p.id})});
+        }
+        continue;
+      }
       if(p.shape==='bar'&&Math.abs(p.b.x-p.a.x)<EPS&&Math.abs(p.b.y-p.a.y)<EPS&&height>EPS){
         // A solid proxy hid the cable riser inside this volume, making the roof
         // branches look severed. Retain its exact envelope with an open ladder.
@@ -107,7 +104,7 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
         const far=approach?[approach.a,approach.b].sort((a,b)=>Math.hypot(b.x-p.a.x,b.y-p.a.y)-Math.hypot(a.x-p.a.x,a.y-p.a.y))[0]:undefined;
         const acrossY=approach?barAxis(approach)==='x':rowAxes.get(p.rowId??'')==='y',width=acrossY?box.max.y-box.min.y:box.max.x-box.min.x,depth=acrossY?box.max.x-box.min.x:box.max.y-box.min.y;
         const angle=far?Math.atan2(p.a.x-far.x,-(p.a.y-far.y)):acrossY?Math.PI/2:0;
-        for(const part of verticalCableLadderGeometry({width,height,depth},!!o.detailed)){
+        for(const part of verticalCableLadderGeometry({width,height,depth,landing:!!approach},!!o.detailed)){
           if(angle)part.geometry.rotateY(angle);
           part.geometry.translate((box.min.x+box.max.x)/2,box.min.z,-(box.min.y+box.max.y)/2);
           out.push({mat:'tray',g:part.geometry,primId:p.id});
@@ -120,20 +117,10 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
       out.push({ mat: 'tray', g: orientedBar(p), primId: p.id });
       continue;
     }
-    const a0 = axis === 'x' ? Math.min(p.a.x, p.b.x) : Math.min(p.a.y, p.b.y);
-    const a1 = axis === 'x' ? Math.max(p.a.x, p.b.x) : Math.max(p.a.y, p.b.y);
-    const c = axis === 'x' ? p.a.y : p.a.x;
-    const hw = p.halfW;
-    const z0 = p.a.z - p.halfH;
-    const z1 = p.a.z + p.halfH;
-    const deck=typeof p.meta?.deckZ==='number'?p.meta.deckZ:NaN;
-    const rungOpenings:[number,number][]=registeredRisers.filter(d=>Math.min(Math.abs(d.a.z-deck),Math.abs(d.b.z-deck))<EPS&&Math.abs((axis==='x'?d.a.y:d.a.x)-c)<EPS).flatMap(d=>{
-      const at=axis==='x'?d.a.x:d.a.y;if(at<a0-EPS||at>a1+EPS)return[];
-      const center=at-(a0+a1)/2;return[[center-.16,center+.16] as [number,number]];
-    });
-    const ladder = ladderTrayGeometry({ length: a1 - a0, width: 2 * hw, height: z1 - z0,rungOpenings }, !!o.detailed);
+    const {a0,a1,c,hw,z0,z1,dimensions}=trayProfile(p,axis,trays,registeredRisers);
+    const ladder = ladderTrayGeometry(dimensions, !!o.detailed);
     for (const part of ladder) {
-      if (axis === 'y') part.geometry.rotateY(-Math.PI / 2);
+      if (axis === 'y') part.geometry.rotateY(Math.PI / 2);
       part.geometry.translate(axis === 'x' ? (a0 + a1) / 2 : c, z0, -(axis === 'x' ? c : (a0 + a1) / 2));
       out.push({ mat: part.material === 'tray' ? 'tray' : 'rods', g: part.geometry, primId: part.material === 'tray' ? p.id : undefined, deco: part.material !== 'tray' });
     }

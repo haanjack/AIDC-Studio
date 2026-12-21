@@ -67,7 +67,7 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
  for(const {key,representative:j,path} of physicalRackCords(jackets).values()){
   const stem=j.frontRun?.stem??j.points[3];
   const p=stem?new T.Vector3(stem.x,stem.z,-stem.y).applyMatrix4(inverse):new T.Vector3();
-  const isStem=(j.frontRun||j.serviceArcHandleM)&&j.group.routing==='overhead'&&p.z<0;
+  const isStem=(j.frontRun||j.serviceArcHandleM||j.fanFits)&&j.group.routing==="overhead";
   for(const piece of pieces(path)){
    const points=cableCapsulePoints(piece,.00012,.08).map(q=>q.applyMatrix4(inverse));
    for(let i=1;i<points.length;i++){
@@ -80,7 +80,7 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
      if(axis==='x'&&!j.localCord&&j.group.routing==='overhead'&&Math.max(a.z,b.z)<-dims.d/2+.106)
       bank=String(j.group.uStart)+'/'+j.group.fabricKey;
      if(axis==='y'&&isStem&&at>p.y+.018&&Math.hypot(a.x-p.x,a.z-p.z)<.00001&&Math.hypot(b.x-p.x,b.z-p.z)<.00001)
-      bank=Math.sign(p.x)+'/'+(j.frontRun?'front':frontStrapGroup(-p.z,dims.d));
+      bank=Math.sign(p.x)+'/'+(j.frontRun?'front':p.z>0?'rear-'+(j.rearBank??Math.floor(p.z/.042)):frontStrapGroup(-p.z,dims.d));
      if(axis==='y'&&j.localCord?.segments&&a.z<-.5&&Math.abs(a.x)>dims.w/2-.105&&
         Math.hypot(a.x-b.x,a.z-b.z)<1e-7&&Math.abs(a.y-b.y)>.0001)
       bank=Math.sign(a.x)+'/local';
@@ -100,7 +100,7 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
    if(new Set(cuts.map(p=>p.key)).size<3)continue;
    const minX=Math.min(...cuts.map(p=>p.x-p.r)),maxX=Math.max(...cuts.map(p=>p.x+p.r));
    const minY=Math.min(...cuts.map(p=>p.y-p.r)),maxY=Math.max(...cuts.map(p=>p.y+p.r));
-   if(maxX-minX>.081||maxY-minY>.055)continue;
+   if(maxX-minX>(dims.w>1 ? .095 : .081)||maxY-minY>.055)continue;
    const margin=2*(reserve+thickness);
    if(station.cuts.some(p=>p.bank!==bank&&p.x+p.r>minX-margin&&p.x-p.r<maxX+margin&&p.y+p.r>minY-margin&&p.y-p.r<maxY+margin))continue;
    if(station.axis==='y')lastTie.set(bank,station.at);

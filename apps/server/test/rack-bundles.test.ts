@@ -9,8 +9,9 @@ import {rackBundleTies} from '../../web/src/viewer/rackBundleTies.ts';
 import {auditCableClearance} from '../../../tools/quality/cable-clearance.ts';
 import {auditMountingClearance} from '../../../tools/quality/rack-mounting-clearance.ts';
 
-function fixture(count:number,category:'gpu-rack'|'network-rack',rackId?:string,gpu:Parameters<typeof createGpuExampleProject>[0]='mi355x'){
+function fixture(count:number,category:'gpu-rack'|'network-rack'|'cpu-rack'|'storage-rack',rackId?:string,gpu:Parameters<typeof createGpuExampleProject>[0]='mi355x',catalogId?:string){
  const project=createGpuExampleProject(gpu,count),catalog=resolveCatalog(project);
+ if(catalogId)for(const e of project.equipment)if(catalog.items.get(e.catalogId)?.category===category)e.catalogId=catalogId;
  const rack=project.equipment.find(e=>catalog.items.get(e.catalogId)?.category===category&&(!rackId||e.id===rackId))!;
  const item=catalog.items.get(rack.catalogId)!;
  const world=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation??0);
@@ -84,6 +85,10 @@ it.each([
  const {members,world,traces,catalog,analysis,rack,item}=fixture(count,category,undefined,gpu);
  const keys=new Set(members.filter(j=>j.frontRun).map(j=>j.key));
  expect(keys.size).toBeGreaterThan(30);
+ checkHardware({world,traces:traces.filter(t=>keys.has(t.key)),catalog,analysis,rack,item});
+},30000);
+
+function checkHardware({world,traces,catalog,analysis,rack,item}:Omit<ReturnType<typeof fixture>,'members'|'dims'>){
  const load=analysis.network.rackLoads?.find(l=>l.rackId===rack.id);
  const map=rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity});
  const model=withCatalog(catalog,()=>rackDetailModel(item,map,id=>catalog.items.get(id),true));
@@ -91,7 +96,7 @@ it.each([
   .filter(p=>/^(outer-uprights|top-|side-skin|roof|frame|shell|manager|interior-light|body-|server-mount-|mounting-|blanking-)/.test(p.name));
  try{
   const toLocal=world.clone().invert();
-  const audit=auditMountingClearance(parts,traces.filter(t=>keys.has(t.key)).map(t=>({...t,toLocal})));
+  const audit=auditMountingClearance(parts,traces.map(t=>({...t,toLocal})));
   expect(audit.contacts.slice(0,2)).toEqual([]);
  }finally{
   for(const p of model.parts){
@@ -99,7 +104,8 @@ it.each([
    for(const m of Array.isArray(p.material)?p.material:[p.material])m.dispose();
   }
  }
-},30000);
+}
+
 
 it('clears protruding uplinks and all eight local patches on a mixed management switch stack',()=>{
  const {members,traces}=fixture(1024,'network-rack','eq-du01-a-fen02');
@@ -107,4 +113,48 @@ it('clears protruding uplinks and all eight local patches on a mixed management 
  expect(local).toHaveLength(16);
  expect(local.every(j=>j.localCord?.clearanceFits&&j.localCord.segments)).toBe(true);
  expect(auditCableClearance(traces,{curveStepM:.0015,toleranceM:0}).penetratingJacketPairs).toBe(0);
+},30000);
+
+it.each(['amd-helios-mi455x','amd-helios-mi455x-2nic'])('brings every %s data cable forward without displacing management jumpers',id=>{
+ const sample=fixture(216,'gpu-rack',undefined,'helios-mi455x',id);
+ const {members,world,dims,traces}=sample;
+ checkHardware(sample);
+ const inverse=world.clone().invert();
+ const data=members.filter(j=>j.group.fabricKey==='scale-out'||j.group.fabricKey==='frontend');
+ expect(data).toHaveLength(162);
+ const sides=data.map(j=>{
+  const {stem,segments}=j.frontRun!;
+  expect(segments[0][0]).toEqual(j.group.points[0]);
+  const v=new T.Vector3(stem.x,stem.z,-stem.y).applyMatrix4(inverse);
+  expect(-v.z).toBeGreaterThan(.528);
+  expect(dims.w/2-Math.abs(v.x)).toBeGreaterThan(.048);
+  return j.group.fabricKey==='scale-out'?Math.sign(v.x):0;
+ });
+ for(const side of [-1,1])expect(sides.filter(s=>s===side)).toHaveLength(72);
+ expect(members.filter(j=>j.localCord)).toHaveLength(36);
+ expect(auditCableClearance(traces,{curveStepM:.002,toleranceM:0}).penetratingJacketPairs).toBe(0);
+},30000);
+
+it.each(['cpu-rack','storage-rack'] as const)('wraps %s leads on their port face at the rear',category=>{
+ const {members,traces,world,dims}=fixture(128,category);
+ expect(members.length).toBeGreaterThan(0);
+ expect(members.every(j=>!j.frontRun&&j.rearBank!==undefined)).toBe(true);
+ const ties=rackBundleTies(members,world,dims,false);
+ try{
+  expect(ties.length).toBeGreaterThan(0);
+  expect(auditMountingClearance(ties.map(geometry=>({name:'strap',geometry})),traces).contacts).toEqual([]);
+ }finally{ties.forEach(g=>g.dispose());}
+});
+
+it.each([
+ ['mi355x',128,'hpe-xd685-mi355x-8x'],
+ ['gb200-nvl72',144,'lenovo-vr-nvl72'],
+ ['gb200-nvl72',144,'rackscale-liquid-72'],
+] as const)('fits front bundles around other leads on %s %i %s',(gpu,count,id)=>{
+ const sample=fixture(count,'gpu-rack',undefined,gpu,id);
+ const {members,traces}=sample;
+ checkHardware(sample);
+ expect(members.filter(j=>j.frontRun).length).toBeGreaterThan(20);
+ expect(members.every(j=>j.roofFits)).toBe(true);
+ expect(auditCableClearance(traces,{curveStepM:.002,toleranceM:0}).penetratingJacketPairs).toBe(0);
 },30000);

@@ -1,12 +1,18 @@
+import {CurvePath} from 'three';
 import {resolveCatalog,type Project,type Vec3} from '@aidc/core';
 import type {PhysicalRackJacket as Jacket} from './physicalRackJackets.ts';
 import {metricCablePath} from './rackRoofRouting.ts';
+import {physicalJacketLead} from './cableGeometry.ts';
 import {CableReservations} from './cableReservations.ts';
 
 type Local={x:number;d:number;z:number};
 type Point=(x:number,depth:number,height:number)=>Vec3;
 type Profile='switch'|'wide'|'mixed'|'fiber';
 type Run=NonNullable<Jacket['frontRun']>;
+function leadCurves(j:Jacket){
+ const lead=physicalJacketLead(j);
+ return lead instanceof CurvePath?lead.curves:[lead];
+}
 const quarter=4/3*Math.tan(Math.PI/8);
 
 // Slots are in metres from the cabinet side and front. Two successive
@@ -16,7 +22,7 @@ const quarter=4/3*Math.tan(Math.PI/8);
 function position(profile:Profile,stack:number,channel:number,row:number,rank:number){
  switch(profile){
   case 'switch':return {inset:.054+stack*.0058,recess:.036-rank*.0056+.0006*((3*row)%4)};
-  case 'wide':return {inset:.12-stack*.0064,recess:.04-channel*.007};
+  case 'wide':return {inset:.132-stack*.0049,recess:.08-channel*.0068};
   case 'mixed':return {inset:.077-stack*.0068,recess:.079-channel*.008};
   case 'fiber':return {inset:.077-stack*.0054,recess:.079-channel*.0062};
  }
@@ -24,15 +30,19 @@ function position(profile:Profile,stack:number,channel:number,row:number,rank:nu
 
 // Leave normal to the boot, sag across the face, then turn upwards in
 // the plane of the bundle. The final tangent is shared with the riser.
-function fan(profile:Profile,point:Point,port:Vec3,src:Local,bx:number,bd:number,rank:number,floor:number,shoulder:number):Run|undefined{
+function fan(profile:Profile,point:Point,port:Vec3,src:Local,bx:number,bd:number,rank:number,floor:number,shoulder:number,dense=false):Run|undefined{
  const span=bx-src.x;
- if(span<.045||bd<src.d+.022)return;
- const slack=profile==='wide' ? .033 : profile==='switch' ? .037 : .052+.003*(rank%4);
+ if(span<.045||bd<src.d+.019)return;
+ // On a seven-lead tray the auxiliary port passes below the first pair.
+ let slack=profile==='switch' ? .037 : .052+.003*(rank%4);
+ if(profile==='wide'){
+  slack=dense ? (rank===6 ? .031 : rank===1 ? .046 : .04) : (rank===4 ? .034 : .04);
+ }
  const z=src.z-Math.min(slack,span*.46,src.z-floor-.07);
  const radius=Math.min(span*.38,profile==='wide' ? .045 : profile==='switch' ? .042 : .062);
  const mid=bx-radius,arch=Math.max((mid-src.x)*.43,Math.min(.034,(mid-src.x)*.65));
  const tangent=point(mid,bd,z),stem=point(bx,bd,z+radius);
- if(stem.z+.025>shoulder)return;
+ if(stem.z+.008>shoulder)return;
  return {stem,segments:[
   [port,point(src.x,src.d+(bd-src.d)*.84,src.z),point(mid-arch,bd,z),tangent],
   [tangent,point(mid+radius*quarter,bd,z),point(bx,bd,z+radius*(1-quarter)),stem],
@@ -43,27 +53,34 @@ function fan(profile:Profile,point:Point,port:Vec3,src:Local,bx:number,bd:number
 // All changes of section have vertical end tangents. First make space
 // between adjacent layers, then turn the bundle into the roof slot. Using
 // a single diagonal from the compact bundle would cross neighbouring leads.
-function intake(run:Run,profile:Profile,point:Point,top:number,w:number,d:number,end:Local,level:number,col:number,stack:number,channel:number){
+function intake(run:Run,profile:Profile,point:Point,top:number,w:number,d:number,end:Local,level:number,col:number,stack:number,channel:number,flush:boolean,dense:boolean){
  const move=(to:Vec3,out:number,into:number)=>{
   const from=run.segments.at(-1)!.at(-1)!;
   run.segments.push([from,{...from,z:top-out},{...to,z:top-into},to]);
  };
- const finish=point(end.x,end.d,top-.055);
+ if(profile==='wide'){
+  // Three across at the roof. Denser trays require a third depth lane.
+  end.x=w-.042+(channel%3)*.007;
+  end.d=d-.201-stack*(dense ? .0162 : .012)+Math.floor(channel/3)*(dense ? .0054 : .006);
+ }
+ const finish=point(end.x,end.d,top-.055-(profile==='fiber'&&d<.58?col*.001:0));
  if(profile==='switch'){
   // Recede behind the inspection light before moving out to the roof.
   move(point(end.x-.034,end.d+.015,top-.161),.221,.191);
   move(finish,.127,.091);
  }else if(profile==='wide'){
-  move(point(w-.168+stack*.013+col*.003,d-.098+channel*.011,top-.396),.464,.43);
-  move(point(w-.047+col*.012,end.d,top-.134),.309,.221);
-  move(finish,.108,.081);
+  move(point(w-.195+stack*(dense ? .0094 : .0084),d-.115+channel*(dense ? .0105 : .013),top-.433),.527,.471);
+  move(point(w-(dense ? .09 : .082)+channel*.011,end.d,top-.157),.353,.237);
+  move(finish,.123,.089);
  }else{
   const mixed=profile==='mixed';
-  const x=mixed?w-.108+stack*.0125+col*.002:w-.093+stack*.010+col*.003;
+  const shallow=d<.58;
+  const x=mixed?w-.108+stack*.0125+col*.002:w-(shallow ? .082 : .093)+stack*.010+col*.003;
   const depth=mixed?d-.085+channel*.012:d-.096+channel*.010;
-  move(point(x,depth,top-.425),.474,.449);
-  const lane=w-.048+col*(mixed ? .021 : .015)+level*(mixed ? .0006 : .00004);
-  move(point(lane,d-(mixed ? .074 : .087)-level*.014,top-.185),.337,.248);
+  if(flush)move(point(w-.096+stack*.0054,d-.063+channel*.007,top-.489),.54,.517);
+  move(point(x,shallow?d-.076+channel*.007:depth,top-.425),flush ? .467 : .474,flush ? .448 : .449);
+  const lane=w-(shallow ? .035 : .048)+col*(shallow ? .009 : mixed ? .021 : .015)+level*(mixed ? .0006 : .00004);
+  move(point(lane,d-(mixed ? .074 : .087)-level*(shallow ? .012 : .014),top-.185),.337,.248);
   move(finish,.142,.098);
  }
  return finish;
@@ -78,6 +95,58 @@ function switchRow(leads:Jacket[]){
  return [...rows.values()].sort((a,b)=>b.length-a.length||a[0].points[0].z-b[0].points[0].z)[0].slice(-6);
 }
 
+// An irregular panel or a bank sharing space with management jumpers
+// may have no rectangular grid that fits as a whole. Keep all other leads
+// reserved and try the available front slots individually, bottom-up.
+function fillFrontSlots(all:Jacket[],point:Point,local:(p:Vec3)=>Local,w:number,d:number,top:number,floor:number,wide:boolean){
+ const ports=all.filter(j=>!j.frontRun&&j.group.routing==='overhead'&&j.managerFits&&j.radiusM<=.003&&
+  local(j.points[0]).d>0&&local(j.points[3]).x>0&&j.points[0].z<top-.37);
+ if(!ports.length)return;
+ const space=new CableReservations();
+ const original=new Map<Jacket,NonNullable<ReturnType<CableReservations['sample']>>>();
+ for(const j of all){
+  if(local(j.points[0]).d<0&&!j.localCord)continue;
+  const samples=space.sample(leadCurves(j),j.key,j.radiusM)!;
+  if(j.group.routing==='overhead'){
+   const end=j.points[3];
+   samples.push(...space.sample(metricCablePath([[end,{...end,z:top}]]).curves,j.key,j.radiusM)!);
+  }
+  original.set(j,samples);
+  space.add(samples);
+ }
+ const pitch=2*Math.max(...ports.map(j=>j.radiusM))+.0007;
+ const rows=[...new Set(ports.map(j=>j.points[0].z))].sort((a,b)=>a-b);
+ const slots=new Set<number>();
+ for(const [row,z] of rows.entries()){
+  const leads=ports.filter(j=>j.points[0].z===z).sort((a,b)=>local(b.points[0]).x-local(a.points[0]).x);
+  for(const [rank,j] of leads.entries()){
+   const src=local(j.points[0]);
+   for(let i=0;i<9;i++){
+    const lane=(rank+row+i)%9,slot=lane*3+Math.floor(i/3);
+    if(slots.has(slot))continue;
+    const column=Math.floor(i/3);
+    const bx=w-(wide ? .071 : .029)-column*Math.min(pitch,.0064),bd=d-.05-lane*pitch;
+    const run=fan('fiber',point,j.points[0],src,bx,bd,rank,floor,top-(wide ? .57 : .055+column*.008));
+    if(!run)continue;
+    if(wide){
+     const start=run.segments[2][1],end={...j.points[3],z:top-.21};
+     run.segments.push([start,{...start,z:top-.46},{...end,z:top-.32},end],[end,{...end,z:top-.055}]);
+    }
+    const samples=space.sample(metricCablePath(run.segments).curves,j.key,j.radiusM,true);
+    if(!samples)continue;
+    space.remove(original.get(j)!);
+    space.add(samples);
+    slots.add(slot);
+    j.frontRun=run;
+    const end=run.segments.at(-1)!.at(-1)!;
+    j.points[3]=end;
+    j.points[4]={...end,z:j.points[4].z};
+    break;
+   }
+  }
+ }
+}
+
 export function dressFrontBundles(project:Project,jackets:Iterable<Jacket>){
  const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e]));
  const groups=new Map<string,Jacket[]>();
@@ -89,7 +158,7 @@ export function dressFrontBundles(project:Project,jackets:Iterable<Jacket>){
   const rack=racks.get(id);
   if(!rack)continue;
   const item=catalog.items.get(rack.catalogId);
-  if(!item||item.dims.w<.59||item.dims.d<1.16)continue;
+  if(!item||item.dims.w<.59||item.dims.d<1.05)continue;
   const net=item.category==='network-rack',wide=!net&&item.dims.w>1;
   if(!net&&item.category!=='gpu-rack')continue;
   const w=item.dims.w/2,d=item.dims.d/2,floor=rack.elevation??0,top=floor+item.dims.h;
@@ -100,48 +169,65 @@ export function dressFrontBundles(project:Project,jackets:Iterable<Jacket>){
     const x=p.x-rack.position.x,y=p.y-rack.position.y;
     return {x:side*(c*x+s*y),d:-s*x+c*y,z:p.z};
    };
+   const fallback=()=>{if(!net)fillFrontSlots(all,point,local,w,d,top,floor,item.asset?.parametricDetail==="helios-rack");};
+   // The full transition needs the standard shoulder and side aperture.
+   if(!net&&(item.dims.h<2.2||w>.31&&item.asset?.parametricDetail!=="helios-rack")){fallback();continue;}
    // Management patches already occupy their own front bank. Preserve
    // the paired sockets and do not divert traffic into that same space.
-   if(wide?all.some(j=>j.localCord&&j.points[0].z<top-.34&&local(j.points[0]).x>0)
-          :all.some(j=>j.localCord||j.localCordFailure||j.unresolvedLocalCollector))continue;
+   if(!wide&&all.some(j=>j.localCord||j.localCordFailure||j.unresolvedLocalCollector)){fallback();continue;}
    const ports=all.filter(j=>{
     if(j.group.routing!=='overhead'||!(net?j.serviceRoute:j.serviceArcHandleM))return false;
     const src=local(j.points[0]);
-    return src.d>0&&src.z<top-.34&&local(j.points[3]).x>0&&(!wide||src.x<.24)&&j.radiusM<=(net ? .00225 : .003);
+    return src.d>0&&src.z<top-.34&&local(j.points[3]).x>0&&j.radiusM<=(net ? .00225 : .003);
    });
    if(!ports.length)continue;
    const profile:Profile=net?'switch':wide?'wide':ports.some(j=>j.radiusM>.00225)?'mixed':'fiber';
-   const devices=[...new Set(ports.map(j=>j.group.uStart))].sort((a,b)=>b-a);
+   const rows=new Map<number,Jacket[]>();
+   for(const j of ports){
+    const u=j.group.uStart,row=rows.get(u)??[];
+    row.push(j);
+    rows.set(u,row);
+   }
+   const devices=[...rows.keys()].sort((a,b)=>b-a);
    const levels=ports.map(j=>local(j.points[3]).d).sort((a,b)=>b-a).filter((d,i,ds)=>!i||ds[i-1]-d>.0001);
-   if(!net&&levels.length>(wide?18:16))continue;
+   if(!net&&(wide?devices.length>18:levels.length>16)){fallback();continue;}
+   const dense=wide&&[...rows.values()].some(row=>row.length>5);
    const assigned=new Map<Jacket,Run>();
    for(const [row,u] of devices.entries()){
     const below=devices.length-1-row;
     if(net&&below>=8)continue;
-    const leads=ports.filter(j=>j.group.uStart===u).sort((a,b)=>b.points[0].z-a.points[0].z||local(b.points[0]).x-local(a.points[0]).x);
+    const leads=rows.get(u)!.sort((a,b)=>b.points[0].z-a.points[0].z||local(b.points[0]).x-local(a.points[0]).x);
     for(const [rank,j] of (net?switchRow(leads):leads).entries()){
      const src=local(j.points[0]),end=local(j.points[3]);
      const level=net?0:levels.findIndex(d=>Math.abs(d-end.d)<.0001);
      const col=profile==='fiber'?Math.round((end.x-w+.0268)/.0049):Number(end.x>w-.026);
-     const stack=net?below:Math.floor(level/2),channel=col*2+1-level%2;
+     const stack=net?below:wide?row:Math.floor(level/2),channel=wide?(leads.length%2?(rank+1)%leads.length:rank):col*2+1-level%2;
      const {inset,recess}=position(profile,stack,channel,row,rank);
-     const bx=w-inset,bd=d-recess;
-     const run=fan(profile,point,j.points[0],src,bx,bd,rank,floor,top-(net ? .251 : .498));
+     const flush=profile==='fiber'&&d-src.d<.08;
+     const bx=w-inset-(flush ? .016 : 0),bd=flush?d-.03+channel*.0051:dense?d-.081+channel*.005:d-recess;
+     const run=fan(profile,point,j.points[0],src,bx,bd,rank,floor,top-(net ? .251 : wide ? .57 : flush ? .566 : .498),dense);
      if(!run)continue;
      if(net){end.x=bx+.034;end.d=bd-.05;}
-     intake(run,profile,point,top,w,d,end,level,col,stack,channel);
+     intake(run,profile,point,top,w,d,end,level,col,stack,channel,flush,dense);
      assigned.set(j,run);
     }
    }
-   if(!assigned.size)continue;
+   if(!assigned.size){fallback();continue;}
    const space=new CableReservations();
+   // A local management jumper is fixed at both sockets. Reserve its
+   // complete path before adding the data bundle behind it.
+   if(!net)for(const j of all){
+    if(assigned.has(j))continue;
+    const samples=space.sample(leadCurves(j),j.key,j.radiusM)!;
+    space.add(samples);
+   }
    let fits=true;
    for(const [j,run] of assigned){
     const samples=space.sample(metricCablePath(run.segments).curves,j.key,j.radiusM,true);
     if(!samples){fits=false;break;}
     space.add(samples);
    }
-   if(!fits)continue;
+   if(!fits){fallback();continue;}
    for(const [j,run] of assigned){
     j.frontRun=run;
     if(j.serviceRoute)j.serviceRoute={...j.serviceRoute,segments:run.segments,roles:['service-fan','manager-transition','vertical-manager','manager-transition','manager-transition']};

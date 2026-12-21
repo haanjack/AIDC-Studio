@@ -135,12 +135,17 @@ export class GridIndex {
   }
 
   static build(prims: readonly Prim[], cellM = 4): GridIndex {
+    return GridIndex.fromBounds(prims, primAabb, cellM);
+  }
+
+  /** Also index individual members of an open assembly, such as ladder rungs. */
+  static fromBounds<T>(prims: readonly T[], boundsOf: (item: T) => Aabb3, cellM = 4): GridIndex {
     const cell = cellM > 0 ? cellM : 4;
     const boxes = new Float64Array(prims.length * 4);
     const cells = new Map<number, number[]>();
     const oversize: number[] = [];
     prims.forEach((p, i) => {
-      const { min, max } = primAabb(p);
+      const { min, max } = boundsOf(p);
       boxes[i * 4] = min.x;
       boxes[i * 4 + 1] = min.y;
       boxes[i * 4 + 2] = max.x;

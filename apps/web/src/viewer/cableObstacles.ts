@@ -1,6 +1,8 @@
 import * as T from 'three';
-import {buildHallPipes,findCatalogItem,instanceRect,pipeOdM,planRackCoolantNetwork,rowGroupsFromEquipment,
+import {GridIndex,primAabb,type Prim,buildHallPipes,findCatalogItem,instanceRect,pipeOdM,planRackCoolantNetwork,rowGroupsFromEquipment,
  type EquipmentInstance,type Hall,type PipeNetwork,type Project,type ProjectAnalysis,type Vec3} from '@aidc/core';
+import {barAxis,rackGuideBoxes,trayProfile} from './geometry/trayHardware.ts';
+import {ladderMembers} from './assets/industrialGeometry.ts';
 import {cableSegmentDistanceSquared} from './cablePathClearance.ts';
 import {cableCapsulePoints} from './cableGeometry.ts';
 
@@ -9,7 +11,7 @@ export function cablePipeNetwork(project:Project,hall:Hall,analysis?:ProjectAnal
 }
 
 const three=(p:Vec3)=>new T.Vector3(p.x,p.z,-p.y);
-type Obstacle={kind:'pipe'|'rack';id:string;bounds:T.Box3;pipe?:{a:T.Vector3;b:T.Vector3;radius:number}};
+type Obstacle={kind:'pipe'|'rack'|'busway'|'tapoff'|'fitting'|'tray';id:string;bounds:T.Box3;pipe?:{a:T.Vector3;b:T.Vector3;radius:number}};
 const deviation=.00025;
 
 // A finite segment against a jacket-expanded box. A ray alone would also hit
@@ -30,13 +32,39 @@ function crosses(a:T.Vector3,b:T.Vector3,box:T.Box3,r:number){
  * is checked by the rack manager, not against the entire cabinet volume. */
 export class CableObstacles {
  private obstacles:Obstacle[]=[];
- constructor(hall:Hall,items:readonly EquipmentInstance[],network?:PipeNetwork){
+ private index:GridIndex;
+ readonly guides=new Map<string,Prim>();
+ readonly roofs=new Map<string,number>();
+ constructor(hall:Hall,items:readonly EquipmentInstance[],network?:PipeNetwork,prims:readonly Prim[]=[]){
+  const trays=prims.filter(p=>p.emitter==='tray');
+  const risers=prims.filter(p=>p.emitter==='drop'&&p.refId&&(p.meta?.kind==='rack-drop'||p.meta?.kind==='drop'));
+  for(const p of trays){
+   const axis=barAxis(p);
+   if(!axis)continue;
+   const {a0,a1,c,z0,dimensions}=trayProfile(p,axis,trays,risers);
+   ladderMembers(dimensions,false,(_,w,h,d,x,y,z)=>{
+    const along=(a0+a1)/2+x;
+    const center=axis==='x'?new T.Vector3(along,z0+y,z-c):new T.Vector3(c+z,z0+y,-along);
+    const size=axis==='x'?new T.Vector3(w,h,d):new T.Vector3(d,h,w);
+    this.obstacles.push({kind:'tray',id:p.id,bounds:new T.Box3().setFromCenterAndSize(center,size)});
+   });
+  }
+  for(const p of prims){
+   if(p.emitter==='drop'&&p.meta?.kind==='rack-drop'&&p.refId){
+    this.guides.set(p.refId,p);
+    for(const {bounds} of rackGuideBoxes(p,trays))this.obstacles.push({kind:'tray',id:p.id,bounds:new T.Box3().setFromPoints([three(bounds.min),three(bounds.max)])});
+   }
+   if(p.emitter!=='busway'&&p.emitter!=='fitting'&&!(p.emitter==='tapoff'&&p.shape==='box'))continue;
+   const {min,max}=primAabb(p);
+   this.obstacles.push({kind:p.emitter,id:p.id,bounds:new T.Box3().setFromPoints([three(min),three(max)])});
+  }
   for(const e of items){
    if(e.hallId!==hall.id)continue;
    const item=findCatalogItem(e.catalogId);
    if(!item||!(item.category.endsWith('-rack')||item.category==='cdu'))continue;
    const {x,y,w,d}=instanceRect(e,item),z=e.elevation??0;
    const bounds=new T.Box3(three({x,y:y+d,z}),three({x:x+w,y,z:z+item.dims.h}));
+   this.roofs.set(e.id,bounds.max.y);
    this.obstacles.push({kind:'rack',id:e.id,bounds});
   }
   const add=(id:string,points:readonly Vec3[],radius:number)=>{
@@ -49,6 +77,11 @@ export class CableObstacles {
    for(const run of network.runs)add(run.id,run.points,pipeOdM(run.dnMM)/2);
    for(const c of network.rackConnections??[])add(c.id,c.points,c.radiusM);
   }
+  // Keep a plan-space index even for large native exports. Scene Z is
+  // negative plan Y, so its extrema swap when converting the box.
+  this.index=GridIndex.fromBounds(this.obstacles,({bounds:{min,max}})=>({
+   min:{x:min.x,y:-max.z,z:min.y},max:{x:max.x,y:-min.z,z:max.y},
+  }),.6);
  }
 
  hit(path:T.CurvePath<T.Vector3>,radius:number,ownRack?:string):Obstacle|undefined{
@@ -61,7 +94,9 @@ export class CableObstacles {
    }
    const points=curve instanceof T.LineCurve3?[curve.v1,curve.v2]:cableCapsulePoints(curve,deviation,.04);
    box.setFromPoints(points).expandByScalar(r);
-   for(const ob of this.obstacles){
+   const candidates=this.index.query({x:box.min.x,y:-box.max.z,w:box.max.x-box.min.x,d:box.max.z-box.min.z});
+   for(const index of candidates){
+    const ob=this.obstacles[index];
     if(!ob.bounds.intersectsBox(box)||ob.kind==='rack'&&ob.id===ownRack)continue;
     // A vertical termination can touch its own CDU roof, with the entire
     // centreline on or above the roof plane.

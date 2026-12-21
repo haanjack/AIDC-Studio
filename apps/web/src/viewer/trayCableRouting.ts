@@ -1,5 +1,5 @@
 import {collectorPoint} from './cableCollector.ts';
-import {findCatalogItem,TrayRouteNetwork,rackCableRoutePaths,findCableType,cableJacketProfile,type RegisteredTrayRoute,type PipeNetwork,type Vec3} from '@aidc/core';
+import {findCatalogItem,TrayRouteNetwork,rackCableRoutePaths,findCableType,cableJacketProfile,type RegisteredTrayRoute,type Prim,type PipeNetwork,type Vec3} from '@aidc/core';
 import * as T from 'three';
 import {CableObstacles} from './cableObstacles.ts';
 import {roundedPath,cableCapsulePoints} from './cableGeometry.ts';
@@ -61,17 +61,17 @@ export function clearTrayRoute(network:TrayRouteNetwork,obstacles:CableObstacles
 
 /** Registered corridors replace the schematic backbone only. Cabinet collectors
  * and remote lane/breakout identities stay unbound; failed routes remain in the review record. */
-export function trayCableRoutePaths(...args:[...Parameters<typeof rackCableRoutePaths>,networkPipes?:PipeNetwork]){
+export function trayCableRoutePaths(...args:[...Parameters<typeof rackCableRoutePaths>,networkPipes?:PipeNetwork,prims?:readonly Prim[]]){
   const [hall,,runs,trays]=args,legacy=rackCableRoutePaths(hall,args[1],runs,trays,args[4]),registered=(trays??[]).filter(t=>t.hallId===hall.id),network=new TrayRouteNetwork(registered),byRun=new Map(runs.map(r=>[r.id,r]));
-  const obstacles=new CableObstacles(hall,args[1],args[5]);
+  const obstacles=new CableObstacles(hall,args[1],args[5],args[6]);
   const failures:{runId:string;reason:string}[]=[];
   const racks=new Set(args[1].filter(e=>e.hallId===hall.id&&findCatalogItem(e.catalogId)?.category.endsWith('-rack')).map(e=>e.id));
   const local=new Set(args[1].filter(e=>e.hallId===hall.id).map(e=>e.id));
   const paths=legacy.paths.map(path=>{
     const run=byRun.get(path.runId),profile=cableJacketProfile(run?findCableType(run.cableTypeId):undefined),envelopeM=trayBundleEnvelope(profile.radiusM,path.count);
     const from=path.points[0],to=path.points.at(-1)!;
-    const start=run&&racks.has(local.has(run.fromId)?run.fromId:run.toId)?collectorPoint(from,hall,trays):from;
-    const end=run&&local.has(run.fromId)&&racks.has(run.toId)?collectorPoint(to,hall,trays):to;
+    const start=run&&racks.has(local.has(run.fromId)?run.fromId:run.toId)?collectorPoint(from,hall,trays,obstacles.guides.get(local.has(run.fromId)?run.fromId:run.toId)):from;
+    const end=run&&local.has(run.fromId)&&racks.has(run.toId)?collectorPoint(to,hall,trays,obstacles.guides.get(run.toId)):to;
     const result=clearTrayRoute(network,obstacles,start,end,envelopeM,hall.clearHeight,run?.fabricKey,laneFor(path.runId));
     const blocked=!result.route&&(!!registered.length||!!obstacles.hit(trayRunCurve(path.points),envelopeM));
     if(!result.route)failures.push({runId:path.runId,reason:result.failure??'unresolved'});

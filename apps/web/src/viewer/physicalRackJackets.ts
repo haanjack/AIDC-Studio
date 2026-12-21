@@ -11,12 +11,12 @@ import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute}
 import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/1';
+export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/2';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  frontRun?:{segments:Point[][];stem:Point};
  key:string;group:RackCableGroup;points:Point[];leadGuides:Point[]|undefined;
- radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];unresolvedLocalCollector?:true;serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
+ rearBank?:number;radiusM:number;managerFits:boolean;roofFits:boolean;serviceFits?:boolean;logicalAddresses:string[];localConnectionKeys?:string[];unresolvedLocalCollector?:true;serviceRoute?:NetworkServiceRoute;roofRoute?:RackRoofRoute;roofFailure?:string;serviceArcHandleM?:number;serviceColumns?:number;fanFits?:boolean;fanWaypoints?:Point[];localCord?:{id:string;controls:Point[];segments?:Point[][];routingProfile?:'capsule-reserved-composite/1';clearanceFits?:boolean;end:'a'|'b'};localCordFailure?:string;
 }
 const compareJackets=(a:PhysicalRackJacket,b:PhysicalRackJacket)=>a.group.uStart-b.group.uStart||(a.group.port??a.group.label).localeCompare(b.group.port??b.group.label,undefined,{numeric:true});
 /** Renderer-neutral metric jacket paths, one per visible cage. Shared logical

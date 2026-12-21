@@ -112,7 +112,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
    // higher lead on the inside so the lower lead can sweep out underneath it.
    const offset=pairedDepth!==undefined?(rows[i-1].diameter+laneGap)/2:pair?-(next.diameter+laneGap)/2:0;
    const approachOffset=pairedDepth!==undefined?offset+(row.diameter+laneGap)/2:0;
-   let innerCursor=item.dims.w/2-.045+.0007;
+   let innerCursor=item.dims.w/2-.045+(item.dims.d<1.16?.0025:.0007);
    for(const {j,x}of row.members){
     const inner=(slot?.inner??(innerCursor+j.radiusM+approachOffset))*bin.side,outer=(slot?.outer??(item.dims.w/2-(gpu&&bin.face>0?.026:.022)+x-row.width/2+offset))*bin.side,r=.045,rise=.08;
     innerCursor+=2*j.radiusM+.00035;

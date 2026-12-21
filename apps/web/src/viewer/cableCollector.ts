@@ -1,11 +1,19 @@
 import * as T from 'three';
-import type {CableTray,Hall,Vec3} from '@aidc/core';
-import {roundedPath} from './cableGeometry.ts';
+import type {CableTray,Hall,Vec3,Prim} from '@aidc/core';
+import type {PhysicalRackJacket} from './physicalRackJackets.ts';
+import {physicalJacketLead,physicalJacketPath,roundedPath} from './cableGeometry.ts';
 import type {CableObstacles} from './cableObstacles.ts';
 
 /** Shared intake for the overview stem, selected cabinet and sampled trunk.
  * Reserve the last 100 mm for the turn onto the actual tray deck. */
-export function collectorPoint(point:Vec3,hall:Hall,trays:readonly CableTray[]|undefined){
+export function collectorPoint(point:Vec3,hall:Hall,trays:readonly CableTray[]|undefined,guide?:Prim){
+  // The lane offset belongs on the deck. Keep the entire sampled bundle
+  // inside the smaller guide until it clears the retaining loop.
+  if(guide&&Math.hypot(point.x-guide.a.x,point.y-guide.a.y)<=.13){
+    const limit=guide.halfW*.30;
+    point={...point,x:guide.a.x+limit*(point.x-guide.a.x)/.13,
+      y:guide.a.y+limit*(point.y-guide.a.y)/.13};
+  }
   let deck=Infinity;
   for(const tray of trays??[]){
     if(tray.hallId!==hall.id)continue;
@@ -36,4 +44,48 @@ export function collectorLead(start:T.Vector3,end:T.Vector3,radius:number,obstac
     }
     if(!obstacles.hit(path,radius))return path;
   }
+}
+
+/** Preserve the reserved socket and manager. If the roof sweep would pass
+ * through a tap-off, cross the power corridor beside the box, then turn
+ * along the data side of the rack and enter the guide vertically. */
+export function roofBypass(start:T.Vector3,end:T.Vector3,rackId:string,radius:number,obstacles:CableObstacles){
+  const guide=obstacles.guides.get(rackId),roof=obstacles.roofs.get(rackId);
+  if(!guide||roof===undefined)return;
+  const along=guide.meta?.axis==='y'?'z':'x',across=along==='x'?'z':'x';
+  // Keep neighbouring manager columns staggered through the open side bay.
+  const spread=Math.abs(start[along]-end[along]);
+  const offset=Math.min(.055,Math.max(0,spread-.23));
+  for(const lift of [.085+offset,.07,.16,.22,.28]){
+    const y=roof+lift;
+    if(y<start.y+.012||y>end.y-.055)continue;
+    const a=start.clone().setY(y),b=end.clone().setY(y);
+    const elbow=a.clone();
+    elbow[across]=b[across];
+    const points=[start,a,elbow,b,end].filter((p,i,all)=>!i||p.distanceToSquared(all[i-1])>1e-10);
+    const path=roundedPath(points,.065);
+    if(!obstacles.hit(path,radius,rackId))return path;
+  }
+}
+
+/** Join a reserved route to the same guide used by the tray trunk. */
+export function jacketCollector(jacket:PhysicalRackJacket,target:T.Vector3,obstacles:CableObstacles){
+  const {radiusM,group}=jacket;
+  const path=physicalJacketPath(jacket);
+  if(!obstacles.hit(path,radiusM,group.rackId)){
+    const start=path.getPoint(1);
+    if(start.distanceTo(target)<.001)return path;
+    const lead=collectorLead(start,target,radiusM,obstacles);
+    if(lead){
+      for(const curve of lead.curves)path.add(curve);
+      return path;
+    }
+  }
+  const lead=physicalJacketLead(jacket);
+  const bypass=roofBypass(lead.getPoint(1),target,group.rackId,radiusM,obstacles);
+  if(!bypass)return;
+  const joined=new T.CurvePath<T.Vector3>();
+  joined.add(lead);
+  for(const curve of bypass.curves)joined.add(curve);
+  if(!obstacles.hit(joined,radiusM,group.rackId))return joined;
 }

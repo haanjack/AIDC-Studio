@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Local coordinates: length on X, height on Y, width on Z. Tray base at Y=0.
  */
 export interface IndustrialPart { material: 'tray' | 'fastener' | 'support'; geometry: THREE.BufferGeometry }
-export interface TrayDimensions { length: number; width: number; height: number; rungOpenings?:readonly [number,number][] }
+export interface TrayDimensions { length: number; width: number; height: number; rungOpenings?:readonly [number,number][]; railOpenings?:readonly [number,number][] }
 
 /** Portable planar UVs at a fixed physical scale rather than stretching one texture over every part. */
 export function metricSurfaceUV(geometry: THREE.BufferGeometry, repeatM = .12) {
@@ -29,21 +29,30 @@ export function bevelBox(w: number, h: number, d: number, radius = .0015) {
   return new RoundedBoxGeometry(w, h, d, 1, r);
 }
 
-export function ladderTrayGeometry({ length, width, height, rungOpenings=[] }: TrayDimensions, detailed = true): IndustrialPart[] {
-  if (![length, width, height].every(v => Number.isFinite(v) && v > 0)) return [];
-  const buckets: Record<IndustrialPart['material'], THREE.BufferGeometry[]> = { tray: [], fastener: [], support: [] };
-  const box = (key: IndustrialPart['material'], w: number, h: number, d: number, x: number, y: number, z: number) => {
-    const g = detailed ? bevelBox(w, h, d, .001) : new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z); buckets[key].push(g);
-  };
+/** Shared solid members for the renderer and the cable clearance test. */
+export function ladderMembers({length,width,height,rungOpenings=[],railOpenings=[]}:TrayDimensions,detailed:boolean,
+  box:(key:IndustrialPart['material'],w:number,h:number,d:number,x:number,y:number,z:number)=>void){
   const rail = Math.min(.012, width / 8, height / 3), rung = Math.min(.012, height / 3);
   // Folded C-channel side rails. There is deliberately no solid deck underneath the cables.
   for (const side of [-1, 1]) {
     const z = side * (width / 2 - rail / 2);
-    if (detailed) {
-      box('tray', length, height, .003, 0, height / 2, side * (width / 2 - .0015));
-      for (const y of [rung / 2, height - rung / 2]) box('tray', length, rung, rail, 0, y, z);
-    } else box('tray', length, height, rail, 0, height / 2, z);
+    // At a tee the lower flange continues as a support, but a full-height
+    // channel across the branch would close the route.
+    const section=(lo:number,hi:number)=>{
+      if(hi-lo<1e-6)return;
+      const mid=(lo+hi)/2;
+      if(detailed){
+        box('tray',hi-lo,height,.003,mid,height/2,side*(width/2-.0015));
+        box('tray',hi-lo,rung,rail,mid,height-rung/2,z);
+      }else box('tray',hi-lo,height,rail,mid,height/2,z);
+    };
+    let left=-length/2;
+    for(const [lo,hi] of railOpenings){
+      section(left,Math.min(lo,length/2));
+      left=Math.max(left,hi);
+    }
+    section(left,length/2);
+    if(detailed||railOpenings.length)box('tray',length,rung,rail,0,rung/2,z);
   }
   const rungCount = Math.max(2, Math.ceil(length / .25) + 1);
   for (let i = 0; i < rungCount; i++) {
@@ -53,11 +62,22 @@ export function ladderTrayGeometry({ length, width, height, rungOpenings=[] }: T
     if(rungOpenings.some(([lo,hi])=>x+.0125>=lo&&x-.0125<=hi))continue;
     box('tray', Math.min(.025, length / 4), rung, width - rail * 2, x, rung / 2, 0);
   }
+}
+
+export function ladderTrayGeometry({ length, width, height, rungOpenings=[], railOpenings=[] }: TrayDimensions, detailed = true): IndustrialPart[] {
+  if (![length, width, height].every(v => Number.isFinite(v) && v > 0)) return [];
+  const buckets: Record<IndustrialPart['material'], THREE.BufferGeometry[]> = { tray: [], fastener: [], support: [] };
+  const box = (key: IndustrialPart['material'], w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const g = detailed ? bevelBox(w, h, d, .001) : new THREE.BoxGeometry(w, h, d);
+    g.translate(x, y, z); buckets[key].push(g);
+  };
+  ladderMembers({length,width,height,rungOpenings,railOpenings},detailed,box);
   if (detailed) {
     // Splice plates and hex fasteners every 2.4 m, including end connections.
     const sections = Math.max(1, Math.ceil(length / 2.4));
     for (let section = 0; section <= sections; section++) {
       const x = THREE.MathUtils.clamp(-length / 2 + section * length / sections, -length / 2 + .04, length / 2 - .04);
+      if(railOpenings.some(([lo,hi])=>x+.055>=lo&&x-.055<=hi))continue;
       for (const side of [-1, 1]) {
         const z = side * (width / 2 + .0015);
         box('support', Math.min(.11, length * .4), height * .7, .003, x, height / 2, z);
@@ -82,7 +102,7 @@ export function ladderTrayGeometry({ length, width, height, rungOpenings=[] }: T
 /** Open vertical cable ladder: width X, height Y, depth Z, base at Y=0.
  * Side channels retain the planning envelope; sparse rear rungs leave the
  * cable route visible instead of representing its whole volume as solid metal. */
-export function verticalCableLadderGeometry({width,height,depth}:{width:number;height:number;depth:number},detailed=true):IndustrialPart[]{
+export function verticalCableLadderGeometry({width,height,depth,landing=false}:{width:number;height:number;depth:number;landing?:boolean},detailed=true):IndustrialPart[]{
   if(![width,height,depth].every(v=>Number.isFinite(v)&&v>0))return [];
   const pieces:THREE.BufferGeometry[]=[],wall=Math.min(.003,width/8,depth/8),fold=Math.min(.012,width/5),rung=Math.min(.012,height/4);
   const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>{
@@ -93,7 +113,7 @@ export function verticalCableLadderGeometry({width,height,depth}:{width:number;h
     for(const face of [-1,1])box(fold,height,wall,side*(width/2-fold/2),height/2,face*(depth/2-wall/2));
   }
   const count=Math.max(2,Math.ceil(height/.25)+1);
-  for(let i=0;i<count;i++)box(width-2*wall,rung,wall,0,rung/2+i*(height-rung)/(count-1),depth/2-wall/2);
+  for(let i=landing?1:0;i<count;i++)box(width-2*wall,rung,wall,0,rung/2+i*(height-rung)/(count-1),depth/2-wall/2);
   const prepared=pieces.map(g=>g.index?g.toNonIndexed():g),geometry=metricSurfaceUV(mergeGeometries(prepared,false)!);
   new Set([...pieces,...prepared]).forEach(g=>g.dispose());
   geometry.userData={asset:'vertical-cable-ladder',units:'m',openings:true,representation:'generic-unrated-support'};

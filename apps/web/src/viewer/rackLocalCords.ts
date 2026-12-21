@@ -111,7 +111,7 @@ function managementCurves(rack:EquipmentInstance,a:PhysicalRackJacket,b:Physical
  const trunk=side*(railX-row*pitch);
  const face=Math.sign(p.z);
  const lane=face*(depth/2-.0065-layer*(pitch+.0006));
- const exit=q.z+face*(.032+rank*(pitch-.0003));
+ const exit=q.z+face*(.033+rank*(pitch-.0003));
  const lift=Math.abs(trunk-p.x)<.043?.043:0;
  const cross=q.y-(side>0?.036:0);
  // Pass under the outboard uplink cages before rising to the access ports.

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { rackCableGroups, TrayRouteNetwork, type CablePlanRow, type Hall, type Project, type ProjectAnalysis, type Vec3 } from '@aidc/core';
+import { buildHallPrims, type HallPrims, rackCableGroups, TrayRouteNetwork, type CablePlanRow, type Hall, type Project, type ProjectAnalysis, type Vec3 } from '@aidc/core';
 import { physicalRackJackets } from './physicalRackJackets.ts';
-import { physicalJacketPath } from './cableGeometry.ts';
-import { CableObstacles, cablePipeNetwork } from './cableObstacles.ts';
+import { collectorPoint, jacketCollector } from './cableCollector.ts';
+import { CableObstacles } from './cableObstacles.ts';
 import { clearTrayRoute, trayRunCurve } from './trayCableRouting.ts';
 
 class ReversedCurve extends THREE.Curve<THREE.Vector3> {
@@ -16,7 +16,7 @@ function sections(path: THREE.Curve<THREE.Vector3>): THREE.Curve<THREE.Vector3>[
   return path instanceof THREE.CurvePath ? path.curves.flatMap(sections) : [path];
 }
 
-export function connectedRackCable(project: Project, analysis: ProjectAnalysis, hall: Hall, row: CablePlanRow) {
+export function connectedRackCable(project: Project, analysis: ProjectAnalysis, hall: Hall, row: CablePlanRow, scene?: HallPrims | null) {
   const ends = [row.fromEndpoint, row.toEndpoint];
   const ids = ends.map(end => end.equipmentId);
   if (row.state !== 'active' || row.problems.length || ids[0] === ids[1] ||
@@ -34,14 +34,18 @@ export function connectedRackCable(project: Project, analysis: ProjectAnalysis, 
       !jacket.managerFits || jacket.serviceFits === false ||
       (jacket.group.portGbps !== undefined && row.speedGbps !== undefined && row.speedGbps > jacket.group.portGbps))) return;
 
-  const a = physicalJacketPath(first);
-  const b = physicalJacketPath(last);
+
   const hallPoint = (p: THREE.Vector3): Vec3 => ({ x: p.x, y: -p.z, z: p.y });
   const radiusM = first.radiusM;
   if (Math.abs(radiusM - last.radiusM) > 1e-6) return;
   const network = new TrayRouteNetwork((project.trays ?? []).filter(tray => tray.hallId === hall.id));
-  const obstacles = new CableObstacles(hall,project.equipment,cablePipeNetwork(project,hall,analysis));
-  if (obstacles.hit(a,radiusM,first.group.rackId) || obstacles.hit(b,radiusM,last.group.rackId)) return;
+  const plan = scene ?? buildHallPrims(project,analysis,{hallId:hall.id,detail:'pod'});
+  const obstacles = new CableObstacles(hall,project.equipment,plan.pipes,plan.prims);
+  const [a,b] = [first,last].map(jacket=>{
+    const point=collectorPoint(jacket.group.points.at(-1)!,hall,project.trays,obstacles.guides.get(jacket.group.rackId));
+    return jacketCollector(jacket,new THREE.Vector3(point.x,point.z,-point.y),obstacles);
+  });
+  if (!a || !b) return;
   const {route} = clearTrayRoute(network,obstacles,hallPoint(a.getPoint(1)),hallPoint(b.getPoint(1)),radiusM,hall.clearHeight,row.fabricKey);
   if (!route) return;
   const tray = trayRunCurve(route.points, route, radiusM);

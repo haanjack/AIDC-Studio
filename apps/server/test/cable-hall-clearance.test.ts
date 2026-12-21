@@ -1,10 +1,14 @@
 import {expect,it} from 'vitest';
 import * as T from 'three';
-import {analyzeProject,cableViewRuns,createGpuExampleProject,findCatalogItem,pipeOdM,rackCableGroups,
+import {MeshBVH} from 'three-mesh-bvh';
+import {buildRackCableGeometry} from '../../web/src/viewer/rackCableGeometry.ts';
+import {analyzeProject,buildHallPrims,cableViewRuns,createGpuExampleProject,findCatalogItem,pipeOdM,rackCableGroups,
   TrayRouteNetwork,type CableTray,type PipeNetwork,type Vec3} from '../../../packages/core/src/index.ts';
 import {clearTrayRoute,trayCableRoutePaths,trayRunSections} from '../../web/src/viewer/trayCableRouting.ts';
 import {cablePipeNetwork,CableObstacles} from '../../web/src/viewer/cableObstacles.ts';
-import {collectorLead,collectorPoint} from '../../web/src/viewer/cableCollector.ts';
+import {auditMountingClearance} from '../../../tools/quality/rack-mounting-clearance.ts';
+import {buswayParts,disposeParts,pipeParts,trayParts} from '../../web/src/viewer/geometry/primMeshes.ts';
+import {jacketCollector,collectorLead,collectorPoint} from '../../web/src/viewer/cableCollector.ts';
 import {physicalRackJackets} from '../../web/src/viewer/physicalRackJackets.ts';
 import {physicalJacketPath} from '../../web/src/viewer/cableGeometry.ts';
 
@@ -19,15 +23,19 @@ const configurations=[
 it.each(configurations)('keeps %s × %i on registered trays and seats the jackets at their connector exits', (gpu,count)=>{
   const project=createGpuExampleProject(gpu,count),hall=project.halls[0],analysis=analyzeProject(project);
   const network=cablePipeNetwork(project,hall,analysis),obstacles=new CableObstacles(hall,project.equipment,network);
+  const scene=buildHallPrims(project,analysis,{hallId:hall.id,detail:'pod'});
+  const installed=new CableObstacles(hall,project.equipment,network,scene.prims);
   const runs=cableViewRuns(project,analysis,'all').filter(r=>r.fromId!==r.toId);
   const result=trayCableRoutePaths(hall,project.equipment,runs,project.trays,
-    {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments},network);
+    {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments},network,scene.prims);
   expect(result.record.failures).toEqual([]);
   expect(result.paths.length).toBeGreaterThan(0);
+  const traces:{key:string;radiusM:number;path:T.CurvePath<T.Vector3>}[]=[];
   for(const bundle of result.paths){
     const route=bundle.registered!;
     const {path,span}=trayRunSections(bundle.points,route,bundle.envelopeM);
-    expect(obstacles.hit(path,bundle.envelopeM)?.id).toBeUndefined();
+    expect(installed.hit(path,bundle.envelopeM)?.id).toBeUndefined();
+    traces.push({key:bundle.runId,radiusM:bundle.envelopeM,path});
     expect(span).toBeDefined();
     // A narrow management branch elsewhere must not lift the intake over
     // a wide local side rail when the cabinet already lies inside it.
@@ -68,12 +76,46 @@ it.each(configurations)('keeps %s × %i on registered trays and seats the jacket
     expect(obstacles.hit(path,j.radiusM,j.group.rackId)?.id).toBeUndefined();
     if(j.group.routing!=='overhead')continue;
     expect(j.roofFits).toBe(true);
+    const guide=installed.guides.get(j.group.rackId)!;
+    const intake=v(collectorPoint(j.group.points.at(-1)!,hall,project.trays,guide));
+    const joined=jacketCollector(j,intake,installed)!;
+    expect(joined.getPoint(0).distanceTo(start)).toBeLessThan(1e-7);
+    expect(joined.getPoint(1).distanceTo(intake)).toBeLessThan(1e-7);
+    expect(joined.getTangent(1).y).toBeGreaterThan(.999);
+    traces.push({key:j.key,radiusM:j.radiusM,path:joined});
     const end=path.getPoint(1),target=v(collectorPoint(j.group.points.at(-1)!,hall,project.trays));
     const lead=collectorLead(end,target,j.radiusM,obstacles)!;
     expect(lead.getPoint(0).distanceTo(end)).toBeLessThan(1e-7);
     expect(lead.getPoint(1).distanceTo(target)).toBeLessThan(1e-7);
     expect(path.getTangent(1).dot(lead.getTangent(0))).toBeGreaterThan(.999);
   }
+
+  // Independent of the routing boxes. Include the joists above the rack,
+  // the wider inter-tier junctions and the auxiliary power/coolant hardware.
+  const parts=[...trayParts(scene.prims,{detailed:count===512||count===216,rodTop:hall.clearHeight}),
+    ...buswayParts(scene.prims),...pipeParts(scene.prims)];
+  try{
+    const audit=auditMountingClearance(parts.map(p=>({name:p.primId??p.mat,geometry:p.g})),traces);
+    expect(audit.contacts.slice(0,3)).toEqual([]);
+    if(count===512||count===216){
+      // Inspect the actual overview meshes too. They share a guide with
+      // the individual port leads, but their sampled bundles are wider.
+      const overview=buildRackCableGeometry(project,analysis,hall.id,[],undefined,
+        {scene,detailed:true,includePortHardware:false});
+      try{
+        expect(overview.unroutedCollectors).toBe(0);
+        const bundles=overview.buckets.flatMap(b=>b.tubes?[b.tubes]:[]);
+        expect(bundles.length).toBeGreaterThan(0);
+        const identity=new T.Matrix4();
+        for(const part of parts)part.g.boundsTree=new MeshBVH(part.g);
+        for(const geometry of bundles){
+          const tree=new MeshBVH(geometry);
+          const contacts=parts.filter(p=>tree.intersectsGeometry(p.g,identity));
+          expect(contacts.map(p=>p.primId??p.mat)).toEqual([]);
+        }
+      }finally{for(const b of overview.buckets)b.tubes?.dispose();}
+    }
+  }finally{disposeParts(parts);}
 },30000);
 
 it('changes lane around a pipe, and rejects a complete blockage instead of drawing through a rack',()=>{

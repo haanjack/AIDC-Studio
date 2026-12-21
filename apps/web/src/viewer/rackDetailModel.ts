@@ -87,19 +87,20 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
  // cut through that grid; occupied runs get sidewall retention in the cable layer.
  // GPU returns use the inner gutter plane. Attach the backbone/tabs to the
  // sidewall instead of reaching across that plane with 25 mm fingers.
- const gpuManager=item.category==='gpu-rack',managerInset=gpuManager?.020:.0295;
+ const gpuManager=item.category==='gpu-rack',managerInset=gpuManager?.019:.0295;
  if(!networkBand)for(const x of [-w/2+managerInset,w/2-managerInset])for(const z of [-d/2+.12,d/2-.12]){
   // Leave room at the head of the front channel for the bend through
   // the overhead brush opening. The rear manager retains its full height.
   const relief=gpuManager&&z<0 ? .42 : 0;
   add('manager','#151c24',.012,h-.18-relief,.02,x,(h-relief)/2,z);
-  for(let y=.18;y<h-.08-relief;y+=.18)add('manager','#151c24',gpuManager?.012:.025,.012,.055,x,y,z);
+  for(let y=.18;y<h-.08-relief;y+=.18)add('manager','#151c24',gpuManager?.012:.015,.012,.055,x,y,z);
  }
  }
  if(item.category.endsWith('-rack')&&(detailed||helios)){
   // Recess the diffusers along the inner edge of each front upright.
   for(const [side,name] of [[-1,'left'],[1,'right']] as const){
-   const x=side*(w/2-(helios?.052:.036)),z=-d/2+.032;
+   const flush=item.category==='gpu-rack'&&!helios;
+   const x=side*(w/2-(helios?.052:flush?.021:.036)),z=-d/2+(flush?.024:.032);
    add('interior-light-housing','#19232a',.010,h-.28,.020,x,h/2,z,.2);
    add('interior-light-'+name,'#26343c',.003,h-.31,helios?.018:.012,x-side*.006,h/2,z,0);
   }

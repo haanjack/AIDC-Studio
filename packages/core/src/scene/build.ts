@@ -423,7 +423,7 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
         source:'planning-estimate',clearance:connection.clearance}});
   }
 
-  // ── per-rack cable drops (pod detail, G5): row tray → rack top ──
+  // Hanging guide at the tray mouth. Leave the lower fan-in open on both sides of the rack.
   if (pod) {
     const zt = hall.trayHeight;
     for (const info of infos) {
@@ -436,7 +436,7 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
         if (zt - top < 0.05) continue;
         const a = alongOf(r.axis, e.position);
         const key = e.tag && tagCount.get(e.tag) === 1 ? e.tag : e.id;
-        prims.push({ id: `drop:rack@${key}`, emitter: 'drop', cls: 'IN-overhead', shape: 'bar', a: P(r.axis, a, trayC, top), b: P(r.axis, a, trayC, zt), halfW: RACK_DROP_M / 2, halfH: RACK_DROP_M / 2, layer: 'drops', refId: e.id, system: 'trays', tier: 'T1', rowId: r.id, ...(r.podId ? { podId: r.podId } : {}), meta: { kind: 'rack-drop' } });
+        prims.push({ id: `drop:rack@${key}`, emitter: 'drop', cls: 'IN-overhead', shape: 'bar', a: P(r.axis, a, trayC, Math.max(top, zt - .12)), b: P(r.axis, a, trayC, zt), halfW: RACK_DROP_M / 2, halfH: RACK_DROP_M / 2, layer: 'drops', refId: e.id, system: 'trays', tier: 'T1', rowId: r.id, ...(r.podId ? { podId: r.podId } : {}), meta: { kind: 'rack-drop', axis: r.axis } });
       }
     }
   }

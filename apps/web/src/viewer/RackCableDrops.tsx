@@ -1,7 +1,7 @@
 import {useMemo,useEffect,useLayoutEffect,useRef} from 'react';
 import {Color,InstancedMesh,Matrix4} from 'three';
 import {Line} from '@react-three/drei';
-import {type Project,type ProjectAnalysis,type Hall} from '@aidc/core';
+import {type Project,type ProjectAnalysis,type Hall,type HallPrims} from '@aidc/core';
 import {type CableVisualKind,type CablePalette} from './cableAppearance.ts';
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from './portHardwareMaterial.ts';
@@ -29,9 +29,9 @@ function PortPositionMarkers({markers}:{markers:ReturnType<typeof buildRackCable
 }
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
  * visible cage through the manager. Installed plugs live in RackPortHardware. */
-export function RackCableDrops({project,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected,highlightedRole,purposeColors}:{project:Project;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind;color:string};highlightedRole?:CableVisualKind;purposeColors?:CablePalette}){
+export function RackCableDrops({project,scene,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected,highlightedRole,purposeColors}:{project:Project;scene?:HallPrims|null;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind;color:string};highlightedRole?:CableVisualKind;purposeColors?:CablePalette}){
  const detailed=useDetailedGraphics();
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{includePortHardware:false,includeContext:true,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{scene,includePortHardware:false,includeContext:true,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,scene,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
  const connectedMesh=useMemo(()=>{
   if(!connected)return;
   const material=cableJacketMaterial(purposeColors?.[connected.kind].color??connected.color,true);
