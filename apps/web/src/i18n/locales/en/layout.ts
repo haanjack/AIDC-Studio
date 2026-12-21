@@ -35,6 +35,7 @@ const layout: Record<string, string> = {
   'layout.field.podCapOff': 'No cap (space and budgets decide)',
   'layout.field.racksPerRow': 'Racks per row',
   'layout.field.racksPerRowHint': 'Template cap {n}',
+  'layout.field.transportAisle': 'Cross aisle',
   'layout.field.innerAisle': 'Inner aisle (HAC)',
   'layout.field.outerAisle': 'Outer aisle (cold)',
   'layout.field.containment': 'Containment',

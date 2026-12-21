@@ -35,6 +35,7 @@ export interface AutoSizeRequest {
   crahCatalogId: string;
   facilityAirAllowanceKW?: number;
   marginM: number;
+  transportAisleM?: number;
   podsPerWave: number;
   waveStart?: number;
   /** grow the hall to fit (never shrink); false = fixed hall (a layout that does not fit is refused with the shortfall) */
@@ -116,6 +117,9 @@ export function autoSizeBaseOptions(project: Project, hall: Project['halls'][num
     crahRedundancy: project.cooling.crahRedundancy,
     facilityAirAllowanceKW: req.facilityAirAllowanceKW,
     marginM: req.marginM,
+    ...(req.transportAisleM === undefined ? {} : {
+      corridors: { ...(hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS), transportM: req.transportAisleM },
+    }),
     podsPerWave: req.podsPerWave,
     crahStrategy: req.crahStrategy,
     spinePlacement: zoneOf(project,req)==='row-ends'?'distributed':normalizePlacement(project.network.scaleOut.spinePlacement),

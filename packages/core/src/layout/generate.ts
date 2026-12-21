@@ -195,6 +195,16 @@ export interface HallLayout {
 /** International corridor defaults (TIA-942 / NVIDIA SuperPOD; DECISIONS-v2 #3): cold aisle 1.2, rear service 0.8 × 1.2, transport 2.4, egress 1.2 m. */
 export const CORRIDOR_DEFAULTS: LayoutPolicy['corridors'] = { coldAisleM: 1.2, hotAisleM: 0.8 * 1.2 + 0.24, transportM: 2.4, egressM: 1.2 };
 
+/** Map the geometric inner/outer dimensions to the two kinds of service aisle. */
+export function layoutCorridors(template: Pick<PodTemplate, 'containment' | 'innerAisleM' | 'outerAisleM'>, corridors = CORRIDOR_DEFAULTS): LayoutPolicy['corridors'] {
+  const coldInside = template.containment === 'cold-aisle';
+  return {
+    ...corridors,
+    coldAisleM: coldInside ? template.innerAisleM : template.outerAisleM,
+    hotAisleM: coldInside ? template.outerAisleM : template.innerAisleM,
+  };
+}
+
 /** Offset between the pod area and a separate network room strip (spinePlacement 'separate-room'). */
 export const SEPARATE_ROOM_OFFSET_M = 3;
 
@@ -512,6 +522,16 @@ export function planCentralRacks(s: PodSizing, pods: number, services: ServicesR
 // ───────────────────────────── generation ─────────────────────────────
 
 type Slot = { kind: 'cdu' | 'gpu' | 'acc' | 'net' | 'svc' | 'gap' | 'spine' | 'crah'; w: number; item?: CatalogItem; role?: EquipmentInstance['networkRole']; prefix?: string; slotId?: string; /** rack containment unit number within the row (enclosure templates) */ enc?: number };
+
+function trimCrossAisleSlots(slots: Slot[], aisleAtEnd: boolean): Slot[] {
+  if (aisleAtEnd) {
+    let end = slots.length;
+    while (end > 0 && !slots[end - 1].item) end--;
+    return slots.slice(0, end);
+  }
+  const start = slots.findIndex(slot => slot.item);
+  return start < 0 ? [] : slots.slice(start);
+}
 
 /** Slot sequence of one pod row (left → right). */
 function rowSlots(s: PodSizing, rowIndex: number, extras: { spineRacks: number; crahs: number; crahItem?: CatalogItem; crahMode: 'none' | 'row-end' | 'row-center' }): Slot[] {
@@ -1179,7 +1199,15 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
       const shared=inlineServices[p*s.rowsPerPod+ri]??[];
       const insertion=slots.findIndex(slot=>slot.kind==='crah');
       slots.splice(insertion<0?slots.length:insertion,0,...shared.map(pr=>({kind:'svc' as const,w:pr.item.dims.w,item:pr.item,prefix:`SHARED-${pr.prefix}`})));
-      let x = px;
+      // In a two-bank hall, keep the central cross aisle straight when one row
+      // has fewer network or service racks. Preserve the template's internal
+      // spacing and the clearance offsets of staggered CDU installations.
+      const alignToAisle = C === 2 && !s.cduStagger;
+      const usedSlots = alignToAisle ? trimCrossAisleSlots(slots, col === 0) : slots;
+      const rowStart = alignToAisle && col === 0
+        ? px + Math.max(0, rowLengthEff - usedSlots.reduce((width, slot) => width + slot.w, 0))
+        : px;
+      let x = rowStart;
       let gpuNo = 0;
       let cduNo = 0;
       let netNo = 0;
@@ -1187,7 +1215,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
       let crahNo = 0;
       let accNo = 0;
       const memberIds: string[] = [];
-      for (const sl of slots) {
+      for (const sl of usedSlots) {
         const cx = x + sl.w / 2;
         if (sl.item) {
           let e: EquipmentInstance | undefined;
@@ -1208,7 +1236,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
         }
         x += sl.w;
       }
-      rows.push({ id: rowId, hallId: hall.id, podId, kind: 'compute', axis: 'x', a0: round6(px), a1: round6(x), center: round6(rd.y), frontSign: rd.rot === 0 ? 1 : -1, memberIds });
+      rows.push({ id: rowId, hallId: hall.id, podId, kind: 'compute', axis: 'x', a0: round6(rowStart), a1: round6(x), center: round6(rd.y), frontSign: rd.rot === 0 ? 1 : -1, memberIds });
     });
     const podRect: Rect = { x: px, y: py, w: rowLengthEff, d: s.podDepth };
     podRects.push(podRect);

@@ -35,6 +35,7 @@ const layout: Record<string, string> = {
   'layout.field.podCapOff': '제한 없음 (상면·예산이 정함)',
   'layout.field.racksPerRow': '열당 랙 수',
   'layout.field.racksPerRowHint': '템플릿 상한 {n}',
+  'layout.field.transportAisle': '팟 열 사이 통로',
   'layout.field.innerAisle': '내부 통로 (HAC)',
   'layout.field.outerAisle': '외부 통로 (냉기)',
   'layout.field.containment': '컨테인먼트',

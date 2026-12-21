@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockingKeepouts, cableLengthM, buildContext, clipPolyline, createNvidiaReferenceProject, detectRowGroups, generateBusways, generateTrays, polylineInside, type Rect, type Vec3 } from '../src/index.ts';
+import { applyHallLayout, autoSizeBaseOptions, blockingKeepouts, cableLengthM, buildContext, clipPolyline, createGpuExampleProject, createNvidiaReferenceProject, detectRowGroups, findCatalogItem, footprintRect, generateBusways, generateHallLayout, generateTrays, layoutOptionsFromProject, polylineInside, type Rect, type Vec3 } from '../src/index.ts';
 
 /** Row groups, tray / busway builders and the polyline clipper (PROPOSAL-v2 §1.3, stream S1). */
 
@@ -31,6 +31,48 @@ describe('clipPolyline', () => {
       { id: 's', kind: 'shaft', rect: { x: 3, y: 3, w: 1, d: 1 } },
     ]);
     expect(b.length).toBe(2);
+  });
+});
+
+describe('repeatable aisle dimensions', () => {
+  it.each([2, 4, 8, 16])('keeps MI355X cross aisles aligned across %i SUs', (pods) => {
+    const project = createGpuExampleProject('mi355x', 512);
+    const hall = project.halls[0];
+    const base = layoutOptionsFromProject(project, hall);
+    const opts = autoSizeBaseOptions(project, hall, {
+      templateId: base.templateId!,
+      template: {
+        ...base.template, containment: 'hot-aisle', innerAisleM: 1.5, outerAisleM: 1.55,
+        ...(pods === 4 ? { cdusPerPod: 1, cdusExact: true } : {}),
+      },
+      pods, transportAisleM: 1.6, marginM: 1, podsPerWave: 2,
+      autoSize: true, grid: { auto: false, columns: 2, orientation: 'x' },
+      crahCatalogId: base.crahCatalogId, crahStrategy: 'perimeter', crahWalls: 'auto',
+      servicesZone: 'row-ends', services: { spineRacks: 'auto', cpuRacks: 0, mgmtRacks: 0, storageRacks: 0 },
+    });
+    const layout = generateHallLayout({ ...opts, columns: 2, orientation: 'x', crahs: 0, probe: true });
+    const byRow = new Map<number, Rect[][]>();
+    for (const row of layout.rows.filter(row => row.kind === 'compute')) {
+      const cabinets = layout.equipment.filter(item => item.rowId === row.id)
+        .map(item => footprintRect(findCatalogItem(item.catalogId)!.dims, item.position, item.rotationDeg));
+      const banks = byRow.get(row.center) ?? [];
+      banks.push(cabinets);
+      byRow.set(row.center, banks);
+    }
+    expect(byRow.size).toBe(pods);
+    for (const [left, right] of byRow.values()) {
+      expect(Math.min(...right.map(r => r.x)) - Math.max(...left.map(r => r.x + r.w))).toBeCloseTo(1.6, 5);
+    }
+    const rows = [...byRow.entries()].sort(([y1], [y2]) => y1 - y2);
+    for (let i = 1; i < rows.length; i++) {
+      const near = rows[i - 1][1].flat();
+      const far = rows[i][1].flat();
+      expect(Math.min(...far.map(r => r.y)) - Math.max(...near.map(r => r.y + r.d))).toBeCloseTo(i % 2 ? 1.5 : 1.55, 5);
+    }
+    applyHallLayout(project, hall.id, layout, opts);
+    const reopened = layoutOptionsFromProject(project, hall);
+    expect(reopened.corridors).toMatchObject({ hotAisleM: 1.5, coldAisleM: 1.55, transportM: 1.6 });
+    expect(reopened.template).toMatchObject({ innerAisleM: 1.5, outerAisleM: 1.55 });
   });
 });
 

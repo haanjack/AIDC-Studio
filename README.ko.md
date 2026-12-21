@@ -4,11 +4,11 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall-ko.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4)
+[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall-ko.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4?v=20261221)
 
-**[전체 영상 · 3분 10초](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4)**
+**[전체 영상 · 3분 13초](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4?v=20261221)**
 
-AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성합니다. 평면도에서 데이터 홀로 들어가 상부 트레이와 랙 전면 배선을 따라갑니다. 이어서 AMD Instinct MI355X GPU 512개로 추론을 실행하고 기류와 전력 수요, CDU 정지와 복구를 살펴봅니다. SU를 두 개로 늘린 1,024 GPU 설계에서는 Rail 0의 포트를 추적하고, 학습 중 케이블과 NIC가 차례로 끊겼다가 복구될 때 처리량이 어떻게 달라지는지 확인합니다.
+AMD Helios 랙 한 대에서 시작해 확장 단위(SU)를 구성하고 열통로 차폐와 상부 트레이, 랙 전면 케이블을 설치합니다. 이어서 AMD Instinct MI355X GPU 512개로 추론을 실행하고 기류와 전력 수요, CDU 정지와 복구를 살펴봅니다. SU 한 개와 두 개를 비교한 뒤 16개, GPU 8,192개까지 확장하는 모습을 보여줍니다. 다시 SU 두 개를 기준으로 Rail 0의 포트를 추적하고, 케이블과 NIC 장애가 학습 처리량에 미치는 영향을 확인합니다.
 
 ## 기능별 데모
 

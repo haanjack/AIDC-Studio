@@ -50,6 +50,7 @@ interface GenForm {
   mgmtRacks: number;
   crahCatalogId: string;
   marginM: number;
+  transportAisleM: number;
   podsPerWave: number;
   waveStart: number;
   /** fixed envelope, grow-only compatibility mode, or bidirectional right-sizing */
@@ -98,6 +99,7 @@ function initialForm(project: Project, hallId: string): GenForm {
     mgmtRacks: o.services?.mgmtRacks ?? 0,
     crahCatalogId: o.crahCatalogId,
     marginM: o.marginM,
+    transportAisleM: o.corridors?.transportM ?? CORRIDOR_DEFAULTS.transportM,
     podsPerWave: o.podsPerWave,
     // fix v2 2차 (QA): the hall's own first wave (or after the other halls' waves) — a fixed 1 merged two halls' phases into wave-01
     waveStart: defaultWaveStart(project, hall.id),
@@ -136,6 +138,7 @@ function requestOf(f: GenForm): AutoSizeRequest {
     services: f.services ? { spineRacks: 'auto', storageRacks: f.storageRacks, cpuRacks: f.cpuRacks, mgmtRacks: f.mgmtRacks } : undefined,
     crahCatalogId: f.crahCatalogId,
     marginM: f.marginM,
+    transportAisleM: f.transportAisleM,
     podsPerWave: f.podsPerWave,
     waveStart: f.waveStart,
     autoSize: f.hallSizing !== 'fixed',
@@ -578,7 +581,7 @@ export function LayoutPanel() {
     worker.current?.terminate();
     worker.current = null;
     const id = ++jobId.current;
-    const policy: LayoutPolicy = { reserveServicePositions: form.reserveServicePositions, templateId: form.templateId, orientation: form.orientation, corridors: hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
+    const policy: LayoutPolicy = { reserveServicePositions: form.reserveServicePositions, templateId: form.templateId, orientation: form.orientation, corridors: { ...(hall.layoutPolicy?.corridors ?? CORRIDOR_DEFAULTS), transportM: form.transportAisleM }, crahStrategy: form.crahStrategy, crahWalls: form.autoWalls ? undefined : form.crahWalls, objective: form.objective, servicesZone: zoneOf(project, form) };
     const opts: Omit<FitOptions, 'onProgress'> = {
       policy,
       top: 3,
@@ -589,6 +592,11 @@ export function LayoutPanel() {
       services: form.services ? { spineRacks: 'auto', storageRacks: form.storageRacks, cpuRacks: form.cpuRacks, mgmtRacks: form.mgmtRacks } : undefined,
       crahCatalogId: form.crahCatalogId,
       crahRedundancy: project.cooling.crahRedundancy,
+      selectedTemplateAisles: {
+        containment: form.template.containment,
+        innerAisleM: form.template.innerAisleM,
+        outerAisleM: form.template.outerAisleM,
+      },
       marginM: form.marginM,
       podsPerWave: form.podsPerWave,
       maxPods: form.limitPods ? form.pods : undefined,
@@ -815,6 +823,7 @@ export function LayoutPanel() {
                 <summary>{t('layout.review.aislesAndRows')}</summary>
               <NumberField label={t('layout.field.innerAisle')} unit="m" step={0.01} value={form.template.innerAisleM} onChange={(v) => setT({ innerAisleM: v })} />
               <NumberField label={t('layout.field.outerAisle')} unit="m" step={0.01} value={form.template.outerAisleM} onChange={(v) => setT({ outerAisleM: v })} />
+              <NumberField label={t('layout.field.transportAisle')} unit="m" min={0.1} step={0.1} value={form.transportAisleM} onChange={v => setForm(f => ({ ...f, transportAisleM: v }))} />
               <SelectField label={<Term id="hac">{t('layout.field.containment')}</Term>} value={form.template.containment} options={(['hot-aisle', 'cold-aisle', 'none'] as const).map((v) => ({ value: v, label: t(`layout.containment.${v}`) }))} onChange={setContainment} hint={t('layout.field.containmentHint')} />
               {form.templateId === 'custom' && (
                 <>

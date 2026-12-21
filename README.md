@@ -4,11 +4,11 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4)
+[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=20261221)
 
-**[Studio tour · 3:10](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4)**
+**[Studio tour · 3:13](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=20261221)**
 
-Start with one AMD Helios rack and configure a scalable unit (SU). Move from the floor plan into the hall and follow the cables from the overhead trays to the rack fronts. A separate AMD Instinct MI355X study shows inference on 512 GPUs, airflow, power demand and a CDU outage. Expand to two SUs with 1,024 GPUs, trace a port on Rail 0 and watch training throughput change as a cable and a NIC fail and recover.
+Start with one AMD Helios rack and build a scalable unit (SU). See hot-aisle containment go in, then follow the cables from the overhead trays to the rack fronts. An AMD Instinct MI355X study shows inference on 512 GPUs, airflow, power demand and a CDU outage. Compare one SU with two, then see the hall grow to 16 SUs and 8,192 GPUs. Return to the two-SU design to trace Rail 0 and see how cable and NIC failures affect training.
 
 ## Explore by task
 

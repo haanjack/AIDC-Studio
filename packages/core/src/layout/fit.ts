@@ -6,7 +6,7 @@ import { leafPortSplit, sizeFabricFromCounts } from '../engines/radix.ts';
 import { analyzeCooling, analyzePower, analyzeProject, FABRIC_SPINE_SWITCH } from '../engines/index.ts';
 import { footprintRect, rectsOverlap, round6 } from '../model/geometry.ts';
 import type { EquipmentInstance, Hall, LayoutPolicy, Project, ProjectAnalysis, Rect, ServicesZoneRecord, SpinePlacement } from '../model/types.ts';
-import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, generateHallLayout, keepoutBlockRect, networkRacksFor, planCentralRacks, podSizing, type FabricOptions, type HallLayout, type HallLayoutOptions, type PodTemplate, type ServicesRow, type Wall } from './generate.ts';
+import { CORRIDOR_DEFAULTS, REF_POD_TEMPLATE, generateHallLayout, keepoutBlockRect, layoutCorridors, networkRacksFor, planCentralRacks, podSizing, type FabricOptions, type HallLayout, type HallLayoutOptions, type PodTemplate, type ServicesRow, type Wall } from './generate.ts';
 import { servicesZoneMode } from './zones.ts';
 import { compatibleAccelerators, DEFAULT_TEMPLATE_ID, findLayoutTemplate, fitPlatformsFor, LAYOUT_TEMPLATES, resolveLayoutTemplate } from './templates/index.ts';
 
@@ -84,6 +84,8 @@ export interface FitOptions {
   crahStrategies?: LayoutPolicy['crahStrategy'][];
   /** overrides applied on top of the template pod (GPU rack, switch, oversubscription, CDU, …) */
   template?: Partial<PodTemplate>;
+  /** Aisle edits for the chosen template when comparing multiple templates. */
+  selectedTemplateAisles?: Pick<PodTemplate, 'containment' | 'innerAisleM' | 'outerAisleM'>;
   services?: ServicesRow;
   crahCatalogId?: string;
   crahRedundancy?: string;
@@ -187,13 +189,19 @@ function layoutOptionsBase(project: Project, hall: Hall, overrides: Partial<Hall
   const cont = project.containments.find((c) => c.hallId === hall.id);
   const facilityContainment=hall.facility?.containment;
   const singleRowContainment=facilityContainment==='hot-aisle'||facilityContainment==='cold-aisle'||facilityContainment==='none'?facilityContainment:base.containment;
+  const containment = policy?.containment ?? cont?.kind ?? (observedRowsPerPod===1&&base.containment!=='none'?singleRowContainment:byRow.size?'none':base.containment);
+  const coldInside = containment === 'cold-aisle';
   const template: PodTemplate = {
     ...base,
     ...(sameTemplate && (observedRowsPerPod === 1 || observedRowsPerPod === 2) ? { rowsPerPod: observedRowsPerPod } : {}),
     gpuRackCatalogId: gpu?.catalogId ?? base.gpuRackCatalogId,
     racksPerRow,
     ...(shortSecondRow?{shortSecondRow}:{}),
-    containment: policy?.containment ?? cont?.kind ?? (observedRowsPerPod===1&&base.containment!=='none'?singleRowContainment:byRow.size?'none':base.containment),
+    containment,
+    ...(sameTemplate && policy?.containment !== undefined && policy.corridors ? {
+      innerAisleM: coldInside ? policy.corridors.coldAisleM : policy.corridors.hotAisleM,
+      outerAisleM: coldInside ? policy.corridors.hotAisleM : policy.corridors.coldAisleM,
+    } : {}),
     cduCatalogId: findCatalogItem(project.cooling.cduCatalogId) ? project.cooling.cduCatalogId : base.cduCatalogId,
     cduRedundancy: project.cooling.cduRedundancy,
     scaleOutSwitchCatalogId: findCatalogItem(project.network.scaleOut.switchCatalogId) ? project.network.scaleOut.switchCatalogId : base.scaleOutSwitchCatalogId,
@@ -340,7 +348,7 @@ export function policyFromLayout(opts: HallLayoutOptions, layout: HallLayout): L
     containment: opts.template.containment,
     orientation: opts.orientation ?? 'x',
     grid: { columns: layout.grid.columns, rows: layout.grid.rows },
-    corridors: opts.corridors ?? CORRIDOR_DEFAULTS,
+    corridors: layoutCorridors(opts.template, opts.corridors),
     crahStrategy: opts.crahStrategy ?? 'perimeter',
     crahWalls: layout.crah.walls,
     objective: 'max-gpus',
@@ -763,6 +771,7 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       scaleOutSwitchCatalogId: base.template.scaleOutSwitchCatalogId,
       oversubscription: base.template.oversubscription,
       ...(opts.template ?? {}),
+      ...(combo.templateId === policy.templateId ? opts.selectedTemplateAisles : undefined),
       gpuRackCatalogId: combo.platform,
       // the form's accelerator slots belong to the policy template; other templates use their own defaults (registered only)
       accelerators: compatibleAccelerators(tpl.id, combo.platform, combo.templateId === policy.templateId ? opts.template?.accelerators ?? tpl.pod.accelerators : tpl.pod.accelerators, ctx),
@@ -817,7 +826,7 @@ export function fitToSpace(project: Project, hall: Hall, opts: FitOptions): FitC
       const cableM = (a?.network.cablesByType ?? []).reduce((s, c) => s + c.totalLengthM, 0);
       const cand: FitCandidate = {
         id: `${tpl.id}|${combo.orientation}|${columns}x${layout.grid.rows}|${combo.spine}|${combo.strategy}|${combo.platform}`,
-        policy: { containment:template.containment, servicesZone:policy.servicesZone, reserveServicePositions: policy.reserveServicePositions, templateId: tpl.id, orientation: combo.orientation, grid: { columns, rows: layout.grid.rows }, corridors, crahStrategy: combo.strategy, crahWalls: layout.crah.walls, objective: policy.objective, separateNetworkRoom: combo.spine === 'separate-room' },
+        policy: { containment:template.containment, servicesZone:policy.servicesZone, reserveServicePositions: policy.reserveServicePositions, templateId: tpl.id, orientation: combo.orientation, grid: { columns, rows: layout.grid.rows }, corridors: layoutCorridors(template, corridors), crahStrategy: combo.strategy, crahWalls: layout.crah.walls, objective: policy.objective, separateNetworkRoom: combo.spine === 'separate-room' },
         spinePlacement: policy.servicesZone==='row-ends'?'distributed':combo.spine,
         layout,
         gpus,
