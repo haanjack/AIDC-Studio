@@ -37,3 +37,26 @@ it('replays solved samples, pauses for inspection, and exposes training and chec
   fireEvent.click(play);
   expect(cursor()).toBe('0');
 });
+
+it('advances P/D generation and the power trace with the same replay cursor', () => {
+  vi.useFakeTimers();
+  useApp.setState({ uiLocale: 'en' });
+  const trace = Array.from({ length: 12 }, (_, t) => ({ t, powerKW: 40 + t, utilization: 0.7 }));
+  const ui = render(<WorkloadPlayback trace={trace} pdProduction={{
+    offeredRequestsPerSec: 10, uncachedInputTokens: 20, outputTokens: 10,
+    prefillRequestsPerSec: 9, networkRequestsPerSec: 5, decodeRequestsPerSec: 7,
+    prefillSeconds: 1, transferSeconds: 1, decodeTokenSeconds: 0.1,
+  }} />);
+  const pd = ui.container.querySelector('[data-pd-production]')!;
+  expect(pd.textContent).toContain('Generated output 0 tok/s');
+  expect(pd.textContent).toContain('Network capacity');
+  fireEvent.click(ui.getByRole('button', { name: 'Play' }));
+  act(() => vi.advanceTimersByTime(200));
+  const cursors = [...ui.container.querySelectorAll('[data-chart-cursor]')].map(el => el.getAttribute('data-chart-cursor'));
+  expect(cursors).toEqual(['6', '6']);
+  expect(pd.textContent).toContain('Generated output 50 tok/s');
+  expect(pd.textContent).toContain('Uncached input processed 180 tok/s');
+  fireEvent.change(ui.getByRole('slider'), { target: { value: '1' } });
+  expect(pd.textContent).toContain('Generated output 0 tok/s');
+  expect(ui.getByRole('button', { name: 'Play' })).toBeTruthy();
+});

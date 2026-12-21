@@ -1230,7 +1230,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
             </>}
           </div>
           {wa.powerTrace.length > 1 && !analysisPending && <WorkloadPlayback
-            key={`${wl.id}/${analysis?.generatedAt}`} trace={wa.powerTrace} designKW={analysis?.power.itDesignKW} />}
+            key={`${wl.id}/${analysis?.generatedAt}`} trace={wa.powerTrace} designKW={analysis?.power.itDesignKW} pdProduction={wa.pdProduction} />}
           {wa.inferenceXEvidence && <p className="hint" role="status">{t(`workload.sim.evidence.${wa.inferenceXEvidence}`)}</p>}
           {wa.inferenceXRegression && <p className="hint">{t('workload.sim.regressionRange', { low: fmt2(wa.inferenceXRegression.lowerRequestsPerSec), high: fmt2(wa.inferenceXRegression.upperRequestsPerSec) })}</p>}
           {wa.inferenceXBasis && <p className="workload-run-basis" data-workload-inferencex>

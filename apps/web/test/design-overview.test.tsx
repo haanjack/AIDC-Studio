@@ -105,6 +105,18 @@ it('returns to results when the workload simulation is already open on another t
   expect(useWorkloadNav.getState().requestedSection).toBeNull();
 });
 
+it('shows token production on the workload results page for P/D inference', () => {
+  const project = createGpuExampleProject('mi355x', 128);
+  const workload = project.workloads[0];
+  workload.inference!.disaggregated = true;
+  loadProject(project);
+  useApp.setState({ uiLocale: 'ko' });
+  openWorkloadResults(project.id, workload.id);
+  const view = render(<WorkloadPanel mode="simulation" />);
+  expect(view.getByRole('region', { name: 'P/D 토큰 생산량' })).toBeTruthy();
+  expect(view.container.querySelector('[data-pd-production]')?.textContent).toContain('누적 출력 토큰');
+});
+
 it('shows analysis progress and retries a failed analysis without reporting a pass', () => {
   const project = createEmptyProject();
   const retry = vi.fn();

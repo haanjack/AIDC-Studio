@@ -2256,6 +2256,8 @@ export interface WorkloadAnalysis {
   computedTokensPerSec?: number;
   /** Output-token capacity at the allocated-cluster request limit. */
   outputCapacityTokensPerSec?: number;
+  /** Inputs for replaying a P/D request stream at the analyzed operating point. */
+  pdProduction?: import('../workload/pdProduction.ts').PdProductionModel;
   ttftMs?: number;
   tpotMs?: number;
   gpusRequired?: number;

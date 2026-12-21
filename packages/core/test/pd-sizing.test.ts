@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeControlledPdComparison, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
-  findModelPreset, pdSizingPatch, workloadPatchChanges, type InferenceXBaseline,
+  findModelPreset, pdProductionLimit, pdSizingPatch, simulatePdProduction, workloadPatchChanges, type InferenceXBaseline, type PdProductionModel,
 } from '../src/index.ts';
 import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
 
@@ -12,6 +12,53 @@ function servingExample(gpus = 512) {
   Object.assign(inference, { disaggregated: true, requestsPerSec: 64, inputTokens: 3072, outputTokens: 1024 });
   return { project, workload, inference };
 }
+
+describe('P/D token production replay', () => {
+  const model: PdProductionModel = {
+    offeredRequestsPerSec: 12, uncachedInputTokens: 80, outputTokens: 20,
+    prefillRequestsPerSec: 11, networkRequestsPerSec: 8, decodeRequestsPerSec: 6,
+    prefillSeconds: 1, transferSeconds: 1, decodeTokenSeconds: 0.1,
+  };
+
+  it('starts empty, preserves stage delays, and accounts for generated tokens and queues', () => {
+    const trace = simulatePdProduction(model, 11);
+    expect(trace.slice(0, 3).every(p => p.outputTokensPerSec === 0)).toBe(true);
+    expect(trace[1].prefillTokensPerSec).toBe(0);
+    expect(trace[3].outputTokensPerSec).toBeGreaterThan(0);
+    expect(trace[3].outputTokensPerSec).toBeLessThan(120);
+    expect(trace[10].outputTokensPerSec).toBeCloseTo(120);
+    expect(trace[10].prefillTokensPerSec).toBeCloseTo(880);
+    expect(trace[10].waitingPrefill).toBeCloseTo(10);
+    expect(trace[10].waitingTransfer).toBeCloseTo(27);
+    expect(trace[10].waitingDecode).toBeCloseTo(16);
+    expect(trace[10].cumulativeOutputTokens).toBeCloseTo(trace.reduce((total, p) => total + p.outputTokensPerSec, 0));
+    expect(pdProductionLimit(model)).toBe('decode');
+  });
+
+  it('limits generation at the fabric and counts no prefill tokens for a cached prompt', () => {
+    const cached = { ...model, uncachedInputTokens: 0, prefillSeconds: 0, prefillRequestsPerSec: undefined, networkRequestsPerSec: 2 };
+    const sample = simulatePdProduction(cached, 20).at(-1)!;
+    expect(sample.outputTokensPerSec).toBeCloseTo(40);
+    expect(sample.prefillTokensPerSec).toBe(0);
+    expect(sample.waitingTransfer).toBeGreaterThan(0);
+    expect(sample.waitingDecode).toBe(0);
+    expect(pdProductionLimit(cached)).toBe('network');
+  });
+
+  it('reuses the MI355X workload estimate and only exposes replay for a valid split', () => {
+    const { project, workload, inference } = servingExample();
+    inference.cachedPrefixTokens = 1536;
+    const result = analyzeWorkload(project, workload);
+    expect(result.pdProduction).toMatchObject({ offeredRequestsPerSec: 64, uncachedInputTokens: 1536, outputTokens: 1024 });
+    const replay = simulatePdProduction(result.pdProduction!, result.powerTrace.length);
+    expect(replay.at(-1)!.outputTokensPerSec).toBeCloseTo(result.outputTokensPerSec!, 4);
+    inference.disaggregated = false;
+    expect(analyzeWorkload(project, workload).pdProduction).toBeUndefined();
+    inference.disaggregated = true;
+    workload.gpuShare = 0;
+    expect(analyzeWorkload(project, workload).pdProduction).toBeUndefined();
+  });
+});
 
 describe('Prefill and decode sizing', () => {
   it('holds the GPU pool and active request population constant across P/D splits', () => {

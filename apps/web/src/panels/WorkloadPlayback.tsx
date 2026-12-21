@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { WorkloadAnalysis } from '@aidc/core';
+import { pdProductionLimit, simulatePdProduction, type PdProductionModel, type WorkloadAnalysis } from '@aidc/core';
 import { fmt2, fmtPct, fmtPower } from '../app/format.ts';
 import { useI18n } from '../i18n/index.ts';
 import { LineChart } from '../ui/charts.tsx';
@@ -7,8 +7,38 @@ import './workloadPlayback.css';
 
 const elapsed = (s:number) => [Math.floor(s/60), Math.floor(s%60)].map(v=>String(v).padStart(2,'0')).join(':');
 
+function PdProductionPlayback({ model, sampleCount, index, seek }: {
+  model: PdProductionModel; sampleCount: number; index: number; seek: (time: number) => void;
+}) {
+  const { t, num } = useI18n();
+  const samples = useMemo(() => simulatePdProduction(model, sampleCount), [model, sampleCount]);
+  const demand = model.offeredRequestsPerSec * model.outputTokens;
+  const series = useMemo(() => [
+    { key: 'demand', name: t('replay.pd.demand'), color: 'var(--series-3)', points: samples.map(({ t }) => ({ x: t, y: demand })) },
+    { key: 'output', name: t('replay.pd.output'), color: 'var(--series-1)', points: samples.map(p => ({ x: p.t, y: p.outputTokensPerSec })) },
+  ], [t, samples, demand]);
+  const sample = samples[index];
+  const tokenRate = (value: number) => t('replay.pd.rate', { n: num(value) });
+  return <div className="pd-production" data-pd-production>
+    <LineChart title={t('replay.pd.title')} height={186} series={series} xFormat={elapsed} yFormat={tokenRate}
+      yMin={0} cursorX={sample.t} onSeek={seek} />
+    <div className="trace-readings pd-readings">
+      <span>{t('replay.pd.output')} <strong>{tokenRate(sample.outputTokensPerSec)}</strong></span>
+      <span>{t('replay.pd.prefill')} <strong>{tokenRate(sample.prefillTokensPerSec)}</strong></span>
+      <span>{t('replay.pd.cumulative')} <strong>{num(sample.cumulativeOutputTokens)}</strong></span>
+      <span>{t('replay.pd.limit')} <strong>{t(`replay.pd.limit.${pdProductionLimit(model)}`)}</strong></span>
+    </div>
+    <p className="hint">{t('replay.pd.queues', {
+      prefill: num(sample.waitingPrefill, 1), network: num(sample.waitingTransfer, 1), decode: num(sample.waitingDecode, 1),
+    })}</p>
+    <p className="hint">{t('replay.pd.basis')}{model.networkRequestsPerSec === undefined && <> {t('replay.pd.noNetworkEstimate')}</>}</p>
+  </div>;
+}
+
 /** Replay the model's one-second samples, including power smoothing and ramp limits. */
-export function WorkloadPlayback({ trace, designKW }: { trace: WorkloadAnalysis['powerTrace']; designKW?: number }) {
+export function WorkloadPlayback({ trace, designKW, pdProduction }: {
+  trace: WorkloadAnalysis['powerTrace']; designKW?: number; pdProduction?: PdProductionModel;
+}) {
   const {t,locale}=useI18n();
   const [index,setIndex]=useState(0);
   const [rate,setRate]=useState(30);
@@ -39,14 +69,15 @@ export function WorkloadPlayback({ trace, designKW }: { trace: WorkloadAnalysis[
   const designVisible=designKW!=null&&designKW>lo&&designKW<hi;
   const power=zoom&&spread<20?(kw:number)=>fmt2(kw)+' kW':fmtPower;
   const share=sample.trainingComputeFraction;
-  return <section className="workload-playback" data-trace data-ro-allow aria-label={t('replay.trace')}>
-    <LineChart title={t('replay.trace')} height={182} area={!zoom} series={series} xFormat={elapsed} yFormat={power}
+  const powerChart = <LineChart title={t('replay.trace')} height={182} area={!zoom} series={series} xFormat={elapsed} yFormat={power}
       actions={canZoom&&<button type="button" className="btn ghost sm" aria-pressed={zoom}
         onClick={()=>setFullScale(!fullScale)}>{t(zoom?'replay.full':'replay.zoom')}</button>}
       yMin={lo} yMax={hi}
       xRefLines={checkpoint>=0?[{x:trace[checkpoint].t,label:t('replay.checkpoint')}]:undefined}
       cursorX={sample.t} onSeek={time=>seek(trace.findIndex(p=>p.t===time))}
-      refLines={designVisible?[{y:designKW,label:t('workload.res.itDesign',{p:fmtPower(designKW)})}]:undefined}/>
+      refLines={designVisible?[{y:designKW,label:t('workload.res.itDesign',{p:fmtPower(designKW)})}]:undefined}/>;
+  return <section className="workload-playback" data-trace data-ro-allow aria-label={t(pdProduction ? 'replay.pd.title' : 'replay.trace')}>
+    {pdProduction ? <PdProductionPlayback model={pdProduction} sampleCount={trace.length} index={Math.min(index,last)} seek={seek} /> : powerChart}
     <div className="trace-controls">
       <button className="btn sm" type="button" onClick={play} data-trace-play>{t(playing?'replay.pause':index===last?'replay.again':'replay.play')}</button>
       <span className="trace-time">{elapsed(sample.t)} / {elapsed(trace[last].t)}</span>
@@ -58,6 +89,7 @@ export function WorkloadPlayback({ trace, designKW }: { trace: WorkloadAnalysis[
       <button className="btn sm" type="button" onClick={()=>seek(peak)}>{t('replay.peak')} · {elapsed(trace[peak].t)}</button>
       {checkpoint>=0&&<button className="btn sm" type="button" onClick={()=>seek(checkpoint)}>{t('replay.checkpoint')} · {elapsed(trace[checkpoint].t)}</button>}
     </div>
+    {pdProduction && powerChart}
     <div className="trace-readings">
       <span>{t('workload.res.itPower')} <strong>{power(sample.powerKW)}</strong></span>
       <span>{t('replay.util')} <strong>{fmtPct(sample.utilization,1)}</strong>

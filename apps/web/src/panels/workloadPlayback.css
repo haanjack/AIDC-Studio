@@ -25,3 +25,5 @@
 .trace-meter i { display: block; height: 100%; background: var(--series-3); }
 .trace-meter.phase { background: var(--series-4); }
 .trace-meter.phase i { background: var(--series-1); }
+.pd-production .pd-readings { margin-top: 10px; }
+.pd-production .hint { margin-block: 8px 0; }
