@@ -93,7 +93,7 @@ function checkHardware({world,traces,catalog,analysis,rack,item}:Omit<ReturnType
  const map=rackSlotMap(item,load?.switches,id=>catalog.items.get(id),{ruCapacity:load?.ruCapacity});
  const model=withCatalog(catalog,()=>rackDetailModel(item,map,id=>catalog.items.get(id),true));
  const parts=model.parts.map(p=>({name:p.geometry.userData.component??'',geometry:p.geometry}))
-  .filter(p=>/^(outer-uprights|top-|side-skin|roof|frame|shell|manager|interior-light|body-|server-mount-|mounting-|blanking-)/.test(p.name));
+  .filter(p=>item.asset?.parametricDetail==='helios-rack'||/^(outer-uprights|top-|side-skin|roof|frame|shell|manager|interior-light|body-|server-mount-|mounting-|blanking-)/.test(p.name));
  try{
   const toLocal=world.clone().invert();
   const audit=auditMountingClearance(parts,traces.map(t=>({...t,toLocal})));

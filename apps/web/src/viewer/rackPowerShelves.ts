@@ -14,11 +14,13 @@ export function rackPowerShelf(device: RackDevice, style: 'helios' | 'gb' | 'rub
   const width = widthM * (helios ? .57 : .80);
   const height = heightM - .007;
   if (height <= .01 || width <= .08) return false;
-  const front = -frontM;
-  const rear = front + depthM;
+  // The management patch crosses above the upper PSU releases. Recess the
+  // module face while keeping the outlet at the installed rear plane.
+  const rear = depthM - frontM;
+  const front = -frontM + (helios ? .035 : 0);
   const chamber = helios ? '#738089' : '#22292d';
-  box('power-shelf-chassis', chamber, width, height, depthM, 0, centerM, front + depthM / 2, .43);
-  box('power-shelf-front', helios ? '#8c979b' : '#151b20', widthM, height, .012, 0, centerM, front - .005, .32);
+  box('power-shelf-chassis', chamber, width, height, rear - front, 0, centerM, (front + rear) / 2, .43);
+  box('power-shelf-front', helios ? '#8c979b' : '#151b20', helios ? width : widthM, height, .012, 0, centerM, front - .005, .32);
   const columns = helios ? 3 : rubin ? 2 : 6;
   const rows = helios ? Math.min(2, slot.units) : rubin ? 3 : 1;
   const cellW = width / columns;
@@ -84,18 +86,30 @@ export function heliosPowerBankSurround(devices: readonly RackDevice[], rackWidt
     const edge = (rackWidth - .105) / 2, cut = Math.max(...bank.map(shelf => shelf.widthM)) * .57 / 2;
     const flank = edge - cut;
     if (h <= .02 || flank <= .02) continue;
-    const z = -Math.max(...bank.map(shelf => shelf.frontM)) - .013;
+    const z = -Math.max(...bank.map(shelf => shelf.frontM)) + .035;
     const outletFace = Math.max(...bank.map(shelf => shelf.depthM - shelf.frontM)) + HELIOS_OUTLET_FACE_OFFSET_M;
+    // Leave the front risers and their roof transition open beside the
+    // upper power shelves. The rear outlet covers still span the full flank.
+    const frontFlank = Math.min(flank, rackWidth / 2 - .235 - cut);
     const panelDepth = .012, trimDepth = .009, trimWidth = .008;
     const trimX = cut + .003 - trimWidth / 2;
     for (const side of [-1, 1]) {
       const x = side * (cut + flank / 2);
-      box('helios-power-bank-cover', '#858c8d', flank-.003, h, .014, x, y, z, .45);
+      if (frontFlank > .02) {
+        const frontX = side * (cut + frontFlank / 2);
+        box('helios-power-bank-cover', '#858c8d', frontFlank-.003, h, .014, frontX, y, z, .45);
+        // Recess the outer panel behind the vertical bundle instead of
+        // closing the cable channel with a full-width front plate.
+        const channel = flank - frontFlank;
+        if (channel > .01) {
+          box('helios-power-bank-cover', '#343c43', channel-.003, h, .014, side*(edge-channel/2), y, -.055, .3);
+        }
+        for (const dy of [-h*.25, h*.25]) {
+          box('helios-power-pressed-panel', '#939a99', frontFlank*.72, h*.39, .003, frontX, y+dy, z-.008, .38);
+        }
+      }
       box('helios-rear-power-cover', '#28323a', flank-.006, h, panelDepth, x, y, outletFace - panelDepth / 2, .36);
       box('helios-rear-power-cover-edge', '#68777d', trimWidth, h, trimDepth, side * trimX, y, outletFace - trimDepth / 2, .55);
-      for (const dy of [-h*.25, h*.25]) {
-        box('helios-power-pressed-panel', '#939a99', flank*.72, h*.39, .003, x, y+dy, z-.008, .38);
-      }
     }
     // Keep the rear support behind the modules, outside their access faces.
     box('helios-power-bank-support', '#57636b', .025, h, .020, 0, y, outletFace, .47);

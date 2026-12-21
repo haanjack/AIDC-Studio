@@ -185,7 +185,8 @@ export function rackDetailModel(item:CatalogItem,map:RackSlotMap,lookup:(id:stri
   }
  }
  const heliosSwitchCarrier = (faceWidth: number, height: number, center: number, front: number) => {
-  const sideWidth = (w - .09 - faceWidth) / 2;
+  // Keep the mounting shelf inboard of both cable passages.
+  const sideWidth = (w - .24 - faceWidth) / 2;
   if (sideWidth <= .01) return;
   for (const side of [-1, 1]) {
    const x = side * (faceWidth + sideWidth) / 2;
