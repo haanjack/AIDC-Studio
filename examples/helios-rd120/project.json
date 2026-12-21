@@ -12442,23 +12442,34 @@
   "workloads": [
     {
       "id": "wl-reference-inference",
-      "name": "Llama 3.1 70B inference",
-      "presetId": "llama3.1-70b",
+      "name": "DeepSeek-R1",
       "kind": "llm-inference",
       "gpuShare": 1,
+      "presetId": "deepseek-r1",
       "durationDays": 30,
       "model": {
-        "name": "Llama 3.1 70B",
-        "paramsB": 70,
-        "activeParamsB": 70,
-        "layers": 80,
-        "hiddenSize": 8192,
-        "numHeads": 64,
-        "kvHeads": 8,
-        "vocab": 128256,
-        "headDim": 128,
-        "ffnHidden": 28672,
-        "seqLen": 4096
+        "name": "DeepSeek-R1",
+        "paramsB": 671,
+        "activeParamsB": 37,
+        "layers": 61,
+        "hiddenSize": 7168,
+        "numHeads": 128,
+        "kvHeads": 128,
+        "vocab": 129280,
+        "ffnHidden": 18432,
+        "moe": {
+          "experts": 256,
+          "topK": 8,
+          "shared": 1,
+          "denseLayers": 3,
+          "expertFfn": 2048,
+          "nodeLimit": 4
+        },
+        "mla": {
+          "dLatent": 512,
+          "dRope": 64
+        },
+        "seqLen": 65536
       },
       "inference": {
         "requestsPerSec": 1,
@@ -12466,13 +12477,13 @@
         "outputTokens": 256,
         "ttftSloMs": 2000,
         "tpotSloMs": 50,
-        "weightPrecision": "bf16",
-        "kvPrecision": "fp16",
+        "weightPrecision": "fp8",
+        "kvPrecision": "fp8",
         "disaggregated": false,
         "parallelism": {
           "tp": 8,
           "pp": 1,
-          "ep": 1,
+          "ep": 8,
           "cp": 1,
           "expertMapping": "shared"
         }

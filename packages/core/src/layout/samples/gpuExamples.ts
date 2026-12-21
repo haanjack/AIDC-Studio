@@ -7,6 +7,7 @@ import { NVL72_ENTERPRISE_WIRING } from '../../model/referenceWiring.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
 import { defaultInferenceWorkload } from '../../workload/defaults.ts';
+import { inferenceMemoryEstimate } from '../../workload/inference.ts';
 import { autoSizeHall } from '../autosize.ts';
 import { findLayoutTemplate } from '../templates/index.ts';
 import { MI355X_DLC_DEFAULT_RACK } from './platforms.ts';
@@ -239,7 +240,13 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const storageRequirements={...DEFAULT_STORAGE_REQUIREMENTS,datasetTB:100,replicas:2,concurrentJobs:Math.ceil(gpuCount/576),readGBpsPerJob:4};
   const storageFabric=(rack.compute?.storagePorts??0)>0?'storage':'frontend';
   const storageRacks=sizeStorage(storageRequirements,undefined,storageFabric)!.racks;
-  project.workloads = [defaultInferenceWorkload('wl-reference-inference')];
+  const workload = defaultInferenceWorkload('wl-reference-inference');
+  const parallelism = workload.inference!.parallelism!;
+  const memory = rack.compute && inferenceMemoryEstimate(
+    workload, 'aggregated', parallelism, rack.compute.gpuMemoryGB, rack.compute.scaleUp.domainSize,
+  );
+  if (memory?.minimumTp && !memory.fits) parallelism.tp = memory.minimumTp;
+  project.workloads = [workload];
   const template = findLayoutTemplate(example.templateId)!;
   const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;
   const singleNetworkPod=!!podRacks&&sizing.racks===podRacks&&podRacks>1;

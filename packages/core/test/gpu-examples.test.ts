@@ -19,8 +19,9 @@ describe('GPU reference examples', () => {
       expect(project.notes[0].body).toContain('https://');
       expect(project.workloads).toHaveLength(1);
       const workload = project.workloads[0];
-      expect(workload).toMatchObject({ presetId: 'kimi-k3.1-pro', kind: 'llm-inference' });
+      expect(workload).toMatchObject({ presetId: 'deepseek-r1', kind: 'llm-inference' });
       expect(workload.model!.seqLen).toBeGreaterThanOrEqual(workload.inference!.inputTokens + workload.inference!.outputTokens);
+      expect(analysis.workloads[0].servedRequestsPerSec).toBe(workload.inference!.requestsPerSec);
       const options = layoutOptionsFromProject(loaded, loaded.halls[0], { templateId: loaded.halls[0].layoutPolicy.templateId });
       const rackGpus = findCatalogItem(options.template.gpuRackCatalogId)!.compute!.gpus;
       expect(options.pods * podSizing(options.template).racks * rackGpus).toBe(count);

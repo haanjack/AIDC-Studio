@@ -2,7 +2,7 @@ import type { WorkloadBlueprint } from '../model/types.ts';
 import { findModelPreset, presetModelFields } from './presets.ts';
 
 export const DEFAULT_TRAINING_PRESET = 'glm-5.3';
-export const DEFAULT_INFERENCE_PRESET = 'kimi-k3.1-pro';
+export const DEFAULT_INFERENCE_PRESET = 'deepseek-r1';
 
 export function defaultTrainingWorkload(id: string, gpuShare = 1): WorkloadBlueprint {
   const model = findModelPreset(DEFAULT_TRAINING_PRESET)!;
@@ -25,7 +25,7 @@ export function defaultInferenceWorkload(id: string, gpuShare = 1): WorkloadBlue
     inference: {
       requestsPerSec: 1, inputTokens: 2048, outputTokens: 256, ttftSloMs: 2000, tpotSloMs: 50,
       weightPrecision: 'fp8', kvPrecision: 'fp8', disaggregated: false,
-      parallelism: { tp: 16, pp: 1, ep: 16, cp: 1, expertMapping: 'shared' },
+      parallelism: { tp: 8, pp: 1, ep: 8, cp: 1, expertMapping: 'shared' },
     },
   };
 }

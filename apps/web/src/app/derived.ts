@@ -186,8 +186,20 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
     make: () => defaultTrainingWorkload(uid('wl')),
   },
   {
-    key: 'inference-kimi-k3.1-pro', label: 'Kimi K3.1 Pro', presetId: DEFAULT_INFERENCE_PRESET,
+    key: `inference-${DEFAULT_INFERENCE_PRESET}`, label: 'DeepSeek-R1', presetId: DEFAULT_INFERENCE_PRESET,
     make: () => defaultInferenceWorkload(uid('wl')),
+  },
+  {
+    key: 'inference-kimi-k3.1-pro', label: 'Kimi K3.1 Pro', presetId: 'kimi-k3.1-pro',
+    make: () => ({
+      id: uid('wl'), name: 'Kimi K3.1 Pro', kind: 'llm-inference', gpuShare: 1, presetId: 'kimi-k3.1-pro', durationDays: 30,
+      model: presetModel('kimi-k3.1-pro', 65536),
+      inference: {
+        requestsPerSec: 1, inputTokens: 2048, outputTokens: 256, ttftSloMs: 2000, tpotSloMs: 50,
+        weightPrecision: 'fp8', kvPrecision: 'fp8', disaggregated: false,
+        parallelism: { tp: 16, pp: 1, ep: 16, cp: 1, expertMapping: 'shared' },
+      },
+    }),
   },
   {
     key: 'pretrain-deepseek-v3', label: 'Pre-training — DeepSeek-V3 671B (MoE)', presetId: 'deepseek-v3',
@@ -206,20 +218,6 @@ const CURATED_WORKLOAD_TEMPLATES: WorkloadTemplate[] = [
       model: presetModel('llama3.1-70b', 8192),
       training: { tokensB: 50, globalBatchTokensM: 4, precision: 'bf16', tp: 8, pp: 1, ep: 1, cp: 1, zeroStage: 3, microBatchSeqs: 1, checkpointEveryMin: 60, checkpointDurationS: 40, mtbfHoursPerGpu: 50000 },
       durationDays: 7,
-    }),
-  },
-  {
-    key: 'inference-deepseek-r1', label: 'Inference — DeepSeek-R1 671B (MoE)', presetId: 'deepseek-r1',
-    make: () => ({
-      id: uid('wl'), name: 'MoE Inference — DeepSeek-R1 671B', kind: 'llm-inference', gpuShare: 0.25, presetId: 'deepseek-r1',
-      model: presetModel('deepseek-r1', 32768),
-      inference: {
-        requestsPerSec: 300, inputTokens: 2000, outputTokens: 600, ttftSloMs: 1000, tpotSloMs: 40, disaggregated: true, weightPrecision: 'fp8', kvPrecision: 'fp8',
-        parallelism: { tp: 8, pp: 1, ep: 8, cp: 1, expertMapping: 'shared' },
-        prefillParallelism: { tp: 8, pp: 1, ep: 8, cp: 1, expertMapping: 'shared' },
-        decodeParallelism: { tp: 8, pp: 1, ep: 8, cp: 1, expertMapping: 'shared' },
-      },
-      durationDays: 30,
     }),
   },
   {
