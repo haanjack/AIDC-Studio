@@ -3,6 +3,8 @@ export interface ControlledPdPoint {
   decodeReplicas: number;
   requestsPerSec: number;
   outputTokensPerSec: number;
+  averageItPowerKW: number;
+  kWhPerMillionOutputTokens: number;
   cycleSeconds: number;
   tpotMs: number;
   queuedRequests: number;
@@ -28,6 +30,7 @@ interface ControlledPdModel {
   maxBatch: number;
   tokenSeconds: (batch: number) => number;
   fabricCapacity: (p: number, d: number) => number;
+  itPowerAtUtilization: (utilization: number) => number;
 }
 
 function bisect(maximum: number, fits: (value: number) => boolean): number {
@@ -44,7 +47,7 @@ function bisect(maximum: number, fits: (value: number) => boolean): number {
 /** Fixed population, zero think time, steady state. The stage cost model is shared with the workload simulator. */
 export function solveControlledPd(model: ControlledPdModel): ControlledPdReport {
   const { allocatedGpus, prefillGpus, decodeGpus, concurrentRequests, outputTokens, prefillSeconds,
-    transferSeconds, maxBatch, tokenSeconds, fabricCapacity } = model;
+    transferSeconds, maxBatch, tokenSeconds, fabricCapacity, itPowerAtUtilization } = model;
   const splits: { p: number; d: number }[] = [];
   for (let p = 1; p * prefillGpus + decodeGpus <= allocatedGpus; p++) {
     const d = (allocatedGpus - p * prefillGpus) / decodeGpus;
@@ -57,8 +60,9 @@ export function solveControlledPd(model: ControlledPdModel): ControlledPdReport 
     : splits;
   const stepTime = (batch: number) => tokenSeconds(Math.max(1, batch));
   const points = candidates.flatMap(({ p, d }) => {
-    const capacity = Math.min(p * 0.7 / prefillSeconds,
-      maxBatch * d / (stepTime(maxBatch) * outputTokens), fabricCapacity(p, d));
+    const prefillCapacity = p * 0.7 / prefillSeconds;
+    const decodeCapacity = maxBatch * d / (stepTime(maxBatch) * outputTokens);
+    const capacity = Math.min(prefillCapacity, decodeCapacity, fabricCapacity(p, d));
     if (!(capacity > 0 && Number.isFinite(capacity))) return [];
     const loadAt = (rps: number) => {
       // Invert decode goodput to find the mean batch occupancy needed at this request rate.
@@ -70,8 +74,14 @@ export function solveControlledPd(model: ControlledPdModel): ControlledPdReport 
       : bisect(capacity, rps => loadAt(rps).inFlight <= concurrentRequests);
     if (!(rate > 0)) return [];
     const load = loadAt(rate);
+    // Capacity-relative stage loads share the same rack power curve, weighted by GPUs in each pool.
+    const utilization = (p * prefillGpus * (rate / prefillCapacity)
+      + d * decodeGpus * (rate / decodeCapacity)) / allocatedGpus;
+    const averageItPowerKW = itPowerAtUtilization(utilization);
+    const outputTokensPerSec = rate * outputTokens;
     return [{
-      prefillReplicas: p, decodeReplicas: d, requestsPerSec: rate, outputTokensPerSec: rate * outputTokens,
+      prefillReplicas: p, decodeReplicas: d, requestsPerSec: rate, outputTokensPerSec, averageItPowerKW,
+      kWhPerMillionOutputTokens: averageItPowerKW * 1e6 / (3600 * outputTokensPerSec),
       cycleSeconds: concurrentRequests / rate, tpotMs: load.tokenSeconds * 1000,
       queuedRequests: Math.max(0, concurrentRequests - load.inFlight),
     }];

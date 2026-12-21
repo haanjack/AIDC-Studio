@@ -57,3 +57,9 @@
 @container workload (max-width: 350px) {
   .pd-sizing-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.pd-comparison-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+  gap: var(--card-space);
+}

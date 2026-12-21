@@ -27,14 +27,18 @@ describe('Prefill and decode sizing', () => {
       expect(row.prefillReplicas * report.prefillGpus + row.decodeReplicas * report.decodeGpus).toBe(96);
       expect(row.requestsPerSec * row.cycleSeconds).toBeCloseTo(128);
       expect(row.outputTokensPerSec).toBeCloseTo(row.requestsPerSec * inference.outputTokens);
+      expect(row.averageItPowerKW).toBeGreaterThan(0);
+      expect(row.kWhPerMillionOutputTokens * row.outputTokensPerSec * 3600).toBeCloseTo(row.averageItPowerKW * 1e6, 4);
       expect(row.queuedRequests).toBeGreaterThanOrEqual(0);
     }
     expect(new Set(report.points.map(row => row.outputTokensPerSec)).size).toBeGreaterThan(1);
+    expect(new Set(report.points.map(row => row.averageItPowerKW)).size).toBeGreaterThan(1);
     inference.requestsPerSec *= 10;
     expect(analyzeControlledPdComparison(project, workload, 128)).toEqual(report);
     const small = analyzeControlledPdComparison(project, workload, 1)!;
     expect(small.points.every(row => row.queuedRequests < 1e-6)).toBe(true);
     expect(small.points[0].outputTokensPerSec).toBeLessThan(report.points[0].outputTokensPerSec);
+    expect(small.points[0].averageItPowerKW).toBeLessThan(report.points[0].averageItPowerKW);
   });
 
   it('reuses the simulation at the real demand and applies the same fixed replica counts', () => {

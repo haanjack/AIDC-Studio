@@ -312,6 +312,10 @@ export function simulateControlledPd(w: WorkloadBlueprint, env: WorkloadEnv, stu
   return 'points' in result ? result : undefined;
 }
 
+function inferenceServingRackKW(power: NonNullable<CatalogItem['power']>, utilization: number): number {
+  return power.idleKW + (power.typicalKW - power.idleKW) * (0.25 + 0.75 * utilization);
+}
+
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis;
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study: ControlledPdInput): WorkloadAnalysis | ControlledPdReport;
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: ControlledPdInput): WorkloadAnalysis | ControlledPdReport {
@@ -456,10 +460,15 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   let aggregatedReplicaCapacityRps = 0;
   const cacheTransferGbps = soGbps * Math.max(1, Math.min(prefillGpus, decodeGpus));
   const kvTransfer = cacheTransferGbps > 0 ? (kvPerTokenGB * prompt.transfer * 8) / cacheTransferGbps : 0;
-  if (study) return solveControlledPd({
-    ...study, allocatedGpus: gpus, prefillGpus, decodeGpus, outputTokens: inf.outputTokens,
-    prefillSeconds: service, transferSeconds: kvTransfer, maxBatch: bStar, tokenSeconds: tpot,
-  });
+  const netShare = env.networkKW * (gpus / Math.max(1, env.projectGpus ?? env.clusterGpus));
+  if (study) {
+    const power = rack.power;
+    return solveControlledPd({
+      ...study, allocatedGpus: gpus, prefillGpus, decodeGpus, outputTokens: inf.outputTokens,
+      prefillSeconds: service, transferSeconds: kvTransfer, maxBatch: bStar, tokenSeconds: tpot,
+      itPowerAtUtilization: utilization => (gpus / c.gpus) * inferenceServingRackKW(power, utilization) + netShare,
+    });
+  }
   if (inf.disaggregated) {
     prefillInstances = Math.max(1, Math.ceil(prefillDemand / (prefillRate * 0.7)));
     decodeInstances = Math.max(1, Math.ceil(decodeDemand / decodeRate));
@@ -671,14 +680,13 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   const racks = placedPoolGpus / c.gpus;
   const idleKW = Math.max(0, gpus - placedPoolGpus) / c.gpus * np.idleKW;
   const u = clamp(Math.min(inf.requestsPerSec, maxRequestsPerSec) / Math.max(1e-9, poolCapacityRps), 0, 1);
-  const netShare = env.networkKW * (gpus / Math.max(1, env.projectGpus ?? env.clusterGpus));
   const rng = mulberry32(hash32(w.id));
   const target: number[] = [];
   const utilArr: number[] = [];
   for (let s = 0; s < WINDOW_S; s++) {
     const ut = clamp(u * (1 + 0.12 * Math.sin((2 * Math.PI * s) / 180) + 0.08 * (rng() - 0.5)), 0, 1);
     utilArr.push(ut);
-    target.push(racks * (np.idleKW + (np.typicalKW - np.idleKW) * (0.25 + 0.75 * ut)) + idleKW + netShare);
+    target.push(racks * inferenceServingRackKW(np, ut) + idleKW + netShare);
   }
   const trace = shapeTrace(target, (np.rampUpKWps ?? np.nameplateKW) * racks, racks * np.nameplateKW * 0.9 + idleKW + netShare, env.powerSmoothing === 'rack-level' ? 'none' : env.powerSmoothing, (i) => utilArr[i]);
   const avgPowerKW = trace.reduce((a, p) => a + p.powerKW, 0) / trace.length;
