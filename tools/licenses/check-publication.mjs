@@ -7,7 +7,7 @@
 //   E2  a deck/page crop or vendor-derived file name would be published (deck-p*.png, retired content-pack prefix_*, *.cgns)
 //   E3  a published file (or a file in apps/web/dist) is byte-identical to a file in the private archive MANIFEST
 //   E4  one of our own publishable files is ignored by mistake (generic wide OU rack model/USD/thumbnail, CREDITS.json, notices)
-//   E5  the web build lacks THIRD_PARTY_NOTICES.txt (only when apps/web/dist exists)
+//   E5  a built web licence or notice file is missing or differs from its source
 // and warns (W1) on marker strings in published text files (painted vendor wordmarks, internal URLs, local paths).
 //
 // Usage: node tools/licenses/check-publication.mjs [--manifest <MANIFEST.tsv>] [--quiet]
@@ -47,7 +47,7 @@ try {
     if (VENDOR_NAMES.some((re) => re.test(f))) errors.push(`E2 vendor-derived file name would be published: ${f}`);
   }
 
-  const MUST_PUBLISH = ['LICENSE', 'NOTICE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md', 'apps/web/public/THIRD_PARTY_NOTICES.txt', 'apps/web/public/assets/CREDITS.json',
+  const MUST_PUBLISH = ['LICENSE', 'NOTICE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md', 'apps/web/public/THIRD_PARTY_NOTICES.txt', 'apps/web/public/assets/CREDITS.json', 'apps/web/public/assets/LICENSE-MIT.txt',
     'apps/web/public/assets/models/generic_rack_orw_44ou_dlc.glb', 'apps/web/public/assets/thumbs/generic_rack_orw_44ou_dlc.png', 'apps/web/public/assets/usd/Generic/generic_rack_orw_44ou_dlc.usda'];
   for (const f of MUST_PUBLISH) {
     if (!existsSync(join(ROOT, f))) { warnings.push(`W0 expected publishable file is missing: ${f}`); continue; }
@@ -88,7 +88,21 @@ if (existsSync(MANIFEST)) {
 }
 
 // ── web build notices ──
-if (existsSync(join(ROOT, 'apps/web/dist/index.html')) && !existsSync(join(ROOT, 'apps/web/dist/THIRD_PARTY_NOTICES.txt'))) errors.push('E5 apps/web/dist/THIRD_PARTY_NOTICES.txt missing (rebuild the web app)');
+if (existsSync(join(ROOT, 'apps/web/dist/index.html'))) {
+  const documents = {
+    'LICENSE.txt': 'LICENSE',
+    'NOTICE.txt': 'NOTICE',
+    'THIRD_PARTY_NOTICES.txt': 'apps/web/public/THIRD_PARTY_NOTICES.txt',
+    'assets/LICENSE-MIT.txt': 'apps/web/public/assets/LICENSE-MIT.txt',
+  };
+  for (const [file, source] of Object.entries(documents)) {
+    const built = `apps/web/dist/${file}`;
+    if (!existsSync(join(ROOT, built))) errors.push(`E5 ${built} missing (rebuild the web app)`);
+    else if (!readFileSync(join(ROOT, built)).equals(readFileSync(join(ROOT, source)))) {
+      errors.push(`E5 ${built} differs from ${source} (rebuild the web app)`);
+    }
+  }
+}
 
 // ── marker strings in published text ──
 const MARKERS = [

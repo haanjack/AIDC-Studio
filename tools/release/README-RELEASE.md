@@ -171,8 +171,9 @@ Not included (development only): TypeScript sources, Vite/Vitest/tsx/esbuild, th
 
 ## Licences
 
-Apache-2.0 (see `LICENSE`, `NOTICE`, `TRADEMARKS.md`). Third-party licences: `THIRD_PARTY_NOTICES.md` and
-`apps/web/dist/THIRD_PARTY_NOTICES.txt`.
+Apache-2.0 (see `LICENSE`, `NOTICE`, `TRADEMARKS.md`). The web build ships `LICENSE.txt`, `NOTICE.txt` and
+`THIRD_PARTY_NOTICES.txt` at its root and exposes all three under **Settings → About**. See `THIRD_PARTY_NOTICES.md`
+for notices covering the full package.
 
 ## Building release targets
 
