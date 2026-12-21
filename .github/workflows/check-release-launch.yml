@@ -13,9 +13,11 @@ jobs:
           - os: macos-15
             arch: arm64
             file: desktop-macos-arm64.zip
+            digest: sha256:535b6085d7911c1f9fa53b979e0a5e842e77f4da5a97371d70422dae021391f2
           - os: windows-2025
             arch: x64
             file: desktop-win64-setup.exe
+            digest: sha256:415e197a55d4208557e6e3ee99071062d7700a5abc99a687c6e62ffec0b0ac32
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -35,7 +37,7 @@ jobs:
         run: |
           gh release download v0.1.20 --pattern "$PACKAGE" --dir dist-release
           actual=$(node -e 'console.log(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync("dist-release/"+process.env.PACKAGE)).digest("hex"))')
-          expected=$(gh release view v0.1.20 --json assets --jq ".assets[]|select(.name==\"$PACKAGE\")|.digest")
+          expected="${{ matrix.digest }}"
           test "sha256:$actual" = "$expected"
           test "$(node -p process.arch)" = "${{ matrix.arch }}"
       - name: Verify Apple Silicon signature and extract
