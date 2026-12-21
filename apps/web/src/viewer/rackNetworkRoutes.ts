@@ -26,16 +26,20 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    // Shallow switches need the entire service width. Keep their leads
    // within the face height, including when two adjacent rows are populated.
    const compact=bin.heightM<.070;
-   const width=compact?band.widthM:band.widthM-Math.min(.005,band.widthM*.15);
+   // Tall, dense switches can share a depth plane between two partial rows.
+   // Carry the next free column forward to keep the risers near the port face.
+   const dense=bin.heightM>.14&&bin.members.length>=48;
+   const width=compact||dense?band.widthM:band.widthM-Math.min(.005,band.widthM*.15);
+   let usedAcross=0;
    const deviceRows:Row[]=[];
-   for(const cluster of clusters){let row:Row|undefined,used=0;
+   for(const cluster of clusters){let row:Row|undefined,used=dense?usedAcross:0;
     for(const j of cluster.sort((a,b)=>bin.side*(local(b.points[0]).x-local(a.points[0]).x))){const p=local(j.points[0]),diameter=2*j.radiusM,gap=row?.ends.length?COLUMN_GAP_M:0;
-     if(!row||used+gap+diameter>width){row={compact,width,u:bin.u,face:bin.face,side:bin.side,desired:cluster.reduce((sum,j)=>sum+j.points[0].z,0)/cluster.length,height:0,radius:0,ends:[]};deviceRows.push(row);used=0;}
+     if(!row||used+gap+diameter>width){const offset=!row&&used+diameter<=width?used:0;row={compact,width,u:bin.u,face:bin.face,side:bin.side,desired:cluster.reduce((sum,j)=>sum+j.points[0].z,0)/cluster.length,height:0,radius:0,ends:[]};deviceRows.push(row);used=offset;}
      const lane=minX+used+(row.ends.length?COLUMN_GAP_M:0)+j.radiusM;
      // Nest the returns around a common centre, with extra room for 1U
      // patch panels that fill the outer columns beside the front post.
      const turn=Math.max(compact ? .021 : .018,5.6*j.radiusM)+lane-minX;
-     row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,startD:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;
+     row.ends.push({j,x:p.x*bin.side,d:p.d*bin.face,z:p.z,lane,turn,rx:lane-turn-p.x*bin.side,ry:0,startD:0,endD:0});row.radius=Math.max(row.radius,j.radiusM);used=lane+j.radiusM-minX;usedAcross=used+COLUMN_GAP_M;
     }
    }
    const diameters=deviceRows.map(row=>2*row.radius),maxRadius=Math.max(...deviceRows.map(row=>row.radius)),bounds={min:bin.centerZ-bin.heightM/2+maxRadius+.001,max:bin.centerZ+bin.heightM/2-maxRadius-.001};
@@ -66,21 +70,22 @@ export function packNetworkSurfaceRoutes(project:Project,jackets:Iterable<Jacket
    for(const row of active){
     const {width}=row;
     const last=row.ends.at(-1)!;
-    const rowWidth=last.lane+last.j.radiusM-minX;
-    const starts=new Set([minX,...placed.map(p=>p.hi+COLUMN_GAP_M)]);
+    const rowStart=row.ends[0].lane-row.ends[0].j.radiusM;
+    const rowWidth=last.lane+last.j.radiusM-rowStart;
+    const starts=new Set([rowStart,...placed.map(p=>p.hi+COLUMN_GAP_M)]);
     const maxEntry=Math.min(...row.ends.map(e=>e.endD-e.turn-.037));
     let offset=0,front=-Infinity;
     for(const lo of starts){
      if(lo+rowWidth>minX+width+1e-9)continue;
-     let limit=Math.min(upper-row.radius,maxEntry-(lo-minX));
+     let limit=Math.min(upper-row.radius,maxEntry-(lo-rowStart));
      for(const p of placed){
       if(lo+rowWidth+COLUMN_GAP_M<=p.lo+1e-9||lo>=p.hi+COLUMN_GAP_M-1e-9)continue;
       limit=Math.min(limit,p.back-.00075-row.radius);
      }
-     if(limit>front+1e-9){front=limit;offset=lo-minX;}
+     if(limit>front+1e-9){front=limit;offset=lo-rowStart;}
     }
     const targetD=Number.isFinite(front)?front:lower;
-    placed.push({lo:minX+offset,hi:minX+offset+rowWidth,back:targetD-row.radius});
+    placed.push({lo:rowStart+offset,hi:rowStart+offset+rowWidth,back:targetD-row.radius});
     for(const e of row.ends){
      e.lane+=offset;e.turn+=offset;
      const {j}=e,segments:Vec3[][]=[],roles:NetworkServiceRole[]=[],point=(x:number,d:number,z:number)=>world({x:x*side,d:d*face,z}),add=(p:number[][],role:NetworkServiceRole)=>{segments.push(p.map(([x,d,z])=>point(x,d,z)));roles.push(role);},startD=e.startD,axial=startD-e.d,preX=e.lane-e.turn,z=row.height-(row.compact?0:.009),r=.035;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {cableJacketUV} from './cableSurfaceUV.ts';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
-import {rackRoofPath,metricCablePath,type RackRoofRoute} from './rackRoofRouting.ts';
+import {rackRoofPath,metricCablePath,CableCurvePath,type RackRoofRoute} from './rackRoofRouting.ts';
 import type {Vec3} from '@aidc/core';
 /** Small visual service slack with zero endpoint slope, retaining the adjoining
  * fillets' tangents. This is a geometric hanging shape, not a tension solver. */
@@ -42,7 +42,7 @@ export function cableCapsulePoints(curve:THREE.Curve<THREE.Vector3>,deviation=.0
 export function rackPatchLead(points:THREE.Vector3[],guides?:THREE.Vector3[],serviceArcHandleM?:number,fanWaypoints:THREE.Vector3[]=[]):THREE.Curve<THREE.Vector3>{
  if(guides&&guides.length>=4){
   const [outside,approach,inner,manager]=guides,vertical=new THREE.Vector3(0,1,0),direction=inner.clone().sub(approach).setY(0).normalize();
-  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=serviceArcHandleM?new THREE.CurvePath<THREE.Vector3>():filletedLead([points[0],points[1],...fanWaypoints,outside,approach],.035);
+  const radius=inner.y-approach.y,handle=radius*4/3*Math.tan(Math.PI/8),path=serviceArcHandleM?new CableCurvePath():filletedLead([points[0],points[1],...fanWaypoints,outside,approach],.035);
   if(serviceArcHandleM){
    // Complete the arch outside the device face before returning in depth at
    // the inner side passage. A direct cubic to approach cut through the body.
@@ -146,7 +146,7 @@ export function physicalJacketLead(jacket:PhysicalRackJacket){if(jacket.localCor
 export function physicalJacketPath(jacket:PhysicalRackJacket){if(jacket.localCord)return localCordPath(jacket,true);const v=(p:{x:number;y:number;z:number})=>new THREE.Vector3(p.x,p.z,-p.y);return rackPatchPath(jacket.points.map(v),jacket.leadGuides?.map(v),jacket.roofRoute,jacket.serviceArcHandleM,jacket.fanWaypoints?.map(v),jacket.frontRun?.segments??jacket.serviceRoute?.segments);}
 export function rackPatchPath(points:THREE.Vector3[],guides?:THREE.Vector3[],roof?:RackRoofRoute,serviceArcHandleM?:number,fanWaypoints?:THREE.Vector3[],serviceSegments?:readonly Vec3[][]):THREE.CurvePath<THREE.Vector3>{
  if(points.length<5)return roundedPath(points,.12);
- const path=new THREE.CurvePath<THREE.Vector3>();path.add(serviceSegments?metricCablePath(serviceSegments):rackPatchLead(points,guides,serviceArcHandleM,fanWaypoints));
+ const path=new CableCurvePath();path.add(serviceSegments?metricCablePath(serviceSegments):rackPatchLead(points,guides,serviceArcHandleM,fanWaypoints));
  const rest=roof?rackRoofPath(roof):roundedPath(points.slice(3),.14);
  rest.curves.forEach(curve=>path.add(curve));
  return path;

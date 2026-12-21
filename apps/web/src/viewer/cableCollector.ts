@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {CableTray,Hall,Vec3,Prim} from '@aidc/core';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
-import {physicalJacketLead,physicalJacketPath,roundedPath} from './cableGeometry.ts';
+import {filletedLead,physicalJacketLead,physicalJacketPath,roundedPath} from './cableGeometry.ts';
 import type {CableObstacles} from './cableObstacles.ts';
 
 /** Shared intake for the overview stem, selected cabinet and sampled trunk.
@@ -46,6 +46,76 @@ export function collectorLead(start:T.Vector3,end:T.Vector3,radius:number,obstac
   }
 }
 
+/** Model a slack branch from the cabinet upwards. Round the entry lip,
+ * settle the jacket on the roof, then lift off tangentially towards the
+ * common stem. This is a supported visual profile, not a tension solver. */
+function supportedArm(start:T.Vector3,end:T.Vector3,roof:number,radius:number,stem:number,slot:T.Vector3|undefined,halfDepth:number,waypoint?:T.Vector3){
+  const target=waypoint??end,surface=roof+radius+.002;
+  // A long row of jackets needs room on the inside of the turn too.
+  const bend=Math.min(Math.max(.032+radius,halfDepth+.028),surface-start.y-.001);
+  if(bend<Math.max(radius,halfDepth)+.012||end.y-stem-roof<.17)return;
+  const approach=target.clone().sub(start).setY(0);
+  if(approach.length()<.25)return;
+  // Turn in the long direction of the existing brush slot. The whole
+  // bundle must be above the sheet before it turns across the cabinet.
+  const along=slot??approach.normalize();
+  const lip=start.clone().setY(surface-bend);
+  const seat=start.clone().setY(surface).addScaledVector(along,bend);
+  const corner=seat.clone().addScaledVector(along,slot ? .085 : 0);
+  const direction=target.clone().sub(corner).setY(0),run=direction.length();
+  direction.normalize();
+  const lift=waypoint?run:Math.max(slot ? .09 : .035,run-Math.min(.4,.7*run));
+  const toe=corner.clone().addScaledVector(direction,lift),neck=end.clone().setY(end.y-stem);
+  const reach=Math.hypot(toe.x-neck.x,toe.z-neck.z),rise=neck.y-surface;
+  if(reach<2*(radius+.032)||rise<2*(radius+.032))return;
+  const path=new T.CurvePath<T.Vector3>();
+  const quarter=4/3*Math.tan(Math.PI/8)*bend;
+  path.add(new T.LineCurve3(start,lip));
+  path.add(new T.CubicBezierCurve3(lip,lip.clone().setY(lip.y+quarter),seat.clone().addScaledVector(along,-quarter),seat));
+  if(slot){
+    for(const curve of filletedLead([seat,corner,toe],.064,false).curves)path.add(curve);
+  }else path.add(new T.LineCurve3(seat,toe));
+  const vertical=Math.min(.09,.4*rise);
+  const horizontal=Math.max(Math.min(.55*reach,.145),Math.sqrt(2*(.032+radius)*(rise-vertical)/3));
+  if(horizontal>=reach)return;
+  path.add(new T.CubicBezierCurve3(toe,toe.clone().addScaledVector(direction,horizontal),neck.clone().setY(neck.y-vertical),neck));
+  path.add(new T.LineCurve3(neck,end));
+  return path;
+}
+
+/** Prefer a supported inverted Y. Restricted roof space can require a
+ * suspended branch or a detour past a power tap-off. */
+export function trayForkArm(start:T.Vector3,end:T.Vector3,rackId:string,radius:number,obstacles:CableObstacles,halfDepth=0){
+  const roof=obstacles.roofSkins.get(rackId)??obstacles.roofs.get(rackId);
+  if(roof===undefined||start.y>roof||end.y-roof<.26)return;
+  const opening=obstacles.roofSlots.get(rackId);
+  const slot=opening?.axis.clone();
+  if(slot&&opening&&start.clone().sub(opening.center).dot(slot)>0)slot.negate();
+  for(const stem of [.14,.18,.095]){
+    const path=supportedArm(start,end,roof,radius,stem,slot,halfDepth);
+    if(path&&!obstacles.hit(path,radius,rackId))return path;
+  }
+  const guide=obstacles.guides.get(rackId);
+  if(guide){
+    // Cross below the power rail, outboard of the tap-off, then turn
+    // towards the guide while still low enough to clear the enclosure.
+    const along=guide.meta?.axis==='y'?'z':'x';
+    const across=along==='x'?'z':'x';
+    const toe=end.clone();
+    toe[along]+=T.MathUtils.clamp(start[along]-end[along],-.245,.245);
+    toe[across]+=T.MathUtils.clamp(start[across]-end[across],-.14,.14);
+    for(const stem of [.14,.18,.095]){
+      const path=supportedArm(start,end,roof,radius,stem,slot,halfDepth,toe);
+      if(path&&!obstacles.hit(path,radius,rackId))return path;
+    }
+  }
+  for(const [lift,stem] of [[.08,.136],[.08,.18],[.125,.136]]){
+    if(end.y-stem<roof+lift+.045)continue;
+    const path=filletedLead([start,start.clone().setY(roof+lift),end.clone().setY(end.y-stem),end],.072,false);
+    if(!obstacles.hit(path,radius,rackId))return path;
+  }
+}
+
 /** Preserve the reserved socket and manager. If the roof sweep would pass
  * through a tap-off, cross the power corridor beside the box, then turn
  * along the data side of the rack and enter the guide vertically. */
@@ -71,21 +141,28 @@ export function roofBypass(start:T.Vector3,end:T.Vector3,rackId:string,radius:nu
 /** Join a reserved route to the same guide used by the tray trunk. */
 export function jacketCollector(jacket:PhysicalRackJacket,target:T.Vector3,obstacles:CableObstacles){
   const {radiusM,group}=jacket;
+  const lead=physicalJacketLead(jacket);
+  const joined=new T.CurvePath<T.Vector3>();
+  joined.add(lead);
+  const clearLead=!obstacles.hit(joined,radiusM,group.rackId);
+  const arm=clearLead&&trayForkArm(lead.getPoint(1),target,group.rackId,radiusM,obstacles);
+  if(arm){
+    for(const curve of arm.curves)joined.add(curve);
+    return joined;
+  }
   const path=physicalJacketPath(jacket);
   if(!obstacles.hit(path,radiusM,group.rackId)){
     const start=path.getPoint(1);
     if(start.distanceTo(target)<.001)return path;
-    const lead=collectorLead(start,target,radiusM,obstacles);
-    if(lead){
-      for(const curve of lead.curves)path.add(curve);
+    const extension=collectorLead(start,target,radiusM,obstacles);
+    if(extension){
+      for(const curve of extension.curves)path.add(curve);
       return path;
     }
   }
-  const lead=physicalJacketLead(jacket);
+  if(!clearLead)return;
   const bypass=roofBypass(lead.getPoint(1),target,group.rackId,radiusM,obstacles);
   if(!bypass)return;
-  const joined=new T.CurvePath<T.Vector3>();
-  joined.add(lead);
   for(const curve of bypass.curves)joined.add(curve);
-  if(!obstacles.hit(joined,radiusM,group.rackId))return joined;
+  return joined;
 }

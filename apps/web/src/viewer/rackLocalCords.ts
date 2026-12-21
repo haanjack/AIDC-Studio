@@ -165,5 +165,13 @@ export function packRackLocalCords(project:Project,jackets:Iterable<PhysicalRack
   for(const handle of handles){const curve=new T.CubicBezierCurve3(p,p.clone().addScaledVector(na,handle),q.clone().addScaledVector(nb,handle),q),samples=space.sample([curve],id,a.radiusM,true);if(!samples||!bendFits(curve,a.radiusM))continue;const controls=[curve.v0,curve.v1,curve.v2,curve.v3].map(plain);a.localCord={id,controls:structuredClone(controls),end:'a'};b.localCord={id,controls:structuredClone(controls),end:'b'};space.add(samples);found=true;break;}
   if(!found)for(const j of pair)j.localCordFailure='service-volume';
  }
+ // Reserve the fixed lateral leads before choosing the adjustable arches.
+ for(const j of all)if(j.group.termination.sideExitM&&j.leadGuides){
+  const space=spaces.get(j.group.rackId)!;
+  const {curves}=physicalJacketLead(j) as T.CurvePath<T.Vector3>;
+  const samples=space.sample(curves,j.key,j.radiusM,true);
+  if(!samples||curves.some(c=>c instanceof T.CubicBezierCurve3&&!bendFits(c,j.radiusM)))j.serviceFits=false;
+  space.add(samples??space.sample(curves,j.key,j.radiusM)!);
+ }
  fitServiceArcs(all,spaces,racks);
 }

@@ -19,7 +19,7 @@
 //         cable type, length) bundle in the same order (NVIDIA DU-10438 §5.2.3 / §6.4.2: labels carry source, destination, port,
 //         cable type / length and the BSN; identical text at both ends, near end first).
 import { computeNodeCount } from '../catalog/managementPorts.ts';
-import { rackSlotMap, slotMapNodeU, type RackSlotMap } from '../layout/rackContents.ts';
+import { rackSlotMap, slotMapNodeU, managementPortU, type RackSlotMap } from '../layout/rackContents.ts';
 import { rackDeviceDepthIssues, rackMountingFrame } from '../layout/rackDevices.ts';
 import { cableTypes, findCatalogItem } from '../catalog/catalog.ts';
 import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
@@ -179,11 +179,12 @@ export function nodeU(item: CatalogItem, i: number): number | undefined {
   return slotMapNodeU(map, i);
 }
 
-/** Physical U for a stored logical storage address or an explicitly U-addressed port. */
+/** Resolve storage and management addresses as well as explicit U positions. */
 export function cablePortU(equipment: EquipmentInstance | undefined, port: string, lookup: (id: string) => CatalogItem | undefined = findCatalogItem): number | undefined {
   if (port.startsWith('U')) return Number(/^U(\d+):/.exec(port)?.[1]) || undefined;
-  if (!equipment || !port.startsWith('N')) return undefined;
+  if (!equipment || !(port.startsWith('N') || port.startsWith('MGMT'))) return undefined;
   const item = lookup(equipment.catalogId);
+  if (item?.category === 'mgmt-rack') return managementPortU(rackSlotMap(item, undefined, lookup), port);
   if (item?.category !== 'storage-rack') return undefined;
   const node = /^N(\d+):/.exec(port);
   return node ? nodeU(item, Number(node[1]) - 1) : undefined;

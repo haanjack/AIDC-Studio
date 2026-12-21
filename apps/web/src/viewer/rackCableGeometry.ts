@@ -3,13 +3,15 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {buildHallPrims,rackCableGroups,UNSPECIFIED_CABLE_JACKET,type HallPrims,type Project,type ProjectAnalysis,type RackCableGroup} from '@aidc/core';
 import {cableVisualKind,type CableVisualKind} from './cableAppearance.ts';
 import {physicalCordKey,physicalCordPath,physicalJacketLead,rackPatchLead,roundedPath,cableTubeGeometry,cableRadialSegments} from './cableGeometry.ts';
-import {collectorPoint,jacketCollector,roofBypass} from './cableCollector.ts';
+import {collectorPoint,jacketCollector,roofBypass,trayForkArm} from './cableCollector.ts';
 import {CableObstacles} from './cableObstacles.ts';
-import {trayBundleEnvelope} from './trayCableRouting.ts';
+import {rackEntryLayout} from './trayPacking.ts';
+import {trayBundleEnvelope,traySampleLimit} from './trayCableRouting.ts';
 import {trayJacketSampleGeometry} from './assets/industrialGeometry.ts';
 import {cablePlugGeometry} from './cablePlugGeometry.ts';
 import {previewLocalCords,physicalRackJackets,physicalJacketKey,RACK_CABLE_GEOMETRY_MODEL} from './physicalRackJackets.ts';
 import {rackJacketShading} from './rackJacketShading.ts';
+import {trayDropTies,type TrayDrop} from './rackBundleTies.ts';
 import {rackCableSupportGeometry} from './rackCableSupports.ts';
 
 type Point = [number,number,number];
@@ -26,6 +28,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const hall=project.halls.find(h=>h.id===hallId);
  const scene=options.scene??(hall?buildHallPrims(project,analysis,{hallId,detail:'pod'}):undefined);
  const obstacles=hall?new CableObstacles(hall,project.equipment,scene?.pipes,scene?.prims):undefined;
+ const drops:TrayDrop[]=[];
  let collectorCount=0,unroutedCollectors=0;
  const visualGroups=new Map<string,RackCableGroup>();
  for(const group of packingView.groups){
@@ -35,7 +38,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  const buckets=new Map<string,Bucket>(),sockets:THREE.BufferGeometry[]=[],collars:THREE.BufferGeometry[]=[],optics:THREE.BufferGeometry[]=[],copper:THREE.BufferGeometry[]=[],contacts:THREE.BufferGeometry[]=[];
  const plugged=new Set<string>(),fans=new Set<string>(),bundledFans=new Set<string>(),countedUnresolved=new Set<string>(),connectorLines:Point[]=[];
  const drawnJackets=new Set<string>(),drawnCords=new Set<string>();
- const risers=new Map<string,{rackId:string;bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>;highestEntry:number;roofY:number;stemKey?:string}>();
+ const risers=new Map<string,{rackId:string;bucket:Bucket;points:THREE.Vector3[];radiusSquared:number;fans:Set<string>;entryHeights:number[];rotationDeg:number;highestEntry:number;roofY:number;stemKey?:string}>();
  const sample=(curve:THREE.Curve<THREE.Vector3>,steps:number,out:Point[])=>{const p=curve.getPoints(steps);for(let i=1;i<p.length;i++)out.push(p[i-1].toArray() as Point,p[i].toArray() as Point);};
  // Keep the other cabinets connected to their visible trunks while inspecting
  // a rack. Do not add neighbours to the selection or to the port counts.
@@ -85,7 +88,7 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
      if(!unresolved&&jacket.roofFits){
       if(obstacles&&group.routing==='overhead'&&!jacket.localCord){
        path=jacketCollector(jacket,points.at(-1)!,obstacles);
-       if(path)collectorCount++;
+       if(path){collectorCount++;drops.push({rackId:group.rackId,path,radius:jacket.radiusM,count:1});}
       }else{
        const cord=physicalCordPath(jacket);
        if(!obstacles?.hit(cord,jacket.radiusM,group.rackId))path=cord;
@@ -122,11 +125,11 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
     const sections:{id:string;points:THREE.Vector3[];stemKey?:string}[]=group.managerChannelId&&tail.length>2?[{id:group.managerChannelId,points:tail.slice(0,2).map(p=>p.clone())},{id:JSON.stringify(tail.slice(1).map(p=>p.toArray())),points:tail.slice(1).map(p=>p.clone()),stemKey}]:[{id:group.managerChannelId??JSON.stringify(tail.map((p,i)=>i===0?[p.x,p.z]:p.toArray())),points:tail}];
     for(const section of sections){
      const riserKey=JSON.stringify([group.rackId,key,section.id]),prior=risers.get(riserKey);
-     if(!prior)risers.set(riserKey,{rackId:group.rackId,bucket,points:section.points,radiusSquared:group.termination.radiusM**2,fans:new Set([fanKey]),highestEntry:tail[0].y,roofY:tail[1].y,stemKey:section.stemKey});
+     if(!prior)risers.set(riserKey,{rackId:group.rackId,bucket,points:section.points,radiusSquared:group.termination.radiusM**2,fans:new Set([fanKey]),entryHeights:[tail[0].y],rotationDeg:group.rotationDeg,highestEntry:tail[0].y,roofY:tail[1].y,stemKey:section.stemKey});
      else{
       prior.points[0].y=Math.min(prior.points[0].y,section.points[0].y);
       prior.highestEntry=Math.max(prior.highestEntry,tail[0].y);
-      if(!prior.fans.has(fanKey)){prior.radiusSquared+=group.termination.radiusM**2;prior.fans.add(fanKey);}
+      if(!prior.fans.has(fanKey)){prior.entryHeights.push(tail[0].y);prior.radiusSquared+=group.termination.radiusM**2;prior.fans.add(fanKey);}
      }
     }
    }
@@ -140,14 +143,21 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
  // at that same point, instead of attaching a horizontal tube at a square elbow.
  for(const branch of risers.values())if(branch.stemKey){
   const stem=risers.get(branch.stemKey)!;
-  const join=stem.points[1].clone();join.y=Math.min(stem.roofY,Math.max(stem.roofY-.16,stem.highestEntry+.005));
+  const join=stem.points[1].clone();join.y=Math.min(stem.roofY,Math.max(stem.roofY-.25,stem.highestEntry+.005));
   stem.points[1].copy(join);branch.points.unshift(join.clone());
  }
  // Carry the tray's sampled jackets down to the roof bend in the detailed
  // view. Cap the sample per branch and check its full width before drawing.
- const strandLimit=Math.min(12,Math.floor(1800/Math.max(1,risers.size)));
- for(const {rackId,bucket,points,stemKey,radiusSquared,fans} of risers.values()){
+ const branches=[...risers.values()].filter(r=>r.stemKey);
+ const strandLimit=traySampleLimit(branches.map(r=>r.fans.size),1800);
+ // When every sampled branch carries its jackets down the manager,
+ // suppress the old single-line stem. Keep it for simplified views or
+ // where a wide sample could not be routed through the available space.
+ const sampledStems=new Set<string>(),lineStems=new Set<string>();
+ for(const [id,{rackId,bucket,points,stemKey,radiusSquared,fans,entryHeights,rotationDeg}] of
+   [...risers].sort(([,a],[,b])=>Number(!!b.stemKey)-Number(!!a.stemKey))){
   if(physicalOverview){bucket.risers++;continue;}
+  if(sampledStems.has(id)&&!lineStems.has(id))continue;
   const radius=Math.sqrt(radiusSquared/fans.size);
   let count=options.detailed&&stemKey?Math.min(strandLimit,fans.size):0;
   const direct=roundedPath(points,.14);
@@ -155,20 +165,30 @@ export function buildRackCableGeometry(project:Project,analysis:ProjectAnalysis,
   let curve:THREE.CurvePath<THREE.Vector3>|undefined;
   while(!curve){
    const envelope=count?trayBundleEnvelope(radius,count):.003;
+   if(stemKey&&points.length===4&&obstacles){
+    curve=trayForkArm(points[0],points[3],rackId,envelope,obstacles,count?rackEntryLayout(radius,count).halfDepth:0);
+    if(curve)break;
+   }
    if(!obstacles?.hit(direct,envelope,rackId))curve=direct;
    else if(points.length>2)curve=roofBypass(points[0],points.at(-1)!,rackId,envelope,obstacles);
    if(!count||curve)break;
    count=Math.floor(count/2);
   }
+  if(stemKey&&!count)lineStems.add(stemKey);
   if(!curve){unroutedCollectors++;continue;}
-  if(count){
-   const g=trayJacketSampleGeometry(curve,radius,fans.size,true,count,8);
+  if(count&&stemKey){
+   sampledStems.add(stemKey);
+   drops.push({rackId,path:curve,radius:trayBundleEnvelope(radius,count),count});
+   const g=trayJacketSampleGeometry(curve,radius,fans.size,true,count,8,{
+    heights:entryHeights.sort((a,b)=>a-b),rotationDeg,
+   });
    g.setAttribute('color',new THREE.Uint8BufferAttribute(new Uint8Array(g.attributes.position.count*3).fill(255),3,true));
    bucket.tubes.push(g);
   }else for(const segment of curve.curves)sample(segment,segment instanceof THREE.LineCurve3?1:12,bucket.trunks);
  }
  const merge=(parts:THREE.BufferGeometry[])=>{if(!parts.length)return null;const g=mergeGeometries(parts,false);parts.forEach(p=>p.dispose());return g;};
  const supports=jackets?rackCableSupportGeometry(project,[...jackets.values()]):undefined;
- return {...view,collectorCount,unroutedCollectors,physicalOverview,supports,buckets:[...buckets.values()].map(bucket=>({id:bucket.id,kind:bucket.kind,color:bucket.color,rackId:bucket.rackId,lines:bucket.lines,trunks:bucket.trunks,tubes:merge(bucket.tubes),boots:merge(bucket.boots),
+ const ties=obstacles?trayDropTies(drops,obstacles):[];
+ return {...view,dropTies:merge(ties),dropTieCount:ties.length,collectorCount,unroutedCollectors,physicalOverview,supports,buckets:[...buckets.values()].map(bucket=>({id:bucket.id,kind:bucket.kind,color:bucket.color,rackId:bucket.rackId,lines:bucket.lines,trunks:bucket.trunks,tubes:merge(bucket.tubes),boots:merge(bucket.boots),
   ...(physicalOverview?{physical:{schema:'aidc.patch-cable-geometry/3',geometryModel:RACK_CABLE_GEOMETRY_MODEL,rackId:bucket.rackId,role:bucket.kind,representation:'per-cage-leads;joined-local-cords;cabinet-collectors',managerRouting:'internal-side-channel',serviceRouting:bucket.networkRoutes?'source-row-grid;elliptic-fans':'inner-return+outer-riser;row-separated-exits',serviceFan:bucket.networkRoutes?'elliptic-source-grid':bucket.plannedFans?'capsule-reserved-fillets':bucket.serviceArcCount?'row-preserving-cubic':'filleted-polyline+joined-local-cords',serviceArcCount:bucket.serviceArcCount,networkRouteCount:bucket.networkRoutes,networkRouteFailures:bucket.networkRouteFailures,plannedFanCount:bucket.plannedFans,fanReservationFailures:bucket.fanFailures,maximumServiceColumns:bucket.maximumServiceColumns,serviceOverflows:bucket.serviceOverflows,leadCount:bucket.leads,jacketCount:bucket.jackets,cordCount:bucket.cords,localCordCount:bucket.localCords,reservedLocalCordCount:bucket.reservedLocalCords,localRouteFailures:bucket.localRouteFailures,unresolvedLocalConnectionCount:bucket.unresolvedLocalConnections.size,unresolvedLocalCollectorCount:bucket.unresolvedLocalCollectors.length,unresolvedLocalCollectors:bucket.unresolvedLocalCollectors,portSpeedIssues:bucket.portSpeedIssues,sharedCageCount:bucket.sharedCages,managerOverflows:bucket.managerOverflows,roofOverflows:bucket.roofOverflows,roofPlannedCount:bucket.roofPlannedCount,roofRouting:bucket.networkRoutes?'concentric-side-grid':'capsule-reserved-bends+service-face-collectors',collectorHandoff:'unbound-representative-route',riserCount:bucket.risers,routeSectionCount:bucket.risers,bundledCordCount:bucket.bundledCords,managerPacking:bucket.networkRoutes?'source-row-grid':bucket.plannedFans?'bounded-shelves;one-or-two-columns':'metric-shelves+isotonic-service-heights',managerWidthM:bucket.networkBandWidthM||.0145,anchorPacking:'metric-face-bays+source-bands',diameterBasis:'termination-jacket-radius',upstreamRepresentation:'representative-tray-trunks;breakout-map-unverified'}}:{})})),connectorLines,fanCount:fans.size,riserCount:risers.size,sockets:merge(sockets),collars:merge(collars),optics:merge(optics),copper:merge(copper),contacts:merge(contacts),jackets};
 }

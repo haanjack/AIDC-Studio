@@ -12,6 +12,7 @@
 //   4. network racks: switches from the network placement analysis, stacked from the top in buildSwitchUnits order
 // Free units are auto-filled with blanking panels (D-8) so Σ slot units = rack units. U numbering is bottom-up
 // (U1 at the bottom; OU for ORV3 / ORW racks). Pure and deterministic.
+import { managementPortCount } from '../catalog/managementPorts.ts';
 import { rackFormFromMeta } from '../catalog/aliases.ts';
 import type { CatalogItem, EquipmentInstance, Project, SpecSource } from '../model/types.ts';
 import type { RackFormKey } from '../standards/types.ts';
@@ -353,7 +354,8 @@ export function rackSlotMap(item: CatalogItem, switches: RackSwitchInput[] | und
     for (let i = 0; i < requested; i++) st.put(1 + i * ru, { units: ru, category: 'storage-shelf', label: `ST${pad2(i + 1)}`, model: `Storage node (${ru}${unit})`, ...(item.rackComposition?.nodeSpecId ? { componentRef: item.rackComposition.nodeSpecId } : {}), nodeIndex: i, source }, 1, totalU - 2);
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'mgmt-rack') {
-    const count = Math.min(totalU - 2, 12);
+    // In the generic management rack each planned OOB address owns one 1U host.
+    const count = Math.min(totalU - 2, managementPortCount(item));
     for (let i = 0; i < count; i++) st.put(totalU - 2 - i, { units: 1, category: 'mgmt-server', label: `M${pad2(i + 1)}`, model: 'Management server (1U)', nodeIndex: i, source });
     topSwitchesOrReserved(st, sws, lookup, totalU, 2);
   } else if (item.category === 'network-rack') {
@@ -392,6 +394,13 @@ function topSwitchesOrReserved(st: Stack, sws: RackSwitchInput[], lookup: Lookup
 /** Lowest U of endpoint node `i` (cable-schedule fromU / toU); undefined when the rack has no such node. */
 export function slotMapNodeU(map: RackSlotMap, i: number): number | undefined {
   return map.slots.find((s) => s.nodeIndex === i && s.category !== 'blank')?.uStart;
+}
+
+/** MGMTn can also denote an auxiliary on a CPU or storage rack. Bind it
+ * only when the matching management host is actually mounted. */
+export function managementPortU(map: RackSlotMap, port: string): number | undefined {
+  const m = /^MGMT([1-9]\d*)$/.exec(port);
+  return m ? map.slots.find(s => s.category === 'mgmt-server' && s.nodeIndex === Number(m[1]) - 1)?.uStart : undefined;
 }
 
 // ───────────── rack static load rating (catalog field, estimate seeds) ─────────────

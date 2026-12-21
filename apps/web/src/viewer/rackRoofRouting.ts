@@ -19,8 +19,21 @@ const curves=(segments:readonly Vec3[][])=>segments.map(p=>p.length===2?new T.Li
 export function rackRoofPath(route:RackRoofRoute){
  return metricCablePath(route.segments);
 }
+// Sampling a fraction of a long composite path skews its terminal tangent
+// on tight bends. Use the actual first/last segment at the connector.
+export class CableCurvePath extends T.CurvePath<T.Vector3>{
+ override getTangent(t:number,target=new T.Vector3()){
+  const segment=t===0?this.curves[0]:t===1?this.curves.at(-1):undefined;
+  if(segment instanceof T.CubicBezierCurve3){
+   if(t===0)target.subVectors(segment.v1,segment.v0);
+   else target.subVectors(segment.v3,segment.v2);
+   if(target.lengthSq()>1e-18)return target.normalize();
+  }
+  return segment?segment.getTangent(t,target):super.getTangent(t,target);
+ }
+}
 export function metricCablePath(segments:readonly Vec3[][]){
- const path=new T.CurvePath<T.Vector3>(),three=(p:Vec3)=>new T.Vector3(p.x,p.z,-p.y);
+ const path=new CableCurvePath(),three=(p:Vec3)=>new T.Vector3(p.x,p.z,-p.y);
  for(const p of segments)path.add(p.length===2?new T.LineCurve3(three(p[0]),three(p[1])):new T.CubicBezierCurve3(three(p[0]),three(p[1]),three(p[2]),three(p[3])));
  return path;
 }

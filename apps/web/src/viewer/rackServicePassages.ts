@@ -72,7 +72,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
   const sourceRows=[...new Set(bin.jackets.map(j=>j.points[0].z))].sort((a,b)=>a-b),lastHeight:number[]=[],phases=new Map<number,number>();
   const phasePitch=2*Math.max(...bin.jackets.map(j=>j.radiusM))+.001;
   for(const height of sourceRows){let phase=lastHeight.findIndex(previous=>height-previous>=.16);if(phase<0)phase=lastHeight.length;lastHeight[phase]=height;phases.set(height,phase*phasePitch);}
-  for(const j of bin.jackets){const out=local(j.points[1]),port=local(j.points[0]);j.points[1]=world(out.x,port.d+bin.face*((bin.face<0?.030:.035)+phases.get(port.z)!),out.z);}
+  for(const j of bin.jackets){if(j.group.termination.sideExitM)continue;const out=local(j.points[1]),port=local(j.points[0]);j.points[1]=world(out.x,port.d+bin.face*((bin.face<0?.030:.035)+phases.get(port.z)!),out.z);}
   // A dedicated GPU lead shelf avoids compressing two long service fans into
   // one narrow return. It also keeps stacked NIC/host decks out of one shelf.
   const gpu=item.category==='gpu-rack',laneGap=.0005;
@@ -86,7 +86,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
   // Keep GPU front service loops close to their NIC/host tier, above the next
   // drawer's quick disconnects.
   const drop=gpu?(bin.face>0?.010:.035):.075;
-  const desired=rows.map(row=>row.members.reduce((sum,m)=>sum+m.j.points[0].z,0)/row.members.length-drop),diameters=rows.map(row=>row.diameter),shelfGap=gpu?.006:.0005;
+  const desired=rows.map(row=>row.members.reduce((sum,m)=>sum+m.j.points[0].z+Math.abs(m.j.group.termination.sideExitM??0),0)/row.members.length-drop),diameters=rows.map(row=>row.diameter),shelfGap=gpu?.006:.0005;
   const unbounded=serviceShelfHeights(desired,diameters,shelfGap);
   // The cabinet base slab ends at 57.5 mm. A 65 mm service floor leaves space
   // for its jacket; the old 140 mm bound raised low GPU leads above their ports.
@@ -112,7 +112,7 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
    // higher lead on the inside so the lower lead can sweep out underneath it.
    const offset=pairedDepth!==undefined?(rows[i-1].diameter+laneGap)/2:pair?-(next.diameter+laneGap)/2:0;
    const approachOffset=pairedDepth!==undefined?offset+(row.diameter+laneGap)/2:0;
-   let innerCursor=item.dims.w/2-.045+(item.dims.d<1.16?.0025:.0007);
+   let innerCursor=item.dims.w/2-.045+(item.dims.d<1.16?.002:.0007);
    for(const {j,x}of row.members){
     const inner=(slot?.inner??(innerCursor+j.radiusM+approachOffset))*bin.side,outer=(slot?.outer??(item.dims.w/2-(gpu&&bin.face>0?.026:.022)+x-row.width/2+offset))*bin.side,r=.045,rise=.08;
     innerCursor+=2*j.radiusM+.00035;
@@ -121,7 +121,10 @@ export function packRackServicePassages(project:Project,jackets:Iterable<Physica
     j.managerFits=Boolean(j.managerFits&&row.width<=.0145&&cursor-row.diameter>=-item.dims.d/2+.16);
     j.points[3]=world(outer,depth,height+r+rise);j.points[4].x=j.points[3].x;j.points[4].y=j.points[3].y;
     j.leadGuides=[world(inner,outsideDepth,height),world(inner,depth+bin.face*r,height),world(inner,depth,height+r),{...j.points[3]}];
-    if(gpu){
+    if(j.group.termination.sideExitM){
+     // Clear the drawer pull before turning inwards at the side passage.
+     j.serviceFits&&=(inner-source.x)*bin.side>.035&&Math.abs(source.d-depth)>r+.035;
+    }else if(gpu){
      // A cubic with equal outward handles stays within max(endpoint depth)
      // + 3/4 handle. Reserve 2 mm to the cabinet instead of clipping the arc.
      const port=local(j.points[0]),entry=Math.max(port.d*bin.face,depth*bin.face+r+.003),room=item.dims.d/2-j.radiusM-.002-entry;

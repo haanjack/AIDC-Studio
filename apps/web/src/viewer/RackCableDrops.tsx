@@ -51,7 +51,7 @@ export function RackCableDrops({project,scene,analysis,connectionKey,rackIds,hal
  const supportMaterials=useMemo(()=>({band:industrialMaterial('powder','#263238',0),anchor:industrialMaterial('powder','#3b474e',.15),fastener:industrialMaterial('brushed','#8c989f',.75)}),[]);
  useEffect(()=>()=>Object.values(supportMaterials).forEach(material=>material.dispose()),[supportMaterials]);
  useEffect(()=>()=>Object.values(hardwareMaterials).forEach(material=>material.dispose()),[hardwareMaterials]);
- useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
+ useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.dropTies?.dispose();data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
  useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unlocatedEndpoints.length,omitted:data.omitted,unrouted:data.unroutedCollectors+data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
  return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',representativeIntakes:data.collectorCount,unroutedCollectors:data.unroutedCollectors,hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,unlocatedEndpoints:data.unlocatedEndpoints,omitted:data.omitted,scope:'Management planning and sourced coordinate markers carry their basis; unresolved endpoints have no position.'}}}>
   {data.sockets&&<mesh geometry={data.sockets} material={hardwareMaterials.dark} raycast={()=>null}/>}
@@ -59,6 +59,7 @@ export function RackCableDrops({project,scene,analysis,connectionKey,rackIds,hal
   {data.optics&&<mesh geometry={data.optics} material={hardwareMaterials.optic} raycast={()=>null}/>}
   {data.copper&&<mesh geometry={data.copper} material={hardwareMaterials.copper} raycast={()=>null}/>}
   {data.contacts&&<mesh geometry={data.contacts} material={hardwareMaterials.contact} raycast={()=>null}/>}
+  {data.dropTies&&!highlightedRole&&<mesh name="tray-drop-ties" userData={{bands:data.dropTieCount}} geometry={data.dropTies} material={supportMaterials.band} castShadow receiveShadow raycast={()=>null}/>}
   {data.supports&&<group name="rack-cable-supports" userData={{aidcCableSupports:data.supports.record}}>{data.supports.parts.map(p=><mesh key={`${p.rackId}-${p.kind}`} name={`cable-support-${p.rackId}-${p.kind}`} geometry={p.geometry} material={supportMaterials[p.kind]} castShadow receiveShadow raycast={()=>null}/>)}</group>}
   <PortPositionMarkers markers={data.markers}/>
   {connected&&connectedMesh&&<mesh name="connected-port-to-port-cable" {...connectedMesh} raycast={()=>null} userData={{aidcCableRole:connected.kind,aidcCableJacket:{color:connected.color},aidcConnectedCable:{connectionKey:connected.key,trayIds:connected.trayIds,lengthM:connected.lengthM,basis:'planned-port-to-port'}}}/>}

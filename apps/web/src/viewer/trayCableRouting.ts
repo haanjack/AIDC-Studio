@@ -3,9 +3,20 @@ import {findCatalogItem,TrayRouteNetwork,rackCableRoutePaths,findCableType,cable
 import * as T from 'three';
 import {CableObstacles} from './cableObstacles.ts';
 import {roundedPath,cableCapsulePoints} from './cableGeometry.ts';
-
-export const TRAY_STRAND_LIMIT=32;
-export function trayBundleEnvelope(radiusM:number,count:number){if(!Number.isFinite(radiusM)||radiusM<=0||!Number.isFinite(count)||count<1)throw new RangeError('Invalid tray jacket population');const n=Math.max(1,Math.min(TRAY_STRAND_LIMIT,Math.floor(count))),columns=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/columns),pitch=radiusM*2+.0005;return Math.hypot((columns-1)*pitch/2,(rows-1)*pitch/2)+radiusM;}
+import {TRAY_STRAND_LIMIT,trayBundleEnvelope} from './trayPacking.ts';
+export {TRAY_STRAND_LIMIT,trayBundleEnvelope};
+// Give short runs their actual population first. Distribute the unused
+// geometry budget to larger trunks without increasing jacket diameter.
+export function traySampleLimit(counts:readonly number[],budget=2400){
+  let remaining=budget;
+  const ordered=[...counts].sort((a,b)=>a-b);
+  for(const [i,n] of ordered.entries()){
+    const share=Math.max(1,Math.floor(remaining/(ordered.length-i)));
+    if(n>=share)return Math.min(TRAY_STRAND_LIMIT,share);
+    remaining-=n;
+  }
+  return TRAY_STRAND_LIMIT;
+}
 const laneFor=(id:string)=>{let value=2166136261;for(const c of id)value=Math.imul(value^c.charCodeAt(0),16777619);return((value>>>0)/4294967295*2-1)*.8;};
 /** Check the jacket envelope, including the rounded part of every bend. The
  * two free intakes may go over a rail. Only the supported span belongs here.
@@ -67,15 +78,27 @@ export function trayCableRoutePaths(...args:[...Parameters<typeof rackCableRoute
   const failures:{runId:string;reason:string}[]=[];
   const racks=new Set(args[1].filter(e=>e.hallId===hall.id&&findCatalogItem(e.catalogId)?.category.endsWith('-rack')).map(e=>e.id));
   const local=new Set(args[1].filter(e=>e.hallId===hall.id).map(e=>e.id));
+  const limit=traySampleLimit(legacy.paths.map(p=>p.count));
   const paths=legacy.paths.map(path=>{
-    const run=byRun.get(path.runId),profile=cableJacketProfile(run?findCableType(run.cableTypeId):undefined),envelopeM=trayBundleEnvelope(profile.radiusM,path.count);
+    const run=byRun.get(path.runId),profile=cableJacketProfile(run?findCableType(run.cableTypeId):undefined);
     const from=path.points[0],to=path.points.at(-1)!;
     const start=run&&racks.has(local.has(run.fromId)?run.fromId:run.toId)?collectorPoint(from,hall,trays,obstacles.guides.get(local.has(run.fromId)?run.fromId:run.toId)):from;
     const end=run&&local.has(run.fromId)&&racks.has(run.toId)?collectorPoint(to,hall,trays,obstacles.guides.get(run.toId)):to;
-    const result=clearTrayRoute(network,obstacles,start,end,envelopeM,hall.clearHeight,run?.fabricKey,laneFor(path.runId));
+    // A narrow intake may admit fewer visible jackets than the wider deck.
+    // Recheck the swept envelope before drawing a smaller sample.
+    let sampleCount=Math.min(limit,path.count);
+    const plan=(n:number)=>{
+      const envelopeM=trayBundleEnvelope(profile.radiusM,n);
+      return {envelopeM,result:clearTrayRoute(network,obstacles,start,end,envelopeM,hall.clearHeight,run?.fabricKey,laneFor(path.runId))};
+    };
+    let {result,envelopeM}=plan(sampleCount);
+    while(!result.route&&sampleCount>32){
+      sampleCount=Math.max(32,Math.floor(sampleCount*.75));
+      ({result,envelopeM}=plan(sampleCount));
+    }
     const blocked=!result.route&&(!!registered.length||!!obstacles.hit(trayRunCurve(path.points),envelopeM));
     if(!result.route)failures.push({runId:path.runId,reason:result.failure??'unresolved'});
-    return {...path,blocked,jacketRadiusM:profile.radiusM,envelopeM,registered:result.route,...(result.route?{points:result.route.points}:{})};
+    return {...path,blocked,sampleCount,jacketRadiusM:profile.radiusM,envelopeM,registered:result.route,...(result.route?{points:result.route.points}:{})};
   });
   const record={schema:'aidc.tray-routing/1',hallId:hall.id,basis:'registered-centrelines/1',representation:'sampled-jackets-not-installed-cable-count',paths:paths.length,registeredPaths:paths.filter(p=>p.registered).length,fallbackPaths:failures.length,failures,invalidTrayIds:network.invalidTrayIds,maximumSampledStrands:TRAY_STRAND_LIMIT,diameterBasis:'shared-generic-cable-medium',physicalContinuity:'cabinet-collectors-and-breakouts-unbound'};
   return {...legacy,paths,record};

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {cableCapsulePoints,physicalRackCords} from './cableGeometry.ts';
+import type {CableObstacles} from './cableObstacles.ts';
 import type {PhysicalRackJacket} from './physicalRackJackets.ts';
 import {frontStrapGroup} from './rackServicePassages.ts';
 import {metricSurfaceUV} from './assets/industrialGeometry.ts';
@@ -67,7 +68,7 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
  for(const {key,representative:j,path} of physicalRackCords(jackets).values()){
   const stem=j.frontRun?.stem??j.points[3];
   const p=stem?new T.Vector3(stem.x,stem.z,-stem.y).applyMatrix4(inverse):new T.Vector3();
-  const isStem=(j.frontRun||j.serviceArcHandleM||j.fanFits)&&j.group.routing==="overhead";
+  const isStem=(j.frontRun||j.serviceArcHandleM||j.group.termination.sideExitM||j.fanFits)&&j.group.routing==="overhead";
   for(const piece of pieces(path)){
    const points=cableCapsulePoints(piece,.00012,.08).map(q=>q.applyMatrix4(inverse));
    for(let i=1;i<points.length;i++){
@@ -105,6 +106,120 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
    if(station.cuts.some(p=>p.bank!==bank&&p.x+p.r>minX-margin&&p.x-p.r<maxX+margin&&p.y+p.r>minY-margin&&p.y-p.r<maxY+margin))continue;
    if(station.axis==='y')lastTie.set(bank,station.at);
    result.push(wrap(station,cuts).applyMatrix4(world));
+  }
+ }
+ return result;
+}
+
+export type TrayDrop={rackId:string;path:T.CurvePath<Point>;radius:number;count:number};
+
+type BranchFrame={origin:Point;matrix:T.Matrix4;key:string};
+type DropStation=Station & {branch?:BranchFrame};
+
+// Local Y follows the arm. Leave both ends free for the bends, and
+// nominate a station only once for the parallel jackets in a bundle.
+function addBranchStations(stations:DropStation[],curve:T.Curve<Point>,key:string){
+ const length=curve.getLength();
+ if(length<.10)return;
+ // The upper part of the curved lift converges into a shared stem.
+ // Space ties along the separated lower arms, clear of that junction.
+ const span=curve instanceof T.CubicBezierCurve3 ? .75 : 1;
+ const n=Math.max(1,Math.round(length/.15));
+ for(let j=0;j<n;j++){
+  const t=(j*span+.5)/n,dir=curve.getTangentAt(t);
+  if(Math.abs(dir.y)>.992)continue;
+  const origin=curve.getPointAt(t);
+  if(stations.some(s=>s.branch&&origin.distanceToSquared(s.branch.origin)<.08**2))continue;
+  const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir);
+  const matrix=new T.Matrix4().makeRotationFromQuaternion(rotation).setPosition(origin);
+  stations.push({axis:'y',at:0,width:.016,cuts:[],branch:{origin,matrix,key}});
+ }
+}
+
+/** Wrap the common descent below each tray guide. Split branches get their
+ * own bands. Test the swept section across the full width of each band,
+ * including passing leads and the sampled radius of overview bundles. */
+export function trayDropTies(drops:TrayDrop[],obstacles:CableObstacles){
+ const racks=new Map<string,TrayDrop[]>(),result:T.BufferGeometry[]=[];
+ for(const drop of drops){
+  const group=racks.get(drop.rackId)??[];
+  group.push(drop);racks.set(drop.rackId,group);
+ }
+ for(const [rackId,group] of racks){
+  const roof=obstacles.roofSkins.get(rackId)??obstacles.roofs.get(rackId);
+  if(roof===undefined)continue;
+  const top=Math.max(...group.map(d=>d.path.getPoint(1).y));
+  const stations:DropStation[]=[];
+  const chords:{a:Point;b:Point;r:number;key:string}[]=[];
+  for(let y=top-.055;y>roof+.026;y-=.14)stations.push({axis:'y',at:y,width:.016,cuts:[]});
+  for(const [i,drop] of group.entries()){
+   const r=drop.radius+.00025,key=String(i);
+   for(const curve of pieces(drop.path)){
+    if(Math.min(curve.getPoint(0).y,curve.getPoint(1).y)>roof&&
+      (curve instanceof T.LineCurve3||curve.getLength()>.18)){
+     addBranchStations(stations,curve,key);
+    }
+    const points=cableCapsulePoints(curve,.0002,.05);
+    for(let j=1;j<points.length;j++){
+     const a=points[j-1],b=points[j];
+     if(Math.max(a.y,b.y)+drop.radius<roof)continue;
+     chords.push({a,b,r,key});
+    }
+   }
+  }
+  const placed:T.Box3[]=[];
+  for(const station of stations){
+   const frame=station.branch?.matrix,inverse=frame?.clone().invert();
+   for(const {a,b,r,key} of chords){
+    // A cluster spans at most 120 mm per axis and chords are <= 50 mm.
+    if(station.branch&&a.distanceToSquared(station.branch.origin)>(.23+r)**2)continue;
+    const p=inverse?a.clone().applyMatrix4(inverse):a,q=inverse?b.clone().applyMatrix4(inverse):b;
+    const parallel=Math.hypot(p.x-q.x,p.z-q.z)<Math.abs(p.y-q.y)*(frame ? .38 : .065);
+    cut(station,p,q,r,key,parallel?'aligned':'turn');
+   }
+   const sections=new Map<string,Slice[]>();
+   for(const slice of station.cuts){
+    const cuts=sections.get(slice.key)??[];
+    cuts.push(slice);sections.set(slice.key,cuts);
+   }
+   // Join overlapping sections before wrapping so that adjacent fabrics
+   // cannot receive intersecting straps at the same height.
+   const clusters:{box:T.Box2;cuts:Slice[];count:number}[]=[];
+   for(const [key,cuts] of sections){
+    const box=new T.Box2();
+    for(const p of cuts){
+     box.expandByPoint(new T.Vector2(p.x-p.r,p.y-p.r));
+     box.expandByPoint(new T.Vector2(p.x+p.r,p.y+p.r));
+    }
+    box.expandByScalar(.003);
+    let count=group[Number(key)].count;
+    for(let i=0;i<clusters.length;){
+     const other=clusters[i];
+     if(!box.intersectsBox(other.box)){i++;continue;}
+     box.union(other.box);cuts.push(...other.cuts);count+=other.count;
+     clusters.splice(i,1);i=0;
+    }
+    clusters.push({box,cuts,count});
+   }
+   for(const {box,cuts,count} of clusters){
+    if(count<2||cuts.some(c=>c.bank==='turn'))continue;
+    if(station.branch&&!cuts.some(c=>c.key===station.branch?.key))continue;
+    const size=box.getSize(new T.Vector2());
+    if(Math.max(size.x,size.y)>.12)continue;
+    const center=box.getCenter(new T.Vector2());
+    const half=station.width/2;
+    const start=new T.Vector3(center.x,station.at-half,-center.y),end=start.clone().setY(station.at+half);
+    if(frame){start.applyMatrix4(frame);end.applyMatrix4(frame);}
+    const axis=new T.CurvePath<Point>();
+    axis.add(new T.LineCurve3(start,end));
+    if(obstacles.hit(axis,size.length()/2,rackId))continue;
+    const band=wrap(station,cuts);
+    if(frame)band.applyMatrix4(frame);
+    band.computeBoundingBox();
+    const bounds=band.boundingBox!;
+    if(bounds.min.y<roof||placed.some(box=>box.intersectsBox(bounds))){band.dispose();continue;}
+    result.push(band);placed.push(bounds);
+   }
   }
  }
  return result;

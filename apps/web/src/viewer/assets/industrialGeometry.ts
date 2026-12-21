@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {TRAY_STRAND_LIMIT,trayStrandOffset,rackEntryLayout,trayBundleEnvelope} from '../trayPacking.ts';
 import {cableSweep,cableRadialSegments} from '../cableGeometry.ts';
 import {cableJacketUV} from '../cableSurfaceUV.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -151,17 +152,91 @@ export function jacketBundleGeometry(path: THREE.Curve<THREE.Vector3>, radius: n
   return merged;
 }
 
+type RackEntry={heights:number[];rotationDeg:number};
+
+/** Continue a sampled strand down the side manager to a real lead height.
+ * With a capped sample, cover the full height range, including both ends. */
+function extendRiser(points:THREE.Vector3[],height:number,center:THREE.Vector3){
+  const top=points[0],rise=top.y-height;
+  if(rise<.0001)return;
+  const blend=Math.min(.15,rise);
+  const lower=center.clone().setY(height);
+  const start=top.clone().setY(height+blend);
+  const lead=new THREE.CubicBezierCurve3(lower,lower.clone().setY(height+blend*.42),
+    start.clone().setY(height+blend*.58),start);
+  const extra=lead.getPoints(6);
+  if(rise<=blend)extra.pop();
+  points.unshift(...extra);
+}
+
+// Lay out side-by-side rows in the roof slot instead of squeezing a
+// circular sample until jackets overlap. Work in the sweep's first frame
+// so a rotated cabinet has the same packing and strand order.
+function entryOffsets(offsets:THREE.Vector2[],radius:number,width:THREE.Vector2){
+  const depth=new THREE.Vector2(-width.y,width.x);
+  const {half,pitch,columns,rows}=rackEntryLayout(radius,offsets.length);
+  if(offsets.every(p=>Math.abs(p.dot(width))<=half))return offsets;
+  const ordered=offsets.map((p,i)=>({i,x:p.dot(width),y:p.dot(depth)})).sort((a,b)=>a.y-b.y);
+  const packed:THREE.Vector2[]=[];
+  for(let row=0;row<rows;row++){
+    const slots=ordered.slice(row*columns,(row+1)*columns).sort((a,b)=>a.x-b.x);
+    slots.forEach(({i},col)=>{
+      packed[i]=width.clone().multiplyScalar((col-(slots.length-1)/2)*pitch)
+        .addScaledVector(depth,(row-(rows-1)/2)*pitch);
+    });
+  }
+  return packed;
+}
+
 /** A bounded sample of actual-size jackets, never swollen stand-ins for an
  * aggregate cable count. Caller metadata distinguishes sample/population. */
-export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true,maxStrands?:number,radialSegments?:number){
+export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true,maxStrands?:number,radialSegments?:number,entry?:RackEntry){
   if(!Number.isFinite(radiusM)||radiusM<=0||!Number.isFinite(population)||population<1)throw new RangeError('Invalid tray jacket population');
   const limit=maxStrands!==undefined?Math.max(1,Math.floor(maxStrands)):detailed?32:8;
-  const count=Math.max(1,Math.min(limit,Math.floor(population))),columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns),pitch=radiusM*2+.0005,sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=radialSegments??cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
+  const count=Math.max(1,Math.min(TRAY_STRAND_LIMIT,limit,Math.floor(population))),sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=radialSegments??cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
+  const centers=Array.from({length:steps+1},(_,i)=>sweep.curve.getPointAt(i/steps));
+  const offsets=Array.from({length:count},(_,i)=>{
+    const {x,y}=trayStrandOffset(i,radiusM);
+    return new THREE.Vector2(x,y);
+  });
+  const angle=(entry?.rotationDeg??0)*Math.PI/180;
+  const axis=new THREE.Vector3(Math.cos(angle),0,-Math.sin(angle));
+  const width=new THREE.Vector2(frames.normals[0].dot(axis),frames.binormals[0].dot(axis));
+  const packed=entry?entryOffsets(offsets,radiusM,width):offsets;
+  // Keep the narrow profile across the slot throughout the turn. Recover
+  // the round section only after clearing the sheet, on the level run.
+  const across:number[]=[],depth:number[]=[];
+  const spread=trayBundleEnvelope(radiusM,count)-radiusM;
+  if(packed!==offsets){
+    let afterTurn=0;
+    for(let i=0;i<=steps;i++){
+      const tangent=frames.tangents[i];
+      if(i&&(afterTurn>0||Math.abs(tangent.y)<.001))afterTurn+=centers[i].distanceTo(centers[i-1]);
+      across.push(THREE.MathUtils.smoothstep(afterTurn,.01,.25));
+      depth.push(afterTurn>0?1:1-Math.abs(tangent.y));
+    }
+  }
   for(let strand=0;strand<count;strand++){
-    const x=(strand%columns-(columns-1)/2)*pitch,y=(Math.floor(strand/columns)-(rows-1)/2)*pitch;
-    const points=Array.from({length:steps+1},(_,i)=>sweep.curve.getPointAt(i/steps).addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y)),curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
+    const delta=offsets[strand].clone().sub(packed[strand]),lateral=width.dot(delta);
+    const points=centers.map((p,i)=>{
+      const {x,y}=packed[strand];
+      if(packed===offsets)return p.clone().addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y);
+      const u=depth[i],v=lateral*(across[i]-u);
+      const a=x+u*delta.x+v*width.x,b=y+u*delta.y+v*width.y;
+      // During the change of section a corner of a row can otherwise
+      // protrude through the circular strap on the supported run.
+      const length=Math.hypot(a,b);
+      const scale=length>spread?1-u*(1-spread/length):1;
+      return p.clone().addScaledVector(frames.normals[i],a*scale).addScaledVector(frames.binormals[i],b*scale);
+    });
+    if(entry){
+      const index=count===1?0:Math.round(strand*(entry.heights.length-1)/(count-1));
+      extendRiser(points,entry.heights[index],centers[0]);
+    }
+    const curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
     class Strand extends THREE.Curve<THREE.Vector3>{constructor(){super();}override getPoint(t:number,target=new THREE.Vector3()){return curve.getPoint(t,target);}override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}}
-    const strandPath=new Strand();geometries.push(cableJacketUV(new THREE.TubeGeometry(strandPath,steps,radiusM,radials,false),strandPath,steps,radials,radiusM));
+    const strandPath=new Strand(),rings=points.length-1;
+    geometries.push(cableJacketUV(new THREE.TubeGeometry(strandPath,rings,radiusM,radials,false),strandPath,rings,radials,radiusM));
   }
   const geometry=mergeGeometries(geometries,false)!;geometries.forEach(g=>g.dispose());geometry.userData.aidcTraySample={representation:'sampled-jackets',population,sampled:count,radiusM};return geometry;
 }

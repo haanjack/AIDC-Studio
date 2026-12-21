@@ -37,7 +37,7 @@ export function cablePortReview(project: Project, analysis: ProjectAnalysis, hal
       const declaredPortGbps = bank?.portGbps ?? null;
       const positionStatus = !local ? 'outside-reviewed-hall' : marker?.status ?? (bank ? 'generic-model' : 'unmapped');
       return {...end, hallId: e?.hallId ?? null, modelId: ctx?.modelId ?? null,
-        position: marker?.position ?? bank?.socketPoint ?? null,
+        position: marker?.status === 'source-mapped' ? marker.position : bank?.socketPoint ?? marker?.position ?? null,
         catalogCage: ctx?.cageNumber ?? null, positionStatus, positionSource: marker?.source ?? null, declaredPortGbps,
         speedMismatch: !!(declaredPortGbps && speed && speed > declaredPortGbps),
         sharedCageId: byPort.get(key) ?? null, needsBreakout: local && (byPort.has(key) || /\/\d+$/.test(end.port)) && !binding,

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {GridIndex,primAabb,type Prim,buildHallPipes,findCatalogItem,instanceRect,pipeOdM,planRackCoolantNetwork,rowGroupsFromEquipment,
+import {GridIndex,frontVector,primAabb,type Prim,buildHallPipes,findCatalogItem,instanceRect,pipeOdM,planRackCoolantNetwork,rowGroupsFromEquipment,
  type EquipmentInstance,type Hall,type PipeNetwork,type Project,type ProjectAnalysis,type Vec3} from '@aidc/core';
 import {barAxis,rackGuideBoxes,trayProfile} from './geometry/trayHardware.ts';
 import {ladderMembers} from './assets/industrialGeometry.ts';
@@ -35,6 +35,8 @@ export class CableObstacles {
  private index:GridIndex;
  readonly guides=new Map<string,Prim>();
  readonly roofs=new Map<string,number>();
+ readonly roofSkins=new Map<string,number>();
+ readonly roofSlots=new Map<string,{center:T.Vector3;axis:T.Vector3}>();
  constructor(hall:Hall,items:readonly EquipmentInstance[],network?:PipeNetwork,prims:readonly Prim[]=[]){
   const trays=prims.filter(p=>p.emitter==='tray');
   const risers=prims.filter(p=>p.emitter==='drop'&&p.refId&&(p.meta?.kind==='rack-drop'||p.meta?.kind==='drop'));
@@ -65,6 +67,12 @@ export class CableObstacles {
    const {x,y,w,d}=instanceRect(e,item),z=e.elevation??0;
    const bounds=new T.Box3(three({x,y:y+d,z}),three({x:x+w,y,z:z+item.dims.h}));
    this.roofs.set(e.id,bounds.max.y);
+   if(item.category.endsWith('-rack')){
+    // Match the existing flush wide canopy and recessed EIA top sheet.
+    this.roofSkins.set(e.id,bounds.max.y-(item.asset?.parametricDetail==='helios-rack'?0:.0075));
+    const f=frontVector(e.rotationDeg);
+    this.roofSlots.set(e.id,{center:bounds.getCenter(new T.Vector3()),axis:new T.Vector3(f.x,0,-f.y)});
+   }
    this.obstacles.push({kind:'rack',id:e.id,bounds});
   }
   const add=(id:string,points:readonly Vec3[],radius:number)=>{

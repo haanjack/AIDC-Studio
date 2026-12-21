@@ -1,4 +1,4 @@
-import {createEmptyProject,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackSlotMap,rackCableLeadSeed,type CatalogItem,type RackCableGroup} from '@aidc/core';
+import {createEmptyProject,rackDeviceLayout,rackDevicePortPanel,rackDeviceSocket,rackSlotMap,rackCableLeadSeed,rearManagementPlug,type CatalogItem,type RackCableGroup} from '@aidc/core';
 import {physicalRackJackets,RACK_CABLE_GEOMETRY_MODEL} from '../physicalRackJackets.ts';
 import {physicalJacketPath} from '../cableGeometry.ts';
 import type {CableVisualKind} from '../cableAppearance.ts';
@@ -19,9 +19,9 @@ export function referenceRackCablePlan(item:CatalogItem,lookup:(id:string)=>Cata
     for(const port of rackDevicePortPanel(item,device,lookup).ports){
       const cage=port.cage??port.name;if(cages.has(cage))continue;cages.add(cage);
       const socket=rackDeviceSocket(device,port),side=port.x<0?-1:1,face=port.face==='rear'?-1:1;
-      const termination={form:port.form,attachment:port.form==='rj45'?'rj45' as const:'optic' as const,fibre:port.form==='rj45'?'none' as const:'mpo' as const,exitM:port.form==='rj45'?.032:.064,radiusM:port.form==='rj45'?.0025:.0022,logicalLanes:port.logicalLanes??1,basis:'generic' as const};
+      const termination=rearManagementPlug({form:port.form,attachment:port.form==='rj45'?'rj45' as const:'optic' as const,fibre:port.form==='rj45'?'none' as const:'mpo' as const,exitM:port.form==='rj45'?.032:.064,radiusM:port.form==='rj45'?.0025:.0022,logicalLanes:port.logicalLanes??1,basis:'generic' as const},item,device,port);
       const socketPoint={x:socket.x,y:socket.y,z:socket.z};
-      const seed=rackCableLeadSeed({rack,dims:item.dims,socketPoint,portX:port.x,rotationDeg:socket.rotationDeg,exitM:termination.exitM,sideSign:side,entryZ:item.dims.h+.12});
+      const seed=rackCableLeadSeed({rack,dims:item.dims,socketPoint,portX:port.x,rotationDeg:socket.rotationDeg,exitM:termination.exitM,sideExitM:termination.sideExitM,sideSign:side,entryZ:item.dims.h+.12});
       const anchor={x:0,y:face*(item.dims.d/2+.18),z:REFERENCE_TRAY_HEIGHT_M-.10};
       const group:RackCableGroup={rackId:rack.id,uStart:device.slot.uStart,uEnd:device.slot.uEnd,label:device.slot.label,ports:1,points:[seed.port,seed.out,seed.sag,seed.side,seed.top,{...anchor,z:seed.top.z},anchor],leadGuides:seed.leadGuides,fabricKey:port.role,fabric:port.role,port:`U${device.slot.uStart}:${port.name}`,deviceEnvelope:{centerZ:device.centerM,heightM:device.heightM},connectedToRoute:false,rotationDeg:socket.rotationDeg,routing:'overhead',socketPoint,termination};
       const role:CableVisualKind=port.role==='scale-out'?'roce':port.role==='storage'?'storage':port.role==='oob'?'oob':'ethernet';

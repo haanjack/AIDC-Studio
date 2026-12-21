@@ -127,7 +127,8 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
    const {speed,form}=specs[i];
    const col=i%columns,rows=Math.ceil(count/columns),row=Math.floor(i/columns),rowCount=Math.min(columns,count-row*columns);
    const x=center+(rowCount===1?0:(col/(rowCount-1)-.5)*span),dz=(row-(rows-1)/2)*.018;
-   ports.push({name:role==='oob'&&count===1?'bmc':`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic',portGbps:speed});
+   const managementName=slot.category==='mgmt-server'&&slot.nodeIndex!==undefined?`MGMT${slot.nodeIndex+1}`:'bmc';
+   ports.push({name:role==='oob'&&count===1?managementName:`${prefix[role]}${i}`,role,form,x,z:z+dz,...portOpening(form),basis:'generic',portGbps:speed});
   }
  }
  // Four NIC mouths on the fitted GB300 SimReady face form two pairs.

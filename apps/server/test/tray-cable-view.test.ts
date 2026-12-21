@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import * as T from 'three';
 import {TrayRouteNetwork,type CableTray} from '../../../packages/core/src/index.ts';
-import {trayBundleEnvelope,trayRunCurve,trayCurveAboveCeiling} from '../../web/src/viewer/trayCableRouting.ts';
+import {traySampleLimit,trayBundleEnvelope,trayRunCurve,trayCurveAboveCeiling} from '../../web/src/viewer/trayCableRouting.ts';
 import {trayJacketSampleGeometry} from '../../web/src/viewer/assets/industrialGeometry.ts';
 import {auditCableBends} from '../../../tools/quality/cable-clearance.ts';
 
@@ -52,4 +52,16 @@ it('honours an explicit strand cap and radial segment count for large halls with
     expect(capped.userData.aidcTraySample.sampled).toBe(2);
     expect(capped.userData.aidcTraySample.population).toBe(100);
   }finally{capped.dispose();}
+});
+
+it('reserves short branches first and redistributes their unused share to dense trunks',()=>{
+  expect(traySampleLimit([256,8,256,4],400)).toBe(194);
+  expect(traySampleLimit([4,8,256,256])).toBe(256);
+  const path=new T.LineCurve3(new T.Vector3(),new T.Vector3(1,0,0));
+  const geometry=trayJacketSampleGeometry(path,.0022,256,true,192);
+  try{
+    expect(geometry.userData.aidcTraySample.sampled).toBe(192);
+    expect(geometry.userData.aidcTraySample.population).toBe(256);
+    expect(trayBundleEnvelope(.0022,192)).toBeGreaterThan(2*trayBundleEnvelope(.0022,32));
+  }finally{geometry.dispose();}
 });

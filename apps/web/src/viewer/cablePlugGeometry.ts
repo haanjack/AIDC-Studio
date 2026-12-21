@@ -4,7 +4,7 @@ import type {RackCableGroup} from '@aidc/core';
 import {metricSurfaceUV} from './assets/industrialGeometry.ts';
 import {CABLE_JACKET_TILE_M} from './cableSurfaceUV.ts';
 
-export const PLUGGABLE_EXTERIOR_MODEL = 'generic-pluggable/2';
+export const PLUGGABLE_EXTERIOR_MODEL = 'generic-pluggable/3';
 
 /** Original generic exteriors, not manufacturer CAD. Socket, insertion depth and
  * jacket exit are the existing panel/termination datums, in metres. No internal
@@ -35,7 +35,10 @@ export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotat
       if(u===.18||u===.42||u===.66)r-=Math.min(.0003,(r-r2)*.22);
       return new THREE.Vector2(r,start+(end-start)*u);
     });
-    const g=new THREE.LatheGeometry(profile,16);g.rotateX(-Math.PI/2);place(boot,g);
+    const g=new THREE.LatheGeometry(profile,16);
+    if(t.sideExitM)g.rotateZ(-Math.sign(t.sideExitM)*3*Math.PI/4).translate(0,0,-t.exitM);
+    else g.rotateX(-Math.PI/2);
+    place(boot,g);
   };
   const pullBail=(w:number,h:number)=>{
     const inset=.0001,x=Math.max(w/2,w*.48+.00075)-inset,y=h*.4+.00075-inset;
@@ -57,7 +60,12 @@ export function cablePlugGeometry(group:Pick<RackCableGroup,'socketPoint'|'rotat
     for(const side of [-1,1])box(dark,.001,.003,.006,side*.004,.005,.016);
     for(let i=0;i<3;i++)box(dark,.009,.0006,.0008,0,-.005,.011+i*.0026);
     for(let i=0;i<8;i++)box(contact,.0007,.0008,.008,(i-3.5)*.0011,-.003,-.003);
-    strainRelief(.019,t.exitM,.006);
+    if(t.sideExitM){
+      // The boot turns inside the moulding. Its last ring is normal to
+      // the lateral lead and seats exactly at the shared exit datum.
+      box(dark,.014,.012,.012,0,0,t.exitM,.001);
+      strainRelief(.006,Math.SQRT2*Math.abs(t.sideExitM),.0055);
+    }else strainRelief(.019,t.exitM,.006);
   } else {
     const w=t.form==='osfp'?.022:t.form==='sfp'?.0125:.019,h=t.form==='sfp'?.008:.011;
     box(metal,w,h,.056,0,0,0,.00035);

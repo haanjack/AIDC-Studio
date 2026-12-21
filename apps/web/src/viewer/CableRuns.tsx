@@ -29,8 +29,6 @@ export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment
     const byRun = new Map(runs.map(run => [run.id, run]));
     const batches = new Map<string, { role: CableVisualKind; jacket: ReturnType<typeof cableJacket>; geometries: THREE.BufferGeometry[] }>();
     let sampledStrands=0;
-    // Keep total sampled jackets across a large hall within GPU memory budget while preserving dense samples on smaller halls.
-    const maxStrands = Math.max(1, Math.min(detailed ? 32 : 8, Math.floor(2400 / Math.max(1, geo.paths.length))));
     const radialSegments = geo.paths.length > 250 ? cableRadialSegments(false) : undefined;
     for (const c of geo.paths) {
       if(c.blocked)continue;
@@ -42,7 +40,7 @@ export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment
         const points=path.curves.flatMap(curve=>curve.getPoints(curve instanceof THREE.LineCurve3?1:12)),vertices:number[]=[];
         for(let i=1;i<points.length;i++)vertices.push(...points[i-1].toArray(),...points[i].toArray());
         g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      }else{g=trayJacketSampleGeometry(path,c.jacketRadiusM,c.count,detailed,maxStrands,radialSegments);sampledStrands+=g.userData.aidcTraySample.sampled;}
+      }else{g=trayJacketSampleGeometry(path,c.jacketRadiusM,c.count,detailed,detailed?c.sampleCount:Math.min(8,c.sampleCount),radialSegments);sampledStrands+=g.userData.aidcTraySample.sampled;}
 
       const run = byRun.get(c.runId);
       const role = cableVisualKind(c.fabric, run?.fabricKey, scaleOutFabric);
@@ -61,7 +59,7 @@ export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment
         [position.getX(i),position.getY(i),position.getZ(i)] as [number,number,number]) : [];
       return [{key, role, jacket, geometry, lines}];
     });
-    return {meshes:out,record:{...geo.record,blockedPaths:geo.paths.filter(p=>p.blocked).length,sampledStrands,display:lineMode?'planning-lines':'sampled-jackets'}};
+    return {meshes:out,record:{...geo.record,plannedConnections:geo.paths.reduce((n,p)=>n+p.count,0),blockedPaths:geo.paths.filter(p=>p.blocked).length,sampledStrands,display:lineMode?'planning-lines':'sampled-jackets'}};
   }, [hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments,lineMode,scaleOutFabric,detailed,cables]);
   const {meshes}=prepared;
   useEffect(()=>{onBlocked?.(prepared.record.blockedPaths);return ()=>onBlocked?.(0);},[onBlocked,prepared]);

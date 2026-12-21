@@ -11,7 +11,7 @@ import {packNetworkSurfaceRoutes,packSurfaceRoofRoutes,type NetworkServiceRoute}
 import {packNetworkLocalCords} from './rackNetworkLocalCords.ts';
 
 type Point=RackCableGroup['points'][number];
-export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/3';
+export const RACK_CABLE_GEOMETRY_MODEL='front-rack-bundles/5';
 export const physicalJacketKey=(g:RackCableGroup)=>JSON.stringify([g.rackId,g.socketPoint,g.termination.form]);
 export interface PhysicalRackJacket {
  frontRun?:{segments:Point[][];stem:Point};
@@ -44,7 +44,7 @@ export function previewLocalCords(project:Project,groups:readonly RackCableGroup
 
 export function physicalRackJackets(project:Project,groups:readonly RackCableGroup[]){
  const catalog=resolveCatalog(project),racks=new Map(project.equipment.map(e=>[e.id,e])),jackets=collectJackets(groups);
- const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
+ const compute=[...jackets.values()].filter(j=>['cpu-rack','storage-rack','mgmt-rack'].includes(catalog.items.get(racks.get(j.group.rackId)!.catalogId)?.category??'')),computeKeys=new Set(compute.map(j=>j.key));
  classifyRackLocalCords(jackets.values());
  packNetworkSurfaceRoutes(project,jackets.values());
  packRackServicePassages(project,[...jackets.values()].filter(j=>!computeKeys.has(j.key)&&!j.serviceRoute));
