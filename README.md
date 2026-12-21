@@ -34,7 +34,7 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 ## What's new
 
-**v0.1.19** Cut and restore individual cables or NICs during workload replay. Compare rail bandwidth, estimated step time and training throughput as faults overlap. At 30×, the dashboard shows a rolling average and the topology stays steady. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.19) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.20** Set aisle widths and inspect tray entries, rack wiring and management ports in 3D. In a DeepSeek-R1 inference study, compare output throughput, IT power and energy per million tokens across Prefill/Decode splits. Replay the workload to see where requests queue and how many tokens the system produces. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.20) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## Install and run
 
@@ -42,12 +42,12 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
-| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop-and-server). |
-| [macOS server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.19/aidc-studio-0.1.19-server-macos.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
+| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop-and-server). |
+| [macOS server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-macos.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. |
 
 Windows portable ZIPs are also available. GitHub lists a SHA-256 digest for each package. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
 
