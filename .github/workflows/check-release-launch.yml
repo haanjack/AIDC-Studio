@@ -1,0 +1,58 @@
+name: Verify 0.1.20 desktop launches
+on:
+  push:
+    branches: [codex/verify-0.1.20]
+permissions:
+  contents: read
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            file: desktop-macos-arm64.zip
+          - os: windows-2025
+            arch: x64
+            file: desktop-win64-setup.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Fetch the exact published desktop package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: aidc-studio-0.1.20-${{ matrix.file }}
+        run: |
+          gh release download v0.1.20 --pattern "$PACKAGE" --dir dist-release
+          actual=$(node -e 'console.log(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync("dist-release/"+process.env.PACKAGE)).digest("hex"))')
+          expected=$(gh release view v0.1.20 --json assets --jq ".assets[]|select(.name==\"$PACKAGE\")|.digest")
+          test "sha256:$actual" = "$expected"
+          test "$(node -p process.arch)" = "${{ matrix.arch }}"
+      - name: Verify Apple Silicon signature and extract
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          ditto -x -k dist-release/*arm64.zip "$RUNNER_TEMP/desktop"
+          codesign --verify --deep --strict "$RUNNER_TEMP/desktop/AIDC Studio.app"
+          echo "EXE=$RUNNER_TEMP/desktop/AIDC Studio.app/Contents/MacOS/AIDC Studio" >> "$GITHUB_ENV"
+      - name: Install Windows desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist-release/*-desktop-win64-setup.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'AIDC Studio installation check'
+          $process = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$target`"" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw 'Installer failed' }
+          "EXE=$target\AIDC Studio.exe" >> $env:GITHUB_ENV
+      - name: Launch installed app, check UI, version and API, then quit
+        run: node tools/release/check-window.mjs
