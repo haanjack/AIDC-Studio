@@ -110,11 +110,12 @@ describe('the order of the equipment list moves nothing', () => {
     const p = createGpuExampleProject('mi355x', 8192);
     const a = analyse(p);
     expect({ ups: a.power.ups.units, modules: a.power.upsSizing?.modules, circuits: a.power.rpps.units }).toEqual({ ups: 20, modules: 20, circuits: 68 });
-    // Same 8,192 NIC cables. Rotating the remainder over three leaves per rail
-    // changes the destination rack of some links, shortening the runs by 123.5 m.
+    // The default aisle layout changes rack coordinates and run lengths,
+    // while preserving one endpoint link per GPU.
     const access = a.network.cableRuns.filter(r => r.fabricKey === 'scale-out' && r.tier === 'endpoint-leaf');
-    expect(access.reduce((s, r) => s + r.count * r.lengthM, 0)).toBe(126754.5);
-    expect(Math.round(a.cost.capexUSD / 1000)).toBe(580100);
+    expect(access.reduce((s, r) => s + r.count, 0)).toBe(8192);
+    expect(access.reduce((s, r) => s + r.count * r.lengthM, 0)).toBe(115724);
+    expect(Math.round(a.cost.capexUSD / 1000)).toBe(576555);
     // the first pod's leaves fill A-NET1 before A-NET2, its storage leaf sits in B-STN03; the last pod's the same way, its
     // front-end leaf in B-FEN18
     expect(switchHeat(p, a, ['SU01-A-NET1', 'SU01-A-NET2', 'SU01-B-NET1', 'SU01-B-STN03', 'SU08-A-NET1', 'SU08-A-NET2', 'SU08-B-NET1', 'SU08-B-FEN18'])).toEqual([

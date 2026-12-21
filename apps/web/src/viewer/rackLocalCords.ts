@@ -65,7 +65,7 @@ function fitServiceArcs(jackets:PhysicalRackJacket[],spaces:Map<string,CableRese
  }
 }
 
-function bendFits(c:T.CubicBezierCurve3,r:number){for(let k=1;k<100;k++){const t=k/100,first=c.v1.clone().sub(c.v0).multiplyScalar(3*(1-t)**2).addScaledVector(c.v2.clone().sub(c.v1),6*t*(1-t)).addScaledVector(c.v3.clone().sub(c.v2),3*t*t),second=c.v2.clone().add(c.v0).addScaledVector(c.v1,-2).multiplyScalar(6*(1-t)).addScaledVector(c.v3.clone().add(c.v1).addScaledVector(c.v2,-2),6*t),cross=first.clone().cross(second).length();if(cross>1e-12&&first.length()**3/cross<r*5.2)return false;}return true;}
+export function bendFits(c:T.CubicBezierCurve3,r:number){for(let k=1;k<100;k++){const t=k/100,first=c.v1.clone().sub(c.v0).multiplyScalar(3*(1-t)**2).addScaledVector(c.v2.clone().sub(c.v1),6*t*(1-t)).addScaledVector(c.v3.clone().sub(c.v2),3*t*t),second=c.v2.clone().add(c.v0).addScaledVector(c.v1,-2).multiplyScalar(6*(1-t)).addScaledVector(c.v3.clone().add(c.v1).addScaledVector(c.v2,-2),6*t),cross=first.clone().cross(second).length();if(cross>1e-12&&first.length()**3/cross<r*5.2)return false;}return true;}
 
 // Keep the device row accessible. The leads run in a shallow bank outside
 // the NIC fans, rise beside the rails and comb back in at the switch row.

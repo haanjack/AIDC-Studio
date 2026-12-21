@@ -1,4 +1,5 @@
-import {CurvePath} from 'three';
+import {CubicBezierCurve3,CurvePath} from 'three';
+import {bendFits} from './rackLocalCords.ts';
 import {resolveCatalog,type Project,type Vec3} from '@aidc/core';
 import type {PhysicalRackJacket as Jacket} from './physicalRackJackets.ts';
 import {metricCablePath} from './rackRoofRouting.ts';
@@ -135,7 +136,11 @@ function fillFrontSlots(all:Jacket[],point:Point,local:(p:Vec3)=>Local,w:number,
      const start=run.segments[2][1],end={...j.points[3],z:top-.21};
      run.segments.push([start,{...start,z:top-.46},{...end,z:top-.32},end],[end,{...end,z:top-.055}]);
     }
-    const samples=space.sample(metricCablePath(run.segments).curves,j.key,j.radiusM,true);
+    // A free slot can still force a tight turn at the boot. Try the next
+    // lane before releasing the original lead's reservation.
+    const path=metricCablePath(run.segments),exit=path.curves[0];
+    if(exit instanceof CubicBezierCurve3&&!bendFits(exit,j.radiusM))continue;
+    const samples=space.sample(path.curves,j.key,j.radiusM,true);
     if(!samples)continue;
     space.remove(original.get(j)!);
     space.add(samples);
