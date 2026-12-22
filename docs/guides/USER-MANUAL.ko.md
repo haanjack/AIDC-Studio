@@ -1,6 +1,6 @@
 # AIDC Studio 사용자 매뉴얼
 
-홀을 계획하고 배치와 네트워크를 검토한 뒤, 워크로드나 장애 상황에서 설비가 어떻게 동작하는지 확인합니다. **도움말(?) → 사용자 매뉴얼**에서 앱을 쓰면서 이 안내를 볼 수 있습니다. [English](USER-MANUAL.md) · [기능별 안내](USER-MANUAL-FEATURES.ko.md) · [레퍼런스](USER-MANUAL-REFERENCE.ko.md)
+데이터 홀에 장비를 배치하고, 평소와 장애가 났을 때의 성능을 비교합니다. **도움말(?) → 사용자 매뉴얼**에서 앱을 쓰면서 이 안내를 볼 수 있습니다. [English](USER-MANUAL.md) · [기능별 안내](USER-MANUAL-FEATURES.ko.md) · [레퍼런스](USER-MANUAL-REFERENCE.ko.md)
 
 ## 1. 예시 프로젝트 열기
 
@@ -11,6 +11,8 @@
 영상에서는 실습 홀 하나를 열어 3D 배치를 보고, 정비 리허설 결과와 케이블 산출물을 확인합니다. [한국어 설명 영상](https://haanjack.github.io/AIDC-Studio-Media/videos/manual-walkthrough-ko.mp4) · [프로젝트 개요 화면](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-overview-ko.jpg)
 
 ## 2. 홀 조건과 배치 확인
+
+처음에는 예시의 장비 수를 그대로 두고 통로 하나만 바꿔 보세요. **사본 저장… → 사본 저장하고 열기**로 시작하면 원래 설계와 비교하기 쉽습니다.
 
 1. **부지·공간**에서 홀의 폭·깊이·유효 높이와 IT 전력 한도를 확인합니다. 부지 기후와 수전 조건은 프로젝트 전체에 적용됩니다.
 2. **장비 배치 → 계획 검토**에서 설치된 장비와 배치안을 각각 살펴봅니다. 열당 랙 수나 팟 수를 바꿀 때는 전체 GPU 수, 여유 공간, 케이블 도달 거리 경고를 함께 확인합니다.
@@ -25,6 +27,10 @@
 2. **시뮬레이션 → 워크로드 성능**에서 예상 성능을 목표와 비교합니다. Prefill과 Decode를 분리한 작업은 추천 서버 대수를 검토한 뒤 적용할 수 있습니다. [워크로드 설정](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.ko.md#워크로드)
 3. 워크로드 성능의 **배치·스토리지 → 스토리지망 부하 시나리오**에서 체크포인트 전송, 데이터셋 읽기, KV 캐시 오프로딩을 검토합니다. 설계에서 쓸 수 있는 링크 대역폭과 스토리지 처리량을 입력합니다. [스토리지망 시나리오](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/USER-MANUAL-FEATURES.ko.md#스토리지망-부하-시나리오)
 4. **공기·열분포**에서 랙 흡기 온도와 해석 수렴 상태를 확인한 뒤 결과를 3D로 봅니다. 냉각수 흐름과 시설 전력은 **수랭·배관망**, **소비전력·열수지**에서 확인합니다.
+
+### 처리량과 전력을 함께 읽기
+
+DeepSeek-R1의 **Prefill/Decode 분리**를 켜고 **예상 결과 → 동일 부하 P/D 비교 → P/D 대수 비교**를 누릅니다. 같은 수의 GPU를 두 단계에 어떻게 나눴을 때 출력 100만 토큰당 에너지가 낮은지 봅니다. 후보를 적용한 뒤에는 원래 요청률에서 지연 목표와 **P/D 토큰 생산량**을 다시 확인합니다. 자세한 절차는 **기능별 안내 → 워크로드**에 있습니다.
 
 ### CDU 정비 리허설 실행
 

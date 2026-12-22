@@ -3,6 +3,7 @@
 ## Projects and versions
 
 - **Empty site** starts with one empty hall. Use **Example project** to select a platform and GPU count, then check the rack and server counts and the source for that preset. To try a change in a separate project, use **Save as new project…** in the top bar and select **Save and open copy**. [Cluster reference projects](https://github.com/haanjack/AIDC-Studio/blob/main/docs/guides/CLUSTER-REFERENCES.ko.md)
+- For MI355X, **MI3XX Reference** uses one switch through 128 GPUs, one modular chassis for 256–1,024 GPUs and shared spines from 2,048 GPUs. The fault video uses the separate **AMD Instinct MI355X** 400G Rail study. The 216- and 1,008-GPU Helios examples use three and fourteen racks per pod respectively.
 - Use **Save project** to store the design. With a server connection, use **Versions** to inspect changes to equipment and design metrics or restore an earlier revision.
 - Server-side deletions can be restored from **Recently deleted**. After changing **Storage location**, the server uses the new folder. Move older projects by opening or copying files from their previous location.
 
@@ -22,9 +23,12 @@
 - In **Compute and SUs**, compare accelerator memory, GPUs per server and cooling requirements. Check the scale-up domain before assigning a workload across servers and racks.
 - Choose a server or rack platform, a layout template and the number of scalable units. Each unit groups compute racks and supporting equipment. Send the configuration to **Layout** to review and apply a proposal.
 
+- Separate **Per SU** from **Hall shared**. One storage rack per SU plus one shared rack gives three racks for two SUs. **Save SU definition** leaves installed counts unchanged. Choose **Save SU and place**, calculate the proposal and apply it.
+
 ## Layout and 2D views
 
 - In **Review plan**, check the selected hall's layout inputs. Use **Configure** for quantities, aisles, cooling equipment, switches, and limits. Use **Fit current hall** to search within the existing envelope and budgets.
+- Open **Aisle and row details**. Set **Inner aisle (HAC)**, **Outer aisle (cold)** and **Cross aisle** in metres. Recalculate after each change and check clearance at row ends and service racks.
 - Inspect the proposal with **Preview in 3D**. After **Apply proposal**, select equipment to change its position, rotation, and load factor. Review containment and pathways under **Aisles & trays**.
 - Use **Show 2D** to switch between plans, sections, and elevations. Use the measurement tool for distances and the section tool to define a cut. Use **Drawings** for sheets.
 - **Review plan** lists installed equipment and any unapplied layout settings. Use **Choose / change layout preset** to open the settings. In the services zone, **Integrate with existing rack rows (shared aisles)** places shared service and network racks at the ends of compute rows. Single-row pods can also share hot or cold aisles with neighboring pods. Turn off **Keep empty service slots for expansion** to reduce unused slots. Check the preview before applying the proposal.
@@ -37,6 +41,12 @@
 - For P/D serving, open **Estimated results → Prefill and decode sizing** and select **Recommend counts**. The comparison uses the current parallelism, request rate, token lengths and cache settings within the assigned GPU pool. Compare the smallest candidate predicted to meet your targets with the one-node expansion when available. Check the result's evidence and search range, then use **Apply configuration** to pin both replica counts and recalculate the simulation.
 - In **Simulations → Workload performance → Placement and storage**, check whether the replicas fit in the selected compute pool. Choose a placement boundary, such as one rack, and compare normal placement with a rack or CDU offline. The storage study estimates read and write demand for the selected workload.
 - For a training workload, open the bandwidth study in the network simulation. Compare the accelerator-side and network-side assumptions before using the estimated training time.
+
+### P/D splits and token production
+
+1. In **Fixed-load P/D comparison**, set **Concurrent requests** and select **Compare P/D counts**. Each completed request immediately frees a slot for another. Compare output, mean IT power and energy per million output tokens across splits that use the entire allocation. Counts refer to replicas. Check GPUs per replica for each stage.
+2. The sizing recommendation looks for candidates at the configured request rate and latency targets. After applying one, check time to first token (TTFT) and time per output token (TPOT) again. [MI355X walkthrough](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4)
+3. Play **P/D token production**. Empty queues delay the first output. If generated output stays below demand after warm-up, look for sustained growth in the prefill, network/KV or decode queue. A missing network estimate leaves network headroom unknown.
 
 ### Storage network scenarios
 
@@ -86,12 +96,22 @@ In the SU editor, filter by logical port count and speed, then choose a model. C
    - A replacement must preserve existing port numbers and speeds, including links to other SUs. Verify the physical cage mapping, optics, firmware and network settings separately.
 3. In **Path test**, choose the source and destination SUs under **From** and **To**. Each choice selects a server. Use **Set source** and **Set destination** to test specific devices. **Show path wiring** follows the physical hops between them. Disable a device or a link to compare the original path and a surviving path. The rack name locates the switch. The shared label reflects the groups it serves.
 
-For example, place two 512-GPU MI355X SUs in separate pods with two leaves per rail in each pod. Each leaf serves 32 hosts. With 38 uplinks at 400 Gb/s per leaf, taking one leaf offline reduces that rail’s capacity from 60.8 Tb/s to 45.6 Tb/s. Select **All rails** to compare the change across the fabric.
+For example, a 1,024-GPU MI355X deployment with four 32-node SUs uses one leaf per SU on each rail. Each leaf serves 32 hosts. With 38 uplinks at 400 Gb/s per leaf, taking one leaf offline reduces that rail’s capacity from 60.8 Tb/s to 45.6 Tb/s. Select **All rails** to compare the change across the fabric.
 
-Capacity sums the one-way ratings of active links in the selected fabric or rail. Paging through SUs keeps that scope. Moving dashes indicate eligible links. Tier load estimates the effect of serving the same workload demand with the remaining capacity. The rehearsal does not predict individual packet paths or training throughput.
+Capacity sums the one-way ratings of active links in the selected fabric or rail. Paging through SUs keeps that scope. Moving dashes indicate eligible links. Tier load estimates the effect of serving the same workload demand with the remaining capacity. **Path test** checks physical reachability. Use **Workload** to estimate the impact on training.
+
+### Test a cable or NIC failure during training
+
+1. In **Network topology → Workload**, select a training job. Record baseline step time and throughput.
+2. During playback, select a cable in the port list and choose **Disable** to cut one link. Select a NIC on a different rail to disable every channel on that card.
+3. Restore one component at a time. Compare **Training throughput vs. baseline** with **Slowest host NIC capacity**. Rail capacity covers the deployment, while training estimates cover only the selected pool. A fault outside the pool can change one without affecting the other. Select **Clear fault history** before the next run. [Watch failure and recovery](https://haanjack.github.io/AIDC-Studio-Media/videos/network-fault-replay-en.mp4)
+
+The model assumes the slowest host participates and redistributes traffic across surviving NICs. It accounts for compute and communication overlap and excludes communication restart time.
 
 ## 3D view
 
+- Select server and switch ports to trace their peers. Overhead trays display a sample of cables. Use the cable schedule for counts and match each management port to its switch.
+- Select the CDU supply and return ports to inspect connected pipes and calculated flow. Check which racks require liquid cooling before flagging a pipe that ends ahead of an air-cooled rack.
 - Open **3D view** beside the hall tabs. Drag with the left mouse button to orbit. Drag with the middle or right button to pan and scroll to zoom.
 - Choose a view task to show the layers for layout, networking, cooling or architecture. Use **Layers** to adjust individual layers and **Advanced options** to access external renderers.
 - Choose a camera preset or use **Walk** to look along aisles. Select equipment to inspect specifications, connections, simulated results, and imported observations.

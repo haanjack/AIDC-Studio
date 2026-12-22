@@ -320,6 +320,8 @@ function NewProjectDialog({ onClose, initialStart = 'empty', initialExample, onC
             </select>
           </div>
           <p className="hint">{t(`project.new.gpuSizing.${example.nodeKind}`, { nodes: num(sizing.nodes), racks: num(sizing.racks) })}</p>
+          {sizing.amd && <p className="hint" data-mi3xx-design>{t(sizing.amd.scheduled ? 'project.new.amdScheduled' : sizing.amd.scalableUnits ? 'project.new.amdChassis' : 'project.new.amdSmall', { units: num(sizing.amd.scalableUnits ?? 0) })}</p>}
+          {example.id === 'mi355x' && <p className="hint">{t('project.new.mi355xPlan')}</p>}
           <details className="modal-details" data-project-reference-details>
             <summary>{t('project.new.referenceDetails')}</summary>
             <div className="modal-details-body">

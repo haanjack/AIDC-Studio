@@ -930,6 +930,8 @@ export interface EtaCalibration {
 }
 
 export interface ClosWiringPolicy {
+  /** A single chassis can dedicate its entire radix to host ports, with no uplinks. */
+  singleChassis?: boolean;
   /** Number of endpoint racks sharing one rail-aligned leaf group. Omit to use the layout pods. */
   racksPerLeafGroup?: number;
   /** Populate uplinks for occupied downlinks at the configured oversubscription. */

@@ -21,7 +21,7 @@ export function validClosWiring(value: unknown): value is ClosWiringPolicy {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const w = value as Record<string, unknown>;
   return [w.racksPerLeafGroup, w.spineGroupSize].every(n => n === undefined || (typeof n === 'number' && Number.isSafeInteger(n) && n >= 1))
-    && [w.uplinksFromDemand, w.uniformSpineLinks].every(v => v === undefined || typeof v === 'boolean');
+    && [w.singleChassis, w.uplinksFromDemand, w.uniformSpineLinks].every(v => v === undefined || typeof v === 'boolean');
 }
 
 /** Decode the implicit wiring policy in older saved network designs. */

@@ -132,6 +132,13 @@ export function upperTiers(L: number, upPerLeaf: number, k: number, tiers: 'auto
  * Used by engines/network.ts where pods carry different endpoint counts.
  */
 export function sizeFabricFromPodPorts(o: { wiring?: ClosWiringPolicy; switchPortsByPod: readonly number[]; rails: number; k: number; spineK?: number; oversubscription: number; extraSpinePorts?: number; tiers?: 'auto' | 2 | 3; mgmt?: boolean }): FabricCounts & { leavesByPod: number[] } {
+  // A reference chassis has no upper tier. Revert to normal sizing on expansion,
+  // a rail split, multiple groups or a requirement for additional uplinks.
+  if (o.wiring?.singleChassis && o.rails === 1 && o.switchPortsByPod.length === 1
+      && o.switchPortsByPod[0] > 0 && o.switchPortsByPod[0] <= o.k && !o.extraSpinePorts && (!o.tiers || o.tiers === 'auto')) {
+    return { downPerLeaf: o.k, upPerLeaf: 0, leavesPerPod: 1, leavesByPod: [1],
+      leaves: 1, spines: 0, cores: 0, tiers: 1, feasible: true };
+  }
   const { downPerLeaf: availableDownlinks, upPerLeaf: availableUplinks } = leafPortSplit(o.k, o.oversubscription, o.mgmt);
   const leavesByPod = o.switchPortsByPod.map((ports) => leavesForPorts(ports, availableDownlinks, o.rails));
   const leaves = leavesByPod.reduce((s, v) => s + v, 0);

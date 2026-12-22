@@ -12,6 +12,8 @@ The walkthrough stays in one practice hall from layout review to results and exp
 
 ## 2. Review the hall and layout
 
+Start with a copy of the example. Change one aisle width while keeping the equipment count fixed so you can compare the two plans.
+
 1. In **Site and spaces**, confirm the hall dimensions, clear height and IT power budget. Climate and utility settings apply to the project.
 2. Open **Layout → Review plan**. Review installed equipment and the proposed layout separately. If you change racks per row or the pod count, check the new GPU total and any clearance or cable warnings.
 3. Select **Calculate layout proposal**, then **Preview in 3D** to inspect it first. Select **Apply proposal** to update the design, or **Discard proposal** to keep the original.
@@ -27,6 +29,10 @@ The walkthrough stays in one practice hall from layout review to results and exp
 4. Use **Air and temperature** to review rack inlet temperatures and solver convergence before opening the 3D result. Use the liquid hydraulics and power and heat balance studies to check the coolant path and facility demand.
 
 [Workload simulation (video)](https://haanjack.github.io/AIDC-Studio-Media/videos/demo-workload-en.mp4) · [Airflow (video)](https://haanjack.github.io/AIDC-Studio-Media/videos/demo-airflow-en.mp4) · [Coolant path and a CDU outage (video)](https://haanjack.github.io/AIDC-Studio-Media/videos/demo-liquid-cooling-en.mp4) · [What-if (video)](https://haanjack.github.io/AIDC-Studio-Media/videos/demo-what-if-en.mp4)
+
+### Compare throughput and power
+
+For a disaggregated DeepSeek-R1 workload, open **Fixed-load P/D comparison** and select **Compare P/D counts**. Compare energy per million output tokens across splits with the same GPU budget. After applying a candidate, return to the configured request rate and check latency targets and **P/D token production**. See **Feature guide → Workload** for the full comparison.
 
 ### Rehearse a CDU outage
 

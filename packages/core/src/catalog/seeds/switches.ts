@@ -23,6 +23,22 @@ const SW = (o: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'vendor' | 'model
 });
 
 export const SWITCH_CATALOG: CatalogItem[] = [
+  // 7800R4 line cards expose 72 logical 400G interfaces. The estimate models
+  // the occupied rack space and host ports, not the internal switching stages.
+  ...([['7804R4', 288, 10], ['7808R4', 576, 16], ['7816LR4', 1152, 32]] as const).map(([model, ports, rackUnits]) => {
+    const fraction = ports / 1152;
+    return SW({
+      id: 'arista-' + model.toLowerCase() + '-400g', vendor: 'Arista', model: model + ' (400G)',
+      name: 'Arista ' + model + ' (' + ports + ' × 400G)',
+      description: 'AMD MI3XX single chassis connectivity model with logical 400G breakout ports.',
+      switch: { fabric: 'roce-generic-400', ports, portGbps: 400, rackUnits, role: 'any' },
+      power: { nameplateKW: 28.074*fraction, typicalKW: 20*fraction, idleKW: 10*fraction, peakKW: 28.074*fraction, feeds: 2, voltageV: 230 },
+      cost: { capexUSD: 1_500_000*fraction, installHours: 24*fraction, leadTimeWeeks: 24 },
+      source: 'estimate',
+      notes: 'Published port count and RU. Power and costs scaled from the 7816LR4 planning profile. Check the selected line cards, optics, power and installation clearances.',
+      links: [{label:'Arista 7800R4 specifications',url:'https://www.arista.com/en/products/7800r4-series/specifications'}],
+    });
+  }),
   SW({
     id:'arista-7816lr4-576x800', vendor:'Arista', model:'7816LR4 (576×800G)', name:'Arista 7816LR4 AI Spine (576×800G)',
     description:'7800R4 modular AI Spine, populated 16-slot chassis, 576 logical 800G ports. Used for the AMD–Arista Figure 11 port budget.',

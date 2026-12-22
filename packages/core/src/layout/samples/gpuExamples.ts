@@ -18,7 +18,7 @@ import { b300ReferenceBom, gb300ReferenceBom } from '../../planning/vendorSuBom.
 import type { PodAccelerator } from '../generate.ts';
 
 export type GpuExampleId =
-  | 'gb200-nvl72' | 'gb300-nvl72' | 'vr-nvl72' | 'dgx-b300' | 'mi355x' | 'helios-mi455x'
+  | 'gb200-nvl72' | 'gb300-nvl72' | 'vr-nvl72' | 'dgx-b300' | 'mi355x' | 'mi355x-amd' | 'helios-mi455x'
   | 'dgx-h100-superpod' | 'dgx-h200-superpod' | 'dgx-b200-superpod' | 'dgx-b300-spectrum' | 'gb200-superpod' | 'gb300-superpod'
   | 'vr-nvl72-xdr' | 'vr-nvl72-spectrum' | 'rubin-nvl8-superpod' | 'vr-nvl72-lpx'
   | 'mi300x' | 'mi325x' | 'mi350x' | 'mi355x-ese' | 'mi355x-fse'
@@ -27,6 +27,7 @@ export type GpuExampleId =
 
 /** Public AMD–Arista whitepaper, pp. 8–9. The last row is its stated extension, not a separately drawn BOM. */
 export const HELIOS_CLUSTER_SCALES = [
+  {gpus:216,podRacks:3,planes:2,planesPerNic:1,leafSwitchId:'broadcom-th6-128x800',spineSwitchId:undefined,figure:'10',extension:false},
   {gpus:6912,podRacks:3,planes:2,planesPerNic:1,leafSwitchId:'broadcom-th6-128x800',spineSwitchId:undefined,figure:'10',extension:false},
   {gpus:31104,podRacks:3,planes:2,planesPerNic:1,leafSwitchId:'broadcom-th6-128x800',spineSwitchId:'arista-7816lr4-576x800',figure:'11',extension:false},
   {gpus:1008,podRacks:14,planes:8,planesPerNic:4,leafSwitchId:'generic-th6-512x200',spineSwitchId:undefined,figure:'12',extension:false},
@@ -118,7 +119,21 @@ export const GPU_EXAMPLES: readonly GpuExample[] = [
     },
   },
   {
+    id: 'mi355x-amd',
+    name: 'AMD Instinct MI355X · MI3XX Reference',
+    nodeKind: 'server', gpusPerNode: 8, rackCatalogId: MI355X_DLC_DEFAULT_RACK,
+    singleNodeRackCatalogId: 'amd-mi355x-dlc-1x', templateId: 'std-eia-liquid-uqd-du',
+    preset: 'eia-liquid-uqd', scaleOutSwitchId: 'generic-roce-400',
+    sizes: [8, 64, 128, 256, 512, 1024, 2048, 4096, 6144, 8192],
+    reference: {
+      title: 'AMD Instinct MI3XX Reference Design · single switch, modular chassis and scheduled Rail',
+      url: 'https://instinct.docs.amd.com/projects/MI3XX-reference/latest/index.html#network-design-examples',
+      checkedAt: '2026-12-22',
+    },
+  },
+  {
     id: 'mi355x',
+    referenceKind: 'planning-study',
     name: 'AMD Instinct MI355X',
     nodeKind: 'server',
     gpusPerNode: 8,
@@ -170,6 +185,16 @@ export function findGpuReferenceForRack(catalogId: string) {
     (example.rackCatalogId === catalogId || example.singleNodeRackCatalogId === catalogId));
 }
 
+// AMD MI3XX Rail examples have 32–36 nodes per SU. Use 32 nodes to
+// fill four 8-server racks. Smaller single-switch examples precede a full SU.
+const MI355X_REFERENCE_SU_GPUS = 32 * 8;
+function mi355xReference(gpus: number) {
+  const leafSwitchId = gpus <= 128 ? 'generic-roce-400'
+    : gpus === 256 ? 'arista-7804r4-400g' : gpus === 512 ? 'arista-7808r4-400g'
+    : gpus === 1024 ? 'arista-7816lr4-400g' : 'drivenets-5300r';
+  return {leafSwitchId, scalableUnits: gpus >= MI355X_REFERENCE_SU_GPUS ? gpus / MI355X_REFERENCE_SU_GPUS : undefined, scheduled: gpus >= 2048};
+}
+
 export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
   const example = findGpuExample(id);
   if (!example || !example.sizes.includes(gpuCount)) throw new RangeError('Unsupported GPU example size');
@@ -178,14 +203,16 @@ export function gpuExampleSizing(id: GpuExampleId, gpuCount: number) {
   const rack = findCatalogItem(catalogId);
   if (!rack?.compute?.gpus) throw new Error('GPU example rack is unavailable');
   const racks=gpuCount/rack.compute.gpus;
+  const amd = id === 'mi355x-amd' ? mi355xReference(gpuCount) : undefined;
   const suStudy=id==='helios-mi455x'&&HELIOS_SU_STUDY_SIZES.includes(gpuCount);
   return {
     catalogId,
     nodes: gpuCount / example.gpusPerNode,
+    ...(amd ? {amd} : {}),
     racks,
     clusterScale: id==='helios-mi455x' ? HELIOS_CLUSTER_SCALES.find(scale=>scale.gpus===(suStudy?HELIOS_SU_GPU_COUNT:gpuCount)) : undefined,
     ...(suStudy?{suStudy:true as const}:{}),
-    scalableUnits: suStudy?gpuCount/HELIOS_SU_GPU_COUNT:example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
+    scalableUnits: amd ? amd.scalableUnits : suStudy?gpuCount/HELIOS_SU_GPU_COUNT:example.scalableUnitGpus && gpuCount % example.scalableUnitGpus === 0 ? gpuCount / example.scalableUnitGpus : undefined,
   };
 }
 
@@ -194,7 +221,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   if (!example) throw new RangeError('Unknown GPU example');
   const sizing = gpuExampleSizing(id, gpuCount);
   const cluster = sizing.clusterScale;
-  const scaleOutSwitchId=cluster?.leafSwitchId??example.scaleOutSwitchId;
+  const scaleOutSwitchId=sizing.amd?.leafSwitchId??cluster?.leafSwitchId??example.scaleOutSwitchId;
   const planes=cluster?.planes??example.planes;
   const podRacks=cluster?.podRacks??example.networkRacksPerPod;
   const splitHeliosAisle = id === 'helios-mi455x' && (sizing.racks === 14||sizing.suStudy) && podRacks === 14;
@@ -224,6 +251,13 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     fabric: scaleOutSwitch.switch!.fabric,
     spinePlacement: sizing.suStudy?'central-center':'central-end',
     separateRoom: false,
+    ...(sizing.amd ? sizing.amd.scheduled ? {
+      topology: 'rail-optimized' as const, tiers: 2 as const, spineSwitchCatalogId: 'drivenets-9300f',
+      closWiring: {racksPerLeafGroup: 4},
+    } : {
+      topology: 'leaf-spine' as const, tiers: 'auto' as const,
+      closWiring: {singleChassis: true, racksPerLeafGroup: sizing.racks},
+    } : {}),
     ...(id==='mi355x-fse'?{topology:'leaf-spine' as const,tiers:2 as const}:{}),
     ...(planes ? { planes, planesPerNic:cluster?.planesPerNic??example.planesPerNic??1, spineSwitchCatalogId:cluster?.spineSwitchId, topology: 'rail-optimized' } : {}),
     accessPlacement: example.accessPlacement === 'rack-top' ? 'rack-top' : 'reference',
@@ -283,7 +317,7 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     const pumpSpeedPct=id.startsWith('mi355x')?(sizing.racks===1?40:46)
       :id==='vr-nvl72-xdr'&&(gpuCount===2304||gpuCount===10368)?58
       :sizing.racks===1?65:60;
-    if(id==='mi355x-ese'||id==='mi355x-fse'||id==='mi355x'&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;
+    if(id==='mi355x-ese'||id==='mi355x-fse'||(id==='mi355x'||sizing.amd)&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;
     project.cooling.hydraulics={...project.cooling.hydraulics,pumpSpeedPct,...(standby.length?{offlineCduIds:standby}:{})};
     project.notes.push({id:'reference-hydraulic-basis',section:'cooling',title:'Sample CDU operating point',
       body:`The water-network study uses a ${pumpSpeedPct}% pump speed planning setpoint.${standby.length?' One CDU runs on the single-rack loop and the additional CDU is reserved for standby.':''} Flow, velocity and heat removal are evaluated against the installed rack profile.`});
@@ -308,6 +342,12 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     section: 'overview',
     title: 'Accelerator configuration and simulation assumptions',
     body: `${example.name}: ${gpuCount} ${acceleratorName}, ${sizing.nodes} ${example.nodeKind}s, ${sizing.racks} compute racks. ${example.reference.title} (${example.reference.url}), checked ${example.reference.checkedAt}. ${racksPerSU?`Each modelled SU uses ${racksPerSU} compute racks. `:''}Rack placement, services, cooling and workloads are editable. Fabric uses AIDC Studio's port-sizing and routing model. The model does not include every OEM SKU, optic or software feature. DGX H100/B200 capacities omit reserved fabric-management slots when present in a vendor build.`,
+  });
+  if (sizing.amd) project.notes.push({
+    id: 'mi355x-fabric-basis', section: 'overview', title: 'AMD MI3XX network design examples',
+    body: sizing.amd.scheduled
+      ? sizing.amd.scalableUnits + ' SUs of 32 hosts. Eight Jericho3-AI leaves per SU, shared Ramon3 fabric. DriveNets switch profiles approximate the port budget. These are not an OEM bill of materials.'
+      : (sizing.amd.scalableUnits ? sizing.amd.scalableUnits + ' SU(s) of 32 hosts, ' : 'Single-switch design, ') + sizing.nodes + ' hosts on one ' + scaleOutSwitch.model + '. One logical 400G port per GPU. Internal chassis stages are not external leaf switches. Power and cooling are planning estimates.',
   });
   if (id==='helios-mi455x') project.notes.push({
     id: 'helios-planning-basis', section: 'overview', title: 'Helios power capacity and network assumptions',

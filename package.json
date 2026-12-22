@@ -33,6 +33,7 @@
     "quality:project-handoff": "node --import tsx tools/quality/project-handoff-review.mjs",
     "quality:projects": "node --import tsx --test tools/quality/project-safety.test.mjs",
     "seed:projects": "node --import tsx tools/quality/seed-projects.mjs",
+    "examples:architecture": "node --import tsx tools/quality/export-architecture-examples.mjs",
     "benchmarks:inferencex": "node --import tsx apps/server/src/import-inferencex.ts"
   },
   "devDependencies": {

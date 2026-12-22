@@ -30,11 +30,14 @@ The dialog links to the source for each example. The generated project's design 
 - **Required GPUs** estimates the quantity for the training target or inference request rate. Check the placed GPU count separately in the cluster simulation basis.
 - In the CDU rehearsal, **Available GPUs** counts the liquid-cooled GPUs the model can keep running at each point in the selected hall. Read it with the return temperature limit and the recovery settings. A job may wait or pause when capacity drops. The queue gives urgent jobs priority, then considers jobs in arrival order.
 
+- **Energy per 1M output tokens** equals mean IT power in kW × 1,000,000 ÷ (3,600 × output tokens per second). Power includes the allocated share of the network. Output excludes input tokens and cache hits.
+- **Requested output** equals requests per second × output tokens per request. **Generated output** is the current rate. **Output tokens so far** counts tokens generated since playback started.
+
 ## Workload provenance
 
 - An **official config** supplies model architecture such as layer counts, parameters, and attention. The verification date records when that specification was checked.
 - **Measurement & calibration** accepts public benchmarks and your own measurements. Match the model, accelerator, precision, sequence lengths, and latency target. The benchmark round and source retrieval date describe different events.
-- For disaggregated prefill and decode, **Total GPUs** counts both pools. The corresponding InferenceX **output throughput per GPU** uses the size of the decode pool.
+- For disaggregated prefill and decode, **Total GPUs** counts both pools. The corresponding InferenceX **output throughput per GPU** uses the size of the decode pool. The facility-normalized curve reconstructs aggregate output and divides it by the GPU count across both pools.
 - **Uncalibrated** results use the simulator's default assumptions. If calibration is not applied, compare the current serving conditions with the saved calibration.
 
 ## File formats
