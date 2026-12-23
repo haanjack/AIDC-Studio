@@ -44,7 +44,7 @@ export { clearanceZones, findClearanceIntrusions, floorLoadKgPerM2 } from './spa
 export { airDeltaT, DRY_CHW_APPROACH_ISSUE_ID, dryBulbFraction, wetBulbFraction } from './cooling.ts';
 export { simulateInference, simulateTraining, simulateWorkload, trainingInputsValid, type WorkloadEnv } from './workload.ts';
 export { analyzeInferenceWorkloadPareto, paretoPointPatch, type InferenceWorkloadParetoPoint, type InferenceWorkloadParetoReport, type InferenceWorkloadParetoSeries } from './inferencePareto.ts';
-export { analyzeControlledPdComparison, analyzePdSizing, pdSizingPatch, type PdSizingCandidate, type PdSizingReport } from './pdSizing.ts';
+export { analyzeControlledPdComparison, analyzePdPowerStudy, analyzePdSizing, pdSizingPatch, type PdPowerPoint, type PdPowerReport, type PdSizingCandidate, type PdSizingReport } from './pdSizing.ts';
 export type { ControlledPdPoint, ControlledPdReport } from './controlledPd.ts';
 export { analyzeTrainingWorkloadTopologies, trainingCandidatePatch, type TrainingTopologyCandidate, type TrainingTopologyReason, type TrainingTopologyReport } from './trainingTopology.ts';
 // v2 contract exports

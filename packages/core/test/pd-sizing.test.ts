@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeControlledPdComparison, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
+  analyzeControlledPdComparison, analyzePdPowerStudy, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
   findModelPreset, pdProductionLimit, pdSizingPatch, simulatePdProduction, workloadPatchChanges, type InferenceXBaseline, type PdProductionModel,
 } from '../src/index.ts';
 import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
@@ -61,6 +61,28 @@ describe('P/D token production replay', () => {
 });
 
 describe('Prefill and decode sizing', () => {
+  it('matches output and enforces the IT budget against each power sample', () => {
+    const { project, workload, inference } = servingExample(128);
+    workload.gpuShare = 0.25;
+    inference.requestsPerSec = 16;
+    inference.cachedPrefixTokens = 1536;
+    const before = structuredClone(project);
+    const report = analyzePdPowerStudy(project, workload, 50)!;
+    expect(project).toEqual(before);
+    expect(report.sameOutput.reference?.output).toBe(16 * 1024);
+    expect(report.sameOutput.tuned?.output).toBe(16 * 1024);
+    expect(report.sameOutput.tuned!.meanKW).toBeLessThanOrEqual(report.sameOutput.reference!.meanKW);
+    expect(report.sameBudget.tuned?.output).toBeGreaterThan(0);
+    for (const point of Object.values(report.sameBudget)) {
+      expect(point.trace).toHaveLength(600);
+      expect(Math.max(...point.trace.map(sample => sample.powerKW))).toBe(point.peakKW);
+      expect(point.peakKW).toBeLessThanOrEqual(50);
+      expect(point.ttftMs).toBeLessThanOrEqual(inference.ttftSloMs);
+      expect(point.tpotMs).toBeLessThanOrEqual(inference.tpotSloMs);
+    }
+    expect(analyzePdPowerStudy(project, workload, 1)?.sameBudget).toEqual({});
+  });
+
   it('holds the GPU pool and active request population constant across P/D splits', () => {
     const { project, workload, inference } = servingExample(128);
     workload.gpuShare = 0.75;

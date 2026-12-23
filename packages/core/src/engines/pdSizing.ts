@@ -2,7 +2,7 @@ import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { buildComputeInventory } from '../deploy/computeInventory.ts';
 import type { InferenceParallelism, Project, WorkloadAnalysis, WorkloadBlueprint } from '../model/types.ts';
 import type { InferenceTopologyPatch } from '../workload/apply.ts';
-import { defaultInferenceParallelism, inferenceInputValid, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
+import { defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
 import type { InferenceXBaseline } from '../workload/inferencex.ts';
 import { placeReplicas } from '../workload/rehearsal.ts';
 import { buildContext } from './context.ts';
@@ -43,9 +43,113 @@ export interface PdSizingReport {
   extraNode?: PdSizingCandidate;
 }
 
+export interface PdPowerPoint {
+  prefill: InferenceParallelism;
+  decode: InferenceParallelism;
+  gpus: number;
+  output: number;
+  meanKW: number;
+  peakKW: number;
+  ttftMs: number;
+  tpotMs: number;
+  trace: WorkloadAnalysis['powerTrace'];
+}
+
+export interface PdPowerReport {
+  evaluated: number;
+  sampled: boolean;
+  referenceGpus: [number, number];
+  sameOutput: { reference?: PdPowerPoint; tuned?: PdPowerPoint };
+  sameBudget: { reference?: PdPowerPoint; tuned?: PdPowerPoint };
+}
+
 const TOLERANCE = 1e-6;
 // Bound the number of full performance evaluations for large or weakly constrained layouts.
 const EVALUATION_LIMIT = 4096;
+
+/** Compare analytical inference runs at fixed latency targets on the same installed layout. */
+export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprint, peakLimitKW: number): PdPowerReport | undefined {
+  const inf = workload.inference;
+  if (workload.kind !== 'llm-inference' || !inf?.disaggregated || !inferenceInputValid(inf) || !(peakLimitKW > 0 && Number.isFinite(peakLimitKW))) return;
+  return withCatalog(resolveCatalog(project), () => {
+    const ctx = buildContext(project);
+    const network = analyzeNetworkCtx(ctx);
+    const scope = workloadScope(ctx, network, workload);
+    const compute = scope.rack?.compute;
+    if (!compute || scope.readiness) return;
+    const power = analyzePowerCtx(ctx, network, analyzeCoolingCtx(ctx, network));
+    const scoped = analysedBlueprint(workloadClusterPeers(project.workloads, network.analysis, workload), workload);
+    const allocated = Math.floor(scoped.gpuShare * scope.gpus);
+    const fallback = defaultInferenceParallelism(workload, compute.gpuMemoryGB, compute.scaleUp.domainSize);
+    const originalP = inferenceParallelismFor(inf, 'prefill', fallback);
+    const originalD = inferenceParallelismFor(inf, 'decode', fallback);
+    const replicaStride = Math.max(1, Math.ceil(allocated / 96));
+    const report: PdPowerReport = {
+      evaluated: 0, sampled: replicaStride > 1,
+      referenceGpus: [inferenceReplicaGpus(originalP), inferenceReplicaGpus(originalD)],
+      sameOutput: {}, sameBudget: {},
+    };
+    const layouts = (stage: 'prefill' | 'decode', original: InferenceParallelism) => {
+      const options = [1, 2, 4, 8];
+      return [...new Set([...options, original.tp])].flatMap(tp =>
+        [...new Set([...options, original.ep])].map(ep => ({ ...original, tp, ep, dp: 1 })))
+        .filter(layout => inferenceReplicaGpus(layout) < allocated && inferenceMemoryEstimate(
+          workload, stage, layout, compute.gpuMemoryGB, compute.scaleUp.domainSize,
+        )?.fits);
+    };
+    const simulate = (prefill: InferenceParallelism, decode: InferenceParallelism, requestsPerSec: number) => {
+      const candidate = { ...scoped, calibration: undefined, inference: {
+        ...inf, requestsPerSec, prefillParallelism: { ...prefill }, decodeParallelism: { ...decode },
+      } };
+      const traffic = analyzeTraffic({ project, ctx, network, workload: candidate });
+      return simulateWorkload(candidate, workloadEnv(ctx, network, power, candidate, traffic));
+    };
+    const passing = (a: WorkloadAnalysis, prefill: InferenceParallelism, decode: InferenceParallelism, rate: number): PdPowerPoint | undefined => {
+      if (a.networkReadiness || a.inferenceXEvidence || a.details?.prefillReplicas !== prefill.dp || a.details?.decodeReplicas !== decode.dp
+          || (a.servedRequestsPerSec ?? 0) + TOLERANCE < rate || a.ttftMs == null || !(a.ttftMs <= inf.ttftSloMs)
+          || a.tpotMs == null || !(a.tpotMs <= inf.tpotSloMs) || !a.powerTrace.length || a.outputTokensPerSec == null) return;
+      const gpus = prefill.dp! * inferenceReplicaGpus(prefill) + decode.dp! * inferenceReplicaGpus(decode);
+      return { prefill, decode, gpus, output: a.outputTokensPerSec, meanKW: a.avgPowerKW,
+        peakKW: a.peakPowerKW, ttftMs: a.ttftMs, tpotMs: a.tpotMs, trace: a.powerTrace };
+    };
+    const decodeLayouts = layouts('decode', originalD);
+    for (const pLayout of layouts('prefill', originalP)) for (const dLayout of decodeLayouts) {
+      const pg = inferenceReplicaGpus(pLayout), dg = inferenceReplicaGpus(dLayout);
+      const reference = pg === report.referenceGpus[0] && dg === report.referenceGpus[1];
+      for (let p = 1; p * pg + dg <= allocated; p += replicaStride) for (let d = 1; p * pg + d * dg <= allocated; d += replicaStride) {
+        const prefill = { ...pLayout, dp: p }, decode = { ...dLayout, dp: d };
+        const trial = simulate(prefill, decode, inf.requestsPerSec);
+        report.evaluated++;
+        const atRequested = passing(trial, prefill, decode, inf.requestsPerSec);
+        if (atRequested) {
+          if (atRequested.meanKW < (report.sameOutput.tuned?.meanKW ?? Infinity)) report.sameOutput.tuned = atRequested;
+          if (reference && atRequested.meanKW < (report.sameOutput.reference?.meanKW ?? Infinity)) report.sameOutput.reference = atRequested;
+        }
+        // With explicit replica counts, raising the offered rate raises load and the modeled latency.
+        // Bound the whole-request search by the computed service capacity for this layout.
+        const leader = reference ? report.sameBudget.reference : report.sameBudget.tuned;
+        let low = Math.max(1, Math.round((leader?.output ?? 0) / inf.outputTokens));
+        let high = Math.floor((trial.maxRequestsPerSec ?? 0) + TOLERANCE);
+        let best: PdPowerPoint | undefined;
+        while (low <= high) {
+          const rate = Math.ceil((low + high) / 2);
+          const point = rate === inf.requestsPerSec ? atRequested : passing(simulate(prefill, decode, rate), prefill, decode, rate);
+          if (point && point.peakKW <= peakLimitKW) {
+            best = point;
+            low = rate + 1;
+          } else high = rate - 1;
+        }
+        if (best) {
+          const tuned = report.sameBudget.tuned;
+          const initial = report.sameBudget.reference;
+          if (!tuned || best.output > tuned.output || (best.output === tuned.output && best.meanKW < tuned.meanKW)) report.sameBudget.tuned = best;
+          if (reference && (!initial || best.output > initial.output || (best.output === initial.output && best.meanKW < initial.meanKW))) report.sameBudget.reference = best;
+        }
+      }
+    }
+    return report;
+  });
+}
 
 export function analyzeControlledPdComparison(project: Project, workload: WorkloadBlueprint, concurrentRequests: number): ControlledPdReport | undefined {
   const inf = workload.inference;

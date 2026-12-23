@@ -4,17 +4,17 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=mi3xx-su32)
+[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=pd-power-slo)
 
-**[Studio tour · 3:43](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=mi3xx-su32)**
+**[Studio tour · 3:47](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour.mp4?v=pd-power-slo)**
 
-Inspect the three- and fourteen-rack Helios pods. Compare DeepSeek-R1 throughput and power on MI355X, then scale from two to 32 SUs of 32 hosts each. Replay network faults on the four-SU, 1,024-GPU design.
+Inspect the three- and fourteen-rack Helios pods. Compare DeepSeek-R1 serving configurations under the same latency targets, then scale from two to 32 SUs of 32 hosts each. Replay network faults on the four-SU, 1,024-GPU design.
 
 [MI355X and Helios scale examples · 0:35](https://haanjack.github.io/AIDC-Studio-Media/videos/scale-en.mp4?v=mi3xx-su32) · [Example project files](examples/architecture/)
 
 ## Explore by task
 
-Select a preview to play the video. All demos are silent. The tour, port tracing, network topology, cable and NIC failure, and what-if videos include English captions.
+Select a preview to play the video. All demos are silent. The tour, workload and power, port tracing, network topology, cable and NIC failure, and what-if videos include English captions.
 
 | Design question | Demo |
 | --- | --- |
@@ -22,7 +22,7 @@ Select a preview to play the video. All demos are silent. The tour, port tracing
 | **Where does this port lead?**<br><br>Select port be3 on host N8 in an MI355X rack. Trace the same 400 Gb/s optical cable to port P4 on leaf U19 in the Rail 3 diagram. Follow a management cable from the server through the overhead tray to the switch, then check bandwidth demand. | [![Server ports and network links in an MI355X rack](docs/media/network.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/network.mp4?v=mi3xx-su32)<br>[Ports, cables and traffic · 1:09](https://haanjack.github.io/AIDC-Studio-Media/videos/network.mp4?v=mi3xx-su32) |
 | **How are the SUs wired?**<br><br>Four MI355X SUs share ten spines. Inspect the ports inside one SU on Rail 0, then take a leaf offline and restore it. | [![Video preview](docs/media/rail-topology.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/rail-topology-en.mp4?v=mi3xx-su32)<br>[Network topology · 0:36](https://haanjack.github.io/AIDC-Studio-Media/videos/rail-topology-en.mp4?v=mi3xx-su32) |
 | **What does a cable or NIC failure do to training?**<br><br>Replay training at 30× on four MI355X SUs with 1,024 GPUs. Inject and recover cable and NIC faults. | [![Video preview](docs/media/network-fault-replay-en.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/network-fault-replay-en.mp4?v=mi3xx-su32)<br>[Cable and NIC failures · 0:21](https://haanjack.github.io/AIDC-Studio-Media/videos/network-fault-replay-en.mp4?v=mi3xx-su32) |
-| **How do Prefill and Decode affect throughput and power?**<br><br>Start with the interactivity–throughput curve for DeepSeek-R1 on 96 MI355X GPUs. Compare output throughput, mean IT power and energy per million tokens across P/D splits. Then apply a four-GPU replica configuration and see how the simulator recalculates the serving pool and IT power at the same request rate. The demo ends with an hourly facility power study. | [![Hourly IT and cooling power demand](docs/media/workload-power.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4?v=mi3xx-su32)<br>[Workloads and power · 1:05](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4?v=mi3xx-su32) |
+| **How do Prefill and Decode affect throughput and power?**<br><br>Start with the interactivity–throughput curve for DeepSeek-R1 on 96 MI355X GPUs. Compare output throughput, mean IT power and energy per million tokens across P/D splits. With latency targets fixed, tuning P/D replicas cuts mean IT power by 15.5% at the same output rate. Under the same 140 kW IT peak limit, maximum output rises by 34.4% in the simulation. The demo ends with an hourly facility power study. | [![Hourly IT and cooling power demand](docs/media/workload-power.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4?v=pd-power-slo)<br>[Workloads and power · 1:02](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4?v=pd-power-slo) |
 | **Does coolant reach every rack?**<br><br>Inspect the Helios headers, then select a cooling distribution unit (CDU) port in the MI355X study. Read its direction, pipe and calculated flow, review rack temperatures and follow the air through the hall. [Routing checks](docs/guides/TCS-ROUTING.md) | [![Shared headers, calculated coolant flow and air temperature](docs/media/cooling.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/cooling.mp4)<br>[Liquid cooling and airflow · 1:08](https://haanjack.github.io/AIDC-Studio-Media/videos/cooling.mp4) |
 | **What changes when the hall grows from 512 to 1,024 GPUs?**<br><br>Compare cooling in two and four SUs. Taking a leaf offline drops Rail 0 uplink capacity from 60.8 to 45.6 Tb/s. | [![Video preview](docs/media/what-if.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/what-if.mp4?v=mi3xx-su32)<br>[What-if studies · 1:13](https://haanjack.github.io/AIDC-Studio-Media/videos/what-if.mp4?v=mi3xx-su32) |
 

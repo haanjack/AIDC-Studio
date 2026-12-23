@@ -63,3 +63,13 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
   gap: var(--card-space);
 }
+
+.pd-power-input { max-width: 270px; margin-bottom: 12px; }
+.pd-power-comparison { min-width: 0; }
+.pd-comparison-charts > .pd-power-comparison + .pd-power-comparison { margin-block-start: 0; }
+.pd-power-comparison h5 { margin: 0; font-size: 14px; }
+.pd-power-result { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 12px; }
+.pd-power-result strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.pd-power-result span { color: var(--good); font-weight: 600; }
+.pd-power-trace { margin: 12px 0; }
+.pd-power-trace summary { cursor: pointer; }

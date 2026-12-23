@@ -1,4 +1,4 @@
-import { analyzeControlledPdComparison, analyzeInferenceWorkloadPareto, analyzePdSizing, analyzeWorkloadScenarios, resolveCatalog, setActiveCatalog, type CatalogLibrary, type ControlledPdReport, type InferenceWorkloadParetoReport, type InferenceXBaseline, type PdSizingReport, type Project, type WorkloadBlueprint } from '@aidc/core';
+import { analyzeControlledPdComparison, analyzeInferenceWorkloadPareto, analyzePdPowerStudy, analyzePdSizing, analyzeWorkloadScenarios, resolveCatalog, setActiveCatalog, type CatalogLibrary, type ControlledPdReport, type InferenceWorkloadParetoReport, type InferenceXBaseline, type PdPowerReport, type PdSizingReport, type Project, type WorkloadBlueprint } from '@aidc/core';
 
 type StudyContext = { project: Project; library: CatalogLibrary; benchmarkBaseline?: InferenceXBaseline };
 export type WorkloadStudyRequest = StudyContext & (
@@ -6,10 +6,12 @@ export type WorkloadStudyRequest = StudyContext & (
   | { kind: 'pareto'; workload: WorkloadBlueprint }
   | { kind: 'pd-sizing'; workload: WorkloadBlueprint }
   | { kind: 'controlled-pd'; workload: WorkloadBlueprint; concurrentRequests: number }
+  | { kind: 'pd-power'; workload: WorkloadBlueprint; peakLimitKW: number }
 );
 export type ParetoStudyResult = { report?: InferenceWorkloadParetoReport; error?: string };
 export type PdSizingStudyResult = { report?: PdSizingReport; error?: string };
 export type ControlledPdStudyResult = { report?: ControlledPdReport; error?: string };
+export type PdPowerStudyResult = { report?: PdPowerReport; error?: string };
 
 self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
   try {
@@ -25,6 +27,9 @@ self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
     } else if (data.kind === 'controlled-pd') {
       const report = analyzeControlledPdComparison(data.project, data.workload, data.concurrentRequests);
       self.postMessage({ report } satisfies ControlledPdStudyResult);
+    } else if (data.kind === 'pd-power') {
+      const report = analyzePdPowerStudy(data.project, data.workload, data.peakLimitKW);
+      self.postMessage({ report } satisfies PdPowerStudyResult);
     } else {
       self.postMessage({ results: analyzeWorkloadScenarios(data.project, data.alternatives, data.benchmarkBaseline) });
     }
