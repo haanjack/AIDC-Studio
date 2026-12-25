@@ -154,6 +154,7 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
   }
   const catalog=resolveCatalog(project),ties:{rackId:string;count:number}[]=[];
   const cabinets=new Map<string,PhysicalRackJacket[]>();
+  const localStops=new Map<string,number>();
   for(const j of jackets){
     const members=cabinets.get(j.group.rackId)??[];
     members.push(j);cabinets.set(j.group.rackId,members);
@@ -165,8 +166,21 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
     if(!item||!['network-rack','gpu-rack','cpu-rack','storage-rack','mgmt-rack'].includes(item.category))continue;
     const matrix=equipmentMatrix(rack.position.x,rack.position.y,rack.rotationDeg,rack.elevation);
     const straps=rackBundleTies(members,matrix,item.dims,item.category==='network-rack');
+    if(straps.length)ties.push({rackId,count:straps.length});
+    // A shared local cage has no known breakout harness. End each lead in
+    // its own reserved lane within the cabinet, at the last retention band
+    // where possible. A solid box across the bank would cut through fibres.
+    const inverse=matrix.clone().invert();
+    for(const j of members){
+      if(!j.unresolvedLocalCollector||j.localCord||j.group.routing!=='local'||!terminalManagerStart(j))continue;
+      const p=j.points[3],local=new T.Vector3(p.x,p.z,-p.y).applyMatrix4(inverse);
+      const side=Math.sign(local.x),face=Math.cos((j.group.rotationDeg-rack.rotationDeg)*Math.PI/180)>=0?1:-1;
+      const ceiling=Math.min(item.dims.h-.025,(j.roofRoute?.segments[0]?.at(-1)?.z??Infinity)-(rack.elevation??0));
+      const bands=plan.supports.filter(s=>s.rackId===rackId&&s.side===side&&s.face===face&&s.heightM>=local.y+.012&&s.heightM<=ceiling);
+      const stop=bands.at(-1)?.heightM??Math.min(ceiling,local.y+.025);
+      localStops.set(j.key,(rack.elevation??0)+Math.max(stop,local.y));
+    }
     if(straps.length){
-      ties.push({rackId,count:straps.length});
       const key=JSON.stringify([rackId,'band']);
       const bucket=buckets.get(key)??{rackId,kind:'band' as const,geometries:[]};
       bucket.geometries.push(...straps);
@@ -174,5 +188,5 @@ export function rackCableSupportGeometry(project:Project,jackets:readonly Physic
     }
   }
   for(const bucket of buckets.values()){const geometry=mergeGeometries(bucket.geometries,false);bucket.geometries.forEach(g=>g.dispose());if(geometry)parts.push({rackId:bucket.rackId,kind:bucket.kind,geometry});}
-  return {...plan,parts,record:{ties,schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-rack-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around straight network stems and flexible wraps around gathered leads and front or rear risers. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
+  return {...plan,parts,localStops,record:{ties,schema:'aidc.cable-supports/1',geometryModel:CABLE_SUPPORT_MODEL,basis:'generic-rack-retention',stemStart:'terminal-vertical-chain',heightPacking:'free-plane-intervals/1',fastenerProfile:'pierced-foot+flush-conical-head',bands:plan.supports.map(({components,...s})=>s),diagnostics:plan.diagnostics,scope:'Sidewall retention around straight network stems and flexible wraps around gathered leads and front or rear risers. No manufacturer load/spacing certification, full support coverage or upstream harness acceptance.'}};
 }

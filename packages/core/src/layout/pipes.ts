@@ -828,10 +828,27 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
       // midpoint between aligned flanges, so the crossover clears the opposite riser.
       const landingGap=connections?2*(Math.max(pipeOdM(dn),connections.diameterMM/1000+.01)+TCS_PIPE_CLEARANCE_M.value):0;
       const landingShift=Math.sign(portGap||1)*Math.max(0,landingGap-Math.abs(portGap))/2;
-      for (const [sys, zEnd, aOff, aX, lo, hi, dc] of [['S', zS, -0.15, aS, sMin, sMax, -half], ['R', zR, 0.15, aR, rMin, rMax, half]] as const) {
+      // The return crosses the supply lane. At an edge-mounted socket
+      // there may be no room for that crossing on the outside of the
+      // supply elbow. Land both inboard, with the return beyond the turn.
+      let sLanding=supply?alongOf(supply.tip)-landingShift:ca-.15;
+      let rLanding=ret?alongOf(ret.tip)+landingShift:ca+.15;
+      if(item&&connections&&supply&&ret&&landingShift){
+        const rect=footprintRect(item.dims,c.position,c.rotationDeg);
+        const edge=rect[axis],length=axis==='x'?rect.w:rect.d;
+        const margin=pipeOdM(dn)/2+TCS_PIPE_CLEARANCE_M.value;
+        if(Math.min(sLanding,rLanding)<edge+margin||Math.max(sLanding,rLanding)>edge+length-margin){
+          const sign=alongOf(supply.tip)<ca?1:-1;
+          const inner=sign>0?Math.max(sLanding,rLanding):Math.min(sLanding,rLanding);
+          const outer=inner+sign*landingGap;
+          if(outer>=edge+margin&&outer<=edge+length-margin){
+            sLanding=inner;
+            rLanding=outer;
+          }
+        }
+      }
+      for (const [sys, zEnd, along, aX, lo, hi, dc] of [['S', zS, sLanding, aS, sMin, sMax, -half], ['R', zR, rLanding, aR, rMin, rMax, half]] as const) {
         const system=sys==='S'?'tcs-supply':'tcs-return';
-        const port=sys==='S'?supply:ret;
-        const along=port?alongOf(port.tip)+(sys==='S'?-landingShift:landingShift):ca+aOff;
         const lane = plans.find((q) => q.row.memberIds.includes(c.id));
         const c0 = lane ? (sys === 'S' ? lane.cS : lane.cR) : cc + dc;
         const raisedLink = shared || (lane && (lane.stacked || heliosRows.has(lane)));
@@ -1089,8 +1106,13 @@ export function buildPipes(hall: Hall, rows: readonly RowGroup[], cdus: readonly
         const points=[port.tip,lift,turn,{...landing,z:bridgeZ},landing,target.point].filter((p,j,list)=>j===0||Math.hypot(p.x-list[j-1].x,p.y-list[j-1].y,p.z-list[j-1].z)>1e-7);
         push({...base,id,kind:i?'drop':'riser',equipmentId:c.id,system:port.id as 'tcs-supply'|'tcs-return',points,...(i?{flowLpm:target.flow}:{})});
         if(i===0){
-          fittings.push({id:`iv:${t}:riser:${sys}`,kind:'isolation-valve',at:{...port.tip,z:round6((port.tip.z+bridgeZ)/2)},equipmentId:c.id,runId:id});
-          if(sys==='S')fittings.push({id:`strainer:${t}`,kind:'strainer',at:{...port.tip,z:round6((port.tip.z+bridgeZ)/2)},equipmentId:c.id,runId:id});
+          // Keep a small-bore valve off the flange reducer. Use the
+          // straight vertical landing and the inlet leg for the strainer.
+          const offset=vendorFlanges&&landing.z-bridgeZ>.15&&Math.abs(turn[axis]-lift[axis])>.14;
+          const valve=offset?{...landing,z:round6((landing.z+bridgeZ)/2)}:{...port.tip,z:round6((port.tip.z+bridgeZ)/2)};
+          const strainer=offset?{...lift,[axis]:round6((lift[axis]+turn[axis])/2)}:valve;
+          fittings.push({id:`iv:${t}:riser:${sys}`,kind:'isolation-valve',at:valve,equipmentId:c.id,runId:id});
+          if(sys==='S')fittings.push({id:`strainer:${t}`,kind:'strainer',at:strainer,equipmentId:c.id,runId:id});
         }
       });
     }

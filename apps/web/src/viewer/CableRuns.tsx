@@ -11,21 +11,21 @@ import {cableVisualKind,type CableVisualKind,type CablePalette} from './cableApp
 import { trayJacketSampleGeometry } from './assets/industrialGeometry.ts';
 import { cableRadialSegments } from './cableGeometry.ts';
 import {cableJacketMaterial} from './assets/surfaceMaps.ts';
-import {trayCableRoutePaths,trayRunCurve} from './trayCableRouting.ts';
+import {type TrayPlan,trayCableRoutePaths,trayRunCurve} from './trayCableRouting.ts';
 
 
 /**
  * Cable bundles: rows along X or Y, the 4 000-bundle budget per hall, row-less CRAH / CDU endpoints via the main tray, inter-hall trunks
  * to their trunk sleeve and out along the site pathway, detours around columns / shafts.
  */
-export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments, onBlocked, lineMode=false, scaleOutFabric='', cables, highlightedRole, purposeColors }: {
-  hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; pipes?: PipeNetwork; prims?: readonly Prim[]; allEquipment?: EquipmentInstance[];
+export function CableRuns({ plan, hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments, onBlocked, lineMode=false, scaleOutFabric='', cables, highlightedRole, purposeColors }: {
+  plan?: TrayPlan; hall: Hall; items: EquipmentInstance[]; runs: CableRun[]; trays?: CableTray[]; pipes?: PipeNetwork; prims?: readonly Prim[]; allEquipment?: EquipmentInstance[];
   onBlocked?:(count:number)=>void; sleeves?: WallPenetration[]; containments?: Containment[]; lineMode?: boolean; scaleOutFabric?: string;
   cables: ReadonlyMap<string, CableType>; highlightedRole?: CableVisualKind; purposeColors?: CablePalette;
 }) {
   const detailed = useDetailedGraphics();
   const prepared = useMemo(() => {
-    const geo = trayCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments },pipes,prims);
+    const geo = plan ?? trayCableRoutePaths(hall, items, runs, trays, { allEquipment, trunkSleeves: sleeves, containments },pipes,prims);
     const byRun = new Map(runs.map(run => [run.id, run]));
     const batches = new Map<string, { role: CableVisualKind; jacket: ReturnType<typeof cableJacket>; geometries: THREE.BufferGeometry[] }>();
     let sampledStrands=0;
@@ -40,7 +40,7 @@ export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment
         const points=path.curves.flatMap(curve=>curve.getPoints(curve instanceof THREE.LineCurve3?1:12)),vertices:number[]=[];
         for(let i=1;i<points.length;i++)vertices.push(...points[i-1].toArray(),...points[i].toArray());
         g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      }else{g=trayJacketSampleGeometry(path,c.jacketRadiusM,c.count,detailed,detailed?c.sampleCount:Math.min(8,c.sampleCount),radialSegments);sampledStrands+=g.userData.aidcTraySample.sampled;}
+      }else{g=trayJacketSampleGeometry(path,c.jacketRadiusM,c.count,detailed,c.sampleCount,radialSegments);sampledStrands+=g.userData.aidcTraySample.sampled;}
 
       const run = byRun.get(c.runId);
       const role = cableVisualKind(c.fabric, run?.fabricKey, scaleOutFabric);
@@ -60,13 +60,15 @@ export function CableRuns({ hall, items, runs, trays, pipes, prims, allEquipment
       return [{key, role, jacket, geometry, lines}];
     });
     return {meshes:out,record:{...geo.record,plannedConnections:geo.paths.reduce((n,p)=>n+p.count,0),blockedPaths:geo.paths.filter(p=>p.blocked).length,sampledStrands,display:lineMode?'planning-lines':'sampled-jackets'}};
-  }, [hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments,lineMode,scaleOutFabric,detailed,cables]);
+  }, [plan,hall, items, runs, trays, pipes, prims, allEquipment, sleeves, containments,lineMode,scaleOutFabric,detailed,cables]);
   const {meshes}=prepared;
   useEffect(()=>{onBlocked?.(prepared.record.blockedPaths);return ()=>onBlocked?.(0);},[onBlocked,prepared]);
 
-  const materials = useMemo(() => new Map(lineMode ? [] : meshes.map(m => [
-    m.key, cableJacketMaterial(purposeColors?.[m.role].color ?? m.jacket.color),
-  ])), [meshes,lineMode,purposeColors]);
+  const materials = useMemo(() => new Map(lineMode ? [] : meshes.map(m => {
+    const finish=cableJacketMaterial(purposeColors?.[m.role].color ?? m.jacket.color);
+    if(!highlightedRole)finish.color.multiplyScalar(.33);
+    return [m.key,finish] as const;
+  })), [meshes,lineMode,purposeColors,highlightedRole]);
   useEffect(() => () => meshes.forEach(m => m.geometry.dispose()), [meshes]);
   useEffect(() => () => materials.forEach(material => material.dispose()), [materials]);
 

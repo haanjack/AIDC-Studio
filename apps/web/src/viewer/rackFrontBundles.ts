@@ -80,11 +80,14 @@ function intake(run:Run,profile:Profile,point:Point,top:number,w:number,d:number
   // Shallow cabinets need the turn to start farther out to clear the PSU.
   const shallow=d<.58;
   const x=w-(shallow ? .063 : .077)+stack*(mixed ? .0068 : .0056)+channel*.0024;
-  const depth=d-(shallow ? .083 : .096)+channel*.007-stack*.004;
+  const laneDepth=Math.max(end.d,d-(mixed ? .088+level*.008 : .098+level*.010));
+  const depth=Math.max(laneDepth,d-(shallow ? .083 : .096)+channel*.007-stack*.004);
   if(flush)move(point(w-.077+stack*.0054,d-.056+channel*.0075,top-.489),.54,.517);
   move(point(x,depth,top-(flush ? .395 : .425)),flush ? .458 : .474,flush ? .426 : .449);
-  const lane=w-(shallow ? .038 : mixed ? .039 : .042)+col*(shallow ? .010 : mixed ? .014 : .011)+stack*(mixed ? .001 : .00035);
-  move(point(lane,d-(mixed ? .091 : .098)-level*.010,top-.185),.337,.248);
+  const lane=w-(shallow ? .038 : mixed ? .039 : .042)+col*(shallow ? .010 : mixed ? .012 : .011)+stack*(mixed ? .001 : .00035);
+  // A tighter optical pitch can put the assigned manager ahead of the
+  // nominal lane. Reach that depth without bending back towards the door.
+  move(point(lane,laneDepth,top-.185),.337,.248);
   move(finish,.142,.098);
  }
  return finish;

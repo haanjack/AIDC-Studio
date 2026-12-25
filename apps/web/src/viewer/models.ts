@@ -291,6 +291,10 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
       .multiply(new THREE.Matrix4().makeTranslation(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2));
   }
 
+  // The reference enclosure includes a 150 mm taller top cover than
+  // the planning cabinet. Register the passive cap only, leaving the
+  // surveyed NIC faces at their original heights in both levels of detail.
+  const gb300 = !preserveReferenceFrame && item.id==='nvidia-gb300-nvl72' && item.asset?.glb==='nvidia_dgx_gb300_simready.glb';
   const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -316,9 +320,18 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
       }
       g.clearGroups();
       g.applyMatrix4(m);
-      if(!preserveReferenceFrame && item.id==='nvidia-gb300-nvl72' && item.asset?.glb==='nvidia_dgx_gb300_simready.glb'){
+      if(gb300){
         const position=g.getAttribute('position');
-        for(let i=0;i<position.count;i++)position.setY(i,fittedGb300Height(position.getY(i)));
+        for(let i=0;i<position.count;i++){
+          const y=fittedGb300Height(position.getY(i));
+          if(y>2.20&&size.y>item.dims.h){
+            const t=THREE.MathUtils.clamp((y-2.20)/(size.y-2.20),0,1);
+            position.setY(i,2.20+t*(item.dims.h-.0075-2.20));
+            // Keep the same 45 mm side channels as the parametric frame.
+            const limit=item.dims.w/2-.045*THREE.MathUtils.smoothstep(t,0,.35);
+            position.setX(i,position.getX(i)*2*limit/item.dims.w);
+          }else position.setY(i,y);
+        }
         g.computeBoundingBox();
         g.computeBoundingSphere();
       }
@@ -358,7 +371,16 @@ export function modelFromGltf(gltf: GLTF, item: CatalogItem, preserveReferenceFr
     }
     parts.push({ geometry: merged, material, tint: true, castShadow: false });
   }
-  return { parts, source: 'glb', dims: { w: item.dims.w, d: item.dims.d, h: size.y } };
+  if(gb300&&size.y>item.dims.h){
+    // The tallest reference feature is a side upright. Seat the two
+    // planning unions on a folded cover over the recessed centre panel.
+    const {w,h,d}=item.dims;
+    const cover=new THREE.BoxGeometry(w-.09,.032,d-.07).translate(0,h-.0075-.016,0);
+    cover.userData.component='planning-roof';
+    const material=mat('rack-top',()=>new THREE.MeshStandardMaterial({color:0x1c1f23,roughness:.6,metalness:.5}));
+    parts.push({geometry:cover,material,tint:true,castShadow:true});
+  }
+  return { parts, source: 'glb', dims: { w: item.dims.w, d: item.dims.d, h: gb300 ? Math.min(item.dims.h,size.y) : size.y } };
 }
 
 function toUint32Index(g: THREE.BufferGeometry): THREE.BufferGeometry {

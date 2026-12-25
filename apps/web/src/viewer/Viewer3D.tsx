@@ -43,6 +43,7 @@ import { cableEndLabels, CableEndLabels } from './CableEndLabels.tsx';
 import { isDesignOf, libraryCache, useApp } from '../store/appStore.ts';
 import { cduSockets, rackInspection } from './portInspection.ts';
 import { CduTargets, PortInspector, SocketMarker, type PortChoice } from './PortInspector.tsx';
+import {trayCableRoutePaths} from './trayCableRouting.ts';
 import { CableRuns } from './CableRuns.tsx';
 import { PowerPathOverlay } from './PowerPath.tsx';
 import { Penetrations } from './Penetrations.tsx';
@@ -583,6 +584,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const nativeReady = useCallback(() => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.resolve(); }, []);
   useEffect(() => () => { if (preparationTimeout.current) clearTimeout(preparationTimeout.current); nativePreparation.current?.reject(new Error('The viewer was closed.')); nativePreparation.current = null; }, []);
   const [blockedCables,setBlockedCables]=useState(0);
+  const [traySupport,setTraySupport]=useState<import('./geometry/traySupport.ts').SupportReport>();
   const [rackCableSummary,setRackCableSummary]=useState<RackCableSummary>({groups:0,unknown:0,omitted:0});
   const graphics = useGraphics(s => s.options);
   const maxDpr = compact?1:graphicsDpr(graphics, typeof window !== 'undefined' ? window.devicePixelRatio : 1);
@@ -633,6 +635,15 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
 
   const runs = useMemo(()=>analysis&&showCables?cableViewRuns(project,analysis,'all',preparingNative?undefined:cableKey):EMPTY_RUNS,[project,analysis,cableKey,preparingNative,showCables]);
   const interRackRuns=useMemo(()=>runs.filter(run=>run.fromId!==run.toId),[runs]);
+  const trayManagers=useMemo(()=>hall&&analysis&&interRackRuns.length>0
+    ?rackCableGroups(project,analysis,hall.id,{detail:true,portsOnly:true,limit:65536}).groups:undefined,
+    [hall,project,analysis,interRackRuns]);
+  // The lightweight overview only draws route lines. Defer individual
+  // jacket separation until inspection, detailed graphics or native export.
+  const cableLinesOnly=!preparingNative&&!focusedRow&&!selection.length&&!graphics.detailed;
+  const trayPlan=useMemo(()=>hall&&interRackRuns.length?trayCableRoutePaths(hall,items,interRackRuns,project.trays,
+    {allEquipment:project.equipment,trunkSleeves:analysis?.network.penetrations,containments:project.containments},
+    cableScene?.pipes,cableScene?.prims,cableLinesOnly?undefined:trayManagers,project.cablePlanning?.diameterMmByType):undefined,[hall,items,interRackRuns,project,analysis,cableScene,cableLinesOnly,trayManagers]);
   const combinedPenetrations = useMemo(() => [
     ...(overlays.powerPaths ? analysis?.power.penetrations ?? [] : []),
     ...(overlays.cables ? analysis?.network.penetrations ?? [] : []),
@@ -672,17 +683,17 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           <EquipmentLayer hall={hall} project={project} catalogKey={catalogKey} statusLeds={overlays.equipmentLeds} animateStatusLeds={!preparingNative} directHoseCdus={directHoseCdus} items={items} analysis={analysis} colors={colors} selection={selection} compact={compact} adaptiveDetail={!preparingNative} editMode={!!editMode} onSelect={onSelect} coolantPorts={coolantPorts} onPort={inspectable ? choosePort : undefined} onFocusEquipment={props.onFocusEquipment} onMoveEquipment={onMoveEquipment} tooltip={tooltip} palette={palette} blankingOverride={preparingNative?(nativeBlanking??props.blankingOverride):props.blankingOverride} />
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={hallContainments} returnMode={returnMode} catalogKey={catalogKey} />}
-          {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays hall={hall} prims={cableScene} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
+          {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays onSupport={setTraySupport} plan={cableLinesOnly?undefined:trayPlan} hall={hall} prims={cableScene} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
           {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
           {showCables && <group visible={overlays.cables||!!inspectedCable} userData={{aidcInterior:"detail"}}>
           {runs.length > 0 && <CableRuns onBlocked={setBlockedCables} scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
-            runs={connected&&!preparingNative?EMPTY_RUNS:interRackRuns} lineMode={!preparingNative && !focusedRow && !graphics.detailed}
+            plan={connected&&!preparingNative?undefined:trayPlan} runs={connected&&!preparingNative?EMPTY_RUNS:interRackRuns} lineMode={cableLinesOnly}
             trays={project.trays} pipes={cableScene?.pipes} prims={cableScene?.prims} allEquipment={project.equipment} sleeves={analysis?.network.penetrations} containments={project.containments}
             cables={cableTypes} highlightedRole={highlightRole} purposeColors={purposeColors} />}
           {labelRow&&labelRole&&<CableEndLabels ends={cableEndLabels(labelRow,localEquipment,focusPoints)} role={roleName(labelRole)} color={palette[labelRole].color}/>}
 
-          {analysis&&<RackPortHardware project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:cableKey} rackIds={preparingNative?undefined:selection}/>}
-          {analysis&&<RackCableDrops scene={cableScene} project={project} analysis={analysis} connectionKey={preparingNative?undefined:cableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative} connected={preparingNative?undefined:connected} highlightedRole={highlightRole} purposeColors={purposeColors}/>}
+          {analysis&&<RackPortHardware managers={trayManagers} project={project} analysis={analysis} hallId={hall.id} connectionKey={preparingNative?undefined:cableKey}/>}
+          {analysis&&<RackCableDrops trayPlan={trayPlan} scene={cableScene} project={project} analysis={analysis} connectionKey={preparingNative?undefined:cableKey} rackIds={preparingNative?ALL_NATIVE_RACKS:selection} hall={hall} onSummary={setRackCableSummary} physicalOverview={preparingNative} connected={preparingNative?undefined:connected} highlightedRole={highlightRole} purposeColors={purposeColors}/>}
           </group>}
           {overlays.powerPaths && <PowerPathOverlay showLabels={overlays.labels} hall={hall} project={project} prims={hallPrims} paths={analysis?.power.paths} rooms={analysis?.power.rooms} scenario={props.powerScenario} highlightIds={props.powerHighlightIds} />}
           {(overlays.powerPaths || overlays.cables) && (
@@ -728,6 +739,10 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
       {nativePreview && <img src={nativePreview} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />}
       {overlays.cables&&analysis&&<div className="rack-cable-status">
         <div role="status">{t('cabling.rack.scene',{n:rackCableSummary.groups})}{rackCableSummary.unknown?` · ${t('cabling.rack.unlocated',{n:rackCableSummary.unknown})}`:''}{(blockedCables||rackCableSummary.unrouted)?` · ${t('cabling.visual.unrouted',{n:blockedCables+(rackCableSummary.unrouted??0)})}`:''}{rackCableSummary.omitted?` · ${t('cabling.rack.omitted',{n:rackCableSummary.omitted})}`:''}</div>
+        {overlays.trays&&traySupport&&traySupport.remaining.length>0&&
+          <div role="status" title={traySupport.remaining.map(s=>s.part+' · '+s.mm+' mm').join('\n')}>
+            {t('cabling.visual.checkSupports',{n:traySupport.remaining.length})} · {traySupport.remaining[0].part}
+          </div>}
         <label>{t('cabling.visual.colorMode')} <select data-cable-color-mode value={cableColorMode}
           onChange={event=>setCableColorMode(event.target.value==='jacket'?'jacket':'purpose')}>
           <option value="purpose">{t('cabling.visual.purposeColors')}</option>

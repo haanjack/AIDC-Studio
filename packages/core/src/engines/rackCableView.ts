@@ -83,7 +83,7 @@ function rackCableResolver(project:Project,analysis:ProjectAnalysis,evidence?: R
 export function rackCableEnds(project:Project,analysis:ProjectAnalysis,row:CablePlanRow){
  const resolve=rackCableResolver(project,analysis,project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined);return [resolve(row.fromEndpoint,0),resolve(row.toEndpoint,1)];
 }
-export interface RackCableGroup {jacket?:ReturnType<typeof cableJacket>;rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>&{sideExitM?:number};localConnectionKey?:string}
+export interface RackCableGroup {jacket?:ReturnType<typeof cableJacket>;rackId:string;uStart:number;uEnd:number;label:string;ports:number;points:Vec3[];leadGuides?:Vec3[];managerChannelId?:string;managerFits?:boolean;fabricKey:string;fabric:string;port?:string;portGbps?:number;linkGbps?:number;deviceEnvelope?:{centerZ:number;heightM:number};connectedToRoute:boolean;rotationDeg:number;routing:'local'|'overhead'|'unrouted';socketPoint:Vec3;termination:ReturnType<typeof cableTermination>&{sideExitM?:number};localConnectionKey?:string;runId?:string;plannedPeer?:ReturnType<typeof portPositionMarker>}
 /** Generic moulded elbow for rear management ports without room for the
  * straight boot and bend. The side offset is signed in the connector frame
  * with an equal downward offset (45 degrees below horizontal).
@@ -118,6 +118,7 @@ export function rackCableGroups(project:Project,analysis:ProjectAnalysis,hallId:
 }
 function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[];limit?:number;detail?:boolean;portsOnly?:boolean}={},evidence=project.cablePhysicalMap ? cablePhysicalEvidence(project,analysis) : undefined){
  const markers=new Map<string,NonNullable<ReturnType<typeof portPositionMarker>>>();
+ const markerRuns:{marker:NonNullable<ReturnType<typeof portPositionMarker>>;runId:string;fabric:string;fabricKey:string;cableTypeId:string}[]=[];
  const resolve=rackCableResolver(project,analysis,evidence),equipment=new Map(project.equipment.map(e=>[e.id,e])),selected=new Set(options.rackIds??[]),groups=new Map<string,{end:ReturnType<typeof resolve>;ports:Set<string>;row:CablePlanRow}>(),unknown=new Set<string>();
  const activeRows=cableViewRows(project,analysis).filter(row=>row.state==='active');
  const rows=activeRows.filter(row=>(!options.connectionKey||row.connectionKey===options.connectionKey)&&[row.fromEndpoint,row.toEndpoint].some(e=>equipment.get(e.equipmentId)?.hallId===hallId&&(!selected.size||options.connectionKey||selected.has(e.equipmentId))));
@@ -134,7 +135,12 @@ function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:st
   if(equipment.get(endpoint.equipmentId)?.hallId!==hallId||!options.connectionKey&&selected.size&&!selected.has(endpoint.equipmentId))continue;
   const end=resolve(endpoint,index);
   if(end.marker)markers.set(cableEndpointKey(endpoint),end.marker);
-  if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){unknown.add(cableEndpointKey(endpoint));continue;}
+  if(!end.slot||!end.point||!end.entry||!end.panel?.ports.some(p=>p.name===portAddressName(endpoint.port))){
+   if(end.marker&&row.fromEndpoint.equipmentId!==row.toEndpoint.equipmentId){
+    markerRuns.push({marker:end.marker,runId:row.runId??row.connectionKey,fabric:row.fabric,fabricKey:row.fabricKey??'',cableTypeId:row.cableTypeId});
+   }
+   unknown.add(cableEndpointKey(endpoint));continue;
+  }
   const deviceKey=JSON.stringify([endpoint.equipmentId,end.slot.uStart]);
   const key=JSON.stringify([deviceKey,row.fabricKey??row.fabric,row.cableTypeId,...(options.detail?[endpoint.port]:[])]),group=groups.get(key)??{end,ports:new Set<string>(),row};group.ports.add(endpoint.port);groups.set(key,group);
  }
@@ -150,7 +156,7 @@ function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:st
  const result:RackCableGroup[]=[...groups.values()].sort((a,b)=>a.end.rack!.id.localeCompare(b.end.rack!.id)||a.end.slot!.uStart-b.end.slot!.uStart||a.end.endpoint.port.localeCompare(b.end.endpoint.port,undefined,{numeric:true})).slice(0,limit).map(({end,ports,row})=>{
   const rack=end.rack!,slot=end.slot!,item=catalog.items.get(rack.catalogId)!;
   const angle=rack.rotationDeg*Math.PI/180,right={x:Math.cos(angle),y:Math.sin(angle)},portFace=face(end)!;
-  const cable=catalog.cables.get(row.cableTypeId),plug=cableTermination(portFace.bank,cable),socketPoint=portFace.point;
+  const cable=catalog.cables.get(row.cableTypeId),plug=cableTermination(portFace.bank,cable,project.cablePlanning?.diameterMmByType?.[row.cableTypeId]),socketPoint=portFace.point;
   const local=row.fromEndpoint.equipmentId===row.toEndpoint.equipmentId,peer=local?resolve(end.side==='A'?row.toEndpoint:row.fromEndpoint,end.side==='A'?1:0):undefined;
   const peerPoint=peer?.point&&peer.slot&&peer.device?face(peer)?.point:undefined;
   const peerX=peerPoint?(peerPoint.x-rack.position.x)*right.x+(peerPoint.y-rack.position.y)*right.y:portFace.bank.x;
@@ -172,7 +178,7 @@ function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:st
   // junction. Only move the individual risers when packing each face.
   const junction=peerPoint?{x:side.x,y:side.y,z:oppositeFace?end.entry!.z:(port.z+peerPoint.z)/2-.025}:undefined;
   const points=junction?[port,out,sag,side,...(oppositeFace?[top]:[]),junction]:[port,out,sag,side,top,...(anchor?[{x:anchor.x,y:anchor.y,z:top.z},anchor]:[])];
-  const group:RackCableGroup={jacket:cableJacket(cable),rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey}:{})};
+  const group:RackCableGroup={jacket:cableJacket(cable),rackId:rack.id,uStart:slot.uStart,uEnd:slot.uEnd,label:slot.label,ports:ports.size,points,leadGuides,fabricKey:row.fabricKey??'',fabric:row.fabric,port:options.detail?end.endpoint.port:undefined,connectedToRoute:!!(junction||anchor),rotationDeg:portFace.rotationDeg,routing:junction?'local':anchor?'overhead':'unrouted',socketPoint,termination,...(local?{localConnectionKey:row.connectionKey,...(!peerPoint&&peer?.marker?{plannedPeer:peer.marker}:{})}:{runId:row.runId??row.connectionKey})};
   group.deviceEnvelope={centerZ:(rack.elevation??0)+end.device!.centerM,heightM:end.device!.heightM};
   if(portFace.bank.portGbps!==undefined){group.portGbps=portFace.bank.portGbps;group.linkGbps=row.speedGbps;}
   const faceSign=portFace.bank.face==='rear'?-1:1;
@@ -211,5 +217,5 @@ function rackCableGroupsInner(project:Project,analysis:ProjectAnalysis,hallId:st
  const unknownEndpoints=[...unknown].map(key=>{const sep=key.indexOf('\0');return {equipmentId:key.slice(0,sep),port:key.slice(sep+1)};});
  // A planning marker can locate a controller whose physical socket geometry is still unknown.
  const unlocatedEndpoints=unknownEndpoints.filter(endpoint=>!markers.has(cableEndpointKey(endpoint)));
- return {groups:result,markers:[...markers.values()].slice(0,limit),unlocatedEndpoints,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};
+ return {groups:result,markerRuns,markers:[...markers.values()].slice(0,limit),unlocatedEndpoints,unknown:unknown.size,unknownEndpoints,omitted:Math.max(0,groups.size-limit)};
 }

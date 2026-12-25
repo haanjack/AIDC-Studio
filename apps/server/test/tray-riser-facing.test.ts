@@ -17,3 +17,31 @@ it.each([[1,0],[-1,0],[0,1],[0,-1]])('faces a registered riser toward its signed
     expect(metal.contacts).toEqual([]);
   }finally{disposeParts(parts);}
 });
+
+it.each([[1,0],[-1,0],[0,1],[0,-1]])('retains the outer rail opposite a tee (%d,%d)',(dx,dy)=>{
+ const common={cls:'IN-overhead',shape:'bar',system:'trays',tier:'T1',meta:{kind:'row'},layer:'tray-t1',emitter:'tray',halfW:.156,halfH:.048} as const;
+ const run:Prim={...common,id:'tray:main',a:{x:-dy,y:-dx,z:3},b:{x:dy,y:dx,z:3}};
+ const spur:Prim={...common,id:'tray:spur',a:{x:0,y:0,z:3},b:{x:dx,y:dy,z:3}};
+ const parts=trayParts([run,spur],{detailed:true});
+ try{
+  const rails=parts.filter(p=>p.primId===run.id).map(p=>new T.Mesh(p.g));
+  const wall=(sign:number)=>new T.Raycaster(new T.Vector3(sign*dx*.2,3,-sign*dy*.2),
+    new T.Vector3(-sign*dx,0,sign*dy),0,.1).intersectObjects(rails).length>0;
+  expect(wall(-1)).toBe(true);
+  expect(wall(1)).toBe(false);
+ }finally{disposeParts(parts);}
+});
+
+it('opens the top of a riser into a transverse deck and keeps the side web below',()=>{
+ const common={cls:'IN-overhead',shape:'bar',system:'trays',tier:'T1',refId:'riser',meta:{kind:'drop'},layer:'drops'} as const;
+ const approach:Prim={...common,id:'tray:riser/s1',emitter:'tray',a:{x:-.6,y:0,z:2.942},b:{x:0,y:0,z:2.942},halfW:.156,halfH:.048};
+ const riser:Prim={...common,id:'drop:riser/s2',emitter:'drop',a:{x:0,y:0,z:2.9},b:{x:0,y:0,z:3.25},halfW:.15,halfH:.15};
+ const upper:Prim={...approach,id:'tray:upper',refId:'upper',meta:{kind:'row',deckZ:3.25},a:{x:0,y:0,z:3.292},b:{x:0,y:1,z:3.292}};
+ const parts=trayParts([approach,riser,upper],{detailed:true});
+ try{
+  const ladder=parts.filter(p=>p.primId===riser.id).map(p=>new T.Mesh(p.g));
+  const blocked=(y:number)=>new T.Raycaster(new T.Vector3(-.09,y,-.2),new T.Vector3(0,0,1),0,.1).intersectObjects(ladder).length>0;
+  expect(blocked(3.245)).toBe(false);
+  expect(blocked(3.08)).toBe(true);
+ }finally{disposeParts(parts);}
+});

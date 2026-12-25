@@ -368,3 +368,23 @@ it('can select a longer CDU feed when that removes verified maintenance obstruct
  expect(accessible.pipeM).toBeGreaterThan(shortest.pipeM!);
  expect(accessible.minimumFailoverLpm).toBeGreaterThanOrEqual(accessible.requiredFlowLpm!);
 },30000);
+
+it.each([72,144,288,576])('keeps GB300 socket elbows clear of the next rack at %i GPUs', count=>{
+ const project=createGpuExampleProject('gb300-nvl72',count), hall=project.halls[0];
+ const net=buildHallPipes(project,hall,rowGroupsFromEquipment(hall.id,project.equipment));
+ const risers=net.runs.filter(r=>r.kind==='riser');
+ expect(risers.length).toBeGreaterThan(0);
+ for(const riser of risers){
+  const unit=project.equipment.find(e=>e.id===riser.equipmentId)!;
+  const item=findCatalogItem(unit.catalogId)!;
+  const margin=pipeOdM(riser.dnMM)/2+TCS_PIPE_CLEARANCE_M.value;
+  const angle=unit.rotationDeg*Math.PI/180;
+  for(const p of riser.points){
+   const along=(p.x-unit.position.x)*Math.cos(angle)+(p.y-unit.position.y)*Math.sin(angle);
+   expect(Math.abs(along)+margin,riser.id).toBeLessThanOrEqual(item.dims.w/2+1e-5);
+  }
+  for(const other of net.runs.filter(r=>r.system!==riser.system))
+   expect(pipeSurfaceGap(riser,other),riser.id+' / '+other.id).toBeGreaterThanOrEqual(TCS_PIPE_CLEARANCE_M.value-1e-5);
+ }
+ expect(analyzeHydraulics(project,hall.id).racks.every(r=>r.flowLpm>0)).toBe(true);
+});

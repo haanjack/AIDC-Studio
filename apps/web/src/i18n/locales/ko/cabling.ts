@@ -148,6 +148,7 @@ const strings: Record<string, string> = {
   "cabling.visual.storage": "스토리지망",
   "cabling.visual.ib": "GPU 스케일아웃 · InfiniBand",
   "cabling.visual.other": "기타 · 미분류",
+  "cabling.visual.checkSupports": "트레이 받침 확인 {n}곳",
   "cabling.visual.unrouted": "트레이 경로 미연결 {n}개",
   "cabling.visual.sharedCage": "범용 케이지에 논리 포트 {n}개를 묶은 추정 배치",
   "cabling.totalActive": "전체 활성 케이블",

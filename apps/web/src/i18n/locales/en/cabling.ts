@@ -148,6 +148,7 @@ const strings: Record<string, string> = {
   "cabling.visual.storage": "Storage fabric",
   "cabling.visual.ib": "GPU scale-out · InfiniBand",
   "cabling.visual.other": "Other · unclassified",
+  "cabling.visual.checkSupports": "Check tray support at {n} spans",
   "cabling.visual.unrouted": "{n} without tray route",
   "cabling.visual.sharedCage": "Estimated generic cage shared by {n} logical ports",
   "cabling.totalActive": "All active cables",

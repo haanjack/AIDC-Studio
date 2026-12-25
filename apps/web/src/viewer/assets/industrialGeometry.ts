@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Local coordinates: length on X, height on Y, width on Z. Tray base at Y=0.
  */
 export interface IndustrialPart { material: 'tray' | 'fastener' | 'support'; geometry: THREE.BufferGeometry }
-export interface TrayDimensions { length: number; width: number; height: number; rungOpenings?:readonly [number,number][]; railOpenings?:readonly [number,number][] }
+export interface TrayDimensions { length: number; width: number; height: number; throats?:readonly [number,number][]; rungOpenings?:readonly [number,number][]; railOpenings?:readonly [number,number,number?][] }
 
 /** Portable planar UVs at a fixed physical scale rather than stretching one texture over every part. */
 export function metricSurfaceUV(geometry: THREE.BufferGeometry, repeatM = .12) {
@@ -30,7 +30,13 @@ export function bevelBox(w: number, h: number, d: number, radius = .0015) {
   return new RoundedBoxGeometry(w, h, d, 1, r);
 }
 
-/** Shared solid members for the renderer and the cable clearance test. */
+// Interleave bearing stations on the same grid as the structural rungs.
+export function trayStations(length:number){
+  const n=Math.max(1,Math.ceil(length/.25))*2;
+  const span=Math.max(0,length-.036);
+  return Array.from({length:span?n+1:1},(_,i)=>({x:span*(i/n-.5),primary:i%2===0}));
+}
+
 export function ladderMembers({length,width,height,rungOpenings=[],railOpenings=[]}:TrayDimensions,detailed:boolean,
   box:(key:IndustrialPart['material'],w:number,h:number,d:number,x:number,y:number,z:number)=>void){
   const rail = Math.min(.012, width / 8, height / 3), rung = Math.min(.012, height / 3);
@@ -48,16 +54,16 @@ export function ladderMembers({length,width,height,rungOpenings=[],railOpenings=
       }else box('tray',hi-lo,height,rail,mid,height/2,z);
     };
     let left=-length/2;
-    for(const [lo,hi] of railOpenings){
+    for(const [lo,hi,openSide] of railOpenings){
+      if(openSide && openSide!==side)continue;
       section(left,Math.min(lo,length/2));
       left=Math.max(left,hi);
     }
     section(left,length/2);
     if(detailed||railOpenings.length)box('tray',length,rung,rail,0,rung/2,z);
   }
-  const rungCount = Math.max(2, Math.ceil(length / .25) + 1);
-  for (let i = 0; i < rungCount; i++) {
-    const x = -length / 2 + Math.min(.018, length / 4) + i * Math.max(0, length - .036) / (rungCount - 1);
+  for (const {x,primary} of trayStations(length)) {
+    if(!primary)continue;
     // A riser landing needs an open floor for the waterfall bend, rather than
     // terminating the cable through a rung. Side channels remain continuous.
     if(rungOpenings.some(([lo,hi])=>x+.0125>=lo&&x-.0125<=hi))continue;
@@ -103,14 +109,18 @@ export function ladderTrayGeometry({ length, width, height, rungOpenings=[], rai
 /** Open vertical cable ladder: width X, height Y, depth Z, base at Y=0.
  * Side channels retain the planning envelope; sparse rear rungs leave the
  * cable route visible instead of representing its whole volume as solid metal. */
-export function verticalCableLadderGeometry({width,height,depth,landing=false}:{width:number;height:number;depth:number;landing?:boolean},detailed=true):IndustrialPart[]{
+export function verticalCableLadderGeometry({width,height,depth,landing=false,sideExit=false}:{width:number;height:number;depth:number;landing?:boolean;sideExit?:boolean},detailed=true):IndustrialPart[]{
   if(![width,height,depth].every(v=>Number.isFinite(v)&&v>0))return [];
   const pieces:THREE.BufferGeometry[]=[],wall=Math.min(.003,width/8,depth/8),fold=Math.min(.012,width/5),rung=Math.min(.012,height/4);
   const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>{
     const g=detailed?bevelBox(w,h,d,.0007):new THREE.BoxGeometry(w,h,d);g.translate(x,y,z);pieces.push(g);
   };
   for(const side of [-1,1]){
-    box(wall,height,depth,side*(width/2-wall/2),height/2,0);
+    // At a right-angle upper landing retain both folded corner posts
+    // and leave a side exit for the bend into the transverse tray.
+    const cut=sideExit?Math.min(.10,height/3):0;
+    box(wall,height-cut,depth,side*(width/2-wall/2),(height-cut)/2,0);
+    if(cut)for(const face of [-1,1])box(wall,cut,fold,side*(width/2-wall/2),height-cut/2,face*(depth/2-fold/2));
     for(const face of [-1,1])box(fold,height,wall,side*(width/2-fold/2),height/2,face*(depth/2-wall/2));
   }
   const count=Math.max(2,Math.ceil(height/.25)+1);
@@ -185,6 +195,16 @@ function entryOffsets(offsets:THREE.Vector2[],radius:number,width:THREE.Vector2)
         .addScaledVector(depth,(row-(rows-1)/2)*pitch);
     });
   }
+  // Remove inversions between adjacent rows before reshaping the section.
+  for(let pass=0;pass<12;pass++){
+    let changed=false;
+    for(let i=1;i<packed.length;i++)for(let j=0;j<i;j++){
+      const a=packed[i],b=packed[j],u=offsets[i],v=offsets[j];
+      if((a.x-b.x)*(u.x-v.x)+(a.y-b.y)*(u.y-v.y)>=-1e-12)continue;
+      packed[i]=b;packed[j]=a;changed=true;
+    }
+    if(!changed)break;
+  }
   return packed;
 }
 
@@ -193,7 +213,44 @@ function entryOffsets(offsets:THREE.Vector2[],radius:number,width:THREE.Vector2)
 export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM:number,population:number,detailed=true,maxStrands?:number,radialSegments?:number,entry?:RackEntry){
   if(!Number.isFinite(radiusM)||radiusM<=0||!Number.isFinite(population)||population<1)throw new RangeError('Invalid tray jacket population');
   const limit=maxStrands!==undefined?Math.max(1,Math.floor(maxStrands)):detailed?32:8;
-  const count=Math.max(1,Math.min(TRAY_STRAND_LIMIT,limit,Math.floor(population))),sweep=cableSweep(path,.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false),radials=radialSegments??cableRadialSegments(detailed),geometries:THREE.BufferGeometry[]=[];
+  const count=Math.max(1,Math.min(TRAY_STRAND_LIMIT,limit,Math.floor(population)));
+  const radials=radialSegments??cableRadialSegments(detailed);
+  const geometries=trayStrandPoints(path,radiusM,count,entry).map(points=>strandTube(points,radiusM,radials));
+  const geometry=mergeGeometries(geometries,false)!;geometries.forEach(g=>g.dispose());geometry.userData.aidcTraySample={representation:'sampled-jackets',population,sampled:count,radiusM};return geometry;
+}
+
+export function strandTube(points:THREE.Vector3[],radiusM:number,radials:number){
+    const curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
+    class Strand extends THREE.Curve<THREE.Vector3>{constructor(){super();}override getPoint(t:number,target=new THREE.Vector3()){return curve.getPoint(t,target);}override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}}
+    const strandPath=new Strand(),rings=points.length-1;
+    return cableJacketUV(new THREE.TubeGeometry(strandPath,rings,radiusM,radials,false),strandPath,rings,radials,radiusM);
+}
+
+/** Use the very same transported frame as the tray sweep, including at
+ * the remote end after all its bends. */
+export function trayEndSlots(path:THREE.Curve<THREE.Vector3>,radius:number,count:number){
+ const sample=path instanceof DressedTrayPath?path.sample:undefined;
+ if(sample?.radiusM===radius&&sample.strands.length===count){
+  return [0,-1].map(i=>sample.strands.map(points=>points.at(i)!.clone()));
+ }
+ const {curve,segments}=cableSweep(path,.5),frames=curve.computeFrenetFrames(segments,false);
+ return [0,segments].map(i=>{
+  const center=curve.getPointAt(i/segments);
+  return Array.from({length:count},(_,j)=>{
+   const {x,y}=trayStrandOffset(j,radius);
+   return center.clone().addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y);
+  });
+ });
+}
+
+// Share the separated sample with viewer and export. End rings are fixed.
+export class DressedTrayPath extends THREE.CurvePath<THREE.Vector3>{
+  sample?:{radiusM:number;strands:THREE.Vector3[][]};
+}
+export function trayStrandPoints(path:THREE.Curve<THREE.Vector3>,radiusM:number,count:number,entry?:RackEntry,continuous=false){
+  if(!entry&&path instanceof DressedTrayPath&&path.sample?.radiusM===radiusM&&path.sample.strands.length===count)return path.sample.strands;
+  const sweep=cableSweep(path,continuous?.018:path instanceof DressedTrayPath?.032:.5),steps=sweep.segments,frames=sweep.curve.computeFrenetFrames(steps,false);
+  const strands:THREE.Vector3[][]=[];
   const centers=Array.from({length:steps+1},(_,i)=>sweep.curve.getPointAt(i/steps));
   const offsets=Array.from({length:count},(_,i)=>{
     const {x,y}=trayStrandOffset(i,radiusM);
@@ -221,22 +278,22 @@ export function trayJacketSampleGeometry(path:THREE.Curve<THREE.Vector3>,radiusM
     const points=centers.map((p,i)=>{
       const {x,y}=packed[strand];
       if(packed===offsets)return p.clone().addScaledVector(frames.normals[i],x).addScaledVector(frames.binormals[i],y);
-      const u=depth[i],v=lateral*(across[i]-u);
+      const u=continuous?THREE.MathUtils.smoothstep(depth[i],0,1):depth[i];
+      // Widen the section as a whole. Moving individual columns at
+      // different rates folds adjacent rows over each other at the lip.
+      const v=continuous?0:lateral*(across[i]-u);
       const a=x+u*delta.x+v*width.x,b=y+u*delta.y+v*width.y;
       // During the change of section a corner of a row can otherwise
       // protrude through the circular strap on the supported run.
       const length=Math.hypot(a,b);
-      const scale=length>spread?1-u*(1-spread/length):1;
+      const scale=!continuous&&length>spread?1-u*(1-spread/length):1;
       return p.clone().addScaledVector(frames.normals[i],a*scale).addScaledVector(frames.binormals[i],b*scale);
     });
     if(entry){
       const index=count===1?0:Math.round(strand*(entry.heights.length-1)/(count-1));
       extendRiser(points,entry.heights[index],centers[0]);
     }
-    const curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
-    class Strand extends THREE.Curve<THREE.Vector3>{constructor(){super();}override getPoint(t:number,target=new THREE.Vector3()){return curve.getPoint(t,target);}override getPointAt(t:number,target=new THREE.Vector3()){return this.getPoint(t,target);}override getTangentAt(t:number,target=new THREE.Vector3()){return curve.getTangent(t,target);}}
-    const strandPath=new Strand(),rings=points.length-1;
-    geometries.push(cableJacketUV(new THREE.TubeGeometry(strandPath,rings,radiusM,radials,false),strandPath,rings,radials,radiusM));
+    strands.push(points);
   }
-  const geometry=mergeGeometries(geometries,false)!;geometries.forEach(g=>g.dispose());geometry.userData.aidcTraySample={representation:'sampled-jackets',population,sampled:count,radiusM};return geometry;
+  return strands;
 }

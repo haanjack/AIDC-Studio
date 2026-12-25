@@ -3,6 +3,7 @@ import {Color,InstancedMesh,Matrix4} from 'three';
 import {Line} from '@react-three/drei';
 import {type Project,type ProjectAnalysis,type Hall,type HallPrims} from '@aidc/core';
 import {type CableVisualKind,type CablePalette} from './cableAppearance.ts';
+import type {TrayPlan} from './trayCableRouting.ts';
 import {buildRackCableGeometry} from './rackCableGeometry.ts';
 import {portHardwareMaterial,PORT_HARDWARE_COLORS,type PortHardwareKind} from './portHardwareMaterial.ts';
 import {industrialMaterial,cableJacketMaterial} from './assets/surfaceMaps.ts';
@@ -29,9 +30,9 @@ function PortPositionMarkers({markers}:{markers:ReturnType<typeof buildRackCable
 }
 /** Overview uses light lines; physical inspection keeps a continuous jacket per
  * visible cage through the manager. Installed plugs live in RackPortHardware. */
-export function RackCableDrops({project,scene,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected,highlightedRole,purposeColors}:{project:Project;scene?:HallPrims|null;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind;color:string};highlightedRole?:CableVisualKind;purposeColors?:CablePalette}){
+export function RackCableDrops({project,trayPlan,scene,analysis,connectionKey,rackIds,hall,onSummary,physicalOverview=false,connected,highlightedRole,purposeColors}:{project:Project;trayPlan?:TrayPlan;scene?:HallPrims|null;analysis:ProjectAnalysis;connectionKey?:string;rackIds:string[];hall:Hall;onSummary:(summary:RackCableSummary)=>void;physicalOverview?:boolean;connected?:NonNullable<ReturnType<typeof connectedRackCable>> & {key:string;kind:CableVisualKind;color:string};highlightedRole?:CableVisualKind;purposeColors?:CablePalette}){
  const detailed=useDetailedGraphics();
- const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{scene,includePortHardware:false,includeContext:true,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,scene,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
+ const data=useMemo(()=>buildRackCableGeometry(project,analysis,hall.id,rackIds,connectionKey,{scene,trayPlan,includePortHardware:false,includeContext:true,physicalOverview,detailed,connectedJackets:connected?.jacketKeys}),[project,trayPlan,scene,analysis,connectionKey,rackIds,hall.id,physicalOverview,detailed,connected]);
  const connectedMesh=useMemo(()=>{
   if(!connected)return;
   const material=cableJacketMaterial(purposeColors?.[connected.kind].color??connected.color,true);
@@ -51,14 +52,15 @@ export function RackCableDrops({project,scene,analysis,connectionKey,rackIds,hal
  const supportMaterials=useMemo(()=>({band:industrialMaterial('powder','#263238',0),anchor:industrialMaterial('powder','#3b474e',.15),fastener:industrialMaterial('brushed','#8c989f',.75)}),[]);
  useEffect(()=>()=>Object.values(supportMaterials).forEach(material=>material.dispose()),[supportMaterials]);
  useEffect(()=>()=>Object.values(hardwareMaterials).forEach(material=>material.dispose()),[hardwareMaterials]);
- useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.dropTies?.dispose();data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
- useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unlocatedEndpoints.length,omitted:data.omitted,unrouted:data.unroutedCollectors+data.groups.filter(g=>!g.connectedToRoute).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
- return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',representativeIntakes:data.collectorCount,unroutedCollectors:data.unroutedCollectors,hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,unlocatedEndpoints:data.unlocatedEndpoints,omitted:data.omitted,scope:'Management planning and sourced coordinate markers carry their basis; unresolved endpoints have no position.'}}}>
+ useEffect(()=>()=>{for(const b of data.buckets){b.tubes?.dispose();b.boots?.dispose();}data.dropTies?.dispose();data.managerWraps?.dispose();data.sockets?.dispose();data.collars?.dispose();data.optics?.dispose();data.copper?.dispose();data.contacts?.dispose();data.supports?.parts.forEach(p=>p.geometry.dispose());},[data]);
+ useEffect(()=>onSummary({groups:data.groups.length,unknown:data.unlocatedEndpoints.length,omitted:data.omitted,unrouted:data.unroutedCollectors+data.groups.filter(g=>!g.connectedToRoute&&!(g.localConnectionKey&&data.plannedLocal.has(g.localConnectionKey))).length,roles:[...new Set(data.buckets.map(b=>b.kind))]}),[data,onSummary]);
+ return <group name="rack-patching-coverage" userData={{aidcCableCoverage:{schema:'aidc.cable-coverage/1',representativeIntakes:data.collectorCount,plannedMarkerPatches:data.plannedPatches,unroutedCollectors:data.unroutedCollectors,hallId:hall.id,groups:data.groups.length,unknown:data.unknown,unknownEndpoints:data.unknownEndpoints,unlocatedEndpoints:data.unlocatedEndpoints,omitted:data.omitted,scope:'Management planning and sourced coordinate markers carry their basis; unresolved endpoints have no position.'}}}>
   {data.sockets&&<mesh geometry={data.sockets} material={hardwareMaterials.dark} raycast={()=>null}/>}
   {data.collars&&<mesh geometry={data.collars} material={hardwareMaterials.metal} raycast={()=>null}/>}
   {data.optics&&<mesh geometry={data.optics} material={hardwareMaterials.optic} raycast={()=>null}/>}
   {data.copper&&<mesh geometry={data.copper} material={hardwareMaterials.copper} raycast={()=>null}/>}
   {data.contacts&&<mesh geometry={data.contacts} material={hardwareMaterials.contact} raycast={()=>null}/>}
+  {data.managerWraps&&<mesh name="switch-cable-managers" geometry={data.managerWraps} material={supportMaterials.band} castShadow receiveShadow raycast={()=>null}/>}
   {data.dropTies&&!highlightedRole&&<mesh name="tray-drop-ties" userData={{bands:data.dropTieCount}} geometry={data.dropTies} material={supportMaterials.band} castShadow receiveShadow raycast={()=>null}/>}
   {data.supports&&<group name="rack-cable-supports" userData={{aidcCableSupports:data.supports.record}}>{data.supports.parts.map(p=><mesh key={`${p.rackId}-${p.kind}`} name={`cable-support-${p.rackId}-${p.kind}`} geometry={p.geometry} material={supportMaterials[p.kind]} castShadow receiveShadow raycast={()=>null}/>)}</group>}
   <PortPositionMarkers markers={data.markers}/>

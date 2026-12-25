@@ -55,7 +55,7 @@ function supportedArm(start:T.Vector3,end:T.Vector3,roof:number,radius:number,st
   const bend=Math.min(Math.max(.032+radius,halfDepth+.028),surface-start.y-.001);
   if(bend<Math.max(radius,halfDepth)+.012||end.y-stem-roof<.17)return;
   const approach=target.clone().sub(start).setY(0);
-  if(approach.length()<.25)return;
+  if(approach.length()<(!slot&&radius<=.006 ? .135 : .25))return;
   // Turn in the long direction of the existing brush slot. The whole
   // bundle must be above the sheet before it turns across the cabinet.
   const along=slot??approach.normalize();
@@ -64,6 +64,9 @@ function supportedArm(start:T.Vector3,end:T.Vector3,roof:number,radius:number,st
   const corner=seat.clone().addScaledVector(along,slot ? .085 : 0);
   const direction=target.clone().sub(corner).setY(0),run=direction.length();
   direction.normalize();
+  // A short landing can overshoot the guide and turn back across the
+  // incoming bundle. Try the other approach before folding over the lip.
+  if(slot&&direction.dot(slot)<-.6)return;
   const lift=waypoint?run:Math.max(slot ? .09 : .035,run-Math.min(.4,.7*run));
   const toe=corner.clone().addScaledVector(direction,lift),neck=end.clone().setY(end.y-stem);
   const reach=Math.hypot(toe.x-neck.x,toe.z-neck.z),rise=neck.y-surface;
@@ -85,7 +88,7 @@ function supportedArm(start:T.Vector3,end:T.Vector3,roof:number,radius:number,st
 
 /** Prefer a supported inverted Y. Restricted roof space can require a
  * suspended branch or a detour past a power tap-off. */
-export function trayForkArm(start:T.Vector3,end:T.Vector3,rackId:string,radius:number,obstacles:CableObstacles,halfDepth=0){
+export function trayForkArm(start:T.Vector3,end:T.Vector3,rackId:string,radius:number,obstacles:CableObstacles,halfDepth=0,clearance=radius){
   const roof=obstacles.roofSkins.get(rackId)??obstacles.roofs.get(rackId);
   if(roof===undefined||start.y>roof||end.y-roof<.26)return;
   const opening=obstacles.roofSlots.get(rackId);
@@ -93,7 +96,13 @@ export function trayForkArm(start:T.Vector3,end:T.Vector3,rackId:string,radius:n
   if(slot&&opening&&start.clone().sub(opening.center).dot(slot)>0)slot.negate();
   for(const stem of [.14,.18,.095]){
     const path=supportedArm(start,end,roof,radius,stem,slot,halfDepth);
-    if(path&&!obstacles.hit(path,radius,rackId))return path;
+    if(path&&!obstacles.hit(path,clearance,rackId))return path;
+  }
+  // A thin lead can clear the brush vertically, round its lip above
+  // the skin, then follow the roof toward the drop without a lateral jog.
+  if(radius<=.006&&halfDepth===0){
+    const lead=supportedArm(start,end,roof+.012,radius,.12,undefined,0);
+    if(lead&&!obstacles.hit(lead,clearance,rackId))return lead;
   }
   const guide=obstacles.guides.get(rackId);
   if(guide){
@@ -106,13 +115,13 @@ export function trayForkArm(start:T.Vector3,end:T.Vector3,rackId:string,radius:n
     toe[across]+=T.MathUtils.clamp(start[across]-end[across],-.14,.14);
     for(const stem of [.14,.18,.095]){
       const path=supportedArm(start,end,roof,radius,stem,slot,halfDepth,toe);
-      if(path&&!obstacles.hit(path,radius,rackId))return path;
+      if(path&&!obstacles.hit(path,clearance,rackId))return path;
     }
   }
   for(const [lift,stem] of [[.08,.136],[.08,.18],[.125,.136]]){
     if(end.y-stem<roof+lift+.045)continue;
     const path=filletedLead([start,start.clone().setY(roof+lift),end.clone().setY(end.y-stem),end],.072,false);
-    if(!obstacles.hit(path,radius,rackId))return path;
+    if(!obstacles.hit(path,clearance,rackId))return path;
   }
 }
 

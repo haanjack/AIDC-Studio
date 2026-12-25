@@ -92,11 +92,94 @@ export class CableObstacles {
   }),.6);
  }
 
- hit(path:T.CurvePath<T.Vector3>,radius:number,ownRack?:string):Obstacle|undefined{
-  const r=radius+deviation+.001,box=new T.Box3();
+ // A bundle can clear the rail while its outermost jackets move during
+ // separation. Recheck finite chords against the actual steelwork. Cache
+ // only nearby fittings, not one collision volume per rendered strand.
+ jacketGuard(){
+  const cache=new Map<number,Obstacle[]>(),bounds=new T.Box3();
+  const cell=.08;
+  return (a:T.Vector3,b:T.Vector3,radius:number,delta:T.Vector3,terminal=false)=>{
+   const r=radius+.0001;
+   bounds.min.copy(a).min(b).addScalar(-r);
+   bounds.max.copy(a).max(b).addScalar(r);
+   const {min,max}=bounds;
+   for(let x=Math.floor(min.x/cell);x<=Math.floor(max.x/cell);x++)
+   for(let y=Math.floor(min.y/cell);y<=Math.floor(max.y/cell);y++)
+   for(let z=Math.floor(min.z/cell);z<=Math.floor(max.z/cell);z++){
+    const key=x+65536*(y+65536*z);
+    let nearby=cache.get(key);
+    if(!nearby){
+     const block=new T.Box3(new T.Vector3(x,y,z).multiplyScalar(cell),new T.Vector3(x+1,y+1,z+1).multiplyScalar(cell));
+     nearby=this.index.query({x:block.min.x,y:-block.max.z,w:cell,d:cell})
+      .map(i=>this.obstacles[i]).filter(ob=>ob.bounds.intersectsBox(block));
+     cache.set(key,nearby);
+    }
+    for(const ob of nearby){
+     if(!bounds.intersectsBox(ob.bounds))continue;
+     // Match the vertical equipment marker exception in hit(). A fixed
+     // termination on its own roof must never lift the next ring.
+     if(terminal&&ob.kind==='rack'&&Math.min(a.y,b.y)>=ob.bounds.max.y-1e-8&&
+       (ob.bounds.distanceToPoint(a)<1e-8||ob.bounds.distanceToPoint(b)<1e-8))continue;
+     if(ob.pipe){
+      const p=ob.pipe,hit=cableSegmentDistanceSquared(a,b,p.a,p.b);
+      if(hit.distanceSquared>=(r+p.radius)**2)continue;
+      delta.lerpVectors(a,b,hit.s).sub(new T.Vector3().lerpVectors(p.a,p.b,hit.t));
+      delta.setLength(r+p.radius+.0001-Math.sqrt(hit.distanceSquared));
+     }else{
+      if(!crosses(a,b,ob.bounds,r))continue;
+      // Shift both ends to the closest face, including the case where a
+      // long diagonal crosses the corner with both ends outside the box.
+      let depth=Infinity,axis:'x'|'y'|'z'='x';
+      for(const k of ['x','y','z'] as const){
+       const low=ob.bounds.min[k]-r-Math.max(a[k],b[k]);
+       const high=ob.bounds.max[k]+r-Math.min(a[k],b[k]);
+       if(-low<Math.abs(depth)){depth=low;axis=k;}
+       if(high<Math.abs(depth)){depth=high;axis=k;}
+      }
+      delta.set(0,0,0)[axis]=depth+Math.sign(depth)*.0001;
+     }
+     return ob.id;
+    }
+   }
+  };
+ }
+
+ // Preserve the side on which a clear chord passes a nearby fitting.
+ // Constraints apply to both vertices, including at ladder rail openings.
+ constrain(points:T.Vector3[],limits:T.Box3[],radius:number,ownRack?:string){
+  const margin=radius+.0016,box=new T.Box3();
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],u=limits[i-1],v=limits[i];
+   box.copy(u).union(v).expandByScalar(margin);
+   const candidates=this.index.query({x:box.min.x,y:-box.max.z,w:box.max.x-box.min.x,d:box.max.z-box.min.z});
+   for(const index of candidates){
+    const ob=this.obstacles[index];
+    if(!ob.bounds.intersectsBox(box)||ob.kind==='rack'&&ob.id===ownRack)continue;
+    let best=-Infinity,axis:'x'|'y'|'z'='x',above=false;
+    for(const k of ['x','y','z'] as const){
+     const lo=ob.bounds.min[k]-Math.max(a[k],b[k]),hi=Math.min(a[k],b[k])-ob.bounds.max[k];
+     if(Math.max(lo,hi)>best){axis=k;best=Math.max(lo,hi);above=hi>lo;}
+    }
+    const k=axis;
+    if(best<margin){
+     if(!crosses(a,b,ob.bounds,margin))continue;
+     u.min.copy(a);u.max.copy(a);v.min.copy(b);v.max.copy(b);
+    }else if(above){
+     const bound=ob.bounds.max[k]+margin;
+     u.min[k]=Math.max(u.min[k],bound);v.min[k]=Math.max(v.min[k],bound);
+    }else{
+     const bound=ob.bounds.min[k]-margin;
+     u.max[k]=Math.min(u.max[k],bound);v.max[k]=Math.min(v.max[k],bound);
+    }
+   }
+  }
+ }
+
+ hit(path:T.CurvePath<T.Vector3>,radius:number,ownRack?:string,clearance=deviation+.001):Obstacle|undefined{
+  const r=radius+clearance,box=new T.Box3();
   for(const curve of path.curves){
    if(curve instanceof T.CurvePath){
-    const nested=this.hit(curve,radius,ownRack);
+    const nested=this.hit(curve,radius,ownRack,clearance);
     if(nested)return nested;
     continue;
    }
@@ -108,8 +191,9 @@ export class CableObstacles {
     if(!ob.bounds.intersectsBox(box)||ob.kind==='rack'&&ob.id===ownRack)continue;
     // A vertical termination can touch its own CDU roof, with the entire
     // centreline on or above the roof plane.
-    if(ob.kind==='rack'&&box.min.y+r>=ob.bounds.max.y-1e-8){
-     const onRoof=(p:T.Vector3)=>Math.abs(p.y-ob.bounds.max.y)<1e-8&&ob.bounds.distanceToPoint(p)<1e-8;
+    const tolerance=.000005; // Float32 ring centres in the rendered mesh
+    if(ob.kind==='rack'&&box.min.y+r>=ob.bounds.max.y-tolerance){
+     const onRoof=(p:T.Vector3)=>Math.abs(p.y-ob.bounds.max.y)<tolerance&&ob.bounds.distanceToPoint(p)<tolerance;
      if(curve===path.curves[0]&&onRoof(points[0])&&curve.getTangent(0).y>.999)continue;
      if(curve===path.curves.at(-1)&&onRoof(points.at(-1)!)&&curve.getTangent(1).y<-.999)continue;
     }

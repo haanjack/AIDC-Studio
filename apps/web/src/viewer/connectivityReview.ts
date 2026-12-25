@@ -31,7 +31,7 @@ export function connectivityReview(project: Project, analysis: ProjectAnalysis, 
     const scene=prims?.detail==='pod'?prims:buildHallPrims(project,analysis,{hallId,detail:'pod'});
     const geometry = trayCableRoutePaths(hall, project.equipment,
       analysis.network.cableRuns.filter(run => run.fromId !== run.toId), project.trays,
-      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments},scene.pipes,scene.prims);
+      {allEquipment: project.equipment, trunkSleeves: analysis.network.penetrations, containments: project.containments},scene.pipes,scene.prims,undefined,project.cablePlanning?.diameterMmByType);
     const routes = new Map(geometry.paths.flatMap(path => (path.sourceRunIds ?? [path.runId]).map(id => [id, path] as const)));
     const routeFailures = new Map(geometry.record.failures.map(f => [f.runId, f.reason]));
     const {describe: endpoint, sharedCages, positionCounts, rejected, template} = cablePortReview(project, analysis, hallId);

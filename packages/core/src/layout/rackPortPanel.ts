@@ -1,3 +1,4 @@
+import {planningCableDiameterMm} from '../model/cablePlanning.ts';
 import type {CatalogItem,CableType} from '../model/types.ts';
 import type {rackDeviceLayout} from './rackDevices.ts';
 import {findNodeSpec} from '../catalog/seeds/index.ts';
@@ -150,15 +151,20 @@ export function rackDevicePortPanel(item:CatalogItem,device:RackDevice,lookup:(i
  return {profile:layered?'layered-io' as const:'compact-io' as const,ports,bands,chassis:hybrid?HYBRID_GPU_CHASSIS:compact?COMPACT_HOST_CHASSIS:undefined,chassisCooling:hybrid?cooling:undefined,frontBezel};
 }
 /** The medium chooses the attachment, independently from the network's color or purpose. */
-export function cableJacketProfile(cable:CableType|undefined){
+export function cableJacketProfile(cable:CableType|undefined,diameterMm?:number){
  const kind=cable?.kind,medium=cable?.medium??kind,name=`${cable?.id??''} ${cable?.name??''}`;
  const attachment=kind==='cat6a'?'rj45':kind==='aoc'?'aoc':['dac','aec','acc'].includes(kind??'')?'direct-copper':['mmf','smf'].includes(medium??'')?'optic':'unknown';
  const fibre=attachment!=='optic'?'none':/mpo|sr[48]|dr[48]/i.test(name)?'mpo':/duplex|\blc\b|fr[48]|lr[48]/i.test(name)?'lc':'generic';
- const radiusM=attachment==='rj45'?.003:attachment==='direct-copper'?.0045:.0022;
+ // Match the optical jacket used for pathway sizing. Never infer an
+ // optical medium from RoCE alone (short links can still use copper).
+ const optical=attachment==='aoc'||attachment==='optic';
+ const specified=diameterMm!==undefined&&Number.isFinite(diameterMm)&&diameterMm>=.1&&diameterMm<=100;
+ const radiusM=specified?diameterMm/2000:optical&&cable?(planningCableDiameterMm(cable)??4.4)/2000:
+   attachment==='rj45'?.003:attachment==='direct-copper'?.0045:.0022;
  return {attachment,fibre,radiusM};
 }
-export function cableTermination(port:DeviceFacePort,cable:CableType|undefined){
- const {attachment,fibre,radiusM}=cableJacketProfile(cable);
+export function cableTermination(port:DeviceFacePort,cable:CableType|undefined,diameterMm?:number){
+ const {attachment,fibre,radiusM}=cableJacketProfile(cable,diameterMm);
  const form=attachment==='rj45'?'rj45':port.form==='rj45'&&attachment!=='unknown'?'pluggable':port.form;
  const exitM=attachment==='rj45'?.032:form==='sfp'?.048:.064;
  return {form,attachment,fibre,exitM,radiusM,logicalLanes:port.logicalLanes??1,basis:'generic' as const};

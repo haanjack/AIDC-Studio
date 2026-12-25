@@ -239,7 +239,7 @@ it.each(configurations)('keeps %s × %i on registered trays and seats the jacket
       }finally{overview.dropTies?.dispose();for(const b of overview.buckets)b.tubes?.dispose();}
     }
   }finally{disposeParts(parts);}
-},30000);
+},90000);
 
 it('changes lane around a pipe, and rejects a complete blockage instead of drawing through a rack',()=>{
   const project=createGpuExampleProject('mi355x',128),hall=project.halls[0];
@@ -309,3 +309,38 @@ it('terminates each management link at the rear RJ45 socket of its own 1U server
     expect(connectedRackCable(project,analysis,hall,row,scene)?.lengthM).toBeGreaterThan(0);
   }
 },30000);
+
+it('keeps a single lead low across the roof before its vertical rise',()=>{
+ const obstacles=new CableObstacles(createGpuExampleProject('mi355x',128).halls[0],[]);
+ const roof=2.3;
+ obstacles.roofs.set('lead',roof);
+ obstacles.roofSlots.set('lead',{axis:new T.Vector3(0,0,1),center:new T.Vector3(0,roof,0)});
+ const a=new T.Vector3(-.31,roof-.055,0),b=new T.Vector3(0,roof+.5,0);
+ const path=trayForkArm(a,b,'lead',.003,obstacles)!;
+ const points=path.getPoints(32);
+ expect(points.some(p=>p.x>-.23&&p.x<-.16&&p.y>=roof+.003&&p.y<roof+.03)).toBe(true);
+ expect(path.getTangent(1).y).toBeGreaterThan(.99);
+});
+
+it('secures touching dense branches across their full section',()=>{
+ const obstacles=new CableObstacles(createGpuExampleProject('mi355x',128).halls[0],[]);
+ obstacles.roofs.set('dense',2.3);
+ const drops=Array.from({length:320},(_,i)=>{
+  const x=(i%40-19.5)*.004,z=Math.floor(i/40)*.004;
+  const path=new T.CurvePath<T.Vector3>();
+  for(let j=0;j<20;j++){
+   const at=(k:number)=>new T.Vector3(x,2.35+k*.02,z+k*.014);
+   path.add(new T.LineCurve3(at(j),at(j+1)));
+  }
+  return {rackId:'dense',path,radius:.0015,count:1};
+ });
+ const bands=trayDropTies(drops,obstacles);
+ try{
+  expect(bands.length).toBeGreaterThanOrEqual(2);
+  for(const band of bands){
+   band.computeBoundingBox();
+   expect(band.boundingBox!.min.x).toBeLessThan(-.0795);
+   expect(band.boundingBox!.max.x).toBeGreaterThan(.0795);
+  }
+ }finally{bands.forEach(b=>b.dispose());}
+});

@@ -39,7 +39,7 @@ export function trayProfile(p:Prim,axis:'x'|'y',trays:readonly Prim[],registered
   const c=p.a[across],hw=p.halfW,z0=p.a.z-p.halfH,z1=p.a.z+p.halfH;
   const deck=Number(p.meta?.deckZ);
   // A landing can straddle multiple segments, including a neighbouring tee.
-  const rungOpenings:[number,number][]=[];
+  const rungOpenings:[number,number][]=[],throats:[number,number][]=[];
   if(p.meta?.kind==='drop'){
     // Leave room for the intake bend at a free equipment end.
     const at=p.a[axis]-mid;
@@ -49,16 +49,22 @@ export function trayProfile(p:Prim,axis:'x'|'y',trays:readonly Prim[],registered
     if(!Number.isFinite(deck)||Math.min(Math.abs(d.a.z-deck),Math.abs(d.b.z-deck))>EPS)continue;
     if(Math.abs(d.a[across]-c)>hw+d.halfW)continue;
     const at=d.a[axis]-mid;
-    if(at+.16>=a0-mid&&at-.16<=a1-mid)rungOpenings.push([at-.16,at+.16]);
+    throats.push([at,d.halfW+.004]);
+    const opening=d.meta?.kind==='rack-drop'?d.halfW+.11:.16;
+    if(at+opening>=a0-mid&&at-opening<=a1-mid)rungOpenings.push([at-opening,at+opening]);
   }
-  const railOpenings:[number,number][]=[];
+  const railOpenings:[number,number,number?][]=[];
   for(const q of trays){
     if(barAxis(q)!==across||Math.abs(q.a.z-p.a.z)>EPS||q.tier!==p.tier)continue;
     if(c<Math.min(q.a[across],q.b[across])-EPS||c>Math.max(q.a[across],q.b[across])+EPS)continue;
     const at=q.a[axis];
     if(at+q.halfW<a0||at-q.halfW>a1)continue;
-    railOpenings.push([at-mid-q.halfW,at-mid+q.halfW]);
+    // Local +Z maps to -Y on an X run and +X on a rotated Y run.
+    // A tee only breaks the receiving channel, a crossing breaks both.
+    const lo=Math.min(q.a[across],q.b[across]),hi=Math.max(q.a[across],q.b[across]);
+    const direction=lo>=c-EPS?1:hi<=c+EPS?-1:0;
+    railOpenings.push([at-mid-q.halfW,at-mid+q.halfW,direction*(axis==='x'?-1:1)]);
   }
   railOpenings.sort((a,b)=>a[0]-b[0]);
-  return {a0,a1,c,hw,z0,z1,dimensions:{length:a1-a0,width:2*hw,height:z1-z0,rungOpenings,railOpenings}};
+  return {a0,a1,c,hw,z0,z1,dimensions:{length:a1-a0,width:2*hw,height:z1-z0,throats,rungOpenings,railOpenings}};
 }

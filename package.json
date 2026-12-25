@@ -11,6 +11,9 @@
   ],
   "scripts": {
     "quality:cable-colors": "node --import tsx tools/quality/cable-colors-review.mjs",
+    "quality:cable-guides": "node --import tsx tools/quality/cable-guide-review.mjs",
+    "quality:overhead:matrix": "node --import tsx tools/quality/overhead-matrix.mjs",
+    "quality:overhead": "vitest run apps/server/test/tray-support.test.ts apps/server/test/cable-guide-continuity.test.ts apps/server/test/cable-hall-clearance.test.ts apps/server/test/cdu-pipe-connections.test.ts --maxWorkers=2",
     "quality:cables": "node --import tsx tools/quality/cable-clearance-review.mjs",
     "quality:connectivity": "node --import tsx tools/quality/connectivity-review.mjs",
     "dev": "npm run dev -w @aidc/web --",

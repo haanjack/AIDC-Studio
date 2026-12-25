@@ -9,6 +9,6 @@ export function cableSizingRoutes(project:Project,analysis:ProjectAnalysis,hallI
     const scene=buildHallPrims(project,analysis,{hallId,detail:'pod'});
     return trayCableRoutePaths(hall,project.equipment,
       analysis.network.cableRuns.filter(run=>run.fromId!==run.toId),project.trays,
-      {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments},scene.pipes,scene.prims).paths;
+      {allEquipment:project.equipment,trunkSleeves:analysis.network.penetrations,containments:project.containments},scene.pipes,scene.prims,undefined,project.cablePlanning?.diameterMmByType).paths;
   });
 }

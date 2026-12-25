@@ -111,7 +111,7 @@ export function rackBundleTies(jackets:PhysicalRackJacket[],world:T.Matrix4,dims
  return result;
 }
 
-export type TrayDrop={rackId:string;path:T.CurvePath<Point>;radius:number;count:number};
+export type TrayDrop={stations?:T.CurvePath<Point>;rackId:string;path:T.CurvePath<Point>;radius:number;count:number};
 
 type BranchFrame={origin:Point;matrix:T.Matrix4;key:string};
 type DropStation=Station & {branch?:BranchFrame};
@@ -154,6 +154,7 @@ export function trayDropTies(drops:TrayDrop[],obstacles:CableObstacles){
   for(let y=top-.055;y>roof+.026;y-=.14)stations.push({axis:'y',at:y,width:.016,cuts:[]});
   for(const [i,drop] of group.entries()){
    const r=drop.radius+.00025,key=String(i);
+   if(drop.stations)for(const curve of pieces(drop.stations))if(curve.getLength()>.10&&curve.getPoint(0).y>roof)addBranchStations(stations,curve,key);
    for(const curve of pieces(drop.path)){
     if(Math.min(curve.getPoint(0).y,curve.getPoint(1).y)>roof&&
       (curve instanceof T.LineCurve3||curve.getLength()>.18)){
@@ -167,14 +168,31 @@ export function trayDropTies(drops:TrayDrop[],obstacles:CableObstacles){
     }
    }
   }
+  // Crowded guides can force the real bundle off the planned centreline.
+  // Probe straight sections of the final jacket paths as backup seats.
+  const nominal=stations.length;
+  if(group.length>=32){
+   for(let i=0;i<group.length;i+=24){
+    const path=group[i].path;
+    for(const t of [.32,.5,.68]){
+     const a=path.getPointAt(t-.05),b=path.getPointAt(t+.05);
+     const origin=path.getPointAt(t),dir=b.clone().sub(a).normalize();
+     if(origin.y<roof+.045||origin.y>top-.038||Math.abs(dir.y)>.99)continue;
+     if(stations.slice(nominal).some(s=>s.branch&&origin.distanceToSquared(s.branch.origin)<.06**2))continue;
+     const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir);
+     const matrix=new T.Matrix4().makeRotationFromQuaternion(rotation).setPosition(origin);
+     stations.push({axis:'y',at:0,width:.014,cuts:[],branch:{origin,matrix,key:String(i)}});
+    }
+   }
+  }
   const placed:T.Box3[]=[];
-  for(const station of stations){
+  for(const [index,station] of stations.entries()){
    const frame=station.branch?.matrix,inverse=frame?.clone().invert();
    for(const {a,b,r,key} of chords){
-    // A cluster spans at most 120 mm per axis and chords are <= 50 mm.
-    if(station.branch&&a.distanceToSquared(station.branch.origin)>(.23+r)**2)continue;
+    // Include the whole dense section plus a 50 mm approach chord.
+    if(station.branch&&a.distanceToSquared(station.branch.origin)>(.31+r)**2)continue;
     const p=inverse?a.clone().applyMatrix4(inverse):a,q=inverse?b.clone().applyMatrix4(inverse):b;
-    const parallel=Math.hypot(p.x-q.x,p.z-q.z)<Math.abs(p.y-q.y)*(frame ? .38 : .065);
+    const parallel=Math.hypot(p.x-q.x,p.z-q.z)<Math.abs(p.y-q.y)*(index>=nominal ? .7 : frame ? .38 : .065);
     cut(station,p,q,r,key,parallel?'aligned':'turn');
    }
    const sections=new Map<string,Slice[]>();
@@ -202,10 +220,16 @@ export function trayDropTies(drops:TrayDrop[],obstacles:CableObstacles){
     clusters.push({box,cuts,count});
    }
    for(const {box,cuts,count} of clusters){
-    if(count<2||cuts.some(c=>c.bank==='turn'))continue;
+    if(count<2)continue;
+    // The wrap encloses every slice across its full width. For a dense
+    // branch allow shallow divergence, never a transverse crossing.
+    if(cuts.some(c=>c.bank==='turn'))continue;
     if(station.branch&&!cuts.some(c=>c.key===station.branch?.key))continue;
     const size=box.getSize(new T.Vector2());
-    if(Math.max(size.x,size.y)>.12)continue;
+    // Two adjoining optical looms can share one wider strap if their
+    // envelopes touch. Never put a strap between touching jackets.
+    const limit=index<nominal ? .12 : count>256 ? .20 : .12;
+    if(Math.max(size.x,size.y)>limit||Math.min(size.x,size.y)>.12)continue;
     const center=box.getCenter(new T.Vector2());
     const half=station.width/2;
     const start=new T.Vector3(center.x,station.at-half,-center.y),end=start.clone().setY(station.at+half);
@@ -217,7 +241,9 @@ export function trayDropTies(drops:TrayDrop[],obstacles:CableObstacles){
     if(frame)band.applyMatrix4(frame);
     band.computeBoundingBox();
     const bounds=band.boundingBox!;
-    if(bounds.min.y<roof||placed.some(box=>box.intersectsBox(bounds))){band.dispose();continue;}
+    const center3=bounds.getCenter(new T.Vector3());
+    if(bounds.min.y<roof||placed.some(box=>box.intersectsBox(bounds)||
+      index>=nominal&&box.getCenter(new T.Vector3()).distanceTo(center3)<.095)){band.dispose();continue;}
     result.push(band);placed.push(bounds);
    }
   }

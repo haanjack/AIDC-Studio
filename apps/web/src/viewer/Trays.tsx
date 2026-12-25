@@ -4,6 +4,7 @@ import { useDetailedGraphics } from './GraphicsDetail.tsx';
 // pipe fittings when a derived pipe network is present, plus hanger rods to the ceiling (decoration). The prims come from
 // `buildHallPrims(project, analysis, { detail: 'pod' })` — the list the 2D view, the sheets and the wall audit read — so the old
 // viewer-side row detection and fallback derivation are gone (G1).
+import type {SupportReport} from './geometry/traySupport.ts';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Hall, HallPrims, Prim,Project } from '@aidc/core';
@@ -17,19 +18,22 @@ export { CableRuns } from './CableRuns.tsx';
 const OVERHEAD = new Set<Prim['emitter']>(['tray', 'drop', 'busway', 'tapoff', 'pipe', 'fitting']);
 const isOverhead = (p: Prim) => OVERHEAD.has(p.emitter) && !(p.emitter === 'tapoff' && p.shape !== 'box');
 
-export function Trays({ hall, prims, project, rods: showRods = false,hidePipes=false }: { hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean;hidePipes?:boolean }) {
+export function Trays({ onSupport,plan,hall, prims, project, rods: showRods = false,hidePipes=false }: { onSupport?:(s?:SupportReport)=>void;plan?:import('./trayCableRouting.ts').TrayPlan; hall: Hall; prims: HallPrims | null;project:Project; rods?: boolean;hidePipes?:boolean }) {
   const detailed = useDetailedGraphics();
   const sub = usePrimSubset(prims, isOverhead);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const review=useMemo(()=>infrastructureReview(prims,project),[prims,project.equipment,project.halls,project.scalableUnits,project.catalogExtensions]);
-  const geo = useMemo(() => {
-    const parts = [...trayParts(sub.prims, { detailed, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...(hidePipes?[]:pipeParts(sub.prims))];
+  const {geo,support} = useMemo(() => {
+    let report:SupportReport|undefined;
+    const parts = [...trayParts(sub.prims, { plan,detailed,onSupport:s=>{report=s}, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(hidePipes?sub.prims.filter(p=>p.meta?.kind==='rack-socket'):sub.prims)];
     const out: Record<string, THREE.BufferGeometry | null> = {};
     for (const [mat, list] of partsByMat(parts)) out[mat] = mergeParts(list);
     disposeParts(parts);
-    return out;
+    return {geo:out,support:report};
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sub.key, showRods, hall.clearHeight, detailed,hidePipes]);
+  }, [plan, sub.key, showRods, hall.clearHeight, detailed,hidePipes]);
+
+  useEffect(()=>{onSupport?.(support);return ()=>onSupport?.(undefined);},[onSupport,support]);
 
   const mats = useMemo<Record<string, THREE.Material>>(
     () => ({
@@ -48,7 +52,7 @@ export function Trays({ hall, prims, project, rods: showRods = false,hidePipes=f
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
   return (
-    <group userData={{aidcInfrastructure:review}}>
+    <group userData={{aidcInfrastructure:review,aidcTraySupport:support}}>
       {Object.entries(geo).map(([k, g]) => (g && mats[k] ? <mesh key={k} name={`infrastructure-${k}`} geometry={g} material={mats[k]} castShadow={detailed} receiveShadow raycast={() => null} /> : null))}
     </group>
   );

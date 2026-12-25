@@ -53,7 +53,7 @@ export function portHardwareInstances(groups: RackCableGroup[]) {
 export function buildRackPortHardware(project:Project,analysis:ProjectAnalysis,hallId:string,options:{connectionKey?:string;rackIds?:string[]}={}) {
   // Hardware needs socket locations, not an additional cable-tray route calculation.
   const detail=!!options.connectionKey||!!options.rackIds?.length;
-  const view=rackCableGroups(project,analysis,hallId,{...options,detail:true,limit:detail?1024:65536,portsOnly:true});
+  const view=rackCableGroups(project,analysis,hallId,{...options,detail:true,limit:detail?Infinity:65536,portsOnly:true});
   const instances=portHardwareInstances(view.groups);
   return {...instances,unknown:view.unknown+instances.unknown,omitted:view.omitted};
 }

@@ -198,7 +198,8 @@ export function pipePrimsFromNetwork(net: PipeNetwork): Prim[] {
     })) : undefined;
     if (!attached) continue;
     const sys = attached.system;
-    const halfSize = (f.kind === 'hose-coupling' || f.kind === 'qd-manifold') && attached.medium === 'hose' ? attached.dnMM / 2000 + .007 : .06;
+    const halfSize = (f.kind === 'hose-coupling' || f.kind === 'qd-manifold') && attached.medium === 'hose' ? attached.dnMM / 2000 + .007 :
+      Math.min(.06, Math.max(.02,pipeOdM(attached.dnMM)/2)+.005);
     out.push({ id: `fitting:${f.id}`, emitter: 'fitting', cls: 'IN-overhead', shape: 'point', a: V(f.at.x, f.at.y, f.at.z), b: V(f.at.x, f.at.y, f.at.z), halfW: halfSize, halfH: halfSize, layer: 'pipe-fittings', system: sys === 'tcs-return' ? 'cdu-return' : 'cdu-supply', ...(f.equipmentId ? { refId: f.equipmentId } : {}), meta: { kind: f.kind, ...(f.runId ? { runId: f.runId } : {}), source: 'estimate' } });
   }
   return out;
@@ -414,7 +415,35 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
 
   // ── pipes: layout/pipes.ts derived network (G2; integration r4 — the viewer, plans, sections and 411 read this one derivation) ──
   const pipes = planRackCoolantNetwork(project, analysis, buildHallPipes(project, hall, rows));
-  prims.push(...pipePrimsFromNetwork(pod ? pipes : { ...pipes, runs: pipes.runs.filter((r) => r.kind !== 'branch' || r.medium === 'hose'), fittings: [] }));
+  const tubing=pipePrimsFromNetwork(pod ? pipes : { ...pipes, runs: pipes.runs.filter((r) => r.kind !== 'branch' || r.medium === 'hose'), fittings: [] });
+  const risers=new Map(pipes.runs.filter(run=>run.kind==='riser').map(run=>[run.id,run]));
+  for(const p of tubing){
+    if(p.emitter!=='pipe'||p.meta?.kind!=='riser'||typeof p.meta.runId!=='string')continue;
+    const run=risers.get(p.meta.runId),unit=run?.equipmentId&&byId.get(run.equipmentId);
+    const conn=unit&&findCatalogItem(unit.catalogId)?.cdu?.pipeConnections;
+    if(conn&&run&&p.a.z===run.points[0].z&&p.b.z>p.a.z&&p.a.x===p.b.x&&p.a.y===p.b.y)
+      p.meta.flangeRadius=conn.diameterMM/2000;
+  }
+  prims.push(...tubing);
+  // Plain rack drops end at a nominal 50 mm union. Show the socket
+  // down to the enclosure only for an intact, assigned vertical drop.
+  // A manifold handoff or a routed hose already has its own termination.
+  if(pod){
+    const connected=new Set(pipes.rackConnections?.map(c=>c.branchRunId));
+    for(const run of pipes.runs){
+      if(run.kind!=='branch'||run.medium==='hose'||connected.has(run.id)||!run.equipmentId||run.points.length!==2)continue;
+      const [a,b]=run.points,rack=byId.get(run.equipmentId),item=rack&&findCatalogItem(rack.catalogId);
+      if(!rack||!item?.category.endsWith('-rack')||a.z<=b.z||a.x!==b.x||a.y!==b.y)continue;
+      const roof=(rack.elevation??0)+item.dims.h;
+      const rect=footprintRect(item.dims,rack.position,rack.rotationDeg);
+      const r=Math.max(.02,pipeOdM(run.dnMM)/2);
+      if(Math.abs(b.z-roof-.05)>1e-5||b.x<rect.x+r||b.y<rect.y+r||b.x>rect.x+rect.w-r||b.y>rect.y+rect.d-r)continue;
+      prims.push({id:'socket:'+run.id,emitter:'pipe',cls:'IN-overhead',shape:'tube',a:{...b},
+        b:{...b,z:roof-(item.asset?.parametricDetail==='helios-rack'?0:.0075)},halfW:r,halfH:r,
+        layer:'pipes',refId:rack.id,system:run.system==='tcs-supply'?'cdu-supply':'cdu-return',
+        meta:{kind:'rack-socket',branchRunId:run.id,source:'planning-estimate'}});
+    }
+  }
   if(pod)for(const connection of pipes.rackConnections??[])for(let i=1;i<connection.points.length;i++){
     prims.push({id:`${connection.id}/s${i}`,emitter:'pipe',cls:'IN-overhead',shape:'tube',
       a:{...connection.points[i-1]},b:{...connection.points[i]},halfW:connection.radiusM,halfH:connection.radiusM,
@@ -436,7 +465,9 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
         if (zt - top < 0.05) continue;
         const a = alongOf(r.axis, e.position);
         const key = e.tag && tagCount.get(e.tag) === 1 ? e.tag : e.id;
-        prims.push({ id: `drop:rack@${key}`, emitter: 'drop', cls: 'IN-overhead', shape: 'bar', a: P(r.axis, a, trayC, Math.max(top, zt - .12)), b: P(r.axis, a, trayC, zt), halfW: RACK_DROP_M / 2, halfH: RACK_DROP_M / 2, layer: 'drops', refId: e.id, system: 'trays', tier: 'T1', rowId: r.id, ...(r.podId ? { podId: r.podId } : {}), meta: { kind: 'rack-drop', axis: r.axis } });
+        // A switch cabinet collects trunks from several racks in the row.
+        const guideHalf = it.category === 'network-rack' ? .105 : RACK_DROP_M / 2;
+        prims.push({ id: `drop:rack@${key}`, emitter: 'drop', cls: 'IN-overhead', shape: 'bar', a: P(r.axis, a, trayC, Math.max(top, zt - .12)), b: P(r.axis, a, trayC, zt), halfW: guideHalf, halfH: guideHalf, layer: 'drops', refId: e.id, system: 'trays', tier: 'T1', rowId: r.id, ...(r.podId ? { podId: r.podId } : {}), meta: { kind: 'rack-drop', axis: r.axis } });
       }
     }
   }

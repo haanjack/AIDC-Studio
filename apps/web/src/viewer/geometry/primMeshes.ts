@@ -8,9 +8,12 @@
 // parts per material and own the materials.
 import * as THREE from 'three';
 import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
+import {checkTraySupport,type SupportReport} from './traySupport.ts';
+import {trayGroups,trayBearingIndex,trayBearings} from './trayBearings.ts';
+import type {TrayPlan} from '../trayCableRouting.ts';
 import {barAxis,rackGuideBoxes,trayProfile} from './trayHardware.ts';
 import { pipeTubeParts } from './pipeTubes.ts';
-import { ladderTrayGeometry,verticalCableLadderGeometry } from '../assets/industrialGeometry.ts';
+import { ladderMembers,ladderTrayGeometry,verticalCableLadderGeometry } from '../assets/industrialGeometry.ts';
 
 export interface MeshPart {
   /** material / bucket key of the emitter */
@@ -77,8 +80,11 @@ const ROD_STEP = 2.4;
  * Open ladder trays (rungs + two side rails filling the prim box exactly), vertical tray drops and per-rack cable drops, plus hanger rods to
  * `rodTop` (decoration) when given. Materials: 'tray', 'rods'.
  */
-export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed?: boolean } = {}): MeshPart[] {
+export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed?: boolean; plan?:TrayPlan; onSupport?:(s:SupportReport)=>void } = {}): MeshPart[] {
   const out: MeshPart[] = [];
+  const groups=trayGroups(o.plan);
+  const bearings=trayBearingIndex(groups);
+  const members:{box:THREE.Box3;id:string}[]=[];
   const trays=byEmitter(prims,'tray');
   const rowAxes=new Map<string,'x'|'y'>();
   for(const p of byEmitter(prims,'tray')){const axis=barAxis(p);if(p.rowId&&axis&&!rowAxes.has(p.rowId))rowAxes.set(p.rowId,axis);}
@@ -104,7 +110,10 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
         const far=approach?[approach.a,approach.b].sort((a,b)=>Math.hypot(b.x-p.a.x,b.y-p.a.y)-Math.hypot(a.x-p.a.x,a.y-p.a.y))[0]:undefined;
         const acrossY=approach?barAxis(approach)==='x':rowAxes.get(p.rowId??'')==='y',width=acrossY?box.max.y-box.min.y:box.max.x-box.min.x,depth=acrossY?box.max.x-box.min.x:box.max.y-box.min.y;
         const angle=far?Math.atan2(p.a.x-far.x,-(p.a.y-far.y)):acrossY?Math.PI/2:0;
-        for(const part of verticalCableLadderGeometry({width,height,depth,landing:!!approach},!!o.detailed)){
+        const sideExit=!!approach&&trays.some(t=>barAxis(t)===(acrossY?'y':'x')&&
+          Math.abs(Number(t.meta?.deckZ)-box.max.z)<EPS&&
+          [t.a,t.b].some(e=>Math.hypot(e.x-p.a.x,e.y-p.a.y)<EPS));
+        for(const part of verticalCableLadderGeometry({width,height,depth,landing:!!approach,sideExit},!!o.detailed)){
           if(angle)part.geometry.rotateY(angle);
           part.geometry.translate((box.min.x+box.max.x)/2,box.min.z,-(box.min.y+box.max.y)/2);
           out.push({mat:'tray',g:part.geometry,primId:p.id});
@@ -118,6 +127,21 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
       continue;
     }
     const {a0,a1,c,hw,z0,z1,dimensions}=trayProfile(p,axis,trays,registeredRisers);
+    trayBearings(bearings,axis,(a0+a1)/2,c,z0,dimensions,(lo,hi,left,right,bottom,top)=>{
+      const g=frameBox(axis,lo,hi,left,right,bottom,top);
+      g.computeBoundingBox();
+      members.push({box:g.boundingBox!,id:p.id});
+      out.push({mat:'tray',g,primId:p.id});
+    });
+    if(groups.length){
+      const centre=new THREE.Vector3(axis==='x'?(a0+a1)/2:c,z0,-(axis==='x'?c:(a0+a1)/2));
+      const bounds=(w:number,h:number,d:number,x:number,y:number,z:number)=>({
+        id:p.id,box:new THREE.Box3().setFromCenterAndSize(
+          centre.clone().add(axis==='x'?new THREE.Vector3(x,y,z):new THREE.Vector3(z,y,-x)),
+          axis==='x'?new THREE.Vector3(w,h,d):new THREE.Vector3(d,h,w))
+      });
+      ladderMembers(dimensions,!!o.detailed,(_,w,h,d,x,y,z)=>members.push(bounds(w,h,d,x,y,z)));
+    }
     const ladder = ladderTrayGeometry(dimensions, !!o.detailed);
     for (const part of ladder) {
       if (axis === 'y') part.geometry.rotateY(Math.PI / 2);
@@ -128,11 +152,15 @@ export function trayParts(prims: readonly Prim[], o: { rodTop?: number; detailed
       for (let a = a0 + 0.3; a < a1; a += ROD_STEP) {
         for (const side of [-1, 1]) {
           const pc = c + side * (hw + 0.014);
+          // Seat the threaded suspension rod on the outer rail flange.
+          const wall=c+side*hw;
+          out.push({mat:'rods',g:frameBox(axis,a-.024,a+.024,Math.min(wall,pc)-.008,Math.max(wall,pc)+.008,z1-.008,z1),deco:true});
           out.push({ mat: 'rods', g: frameBox(axis, a - ROD / 2, a + ROD / 2, pc - ROD / 2, pc + ROD / 2, z1, o.rodTop), deco: true });
         }
       }
     }
   }
+  if(groups.length&&o.onSupport)o.onSupport(checkTraySupport(groups,members.map(m=>m.box)));
   return out;
 }
 
@@ -212,6 +240,18 @@ export function pipeParts(prims: readonly Prim[]): MeshPart[] {
     ...pipeTubeParts(pipes).map(({span,geometry}) => ({
       mat: span.circuit === 'cdu-return' ? 'return' : 'supply', g: geometry, primId: span.prim.id,
     })),
+    ...pipes.flatMap(({prim,a,b,radius})=>{
+      if(prim.meta?.kind==='rack-socket'){
+        const g=new THREE.CylinderGeometry(radius+.005,radius+.007,.012,24).translate(b.x,b.y+.006,b.z);
+        return [{mat:'union',g,deco:true}];
+      }
+      const flange=prim.meta?.flangeRadius;
+      if(typeof flange!=='number'||flange<=radius)return [];
+      // Short reducer on the vendor bore, before the first elbow.
+      const h=Math.min(.038,(b.y-a.y)*.52);
+      const g=new THREE.CylinderGeometry(radius+.002,flange,h,32).translate(a.x,a.y+h/2,a.z);
+      return [{mat:'union',g,deco:true}];
+    }),
     ...byEmitter(prims,'fitting').flatMap(p => fittingParts(p,runs.get(String(p.meta?.runId))??[])),
   ];
 }
