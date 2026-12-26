@@ -123,6 +123,32 @@ describe('local design actions', () => {
   const initial = useApp.getState();
   afterEach(() => { useApp.setState(initial); });
 
+  it('checks a spoken quantity against the current design, excluding project data and refusing stale results', async () => {
+    const { createGpuExampleProject } = await import('@aidc/core');
+    const p = createGpuExampleProject('mi355x-amd', 512);
+    useApp.setState({ project: p, hallId: p.halls[0].id, atHome: false, uiLocale: 'ko' });
+    useAssistant.getState().selectProject(p.id);
+    useAssistant.getState().setIncludePage(true);
+    const question = 'SU는 네 개로 가자';
+    const mock = vi.fn(async (_url: string, _init: RequestInit) =>
+      new Response(JSON.stringify({ matched: true, model: 'muse-glimmer' })));
+    vi.stubGlobal('fetch', mock);
+    await askAssistant(question);
+    expect(mock.mock.calls[0][0]).toBe('/api/llm/su-intent');
+    expect(JSON.parse(String(mock.mock.calls[0][1].body))).toEqual({ question, connectionId: local.connectionId });
+    expect(useAssistant.getState().messages.at(-1)).toMatchObject({
+      mode: 'app', model: 'muse-glimmer', proposal: { change: { field: 'count', value: 4 } },
+      text: expect.stringContaining('1,024'),
+    });
+    expect(useApp.getState().project).toBe(p);
+    mock.mockImplementationOnce(async () => {
+      useApp.setState({ project: { ...p, id: 'another-project' } });
+      return new Response(JSON.stringify({ matched: true, model: 'muse-glimmer' }));
+    });
+    await askAssistant(question);
+    expect(useAssistant.getState().messages.at(-1)?.proposal).toBeUndefined();
+  });
+
   it.each(['4 SU', 'SU를 4개를 사용하도록 설정해줘', 'Please set 4 SU at the compute'])(
     'previews %s locally, uses the UI locale and does not send either turn to the model', async question => {
       const { createGpuExampleProject } = await import('@aidc/core');

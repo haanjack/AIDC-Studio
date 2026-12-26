@@ -12,6 +12,11 @@ const unitPlan = z.object({
   racksPerUnit: num, racks: num, gpusPerRack: num.optional(), plannedGpus: num.optional(),
   storage: serviceRacks, cpu: serviceRacks, management: serviceRacks,
   switchCatalogId: text, topology: text, cduCatalogId: text, cdusPerUnit: z.union([num, z.literal('auto')]),
+  rules: z.object({
+    baseRacks: num.int().positive(), rowsPerPod: z.union([z.literal(1), z.literal(2)]),
+    networkPodRacks: num.int().positive().optional(), splitAisles: flag,
+    hallCdu: z.union([num.int().nonnegative(), z.literal('auto')]),
+  }).optional(),
 });
 const parallel = z.object({
   tp: num.optional(), pp: num.optional(), dp: num.optional(), ep: num.optional(), cp: num.optional(),

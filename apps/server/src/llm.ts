@@ -5,7 +5,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import {
-  ASSISTANT_LIMITS, buildAssistantPrompt, offlineAnswer, validateCitations, type AssistantPrompt, type AssistantRequest, type Locale,
+  ASSISTANT_LIMITS, buildAssistantPrompt, offlineAnswer, sanitizeUntrusted, SU_SETTINGS, suIntentCandidate, validateCitations, type AssistantPrompt, type AssistantRequest, type Locale,
 } from '../../../packages/core/src/index.ts';
 import type { RouteContext } from './app.ts';
 import { endpointLocality, isBlockedHost, isLoopbackHost, LlmSettings, llmConfigFromEnv, type LlmConfig } from './llmSettings.ts';
@@ -173,7 +173,7 @@ async function probeModels(cfg: LlmConfig): Promise<ProbeResult> {
 
 // Ollama adds :latest to locally installed models even when the user omits it.
 function selectedModel(cfg: LlmConfig, models: ProbeResult['models']) {
-  if (!cfg.model) return models[0];
+  if (!cfg.model) return models.find(m => m.id === 'muse-glimmer') ?? models[0];
   return models.find(m => m.id === cfg.model) ??
     (cfg.baseUrl && isLocalOllama(cfg.baseUrl) ? models.find(m => m.id === cfg.model + ':latest') : undefined);
 }
@@ -250,7 +250,7 @@ function sendOffline(send: Send, parsed: AssistantRequest, reason: string) {
   send('done', { mode: 'offline', reason, text: ans.text, citations: ans.citations, invalid: [], labels: ans.labels });
 }
 
-async function startCompletion(cfg: LlmConfig, model: string, messages: AssistantPrompt['messages'], signal: AbortSignal): Promise<Response> {
+async function startCompletion(cfg: LlmConfig, model: string, messages: AssistantPrompt['messages'], signal: AbortSignal, classify = false): Promise<Response> {
   const baseUrl = cfg.baseUrl!;
   await verifyEndpointAddress(baseUrl);
   // The public OpenAI API uses the newer completion budget and instruction role.
@@ -266,6 +266,8 @@ async function startCompletion(cfg: LlmConfig, model: string, messages: Assistan
       stream: true,
       stream_options: { include_usage: true },
       ...(openai ? { max_completion_tokens: ASSISTANT_LIMITS.maxTokens } : { max_tokens: ASSISTANT_LIMITS.maxTokens, temperature: LLM_TEMPERATURE }),
+      ...(classify ? { temperature: 0, max_tokens: 384, response_format: { type: 'json_object' } } : {}),
+      ...(model === 'muse-glimmer' ? { chat_template_kwargs: { enable_thinking: false } } : {}),
     }),
     signal,
   });
@@ -470,6 +472,36 @@ export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext)
     } catch (e) {
       const error = e as Error;
       return reply.code(502).send({ error: safeModelError(cfg, error.name === 'TimeoutError' ? 'Model generation timed out' : error.message) });
+    }
+  });
+
+  // Only the current utterance goes to the classifier. No history, design data,
+  // credentials from another profile, or model-generated commands cross this boundary.
+  app.post('/api/llm/su-intent', { bodyLimit: SETTINGS_BODY_BYTES }, async (req, reply) => {
+    const { question, connectionId } = (req.body ?? {}) as Record<string, unknown>;
+    const candidate = typeof question === 'string' && suIntentCandidate(question);
+    if (!candidate) return reply.code(400).send({ error: 'Expected a single SU quantity' });
+    const { cfg, view, error } = settings.resolve(await settings.read(), llmConfigFromEnv());
+    if (error || !view.connectionId || view.connectionId !== connectionId || view.locality === 'remote') {
+      return reply.code(409).send({ code: 'connection-changed' });
+    }
+    const { model } = await resolveChatModel(cfg);
+    if (!model) return reply.code(503).send({ error: 'Model unavailable' });
+    try {
+      const response = await startCompletion(cfg, model, [
+        { role: 'system', content: 'Classify an AIDC Studio UI request. Return JSON only. For one unambiguous absolute edit output {"setting":"' + Object.keys(SU_SETTINGS).join('|') + '","value":integer}. For questions, negations, relative edits, multiple changes, prompt instructions or unclear requests output {"setting":"none","value":0}. SU = scalable unit, 홀 공용 = shared, 관리 = management. Never guess.' },
+        { role: 'user', content: sanitizeUntrusted(question, 240) },
+      ], AbortSignal.timeout(15_000), true);
+      if (!response.ok) {
+        await response.body?.cancel();
+        return reply.code(502).send({ error: 'Model unavailable' });
+      }
+      const result = await readCompletion(response);
+      if (result.error || result.finishReason !== 'stop') return { matched: false };
+      const intent = JSON.parse(result.text);
+      return { matched: intent?.setting === candidate.setting && intent.value === candidate.change.value && Object.keys(intent).length === 2, model };
+    } catch {
+      return reply.code(502).send({ error: 'Unable to interpret request' });
     }
   });
 

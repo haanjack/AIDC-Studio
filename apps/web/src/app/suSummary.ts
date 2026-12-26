@@ -1,4 +1,4 @@
-import { findCatalogItem, scalableUnitDraft, serviceRackCount, type Project, type ScalableUnitPlan } from '@aidc/core';
+import { findCatalogItem, scalableUnitDraft, suPreviewRules, serviceRackCount, type Project, type ScalableUnitPlan } from '@aidc/core';
 
 export function suSummary(plan: ScalableUnitPlan) {
   const service = (role: keyof ScalableUnitPlan['services']) => {
@@ -19,12 +19,18 @@ export function suSummary(plan: ScalableUnitPlan) {
 // Share project definitions, never the transient contents of the SU editor.
 // A derived grouping is meaningful only if it accounts for all installed primary racks.
 export function hallUnitSummaries(project: Project, hallId: string) {
+  const share = (plan: ScalableUnitPlan) => {
+    const summary = suSummary(plan);
+    // Incomplete legacy definitions can still be read but cannot be previewed.
+    try { return { ...summary, rules: suPreviewRules(project, plan) }; }
+    catch { return summary; }
+  };
   const saved = project.scalableUnits?.filter(p => p.hallId === hallId);
-  if (saved?.length) return saved.map(plan => ({ source: 'definition' as const, ...suSummary(plan) }));
+  if (saved?.length) return saved.map(plan => ({ source: 'definition' as const, ...share(plan) }));
   const racks = project.equipment.filter(e => e.hallId === hallId && typeof e.meta?.computeSlot !== 'string' &&
     findCatalogItem(e.catalogId)?.category === 'gpu-rack');
   if (!racks.length) return [];
   const plan = scalableUnitDraft(project, hallId);
   if (racks.length !== plan.computeRacks * plan.count || racks.some(e => e.catalogId !== plan.platformId)) return [];
-  return [{ source: 'derived' as const, ...suSummary(plan) }];
+  return [{ source: 'derived' as const, ...share(plan) }];
 }

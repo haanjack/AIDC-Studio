@@ -141,6 +141,7 @@ export * from './hydraulics/index.ts';
 export * from './energy/index.ts';
 export * from './layout/aisles.ts';
 export * from './planning/scalableUnits.ts';
+export * from './planning/suHarness.ts';
 export * from './planning/mixedScalableUnits.ts';
 export * from './planning/scalableUnitBom.ts';
 export * from './planning/vendorSuBom.ts';

@@ -8,7 +8,7 @@ import { useApp } from '../store/appStore.ts';
 import { t as tNow, useI18n } from '../i18n/index.ts';
 import { collabApi, type LlmSettingsPatch, type LlmSettingsView, type LlmStatus } from '../app/collab.ts';
 import { assistantScreenTargets, citationPage, revealAssistantTarget } from '../app/assistantNav.ts';
-import { designAnswer, applyProposal, type Proposal } from '../app/designAssistant.ts';
+import { designAnswer, draftIntent, applyProposal, type Proposal } from '../app/designAssistant.ts';
 import { currentSuPlan } from '../app/suDraft.ts';
 import { suSummary } from '../app/suSummary.ts';
 import { commonHeaders } from '../app/session.ts';
@@ -152,14 +152,17 @@ export async function askAssistant(question: string): Promise<boolean> {
   useAssistant.getState().selectProject(app.project.id);
   const st = useAssistant.getState();
   const locale = app.uiLocale;
-  const local = designAnswer(app, question);
-  if (local) {
+  const interpret = draftIntent(app, question);
+  const useModel = interpret && app.serverOnline && st.connection?.connectionId
+    && (st.connection.locality === 'loopback' || st.connection.locality === 'lan');
+  const local = interpret ? interpret(false) : designAnswer(app, question);
+  if (local && !useModel) {
     st.push({ id: nextId++, role: 'user', text: question, mode: 'app' });
     st.push({ id: nextId++, role: 'assistant', mode: 'app', ...local });
     return true;
   }
   const history = st.messages.filter((m) => m.mode !== 'app' && !m.streaming && m.text && !m.error).slice(-8).map((m) => ({ role: m.role, content: m.text }));
-  st.push({ id: nextId++, role: 'user', text: question });
+  st.push({ id: nextId++, role: 'user', text: question, mode: interpret ? 'app' : undefined });
   const botId = nextId++;
   st.push({ id: botId, role: 'assistant', text: '', streaming: true });
 
@@ -172,8 +175,8 @@ export async function askAssistant(question: string): Promise<boolean> {
   const request = new AbortController();
   controller = request;
   const consent = st.contextConsent;
-  const sendPage = consent?.projectId === app.project.id && consent.connectionId === st.connection.connectionId;
-  const body = {
+  const sendPage = !interpret && consent?.projectId === app.project.id && consent.connectionId === st.connection.connectionId;
+  const body = interpret ? { question, connectionId: st.connection.connectionId } : {
     question,
     locale,
     page: app.page,
@@ -185,7 +188,7 @@ export async function askAssistant(question: string): Promise<boolean> {
   };
   const sentProjectId = app.project.id;
   try {
-    const res = await fetch('/api/chat', { method: 'POST', headers: { ...commonHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body), signal: request.signal });
+    const res = await fetch(interpret ? '/api/llm/su-intent' : '/api/chat', { method: 'POST', headers: { ...commonHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body), signal: request.signal });
     if (res.status === 409) {
       const assistant = useAssistant.getState();
       if (assistant.projectId === sentProjectId) {
@@ -195,6 +198,14 @@ export async function askAssistant(question: string): Promise<boolean> {
         useApp.getState().notify(tNow('shell.assistant.connectionChanged'), 'info');
       }
       return false;
+    }
+    if (interpret) {
+      const intent = res.ok ? await res.json() : null;
+      request.signal.throwIfAborted();
+      useAssistant.getState().patch(botId, {
+        ...interpret(intent?.matched === true), model: intent?.model, mode: 'app', streaming: false,
+      });
+      return true;
     }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');
@@ -452,7 +463,7 @@ const MessageView = memo(function MessageView({ m }: { m: Msg }) {
     <div className="assistant-msg bot" data-assistant-msg={m.mode ?? 'pending'}>
       <div className="meta">
         <strong>{t('shell.assistant.bot')}</strong>
-        {m.mode && <span className="badge">{m.mode === 'live' ? `${t('shell.assistant.liveBadge')} · ${m.model ?? ''}` : t(m.mode === 'app' ? 'shell.assistant.badge' : 'shell.assistant.offlineBadge')}</span>}
+        {m.mode && <span className="badge">{t(m.mode === 'app' && m.model ? 'shell.assistant.intentBadge' : m.mode === 'live' ? 'shell.assistant.liveBadge' : m.mode === 'app' ? 'shell.assistant.badge' : 'shell.assistant.offlineBadge')}{m.model && ` · ${m.model}`}</span>}
       </div>
       <div className="md"><Markdown source={numbered.text || (m.streaming ? '' : '…')} />{m.streaming && <span className="caret" />}</div>
       {m.proposal && <>

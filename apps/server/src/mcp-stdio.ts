@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
+import { previewSuChange, SU_SETTINGS, suCommand, suReviewCommand, suShape, type SuSetting } from '../../../packages/core/src/planning/suHarness.ts';
 import type { McpPublication, McpSnapshot } from './mcpSnapshot.ts';
 
 const locator = process.argv[2];
@@ -53,6 +54,38 @@ server.registerTool('aidc_design', {
   fabricCount: s.fabrics.length, hallCableBundles: s.links.length,
   available: { projectEnergy: !!s.energy, hallHydraulics: !!s.hydraulics, hallThermal: !!s.thermal },
 })));
+
+server.registerTool('aidc_preview_su_change', {
+  description: 'Preview one absolute quantity for one published SU plan. Use units for SU count, PerUnit for racks in each SU and Shared for hall-wide racks. Clarify ambiguous or relative edits first. Checks quantity, grouping and CDU constraints only. No edit, placement or simulation. Offer reviewCommand for the user to paste into the app assistant with the same hall and SU selected.',
+  inputSchema: z.strictObject({
+    snapshotId: page.snapshotId,
+    unitIndex: z.number().int().nonnegative().optional().describe('Zero-based index in hall.scalableUnits. Required for multiple definitions.'),
+    setting: z.enum(Object.keys(SU_SETTINGS) as SuSetting[]),
+    value: z.number().int().nonnegative(),
+  }), annotations,
+}, args => read(args.snapshotId, s => {
+  const units = s.hall.scalableUnits ?? [];
+  if (units.length > 1 && args.unitIndex == null) return { status: 'select-unit', plans: units.length };
+  const unitIndex = args.unitIndex ?? 0;
+  const unit = units[unitIndex];
+  if (!unit) return { status: 'no-such-unit', plans: units.length };
+  if (!unit.rules || !unit.gpusPerRack) return { status: 'refresh-snapshot', unitIndex };
+  const { storage, cpu, management, count, racksPerUnit, gpusPerRack, rules, cdusPerUnit } = unit;
+  const plan = { count, computeRacks: racksPerUnit, services: { storage, cpu, management } };
+  const change = suCommand(args.setting, args.value);
+  try {
+    const { next, previous, before, after } = previewSuChange(plan, change, gpusPerRack);
+    const { blocks } = suShape(next, cdusPerUnit, rules);
+    return {
+      status: previous === args.value ? 'unchanged' : 'preview', unitIndex, source: unit.source,
+      setting: args.setting, previous, value: args.value, before, after, layoutPods: blocks * next.count,
+      reviewCommand: previous === args.value ? undefined : suReviewCommand(change),
+      installedHallGpus: s.hall.gpuCount, applied: false, simulationRun: false,
+    };
+  } catch (e) {
+    return { status: 'invalid', unitIndex, reason: (e as Error).message, applied: false };
+  }
+}));
 
 server.registerTool('aidc_equipment', {
   description: 'List placed equipment in the selected hall, including rack tags, SU, pod, models and floor positions in metres.',

@@ -1,4 +1,4 @@
-import { designRequest, type SuChange as Change, findCatalogItem, scalableUnitLayout, SU_LIMITS, validSuQuantity, type ScalableUnitPlan } from '@aidc/core';
+import { designRequest, suIntentCandidate, changeSuQuantity, previewSuChange, type SuChange as Change, findCatalogItem, scalableUnitLayout, SU_LIMITS, validSuQuantity, type ScalableUnitPlan } from '@aidc/core';
 import { storeHooks, useApp, type AppState } from '../store/appStore.ts';
 import { formatNumber, translate, type TParams } from '../i18n/index.ts';
 import { currentStudies } from './mcp.ts';
@@ -12,12 +12,6 @@ export interface Proposal {
 interface Answer { text: string; proposal?: Proposal }
 
 const plainName = (s: string) => s.replace(/[\r\n]/g,' ').replace(/[\\*_`<>[\]|]/g, '\\$&');
-
-function changed(plan: ScalableUnitPlan, change: Change): ScalableUnitPlan {
-  if (!('role' in change)) return { ...plan, [change.field]: change.value };
-  const {role, field, value} = change;
-  return { ...plan, services: { ...plan.services, [role]: { ...plan.services[role], [field]: value } } };
-}
 
 function signature(app: AppState, plan: ScalableUnitPlan) {
   return JSON.stringify([app.project.id, app.hallId, app.libraryVersion, plan, app.project.network.scaleOut,
@@ -47,25 +41,25 @@ function unitAnswer(app: AppState, edit: {change: Change | undefined} | undefine
   if (!change) return { text: t('clarify') };
   const limits = 'role' in change ? SU_LIMITS.serviceRacks : SU_LIMITS[change.field];
   if (!validSuQuantity(change.value, limits)) return { text: t('range', { ...limits }) };
-  const next = changed(plan, change);
+  let preview;
   try {
-    scalableUnitLayout(app.project, next);
+    preview = previewSuChange(plan, change, item.compute.gpus);
+    scalableUnitLayout(app.project, preview.next);
   } catch (error) {
     const code = (error as Error).message;
     return { text: code.startsWith('su-') ? translate(app.uiLocale, 'workflow.su.error.' + code) : t('missing') };
   }
-  const previous = 'role' in change ? plan.services[change.role][change.field] : plan[change.field];
+  const { previous, before: a, after: b } = preview;
   if (previous === change.value) return { text: current + '\n\n' + t('same') };
   const label = (field: string) => translate(app.uiLocale, 'workflow.su.' + field);
   const field = 'role' in change ? label(change.role) + ' · ' + label(change.field) : label(change.field === 'count' ? 'count' : 'racks');
-  const a = suSummary(plan), b = suSummary(next);
   const row = (name: string, before: number, after: number) =>
     '| ' + name + ' | ' + f(before) + ' | ' + (before === after ? f(after) : '**' + f(after) + '**') + ' |';
   const comparison = [
     '| ' + t('quantity') + ' | ' + t('before') + ' | ' + t('after') + ' |',
     '| --- | --- | --- |',
-    row('GPU', a.plannedGpus!, b.plannedGpus!), row(t('compute'), a.racks, b.racks),
-    ...(['storage', 'cpu', 'management'] as const).map(role => row(label(role), a[role].total, b[role].total)),
+    row('GPU', a.plannedGpus, b.plannedGpus), row(t('compute'), a.racks, b.racks),
+    ...(['storage', 'cpu', 'management'] as const).map(role => row(label(role), a[role], b[role])),
   ].join('\n');
   return {
     text: [title, '**' + field + '  ' + f(previous) + ' → ' + f(change.value) + '**',
@@ -82,7 +76,7 @@ export function applyProposal({ source, change }: Proposal) {
   try {
     const plan = currentSuPlan(app);
     if (signature(app, plan) !== source) return t('stale');
-    const next = changed(plan, change);
+    const next = changeSuQuantity(plan, change);
     scalableUnitLayout(app.project, next);
     app.setPage('architecture');
     editSuPlan(next);
@@ -95,6 +89,26 @@ export function applyProposal({ source, change }: Proposal) {
     if (row && panel) panel.scrollTop += row.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 3;
   });
   return t('applied');
+}
+
+/** A classifier can confirm a candidate, never supply a new change or apply it. */
+export function draftIntent(app: AppState, question: string) {
+  if (app.atHome || app.projectLoading || locked(app) || ambiguous(app)) return;
+  const direct = designRequest(question);
+  if (direct && (direct.kind !== 'edit' || direct.change)) return;
+  const candidate = suIntentCandidate(question);
+  if (!candidate) return;
+  try {
+    const source = signature(app, currentSuPlan(app));
+    return (matched: boolean): Answer => {
+      const now = useApp.getState();
+      if (!matched) return { text: translate(now.uiLocale, 'shell.assistant.clarify') };
+      try {
+        if (now.atHome || now.projectLoading || signature(now, currentSuPlan(now)) !== source) return { text: translate(now.uiLocale, 'shell.assistant.stale') };
+        return unitAnswer(now, candidate);
+      } catch { return { text: translate(now.uiLocale, 'shell.assistant.missing') }; }
+    };
+  } catch { return; }
 }
 
 // Only direct questions about this design use app data. General explanations

@@ -35,12 +35,15 @@ afterEach(() => {
 it('shares derived or defined SU quantities separately from the installed inventory', () => {
   const app = useApp.getState();
   const s = scalableUnitDraft(app.project, app.hallId);
-  expect(projectSnapshot(app).hall.scalableUnits).toMatchObject([{ source: 'derived', plannedGpus: 512 }]);
+  expect(projectSnapshot(app).hall.scalableUnits).toMatchObject([{
+    source: 'derived', plannedGpus: 512, rules: { baseRacks: expect.any(Number), rowsPerPod: expect.any(Number) },
+  }]);
   s.count = 4;
   s.services.storage.perUnit = 1;
   const published = projectSnapshot({...app, project: {...app.project, scalableUnits: [s]}});
   expect(snapshotSchema.parse(published).hall).toMatchObject({gpuCount:512, scalableUnits:[{
     source: 'definition', count: 4, racksPerUnit: 8, plannedGpus: 2048,
+    rules: { baseRacks: expect.any(Number), splitAisles: false },
     storage: { perUnit: 1, shared: 1, total: 5 },
   }]});
 });

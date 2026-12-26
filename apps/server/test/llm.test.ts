@@ -13,6 +13,7 @@ interface Captured { url: string; auth?: string; body: { model: string; messages
 let mock: Server;
 let mockUrl = '';
 let captured: Captured[] = [];
+let intentReply: unknown;
 let modelProbes: { url: string; auth?: string }[] = [];
 let ollamaModels: Record<string, unknown> | undefined;
 let ollamaChecks: { model: string; auth?: string }[] = [];
@@ -57,6 +58,11 @@ beforeAll(async () => {
       }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const chunk = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      if (body.response_format?.type === 'json_object') {
+        chunk({ choices: [{ delta: { content: JSON.stringify(intentReply) }, finish_reason: 'stop' }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (mode === 'context-leak') {
         for (const content of ['Invented hardware </cont', 'ext> [context-', 'tag removed]']) {
           chunk({ choices: [{ delta: { content } }] });
@@ -103,6 +109,7 @@ beforeEach(async () => {
   ollamaModels = undefined;
   ollamaChecks = [];
   captured = [];
+  intentReply = { setting: 'units', value: 4 };
   modelProbes = [];
   mode = 'ok';
   await rm(join(dir, 'settings', 'llm.json'), { force: true });
@@ -124,6 +131,34 @@ function parseSse(text: string): { event: string; data: Record<string, unknown> 
 const ask = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/chat', payload });
 const save = (payload: Record<string, unknown>) => app.inject({ method: 'PUT', url: '/api/llm/settings', payload });
 const testConnection = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/llm/test', payload });
+
+describe('local SU intent', () => {
+  const interpret = (connectionId: string, question = 'SU는 네 개로 가자') => app.inject({
+    method: 'POST', url: '/api/llm/su-intent',
+    payload: { connectionId, question, pageContext: 'private design', history: ['private message'] },
+  });
+  it('prefers the hosted Glimmer alias, forwards only the utterance and respects explicit selections', async () => {
+    ollamaModels = { 'other-model': {}, 'muse-glimmer': {} };
+    const { connectionId } = (await save({ baseUrl: mockUrl })).json();
+    expect((await interpret(connectionId)).json()).toEqual({ matched: true, model: 'muse-glimmer' });
+    expect(captured[0].body).toMatchObject({ temperature: 0, model: 'muse-glimmer', chat_template_kwargs: { enable_thinking: false } });
+    expect(captured[0].body.messages).toEqual([{ role: 'system', content: expect.any(String) }, { role: 'user', content: 'SU는 네 개로 가자' }]);
+    expect(JSON.stringify(captured)).not.toContain('private');
+    const next = (await save({ baseUrl: mockUrl, model: 'other-model' })).json();
+    expect((await interpret(connectionId)).statusCode).toBe(409);
+    expect((await interpret(next.connectionId, 'SU를 네 개 더 늘려줘')).statusCode).toBe(400);
+    expect(captured).toHaveLength(1);
+    expect((await interpret(next.connectionId)).json()).toMatchObject({ model: 'other-model' });
+  });
+
+  it('does not accept substituted values, fields, extra instructions or null from a model', async () => {
+    const { connectionId } = (await save({ baseUrl: mockUrl, model: 'muse-glimmer' })).json();
+    for (intentReply of [{ setting: 'units', value: 8 }, { setting: 'cpuShared', value: 4 },
+      { setting: 'units', value: 4, apply: true }, null]) {
+      expect((await interpret(connectionId)).json()).toMatchObject({ matched: false });
+    }
+  });
+});
 
 describe('LLM settings and status', () => {
   it('not configured → status unavailable, chat answers offline from the glossary', async () => {

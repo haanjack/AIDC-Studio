@@ -89,10 +89,56 @@ it('can read the last cable in a large hall without increasing the page size', a
   expect(page.structuredContent).toMatchObject({ total: links.length, nextOffset: null, rows: [{ toRack: 'Last rack' }] });
 });
 
-it('runs all seven read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
+it('previews only the selected published SU, checks grouping and never writes to the share', async () => {
+  await connect();
+  const service = { catalogId: 'storage', perUnit: 1, shared: 1, total: 3 };
+  const plan = {
+    source: 'definition', count: 2, platformId: 'mi355x', racksPerUnit: 4, racks: 8,
+    gpusPerRack: 64, plannedGpus: 512, storage: service, cpu: service, management: service,
+    switchCatalogId: 'switch', topology: 'rail-optimized', cduCatalogId: 'cdu', cdusPerUnit: 'auto',
+    rules: { rowsPerPod: 2, baseRacks: 4, splitAisles: false, hallCdu: 'auto' },
+  };
+  const helios = { ...plan, platformId: 'helios', racksPerUnit: 14, rules: { ...plan.rules, networkPodRacks: 14, splitAisles: true } };
+  const r = await app.inject({ method: 'PUT', url: '/api/mcp', payload: {
+    snapshot: { ...snapshot, hall: { ...snapshot.hall, scalableUnits: [plan, helios] } },
+  } });
+  const snapshotId = r.json().share.id;
+  const preview = (args = {}) => call('aidc_preview_su_change', { snapshotId, setting: 'units', value: 4, ...args });
+  expect((await preview()).structuredContent).toMatchObject({ status: 'select-unit' });
+  expect((await preview({ unitIndex: 0 })).structuredContent).toMatchObject({
+    status: 'preview', reviewCommand: 'Set 4 SUs', before: { plannedGpus: 512, storage: 3 }, after: { plannedGpus: 1024, storage: 5 },
+    installedHallGpus: 256, applied: false, simulationRun: false,
+  });
+  expect((await preview({ unitIndex: 0, setting: 'storageShared', value: 0 })).structuredContent)
+    .toMatchObject({ after: { storage: 2, plannedGpus: 512 } });
+  expect((await preview({ unitIndex: 0, setting: 'computePerUnit', value: 8 })).structuredContent)
+    .toMatchObject({ layoutPods: 4, after: { racks: 16, plannedGpus: 1024 } });
+  for (const role of ['storage', 'management', 'cpu']) {
+    for (const suffix of ['Shared', 'PerUnit']) {
+      const result = await preview({ unitIndex: 0, setting: role + suffix, value: 2 });
+      expect(result.structuredContent).toMatchObject({
+        status: 'preview', before: { [role]: 3 }, after: { [role]: suffix === 'Shared' ? 4 : 5, plannedGpus: 512 },
+        applied: false, simulationRun: false,
+      });
+    }
+  }
+  expect((await preview({ unitIndex: 0, value: 2 })).structuredContent).toMatchObject({ status: 'unchanged' });
+  expect((await preview({ unitIndex: 2 })).structuredContent).toMatchObject({ status: 'no-such-unit' });
+  expect((await preview({ unitIndex: 1, setting: 'computePerUnit', value: 1 })).structuredContent)
+    .toMatchObject({ status: 'invalid', reason: 'su-helios-pod' });
+  expect((await preview({ unitIndex: 1, value: 201 })).structuredContent).toMatchObject({ reason: 'su-layout-size' });
+  expect((await preview({ unitIndex: 0, value: 401 })).structuredContent).toMatchObject({ reason: 'su-count' });
+  expect((await preview({ unitIndex: 0, apply: true })).isError).toBe(true);
+  expect((await preview({ unitIndex: 0, setting: '__proto__' })).isError).toBe(true);
+  expect((await call()).structuredContent).toMatchObject({ hall: { scalableUnits: [plan, helios] } });
+  await publish();
+  expect((await preview({ unitIndex: 0 })).isError).toBe(true);
+});
+
+it('runs all eight read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
   const file = await connect();
   const tools = (await client.listTools()).tools;
-  expect(tools).toHaveLength(7);
+  expect(tools).toHaveLength(8);
   expect(tools.every(tool => tool.annotations?.readOnlyHint && !tool.annotations.destructiveHint)).toBe(true);
   expect((await call()).isError).toBe(true);
   const grant = await publish();

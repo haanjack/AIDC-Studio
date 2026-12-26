@@ -155,6 +155,8 @@ Open a project and ask the assistant “Show current output throughput” or “
 
 “Set 4 SUs” previews the change alongside the current plan. Choose **Apply to SU draft** to review it in **Compute and SUs**. Give one target at a time, such as “Set 1 storage rack per SU”. Apply a layout proposal to change installed equipment. Select the SU type first if there are several.
 
+With a model on this computer or LAN, you can also type “Let’s go with four scalable units.” If you leave the model blank, the app prefers `muse-glimmer` when listed and otherwise picks the first model. **Request interpreted** uses only the sentence you just typed. The app shows a proposal only when the model agrees with the field and quantity the app found. Specify the final quantity for increases and decreases.
+
 ## Local MCP
 
 Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
@@ -164,6 +166,10 @@ Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study resu
 3. Under **Client setup**, choose your app. **Copy settings** copies the entire read-only block. Register the entry once.
 
 In `aidc_design`, `hall.gpuCount` counts installed GPUs. `hall.scalableUnits` lists saved SU definitions or a grouping derived from installed racks. Draft edits in the SU editor stay private.
+
+Try “How many GPUs and racks would this hall need with four SUs?” The client passes the `snapshotId` from `aidc_design` to `aidc_preview_su_change`. Choose one target at a time. You can set SU count, compute racks per SU, or storage, CPU and management racks per SU or shared across the hall. Select the intended SU when several definitions exist.
+
+The preview checks quantities, pod grouping and CDU constraints for the selected plan. It leaves the layout and simulations untouched. To review the change against your current draft, select the same hall and SU and paste the returned `reviewCommand` into the app assistant. The MCP tool works with the local model offline.
 
 | Client | Where to add the entry |
 | --- | --- |
