@@ -57,3 +57,32 @@ jobs:
           shasum -a 256 "${files[@]}" > MACOS-SHA256SUMS
           shasum -a 256 -c MACOS-SHA256SUMS
           gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+
+  launch-arm64:
+    needs: mac
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag || github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Download Intel-built Apple silicon package from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$RELEASE_TAG" --pattern '*-desktop-macos-arm64.zip' --dir dist-release
+      - name: Verify signature and launch the native app
+        run: |
+          test "$(uname -m)" = arm64
+          ditto -x -k dist-release/*arm64.zip "$RUNNER_TEMP/desktop"
+          codesign --verify --deep --strict "$RUNNER_TEMP/desktop/AIDC Studio.app"
+          node tools/release/smoke-release.mjs --window "$RUNNER_TEMP/desktop/AIDC Studio.app/Contents/MacOS/AIDC Studio"

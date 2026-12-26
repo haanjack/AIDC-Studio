@@ -101,22 +101,48 @@ async function check(kind, payload, runtime) {
   }
 }
 
-async function checkMacWindow(executable, version) {
+async function checkDesktopWindow(executable, version) {
   const { _electron: electron } = await import('playwright');
-  const env = { ...process.env, AIDC_DESKTOP_USER_DATA: join(temporary, 'profile'), AIDC_DATA_DIR: join(temporary, 'window/projects') };
+  const { Client } = await import('@modelcontextprotocol/client');
+  const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
+  const payload = resolve(executable, '..', mac ? '../Resources/app' : 'resources/app');
+  const client = new Client({ name: 'release-check', version });
+  try {
+    await client.connect(new StdioClientTransport({
+      command: executable, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      args: [join(payload, 'apps/server/src/mcp-stdio.ts'), join(temporary, 'mcp.json')],
+    }));
+    assert((await client.listTools()).tools.some(tool => tool.name === 'aidc_preview_setting'));
+  } finally {
+    await client.close();
+  }
+  const env = { ...process.env, AIDC_SEED: '1', AIDC_DESKTOP_USER_DATA: join(temporary, 'profile'), AIDC_DATA_DIR: join(temporary, 'window/projects') };
   delete env.ELECTRON_RUN_AS_NODE;
   const application = await electron.launch({ executablePath: executable, env, timeout: 45_000 });
   try {
     assert.equal(await application.evaluate(({ app }) => app.isPackaged && app.getVersion()), version);
     const page = await application.firstWindow({ timeout: 45_000 });
     await page.waitForURL('http://127.0.0.1:*/**');
-    await page.locator('.topbar').waitFor();
+    await page.locator('[data-home-tutorial]').waitFor();
+    assert.equal(await page.locator('[data-home-step]').count(), 6);
+    const recent = page.locator('[data-home-recent]').first();
+    await recent.click();
+    await page.locator('[data-home-plan-state=drawn]').waitFor();
+    await page.locator('[data-home-back]').click();
+    await page.locator('[data-home-step=cooling]').click();
+    await page.locator('[data-tutorial-step=cooling]').waitFor();
+    await page.reload();
+    await recent.click();
+    await page.locator('[data-home-open]').click();
+    await page.locator('[data-open-analysis]').waitFor();
+    console.log('MCP, tutorial, floor plan and project open passed', process.platform, process.arch, version);
     const health = await page.request.get(new URL('/api/health', page.url()).href, { timeout: REQUEST_TIMEOUT_MS });
     assert(health.ok());
     assert.equal((await health.json()).version, version);
     const exited = application.waitForEvent('close', { timeout: 15_000 });
     await application.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); });
     await exited;
+    return { windowLaunched: true, version };
   } finally {
     await application.close();
   }
@@ -142,7 +168,7 @@ async function checkMacPackages() {
     execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
     if (arch === process.arch) {
       const runtime = await check('desktop', join(app, 'Contents/Resources/app'), executable);
-      await checkMacWindow(executable, version);
+      await checkDesktopWindow(executable, version);
       results.push({ ...runtime, arch, verifiedArchive: true, windowLaunched: true });
     } else {
       results.push({ kind: 'desktop', arch, version, verifiedArchive: true, windowLaunched: false });
@@ -152,7 +178,9 @@ async function checkMacPackages() {
 }
 
 try {
-  const results = mac ? await checkMacPackages() : [
+  const results = process.argv[2] === '--window' ? [
+    await checkDesktopWindow(resolve(process.argv[3]), JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version),
+  ] : mac ? await checkMacPackages() : [
     await check('desktop', join(desktop, 'resources/app'), join(desktop, win ? 'AIDC Studio.exe' : 'AIDC Studio')),
   ];
   console.log(JSON.stringify({platform: process.platform, passed: true, results, logs: temporary}, null, 2));

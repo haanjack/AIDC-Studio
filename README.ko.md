@@ -36,7 +36,7 @@ AMD Helios의 3랙·14랙 팟을 살펴봅니다. MI355X에서 DeepSeek-R1의 �
 
 ## 최신 변경점
 
-**v0.1.20** 복도 폭을 설정하고 트레이에서 랙으로 들어가는 배선과 관리 포트를 3D로 확인할 수 있습니다. DeepSeek-R1 추론에서는 Prefill·Decode 구성별 출력 처리량, IT 전력, 출력 100만 토큰당 에너지를 비교할 수 있습니다. 워크로드를 재생하면 단계별 대기열과 누적 출력 토큰 수가 함께 표시됩니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.20) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.21** 시작 화면에서 튜토리얼을 보거나 최근 프로젝트의 평면도를 미리 확인할 수 있습니다. 앱 내 도우미와 MCP에서 설계 변경안을 검토하고 프로젝트 파일로 설계를 공유하세요. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.21) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## 설치와 실행
 
@@ -44,9 +44,9 @@ AMD Helios의 3랙·14랙 팟을 살펴봅니다. MI355X에서 DeepSeek-R1의 �
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
 
 Windows 포터블 ZIP도 제공합니다. 각 패키지의 SHA-256 값은 GitHub 릴리스에서 확인할 수 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 

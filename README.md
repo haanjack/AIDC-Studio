@@ -36,7 +36,7 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 ## What's new
 
-**v0.1.20** Set aisle widths and inspect tray entries, rack wiring and management ports in 3D. In a DeepSeek-R1 inference study, compare output throughput, IT power and energy per million tokens across Prefill/Decode splits. Replay the workload to see where requests queue and how many tokens the system produces. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.20) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.21** Preview recent floor plans before opening a project, or start with a tutorial. Preview design changes in the assistant or through MCP. Share projects as files. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.21) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## Install and run
 
@@ -44,9 +44,9 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.21/aidc-studio-0.1.21-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
 
 Windows portable ZIPs are also available. GitHub lists a SHA-256 digest for each package. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
 

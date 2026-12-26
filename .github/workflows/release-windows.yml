@@ -63,6 +63,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
           if (-not (Test-Path "$target\AIDC Studio.exe")) { throw 'Installed executable missing' }
           if (-not (Test-Path "$target\resources\app\apps\web\dist\index.html")) { throw 'Installed web application missing' }
+          node tools/release/smoke-release.mjs --window "$target\AIDC Studio.exe"
       - name: Write checksums
         if: inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
