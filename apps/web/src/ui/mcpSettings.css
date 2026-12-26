@@ -1,0 +1,33 @@
+.settings-content[data-settings-content=mcp] { padding-block: 18px; }
+.settings-content[data-settings-content=mcp] .settings-scope { margin-bottom: 12px; }
+.mcp-settings { margin-top: 12px; font-size: var(--font-label); line-height: 1.5; }
+.mcp-settings p { margin: 6px 0; overflow-wrap: anywhere; word-break: keep-all; }
+.mcp-settings .row { flex-wrap: wrap; margin-block: 10px; }
+.mcp-settings .row strong { margin-right: auto; font-size: 14px; }
+.mcp-settings .mcp-scope { font-size: 14px; font-weight: 500; }
+.mcp-status { color: var(--text-secondary); }
+.mcp-status.on { color: var(--success-text); font-weight: 600; }
+.mcp-settings .mcp-privacy { border-inline-start: 3px solid var(--warning); padding-inline-start: 10px; margin-block: 10px; }
+.mcp-settings .mcp-setup { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.mcp-setup [role=group] {
+  display: grid; grid-template-columns: repeat(2, var(--settings-action-width)); gap: var(--control-gap);
+}
+.mcp-settings .mcp-duration { flex: 1; justify-content: space-between; margin: 0; }
+.mcp-settings .mcp-duration select { width: var(--settings-action-width); }
+.mcp-settings pre {
+  margin: 8px 0; padding: 10px 12px; background: var(--surface-1); border-radius: 4px;
+  font: 12px/1.5 monospace; user-select: text; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 112px; overflow-y: auto;
+}
+.mcp-settings code { font: inherit; color: var(--text-secondary); }
+.preferences-button .mcp-indicator { margin-inline-start: auto; font-size: 11px; color: var(--success-text); }
+.app[data-navigation='compact'] .preferences-button .mcp-indicator { margin-inline-start: 0; }
+.mcp-settings [role=alert] { color: var(--critical); }
+
+@media (max-width: 850px) {
+  .mcp-settings .mcp-duration, .mcp-settings .mcp-setup strong { flex: 1 1 100%; }
+  .mcp-settings :is(.mcp-actions, .mcp-setup) { justify-content: flex-end; }
+}
+@media (max-width: 390px) {
+  .mcp-setup [role=group] { grid-template-columns: var(--settings-action-width); }
+}

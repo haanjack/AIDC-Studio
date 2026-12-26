@@ -171,7 +171,7 @@ export function FaultControls({replay:r,link}:{replay:Replay;link:ExperimentLink
       const title=name+' · '+target.label+' · '+t('network.fault.links',{n:target.links.length});
       return <button key={target.id} type="button" data-net-fault={target.kind} aria-pressed={down}
         title={title} aria-label={down?t('network.fault.restore',{name:title}):t('network.fault.fail')+' · '+title}
-        className="btn sm" onClick={()=>toggle(target)}>
+        className={down?'btn sm danger':'btn sm'} onClick={()=>toggle(target)}>
         <span aria-hidden="true">{restore}{suffix}</span>
         <span>{down?restore:name}{suffix}</span>
       </button>;

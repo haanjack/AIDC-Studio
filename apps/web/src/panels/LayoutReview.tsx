@@ -35,7 +35,7 @@ export function LayoutReview({hall,rows,proposal,accessImpacts,applyBlocked,prev
     <div className="row wrap layout-review-actions">
       <h3 className="section-heading">{t('layout.review.draft')}</h3>
       <button className="btn sm" data-layout-preset onClick={()=>onEdit('compute')}>{t('layout.review.preset')}</button>
-      {!next && <button className="btn workflow-primary" disabled={busy} onClick={onCalculate} data-layout-review-calculate>{t(busy?'layout.review.calculating':'layout.review.calculate')}</button>}
+      {!next && <button className="btn primary" disabled={busy} onClick={onCalculate} data-layout-review-calculate>{t(busy?'layout.review.calculating':'layout.review.calculate')}</button>}
     </div>
     <div className="table-wrap"><table className="data layout-review-table"><thead><tr><th>{t('layout.review.section')}</th><th>{t('layout.review.configuration')}</th><th>{t('layout.review.edit')}</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.id}><th scope="row">{row.label}</th><td>{row.value}{row.detail&&<small>{row.detail}</small>}</td><td><button className="btn ghost sm" onClick={()=>onEdit(row.id)} aria-label={t('layout.review.editSection',{section:row.label})}>{t('layout.review.edit')}</button></td></tr>)}

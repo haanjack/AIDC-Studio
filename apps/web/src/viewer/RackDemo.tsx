@@ -54,7 +54,6 @@ export function RackDemoReadout({replay,name}:{replay:RackReplay;name?:string}){
   const {time,powerKW}=replay.current;
   const elapsed=[Math.floor(time/60),Math.floor(time%60)].map(n=>String(n).padStart(2,'0')).join(':');
   return <button type="button" className="btn sm" data-rack-replay=""
-    style={{position:'absolute',bottom:16,left:'50%',transform:'translateX(-50%)',fontVariantNumeric:'tabular-nums',maxWidth:'92%',background:'#111921ed',color:'#edf5ff'}}
     aria-label={t(replay.paused?'replay.play':'replay.pause')} onClick={()=>{replay.paused=!replay.paused;render(n=>n+1);}}>
     <span aria-hidden>{replay.paused?'▶':'Ⅱ'}</span>
     <span style={{overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{name||t('shell.overlay.rackDemo')}</span>

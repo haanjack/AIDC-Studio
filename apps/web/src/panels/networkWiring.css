@@ -1,6 +1,5 @@
 .wire-view {container-type:inline-size}
 .wire-heading {margin:0 0 14px}
-.wire-heading .btn {display:flex;align-items:center;gap:6px}
 .wire-heading .net-summary {text-align:right}
 .wire-chart {position:relative}
 .wire-cables {position:absolute;inset:0;fill:none;stroke:var(--text-muted)}

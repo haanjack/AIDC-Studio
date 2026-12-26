@@ -212,7 +212,7 @@ function GlossaryList() {
       <div className="row" style={{ marginBottom: 8 }}>
         <input type="text" placeholder={t('shell.help.search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('shell.help.search')} />
       </div>
-      <div className="row wrap" style={{ gap: 4, marginBottom: 10 }}>
+      <div className="row wrap" style={{ marginBottom: 10 }}>
         <button className={`btn sm ${domain === 'all' ? 'active' : ''}`} onClick={() => setDomain('all')}>{t('shell.help.all')}</button>
         {GLOSSARY_DOMAINS.map((d) => <button key={d} className={`btn sm ${domain === d ? 'active' : ''}`} onClick={() => setDomain(d)}>{t(`shell.domain.${d}`)}</button>)}
       </div>
@@ -249,7 +249,7 @@ function TermDetail({ id, onBack, onTerm }: { id: string; onBack: () => void; on
       {term.related?.length ? (
         <div className="help-section">
           <div className="section-title"><span>{t('shell.help.related')}</span><span className="line" /></div>
-          <div className="row wrap" style={{ gap: 4 }}>
+          <div className="row wrap">
             {term.related.map((r) => { const rt = findTerm(r); return rt ? <button key={r} className="btn sm" onClick={() => onTerm(r)}>{rt.term[lang]}</button> : null; })}
           </div>
         </div>

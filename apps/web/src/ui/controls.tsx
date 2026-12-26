@@ -70,10 +70,12 @@ export function Field({ label, children, hint, error, controlId }: { label: Reac
 
 /** Commits on blur / Enter so typing doesn't flood undo history and re-analysis. */
 export function NumberField({
-  id, label, value, onChange, step = 1, min, max, unit, digits, hint, error, disabled, commitOnInput=false, validate, validationMessage,
+  id, label, value, onChange, step = 1, min, max, unit, digits, hint, error, disabled, commitOnInput=false, validate, validationMessage, emptyValue,
 }: {
   id?: string; label: ReactNode; value: number; onChange: (v: number) => void; step?: number | 'any'; min?: number; max?: number; unit?: string; digits?: number; hint?: ReactNode; error?: ReactNode; disabled?: boolean; commitOnInput?: boolean;
   validate?: (value: number) => boolean; validationMessage?: string;
+  /** Explicit sentinel for an optional setting. Required fields restore the last committed value. */
+  emptyValue?: number;
 }) {
   const generatedId=useId();
   const controlId=id??generatedId;
@@ -81,10 +83,11 @@ export function NumberField({
   const [text, setText] = useState(String(shown));
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setText(String(shown)); setInvalid(false); }, [shown]);
-  const commit = () => {
+  const commit = (input: HTMLInputElement) => {
     if (text === String(shown)) return;
-    let v = Number(text);
-    if (validate && (!text.trim() || !Number.isFinite(v) || !validate(v))) {
+    // An unfinished minus sign also produces an empty value, even for optional fields.
+    let v = input.validity.badInput ? NaN : text.trim() ? Number(text) : emptyValue ?? NaN;
+    if (validate && (!Number.isFinite(v) || !validate(v))) {
       setInvalid(true);
       return setText(String(shown));
     }
@@ -100,7 +103,15 @@ export function NumberField({
       <div className="with-unit">
         <input
           id={controlId} type="number" value={text} step={step} min={min} max={max} disabled={disabled} aria-invalid={invalid || error != null || undefined}
-          onChange={(e) => {const raw=e.target.value;setText(raw);setInvalid(false);const n=Number(raw);if(commitOnInput&&raw.trim()!==''&&Number.isFinite(n)&&(!validate||validate(n))&&(min===undefined||n>=min)&&(max===undefined||n<=max)&&n!==value)onChange(n);}} onBlur={commit}
+          onChange={e => {
+            const raw = e.target.value;
+            setText(raw);
+            setInvalid(false);
+            if (!commitOnInput || !raw.trim()) return;
+            const n = Number(raw);
+            if (Number.isFinite(n) && (!validate || validate(n)) && (min == null || n >= min) &&
+              (max == null || n <= max) && n !== value) onChange(n);
+          }} onBlur={e => commit(e.currentTarget)}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
         {unit && <span className="unit">{unit}</span>}
@@ -248,13 +259,13 @@ export function IssueList({ issues, onRefs, limit, renderAction }: {
             {((onRefs && i.refs && i.refs.length > 0) || renderAction || isCoolingPlacementIssue(i)) && (
               <div className="row wrap" style={{ gap: 10, marginTop: 4 }}>
                 {onRefs && i.refs && i.refs.length > 0 && (
-                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} data-ro-allow onClick={() => onRefs(i.refs!)}>
+                  <button className="btn ghost sm" data-ro-allow onClick={() => onRefs(i.refs!)}>
                     {tr('ui.issue.selectRefs', { n: i.refs.length })}
                   </button>
                 )}
                 {/* T4 (F8): "install more CDUs / CRAHs" warnings link to the cooling-equipment placement controls */}
                 {renderAction ? renderAction(i) : isCoolingPlacementIssue(i) && (
-                  <button className="btn ghost sm" style={{ paddingLeft: 0 }} data-ro-allow onClick={openCoolingPlacement} data-cooling-goto>
+                  <button className="btn ghost sm" data-ro-allow onClick={openCoolingPlacement} data-cooling-goto>
                     {tr('cooling.place.goto')}
                   </button>
                 )}

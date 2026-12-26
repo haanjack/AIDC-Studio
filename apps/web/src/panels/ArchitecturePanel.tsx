@@ -225,7 +225,7 @@ export function ArchitecturePanel() {
           <div className="section-actions" style={{ marginTop: 12 }}>
             <button className="btn" disabled={!valid || !sizing} onClick={() => handoff('site')}><Icon name="site" size={14} />{t('architecture.action.site')}</button>
             <span className="hint section-action-context">{t('architecture.action.hint')}</span>
-            <button className="btn workflow-primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
+            <button className="btn primary" disabled={!valid || !sizing} onClick={() => handoff('layout')}><Icon name="layout" size={14} />{t('architecture.action.layout')}</button>
           </div>
           {scaleUp && scaleUp.kind !== 'none' && (
             <div

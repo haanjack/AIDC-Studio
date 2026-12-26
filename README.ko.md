@@ -65,6 +65,8 @@ npm run server
 
 기본 접속 주소는 `http://localhost:8787`입니다. 같은 네트워크의 다른 컴퓨터에서도 접속하려면 `npm run server:remote -- --port 9000`으로 서버를 띄웁니다. 다른 컴퓨터에서 `http://<서버-IP>:9000`을 엽니다. 인터넷 공개와 HTTPS는 별도 설정이 필요합니다. [서버 실행과 원격 접속](docs/guides/SERVER.ko.md)
 
+소스에서 실행할 때는 **환경설정 → ChatGPT · Claude**에서 데스크톱 AI에 설계와 해석 결과를 읽기 전용으로 공유할 수 있습니다. 앱 안에서 로컬 모델을 쓰려면 **환경설정 → AI 연결 → Ollama 모델 찾기**를 선택하세요. [로컬 AI와 MCP 연결 방법](docs/guides/USER-MANUAL-FEATURES.ko.md#로컬-mcp)
+
 ## 문서
 
 - **사용하기** · [사용 설명서](docs/guides/USER-MANUAL.ko.md) · [기능별 안내](docs/guides/USER-MANUAL-FEATURES.ko.md) · [레퍼런스](docs/guides/USER-MANUAL-REFERENCE.ko.md) · [설계 흐름](docs/guides/DESIGN-WORKFLOW.ko.md)

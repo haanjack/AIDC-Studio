@@ -144,6 +144,35 @@ The model assumes the slowest host participates and redistributes traffic across
 ## Design assistant
 
 - With a project open, select **Design assistant** in the top bar. Ask where to change the output language. The built-in help can answer this without a model connection. Select **Show on screen** in the answer to open **Settings → Project** and highlight **Output language**. [Guidance in the app](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-en.jpg)
-- In **Settings → AI connection**, enter the OpenAI-compatible base URL and model. If required, enter the API key for that address. **Test connection** generates a short response with the entered settings. Use **Save** to apply the settings for this AIDC server.
+- In **Preferences → AI connection**, enter the OpenAI-compatible base URL and model. If required, enter the API key for that address. **Test connection** generates a short response with the entered settings. Use **Save** to apply the settings for this AIDC server.
 - For an internet-hosted model, use an HTTPS endpoint and allow it in the AIDC server configuration. [Model connection setup](https://github.com/haanjack/AIDC-Studio/blob/main/docs/STANDALONE.md#configuration)
 - A connected model receives the question and recent messages in the conversation. Enable **Include current screen** to share the page, hall, selected equipment and analysis summary. For a model on another machine, check the address and confirm before sharing this context. Confirm again when you switch the project or model connection.
+
+## Local MCP
+
+Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → ChatGPT · Claude** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
+
+1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.
+2. Review the design and study list, including any unsaved changes. Choose **Duration** and select **Share read-only**.
+3. Under **Client setup**, choose your app. **Copy settings** copies the entire read-only block. Register the entry once.
+
+| Client | Where to add the entry |
+| --- | --- |
+| [ChatGPT desktop](https://learn.chatgpt.com/docs/extend/mcp?surface=app) | Add the `[mcp_servers.aidc_studio]` section to the local Codex host's `~/.codex/config.toml`. |
+| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | Open Settings → Developer → Edit Config. Paste the JSON into an empty file. If other entries exist, merge only `aidc_studio` under `mcpServers`. |
+
+Restart the client and ask “From AIDC Studio, report this hall's GPU count, design IT power and three hottest rack inlets.” Copy the settings again if you move the app or change the project storage path.
+
+- **30 minutes** is the default. Switching projects or halls or closing the window can end the session earlier.
+- **Until stopped** saves a fixed copy on this computer. Queries stop when the AIDC Studio server exits and resume with the same copy on restart. Switching projects or deleting the original leaves that copy in place.
+- **Update copy** replaces the shared design and results with the current selection and applies the chosen duration. **Stop sharing** revokes access and removes the persistent copy.
+
+Project totals, network capacity and hourly energy cover the project. Equipment, cable bundles with both ends in the hall, hydraulics and CFD cover the selected hall. Multi-hall workloads report whole-job estimates. A missing or stale study is marked unavailable. Clients cannot edit a design or start calculations.
+
+**Privacy** · A client can send the retrieved data to its provider even when the MCP process runs locally. Stopping access leaves previously received conversations intact.
+
+## Use Ollama in the app
+
+Select **Preferences → AI connection → Find Ollama models**. Choose an installed chat model, select **Test connection** to generate a short response, then **Save**. Discovery and the test prompt exclude project data. In a conversation, enable **Include current screen** when needed.
+
+Install a local chat model if you have only embedding models or cloud aliases. Discovery defaults to `http://127.0.0.1:11434/v1`. To use another local port, set a loopback `OLLAMA_HOST` before launching the AIDC server. [Ollama configuration](https://docs.ollama.com/faq)

@@ -134,7 +134,7 @@ function AssetLab() {
       </select></label>
       <small data-lab-reference-size>{t('assetLab.nodeHeight')}: {serverReference.summary.units}{serverReference.summary.unit} · {(serverReference.summary.nodeHeightM*1000).toFixed(1)} mm · {t('assetLab.nodesPerRack')}: {serverReference.summary.nodesPerRack}</small>
       <small>{t('assetLab.planningPreset')}</small>
-      <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className={view === key ? 'active' : ''} data-lab-view={key} onClick={() => setView(key)}>{t(key === 'serverRear' && referenceCooling === 'liquid-in-rack' ? 'assetLab.rackRear' : `assetLab.${key}`)}</button>)}</div>
+      <div className="asset-lab-views">{(Object.keys(views) as ReviewView[]).map(key => <button key={key} disabled={busy} className="btn sm" aria-pressed={view === key} data-lab-view={key} onClick={() => setView(key)}>{t(key === 'serverRear' && referenceCooling === 'liquid-in-rack' ? 'assetLab.rackRear' : `assetLab.${key}`)}</button>)}</div>
       {view==='gpu'&&<p role="status" data-lab-gpu-hint>{t('assetLab.gpuHint')}</p>}
       <ReferenceCompareControls enabled={comparing} onEnabled={setComparing} reference={reference} onChange={setReference} disabled={busy} />
       <dl><dt>{t('assetLab.geometry')}</dt><dd>{t('assetLab.geometryDetail')}</dd><dt>{t('assetLab.materials')}</dt><dd>{t('assetLab.materialsDetail')}</dd><dt>{t('assetLab.portability')}</dt><dd>GLB → Godot / Blender</dd></dl>

@@ -147,7 +147,7 @@ function SiteSettings() {
             <div>
               <NumberField label={<Term id="floor-load">{t('site.hall.floorLoad')}</Term>} unit="kg/m²" min={0} step={50} value={hall.floorLoadingKgPerM2} onChange={(v) => setHallField('floorLoadingKgPerM2', v)} />
               <NumberField label={<Term id="it-power-budget">{t('site.hall.itBudget')}</Term>} unit="kW" min={0} step={100} value={hall.itPowerBudgetKW} onChange={(v) => setHallField('itPowerBudgetKW', v)} hint={t('site.hall.itBudgetHint')} />
-              <NumberField label={t('site.hall.facilitySupply')} unit="kW" min={0} step={1000} value={hall.facilityPowerBudgetKW??0} onChange={v=>setHallField('facilityPowerBudgetKW',v>0?v:undefined)} hint={t('site.hall.facilitySupplyHint')} />
+              <NumberField label={t('site.hall.facilitySupply')} emptyValue={0} unit="kW" min={0} step={1000} value={hall.facilityPowerBudgetKW??0} onChange={v=>setHallField('facilityPowerBudgetKW',v>0?v:undefined)} hint={t('site.hall.facilitySupplyHint')} />
               <NumberField label={<Term id="cooling-budget">{t('site.hall.liquidBudget')}</Term>} unit="kW" min={0} step={100} value={hall.liquidCoolingBudgetKW} onChange={(v) => setHallField('liquidCoolingBudgetKW', v)} />
               <NumberField label={t('site.hall.airBudget')} unit="kW" min={0} step={100} value={hall.airCoolingBudgetKW} onChange={(v) => setHallField('airCoolingBudgetKW', v)} />
               <NumberField label={<Term id="tray">{t('site.hall.trayHeight')}</Term>} unit="m" min={0.1} step={0.1} value={hall.trayHeight} onChange={(v) => setHallField('trayHeight', v)} />
@@ -172,9 +172,9 @@ function SiteSettings() {
             <p className="secondary">{t('site.hall.facilityInputs')}</p>
             <p className="hint">{t('site.hall.facilityInputsHint')}</p>
             <div className="fields-2">
-              <NumberField label={t('site.hall.generatorAcceptance')} unit="s" min={0} step={1} value={hall.facility?.generatorAcceptanceS ?? 0} onChange={(v) => setFacility('generatorAcceptanceS', v)} hint={t('site.hall.generatorAcceptanceHint')} />
-              <NumberField label={t('site.hall.shelfAirflow')} unit="LFM" min={0} step={50} value={hall.facility?.shelfAirflowLFM ?? 0} onChange={(v) => setFacility('shelfAirflowLFM', v)} hint={t('site.hall.shelfAirflowHint')} />
-              <NumberField label={t('site.hall.manifoldPressure')} unit="psig" min={0} step={5} value={hall.facility?.tcsManifoldPsig ?? 0} onChange={(v) => setFacility('tcsManifoldPsig', v)} hint={t('site.hall.manifoldPressureHint')} />
+              <NumberField label={t('site.hall.generatorAcceptance')} emptyValue={0} unit="s" min={0} step={1} value={hall.facility?.generatorAcceptanceS ?? 0} onChange={(v) => setFacility('generatorAcceptanceS', v)} hint={t('site.hall.generatorAcceptanceHint')} />
+              <NumberField label={t('site.hall.shelfAirflow')} emptyValue={0} unit="LFM" min={0} step={50} value={hall.facility?.shelfAirflowLFM ?? 0} onChange={(v) => setFacility('shelfAirflowLFM', v)} hint={t('site.hall.shelfAirflowHint')} />
+              <NumberField label={t('site.hall.manifoldPressure')} emptyValue={0} unit="psig" min={0} step={5} value={hall.facility?.tcsManifoldPsig ?? 0} onChange={(v) => setFacility('tcsManifoldPsig', v)} hint={t('site.hall.manifoldPressureHint')} />
             </div>
           </div>
         </div>

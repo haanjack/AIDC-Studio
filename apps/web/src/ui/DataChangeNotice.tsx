@@ -46,7 +46,7 @@ export function DataChangeNotice() {
     <>
       {changes.map((c) => (
         <div key={c.id} className="card" style={{ marginBottom: 10, borderLeft: '3px solid var(--warning)' }} data-data-change-notice={c.id} role="status">
-          <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+          <div className="row" style={{ alignItems: 'baseline' }}>
             <strong className="grow">{t('standards.ui.notice.title')}</strong>
             <span className="hint">{c.date}</span>
             <button className="btn ghost sm" data-ro-allow data-data-change-dismiss onClick={() => setShown((s) => s.filter((k) => k !== dataChangeSeenKey(project.id, c.id)))}>{t('standards.ui.notice.dismiss')}</button>

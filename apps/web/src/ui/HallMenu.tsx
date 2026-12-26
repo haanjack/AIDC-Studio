@@ -76,7 +76,7 @@ export function HallMenu({ hallId }: { hallId: string }) {
         {t('halls.manageLabel')}<Icon name="chevron" size={14} strokeWidth={2} className="menu-chevron" />
       </button>
       {open && (
-        <div className="hall-menu-pop" role="menu" style={pos ? { position: 'fixed', top: pos.top, right: pos.right } : undefined}>
+        <div className="hall-menu-pop action-menu" role="menu" style={pos ? { position: 'fixed', top: pos.top, right: pos.right } : undefined}>
           <div className="hall-menu-head">{hall.name}</div>
           <button role="menuitem" data-hall-action="rename" disabled={readOnly} onClick={run(() => openDialog({ kind: 'rename', hallId }))}>{t('halls.menu.rename')}</button>
           <button role="menuitem" data-hall-action="duplicate-empty" disabled={readOnly} onClick={run(() => dup(false))}>{t('halls.menu.duplicateEmpty')}</button>
@@ -156,7 +156,7 @@ export function HallDialogs() {
 function DialogButtons({ onClose, label, disabled, danger }: { onClose: () => void; label: string; disabled?: boolean; danger?: boolean }) {
   const t = useT();
   return (
-    <div className="row" style={{ gap: 6 }}>
+    <div className="row">
       <span className="grow" />
       <button type="button" className="btn sm" onClick={onClose}>{t('halls.cancel')}</button>
       <button type="submit" className={`btn sm ${danger ? 'danger' : 'primary'}`} data-hall-confirm disabled={disabled}>{label}</button>
@@ -212,7 +212,7 @@ function AddHallDialog({ onClose }: { onClose: () => void }) {
       <div className="field"><label htmlFor="hall-add-name">{t('halls.field.name')}</label><input id="hall-add-name" type="text" autoFocus value={name} aria-invalid={taken || undefined} onChange={(e) => setName(e.target.value)} /><NameTakenHint show={taken} /></div>
       <div className="field">
         <label>{t('halls.add.preset')}</label>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row">
           {HALL_SIZE_PRESETS.map((p) => (
             <button key={`${p.w}x${p.d}`} type="button" className={`btn sm ${w === p.w && d === p.d ? 'primary' : ''}`} data-hall-preset={`${p.w}x${p.d}`} onClick={() => { setW(p.w); setD(p.d); }}>
               {p.w}×{p.d} m

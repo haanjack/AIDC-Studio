@@ -115,7 +115,7 @@ const gradient=`linear-gradient(90deg,${Array.from({length:12},(_,i)=>{
 }).join(',')})`;
 
 function Legend({range,unit}:{range:[number,number];unit:string}){
- return <div className="row" style={{gap:8,marginTop:6}}>
+ return <div className="row" style={{ marginTop:6 }}>
   <span>{range[0].toFixed(1)} {unit}</span>
   <div style={{height:8,background:gradient,flex:1,minWidth:24}}/>
   <span>{range[1].toFixed(1)} {unit}</span>

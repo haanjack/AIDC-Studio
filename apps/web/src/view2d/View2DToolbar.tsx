@@ -168,7 +168,7 @@ export function View2DTools() {
       <div style={{ position: 'relative' }}>
         <button className={`btn sm ${exportOpen ? 'active' : ''}`} data-v2d-export onClick={() => setExportOpen((o) => !o)} aria-expanded={exportOpen}>{t('view2d.export')} ▾</button>
         {exportOpen && (
-          <div className="v2d-menu glass" role="menu" onMouseLeave={() => setExportOpen(false)}>
+          <div className="v2d-menu glass action-menu" role="menu" onMouseLeave={() => setExportOpen(false)}>
             <button className="btn ghost sm" role="menuitem" data-v2d-export-svg onClick={() => { setExportOpen(false); void pane2D.get()?.exportSvg(); }}>{t('view2d.exportSvg')}</button>
             <button className="btn ghost sm" role="menuitem" data-v2d-export-png onClick={() => { setExportOpen(false); void pane2D.get()?.exportPng(); }}>{t('view2d.exportPng')}</button>
           </div>

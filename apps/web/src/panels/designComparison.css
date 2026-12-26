@@ -38,25 +38,8 @@
 .comparison-condition-fields label { display: grid; flex: 1 1 112px; gap: 3px; min-width: 0; color: var(--text-secondary); font-size: 12.5px; }
 .comparison-condition-fields label:first-child { flex-basis: 230px; }
 .comparison-condition-fields label:last-child { flex-basis: 160px; }
-.comparison-condition-fields :is(select, input), .comparison-side-head select, .comparison-cdu select,
-.comparison-record-select select, .comparison-save input {
-  min-width: 0;
-  min-height: 32px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-primary);
-  padding: 3px 7px;
-  font-size: 13px;
-}
-.comparison-condition-fields input { width: 100%; }
-.comparison-condition-fields input[aria-invalid='true'] { border-color: var(--serious); }
-.comparison-condition-fields select { width: 100%; }
 .comparison-conditions > p { margin: 7px 0 0; }
 
-.comparison-toggle { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-page); }
-.comparison-toggle button { padding: 3px 8px; min-height: 27px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 12.5px; white-space: nowrap; }
-.comparison-toggle button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text-primary); border-color: var(--accent-border); }
 .comparison-narrow-tabs { display: none; }
 .comparison-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--border-strong); overflow: hidden; }
 .comparison-side { display: grid; grid-template-rows: subgrid; grid-row: span 3; min-width: 0; gap: 0; background: var(--bg-page); }

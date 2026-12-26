@@ -43,7 +43,7 @@ export function StudyLayout({ actions, inputs, hasResult, children }: {
 
   return <div ref={root} className="study-layout" style={{ scrollMarginTop: offset + 8 }}>
     <div className="study-toolbar" data-wide={wide || undefined} data-ro-allow style={{ top: offset - 12 }}>
-      {wide && <div className="study-layout-options" role="group" aria-label={t('shell.study.layout')}>
+      {wide && <div className="seg study-layout-options" role="group" aria-label={t('shell.study.layout')}>
         {(['split', 'stacked'] as const).map(layout =>
           <button key={layout} type="button" className="btn sm" aria-pressed={stacked === (layout === 'stacked')}
             onClick={() => { setStacked(layout === 'stacked'); remember(layoutKey, layout); }}>{t('shell.study.' + layout)}</button>)}

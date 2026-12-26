@@ -213,7 +213,7 @@ export function RaisedFloorPanel({
       <button type="button" className="btn" disabled={!canEdit} onClick={() => patch({ tiles: cfg.tiles.filter(tile => tileKey(tile) !== selectedKey) })}>{t('cooling.floor.removeTile')}</button>
     </div>}
     <div className="section-actions" data-ro-allow>
-      <button type="button" className="btn workflow-primary" disabled={disabled || !!compare.placement || !cfg.tiles.length}
+      <button type="button" className="btn primary" disabled={disabled || !!compare.placement || !cfg.tiles.length}
         onClick={() => void startComparison()}>{t('cooling.floor.compare')}</button>
       {compare.placement && <><span role="status">{t('cooling.floor.progress', { placement: t(`cooling.floor.${compare.placement}`), step: compare.step ?? 0 })}</span>
         <button type="button" className="btn" onClick={stopComparison}>{t('cooling.cfd.stop')}</button></>}

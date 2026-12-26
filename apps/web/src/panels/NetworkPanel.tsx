@@ -57,7 +57,6 @@ function EvidenceBadge({ type, title }: { type?: string; title?: string }) {
   return <span className={`badge ${BADGE_CLASS[type] ?? ''}`} title={title}>{t(`network.src.${type}`)}</span>;
 }
 
-const monoArea: React.CSSProperties = { width: '100%', minHeight: 110, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', color: 'inherit', border: '1px solid var(--surface-3)', borderRadius: 'var(--radius-sm)', padding: 6, boxSizing: 'border-box' };
 const codeBlock: React.CSSProperties = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, background: 'var(--surface-1)', border: '1px solid var(--surface-3)', borderRadius: 'var(--radius-sm)', padding: 8, overflowX: 'auto', whiteSpace: 'pre' };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -515,7 +514,7 @@ export function NetworkPanel({mode='configuration'}:{mode?:'configuration'|'simu
               {traffic.quality && (
                 <Section title={t('network.traffic.qualityTitle')}>
                   <div className="card">
-                    <div className="row wrap" style={{ gap: 8 }}>
+                    <div className="row wrap">
                       <StatusLabel severity={traffic.quality.level === 'calibrated' ? 'good' : traffic.quality.level === 'mixed' ? 'warning' : 'info'}>{t(`network.traffic.quality.${traffic.quality.level}`)}</StatusLabel>
                       <strong>{t('network.traffic.qualityCoverage', { n: traffic.quality.calibratedWorkloads, total: traffic.quality.workloadCount })}</strong>
                     </div>
@@ -587,7 +586,7 @@ function EtaSection({ lbOptions }: { lbOptions: { value: LoadBalancing; label: s
         <div>
           <div className="field">
             <label>{t('network.eta.fabric')}</label>
-            <div className="row wrap" style={{ gap: 6 }}>
+            <div className="row wrap">
               <strong style={{ fontSize: 18 }}>{+eta.value.toFixed(3)}</strong>
               {eta.nominalValue !== undefined && <span className="hint">({t('network.eta.nominalOf', { v: eta.nominalValue })})</span>}
               <EvidenceBadge type={eta.sourceType} title={eta.citation} />
@@ -603,7 +602,7 @@ function EtaSection({ lbOptions }: { lbOptions: { value: LoadBalancing; label: s
         <div>
           <div className="field">
             <label>{t('network.eta.host')}</label>
-            <div className="row wrap" style={{ gap: 6 }}>
+            <div className="row wrap">
               <strong style={{ fontSize: 18 }}>{eta.host}</strong>
               <EvidenceBadge type={eta.hostSourceType} title={eta.hostCitation} />
             </div>
@@ -612,7 +611,7 @@ function EtaSection({ lbOptions }: { lbOptions: { value: LoadBalancing; label: s
           {eta.a2a !== undefined && (
             <div className="field" style={{ marginTop: 6 }}>
               <label>{t('network.eta.a2a')}</label>
-              <div className="row wrap" style={{ gap: 6 }}>
+              <div className="row wrap">
                 <strong>{eta.a2a.toFixed(3)}</strong> <EvidenceBadge type="user-measured" />
                 {so.etaCalibrationA2a?.measuredAt && <span className="hint">{t('network.eta.measuredOn', { date: so.etaCalibrationA2a.measuredAt })}</span>}
                 <button className="btn ghost sm" onClick={() => setSO({ etaCalibrationA2a: undefined })}>{t('network.eta.clearCalA2a')}</button>
@@ -729,18 +728,18 @@ function CalibrationBox() {
 
   return (
     <Section title={t('network.cal.title')}>
-      <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
+      <div className="row wrap" style={{ marginBottom: 6 }}>
         <span className="hint">{t('network.cal.target')}</span>
         <Seg value={target} options={[{ value: 'all_reduce', label: t('network.cal.targetAr') }, { value: 'alltoall', label: t('network.cal.targetA2a') }]} onChange={setTarget} />
       </div>
       <div className="fields-2">
         <div className="field">
           <label>{t('network.cal.spreadLog')}</label>
-          <textarea style={monoArea} value={spreadLog} placeholder={t('network.cal.placeholder')} onChange={(e) => { setSpreadLog(e.target.value); setPick(0); }} spellCheck={false} data-testid="eta-spread-log" />
+          <textarea rows={5} value={spreadLog} placeholder={t('network.cal.placeholder')} onChange={(e) => { setSpreadLog(e.target.value); setPick(0); }} spellCheck={false} data-testid="eta-spread-log" />
         </div>
         <div className="field">
           <label>{t('network.cal.packedLog')}</label>
-          <textarea style={monoArea} value={packedLog} placeholder={t('network.cal.packedPlaceholder')} onChange={(e) => setPackedLog(e.target.value)} spellCheck={false} data-testid="eta-packed-log" />
+          <textarea rows={5} value={packedLog} placeholder={t('network.cal.packedPlaceholder')} onChange={(e) => setPackedLog(e.target.value)} spellCheck={false} data-testid="eta-packed-log" />
         </div>
       </div>
       <div className="grid-4" style={{ marginTop: 6 }}>
@@ -783,11 +782,11 @@ function CalibrationBox() {
               </div>
               <p className="caption" style={{ marginTop: 6 }}>{cal.basis}</p>
               {(cal.flags ?? []).length > 0 && (
-                <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+                <div className="row wrap" style={{ marginTop: 4 }}>
                   {cal.flags!.map((f) => <StatusLabel key={f} severity={f === 'not-network-bound' || f === 'no-rows' ? 'error' : 'warning'}>{t(`network.cal.flag.${f}`)}</StatusLabel>)}
                 </div>
               )}
-              <div className="row" style={{ gap: 8, marginTop: 8 }}>
+              <div className="row" style={{ marginTop: 8 }}>
                 <button className="btn" disabled={blocked} onClick={() => setSO(target === 'alltoall' ? { etaCalibrationA2a: cal } : { etaCalibration: cal })} data-testid="eta-apply">{t('network.cal.apply')}</button>
                 {applied && <button className="btn ghost" onClick={() => setSO(target === 'alltoall' ? { etaCalibrationA2a: undefined } : { etaCalibration: undefined })}>{t('network.cal.clear')}</button>}
                 {applied && <span className="hint">{t('network.cal.applied', { v: (applied.etaFabric ?? applied.eta).toFixed(3), date: applied.measuredAt ?? '–' })}</span>}
@@ -797,7 +796,7 @@ function CalibrationBox() {
         </>
       )}
       {!spread.length && applied && (
-        <div className="row" style={{ gap: 8, marginTop: 6 }}>
+        <div className="row" style={{ marginTop: 6 }}>
           <span className="hint">{t('network.cal.applied', { v: (applied.etaFabric ?? applied.eta).toFixed(3), date: applied.measuredAt ?? '–' })}</span>
           <button className="btn ghost sm" onClick={() => setSO(target === 'alltoall' ? { etaCalibrationA2a: undefined } : { etaCalibration: undefined })}>{t('network.cal.clear')}</button>
         </div>
@@ -997,7 +996,7 @@ function ClustersTab() {
             <Toggle key={h.id} label={`${h.name}${populated.has(h.id) ? '' : ` (${t('network.cl.emptyHall')})`}`} checked={sel.includes(h.id)} onChange={(v) => setSel((s) => (v ? [...s, h.id] : s.filter((x) => x !== h.id)))} />
           ))}
         </div>
-        <div className="row wrap" style={{ gap: 8, marginTop: 6 }}>
+        <div className="row wrap" style={{ marginTop: 6 }}>
           <div className="field" style={{ minWidth: 220 }}>
             <label>{t('network.cl.joinName')}</label>
             <input value={name} placeholder={sel.map(hallName).join(' + ')} onChange={(e) => setName(e.target.value)} />
@@ -1604,7 +1603,7 @@ function IpTab() {
   return (
     <div data-ipr>
       <div ref={headRef} className="ipr-head">
-        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="row wrap">
           <div data-ipr-views>
             <Seg wrap value={view} onChange={(v) => { setView(v); setSelected(null); }} options={[
               { value: 'location', label: t('network.ipr.view.location') },
@@ -1648,7 +1647,7 @@ function IpTab() {
           </div>
         )}
         {isReview && (
-          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+          <div className="row wrap">
             <span className="hint" data-ipr-summary style={{ fontSize: 11.5 }}>{t('network.ipr.summary', { shown: fmtInt(filtered.length), total: fmtInt(review.entries.length), groups: fmtInt(groupCount) })}</span>
             {review.map.outside.length > 0 && <span className="pill warn"><span className="dot" />{t('network.ipr.outside', { n: review.map.outside.length })}</span>}
             <span className="grow" />

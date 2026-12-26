@@ -14,6 +14,8 @@ let mock: Server;
 let mockUrl = '';
 let captured: Captured[] = [];
 let modelProbes: { url: string; auth?: string }[] = [];
+let ollamaModels: Record<string, unknown> | undefined;
+let ollamaChecks: { model: string; auth?: string }[] = [];
 let mode: 'ok' | 'http-400' | 'stream-error' | 'tool-only' | 'incomplete' = 'ok';
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -31,10 +33,18 @@ beforeAll(async () => {
       res.writeHead(307, { location: mockUrl + req.url.slice('/redirect/v1'.length) }).end();
       return;
     }
+    if (ollamaModels && req.method === 'POST' && req.url === '/api/show') {
+      const body = JSON.parse(await readBody(req));
+      ollamaChecks.push({ ...body, auth: req.headers.authorization });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(ollamaModels[body.model]));
+      return;
+    }
     if (req.method === 'GET' && req.url?.endsWith('/v1/models')) {
       modelProbes.push({ url: req.url, auth: req.headers.authorization });
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-gemma', object: 'model', max_model_len: 32768 }] }));
+      const data = ollamaModels ? Object.keys(ollamaModels).map(id => ({ id })) :
+        [{ id: 'mock-gemma', object: 'model', max_model_len: 32768 }];
+      res.end(JSON.stringify({ object: 'list', data }));
       return;
     }
     if (req.method === 'POST' && req.url?.endsWith('/v1/chat/completions')) {
@@ -83,6 +93,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  ollamaModels = undefined;
+  ollamaChecks = [];
   captured = [];
   modelProbes = [];
   mode = 'ok';
@@ -160,6 +172,45 @@ describe('LLM settings and status', () => {
       const putRes = await app.inject({ method: 'PUT', url: '/api/llm/settings', payload: { baseUrl: url } });
       expect(putRes.statusCode).toBe(400);
     }
+  });
+});
+
+describe('local Ollama', () => {
+  it('finds local chat models without prompts or credentials and streams from the selected model', async () => {
+    vi.stubEnv('OLLAMA_HOST', new URL(mockUrl).host);
+    ollamaModels = {
+      'bge-m3:latest': { capabilities: ['embedding'] },
+      'remote:cloud': { capabilities: ['completion'] },
+      alias: { capabilities: ['completion'], remote_model: 'remote' },
+      'local:latest': { capabilities: ['completion', 'tools'] },
+    };
+    await save({ baseUrl: mockUrl.replace('/v1', '/other/v1'), apiKey: 'unrelated' });
+    const found = await app.inject('/api/llm/ollama');
+    expect(found.json()).toEqual({ baseUrl: mockUrl, models: [{ id: 'local:latest' }] });
+    expect(modelProbes[0]?.auth).toBeUndefined();
+    expect(ollamaChecks).toHaveLength(3);
+    for (const check of ollamaChecks) expect(check).toEqual({ model: expect.any(String), auth: undefined });
+    expect(captured).toHaveLength(0);
+    expect((await testConnection({ baseUrl: mockUrl })).json()).toEqual({ model: 'local:latest' });
+    expect(captured[0].auth).toBeUndefined();
+    await save({ baseUrl: mockUrl, model: 'local' });
+    expect((await app.inject('/api/llm/status')).json()).toMatchObject({ available: true, model: 'local:latest' });
+    expect(parseSse((await ask({ question: 'What is a rail?' })).body).at(-1)?.data)
+      .toMatchObject({ mode: 'live', model: 'local:latest' });
+  });
+
+  it('declines embedding-only or unverifiable models even when manually entered', async () => {
+    vi.stubEnv('OLLAMA_HOST', new URL(mockUrl).origin);
+    ollamaModels = { 'bge-m3': { capabilities: ['embedding'] } };
+    const cfg = { baseUrl: mockUrl, model: 'bge-m3' };
+    expect((await app.inject('/api/llm/ollama')).json()).toMatchObject({ models: [], error: 'No local Ollama chat model installed' });
+    expect((await testConnection(cfg)).statusCode).toBe(502);
+    await save(cfg);
+    expect((await app.inject('/api/llm/status')).json().available).toBe(false);
+    expect(parseSse((await ask({ question: 'PUE?' })).body).at(-1)?.data.mode).toBe('offline');
+    ollamaModels['bge-m3'] = { capabilities: 'completion' };
+    expect((await testConnection(cfg)).statusCode).toBe(502);
+    expect(captured).toHaveLength(0);
   });
 });
 

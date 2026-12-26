@@ -1,0 +1,109 @@
+/* Shared by the workspace, desktop preferences, viewers and standalone asset lab.
+   Panels own placement. A control's role or state never changes its row height. */
+:root {
+  --control-height: 34px;
+  --control-font-size: 13px;
+  --control-gap: 8px;
+  --control-padding-inline: 10px;
+  --choice-size: 18px;
+}
+
+:where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Single-line fields, editors and actions share a surface and typography.
+   Exclude native non-text inputs instead of enumerating every text input type. */
+:where(.btn, .seg > button, .action-menu > button, select, textarea,
+  input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit], [type=reset], [type=image])),
+input[type=file]::file-selector-button {
+  min-block-size: var(--control-height);
+  padding: 0 var(--control-padding-inline);
+  font: var(--control-font-size)/1.25 var(--font);
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+
+  &:where(input, select, textarea) { width: 100%; min-width: 0; }
+  &:where(input, select:not([multiple], [size])) { height: var(--control-height); }
+}
+
+.btn, .seg > button, .action-menu > button, input[type=file]::file-selector-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn.sm { padding-inline: var(--control-gap); }
+.btn.ghost { color: var(--text-secondary); }
+.btn:where(:hover:not(:disabled)), .seg > button:where(:hover:enabled), input[type=file]:enabled::file-selector-button:hover {
+  background: var(--surface-3);
+}
+.btn:is(.active, [aria-pressed=true], [aria-expanded=true]), .seg > button:is(.on, [aria-pressed=true], [aria-checked=true]) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+.btn.primary {
+  background: var(--action-primary);
+  color: var(--on-action);
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) { background: var(--action-primary-hover); }
+.btn.danger {
+  color: var(--error-text);
+  background: var(--error-soft);
+  border-color: transparent;
+}
+.btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--critical) 22%, var(--surface-1)); }
+:is(.btn, .seg > button, .action-menu > button, input, select, textarea):disabled {
+  opacity: .55; cursor: default;
+}
+:where(.btn, .seg > button):focus-visible { outline-offset: 1px; }
+.seg { display: inline-flex; }
+.seg:not(.seg-wrap) > button:not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; }
+.seg:not(.seg-wrap) > button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end: 0; }
+.seg.seg-wrap { display: flex; flex-wrap: wrap; gap: var(--control-gap); }
+
+/* A menu supplies the surface for all its rows. */
+.action-menu > button {
+  justify-content: flex-start;
+  text-align: start;
+  padding-inline: var(--control-padding-inline);
+  gap: var(--control-gap);
+  outline-offset: -2px;
+}
+.action-menu > button:not(:hover, .active), .action-menu > button:disabled { background: transparent; }
+.action-menu > button:not(.active) { border-color: transparent; }
+.action-menu > button:enabled:hover { background: var(--surface-3); }
+.action-menu > button.danger { color: var(--error-text); }
+
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+:is(input, select, textarea):focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+:is(input, select, textarea)[aria-invalid=true] { border-color: var(--error-text); outline-offset: 2px; }
+:is(input, textarea)[readonly] { background: var(--surface-1); color: var(--text-secondary); }
+input[type=range] { width: 100%; min-width: 0; }
+input[type=number] { font-variant-numeric: tabular-nums; }
+input[type=color] { padding: 3px; }
+input:is([type=checkbox], [type=radio], [type=range]) { accent-color: var(--accent); }
+input:is([type=checkbox], [type=radio], [type=range], [type=color]):enabled { cursor: pointer; }
+input:is([type=checkbox], [type=radio]) {
+  flex: none;
+  width: var(--choice-size);
+  height: var(--choice-size);
+  margin: 0;
+  vertical-align: middle;
+}
+input[type=file]::file-selector-button { margin-inline-end: var(--control-gap); }
+textarea { padding-block: 6px; line-height: 1.5; resize: vertical; }
+textarea[spellcheck=false] { font-family: var(--mono); }
+
+.row { display: flex; align-items: center; gap: var(--control-gap); }
+.row.wrap { flex-wrap: wrap; }
+.row .grow { flex: 1; }
+.section-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--control-gap); }
+.section-actions > .section-action-context { margin-inline-end: auto; min-width: 0; }
+.section-actions .btn { white-space: normal; text-align: start; }

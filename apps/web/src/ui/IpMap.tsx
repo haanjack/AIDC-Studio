@@ -146,7 +146,7 @@ export function IpMapView({ map }: { map: IpMap }) {
   return (
     <div className="ipmap" data-ipmap>
       <p className="hint" style={{ marginTop: 0 }}>{t('ipmap.hint')}</p>
-      <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
+      <div className="row wrap" style={{ alignItems: 'flex-end' }}>
         <div className="field" style={{ minWidth: 260, flex: '1 1 260px' }}>
           <label htmlFor="ipmap-search">{t('ipmap.search')}</label>
           <input id="ipmap-search" type="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t('ipmap.searchPlaceholder')} data-ipmap-search />
@@ -248,7 +248,7 @@ export function IpMapView({ map }: { map: IpMap }) {
       {map.outside.length > 0 && <p className="hint">{t('ipmap.outside', { n: map.outside.length })}</p>}
 
       <div className="card" style={{ marginTop: 6 }} data-ipmap-detail>
-        <div className="row wrap" style={{ gap: 8 }}>
+        <div className="row wrap">
           <span className="badge">{t(`ipmap.kind.${detail.kind}`)}</span>
           <strong>{detail.label}</strong>
           <span className="mono secondary">{rangeOf(detail)}</span>

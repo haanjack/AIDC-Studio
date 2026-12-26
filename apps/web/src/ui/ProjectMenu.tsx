@@ -158,7 +158,7 @@ export function ProjectActions({ onReset }: { onReset(): void }) {
       <span>{t('settings.projectTitle')}</span>
       <Icon name="chevron" size={14} strokeWidth={2} className="menu-chevron" />
     </button>
-    <div id="project-actions" className="topbar-secondary" hidden={!open}
+    <div id="project-actions" className="topbar-secondary action-menu" hidden={!open}
       onClick={event => {
         if ((event.target as Element).closest('button')) {
           setOpen(false);
@@ -211,7 +211,7 @@ export function ProjectDialogs() {
 function Buttons({ onClose, label, disabled, danger, busy }: { onClose: () => void; label: string; disabled?: boolean; danger?: boolean; busy?: boolean }) {
   const { t } = useI18n();
   return (
-    <div className="row" style={{ gap: 6 }}>
+    <div className="row">
       <span className="grow" />
       <button type="button" className="btn sm" onClick={onClose} data-project-cancel>{t('project.cancel')}</button>
       <button type="submit" className={`btn sm ${danger ? 'danger' : 'primary'}`} disabled={disabled || busy} data-project-confirm>{busy ? t('project.busy') : label}</button>
@@ -530,7 +530,7 @@ function TrashDialog({ onClose }: { onClose: () => void }) {
         </ul>
       )}
       {trash.length > 0 && !confirm && (
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }} data-trash-purge>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }} data-trash-purge>
           <button type="button" className="btn danger sm" disabled={!!busy} data-trash-empty onClick={() => setConfirm({ kind: 'all' })}>{t('project.trash.emptyAll')}</button>
           <span className="grow" />
           <label className="field" style={{ margin: 0 }}>
@@ -747,7 +747,7 @@ function StorageDialog({ onClose }: { onClose: () => void }) {
           <>
             <p style={{ margin: 0 }}>{info?.autoRestart ? t('project.storage.restarting') : t('project.storage.restart')}</p>
             {info?.envSet && !info?.autoRestart && <p className="hint" style={{ margin: 0 }}>{t('project.storage.envPrecedence')}</p>}
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row">
               <span className="grow" />
               <button type="button" className="btn sm primary" data-project-confirm onClick={onClose}>{t('project.close')}</button>
             </div>

@@ -54,6 +54,50 @@ interface ProbeResult {
   error?: string;
 }
 
+// The local shortcut always goes to a loopback address on the AIDC host. Honour a
+// custom Ollama port, but never carry the app's remote API key into discovery.
+function ollamaPort() {
+  const host = process.env.OLLAMA_HOST ?? '';
+  try {
+    const parsed = new URL(host.includes('://') ? host : 'http://' + host);
+    if (isLoopbackHost(parsed.hostname) && parsed.port) return parsed.port;
+  } catch { /* default local port */ }
+  return '11434';
+}
+
+function isLocalOllama(url: string) {
+  const { hostname, port, pathname } = new URL(url);
+  return isLoopbackHost(hostname) && (port === '11434' || port === ollamaPort()) && pathname === '/v1';
+}
+
+async function localChatModels(baseUrl: string, models: ProbeResult['models']): Promise<ProbeResult> {
+  const chat: typeof models = [];
+  const signal = AbortSignal.timeout(2500);
+  let unknown = false;
+  // /v1/models includes embeddings, image models and cloud aliases. Check capabilities
+  // without loading weights or sending a prompt. Limit concurrency for large libraries.
+  for (let i = 0; i < models.length && !signal.aborted; i += 4) {
+    const group = models.slice(i, i + 4);
+    const ok = await Promise.all(group.map(async ({ id }) => {
+      if (/(?:-|:)cloud$/i.test(id)) return false;
+      try {
+        const res = await fetch(new URL('/api/show', baseUrl), {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model: id }), redirect: 'error', signal,
+        });
+        if (!res.ok) { await res.body?.cancel(); unknown = true; return false; }
+        const info = JSON.parse(await readBoundedText(res, 1024 * 1024));
+        if (!Array.isArray(info.capabilities)) { unknown = true; return false; }
+        return !info.remote_host && !info.remote_model && info.capabilities.includes('completion');
+      } catch { unknown = true; return false; }
+    }));
+    chat.push(...group.filter((_, j) => ok[j]));
+  }
+  if (chat.length) return { ok: true, models: chat };
+  return { ok: false, models: [], error: unknown || signal.aborted
+    ? 'Unable to verify Ollama model capabilities' : 'No local Ollama chat model installed' };
+}
+
 const MAX_JSON_RESPONSE_BYTES = 256 * 1024;
 const MAX_SSE_BUFFER_CHARS = 256 * 1024;
 const MAX_COMPLETION_CHARS = 1024 * 1024;
@@ -119,12 +163,26 @@ async function probeModels(cfg: LlmConfig): Promise<ProbeResult> {
     const models = (body.data ?? [])
       .filter((m) => typeof m?.id === 'string')
       .map((m) => ({ id: m.id as string, ...(typeof m.max_model_len === 'number' ? { maxModelLen: m.max_model_len } : {}) }));
-    return { ok: true, models };
+    return isLocalOllama(cfg.baseUrl) ? await localChatModels(cfg.baseUrl, models) : { ok: true, models };
   } catch (e) {
     const err = e as Error & { cause?: { code?: string } };
     // every other path runs its error text through safeModelError; the probe is reached with a key from the settings file too
     return { ok: false, models: [], error: safeModelError(cfg, err.name === 'TimeoutError' ? 'Model list timed out' : err.cause?.code ?? err.message) };
   }
+}
+
+// Ollama adds :latest to locally installed models even when the user omits it.
+function selectedModel(cfg: LlmConfig, models: ProbeResult['models']) {
+  if (!cfg.model) return models[0];
+  return models.find(m => m.id === cfg.model) ??
+    (cfg.baseUrl && isLocalOllama(cfg.baseUrl) ? models.find(m => m.id === cfg.model + ':latest') : undefined);
+}
+
+async function resolveChatModel(cfg: LlmConfig) {
+  if (cfg.model && cfg.baseUrl && !isLocalOllama(cfg.baseUrl)) return { model: cfg.model };
+  const probe = await probeModels(cfg);
+  const model = selectedModel(cfg, probe.models)?.id;
+  return { model, error: probe.error ?? (cfg.model && !model ? 'Select an installed local chat model' : undefined) };
 }
 
 function parseChatBody(body: unknown): AssistantRequest | string {
@@ -309,12 +367,20 @@ async function readCompletion(res: Response, onDelta?: (piece: string) => void) 
 export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
   const settings = new LlmSettings(resolve(ctx.dataDir, '..', 'settings', 'llm.json'));
 
+  app.get('/api/llm/ollama', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!isLocalRequest(req) || !isLoopbackHost(req.hostname)) return reply.code(403).send({ error: 'Local discovery only' });
+    const baseUrl = 'http://127.0.0.1:' + ollamaPort() + '/v1';
+    const { models, error } = await probeModels({ baseUrl });
+    return { baseUrl, models, error };
+  });
+
   app.get('/api/llm/status', async (_req, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { cfg, view, error } = settings.resolve(await settings.read(), llmConfigFromEnv());
     const probe: ProbeResult = error ? { ok: false, models: [], error } : await probeModels(cfg);
-    const model = cfg.model ?? probe.models[0]?.id;
-    const served = probe.models.find((m) => m.id === model);
+    const served = selectedModel(cfg, probe.models);
+    const model = served?.id ?? cfg.model;
     const modelMissing = probe.ok && !!cfg.model && !served;
     return {
       ...view,
@@ -382,12 +448,8 @@ export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext)
     if (!draft) return reply;
     const { cfg } = draft;
     if (!cfg.baseUrl) return reply.code(400).send({ error: 'Set a model server address first' });
-    let model = cfg.model;
-    if (!model) {
-      const probe = await probeModels(cfg);
-      model = probe.models[0]?.id;
-      if (!model) return reply.code(502).send({ error: probe.error ?? 'No model listed. Enter the model ID.' });
-    }
+    const { model, error: modelError } = await resolveChatModel(cfg);
+    if (!model) return reply.code(502).send({ error: modelError ?? 'No model listed. Enter the model ID.' });
     try {
       const response = await startCompletion(cfg, model, [
         { role: 'system', content: 'This is a connection test. Answer in one short line.' },
@@ -426,14 +488,10 @@ export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext)
         sendOffline(sse.send, parsed, error ?? 'not-configured');
         return;
       }
-      let model = cfg.model;
+      const { model, error: modelError } = await resolveChatModel(cfg);
       if (!model) {
-        const probe = await probeModels(cfg);
-        model = probe.models[0]?.id;
-        if (!model) {
-          sendOffline(sse.send, parsed, probe.error ? `unreachable: ${probe.error}` : 'no-model');
-          return;
-        }
+        sendOffline(sse.send, parsed, modelError ? `unreachable: ${modelError}` : 'no-model');
+        return;
       }
       if (sse.closed()) return;
       const prompt = buildAssistantPrompt(parsed);

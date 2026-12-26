@@ -263,8 +263,8 @@ export function RackBlueprint(props: RackBlueprintProps) {
       {/* move controls for the selected block */}
       {selected && props.onMove && selected.id && (
         <div style={{ position: 'absolute', left: bayX + bayW + 40, top: Math.max(4, yOfU(clampU(selected.u + selected.heightU - 1)) - pu - 4), display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <button className="btn sm" data-bp-move="up" title={t('catalog.bp.moveUp')} onClick={() => props.onMove!(selected.id!, 1)} style={{ padding: '0 6px', lineHeight: '16px' }}>▲</button>
-          <button className="btn sm" data-bp-move="down" title={t('catalog.bp.moveDown')} onClick={() => props.onMove!(selected.id!, -1)} style={{ padding: '0 6px', lineHeight: '16px' }}>▼</button>
+          <button className="btn sm" data-bp-move="up" title={t('catalog.bp.moveUp')} onClick={() => props.onMove!(selected.id!, 1)}>▲</button>
+          <button className="btn sm" data-bp-move="down" title={t('catalog.bp.moveDown')} onClick={() => props.onMove!(selected.id!, -1)}>▼</button>
         </div>
       )}
 

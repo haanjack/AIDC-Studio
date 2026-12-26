@@ -501,7 +501,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
   const content=<div className="net-study" data-wide-branches={areas.size>4||level==='rack'} data-ro-allow>
     <div className="net-bar">
       <h3>{t(canInspect?'network.map.title':'network.study.proposedTopology')}</h3>
-      <div className="net-modes">{(['browse','workload','test'] as const).map(k=>
+      <div className="seg net-modes">{(['browse','workload','test'] as const).map(k=>
         <button key={k} type="button" aria-pressed={mode===k} data-net-mode={k} disabled={k==='workload'&&fabric!=='scale-out'}
           onClick={()=>{if(mode!==k)switchMode(k)}}>{t(`network.map.${k}`)}</button>)}</div>
       <span className="net-summary">
@@ -536,11 +536,11 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
       <span className="net-summary">{(visible||area||wiring)&&t('network.map.fullScope')+' · '}{t(impact.uplinks.count?'network.map.uplinks':'network.map.total')} · <b>{rate(total.activeGbps)}</b> · {fmtInt(total.active)} / {fmtInt(total.count)}</span>
     </div>
     {planes.length>1&&<div className="net-rails net-planes">
-      <button type="button" data-net-plane="all" aria-pressed={plane===undefined} onClick={()=>changeRail('',null)}>
+      <button className="btn" type="button" data-net-plane="all" aria-pressed={plane===undefined} onClick={()=>changeRail('',null)}>
         {t('network.map.planes')}<span>{t('network.map.planeLegend')}</span>
       </button>
       <div className="net-rail-list">
-        {planes.map(([id,row])=><button type="button" key={id} data-net-plane={id} aria-pressed={plane===id}
+        {planes.map(([id,row])=><button className="btn" type="button" key={id} data-net-plane={id} aria-pressed={plane===id}
           onClick={()=>changeRail('',id)}>
           {id?t('network.map.plane',{n:id}):t('network.map.singlePlane')}
           <span className={row.affected?'net-error':''}>{row.rails} · {row.up} / {row.total}</span>
@@ -549,7 +549,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
       </div>
     </div>}
     {!!railMap.options.length&&(planes.length<=1||plane!==undefined)&&<div className="net-rails">
-      <button type="button" data-net-rail="all" aria-pressed={!railKey} onClick={()=>changeRail('')}>
+      <button className="btn" type="button" data-net-rail="all" aria-pressed={!railKey} onClick={()=>changeRail('')}>
         {t('network.map.rails')}<span>{t('network.map.coverage')}</span><span>{t(replaying?'network.fault.rates':'network.map.perLeaf')}</span>
       </button>
       <div className="net-rail-list">
@@ -558,7 +558,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           const range=spread([...r.leaves].map(id=>leaves.get(id)!.liveHosts.size));
           const label=t('network.map.rail',{n:r.rail});
           const title=t('network.map.railCounts',{hosts:fmtInt(r.hosts.size),leaves:r.leaves.size,links:fmtInt(r.uplinks.size)});
-          return <button type="button" key={key} data-net-rail={r.rail} aria-pressed={railKey===key}
+          return <button className="btn" type="button" key={key} data-net-rail={r.rail} aria-pressed={railKey===key}
             title={title+' · '+t('network.map.perLeaf')+' '+range+' · NIC '+rate(access.ratedGbps)+' → '+rate(access.activeGbps)+' · '+t('network.map.uplinks')+' '+rate(uplink.ratedGbps)+' → '+rate(uplink.activeGbps)} onClick={()=>changeRail(key)}>{label}
               <span className={offline?'net-error':''}>{r.hosts.size>=1000||r.uplinks.size>=1000?
                 hosts+'/'+r.hosts.size+' · '+up+'/'+r.uplinks.size:hosts+' / '+r.hosts.size+' · '+up+' / '+r.uplinks.size}</span>
@@ -640,7 +640,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           <SearchField label={t('network.map.search')} placeholder={t('network.map.search')} value={search} onChange={v=>{setSearch(v);setRack('');setPage(0)}}/>
         </div>
         <div className="net-members">
-          {matches.slice(page*10,page*10+10).map(n=><button type="button" key={n.id} title={n.label} aria-pressed={selected===n.id}
+          {matches.slice(page*10,page*10+10).map(n=><button className="btn sm" type="button" key={n.id} title={n.label} aria-pressed={selected===n.id}
             onClick={()=>{if(search)choose(n.id);else {setSelected(n.id);filterPorts(undefined);}}}>
             <span>{n.label}</span>
             {n.id===failedNode?<b className="net-error">{t('network.map.down')}</b>:result.surviving?.nodes.includes(n.id)?<b className="net-active">{t('network.map.path')}</b>:
@@ -663,7 +663,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           {device.unit&&<span>{device.unit.plane!==undefined?t('network.map.plane',{n:device.unit.plane})+' · ':''}{device.unit.rail!==undefined?t('network.map.rail',{n:device.unit.rail})+' · ':''}{item?.switch?.ports??device.unit.ports} × {device.unit.portGbps} Gb/s · {item?.switch?.rackUnits} U</span>}
         </div>
         {leaf&&<div className="net-attachments">
-          {(['hosts','uplinks'] as const).map(k=><button key={k} type="button" data-net-ports={k} aria-pressed={side===k}
+          {(['hosts','uplinks'] as const).map(k=><button className="btn" key={k} type="button" data-net-ports={k} aria-pressed={side===k}
             onClick={()=>filterPorts(side===k?undefined:{id:selected,side:k})}>
             {t(k==='hosts'?'network.map.hostLinks':'network.map.spineLinks')}
             <b>{k==='hosts'?leaf.liveHosts.size:leaf.liveUplinks} / {k==='hosts'?leaf.hosts.size:leaf.uplinks}</b>

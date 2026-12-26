@@ -153,7 +153,7 @@ export function SiteSceneEditor(){
    <button className="btn" aria-pressed={placing} disabled={!prior||readOnly} onClick={()=>setPlacing(!placing)}>{t('workflow.integration.site.pick')}</button>
    {draft&&<button className="btn" onClick={()=>choose(selected)}>{t('facility.cancel')}</button>}
    {error&&<span role="alert" className="section-action-context">{t('workflow.integration.site.invalid')}</span>}
-   <button className="btn workflow-primary" disabled={!draft||!analysis||readOnly} onClick={save}>{t('workflow.integration.site.save')}</button>
+   <button className="btn primary" disabled={!draft||!analysis||readOnly} onClick={save}>{t('workflow.integration.site.save')}</button>
   </div>
   <div style={{height:560,minWidth:0,position:'relative'}} aria-label={t('workflow.integration.site.title')}>
    {contextLost&&<p role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',background:'rgba(17,25,34,.85)',margin:0,zIndex:2}}>{t('workflow.integration.site.fallback')}</p>}

@@ -3,6 +3,7 @@
 // someone else holds the lock, save conflicts (412 / 423 → conflict-copy version + reload head), version API,
 // assistant API, deep links (#/p/<id>/<page>?hall=… and ?project=&page=&hall=).
 import { create } from 'zustand';
+import type { McpSettingsView, McpSnapshot } from '../../../server/src/mcpSnapshot.ts';
 import type { Project, ProjectLock, ProjectVersion, VersionDiff } from '@aidc/core';
 import { storeHooks, useApp, type PageId } from '../store/appStore.ts';
 import { t } from '../i18n/index.ts';
@@ -132,7 +133,11 @@ export const collabApi = {
       headers: session.lockTokens[id] ? { 'x-aidc-lock': session.lockTokens[id] } : {},
     }, 30_000),
   diff: (id: string, from: string, to: string) => http<DiffResponse & { error?: string }>(`/api/projects/${enc(id)}/diff?from=${enc(from)}&to=${enc(to)}`, {}, 60_000),
+  mcpStatus: () => http<McpSettingsView>('/api/mcp', {}, 5000),
+  shareMcp: (snapshot: McpSnapshot, persistent: boolean) => http<McpSettingsView>('/api/mcp', { method: 'PUT', body: JSON.stringify({ snapshot, persistent }) }),
+  stopMcp: (id: string) => http<McpSettingsView>('/api/mcp/' + enc(id), { method: 'DELETE' }),
   llmStatus: () => http<LlmStatus>('/api/llm/status', {}, 6000),
+  localOllama: () => http<{ baseUrl: string; models: { id: string }[]; error?: string }>('/api/llm/ollama', {}, 7000),
   llmSettings: () => http<LlmSettingsView>('/api/llm/settings', {}, 5000),
   saveLlmSettings: (patch: LlmSettingsPatch) =>
     http<LlmSettingsView & { error?: string }>('/api/llm/settings', { method: 'PUT', body: JSON.stringify(patch) }, 5000),

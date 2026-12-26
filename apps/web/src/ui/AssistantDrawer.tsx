@@ -409,7 +409,7 @@ function AssistantDrawerBody({ projectId }: { projectId: string }) {
         )}
       </div>
       <div className="assistant-input">
-        <label className="row" style={{ gap: 6, fontSize: 12 }} title={t('shell.assistant.includePageTitle')}>
+        <label className="row" style={{ fontSize: 12 }} title={t('shell.assistant.includePageTitle')}>
           <input type="checkbox" checked={includePage} disabled={!connection?.connectionId || waiting || streaming} onChange={(e) => {
             const checked = e.target.checked;
             if (!checked || !offMachine || window.confirm(t('shell.assistant.remoteConfirm', { host: connection.baseUrl ?? connection.host }))) a.setIncludePage(checked);
@@ -419,7 +419,7 @@ function AssistantDrawerBody({ projectId }: { projectId: string }) {
         </label>
         <textarea value={input} placeholder={t('shell.assistant.placeholder')} onChange={(e) => setInput(e.target.value)} maxLength={2000} data-assistant-input
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row">
           <span className="hint" style={{ flex: 1, fontSize: 11 }}>{t('shell.assistant.dataNote')}</span>
           {streaming
             ? <button className="btn sm" onClick={() => controller?.abort()}>{t('shell.assistant.stop')}</button>
@@ -477,7 +477,8 @@ export function AssistantSettings() {
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState<'test' | 'save' | 'clear' | null>(null);
+  const [busy, setBusy] = useState<'test' | 'save' | 'clear' | 'discover' | null>(null);
+  const [ollama, setOllama] = useState<string[]>([]);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -511,6 +512,30 @@ export function AssistantSettings() {
   if (urlChanged) patch.baseUrl = baseUrl.trim() || null;
   if (urlChanged || model.trim() !== (saved.model ?? '')) patch.model = model.trim() || null;
   if (apiKey.trim()) patch.apiKey = apiKey.trim();
+
+  const discover = async () => {
+    setBusy('discover');
+    setResult(null);
+    try {
+      const { status, body } = await collabApi.localOllama();
+      if (!mountedRef.current) return;
+      if (status !== 200 || !body.models?.length) {
+        setOllama([]);
+        const message = status === 403 ? 'mcp.local' : body.error === 'No local Ollama chat model installed'
+          ? 'settings.ollama.empty' : 'settings.ollama.unavailable';
+        setResult({ ok: false, text: t(message) });
+        return;
+      }
+      const ids = body.models.map(m => m.id);
+      setOllama(ids);
+      setBaseUrl(body.baseUrl);
+      setApiKey('');
+      setModel(ids.includes(model) ? model : ids[0]);
+      setResult({ ok: true, text: t('settings.ollama.found', { count: ids.length }) });
+    } catch {
+      if (mountedRef.current) setResult({ ok: false, text: t('settings.ollama.unavailable') });
+    } finally { if (mountedRef.current) setBusy(null); }
+  };
 
   const run = async (action: 'test' | 'save' | 'clear') => {
     setBusy(action);
@@ -550,25 +575,39 @@ export function AssistantSettings() {
 
   return (
     <div className="assistant-settings" data-assistant-settings-panel>
+      <div className="row">
+        <span className="hint">{t('settings.ollama.hint')}</span>
+        <button type="button" className="btn" data-ollama-discover disabled={!!busy} onClick={() => void discover()}>
+          {t(busy === 'discover' ? 'settings.ollama.checking' : 'settings.ollama.find')}
+        </button>
+      </div>
       <label>{t('shell.assistant.baseUrl')}<input type="text" value={baseUrl} disabled={!!busy} placeholder="http://127.0.0.1:8001/v1" onChange={(e) => {
         const next = e.target.value;
         setBaseUrl(next);
+        setOllama([]);
         setResult(null);
-        if (comparableBaseUrl(next) !== comparableBaseUrl(baseUrl)) setApiKey('');
+        if (comparableBaseUrl(next) !== comparableBaseUrl(baseUrl)) {
+          setApiKey('');
+          if (ollama.length) setModel('');
+        }
         if (comparableBaseUrl(next) !== saved.baseUrl && model === saved.model) setModel('');
       }} /></label>
-      <label>{t('shell.assistant.model')}<input type="text" value={model} disabled={!!busy} onChange={(e) => { setModel(e.target.value); setResult(null); }} /></label>
+      {ollama.length > 0
+        ? <label>{t('settings.ollama.model')}<select data-ollama-model value={model} disabled={!!busy} onChange={e => { setModel(e.target.value); setResult(null); }}>
+          {ollama.map(id => <option key={id} value={id}>{id}</option>)}
+        </select></label>
+        : <label>{t('shell.assistant.model')}<input type="text" value={model} disabled={!!busy} onChange={(e) => { setModel(e.target.value); setResult(null); }} /></label>}
       <label>{t('shell.assistant.apiKey')}<input type="password" value={apiKey} disabled={!!busy} autoComplete="off" placeholder={hasKey ? '••••••••' : ''} onChange={(e) => { setApiKey(e.target.value); setResult(null); }} /></label>
       {hasKey && (
-        <div className="row" style={{ gap: 6 }}>
-          <span className="hint" style={{ flex: 1 }}>{t('shell.assistant.apiKeySet')}</span>
-          <button className="btn sm ghost" disabled={!!busy} onClick={() => void run('clear')}>{t('shell.assistant.clearKey')}</button>
+        <div className="row">
+          <span className="hint">{t('shell.assistant.apiKeySet')}</span>
+          <button className="btn ghost" disabled={!!busy} onClick={() => void run('clear')}>{t('shell.assistant.clearKey')}</button>
         </div>
       )}
-      <div className="row" style={{ gap: 6 }}>
-        <span className="hint" style={{ flex: 1 }}>{t('shell.assistant.settingsSource', { source: `${saved.source.baseUrl} / ${saved.source.model}` })}</span>
-        <button className="btn sm" disabled={!!busy} onClick={() => void run('save')} data-assistant-save>{t('shell.assistant.saveSettings')}</button>
-        <button className="btn sm primary" disabled={!!busy} onClick={() => void run('test')} data-assistant-test>{t('shell.assistant.test')}</button>
+      <div className="row">
+        <span className="hint">{t('shell.assistant.settingsSource', { source: `${saved.source.baseUrl} / ${saved.source.model}` })}</span>
+        <button className="btn" disabled={!!busy} onClick={() => void run('test')} data-assistant-test>{t('shell.assistant.test')}</button>
+        <button className="btn primary" disabled={!!busy} onClick={() => void run('save')} data-assistant-save>{t('shell.assistant.saveSettings')}</button>
       </div>
       {(busy === 'test' || result) && <div className="hint" role="status" style={{ color: result ? (result.ok ? 'var(--good)' : 'var(--critical)') : undefined }} data-assistant-test-result>
         {result?.text ?? t('shell.assistant.testRunning')}

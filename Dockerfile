@@ -23,9 +23,9 @@ RUN npm run build -w @aidc/web
 # server resolves the workers and the thermal module by those paths; the files contain plain ESM JavaScript, which Node 24 loads unchanged. Code splitting
 # gives the workers and the thermal module one shared @aidc/core instance (as in the tsx dev setup).
 # npm packages stay external and are installed in the runtime stage.
-RUN node_modules/.bin/esbuild apps/server/src/main.ts apps/server/src/thermal-worker.ts apps/server/src/export-worker.ts apps/server/src/analysis-worker.ts packages/thermal/src/index.ts \
+RUN node_modules/.bin/esbuild apps/server/src/main.ts apps/server/src/mcp-stdio.ts apps/server/src/thermal-worker.ts apps/server/src/export-worker.ts apps/server/src/analysis-worker.ts packages/thermal/src/index.ts \
       --bundle --splitting --platform=node --format=esm --target=node24 \
-      --external:fastify --external:@fastify/cors --external:@fastify/static --external:jszip \
+      --external:fastify --external:@fastify/cors --external:@fastify/static --external:jszip --external:@modelcontextprotocol/server --external:zod \
       --outbase=. --outdir=/out '--out-extension:.js=.ts' '--chunk-names=apps/server/src/chunks/[name]-[hash]' \
       --log-level=warning
 

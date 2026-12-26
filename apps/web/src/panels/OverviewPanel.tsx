@@ -148,7 +148,7 @@ export function OverviewPanel() {
       </Section>
 
       <Section title={t('ipmap.links.title')}>
-        <div className="row wrap" style={{ gap: 8 }}>
+        <div className="row wrap">
           <button className="btn sm primary" data-ro-allow data-open-ipmap onClick={openIpMap}>{t('ipmap.links.open')}</button>
           <span className="hint">{t('ipmap.links.hint')}</span>
         </div>

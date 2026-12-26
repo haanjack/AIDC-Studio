@@ -66,7 +66,7 @@ export function ViewportToolbar({ analysis = false, layersOpen = false, onLayers
       {!analysis && <button className="btn sm" data-viewport-split aria-pressed={false} onClick={() => s.toggleSplit()} title={`${splitLabel} (${shortcutLabel('viewport.split', bindings)})`}>⧉ {splitLabel}</button>}
       {analysis && (
         <>
-          <label className="row" style={{gap:6}}><Icon name="camera" size={14}/><Select ariaLabel={t('shell.view.camera')} value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} /></label>
+          <label className="row"><Icon name="camera" size={14}/><Select ariaLabel={t('shell.view.camera')} value={cameraPreset} options={CAMERAS.map((c) => ({ ...c, label: t(c.label) }))} onChange={(val) => s.setCamera(val)} /></label>
           <button
             disabled={s.hasPreview}
             className={`btn sm ${s.cameraMode === 'fly' ? 'active' : ''}`}

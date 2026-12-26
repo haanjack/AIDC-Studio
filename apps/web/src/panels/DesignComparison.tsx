@@ -330,11 +330,11 @@ function ComparisonStudy({ active }: { active: Project }) {
       <div className="comparison-section-head">
         <div><h2 id="comparison-layout-title">{t('comparison.layout')}</h2><span className="hint comparison-aligned">{t('comparison.aligned')}</span></div>
         <div className="row wrap comparison-layout-actions">
-          <div className="comparison-toggle comparison-narrow-tabs" role="group" aria-label={t('comparison.visibleDesign')}>
+          <div className="seg comparison-narrow-tabs" role="group" aria-label={t('comparison.visibleDesign')}>
             {(['A', 'B'] as const).map(slot => <button type="button" key={slot} aria-label={t('comparison.showDesign', { slot })}
               aria-pressed={visible === slot} onClick={() => changeDraft({ visibleSlot: slot })}>{slot}</button>)}
           </div>
-          <div className="comparison-toggle" role="group" aria-label={t('comparison.view')}>
+          <div className="seg" role="group" aria-label={t('comparison.view')}>
             {(['plan', 'volume'] as const).map(view => <button type="button" key={view} aria-pressed={mode === view}
               onClick={() => changeDraft({ mode: view })}>{t(`comparison.${view}`)}</button>)}
           </div>

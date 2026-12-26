@@ -946,7 +946,7 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
         {running ? (
           <button className="btn danger" onClick={cancelCompare}><Icon name="stop" size={14} />{t('cooling.cmp.stop')}</button>
         ) : (
-          <button className="btn workflow-primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt, rows)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
+          <button className="btn primary" disabled={!effectiveAlt} onClick={() => void runCompare(project, hall, base, effectiveAlt, rows)}><Icon name="play" size={14} />{t('cooling.cmp.run')}</button>
         )}
       </div>
       {otherHall && <p className="hint">{t('cooling.cmp.otherHall', { hall: otherHall })}</p>}
@@ -1091,7 +1091,7 @@ function CfdSection({ hall }: { hall: Hall }) {
           {running ? (
             <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
           ) : (
-            <button className="btn workflow-primary" data-cfd-run disabled={experimentsRunning || floorComparing}
+            <button className="btn primary" data-cfd-run disabled={experimentsRunning || floorComparing}
               onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
           )}
         </div>

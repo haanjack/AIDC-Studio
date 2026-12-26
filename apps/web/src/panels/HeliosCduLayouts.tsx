@@ -102,10 +102,10 @@ export function HeliosCduLayouts({hallId}:{hallId:string}){
      <option value="compact">{t('cooling.cduLayout.compact')}</option>
      <option value="partitioned">{t('cooling.cduLayout.partitioned')}</option>
     </select>
-    <button className={canApply?'btn':'btn workflow-primary'} data-ro-allow data-compare-cdu-layouts onClick={calculate} disabled={busy}>
+    <button className={canApply?'btn':'btn primary'} data-ro-allow data-compare-cdu-layouts onClick={calculate} disabled={busy}>
      {t(busy?'cooling.cduLayout.running':'cooling.cduLayout.compare')}
     </button>
-    <button className="btn workflow-primary" data-apply-cdu-layout disabled={!canApply} onClick={apply}>{t('cooling.cduLayout.apply')}</button>
+    <button className="btn primary" data-apply-cdu-layout disabled={!canApply} onClick={apply}>{t('cooling.cduLayout.apply')}</button>
    </div>
    <p className="hint">{t('cooling.cduLayout.routeHint')}</p>
    {error&&<p role="alert">{error}</p>}

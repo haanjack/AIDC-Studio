@@ -6,7 +6,7 @@
 .net-study button {cursor:pointer}
 .net-study button:disabled {cursor:default}
 .net-study h3 {margin:0;font-size:16px}
-.net-study select {width:auto;min-width:0;max-width:100%;height:34px}
+.net-study select {width:auto;max-width:100%}
 .net-bar,.net-device,.net-failures {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .net-study>.net-bar {padding:12px 0}
 .net-study>.net-bar h3 {font-size:20px;margin-right:12px}
@@ -36,7 +36,7 @@
 .net-node.in-path {border-color:var(--success-text)}
 .net-node[aria-pressed=true] {background:var(--accent-soft);border-color:var(--info-text)}
 .net-node.has-failure {border-color:var(--error-text);background:var(--error-soft)}
-button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
+button.net-node:hover {background:var(--surface-3)}
 .net-node:focus-visible {outline-offset:-4px}
 .net-paths {margin-top:12px;border-top:1px solid var(--border);padding-top:8px}
 .net-route {display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;padding:4px 0}
@@ -52,8 +52,7 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-filter {display:grid;grid-template-columns:2fr 3fr;gap:8px;margin-block:10px}
 .net-filter .search-field,.net-filter input {min-width:0}
 .net-members {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-.net-members button {display:flex;align-items:center;justify-content:space-between;gap:4px;background:var(--surface-2);border:1px solid transparent;border-radius:var(--radius-sm);min-height:34px;padding:4px 6px;text-align:left;font-size:13px}
-.net-members button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft)}
+.net-members button {justify-content:space-between;white-space:normal;text-align:left}
 .net-members button:only-child {grid-column:1/-1}
 .net-members b {font-size:12px;font-weight:550}
 .net-pages {margin-top:8px;color:var(--text-secondary)}
@@ -84,7 +83,6 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-spines button.lost {background:var(--error-soft);border-color:var(--error-text);color:var(--error-text);text-decoration:line-through}
 .net-spines button[aria-pressed=true],.net-spines button:hover {outline:2px solid var(--info-text);outline-offset:1px}
 .net-study button:focus-visible {outline:2px solid var(--info-text)}
-.net-study .net-bar .btn.active {background:var(--accent-soft);border-color:var(--accent)}
 .net-study .net-ports>div>div {padding-right:5px}
 .net-paths .net-route {font-size:clamp(12px,1cqw,15px)}
 @media (prefers-reduced-motion:no-preference) {
@@ -99,12 +97,8 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-study>.net-bar.net-layers {padding:4px 0 10px}
 .net-layers .net-summary {text-align:right}
 .net-layers b {color:var(--text-primary)}
-.net-modes,.net-rails,.net-player,.net-demand,.net-comparison {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.net-modes,.net-rails {gap:3px}
-.net-modes button,.net-rails button {font:inherit;color:var(--text-secondary);background:none;border:1px solid transparent;border-radius:var(--radius-sm);padding:6px 11px}
-.net-modes button:hover,.net-rails button:hover {background:var(--surface-2)}
-.net-modes button[aria-pressed=true],.net-rails button[aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);color:var(--text-primary)}
-.net-modes button:disabled {opacity:.5}
+.net-rails,.net-player,.net-demand,.net-comparison {display:flex;align-items:center;flex-wrap:wrap;gap:var(--control-gap)}
+.net-rails {gap:3px}
 .net-rails {border-block:1px solid var(--border);padding:6px 0;align-items:flex-start;flex-wrap:nowrap}
 .net-rail-list {flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:3px}
 .net-rails button {min-width:0}
@@ -140,7 +134,7 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
  .net-events>div[data-active=false] {transition:background-color .35s ease,color .35s ease}
  .net-fault-actions .btn[aria-pressed=false] {transition:color .35s ease,border-color .35s ease}
 }
-.net-rails button {padding:4px 10px;font-weight:600}
+.net-rails button {display:block;padding-block:4px;white-space:normal;font-weight:600}
 .net-rails button span {display:block;font-size:12px;font-weight:400;margin-top:2px}
 .net-rails button span.net-error {font-weight:600}
 .net-comparison {font-size:13px}
@@ -192,10 +186,8 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-node .net-distribution strong {font-family:var(--mono);font-size:1em}
 .net-members .net-member-count {white-space:nowrap;color:var(--text-secondary);flex-shrink:0}
 .net-attachments {display:flex;gap:6px;margin:8px 0}
-.net-attachments button {flex:1;display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:none;color:var(--text-secondary);font-size:13px}
+.net-attachments button {flex:1;justify-content:space-between;white-space:normal}
 .net-attachments b {font-family:var(--mono);color:var(--text-primary)}
-.net-attachments button:hover {background:var(--surface-2)}
-.net-attachments button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft)}
 
 /* Workload replay. Keep the comparison beside the trace, even when a fault
    belongs to a device hidden by the current rail filter. */
@@ -218,10 +210,9 @@ button.net-node:hover,.net-members button:hover {background:var(--surface-3)}
 .net-events button:first-child {min-width:112px;text-align:left}
 .net-events>div>:last-child {min-width:84px;text-align:center}
 .net-fault-actions {gap:4px;justify-content:end;max-width:48%}
-.net-fault-actions .btn {display:grid;place-items:center;padding-inline:6px}
+.net-fault-actions .btn {display:grid;place-items:center}
 .net-fault-actions .btn span {grid-area:1/1;color:inherit;font:inherit}
 .net-fault-actions .btn span[aria-hidden] {visibility:hidden}
-.net-fault-actions .btn[aria-pressed=true] {border-color:var(--error-text);color:var(--error-text)}
 .net-inject {margin-top:10px;font-size:13px;color:var(--text-secondary)}
 .net-study:has(.net-estimate) .net-rail-list button {padding-inline:3px}
 .net-study:has(.net-estimate) .net-members {max-height:112px;overflow:auto}

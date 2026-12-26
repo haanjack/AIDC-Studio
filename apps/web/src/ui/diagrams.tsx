@@ -296,7 +296,7 @@ export function TrafficBottleneckMap({ traffic, workloadName }: { traffic: Traff
       <p className="caption" style={{ margin: '0 0 4px' }}>{tr('network.traffic.pathFabricSeparation')}</p>
       <p className="caption" style={{ margin: '0 0 4px' }}>{tr(aggregateMode ? 'network.traffic.pathScopeAggregate' : rateMode ? 'network.traffic.pathScopeInference' : 'network.traffic.pathScopeTraining')}</p>
       {groups.length > 0 && (
-        <div className="row wrap" style={{ gap: 6, marginTop: 2 }} aria-label={tr('network.traffic.pathCollectives')}>
+        <div className="row wrap" style={{ marginTop: 2 }} aria-label={tr('network.traffic.pathCollectives')}>
           <span className="hint">{tr('network.traffic.pathCollectives')}:</span>
           {groups.map((group) => (
             <span key={group} className="badge" title={tr(`network.traffic.group.${group}`)}>

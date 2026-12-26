@@ -91,12 +91,16 @@ Default writable locations should follow operating-system conventions:
 | Host | `127.0.0.1` by default; use an explicit LAN bind only when sharing is intended |
 | Port | Stable configured port, default `8787`; allow an override through `PORT` |
 | Data directory | OS-specific user profile; override through `AIDC_DATA_DIR` |
-| LLM endpoint | `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY`, or Settings → AI connection. A key belongs to the full base URL it was configured for. |
+| LLM endpoint | `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY`, or Preferences → AI connection. A key belongs to the full base URL it was configured for. |
 | External model endpoint | Use HTTPS. To set an external URL in the app, enable `LLM_ALLOW_REMOTE=1` on the AIDC server. Setting an HTTPS `LLM_BASE_URL` directly also opts in to that specific address. |
 | LAN protection | Set `AIDC_SHARED_SECRET` to use AI routes from another machine. Open the app from the same origin as its API. |
 | Browser launch | Enabled by default; provide a `--no-open` option |
 
 **Test connection** generates a short reply with the draft settings. Select **Save** to make the draft active. The assistant asks for confirmation before sharing project context with a model server on another machine.
+
+The Ollama shortcut checks the local server on port `11434` or the port in a loopback `OLLAMA_HOST`. Install a model with completion support. The model list excludes embedding-only models and known cloud aliases. [Ollama API compatibility](https://docs.ollama.com/api/openai-compatibility)
+
+[Local MCP](guides/USER-MANUAL-FEATURES.md#local-mcp) runs on the desktop or a local Node.js 24 installation. Launch the client on the same computer, under the same OS account. Keep `/api/mcp` off reverse proxies. The client starts a stdio process which reads only the published fields through an authenticated loopback connection. No AIDC server key is needed in the client config. The temporary locator and any explicitly persistent copy live under `mcp` in the desktop profile or `~/.aidc-studio/mcp` for Node, keyed to the project directory. Keep this location private. Stop persistent sharing before moving the project directory or deleting the original design.
 
 ## Release targets
 

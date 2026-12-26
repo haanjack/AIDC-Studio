@@ -58,7 +58,7 @@ export function FolderBrowser({ initialPath, onPick, onClose }: { initialPath?: 
       onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (path) { onPick(path); onClose(); } }}
     >
       <h2 id="folder-browser-title">{t('project.storage.browse.title')}</h2>
-      <div className="row" style={{ alignItems: 'center', gap: 6 }}>
+      <div className="row">
         <button type="button" className="btn ghost sm" disabled={!parent || busy} title={t('project.storage.browse.up')} onClick={() => parent && load(parent)}>
           <Icon name="chevron" size={14} />
         </button>
@@ -74,7 +74,7 @@ export function FolderBrowser({ initialPath, onPick, onClose }: { initialPath?: 
             </button>
           ))}
       </div>
-      <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
         <span className="hint grow" style={{ textAlign: 'left' }}>{t('project.storage.browse.hint')}</span>
         <button type="button" className="btn sm" onClick={onClose}>{t('project.cancel')}</button>
         <button type="submit" className="btn sm primary" disabled={!path || busy} data-folder-select>{t('project.storage.browse.select')}</button>

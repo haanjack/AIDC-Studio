@@ -184,7 +184,7 @@ export function AnalysisWindow() {
             {document.fullscreenEnabled && <button className="btn sm" data-analysis-fullscreen aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{t(fullscreen ? 'shell.analysis.exitFullscreen' : 'shell.analysis.fullscreen')}</button>}
             <details ref={exportMenu} className="analysis-menu">
               <summary className="btn sm" aria-label={t('shell.analysis.more')} title={t('shell.analysis.more')}>⋯</summary>
-              <div className="analysis-menu-content">
+              <div className="analysis-menu-content action-menu">
                 <button className="btn sm" data-graphics-open onClick={() => {if(exportMenu.current)exportMenu.current.open=false;useSettings.getState().show('graphics');}}><Icon name="settings" size={13} />{t('settings.graphics')}</button>
                 {!previewProject&&<>
                 <button className="btn sm" data-analysis-png disabled={!viewerApi} onClick={exportImage}><Icon name="camera" size={14} />{t('docs.export.screenshot')}</button>

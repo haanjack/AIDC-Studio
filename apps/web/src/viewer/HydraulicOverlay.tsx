@@ -182,7 +182,7 @@ export function HydraulicLegend({result,mode}:{result:HydraulicResult;mode:Hydra
     <small>{t('hydraulics.missing')}</small>
   </>}
   {arrows&&<small>{t('replay.arrows')}</small>}
-  <div className="row" style={{gap:8,flexWrap:'wrap',marginBlock:6}}>
+  <div className="row" style={{ flexWrap:'wrap', marginBlock:6 }}>
    {arrows&&<button className="btn sm" data-flow-play onClick={()=>useHydraulics.setState({animateFlow:!animate})}>
     {t(animate?'replay.flowPause':'replay.flowPlay')}</button>}
    {focusRunId&&<button className="btn ghost sm" onClick={()=>useHydraulics.setState({focusRunId:undefined})}>{t('hydraulics.allPipes')}</button>}

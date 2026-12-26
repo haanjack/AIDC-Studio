@@ -461,7 +461,7 @@ function SaveLocationCard({ info, onClose, onShowInList, onLayoutAdd, onArchitec
   );
   return (
     <div className="card" data-save-location style={{ marginTop: 10, borderColor: 'var(--accent)', background: 'linear-gradient(0deg, var(--surface-1), var(--surface-1)), var(--accent-soft)' }}>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row">
         <Icon name="check" size={16} style={{ color: 'var(--good)' }} />
         <strong>{t('catalog.save.title')}</strong>
         <span className="badge">{layer}</span>
@@ -476,7 +476,7 @@ function SaveLocationCard({ info, onClose, onShowInList, onLayoutAdd, onArchitec
       {info.category === 'gpu-rack' && (
         <Row data="architecture" icon={<Icon name="architecture" size={15} />} title={t('catalog.save.genTitle')} sub={t('catalog.save.genSub')} action={t('catalog.save.genAction')} onClick={onArchitecture} />
       )}
-      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+      <div className="row" style={{ marginTop: 8 }}>
         <button className="btn primary" disabled={!placeable} onClick={onPlace} data-save-action="place"><Icon name="plus" size={14} />{t('catalog.save.place')}</button>
         {info.placed ? <span className="status" style={{ color: 'var(--good)' }}>{t('catalog.save.placed', { tag: info.placed.tag, hall: info.placed.hall })}</span> : <span className="hint" style={{ margin: 0 }}>{t('catalog.save.placeHint')}</span>}
       </div>
@@ -610,7 +610,7 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
 }
 
 function KV({ k, v }: { k: string; v: ReactNode }) {
-  return <div className="row" style={{ gap: 8, padding: '2px 0' }}><span className="secondary" style={{ minWidth: 130, fontSize: 12 }}>{k}</span><span className="nowrap">{v}</span></div>;
+  return <div className="row" style={{ padding: '2px 0' }}><span className="secondary" style={{ minWidth: 130, fontSize: 12 }}>{k}</span><span className="nowrap">{v}</span></div>;
 }
 
 function MfuBasisTable({ item }: { item: CatalogItem }) {
@@ -739,7 +739,7 @@ function ItemDetail({ item, used, onClone, onEdit, onDelete, onConfigure, onUnre
       }
     >
       <div className="card" data-item-detail={item.id}>
-        <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
+        <div className="row wrap" style={{ marginBottom: 6 }}>
           <h3 style={{ margin: 0 }}>{item.name}</h3>
           <span className="grow" />
           <SourceBadge source={item.source} />
@@ -818,11 +818,11 @@ function ImageUploadField({ draft, setDraft }: { draft: CatalogItem; setDraft: (
   const img = catalogImage(draft);
   return (
     <Field label={t('catalog.image.upload')} hint={t('catalog.image.uploadHint')}>
-      <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+      <div className="row" style={{ gap: 10 }}>
         {img && <img src={img.src} alt="" style={{ width: 64, height: 64, objectFit: 'contain', background: 'var(--surface-2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }} />}
         <div>
           <span className="badge">{img ? t(`catalog.image.kind.${img.kind}`) : '—'}</span>
-          <div className="row" style={{ gap: 6, marginTop: 4 }}>
+          <div className="row" style={{ marginTop: 4 }}>
             <button className="btn sm" type="button" onClick={() => ref.current?.click()}><Icon name="upload" size={13} />{t('catalog.image.choose')}</button>
             {draft.image?.kind === 'user' && <button className="btn ghost sm" type="button" onClick={() => { const { image: _i, ...rest } = draft; setDraft(rest as CatalogItem); }}>{t('catalog.image.remove')}</button>}
           </div>
@@ -912,7 +912,7 @@ function ItemEditor({ draft, setDraft, onCancel, onSave, target, takenIds }: { d
           <summary className="secondary" style={{ cursor: 'pointer', fontSize: 12 }}>{t('catalog.editor.advancedJson')}</summary>
           {jsonText != null && (
             <div>
-              <textarea rows={14} value={jsonText} onChange={(e) => setJsonText(e.target.value)} style={{ fontSize: 11 }} />
+              <textarea rows={14} value={jsonText} onChange={(e) => setJsonText(e.target.value)} spellCheck={false} />
               <div className="row" style={{ marginTop: 4 }}>
                 <button className="btn sm" onClick={() => {
                   try {
@@ -1045,11 +1045,11 @@ function CablesTab({ cables, target, draft, setDraft, project, update, saveLibra
         {draft != null ? (
           <div className="card">
             {errs.length > 0 && errs.map((e, i) => <div key={i} className="status error" style={{ display: 'flex' }}><Icon name="error" size={13} /> {e}</div>)}
-            <textarea rows={22} value={draft} onChange={(e) => setDraft(e.target.value)} style={{ fontSize: 11.5, marginTop: 6 }} />
+            <textarea rows={22} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
           </div>
         ) : sel ? (
           <div className="card">
-            <div className="row wrap" style={{ gap: 6 }}><h3 style={{ margin: 0 }}>{sel.name}</h3><span className="grow" /><SourceBadge source={sel.source} /><span className="badge">{originLabel(t, sel.origin ?? 'builtin')}</span></div>
+            <div className="row wrap"><h3 style={{ margin: 0 }}>{sel.name}</h3><span className="grow" /><SourceBadge source={sel.source} /><span className="badge">{originLabel(t, sel.origin ?? 'builtin')}</span></div>
             <div className="muted mono" style={{ fontSize: 11.5 }}>{sel.id}</div>
             <div className="grid-3" style={{ marginTop: 8 }}>
               <Stat label={t('catalog.cable.speed')} value={`${fmtInt(sel.gbps)} Gb/s`} delta={`${kindLabel(sel.kind)} · ${sel.medium ?? '—'}`} />
@@ -1145,7 +1145,7 @@ export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,
 
             <div className="secondary" style={{ fontSize: 12, fontWeight: 600, marginTop: 8 }}>{t('catalog.composer.switches')}</div>
             {switchRows.map((r, i) => (
-              <div key={i} className="row" style={{ gap: 6, marginTop: 4 }}>
+              <div key={i} className="row" style={{ marginTop: 4 }}>
                 <div className="grow"><Select value={r.id} options={switchItems.map((s) => ({ value: s.id, label: `${s.name} (${s.switch?.rackUnits ?? 1}U · ${s.power?.nameplateKW ?? 0} kW)` }))} onChange={(v) => setSwitchRows(switchRows.map((x, j) => (j === i ? { ...x, id: v } : x)))} /></div>
                 <input type="number" min={1} step={1} value={r.count} style={{ width: 60 }} aria-label={t('catalog.composer.count')} onChange={(e) => setSwitchRows(switchRows.map((x, j) => (j === i ? { ...x, count: Math.max(1, Number(e.target.value) || 1) } : x)))} />
                 <button className="btn ghost sm" onClick={() => setSwitchRows(switchRows.filter((_, j) => j !== i))} title={t('catalog.composer.remove')}><Icon name="trash" size={13} /></button>
@@ -1212,7 +1212,7 @@ export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,
         {item && (
           <Section title={t('catalog.composer.preview')}>
             <div className="card">
-              <div className="row wrap" style={{ gap: 6 }}><h3 style={{ margin: 0 }}>{item.name}</h3><span className="grow" /><SourceBadge source={item.source} /><span className="badge">{catLabel(t, item.category)}</span></div>
+              <div className="row wrap"><h3 style={{ margin: 0 }}>{item.name}</h3><span className="grow" /><SourceBadge source={item.source} /><span className="badge">{catLabel(t, item.category)}</span></div>
               <div className="muted mono" style={{ fontSize: 11.5 }}>{item.id}</div>
               <div className="grid-3" style={{ marginTop: 8 }}>
                 <Stat label={t('catalog.stat.power')} value={`${item.power!.nameplateKW.toFixed(1)} kW`} delta={t('catalog.stat.powerDelta', { typical: item.power!.typicalKW.toFixed(1), peak: item.power!.peakKW.toFixed(1) })} />

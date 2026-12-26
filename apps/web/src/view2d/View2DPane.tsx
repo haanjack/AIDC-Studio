@@ -884,7 +884,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
     empty = (
       <>
         <div>{t('view2d.empty.section')}</div>
-        <div className="row" style={{ gap: 6, justifyContent: 'center', marginTop: 8 }}>
+        <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
           <button className="btn sm" onClick={() => v.set({ mode: 'plan', tool: 'cut' })}>{t('view2d.empty.drawCut')}</button>
           {rows.length > 0 && (
             <button className="btn sm" data-v2d-auto-section onClick={() => {
@@ -945,7 +945,7 @@ export function View2DPane({ showToolbar }: { showToolbar: boolean }) {
         </div>
       )}
       {menu && (
-        <div className="v2d-menu glass" style={{ left: menu.x, top: menu.y }} role="menu" data-v2d-quick>
+        <div className="v2d-menu glass action-menu" style={{ left: menu.x, top: menu.y }} role="menu" data-v2d-quick>
           {menu.items.map((it, i) => (
             <button key={i} className="btn ghost sm" role="menuitem" onClick={() => { setMenu(null); it.run(); }}>{it.label}</button>
           ))}

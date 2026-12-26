@@ -7,11 +7,8 @@ dialog.quick-find {
 .quick-find-input, .quick-find [cmdk-item] { display: flex; align-items: center; gap: 12px; }
 .quick-find-input { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .quick-find-input input[cmdk-input] {
-  flex: 1; min-width: 0; color: inherit; background: transparent; border: 0;
-  font: inherit; box-shadow: none; outline: 0; padding: 6px 0;
+  flex: 1;
 }
-.quick-find-input input::placeholder { color: var(--text-muted); }
-.quick-find-input:focus-within { border-color: var(--accent); }
 .quick-find [cmdk-list] { max-height: 57vh; padding: 4px 8px 8px; overflow: auto; overscroll-behavior: contain; }
 .quick-find [cmdk-group-heading], .quick-find footer { font-size: 13px; color: var(--text-muted); }
 .quick-find [cmdk-group-heading] { font-weight: 600; padding: 14px 10px 6px; }

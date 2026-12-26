@@ -306,7 +306,7 @@ export function DocsPanel() {
             </div>
           </div>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.design.desc')} {t('docs.languageHint')}</p>
-          <div className="row wrap" style={{ gap: 6 }}>
+          <div className="row wrap">
             <button className="btn sm primary" data-ro-allow disabled={!html} onClick={() => downloadText(html, designFile, 'text/html;charset=utf-8')}><Icon name="docs" size={13} />{t('docs.design.download')}</button>
             <button className="btn sm" data-ro-allow disabled={!html} onClick={printDoc}><Icon name="download" size={13} />{t('docs.design.print')}</button>
             <button className="btn sm" data-ro-allow disabled={!html} onClick={openTab} data-docs-new-tab><Icon name="docs" size={13} />{t('docs.design.newTab')}</button>
@@ -325,7 +325,7 @@ export function DocsPanel() {
           {filteredDeliverables.map(d => (
             <div key={d.key} className="row wrap docs-export-row">
               <div className="grow">{d.term ? <Term id={d.term}>{d.label}</Term> : d.label}</div>
-              <div className="row wrap" style={{ gap: 4 }}>
+              <div className="row wrap">
                 {d.files.map(({ path, format }) => (
                   <button key={path} className="btn sm" disabled={disabled} data-deploy-file={path} title={deployFileName(path)}
                     aria-label={`${d.label} · ${format}`} onClick={() => void downloadDeployFile(path)}>
@@ -346,7 +346,7 @@ export function DocsPanel() {
         <div className="card" data-docs-nos data-ro-allow hidden={!showNos}>
           <h3>{t('docs.nos.title')}</h3>
           <p className="hint" style={{ marginTop: 0 }}>{t('docs.nos.desc')}</p>
-          <div className="row" style={{ gap: 6 }}>
+          <div className="row">
             <span className="hint">{t('docs.nos.target')}</span>
             <div className="grow"><Select value={nosTarget} options={NOS_TARGETS.map((x) => ({ value: x, label: NOS_TARGET_LABEL[x] }))} onChange={(v) => setNosTarget(v)} /></div>
             <button className="btn sm primary" disabled={disabled || cableRunExport} onClick={() => void downloadNos()}><Icon name="download" size={13} />{busy === 'nos' ? t('docs.deploy.building') : t('docs.nos.zip')}</button>

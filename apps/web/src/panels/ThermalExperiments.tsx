@@ -10,7 +10,7 @@ export function ThermalExperiments() {
   return <Section title={t('experiments.title')}>
     <div className="card" data-thermal-experiments>
       <p>{t('experiments.intro')}</p>
-      <div className="row wrap" style={{ gap: 8 }} data-ro-allow>
+      <div className="row wrap" data-ro-allow>
         <button className="btn primary" data-experiments-run disabled={!!session?.running || thermal.status === 'running'} onClick={experiments.start}>{t('experiments.run')}</button>
         {session?.running && <button className="btn danger" data-experiments-cancel onClick={experiments.cancel}>{t('experiments.cancel')}</button>}
         {session && <button className="btn" data-experiments-export disabled={session.running} onClick={() => downloadBlob(new Blob([JSON.stringify(experimentBundle(session))], { type: 'application/json' }), `thermal-experiments-${session.id}.json`)}>{t('experiments.export')}</button>}

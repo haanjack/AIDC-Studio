@@ -102,7 +102,7 @@ function InferenceParallelFields({ title, value, onChange, memory, contextLimit,
       </div>
       {memory && (
         <div style={{ marginBottom: 8 }}>
-          <div className="row wrap" style={{ gap: 6 }}>
+          <div className="row wrap">
             <StatusLabel severity={memory.fits ? 'good' : 'error'}>{t(memory.fits ? 'workload.memory.fits' : 'workload.memory.oom')}</StatusLabel>
             <span className="hint">{t('workload.memory.breakdown', {
               weights: fmtMemoryGB(memory.weightGBPerGpu), kv: fmtMemoryGB(memory.kvGBPerGpu), used: fmtMemoryGB(memory.totalGBPerGpu),
@@ -112,7 +112,7 @@ function InferenceParallelFields({ title, value, onChange, memory, contextLimit,
           <p className="caption" style={{ margin: '4px 0 0' }}>{t('workload.memory.basis', { wp: memory.weightPrecision.toUpperCase(), kvp: memory.kvPrecision.toUpperCase(), tokens: fmtInt(memory.tokenResidency), limit: fmtInt(contextLimit) })}</p>
           {memory.kvPrecision === 'fp4' && <p className="caption" style={{ margin: '3px 0 0' }}>{t('workload.memory.fp4Kv')}</p>}
           {memory.minimumTp ? (
-            <div className="row wrap" style={{ gap: 6, marginTop: 5 }}>
+            <div className="row wrap" style={{ marginTop: 5 }}>
               <span className={`pill ${memory.crossesScaleUp ? 'warn' : 'good'}`}><span className="dot" />{t('workload.memory.minimumTp', { tp: memory.minimumTp })}</span>
               {memory.topology.tp !== memory.minimumTp && <button className="btn sm" onClick={() => onChange({ ...value, tp: memory.minimumTp! })}>{t('workload.memory.apply')}</button>}
               {memory.crossesScaleUp && <span className="hint">{t('workload.memory.scaleOutWarning')}</span>}
@@ -281,7 +281,7 @@ function InferenceWorkloadParetoCard({ report, t, onApply }: {
   });
   return (
     <div id="workload-pareto-result" className="card" style={{ background: 'var(--surface-2)', marginTop: 12, scrollMarginTop: 72 }}>
-      <div className="row wrap" style={{ gap: 8 }}>
+      <div className="row wrap">
         <h4 style={{ margin: 0 }}>{t('workload.pareto.title')}</h4>
         <span className="badge src-estimate">{t('workload.pareto.analytical')}</span>
         <span className="badge">{report.accelerator} · {t('workload.pareto.gpus', { n: report.allocatedGpus })}</span>
@@ -370,7 +370,7 @@ function TrainingMemoryCard({ m, infeasible, t, onPatch }: { m: TrainingMemoryEs
   const staticGB = m.weightsGBPerGpu + m.gradientsGBPerGpu + m.optimizerGBPerGpu;
   return (
     <div style={{ margin: '8px 0' }}>
-      <div className="row wrap" style={{ gap: 6 }}>
+      <div className="row wrap">
         <StatusLabel severity={m.fits ? 'good' : infeasible ? 'error' : 'warning'}>{t(m.fits ? 'workload.memory.train.fits' : infeasible ? 'workload.memory.train.infeasible' : 'workload.memory.train.oom')}</StatusLabel>
         <span className="hint">{t('workload.memory.train.breakdown', {
           static: fmtMemoryGB(staticGB), act: fmtMemoryGB(m.activationsGBPerGpu + m.logitsGBPerGpu), transient: fmtMemoryGB(m.transientGBPerGpu), used: fmtMemoryGB(m.totalGBPerGpu),
@@ -379,7 +379,7 @@ function TrainingMemoryCard({ m, infeasible, t, onPatch }: { m: TrainingMemoryEs
       </div>
       <p className="caption" style={{ margin: '4px 0 0' }}>{t('workload.memory.train.basis', { dp: m.topology.dp, z: m.zeroStage, recompute: t(`workload.memory.train.recompute.${m.recompute}`), inflight: m.inflightMicroBatches.toFixed(1), floor: fmtMemoryGB(m.floorGBPerGpu), conf: t(`workload.memory.train.confidence.${m.confidence}`) })}</p>
       {!m.fits && m.proposals.length > 0 && (
-        <div className="row wrap" style={{ gap: 6, marginTop: 5 }}>
+        <div className="row wrap" style={{ marginTop: 5 }}>
           <span className="hint">{t('workload.memory.train.proposals')}</span>
           {m.proposals.map((p) => (
             <button key={p.change} className="btn sm" style={p.fits ? undefined : { opacity: 0.6 }} title={p.noteEn} onClick={() => onPatch(p.patch)}>
@@ -398,7 +398,7 @@ function TrainingTopologyCard({ report, t, onApply }: { report: TrainingTopology
   const topo = (c: TrainingTopologyCandidate) => `TP${c.tp}/CP${c.cp}/PP${c.pp}/EP${c.ep}/DP${c.dp}`;
   return (
     <div id="workload-train-topology" className="card" style={{ background: 'var(--surface-2)', marginTop: 12, scrollMarginTop: 72 }}>
-      <div className="row wrap" style={{ gap: 8 }}>
+      <div className="row wrap">
         <h4 style={{ margin: 0 }}>{t('workload.trainSweep.title')}</h4>
         <span className="badge src-estimate">{t('workload.trainSweep.badge')}</span>
         <span className="badge">{report.accelerator} · {t('workload.pareto.gpus', { n: report.allocatedGpus })}</span>
@@ -786,7 +786,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
               const a = analysisPending ? undefined : analysis?.workloads.find((x) => x.workloadId === w.id);
               const stale = !!w.calibration && !!a && (w.kind === 'llm-inference' || isTrainingKind(w.kind)) && Number(a.details?.calibrationApplied ?? 0) === 0;
               return (
-                <span className="row" style={{ gap: 4 }}>
+                <span className="row">
                   {w.presetId && <span className="badge" title={findModelPreset(w.presetId)?.sourceUrl}>{t('workload.badge.preset')}{presetModifiedFields(w).length ? '*' : ''}</span>}
                   {w.calibration ? <span className={`badge ${stale ? 'src-estimate' : 'src-public-spec'}`} title={stale ? t('workload.res.staleCalibration') : w.calibration.source}>{t(stale ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')}</span> : isTrainingKind(w.kind) || w.kind === 'llm-inference' ? <span className="badge src-estimate" title={t('workload.badge.uncalibratedTitle')}>{t('workload.badge.uncalibrated')}</span> : null}
                 </span>
@@ -820,7 +820,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           <div title={t('workload.share.title')} className={`meter ${shares.state === 'over' ? 'bad' : ''}`}>
             <div style={{ width: `${Math.min(100, Math.max(0, shares.total * 100))}%`, background: shares.state === 'over' ? undefined : shares.state === 'ok' ? 'var(--good)' : 'var(--accent)' }} />
           </div>
-          <div className="row wrap" style={{ marginTop: 6, gap: 6 }}>
+          <div className="row wrap" style={{ marginTop: 6 }}>
             {shares.state === 'ok' && <span className="pill good"><span className="dot" />{t('workload.share.ok')}</span>}
             {shares.state === 'unallocated' && <span className="pill warn"><span className="dot" />{t('workload.share.unallocated', { idle: fmtPct(shares.idle, 1), gpus: fmtInt(Math.floor(shares.idle * clusterGpus)) })}</span>}
             {shares.state === 'over' && <span className="pill bad"><span className="dot" />{t('workload.share.over', { total: fmtPct(shares.total, 1) })}</span>}
@@ -858,7 +858,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
       {mode==='configuration' && section==='parameters' && wl && <section className="workspace-summary workload-summary" data-workload-summary>
         <div className="row wrap workspace-summary-heading">
           <h3>{wl.name}</h3>
-          <button className="btn workflow-primary sm" data-ro-allow onClick={() => openSimulation('workload')}>{t('workflow.overview.simulate')}</button>
+          <button className="btn primary sm" data-ro-allow onClick={() => openSimulation('workload')}>{t('workflow.overview.simulate')}</button>
         </div>
         <div className="grid-3">
           <Stat label={t('workload.hardware.cluster')} value={clusterGpus ? t('workload.hardware.gpus', { n: fmtInt(clusterGpus) }) : '—'} />
@@ -902,7 +902,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
       {/* ── C. grouped parameters ── */}
       {wl ? (
         <div id="workload-parameters" className="card wl-form workload-parameters" style={{ gridColumn: '1 / -1' }}>
-          <h3 className="row" style={{ gap: 8 }}>
+          <h3 className="row">
             {t('workload.params.title')}
             {wl.calibration && <span className={`badge ${wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`} title={wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? t('workload.res.staleCalibration') : wl.calibration.source}>{t(wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')} · {wl.calibration.benchmarkId ?? t('workload.cal.userShort')}</span>}
           </h3>
@@ -947,7 +947,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                 ]} />}
               <NumberField label={t('workload.f.share')} step={0.05} min={0} max={1} value={wl.gpuShare} onChange={(v) => setW((w) => { w.gpuShare = v; })} hint={<Affects tags={['compute', 'power']} text={t('workload.h.share', { gpus: fmtInt(Math.floor(effectiveShare(peerJobs(wl), wl) * clusterGpus)) })} t={t} />} />
               <Field label={t('workload.f.shareWant')} hint={<Affects tags={[]} text={t('workload.h.shareWant')} t={t} />}>
-                <div className="row" style={{ gap: 6 }}>
+                <div className="row">
                   <div className="with-unit"><input type="number" style={{ width: 72 }} step={0.05} min={0} max={1} value={shareWant} onChange={(e) => setShareWant(Math.min(1, Math.max(0, Number(e.target.value) || 0)))} /></div>
                   <button className="btn sm" onClick={take}>{t('workload.share.take')}</button>
                 </div>
@@ -979,7 +979,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                 {preset.contextLen < wl.model.seqLen && <div>{t('workload.preset.seqOverContext', { ctx: fmtInt(preset.contextLen) })}</div>}
               </div>
             )}
-            <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
+            <div className="row wrap" style={{ marginTop: 8 }}>
               <button className="btn sm" data-workload-edit-model onClick={editStructure}>{t('workload.model.edit')}</button>
               {!preset && <span className="hint">{t('workload.model.customHelp')}</span>}
             </div>
@@ -1052,7 +1052,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
                   </details>
                 </div>
                 <div className="card" style={{ background: 'var(--surface-2)', marginTop: 8 }}>
-                  <div className="row wrap" style={{ gap: 8 }}>
+                  <div className="row wrap">
                     <StatusLabel severity={inf.inputTokens + inf.outputTokens <= wl.model.seqLen ? 'good' : 'warning'}>
                       {t(inf.inputTokens + inf.outputTokens <= wl.model.seqLen ? 'workload.context.within' : 'workload.context.over')}
                     </StatusLabel>
@@ -1608,7 +1608,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
 
   return (
     <div id="inferencex-calibration" className="workload-calibration wl-form">
-      <h3 className="row wrap" style={{ gap: 8 }}>
+      <h3 className="row wrap">
         {t('workload.cal.title')}
         {wl.calibration ? <span className={`badge ${wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'src-estimate' : 'src-public-spec'}`}>{t(wa && Number(wa.details?.calibrationApplied ?? 0) === 0 ? 'workload.badge.staleCalibration' : 'workload.badge.calibrated')}</span> : <span className="badge src-estimate">{t('workload.badge.uncalibrated')}</span>}
       </h3>
@@ -1617,7 +1617,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
 
       {wl.calibration && (
         <div className="workload-calibration-current">
-          <div className="row wrap" style={{ gap: 8 }}>
+          <div className="row wrap">
             <strong>{t('workload.cal.current')}</strong>
             {wl.calibration.mode === 'training' && wl.calibration.tflopsPerGpu != null && <span>{t('workload.cal.currentTraining', { tflops: fmtInt(wl.calibration.tflopsPerGpu / 1e12), mfu: fmtPct(wl.training?.mfuAssumed, 1) })}</span>}
             {wl.calibration.mode === 'inference' && wl.calibration.tokensPerSecPerGpu != null && <span>{t('workload.cal.currentInference', { tok: fmtInt(wl.calibration.tokensPerSecPerGpu), intv: wl.calibration.interactivityTokPerSecPerUser ?? '–' })}</span>}
@@ -1714,7 +1714,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
       </div>
       {!training && predictionReport && (
         <div className="card" style={{ background: 'var(--surface-2)', marginTop: 12 }}>
-          <div className="row wrap" style={{ gap: 8 }}>
+          <div className="row wrap">
             <h3 style={{ margin: 0 }}>{t('workload.pred.title')}</h3>
             <span className="badge src-estimate">{t('workload.pred.derived')}</span>
           </div>
@@ -1745,7 +1745,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
           />
           {performanceCurves && (
             <div id="inferencex-performance" className="card" style={{ background: 'var(--surface-1)', marginTop: 12, scrollMarginTop: 72 }}>
-              <div className="row wrap" style={{ gap: 8 }}>
+              <div className="row wrap">
                 <h4 style={{ margin: 0 }}>{t('workload.curve.title')}</h4>
                 <span className="badge src-public-spec">{t('workload.curve.measured')}</span>
                 <span className="grow" />
@@ -1770,7 +1770,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
                 conc: performanceCurves.sweepAxes.concurrency.length, spec: performanceCurves.sweepAxes.specMethods.join('/'),
               })}</p>
               {performanceCurves.targetAccelerators ? <p className="caption">{t('workload.curve.clusterProjection', { gpus: fmtInt(performanceCurves.targetAccelerators) })}</p> : null}
-              <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
+              <div className="row wrap" style={{ marginBottom: 8 }}>
                 {performanceCurves.curves.map((curve) => (
                   <span key={curve.servingMode} className="badge">
                     {t(`workload.pred.mode.${curve.servingMode}`)} · ISL {fmtInt(curve.isl)} / OSL {fmtInt(curve.osl)} · {curve.exactTargetShape ? t('workload.curve.exact') : t('workload.curve.nearest')}
@@ -1867,7 +1867,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
       )}
       {!training && wl.inference && (
         <div className="card" style={{ background: 'var(--surface-2)', marginTop: 12 }}>
-          <div className="row wrap" style={{ gap: 8 }}>
+          <div className="row wrap">
             <h3 style={{ margin: 0 }}>{t('workload.cache.title')}</h3>
             {wl.inference.prefixCacheTrace && <span className="badge src-public-spec">{t('workload.cache.appliedBadge')}</span>}
             <span className="grow" />
@@ -1882,7 +1882,7 @@ function CalibrationCard({ wl, wa, gpuRack, setW, t, locale, notify, showResults
               })}
             </p>
           )}
-          <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
+          <div className="row wrap" style={{ marginBottom: 8 }}>
             <button className="btn sm" data-ro-allow disabled={!inferenceXModel || cacheLoading} onClick={loadInferenceXCache}><Icon name="refresh" size={13} />{cacheLoading ? t('workload.cache.loading') : t('workload.cache.load')}</button>
             <span className="hint">{inferenceXModel ? t('workload.cache.hint', { model: inferenceXModel }) : t('workload.cal.inferenceXUnsupported')}</span>
           </div>

@@ -37,6 +37,7 @@ import { isProjectLike, isValidId, ProjectStore, summarize } from './storage.ts'
 import { closeAllThermalJobs, encodeThermalResult, runThermalJob, ThermalNotReadyError } from './thermal.ts';
 // v2 2차 (T8): route modules — bodies live in their own files; app.ts only registers them
 import { registerLlmAccess, registerLlmRoutes } from './llm.ts';
+import { registerMcp } from './mcp.ts';
 import { endpointLocality, isLoopbackHost } from './llmSettings.ts';
 import { registerSettingsRoutes } from './settings.ts';
 import { acquireMutex, parseIfMatch, registerVersionRoutes } from './versions.ts';
@@ -47,6 +48,8 @@ import { PROJECT_ROUTE_PARAM_LENGTH, registerProjectRoutes } from './projects.ts
 import { createLatestReleaseLookup } from './releaseInfo.ts';
 
 export interface ServerOptions {
+  /** Optional private user directory for the MCP locator (isolated integration tests). */
+  mcpPrivateDir?: string;
   dataDir?: string;
   /** stored data-dir override file (settings.ts tests inject a temp path) */
   dataDirOverrideFile?: string;
@@ -432,6 +435,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await registerLlmRoutes(app, routeCtx);
   await registerVersionRoutes(app, routeCtx);
   await registerLockRoutes(app, routeCtx);
+  registerMcp(app, cfg.dataDir, opts.mcpPrivateDir);
   let importingBaseline: ReturnType<typeof importInferenceXBaseline> | undefined;
   app.post('/api/inferencex/baseline/refresh', async (_req, reply) => {
     importingBaseline ??= importInferenceXBaseline(cfg.dataDir).finally(() => { importingBaseline = undefined; });

@@ -2,10 +2,9 @@ body { overflow:auto; }
 .cooling-study { margin:auto; max-width:1360px; padding:26px clamp(14px,3vw,44px) 44px; }
 .cooling-study h1 { font-size:clamp(24px,3vw,34px); margin:0 0 8px; }
 .cooling-study header p { margin:0 0 22px; color:var(--text-muted); }
-.study-toolbar,.study-legend,.study-choices { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-.study-toolbar { margin-bottom:10px; }
-.study-toolbar button,.study-toolbar select { background:var(--surface-2); color:var(--text-primary); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:8px 12px; cursor:pointer; }
-.study-toolbar [aria-pressed=true] { color:var(--text-primary); background:var(--accent-soft); border-color:var(--accent-border); }
+.cooling-study section > .row { margin-bottom:10px; }
+.cooling-study label { white-space:nowrap; }
+.study-legend { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
 .study-viewport { height:clamp(360px,61vh,730px); border:1px solid var(--border-strong); border-radius:var(--radius); overflow:hidden; }
 .study-legend { margin:12px 0 24px; color:var(--text-secondary); }
 .study-legend span { display:flex; align-items:center; gap:6px; }

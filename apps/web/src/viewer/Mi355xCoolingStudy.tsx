@@ -152,16 +152,16 @@ function CoolingStudyPage() {
       if(document.referrer && new URL(document.referrer).origin===location.origin){event.preventDefault();history.back();}
     }}>← AIDC Studio</a>}<h1>{t('title')}</h1><p>{t('intro',{flow:chosen.requiredLpm})}</p></header>
     <section aria-label={t('scene')}>
-      <div className="study-toolbar">
-        <div className="study-choices" role="group" aria-label={t('configuration')}>
+      <div className="row wrap">
+        <div className="seg" role="group" aria-label={t('configuration')}>
           <button type="button" aria-pressed={mode==='row'} onClick={()=>setMode('row')}>{t('rowMode')}</button>
           <button type="button" aria-pressed={mode==='rack'} onClick={()=>setMode('rack')}>{t('rackMode')}</button>
         </div>
-        <label>{t('piping')} <select value={circuit} onChange={e=>setCircuit(e.target.value as Circuit)}>
+        <label className="row">{t('piping')} <select value={circuit} onChange={e=>setCircuit(e.target.value as Circuit)}>
           <option value="both">{t('all')}</option><option value="FWS">{t('fws')}</option><option value="TCS">{t('tcs')}</option>
         </select></label>
-        <button type="button" onClick={()=>setCamera(camera==='hall'?'rack':'hall')}>{camera==='hall'?t('rear'):t('hall')}</button>
-        <label><input type="checkbox" checked={outage} onChange={e=>setOutage(e.target.checked)}/> {t('stop')}</label>
+        <button type="button" className="btn" onClick={()=>setCamera(camera==='hall'?'rack':'hall')}>{camera==='hall'?t('rear'):t('hall')}</button>
+        <label className="row"><input type="checkbox" checked={outage} onChange={e=>setOutage(e.target.checked)}/> {t('stop')}</label>
       </div>
       <div className="study-viewport"><CoolingScene study={chosen} camera={camera} circuit={circuit} outage={outage}/></div>
       {camera==='rack' && mode==='rack' && <p className="study-camera-note">{t('rearNote')}</p>}

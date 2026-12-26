@@ -731,12 +731,12 @@ export function LayoutPanel() {
             }}><Icon name="plus" size={13} />{t('layout.add.title')}</button>
           </div>
           {sizingSuggestion && (
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }} data-sizing-suggestion>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap' }} data-sizing-suggestion>
               <span className="pill good" title={t('layout.suggestion.tooltip')}>
                 <span className="dot" />
                 {t('layout.suggestion.pill', { workload: sizingSuggestion.workloadName, gpus: fmtInt(sizingSuggestion.gpus), pods: sizingSuggestion.pods, racks: sizingSuggestion.racksPerPod, rack: findCatalogItem(sizingSuggestion.gpuRackCatalogId)?.name ?? sizingSuggestion.gpuRackCatalogId, mw: fmt1(sizingSuggestion.itMW), area: fmtInt(sizingSuggestion.areaM2) })}
               </span>
-              <span className="row" style={{ gap: 4 }}>
+              <span className="row">
                 <button className="btn ghost sm" onClick={() => applySuggestion(sizingSuggestion)}>{t('layout.suggestion.refill')}</button>
                 <button className="btn ghost sm" onClick={() => setSizingSuggestion(null)}>{t('layout.suggestion.clear')}</button>
               </span>
@@ -955,12 +955,12 @@ export function LayoutPanel() {
               <div className="section-actions" style={{ marginTop: 8 }}>
                 <span className="hint section-action-context">{t('layout.btn.generateHint', { hall: hall.name, sizing: t(`layout.hallSizing.${form.hallSizing === 'right-size' ? 'rightSize' : form.hallSizing}`) })}</span>
                 {gen ? (
-                  <span className="row" style={{ gap: 6, alignItems: 'center' }} data-generate-running>
-                    <button className="btn workflow-primary" disabled><Icon name="refresh" size={14} /><GenElapsedLabel startedAt={gen.startedAt} hallName={hall.name} t={t} /></button>
+                  <span className="row" data-generate-running>
+                    <button className="btn primary" disabled><Icon name="refresh" size={14} /><GenElapsedLabel startedAt={gen.startedAt} hallName={hall.name} t={t} /></button>
                     <button className="btn sm" onClick={cancelGenerate} data-generate-cancel>{t('layout.gen.cancel')}</button>
                   </span>
                 ) : (
-                  <button className="btn workflow-primary" onClick={()=>generate()} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
+                  <button className="btn primary" onClick={()=>generate()} data-generate-layout><Icon name="refresh" size={14} />{t('layout.review.calculate')}</button>
                 )}
               </div>
               {genReport && genReport.hallId === hall.id && <GenerationReportCard report={genReport.report} hallId={hall.id} genIssues={genReport.issues} />}
@@ -973,7 +973,7 @@ export function LayoutPanel() {
               <div className="section-actions" style={{ marginTop: 8, gap: 10 }}>
                 <div style={{ width: 220 }}><SelectField label={t('layout.fit.objective')} value={form.objective} options={OBJECTIVES.map((o) => ({ value: o, label: t(`layout.objective.${o}`) }))} onChange={(v) => setForm({ ...form, objective: v })} /></div>
                 <span className="hint section-action-context">{t('layout.fit.hint', { w: fmt1(hall.width), d: fmt1(hall.depth), k: hall.keepouts.length, it: fmtPower(hall.itPowerBudgetKW), liq: fmtPower(hall.liquidCoolingBudgetKW), air: fmtPower(hall.airCoolingBudgetKW) })}</span>
-                <button className="btn workflow-primary" disabled={fit.status === 'running'} onClick={runFit}><Icon name="refresh" size={14} />{fit.status === 'running' ? t('layout.fit.running', { done: fit.done, total: fit.total || '?' }) : t('layout.fit.run')}</button>
+                <button className="btn primary" disabled={fit.status === 'running'} onClick={runFit}><Icon name="refresh" size={14} />{fit.status === 'running' ? t('layout.fit.running', { done: fit.done, total: fit.total || '?' }) : t('layout.fit.run')}</button>
               </div>
               {fit.status === 'error' && <p className="hint" style={{ color: 'var(--error-text)' }}>{t('layout.fit.error', { msg: fit.error ?? '' })}</p>}
               {fit.status === 'done' && fit.candidates.length === 0 && <p className="hint">{t('layout.fit.none')}</p>}
@@ -993,7 +993,7 @@ export function LayoutPanel() {
                       { key: 'lost', header: t('layout.fit.col.lost'), num: true, render: (c) => String(c.lostPositions) },
                       { key: 'lim', header: t('layout.fit.col.lim'), render: (c) => t(`layout.limit.${c.limitedBy}`) },
                       { key: 'err', header: t('layout.fit.col.err'), num: true, render: (c) => (c.errors ? <span style={{ color: 'var(--error-text)' }}>{c.errors}</span> : '0') },
-                      { key: 'act', header: '', render: (c) => <span className="row" style={{ gap: 4 }}><button className={`btn sm ${previewProject && previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
+                      { key: 'act', header: '', render: (c) => <span className="row"><button className={`btn sm ${previewProject && previewId === c.id ? 'active' : ''}`} onClick={() => preview(c)}><Icon name="camera" size={12} />{t('layout.fit.preview')}</button><button className="btn sm" onClick={() => applyFit(c)}>{t('layout.review.fitReview')}</button></span> },
                     ]}
                     rows={fit.candidates}
                     rowKey={(c) => c.id}

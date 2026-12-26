@@ -13,11 +13,13 @@ import { AssistantSettings } from './AssistantDrawer.tsx';
 import { useReadOnly } from './Collab.tsx';
 import { Icon } from './icons.tsx';
 import { AboutContent } from './AboutDialog.tsx';
+import { checkSharing, useMcp } from '../app/mcp.ts';
+import { McpSettings } from './McpSettings.tsx';
 import { GraphicsSettings } from './GraphicsSettings.tsx';
 import { CableColorSettings } from './CableColorSettings.tsx';
 import { useProjectDialog } from './ProjectMenu.tsx';
 
-const TABS: SettingsTab[] = ['general', 'graphics', 'keyboard', 'ai', 'project', 'colors', 'about'];
+const TABS: SettingsTab[] = ['general', 'graphics', 'keyboard', 'ai', 'mcp', 'project', 'colors', 'about'];
 const SCOPES: ShortcutScope[] = ['global', 'home', 'viewport', 'view2d', 'view3d', 'drawings'];
 
 export function SettingsButton() {
@@ -25,11 +27,26 @@ export function SettingsButton() {
   const open = useSettings((s) => s.open);
   const overrides = useShortcuts((s) => s.overrides);
   const shortcut = shortcutLabel('settings', overrides);
+  const share = useMcp(s => s.config?.share);
+  const online = useApp(s => s.serverOnline);
+  const expiresAt = share?.expiresAt;
+  useEffect(() => {
+    if (!online || !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
+    void checkSharing();
+    window.addEventListener('focus', checkSharing);
+    return () => window.removeEventListener('focus', checkSharing);
+  }, [online]);
+  useEffect(() => {
+    if (!expiresAt || !online) return;
+    const timer = setTimeout(checkSharing, Math.max(0, expiresAt - Date.now()) + 250);
+    return () => clearTimeout(timer);
+  }, [expiresAt, online]);
   return <button type="button" className={`btn preferences-button${open ? ' active' : ''}`} data-settings-button aria-haspopup="dialog"
-    aria-label={t('settings.title')} title={`${t('settings.title')} (${shortcut})`}
+    aria-label={share ? t('settings.title') + ' · ' + t('mcp.indicator') : t('settings.title')} title={`${t('settings.title')} (${shortcut})`}
     onClick={() => useSettings.getState().show()}>
     <Icon name="settings" size={19} strokeWidth={2} /><span>{t('settings.title')}</span>
-    {overrides.settings?.length !== 0 && <kbd>{shortcut}</kbd>}
+    {share ? <span className="mcp-indicator" title={share.project + ' · ' + share.hall} data-mcp-indicator>{t('mcp.indicator')}</span>
+      : overrides.settings?.length !== 0 && <kbd>{shortcut}</kbd>}
   </button>;
 }
 
@@ -166,7 +183,7 @@ function SettingsBody() {
     <div ref={root} className="modal settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-settings-dialog data-keyscope="settings">
       <div className="settings-head">
         <h2 id="settings-title">{t(tab === 'project' || tab === 'colors' ? 'settings.projectTitle' : 'settings.title')}</h2>
-        <button className="btn ghost sm" onClick={close} aria-label={t('settings.close')} data-settings-close>✕</button>
+        <button className="btn ghost" onClick={close} aria-label={t('settings.close')} data-settings-close>✕</button>
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('settings.sections')}>
@@ -276,11 +293,12 @@ function SettingsBody() {
           {tab === 'graphics' && <GraphicsSettings />}
           {tab === 'colors' && <CableColorSettings />}
           {tab === 'ai' && <AssistantSettings />}
+          {tab === 'mcp' && <McpSettings />}
           {tab === 'about' && <AboutContent />}
           {tab !== 'keyboard' && message && <p role="status" className={`settings-feedback ${message.error ? 'error' : ''}`}>{message.text}</p>}
         </div>
       </div>
-      <div className="settings-footer">{tab !== 'about' && <span className="hint">{t(tab === 'colors' ? 'settings.colors.saveHint' : tab === 'ai' ? 'settings.aiSaveHint' : tab === 'keyboard' ? 'settings.keyboardReady' : tab === 'project' ? 'settings.projectSaveHint' : 'settings.savedHint')}</span>}<button className="btn sm" onClick={close}>{t('settings.done')}</button></div>
+      <div className="settings-footer">{tab !== 'about' && <span className="hint">{t(tab === 'mcp' ? 'mcp.footer' : tab === 'colors' ? 'settings.colors.saveHint' : tab === 'ai' ? 'settings.aiSaveHint' : tab === 'keyboard' ? 'settings.keyboardReady' : tab === 'project' ? 'settings.projectSaveHint' : 'settings.savedHint')}</span>}<button className="btn" onClick={close}>{t('settings.done')}</button></div>
     </div>
   </div>;
 }

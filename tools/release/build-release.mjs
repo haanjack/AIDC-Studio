@@ -54,13 +54,13 @@ function prepare() {
 /** Precompile the server (esbuild, same flags as the Dockerfile build stage). */
 async function compileServer() {
   await esbuild.build({
-    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/thermal-worker.ts', 'apps/server/src/export-worker.ts', 'apps/server/src/analysis-worker.ts', 'packages/thermal/src/index.ts'],
+    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/mcp-stdio.ts', 'apps/server/src/thermal-worker.ts', 'apps/server/src/export-worker.ts', 'apps/server/src/analysis-worker.ts', 'packages/thermal/src/index.ts'],
     bundle: true,
     splitting: true,
     platform: 'node',
     format: 'esm',
     target: 'node24',
-    external: ['fastify', '@fastify/cors', '@fastify/static', 'jszip'],
+    external: ['fastify', '@fastify/cors', '@fastify/static', 'jszip', '@modelcontextprotocol/server', 'zod'],
     outbase: '.',
     outdir: STAGE,
     outExtension: { '.js': '.ts' },

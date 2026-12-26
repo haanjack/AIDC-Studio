@@ -27,7 +27,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
 
   if (!p) {
     return (
-      <div className="row wrap" style={{ gap: 8, alignItems: 'center' }} data-standards-checks="no-profile">
+      <div className="row wrap" data-standards-checks="no-profile">
         <span className="hint grow">{t('standards.ui.checks.noProfile')}</span>
         <button className="btn ghost sm" data-ro-allow onClick={() => setPage('site')}>{t('standards.ui.checks.goSite')}</button>
       </div>
@@ -49,7 +49,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
   return (
     <div data-standards-checks={p.inferred ? 'inferred' : p.strictness}>
       <p className="hint" style={{ marginTop: 0 }}>{t('standards.ui.checks.hint')}</p>
-      <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginBottom: 6 }}>
+      <div className="row wrap" style={{ marginBottom: 6 }}>
         <Seg value={p.strictness} options={[{ value: 'advisory' as const, label: t('standards.strictness.advisory') }, { value: 'gate' as const, label: t('standards.strictness.gate') }]}
           onChange={(v) => update((d) => { if (d.standards) { d.standards.strictness = v; delete d.standards.inferred; } })} />
         <span className="hint grow" data-standards-counts>{t('standards.ui.checks.count', c)}</span>
@@ -66,7 +66,7 @@ export function StandardsChecksView({ families, hallId }: { families?: Standards
               <div key={i.id} className={`issue ${i.severity}`} data-check-rule={ck.ruleId}>
                 <StatusIcon severity={i.severity} />
                 <div style={{ minWidth: 0 }}>
-                  <div className="row wrap" style={{ gap: 6, alignItems: 'baseline' }}>
+                  <div className="row wrap" style={{ alignItems: 'baseline' }}>
                     <strong className="mono" style={{ fontSize: 12 }}>{ck.ruleId}</strong>
                     {ck.specStatus && isDraftStatus(ck.specStatus) && <span className="badge warn" title={t('standards.chip.draftTip')}>{t('standards.chip.draft')}</span>}
                     {(ck.verification === 'estimate' || ck.verification === 'unverified') && <span className="badge">{t(`standards.chip.${ck.verification}`)}</span>}

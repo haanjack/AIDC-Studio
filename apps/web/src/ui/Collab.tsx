@@ -123,7 +123,7 @@ export function CollabBadge() {
   return (
     <>
       {serverOnline && (lock && !mine ? (
-        <span className="row" style={{ gap: 4 }} data-lock-badge="other">
+        <span className="row" data-lock-badge="other">
           <span className="pill lock-badge other" title={t('shell.collab.lockOtherTitle', { name: lock.holder, since: date(lock.acquiredAt) })}>
             <span className="dot" />{t('shell.collab.lockOther', { name: lock.holder })}
           </span>
@@ -206,7 +206,7 @@ function NamePromptDialog() {
         <div className="hint">{t('shell.collab.namePromptBody')}</div>
         <input type="text" data-autofocus autoFocus value={name} maxLength={60} placeholder={t('shell.collab.namePlaceholder')} aria-label={t('shell.collab.displayName')}
           onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
-        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn sm ghost" onClick={close}>{t('shell.collab.nameSkip')}</button>
           <button className="btn sm primary" onClick={submit} data-name-save>{t('shell.collab.nameSave')}</button>
         </div>
@@ -406,12 +406,12 @@ function VersionsDrawer() {
       <div className="help-body">
         {!serverOnline ? <div className="empty">{t('shell.collab.versionsOffline')}</div> : (
           <>
-            <div className="row" style={{ gap: 6, marginBottom: 10 }}>
+            <div className="row" style={{ marginBottom: 10 }}>
               <input type="text" value={note} disabled={readOnly || busy} placeholder={t('shell.collab.notePlaceholder')} onChange={(e) => setNote(e.target.value)} style={{ flex: 1 }} maxLength={500} />
               <button className="btn sm primary" disabled={readOnly || busy} onClick={() => void saveVersion()} data-save-version><Icon name="save" size={13} />{t('shell.collab.saveVersion')}</button>
             </div>
             {error && <div className="hint" style={{ color: 'var(--critical)' }}>{error}</div>}
-            <div className="row" style={{ gap: 6, marginBottom: 6 }}>
+            <div className="row" style={{ marginBottom: 6 }}>
               <span className="hint" style={{ flex: 1 }}>{t('shell.collab.compareHint')}</span>
               <button className="btn sm" disabled={selected.length !== 2 || busy} onClick={() => void compare()} data-compare>{t('shell.collab.compare')}</button>
             </div>
@@ -439,7 +439,7 @@ function VersionsDrawer() {
             {diff && (
               <div className="help-section" data-diff>
                 <div className="section-title"><span>{t('shell.collab.diffTitle')} — {label(diff.from)} → {label(diff.to)}</span><span className="line" /></div>
-                <div className="row wrap" style={{ gap: 6, margin: '6px 0' }}>
+                <div className="row wrap" style={{ margin: '6px 0' }}>
                   <span className="pill"><span className="dot" style={{ background: 'var(--good)' }} />{t('shell.collab.added')} {diff.diff.added.length}</span>
                   <span className="pill"><span className="dot" style={{ background: 'var(--critical)' }} />{t('shell.collab.removed')} {diff.diff.removed.length}</span>
                   <span className="pill"><span className="dot" style={{ background: 'var(--warning)' }} />{t('shell.collab.moved')} {diff.diff.moved.length}</span>

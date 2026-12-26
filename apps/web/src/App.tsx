@@ -321,7 +321,7 @@ export function App() {
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{t(`shell.topbar.${pillLabel}`)}
         </span>
-        <button type="button" className="btn sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
+        <button type="button" className="btn primary sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
           disabled={s.projectLoading !== null || (readOnly && !s.saveOriginPendingCreation)} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>
         <button type="button" className="btn ghost sm topbar-undo" data-menu-undo aria-label={t('settings.action.undo')} aria-disabled={readOnly || !s.canUndo} title={`${t('settings.action.undo')} (${shortcutLabel('undo', bindings)})`} onClick={() => { if (!readOnly && s.canUndo) s.undo(); }}><Icon name="undo" size={15} /></button>
@@ -495,7 +495,7 @@ function ResetConfirmDialog({ name, onClose }: { name: string; onClose: () => vo
         onSubmit={(e) => { e.preventDefault(); onClose(); void resetProjectToTemplate('reference'); }}>
         <h2>{t('shell.topbar.resetLabel')}</h2>
         <div className="hint">{t('shell.topbar.resetConfirm', { name })}</div>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row">
           <span className="grow" />
           <button type="button" className="btn sm" data-autofocus onClick={onClose}>{t('halls.cancel')}</button>
           <button type="submit" className="btn sm danger" data-reset-confirm>{t('shell.topbar.resetLabel')}</button>

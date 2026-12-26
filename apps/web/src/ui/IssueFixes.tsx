@@ -174,7 +174,7 @@ export function IssueFixes({ issues, project, analysis, limit, onRefs, hallId, s
       <div style={{ minWidth: 0 }}>
         <div className="msg">{msg(i)}</div>
         {r ? (
-          <div className="row wrap" style={{ gap: 8, marginTop: 4, alignItems: 'center' }}>
+          <div className="row wrap" style={{ marginTop: 4 }}>
             <button className="btn sm primary" disabled={busy !== null} onClick={() => fixOne(r)} data-fix-issue={i.id}>
               {busy === i.id ? t('autosize.fixing') : t('autosize.fix')}
             </button>
@@ -189,21 +189,21 @@ export function IssueFixes({ issues, project, analysis, limit, onRefs, hallId, s
         )}
         {r && !r.safe && <div className="hint" style={{ marginTop: 2 }}>{t(`autosize.why.${r.kind}`)}</div>}
         {ALT_RE.test(i.id) && !alts[i.id] && (
-          <button className="btn ghost sm" style={{ paddingLeft: 0 }} disabled={busy !== null} data-alt-open={i.id}
+          <button className="btn ghost sm" disabled={busy !== null} data-alt-open={i.id}
             onClick={() => { setBusy(`alt|${i.id}`); setTimeout(() => { try { setAlts((m) => ({ ...m, [i.id]: issueRemedies(project, analysis, i).filter((x) => ALT_KINDS.includes(x.kind)) })); } finally { setBusy(null); } }, 20); }}>
             {busy === `alt|${i.id}` ? t('autosize.fixing') : t('autosize.moreFixes')}
           </button>
         )}
         {alts[i.id]?.length === 0 && <div className="hint" style={{ marginTop: 2 }}>{t('autosize.noMoreFixes')}</div>}
         {(alts[i.id] ?? []).map((x) => (
-          <div key={x.key} className="row wrap" style={{ gap: 8, marginTop: 4, alignItems: 'center' }} data-alt-remedy={x.kind}>
+          <div key={x.key} className="row wrap" style={{ marginTop: 4 }} data-alt-remedy={x.kind}>
             <button className="btn sm" disabled={busy !== null} onClick={() => fixOne(x)} data-fix-alt={x.kind}>{busy === x.issueId ? t('autosize.fixing') : t('autosize.fix')}</button>
             <span className="sug" style={{ margin: 0 }}>{label(x)}</span>
             <span className="badge" title={t(`autosize.why.${x.kind}`)}>{t('autosize.reviewBadge')}</span>
           </div>
         ))}
         {onRefs && i.refs && i.refs.length > 0 && (
-          <button className="btn ghost sm" data-ro-allow style={{ paddingLeft: 0 }} onClick={() => onRefs(i.refs!)}>{t('ui.issue.selectRefs', { n: i.refs.length })}</button>
+          <button className="btn ghost sm" data-ro-allow onClick={() => onRefs(i.refs!)}>{t('ui.issue.selectRefs', { n: i.refs.length })}</button>
         )}
       </div>
     </div>
@@ -215,7 +215,7 @@ export function IssueFixes({ issues, project, analysis, limit, onRefs, hallId, s
     <div data-issue-fixes style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>
       {fixable.length > 0 && (
         <div style={{ marginBottom: 8 }}>
-          <div className="row" style={{ alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div className="row" style={{ marginBottom: 4 }}>
             <strong className="grow">{t('autosize.fixable.title', { n: fixable.length })}</strong>
             {safeKeys.size > 0 && (
               <button className="btn sm primary" disabled={busy !== null} onClick={fixAll} title={t('autosize.fixAllHint')} data-fix-all>

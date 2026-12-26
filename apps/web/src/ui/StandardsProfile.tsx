@@ -34,7 +34,7 @@ export function ProjectStandardsSection() {
       <Section title={t('standards.ui.section')}>
         <div className="card" data-standards-profile="none">
           <p className="hint" style={{ marginTop: 0 }}>{t('standards.ui.none')}</p>
-          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+          <div className="row wrap">
             <div style={{ minWidth: 260 }}><Select value={pick as string} options={presetOptions(false)} onChange={(v) => setPick(v as StandardsPresetId)} /></div>
             <button className="btn sm primary" data-standards-set onClick={() => update((d) => { d.standards = profileFromPreset(pick); })}>{t('standards.ui.setProfile')}</button>
           </div>
@@ -51,7 +51,7 @@ export function ProjectStandardsSection() {
       <div className="card" data-standards-profile={p.inferred ? 'inferred' : 'confirmed'}>
         <p className="hint" style={{ marginTop: 0 }}>{t('standards.ui.hint')}</p>
         {p.inferred && (
-          <div className="row wrap" style={{ gap: 8, alignItems: 'center', padding: '6px 8px', marginBottom: 8, borderLeft: '3px solid var(--warning)' }} data-standards-inferred>
+          <div className="row wrap" style={{ padding: '6px 8px', marginBottom: 8, borderLeft: '3px solid var(--warning)' }} data-standards-inferred>
             <span className="grow" style={{ minWidth: 200 }}>{t('standards.ui.inferredBanner')}</span>
             <button className="btn sm primary" data-standards-confirm onClick={() => update((d) => { if (d.standards) d.standards = confirmProfile(d.standards); })}>{t('standards.ui.confirm')}</button>
             {pendingOverrides.length > 0 && (
