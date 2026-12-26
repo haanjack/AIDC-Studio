@@ -681,15 +681,17 @@ export function resolveCoolingPlacementOptions(opts: HallLayoutOptions): HallLay
   const crahWalls = (cp.crahWalls as Wall[] | undefined) ?? opts.crahWalls;
   const wall: Wall = (cp.cduGalleryWall as Wall | undefined) ?? (crahWalls ?? []).find((w) => rowEnd.includes(w)) ?? rowEnd[0];
   const redundancy = cp.cduRedundancy ?? opts.template.cduRedundancy;
+  // A hall on automatic sizing must preserve an explicit SU count, including in a gallery.
+  const perPod = cp.cduPerPod === 'auto' && opts.template.cdusExact ? opts.template.cdusPerPod : cp.cduPerPod;
   return {
     ...opts,
     hall,
-    template: { ...opts.template, cdusPerPod: gallery ? 0 : cp.cduPerPod, cdusExact: gallery || cp.cduPerPod !== 'auto', cduPlacement: gallery ? opts.template.cduPlacement : cp.cduPlacement === 'ends-center' ? 'ends+center' : 'row-ends', cduRedundancy: redundancy },
+    template: { ...opts.template, cdusPerPod: gallery ? 0 : perPod, cdusExact: gallery || perPod !== 'auto', cduPlacement: gallery ? opts.template.cduPlacement : cp.cduPlacement === 'ends-center' ? 'ends+center' : 'row-ends', cduRedundancy: redundancy },
     crahs: cp.crahCount,
     crahStrategy: cp.crahStrategy,
     crahWalls,
     crahRedundancy: cp.crahRedundancy ?? opts.crahRedundancy,
-    galleryCdus: gallery ? { wall, perPod: cp.cduPerPod, redundancy } : undefined,
+    galleryCdus: gallery ? { wall, perPod, redundancy } : undefined,
   };
 }
 

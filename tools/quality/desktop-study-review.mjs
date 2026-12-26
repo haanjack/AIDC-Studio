@@ -113,6 +113,40 @@ async function appearance(language, theme) {
   await shot('project-' + language);
   await press('Escape');
 }
+async function checkSuAssistant(language) {
+  await el('[data-nav-page=architecture]').click();
+  const count = el('[data-su-definition] input[type=number]').last();
+  await count.waitFor();
+  const requests = [];
+  const watch = r => { if (r.url().endsWith('/api/chat')) requests.push(r.url()); };
+  page.on('request', watch);
+  try {
+    const ask = async text => {
+      const input = el('[data-assistant-input]');
+      await input.fill(text);
+      await el('[data-assistant-send]').click();
+    };
+    await el('[data-assistant-button]').click();
+    await ask(language === 'en' ? 'SU를 4개를 사용하도록 설정해줘' : 'Please set 4 SU at the compute');
+    const apply = el('[data-apply-su-draft]');
+    await apply.waitFor();
+    assert.equal(await apply.innerText(), language === 'en' ? 'Apply to SU draft' : 'SU 초안에 반영');
+    assert.match(await el('[data-assistant-msg=app]').last().innerText(), /2,048/);
+    assert.equal(await count.inputValue(), '1');
+    await apply.click();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('[data-su-definition] input[type=number]')].at(-1)?.value === '4');
+    await ask(language === 'en' ? '현재 출력 처리량을 알려줘' : 'Show current output throughput');
+    await el('[data-assistant-msg=app]').filter({ hasText: '65,536 tok/s' }).waitFor();
+    assert.equal(await page.evaluate(() => window.__aidcApp.getState().analysis.summary.gpus), 512);
+    assert.deepEqual(requests, []);
+    await shot('su-assistant-' + language);
+    await el('.assistant-drawer .help-head button').nth(1).click();
+    await press('Escape');
+  } finally {
+    page.off('request', watch);
+  }
+}
 async function find(query) {
   await press(mod + '+k');
   await el('.quick-find input').fill(query);
@@ -180,6 +214,8 @@ async function checkMcp() {
     await client.connect(new StdioClientTransport(cfg));
     const overview = (await query()).structuredContent;
     assert.equal(overview.projectTotals.gpus, 512);
+    assert.equal(overview.hall.scalableUnits[0].plannedGpus, 512);
+    assert.equal(overview.hall.scalableUnits[0].management.total, 1);
     assert.equal(overview.available.hallHydraulics, true);
     await desktop.close();
     desktop = undefined;
@@ -200,6 +236,7 @@ async function checkMcp() {
 try {
   await start();
   await appearance('en', 'dark');
+  await checkSuAssistant('en');
   await el('[data-nav-page=cooling]').click();
   const air = page.getByRole('spinbutton', { name: 'Supply air temperature', exact: true }).first();
   const before = await air.inputValue();
@@ -295,6 +332,7 @@ try {
     await el('[data-analysis-window][open]').waitFor({state:'detached'});
   }
   await appearance('ko', 'light');
+  await checkSuAssistant('ko');
   await find('PUE');
   await press('Enter');
   await el('[data-energy-preview]').waitFor();

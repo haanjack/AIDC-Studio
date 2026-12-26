@@ -6,6 +6,7 @@ import { useEnergy } from './energy.ts';
 import { useHydraulics } from './hydraulics.ts';
 import { commonHeaders } from './session.ts';
 import { collabApi } from './collab.ts';
+import { hallUnitSummaries } from './suSummary.ts';
 
 function pick<T, K extends keyof T>(value: T, ...keys: K[]): Pick<T, K> {
   return Object.fromEntries(keys.map(key => [key, value[key]])) as Pick<T, K>;
@@ -46,6 +47,7 @@ export function projectSnapshot(app: AppState): McpSnapshot {
       networkKW: a.power.networkKW, unconnectedLinks: a.network.unconnectedLinks ?? 0,
     },
     hall: {
+      scalableUnits: hallUnitSummaries(project, hallId),
       name: hall.name, widthM: hall.width, depthM: hall.depth, heightM: hall.clearHeight, raisedFloorM: hall.raisedFloorHeight,
       rackCount: space.rackCount, gpuCount: space.gpuCount, itKW: power?.itKW, budgetKW: hall.itPowerBudgetKW,
       airKW: cooling?.airKW, liquidKW: cooling?.liquidKW,

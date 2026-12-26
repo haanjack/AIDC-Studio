@@ -22,8 +22,8 @@
 
 - In **Compute and SUs**, compare accelerator memory, GPUs per server and cooling requirements. Check the scale-up domain before assigning a workload across servers and racks.
 - Choose a server or rack platform, a layout template and the number of scalable units. Each unit groups compute racks and supporting equipment. Send the configuration to **Layout** to review and apply a proposal.
-
 - With **Per SU** set to 0 and **Hall shared** set to 1, all SUs share one rack. For two SUs, raising **Per SU** to 1 gives a **Total** of three racks, two dedicated and one shared. **Save SU definition** leaves installed counts unchanged. Choose **Save SU and place**, calculate the proposal and apply it.
+- For liquid-cooled racks, a manual CDU count per SU takes precedence over automatic CDU sizing in the hall. If both are manual, the counts must agree for each layout block. Air-only designs with zero automatically sized CDUs hide the liquid controls.
 
 ## Layout and 2D views
 
@@ -41,6 +41,7 @@
 - For P/D serving, open **Estimated results → Prefill and decode sizing** and select **Recommend counts**. The comparison uses the current parallelism, request rate, token lengths and cache settings within the assigned GPU pool. Compare the smallest candidate predicted to meet your targets with the one-node expansion when available. Check the result's evidence and search range, then use **Apply configuration** to pin both replica counts and recalculate the simulation.
 - In **Simulations → Workload performance → Placement and storage**, check whether the replicas fit in the selected compute pool. Choose a placement boundary, such as one rack, and compare normal placement with a rack or CDU offline. The storage study estimates read and write demand for the selected workload.
 - For a training workload, open the bandwidth study in the network simulation. Compare the accelerator-side and network-side assumptions before using the estimated training time.
+- For aggregated serving, the analytical TPOT estimate accounts for the request rate per replica and time spent on prefill. TPOT can change while capacity stays constant. Check the calibration conditions when using benchmark data.
 
 ### P/D splits and token production
 
@@ -148,6 +149,12 @@ The model assumes the slowest host participates and redistributes traffic across
 - For an internet-hosted model, use an HTTPS endpoint and allow it in the AIDC server configuration. [Model connection setup](https://github.com/haanjack/AIDC-Studio/blob/main/docs/STANDALONE.md#configuration)
 - A connected model receives the question and recent messages in the conversation. Enable **Include current screen** to share the page, hall, selected equipment and analysis summary. For a model on another machine, check the address and confirm before sharing this context. Confirm again when you switch the project or model connection.
 
+## Ask about a design or edit an SU draft
+
+Open a project and ask the assistant “Show current output throughput” or “What is the installed IT power?” Answers marked **In app** use the current design and analysis. These exchanges stay out of model requests. Run the relevant study if the result is missing or stale.
+
+“Set 4 SUs” previews the change alongside the current plan. Choose **Apply to SU draft** to review it in **Compute and SUs**. Give one target at a time, such as “Set 1 storage rack per SU”. Apply a layout proposal to change installed equipment. Select the SU type first if there are several.
+
 ## Local MCP
 
 Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
@@ -155,6 +162,8 @@ Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study resu
 1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.
 2. Review the design and study list, including any unsaved changes. Choose **Duration** and select **Share read-only**.
 3. Under **Client setup**, choose your app. **Copy settings** copies the entire read-only block. Register the entry once.
+
+In `aidc_design`, `hall.gpuCount` counts installed GPUs. `hall.scalableUnits` lists saved SU definitions or a grouping derived from installed racks. Draft edits in the SU editor stay private.
 
 | Client | Where to add the entry |
 | --- | --- |

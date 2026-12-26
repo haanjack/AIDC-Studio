@@ -6,3 +6,4 @@ export * from './assistant.ts';
 export * from './diff.ts';
 // v2-2 project management: name rules, id slugs, empty-site template
 export * from './projects.ts';
+export * from './designRequest.ts';

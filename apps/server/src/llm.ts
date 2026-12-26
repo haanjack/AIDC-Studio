@@ -286,6 +286,15 @@ async function completionHttpError(res: Response): Promise<string> {
   return `HTTP ${res.status}`;
 }
 
+// Validate complete lines, since a model may split a copied prompt delimiter
+// across several deltas. Product names, units and short labels are legitimate.
+function invalidReply(text: string, locale: Locale) {
+  if (/<\/?\s*context\b|\[context-tag removed\]|CONTEXT BLOCKS:|<\|(?:im_start|im_end)\|>/i.test(text)) return true;
+  const prose = text.replace(/\[(?:term|help|page|analysis):[^\]]*\]|https?:\/\/\S+|`[^`]*`/g, '');
+  if (locale === 'en') return /[가-힣]/.test(prose);
+  return !/[가-힣]/.test(prose) && (prose.match(/\b[a-z]{2,}\b/gi)?.length ?? 0) >= 4;
+}
+
 async function readCompletion(res: Response, onDelta?: (piece: string) => void) {
   let text = '';
   let usage: unknown;
@@ -518,8 +527,23 @@ export async function registerLlmRoutes(app: FastifyInstance, ctx: RouteContext)
           return;
         }
         sse.send('meta', { mode: 'live', model, labels: prompt.labels });
-        const result = await readCompletion(res, (text) => sse.send('delta', { text }));
+        let pending = '', rejected = false;
+        const result = await readCompletion(res, (piece) => {
+          if (rejected) return;
+          pending += piece;
+          const end = pending.lastIndexOf('\n') + 1;
+          if (!end) return;
+          const text = pending.slice(0, end);
+          pending = pending.slice(end);
+          rejected = invalidReply(text, parsed.locale);
+          if (!rejected) sse.send('delta', { text });
+        });
         if (sse.closed()) return;
+        if (rejected || invalidReply(result.text, parsed.locale)) {
+          sendOffline(sse.send, parsed, 'model-language-or-context');
+          return;
+        }
+        if (pending) sse.send('delta', { text: pending });
         if (result.error) {
           sse.send('error', { message: safeModelError(cfg, result.error) });
           if (!result.text.trim()) {

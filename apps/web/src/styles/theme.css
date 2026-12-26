@@ -723,6 +723,9 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border-stron
 .assistant-msg.bot { align-self: stretch; }
 .assistant-msg .meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
 .assistant-msg .md p { margin: 4px 0; }
+.assistant-msg[data-assistant-msg="app"] table { display: table; width: 100%; font-variant-numeric: tabular-nums; }
+.assistant-msg[data-assistant-msg="app"] :is(td,th):not(:first-child) { text-align: right; }
+.assistant-msg .btn { margin-top: 6px; }
 .assistant-cites { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .cite-chip { font-size: 12px; padding: 2px 7px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-secondary); cursor: pointer; }
 .cite-chip:hover { border-color: var(--accent); color: var(--text-primary); }

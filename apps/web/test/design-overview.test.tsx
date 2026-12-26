@@ -53,10 +53,13 @@ it('opens the exact workload behind a finding even with duplicate display names 
   const project = createGpuExampleProject('mi355x', 512);
   const first = project.workloads[0];
   const second = { ...structuredClone(first), id: 'job-with-a-different-key', name: first.name };
-  first.inference!.tpotSloMs = 1000;
+  // At one request/s the shared replica can meet 1 ms. Only the busier job misses it.
+  first.inference!.tpotSloMs = 1;
   second.inference!.tpotSloMs = 1;
+  second.inference!.requestsPerSec = 7;
   project.workloads.push(second);
   const analysis = loadProject(project);
+  expect(analysis.issues.some(i => i.id === 'workload-tpot-' + first.id)).toBe(false);
   const warning = analysis.issues.find(i => i.id === 'workload-tpot-' + second.id)!;
   expect(warning.workloadId).toBe(second.id);
   const view = render(<><ReadOnlyFieldset readOnly><DataCenterOverview storage={summarizeStorage(project)} /></ReadOnlyFieldset><ProjectDialogs /></>);

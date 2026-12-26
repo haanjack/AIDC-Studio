@@ -8,6 +8,9 @@ import { useApp } from '../store/appStore.ts';
 import { t as tNow, useI18n } from '../i18n/index.ts';
 import { collabApi, type LlmSettingsPatch, type LlmSettingsView, type LlmStatus } from '../app/collab.ts';
 import { assistantScreenTargets, citationPage, revealAssistantTarget } from '../app/assistantNav.ts';
+import { designAnswer, applyProposal, type Proposal } from '../app/designAssistant.ts';
+import { currentSuPlan } from '../app/suDraft.ts';
+import { suSummary } from '../app/suSummary.ts';
 import { commonHeaders } from '../app/session.ts';
 import { Markdown } from './markdown.tsx';
 import { openHelpTerm, useHelp } from './HelpDrawer.tsx';
@@ -18,7 +21,8 @@ interface Msg {
   id: number;
   role: 'user' | 'assistant';
   text: string;
-  mode?: 'live' | 'offline';
+  mode?: 'live' | 'offline' | 'app';
+  proposal?: Proposal;
   model?: string;
   streaming?: boolean;
   citations?: string[];
@@ -124,6 +128,9 @@ function pageContextText(locale: Locale): string {
     lines.push(`selected: ${sel.join('; ')}${s.selection.length > 10 ? ` … +${s.selection.length - 10}` : ''}`);
   }
   if (s.thermal.metrics) lines.push(`thermal run: status ${s.thermal.status}, max rack inlet ${s.thermal.metrics.maxInletC.toFixed(1)} °C`);
+  if (s.page === 'architecture' && hall) {
+    lines.push('SU editor (planned quantities, distinct from installed): ' + JSON.stringify(suSummary(currentSuPlan(s))));
+  }
   lines.push(`view: color mode ${s.colorMode}, camera ${s.cameraPreset}${s.editMode ? ', edit mode' : ''}`);
   lines.push(`answer language: ${locale}`);
   return lines.filter(Boolean).join('\n');
@@ -145,7 +152,13 @@ export async function askAssistant(question: string): Promise<boolean> {
   useAssistant.getState().selectProject(app.project.id);
   const st = useAssistant.getState();
   const locale = app.uiLocale;
-  const history = st.messages.filter((m) => !m.streaming && m.text && !m.error).slice(-8).map((m) => ({ role: m.role, content: m.text }));
+  const local = designAnswer(app, question);
+  if (local) {
+    st.push({ id: nextId++, role: 'user', text: question, mode: 'app' });
+    st.push({ id: nextId++, role: 'assistant', mode: 'app', ...local });
+    return true;
+  }
+  const history = st.messages.filter((m) => m.mode !== 'app' && !m.streaming && m.text && !m.error).slice(-8).map((m) => ({ role: m.role, content: m.text }));
   st.push({ id: nextId++, role: 'user', text: question });
   const botId = nextId++;
   st.push({ id: botId, role: 'assistant', text: '', streaming: true });
@@ -439,9 +452,17 @@ const MessageView = memo(function MessageView({ m }: { m: Msg }) {
     <div className="assistant-msg bot" data-assistant-msg={m.mode ?? 'pending'}>
       <div className="meta">
         <strong>{t('shell.assistant.bot')}</strong>
-        {m.mode && <span className="badge">{m.mode === 'live' ? `${t('shell.assistant.liveBadge')} · ${m.model ?? ''}` : t('shell.assistant.offlineBadge')}</span>}
+        {m.mode && <span className="badge">{m.mode === 'live' ? `${t('shell.assistant.liveBadge')} · ${m.model ?? ''}` : t(m.mode === 'app' ? 'shell.assistant.badge' : 'shell.assistant.offlineBadge')}</span>}
       </div>
       <div className="md"><Markdown source={numbered.text || (m.streaming ? '' : '…')} />{m.streaming && <span className="caret" />}</div>
+      {m.proposal && <>
+       <p className="hint">{t('shell.assistant.review')}</p>
+       <button type="button" className="btn primary" data-apply-su-draft onClick={() => {
+        if (!m.proposal) return;
+        const result = applyProposal(m.proposal);
+        useAssistant.getState().patch(m.id, { proposal: undefined, text: m.text + '\n\n' + result });
+      }}>{t('shell.assistant.apply')}</button>
+      </>}
       {m.error && <div className="hint" style={{ color: 'var(--critical)' }}>{t('shell.assistant.error', { message: m.error })}</div>}
       {!m.streaming && numbered.order.length > 0 && (
         <div className="assistant-cites" data-citations>

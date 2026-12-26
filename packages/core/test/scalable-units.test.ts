@@ -130,3 +130,54 @@ it('retains the original LPX rack count when reapplying a mixed SU hall',()=>{
   expect(lpx.every(e=>e.meta?.suDefinitionId===rubin.id)).toBe(true);
  }
 });
+
+it('enforces quantity and naming limits at the save boundary as well as in Compute', () => {
+ const p=createGpuExampleProject('mi355x-amd',512),s=scalableUnitDraft(p,p.halls[0].id);
+ for(const change of [{count:0},{count:401},{computeRacks:4001},{count:1.5}]) {
+  expect(()=>saveScalableUnit(p,{...s,...change})).toThrow('su-count');
+ }
+ expect(()=>saveScalableUnit(p,{...s,name:'  '})).toThrow('su-name');
+ expect(()=>saveScalableUnit(p,{...s,cooling:{...s.cooling,unitsPerSU:101}})).toThrow('su-cdu-count');
+ saveScalableUnit(p,s);
+ expect(()=>saveScalableUnit(p,{...s,id:'duplicate'})).toThrow('su-name');
+ for(const role of Object.values(s.services)) {
+  for(const value of [-1,0.5,101]) {
+   role.shared=value;
+   expect(()=>saveScalableUnit(p,s)).toThrow('su-count');
+  }
+  role.shared=0;
+ }
+ expect(scalableUnitLayout(p,s).services).toMatchObject({storageRacks:0,cpuRacks:0,mgmtRacks:0});
+});
+
+it.each(['ends-center','gallery'] as const)('retains a manual CDU count for automatic hall sizing (%s)', cduPlacement=>{
+ const p=createGpuExampleProject('mi355x-amd',512),h=p.halls[0],s=scalableUnitDraft(p,h.id);
+ h.coolingPlacement={cduPlacement,cduPerPod:'auto',crahCount:'auto',crahStrategy:'perimeter'};
+ s.cooling.unitsPerSU=3;
+ s.services.cpu.shared=0;
+ s.services.management.perUnit=1;
+ s.network.topology='leaf-spine';
+ const layout=scalableUnitLayout(p,s);
+ expect(layout.totalCdus).toBe(6);
+ saveScalableUnit(p,s);
+ const result=autoSizeHall(p,h.id,{...layout,templateId:s.templateId,crahCatalogId:p.cooling.crahCatalogId,
+  marginM:1,podsPerWave:2,autoSize:true,rightSize:true,crahStrategy:'perimeter',crahWalls:'auto',servicesZone:'row-ends',
+  grid:{auto:true,orientation:'x',columns:1}});
+ expect(result.ok).toBe(true);
+ expect(p.network.scaleOut.topology).toBe('leaf-spine');
+ const qty=(id:string)=>p.equipment.filter(e=>e.catalogId===id).length;
+ expect(qty(s.cooling.catalogId)).toBe(6);
+ expect(qty(s.services.cpu.catalogId)).toBe(0);
+ expect(qty(s.services.management.catalogId)).toBe(3);
+ h.coolingPlacement.cduPerPod=4;
+ p.halls[0].coolingPlacement={...h.coolingPlacement};
+ expect(()=>scalableUnitLayout(p,s)).toThrow('su-cdu-conflict');
+ s.cooling.unitsPerSU='auto';
+ expect(scalableUnitLayout(p,s).totalCdus).toBe(8);
+});
+
+it('counts shared Helios duty zones across adjacent three-rack SUs and includes a partial final group',()=>{
+ const p=createGpuExampleProject('helios-mi455x',216),s=scalableUnitDraft(p,p.halls[0].id);
+ expect(scalableUnitLayout(p,{...s,count:32})).toMatchObject({cdusPerUnit:2,totalCdus:32});
+ expect(scalableUnitLayout(p,{...s,count:5}).totalCdus).toBe(6);
+});

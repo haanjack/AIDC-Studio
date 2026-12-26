@@ -474,7 +474,7 @@ function autoSizeHallOnce(d: Project, hallId: string, req: AutoSizeRequest, grid
     d.cooling.cduCatalogId = cur.template.cduCatalogId;
     d.cooling.crahCatalogId = cur.crahCatalogId;
     const models = heliosCoolingModels(d, hall, cur.template);
-    if (models) applyHeliosCoolingZones(d, models.rack, models.cdu);
+    if (models) applyHeliosCoolingZones(d, models.rack, models.cdu, layout);
     d.network.scaleOut.switchCatalogId = sw.switchCatalogId;
     d.network.scaleOut.oversubscription = cur.template.oversubscription;
   };

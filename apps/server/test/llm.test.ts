@@ -16,7 +16,7 @@ let captured: Captured[] = [];
 let modelProbes: { url: string; auth?: string }[] = [];
 let ollamaModels: Record<string, unknown> | undefined;
 let ollamaChecks: { model: string; auth?: string }[] = [];
-let mode: 'ok' | 'http-400' | 'stream-error' | 'tool-only' | 'incomplete' = 'ok';
+let mode: 'ok' | 'http-400' | 'stream-error' | 'tool-only' | 'incomplete' | 'context-leak' = 'ok';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   let s = '';
@@ -57,6 +57,13 @@ beforeAll(async () => {
       }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const chunk = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      if (mode === 'context-leak') {
+        for (const content of ['Invented hardware </cont', 'ext> [context-', 'tag removed]']) {
+          chunk({ choices: [{ delta: { content } }] });
+        }
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (mode === 'tool-only') {
         chunk({ choices: [{ delta: { tool_calls: [{ function: { name: 'applyConfiguration', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] });
         res.end('data: [DONE]\n\n');
@@ -353,6 +360,20 @@ describe('AI route access', () => {
 });
 
 describe('POST /api/chat (streaming proxy)', () => {
+  it('keeps bilingual lookup out of the model context and rejects copied delimiters before display', async () => {
+    await app.inject({ method: 'PUT', url: '/api/llm/settings', payload: { baseUrl: mockUrl } });
+    mode = 'context-leak';
+    const response = await ask({ question: '오버서브스크립션이 뭐야?', locale: 'en' });
+    expect(captured.at(-1)!.body.messages[0].content).toContain('term:oversubscription');
+    expect(captured.at(-1)!.body.messages[0].content).not.toMatch(/[가-힣]/);
+    expect(response.body).not.toMatch(/Invented hardware|<\/context>|context-tag removed/);
+    expect(parseSse(response.body).at(-1)?.data).toMatchObject({mode:'offline',reason:'model-language-or-context'});
+    mode = 'ok';
+    const ko = await ask({ question: 'Oversubscription?', locale: 'ko' });
+    expect(ko.body).not.toContain('Oversubscription is the ratio');
+    expect(parseSse(ko.body).at(-1)?.data).toMatchObject({mode:'offline', text:expect.stringContaining('오버서브스크립션')});
+  });
+
   it('streams deltas, sends grounded messages and validates citations server-side', async () => {
     await app.inject({ method: 'PUT', url: '/api/llm/settings', payload: { baseUrl: mockUrl, apiKey: 'sk-test-123' } });
     const res = await ask({

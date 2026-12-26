@@ -182,3 +182,24 @@ describe('workload compute placement', () => {
     expect(analyzeProject(project).workloads[0].notesEn?.[0]).toMatch(/Choose the target compute cluster/);
   });
 });
+
+describe('aggregated inference at partial load', () => {
+  it.each([['mi355x-amd', 512], ['helios-mi455x', 1008], ['gb300-nvl72', 144]] as const)(
+    'uses offered demand for %s latency while retaining the capacity and TTFT/TPOT targets', (id, n) => {
+      const project = createGpuExampleProject(id, n);
+      const inf = project.workloads[0].inference!;
+      expect(inf.disaggregated).toBe(false);
+      const initial = analyzeProject(project).workloads[0];
+      expect(initial.outputTokensPerSec).toBe(inf.requestsPerSec * inf.outputTokens);
+      expect(initial.tpotMs).toBeGreaterThan(0);
+      expect(initial.tpotMs).toBeLessThan(inf.tpotSloMs);
+      inf.requestsPerSec = 5;
+      const loaded = analyzeProject(project).workloads[0];
+      expect(loaded.details?.decodeReplicas).toBe(initial.details?.decodeReplicas);
+      expect(loaded.tpotMs).toBeGreaterThan(initial.tpotMs!);
+      expect(loaded.outputCapacityTokensPerSec).toBeCloseTo(initial.outputCapacityTokensPerSec!);
+      expect(inf).toMatchObject({ttftSloMs: 2000, tpotSloMs: 50});
+      inf.tpotSloMs = 0.1;
+      expect(analyzeProject(project).issues.some(i => i.id.startsWith('workload-tpot-'))).toBe(true);
+    });
+});

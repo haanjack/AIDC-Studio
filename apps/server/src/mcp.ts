@@ -130,8 +130,12 @@ export function registerMcp(app: FastifyInstance, dataDir: string, privateDir?: 
     await retire(req.params.id);
     return status();
   });
-  app.put('/api/mcp', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
-    if (localOnly(req, reply)) return reply;
+  // The 129,024-GPU Helios example needs 15.2 MiB before optional studies.
+  // Reject remote requests before buffering the body. Other routes keep their limits.
+  app.put('/api/mcp', {
+    bodyLimit: 24 * 1024 * 1024,
+    onRequest(req, reply, done) { if (!localOnly(req, reply)) done(); },
+  }, async (req, reply) => {
     const parsed = publication.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid AIDC snapshot' });
     const release = await acquireMutex('mcp:' + file);

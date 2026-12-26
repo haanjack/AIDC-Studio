@@ -118,3 +118,29 @@ describe('assistant screen guidance', () => {
     }
   });
 });
+
+describe('local design actions', () => {
+  const initial = useApp.getState();
+  afterEach(() => { useApp.setState(initial); });
+
+  it.each(['4 SU', 'SU를 4개를 사용하도록 설정해줘', 'Please set 4 SU at the compute'])(
+    'previews %s locally, uses the UI locale and does not send either turn to the model', async question => {
+      const { createGpuExampleProject } = await import('@aidc/core');
+      const p = createGpuExampleProject('mi355x-amd', 512);
+      useApp.setState({ project: p, page: 'layout', hallId: p.halls[0].id, atHome: false, uiLocale: 'en' });
+      useAssistant.getState().selectProject(p.id);
+      useAssistant.getState().setConnection(local);
+      const sent = captureChat();
+      await askAssistant(question);
+      const result = useAssistant.getState().messages.at(-1)!;
+      expect(result.mode).toBe('app');
+      expect(result.text).toContain('1,024');
+      expect(result.text).toContain('2 → 4');
+      expect(result.text).not.toMatch(/[가-힣]|context|NVIDIA/);
+      expect(result.proposal).toBeDefined();
+      expect(sent).toHaveLength(0);
+      await askAssistant('What is a switch?');
+      expect(sent).toHaveLength(1);
+      expect(sent[0].history).toEqual([]);
+    });
+});

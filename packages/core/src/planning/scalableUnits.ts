@@ -19,6 +19,18 @@ export interface ScalableUnitPlan {
  vendorBom?:VendorSuBom;
 }
 
+export const SU_LIMITS = {
+ count: {min: 1, max: 400},
+ computeRacks: {min: 1, max: 4000},
+ serviceRacks: {min: 0, max: 100},
+ cdus: {min: 0, max: 100},
+ pods: 400,
+} as const;
+
+export function validSuQuantity(value: number, limits: {min: number; max: number}) {
+ return Number.isInteger(value) && value >= limits.min && value <= limits.max;
+}
+
 export function serviceRackCount(plan: ScalableUnitPlan, role: keyof ScalableUnitPlan['services']) {
  const {perUnit,shared}=plan.services[role];
  return perUnit*plan.count+shared;
@@ -52,8 +64,8 @@ export function scalableUnitLayout(project:Project,plan:ScalableUnitPlan){
 }
 function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
  const hall=project.halls.find(h=>h.id===plan.hallId);if(!hall)throw Error('su-hall');
- const integers=[plan.count,plan.computeRacks,...Object.values(plan.services).flatMap(s=>[s.perUnit,s.shared])];
- if(integers.some(n=>!Number.isInteger(n)||n<0)||plan.count<1||plan.count>400||plan.computeRacks<1)throw Error('su-count');
+ if(!validSuQuantity(plan.count,SU_LIMITS.count)||!validSuQuantity(plan.computeRacks,SU_LIMITS.computeRacks)
+  ||Object.values(plan.services).some(s=>!validSuQuantity(s.perUnit,SU_LIMITS.serviceRacks)||!validSuQuantity(s.shared,SU_LIMITS.serviceRacks)))throw Error('su-count');
  const computeRack=findCatalogItem(plan.platformId);
  if(computeRack?.category!=='gpu-rack'||findCatalogItem(plan.cooling.catalogId)?.category!=='cdu'||findCatalogItem(plan.network.switchCatalogId)?.category!=='switch')throw Error('su-catalog');
  for(const [role,service] of Object.entries(plan.services))if(findCatalogItem(service.catalogId)?.category!==({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role]))throw Error('su-service');
@@ -62,7 +74,8 @@ function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
   const map=rackSlotMap(rack,undefined,findCatalogItem);
   if(map.rejected?.length||!rackMountingFrame(rack,map).fitsHeight||rackDeviceDepthIssues(rack,map,findCatalogItem).length)throw Error('su-rack-fit');
  }
- if(!resolveLayoutTemplate(plan.templateId,{project}))throw Error('su-template');
+ const definition=resolveLayoutTemplate(plan.templateId,{project});
+ if(!definition||definition.referenceUnit&&!definition.referenceUnit.platformIds.includes(plan.platformId))throw Error('su-template');
  if(!['rail-optimized','fat-tree','leaf-spine'].includes(plan.network.topology))throw Error('su-network');
  const installed=project.equipment.filter(e=>e.hallId===hall.id&&e.meta?.suDefinitionId===plan.id&&typeof e.meta.suInstance==='number');
  const observed=installed.length?{...project,equipment:installed}:project;
@@ -87,28 +100,34 @@ function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
   template.racksPerRow=Math.ceil(racks/rows);
   template.shortSecondRow=rows===2&&racks%2===1;
  }
- if(plan.count*blocks>400)throw Error('su-layout-size');
+ if(plan.count*blocks>SU_LIMITS.pods)throw Error('su-layout-size');
+ const hallCdu=hall.coolingPlacement?.cduPerPod??'auto';
+ template.cduRedundancy=hall.coolingPlacement?.cduRedundancy??template.cduRedundancy;
  if(plan.cooling.unitsPerSU!=='auto'){
-  if(!Number.isInteger(plan.cooling.unitsPerSU)||plan.cooling.unitsPerSU<0||plan.cooling.unitsPerSU%blocks!==0)throw Error('su-cdu-count');
+  if(!validSuQuantity(plan.cooling.unitsPerSU,SU_LIMITS.cdus)||plan.cooling.unitsPerSU%blocks!==0)throw Error('su-cdu-count');
+  if(hallCdu!=='auto'&&hallCdu*blocks!==plan.cooling.unitsPerSU)throw Error('su-cdu-conflict');
   template.cdusPerPod=plan.cooling.unitsPerSU/blocks;template.cdusExact=true;
- }else{template.cdusPerPod='auto';template.cdusExact=false;}
+ }else{template.cdusPerPod=hallCdu;template.cdusExact=hallCdu!=='auto';}
  const suScaleOut=scalableUnitFabric(project,plan);
  const sizingFabrics=baseOpts.fabrics?{...baseOpts.fabrics,scaleOut:{...baseOpts.fabrics.scaleOut,topology:suScaleOut.topology,planes:suScaleOut.planes??1,planesPerNic:suScaleOut.planesPerNic,closWiring:suScaleOut.closWiring,accessPlacement:suScaleOut.accessPlacement,spineSwitchCatalogId:suScaleOut.spineSwitchCatalogId}}:undefined;
  const n=podSizing(template,sizingFabrics);
  const models=heliosCoolingModels(project,hall,template);
- const podsPerZone=networkPodRacks===3?4:splitAisles?2:1;
- let cdusPerUnit=n.cdus*blocks;
- if(models){
-  cdusPerUnit=0;
-  for(let start=0;start<blocks;start+=podsPerZone){
-   cdusPerUnit+=heliosCduSlots(project,models.rack,models.cdu,n.racks*Math.min(podsPerZone,blocks-start));
-  }
- }
- return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
+ // Cooling zones can span SU boundaries. Estimate full adjacent groups here.
+ // The final grid may have smaller groups at the edge, each with its own spare.
+ const podsPerZone=n.racks<=3?4:n.racks===7?2:1;
+ const cdusFor=(pods:number)=>{
+  if(!models)return n.cdus*pods;
+  const remainder=pods%podsPerZone;
+  const slots=(size:number)=>heliosCduSlots(project,models.rack,models.cdu,n.racks*size);
+  return Math.floor(pods/podsPerZone)*slots(podsPerZone)+(remainder?slots(remainder):0);
+ };
+ return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit:cdusFor(blocks),totalCdus:cdusFor(plan.count*blocks),
+  liquidKWPerUnit:n.liquidKW*blocks,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
   services:{spineRacks:'auto' as const,storageRacks:serviceRackCount(plan,'storage'),cpuRacks:serviceRackCount(plan,'cpu'),mgmtRacks:serviceRackCount(plan,'management')}};
 }
 export function saveScalableUnit(project:Project,plan:ScalableUnitPlan){
  scalableUnitLayout(project,plan);
+ if(!plan.name.trim()||project.scalableUnits?.some(other=>other.hallId===plan.hallId&&other.id!==plan.id&&other.name.trim()===plan.name.trim()))throw Error('su-name');
  const saved=structuredClone(plan);
  if(saved.vendorBom)saved.vendorBom=validateVendorSuBom(saved.vendorBom);
  const existing=project.scalableUnits??[];

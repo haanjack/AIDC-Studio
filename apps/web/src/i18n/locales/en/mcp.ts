@@ -4,7 +4,7 @@ export default {
   'mcp.active': 'Sharing until {time}',
   'mcp.unsaved': '(includes unsaved changes)',
   'mcp.needDesign': 'Open a project and wait for automatic checks to finish.',
-  'mcp.includes': 'Project totals and network capacity, plus equipment, cabling and related workloads for the selected hall.',
+  'mcp.includes': 'Project totals and network capacity, plus the selected hall’s SU plans, installed equipment, cabling and workloads. Unapplied SU edits stay private.',
   'mcp.studies': 'Additional study results · {studies}',
   'mcp.none': 'No completed studies for this design',
   'mcp.energy': 'Project energy',

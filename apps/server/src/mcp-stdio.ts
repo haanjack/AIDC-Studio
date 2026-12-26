@@ -41,12 +41,12 @@ async function read(snapshotId: string | undefined, select: (data: McpSnapshot) 
     };
     return { structuredContent, content: [{ type: 'text' as const, text: JSON.stringify(structuredContent) }] };
   } catch {
-    return error('No active local snapshot. Open AIDC Studio → Preferences → ChatGPT · Claude → Share, then call aidc_design.');
+    return error('No active local snapshot. Open AIDC Studio → Preferences → MCP sharing → Share, then call aidc_design.');
   }
 }
 
 server.registerTool('aidc_design', {
-  description: 'Get shared project totals, the selected data hall, network overview, available studies and snapshotId. Call first.',
+  description: 'Call first for project totals, selected hall, available studies and snapshotId. hall.gpuCount is installed. hall.scalableUnits describes planned SU definitions or a grouping derived from installed racks. Do not treat plannedGpus as installed. Refresh older snapshots for SU details.',
   inputSchema: z.strictObject({}), annotations,
 }, () => read(undefined, s => ({
   projectTotals: s.project, hall: s.hall, equipmentCount: s.equipment.length, workloadCount: s.workloads.length,

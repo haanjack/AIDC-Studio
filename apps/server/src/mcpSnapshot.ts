@@ -6,6 +6,13 @@ const text = z.string().max(512);
 const num = z.number().finite();
 const flag = z.boolean();
 const nullable = num.nullable();
+const serviceRacks = z.object({ catalogId: text, perUnit: num, shared: num, total: num });
+const unitPlan = z.object({
+  source: z.enum(['definition', 'derived']), count: num, platformId: text,
+  racksPerUnit: num, racks: num, gpusPerRack: num.optional(), plannedGpus: num.optional(),
+  storage: serviceRacks, cpu: serviceRacks, management: serviceRacks,
+  switchCatalogId: text, topology: text, cduCatalogId: text, cdusPerUnit: z.union([num, z.literal('auto')]),
+});
 const parallel = z.object({
   tp: num.optional(), pp: num.optional(), dp: num.optional(), ep: num.optional(), cp: num.optional(),
   expertMapping: z.enum(['orthogonal', 'shared']).optional(),
@@ -18,6 +25,7 @@ export const snapshotSchema = z.strictObject({
     unconnectedLinks: num,
   }),
   hall: z.object({
+    scalableUnits: z.array(unitPlan).optional(),
     name: text, widthM: num, depthM: num, heightM: num, raisedFloorM: num, rackCount: num, gpuCount: num,
     itKW: num.optional(), budgetKW: num, airKW: num.optional(), liquidKW: num.optional(),
   }),

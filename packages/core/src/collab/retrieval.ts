@@ -9,6 +9,8 @@ export interface RetrievalDoc {
   id: string;
   title: string;
   text: string;
+  /** Cross-language search terms. Never include them in model context or citations. */
+  searchText?: string;
   /** additional exact-match keys (acronyms, aliases) boosted when they appear in the query */
   keys?: string[];
   /** page/domain affinity used for the active-page boost */
@@ -48,7 +50,7 @@ export class Bm25Index {
   constructor(readonly docs: RetrievalDoc[], readonly k1 = 1.2, readonly b = 0.75) {
     let total = 0;
     for (const d of docs) {
-      const toks = tokenize(`${d.title} ${d.title} ${(d.keys ?? []).join(' ')} ${d.text}`);
+      const toks = tokenize(`${d.title} ${d.title} ${(d.keys ?? []).join(' ')} ${d.text} ${d.searchText ?? ''}`);
       const m = new Map<string, number>();
       for (const t of toks) m.set(t, (m.get(t) ?? 0) + 1);
       for (const t of m.keys()) this.df.set(t, (this.df.get(t) ?? 0) + 1);
@@ -106,13 +108,14 @@ export function builtinCorpus(locale: Locale): RetrievalDoc[] {
   const other: Locale = locale === 'ko' ? 'en' : 'ko';
   const docs: RetrievalDoc[] = GLOSSARY.map((t) => ({
     id: `term:${t.id}`,
-    title: `${t.term[locale]} (${t.term[other]})`,
-    text: [t.short[locale], t.long?.[locale] ?? '', t.short[other]].join('\n'),
+    title: t.term[locale],
+    text: [t.short[locale], t.long?.[locale] ?? ''].join('\n'),
+    searchText: [t.term[other], t.term[other], t.short[other]].join(' '),
     keys: termKeys(t),
     domain: DOMAIN_PAGE[t.domain ?? 'general'],
   }));
   for (const page of HELP_PAGE_IDS) {
-    docs.push({ id: `help:${page}`, title: PAGE_HELP_DOCS[page].title[locale], text: `${pageHelpText(page, locale)}\n${PAGE_HELP_DOCS[page].title[other]}`, domain: page });
+    docs.push({ id: `help:${page}`, title: PAGE_HELP_DOCS[page].title[locale], text: pageHelpText(page, locale), searchText: PAGE_HELP_DOCS[page].title[other], domain: page });
   }
   for (const [id, guide] of Object.entries(SCREEN_GUIDES)) {
     docs.push({ id: `help:${id}`, title: guide.title[locale], text: guide.text[locale], keys: guide.aliases, domain: guide.page });

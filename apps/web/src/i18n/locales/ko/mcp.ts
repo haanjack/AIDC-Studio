@@ -4,7 +4,7 @@ export default {
   'mcp.active': '{time}까지 공유 중',
   'mcp.unsaved': '(저장 전 변경 포함)',
   'mcp.needDesign': '프로젝트를 열고 자동 검사가 끝나면 공유할 수 있습니다.',
-  'mcp.includes': '프로젝트 전체 집계와 네트워크 용량, 선택한 홀의 장비·배선과 관련 워크로드를 공유합니다.',
+  'mcp.includes': '프로젝트 집계와 네트워크 용량, 선택한 홀의 SU 계획·설치 장비·배선·워크로드를 공유합니다. 편집 중인 SU 초안은 제외합니다.',
   'mcp.studies': '현재 해석 결과 · {studies}',
   'mcp.none': '현재 설계로 완료한 해석 없음',
   'mcp.energy': '프로젝트 소비전력·열수지',

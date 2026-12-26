@@ -458,6 +458,21 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   }
   const bStar = lo;
   const decodeRate = bStar / tpot(bStar);
+  // The SLO-sized batch describes capacity. At a lower offered load a shared
+  // replica only has enough concurrent sequences to sustain its own output.
+  // Solve batch / step time = output rate during the time left for decode.
+  const sharedReplicaLatency = (outputPerSecond: number, decodeShare: number) => {
+    const rate = outputPerSecond / decodeShare;
+    if (rate * tpot(1) <= 1) return tpot(1) / decodeShare;
+    if (rate >= decodeRate) return tpot(bStar) / decodeShare;
+    let low = 1, high = bStar;
+    for (let i = 0; i < 32; i++) {
+      const mid = (low + high) / 2;
+      if (mid < rate * tpot(mid)) low = mid;
+      else high = mid;
+    }
+    return tpot(high) / decodeShare;
+  };
   const prefillComputeRate = (prefillFlopsEff * 0.55) / (2 * nActive + 2 * w.model.layers * Math.max(1, prompt.uncached) * w.model.hiddenSize);
   const prefillRate = 1 / (1 / prefillComputeRate + prefillCommSPerToken);
   const service = prompt.uncached / prefillRate;
@@ -594,8 +609,10 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
     const availablePrefill = Math.max(0.05, 1 - prefillShare);
     const ttft = (service / availablePrefill) * (inf.disaggregated ? 1 : 1.3) + kvTransfer;
     const batch = Math.min(bStar, Math.max(1, latencyRps * inf.outputTokens * tpot(bStar) / d));
-    const tpotAct = inf.disaggregated ? tpot(batch) : tpot(bStar) / availablePrefill;
-    const interactivity = 1 / tpotAct;
+    // Calibrated capacity is evaluated at its own operating point. Keep the
+    // measured latency override below, and the independent P/D pools, intact.
+    const capacityLatency = inf.disaggregated ? tpot(batch) : tpot(bStar) / availablePrefill;
+    const interactivity = 1 / capacityLatency;
     const decodeSlots = bStar * d;
     const analyticalOutputCapacity = Math.min(analyticalRps, fabricLimitRps) * inf.outputTokens;
     const regression = regressionModel && analyticalOutputCapacity > 0 ? predictInferenceXRegression(regressionModel, {
@@ -609,6 +626,8 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
     const regressionLimitRps = Math.min(decodeSlots * interactivity / inf.outputTokens, prefillPoolCapacityRps);
     const regressionCapacityRps = (perGpu: number) => Math.min(perGpu * placedPoolGpus / inf.outputTokens, regressionLimitRps);
     const poolCapacityRps = regression ? regressionCapacityRps(regression.outputTokensPerSecPerGpu) : analyticalRps;
+    const tpotAct = inf.disaggregated || regression || outputPerGpu ? capacityLatency
+      : sharedReplicaLatency(latencyRps * inf.outputTokens / Math.max(1, d), availablePrefill);
     return { p, d, prefillPoolGpus, decodePoolGpus, placedPoolGpus, prefillPoolCapacityRps, poolCapacityRps,
       ttft, tpotAct, analyticalOutputCapacity, regression, regressionCapacityRps };
   };

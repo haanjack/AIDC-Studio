@@ -74,6 +74,21 @@ it('restricts share management to the same-origin loopback owner and validates t
   expect((await status()).share).toBeNull();
 });
 
+it('can read the last cable in a large hall without increasing the page size', async () => {
+  const link = { ...snapshot.links[0], railCounts: Array(32).fill(1), count: 32 };
+  const links = Array(85_000).fill(link);
+  links.push({ ...link, toRack: 'Last rack' });
+  const payload = JSON.stringify({ snapshot: { ...snapshot, links } });
+  expect(Buffer.byteLength(payload)).toBeGreaterThan(12 * 1024 ** 2);
+  const response = await app.inject({ method: 'PUT', url: '/api/mcp', headers: { 'content-type': 'application/json' }, payload });
+  expect(response.statusCode).toBe(200);
+  await connect();
+  const page = await call('aidc_network', {
+    snapshotId: response.json().share.id, view: 'links', offset: links.length - 1, limit: 1,
+  });
+  expect(page.structuredContent).toMatchObject({ total: links.length, nextOffset: null, rows: [{ toRack: 'Last rack' }] });
+});
+
 it('runs all seven read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
   const file = await connect();
   const tools = (await client.listTools()).tools;

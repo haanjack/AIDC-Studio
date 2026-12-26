@@ -2,7 +2,7 @@ import { findCatalogItem, interpCurve } from '../../catalog/catalog.ts';
 import { cduPrimaryCapacityKW, DEFAULT_HYDRAULIC_SETTINGS } from '../../hydraulics/index.ts';
 import type { CatalogItem, EquipmentInstance, Project } from '../../model/types.ts';
 import { liquidHeatKW } from '../estimates.ts';
-import type { PodTemplate } from '../generate.ts';
+import type { HallLayout, PodTemplate } from '../generate.ts';
 import { optimizeHeliosCduPlacement } from './heliosCduPlacement.ts';
 
 const rackPressureDropKPa = 80;
@@ -32,7 +32,7 @@ export function heliosCoolingModels(project: Project, hall: Project['halls'][num
 }
 
 /** Form engineering zones from adjoining rail pods without changing the network's pod identities. */
-export function applyHeliosCoolingZones(project: Project, rack: CatalogItem, cdu: CatalogItem) {
+export function applyHeliosCoolingZones(project: Project, rack: CatalogItem, cdu: CatalogItem, layout: Pick<HallLayout, 'grid' | 'pods'>) {
   const podRacks = new Map<string, EquipmentInstance[]>();
   const cdus = new Map<string, EquipmentInstance[]>();
   for (const equipment of project.equipment) {
@@ -40,20 +40,25 @@ export function applyHeliosCoolingZones(project: Project, rack: CatalogItem, cdu
     const groups = equipment.catalogId === rack.id ? podRacks : equipment.catalogId === cdu.id ? cdus : undefined;
     if (groups) groups.set(equipment.podId, [...(groups.get(equipment.podId) ?? []), equipment]);
   }
-  const centers = [...podRacks].map(([id, racks]) => ({
-    id, racks: racks.length,
-    x: Math.round(1e5 * racks.reduce((sum, item) => sum + item.position.x, 0) / racks.length),
-    y: Math.round(1e5 * racks.reduce((sum, item) => sum + item.position.y, 0) / racks.length),
-  }));
-  const xs = [...new Set(centers.map(pod => pod.x))].sort((a, b) => a - b);
-  const ys = [...new Set(centers.map(pod => pod.y))].sort((a, b) => a - b);
-  const zones = new Map<string, typeof centers>();
-  for (const pod of centers) {
-    const x = xs.indexOf(pod.x), y = ys.indexOf(pod.y);
-    // Keep adjacent 3-rack rail pods and the two 7-rack aisle pairs on their shared headers.
-    const key = pod.racks <= 3 ? `${Math.floor(x / 2)}:${Math.floor(y / 2)}`
-      : pod.racks === 7 ? `aisles:${xs.length === 1 ? Math.floor(y / 2) : `${y}:${Math.floor(x / 2)}`}` : pod.id;
-    zones.set(key, [...(zones.get(key) ?? []), pod]);
+  // The generator emits compute pods in grid order. A support rack can move
+  // the centroid of one pod without moving it to a different column.
+  const pods = layout.pods.filter(pod => pod.kind === 'compute');
+  const zones = new Map<string, {id: string; racks: number}[]>();
+  const columns = layout.grid.columns;
+  for (const [i, pod] of pods.entries()) {
+    const racks = podRacks.get(pod.id)?.length;
+    if (!racks) continue;
+    const x = i % columns, y = Math.floor(i / columns);
+    let key = pod.id;
+    if (racks <= 3) key = `block:${Math.floor(x / 2)}:${Math.floor(y / 2)}`;
+    if (racks === 7) {
+      // An unpaired last column can share its header with the next row.
+      key = columns % 2 && x === columns - 1
+        ? `edge:${Math.floor(y / 2)}` : `aisles:${y}:${Math.floor(x / 2)}`;
+    }
+    const members = zones.get(key) ?? [];
+    members.push({ id: pod.id, racks });
+    zones.set(key, members);
   }
   const retained = new Set<string>();
   const standby: string[] = [];

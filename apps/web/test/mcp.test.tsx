@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { analyzeEnergy, analyzeProject, type Project } from '@aidc/core';
+import { analyzeEnergy, analyzeProject, scalableUnitDraft, type Project } from '@aidc/core';
 import fixture from '../../../examples/architecture/rail-tp8-ep8.aidc.json';
 import { snapshotSchema, type McpSettingsView } from '../../server/src/mcpSnapshot.ts';
 import { useApp } from '../src/store/appStore.ts';
@@ -30,6 +30,19 @@ afterEach(() => {
   useMcp.setState({ config: null, unavailable: false });
   useEnergy.getState().cancel();
   useApp.setState(initial);
+});
+
+it('shares derived or defined SU quantities separately from the installed inventory', () => {
+  const app = useApp.getState();
+  const s = scalableUnitDraft(app.project, app.hallId);
+  expect(projectSnapshot(app).hall.scalableUnits).toMatchObject([{ source: 'derived', plannedGpus: 512 }]);
+  s.count = 4;
+  s.services.storage.perUnit = 1;
+  const published = projectSnapshot({...app, project: {...app.project, scalableUnits: [s]}});
+  expect(snapshotSchema.parse(published).hall).toMatchObject({gpuCount:512, scalableUnits:[{
+    source: 'definition', count: 4, racksPerUnit: 8, plannedGpus: 2048,
+    storage: { perUnit: 1, shared: 1, total: 5 },
+  }]});
 });
 
 it('matches the MI355X panels and excludes unrelated data, stale studies and pending calculations', () => {
