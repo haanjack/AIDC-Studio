@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/** Build native release archives of AIDC Studio (no Docker needed on the target host).
- *
- *   npm run release [-- --platform win|linux|mac|all] [--edition server|desktop|all] [--arch x64|arm64] [--skip-build]
- *   Packages are written to dist-release/.
- *
- * Mirrors the Dockerfile runtime stage exactly (same boundaries as LICENSE-AUDIT M9 / R-1.6): the web bundle is
- * prebuilt, the server is precompiled with esbuild into plain ESM JavaScript (same file names and layout, so the
- * workers and the thermal module keep resolving by path), and only @aidc/server's production dependencies are
- * installed — they are pure JavaScript, so one payload serves every OS and only the launcher (start.bat /
- * start.sh) differs. Build tools (TypeScript, Vite, tsx, esbuild) and the Python asset pipeline are NOT shipped.
- */
+/** Package the desktop app with the compiled local API, workers and MCP entry point. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -26,8 +16,8 @@ let targets;
 try { targets = releaseTargets(process.argv.slice(2)); }
 catch (error) { console.error(`[release] ${error.message}`); process.exit(1); }
 if (targets.help) {
-  console.log('npm run release -- [--platform win|linux|mac|all] [--edition server|desktop|all] [--arch x64|arm64] [--skip-build] [--require-installers] [--dry-run]');
-  console.log('Default: both editions for Windows and Linux. The mac target needs a Mac; Windows installers need Inno Setup 6 on Windows.');
+  console.log('npm run release -- [--platform win|linux|mac|all] [--edition desktop] [--arch x64|arm64] [--skip-build] [--require-installers] [--dry-run]');
+  console.log('Default: desktop for Windows and Linux. The mac target needs a Mac; Windows installers need Inno Setup 6 on Windows.');
   process.exit(0);
 }
 if (targets.dryRun) { console.log(JSON.stringify(targets, null, 2)); process.exit(0); }
@@ -51,7 +41,7 @@ function prepare() {
   if (!existsSync(join(ROOT, 'apps/web/dist/index.html'))) throw new Error('apps/web/dist/index.html missing — run the web build first');
 }
 
-/** Precompile the server (esbuild, same flags as the Dockerfile build stage). */
+/** Precompile the server with esbuild. */
 async function compileServer() {
   await esbuild.build({
     entryPoints: ['apps/server/src/main.ts', 'apps/server/src/mcp-stdio.ts', 'apps/server/src/thermal-worker.ts', 'apps/server/src/export-worker.ts', 'apps/server/src/analysis-worker.ts', 'packages/thermal/src/index.ts'],
@@ -81,7 +71,7 @@ async function compileServer() {
 }
 
 function copyPayload() {
-  // npm ci needs the manifests of every workspace (exactly what the Dockerfile copies)
+  // npm ci needs the manifests of every workspace
   for (const m of ['package.json', 'package-lock.json', 'packages/core/package.json', 'packages/thermal/package.json', 'apps/web/package.json', 'apps/server/package.json'])
     cpSync(join(ROOT, m), join(STAGE, m));
   const manifestPath = join(STAGE, 'package.json');
@@ -91,13 +81,6 @@ function copyPayload() {
   cpSync(join(ROOT, 'apps/web/dist'), join(STAGE, 'apps/web/dist'), { recursive: true });
   cpSync(join(ROOT, 'engines'), join(STAGE, 'engines'), { recursive: true, filter: source => !source.split(/[\\/]/).some(part => part === '.godot' || part === '__pycache__') });
   for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(ROOT, f), join(STAGE, f));
-  // launchers (zip / tar.gz) + installers (Windows setup, Linux install.sh) + icons (shortcut / .desktop)
-  cpSync(join(import.meta.dirname, 'start.bat'), join(STAGE, 'start.bat'));
-  cpSync(join(import.meta.dirname, 'start.sh'), join(STAGE, 'start.sh'));
-  if (targets.platforms.includes('linux') || targets.platforms.includes('win')) {
-    cpSync(join(import.meta.dirname, 'install.sh'), join(STAGE, 'install.sh'));
-    cpSync(join(import.meta.dirname, 'uninstall.sh'), join(STAGE, 'uninstall.sh'));
-  }
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(STAGE, 'aidc-studio.ico'));
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.png'), join(STAGE, 'aidc-studio.png'));
   cpSync(join(import.meta.dirname, 'README-RELEASE.md'), join(STAGE, 'README-RELEASE.md'));
@@ -147,19 +130,6 @@ function pruneTests(nmDir) {
     }
   }
   log(`pruned ${removed} test directories from node_modules`);
-}
-
-function archive(platform) {
-  if (platform === 'win') {
-    const zip = join(OUT, `aidc-studio-${version}-win64.zip`);
-    const { files } = makeZip(STAGE, zip, 'aidc-studio');
-    reportArtifact(zip, `zip, ${files} files`);
-    return;
-  }
-  const suffix = platform === 'mac' ? 'macos' : 'linux64';
-  const tgz = join(OUT, `aidc-studio-${version}-server-${suffix}.tar.gz`);
-  const { files } = makeTarGz(STAGE, tgz, 'aidc-studio');
-  reportArtifact(tgz, `tar.gz, ${files} files`);
 }
 
 /** Native Windows installer compiler; portable packages can be cross-built. */
@@ -227,7 +197,7 @@ async function buildDesktop() {
   } catch {
     throw new Error('@electron/packager not installed; run npm ci before building the desktop edition');
   }
-  // desktop app staging: the shell + the exact same payload as the server edition
+  // desktop app staging: the shell + local runtime
   const appDir = join(ROOT, '.release', 'desktop-app');
   rmSync(appDir, { recursive: true, force: true });
   mkdirSync(appDir, { recursive: true });
@@ -294,11 +264,7 @@ try {
   await compileServer();
   copyPayload();
   installDeps();
-  if (targets.editions.includes('server')) {
-    for (const platform of targets.platforms) archive(platform);
-    if (targets.platforms.includes('win')) installer('aidc-studio.iss', STAGE, 'server-win64-setup');
-  }
-  if (targets.editions.includes('desktop')) await buildDesktop();
+  await buildDesktop();
   log(`done: dist-release/ (v${version}) — ${targets.platforms.join(', ')} / ${targets.editions.join(', ')}`);
 } catch (e) {
   console.error(`[release] FAILED: ${e instanceof Error ? e.message : e}`);

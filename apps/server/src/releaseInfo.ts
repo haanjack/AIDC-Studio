@@ -24,8 +24,7 @@ export function createLatestReleaseLookup(token?: string, fetchRelease = fetch) 
         { platform: 'darwin', arch: 'x64' },
         { platform: 'darwin', arch: 'arm64' },
       ];
-      const packageNames = new Set(runtimes.flatMap(runtime => (['desktop', 'server'] as const)
-        .flatMap(edition => releaseAssetNames(version, { ...runtime, edition }))));
+      const packageNames = new Set(runtimes.flatMap(runtime => releaseAssetNames(version, { ...runtime, edition: 'desktop' })));
       return { tag, version, assets: [...packageNames].filter(name => assets.some(asset => asset?.name === name && asset.state === 'uploaded')) };
     } catch { return null; }
   }

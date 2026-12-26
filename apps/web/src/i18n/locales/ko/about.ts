@@ -6,7 +6,7 @@ const about: Record<string, string> = {
   'about.version': '버전 {version}',
   'about.update.title': '버전 및 업데이트',
   'about.update.edition.desktop': '데스크톱판',
-  'about.update.edition.server': '서버판',
+  'about.update.edition.source': '소스 실행',
   'about.update.platform.win32': 'Windows',
   'about.update.platform.linux': 'Linux',
   'about.update.platform.darwin': 'macOS',

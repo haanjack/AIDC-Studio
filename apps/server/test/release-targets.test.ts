@@ -11,30 +11,28 @@ const plan = (...args: string[]) => {
 };
 
 describe('release target selection', () => {
-  it('builds both editions for both platforms by default', () => {
-    expect(plan()).toMatchObject({platforms: ['win', 'linux'], editions: ['server', 'desktop']});
+  it('builds desktop for both platforms by default', () => {
+    expect(plan()).toMatchObject({platforms: ['win', 'linux'], editions: ['desktop']});
   });
   it('includes the Windows desktop ZIP when Windows is selected', () => {
-    expect(plan('--platform', 'win')).toMatchObject({platforms: ['win'], editions: ['server', 'desktop']});
+    expect(plan('--platform', 'win')).toMatchObject({platforms: ['win'], editions: ['desktop']});
   });
   it('can build only a Linux desktop without producing Windows artifacts', () => {
     expect(plan('--platform', 'linux', '--edition', 'desktop')).toMatchObject({platforms: ['linux'], editions: ['desktop']});
   });
-  it('selects both editions of macOS explicitly', () => {
-    expect(plan('--platform', 'mac')).toMatchObject({platforms: ['mac'], editions: ['server', 'desktop']});
+  it('selects macOS desktop explicitly', () => {
+    expect(plan('--platform', 'mac')).toMatchObject({platforms: ['mac'], editions: ['desktop']});
   });
   it('allows selecting the macOS desktop architecture', () => {
     expect(plan('--platform', 'mac', '--edition', 'desktop', '--arch', 'arm64')).toMatchObject({
       platforms: ['mac'], editions: ['desktop'], arch: 'arm64',
     });
   });
-  it.each(['win', 'linux'])('preserves the legacy --only %s server command', platform => {
-    expect(plan('--only', platform)).toMatchObject({platforms: [platform], editions: ['server']});
-  });
   it('preserves the legacy desktop command', () => {
     expect(plan('--only', 'desktop')).toMatchObject({platforms: ['win', 'linux'], editions: ['desktop']});
   });
   it.each([
+    ['--edition', 'server'], ['--only', 'linux'], ['--only', 'win'],
     ['--platform'], ['--platform', 'freebsd'], ['--edition', 'mobile'], ['--only', 'unknown'],
     ['--platform', 'win', '--platform', 'linux'], ['--only', 'win', '--edition', 'desktop'], ['--unknown'],
     ['--platform', '--skip-build'], ['--platform', 'linux', '--require-installers'],

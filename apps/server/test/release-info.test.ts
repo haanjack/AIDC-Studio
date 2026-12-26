@@ -6,7 +6,7 @@ it('matches published package names while filtering unrelated and incomplete upl
   const version = '0.1.7';
   const names = releaseAssetNames(version, { platform: 'win32', arch: 'x64', edition: 'desktop' });
   expect(names).toEqual(['aidc-studio-0.1.7-desktop-win64-setup.exe', 'aidc-studio-0.1.7-desktop-win64-portable.zip']);
-  expect(releaseAssetNames(version, { platform: 'linux', arch: 'arm64', edition: 'server' })).toEqual([]);
+  expect(releaseAssetNames(version, { platform: 'linux', arch: 'arm64', edition: 'source' })).toEqual([]);
   const fetcher = vi.fn(async (_url: string | URL | Request, _options?: RequestInit) => Response.json({
     tag_name: 'v0.1.7-r2', assets: [{ name: names[0], state: 'uploaded' }, { name: names[1], state: 'new' }, { name: 'tool.exe', state: 'uploaded' }],
   }));
@@ -23,7 +23,7 @@ it('returns the browser sign-in fallback when private release metadata is unavai
   expect(await createLatestReleaseLookup(undefined, async () => new Response(null, { status: 404 }))()).toBeNull();
 });
 
-it('finds both macOS desktop architectures and lists the common server download once', async () => {
+it('finds both macOS desktop architectures and ignores obsolete server downloads', async () => {
   const version = '0.1.17';
   const intel = 'aidc-studio-0.1.17-desktop-macos-x64.zip';
   const appleSilicon = 'aidc-studio-0.1.17-desktop-macos-arm64.zip';
@@ -31,12 +31,12 @@ it('finds both macOS desktop architectures and lists the common server download 
   expect(releaseAssetNames(version, { platform: 'darwin', arch: 'x64', edition: 'desktop' })).toEqual([intel]);
   expect(releaseAssetNames(version, { platform: 'darwin', arch: 'arm64', edition: 'desktop' })).toEqual([appleSilicon]);
   for (const arch of ['x64', 'arm64']) {
-    expect(releaseAssetNames(version, { platform: 'darwin', arch, edition: 'server' })).toEqual([server]);
+    expect(releaseAssetNames(version, { platform: 'darwin', arch, edition: 'source' })).toEqual([arch === 'arm64' ? appleSilicon : intel]);
   }
   const load = createLatestReleaseLookup(undefined, async () => Response.json({
     tag_name: `v${version}`,
     assets: [intel, appleSilicon, server].map(name => ({ name, state: 'uploaded' })),
   }));
   const release = await load();
-  expect(release?.assets.sort()).toEqual([intel, appleSilicon, server].sort());
+  expect(release?.assets.sort()).toEqual([intel, appleSilicon].sort());
 });

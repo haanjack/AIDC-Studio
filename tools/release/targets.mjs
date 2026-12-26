@@ -19,16 +19,14 @@ export function releaseTargets(args, host = process.platform) {
   }
   if (only) {
     if (flags.has('--platform') || flags.has('--edition')) throw new Error('--only cannot be combined with --platform or --edition');
-    // Preserve the old edition filters; new callers should use the explicit options.
-    if (only === 'win' || only === 'linux') { platform = only; edition = 'server'; }
-    else if (only === 'desktop') edition = 'desktop';
+    if (only === 'desktop') edition = 'desktop';
     else throw new Error(`Unknown --only value: ${only}`);
   }
   if (!['all', 'win', 'linux', 'mac'].includes(platform)) throw new Error(`Unknown platform: ${platform}`);
-  if (!['all', 'server', 'desktop'].includes(edition)) throw new Error(`Unknown edition: ${edition}`);
+  if (!['all', 'desktop'].includes(edition)) throw new Error(`Unknown edition: ${edition}`);
   const platforms = platform === 'all' ? ['win', 'linux'] : [platform];
-  const editions = edition === 'all' ? ['server', 'desktop'] : [edition];
-  if (arch && (!['x64', 'arm64'].includes(arch) || platform !== 'mac' || !editions.includes('desktop'))) {
+  const editions = ['desktop'];
+  if (arch && (!['x64', 'arm64'].includes(arch) || platform !== 'mac')) {
     throw new Error('--arch x64|arm64 requires a mac desktop target');
   }
   const requireInstallers = flags.has('--require-installers');

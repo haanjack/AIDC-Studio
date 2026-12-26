@@ -19,7 +19,6 @@
     "dev": "npm run dev -w @aidc/web --",
     "dev:remote": "npm run dev -- --host 0.0.0.0",
     "server": "npm run start -w @aidc/server --",
-    "server:remote": "npm run server -- --remote",
     "build": "npm run build -w @aidc/web",
     "test": "vitest run",
     "release": "node tools/release/build-release.mjs",

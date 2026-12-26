@@ -45,27 +45,24 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 | Edition | Run it |
 | --- | --- |
 | [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Linux server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-linux64.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. Open `http://localhost:8787`. |
 | [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows server installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-win64-setup.exe) | Install Node.js 24, then open **AIDC Studio Server** from the Start menu to start the browser-based edition. |
-| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop-and-server). |
-| [macOS server tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-macos.tar.gz) | With Node.js 24 installed, extract and run `sh start.sh` from `aidc-studio`. |
+| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
 
 Windows portable ZIPs are also available. GitHub lists a SHA-256 digest for each package. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
 
-### Run from source
+### Share a project file
 
-Use Node.js 24.
+Save the design as project JSON in **Documents and export**. Send the file to your reviewer, who can select **Create a copy from a file…** on the home screen. Each copy evolves independently. Include a date and revision number when returning a reviewed design.
+
+### Local development
+
+Install Node.js 24, run the following commands and open `http://localhost:8787`.
 
 ```sh
 npm ci
 npm run build
 npm run server
 ```
-
-Open `http://localhost:8787`. To allow other computers on your network to connect, run `npm run server:remote -- --port 9000` and open `http://<server-IP>:9000` from the other computer. Internet routing and HTTPS are configured separately. [Server and remote access guide](docs/guides/SERVER.ko.md)
-
-For development, run `npm run server` and `npm run dev` in separate terminals, then open `http://localhost:5173`. For a containerised installation, run `docker compose up --build`. For native packages, run `npm run release -- --platform linux`.
 
 For a source build, use **Preferences → MCP sharing** to give a desktop client read-only access to a design and its results. For the in-app assistant, choose **Preferences → AI connection → Find Ollama models**. [Local AI and MCP setup](docs/guides/USER-MANUAL-FEATURES.md#local-mcp)
 

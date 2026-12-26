@@ -5,27 +5,19 @@ import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({
   options: {
-    remote: { type: 'boolean' },
     host: { type: 'string' },
     port: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
 if (values.help) {
-  console.log(`AIDC Studio server
-  npm run server                         localhost only (default)
-  npm run server:remote                  all IPv4 interfaces
-  npm run server -- --host <IP> --port <PORT>
-  sh start.sh [--remote] [--host <IP>] [--port <PORT>]  packaged server
-
-Defaults: HOST=127.0.0.1, PORT=8787. CLI options override environment variables.
-Remote access URL: http://<server-IP>:<port> (not http://0.0.0.0).
-Behind a reverse proxy: AIDC_TRUST_PROXY=<proxy addresses | loopback>, so that local-only operations stay local.
-  The proxy must send X-Forwarded-For (nginx: proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;).`);
+  console.log(`AIDC Studio local development API
+  npm run server -- --host 127.0.0.1 --port 8787
+Defaults: HOST=127.0.0.1, PORT=8787. CLI options override environment variables.`);
   process.exit(0);
 }
 const port = Number(values.port ?? process.env.PORT ?? 8787);
-const host = values.host ?? (values.remote ? '0.0.0.0' : process.env.HOST ?? '127.0.0.1');
+const host = values.host ?? process.env.HOST ?? '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error('PORT / --port must be an integer between 1 and 65535.');
   process.exit(1);

@@ -45,25 +45,24 @@ AMD Helios의 3랙·14랙 팟을 살펴봅니다. MI355X에서 DeepSeek-R1의 �
 | 배포판 | 실행 방법 |
 | --- | --- |
 | [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Linux 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-linux64.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풉니다. `aidc-studio` 폴더에서 `sh start.sh`를 실행한 뒤 `http://localhost:8787`에 접속합니다. |
 | [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 서버 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-win64-setup.exe) | Node.js 24가 필요합니다. 시작 메뉴에서 **AIDC Studio Server**를 실행하면 브라우저에서 앱이 열립니다. |
 | macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
-| [macOS 서버판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.20/aidc-studio-0.1.20-server-macos.tar.gz) | Node.js 24가 설치된 환경에서 압축을 풀고 `aidc-studio` 폴더에서 `sh start.sh`를 실행합니다. |
 
 Windows 포터블 ZIP도 제공합니다. 각 패키지의 SHA-256 값은 GitHub 릴리스에서 확인할 수 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 
-### 소스에서 실행
+### 프로젝트 파일 공유
 
-Node.js 24를 사용합니다.
+**문서·내보내기 → 프로젝트 JSON 저장**으로 설계 파일을 저장해 전달하세요. 받는 사람은 홈에서 **파일에서 사본 만들기…**를 누르고 JSON 파일을 선택합니다. 각자 편집한 내용은 자동으로 합쳐지지 않습니다. 검토한 설계를 돌려줄 때는 파일명에 날짜와 개정 번호를 붙이면 구분하기 쉽습니다.
+
+### 로컬 개발
+
+Node.js 24를 설치한 뒤 아래 명령을 실행하고 `http://localhost:8787`을 엽니다.
 
 ```sh
 npm ci
 npm run build
 npm run server
 ```
-
-기본 접속 주소는 `http://localhost:8787`입니다. 같은 네트워크의 다른 컴퓨터에서도 접속하려면 `npm run server:remote -- --port 9000`으로 서버를 띄웁니다. 다른 컴퓨터에서 `http://<서버-IP>:9000`을 엽니다. 인터넷 공개와 HTTPS는 별도 설정이 필요합니다. [서버 실행과 원격 접속](docs/guides/SERVER.ko.md)
 
 소스에서 실행할 때는 **환경설정 → MCP 공유**에서 데스크톱 AI에 설계와 해석 결과를 읽기 전용으로 공유할 수 있습니다. 앱 안에서 로컬 모델을 쓰려면 **환경설정 → AI 연결 → Ollama 모델 찾기**를 선택하세요. [로컬 AI와 MCP 연결 방법](docs/guides/USER-MANUAL-FEATURES.ko.md#로컬-mcp)
 

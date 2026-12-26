@@ -196,7 +196,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
     ok: true,
     name: 'aidc-studio',
     version: releaseManifest.version,
-    releaseRuntime: { platform: process.platform, arch: process.arch, edition: process.env.AIDC_RELEASE_EDITION === 'desktop' ? 'desktop' : 'server' },
+    releaseRuntime: { platform: process.platform, arch: process.arch, edition: process.env.AIDC_RELEASE_EDITION === 'desktop' ? 'desktop' : 'source' },
     time: new Date().toISOString(),
     dataDir: cfg.dataDir,
     webBuilt: existsSync(join(cfg.webDist, 'index.html')),

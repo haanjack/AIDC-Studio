@@ -7,7 +7,7 @@
 //   docs/legal/web-bundle-modules.json   packages actually rendered into the production web bundle
 //
 // Inputs: package-lock.json (v3), installed node_modules (license/NOTICE files, package.json),
-// Dockerfile (CMD runtime), and a Vite module graph captured by tools/licenses/vite.license-graph.config.mjs.
+// and a Vite module graph captured by tools/licenses/vite.license-graph.config.mjs.
 //
 // Usage:
 //   node tools/licenses/scan-npm.mjs                       # reuse docs/legal/web-bundle-modules.json
@@ -211,14 +211,6 @@ if (graphPath) {
 const workspaces = Object.keys(L).filter(isWorkspaceKey).sort();
 const webProd = closure(depsOf('apps/web'));
 const serverProd = closure(depsOf('apps/server'));
-const dockerfile = readText(join(ROOT, 'Dockerfile'));
-// Only the FINAL stage ends up in the image (multi-stage builds: build tools stay in earlier stages).
-const dockerFinal = dockerfile.split(/^FROM\s/m).pop() ?? '';
-const cmdLine = (dockerFinal.match(/^CMD .*$/m) ?? [''])[0];
-const containerCmd = new Set();
-if (/\btsx\b/.test(cmdLine)) for (const k of closure([resolveDep('tsx', '')].filter(Boolean))) containerCmd.add(k);
-const dockerInstallsDev = /npm ci(?![^\n]*(--omit[= ]dev|--production|--only[= ]prod))/.test(dockerFinal);
-const dockerServerOnly = /npm ci[^\n]*(--workspace[= ]|-w\s+)@aidc\/server/.test(dockerFinal);
 const directOf = {};
 for (const ws of ['', ...workspaces]) {
   const e = L[ws] ?? {};
@@ -322,26 +314,21 @@ for (const key of Object.keys(L).sort()) {
   const b = bundle ? bundle[key] : undefined;
   const inWeb = bundle === null ? 'unknown' : b ? b.status : 'no';
   const server = ws ? key === 'apps/server' || serverProd.has(key) : serverProd.has(key);
-  const container = containerCmd.has(key);
   const isDev = !!(e.dev || (e.devOptional && !webProd.has(key) && !serverProd.has(key)));
   let shipClass;
   if (ws) shipClass = 'first-party-workspace';
   else if (!installed && e.optional) shipClass = 'optional-not-installed';
   else if (inWeb === 'bundled' || inWeb === 'injected-runtime') shipClass = 'web-bundle';
   else if (server) shipClass = 'server-runtime';
-  else if (container) shipClass = 'container-runtime';
   else if (isDev) shipClass = 'dev-build-only';
   else if (webProd.has(key)) shipClass = 'web-prod-dep-not-bundled';
   else shipClass = 'prod-other';
-  const inImage = ws ? 'yes (source)' : installed
-    ? (dockerInstallsDev ? 'yes' : dockerServerOnly ? (server || container ? 'yes' : 'no') : !isDev ? 'yes' : 'no')
-    : (e.optional ? 'platform-dependent' : 'no');
   const embedded = installed && b && b.files?.length ? embeddedNotices(dir, b.files) : [];
   rows.push({
     lock_path: key, name, version, installed: installed ? 'yes' : 'no',
     direct_of: (directOf[key] ?? []).sort().join(' '),
     ship_class: shipClass, in_web_bundle: inWeb, web_bundle_bytes: b ? b.bytes : '', web_bundle_chunks: b ? b.chunks.join(' ') : '',
-    server_runtime: server ? 'yes' : 'no', container_cmd_runtime: container ? 'yes' : 'no', in_container_image: inImage,
+    server_runtime: server ? 'yes' : 'no',
     dev_only: isDev ? 'yes' : 'no', optional: e.optional ? 'yes' : 'no',
     declared_license_raw: raw, spdx_expression: expr, license_source: licenseSource, license_family: family, elected_license: elected,
     license_files: scan.licenseFiles.join('|'), detected_license_text: scan.detected.join('+'), text_check: textCheck,
@@ -401,7 +388,6 @@ const components = rows.map((r) => {
     ['aidc:ship-class', r.ship_class],
     ['aidc:in-web-bundle', r.in_web_bundle],
     ['aidc:server-runtime', r.server_runtime],
-    ['aidc:in-container-image', r.in_container_image],
     ['aidc:license-family', r.license_family],
     ['aidc:license-source', r.license_source],
     ['aidc:license-text-check', r.text_check],
@@ -423,7 +409,7 @@ const sbom = {
     component: { type: 'application', 'bom-ref': 'aidc-studio', name: rootPj.name, version: rootPj.version, licenses: [{ license: { id: 'MIT' } }], description: rootPj.description },
     properties: [
       { name: 'aidc:lockfile-sha256', value: createHash('sha256').update(lockRaw).digest('hex') },
-      { name: 'aidc:note', value: 'Technical inventory, not legal advice. scope=excluded means dev/build-only (not in the web bundle or server runtime), although the current Dockerfile (npm ci + COPY /app) still places those packages in the container image.' },
+      { name: 'aidc:note', value: 'Technical inventory, not legal advice. scope=excluded means dev/build-only (not in the web bundle or server runtime).' },
     ],
   },
   components,
@@ -444,7 +430,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 {
-  const shipped = rows.filter((r) => ['web-bundle', 'server-runtime', 'container-runtime'].includes(r.ship_class));
+  const shipped = rows.filter((r) => ['web-bundle', 'server-runtime'].includes(r.ship_class));
   const section = (title, list) => [`\n${'='.repeat(78)}\n${title}\n${'='.repeat(78)}`, ...list.map((r) => {
     const up = UPSTREAM[r.name];
     const cr = r.copyright || up?.copyright || (r.author ? `author: ${r.author} (no copyright line in license file)` : '(no copyright line in package; see repository)');
@@ -464,11 +450,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   const out = [
     'AIDC Studio — THIRD-PARTY SOFTWARE NOTICES (npm)  —  DRAFT, NOT YET REVIEWED BY COUNSEL',
     `Generated by tools/licenses/scan-npm.mjs ${SCANNER_VERSION} from package-lock.json sha256 ${createHash('sha256').update(lockRaw).digest('hex')}`,
-    'Intended to be shipped next to the built web app (e.g. dist/third-party-licenses.txt) and inside any server/container distribution.',
+    'Intended to be shipped next to the built web app (e.g. dist/third-party-licenses.txt) and inside the desktop app.',
     'Dev/build-only tools are not listed here unless they inject runtime code into the bundle; see docs/legal/inventory-npm.csv for all packages.',
     section('A. Code included in the production web bundle (apps/web)', shipped.filter((r) => r.ship_class === 'web-bundle')),
     section('B. Server runtime dependencies (apps/server, executed from node_modules)', shipped.filter((r) => r.ship_class === 'server-runtime')),
-    section('C. Container start-up runtime (Dockerfile CMD: npx tsx)', shipped.filter((r) => r.ship_class === 'container-runtime')),
     `\n${'='.repeat(78)}\nD. License texts\n${'='.repeat(78)}`,
     ...ordered.map((t) => `\n----- ${t.pkgs.join(', ')} -----\n\n${t.body}\n`),
   ].join('\n');
@@ -483,7 +468,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 if (args.includes('--notices')) {
   const lockSha = createHash('sha256').update(lockRaw).digest('hex');
   const web = rows.filter((r) => r.ship_class === 'web-bundle');
-  const server = rows.filter((r) => r.ship_class === 'server-runtime' || r.ship_class === 'container-runtime');
+  const server = rows.filter((r) => r.ship_class === 'server-runtime');
   const pako = rows.find((r) => r.name === 'pako' && byKey['node_modules/jszip'] && (L['node_modules/jszip']?.dependencies ?? {}).pako);
   const asUsed = (r) => (r.name === 'n8ao' ? 'CC0-1.0' : r.elected_license && r.elected_license !== r.spdx_expression ? `${r.elected_license} (elected from ${r.spdx_expression})` : r.spdx_expression);
   const holder = (r) => (r.name === 'n8ao' ? 'none (CC0-1.0 public-domain dedication)' : r.copyright || UPSTREAM[r.name]?.copyright || (r.author ? `author: ${r.author}` : 'see repository'));
@@ -523,7 +508,7 @@ if (args.includes('--notices')) {
   const mdOut = [
     '# AIDC Studio — Third-Party Notices',
     '',
-    `AIDC Studio is licensed under the Apache License 2.0 (see \`LICENSE\` and \`NOTICE\`). This file lists the third-party components that are **shipped**: code in the production web bundle, the API server's runtime dependencies, and other components in the container image or the web build. Development and build-only tools are not shipped and are not listed.`,
+    `AIDC Studio is licensed under the Apache License 2.0 (see \`LICENSE\` and \`NOTICE\`). This file lists the third-party components that are **shipped**: code in the production web bundle, the API server's runtime dependencies, and other components in the desktop package or the web build. Development and build-only tools are not shipped and are not listed.`,
     '',
     `Generated by \`tools/licenses/scan-npm.mjs --build --notices\` (scanner ${SCANNER_VERSION}) from \`package-lock.json\` sha256 \`${lockSha}\`. Regenerate before every release. Technical inventory, not legal advice.`,
     '',
@@ -539,7 +524,7 @@ if (args.includes('--notices')) {
     '',
     '## B. API server runtime dependencies (`apps/server`)',
     '',
-    'Installed from npm into the container image (`npm ci --omit=dev --workspace @aidc/server`) and executed from `node_modules`.',
+    'Installed from npm into the desktop package (`npm ci --omit=dev --workspace @aidc/server`) and executed from `node_modules`.',
     '',
     table(server.filter((r) => r !== pako)),
     '',
@@ -547,7 +532,7 @@ if (args.includes('--notices')) {
     '',
     '| Component | License | Where | Notes |',
     '|---|---|---|---|',
-    '| Node.js 24 runtime (`node:24-slim` base image) | MIT, plus the licences of its bundled dependencies | container image | Licence: https://github.com/nodejs/node/blob/main/LICENSE. Debian packages of the base image carry their copyright files under `/usr/share/doc/*/copyright`. |',
+    '| Node.js 24 runtime (bundled with Electron) | MIT, plus the licences of its bundled dependencies | desktop app | Licence: https://github.com/nodejs/node/blob/main/LICENSE. |',
     ...EMBEDDED.map((e) => `| ${md(e.name)} | ${e.license} | ${md(e.where)} | ${md(e.holder)}; ${e.url}; ${md(e.note)} |`),
     ...credits.map((c) => `| ${md(c.title ?? c.path)} | ${c.licenseUrl ? `[${md(c.license ?? '')}](${c.licenseUrl})` : md(c.license ?? '')} | \`apps/web/public/assets/${md(c.path ?? '')}\` (web build) | ${md([].concat(c.authors ?? []).join(', '))}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modifications ? `; ${md(c.modifications)}` : c.modified ? '; modified (resized)' : ''} |`),
     '',
@@ -567,8 +552,8 @@ if (args.includes('--notices')) {
     rule,
     'AIDC Studio is licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt at the',
     'root of the web build. Copyright notices and licence texts for bundled third-party software',
-    'follow below. See THIRD_PARTY_NOTICES.md in the source and container distributions for server',
-    'and container components.',
+    'follow below. See THIRD_PARTY_NOTICES.md in the source and desktop distributions for the local API',
+    'and runtime components.',
     `Generated by tools/licenses/scan-npm.mjs ${SCANNER_VERSION}; package-lock.json sha256 ${lockSha}.`,
     '',
     ...ELECTIONS.map((e) => `* ${e}`),

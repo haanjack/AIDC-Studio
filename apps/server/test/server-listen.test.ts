@@ -60,15 +60,15 @@ it('serves localhost and refuses the LAN interface by default', async () => {
   });
 });
 
-it.skipIf(!lan)('--remote accepts the LAN interface even when HOST requests localhost', async () => {
-  await withServer(['--remote'], {HOST: '127.0.0.1'}, async (port, logs) => {
+it.skipIf(!lan)('the development host can be set explicitly', async () => {
+  await withServer(['--host', '0.0.0.0'], {HOST: '127.0.0.1'}, async (port, logs) => {
     expect(logs).toContain(`http://${lan}:${port}`);
     expect((await fetch(`http://${lan}:${port}/api/health`)).ok).toBe(true);
   });
 });
 
-it('explicit --host and --port override --remote and the environment', async () => {
-  await withServer(['--remote', '--host', '127.0.0.1'], {HOST: '0.0.0.0', PORT: 'invalid'}, async (port, logs) => {
+it('explicit --host and --port override the environment', async () => {
+  await withServer(['--host', '127.0.0.1'], {HOST: '0.0.0.0', PORT: 'invalid'}, async (port, logs) => {
     expect(logs).toContain(`http://127.0.0.1:${port}`);
     if (lan) await expect(fetch(`http://${lan}:${port}/api/health`, {signal: AbortSignal.timeout(2000)})).rejects.toThrow();
   });

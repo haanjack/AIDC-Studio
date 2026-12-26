@@ -698,7 +698,7 @@ function SaveAsNewDialog({ onClose }: { onClose: () => void }) {
 
 /** Show / change the project storage folder (GET/PUT /api/settings/data-dir). The setting applies on the next
  *  server start: the desktop shell watches the file and restarts + reloads automatically (autoRestart), the
- *  plain server edition shows the restart steps. Existing projects are never moved. */
+ *  local development build shows the restart steps. Existing projects are never moved. */
 function StorageDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLFormElement>(null);

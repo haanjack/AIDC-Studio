@@ -1,7 +1,6 @@
 # AIDC Studio — native release package
 
-Each archive contains the built web app, compiled server and production dependencies. The server edition
-runs on Node.js 24. The desktop edition includes Electron and its Node.js runtime.
+The desktop packages include Electron, Node.js, the local API and the built web app.
 Compare the SHA-256 hash of your download with the digest GitHub lists for that package on the
 [release page](https://github.com/haanjack/AIDC-Studio/releases/latest).
 
@@ -26,7 +25,7 @@ on Windows and `~/.config/AIDC Studio` on Linux. The projects are under `data/pr
 To use a different project folder, set `AIDC_DATA_DIR` before launching the app. Keep your existing
 projects in their current folder or copy them to the new location.
 
-## macOS — desktop and server
+## macOS — desktop
 
 Download the desktop ZIP for your Mac: `macos-arm64` for Apple silicon (M-series) or `macos-x64`
 for Intel. Extract it and move **AIDC Studio.app** to Applications. Node.js is included. Projects and
@@ -34,9 +33,6 @@ the server log live under `~/Library/Application Support/AIDC Studio`.
 
 The app is ad-hoc signed and has not been notarized by Apple. If macOS blocks the first launch,
 see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
-
-The macOS server tarball works with either architecture. Install Node.js 24, extract the tarball,
-and run `sh start.sh` from the `aidc-studio` folder.
 
 ## Native Godot graphics
 
@@ -78,81 +74,15 @@ custom application executable. The current unsigned portable build was created a
 verified, but this PC's Device Guard blocked that packaged executable. Development Electron +
 Godot execution passed. Packaged end-to-end execution is not claimed for that blocked build.
 
-## Windows — server installer
+## Share a project
 
-Run `aidc-studio-<version>-server-win64-setup.exe` to install **AIDC Studio Server**.
-
-- installs to `C:\Program Files\AIDC Studio` (a per-user install without administrator rights is offered too),
-- adds **AIDC Studio Server** to the Start menu and optionally to the desktop,
-- registers in *Apps & features* with a clean uninstaller,
-- checks that Node.js 24 is present and points to <https://nodejs.org> when it is not.
-
-Clicking the icon opens the app in its **own window** (no tabs, no address bar — Chromium app mode) plus a
-console window (the server log). Close the console (or Ctrl+C) to stop the server; `AIDC_OPEN=tab` in the
-launcher switches to a normal browser tab instead. The web app is an installable PWA: in the app window's
-⋮ menu (or the browser's install icon) choose *Install app* to get a direct Start Menu entry.
-Uninstalling keeps your projects in `data\`.
-## Windows — portable .zip
-
-Extract `aidc-studio-<version>-win64.zip` and double-click `start.bat`. Everything (including `data\`) stays
-inside the extracted folder.
-
-## Linux — server install.sh
-
-```sh
-tar xzf aidc-studio-<version>-server-linux64.tar.gz
-cd aidc-studio
-sh install.sh          # asks for sudo: app → /opt/aidc-studio, launcher → /usr/local/bin/aidc-studio
-```
-
-This adds an **AIDC Studio** entry to the applications menu — it opens the app in its own window (Chromium
-app mode when Chrome/Chromium/Edge is installed, otherwise a browser tab) plus a terminal with the server log.
-Ctrl+C in the terminal stops the server. Live data goes to
-`~/.local/share/aidc-studio` (XDG), so it survives reinstalls. Remove with `sudo sh /opt/aidc-studio/uninstall.sh`
-(add `--purge` to also delete the data).
-
-## Configuration (environment variables)
-
-The server listens on localhost by default. For access from another computer:
-
-```sh
-sh start.sh                              # http://localhost:8787
-sh start.sh --remote                     # http://<server-IP>:8787
-sh start.sh --remote --port 9000          # http://<server-IP>:9000
-sh start.sh --host 192.168.1.10           # replace with the server's interface address
-# After install.sh, the installed command accepts the same options:
-aidc-studio --remote
-```
-
-Windows portable: `start.bat --remote`. CLI `--host` / `--port` override `HOST` / `PORT`;
-`--remote` overrides `HOST`, and an explicit `--host` overrides `--remote`.
-Remote mode enables network listening; a public internet URL and HTTPS require separate routing/hosting configuration.
-
-| variable | default | meaning |
-|---|---|---|
-| `PORT` | `8787` | HTTP port |
-| `HOST` | `127.0.0.1` | bind address; `--remote` selects `0.0.0.0` |
-| `AIDC_DATA_DIR` | see below | project store (versions / locks / trash / catalog live in sibling folders) — beats the stored setting |
-
-Project folder precedence: the `AIDC_DATA_DIR` environment variable (Docker, `install.sh` system installs)
-→ the stored setting `data/settings/data-dir.json` (editable from the app: *Storage…* in the project dropdown,
-applied on the next server start — the desktop edition restarts automatically) → the default `<package>/data/projects`
-(desktop edition: the OS app-data folder). Changing the folder never moves existing projects.
-
-| `AIDC_PUBLIC_ASSETS` | `apps/web/dist/assets` | 3D model / thumbnail root served under `/assets/` |
-| `AIDC_WEB_DIST` | `apps/web/dist` | web app root |
-| `AIDC_OPEN` | – | `1` opens the app in its own window (Chromium `--app`, fallback: default browser) once the server is listening — set by the launchers; `tab` forces a plain browser tab |
-| `AIDC_SEED` | `1` | set `0` to skip seeding the reference project on an empty store |
-
-Data location defaults — one rule: portable packages keep data inside the folder, installed apps use the OS
-data folder. Portable server .zip / .tar.gz → `<package>/data/projects`; Linux install.sh → `~/.local/share/aidc-studio/projects`;
-desktop edition → `data/projects` in Electron’s user-data folder.
+Export project JSON from the documents panel. The recipient chooses **Create a copy from a file…** on the home screen. Changes to one copy stay local. Back up the project folder separately to preserve saved versions.
 
 ## InferenceX benchmark data
 
 Open **Measurement & calibration** in the workload simulation and select **Import InferenceX data**.
-The data is saved in the active project folder and used by every project on that server.
-From an extracted server archive, you can also run `npm run benchmarks:inferencex`.
+The data is saved in the active project folder and used by every project in that folder.
+In a source checkout, you can also run `npm run benchmarks:inferencex`.
 For a custom project folder, run `npm run benchmarks:inferencex -- /path/to/projects`.
 
 ## What is inside
@@ -162,8 +92,6 @@ apps/web/dist/     prebuilt web app (served at /, models under /assets/)
 apps/server/src/   precompiled server (plain ESM JavaScript, .ts file names kept for path resolution)
 engines/           Godot / Unreal export templates
 node_modules/      @aidc/server production dependencies (pure JavaScript)
-data/              created at first start (live project data; data/settings stores the folder override)
-install.sh         Linux system installer (menu icon + command)
 ```
 
 Not included (development only): TypeScript sources, Vite/Vitest/tsx/esbuild, the Python asset pipeline
@@ -177,8 +105,8 @@ for notices covering the full package.
 
 ## Building release targets
 
-`npm run release` builds the server and desktop editions for Windows x64 and Linux x64.
-Choose `--platform win|linux|mac|all` and `--edition server|desktop|all` to narrow the targets.
+`npm run release` builds the desktop packages for Windows x64 and Linux x64.
+Choose `--platform win|linux|mac|all` to narrow the targets.
 Windows portable ZIPs can be built on Linux; Windows setup executables require Inno Setup 6 on a Windows host.
 Use `--require-installers` for release jobs so a missing compiler fails the build. `AIDC_ISCC` can point to the compiler.
 Build the macOS packages on a Mac. The desktop build defaults to the Node.js architecture on the build
@@ -192,27 +120,14 @@ npm run release -- --platform win --require-installers  # on Windows
 npm run release -- --platform linux
 npm run release -- --platform mac --arch x64             # on macOS
 npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
-node tools/release/smoke-release.mjs                     # after building both editions for the host OS
+node tools/release/smoke-release.mjs                     # after building the desktop package for the host OS
 ```
 
-Attach only installers and runnable desktop and server archives to GitHub releases.
+Attach only installers and runnable desktop archives to GitHub releases.
 Publish recordings in [AIDC-Studio-Media](https://github.com/haanjack/AIDC-Studio-Media/tree/main/videos).
 Check playback at `https://haanjack.github.io/AIDC-Studio-Media/videos/<filename>.mp4`
 before updating the READMEs and user guides. Keep preview images in `docs/media/` here.
 
-The **Windows release** workflow runs manually or on `v*` tags. A manual run without
-`release_tag` uploads the server ZIP, desktop portable ZIP, both setup executables, and checksums
-as a workflow artifact. Tag runs, or manual runs with an existing `release_tag`, attach the four
-packages directly to that GitHub release, avoiding Actions artifact
-storage quotas. Create the release draft before the attachment step. The workflow verifies that
-the checkout matches the source tag; it does not publish the draft.
+The Windows workflow tests the embedded runtime and installs the desktop setup in a temporary directory. It produces the installer and portable ZIP. The Intel Mac workflow builds both desktop ZIPs, verifies their versions, architectures and signatures, and launches the Intel app. Test Apple silicon on compatible hardware.
 
-The workflow checks both packaged server runtimes and silently installs both setup files into separate
-temporary folders. The server setup check verifies the installed product name and the Start menu shortcut.
-
-The **macOS release** workflow uses an Intel Mac to build both desktop ZIPs and the shared server
-archive. It launches the Intel desktop and server and checks both ZIPs, versions, architectures and
-code signatures. It cannot test a native Apple silicon launch. Run it manually with an existing
-`release_tag` to retry a draft release. The workflow verifies checksums locally and attaches all three packages.
-
-Legacy `--only win` / `--only linux` still select just the server edition; `--only desktop` selects both desktop targets.
+Create the release draft before attaching packages. Workflows verify the source tag and leave publication to the maintainer.

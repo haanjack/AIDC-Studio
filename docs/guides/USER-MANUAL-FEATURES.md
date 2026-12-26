@@ -175,7 +175,7 @@ MCP clients can read `settings` and `snapshotId` from `aidc_design` and pass the
 
 ## Local MCP
 
-Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
+Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop app on the same computer as your AI client.
 
 1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.
 2. Review the design and study list, including any unsaved changes. Choose **Duration** and select **Share read-only**.

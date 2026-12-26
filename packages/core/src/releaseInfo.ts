@@ -3,7 +3,7 @@ export const RELEASES_URL = 'https://github.com/haanjack/AIDC-Studio/releases';
 export interface ReleaseRuntime {
   platform: string;
   arch: string;
-  edition: 'desktop' | 'server';
+  edition: 'desktop' | 'source';
 }
 
 export interface LatestRelease {
@@ -21,11 +21,10 @@ export function releaseAssetNames(version: string, runtime: ReleaseRuntime): str
   const name = `aidc-studio-${version}`;
   if (runtime.platform === 'darwin') {
     if (runtime.arch !== 'x64' && runtime.arch !== 'arm64') return [];
-    return runtime.edition === 'desktop' ? [`${name}-desktop-macos-${runtime.arch}.zip`] : [`${name}-server-macos.tar.gz`];
+    return [`${name}-desktop-macos-${runtime.arch}.zip`];
   }
   if (runtime.arch !== 'x64') return [];
-  if (runtime.platform === 'linux') return [`${name}-${runtime.edition}-linux64.tar.gz`];
+  if (runtime.platform === 'linux') return [`${name}-desktop-linux64.tar.gz`];
   if (runtime.platform !== 'win32') return [];
-  return runtime.edition === 'desktop' ? [`${name}-desktop-win64-setup.exe`, `${name}-desktop-win64-portable.zip`]
-    : [`${name}-server-win64-setup.exe`, `${name}-win64.zip`];
+  return [`${name}-desktop-win64-setup.exe`, `${name}-desktop-win64-portable.zip`];
 }

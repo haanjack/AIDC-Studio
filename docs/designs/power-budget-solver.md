@@ -280,9 +280,7 @@ for propose-then-apply — but note that under D2 the patch now includes a feed 
 
 ## Distribution Plan
 
-Unchanged: npm plus Docker, single Fastify server. `docs/STANDALONE.md` defines a target
-single-binary launcher (Node SEA preferred), designed but not in the release build. No new
-distribution surface, no runtime external dependency.
+The solver runs in the desktop app's local Fastify process. See [desktop distribution](../STANDALONE.md).
 
 ## Next Steps
 

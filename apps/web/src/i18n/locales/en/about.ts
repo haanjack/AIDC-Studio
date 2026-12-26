@@ -7,7 +7,7 @@ const about: Record<string, string> = {
   'about.version': 'Version {version}',
   'about.update.title': 'Version and updates',
   'about.update.edition.desktop': 'Desktop',
-  'about.update.edition.server': 'Server',
+  'about.update.edition.source': 'Source build',
   'about.update.platform.win32': 'Windows',
   'about.update.platform.linux': 'Linux',
   'about.update.platform.darwin': 'macOS',

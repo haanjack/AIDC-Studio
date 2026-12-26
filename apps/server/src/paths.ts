@@ -40,7 +40,7 @@ function defaultPublicAssets(): string {
 }
 
 export const DEFAULTS = {
-  // precedence: explicit env (docker / installers pin the folder on purpose) → stored setting → deployment default
+  // precedence: explicit env → stored setting → deployment default
   dataDir: process.env.AIDC_DATA_DIR ?? readDataDirOverride() ?? DEFAULT_DATA_DIR,
   webDist: process.env.AIDC_WEB_DIST ?? resolve(REPO_ROOT, 'apps/web/dist'),
   publicAssets: process.env.AIDC_PUBLIC_ASSETS ?? defaultPublicAssets(),
