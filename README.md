@@ -67,7 +67,7 @@ Open `http://localhost:8787`. To allow other computers on your network to connec
 
 For development, run `npm run server` and `npm run dev` in separate terminals, then open `http://localhost:5173`. For a containerised installation, run `docker compose up --build`. For native packages, run `npm run release -- --platform linux`.
 
-For a source build, use **Preferences → ChatGPT · Claude** to give a desktop client read-only access to a design and its results. For the in-app assistant, choose **Preferences → AI connection → Find Ollama models**. [Local AI and MCP setup](docs/guides/USER-MANUAL-FEATURES.md#local-mcp)
+For a source build, use **Preferences → MCP sharing** to give a desktop client read-only access to a design and its results. For the in-app assistant, choose **Preferences → AI connection → Find Ollama models**. [Local AI and MCP setup](docs/guides/USER-MANUAL-FEATURES.md#local-mcp)
 
 ## Documentation
 

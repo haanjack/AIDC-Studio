@@ -5,6 +5,7 @@
   --control-font-size: 13px;
   --control-gap: 8px;
   --control-padding-inline: 10px;
+  --quantity-width: 92px;
   --choice-size: 18px;
 }
 
@@ -107,3 +108,12 @@ textarea[spellcheck=false] { font-family: var(--mono); }
 .section-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--control-gap); }
 .section-actions > .section-action-context { margin-inline-end: auto; min-width: 0; }
 .section-actions .btn { white-space: normal; text-align: start; }
+
+/* The column header supplies the visible label. Keep each field's own
+   accessible name so it includes the row as well as the column. */
+.control-table { table-layout: fixed; }
+.control-table .field { display: block; padding: 0; }
+.control-table col.quantity { width: calc(var(--quantity-width) + 2 * var(--table-cell-inline)); }
+.field-row { display: grid; gap: var(--control-gap); align-items: end; }
+.field-row > .field { display: flex; flex-direction: column; align-items: stretch; padding: 0; min-width: 0; }
+:is(.field-row, .control-table) input[type=number] { text-align: end; }

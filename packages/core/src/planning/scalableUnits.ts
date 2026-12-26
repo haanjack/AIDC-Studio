@@ -19,6 +19,11 @@ export interface ScalableUnitPlan {
  vendorBom?:VendorSuBom;
 }
 
+export function serviceRackCount(plan: ScalableUnitPlan, role: keyof ScalableUnitPlan['services']) {
+ const {perUnit,shared}=plan.services[role];
+ return perUnit*plan.count+shared;
+}
+
 export function scalableUnitFabric(project:Project,plan:ScalableUnitPlan):Project['network']['scaleOut'] {
  return withCatalog(resolveCatalog(project),()=>{
   const current=project.network.scaleOut;
@@ -89,7 +94,7 @@ function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
  }else{template.cdusPerPod='auto';template.cdusExact=false;}
  const suScaleOut=scalableUnitFabric(project,plan);
  const sizingFabrics=baseOpts.fabrics?{...baseOpts.fabrics,scaleOut:{...baseOpts.fabrics.scaleOut,topology:suScaleOut.topology,planes:suScaleOut.planes??1,planesPerNic:suScaleOut.planesPerNic,closWiring:suScaleOut.closWiring,accessPlacement:suScaleOut.accessPlacement,spineSwitchCatalogId:suScaleOut.spineSwitchCatalogId}}:undefined;
- const n=podSizing(template,sizingFabrics),total=(key:keyof ScalableUnitPlan['services'])=>plan.services[key].perUnit*plan.count+plan.services[key].shared;
+ const n=podSizing(template,sizingFabrics);
  const models=heliosCoolingModels(project,hall,template);
  const podsPerZone=networkPodRacks===3?4:splitAisles?2:1;
  let cdusPerUnit=n.cdus*blocks;
@@ -100,7 +105,7 @@ function scalableUnitLayoutInner(project:Project,plan:ScalableUnitPlan){
   }
  }
  return {template,pods:plan.count*blocks,blocksPerUnit:blocks,networkPodRacks,cdusPerUnit,networkRacksPerUnit:n.netRacks*blocks,scaleOutTopology:plan.network.topology,
-  services:{spineRacks:'auto' as const,storageRacks:total('storage'),cpuRacks:total('cpu'),mgmtRacks:total('management')}};
+  services:{spineRacks:'auto' as const,storageRacks:serviceRackCount(plan,'storage'),cpuRacks:serviceRackCount(plan,'cpu'),mgmtRacks:serviceRackCount(plan,'management')}};
 }
 export function saveScalableUnit(project:Project,plan:ScalableUnitPlan){
  scalableUnitLayout(project,plan);

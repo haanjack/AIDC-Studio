@@ -23,7 +23,7 @@
 - In **Compute and SUs**, compare accelerator memory, GPUs per server and cooling requirements. Check the scale-up domain before assigning a workload across servers and racks.
 - Choose a server or rack platform, a layout template and the number of scalable units. Each unit groups compute racks and supporting equipment. Send the configuration to **Layout** to review and apply a proposal.
 
-- Separate **Per SU** from **Hall shared**. One storage rack per SU plus one shared rack gives three racks for two SUs. **Save SU definition** leaves installed counts unchanged. Choose **Save SU and place**, calculate the proposal and apply it.
+- With **Per SU** set to 0 and **Hall shared** set to 1, all SUs share one rack. For two SUs, raising **Per SU** to 1 gives a **Total** of three racks, two dedicated and one shared. **Save SU definition** leaves installed counts unchanged. Choose **Save SU and place**, calculate the proposal and apply it.
 
 ## Layout and 2D views
 
@@ -150,7 +150,7 @@ The model assumes the slowest host participates and redistributes traffic across
 
 ## Local MCP
 
-Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → ChatGPT · Claude** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
+Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.
 
 1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.
 2. Review the design and study list, including any unsaved changes. Choose **Duration** and select **Share read-only**.

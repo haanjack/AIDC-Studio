@@ -3,14 +3,18 @@ import {SuVendorBom} from './SuVendorBom.tsx';
 import {MixedScalableUnitLayout} from './MixedScalableUnitLayout.tsx';
 import {openCatalogItem} from '../app/catalogNav.ts';
 import {useEffect,useState} from 'react';
-import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,validateVendorSuBom,type ScalableUnitPlan} from '@aidc/core';
+import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,serviceRackCount,validateVendorSuBom,type ScalableUnitPlan} from '@aidc/core';
 import {computePlacementTemplate,computePlacementTemplates} from '../app/computePlatforms.ts';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
 import {randomUuid} from '../app/session.ts';
-import {NumberField,Seg,SelectField,TextField,Stat} from '../ui/controls.tsx';
+import {NumberField,Seg,Select,SelectField,TextField,Stat} from '../ui/controls.tsx';
 import {RackBlueprint} from '../ui/RackBlueprint.tsx';
 import {ComputePlatformPicker} from '../ui/ComputePlatformPicker.tsx';
+
+const serviceRoles = ['storage', 'cpu', 'management'] as const;
+const serviceCategories = {storage: 'storage-rack', cpu: 'cpu-rack', management: 'mgmt-rack'};
+type ServiceRole = typeof serviceRoles[number];
 
 export function ScalableUnitWorkspace(){
  const project=useApp((s)=>s.project);
@@ -67,13 +71,16 @@ export function ScalableUnitWorkspace(){
  const pending=useApp(s=>s.pendingArchitectureRackId);
  useEffect(()=>{if(pending){selectPlatform(pending);useApp.getState().setPendingArchitectureRackId(null);}},[pending]);
  const installed=project.equipment.filter(e=>e.hallId===hallId&&typeof e.meta?.computeSlot!=='string'&&findCatalogItem(e.catalogId)?.category==='gpu-rack');
+ const setService=(role: ServiceRole, change: Partial<ScalableUnitPlan['services'][ServiceRole]>)=>{
+  setPlan(current=>({...current,services:{...current.services,[role]:{...current.services[role],...change}}}));
+  setSaved(false);
+ };
+ const previewLabel=(role:string,count:number)=>t('workflow.su.previewCount',{role,count:num(count,0)});
  const previews=[
-  {value:'compute',label:t('workflow.su.previewCompute'),item:platform},
-  ...(['cpu','storage'] as const).map(role=>{
-   const service=plan.services[role];
-   const count=service.perUnit*plan.count+service.shared;
-   return {value:role,label:t('workflow.su.previewCount',{role:t(`workflow.su.${role}`),count:num(count,0)}),item:findCatalogItem(service.catalogId)};
-  }),
+  {value:'compute',label:previewLabel(t('workflow.su.previewCompute'),plan.computeRacks*plan.count),item:platform},
+  ...serviceRoles.map(role=>({
+   value:role,label:previewLabel(t(`workflow.su.preview.${role}`),serviceRackCount(plan,role)),item:findCatalogItem(plan.services[role].catalogId),
+  })),
   ...(layout?.template.accelerators??[]).map(acc=>({
    value:acc.slotId,label:t('workflow.su.previewCount',{role:findCatalogItem(acc.catalogId)?.model??acc.slotId,count:num(acc.racksPerDu*(layout?.pods??0),0)}),
    item:findCatalogItem(acc.catalogId),
@@ -95,22 +102,48 @@ export function ScalableUnitWorkspace(){
    <SelectField label={t('workflow.su.interface')} value={plan.templateId} options={templateOptions} onChange={templateId=>patch({templateId})}/>
    {platform&&<div className="su-server-spec"><p>{t(rackSummaryKey,{nodes:platform.compute?.nodesPerRack??'—',perNode:platform.compute?.gpusPerNode??'—',gpus:platform.compute?.gpus??0,power:platform.power?.nameplateKW??0})}</p><div className="row wrap"><button className="btn sm" data-ro-allow onClick={()=>openCatalogItem(platform.id)}>{t('workflow.su.catalog')}</button></div></div>}
   </div><aside className="su-preview" data-su-preview>
+   <h3>{t('workflow.su.rackPreview')}</h3>
    <Seg wrap value={preview.value} options={previews} onChange={setPreviewRole}/>
    {preview.item&&<RackBlueprint key={preview.item.id} item={preview.item}/>}
   </aside><div className="su-edit">
-   <h3>{t('workflow.su.unit')}</h3><TextField label={t('workflow.su.name')} value={plan.name} onChange={name=>patch({name})}/>
-   <NumberField commitOnInput label={t('workflow.su.racks')} min={1} max={4000} value={plan.computeRacks} onChange={computeRacks=>patch({computeRacks:Math.round(computeRacks)})}/>
+   <h3>{t('workflow.su.unit')}</h3>
+   <div className="field-row su-definition">
+    <TextField label={t('workflow.su.name')} value={plan.name} onChange={name=>patch({name})}/>
+    <NumberField commitOnInput label={t('workflow.su.racks')} min={1} max={4000} value={plan.computeRacks} onChange={computeRacks=>patch({computeRacks:Math.round(computeRacks)})}/>
+    <NumberField commitOnInput label={t('workflow.su.count')} min={1} max={400} value={plan.count} onChange={count=>patch({count:Math.round(count)})}/>
+   </div>
    {typeof platform?.meta?.node === 'string' && !!platform.compute?.nodesPerRack && <p data-su-server-count>
     {t('workflow.su.serversPerUnit', {
      racks: num(plan.computeRacks, 0), serversPerRack: num(platform.compute.nodesPerRack, 0),
      servers: num(plan.computeRacks * platform.compute.nodesPerRack, 0), gpus: num(plan.computeRacks * platform.compute.gpus, 0),
     })}
    </p>}
-   <NumberField commitOnInput label={t('workflow.su.count')} min={1} max={400} value={plan.count} onChange={count=>patch({count:Math.round(count)})}/>
    <p className="hint">{t('workflow.su.userBasis')}</p>
    {layout?.networkPodRacks&&plan.computeRacks>=layout.networkPodRacks&&<p className="hint">{t('workflow.su.heliosPods',{racks:layout.networkPodRacks,pods:layout.blocksPerUnit})}</p>}
-   <h3>{t('workflow.su.components')}</h3><p className="hint">{t('workflow.su.sharedHint')}</p>
-   {(['storage','cpu','management'] as const).map(role=><fieldset className="su-service" key={role}><legend>{t(`workflow.su.${role}`)}</legend><SelectField label={t('workflow.su.model')} value={plan.services[role].catalogId} options={categoryOptions({storage:'storage-rack',cpu:'cpu-rack',management:'mgmt-rack'}[role])} onChange={catalogId=>patch({services:{...plan.services,[role]:{...plan.services[role],catalogId}}})}/><div className="fields-2"><NumberField label={t('workflow.su.perUnit')} min={0} max={100} value={plan.services[role].perUnit} onChange={perUnit=>patch({services:{...plan.services,[role]:{...plan.services[role],perUnit:Math.round(perUnit)}}})}/><NumberField label={t('workflow.su.shared')} min={0} max={100} value={plan.services[role].shared} onChange={shared=>patch({services:{...plan.services,[role]:{...plan.services[role],shared:Math.round(shared)}}})}/></div></fieldset>)}
+   <h3>{t('workflow.su.components')}</h3>
+   <p className="hint">{t('workflow.su.sharedHint',{count:num(plan.count,0)})}</p>
+   <div className="table-wrap su-services">
+    <table className="control-table" aria-label={t('workflow.su.components')}>
+     <colgroup><col className="su-role"/><col/><col className="quantity" span={2}/><col className="su-sum"/></colgroup>
+     <thead><tr>{['rackType','model','perUnit','shared','rackTotal'].map(key=>
+      <th scope="col" key={key}>{t(`workflow.su.${key}`)}</th>)}</tr></thead>
+     <tbody>{serviceRoles.map(role=>{
+      const service=plan.services[role],name=t(`workflow.su.${role}`);
+      const basis=service.perUnit ? (service.shared?'both':'dedicated') : (service.shared?'sharedOnly':'none');
+      return <tr key={role} data-su-service={role}>
+       <th scope="row">{name}<small>{t(`workflow.su.basis.${basis}`)}</small></th>
+       <td><Select ariaLabel={`${name} · ${t('workflow.su.model')}`} value={service.catalogId}
+        options={categoryOptions(serviceCategories[role])} onChange={catalogId=>setService(role,{catalogId})}/></td>
+       {(['perUnit','shared'] as const).map(key=><td key={key}>
+        <NumberField label={`${name} · ${t(`workflow.su.${key}`)}`} min={0} max={100} commitOnInput
+         value={service[key]} onChange={value=>setService(role,{[key]:Math.round(value)})}/>
+       </td>)}
+       <td><output aria-label={`${name} · ${t('workflow.su.rackTotal')}`}>{num(serviceRackCount(plan,role),0)}</output></td>
+      </tr>;
+     })}</tbody>
+    </table>
+   </div>
+   <h3>{t('workflow.su.networkCooling')}</h3>
    <SwitchPicker key={plan.platformId} label={t('workflow.su.switch')} fabric={project.network.scaleOut.fabric} value={plan.network.switchCatalogId} amd={platform?.compute?.accelerator?.vendor==='AMD'} models={scaleOutModels('leaf')} onChange={switchCatalogId=>patch({network:{...plan.network,switchCatalogId}})}/>
    {networkReference && <p className="hint"><a href={networkReference.reference.url} target="_blank" rel="noreferrer">{networkReference.reference.title}</a></p>}
    <SelectField label={t('workflow.su.topology')} value={plan.network.topology} options={['rail-optimized','fat-tree','leaf-spine'].map(value=>({value,label:value}))} onChange={topology=>patch({network:{...plan.network,topology:topology as ScalableUnitPlan['network']['topology']}})}/>
@@ -119,7 +152,15 @@ export function ScalableUnitWorkspace(){
    {plan.cooling.unitsPerSU!=='auto'&&<NumberField label={t('workflow.su.cdus')} min={0} max={100} value={plan.cooling.unitsPerSU} onChange={n=>patch({cooling:{...plan.cooling,unitsPerSU:Math.round(n)}})}/>}
   </div></div>
   {(error||duplicateName)&&<p role="alert">{error||t('workflow.integration.su.duplicate')}</p>}
-  {layout&&platform&&<section className="su-total"><h3>{t('workflow.su.total')}</h3><div className="grid-4"><Stat label={t('workflow.su.computeTotal')} value={num(plan.count*plan.computeRacks,0)} delta={`${num(plan.count*plan.computeRacks*(platform.compute?.gpus??0),0)} GPU`}/><Stat label={t('workflow.su.storage')} value={layout.services.storageRacks}/><Stat label={t('workflow.su.cpu')} value={layout.services.cpuRacks}/><Stat label="CDU" value={layout.cdusPerUnit*plan.count} delta={t('workflow.su.cduEstimate')}/></div><p className="hint">{t('workflow.su.networkScope',{racks:layout.networkRacksPerUnit*plan.count})}</p></section>}
+  {layout&&platform&&<section className="su-total">
+   <h3>{t('workflow.su.total')}</h3>
+   <div className="su-totals">
+    <Stat label={t('workflow.su.computeTotal')} value={num(plan.count*plan.computeRacks,0)} delta={`${num(plan.count*plan.computeRacks*(platform.compute?.gpus??0),0)} GPU`}/>
+    {serviceRoles.map(role=><Stat key={role} label={t(`workflow.su.${role}`)} value={num(serviceRackCount(plan,role),0)}/>)}
+    <Stat label="CDU" value={layout.cdusPerUnit*plan.count} delta={t('workflow.su.cduEstimate')}/>
+   </div>
+   <p className="hint">{t('workflow.su.networkScope',{racks:layout.networkRacksPerUnit*plan.count})}</p>
+  </section>}
   <SuVendorBom platformId={plan.platformId} key={plan.id} value={plan.vendorBom} onChange={vendorBom=>{setPlan(current=>current.id===plan.id?{...current,vendorBom}:current);setSaved(false);}}/>
   <div className="workflow-actions section-actions">
    <div className="section-action-context">

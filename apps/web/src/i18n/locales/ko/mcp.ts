@@ -23,7 +23,7 @@ export default {
   'mcp.share': '읽기 전용 공유',
   'mcp.refresh': '현재 결과로 갱신',
   'mcp.stop': '공유 중지',
-  'mcp.setup': '연결 설정',
+  'mcp.setup': '클라이언트 설정',
   'mcp.chatgpt': 'ChatGPT 데스크톱에서 사용하는 ~/.codex/config.toml에 아래 항목을 추가하세요.',
   'mcp.claude': 'Claude Desktop에서 설정 → 개발자 → 구성 편집을 열고 mcpServers에 aidc_studio를 추가하세요.',
   'mcp.copy': '설정 복사',

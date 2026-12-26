@@ -141,14 +141,13 @@ export function SelectField<T extends string | number>({ label, value, options, 
   return (
     <Field label={label} hint={hint} error={error} controlId={controlId}>
       <Select id={controlId} value={value} options={options} onChange={onChange} disabled={disabled} invalid={error != null} />
-      {(options.find(o=>o.value===value)?.label.length??0)>35 && <div className="selected-option">{options.find(o=>o.value===value)?.label}</div>}
     </Field>
   );
 }
 
 export function Select<T extends string | number>({ value, options, onChange, id, ariaLabel, invalid, disabled }: { id?: string; ariaLabel?:string; value: T; options: Option<T>[]; onChange: (v: T) => void; invalid?: boolean; disabled?: boolean }) {
   return (
-    <select id={id} aria-label={ariaLabel} aria-invalid={invalid || undefined} disabled={disabled}
+    <select id={id} aria-label={ariaLabel} title={options.find(o=>o.value===value)?.label} aria-invalid={invalid || undefined} disabled={disabled}
       value={String(value)}
       onChange={(e) => {
         const o = options.find((x) => String(x.value) === e.target.value);
