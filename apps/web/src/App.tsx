@@ -4,6 +4,7 @@ import { useApp, type PageId, type NavigationMode } from './store/appStore.ts';
 import { useSimulationNav } from './app/simulationNav.ts';
 import { useWorkspaceReview } from './app/workspaceReview.ts';
 import { useRackDeviceFocus } from './app/resourceNav.ts';
+import type { QuickFindPage } from './ui/QuickFind.tsx';
 import { Icon, type IconName } from './ui/icons.tsx';
 import { OverviewPanel } from './panels/OverviewPanel.tsx';
 import { SitePanel } from './panels/SitePanel.tsx';
@@ -48,7 +49,7 @@ import { fmtDesignPue, fmtNum } from './app/format.ts';
 type PageBodyMode = 'scroll' | 'fill';
 
 // label/title/sub are i18n keys (apps/web/src/i18n/locales/*/shell.ts)
-const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: string; bodyMode: PageBodyMode; render: () => ReactNode }[] = (
+const PAGES: (QuickFindPage & { bodyMode: PageBodyMode; render: () => ReactNode })[] = (
   [
     ['overview', () => <OverviewPanel />], ['architecture', () => <ScalableUnitWorkspace />], ['site', () => <SitePanel />],
     ['layout', () => <LayoutPanel />], ['workload', () => <WorkloadPanel />], ['power', () => <PowerPanel />], ['network', () => <NetworkPanel />], ['cooling', () => <CoolingPanel />],
@@ -60,7 +61,8 @@ const PAGES: { id: PageId; label: string; icon: IconName; title: string; sub: st
 const QuickFind = lazy(() => import('./ui/QuickFind.tsx'));
 const PAGE_ORDER = PAGES.map(({ id }) => id);
 const NAV_WIDTH: Record<NavigationMode, number> = { detailed: 208, compact: 88 };
-const NARROW_NAV_LABELS: PageId[] = ['architecture', 'site', 'power', 'network', 'cooling', 'comparison', 'cost', 'docs', 'catalog'];
+const NARROW_NAV_LABELS = ['architecture', 'site', 'power', 'network', 'cooling', 'comparison', 'cost', 'docs', 'catalog'] as const;
+const hasNarrowLabel = (id: PageId): id is typeof NARROW_NAV_LABELS[number] => NARROW_NAV_LABELS.some(page => page === id);
 const NAV_GROUPS: Partial<Record<PageId, string>> = { overview: 'overview', architecture: 'configuration', simulation: 'simulation', cost: 'results', catalog: 'library' };
 const PANEL_SCOPE: Partial<Record<PageId, 'site' | 'hall' | 'draft' | 'mixed' | 'comparison'>> = { site: 'site', layout: 'hall', architecture: 'draft', cooling: 'mixed', comparison: 'comparison' };
 
@@ -372,7 +374,7 @@ export function App() {
                 <Icon name={p.icon} size={22} />
                 <span className="workspace-review-mark" aria-hidden="true">{review.pages[p.id] === 'reviewed' && <Icon name="check" size={13} />}</span>
                 <span id={`nav-review-${p.id}`} hidden>{t(`shell.journey.${review.pages[p.id] ?? 'unopened'}`)}</span>
-                <span className="nav-copy"><span className="nav-label">{t(narrow && NARROW_NAV_LABELS.includes(p.id) ? `shell.nav.short.${p.id}` : p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
+                <span className="nav-copy"><span className="nav-label">{t(narrow && hasNarrowLabel(p.id) ? `shell.nav.short.${p.id}` : p.label)}</span><span className="nav-hint" id={`nav-hint-${p.id}`}>{t(`shell.nav.hint.${p.id}`)}</span></span>
               </button>
             </Fragment>)}
           </nav>

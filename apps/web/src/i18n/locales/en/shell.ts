@@ -1,6 +1,13 @@
 // Shell namespace (stream T8): topbar, navigation, page titles, viewport toolbar, help drawer, glossary popover,
 // assistant drawer, collaboration (lock badge · versions · share link). Keys: 'shell.<area>.<element>'.
 const shell: Record<string, string> = {
+  'shell.quick.esc': 'Esc',
+  'shell.quick.terms.workload': 'P/D prefill decode inference training throughput TTFT TPOT SLO',
+  'shell.quick.terms.energy': 'IT power PUE kWh',
+  'shell.quick.terms.network': 'Rail RoCE NIC bandwidth topology cable',
+  'shell.quick.terms.hydraulics': 'CDU pump flow pressure',
+  'shell.quick.terms.cfd': 'CFD CRAC airflow temperature',
+  'shell.quick.terms.operations': 'UPS outage failure maintenance',
   "shell.quick.placeholder": "Search pages, simulations or settings on this page",
   "shell.quick.fields": "Settings on this page",
   "shell.quick.pages": "Pages",
@@ -549,6 +556,7 @@ const shell: Record<string, string> = {
   "shell.nav.short.comparison": "Compare",
   "shell.nav.hint.comparison": "Layouts & results",
   "shell.page.comparison.title": "Design comparison",
+  "shell.page.comparison.sub": "Compare two layouts and their simulation results under the same conditions.",
   "shell.scope.comparison": "Project-wide results · Select the hall in each preview",
   "shell.label.pod": "Pod {n}",
   "shell.label.scalableUnit": "SU {n}",

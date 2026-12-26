@@ -1,5 +1,12 @@
 // Shell 네임스페이스 (스트림 T8). 키 목록은 en/shell.ts와 같아야 합니다 (apps/server/test/i18n-keys.test.ts).
 const shell: Record<string, string> = {
+  'shell.quick.esc': 'Esc',
+  'shell.quick.terms.workload': '추론 학습 처리량',
+  'shell.quick.terms.energy': '전력 소비 열수지',
+  'shell.quick.terms.network': '대역폭 토폴로지 케이블',
+  'shell.quick.terms.hydraulics': '배관 유량 펌프 압력',
+  'shell.quick.terms.cfd': '온도 기류',
+  'shell.quick.terms.operations': '정전 장애 정비',
   "shell.quick.placeholder": "페이지, 시뮬레이션 또는 현재 화면의 설정 검색",
   "shell.quick.fields": "이 화면의 설정",
   "shell.quick.pages": "페이지",
@@ -542,6 +549,7 @@ const shell: Record<string, string> = {
   "shell.nav.short.comparison": "비교",
   "shell.nav.hint.comparison": "배치와 해석 결과",
   "shell.page.comparison.title": "설계안 비교",
+  "shell.page.comparison.sub": "같은 조건에서 두 설계안의 배치와 해석 결과를 비교합니다.",
   "shell.scope.comparison": "프로젝트 전체 결과 · 미리보기마다 홀 선택",
   "shell.label.pod": "팟 {n}",
   "shell.label.scalableUnit": "SU {n}",
