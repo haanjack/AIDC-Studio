@@ -302,7 +302,7 @@ export function App() {
   }) : '';
   const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · ${designPueLabel}` : '';
 
-  if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><small>AI Factory Planner</small><p>{t('shell.loading.startup')}</p></div>;
+  if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><small>{t('shell.topbar.brandSub')}</small><p>{t('shell.loading.startup')}</p></div>;
 
   // The brand is a control only when it leads somewhere: back to the loaded workspace from home, or to home from a workspace.
   const brandLabel = s.atHome ? t('shell.topbar.backToWork', { name: s.project.name }) : t('shell.topbar.home');
