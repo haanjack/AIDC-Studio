@@ -25,7 +25,7 @@ export function Trays({ onSupport,plan,hall, prims, project, rods: showRods = fa
   const review=useMemo(()=>infrastructureReview(prims,project),[prims,project.equipment,project.halls,project.scalableUnits,project.catalogExtensions]);
   const {geo,support} = useMemo(() => {
     let report:SupportReport|undefined;
-    const parts = [...trayParts(sub.prims, { plan,detailed,onSupport:s=>{report=s}, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...pipeParts(hidePipes?sub.prims.filter(p=>p.meta?.kind==='rack-socket'):sub.prims)];
+    const parts = [...trayParts(sub.prims, { plan,detailed,onSupport:s=>{report=s}, ...(showRods ? { rodTop: hall.clearHeight } : {}) }), ...buswayParts(sub.prims), ...(hidePipes ? [] : pipeParts(sub.prims))];
     const out: Record<string, THREE.BufferGeometry | null> = {};
     for (const [mat, list] of partsByMat(parts)) out[mat] = mergeParts(list);
     disposeParts(parts);

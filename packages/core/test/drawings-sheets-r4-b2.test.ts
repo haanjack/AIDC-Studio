@@ -1,5 +1,7 @@
 // r4 sheets (spec §4.4 T5 / T7) — stream B2 cases: 301 / 302 sections, 311 aisle-end elevation, 411 MEP piping iso.
 import { describe, expect, it } from 'vitest';
+import { sectionClearances } from '../src/drawings/section.ts';
+import { projectSection } from '../src/scene/project/section.ts';
 import {
   buildDrawing,
   buildHallPipes,
@@ -114,6 +116,23 @@ describe('r4 B2 content (T7)', () => {
     const bad = buildDrawing(low, null, `section-t-${hall.id}-pod-01`, { sheets: ['section'] }).svg;
     expect(bad).toMatch(/data-rule="services-ceiling" data-status="breach"/);
     expect(bad).toContain('#c62828');
+  });
+
+  it('only exempts a seated socket on its own rack in a longitudinal section', () => {
+    const scene = buildHallPrims(ref, null, { hallId: hall.id, detail: 'pod' });
+    const cut = buildDrawing(ref, null, `section-l-${hall.id}-pod-01-a`, { sheets: ['section'] }).viewports![0].cut!;
+    const project = () => projectSection(scene, cut, { outlines: 'painter' });
+    const checks = () => sectionClearances(hall, scene, project(), 'en');
+    const inView = new Set(project().items.map(item => item.primId));
+    const socket = scene.prims.find(p => p.meta?.kind === 'rack-socket' && inView.has(p.id))!;
+    expect(checks().every(c => c.ok)).toBe(true);
+    const rackClash = () => checks().some(c => c.id === 'rack-services' && !c.ok);
+    const owner = socket.refId;
+    socket.refId = 'other-rack';
+    expect(rackClash()).toBe(true);
+    socket.refId = owner;
+    socket.b!.z -= 0.01;
+    expect(rackClash()).toBe(true);
   });
 
   it('302: plane along the row centre looking at the rear, contiguous position tags; POD is windowed with break lines', () => {

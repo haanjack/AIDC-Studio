@@ -1249,7 +1249,8 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
           {inf?.disaggregated && <PdSizingStudy key={`pd-sizing-${project.id}-${wl.id}`} project={project} workload={wl} readOnly={readOnly} />}
           {inf?.disaggregated && <ControlledPdComparison key={`controlled-pd-${project.id}-${wl.id}`} project={project}
             workload={wl} allocatedGpus={wa.gpus} accelerator={gpuRack?.compute?.gpuModel} />}
-          {inf?.disaggregated && <PdPowerStudy key={`pd-power-${project.id}-${wl.id}`} project={project} workload={wl} />}
+          {inf?.disaggregated && <PdPowerStudy key={`pd-power-${project.id}-${wl.id}`} project={project}
+            workload={wl} allocatedGpus={wa.gpus} accelerator={gpuRack?.compute?.gpuModel} />}
           {inf && (wa.servedRequestsPerSec != null || wa.inferenceXEvidence) && <WorkloadTrial key={`${project.id}-${wl.id}`} project={project} workload={wl} current={wa} peers={peerJobs(wl)} readOnly={readOnly} />}
           {paretoError && <p className="caption" role="alert"><StatusIcon severity="warning" /> {t('workload.pareto.error', { error: paretoError })}</p>}
           {inf && Number(wa.details?.topologyOutsideScaleUp ?? 0) > 0 && (

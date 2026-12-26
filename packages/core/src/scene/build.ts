@@ -22,7 +22,7 @@ import { buildHallPipes,pipeOdM,TCS_PIPE_CLEARANCE_M } from '../layout/pipes.ts'
 import { planRackCoolantNetwork } from '../layout/rackCoolantConnections.ts';
 import { hallDatums } from './datums.ts';
 import type { LayerId } from './layers.ts';
-import { emptyHallPrims, GridIndex, primsHash, type HallPrims, type Prim } from './prims.ts';
+import { emptyHallPrims, GridIndex, primsHash, RACK_SOCKET_SEAT_M, type HallPrims, type Prim } from './prims.ts';
 import { shellPrims } from './shell.ts';
 
 export interface BuildHallPrimsOptions {
@@ -439,7 +439,7 @@ export function buildHallPrims(project: Project, analysis: ProjectAnalysis | nul
       const r=Math.max(.02,pipeOdM(run.dnMM)/2);
       if(Math.abs(b.z-roof-.05)>1e-5||b.x<rect.x+r||b.y<rect.y+r||b.x>rect.x+rect.w-r||b.y>rect.y+rect.d-r)continue;
       prims.push({id:'socket:'+run.id,emitter:'pipe',cls:'IN-overhead',shape:'tube',a:{...b},
-        b:{...b,z:roof-(item.asset?.parametricDetail==='helios-rack'?0:.0075)},halfW:r,halfH:r,
+        b:{...b,z:roof-(item.asset?.parametricDetail==='helios-rack'?0:RACK_SOCKET_SEAT_M)},halfW:r,halfH:r,
         layer:'pipes',refId:rack.id,system:run.system==='tcs-supply'?'cdu-supply':'cdu-return',
         meta:{kind:'rack-socket',branchRunId:run.id,source:'planning-estimate'}});
     }

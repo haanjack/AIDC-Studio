@@ -1,6 +1,7 @@
 export default {
   'flow.title': '기류 추적 입자',
   'flow.source.solver': '출처: CFD-lite 해석 속도장',
+  'flow.source.unconverged': 'CFD-lite 미리보기 · 수렴 기준 미충족',
   'flow.source.illustrative': '출처: 설명용 테스트 속도장',
   'flow.source.imported': '출처: 제공된 속도장',
   'flow.missing': '먼저 냉각 화면에서 CFD를 실행하세요. 속도장이 필요합니다.',

@@ -4,6 +4,8 @@ Download a project and open it with a build that includes **MI3XX Reference**. A
 
 [MI355X and Helios design notes](../../docs/guides/AMD-GPU-SAMPLES.ko.md)
 
+The MI3XX examples repeat a four-rack cooling loop for each full SU. The model sizes the pipes at 1.9 m/s and runs the CDU pumps at 42%. The 64-GPU example uses one full rack with one active CDU at 50% and one on standby. These are simulation inputs. Check the solved rack flows and peak pipe velocity again if you change the layout or pump settings.
+
 - [chassis-tp4-ep1](chassis-tp4-ep1.aidc.json)
 - [chassis-tp8-ep8](chassis-tp8-ep8.aidc.json)
 - [helios-mi455x-1008](helios-mi455x-1008.aidc.json)

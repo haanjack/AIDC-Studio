@@ -316,6 +316,15 @@ function inferenceServingRackKW(power: NonNullable<CatalogItem['power']>, utiliz
   return power.idleKW + (power.typicalKW - power.idleKW) * (0.25 + 0.75 * utilization);
 }
 
+/** Lower bound for an explicit deployment even at zero offered load.
+ * Unused GPUs in the allocation still draw idle power. */
+export function inferencePowerFloorKW(env: WorkloadEnv, allocated: number, active: number): number {
+  const power = env.gpuRack?.power, perRack = env.gpuRack?.compute?.gpus;
+  if (!power || !perRack || power.typicalKW < power.idleKW) return 0;
+  const netShare = env.networkKW * (allocated / Math.max(1, env.projectGpus ?? env.clusterGpus));
+  return (active * inferenceServingRackKW(power, 0) + (allocated - active) * power.idleKW) / perRack + netShare;
+}
+
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv): WorkloadAnalysis;
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study: ControlledPdInput): WorkloadAnalysis | ControlledPdReport;
 function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: ControlledPdInput): WorkloadAnalysis | ControlledPdReport {

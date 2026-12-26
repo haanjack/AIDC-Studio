@@ -34,6 +34,7 @@ export type ColorMode = 'realistic' | 'category' | 'power' | 'inlet-temp' | 'wav
  */
 export interface ScalarField {
   provenance?: 'solver' | 'illustrative' | 'imported';
+  metrics?: { converged: boolean };
   grid: { nx: number; ny: number; nz: number; cellSize: number; origin: { x: number; y: number; z: number } };
   temperature: Float32Array | Uint8Array;
   /** required when temperature is Uint8 quantized: value = min + (u8/255)*(max-min) */

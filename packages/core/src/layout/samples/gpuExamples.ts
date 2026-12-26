@@ -314,10 +314,15 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
     const cdus=project.equipment.filter(e=>findCatalogItem(e.catalogId)?.category==='cdu');
     const standby=sizing.racks===1?cdus.slice(1).map(e=>e.id):[];
     if(standby.length)project.cooling.tcsReserveCdusPerLoop=standby.length;
-    const pumpSpeedPct=id.startsWith('mi355x')?(sizing.racks===1?40:46)
+    // Each four-rack MI3XX unit repeats the same pair of two-rack rows.
+    // Size the headers for that loop, independent of the number of units.
+    const mi3xxLoop = !!sizing.amd && racksPerSU === 4;
+    const pumpSpeedPct=mi3xxLoop ? 42
+      :sizing.amd && sizing.racks === 1 && sizing.nodes > 1 ? 50
+      :id.startsWith('mi355x')?(sizing.racks===1?40:46)
       :id==='vr-nvl72-xdr'&&(gpuCount===2304||gpuCount===10368)?58
       :sizing.racks===1?65:60;
-    if(id==='mi355x-ese'||id==='mi355x-fse'||(id==='mi355x'||sizing.amd)&&gpuCount===256)project.cooling.tcsDesignVelocityMs=1.9;
+    if(id==='mi355x-ese'||id==='mi355x-fse'||mi3xxLoop||(id==='mi355x'&&gpuCount===256))project.cooling.tcsDesignVelocityMs=1.9;
     project.cooling.hydraulics={...project.cooling.hydraulics,pumpSpeedPct,...(standby.length?{offlineCduIds:standby}:{})};
     project.notes.push({id:'reference-hydraulic-basis',section:'cooling',title:'Sample CDU operating point',
       body:`The water-network study uses a ${pumpSpeedPct}% pump speed planning setpoint.${standby.length?' One CDU runs on the single-rack loop and the additional CDU is reserved for standby.':''} Flow, velocity and heat removal are evaluated against the installed rack profile.`});

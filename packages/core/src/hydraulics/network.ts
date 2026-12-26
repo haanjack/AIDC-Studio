@@ -30,8 +30,9 @@ export function buildHydraulicGraph(project:Project,hallId:string,settings:Requi
  const hall=project.halls.find(h=>h.id===hallId);if(!hall)throw new Error('Unknown hydraulic hall');
  const equipment=project.equipment.filter(e=>e.hallId===hallId),rows=rowGroupsFromEquipment(hallId,equipment),fluid=hydraulicFluid(settings);
  const base=buildHallPipes(project,hall,rows);
- const hoseMode = hall.tcsRouting?.mode === 'direct-hose' || hall.tcsRouting?.mode === 'header-hose';
- const network = hoseMode ? planRackCoolantNetwork(project,undefined,base) : base;
+ // The rendered drop is offset to meet the assigned rack manifold even
+ // with rigid headers. Solve that same drop up to the equipment boundary.
+ const network = planRackCoolantNetwork(project,undefined,base);
  if(network.rackConnections?.length){
   const handoffs=new Map(network.rackConnections.map(connection=>[connection.branchRunId,connection.points.slice(1)]));
   for(const run of network.runs)if(run.medium==='hose'&&handoffs.has(run.id))run.points=[...run.points,...handoffs.get(run.id)!];

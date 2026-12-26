@@ -70,10 +70,18 @@ describe('automatic TCS routing', () => {
     const pods = [...new Set(racks.map(e => e.podId))].join(',');
     project.equipment = project.equipment.filter(e => e !== racks.at(-1));
     for (const unit of project.equipment) if (findCatalogItem(unit.catalogId)?.category === 'cdu') unit.meta = { pods };
-    const { result } = checkCircuits(project);
+    const { result, network, pumps } = checkCircuits(project);
     expect(result.racks).toHaveLength(racks.length - 1);
     expect(result.warnings).toEqual([]);
     expect(result.racks.every(r => r.flowLpm >= r.requiredFlowLpm)).toBe(true);
+    if (model === 'gb300-nvl72') {
+      const shared = network.runs.find(r => r.id === 'tcs-R:SU04-A-CDU1:riser:span2')!;
+      const socket = network.runs.find(r => r.id === 'tcs-R:SU04-A-CDU1:riser')!;
+      expect(shared).toMatchObject({ kind: 'header', part: 'link' });
+      expect(shared.points[0]).toEqual(socket.points.at(-1));
+      expect(shared.dnMM).toBeGreaterThan(socket.dnMM);
+      expect(pumps.filter(p => p.equipmentId === socket.equipmentId)).toHaveLength(1);
+    }
   });
 
   it('breaks a redundant route at real tees and keeps a crossing on a different circuit independent', () => {

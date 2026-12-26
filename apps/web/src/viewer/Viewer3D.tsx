@@ -316,7 +316,7 @@ function NativePreparationGate({ ready }: { ready: () => void }) {
   return null;
 }
 
-function ApiBridge({ onReady, rig, exportRoot, project, hallId, getPorts, prepareNative, finishNative }: { getPorts: () => ReturnType<typeof nativePortMap>; onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string; prepareNative: (preview: string, containment?: 'as-designed' | 'none',blanking?:boolean) => Promise<void>; finishNative: () => void }) {
+function ApiBridge({ onReady, rig, exportRoot, project, hallId, getPorts, prepareNative, finishNative, setPackingGlb }: { setPackingGlb: (busy: boolean) => void; getPorts: () => ReturnType<typeof nativePortMap>; onReady?: (api: ViewerApi) => void; rig: React.MutableRefObject<RigHandle | null>; exportRoot: React.RefObject<THREE.Group | null>; project: Project; hallId: string; prepareNative: (preview: string, containment?: 'as-designed' | 'none',blanking?:boolean) => Promise<void>; finishNative: () => void }) {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const quality = useGraphics(s => s.options);
@@ -344,17 +344,20 @@ function ApiBridge({ onReady, rig, exportRoot, project, hallId, getPorts, prepar
         const nativeViews = options.native ? nativeInteriorViews(current,sourceCamera,hall,containments,aisleHints) : undefined;
         const aidcReview = projectReviewRecipe(nativeViews?.camera ?? sourceCamera, gl.domElement.width, gl.domElement.height, quality, gl.getPixelRatio(), { id: project.id, hallId, hallName: hall.name, revision: project.updatedAt, bounds: { width: hall.width, depth: hall.depth, height: hall.clearHeight } });
         if (nativeViews) aidcReview.views = nativeViews.views;
+        // The snapshot is independent of further frames. In software WebGL a
+        // continuously redrawn hall can starve the large GLB Blob reads.
+        setPackingGlb(true);
         const buffer = await exportSceneGlb(current, { aidcReview, ...(options.native ? { aidcReflectionVolumes:nativeReflectionVolumes(current,hall,containments), aidcNativeView: { schema: 'aidc.native-scene/1', interior: true, sourceCamera, selection:nativeViews!.selection, aisleId:nativeViews!.aisleId, focusId:nativeViews!.focusId }, ...(options.analysis ? { aidcAnalysisContext: options.analysis } : {}) } : {}) }, { interior: options.native, ports:options.native?context.current.getPorts():undefined });
         if (captured.project !== context.current.project || captured.hallId !== context.current.hallId) throw new Error('Project changed while exporting the scene.');
         return buffer;
-        } finally { if (options.native) finishNative(); }
+        } finally { setPackingGlb(false); if (options.native) finishNative(); }
       },
       focusEquipment: (id,view) => rig.current?.focus(id,view),
       // S4 fly camera
       flyTo: (pose, dur) => rig.current?.flyTo(pose, dur),
       getCameraPose: () => rig.current?.getPose() ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
     }),
-    [gl, camera, rig, exportRoot, prepareNative, finishNative],
+    [gl, camera, rig, exportRoot, prepareNative, finishNative, setPackingGlb],
   );
   const notified = useRef<{ api: ViewerApi; cb: ((a: ViewerApi) => void) | undefined } | null>(null);
   useEffect(() => {
@@ -446,6 +449,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   })));
   const hydraulicResult=hydraulicStudy.overlay&&hydraulicStudy.status==='done'&&isDesignOf(project,hydraulicStudy.source)&&hydraulicStudy.sourceHallId===hallId?hydraulicStudy.result:null;
   const hall = project.halls.find((h) => h.id === hallId) ?? project.halls[0];
+  const [packingGlb, setPackingGlb] = useState(false);
   const [preparingNative, setPreparingNative] = useState(false);
   const selectedWorkload=useWorkloadNav(s=>s.projectId===project.id?s.selectedId:'');
   const replay=useMemo(()=>overlays.rackDemo?rackReplay(analysis,selectedWorkload):undefined,[analysis,selectedWorkload,overlays.rackDemo]);
@@ -492,8 +496,9 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   const cableKey=inspectedCable??props.focusedCableKey;
   const showCables=overlays.cables||!!inspectedCable||preparingNative;
   // The simplified view still needs the per-rack guide and power box locations.
-  const cableScene=useMemo(()=>showCables&&hall&&hallPrims?.detail==='hall'
-    ?buildHallPrims(project,analysis??null,{hallId:hall.id,detail:'pod'}):hallPrims,[showCables,hallPrims,hall,project,analysis]);
+  const needsPod=showCables||!!hydraulicResult;
+  const cableScene=useMemo(()=>needsPod&&hall&&hallPrims?.detail==='hall'
+    ?buildHallPrims(project,analysis??null,{hallId:hall.id,detail:'pod'}):hallPrims,[needsPod,hallPrims,hall,project,analysis]);
   const cableRows=useMemo(()=>analysis&&showCables ? cableViewRows(project,analysis) : [],[showCables,project,analysis]);
   const focusedRow=useMemo(()=>cableKey ? cableRows.find(row=>row.state==='active'&&row.connectionKey===cableKey) : undefined,[cableKey,cableRows]);
   const {highlights,localEquipment}=useMemo(()=>{
@@ -625,8 +630,8 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
   useEffect(()=>setSettledPause(null),[pauseReason]);
   // A hidden document may receive no animation frames. Settle visible native handoffs
   // before freezing; hidden documents resume and restore their scene when shown.
-  const suspended=!preparingNative&&(gesture2d||pauseReason==='hidden'||!!pauseReason&&settledPause===pauseReason);
-  viewerStatus.suspended=suspended;viewerStatus.suspendReason=suspended?(gesture2d?'gesture2d':pauseReason??''):'';
+  const suspended=packingGlb||!preparingNative&&(gesture2d||pauseReason==='hidden'||!!pauseReason&&settledPause===pauseReason);
+  viewerStatus.suspended=suspended;viewerStatus.suspendReason=packingGlb?'export':suspended?(gesture2d?'gesture2d':pauseReason??''):'';
   if(suspended)viewerStatus.fps=0;
 
   // r4: one tooltip builder for the 3D view and the 2D view (view2d/equipmentTooltip.ts)
@@ -684,7 +689,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
           {(preparingNative ? nativeContainment : overlays.containment) && <Containments hall={hall} prims={hallPrims} />}
           {overlays.airPaths && <AirPathOverlay hall={hall} items={items} containments={hallContainments} returnMode={returnMode} catalogKey={catalogKey} />}
           {(overlays.trays || preparingNative) && <group visible={overlays.trays} userData={{aidcInterior:"detail"}}><Trays onSupport={setTraySupport} plan={cableLinesOnly?undefined:trayPlan} hall={hall} prims={cableScene} project={project} rods={overlays.ceiling || preparingNative} hidePipes={!!hydraulicResult&&!preparingNative}/></group>}
-          {hydraulicResult&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
+          {hydraulicResult&&cableScene&&!preparingNative&&<HydraulicOverlay result={hydraulicResult} mode={hydraulicStudy.colorMode} prims={cableScene.prims}/>}
           {showCables && <group visible={overlays.cables||!!inspectedCable} userData={{aidcInterior:"detail"}}>
           {runs.length > 0 && <CableRuns onBlocked={setBlockedCables} scaleOutFabric={project.network.scaleOut.fabric} hall={hall} items={items}
             plan={connected&&!preparingNative?undefined:trayPlan} runs={connected&&!preparingNative?EMPTY_RUNS:interRackRuns} lineMode={cableLinesOnly}
@@ -722,7 +727,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         ) : (
           <PlainRender />
         ))}
-        <ApiBridge getPorts={getNativePorts} onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} prepareNative={prepareNative} finishNative={finishNative} />
+        <ApiBridge setPackingGlb={setPackingGlb} getPorts={getNativePorts} onReady={onReady} rig={rig} exportRoot={exportRoot} project={project} hallId={hall.id} prepareNative={prepareNative} finishNative={finishNative} />
         {showStats && <Stats />}
       </Canvas>
       {contextLost && (
@@ -757,7 +762,7 @@ export function Viewer3D(props: Viewer3DProps): JSX.Element {
         <small>{t(highlightRole?'cabling.visual.highlightHint':cableColorMode==='purpose'?'cabling.visual.purposeHint':'cabling.visual.jacketHint')}</small>
       </div>}
       {replay&&!preparingNative&&!overlays.airflow&&<RackDemoReadout replay={replay} name={project.workloads.find(w=>w.id===replay.workloadId)?.name}/>}
-      {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} />}
+      {overlays.airflow && <FlowPlaybackControls ready={!!prepared?.vel} provenance={field?.provenance} converged={field?.metrics?.converged} />}
       <LegendView legend={legend} thermal={thermalOn || (overlays.airflow && prepared) || (overlays.heatmapFloor && prepared) ? overlays.thermal.rangeC : null} airPaths={!!overlays.airPaths} />
       {hydraulicResult&&!preparingNative&&<HydraulicLegend result={hydraulicResult} mode={hydraulicStudy.colorMode}/>}
       {selected && <PortInspector project={project} analysis={analysis} equipment={selected} rack={rack}

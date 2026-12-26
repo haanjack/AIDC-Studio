@@ -12,8 +12,8 @@
       "view-title": 3,
       "containment-roof": 3,
       "containment-doors": 2,
-      "pipes": 19,
-      "pipe-fittings": 26,
+      "pipes": 28,
+      "pipe-fittings": 24,
       "tapoffs": 28,
       "circuits": 3,
       "walls": 4,
@@ -31,10 +31,10 @@
       "dimensions": 47,
       "datums": 55,
       "keynotes": 52,
-      "clearances": 20,
+      "clearances": 16,
       "key-plan": 22,
       "panel-keynotes": 44,
-      "panel-clearances": 7,
+      "panel-clearances": 6,
       "panel-notes": 8
     },
     "tags": [
@@ -128,7 +128,6 @@
     "clearances": [
       "rack-services:ok",
       "feeder-band:ok",
-      "containment-services:ok",
       "services-ceiling:ok",
       "light-height:ok"
     ],

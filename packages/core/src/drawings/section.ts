@@ -12,7 +12,7 @@ import { detectRowGroups } from '../layout/rows.ts';
 import type { DrawingCut, DrawingViewport, ElevationTarget, Hall, Rect, RowGroup } from '../model/types.ts';
 import { resolveVerticals, hallRackHeight } from '../scene/datums.ts';
 import { drawListHash, type DrawItem2D, type DrawList2D } from '../scene/drawList.ts';
-import { primAabb, type HallPrims, type Prim } from '../scene/prims.ts';
+import { primAabb, RACK_SOCKET_SEAT_M, type HallPrims, type Prim } from '../scene/prims.ts';
 import { projectSection, sectionDepth } from '../scene/project/section.ts';
 import { fixtureHeight } from '../scene/shell.ts';
 import { annotate, ANN_TEXT, CALLOUT_INK, crossRefNotes, DASH_DOT, drawingPodLabel, keynoteEllipse, LabelCuller, PAPER_LW, textBox, type Annotation2D, type NoteSystem, type PaperBox } from './annotate.ts';
@@ -284,6 +284,7 @@ export function sectionClearances(hall: Hall, hp: HallPrims, list: DrawList2D, l
   let contTop = -Infinity;
   let cu0 = Infinity;
   let cu1 = -Infinity;
+  const aisleIds = new Set<string>();
   const services: { p: Prim; e: NonNullable<ReturnType<typeof ext>> }[] = [];
   for (const it of list.items) {
     const p = it.primId ? byId.get(it.primId) : undefined;
@@ -295,6 +296,7 @@ export function sectionClearances(hall: Hall, hp: HallPrims, list: DrawList2D, l
       ru1 = Math.max(ru1, e.u1);
     } else if (p.emitter === 'containment-panel' || p.emitter === 'door') {
       if (p.layer === 'containment' || p.layer === 'containment-doors') {
+        if (p.refId) aisleIds.add(p.refId);
         contTop = Math.max(contTop, e.z1);
         cu0 = Math.min(cu0, e.u0);
         cu1 = Math.max(cu1, e.u1);
@@ -306,7 +308,18 @@ export function sectionClearances(hall: Hall, hp: HallPrims, list: DrawList2D, l
   const rv = resolveVerticals(hall, hallRackHeight(hp.prims));
   const over = (u0: number, u1: number) => services.filter((s) => s.e.u1 > u0 + 1e-6 && s.e.u0 < u1 - 1e-6 && s.e.z1 > rackTop - 0.6);
   const baseU = ru1 + 0.3;
-  const svc = over(ru0, ru1).filter((s) => s.p.emitter !== 'feeder' && s.e.z0 >= rackTop - 0.6);
+  // The union seats in its own rack roof. Measure the free space to the
+  // drop above it, retaining the union in the section and all other checks.
+  const roofs = new Map(hp.prims.filter(p => p.emitter === 'rack' && p.refId).map(p => [p.refId, primAabb(p)]));
+  const seated = (p: Prim) => {
+    if (p.emitter !== 'pipe' || p.meta?.kind !== 'rack-socket' || !p.refId) return false;
+    const rack = roofs.get(p.refId);
+    if (!rack) return false;
+    const socket = primAabb(p);
+    return socket.min.x >= rack.min.x && socket.max.x <= rack.max.x && socket.min.y >= rack.min.y && socket.max.y <= rack.max.y
+      && socket.min.z <= rack.max.z + 1e-6 && socket.min.z >= rack.max.z - RACK_SOCKET_SEAT_M - 1e-6 && socket.max.z > rack.max.z;
+  };
+  const svc = over(ru0, ru1).filter((s) => s.p.emitter !== 'feeder' && s.e.z0 >= rackTop - 0.6 && !seated(s.p));
   if (svc.length) {
     const low = Math.min(...svc.map((s) => s.e.z0));
     out.push({ id: 'rack-services', label: `${T.rackServices} (${T.clash})`, fromZ: rackTop, toZ: low, valueM: r6(low - rackTop), requiredM: 0, ok: low - rackTop >= -1e-6, source: 'existing', u: 0 });
@@ -317,7 +330,24 @@ export function sectionClearances(hall: Hall, hp: HallPrims, list: DrawList2D, l
     out.push({ id: 'feeder-band', label: T.feederBand, fromZ: rackTop, toZ: low, valueM: r6(low - rackTop), requiredM: 0.3, ok: low - rackTop >= 0.3 - 1e-6, source: 'existing', u: 0 });
   }
   if (Number.isFinite(contTop)) {
-    const cs = services.filter((s) => s.p.emitter !== 'feeder' && s.e.u1 > cu0 && s.e.u0 < cu1 && s.e.z1 > contTop - 0.6);
+    // A longitudinal projection superposes the rack row and the aisle
+    // behind it. Only count services over the actual aisle footprint.
+    const aisles = new Map<string, ReturnType<typeof primAabb>>();
+    for (const p of hp.prims) {
+      if (!p.refId || !aisleIds.has(p.refId) || !['containment-panel', 'containment-roof', 'door'].includes(p.emitter)) continue;
+      const box = primAabb(p), extent = aisles.get(p.refId);
+      if (!extent) aisles.set(p.refId, box);
+      else for (const axis of ['x','y'] as const) {
+        extent.min[axis] = Math.min(extent.min[axis], box.min[axis]);
+        extent.max[axis] = Math.max(extent.max[axis], box.max[axis]);
+      }
+    }
+    const footprints = [...aisles.values()];
+    const cs = services.filter(({p,e}) => {
+      if (p.emitter === 'feeder' || e.u1 <= cu0 || e.u0 >= cu1 || e.z1 <= contTop - 0.6) return false;
+      const b = primAabb(p);
+      return !footprints.length || footprints.some(a => a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y);
+    });
     if (cs.length) {
       const low = Math.min(...cs.map((s) => s.e.z0));
       out.push({ id: 'containment-services', label: `${T.contServices} (${T.clash})`, fromZ: contTop, toZ: low, valueM: r6(low - contTop), requiredM: 0, ok: low - contTop >= -1e-6, source: 'existing', u: 0 });

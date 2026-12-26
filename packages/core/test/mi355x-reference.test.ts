@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {analyzeProject, buildCableSchedule, buildSwitchUnits, createGpuExampleProject,
+import {analyzeHydraulics, analyzeProject, buildCableSchedule, buildSwitchUnits, createGpuExampleProject,
   gpuExampleSizing, summarizeCableSchedule, type Project} from '../src/index.ts';
 import {sizeFabricFromPodPorts} from '../src/engines/radix.ts';
 
@@ -14,10 +14,19 @@ function expectComputeRacksPerSu(project: Project, count: number) {
   }
 }
 
+function expectCooling(project: Project) {
+  const result = analyzeHydraulics(project, project.halls[0].id);
+  expect(result.converged).toBe(true);
+  expect(result.warnings).toEqual([]);
+  expect(result.racks.length).toBeGreaterThan(0);
+  expect(result.racks.every(r => r.flowLpm >= r.requiredFlowLpm)).toBe(true);
+}
+
 describe('MI3XX network design examples', () => {
   it.each([[8,128],[64,128],[128,128],[256,288],[512,576],[1024,1152]])(
     'uses one chassis with enough host ports at %i GPUs', (gpus, ports) => {
       const p = createGpuExampleProject('mi355x-amd', gpus);
+      expectCooling(p);
       const a = analyzeProject(p);
       const fabric = a.network.fabrics[0];
       expect(fabric.tiers).toMatchObject([{switches:1, portsPerSwitch:ports, uplinks:0}]);
@@ -32,6 +41,7 @@ describe('MI3XX network design examples', () => {
       const p = createGpuExampleProject('mi355x-amd', gpus);
       expectComputeRacksPerSu(p, gpus / 256);
       expect(gpuExampleSizing('mi355x-amd',gpus).amd?.scalableUnits).toBe(gpus/256);
+      expectCooling(p);
       const a = analyzeProject(p);
       expect(a.network.fabrics[0].tiers.map(t=>t.switches)).toEqual([leaves,spines]);
       expect(a.network.unconnectedLinks).toBe(0);

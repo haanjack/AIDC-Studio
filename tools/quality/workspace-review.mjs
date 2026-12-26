@@ -27,7 +27,8 @@ try {
   const before = (await app.inject({ method: 'GET', url: `/api/projects/${id}` })).json();
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
   browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1100 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(120_000);
   page.on('pageerror', error => { errors.push(String(error)); console.error(String(error)); });
   page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.error(message.text()); } });
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
@@ -37,7 +38,12 @@ try {
   await page.locator('[data-open-analysis]').click();
   await page.locator('[data-analysis-window][open]').waitFor();
   console.log('[quality] Project 3D view opened');
-  await page.waitForFunction(() => (window.__viewerStatus?.frames ?? 0) > 30);
+  await page.waitForFunction(() => (window.__viewerStatus?.frames ?? 0) > 30 && window.__viewerStatus.glbPending === 0, null, { timeout: 240_000 });
+  const menu = page.locator('[data-analysis-window] .analysis-menu');
+  const openMenu = async () => {
+    if (await menu.getAttribute('open') === null) await menu.locator(':scope > summary').click();
+  };
+  await openMenu();
   await page.locator('[data-graphics-open]').click();
   assert.equal(await page.locator('[data-analysis-window] [data-settings-dialog]').count(), 1);
   await page.locator('[data-graphics-preset]').selectOption('presentation');
@@ -46,6 +52,7 @@ try {
   await page.screenshot({ path: resolve(output, 'graphics-settings.png') });
   await page.locator('[data-settings-close]').click();
   console.log('[quality] Presentation settings applied');
+  await openMenu();
   const pngReady = page.waitForEvent('download');
   await page.locator('[data-analysis-png]').click();
   const png = await pngReady, pngPath = resolve(output, 'project-view.png');
@@ -53,9 +60,10 @@ try {
   const pngBytes = await readFile(pngPath);
   assert.equal(pngBytes.readUInt32BE(0), 0x89504e47);
   console.log('[quality] PNG saved; checking project GLB');
-  const glbReady = page.waitForEvent('download', { timeout: 90_000 });
+  await openMenu();
+  const glbReady = page.waitForEvent('download', { timeout: 240_000 });
   await page.locator('[data-analysis-glb]').click();
-  const glb = await Promise.race([glbReady, page.locator('.analysis-export-error').waitFor({ timeout: 90_000 }).then(async () => { throw new Error(await page.locator('.analysis-export-error').textContent()); })]), glbPath = resolve(output, 'project-view.glb');
+  const glb = await Promise.race([glbReady, page.locator('.analysis-export-error').waitFor({ timeout: 240_000 }).then(async () => { throw new Error(await page.locator('.analysis-export-error').textContent()); })]), glbPath = resolve(output, 'project-view.glb');
   await glb.saveAs(glbPath);
   const glbBytes = await readFile(glbPath);
   assert.equal(glbBytes.readUInt32LE(0), 0x46546c67);

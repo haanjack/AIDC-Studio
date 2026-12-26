@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
-import {pipeOdM,type HydraulicPipeStatus,type HydraulicResult} from '@aidc/core';
+import {pipeOdM,type HydraulicPipeStatus,type HydraulicResult,type Prim} from '@aidc/core';
+import {disposeParts,hydraulicRackParts,mergeParts} from './geometry/primMeshes.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {pipeTubeParts} from './geometry/pipeTubes.ts';
 import {HYDRAULIC_COLOR_MODES,useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
@@ -112,13 +113,20 @@ function FlowArrows({markers}:{markers:ReturnType<typeof flowMarkers>}){
 }
 
 /** A continuous mesh over solved edges. Each edge retains its own reading. */
-export function HydraulicOverlay({result,mode}:{result:HydraulicResult;mode:HydraulicColorMode}){
+export function HydraulicOverlay({result,mode,prims}:{result:HydraulicResult;mode:HydraulicColorMode;prims:readonly Prim[]}){
  const focusRunId=useHydraulics(s=>s.focusRunId);
  const range=useMemo(()=>mode==='status'?[0,1]:hydraulicRange(result,mode),[result,mode]);
- const segments=useMemo(()=>{
-  const pipes=focusRunId?result.pipes.filter(pipe=>pipe.runId===focusRunId):result.pipes;
-  return hydraulicSegments({...result,pipes});
- },[result,focusRunId]);
+ const pipes=useMemo(()=>focusRunId?result.pipes.filter(pipe=>pipe.runId===focusRunId):result.pipes,[result,focusRunId]);
+ const segments=useMemo(()=>hydraulicSegments({...result,pipes}),[result,pipes]);
+ // The tray layer is normally off during a study. Keep the rack connections
+ // visible here, in metal, outside the colour scale and arrow animation.
+ const joints=useMemo(()=>{
+  const parts=hydraulicRackParts(prims,pipes);
+  const merged=mergeParts(parts);
+  disposeParts(parts);
+  return merged;
+ },[prims,pipes]);
+ useEffect(()=>()=>joints?.dispose(),[joints]);
  const markers=useMemo(()=>result.converged?flowMarkers(segments):[],[result,segments]);
  const geometry=useMemo(()=>{
   const parts=pipeTubeParts(segments.map(segment=>({
@@ -144,7 +152,11 @@ export function HydraulicOverlay({result,mode}:{result:HydraulicResult;mode:Hydr
  if(!geometry)return null;
  return <><mesh geometry={geometry} name="hydraulic-pipe-results" raycast={()=>null} userData={{hydraulicModel:result.model,colorMode:mode}}>
   <meshBasicMaterial vertexColors toneMapped={false}/>
- </mesh>{markers.length>0&&<FlowArrows markers={markers}/>}</>;
+ </mesh>
+ {joints&&<mesh geometry={joints} name="hydraulic-rack-connections" raycast={()=>null}>
+   <meshStandardMaterial color="#adb8c3" metalness={.55} roughness={.4} side={THREE.DoubleSide}/>
+ </mesh>}
+ {markers.length>0&&<FlowArrows markers={markers}/>}</>;
 }
 
 export function HydraulicLegend({result,mode}:{result:HydraulicResult;mode:HydraulicColorMode}){

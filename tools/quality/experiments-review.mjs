@@ -21,13 +21,15 @@ try {
   const storedBefore = (await app.inject({ method: 'GET', url: `/api/projects/${created.json().id}` })).json();
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
   browser = await chromium.launch({ headless: true, ...(values.channel ? { channel: values.channel } : {}) });
-  page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+  page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.setDefaultTimeout(120_000);
   page.on('pageerror', error => { errors.push(String(error)); console.error(String(error)); });
   page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.error(message.text()); } });
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
   await page.goto(address);
   await page.locator(`[data-home-recent="${created.json().id}"]`).click({ timeout: 45_000 });
-  await page.locator('[data-nav-page="cooling"]').click();
+  await page.locator('[data-nav-page="simulation"]').click();
+  await page.getByText('Air and temperature', { exact: true }).first().click();
   const cfd = page.locator('.section').filter({ has: page.locator('[data-cfd-run]') });
   await cfd.getByRole('radio', { name: '0.5 m', exact: true }).click();
   await cfd.getByLabel('Max steps', { exact: true }).fill('600');
@@ -53,10 +55,22 @@ try {
   await page.locator('[data-thermal-experiments]').screenshot({ path: resolve(output, 'comparison.png') });
   await page.locator('[data-experiment-open="baseline"]').click();
   await page.waitForFunction(() => (window.__viewerStatus?.flowElapsed ?? 0) > .3);
-  // Allow initial camera animation to finish, then preserve it across field changes.
-  const settled = await page.evaluate(() => window.__viewerStatus.frames);
-  await page.waitForFunction(frames => window.__viewerStatus.frames > frames + 100, settled);
-  const pose = await page.evaluate(() => window.__aidcApp.getState().viewerApi.getCameraPose());
+  // Wait for a stationary camera across actual draws, independent of GPU speed.
+  const pose = await page.evaluate(async () => {
+    const camera = () => window.__aidcApp.getState().viewerApi.getCameraPose();
+    let previous = camera(), frame = window.__viewerStatus.frames, still = 0;
+    const deadline = performance.now() + 120_000;
+    while (still < 4) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (performance.now() > deadline) throw new Error('Camera did not settle');
+      if (window.__viewerStatus.frames === frame) continue;
+      frame = window.__viewerStatus.frames;
+      const current = camera();
+      still = ['x', 'y', 'z', 'yaw', 'pitch'].every(key => Math.abs(current[key] - previous[key]) < 1e-6) ? still + 1 : 0;
+      previous = current;
+    }
+    return previous;
+  });
   for (const kind of ['baseline', 'load', 'supply', 'containment', 'cooling-loss']) {
     await page.locator('[data-experiment-view]').selectOption(kind);
     await page.locator(`[data-experiment-banner="${kind}"]`).waitFor();

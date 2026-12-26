@@ -123,7 +123,12 @@ export function routePipeForest(network: PipeNetwork, sizing?: {
         load[up] += load[n];
         capacity[up] += capacity[n];
       }
-      for (const [n, span] of incoming) if (span.owner.part === 'link') {
+      for (const [n, span] of incoming) {
+        // A retained landing between tees can carry the flow of several
+        // pumps even when the socket riser originally owned that span.
+        const sharedLanding = (span.owner.kind === 'riser' || span.owner.kind === 'drop')
+          && adjacent[span.from].size > 1 && adjacent[span.to].size > 1;
+        if (span.owner.part !== 'link' && !sharedLanding) continue;
         const transfer = Math.max(Math.min(load[n], capacity[start]-capacity[n]),
           Math.min(load[start]-load[n], capacity[n]));
         span.dnMM = Math.max(span.dnMM, sizing.diameter(transfer));
@@ -144,6 +149,13 @@ export function routePipeForest(network: PipeNetwork, sizing?: {
       if (!part || part.dnMM !== span.dnMM) {
         const id = parts.length ? `${run.id}:span${parts.length + 1}` : run.id;
         part = { ...run, id, dnMM: span.dnMM, points: [nodes[from].position] };
+        // Only the first section attaches to the CDU flange. Do not count
+        // another riser or assign another pump to the shared section.
+        if (parts.length && (run.kind === 'riser' || run.kind === 'drop')) {
+          part.kind = 'header';
+          part.part = 'link';
+          delete part.equipmentId;
+        }
         parts.push(part);
       }
       part.points.push(nodes[to].position);

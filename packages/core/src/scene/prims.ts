@@ -5,6 +5,9 @@ import type { Id, PipeNetwork, Rect, RowGroup, Vec3 } from '../model/types.ts';
 import type { SystemId } from '../drawings/palette.ts';
 import type { LayerId } from './layers.ts';
 
+/** Socket insertion below the nominal roof on recessed rack lids (metres). */
+export const RACK_SOCKET_SEAT_M = .0075;
+
 export type PrimEmitter =
   | 'rack' | 'unit' | 'tray' | 'drop' | 'busway' | 'tapoff' | 'circuit' | 'feeder' | 'pipe' | 'fitting'
   | 'containment-panel' | 'containment-roof' | 'door' | 'wall' | 'column' | 'partition' | 'slab' | 'ceiling' | 'light' | 'room' | 'sleeve';

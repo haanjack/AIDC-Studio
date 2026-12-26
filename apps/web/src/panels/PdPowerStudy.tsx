@@ -54,7 +54,9 @@ function PowerComparison({ points, by, peakLimitKW, targetOutput }: {
   </section>;
 }
 
-export function PdPowerStudy({ project, workload }: { project: Project; workload: WorkloadBlueprint }) {
+export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: {
+  project: Project; workload: WorkloadBlueprint; allocatedGpus: number; accelerator?: string;
+}) {
   const { t } = useI18n();
   const libraryVersion = useApp(state => state.libraryVersion);
   const [peakLimitKW, setPeakLimitKW] = useState(140);
@@ -112,7 +114,8 @@ export function PdPowerStudy({ project, workload }: { project: Project; workload
         {t(pending ? 'workload.pdPower.running' : 'workload.pdPower.run')}
       </button>
     </div>
-    <p className="hint">{t('workload.pdPower.conditions', { model: workload.model.name,
+    <p className="hint">{t('workload.pdPower.conditions', {
+      model: [workload.model.name, accelerator].filter(Boolean).join(' · '), gpus: fmtInt(allocatedGpus),
       ttft: fmt2(inference.ttftSloMs), tpot: fmt2(inference.tpotSloMs), rate: fmt2(inference.requestsPerSec) })}</p>
     <div className="pd-power-input" data-ro-allow>
       <NumberField label={t('workload.pdPower.cap')} value={peakLimitKW} min={1} step="any" unit="kW" onChange={setPeakLimitKW}/>

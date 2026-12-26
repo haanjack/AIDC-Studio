@@ -4,6 +4,7 @@ import {
   findModelPreset, pdProductionLimit, pdSizingPatch, simulatePdProduction, workloadPatchChanges, type InferenceXBaseline, type PdProductionModel,
 } from '../src/index.ts';
 import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
+import { powerReplicaCounts } from '../src/engines/pdSizing.ts';
 
 function servingExample(gpus = 512) {
   const project = createGpuExampleProject('mi355x', gpus);
@@ -61,6 +62,22 @@ describe('P/D token production replay', () => {
 });
 
 describe('Prefill and decode sizing', () => {
+  it('includes small, specified and last feasible counts in large P/D searches', () => {
+    for (const n of [96, 128, 512, 8192]) {
+      for (const size of [4, 8]) {
+        const max = Math.floor((n - size) / size);
+        const counts = powerReplicaCounts(max, size, 11);
+        expect(counts.slice(0, 8)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+        expect(counts).toContain(11);
+        expect(counts.at(-1)).toBe(max);
+        expect(counts).toEqual([...new Set(counts)].sort((a, b) => a - b));
+        expect(counts.length).toBeLessThanOrEqual(96 / size + 1);
+        if (n <= 96) expect(counts).toHaveLength(max);
+      }
+    }
+    expect(powerReplicaCounts(0, 8, 2)).toEqual([]);
+  });
+
   it('matches output and enforces the IT budget against each power sample', () => {
     const { project, workload, inference } = servingExample(128);
     workload.gpuShare = 0.25;

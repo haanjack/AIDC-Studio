@@ -50,22 +50,23 @@ it('keeps a finished study and its overlay when a CFD snapshot is stored into th
  expect(last.terminate).toHaveBeenCalled();expect(useHydraulics.getState().status).toBe('stale');
 });
 function shownStudy(){
- const open=vi.fn();useApp.setState({openAnalysis3D:open,overlays:{...initial.overlays,labels:true,cables:true,airflow:true,trays:true,ceiling:false,thermal:{...initial.overlays.thermal,mode:'slice' as const}}});
+ const open=vi.fn();useApp.setState({openAnalysis3D:open,overlays:{...initial.overlays,labels:true,cables:true,airflow:true,trays:true,containment:true,ceiling:false,thermal:{...initial.overlays.thermal,mode:'slice' as const}}});
  useHydraulics.getState().run();const worker=FakeWorker.tasks.at(-1)!;worker.onmessage?.({data:{result:{hallId:initial.hallId},elapsedMs:10}});
  useHydraulics.getState().show('pressure');
- expect(useApp.getState().overlays).toMatchObject({labels:false,cables:false,airflow:false,trays:false,thermal:{mode:'off'}});
+ expect(useApp.getState().overlays).toMatchObject({labels:false,cables:false,airflow:false,trays:false,containment:false,thermal:{mode:'off'}});
  return worker;
 }
 it('hiding the pipe results gives back the layers the overlay had turned off',()=>{
  shownStudy();
  useHydraulics.getState().show('flow'); // shown again while it is already shown: the layers from before the first time
  useHydraulics.getState().hide();
- expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,airflow:true,trays:true,ceiling:false,thermal:{mode:'slice'}});
+ expect(useApp.getState().overlays).toMatchObject({labels:true,cables:true,airflow:true,trays:true,containment:true,ceiling:false,thermal:{mode:'slice'}});
  expect(useHydraulics.getState().overlay).toBe(false);
  // a layer the user changed while the results were shown stays as the user left it
  shownStudy();
  // … and one the overlay had left alone is turned on, to a state different from the one before
  useApp.setState({overlays:{...useApp.getState().overlays,cables:true,ceiling:true,thermal:{...useApp.getState().overlays.thermal,mode:'volume' as const}}});
+ useHydraulics.getState().show('temperature');
  useHydraulics.getState().hide();
  expect(useApp.getState().overlays).toMatchObject({labels:true,airflow:true,trays:true,cables:true,ceiling:true,thermal:{mode:'volume'}});
 });

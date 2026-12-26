@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import {
   analyzeControlledPdComparison, analyzeProject, buildCableSchedule, buildSwitchUnits,
   autoSizeHall, saveScalableUnit, scalableUnitDraft, scalableUnitLayout, tagScalableUnits,
-  createGpuExampleProject, defaultInferenceWorkload, findGpuExample, summarizeCableSchedule, validateProjectFile,
+  analyzeHydraulics, createGpuExampleProject, defaultInferenceWorkload, findGpuExample, summarizeCableSchedule, validateProjectFile,
 } from '@aidc/core';
 
 const destination = process.argv[2];
@@ -19,6 +19,9 @@ async function save(id, project, gpus) {
   assert.ok(loaded.project, id + ' failed to import at ' + loaded.field);
   const p = loaded.project;
   const analysis = analyzeProject(p);
+  const loop = analyzeHydraulics(p, p.halls[0].id);
+  assert.ok(loop.converged, id + ' hydraulic solve did not converge');
+  assert.deepEqual(loop.warnings, [], id + ' hydraulic warnings');
   assert.equal(analysis.summary.gpus, gpus, id);
   const cables = summarizeCableSchedule(buildCableSchedule(p, analysis), buildSwitchUnits(p, analysis));
   assert.equal(analysis.network.unconnectedLinks, 0, id);
@@ -77,6 +80,12 @@ const sized = autoSizeHall(rail, hallId, {
 });
 assert.ok(sized.ok);
 tagScalableUnits(rail, hallId);
+// The new layout uses the same four-rack water loops as the reference SUs.
+const reference = createGpuExampleProject('mi355x-amd', 1024);
+rail.cooling.tcsDesignVelocityMs = reference.cooling.tcsDesignVelocityMs;
+rail.cooling.hydraulics.pumpSpeedPct = reference.cooling.hydraulics.pumpSpeedPct;
+rail.notes = rail.notes.map(note => note.id === 'reference-hydraulic-basis'
+  ? reference.notes.find(n => n.id === note.id) : note);
 rail.name = 'AMD Instinct MI355X · 1,024 GPU · 4 SUs';
 rail.description = '400G Rail planning study · 4 SUs, 32 hosts each';
 rail.notes = rail.notes.filter(note => note.id !== 'gpu-example-basis');

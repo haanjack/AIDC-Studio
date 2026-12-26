@@ -53,7 +53,19 @@ export const useHydraulics=create<HydraulicStudyState>((set,get)=>({
   }catch(error){task?.terminate();task=null;set({status:'error',error:String(error)});}
  },
  cancel(){++revision;task?.terminate();task=null;restoreLayers();set({status:'idle',result:null,overlay:false,error:null});},
- show(mode,focusRunId){const s=get(),app=useApp.getState();if(s.status!=='done'||!isDesignOf(app.project,s.source)||s.sourceHallId!==app.hallId)return;if(!s.overlay){layersBefore=structuredClone(app.overlays);layersShown={...app.overlays,trays:false,containment:true,labels:false,ceiling:false,cables:false,powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}};}set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});app.setOverlays(layersShown!);app.openAnalysis3D();},
+ show(mode,focusRunId){
+  const s=get(),app=useApp.getState();
+  if(s.status!=='done'||!isDesignOf(app.project,s.source)||s.sourceHallId!==app.hallId)return;
+  if(!s.overlay){
+   layersBefore=structuredClone(app.overlays);
+   // Tall aisle chimneys obscure the pipe drops and sockets. Only change visibility on entry.
+   layersShown={...app.overlays,trays:false,containment:false,labels:false,ceiling:false,cables:false,
+    powerPaths:false,airflow:false,airPaths:false,heatmapFloor:false,thermal:{...app.overlays.thermal,mode:'off'}};
+   app.setOverlays(layersShown);
+  }
+  set({overlay:true,focusRunId,...(mode?{colorMode:mode}:{})});
+  app.openAnalysis3D();
+ },
  hide(){restoreLayers();set({overlay:false});},
  adopt(result,origin){++revision;task?.terminate();task=null;const app=useApp.getState();set({status:'done',result,origin,source:app.project,sourceHallId:result.hallId,sourceLibrary:app.libraryVersion,error:null});get().show();},
 }));

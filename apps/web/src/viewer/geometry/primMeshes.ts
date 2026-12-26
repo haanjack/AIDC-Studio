@@ -7,7 +7,7 @@
 // of the parity check. React-free and store-free: the emitters (Hall / Containment / Trays / PowerPath / Penetrations .tsx) merge the
 // parts per material and own the materials.
 import * as THREE from 'three';
-import { primAabb, type Aabb3, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
+import { primAabb, type Aabb3, type HydraulicResult, type Prim, type PowerPath, type PowerRackState, type PowerScenarioResult } from '@aidc/core';
 import {checkTraySupport,type SupportReport} from './traySupport.ts';
 import {trayGroups,trayBearingIndex,trayBearings} from './trayBearings.ts';
 import type {TrayPlan} from '../trayCableRouting.ts';
@@ -217,6 +217,33 @@ function fittingParts(prim: Prim, segments: THREE.Line3[]): MeshPart[] {
     else add(prim.system==='cdu-return'?'return':'supply',new THREE.BoxGeometry(r*.24,r*2.2,r*.42).translate(r*1.56,r*.73,0));
   }
   return out;
+}
+
+/** Only the physical fittings beyond a solved branch. Hoses already
+ * include their handoff in the solved spans. Never bridge an old result
+ * to a different rack just because the ends are close. */
+export function hydraulicRackParts(prims: readonly Prim[], pipes: HydraulicResult['pipes']): MeshPart[] {
+  const ends = new Map<string, Prim['a']>();
+  for (const pipe of pipes) {
+    const tip = pipe.points.at(-1);
+    if (pipe.medium === 'hose' || !tip) continue;
+    const atTip = (p: Prim['a']) => Math.hypot(p.x-tip.x, p.y-tip.y, p.z-tip.z) < 1e-5;
+    if (pipe.segments.some(s => atTip(s.a) || atTip(s.b))) ends.set(pipe.runId, tip);
+  }
+  const links = new Map<string, Prim[]>();
+  for (const p of prims) {
+    if (p.emitter !== 'pipe') continue;
+    const id = p.meta?.kind === 'rack-socket' ? p.meta.branchRunId :
+      p.meta?.kind === 'rack-handoff' ? p.meta.runId : undefined;
+    if (typeof id !== 'string' || !ends.has(id)) continue;
+    const parts = links.get(id) ?? [];
+    parts.push(p);
+    links.set(id, parts);
+  }
+  return pipeParts([...links].flatMap(([id, parts]) => {
+    const b = ends.get(id)!;
+    return parts.some(({a}) => Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z) < 1e-5) ? parts : [];
+  }));
 }
 
 export function pipeParts(prims: readonly Prim[]): MeshPart[] {

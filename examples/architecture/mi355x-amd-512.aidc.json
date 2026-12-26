@@ -1331,8 +1331,9 @@
     "chillerRedundancy": "N+1",
     "economizer": true,
     "tcsDeltaTK": 10,
+    "tcsDesignVelocityMs": 1.9,
     "hydraulics": {
-      "pumpSpeedPct": 46
+      "pumpSpeedPct": 42
     }
   },
   "network": {
@@ -1475,7 +1476,7 @@
       "id": "reference-hydraulic-basis",
       "section": "cooling",
       "title": "Sample CDU operating point",
-      "body": "The water-network study uses a 46% pump speed planning setpoint. Flow, velocity and heat removal are evaluated against the installed rack profile."
+      "body": "The water-network study uses a 42% pump speed planning setpoint. Flow, velocity and heat removal are evaluated against the installed rack profile."
     },
     {
       "id": "mi355x-fabric-basis",

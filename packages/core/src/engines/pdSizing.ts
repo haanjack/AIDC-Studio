@@ -10,7 +10,7 @@ import { analyzeCoolingCtx } from './cooling.ts';
 import { analyzeNetworkCtx } from './network.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
-import { analysedBlueprint, simulateControlledPd, simulateWorkload, workloadEnv } from './workload.ts';
+import { analysedBlueprint, inferencePowerFloorKW, simulateControlledPd, simulateWorkload, workloadEnv } from './workload.ts';
 import type { ControlledPdReport } from './controlledPd.ts';
 import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
 
@@ -67,6 +67,21 @@ const TOLERANCE = 1e-6;
 // Bound the number of full performance evaluations for large or weakly constrained layouts.
 const EVALUATION_LIMIT = 4096;
 
+// A stride tied to the whole allocation can skip every even count, including
+// the configured split. Keep small pools dense, then span the available
+// capacity up to the last whole replica. Bound the work per parallel layout.
+export function powerReplicaCounts(max: number, gpusPerReplica: number, configured?: number): number[] {
+  const budget = Math.max(12, Math.floor(96 / gpusPerReplica));
+  if (max <= budget) return Array.from({ length: max }, (_, i) => i + 1);
+  const dense = Math.min(12, Math.floor(budget * 2 / 3));
+  const counts = new Set(Array.from({ length: dense }, (_, i) => i + 1));
+  for (let i = 1; i <= budget - dense; i++) {
+    counts.add(dense + Math.round(i * (max - dense) / (budget - dense)));
+  }
+  if (configured && configured <= max) counts.add(configured);
+  return [...counts].sort((a, b) => a - b);
+}
+
 /** Compare analytical inference runs at fixed latency targets on the same installed layout. */
 export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprint, peakLimitKW: number): PdPowerReport | undefined {
   const inf = workload.inference;
@@ -83,11 +98,17 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
     const fallback = defaultInferenceParallelism(workload, compute.gpuMemoryGB, compute.scaleUp.domainSize);
     const originalP = inferenceParallelismFor(inf, 'prefill', fallback);
     const originalD = inferenceParallelismFor(inf, 'decode', fallback);
-    const replicaStride = Math.max(1, Math.ceil(allocated / 96));
+    const env = workloadEnv(ctx, network, power, scoped);
     const report: PdPowerReport = {
-      evaluated: 0, sampled: replicaStride > 1,
+      evaluated: 0, sampled: false,
       referenceGpus: [inferenceReplicaGpus(originalP), inferenceReplicaGpus(originalD)],
       sameOutput: {}, sameBudget: {},
+    };
+    const counts = (available: number, size: number, configured?: number) => {
+      const max = Math.floor(available / size);
+      const choices = powerReplicaCounts(max, size, configured);
+      if (choices.length < max) report.sampled = true;
+      return choices;
     };
     const layouts = (stage: 'prefill' | 'decode', original: InferenceParallelism) => {
       const options = [1, 2, 4, 8];
@@ -116,7 +137,13 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
     for (const pLayout of layouts('prefill', originalP)) for (const dLayout of decodeLayouts) {
       const pg = inferenceReplicaGpus(pLayout), dg = inferenceReplicaGpus(dLayout);
       const reference = pg === report.referenceGpus[0] && dg === report.referenceGpus[1];
-      for (let p = 1; p * pg + dg <= allocated; p += replicaStride) for (let d = 1; p * pg + d * dg <= allocated; d += replicaStride) {
+      for (const p of counts(allocated - dg, pg, originalP.dp)) for (const d of counts(allocated - p * pg, dg, originalD.dp)) {
+        // Counts are increasing. A larger deployment cannot beat either
+        // comparison once even its minimum draw exceeds both limits.
+        const floor = inferencePowerFloorKW(env, allocated, p * pg + d * dg);
+        const incumbent = reference ? report.sameOutput.reference : report.sameOutput.tuned;
+        const overBudget = floor > peakLimitKW + TOLERANCE;
+        if (overBudget && incumbent && floor > incumbent.meanKW + TOLERANCE) break;
         const prefill = { ...pLayout, dp: p }, decode = { ...dLayout, dp: d };
         const trial = simulate(prefill, decode, inf.requestsPerSec);
         report.evaluated++;
@@ -125,6 +152,7 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
           if (atRequested.meanKW < (report.sameOutput.tuned?.meanKW ?? Infinity)) report.sameOutput.tuned = atRequested;
           if (reference && atRequested.meanKW < (report.sameOutput.reference?.meanKW ?? Infinity)) report.sameOutput.reference = atRequested;
         }
+        if (overBudget) continue;
         // With explicit replica counts, raising the offered rate raises load and the modeled latency.
         // Bound the whole-request search by the computed service capacity for this layout.
         const leader = reference ? report.sameBudget.reference : report.sameBudget.tuned;
